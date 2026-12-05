@@ -358,13 +358,14 @@ export const CreatePostSchema = z.object({
   // `PostService.createPost`.
   location: z.unknown().optional(),
   // Découvrabilité géographique — INDÉPENDANTE du badge d'affichage
-  // gouverné par `location` ci-dessus (deux opt-in séparés, voir
+  // gouverné par `location` ci-dessus (voir
   // docs/superpowers/specs/2026-08-02-post-geolocation-nearby-search-design.md
   // §2). Le client envoie toujours la coordonnée EXACTE via `location` ; ce
   // champ ne fait QUE choisir le niveau d'arrondi de grille que le serveur
   // seul applique avant d'écrire `Post.geoPoint`/`Post.geoPrecision`
   // (`services/location/geoDiscoverability.ts::quantizeCoordinate`).
-  // Absent => les deux champs restent `null`. Une valeur hors énumération
+  // Absent => le quartier (NEIGHBORHOOD) quand un lieu est posé, décision
+  // porteur du 2026-12-04 (#21576, #21582). Une valeur hors énumération
   // est rejetée ici (400 VALIDATION_ERROR), même garde que `visibility`
   // ci-dessus — jamais un `geoPoint`/`geoPrecision` brut, à aucun niveau.
   discoverabilityPrecision: z.enum(['EXACT', 'NEIGHBORHOOD', 'CITY', 'REGION']).optional(),

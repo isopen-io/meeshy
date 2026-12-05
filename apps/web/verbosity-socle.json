@@ -105,8 +105,8 @@
       "firstScreen": 29
     },
     "c-conversation": {
-      "total": 136,
-      "firstScreen": 103
+      "total": 137,
+      "firstScreen": 104
     },
     "calls": {
       "total": 79,
@@ -205,7 +205,7 @@
       "firstScreen": 47
     },
     "me": {
-      "total": 272,
+      "total": 548,
       "firstScreen": 69
     },
     "me-bookmarks": {
@@ -354,6 +354,7 @@
     }
   },
   "releves": {
+    "c-conversation": {"de": {"total": 136, "firstScreen": 103}, "a": {"total": 137, "firstScreen": 104}, "motif": "L'avant-épure ne portait ni le pourcentage d'avancement d'un vocal (« 0 % » à 12 h de l'anneau, le geste qui ouvre le plein écran), ni la citation d'un média sur une ligne (#18392, dont le budget dépassait déjà ce plafond d'un mot au premier écran) : deux repères, pas un retour du bavardage", "issue": 21529},
     "login": {
       "de": {
         "total": 37,
@@ -392,15 +393,15 @@
     },
     "me": {
       "de": {
-        "total": 164,
+        "total": 524,
         "firstScreen": 69
       },
       "a": {
-        "total": 272,
+        "total": 548,
         "firstScreen": 69
       },
-      "motif": "L’avant-épure ne portait ni « Mes cercles » (la structure sociale de Meeshy, ses cinq niveaux et ce qui attend ma réponse), ni « Mon activité », ni « Mes contenus » : la directive porteur du 2026-11-15 les pose sur ma fiche, où ils remplacent les statistiques à part, « Membre depuis » et l’onglet Activité (#18593, iso #18590) ; puis la carte « Mon téléphone » de la branche TEL/ACT (#18739, #18740, #18742, +108) : L’avant-épure ne portait aucun accord explicite : le texte d’un consentement (quoi, à qui, comment le retirer) doit se lire en entier avant l’interrupteur, jamais derrière un (i) ; le mode de déplacement (#18742, +50) dit de même quoi, à qui et comment l’arrêter avant sa coupure globale",
-      "issue": 18593
+      "motif": "L’avant-épure ne portait aucun accord à une donnée de santé : « Je ne me sens pas bien » (#18749, +122) doit dire en entier, avant l’interrupteur, ce qui part, à qui, combien de temps, que le serveur le voit, le 112 et comment le retirer — jamais derrière un (i) ; et « Partager mes pas du jour » (#18750, +130) doit dire de même, en entier et avant l’interrupteur, ce qui part, à qui, combien de temps, que le serveur le voit, d’où viennent les pas et comment l’arrêter ; puis la section « Dispo pour un appel » (#18743, +24, hors du premier écran) : la phrase courte que la spécification exige à côté du geste — qui la voit (mes Amis), que chacun s’en exclut depuis sa fiche et qu’elle s’éteint seule — puis les deux choix d’un tap « 1 heure » et « Ce soir ». La replier sous un (i) ferait poser un statut visible sans savoir à qui",
+      "issue": 18743
     },
     "account-deletion": {
       "de": {

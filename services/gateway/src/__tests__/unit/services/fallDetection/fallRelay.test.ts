@@ -50,8 +50,16 @@ describe('la chute prévient les Sangs tout de suite', () => {
     expect(m.pushes.map((p) => p.readerId)).toEqual([SANG]);
   });
 
-  it('entre comptes de l\'équipe, un collègue reçoit la chute quand l\'émetteur a consenti (#16623)', async () => {
+  it('G2 (#18749) — entre comptes de l\'équipe SANS lien, la chute ne part pas par défaut, même sous l\'accord global', async () => {
     const m = monde({ role: 'ANALYST' });
+    await m.rapporter();
+    expect(m.vers(ANALYSTE)).toEqual([]);
+    expect(m.vers(ADMIN)).toEqual([]);
+    expect(m.pushes.map((p) => p.readerId)).toEqual([SANG]);
+  });
+
+  it('entre comptes de l\'équipe, un collègue reçoit la chute quand l\'émetteur la lui a accordée (#16623, G2)', async () => {
+    const m = monde({ role: 'ANALYST', accordsStockes: [ANALYSTE, ADMIN] });
     await m.rapporter();
     expect(m.vers(ANALYSTE)).toHaveLength(1);
     expect(m.vers(ADMIN)).toHaveLength(1);

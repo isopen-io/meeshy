@@ -100,7 +100,11 @@ export const MINIMUM_SWIFT_ROUTES = 120;
 // 181 le 2026-11-30 : `motion:updated` et `motion:cleared` (#18742), iOS lit le mode de déplacement d'un Sang.
 // 183 le 2026-11-30 : `blood-distance:updated` et `blood-distance:cleared` (#18752), iOS lit la distance d'un Sang.
 // 184 le 2026-12-02 : `group-challenge:progressed` (#21256), iOS relit la semaine du défi de groupe en direct.
-export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 184;
+// 186 le 2026-12-04 : `unwell:declared` et `unwell:cleared` (#18749), iOS lit le signal « je ne me sens pas bien » d'un Sang.
+// 187 le 2026-12-04 : `kernel:state` (#21480, PR #21482), iOS lit l'état du coffre My Kernel.
+// 189 le 2026-12-04 : `activity:updated` et `activity:cleared` (#18750), iOS lit les pas du jour d'un Sang.
+// 191 le 2026-12-04 : `call-availability:updated` et `call-availability:cleared` (#18743), iOS lit « dispo pour un appel ».
+export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 191;
 
 export type SwiftProperty = {
   /** La clé du FIL : le `CodingKeys` s'il existe, sinon le nom Swift. */

@@ -91,7 +91,7 @@ struct ContactCardField: Identifiable, Equatable {
             switch self {
             case .phone: return "phone.fill"
             case .email: return "envelope.fill"
-            case .address: return "mappin.and.ellipse"
+            case .address: return MeeshySymbol.pin
             case .organization: return "building.2.fill"
             case .title: return "briefcase.fill"
             case .url: return "link"

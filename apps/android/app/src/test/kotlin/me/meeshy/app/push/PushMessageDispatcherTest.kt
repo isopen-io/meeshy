@@ -35,6 +35,7 @@ class PushMessageDispatcherTest {
         val waker = RecordingWaker()
         var batteryPulls = 0
         var probeAnswers = 0
+        val callAvailabilityCleared = mutableListOf<String>()
         val freshness: me.meeshy.sdk.call.CallFreshnessChecker = mockk {
             io.mockk.coEvery { check(any()) } returns me.meeshy.sdk.model.call.CallFreshness.Live
         }
@@ -61,6 +62,8 @@ class PushMessageDispatcherTest {
                 foreground = { false },
             ),
             fallHandler = me.meeshy.app.fall.FallPushHandler({}) { false },
+            circleSignalHandler = me.meeshy.app.unwell.CircleSignalPushHandler({}) { false },
+            callAvailabilityHandler = me.meeshy.app.callavailability.CallAvailabilityPushHandler({ callAvailabilityCleared += it }, {}) { false },
             messagePresenter = messagePresenter,
             freshness = freshness,
             observers = observers,
@@ -128,6 +131,16 @@ class PushMessageDispatcherTest {
 
         fixture.dispatcher.dispatch(push("type" to "wellness_check", "title" to "Tout va bien ?"))
 
+        verify(exactly = 1) { fixture.messagePresenter.present(any()) }
+    }
+
+    @Test
+    fun `app fermee, la fin de dispo pour un appel retire le statut et part en banniere servie`() {
+        val fixture = Fixture()
+
+        fixture.dispatcher.dispatch(push("type" to "call_availability_ended", "userId" to "awa"))
+
+        assertThat(fixture.callAvailabilityCleared).containsExactly("awa")
         verify(exactly = 1) { fixture.messagePresenter.present(any()) }
     }
 

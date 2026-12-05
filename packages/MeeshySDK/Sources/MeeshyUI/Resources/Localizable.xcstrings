@@ -95763,49 +95763,49 @@
         }
       }
     },
-    "profile.relation.action.shareOutside.subtitle": {
+    "profile.relation.action.shareOutside": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "خارج Meeshy: الرسائل، AirDrop، البريد…"
+            "value": "المشاركة خارج Meeshy"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Außerhalb von Meeshy: Nachrichten, AirDrop, E-Mail…"
+            "value": "Außerhalb von Meeshy teilen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Outside Meeshy: messages, AirDrop, email…"
+            "value": "Share outside Meeshy"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fuera de Meeshy: mensajes, AirDrop, correo…"
+            "value": "Compartir fuera de Meeshy"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hors de Meeshy : messages, AirDrop, e-mail…"
+            "value": "Partager hors de Meeshy"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fuori da Meeshy: messaggi, AirDrop, e-mail…"
+            "value": "Condividi fuori da Meeshy"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fora do Meeshy: mensagens, AirDrop, e-mail…"
+            "value": "Compartilhar fora do Meeshy"
           }
         }
       }

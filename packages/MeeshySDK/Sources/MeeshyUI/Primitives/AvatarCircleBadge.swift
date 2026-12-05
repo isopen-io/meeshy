@@ -79,7 +79,7 @@ struct AvatarCircleBadgeView: View, Equatable {
     let ringColor: Color
 
     var body: some View {
-        Image(systemName: AvatarCircleBadge.glyph(level))
+        Image(meeshySymbol: AvatarCircleBadge.glyph(level))
             .resizable()
             .scaledToFit()
             .fontWeight(.bold)

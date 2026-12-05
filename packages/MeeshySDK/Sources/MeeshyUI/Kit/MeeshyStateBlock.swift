@@ -130,7 +130,7 @@ public struct MeeshyStateBlock<Glyph: View>: View {
         let color = toneColor(recipe)
         let isDark = colorScheme == .dark
         return HStack(spacing: MeeshySpacing.md) {
-            Image(systemName: MeeshyStateBlockRecipe.glyph(of: kind, override: systemImage)).foregroundStyle(color)
+            Image(meeshySymbol: MeeshyStateBlockRecipe.glyph(of: kind, override: systemImage)).foregroundStyle(color)
                 .accessibilityHidden(true)
             Text(verbatim: title)
                 .meeshyScaledFont(MeeshyFont.labelSize, weight: .semibold)
@@ -177,7 +177,7 @@ public struct MeeshyStateBlock<Glyph: View>: View {
         Circle()
             .strokeBorder(color, style: StrokeStyle(lineWidth: MeeshyBorder.emphasis, dash: [4, 3]))
             .frame(width: CGFloat(MeeshyStateBlockRecipe.glyphDiameter), height: CGFloat(MeeshyStateBlockRecipe.glyphDiameter))
-            .overlay(Image(systemName: MeeshyStateBlockRecipe.glyph(of: kind, override: systemImage))
+            .overlay(Image(meeshySymbol: MeeshyStateBlockRecipe.glyph(of: kind, override: systemImage))
                 .font(MeeshyFont.relative(CGFloat(MeeshyStateBlockRecipe.glyphSize)))
                 .foregroundStyle(color))
             .offset(y: floats && !reduceMotion ? -CGFloat(MeeshyStateBlockRecipe.glyphFloat) : 0)
@@ -206,7 +206,7 @@ public struct MeeshyStateBlock<Glyph: View>: View {
         return HStack(spacing: MeeshySpacing.sm) {
             ForEach(tiles, id: \.self) { tile in
                 VStack(spacing: MeeshySpacing.xs) {
-                    Image(systemName: tile.systemImage)
+                    Image(meeshySymbol: tile.systemImage)
                         .meeshyScaledFont(MeeshyFont.headlineSize, weight: .semibold)
                         .foregroundStyle(color)
                     Text(verbatim: tile.caption)
@@ -230,7 +230,7 @@ public struct MeeshyStateBlock<Glyph: View>: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                 ForEach(Array(consequences.enumerated()), id: \.offset) { _, line in
                     Label { Text(verbatim: line).meeshyScaledFont(MeeshyFont.labelSize) } icon: {
-                        Image(systemName: MeeshyStateBlockRecipe.consequenceSystemImage(of: kind)).foregroundStyle(color)
+                        Image(meeshySymbol: MeeshyStateBlockRecipe.consequenceSystemImage(of: kind)).foregroundStyle(color)
                     }
                 }
             }
@@ -248,7 +248,7 @@ public struct MeeshyStateBlock<Glyph: View>: View {
     private func primaryButton(_ action: MeeshyStateBlockAction, recipe: MeeshyStateBlockRecipe, color: Color) -> some View {
         Button(action: action.perform) {
             HStack(spacing: MeeshySpacing.sm) {
-                if action.isPending { ProgressView() } else if let image = action.systemImage { Image(systemName: image) }
+                if action.isPending { ProgressView() } else if let image = action.systemImage { Image(meeshySymbol: image) }
                 Text(verbatim: action.title).meeshyScaledFont(MeeshyFont.bodySize, weight: .semibold)
             }
             .foregroundStyle(Color.white)

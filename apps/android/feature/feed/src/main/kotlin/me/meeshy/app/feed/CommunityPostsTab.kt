@@ -3,13 +3,18 @@ package me.meeshy.app.feed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,12 +36,16 @@ import me.meeshy.ui.theme.MeeshySpacing
 
 private const val SKELETON_CARDS = 3
 
-/** Ce que l'onglet Publications ouvre : un post sur son détail, un réel dans le lecteur, un auteur, un mot-dièse. */
+/**
+ * Ce que l'onglet Publications ouvre : un post sur son détail, un réel dans le lecteur, un auteur, un mot-dièse, et le
+ * composeur posé dans la communauté (#21456) — `null` retire l'action (non-membre, ou aucun hôte du composeur).
+ */
 data class CommunityPostsNavigation(
     val onOpenPost: (String) -> Unit,
     val onOpenReel: (String) -> Unit,
     val onOpenProfile: ((String) -> Unit)? = null,
     val onOpenHashtag: (String) -> Unit = {},
+    val onCreatePost: (() -> Unit)? = null,
 )
 
 /**
@@ -73,6 +82,7 @@ fun rememberCommunityPostsItems(
             loadingLabel = loading,
             onRetry = viewModel::retry,
             onCardAppeared = viewModel::loadMoreIfNeeded,
+            onCreatePost = navigation.onCreatePost,
         ) { post, modifier ->
             ListedPostCard(
                 post = post,
@@ -94,8 +104,12 @@ internal fun LazyListScope.communityPostsItems(
     loadingLabel: String,
     onRetry: () -> Unit,
     onCardAppeared: (String) -> Unit,
+    onCreatePost: (() -> Unit)? = null,
     card: @Composable (FeedPostPresentation, Modifier) -> Unit,
 ) {
+    if (onCreatePost != null && state.posts.isNotEmpty()) {
+        item(key = "community-posts-create", contentType = "community-posts-create") { CreatePostButton(onCreatePost) }
+    }
     if (state.showSkeleton) {
         items(SKELETON_CARDS, key = { "community-posts-skeleton-$it" }, contentType = { "community-posts-skeleton" }) { index ->
             MeeshySkeletonBox(
@@ -127,6 +141,8 @@ internal fun LazyListScope.communityPostsItems(
                     icon = MeeshyIcons.PhotoLibrary,
                     title = stringResource(R.string.community_posts_empty_title),
                     subtitle = "",
+                    actionLabel = onCreatePost?.let { stringResource(R.string.community_posts_create) },
+                    onAction = onCreatePost,
                     compact = true,
                 )
             }
@@ -145,5 +161,26 @@ internal fun LazyListScope.communityPostsItems(
                 )
             }
         }
+    }
+}
+
+/** « Créer une publication » au-dessus de la liste (iOS `createButton`, bouton bordé pleine largeur, 44 dp au moins). */
+@Composable
+private fun CreatePostButton(onCreatePost: () -> Unit) {
+    OutlinedButton(
+        onClick = onCreatePost,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MeeshySpacing.xl)
+            .padding(top = MeeshySpacing.md)
+            .heightIn(min = 44.dp),
+    ) {
+        Icon(MeeshyIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp), tint = MeeshyPalette.Indigo500)
+        Text(
+            text = stringResource(R.string.community_posts_create),
+            modifier = Modifier.padding(start = MeeshySpacing.sm),
+            style = MaterialTheme.typography.titleSmall,
+            color = MeeshyPalette.Indigo500,
+        )
     }
 }

@@ -131,7 +131,7 @@ struct BloodLocationSheet: View {
 
     private var mine: some View {
         VStack(spacing: 0) {
-            MeeshyToggleRow(LocationMapCopy.myPosition(ownShare, name: displayName), systemImage: "mappin.and.ellipse",
+            MeeshyToggleRow(LocationMapCopy.myPosition(ownShare, name: displayName), systemImage: MeeshySymbol.pin,
                             subtitle: seenByCount == 0 ? LocationMapCopy.nobodySeesMe : LocationMapCopy.seenBy(seenByCount), accessory: .chevron, showsDivider: true, tint: tint,
                             action: onShareMine)
             MeeshyToggleRow(BloodLocationCopy.ghostTitle, systemImage: "theatermasks",

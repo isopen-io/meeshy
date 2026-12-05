@@ -104,6 +104,24 @@ describe('le défilement', () => {
     expect(host.querySelector('[data-fall-glyph="responded"]')).not.toBeNull();
   });
 
+  test('un Sang qui ne se sent pas bien se dit avec la main tendue, jamais la batterie (#18749)', async () => {
+    const store = createPillAnnouncementStore();
+    store.getState().announce(said({ key: 'unwell:awa', text: 'Awa ne se sent pas bien', tone: 'warn', icon: { kind: 'unwell' } }));
+    const host = await mount(<Probe store={store} suppressed={false} />);
+    expect(host.querySelector('[data-unwell-glyph]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(host.querySelector('[data-battery-glyph]')).toBeNull();
+    expect(host.textContent).toContain('Awa ne se sent pas bien');
+  });
+
+  test('un Ami dispo pour un appel se dit avec le combiné coché, jamais la batterie (#18743)', async () => {
+    const store = createPillAnnouncementStore();
+    store.getState().announce(said({ key: 'call-availability:awa', text: 'Awa est dispo pour un appel', tone: 'good', icon: { kind: 'callAvailability' } }));
+    const host = await mount(<Probe store={store} suppressed={false} />);
+    expect(host.querySelector('[data-call-availability-glyph]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(host.querySelector('[data-battery-glyph]')).toBeNull();
+    expect(host.textContent).toContain('Awa est dispo pour un appel');
+  });
+
   test('retenue tant que la pastille dit plus urgent', async () => {
     const store = createPillAnnouncementStore();
     store.getState().announce(said());

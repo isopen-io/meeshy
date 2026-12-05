@@ -11,6 +11,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import { sendError, sendInternalError, sendSuccess } from '../../utils/response.js';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { validatePagination } from '../../utils/pagination';
 
 const logger = enhancedLogger.child({ module: 'MediaLibrary' });
 
@@ -28,7 +29,8 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
     const q = (request.query ?? {}) as Record<string, unknown>;
     const kind = mediaLibraryKind(q.kind);
     if (!kind) return sendError(reply, 400, 'kind must be story, reel or post', { code: 'INVALID_KIND' });
-    const limit = Math.min(Math.max(Number(q.limit) || 30, 1), 60);
+    // SSOT de la pagination (#21564) : une seule source décode une borne de page.
+    const { limit } = validatePagination(undefined, typeof q.limit === 'string' ? q.limit : undefined, { defaultLimit: 30, maxLimit: 60 });
     const cursor = typeof q.cursor === 'string' && /^[a-f0-9]{24}$/.test(q.cursor) ? q.cursor : null;
     try {
       const posts = await fastify.prisma.post.findMany({

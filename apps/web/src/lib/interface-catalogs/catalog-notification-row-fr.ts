@@ -37,6 +37,7 @@ const frNotificationRow = {
   'notifications.banner.play': 'Écouter',
   'notifications.banner.pause': 'Mettre en pause',
   'notifications.banner.speed': 'Vitesse de lecture',
+  'notifications.banner.position': 'Position de lecture',
   'notifications.preview.label': 'Aperçu de la conversation',
   'notifications.preview.close': 'Fermer l’aperçu',
   'notifications.preview.open': 'Ouvrir la conversation',

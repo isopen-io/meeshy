@@ -34,6 +34,8 @@ import me.meeshy.app.game.banner.gameProfileSlot
 import me.meeshy.app.navigation.InboundIntentGate
 import me.meeshy.app.navigation.LaunchExtras
 import me.meeshy.app.navigation.LaunchRouter
+import me.meeshy.app.unwell.CircleSignalTapRoute
+import me.meeshy.app.callavailability.CallAvailabilityTapRoute
 import me.meeshy.app.navigation.LaunchShortcut
 import me.meeshy.app.navigation.MeeshyApp
 import me.meeshy.app.navigation.ProvideRootSplash
@@ -68,6 +70,14 @@ import me.meeshy.sdk.localtime.LocalTimeStore
 import me.meeshy.sdk.sleep.SleepReporting
 import me.meeshy.sdk.sleep.SleepSettingsGateway
 import me.meeshy.sdk.sleep.SleepStore
+import me.meeshy.sdk.callavailability.CallAvailabilitySettingsGateway
+import me.meeshy.sdk.callavailability.CallAvailabilityStore
+import me.meeshy.sdk.unwell.UnwellSettingsGateway
+import me.meeshy.sdk.unwell.UnwellStore
+import me.meeshy.sdk.dailyactivity.DailyActivitySettingsGateway
+import me.meeshy.sdk.dailyactivity.DailyActivityStore
+import me.meeshy.sdk.dailyactivity.DailyStepsReporting
+import me.meeshy.sdk.dailyactivity.StepCounterSource
 import me.meeshy.sdk.motion.MotionActivitySource
 import me.meeshy.sdk.motion.MotionSettingsGateway
 import me.meeshy.sdk.motion.MotionStore
@@ -101,6 +111,14 @@ import me.meeshy.ui.component.localtime.LocalLocalTimeStore
 import me.meeshy.ui.component.sleep.LocalSleepReporting
 import me.meeshy.ui.component.sleep.LocalSleepSettings
 import me.meeshy.ui.component.sleep.LocalSleepStore
+import me.meeshy.ui.component.unwell.LocalUnwellSettings
+import me.meeshy.ui.component.unwell.LocalUnwellStore
+import me.meeshy.ui.component.callavailability.LocalCallAvailabilitySettings
+import me.meeshy.ui.component.callavailability.LocalCallAvailabilityStore
+import me.meeshy.ui.component.dailyactivity.LocalDailyActivitySettings
+import me.meeshy.ui.component.dailyactivity.LocalDailyActivityStore
+import me.meeshy.ui.component.dailyactivity.LocalDailyStepsReporting
+import me.meeshy.ui.component.dailyactivity.LocalStepCounterSource
 import me.meeshy.ui.component.motion.LocalMotionActivitySource
 import me.meeshy.ui.component.motion.LocalMotionSettings
 import me.meeshy.ui.component.motion.LocalMotionStore
@@ -219,6 +237,42 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var fallSettings: FallSettingsGateway
+
+    /** « Je ne me sens pas bien » des Sangs (#18749) : [LocalUnwellStore] le fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var unwellStore: UnwellStore
+
+    @Inject
+    lateinit var unwellSettings: UnwellSettingsGateway
+
+    /** « Dispo pour un appel » (#18743) : [LocalCallAvailabilityStore] le fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var callAvailabilityStore: CallAvailabilityStore
+
+    @Inject
+    lateinit var callAvailabilitySettings: CallAvailabilitySettingsGateway
+
+    /** Les pas du jour des Sangs (#18750) : [LocalDailyActivityStore] le fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var dailyActivityStore: DailyActivityStore
+
+    @Inject
+    lateinit var dailyActivitySettings: DailyActivitySettingsGateway
+
+    /** Le podomètre et le rapporteur, pour la section de « Moi » (#18750). */
+    @Inject
+    lateinit var stepCounterSource: StepCounterSource
+
+    @Inject
+    lateinit var dailyStepsReporting: DailyStepsReporting
+
+    /** Le toucher d'un `circle_signal` ouvre le direct en cache, sinon le profil (#18749). */
+    @Inject
+    lateinit var circleSignalTap: CircleSignalTapRoute
+
+    /** Le toucher de « Awa est dispo pour un appel » ouvre le direct en cache, sinon le profil (#18743). */
+    @Inject
+    lateinit var callAvailabilityTap: CallAvailabilityTapRoute
 
     /** Le toucher de « Tout va bien ? » répond « Je vais bien » (#18738). */
     @Inject
@@ -373,6 +427,14 @@ class MainActivity : ComponentActivity() {
                         LocalBloodDistanceStore provides bloodDistanceStore,
                         LocalFallStore provides fallStore,
                         LocalFallSettings provides fallSettings,
+                        LocalUnwellStore provides unwellStore,
+                        LocalUnwellSettings provides unwellSettings,
+                        LocalCallAvailabilityStore provides callAvailabilityStore,
+                        LocalCallAvailabilitySettings provides callAvailabilitySettings,
+                        LocalDailyActivityStore provides dailyActivityStore,
+                        LocalDailyActivitySettings provides dailyActivitySettings,
+                        LocalStepCounterSource provides stepCounterSource,
+                        LocalDailyStepsReporting provides dailyStepsReporting,
                         LocalConversationViewers provides conversationViewing.viewers,
                         // Le niveau et le rang d'un membre, posés sur sa bannière (iOS `ProfileSheetEnvironment`).
                         LocalProfileGameSlot provides gameSlot,
@@ -429,6 +491,28 @@ class MainActivity : ComponentActivity() {
             return null
         }
         wellnessTapAnswer.onTap(extras.tap)
+        circleSignalTap.userOf(extras.tap)?.let { userId ->
+            if (acts) {
+                val notificationId = extras.tap.notificationId
+                lifecycleScope.launch {
+                    val route = circleSignalTap.route(userId)
+                    pendingTapNotificationId = notificationId
+                    launchRoute = route
+                }
+            }
+            return null
+        }
+        callAvailabilityTap.userOf(extras.tap)?.let { userId ->
+            if (acts) {
+                val notificationId = extras.tap.notificationId
+                lifecycleScope.launch {
+                    val route = callAvailabilityTap.route(userId)
+                    pendingTapNotificationId = notificationId
+                    launchRoute = route
+                }
+            }
+            return null
+        }
         val tapRoute = LaunchRouter.route(extras, sessionRepository.currentUserId)
         pendingTapNotificationId = extras.tap.notificationId.takeIf { tapRoute != null && extras.callId.isNullOrBlank() }
         val route = tapRoute ?: LaunchRouter.routeForDeepLink(intent.dataString)

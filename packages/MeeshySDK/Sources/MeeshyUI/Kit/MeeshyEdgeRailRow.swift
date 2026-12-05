@@ -58,7 +58,7 @@ public struct MeeshyEdgeRailRowFace: View, Equatable {
     private var glyph: some View {
         Group {
             switch item.glyph {
-            case .system(let name): Image(systemName: name)
+            case .system(let name): Image(meeshySymbol: name)
             case .text(let text): Text(text)
             }
         }

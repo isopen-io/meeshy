@@ -115,6 +115,36 @@ final class CommunityDetailViewModelTests: XCTestCase {
         XCTAssertEqual(service.getConversationsCallCount, 0)
     }
 
+    // #21455 — « Créer une publication » suit `mayPublishInCommunity` : un
+    // membre de tout rôle ou le créateur, jamais un visiteur.
+    func test_mayPublish_membre_moderateur_createur_oui_visiteur_non() async {
+        let cas: [(reader: String, role: String?, attendu: Bool)] = [
+            ("u-member", "member", true),
+            ("u-mod", "moderator", true),
+            ("u-creator", nil, true),
+            ("u-visitor", nil, false),
+        ]
+        for (reader, role, attendu) in cas {
+            let service = MockCommunityService()
+            service.getResult = .success(CommunityStubs.community(createdBy: "u-creator", members: nil, currentUserRole: role))
+            let viewModel = CommunityDetailViewModel(communityId: "c1", service: service, currentUserId: { reader })
+
+            await viewModel.load()
+
+            XCTAssertEqual(viewModel.mayPublish, attendu, "\(reader) (\(role ?? "aucun rôle"))")
+        }
+    }
+
+    func test_mayPublish_lecteurRetire_perdLAction() async {
+        let (viewModel, _) = memberSUT()
+        await viewModel.load()
+        XCTAssertTrue(viewModel.mayPublish)
+
+        await viewModel.apply(CommunityStubs.memberChange(userId: "u-mod", memberCount: 8, role: nil))
+
+        XCTAssertFalse(viewModel.mayPublish)
+    }
+
     // #16878 — les publications d'une communauté vivent en cache : la quitter
     // les retire (une communauté privée ne se relit plus hors ligne), la
     // rejoindre les fait relire (un membre peut lire plus qu'un visiteur).

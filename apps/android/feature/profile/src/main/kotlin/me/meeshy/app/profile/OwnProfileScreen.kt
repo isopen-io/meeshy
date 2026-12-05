@@ -82,6 +82,9 @@ import me.meeshy.ui.component.phonereachability.PhoneReachabilitySharingSwitch
 import me.meeshy.ui.component.retouch.EntityImageRetouchHost
 import me.meeshy.ui.component.retouch.rememberEntityImageRetouch
 import me.meeshy.ui.component.retouch.rememberEntityImagePicker
+import me.meeshy.ui.component.unwell.UnwellSelfSection
+import me.meeshy.ui.component.callavailability.CallAvailabilitySelfSection
+import me.meeshy.ui.component.dailyactivity.DailyActivitySelfSection
 
 /** Durée d'affichage de la capsule d'erreur (iOS : 3 s). */
 private const val ERROR_CAPSULE_MILLIS = 3_000L
@@ -348,6 +351,12 @@ internal fun OwnProfileBody(
             SleepSharingSection()
             // Partager mon mode de déplacement (#18742) : la coupure globale, ce qui part, à qui, comment l'arrêter.
             MotionSharingSection()
+            // Prévenir mes Sangs si je ne me sens pas bien (#18749) : le geste en un tap, et l'accord global jamais coché d'avance.
+            UnwellSelfSection()
+            // Partager mes pas du jour (#18750) : l'accord global jamais coché d'avance, ce qui part, à qui, combien de temps.
+            DailyActivitySelfSection()
+            // Dispo pour un appel (#18743) : « 1 heure » ou « Ce soir » en un tap, puis « Plus dispo » ; le geste vaut accord.
+            CallAvailabilitySelfSection()
             // Détection de chute (#18748) : elle n'existe pas sur Android, et la ligne le dit (Apple Watch + app iPhone).
             FallSelfNotice()
         }

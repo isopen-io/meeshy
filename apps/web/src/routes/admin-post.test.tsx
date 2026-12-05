@@ -328,12 +328,16 @@ describe('AdminPostPanel — les cartes, et ce que la fiche servait sans écran 
     expect(text(document, '[data-admin-story-link-inert]')).toContain('javascript:alert(1)');
   });
 
-  test('la piste audio d’un statut est JOUABLE : un <audio controls>, avec sa durée', async () => {
+  test('la piste audio d’un statut est JOUABLE par le lecteur partagé : anneau, onde, durée dite une fois (#21529)', async () => {
     await ouvrir([served(STORY)], at('content'));
-    const audio = document.querySelector('[data-admin-post-audio] audio');
-    expect(audio?.hasAttribute('controls')).toBe(true);
+    const player = document.querySelector('[data-admin-post-audio] [data-compact-audio]');
+    const audio = player?.querySelector('audio');
+    expect(audio?.hasAttribute('controls')).toBe(false);
     expect(audio?.getAttribute('src')).toContain('statut.mp3');
-    expect(text(document, '[data-admin-post-audio]')).toMatch(/Piste audio · 8\s+s/);
+    expect(player?.getAttribute('aria-label')).toBe('Piste audio');
+    expect(player?.querySelector('[data-kit-play-ring] [role="progressbar"]')).not.toBeNull();
+    expect(player?.querySelector('.kit-wave-counter')?.textContent).toBe('0:08');
+    expect(text(document, '[data-admin-post-audio]')).not.toMatch(/8\s+s/);
   });
 
   test('la transcription d’un média se lit, avec sa langue nommée', async () => {
