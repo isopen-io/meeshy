@@ -47,8 +47,8 @@ internal class BubbleTextDecor(
 
 /**
  * The text body of a standard bubble. A deleted message reads the italic "Message deleted"
- * tombstone; otherwise the text renders when non-blank or when there is no attachment to carry
- * the bubble — as large free emoji for an emoji-only message (centered under a quote), else as
+ * tombstone; otherwise the text renders when non-blank or when neither an attachment nor a body accessory (a link or
+ * content card, a poll) carries the bubble — a blank line above a card is the band iOS never draws (#21927) — as large free emoji for an emoji-only message (centered under a quote), else as
  * rich text (mentions, links, search highlight). A very long text opens on its excerpt and « Read more » unfolds it for
  * good, like the flat row (#16465, iOS `BubbleExpandableText`, #16463).
  */
@@ -57,6 +57,7 @@ internal fun ColumnScope.BubbleTextBody(
     content: BubbleContent,
     onColor: Color,
     decor: BubbleTextDecor,
+    hasBodyAccessory: Boolean = false,
 ) {
     if (content.isDeleted) {
         Text(
@@ -72,7 +73,7 @@ internal fun ColumnScope.BubbleTextBody(
             fontStyle = FontStyle.Italic,
             color = onColor.copy(alpha = 0.6f),
         )
-    } else if (content.text.isNotBlank() || !content.hasRenderedAttachments) {
+    } else if (content.text.isNotBlank() || (!content.hasRenderedAttachments && !hasBodyAccessory)) {
         val emojiFontSize = EmojiDetector.fontSizeSp(content.emojiOnlyCount)
         if (emojiFontSize != null) {
             Text(
