@@ -217,7 +217,7 @@
       "firstScreen": 108
     },
     "me-progression-atlas": {
-      "total": 75,
+      "total": 78,
       "firstScreen": 73
     },
     "me-progression-badges": {
@@ -229,19 +229,19 @@
       "firstScreen": 43
     },
     "me-progression-defis": {
-      "total": 186,
+      "total": 189,
       "firstScreen": 82
     },
     "me-progression-ligue": {
-      "total": 190,
+      "total": 193,
       "firstScreen": 71
     },
     "me-progression-prestige": {
-      "total": 30,
-      "firstScreen": 30
+      "total": 33,
+      "firstScreen": 33
     },
     "me-progression-reglages": {
-      "total": 141,
+      "total": 144,
       "firstScreen": 62
     },
     "me-progression-regles": {
@@ -249,20 +249,20 @@
       "firstScreen": 129
     },
     "me-progression-saison": {
-      "total": 136,
+      "total": 139,
       "firstScreen": 98
     },
     "me-progression-succes": {
-      "total": 48,
-      "firstScreen": 48
+      "total": 51,
+      "firstScreen": 51
     },
     "me-progression-tableau-de-bord": {
       "total": 154,
       "firstScreen": 100
     },
     "me-progression-vitrine": {
-      "total": 76,
-      "firstScreen": 76
+      "total": 79,
+      "firstScreen": 79
     },
     "me-sounds": {
       "total": 4,
@@ -557,14 +557,14 @@
     "me-progression-atlas": {
       "de": {
         "total": 75,
-        "firstScreen": 72
-      },
-      "a": {
-        "total": 75,
         "firstScreen": 73
       },
-      "motif": "Le premier écran avait été capturé hors CI, plus bas que ce que la CI mesure ; le total ne bouge pas",
-      "issue": 18238
+      "a": {
+        "total": 78,
+        "firstScreen": 73
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
     },
     "me-progression-badges": {
       "de": {
@@ -592,27 +592,27 @@
     },
     "me-progression-ligue": {
       "de": {
-        "total": 199,
-        "firstScreen": 66
-      },
-      "a": {
         "total": 190,
         "firstScreen": 71
       },
-      "motif": "Une phrase dit ce qu'est la joute (groupe de 30, 7 qui montent, 5 qui descendent) ; la légende « étincelles » ne se répète plus sur chaque ligne du classement, seule la valeur reste vue",
-      "issue": 18148
+      "a": {
+        "total": 193,
+        "firstScreen": 71
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
     },
     "me-progression-reglages": {
       "de": {
         "total": 141,
-        "firstScreen": 59
-      },
-      "a": {
-        "total": 141,
         "firstScreen": 62
       },
-      "motif": "Le premier écran avait été capturé hors CI à 59 ; la CI en mesure 62 à total inchangé (141), toujours sous les 69 d'avant l'épure du jeu",
-      "issue": 18238
+      "a": {
+        "total": 144,
+        "firstScreen": 62
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
     },
     "login": {
       "de": {
@@ -746,12 +746,149 @@
       "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
       "issue": 21170
     },
-    "chats": {"de": {"total": 312, "firstScreen": 100}, "a": {"total": 318, "firstScreen": 100}, "motif": "Les accès rapides du démarrage suivent ceux d'iOS (ConversationListQuickActions, #21704) : « Chercher des membres à qui écrire », « Voir mes filleuls », « Nouveau message », « Publier un post » et « Lien raccourci » sont des portes nommées comme sur iOS, pas de la prose ; l'indice et le (i) d'« Inviter des amis » quittent l'écran ; le premier écran ne bouge pas. Relèvement précédent (#21316, 274 → 312) : La bande des suggestions d'amis se pose en queue de liste, sous les actions de démarrage : trois personnes proposées, chacune avec son nom, sa raison et « Ajouter », puis « Voir tout » — des personnes et un geste, pas de prose ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21704},
-    "share": {"de": {"total": 312, "firstScreen": 105}, "a": {"total": 318, "firstScreen": 105}, "motif": "Le partage s'ouvre sur la liste, qui porte les accès rapides d'iOS (même relèvement que « chats », #21704) ; le premier écran ne bouge pas. Relèvement précédent (#21316, 297 → 312) : Le partage s'ouvre sur la liste, qui porte désormais la bande des suggestions d'amis en queue (même relèvement que « chats ») ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21704},
-    "discover": {"de": {"total": 119, "firstScreen": 56}, "a": {"total": 122, "firstScreen": 56}, "motif": "#21589 : la vue Amis ouvre « Mes amis » et les cercles par les deux tuiles « Mon réseau » posées en tête, comme iOS — un titre de section et deux libellés d'un mot (« Amis », « Cercles »), pendant que le lien « Cercles » quitte l'en-tête : trois mots de repère de navigation, pas de prose ; Relèvement précédent (#21317, 38 → 119) : /discover n'ouvre plus sur un onglet à moitié vide mais sur UNE liste : les demandes à répondre, les suggestions du jour et les demandes en attente y sont visibles sans changer d'onglet — des personnes (nom, identifiant, message, raison) et leurs gestes, sous trois titres de section ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21589},
-    "me-bookmarks": {"de": {"total": 84, "firstScreen": 35}, "a": {"total": 86, "firstScreen": 35}, "motif": "Un réel enregistré nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose ; le premier écran ne bouge pas", "issue": 21765},
-    "feed": {"de": {"total": 360, "firstScreen": 29}, "a": {"total": 371, "firstScreen": 29}, "motif": "La carte d'un réel nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose. Le carrousel d'une publication monte toutes ses pages, comme la pagination de PostMediaCarousel sur iOS : la page suivante glisse avec sa légende au lieu d'apparaître après le geste ; les neuf mots sont les légendes des pages 2 et 3, atteintes par le balayage, et le premier écran ne bouge pas. Relèvement précédent (#21529, 357 → 360) : Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas", "issue": 21765},
-    "settings-notifications-volet": {"de": {"total": 153, "firstScreen": 92}, "a": {"total": 188, "firstScreen": 45}, "motif": "Le volet porte les vingt-huit bascules de NotificationSettingsView sur iOS au lieu de neuf : chaque mot ajouté est le LIBELLÉ d'une bascule (réponses, mentions, réactions, demandes de contact, publications, commentaires…) ou le titre de sa section (« Conversations », « Contacts et groupes », « Fil social »), aucune phrase d'explication ; le premier écran descend de 92 à 45", "issue": 21807},
-    "settings-confidentialite": {"de": {"total": 134, "firstScreen": 99}, "a": {"total": 139, "firstScreen": 99}, "motif": "Le volet gagne la section « Données » et sa bascule « Analytique » (PrivacySettingsView sur iOS), et le bloc « Chiffrement » se résume d'une ligne, son détail passé derrière un (i) : des libellés et un résumé, pas de prose ; le premier écran ne bouge pas", "issue": 21807}
+    "chats": {
+      "de": {
+        "total": 312,
+        "firstScreen": 100
+      },
+      "a": {
+        "total": 318,
+        "firstScreen": 100
+      },
+      "motif": "Les accès rapides du démarrage suivent ceux d'iOS (ConversationListQuickActions, #21704) : « Chercher des membres à qui écrire », « Voir mes filleuls », « Nouveau message », « Publier un post » et « Lien raccourci » sont des portes nommées comme sur iOS, pas de la prose ; l'indice et le (i) d'« Inviter des amis » quittent l'écran ; le premier écran ne bouge pas. Relèvement précédent (#21316, 274 → 312) : La bande des suggestions d'amis se pose en queue de liste, sous les actions de démarrage : trois personnes proposées, chacune avec son nom, sa raison et « Ajouter », puis « Voir tout » — des personnes et un geste, pas de prose ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose",
+      "issue": 21704
+    },
+    "share": {
+      "de": {
+        "total": 312,
+        "firstScreen": 105
+      },
+      "a": {
+        "total": 318,
+        "firstScreen": 105
+      },
+      "motif": "Le partage s'ouvre sur la liste, qui porte les accès rapides d'iOS (même relèvement que « chats », #21704) ; le premier écran ne bouge pas. Relèvement précédent (#21316, 297 → 312) : Le partage s'ouvre sur la liste, qui porte désormais la bande des suggestions d'amis en queue (même relèvement que « chats ») ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose",
+      "issue": 21704
+    },
+    "discover": {
+      "de": {
+        "total": 119,
+        "firstScreen": 56
+      },
+      "a": {
+        "total": 122,
+        "firstScreen": 56
+      },
+      "motif": "#21589 : la vue Amis ouvre « Mes amis » et les cercles par les deux tuiles « Mon réseau » posées en tête, comme iOS — un titre de section et deux libellés d'un mot (« Amis », « Cercles »), pendant que le lien « Cercles » quitte l'en-tête : trois mots de repère de navigation, pas de prose ; Relèvement précédent (#21317, 38 → 119) : /discover n'ouvre plus sur un onglet à moitié vide mais sur UNE liste : les demandes à répondre, les suggestions du jour et les demandes en attente y sont visibles sans changer d'onglet — des personnes (nom, identifiant, message, raison) et leurs gestes, sous trois titres de section ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose",
+      "issue": 21589
+    },
+    "me-bookmarks": {
+      "de": {
+        "total": 84,
+        "firstScreen": 35
+      },
+      "a": {
+        "total": 86,
+        "firstScreen": 35
+      },
+      "motif": "Un réel enregistré nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose ; le premier écran ne bouge pas",
+      "issue": 21765
+    },
+    "feed": {
+      "de": {
+        "total": 360,
+        "firstScreen": 29
+      },
+      "a": {
+        "total": 371,
+        "firstScreen": 29
+      },
+      "motif": "La carte d'un réel nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose. Le carrousel d'une publication monte toutes ses pages, comme la pagination de PostMediaCarousel sur iOS : la page suivante glisse avec sa légende au lieu d'apparaître après le geste ; les neuf mots sont les légendes des pages 2 et 3, atteintes par le balayage, et le premier écran ne bouge pas. Relèvement précédent (#21529, 357 → 360) : Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas",
+      "issue": 21765
+    },
+    "settings-notifications-volet": {
+      "de": {
+        "total": 153,
+        "firstScreen": 92
+      },
+      "a": {
+        "total": 188,
+        "firstScreen": 45
+      },
+      "motif": "Le volet porte les vingt-huit bascules de NotificationSettingsView sur iOS au lieu de neuf : chaque mot ajouté est le LIBELLÉ d'une bascule (réponses, mentions, réactions, demandes de contact, publications, commentaires…) ou le titre de sa section (« Conversations », « Contacts et groupes », « Fil social »), aucune phrase d'explication ; le premier écran descend de 92 à 45",
+      "issue": 21807
+    },
+    "settings-confidentialite": {
+      "de": {
+        "total": 134,
+        "firstScreen": 99
+      },
+      "a": {
+        "total": 139,
+        "firstScreen": 99
+      },
+      "motif": "Le volet gagne la section « Données » et sa bascule « Analytique » (PrivacySettingsView sur iOS), et le bloc « Chiffrement » se résume d'une ligne, son détail passé derrière un (i) : des libellés et un résumé, pas de prose ; le premier écran ne bouge pas",
+      "issue": 21807
+    },
+    "me-progression-defis": {
+      "de": {
+        "total": 186,
+        "firstScreen": 82
+      },
+      "a": {
+        "total": 189,
+        "firstScreen": 82
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-prestige": {
+      "de": {
+        "total": 30,
+        "firstScreen": 30
+      },
+      "a": {
+        "total": 33,
+        "firstScreen": 33
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-saison": {
+      "de": {
+        "total": 136,
+        "firstScreen": 98
+      },
+      "a": {
+        "total": 139,
+        "firstScreen": 98
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-succes": {
+      "de": {
+        "total": 48,
+        "firstScreen": 48
+      },
+      "a": {
+        "total": 51,
+        "firstScreen": 51
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-vitrine": {
+      "de": {
+        "total": 76,
+        "firstScreen": 76
+      },
+      "a": {
+        "total": 79,
+        "firstScreen": 79
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    }
   }
 }
