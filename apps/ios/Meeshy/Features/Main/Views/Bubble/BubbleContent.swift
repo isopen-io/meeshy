@@ -476,6 +476,8 @@ nonisolated struct BubbleContent: Equatable {
     /// « dis-lui salut » (#16338) — l'invite qu'un avis d'arrivée offre à ce lecteur, lue
     /// par TOUS les modes de lecture (Bulles, Focal, Script) ; `nil` sinon.
     var arrivalsInvite: String? = nil
+    /// Le sondage d'un message `poll` (#12640) : la carte se pose sous la question.
+    var poll: PollReference? = nil
 
     /// #13622 — ce que la conversation porteuse permet aux cartes de visite de
     /// faire du réseau ; `.unknown` (défaut) ne résout rien.
@@ -585,6 +587,7 @@ nonisolated struct BubbleContent: Equatable {
             && lhs.joinNotice == rhs.joinNotice
             && lhs.sticker == rhs.sticker
             && lhs.arrivalsInvite == rhs.arrivalsInvite
+            && lhs.poll == rhs.poll
             && lhs.contactCardScope == rhs.contactCardScope
     }
 }

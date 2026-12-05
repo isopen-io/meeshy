@@ -49,7 +49,7 @@ extension EnvironmentValues {
 /// L'envoi et ce qu'il dit : « Envoyé à … » ouvre la conversation au toucher, un échec rend le texte.
 @MainActor
 struct StoryPrivateReplyDelivery {
-    var send: (_ text: String, _ reply: StoryPrivateReply) async throws -> String = { text, reply in
+    var send: @MainActor (_ text: String, _ reply: StoryPrivateReply) async throws -> String = { text, reply in
         try await MoodReplySender().sendReply(text, postId: reply.storyId, authorId: reply.authorId)
     }
     var announceSent: (_ message: String, _ open: @escaping () -> Void) -> Void = { message, open in

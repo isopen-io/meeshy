@@ -25,7 +25,7 @@ struct KernelIntroView: View {
                 }
                 MeeshyButton(String(localized: "kernel.intro.create", defaultValue: "Créer mon code"), width: .fill, action: onCreate)
             }
-            .padding(24)
+            .padding(MeeshySpacing.xxl)
         }
     }
 
@@ -48,7 +48,7 @@ struct KernelNote: View {
             Image(systemName: "info.circle.fill").foregroundStyle(tint).accessibilityHidden(true)
             Text(text).font(.subheadline)
         }
-        .padding(14)
+        .padding(MeeshySpacing.mdPlus)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14).fill(tint.opacity(0.12)))
     }
@@ -72,7 +72,7 @@ struct KernelCreateView: View {
                 Text(String(localized: "kernel.created.body", defaultValue: "Retiens ton code : il n'existe aucune récupération. Tu peux le changer, et donner un code propre à chaque catégorie, dans les réglages du Kernel."))
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)
             }
-            .padding(24)
+            .padding(MeeshySpacing.xxl)
         } else {
             KernelPinPad(
                 title: first == nil
@@ -145,7 +145,7 @@ struct KernelUnlockView: View {
         if info.nextConsequenceIsDestroy {
             return String(localized: "kernel.unlock.beforeDestroy", defaultValue: "Encore \(n) essai(s) avant la destruction du Kernel.")
         }
-        let pause = KernelDuration.text(info.nextPause)
+        let pause = MediaFormat.duration(info.nextPause, style: .approximate)
         return String(localized: "kernel.unlock.beforePause", defaultValue: "Encore \(n) essai(s) avant une pause de \(pause).")
     }
 
@@ -182,7 +182,7 @@ struct KernelFinalWarningView: View {
             MeeshyButton(String(localized: "kernel.final.continue", defaultValue: "Saisir mon code"), kind: .glass, width: .fill, action: onContinue)
             MeeshyButton(String(localized: "kernel.final.cancel", defaultValue: "Annuler"), kind: .text, width: .fill) { dismiss() }
         }
-        .padding(28)
+        .padding(MeeshySpacing.xxxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MeeshyColors.errorDark.ignoresSafeArea())
     }
@@ -204,7 +204,7 @@ struct KernelLockoutView: View {
                 .accessibilityLabel(String(localized: "kernel.pause.until", defaultValue: "Prochain essai possible") + " " + until.formatted(date: .abbreviated, time: .shortened))
             MeeshyButton(String(localized: "kernel.pause.notMe", defaultValue: "Ce n'était pas moi : tout supprimer"), kind: .danger, width: .fill, action: onDestroyRequest)
         }
-        .padding(24)
+        .padding(MeeshySpacing.xxl)
     }
 }
 
@@ -227,17 +227,7 @@ struct KernelDestroyedView: View {
             }
             MeeshyButton(String(localized: "kernel.destroyed.recreate", defaultValue: "Recréer un Kernel"), width: .fill, action: onRecreate)
         }
-        .padding(24)
-    }
-}
-
-enum KernelDuration {
-    static func text(_ seconds: TimeInterval) -> String {
-        let formatter = DateComponentsFormatter()
-        formatter.allowedUnits = seconds >= 86_400 ? [.day, .hour] : [.hour, .minute]
-        formatter.unitsStyle = .full
-        formatter.maximumUnitCount = 2
-        return formatter.string(from: seconds) ?? ""
+        .padding(MeeshySpacing.xxl)
     }
 }
 

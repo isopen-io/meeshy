@@ -12,6 +12,8 @@ enum PrimaryAction: String, Equatable {
     /// **Les actions du TYPE** (#11214), que la loi propose après Répondre :
     /// le lien (ouvrir, copier), le lieu (ouvrir dans Plans, copier l'adresse).
     case openLink, copyLink, openInMaps, copyAddress
+    /// **Voir les résultats** d'un sondage (#12640) : la feuille en direct.
+    case viewResults
     /// **Composer** (lot 5, O13) — ouvre l'atelier sur le média reçu, déjà
     /// posé. Elle vit dans la liste VERTICALE et non dans « Plus… » parce que
     /// O13 fixe le budget à DEUX gestes : la feuille en coûterait trois.

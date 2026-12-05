@@ -139,7 +139,8 @@ nonisolated enum ComposerHDRPhotoEncoding {
                         context: CIContext = ComposerLookGPU.context) -> Data? {
         guard #available(iOS 18.0, *) else { return nil }
         let prise = original.flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }
-        let proprietes = prise.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] } ?? [:]
+        let proprietes = (prise.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] } ?? [:])
+            .filter { carriedKeys.contains($0.key) }
         let primaire = CIImage(cgImage: sdr)
             .settingProperties(ComposerPhotoEncoding.metadata(proprietes, for: sdr, quality: quality))
         let espace = ComposerPhotoLookRule.colorSpace(of: sdr)
@@ -151,5 +152,12 @@ nonisolated enum ComposerHDRPhotoEncoding {
         let octets = (heic ? context.heifRepresentation(of: primaire, format: .RGBA8, colorSpace: espace, options: options) : nil)
             ?? context.jpegRepresentation(of: primaire, colorSpace: espace, options: options)
         return octets.flatMap { ComposerPhotoHDRRule.carriesGainMap($0) ? $0 : nil }
+    }
+
+    /// Ce qui suit la photo : date, appareil, lieu, légende — jamais ce que la prise dit
+    /// de SA carte de gain ou de ses dimensions, que l'encodeur réécrit.
+    static var carriedKeys: Set<CFString> {
+        [kCGImagePropertyExifDictionary, kCGImagePropertyTIFFDictionary,
+         kCGImagePropertyGPSDictionary, kCGImagePropertyIPTCDictionary]
     }
 }
