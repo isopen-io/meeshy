@@ -56,7 +56,7 @@ class GameRulesRoutesTest {
 
     @Test
     fun `every dedicated address is one the rules know how to open`() {
-        (GamePage.entries.map(GameRoutes::rulesEntry) + ProgressionSection.entries.mapNotNull(GameRoutes::rulesEntry))
+        (GamePage.entries.map { GameRoutes.rulesEntry(it) } + ProgressionSection.entries.mapNotNull { GameRoutes.rulesEntry(it) })
             .map { it.removePrefix("progression/rules/") }
             .forEach { wire -> assertThat(GameRulesFocus.parse(wire) != null || GameRulesSection.fromWire(wire) != null).isTrue() }
     }

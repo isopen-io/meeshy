@@ -20,7 +20,7 @@ class ProgressionConceptOrderTest {
             "R.string.game_fiche_where",
             "R.string.game_concept_section_act",
             "ConceptWhatSection(",
-            "R.string.game_door_rules",
+            "GameRulesDoor(",
             "R.string.game_fiche_earn",
             "R.string.game_fiche_more",
         )
