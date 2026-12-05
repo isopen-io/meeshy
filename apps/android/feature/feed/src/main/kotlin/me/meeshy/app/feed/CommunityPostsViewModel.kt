@@ -17,6 +17,7 @@ import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.PostEngagementPatch
+import me.meeshy.sdk.model.SocketPostCreatedData
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.PostRepository
@@ -53,7 +54,8 @@ private data class CommunityPostsStatus(
  * iOS) : la copie du disque se peint avant le réseau, une copie périmée se revalide en silence, le
  * squelette ne paraît que sur un cache vide, et un échec ne se dit que quand rien n'est peint. Les
  * gestes des cartes sont ceux du fil ([ListedPostActions]) ; les événements en direct (suppression,
- * j'aime, commentaires) suivent la liste ouverte comme celle des favoris.
+ * j'aime, commentaires) suivent la liste ouverte comme celle des favoris, et une publication posée dans la
+ * communauté y entre en tête dès son `post:created` ([CommunityPostArrival], #20750).
  */
 @HiltViewModel
 class CommunityPostsViewModel @Inject constructor(
@@ -188,11 +190,36 @@ class CommunityPostsViewModel @Inject constructor(
     }
 
     private fun followLive(socket: SocialSocketManager) {
+        socket.subscribeFeed()
+        viewModelScope.launch {
+            socket.postCreated.collect { payload ->
+                try {
+                    admitArrival(payload)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Une arrivée illisible est ignorée : la collecte continue.
+                }
+            }
+        }
         follow(socket.postDeleted) { list, e -> list.removed(e.postId) }
         follow(socket.postLiked) { list, e -> list.patched(e.postId) { PostEngagementPatch.liked(it, e.likesCount, mine(e.userId, true)) } }
         follow(socket.postUnliked) { list, e -> list.patched(e.postId) { PostEngagementPatch.liked(it, e.likesCount, mine(e.userId, false)) } }
         follow(socket.commentAdded) { list, e -> list.patched(e.postId) { PostEngagementPatch.commented(it, e.commentCount) } }
         follow(socket.commentDeleted) { list, e -> list.patched(e.postId) { PostEngagementPatch.commented(it, e.commentCount) } }
+    }
+
+    /**
+     * `post:created` part vers la feed room du lecteur, rejointe ci-dessus (idempotent, jamais quittée ici — elle
+     * appartient au fil). Une publication de CETTE communauté entre en tête de l'onglet et s'écrit au disque.
+     */
+    private suspend fun admitArrival(payload: SocketPostCreatedData) {
+        val id = communityId ?: return
+        val before = listState.value
+        val after = CommunityPostArrival.admit(before, id, payload)
+        if (after === before) return
+        listState.value = after
+        persistCurrent(id)
     }
 
     /** Le cœur ne suit que le geste du lecteur ; celui de n'importe qui déplace le total (loi de `PostEngagementBinding`). */

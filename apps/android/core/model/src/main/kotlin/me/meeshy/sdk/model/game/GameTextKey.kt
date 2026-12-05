@@ -215,6 +215,7 @@ public enum class GameTextKey(public val androidName: String, public val form: G
     BannerOfferingOpen("game2_banner_offering_open", GameTextForm.Plain),
     BannerOfferingOpenedA11y("game2_banner_offering_opened_a11y", GameTextForm.Plain),
     BannerOfferingReady("game2_banner_offering_ready", GameTextForm.Plain),
+    ChestRewardPoints("game_chest_reward_points", GameTextForm.Plain),
     BannerSeasonShort("game2_banner_season_short", GameTextForm.Plain),
     BannerSeasonA11y("game2_banner_season_a11y", GameTextForm.Plain),
     BannerTrophiesA11y("game2_banner_trophies_a11y", GameTextForm.Plain),
