@@ -8,6 +8,7 @@ import { StoryActionRail } from '@/components/story-action-rail';
 import { ViewerExitButton } from '@/components/viewer-chrome';
 import { parseCanvasDocument } from '@/lib/canvas/document';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { resolveStoryActionRailPlan } from '@/lib/stories/action-rail';
 
 import { StoryBottomBar, StoryTopBar } from './story-chrome';
@@ -477,5 +478,79 @@ describe('la barre basse de la story : légende, rail, « Répondre… »', () =
   test('cédante avec la feuille : la barre devient inerte, rail compris', () => {
     const el = mount(bottomBar({ hidden: true, onReply: () => undefined }));
     expect(el.querySelector('[data-viewer-bottom-bar]')?.hasAttribute('inert')).toBe(true);
+  });
+});
+
+describe('la légende tronquée se déplie au tap, comme iOS', () => {
+  const restores: (() => void)[] = [];
+  afterEach(() => restores.splice(0).forEach((restore) => restore()));
+
+  const overflowing = (scrollHeight: number, clientHeight: number): void => {
+    const proto = window.HTMLElement.prototype;
+    const scroll = Object.getOwnPropertyDescriptor(proto, 'scrollHeight');
+    const client = Object.getOwnPropertyDescriptor(proto, 'clientHeight');
+    Object.defineProperty(proto, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+    Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => clientHeight });
+    restores.push(() => {
+      if (scroll === undefined) Reflect.deleteProperty(proto, 'scrollHeight');
+      else Object.defineProperty(proto, 'scrollHeight', scroll);
+      if (client === undefined) Reflect.deleteProperty(proto, 'clientHeight');
+      else Object.defineProperty(proto, 'clientHeight', client);
+    });
+  };
+
+  const bar = (props: { readonly expanded: boolean; readonly onChange: (expanded: boolean) => void }) => (
+    <StoryBottomBar
+      hidden={false}
+      language="fr"
+      showsCaption
+      content={{ text: 'Une très longue légende. '.repeat(20), language: 'fr' }}
+      mediaCaption={null}
+      rail={null}
+      captionExpanded={props.expanded}
+      onCaptionExpandedChange={props.onChange}
+    />
+  );
+
+  test('tronquée, elle devient un bouton replié ; un tap la déplie avec un retour léger, sans toucher à la scène', () => {
+    overflowing(240, 96);
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    restores.push(() => installHapticsDriver(null));
+    const changes: boolean[] = [];
+    const bubbled: string[] = [];
+    const el = mount(
+      <div onPointerDown={() => bubbled.push('down')} onPointerUp={() => bubbled.push('up')}>
+        {bar({ expanded: false, onChange: (next) => changes.push(next) })}
+      </div>,
+    );
+    const fold = el.querySelector<HTMLElement>('[data-story-caption-fold]');
+    expect(fold?.getAttribute('role')).toBe('button');
+    expect(fold?.getAttribute('aria-expanded')).toBe('false');
+    act(() => {
+      fold?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      fold?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    });
+    click(fold);
+    expect(changes).toEqual([true]);
+    expect(bubbled).toEqual([]);
+    expect(cues).toEqual(['light']);
+  });
+
+  test('dépliée, elle n’est plus rognée et un second tap la replie', () => {
+    overflowing(240, 96);
+    const changes: boolean[] = [];
+    const el = mount(bar({ expanded: true, onChange: (next) => changes.push(next) }));
+    const fold = el.querySelector<HTMLElement>('[data-story-caption-fold]');
+    expect(fold?.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector<HTMLElement>('[data-story-caption-fold] [lang]')?.style.getPropertyValue('-webkit-line-clamp')).toBe('');
+    click(fold);
+    expect(changes).toEqual([false]);
+  });
+
+  test('une légende qui tient n’est pas un bouton', () => {
+    overflowing(80, 80);
+    const el = mount(bar({ expanded: false, onChange: () => undefined }));
+    expect(el.querySelector('[data-story-caption-fold]')?.hasAttribute('role')).toBe(false);
   });
 });

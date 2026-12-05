@@ -65,6 +65,7 @@ import {
   type StoryPlaybackStory,
 } from '@/lib/stories/playback';
 import { resolveStoryPlaybackHold } from '@/lib/stories/playback-hold';
+import { withCaptionVeil } from '@/lib/view/caption-veil';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { useStoryMediaClaim } from '@/lib/view/story-media-claim';
 import { useProfilePeekOpen } from '@/lib/view/profile-peek';
@@ -316,6 +317,8 @@ export default function StoryScreen() {
      laisse l'en-tête lisible. */
   const [chromeHidden, setChromeHidden] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [captionUnfoldedFor, setCaptionUnfoldedFor] = useState<string | null>(null);
+  const captionExpanded = currentStory !== undefined && captionUnfoldedFor === currentStory.id;
   const chromeHeld = fullscreen !== chromeHidden;
   const [mediaFailed, setMediaFailed] = useState(false);
   /** Le fil de commentaires, ouvert par « Commentaires » ou par « Répondre »
@@ -591,6 +594,7 @@ export default function StoryScreen() {
     anchorTop: safeTopSize.height,
     reducedMotion: prefersReducedMotion(),
   });
+  const sceneStyle = withCaptionVeil(scene.style, { expanded: captionExpanded, reducedMotion: prefersReducedMotion() });
 
   /* EXTRAIT dans `use-story-keyboard-shortcuts.ts` (§ budget, #7116) —
      comportement INCHANGÉ, sauf `layerOpen` qui gagne `viewersOpen` :
@@ -627,7 +631,7 @@ export default function StoryScreen() {
   });
   const commentSettings = useStoryCommentSettings({ storyId: currentStory?.id, isMine: group?.isMine === true, announce });
   const storyRepost = useStoryRepost({ storyId: currentStory?.id, isMine: group?.isMine === true, announce });
-  const engaged = layerOpen || optionsOpen || removal.open || acts.open || storyRepost.open;
+  const engaged = layerOpen || optionsOpen || removal.open || acts.open || storyRepost.open || captionExpanded;
   const hold = resolveStoryPlaybackHold({ paused, engaged });
   holdRef.current = hold;
 
@@ -800,7 +804,7 @@ export default function StoryScreen() {
             className="pointer-events-none absolute start-0 top-0 block w-px"
             style={{ height: 'var(--safe-top, 0px)' }}
           />
-          <div data-story-scene-yield="" ref={openingRef} className="absolute inset-0" {...scene}>
+          <div data-story-scene-yield="" ref={openingRef} className="absolute inset-0" {...scene} style={sceneStyle}>
           {sceneDocument !== null ? (
             <Suspense fallback={null}>
               <StorySceneLayer
@@ -922,6 +926,8 @@ export default function StoryScreen() {
             mediaCaption={resolvedMediaCaption}
             storyId={currentStory.id}
             trackingLinks={trackingLinks}
+            captionExpanded={captionExpanded}
+            onCaptionExpandedChange={(expanded) => setCaptionUnfoldedFor(expanded ? currentStory.id : null)}
             onReply={
               rail.frozen !== null && rail.frozen.storyId === currentStory.id && rail.frozen.plan.showsReply
                 ? visitor

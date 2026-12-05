@@ -176,3 +176,40 @@ describe('/story/st-amie-2 — « Composer » au rail de la story d’autrui à 
     expect(actions(host)).not.toContain('compose');
   });
 });
+
+describe('/story/:id — la légende tronquée se déplie', () => {
+  const overflow = (): (() => void) => {
+    const proto = HTMLElement.prototype;
+    const saved = ['scrollHeight', 'clientHeight'].map((key) => [key, Object.getOwnPropertyDescriptor(proto, key)] as const);
+    Object.defineProperty(proto, 'scrollHeight', { configurable: true, get: () => 240 });
+    Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 40 });
+    return () => {
+      for (const [key, descriptor] of saved) {
+        if (descriptor === undefined) Reflect.deleteProperty(proto, key);
+        else Object.defineProperty(proto, key, descriptor);
+      }
+    };
+  };
+
+  test('le tap tient la lecture et efface la scène ; le second la rend', async () => {
+    const restore = overflow();
+    try {
+      const host = await mountAt('/story/st-amie-2');
+      const fold = await waitFor(host, '[data-story-caption-fold][role="button"]');
+      const sceneLayer = () => host.querySelector<HTMLElement>('[data-story-scene-yield]');
+      const hold = () => host.querySelector('[data-story-hold]')?.getAttribute('data-story-hold');
+      expect(sceneLayer()?.style.opacity).not.toBe('0.28');
+      await act(async () => (fold as HTMLElement).click());
+      await tick();
+      expect(fold.getAttribute('aria-expanded')).toBe('true');
+      expect(sceneLayer()?.style.opacity).toBe('0.28');
+      expect(hold()).toBe('loop');
+      await act(async () => (fold as HTMLElement).click());
+      await tick();
+      expect(fold.getAttribute('aria-expanded')).toBe('false');
+      expect(sceneLayer()?.style.opacity).toBe('1');
+    } finally {
+      restore();
+    }
+  });
+});

@@ -1,4 +1,4 @@
-import { lazy, Suspense, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from 'react';
 
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
 
@@ -15,6 +15,7 @@ import { ViewerMenu } from '@/components/viewer-chrome-menu';
 import type { CanvasDocument } from '@/lib/canvas/document';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
 
 import type { StoryCaption } from './story-parts';
 
@@ -44,6 +45,64 @@ const CLAMPED_CAPTION: CSSProperties = {
   WebkitBoxOrient: 'vertical',
   overflow: 'hidden',
 };
+
+const UNFOLDED_CAPTION: CSSProperties = { color: 'var(--color-on-media)' };
+
+const keepFromScene = (event: SyntheticEvent): void => event.stopPropagation();
+
+function CaptionFold({
+  expanded,
+  onExpandedChange,
+  children,
+}: {
+  readonly expanded: boolean;
+  readonly onExpandedChange: ((expanded: boolean) => void) | undefined;
+  readonly children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (root === null || expanded) return;
+    setTruncated(Array.from(root.children).some((child) => child.scrollHeight > child.clientHeight + 1));
+  }, [children, expanded]);
+  if (onExpandedChange === undefined || (!truncated && !expanded)) {
+    return (
+      <div ref={ref} data-story-caption-fold="" className="flex min-w-0 flex-col gap-1">
+        {children}
+      </div>
+    );
+  }
+  const toggle = (): void => {
+    impact('light');
+    onExpandedChange(!expanded);
+  };
+  return (
+    <div
+      ref={ref}
+      data-story-caption-fold=""
+      data-claims-gesture=""
+      role="button"
+      tabIndex={0}
+      aria-expanded={expanded}
+      className="pointer-events-auto flex min-w-0 cursor-pointer flex-col gap-1 rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ outlineColor: 'var(--color-on-media)' }}
+      onPointerDown={keepFromScene}
+      onPointerUp={keepFromScene}
+      onClick={(event) => {
+        event.stopPropagation();
+        toggle();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        toggle();
+      }}
+    >
+      {children}
+    </div>
+  );
+}
 
 export function StoryTopBar({
   authorId,
@@ -164,6 +223,8 @@ export function StoryBottomBar({
   onReply,
   trackingLinks,
   storyId,
+  captionExpanded = false,
+  onCaptionExpandedChange,
 }: {
   readonly hidden: boolean;
   /** Appui long (#9072) : les contrôles cèdent, la légende reste et redescend — comme iOS. */
@@ -182,7 +243,11 @@ export function StoryBottomBar({
   readonly trackingLinks?: readonly ContentTrackingLink[] | undefined;
   /** La story lue : elle ne se cite pas elle-même par sa carte. */
   readonly storyId?: string;
+  /** La légende dépliée (iOS `toggleCaptionExpansion`) ; l'hôte met la lecture en pause et efface la scène. */
+  readonly captionExpanded?: boolean;
+  readonly onCaptionExpandedChange?: ((expanded: boolean) => void) | undefined;
 }) {
+  const captionStyle = captionExpanded ? UNFOLDED_CAPTION : CLAMPED_CAPTION;
   const hasCaption = showsCaption && (content !== null || mediaCaption !== null);
   return (
     <ViewerBottomBar
@@ -195,9 +260,9 @@ export function StoryBottomBar({
       {...(hasCaption
         ? {
             caption: (
-              <>
+              <CaptionFold expanded={captionExpanded} onExpandedChange={onCaptionExpandedChange}>
                 {content === null ? null : (
-                  <StoryContentCaption caption={content} trackingLinks={trackingLinks} {...(storyId === undefined ? {} : { storyId })} />
+                  <StoryContentCaption caption={content} trackingLinks={trackingLinks} style={captionStyle} {...(storyId === undefined ? {} : { storyId })} />
                 )}
                 {/* Deux contenus, deux `lang=` : un lecteur d'écran qui prononcerait la seconde avec la voix de la première est le défaut du cycle 122 rendu audible. */}
                 {mediaCaption === null ? null : (
@@ -206,11 +271,11 @@ export function StoryBottomBar({
                     text={mediaCaption.text}
                     trackingLinks={trackingLinks}
                     className="text-body"
-                    style={CLAMPED_CAPTION}
+                    style={captionStyle}
                     lang={mediaCaption.language}
                   />
                 )}
-              </>
+              </CaptionFold>
             ),
           }
         : {})}
@@ -232,16 +297,18 @@ function StoryContentCaption({
   caption,
   trackingLinks,
   storyId,
+  style,
 }: {
   readonly caption: StoryCaption;
   readonly trackingLinks: readonly ContentTrackingLink[] | undefined;
   readonly storyId?: string;
+  readonly style: CSSProperties;
 }) {
-  const plain = <ViewerCaption text={caption.text} trackingLinks={trackingLinks} className="text-body" style={CLAMPED_CAPTION} lang={caption.language} />;
+  const plain = <ViewerCaption text={caption.text} trackingLinks={trackingLinks} className="text-body" style={style} lang={caption.language} />;
   if (!MAY_CARRY_LINK.test(caption.text)) return plain;
   return (
     <Suspense fallback={plain}>
-      <StoryCaptionWithCard caption={caption} trackingLinks={trackingLinks} style={CLAMPED_CAPTION} {...(storyId === undefined ? {} : { storyId })} />
+      <StoryCaptionWithCard caption={caption} trackingLinks={trackingLinks} style={style} {...(storyId === undefined ? {} : { storyId })} />
     </Suspense>
   );
 }
