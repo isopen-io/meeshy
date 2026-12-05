@@ -94,6 +94,35 @@ const capture = async (page, name) => {
   if (CAPTURE_DIR !== null) await page.screenshot({ path: join(CAPTURE_DIR, `${name}.png`) });
 };
 
+const glyphOnFillContrastOf = (page, selector) =>
+  page.evaluate((sel) => {
+    const button = document.querySelector(sel);
+    const glyph = button?.querySelector('svg');
+    const fill = button?.querySelector('.kit-btn__fill');
+    if (!glyph || !fill) return null;
+    const channels = (value) => (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map((v) => (value.trimStart().startsWith('color(') ? v * 255 : v));
+    const luminance = ([r, g, b]) => {
+      const f = (v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const [a, b] = [luminance(channels(getComputedStyle(glyph).color)), luminance(channels(getComputedStyle(fill).backgroundColor))].sort((x, y) => y - x);
+    return Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100;
+  }, selector);
+
+const settled = (page) =>
+  page.waitForFunction(
+    () =>
+      document.getAnimations().every((animation) => {
+        const timing = animation.effect?.getComputedTiming();
+        return animation.playState !== 'running' || timing === undefined || timing.endTime === Infinity || Number(timing.endTime) > 2_000;
+      }),
+    null,
+    { timeout: 5_000 },
+  );
+
 const textOf = (page, selector) => page.$eval(selector, (el) => (el.textContent ?? '').trim()).catch(() => null);
 
 /**
@@ -303,6 +332,7 @@ try {
       await page.waitForSelector('[data-profile-circle]');
 
       // ------------------------------------------------ 2. atteignabilité
+      await settled(page);
       const rest = await reachAtRest(page, REACH);
       const blocked = rest.controls.filter((c) => !c.ok);
       /* Au repos, hors édition, l'écran n'expose que le retour et « Modifier » :
@@ -418,7 +448,7 @@ try {
       // ------------------------------------------------ 7. hors ligne
       await context.setOffline(true);
       await page.waitForSelector('[data-profile-offline]');
-      check(await page.$eval('[data-profile-edit]', (el) => el.disabled), `${label} : hors ligne, « Modifier » est désactivé`);
+      check(await page.$eval('[data-profile-edit]', (el) => el.disabled || el.getAttribute('aria-disabled') === 'true'), `${label} : hors ligne, « Modifier » est désactivé`);
       check(
         (await page.$$eval('[data-prism-rank] button', (els) => els.filter((el) => !el.disabled).length)) === 0,
         `${label} : hors ligne, aucun rang du Prisme ne s'ouvre`,
@@ -467,6 +497,7 @@ try {
         `${label} : /u/ — sans lien servi, la face Actions s'ouvre sur « Notre cercle », dit une fois, sans bloc du jeu (#10092 : niveau et rang vivent sur la bannière) (${JSON.stringify(publicSections)})`,
       );
       await capture(page, `profil-public-${scheme}-${width}x${height}`);
+      await settled(page);
       const detailsRest = await reachAtRest(page, REACH);
       const underFacesBar = await page.evaluate((selector) => {
         const barTop = document.querySelector('[data-profile-faces-bar]')?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
@@ -500,7 +531,7 @@ try {
       await page.click('[data-profile-face-tab="vitrine"]');
       await page.waitForSelector('[data-profile-face="vitrine"] [data-profile-stats]');
       check((await page.$('[data-profile-faces-bar] [data-profile-talk]')) !== null, `${label} : /u/ Vitrine — « Écrire » est le bouton rond à droite des faces`);
-      const parlerGlyphe = await contrastOf(page, '[data-profile-faces-bar] [data-profile-talk] svg');
+      const parlerGlyphe = await glyphOnFillContrastOf(page, '[data-profile-faces-bar] [data-profile-talk]');
       check(parlerGlyphe !== null && parlerGlyphe >= 3, `${label} : /u/ Vitrine — le glyphe de « Parler » tient 3:1 sur son verre (WCAG 1.4.11) (${parlerGlyphe})`);
       check(new URL(page.url()).searchParams.get('face') === null, `${label} : /u/ — revenir à la Vitrine nettoie l'adresse`);
       check((await page.$('[role="tab"][data-profile-tab]')) === null, `${label} : /u/ Vitrine — aucun onglet imbriqué sous les faces`);
@@ -681,6 +712,7 @@ try {
       check((await page.$('[data-profile-posts-more]')) === null, `${label} : le bouton disparaît sur la dernière page`);
 
       // ------------------------------------------------ 13. atteignabilité et contraste AA
+      await settled(page);
       const publicRest = await reachAtRest(page, REACH);
       const publicBlocked = publicRest.controls.filter((c) => !c.ok);
       check(publicBlocked.length === 0, `${label} : /u/ — aucun contrôle volé à son centre au repos — ${JSON.stringify(publicBlocked)}`);
