@@ -116,3 +116,58 @@ describe('les recherches récentes', () => {
     expect(readRecentSearches(ME)).toEqual(['kwame']);
   });
 });
+
+describe('le champ et ses onglets se manient comme GlobalSearchView', () => {
+  test('le champ actif se voit : son cadre trace un contour de marque au focus', async () => {
+    const host = await mounter.mount(screen('', null));
+    const frame = field(host)?.closest('label');
+    expect(frame?.className).toContain('focus-within:outline-2');
+    expect(frame?.style.outlineColor).toBe('var(--color-ios-brand)');
+  });
+
+  test('le ✕ d’effacement est une cible pressable et focalisable, et rend le focus au champ', async () => {
+    const host = await mounter.mount(screen('lina', null));
+    const clear = host.querySelector<HTMLButtonElement>('[aria-label="Effacer la recherche"]');
+    expect(clear?.className).toContain('btn-press');
+    expect(clear?.className).toContain('focus-visible:outline-2');
+    expect(clear?.className).toContain('rounded-chip');
+    await mounter.click(clear ?? null);
+    expect(field(host)?.value).toBe('');
+    expect(document.activeElement).toBe(field(host));
+  });
+
+  test('les onglets sont le segmenté du kit : un seul arrêt de tabulation, les flèches changent d’onglet', async () => {
+    const host = await mounter.mount(screen('lina', null));
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"][data-search-tab]')];
+    expect(tabs.map((tab) => tab.getAttribute('data-search-tab'))).toEqual(['messages', 'posts', 'people']);
+    expect(host.querySelector('[role="tablist"]')?.classList.contains('kit-seg')).toBe(true);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
+    const panel = host.querySelector('[role="tabpanel"]');
+    expect(tabs[0]?.getAttribute('aria-controls')).toBe(panel?.id ?? 'absent');
+    await act(async () => {
+      tabs[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(host.querySelector('[data-search-tab="posts"]')?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  test('« Effacer » l’historique entier se peint à l’encre d’erreur, comme iOS', async () => {
+    writeRecentSearches(ME, ['lina']);
+    const host = await mounter.mount(screen('', null));
+    const clearAll = host.querySelector<HTMLButtonElement>('[data-search-recent-clear]');
+    expect(clearAll?.style.color).toBe('var(--color-error)');
+    expect(clearAll?.style.outlineColor).toBe('var(--color-ios-brand)');
+  });
+
+  test('en sortie, l’écran reste peint mais inerte et caché aux lecteurs d’écran', async () => {
+    const host = await mounter.mount(
+      <QueryClientProvider client={appQueryClient}>
+        <GlobalSearchScreen initialQuery="" initialTab={null} onClose={noop} leaving />
+      </QueryClientProvider>,
+    );
+    const dialog = host.querySelector<HTMLElement>('[data-global-search][role="dialog"]');
+    expect(dialog?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(dialog?.hasAttribute('data-leaving')).toBe(true);
+    expect(dialog?.getAttribute('aria-hidden')).toBe('true');
+    expect(dialog?.hasAttribute('inert')).toBe(true);
+  });
+});

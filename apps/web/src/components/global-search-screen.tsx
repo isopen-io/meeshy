@@ -1,14 +1,16 @@
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { useStore } from 'zustand/react';
 
 import { LoadMore, MessageSearchRow, PersonSearchRow, PostSearchRow, SearchStatus } from '@/components/global-search-results';
 import { Glyph } from '@/components/glyph';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
+import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
 import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import { globalSearchText, useGlobalSearchCatalog, type GlobalSearchCatalogKey } from '@/lib/i18n-global-search-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { forgetRecentSearch, readRecentSearches, rememberRecentSearch, writeRecentSearches } from '@/lib/search/recent-searches';
+import { layerMotion } from '@/lib/view/dialog-exit';
 import { messageSearchRowModel } from '@/lib/view/message-search-row';
 import { useEverywhereMessages, useEverywherePeople, useEverywherePosts } from '@/lib/view/use-global-search';
 import { useReaderLanguages } from '@/lib/view/use-reader';
@@ -106,7 +108,7 @@ function RecentSearches({
           data-search-recent-clear
           onClick={onClear}
           className="btn-press grid min-h-11 place-items-center rounded-chip px-2 text-caption font-semibold focus-visible:outline-2"
-          style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+          style={{ color: 'var(--color-error)', outlineColor: 'var(--color-ios-brand)' }}
         >
           {globalSearchText(language, 'search.recent.clear')}
         </button>
@@ -146,10 +148,12 @@ export default function GlobalSearchScreen({
   initialQuery,
   initialTab,
   onClose,
+  leaving = false,
 }: {
   readonly initialQuery: string;
   readonly initialTab: string | null;
   readonly onClose: () => void;
+  readonly leaving?: boolean;
 }) {
   const language = currentInterfaceLanguage();
   const ready = useGlobalSearchCatalog(language);
@@ -157,7 +161,13 @@ export default function GlobalSearchScreen({
   const [tab, setTab] = useState<SearchTab>(() => searchTabOf(initialTab));
   const viewerId = useStore(sessionStore, (state) => (state.session.status === 'authenticated' ? state.session.user.id : null));
   const [recent, setRecent] = useState<readonly string[]>(() => readRecentSearches(viewerId));
+  const input = useRef<HTMLInputElement | null>(null);
+  const panelId = useId();
   const short = query.trim().length < 2;
+  const clearQuery = () => {
+    setQuery('');
+    input.current?.focus();
+  };
   const keep = (next: readonly string[]) => {
     setRecent(next);
     writeRecentSearches(viewerId, next);
@@ -166,17 +176,19 @@ export default function GlobalSearchScreen({
   const rememberOnOpen = (event: MouseEvent<HTMLDivElement>) => {
     if (event.target instanceof Element && event.target.closest('a') !== null) remember();
   };
-  if (!ready) return <div data-global-search aria-busy="true" className="fixed inset-0 z-40" style={{ backgroundColor: 'var(--color-ios-surface)' }} />;
+  const motion = layerMotion(leaving, { '--layer-shift': '0 24px', backgroundColor: 'var(--color-ios-surface)' } as CSSProperties);
+  if (!ready) return <div data-global-search aria-busy="true" className="fixed inset-0 z-40" {...motion} />;
 
   return (
     <div
       data-global-search
       role="dialog"
       aria-modal="true"
+      aria-hidden={leaving || undefined}
       aria-label={globalSearchText(language, 'search.title')}
       onKeyDown={(event) => event.key === 'Escape' && onClose()}
       className="fixed inset-0 z-40 flex flex-col overflow-hidden pt-safe"
-      style={{ backgroundColor: 'var(--color-ios-surface)' }}
+      {...motion}
     >
       <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
         <MeeshyGlassButton
@@ -186,9 +198,13 @@ export default function GlobalSearchScreen({
           onPress={onClose}
           data={{ 'data-global-search-close': '' }}
         />
-        <label className="glass-card flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-chip px-3">
+        <label
+          className="glass-card flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-chip px-3 focus-within:outline-2 focus-within:outline-offset-2"
+          style={{ outlineColor: 'var(--color-ios-brand)' }}
+        >
           <Glyph name="magnifyingGlass" size={16} style={{ color: 'var(--color-ios-ink-2)' }} />
           <input
+            ref={input}
             type="search"
             value={query}
             onInput={(event) => setQuery(event.currentTarget.value)}
@@ -200,33 +216,32 @@ export default function GlobalSearchScreen({
             style={{ color: 'var(--color-ios-ink)' }}
           />
           {query ? (
-            <button type="button" onClick={() => setQuery('')} className="grid size-11 place-items-center" aria-label={globalSearchText(language, 'search.clear')}>
+            <button
+              type="button"
+              onClick={clearQuery}
+              className="btn-press -me-2 grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
+              style={{ outlineColor: 'var(--color-ios-brand)' }}
+              aria-label={globalSearchText(language, 'search.clear')}
+            >
               <Glyph name="x" size={14} style={{ color: 'var(--color-ios-ink-2)' }} />
             </button>
           ) : null}
         </label>
       </header>
-      <div role="tablist" aria-label={globalSearchText(language, 'search.title')} className="flex shrink-0 gap-1 px-3 pb-2">
-        {SEARCH_TABS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            data-search-tab={key}
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className="grid min-h-11 flex-1 place-items-center rounded-chip text-caption font-semibold"
-            style={
-              tab === key
-                ? { backgroundColor: 'var(--color-ios-brand)', color: 'var(--color-ios-on-brand)' }
-                : { color: 'var(--color-ios-ink-2)' }
-            }
-          >
-            {globalSearchText(language, TAB_KEY[key])}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" onClickCapture={rememberOnOpen} className="scrollbar-none flex flex-1 flex-col gap-2 overflow-y-auto pb-safe">
+      <MeeshySegmented
+        role="tabs"
+        label={globalSearchText(language, 'search.title')}
+        value={tab}
+        onChange={setTab}
+        className="mx-3 mb-2 shrink-0"
+        options={SEARCH_TABS.map((id) => ({
+          id,
+          title: globalSearchText(language, TAB_KEY[id]),
+          controls: panelId,
+          marker: { name: 'data-search-tab', value: id },
+        }))}
+      />
+      <div id={panelId} role="tabpanel" onClickCapture={rememberOnOpen} className="scrollbar-none flex flex-1 flex-col gap-2 overflow-y-auto pb-safe">
         {short && recent.length > 0 ? (
           <RecentSearches language={language} recent={recent} onPick={setQuery} onForget={(entry) => keep(forgetRecentSearch(recent, entry))} onClear={() => keep([])} />
         ) : short ? (
