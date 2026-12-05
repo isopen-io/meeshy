@@ -1,4 +1,5 @@
 import { GlyphSvg } from './glyph';
+import { RollingCount, TogglePop } from './toggle-pop';
 import { FEED_GLYPHS } from './glyphs-feed';
 import type { FeedCardStats, FeedCardViewer } from '@/lib/feed/card-model';
 import type { PostToggleKind } from '@/lib/feed/interactions';
@@ -47,7 +48,7 @@ const STAT_ITEMS = [
 /* Règle 5 de l'épure (#17584) : un compteur à 0 est un texte en trop — le
    glyphe, qui porte le nom accessible, suffit. */
 function StatCount({ value }: { readonly value: number }) {
-  return value > 0 ? <span className="text-check font-medium">{value}</span> : null;
+  return <RollingCount value={value} className="text-check font-medium" />;
 }
 
 /**
@@ -137,7 +138,9 @@ export function FeedActionsRow({
               className="flex items-center gap-1.5 rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{ color: pressed ? 'var(--color-ok)' : ink, minHeight: 44, minWidth: 44, outlineColor: 'var(--color-ios-brand)' }}
             >
-              <GlyphSvg glyph={FEED_GLYPHS[item.glyph]} size={19} title={label} />
+              <TogglePop lit={pressed} className="grid place-items-center">
+                <GlyphSvg glyph={FEED_GLYPHS[item.glyph]} size={19} title={label} />
+              </TogglePop>
               <StatCount value={stats[item.key]} />
             </button>
           );
@@ -167,7 +170,9 @@ export function FeedActionsRow({
             style={{ color: pressed ? pressedInk : ink, minHeight: 44, minWidth: 44, outlineColor: 'var(--color-ios-brand)' }}
           >
             <span className="grid place-items-center" {...(pressed ? { 'data-feed-glyph-filled': '' } : {})}>
-              <GlyphSvg glyph={FEED_GLYPHS[pressed ? (FILLED_GLYPH[item.glyph] ?? item.glyph) : item.glyph]} size={19} title={label} />
+              <TogglePop lit={pressed} className="grid place-items-center">
+                <GlyphSvg glyph={FEED_GLYPHS[pressed ? (FILLED_GLYPH[item.glyph] ?? item.glyph) : item.glyph]} size={19} title={label} />
+              </TogglePop>
             </span>
             <StatCount value={stats[item.key]} />
           </button>

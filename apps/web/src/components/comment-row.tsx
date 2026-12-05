@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { RollingCount, TogglePop } from './toggle-pop';
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
 import type { MediaCarrier } from '@/lib/view/media';
@@ -233,12 +234,14 @@ function GestureBar({
             du TEXTE lu, et le nom composé dit « J'aime 4 » — exactement ce
             qu'iOS énonce en `accessibilityLabel` + `accessibilityValue`
             (`CommentRowView.swift:288-291`). */}
-        <GlyphSvg
-          glyph={isLiked ? FEED_GLYPHS.heartFill : FEED_GLYPHS.heart}
-          size={16}
-          title={translate(language, isLiked ? 'comments.action.unlike' : 'comments.action.like')}
-        />
-        {likes > 0 ? <span className="text-check">{likes}</span> : null}
+        <TogglePop lit={isLiked} className="grid place-items-center">
+          <GlyphSvg
+            glyph={isLiked ? FEED_GLYPHS.heartFill : FEED_GLYPHS.heart}
+            size={16}
+            title={translate(language, isLiked ? 'comments.action.unlike' : 'comments.action.like')}
+          />
+        </TogglePop>
+        <RollingCount value={likes} className="text-check" />
       </button>
       {/* **« RÉPONDRE » À LA SOURIS ET AU CLAVIER** (#8583) — le glissé est un
           geste de DOIGT ; ce bouton est la même porte pour qui n'en a pas, et

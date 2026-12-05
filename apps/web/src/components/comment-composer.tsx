@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { PopOn } from './toggle-pop';
 import { createPortal } from 'react-dom';
 
 import { CommentComposerTools } from '@/components/comment-composer-tools';
@@ -278,6 +279,7 @@ export function CommentComposer({
   /* `recorded` — le vocal que « Envoyer » de la barre d'enregistrement
      ajoute À LA VOLÉE (#9318, miroir `sendRecordingNow` du fil) : il part avec
      le texte et le plateau, d'un seul geste. */
+  const [sentCount, setSentCount] = useState(0);
   const submit = useCallback(async (recorded: PendingAttachment | null = null) => {
     const content = text.trim();
     const base = pending;
@@ -295,6 +297,7 @@ export function CommentComposer({
     );
     setUploading(null);
     if (result.ok) {
+      setSentCount((count) => count + 1);
       setText((current) => (pieces.length > 0 && current === text ? '' : current));
       setPending((current) => (current === base ? [] : current));
       /* Parties : la rangée du fil lit l'adresse du serveur, l'aperçu local ne sert plus. */
@@ -549,16 +552,24 @@ export function CommentComposer({
         data-comment-send
         disabled={vide || sending}
         aria-label={translate(language, 'comments.send')}
-        className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="relative grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
+          backgroundColor: 'var(--color-ios-card)',
           width: 44,
           height: 44,
-          background: vide || sending ? 'var(--color-ios-card)' : 'var(--color-ios-brand)',
           color: vide || sending ? 'var(--color-ios-ink-3)' : 'var(--color-ios-on-brand)',
           outlineColor: 'var(--color-ios-brand)',
         }}
       >
-        <Glyph name="arrowUp" size={18} />
+        <span
+          data-send-brand=""
+          aria-hidden="true"
+          className="absolute inset-0 rounded-full"
+          style={{ backgroundColor: 'var(--color-ios-brand)', opacity: vide || sending ? 0 : 1, transition: 'opacity var(--motion-reduced-duration) var(--motion-reduced)' }}
+        />
+        <PopOn value={sentCount} className="relative grid place-items-center">
+          <Glyph name="arrowUp" size={18} />
+        </PopOn>
       </button>
       {folded ? null : (
       <button

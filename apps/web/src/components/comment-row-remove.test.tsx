@@ -110,4 +110,17 @@ describe('CommentRow — la rangée de gestes', () => {
     expect(spacer).toBeGreaterThan(0);
     expect(more).toBeGreaterThan(spacer);
   });
+
+  test('aimer fait rebondir le cœur, jamais au premier rendu', async () => {
+    const host = await mount(gestures([]));
+    expect(host.querySelector('[data-comment-gesture="like"] .kit-toggle-pop')).toBeNull();
+    await act(async () =>
+      root?.render(
+        <ul>
+          <CommentRow comment={{ ...reply, isLikedByMe: true, likeCount: 1 }} language="fr" preferredLanguages={['fr']} locale="fr-FR" now={new Date('2026-09-19T12:00:00.000Z')} gestures={gestures([])} />
+        </ul>,
+      ),
+    );
+    expect(host.querySelector('[data-comment-gesture="like"] .kit-toggle-pop')).not.toBeNull();
+  });
 });
