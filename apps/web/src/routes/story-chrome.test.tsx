@@ -305,6 +305,35 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     expect(calls).toEqual(['share', 'imager']);
   });
 
+  test('sur SA story, « Enregistrer » vit au rail seul : le menu ne le répète pas, comme iOS', () => {
+    const el = mount(topBar({ ownStory: true, onSave: () => undefined, onShare: () => undefined }));
+    click(el.querySelector('[data-story-options]'));
+    const keys = Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'));
+    expect(keys).toEqual(['share']);
+  });
+
+  test('la story d’AUTRUI se signale depuis le menu, avant le retrait de la modération', () => {
+    const calls: string[] = [];
+    const el = mount(topBar({ onShare: () => undefined, onReport: () => calls.push('report'), onRemove: () => calls.push('remove') }));
+    click(el.querySelector('[data-story-options]'));
+    const keys = Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'));
+    expect(keys).toEqual(['share', 'report', 'remove']);
+    const report = el.querySelector('[role="menuitem"][data-viewer-menu-item="report"]');
+    expect(report?.textContent).toContain('Signaler');
+    click(report);
+    expect(calls).toEqual(['report']);
+  });
+
+  test('SA story se supprime depuis le menu, en entrée destructive', () => {
+    const calls: string[] = [];
+    const el = mount(topBar({ ownStory: true, onShare: () => undefined, onDelete: () => calls.push('delete') }));
+    click(el.querySelector('[data-story-options]'));
+    const remove = el.querySelector('[role="menuitem"][data-viewer-menu-item="delete"]');
+    expect(remove?.textContent).toContain('Supprimer');
+    click(remove);
+    expect(calls).toEqual(['delete']);
+  });
+
   test('loi 4 — sans sauvegarde à offrir (story sans média exportable) il n’y a pas de menu', () => {
     const el = mount(topBar());
     expect(el.querySelector('[data-story-options]')).toBeNull();

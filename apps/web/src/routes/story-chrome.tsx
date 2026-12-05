@@ -57,6 +57,9 @@ export function StoryTopBar({
   onToggleComments,
   commentsDisabled = false,
   onRemove,
+  ownStory = false,
+  onReport,
+  onDelete,
   onOptionsOpenChange,
   prism,
   soundDocument,
@@ -82,6 +85,12 @@ export function StoryTopBar({
   readonly commentsDisabled?: boolean;
   /** « Retirer » (#11150) — la modération, sur la story d'un autre ; absent ⇒ aucune entrée. */
   readonly onRemove?: (() => void) | undefined;
+  /** La story regardée est celle du lecteur : « Enregistrer » reste au rail auteur, jamais répété au menu. */
+  readonly ownStory?: boolean;
+  /** « Signaler » — la story d'autrui ; absent ⇒ aucune entrée. */
+  readonly onReport?: (() => void) | undefined;
+  /** « Supprimer » — la sienne ; absent ⇒ aucune entrée. */
+  readonly onDelete?: (() => void) | undefined;
   readonly onOptionsOpenChange?: ((open: boolean) => void) | undefined;
   /** La pastille du Prisme (D-99, #7114) — entre l'heure et le menu, comme le fil et les commentaires ; absente quand rien n'est traduit. */
   readonly prism?: ReactNode;
@@ -108,7 +117,7 @@ export function StoryTopBar({
             probe={{ 'data-story-options': '' }}
             onOpenChange={onOptionsOpenChange}
             items={[
-              { key: 'save', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: onSave },
+              { key: 'save', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: ownStory ? undefined : onSave },
               { key: 'share', label: translate(language, 'story.action.share'), glyph: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={18} />, onSelect: onShare },
               { key: 'imager', label: translate(language, 'media.viewer.imager'), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={18} />, onSelect: onImager },
               {
@@ -117,7 +126,9 @@ export function StoryTopBar({
                 glyph: <GlyphSvg glyph={FEED_GLYPHS.chatCircle} size={18} />,
                 onSelect: onToggleComments,
               },
+              { key: 'report', label: translate(language, 'report.action'), glyph: <GlyphSvg glyph={GLYPHS.warningCircle} size={18} />, onSelect: ownStory ? undefined : onReport },
               { key: 'remove', label: translate(language, 'moderation.remove.action'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: onRemove, destructive: true },
+              { key: 'delete', label: translate(language, 'storiesMine.action.delete'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: ownStory ? onDelete : undefined, destructive: true },
             ]}
           />
         </>
