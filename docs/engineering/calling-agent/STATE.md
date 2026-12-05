@@ -3731,3 +3731,7 @@ socket jusqu'au client.
 0. Si la PR du cycle 111 n'est pas fusionnée, lire son run `ci.yml`. Le job « Traducteur · tests Python » doit être vert et non sauté.
 1. #16615 attend toujours la validation du porteur. Ne pas ouvrir les issues de livraison avant.
 2. Sinon : #21677, #21536, #22078 (avec #21466, même nature), #21467, #21628, puis #16681.
+
+## Cycle 112 — 2026-12-05 (en cours)
+
+- **Branche** : `claude/determined-volta-c112`. **Objectif** : #21677 (corps discontinu de l'audio servi) et #21536 (témoin FIFO borné en temps).
