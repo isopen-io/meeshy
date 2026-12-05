@@ -219,6 +219,7 @@ const de = {
   'linkDetail.reset.action': 'Zähler auf null setzen',
   'linkDetail.reset.body': 'Wer schon beigetreten ist, bleibt. Nur der Zähler beginnt wieder bei null.',
   'linkDetail.reset.done': 'Zähler auf null gesetzt',
+  'linkDetail.countries.title': 'Beitritte nach Land',
 } satisfies InviteCatalog;
 
 export default de;

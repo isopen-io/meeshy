@@ -219,6 +219,7 @@ const ar = {
   'linkDetail.reset.action': 'إعادة العداد إلى الصفر',
   'linkDetail.reset.body': 'يبقى من دخل بالفعل. يعود العداد وحده إلى الصفر.',
   'linkDetail.reset.done': 'تمت إعادة العداد إلى الصفر',
+  'linkDetail.countries.title': 'الوافدون حسب البلد',
 } satisfies InviteCatalog;
 
 export default ar;

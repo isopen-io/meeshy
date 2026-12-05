@@ -18,7 +18,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { displayUrlOf, flagOf, languageSharesOf } from '@/lib/links/invitation-view';
 import { classifyRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
-import { CopyActionGlyph, LinksGlyph, SHARE_TINT, statusLabel } from '@/routes/links-parts';
+import { CopyActionGlyph, LinksGlyph, SHARE_TINT, statusLabel, tinted } from '@/routes/links-parts';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -312,6 +312,47 @@ export function LinkStatTiles({ language, stats }: { readonly language: Interfac
 }
 
 /** Langues des arrivants — la même barre que la page d'accueil (`LanguageShareBar`). Absente tant qu'il n'y a aucune arrivée : la rubrique « Arrivés récemment » dit le vide, une seule fois. */
+/** Miroir de « Arrivées par pays » d'iOS : une barre par pays, du plus fourni au moins fourni. */
+export function ArrivalCountries({ language, stats }: { readonly language: InterfaceLanguage; readonly stats: ShareLinkStats }) {
+  if (stats.arrivalsByCountry.length === 0) return null;
+  const total = stats.arrivalsByCountry.reduce((sum, item) => sum + item.count, 0);
+  const percent = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 });
+  const rows = [...stats.arrivalsByCountry].sort((a, b) => b.count - a.count);
+  return (
+    <section aria-labelledby="link-arrival-countries" data-share-link-countries className={CARD_CLASS} style={SECTION_CARD_STYLE}>
+      <h2 id="link-arrival-countries" className={`${TITLE_CLASS} ${SECTION_BRAND_INK}`}>
+        {translateInvite(language, 'linkDetail.countries.title')}
+      </h2>
+      <ul className="grid gap-2.5">
+        {rows.map((row) => {
+          const share = total === 0 ? 0 : row.count / total;
+          const flag = flagOf(row.country);
+          return (
+            <li key={row.country} data-share-link-country={row.country} className="grid gap-1">
+              <span className="flex items-center gap-2 text-caption">
+                {flag === null ? null : (
+                  <span aria-hidden="true" className="shrink-0">
+                    {flag}
+                  </span>
+                )}
+                <span className="min-w-0 flex-1 truncate" style={{ color: INK }}>
+                  {countryLabel(row.country, language)}
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums" style={{ color: INK_2 }}>
+                  {percent.format(share)}
+                </span>
+              </span>
+              <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: tinted(SHARE_TINT, 15) }}>
+                <span className="block h-full rounded-full" style={{ width: `${Math.round(share * 100)}%`, backgroundColor: SHARE_TINT }} />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function ArrivalLanguages({ language, stats }: { readonly language: InterfaceLanguage; readonly stats: ShareLinkStats }) {
   const shares = languageSharesOf(stats.arrivalsByLanguage);
   if (shares.length === 0) return null;

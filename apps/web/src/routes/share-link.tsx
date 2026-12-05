@@ -34,7 +34,7 @@ import { LinkActiveRow } from '@/routes/links-active-row';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { href, navigate } from '@/routes/route-table';
 import { LinkConfiguration, useShareLinkEditing } from '@/routes/share-link-configuration';
-import { ArrivalLanguages, InviteLinkCard, LinkBreadcrumb, LinkStatTiles, RecentArrivals, ShareLinkEntries, ShareLinkResetUses } from '@/routes/share-link-detail-parts';
+import { ArrivalCountries, ArrivalLanguages, InviteLinkCard, LinkBreadcrumb, LinkStatTiles, RecentArrivals, ShareLinkEntries, ShareLinkResetUses } from '@/routes/share-link-detail-parts';
 
 /**
  * **LA PAGE DU CRÉATEUR D'UN LIEN D'INVITATION** (#7797, maquette validée) —
@@ -205,8 +205,9 @@ export default function ShareLinkScreen() {
                 <LinkStatTiles language={language} stats={served} />
                 {served === null || served === undefined ? null : (
                   <>
-                    <ArrivalLanguages language={language} stats={served} />
                     <RecentArrivals language={language} linkId={link.linkId} stats={served} now={now} />
+                    <ArrivalCountries language={language} stats={served} />
+                    <ArrivalLanguages language={language} stats={served} />
                   </>
                 )}
                 <LinkConfiguration

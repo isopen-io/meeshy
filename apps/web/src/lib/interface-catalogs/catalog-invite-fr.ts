@@ -226,6 +226,7 @@ const fr = {
   'linkDetail.reset.action': 'Remettre le compteur à zéro',
   'linkDetail.reset.body': 'Les personnes déjà entrées restent. Seul le compteur repart de zéro.',
   'linkDetail.reset.done': 'Compteur remis à zéro',
+  'linkDetail.countries.title': 'Arrivées par pays',
 } as const;
 
 export default fr;

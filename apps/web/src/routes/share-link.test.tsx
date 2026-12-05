@@ -12,7 +12,7 @@ import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { arrivalAge, ConfigurationCard, InviteLinkCard, LinkStatTiles, RecentArrivals, ShareLinkEntries, ShareLinkResetUses } from './share-link-detail-parts';
+import { ArrivalCountries, arrivalAge, ConfigurationCard, InviteLinkCard, LinkStatTiles, RecentArrivals, ShareLinkEntries, ShareLinkResetUses } from './share-link-detail-parts';
 import { EditLinkForm } from './share-link-edit';
 
 /**
@@ -177,6 +177,23 @@ describe('remettre le compteur à zéro', () => {
 
   test('un compteur à zéro n’a rien à remettre', () => {
     expect(renderToStaticMarkup(<ShareLinkResetUses language="fr" link={link({ currentUses: 0 })} disabled={false} onPress={noop} />)).toBe('');
+  });
+});
+
+describe('les arrivées par pays', () => {
+  test('une barre par pays : drapeau, nom et part', () => {
+    const html = renderToStaticMarkup(<ArrivalCountries language="fr" stats={{ ...STATS, arrivalsByCountry: [{ country: 'FR', count: 3 }, { country: 'CM', count: 1 }] }} />);
+    const text = plain(html);
+    expect(text).toContain('Arrivées par pays');
+    expect(text).toContain('France');
+    expect(text).toContain('75 %');
+    expect(text).toContain('Cameroun');
+    expect(text).toContain('25 %');
+    expect(html.match(/data-share-link-country=/gu)?.length).toBe(2);
+  });
+
+  test('aucun pays servi : la section ne se dessine pas', () => {
+    expect(renderToStaticMarkup(<ArrivalCountries language="fr" stats={STATS} />)).toBe('');
   });
 });
 

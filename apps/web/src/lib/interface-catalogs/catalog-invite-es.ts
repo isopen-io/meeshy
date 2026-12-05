@@ -219,6 +219,7 @@ const es = {
   'linkDetail.reset.action': 'Poner el contador a cero',
   'linkDetail.reset.body': 'Quienes ya entraron se quedan. Solo el contador vuelve a cero.',
   'linkDetail.reset.done': 'Contador puesto a cero',
+  'linkDetail.countries.title': 'Llegadas por país',
 } satisfies InviteCatalog;
 
 export default es;

@@ -219,6 +219,7 @@ const en = {
   'linkDetail.reset.action': 'Reset the counter',
   'linkDetail.reset.body': 'People who already joined stay. Only the counter starts again from zero.',
   'linkDetail.reset.done': 'Counter reset',
+  'linkDetail.countries.title': 'Arrivals by country',
 } satisfies InviteCatalog;
 
 export default en;

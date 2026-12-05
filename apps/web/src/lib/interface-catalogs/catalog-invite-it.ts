@@ -219,6 +219,7 @@ const it = {
   'linkDetail.reset.action': 'Azzera il contatore',
   'linkDetail.reset.body': 'Chi è già entrato resta. Solo il contatore riparte da zero.',
   'linkDetail.reset.done': 'Contatore azzerato',
+  'linkDetail.countries.title': 'Arrivi per paese',
 } satisfies InviteCatalog;
 
 export default it;
