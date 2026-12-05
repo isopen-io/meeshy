@@ -1,11 +1,12 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 
-import { PostRepostConfirm } from '@/components/post-repost-confirm';
 import type { StoryActionRailHandlers } from '@/components/story-action-rail';
 import type { RepostResult } from '@/lib/api/publication-repost';
 import { repostAction } from '@/lib/api/query';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+
+import { PublicationActSheetLazy } from './publication-act-sheet-lazy';
 
 export function useStoryRepost(params: {
   readonly storyId: string | undefined;
@@ -34,6 +35,6 @@ export function useStoryRepost(params: {
   return {
     handlers,
     open: pending !== null,
-    sheet: <PostRepostConfirm pendingRepostId={pending} onConfirm={confirm} onCancel={() => setPending(null)} />,
+    sheet: pending === null ? null : <PublicationActSheetLazy kind="repost" postId={pending} onConfirm={confirm} onClose={() => setPending(null)} />,
   };
 }

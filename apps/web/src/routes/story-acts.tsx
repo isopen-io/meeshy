@@ -1,12 +1,12 @@
 import { useCallback, useState, type ReactNode } from 'react';
 
-import { ConfirmDialog } from '@/components/confirm-dialog';
-import { ReportSheet } from '@/components/report-sheet';
 import type { PostActionOutcome } from '@/lib/api/publication-actions';
 import { deletePostAction, reportPostAction } from '@/lib/api/query';
 import type { ReportOutcome, ReportReason } from '@/lib/api/reports';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+
+import { PublicationActSheetLazy } from './publication-act-sheet-lazy';
 
 const REPORT_NOTICE: Readonly<Record<ReportOutcome, 'report.done' | 'report.throttled' | 'common.offline' | 'report.failed'>> = {
   done: 'report.done',
@@ -36,7 +36,6 @@ export function useStoryActs(params: {
   const remove = params.remove ?? deletePostAction;
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
-  const language = currentInterfaceLanguage();
 
   const pickReason = useCallback(
     (reason: ReportReason) => {
@@ -65,19 +64,9 @@ export function useStoryActs(params: {
 
   const sheet =
     pending === null ? null : pending.kind === 'report' ? (
-      <ReportSheet name={authorName} title={translate(language, 'report.post.title')} busy={false} onPick={pickReason} onClose={close} />
+      <PublicationActSheetLazy kind="report" authorName={authorName} onPick={pickReason} onClose={close} />
     ) : (
-      <ConfirmDialog
-        name="my-story-delete"
-        title={translate(language, 'storiesMine.delete.title')}
-        body={translate(language, 'storiesMine.delete.body')}
-        cancelLabel={translate(language, 'common.cancel')}
-        confirmLabel={translate(language, 'storiesMine.action.delete')}
-        tone="destructive"
-        busy={busy}
-        onConfirm={confirmDelete}
-        onCancel={close}
-      />
+      <PublicationActSheetLazy kind="delete" busy={busy} onConfirm={confirmDelete} onClose={close} />
     );
 
   return {
