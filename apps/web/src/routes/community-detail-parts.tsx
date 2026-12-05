@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { COMMUNITIES_GLYPHS } from '@/components/glyphs-communities';
@@ -36,7 +36,13 @@ export type TileMembership = {
 const BRAND = 'var(--color-ios-brand)';
 const TILE_CLASS = `grid content-center justify-items-center gap-1 rounded-card px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-offset-2`;
 const TILE_STYLE = { ...SECTION_CARD_STYLE, minHeight: 64, color: SECTION_INK, outlineColor: BRAND, containerType: 'inline-size' } as const;
-const TILE_LABEL_STYLE = { fontSize: 'clamp(var(--text-chip), 17cqi, var(--text-caption))' } as const;
+const TILE_LABEL_STYLE = { fontSize: 'clamp(9px, calc(100cqi / (var(--tile-chars) * 0.66)), var(--text-caption))' } as const;
+const TILE_MIN_CHARS = 5;
+
+const tileStyle = (label: string, extra: CSSProperties = {}): CSSProperties => {
+  const chars = Math.max([...label].length, TILE_MIN_CHARS);
+  return { ...TILE_STYLE, flexGrow: chars, flexBasis: 0, minWidth: 0, '--tile-chars': String(chars), ...extra } as CSSProperties;
+};
 
 function TileFace({ icon, label }: { readonly icon: ReactNode; readonly label: string }) {
   return (
@@ -44,7 +50,7 @@ function TileFace({ icon, label }: { readonly icon: ReactNode; readonly label: s
       <span aria-hidden="true" style={{ color: BRAND }}>
         {icon}
       </span>
-      <span className="whitespace-nowrap font-semibold leading-tight" style={TILE_LABEL_STYLE}>
+      <span className="max-w-full overflow-hidden whitespace-nowrap font-semibold leading-tight" style={TILE_LABEL_STYLE}>
         {label}
       </span>
     </>
@@ -77,15 +83,21 @@ export function CommunityActionTiles({
   readonly canEditSettings: boolean;
   readonly membership?: TileMembership;
 }) {
+  const labels = {
+    members: translateMembership(language, 'community.members.open'),
+    invite: translateMembership(language, 'community.invite.open'),
+    addConversation: translateMembership(language, 'community.conversations.add.short'),
+    settings: translateMembership(language, 'community.settings.open'),
+  };
   return (
-    <div data-community-tiles className="grid grid-flow-col gap-2" style={{ gridAutoColumns: '1fr' }}>
-      <Link to="communityMembers" params={{ community: communityId }} data-community-tile="members" data-community-members-link className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={TILE_STYLE}>
-        <TileFace icon={<Glyph name="users" size={20} />} label={translateMembership(language, 'community.members.open')} />
+    <div data-community-tiles className="flex gap-2">
+      <Link to="communityMembers" params={{ community: communityId }} data-community-tile="members" data-community-members-link className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={tileStyle(labels.members)}>
+        <TileFace icon={<Glyph name="users" size={20} />} label={labels.members} />
       </Link>
       {membership === undefined ? null : <MembershipTile language={language} membership={membership} />}
       {onInvite === null ? null : (
-        <button type="button" onClick={onInvite} data-community-tile="invite" data-community-invite-open className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={TILE_STYLE}>
-          <TileFace icon={<Glyph name="userPlus" size={20} />} label={translateMembership(language, 'community.invite.open')} />
+        <button type="button" onClick={onInvite} data-community-tile="invite" data-community-invite-open className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={tileStyle(labels.invite)}>
+          <TileFace icon={<Glyph name="userPlus" size={20} />} label={labels.invite} />
         </button>
       )}
       {onAddConversation === null ? null : (
@@ -96,14 +108,14 @@ export function CommunityActionTiles({
           data-community-tile="add-conversation"
           data-community-add-conversation-open
           className={`${PRESS_FEEDBACK} ${TILE_CLASS}`}
-          style={TILE_STYLE}
+          style={tileStyle(labels.addConversation)}
         >
-          <TileFace icon={<AddConversationGlyph />} label={translateMembership(language, 'community.conversations.add.short')} />
+          <TileFace icon={<AddConversationGlyph />} label={labels.addConversation} />
         </button>
       )}
       {canEditSettings ? (
-        <Link to="communitySettings" params={{ community: communityId }} data-community-tile="settings" data-community-settings-link className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={TILE_STYLE}>
-          <TileFace icon={<Glyph name="key" size={20} />} label={translateMembership(language, 'community.settings.open')} />
+        <Link to="communitySettings" params={{ community: communityId }} data-community-tile="settings" data-community-settings-link className={`${PRESS_FEEDBACK} ${TILE_CLASS}`} style={tileStyle(labels.settings)}>
+          <TileFace icon={<Glyph name="key" size={20} />} label={labels.settings} />
         </Link>
       ) : null}
     </div>
@@ -115,6 +127,7 @@ function MembershipTile({ language, membership }: { readonly language: Interface
   if (action === 'join' || action === 'request') {
     const joining = pending === 'join';
     const inert = pending !== null || !online;
+    const label = translateMembership(language, action === 'join' ? 'community.membership.join' : 'community.membership.request');
     return (
       <button
         type="button"
@@ -125,23 +138,18 @@ function MembershipTile({ language, membership }: { readonly language: Interface
         data-community-tile="join"
         data-community-join
         className={`${PRESS_FEEDBACK} ${TILE_CLASS}`}
-        style={{ ...TILE_STYLE, opacity: inert ? 0.55 : 1 }}
+        style={tileStyle(label, { opacity: inert ? 0.55 : 1 })}
       >
-        <TileFace
-          icon={<GlyphSvg glyph={COMMUNITIES_GLYPHS.plusCircle} size={20} />}
-          label={translateMembership(language, action === 'join' ? 'community.membership.join' : 'community.membership.request')}
-        />
+        <TileFace icon={<GlyphSvg glyph={COMMUNITIES_GLYPHS.plusCircle} size={20} />} label={label} />
       </button>
     );
   }
   if (action !== 'requested' && action !== 'declined') return null;
   const marker = action === 'requested' ? { 'data-community-join-requested': '' } : { 'data-community-join-declined': '' };
+  const label = translateMembership(language, action === 'requested' ? 'community.membership.requested' : 'community.membership.declined');
   return (
-    <div role="status" data-community-tile={action} {...marker} className={TILE_CLASS} style={{ ...TILE_STYLE, color: SECTION_INK_2 }}>
-      <TileFace
-        icon={<GlyphSvg glyph={action === 'requested' ? COMMUNITIES_GLYPHS.clock : COMMUNITIES_GLYPHS.xCircle} size={20} />}
-        label={translateMembership(language, action === 'requested' ? 'community.membership.requested' : 'community.membership.declined')}
-      />
+    <div role="status" data-community-tile={action} {...marker} className={TILE_CLASS} style={tileStyle(label, { color: SECTION_INK_2 })}>
+      <TileFace icon={<GlyphSvg glyph={action === 'requested' ? COMMUNITIES_GLYPHS.clock : COMMUNITIES_GLYPHS.xCircle} size={20} />} label={label} />
     </div>
   );
 }

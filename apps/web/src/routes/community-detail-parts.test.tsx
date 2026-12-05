@@ -57,8 +57,9 @@ describe('la rangée de tuiles du détail', () => {
 
   test('chaque tuile est une cible d’au moins 64 px, rangées dans une même grille', () => {
     const html = renderToStaticMarkup(<CommunityActionTiles language="fr" communityId="m-club" onInvite={noop} onAddConversation={noop} canEditSettings />);
-    expect(html).toContain('grid-flow-col');
+    expect(html).toMatch(/data-community-tiles[^>]*class="flex gap-2"/u);
     expect(html.match(/min-height:64px/g)?.length).toBe(4);
+    expect(html.match(/flex-basis:0[^"]*min-width:0/g)?.length).toBe(4);
   });
 
   test('quatre tuiles à 320 px : le libellé tient sur une ligne, sa taille suit la tuile, jamais de césure', () => {
@@ -68,7 +69,9 @@ describe('la rangée de tuiles du détail', () => {
     expect(html).toContain('gap-2');
     expect(html).not.toContain('px-1.5');
     expect(html.match(/container-type:inline-size/g)?.length).toBe(4);
-    expect(html.match(/class="whitespace-nowrap[^"]*"[^>]*style="font-size:[^"]*cqi/g)?.length).toBe(4);
+    expect(html.match(/class="[^"]*whitespace-nowrap[^"]*"[^>]*style="font-size:[^"]*cqi/g)?.length).toBe(4);
+    expect(html).toContain('flex-grow:12');
+    expect(html).toContain('--tile-chars:12');
   });
 
   test('la tuile d’ajout de conversation porte une bulle marquée d’un plus, pas le glyphe d’une liste', () => {

@@ -692,10 +692,14 @@ try {
     const labels = await page.$$eval('[data-community-tile] > span:last-child', (els) =>
       els.map((el) => {
         const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight) || Number.parseFloat(getComputedStyle(el).fontSize) * 1.25;
+        const tile = el.closest('[data-community-tile]');
+        const box = el.getBoundingClientRect();
+        const frame = tile.getBoundingClientRect();
         return {
           texte: (el.textContent ?? '').trim(),
-          deborde: el.scrollWidth > el.clientWidth,
-          uneLigne: el.getBoundingClientRect().height <= lineHeight * 1.4,
+          taille: getComputedStyle(el).fontSize,
+          deborde: el.scrollWidth > el.clientWidth || tile.scrollWidth > tile.clientWidth || box.left < frame.left || box.right > frame.right,
+          uneLigne: box.height <= lineHeight * 1.4,
         };
       }),
     );
