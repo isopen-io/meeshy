@@ -125,8 +125,7 @@ struct KernelDestroyConfirmView: View {
                     Text(String(localized: "kernel.destroy.body", defaultValue: "Tout le contenu de ton Kernel sera effacé, sans récupération possible."))
                     TextField(String(localized: "kernel.destroy.type", defaultValue: "Tape \(expected)"), text: $word)
                         .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                    SecureField(String(localized: "kernel.destroy.password", defaultValue: "Mot de passe du compte"), text: $password)
-                        .textContentType(.password)
+                    MeeshyPasswordField(String(localized: "kernel.destroy.password", defaultValue: "Mot de passe du compte"), text: $password, role: .current)
                 }
                 if failed {
                     Text(model.lastError ?? "").foregroundStyle(MeeshyColors.error)
