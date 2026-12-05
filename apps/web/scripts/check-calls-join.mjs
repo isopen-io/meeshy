@@ -150,6 +150,7 @@ try {
       await page.fill('[data-keypad-input]', 'Amina');
       await page.waitForSelector('[data-keypad-result="u-amina"]');
       await page.click('[data-keypad-result="u-amina"] button[aria-haspopup="menu"]');
+      await page.waitForFunction(() => document.querySelector('.call-dial-menu')?.getAnimations().every((motion) => motion.playState === 'finished') === true);
       const choices = await heights(page, '[data-keypad-result="u-amina"] [data-keypad-call]');
       check(choices.length === 2 && choices.every((h) => h >= TAP_FLOOR), `${label} : le bouton ouvre le choix vocal / vidéo (${JSON.stringify(choices)})`);
       await page.click('[data-keypad-result="u-amina"] [data-keypad-call="audio"]');

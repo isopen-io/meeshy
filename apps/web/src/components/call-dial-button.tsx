@@ -1,6 +1,6 @@
 import '@/styles/kit-motion.css';
 import '@/styles/call-dial.css';
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALLS_GLYPHS } from '@/components/glyphs-calls';
@@ -9,6 +9,7 @@ import type { CallMedia } from '@/lib/calls/call-store';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { impact } from '@/lib/view/haptics';
+import { useRovingMenu } from '@/lib/view/roving-menu';
 
 /**
  * LE RAPPEL D'UNE LIGNE (#21935) — `CallRowDialButton` d'iOS : UN disque de
@@ -41,54 +42,22 @@ export function CallDialButton({
   readonly triggerData?: Readonly<Record<`data-${string}`, string>>;
   readonly itemAttribute?: `data-${string}`;
 }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLSpanElement | null>(null);
-  const button = useRef<HTMLButtonElement | null>(null);
-  const menu = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-    const onPointer = (event: PointerEvent) => {
-      if (root.current !== null && event.target instanceof Node && !root.current.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointer);
-    return () => document.removeEventListener('pointerdown', onPointer);
-  }, [open]);
+  const { open, setOpen, closeAndFocusButton, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown } = useRovingMenu({ itemCount: MEDIA.length });
 
   useEffect(() => {
     if (disabled) setOpen(false);
-  }, [disabled]);
-
-  const close = () => {
-    setOpen(false);
-    button.current?.focus();
-  };
-
-  const onMenuKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      close();
-      return;
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    event.preventDefault();
-    const entries = [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
-    const at = entries.findIndex((entry) => entry === document.activeElement);
-    const step = event.key === 'ArrowDown' ? 1 : -1;
-    entries[(at + step + entries.length) % entries.length]?.focus();
-  };
+  }, [disabled, setOpen]);
 
   const dial = (chosen: CallMedia) => {
     impact('medium');
-    setOpen(false);
+    closeAndFocusButton();
     onDial(chosen);
   };
 
   return (
-    <span ref={root} className="relative me-3 shrink-0">
+    <span className="relative me-3 shrink-0">
       <button
-        ref={button}
+        ref={buttonRef}
         type="button"
         aria-label={label}
         aria-haspopup="menu"
@@ -104,18 +73,22 @@ export function CallDialButton({
       </button>
       {open ? (
         <div
-          ref={menu}
+          ref={menuRef}
           role="menu"
           aria-label={label}
-          onKeyDown={onMenuKey}
+          onKeyDown={onMenuKeyDown}
           className="call-dial-menu absolute end-0 top-full z-50 mt-1 grid min-w-44 origin-top-right overflow-hidden rounded-card py-1 shadow-lg rtl:origin-top-left"
           style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }}
         >
-          {MEDIA.map((choice) => (
+          {MEDIA.map((choice, index) => (
             <button
               key={choice}
+              ref={(element) => {
+                itemRefs.current[index] = element;
+              }}
               type="button"
               role="menuitem"
+              tabIndex={activeIndex === index ? 0 : -1}
               {...{ [itemAttribute]: choice }}
               onClick={() => dial(choice)}
               className="call-press flex min-h-11 items-center gap-3 px-4 text-start text-body focus-visible:outline-2 focus-visible:-outline-offset-2"

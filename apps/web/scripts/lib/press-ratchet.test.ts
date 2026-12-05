@@ -74,8 +74,9 @@ const sourcesOfTree = () =>
  * portée et l'aperçu des commentaires de la carte du fil, les flèches du carrousel, la feuille des commentaires, l'humeur
  * et les états d'erreur du fil répondent par le kit, et le fondu d'une image du fil prend la durée nommée : 788 et 15
  * sur l'arbre fusionné avec dev (2754bb77f0). Le profil (#21806) et le fil (#21765) réunis : 771 et 15.
+ * Au #21935, les rails, la pilule et les boutons de l'appel bougent sur les jetons du kit : 771 et 12.
  */
-const PLAFOND = { mute: 771, durations: 15 } as const;
+const PLAFOND = { mute: 771, durations: 12 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

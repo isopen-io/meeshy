@@ -58,6 +58,8 @@ const trigger = (el: HTMLElement): HTMLButtonElement => {
 
 const items = (el: HTMLElement): HTMLButtonElement[] => [...el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
 
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
 describe('le bouton de rappel ouvre le choix vocal ou vidéo, comme CallRowDialButton d’iOS', () => {
   test('un seul bouton nommé, fermé au repos', () => {
     const { el } = mount();
@@ -66,9 +68,10 @@ describe('le bouton de rappel ouvre le choix vocal ou vidéo, comme CallRowDialB
     expect(el.querySelector('[role="menu"]')).toBeNull();
   });
 
-  test('le toucher ouvre deux entrées, « Appel vocal » puis « Appel vidéo », et donne le focus à la première', () => {
+  test('le toucher ouvre deux entrées, « Appel vocal » puis « Appel vidéo », et donne le focus à la première', async () => {
     const { el } = mount();
     act(() => trigger(el).click());
+    await nextFrame();
     expect(trigger(el).getAttribute('aria-expanded')).toBe('true');
     expect(items(el).map((item) => item.textContent?.trim())).toEqual(['Appel vocal', 'Appel vidéo']);
     expect(document.activeElement).toBe(items(el)[0] ?? null);
@@ -94,9 +97,10 @@ describe('le bouton de rappel ouvre le choix vocal ou vidéo, comme CallRowDialB
     expect(document.activeElement).toBe(trigger(el));
   });
 
-  test('les flèches passent d’une entrée à l’autre', () => {
+  test('les flèches passent d’une entrée à l’autre', async () => {
     const { el } = mount();
     act(() => trigger(el).click());
+    await nextFrame();
     act(() => {
       items(el)[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     });
