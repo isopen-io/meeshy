@@ -50,7 +50,7 @@ const initialSegment = (): Segment => {
   const params = searchParams();
   if (isPackDomain(params.get(DOMAIN_PARAM))) return 'shop';
   if (params.get(PACK_FOCUS_PARAM) !== null) return 'stickers';
-  return params.get(SEGMENT_PARAM) === FRAMES_SEGMENT_VALUE ? 'frames' : 'stickers';
+  return params.get(SEGMENT_PARAM) === FRAMES_SEGMENT_VALUE ? 'frames' : 'shop';
 };
 
 export function SettingsPacksScreen({ language }: { readonly language: InterfaceLanguage }) {
