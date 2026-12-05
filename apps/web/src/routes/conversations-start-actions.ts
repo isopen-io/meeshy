@@ -106,7 +106,7 @@ export const actionsDeDemarrage = (language: InterfaceLanguage): readonly QuickA
     hint: translate(language, 'list.quick.invite.hint'),
     glyph: 'userPlus',
     run: async () =>
-      retourInvitationParrainee(await partagerInvitationParrainee({ chargerLien: () => lienDeParrainage(lecteurCourant()) })),
+      retourInvitationParrainee(await partagerInvitationParrainee({ chargerLien: () => lienDeParrainage(lecteurCourant()) }), language),
   },
   {
     key: 'shortcutLink',
