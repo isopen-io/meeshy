@@ -116,6 +116,89 @@ laquelle les cycles 229 à 231 ont chacun payé.
 **Un verdict plus fréquent ne répare rien.** Il rend visible ce qui est à
 réparer, et attribuable à qui l'a introduit.
 
+## Le second lot : deux témoins de la tranche 4 qui ne mesuraient pas ce qu'ils nomment (#21625, #21683)
+
+Le premier lot rend le verdict de `dev` VISIBLE ; celui-ci répare deux des
+raisons pour lesquelles il est rouge. Les deux vivent dans le même fichier,
+`apps/web/scripts/lib/check-media-transport.mjs`, et aucun n'a été trouvé par
+lecture : ils sont tombés d'un harnais local qui ne joue que T1→T6, construit
+pour instruire #21625.
+
+### #21625 — la chaîne décrite n'était pas celle qui se produit, et c'est PIRE
+
+L'issue (écrite par le cycle 230) dit : « `menuGone()` passe pour la mauvaise
+raison, Échap atteint la visionneuse, le rouge tombe deux assertions plus loin ».
+Mesuré, en arrêtant **en capture** le second clic sur le disque « ⋯ » — une
+réouverture qui ne prend pas, sans dépendre du temps :
+
+```
+EXCEPTION locator.focus: Timeout 30000ms exceeded
+```
+
+Le gate **n'atteint jamais `menuGone()`**. `.focus()` sur un `menuitemradio`
+absent attend trente secondes, lève, et **emporte les deux assertions de T5 et
+les cinq de T6**, qu'aucune ligne n'évalue plus. Le rouge nomme `locator.focus`.
+
+> **Un témoin qui ne peut pas tomber ne se contente pas de se taire : il peut
+> coûter trente secondes et faire taire ses voisins.** Le diagnostic du cycle 230
+> était juste sur la propriété perdue (« il est parti » et « il n'est jamais
+> venu » rendent la même réponse) et faux sur la trace — parce qu'il a raisonné
+> sur le code sans exercer la mutation. La mutation, ici, ne coûtait qu'un
+> écouteur de capture posé dans un `addInitScript`.
+
+| | avant | après |
+|---|---|---|
+| mutation « la réouverture est arrêtée » | `locator.focus: Timeout 30000ms`, **0** assertion de T5 et T6 évaluée | **1 échec NOMMÉ**, et les **5** de T6 mesurent |
+| nominal | ok | ok |
+
+**Le point 2 de l'issue — pourquoi la réouverture ne prend pas sur un runner
+chargé — n'est PAS reproduit, et c'est une mesure** : sept exécutions locales,
+bridage CPU par `Emulation.setCPUThrottlingRate` à 1×, 6× et 20×, toutes vertes.
+L'hypothèse « le défaut dépend du temps » n'est donc pas confirmée par la seule
+variable que ce conteneur peut faire varier. L'issue reste ouverte, et ce que le
+point 1 lui apporte est que **le prochain rouge nommera sa cause**.
+
+### #21683 — un sous-pixel décidait d'un rouge qui parle d'accessibilité
+
+Trouvé par accident : l'exécution qui portait la mutation a rendu un SECOND
+échec, sur une assertion que je ne regardais pas.
+
+```
+b.height >= 44     ⇒  44.000030517578125  ok
+                      43.999969482421875  ECHEC
+```
+
+Même arbre, même bouton (le cinquième de la colonne d'actions), deux exécutions.
+`getBoundingClientRect` rend la boîte APRÈS placement : un bouton de 44 px posé à
+une ordonnée fractionnaire se mesure à ±3·10⁻⁵ de 44 selon l'arrondi. Les cinq
+autres assertions géométriques de la MÊME fonction portent déjà une tolérance de
+0,5.
+
+> Ce rouge-là est le pire genre : il **DÉCRIT une violation d'accessibilité**.
+> Quelqu'un ira chercher une régression de design là où il n'y a qu'un arrondi.
+
+**Et la règle existait, mesurée à la dernière décimale, avec son issue.**
+`check-calls-effects.mjs:735` porte exactement ce constat depuis #18607 — mêmes
+valeurs, `44.000030517578125` et `43.999969482421875` — et la forme du remède,
+`TAP_FLOOR - 0.5`. Mesuré : **ce fichier l'applique à 4 de ses 10 sites**, et
+`TAP_FLOOR = 44` est redéclaré dans au moins quatre fichiers.
+
+> **La constante a voyagé, la tolérance non.** C'est la leçon du dépôt sur les
+> règles qui ne se propagent pas depuis leur énoncé — ici un commentaire de douze
+> lignes qui démontre le phénomène n'a pas protégé la ligne voisine du même
+> fichier. Un relevé brut rend 83 comparaisons de ce genre dans 31 fichiers de
+> `apps/web/scripts/` ; **combien portent une valeur non arrondie n'est pas
+> mesuré**, et c'est la question d'#21683, pas une affirmation de ce journal.
+
+### Ce que ce lot NE fait pas
+
+Il ne touche pas `budgets.json` ni le poids de la première peinture : #21657 et
+#21679 y travaillaient depuis des branches vivantes, et la doctrine de la branche
+poussée tôt dit que celui qui n'a rien écrit cède. **#21679 a fusionné pendant ce
+cycle** et la mesure sur l'arbre fusionné le confirme : **101,83 Ko avant le
+premier pixel**, sous le plafond de 103 — le rouge que le premier lot venait de
+rendre visible est parti de lui-même, réparé par quelqu'un d'autre.
+
 ## Suivis ouverts
 
 - **Le verdict planifié comme base de comparaison des zones touchées.**
@@ -123,9 +206,13 @@ réparer, et attribuable à qui l'a introduit.
   planifié teste l'arbre entier et serait une base légitime, donc moins de zones
   rejouées à chaque poussée. L'ignorer est sûr (plus de zones tournent) : c'est
   un suivi, pas un défaut.
-- **#21663 / #21666** — le poids de la première peinture, dernier rouge vivant
-  du verdict de `dev` au moment de ce lot. Porté par une PR ouverte, pas par
-  cette branche.
+- **#21625 point 2** — pourquoi la réouverture du menu ne prend pas sur un
+  runner chargé. Non reproduit sous bridage CPU (7 exécutions, jusqu'à 20×) ;
+  deux pistes restent, toutes deux à mesurer SUR un runner (le binaire Chromium
+  n'est pas le même qu'en local ; la fin de la vidéo de 7 s peut s'ordonner
+  autrement). L'issue le garde.
+- **#21683** — les 82 autres comparaisons de cible sans tolérance, et le plancher
+  PARTAGÉ qui empêcherait le prochain gate de repartir de `>= 44` nu.
 - **#21658, #21625, #21638** — les rouges de `dev` relevés par les cycles
   précédents, qu'un verdict régulier permet enfin de confirmer ou de clore.
 
