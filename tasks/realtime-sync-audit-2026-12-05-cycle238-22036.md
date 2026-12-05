@@ -260,6 +260,74 @@ Les autres sites sont des lectures (`REACTION_SYNC`, `COMMENT_SYNC`,
 `POST_ROOM`, `CONVERSATION_VIEWING`), de l'éphémère (`TYPING_INDICATOR`), ou des
 écritures franches (E2EE, appels, authentification).
 
+## Le rouge que la suite COMPLÈTE a rendu, et qui n'était pas de la famille documentée
+
+La suite entière, rejouée dans la forme de la CI (`--shard=n/3`, `--maxWorkers=2`,
+**3 340 suites, 48 218 témoins**), a rendu **sept** suites rouges : **six** de la
+famille documentée du conteneur (`heif-convert`, `avifenc`, `jpegtran` ABSENTS —
+discriminant rejoué, et le compte tombe exactement sur les « 6 suites, 17
+témoins » que le `CLAUDE.md` racine annonce), et **une** qui n'en était pas :
+`claude-md-paths-exist-guard`, sur la dette d'`apps/ios/CLAUDE.md` (5 contre un
+plafond de 4).
+
+**Mon diff ne touche aucun fichier d'`apps/ios`** (mesuré : `git diff --name-only
+origin/dev...HEAD -- apps/ios` → vide), et le rouge se reproduit sur `dev` nu.
+C'est donc un rouge de BASE — mais il vit dans la suite de la PASSERELLE, donc il
+rougit le job `Tests · gateway` de toute PR, la mienne comprise. Il fallait le
+traiter pour que ce lot ait un verdict.
+
+### Ma première mesure était fausse, et c'est sa PATRON qui l'était
+
+J'ai d'abord écrit un balayage à la main et conclu que les cinq chemins
+introuvables étaient `apps/ios/Build/`, `apps/ios/test-results/recette/` et trois
+autres. **Faux** : le patron du cliquet exige une EXTENSION de fichier
+(`\.(?:tsx|ts|mjs|…|swift|kt|py|sh)`), donc il ne compte aucun répertoire. Mon
+regex, plus permissif, mesurait une autre population — et j'allais attribuer le
+rouge à un lot de recette qui n'y est pour rien.
+
+> **Un relevé qui reproduit un rouge se fait avec le PATRON de l'instrument, pas
+> avec un patron qui lui ressemble.** C'est la leçon 261 appliquée à une
+> reproduction : *mon discriminant voit-il la même chose que le sien ?* Et le coût
+> du raccourci n'est pas un faux négatif, c'est une FAUSSE ATTRIBUTION — j'avais
+> déjà le nom d'un commit à accuser.
+
+### La cause n'était pas une dette de documentation
+
+Remesuré avec le vrai patron, les cinq sont des fichiers Swift — et **quatre
+EXISTENT**. Leurs citations sont des chemins relatifs justes : relatifs à
+`apps/ios/Meeshy` pour l'app, aux CIBLES du paquet pour les deux du SDK. Ce qui
+manquait était une entrée dans `BASES_PAR_DOCUMENT`, faute de quoi le cliquet
+essayait sur un document iOS les racines de la PASSERELLE —
+`apps/ios/src/routes/Features/Navigation/Router.swift`, une adresse qui n'a jamais
+existé.
+
+Le cliquet DOCUMENTE déjà ce correctif pour le paquet Swift voisin (« Un paquet
+Swift cite relativement à ses cibles, pas à un `src/` »). L'app iOS ne l'avait
+jamais reçu : sa « dette » de 4 n'était pas une dette, c'était la mesure d'un
+instrument qui regardait au mauvais endroit — et le cinquième fichier,
+correctement cité par les lots du toast d'un proche, l'a fait franchir son
+plafond. **Aucun de ces lots n'a tort : ils ont cité juste.**
+
+→ **#22084**, réparée dans ce lot par un commit séparé. Le compte tombe de **5 à
+1**, et le résidu unique est une abréviation à points de suspension, qui n'est
+pas une adresse.
+
+> **Le cliquet en sort PLUS FORT, pas plus permissif** — 31 des 32 citations du
+> document sont désormais vérifiées au lieu de 27. C'est le sens qui compte :
+> devant un cliquet qui dépasse son plafond, la réparation n'est pas de monter le
+> plafond (« quand le cliquet tombe, la réparation est le `.catch`, jamais une
+> ligne d'inventaire »), et ici elle ne l'était pas non plus — c'était de rendre
+> la MESURE juste. Trois mutations le prouvent : retirer la racine `Meeshy` rend
+> 3, retirer les cibles du SDK rend 3, retirer l'entrée rend 5 — chaque racine
+> porte réellement deux fichiers.
+
+**Pourquoi il voyage avec ce lot plutôt que dans sa propre PR** : ma PR ne peut
+pas être verte sans lui, aucune branche vivante n'écrit ce terrain (donc
+l'asymétrie de #5243 n'a rien à trancher), et le séparer coûterait deux cycles de
+CI de plus pour le même résultat. Il est dans son propre commit, avec sa propre
+issue, et déclaré dans le corps de la PR — ce qui est la condition pour qu'un lot
+en porte un autre.
+
 ## Suivis ouverts
 
 - **#22044** — SOLDÉE de fait par une fusion de `dev` (gate rejoué vert sur la
