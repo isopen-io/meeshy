@@ -115104,7 +115104,7 @@
         }
       }
     },
-    "contacts.discover.invite.hint.incomplete": {
+    "contacts.discover.invite.error.incomplete": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -115151,7 +115151,7 @@
         }
       }
     },
-    "contacts.discover.invite.hint.own-address": {
+    "contacts.discover.invite.error.own-address": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
