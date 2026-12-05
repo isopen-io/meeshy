@@ -104,6 +104,19 @@ describe('la ligne d’un lien', () => {
     expect(html).not.toContain('data-circle-raise');
   });
 
+  test('« Demander Proche » qui passe à la demande envoyée rebondit, comme « Ajouter » → « En attente »', async () => {
+    const eligible = link({ eligibleFor: 'CLOSE', progress: { activeWeeks: 4, needed: 4, missing: [] } });
+    const render = (pendingLevel: RelationRequestLevel | null) => (
+      <ul>
+        <CircleLinkRow language="fr" link={eligible} person={ada} pendingLevel={pendingLevel} now={NOW} onOpen={noop} onRaise={noop} />
+      </ul>
+    );
+    const host = await mount(render(null));
+    expect(host.querySelector('.kit-toggle-pop')).toBeNull();
+    await rerender(host, render('CLOSE'));
+    expect(host.querySelector('.kit-toggle-pop [data-circle-pending="CLOSE"]')).not.toBeNull();
+  });
+
   test('ce qui manque se dit avec la conjonction de la langue', () => {
     expect(progressText('fr', { kind: 'missing', pieces: ['audio', 'message'] })).toBe('Il manque : un message audio et un message');
     expect(progressText('en', { kind: 'missing', pieces: ['audio'] })).toBe('Still missing: a voice message');

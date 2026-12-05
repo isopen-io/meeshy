@@ -3,6 +3,7 @@ import { memo, useRef, useState, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
 import { Sheet } from '@/components/sheet';
+import { PopOn } from '@/components/toggle-pop';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 import type { RelationLink } from '@/lib/api/relations';
 import { personNameOf } from '@/lib/discover/view';
@@ -113,22 +114,24 @@ export const CircleLinkRow = memo(function CircleLinkRow({
           )}
         </PersonText>
       </button>
-      {pendingLevel !== null ? (
-        <PendingCapsule language={language} level={pendingLevel} />
-      ) : offer.kind === 'available' ? (
-        <button
-          type="button"
-          data-circle-raise={offer.target}
-          aria-label={translateCircles(language, 'circles.action.requestLabel', { level: levelTitle(language, offer.target), name })}
-          onClick={() => onRaise(link, offer.target)}
-          className={`btn-press grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
-          style={{ minHeight: 44, outlineColor: BRAND }}
-        >
-          <span className="flex h-[30px] items-center rounded-chip px-3 text-caption font-semibold text-ios-on-brand" style={{ backgroundColor: BRAND_FILL }}>
-            {translateCircles(language, 'circles.action.request', { level: levelTitle(language, offer.target) })}
-          </span>
-        </button>
-      ) : null}
+      <PopOn value={pendingLevel ?? offer.kind} className="flex shrink-0">
+        {pendingLevel !== null ? (
+          <PendingCapsule language={language} level={pendingLevel} />
+        ) : offer.kind === 'available' ? (
+          <button
+            type="button"
+            data-circle-raise={offer.target}
+            aria-label={translateCircles(language, 'circles.action.requestLabel', { level: levelTitle(language, offer.target), name })}
+            onClick={() => onRaise(link, offer.target)}
+            className={`btn-press grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
+            style={{ minHeight: 44, outlineColor: BRAND }}
+          >
+            <span className="flex h-[30px] items-center rounded-chip px-3 text-caption font-semibold text-ios-on-brand" style={{ backgroundColor: BRAND_FILL }}>
+              {translateCircles(language, 'circles.action.request', { level: levelTitle(language, offer.target) })}
+            </span>
+          </button>
+        ) : null}
+      </PopOn>
     </li>
   );
 });
