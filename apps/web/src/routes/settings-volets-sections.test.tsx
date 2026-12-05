@@ -52,6 +52,25 @@ const preferences: AppPreferences = {
   talkieEnabled: true,
   gameEnabled: true,
   gamePhotoEnabled: true,
+  newMessageEnabled: true,
+  missedCallEnabled: true,
+  conversationEnabled: true,
+  replyEnabled: true,
+  mentionEnabled: true,
+  reactionEnabled: true,
+  contactRequestEnabled: true,
+  groupInviteEnabled: true,
+  memberJoinedEnabled: true,
+  memberLeftEnabled: true,
+  deviceBatteryEnabled: true,
+  deviceUnreachableEnabled: true,
+  postLikeEnabled: true,
+  postCommentEnabled: true,
+  postRepostEnabled: true,
+  storyReactionEnabled: true,
+  commentReplyEnabled: true,
+  commentLikeEnabled: true,
+  friendContentEnabled: true,
   saveMediaToGallery: false,
 };
 
@@ -74,19 +93,56 @@ const noop = () => undefined;
 describe('le volet Notifications range ses bascules comme iOS', () => {
   const email = { checked: true, disabled: false, onToggle: noop };
 
-  test('Général porte Push, l’e-mail et les sons ; Messages porte les portes de sonnerie ; Contacts et groupes porte les cercles', () => {
+  test('Général, Messages, Conversations, Contacts et groupes, Fil social : les réceptions d’iOS, dans son ordre', () => {
     const host = dom(<NotificationsSection language="fr" view={ready} email={email} disabled={false} onToggle={noop} onRetry={noop} />);
     const sections = [...host.querySelectorAll('section')];
-    expect(sections.map((section) => section.querySelector('h2')?.textContent)).toEqual(['GÉNÉRAL', 'MESSAGES', 'CONTACTS ET GROUPES']);
+    expect(sections.map((section) => section.querySelector('h2')?.textContent)).toEqual(['GÉNÉRAL', 'MESSAGES', 'CONVERSATIONS', 'CONTACTS ET GROUPES', 'FIL SOCIAL']);
     expect(settingsIn(sections[0])).toEqual(['pushEnabled', 'emailEnabled', 'soundEnabled']);
-    expect(settingsIn(sections[1])).toEqual(['bringEnabled', 'voicemailEnabled', 'togetherEnabled', 'talkieEnabled']);
-    expect(settingsIn(sections[2])).toEqual(['contactActivityEnabled', 'bloodProximityEnabled']);
-    expect(sectionTitleOf(host, '[data-setting="bloodProximityEnabled"]')).toBe('CONTACTS ET GROUPES');
+    expect(settingsIn(sections[1])).toEqual(['newMessageEnabled', 'missedCallEnabled', 'bringEnabled', 'voicemailEnabled', 'togetherEnabled', 'talkieEnabled']);
+    expect(settingsIn(sections[2])).toEqual(['conversationEnabled', 'replyEnabled', 'mentionEnabled', 'reactionEnabled']);
+    expect(settingsIn(sections[3])).toEqual([
+      'contactRequestEnabled',
+      'contactActivityEnabled',
+      'bloodProximityEnabled',
+      'deviceBatteryEnabled',
+      'deviceUnreachableEnabled',
+      'groupInviteEnabled',
+      'memberJoinedEnabled',
+      'memberLeftEnabled',
+    ]);
+    expect(settingsIn(sections[4])).toEqual(['postLikeEnabled', 'postCommentEnabled', 'postRepostEnabled', 'storyReactionEnabled', 'commentReplyEnabled', 'commentLikeEnabled', 'friendContentEnabled']);
+  });
+
+  test('les réceptions par type se nomment en un mot, sans légende, à l’état servi', () => {
+    const host = dom(<NotificationsSection language="fr" view={{ kind: 'ready', preferences: { ...preferences, reactionEnabled: false } }} email={email} disabled={false} onToggle={noop} onRetry={noop} />);
+    const reactions = host.querySelector('[data-setting="reactionEnabled"]');
+    expect(reactions?.getAttribute('aria-label')).toBe('Réactions');
+    expect(reactions?.getAttribute('aria-checked')).toBe('false');
+    expect(host.querySelector('[data-setting="mentionEnabled"]')?.getAttribute('aria-label')).toBe('Mentions');
+    expect(reactions?.hasAttribute('aria-describedby') && reactions.getAttribute('aria-describedby') !== '').toBe(false);
+    expect(host.querySelector('[data-setting="newMessageEnabled"]')?.closest('div')?.querySelector('[data-row-caption]')).toBeNull();
   });
 
   test('chaque section a son identifiant propre', () => {
     const host = dom(<NotificationsSection language="fr" view={ready} email={email} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect([...host.querySelectorAll('h2')].map((title) => title.id)).toEqual(['settings-notifications', 'settings-notifications-messages', 'settings-notifications-contacts']);
+    expect([...host.querySelectorAll('h2')].map((title) => title.id)).toEqual([
+      'settings-notifications',
+      'settings-notifications-messages',
+      'settings-notifications-conversations',
+      'settings-notifications-contacts',
+      'settings-notifications-feed',
+    ]);
+  });
+
+  test('couper les réactions part par l’édition des réglages, sous sa clé', async () => {
+    const toggled: Array<readonly [string, boolean]> = [];
+    const host = await mount(<NotificationsSection language="fr" view={ready} disabled={false} onToggle={(key, value) => toggled.push([key, value])} onRetry={noop} />);
+    await click(host.querySelector('[data-setting="reactionEnabled"]'));
+    expect(toggled).toEqual([['reactionEnabled', false]]);
+  });
+
+  test('l’adresse d’une réception par type ouvre le volet Notifications', () => {
+    for (const key of ['reactionEnabled', 'mentionEnabled', 'friendContentEnabled']) expect(settingsPanelIn(`?reglage=${key}`)).toBe('notifications');
   });
 
   test('l’e-mail est une bascule en place, plus un lien vers une autre page', () => {

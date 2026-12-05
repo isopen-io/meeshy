@@ -196,6 +196,8 @@ const NOTIFICATION_GENERAL_TOGGLES = [
 ] as const satisfies readonly ToggleSpec[];
 
 const NOTIFICATION_MESSAGE_TOGGLES = [
+  { key: 'newMessageEnabled', circleLabel: 'settings.notif.new_message', icon: { set: 'ecran', name: 'chatText' }, tint: 'var(--color-ios-brand)' },
+  { key: 'missedCallEnabled', circleLabel: 'settings.notif.missed_call', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-error)' },
   {
     key: 'bringEnabled',
     label: 'settings.notif.bring',
@@ -223,9 +225,32 @@ const NOTIFICATION_MESSAGE_TOGGLES = [
   },
 ] as const satisfies readonly ToggleSpec[];
 
+const NOTIFICATION_CONVERSATION_TOGGLES = [
+  { key: 'conversationEnabled', circleLabel: 'settings.notif.conversation', icon: { set: 'ecran', name: 'chats' }, tint: 'var(--ios-indigo-300)' },
+  { key: 'replyEnabled', circleLabel: 'settings.notif.reply', icon: { set: 'ecran', name: 'arrowBendUpLeft' }, tint: 'var(--color-ios-brand)' },
+  { key: 'mentionEnabled', circleLabel: 'settings.notif.mention', icon: { set: 'ecran', name: 'at' }, tint: 'var(--color-warning)' },
+  { key: 'reactionEnabled', circleLabel: 'settings.notif.reaction', icon: { set: 'socle', name: 'smiley' }, tint: 'var(--color-error)' },
+] as const satisfies readonly ToggleSpec[];
+
 const NOTIFICATION_CONTACT_TOGGLES = [
+  { key: 'contactRequestEnabled', circleLabel: 'settings.notif.contact_request', icon: { set: 'socle', name: 'userPlus' }, tint: 'var(--color-ios-brand)' },
   { key: 'contactActivityEnabled', label: 'settings.notif.contact_activity', caption: 'settings.notif.contact_activity.info', icon: { set: 'ecran', name: 'handPalm' }, tint: 'var(--color-ios-brand)' },
   { key: 'bloodProximityEnabled', label: 'settings.notif.blood_proximity', caption: 'settings.notif.blood_proximity.info', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-error)' },
+  { key: 'deviceBatteryEnabled', circleLabel: 'settings.notif.device_battery', icon: { set: 'ecran', name: 'batteryLow' }, tint: 'var(--color-success)' },
+  { key: 'deviceUnreachableEnabled', circleLabel: 'settings.notif.device_unreachable', icon: { set: 'ecran', name: 'deviceMobileSlash' }, tint: 'var(--color-success)' },
+  { key: 'groupInviteEnabled', circleLabel: 'settings.notif.group_invite', icon: { set: 'socle', name: 'users' }, tint: 'var(--ios-indigo-400)' },
+  { key: 'memberJoinedEnabled', circleLabel: 'settings.notif.member_joined', icon: { set: 'ecran', name: 'signIn' }, tint: 'var(--color-success)' },
+  { key: 'memberLeftEnabled', circleLabel: 'settings.notif.member_left', icon: { set: 'ecran', name: 'signOut' }, tint: 'var(--color-error)' },
+] as const satisfies readonly ToggleSpec[];
+
+const NOTIFICATION_FEED_TOGGLES = [
+  { key: 'postLikeEnabled', circleLabel: 'settings.notif.post_like', icon: { set: 'ecran', name: 'heart' }, tint: 'var(--color-error)' },
+  { key: 'postCommentEnabled', circleLabel: 'settings.notif.post_comment', icon: { set: 'ecran', name: 'chatText' }, tint: 'var(--color-ios-brand)' },
+  { key: 'postRepostEnabled', circleLabel: 'settings.notif.post_repost', icon: { set: 'ecran', name: 'arrowsClockwise' }, tint: 'var(--ios-indigo-400)' },
+  { key: 'storyReactionEnabled', circleLabel: 'settings.notif.story_reaction', icon: { set: 'ecran', name: 'sparkle' }, tint: 'var(--color-warning)' },
+  { key: 'commentReplyEnabled', circleLabel: 'settings.notif.comment_reply', icon: { set: 'ecran', name: 'arrowBendUpLeft' }, tint: 'var(--ios-indigo-500)' },
+  { key: 'commentLikeEnabled', circleLabel: 'settings.notif.comment_like', icon: { set: 'ecran', name: 'thumbsUp' }, tint: 'var(--color-error)' },
+  { key: 'friendContentEnabled', circleLabel: 'settings.notif.friend_content', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-success)' },
 ] as const satisfies readonly ToggleSpec[];
 
 type PreferenceSectionProps = {
@@ -375,8 +400,14 @@ export function NotificationsSection({
           <GroupedSection id="settings-notifications-messages" title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.messages'))} icon={SECTION_ICON({ set: 'socle', name: 'phone' })}>
             <Toggles {...toggles} specs={NOTIFICATION_MESSAGE_TOGGLES} />
           </GroupedSection>
+          <GroupedSection id="settings-notifications-conversations" title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.conversations'))} icon={SECTION_ICON({ set: 'ecran', name: 'chats' })}>
+            <Toggles {...toggles} specs={NOTIFICATION_CONVERSATION_TOGGLES} />
+          </GroupedSection>
           <GroupedSection id="settings-notifications-contacts" title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.contacts_groups'))} icon={SECTION_ICON({ set: 'socle', name: 'users' })}>
             <Toggles {...toggles} specs={NOTIFICATION_CONTACT_TOGGLES} />
+          </GroupedSection>
+          <GroupedSection id="settings-notifications-feed" title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.feed'))} icon={SECTION_ICON({ set: 'ecran', name: 'heart' })}>
+            <Toggles {...toggles} specs={NOTIFICATION_FEED_TOGGLES} />
           </GroupedSection>
         </>
       )}

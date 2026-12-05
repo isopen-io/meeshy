@@ -34,6 +34,25 @@ const cached: AppPreferences = {
   talkieEnabled: true,
   gameEnabled: true,
   gamePhotoEnabled: true,
+  newMessageEnabled: true,
+  missedCallEnabled: true,
+  conversationEnabled: true,
+  replyEnabled: true,
+  mentionEnabled: true,
+  reactionEnabled: true,
+  contactRequestEnabled: true,
+  groupInviteEnabled: true,
+  memberJoinedEnabled: true,
+  memberLeftEnabled: true,
+  deviceBatteryEnabled: true,
+  deviceUnreachableEnabled: true,
+  postLikeEnabled: true,
+  postCommentEnabled: true,
+  postRepostEnabled: true,
+  storyReactionEnabled: true,
+  commentReplyEnabled: true,
+  commentLikeEnabled: true,
+  friendContentEnabled: true,
   saveMediaToGallery: false,
 };
 
@@ -92,7 +111,7 @@ describe('performPreferenceEdit', () => {
     const { deps, calls, read } = depsWith({ online: true, answer: answer.promise, seed: { ...cached, allowAnalytics: true } });
     const pending = performPreferenceEdit({ patch: { allowAnalytics: false }, deps });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(analyticsConsentOf({ allowAnalytics: read()?.allowAnalytics, serverGranted: true })).toBe('denied');
+    expect(analyticsConsentOf({ allowAnalytics: read()?.allowAnalytics ?? true, serverGranted: true })).toBe('denied');
     expect(calls.map((call) => call.body)).toEqual([{ privacy: { allowAnalytics: false } }]);
     answer.resolve({ ok: true, data: { privacy: { showOnlineStatus: true, showLastSeen: true, showReadReceipts: true, showTypingIndicator: true, hideProfileFromSearch: false, acceptCallsFromNonContacts: false, notifyContactsOnReturn: true, allowAnalytics: false } } });
     expect(await pending).toEqual({ status: 'saved' });
