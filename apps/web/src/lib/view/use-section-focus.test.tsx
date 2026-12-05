@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { SECTION_FOCUS_PARAM, useSectionFocusFromAddress } from './use-setting-focus';
+import { SECTION_FOCUS_PARAM, useSectionFocusFromAddress } from './use-section-focus';
 
 /**
  * #21807 — « Langues de traduction » des réglages mène au profil SUR la section
