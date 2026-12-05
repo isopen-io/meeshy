@@ -33,7 +33,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { resolveStoryMediaCaption } from '@/lib/stories/media-caption';
 import { readerCardFraming } from '@/lib/stories/framing';
 
-import { StoryBottomBar, StoryPrismToggle, StoryTopBar } from './story-chrome';
+import { StoryBottomBar, StoryFullscreenExit, StoryPrismToggle, StoryTopBar } from './story-chrome';
 import { CUBE_FACE_STYLE, StoryCubeFace, StoryCubeShade, storyBackgroundCss, storyCubeNeighbours } from './story-cube-face';
 import { authorLabel, storyViewerIdentity } from './story-identity';
 import { ProgressBars, StoryMediaLayer } from './story-parts';
@@ -807,7 +807,7 @@ export default function StoryScreen() {
       ) : group !== undefined && identity !== null && currentStory !== undefined && playablePosition !== null && playablePosition !== 'close' ? (
         <div
           ref={sceneRef}
-          className="relative flex flex-1 flex-col overflow-hidden select-none"
+          className="relative flex flex-1 flex-col overflow-clip select-none"
           /* `pan-y` : l'horizontale appartient au cube, jamais au navigateur. */
           style={{ ...CUBE_FACE_STYLE, touchAction: 'pan-y' }}
           data-story-scene={currentStory.id}
@@ -880,6 +880,7 @@ export default function StoryScreen() {
           <PlaybackStallIndicator stalled={stalled && !paused} language={interfaceLanguage} />
           </div>
 
+          {fullscreen ? <StoryFullscreenExit language={interfaceLanguage} onExit={leaveFullscreen} /> : null}
           <StoryTopBar
             authorId={group.authorId}
             identity={identity}

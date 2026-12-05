@@ -122,6 +122,35 @@ function CaptionFold({
   );
 }
 
+/**
+ * **SORTIR DU PLEIN ÉCRAN SANS LE GESTE** (#21966 — miroir de
+ * `StoryFullscreenExitAction`, `StoryViewerView+PlaybackHold.swift`). Le chrome
+ * y est masqué et rien ne le révèle : le menu « … » n'est plus atteignable, et
+ * le glisser vers le bas n'existe ni au clavier ni au lecteur d'écran. Monté
+ * SEULEMENT pendant la session ; visible quand il a le focus.
+ */
+export function StoryFullscreenExit({ language, onExit }: { readonly language: InterfaceLanguage; readonly onExit: () => void }) {
+  return (
+    <div className="pointer-events-none absolute start-3" style={{ top: 'calc(var(--safe-top, 0px) + 12px)', zIndex: 2 }}>
+      <button
+        type="button"
+        data-story-fullscreen-exit=""
+        data-claims-gesture=""
+        className="btn-press-fade sr-only pointer-events-auto rounded-chip px-2 text-caption font-semibold focus-visible:not-sr-only focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ color: 'var(--color-on-media)', outlineColor: 'var(--color-on-media)' }}
+        onPointerDown={keepFromScene}
+        onPointerUp={keepFromScene}
+        onClick={(event) => {
+          event.stopPropagation();
+          onExit();
+        }}
+      >
+        {translate(language, 'story.viewer.fullscreen.exit')}
+      </button>
+    </div>
+  );
+}
+
 export function StoryPrismToggle({
   servedLanguage,
   originalLanguage,

@@ -23,6 +23,10 @@
  *     `currentTime` AVANCE. L'appui long met en pause la piste ET la barre
  *     (deux lectures égales) et passe la scène en plein bord ; un tap latéral
  *     reprend sans naviguer, et le temps avance de nouveau.
+ *  3 bis. LA SESSION PLEIN ÉCRAN (#21966) — glisser vers le haut masque le
+ *     chrome et fait boucler la story, la scène 9:16 AJUSTÉE au viewport ;
+ *     un appui long y fige sans révéler le chrome ni recarder la scène, un
+ *     second relance la boucle ; glisser vers le bas en sort, lecteur ouvert.
  *  4. `/story/st-scene-image-text` (verdict `imageOnly`, texte DANS l'image) —
  *     le moteur reste monté, rogné au rectangle de l'image : le texte se LIT
  *     (rang 2, `lang`). Épinglée à 3 s : à 2 s la barre dépasse 55 % — la loi
