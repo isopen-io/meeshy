@@ -84,4 +84,12 @@ final class FeedSingleMentionGuardTests: XCTestCase {
         XCTAssertTrue(carousel.contains("if offset < media.count - 1 {"), "pas de « suivant » sur la dernière (loi 4)")
         XCTAssertFalse(carousel.contains("Circle().fill(.black"), "plus de disque dessiné à la main")
     }
+
+    func test_communityPosts_openTheComposerFromTheFeedEntry_notABorderedButton() throws {
+        let tab = try source("Meeshy/Features/Community/CommunityPostsTab.swift")
+        XCTAssertTrue(tab.contains("FeedComposerPlaceholder(onCompose: onCreatePost"), "même geste, même forme que le fil")
+        XCTAssertFalse(tab.contains(".buttonStyle(.bordered)"))
+        let placeholder = try source("Meeshy/Features/Main/Views/FeedComposerPlaceholder.swift")
+        XCTAssertTrue(placeholder.contains("var onRecordAudio: (() -> Void)? = nil"), "le micro n'existe que là où un hôte le câble")
+    }
 }

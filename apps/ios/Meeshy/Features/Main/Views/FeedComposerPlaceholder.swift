@@ -7,7 +7,9 @@ import MeeshyUI
 /// micro, qui ouvre l'enregistrement audio (`onRecordAudio`).
 struct FeedComposerPlaceholder: View {
     let onCompose: () -> Void
-    let onRecordAudio: () -> Void
+    /// Le micro n'existe que là où un hôte le câble (l'onglet d'une communauté ne le câble pas).
+    var onRecordAudio: (() -> Void)? = nil
+    var horizontalInset: CGFloat = MeeshySpacing.lg
 
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -26,7 +28,7 @@ struct FeedComposerPlaceholder: View {
                         .stroke(theme.border(tint: MeeshyColors.brandPrimaryHex, intensity: 0.25), lineWidth: 1)
                 )
         )
-        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.horizontal, horizontalInset)
     }
 
     /// Son propre visage devant « Quoi de neuf ? », avec son contour équipé (#10946).
@@ -68,13 +70,16 @@ struct FeedComposerPlaceholder: View {
     /// bouton de verre du kit. Photo, caméra, fichier et position vivent dans
     /// le composer, que le champ ouvre (#21859) — le menu « + » les annonçait
     /// sans les ouvrir.
+    @ViewBuilder
     private var recordAudioButton: some View {
-        MeeshyGlassButton(
-            systemImage: "mic.fill",
-            label: String(localized: "feed.attach.audio-recording", defaultValue: "Enregistrement audio"),
-            size: .s40,
-            tone: .theme,
-            action: onRecordAudio
-        )
+        if let onRecordAudio {
+            MeeshyGlassButton(
+                systemImage: "mic.fill",
+                label: String(localized: "feed.attach.audio-recording", defaultValue: "Enregistrement audio"),
+                size: .s40,
+                tone: .theme,
+                action: onRecordAudio
+            )
+        }
     }
 }

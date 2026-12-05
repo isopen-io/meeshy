@@ -73,8 +73,8 @@ final class FeedInlineComposerGuardTests: XCTestCase {
         )
         XCTAssertFalse(placeholder.contains("Menu{"), "plus de menu « + » qui promet des outils sans les ouvrir")
         XCTAssertEqual(
-            placeholder.components(separatedBy: "onRecordAudio").count - 1, 2,
-            "L'audio a sa propre entrée, et une seule."
+            placeholder.components(separatedBy: "onRecordAudio").count - 1, 3,
+            "L'audio a sa propre entrée, et une seule (déclaration, garde de l'hôte qui la câble, bouton)."
         )
     }
 

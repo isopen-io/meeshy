@@ -125,15 +125,8 @@ struct CommunityPostsTab: View {
     @ViewBuilder
     private var createButton: some View {
         if let onCreatePost {
-            Button(action: onCreatePost) {
-                Label(String(localized: "community.posts.empty.action", defaultValue: "Créer une publication", bundle: .main),
-                      systemImage: "square.and.pencil")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.bordered)
-            .tint(MeeshyColors.brandPrimary)
-            .accessibilityIdentifier("community.posts.create")
+            FeedComposerPlaceholder(onCompose: onCreatePost, horizontalInset: 0)
+                .accessibilityIdentifier("community.posts.create")
         }
     }
 
