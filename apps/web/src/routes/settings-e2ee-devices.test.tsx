@@ -12,6 +12,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { pressEffectOf } from '@/test-support/style-effects';
 
 import { SettingsE2eeDevicesScreen, type E2eeDevicesScreenDeps } from './settings-e2ee-devices';
+import { avecHorsLigne, stubOnline } from '../test-support/navigator-online';
 
 /**
  * RÉGLAGES › SÉCURITÉ › MES APPAREILS CHIFFRÉS (#13013, jumelle web de #13009) —
@@ -47,24 +48,17 @@ const recordCues = () => {
 };
 
 const whileOfflineMount = async (element: Parameters<typeof mount>[0]) => {
-  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+  const rendre = stubOnline(false);
   try {
     const host = await mount(element);
     await settle();
     return host;
   } finally {
-    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    rendre();
   }
 };
 
-const whileOffline = async (run: () => Promise<void>) => {
-  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
-  try {
-    await run();
-  } finally {
-    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
-  }
-};
+const whileOffline = avecHorsLigne;
 
 const device = (overrides: Partial<E2eeDevice>): E2eeDevice => ({
   deviceId: 1,

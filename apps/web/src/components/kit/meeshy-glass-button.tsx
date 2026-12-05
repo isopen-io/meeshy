@@ -130,6 +130,7 @@ export type MeeshyGlassButtonProps = {
   readonly longPressLabel?: string | undefined;
   readonly badge?: ReactNode;
   readonly disabled?: boolean | undefined;
+  readonly busy?: boolean | undefined;
   readonly className?: string | undefined;
   readonly data?: MeeshyGlassButtonData | undefined;
 };
@@ -152,6 +153,7 @@ export function MeeshyGlassButton({
   longPressLabel,
   badge,
   disabled = false,
+  busy = false,
   className,
   data,
 }: MeeshyGlassButtonProps) {
@@ -260,6 +262,7 @@ export function MeeshyGlassButton({
     type: 'button',
     ...meeshyGlassButtonAccessibility({ label, hint, value, activation, hasLongPress: watchesLong, longPressLabel }),
     ...(disabled ? { disabled: true } : {}),
+    ...(busy ? { 'aria-busy': true } : {}),
     ...gestures,
     onClick: activate,
     ...data,

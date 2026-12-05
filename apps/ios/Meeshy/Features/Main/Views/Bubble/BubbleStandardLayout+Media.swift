@@ -298,6 +298,9 @@ fileprivate struct BubbleGridCell: View {
     let onOpenProtected: (MessageAttachment) -> Void
 
     @State private var showReactionPicker = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     /// L'image affichée par la case est ARRIVÉE (`onFullImageLoaded`) : le
     /// badge « télécharger » se tait, elle est sur l'appareil (#10370).
     @State private var displayedImageLanded = false
@@ -381,7 +384,7 @@ fileprivate struct BubbleGridCell: View {
         // retire — le geste de la bulle, lui, ne coûte rien.
         .modifier(QuickReactionDoubleTap(isEnabled: canReactPerImage) {
             HapticFeedback.medium()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { showReactionPicker = true }
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showReactionPicker = true }
         })
         .onTapGesture(perform: handleTap)
         .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main))) { handleTap() }
@@ -470,7 +473,7 @@ fileprivate struct BubbleGridCell: View {
         // message. Il ouvre le sélecteur de CETTE pièce, comme la photo.
         .modifier(QuickReactionDoubleTap(isEnabled: canReactPerImage) {
             HapticFeedback.medium()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { showReactionPicker = true }
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showReactionPicker = true }
         })
         .modifier(MessagePieceLongPress(attachmentId: attachment.id, enabled: offersPiecePreview))
         .modifier(PieceSpotlightRing(attachmentId: attachment.id, accentHex: contactColor))
@@ -599,7 +602,7 @@ fileprivate struct BubbleGridCell: View {
     private func openFullscreen() {
         if overflowCount > 0 {
             carouselIndex = allVisualAttachments.firstIndex(where: { $0.id == attachment.id }) ?? 0
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 showCarousel = true
             }
         } else {
@@ -622,7 +625,7 @@ fileprivate struct BubbleGridCell: View {
             onOpenProtected(media)
         case .revealInPlace:
             HapticFeedback.medium()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 _ = revealedAttachmentIds.insert(attachment.id)
             }
         default:

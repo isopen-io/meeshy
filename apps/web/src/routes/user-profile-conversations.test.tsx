@@ -49,6 +49,7 @@ const section = (params: {
   readonly conversations?: readonly Conversation[];
   readonly loading?: boolean;
   readonly failed?: boolean;
+  readonly retrying?: boolean;
 }) =>
   parse(
     renderToStaticMarkup(
@@ -58,6 +59,7 @@ const section = (params: {
         viewerId={VIEWER}
         loading={params.loading ?? false}
         failed={params.failed ?? false}
+        retrying={params.retrying ?? false}
         onRetry={noop}
       />,
     ),
@@ -108,6 +110,11 @@ describe('ProfileConversationsSection — une rangée mène quelque part', () =>
     expect(el.querySelector('[data-profile-conversations-retry]')).not.toBeNull();
     // Et le vide n'est PAS affirmé en même temps : une panne n'est pas « rien ».
     expect(el.querySelector('[data-profile-conversations-empty]')).toBeNull();
+  });
+
+  test('pendant la relecture, « Réessayer » attend et le dit', () => {
+    const el = section({ failed: true, retrying: true });
+    expect(el.querySelector('[data-profile-conversations-retry]')?.getAttribute('aria-busy')).toBe('true');
   });
 
   /**

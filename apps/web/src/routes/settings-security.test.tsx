@@ -12,6 +12,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { pressEffectOf } from '@/test-support/style-effects';
 
 import { SettingsSecurityScreen, type SecurityScreenDeps } from './settings-security';
+import { avecHorsLigne, stubOnline } from '../test-support/navigator-online';
 
 /**
  * SÉCURITÉ > SESSIONS (#6720) — la courante en tête et sans geste, tout ce que
@@ -47,24 +48,17 @@ const recordCues = () => {
 };
 
 const whileOfflineMount = async (element: Parameters<typeof mount>[0]) => {
-  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+  const rendre = stubOnline(false);
   try {
     const host = await mount(element);
     await settle();
     return host;
   } finally {
-    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    rendre();
   }
 };
 
-const whileOffline = async (run: () => Promise<void>) => {
-  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
-  try {
-    await run();
-  } finally {
-    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
-  }
-};
+const whileOffline = avecHorsLigne;
 
 const session = (overrides: Partial<ActiveSession>): ActiveSession => ({
   id: 's',

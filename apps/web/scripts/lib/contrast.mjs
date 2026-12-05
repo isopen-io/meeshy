@@ -158,7 +158,8 @@ export const chipContrastOf = (page, selector) =>
     };
     const chip = document.querySelector(sel);
     if (!chip) return null;
-    const fillNode = chip.querySelector('.kit-chip__fill');
+    const pill = chip.matches('.kit-seg__face[data-shown]') ? chip.closest('.kit-seg[data-placed]')?.querySelector(':scope > .kit-seg__pill') ?? null : null;
+    const fillNode = pill ?? chip.querySelector('.kit-chip__fill');
     const fillStyle = fillNode === null ? null : getComputedStyle(fillNode);
     const fill = fillStyle === null ? null : parse(fillStyle.backgroundColor);
     const fillOpacity = fillStyle === null ? 0 : Number(fillStyle.opacity);

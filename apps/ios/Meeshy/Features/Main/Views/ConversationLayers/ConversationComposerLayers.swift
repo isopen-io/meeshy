@@ -29,7 +29,7 @@ struct ConversationComposerCore: View {
             ComposerTextHost(model: composerText) { textBinding in
                 bar(textBinding, isRecording, recordingDuration, audioLevels)
             }
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: animationKeys)
+            .meeshyMotion(.rise, value: animationKeys)
             .adaptiveOnChange(of: replyToId, initial: true) { _, replyToId in
                 onReplyRoute(replyToId)
             }

@@ -127,7 +127,7 @@ extension ConversationView {
     }
 
     func openHeaderSearch() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { headerState.showSearch = true }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { headerState.showSearch = true }
         isSearchFocused = true
     }
 
@@ -141,7 +141,7 @@ extension ConversationView {
             return PresenceManager.shared.here(userId: peer, conversationId: live.id)
         }()
         return HStack(spacing: MeeshySpacing.sm) {
-            ThemedBackButton(color: accentColor, unreadCount: viewModel.otherConversationsUnread) { HapticFeedback.light(); router.pop() }
+            ThemedBackButton(color: accentColor, secondaryColor: secondaryColor, unreadCount: viewModel.otherConversationsUnread) { HapticFeedback.light(); router.pop() }
             Spacer()
             ThemedAvatarButton(
                 name: liveConversation?.name ?? "?", color: accentColor, secondaryColor: secondaryColor,
@@ -168,7 +168,7 @@ extension ConversationView {
     /// touchée (`HeaderFlameVisibility`). Les replis automatiques (frappe, menu
     /// d'appui long) ne passent pas ici : ils ne disent rien de sa préférence.
     func setHeaderExpanded(_ expanded: Bool) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             composerState.showOptions = expanded
         }
         guard !previewMode, let conversationId = conversation?.id else { return }
