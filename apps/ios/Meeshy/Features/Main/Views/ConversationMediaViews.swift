@@ -631,13 +631,6 @@ struct AudioMediaView: View, Equatable {
                         )
                     }
                 },
-                onRetranscribe: {
-                    Task {
-                        try? await AttachmentService.shared.requestTranscription(
-                            attachmentId: attachment.id, force: true
-                        )
-                    }
-                },
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,
                 onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
@@ -663,13 +656,6 @@ struct AudioMediaView: View, Equatable {
                         )
                     }
                 },
-                onRetranscribe: {
-                    Task {
-                        try? await AttachmentService.shared.requestTranscription(
-                            attachmentId: attachment.id, force: true
-                        )
-                    }
-                },
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,
                 onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
@@ -691,13 +677,6 @@ struct AudioMediaView: View, Equatable {
                     Task {
                         try? await AttachmentService.shared.requestTranscription(
                             attachmentId: attachment.id, force: false
-                        )
-                    }
-                },
-                onRetranscribe: {
-                    Task {
-                        try? await AttachmentService.shared.requestTranscription(
-                            attachmentId: attachment.id, force: true
                         )
                     }
                 },
