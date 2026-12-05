@@ -160,4 +160,16 @@ describe('« Lui envoyer un contenu » : la feuille', () => {
     const { host } = await render(fakeQueue({ state: 'sent' }).queue);
     expect(host.querySelector('[data-send-content-empty]')).not.toBeNull();
   });
+
+  test('la feuille est un dialogue modal du dépôt : Échap la ferme, son titre se dit une fois', async () => {
+    seed([post('p1')]);
+    const { host, closed } = await render(fakeQueue({ state: 'sent' }).queue);
+    const dialog = host.querySelector('dialog');
+    expect(dialog?.getAttribute('data-sheet-presentation')).toBe('bottom');
+    expect(dialog?.querySelector('[data-send-content-sheet]')).not.toBeNull();
+    expect([...host.querySelectorAll('h2')].filter((node) => node.textContent === 'Lui envoyer un contenu').length).toBeLessThanOrEqual(1);
+    expect(host.querySelector('[data-send-content-scrim]')).toBeNull();
+    dialog?.close();
+    expect(closed()).toBe(1);
+  });
 });
