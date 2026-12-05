@@ -67,9 +67,16 @@ const MARKERS = {
   communityPosts: { 'data-community-posts-announce': '' },
   /* « Mes amis » (#21589) — « Écrire » qui n'a pas pu ouvrir la conversation. */
   myFriends: { 'data-my-friends-announce': '' },
+  settings: { 'data-settings-notice': '' },
+  sessions: { 'data-sessions-announce': '' },
+  e2eeDevices: { 'data-e2ee-devices-announce': '' },
 } as const;
 
 export type AnnouncementMarker = keyof typeof MARKERS;
+
+export type Announcement = { readonly text: string; readonly tone: AnnouncementTone };
+
+export const SILENT: Announcement = { text: '', tone: 'neutral' };
 
 /** La sortie de la pastille : le fondu court du kit (`--motion-reduced-duration`), la pastille reste montée jusqu'au bout. */
 const ANNOUNCE_EXIT_MS = 160;

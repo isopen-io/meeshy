@@ -312,7 +312,8 @@ describe('fermer', () => {
     expect(host.querySelector('[data-session="autre"]')).toBeNull();
     expect(cues).toContain('success');
     expect(host.querySelector('[data-sessions-announce]')?.textContent).toBe('Session fermée');
-    expect(host.querySelector('[data-sessions-announce] [data-layer-motion]')).not.toBeNull();
+    expect(host.querySelector('[data-sessions-announce]')?.getAttribute('data-announce-tone')).toBe('neutral');
+    expect(host.querySelector('[data-sessions-announce]')?.parentElement?.className).toContain('relative');
   });
 
   test('un refus remet la ligne, le dit, et vibre l’avertissement', async () => {
@@ -328,6 +329,7 @@ describe('fermer', () => {
     expect(host.querySelector('[data-session="autre"]')).not.toBeNull();
     expect(host.querySelector('[data-session="autre"]')?.hasAttribute('data-leaving')).toBe(false);
     expect(host.querySelector('[data-sessions-announce]')?.textContent).toBe('La session n’a pas pu être fermée. Réessayez.');
+    expect(host.querySelector('[data-sessions-announce]')?.getAttribute('data-announce-tone')).toBe('error');
     expect(cues).toContain('warning');
   });
 

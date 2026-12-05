@@ -244,6 +244,8 @@ describe('retirer', () => {
     expect(calls).toEqual(['retire:1:4242']);
     expect(host.querySelector('[data-e2ee-device="1"]')).toBeNull();
     expect(host.querySelector('[data-e2ee-devices-announce]')?.textContent).toBe('Appareil retiré');
+    expect(host.querySelector('[data-e2ee-devices-announce]')?.getAttribute('data-announce-tone')).toBe('neutral');
+    expect(host.querySelector('[data-e2ee-devices-announce]')?.parentElement?.className).toContain('relative');
     expect(cues).toContain('success');
   });
 
@@ -260,6 +262,7 @@ describe('retirer', () => {
     expect(host.querySelector('[data-e2ee-device="2"]')).not.toBeNull();
     expect(host.querySelector('[data-e2ee-device="2"]')?.hasAttribute('data-leaving')).toBe(false);
     expect(host.querySelector('[data-e2ee-devices-announce]')?.textContent).toBe('L’appareil n’a pas pu être retiré. Réessayez.');
+    expect(host.querySelector('[data-e2ee-devices-announce]')?.getAttribute('data-announce-tone')).toBe('error');
     expect(cues).toContain('warning');
   });
 

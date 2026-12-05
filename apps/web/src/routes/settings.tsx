@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { lazy, Suspense, useState, type ComponentType } from 'react';
 
 import { adminIdentityQueryOptions } from '@/lib/api/admin';
@@ -26,7 +27,6 @@ import { requestSettingFocus, useSettingFocusFromAddress } from '@/lib/view/use-
 import { currentThemePreference, setThemePreference, type ThemePreference } from '@/lib/scheme';
 import { href, navigate } from '@/routes/route-table';
 import { AccountSwitcherSheet, SwitchAccountButton } from '@/routes/settings-accounts';
-import { SettingsAnnounce } from '@/routes/settings-announce';
 import { loadE2eeDevicesPanel, loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
 import { preferenceActionDeps, useSettingsPreferences } from '@/routes/settings-preferences';
 import { SettingsStrata } from '@/routes/settings-strata';
@@ -238,7 +238,7 @@ function SettingsHome() {
   };
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe">
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <SettingsHeaderBar language={language} />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <SettingsContent>
@@ -310,7 +310,7 @@ function SettingsHome() {
           onCancel={() => setConfirming(false)}
         />
       ) : null}
-      <SettingsAnnounce text={notice ?? ''} data="data-settings-notice" />
+      <LiveAnnouncement text={notice ?? ''} tone="error" marker="settings" />
     </div>
   );
 }

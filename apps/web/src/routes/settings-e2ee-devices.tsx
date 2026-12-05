@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { LiveAnnouncement, SILENT, type Announcement } from '@/components/live-announcement';
 import { useEffect, useId, useState } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
@@ -24,7 +25,6 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadSessionsCatalog, sessionsTextOf, type SessionsText } from '@/lib/i18n-sessions-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
-import { SettingsAnnounce } from '@/routes/settings-announce';
 import { impact, success, warning } from '@/lib/view/haptics';
 import { LAYER_MOTION_MS, layerMotion } from '@/lib/view/layer-presence';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -94,7 +94,7 @@ export function SettingsE2eeDevicesScreen({
   const t = sessionsTextOf(language);
   const online = useOnline();
   const [pending, setPending] = useState<E2eeDevice | null>(null);
-  const [announce, setAnnounce] = useState('');
+  const [announce, setAnnounce] = useState<Announcement>(SILENT);
   const [leaving, setLeaving] = useState<number | null>(null);
   const [returning, setReturning] = useState<number | null>(null);
   const query = useQuery(
@@ -107,8 +107,8 @@ export function SettingsE2eeDevicesScreen({
   );
 
   useEffect(() => {
-    if (announce === '') return undefined;
-    const handle = setTimeout(() => setAnnounce(''), 4000);
+    if (announce.text === '') return undefined;
+    const handle = setTimeout(() => setAnnounce(SILENT), 4000);
     return () => clearTimeout(handle);
   }, [announce]);
 
@@ -134,18 +134,18 @@ export function SettingsE2eeDevicesScreen({
     if (!result.ok && result.code === E2EE_DEVICE_CHANGED) {
       warning();
       restore();
-      setAnnounce(t('e2eeDevices.retire.changed'));
+      setAnnounce({ text: t('e2eeDevices.retire.changed'), tone: 'error' });
       await queryClient.refetchQueries({ queryKey: E2EE_DEVICES_QUERY_KEY });
       return;
     }
     if (!result.ok && securityFailureOf(result) !== 'not-found') {
       warning();
       restore();
-      setAnnounce(t('e2eeDevices.retire.error'));
+      setAnnounce({ text: t('e2eeDevices.retire.error'), tone: 'error' });
       return;
     }
     success();
-    setAnnounce(t('e2eeDevices.retire.done'));
+    setAnnounce({ text: t('e2eeDevices.retire.done'), tone: 'neutral' });
     void queryClient.invalidateQueries({ queryKey: E2EE_DEVICES_QUERY_KEY });
   };
 
@@ -157,7 +157,7 @@ export function SettingsE2eeDevicesScreen({
   const failure: SecurityFailure | null = query.error instanceof ApiError ? securityFailureOf(query.error) : query.error === null ? null : 'unavailable';
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-settings-e2ee-devices>
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" data-settings-e2ee-devices>
       <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: 64 }}>
         <Link
           to="settings"
@@ -245,7 +245,7 @@ export function SettingsE2eeDevicesScreen({
           onCancel={() => setPending(null)}
         />
       )}
-      <SettingsAnnounce text={announce} data="data-e2ee-devices-announce" />
+      <LiveAnnouncement text={announce.text} tone={announce.tone} marker="e2eeDevices" />
     </div>
   );
 }

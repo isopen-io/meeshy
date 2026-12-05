@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { LiveAnnouncement, SILENT, type Announcement } from '@/components/live-announcement';
 import { useEffect, useId, useState } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
@@ -25,7 +26,6 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadSessionsCatalog, sessionsTextOf, type SessionsText } from '@/lib/i18n-sessions-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
-import { SettingsAnnounce } from '@/routes/settings-announce';
 import { impact, success, warning } from '@/lib/view/haptics';
 import { LAYER_MOTION_MS, layerMotion } from '@/lib/view/layer-presence';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -91,7 +91,7 @@ export function SettingsSecurityScreen({
   const t = sessionsTextOf(language);
   const online = useOnline();
   const [pending, setPending] = useState<Pending>(null);
-  const [announce, setAnnounce] = useState('');
+  const [announce, setAnnounce] = useState<Announcement>(SILENT);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const [returning, setReturning] = useState<ReadonlySet<string>>(new Set());
   const query = useQuery(
@@ -105,8 +105,8 @@ export function SettingsSecurityScreen({
   );
 
   useEffect(() => {
-    if (announce === '') return undefined;
-    const handle = setTimeout(() => setAnnounce(''), 4000);
+    if (announce.text === '') return undefined;
+    const handle = setTimeout(() => setAnnounce(SILENT), 4000);
     return () => clearTimeout(handle);
   }, [announce]);
 
@@ -131,18 +131,20 @@ export function SettingsSecurityScreen({
           : { ...(now ?? snapshot), sessions: restoringRemoved({ current: now?.sessions, before: snapshot.sessions, removed, idOf: (session) => session.id }) },
       );
       setReturning(new Set(removed.map((session) => session.id)));
-      setAnnounce(t(target.kind === 'one' ? 'sessions.revoke.error' : 'sessions.others.error'));
+      setAnnounce({ text: t(target.kind === 'one' ? 'sessions.revoke.error' : 'sessions.others.error'), tone: 'error' });
       return;
     }
     const count = result.ok && typeof result.data === 'number' ? result.data : 1;
     success();
-    setAnnounce(
-      target.kind === 'one'
-        ? t('sessions.revoke.done')
-        : count === 1
-          ? t('sessions.others.done.one')
-          : t('sessions.others.done.other', { count: String(count) }),
-    );
+    setAnnounce({
+      text:
+        target.kind === 'one'
+          ? t('sessions.revoke.done')
+          : count === 1
+            ? t('sessions.others.done.one')
+            : t('sessions.others.done.other', { count: String(count) }),
+      tone: 'neutral',
+    });
     void queryClient.invalidateQueries({ queryKey: SESSIONS_QUERY_KEY });
   };
 
@@ -169,7 +171,7 @@ export function SettingsSecurityScreen({
     );
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-settings-security>
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" data-settings-security>
       <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: 64 }}>
         <Link
           to="settings"
@@ -290,7 +292,7 @@ export function SettingsSecurityScreen({
           onCancel={() => setPending(null)}
         />
       )}
-      <SettingsAnnounce text={announce} data="data-sessions-announce" />
+      <LiveAnnouncement text={announce.text} tone={announce.tone} marker="sessions" />
     </div>
   );
 }

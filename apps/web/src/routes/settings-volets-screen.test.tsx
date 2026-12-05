@@ -174,3 +174,19 @@ describe('le thème', () => {
     }
   });
 });
+
+describe('l’annonce des réglages', () => {
+  test('l’accueil et chaque volet montent l’annonce partagée de l’application, dans un hôte qui la porte', async () => {
+    for (const path of ['/settings', '/settings?volet=notifications', '/settings?volet=confidentialite', '/settings?volet=medias']) {
+      at(path);
+      const host = await mounter.mount(screen());
+      await until(() => host.querySelector('[data-settings-notice]') !== null);
+      const region = host.querySelector('[data-settings-notice]');
+      expect(region?.tagName).toBe('P');
+      expect(region?.getAttribute('role')).toBe('status');
+      expect(region?.className).toBe('sr-only');
+      expect(region?.parentElement?.className).toContain('relative');
+      mounter.unmountAll();
+    }
+  });
+});
