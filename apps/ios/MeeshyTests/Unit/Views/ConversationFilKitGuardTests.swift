@@ -28,6 +28,8 @@ final class ConversationFilKitGuardTests: XCTestCase {
         views + "ConversationLayers/ConversationBodyStage.swift",
         views + "ConversationLayers/ConversationComposerLayers.swift",
         views + "ConversationView+ComposerBanners.swift",
+        views + "ConversationSelectionBar.swift",
+        views + "BubbleSwipeContainer.swift",
     ]
 
     /// Verre du kit, et aucun ressort local ; une courbe nommée par un jeton de
@@ -134,5 +136,17 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertTrue(banners.contains("conversation.view.composer.editing_in_progress"))
         XCTAssertTrue(banners.contains(".ignoresSafeArea(edges: .bottom)"),
                       "le verre des zones mineur / fermée / bloquée descend sous l'indicateur d'accueil")
+    }
+
+    func test_swipeContainer_paintsTheConversationAccent_passedAsAPrimitive() throws {
+        let swipe = try source(Self.views + "BubbleSwipeContainer.swift")
+        XCTAssertTrue(swipe.contains("let accentHex: String"), "l'accent arrive en valeur primitive")
+        XCTAssertFalse(swipe.contains("Color.accentColor"), "le cercle de sélection porte l'accent de la conversation")
+        XCTAssertFalse(swipe.contains("MeeshyColors.brandPrimary"), "la flèche du glissé porte l'accent de la conversation")
+        XCTAssertFalse(swipe.contains("@ObservedObject"), "la cellule n'observe aucun singleton")
+        XCTAssertTrue(swipe.contains("meeshyForceReduceMotion") && swipe.contains("accessibilityReduceMotion"),
+                      "le retour au repos lit les deux interrupteurs de mouvement réduit")
+        let rows = try source(Self.views + "MessageListViewController+Rows.swift")
+        XCTAssertTrue(rows.contains("accentHex: self.accentColor"), "la rangée passe l'accent du fil au conteneur")
     }
 }
