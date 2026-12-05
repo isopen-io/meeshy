@@ -90,6 +90,18 @@ describe('la liste', () => {
     expect(html).toContain('1 conversation<');
   });
 
+  test('appuyer une carte l’enfonce sur le ressort Meeshy et fait pivoter son médaillon, retenu sous « Réduire les animations »', () => {
+    const html = renderToStaticMarkup(<CommunityCard language="fr" community={community()} />);
+    const card = html.slice(0, html.indexOf('>'));
+    expect(card).toContain('active:scale-[0.95]');
+    expect(card).toContain('motion-reduce:active:scale-100');
+    expect(card).toContain('motion-reduce:active:opacity-80');
+    expect(card).toContain('transition-duration:var(--motion-morph-duration)');
+    expect(card).toContain('transition-timing-function:var(--motion-morph)');
+    expect(card).not.toContain('active:scale-[0.97]');
+    expect(html).toMatch(/class="[^"]*group-active:-rotate-\[8deg\][^"]*motion-reduce:group-active:rotate-0[^"]*"[^>]*transition-timing-function:var\(--motion-morph\)/u);
+  });
+
   test('une communauté privée sans description : le cadenas, et aucun sous-titre inventé', async () => {
     await loadInterfaceCatalog('en');
     const html = renderToStaticMarkup(<CommunityCard language="en" community={community({ isPrivate: true, description: null, memberCount: 1 })} />);

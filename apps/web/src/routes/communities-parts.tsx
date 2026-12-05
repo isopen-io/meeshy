@@ -165,6 +165,10 @@ function Count({ icon, value, label }: { readonly icon: ReactNode; readonly valu
   );
 }
 
+const COMMUNITY_CARD_PRESS_FEEDBACK = 'group transition-transform active:scale-[0.95] motion-reduce:active:scale-100 motion-reduce:active:opacity-80';
+const COMMUNITY_MEDALLION_PRESS = 'transition-transform group-active:-rotate-[8deg] motion-reduce:group-active:rotate-0';
+const SPRING_TRANSITION = { transitionDuration: 'var(--motion-morph-duration)', transitionTimingFunction: 'var(--motion-morph)' } as const;
+
 /** Miroir `VibrantCommunityCard` — la carte entière est le LIEN vers le détail. */
 export function CommunityCard({ language, community }: { readonly language: InterfaceLanguage; readonly community: CommunitySummary }) {
   const accent = communityAccent(community.name);
@@ -174,8 +178,8 @@ export function CommunityCard({ language, community }: { readonly language: Inte
       to="community"
       params={{ community: community.id }}
       data-community-card={community.id}
-      className={`${PRESS_FEEDBACK} relative block overflow-hidden rounded-hero focus-visible:outline-2 focus-visible:outline-offset-2`}
-      style={{ height: COMMUNITY_CARD_HEIGHT, outlineColor: BRAND, boxShadow: `0 4px 8px color-mix(in srgb, ${accent} 30%, transparent)` }}
+      className={`${COMMUNITY_CARD_PRESS_FEEDBACK} relative block overflow-hidden rounded-hero focus-visible:outline-2 focus-visible:outline-offset-2`}
+      style={{ ...SPRING_TRANSITION, height: COMMUNITY_CARD_HEIGHT, outlineColor: BRAND, boxShadow: `0 4px 8px color-mix(in srgb, ${accent} 30%, transparent)` }}
     >
       <CommunityBanner accent={accent} banner={community.banner} />
       <span aria-hidden="true" className="absolute inset-0" style={{ background: CARD_SCRIM }} />
@@ -189,8 +193,8 @@ export function CommunityCard({ language, community }: { readonly language: Inte
       </span>
       <span
         aria-hidden="true"
-        className="absolute end-2.5 top-2.5 block rounded-full"
-        style={{ boxShadow: '0 0 0 2px var(--color-on-media-2), 0 2px 4px var(--color-scrim-soft)' }}
+        className={`${COMMUNITY_MEDALLION_PRESS} absolute end-2.5 top-2.5 block rounded-full`}
+        style={{ ...SPRING_TRANSITION, boxShadow: '0 0 0 2px var(--color-on-media-2), 0 2px 4px var(--color-scrim-soft)' }}
       >
         <Avatar initials={initialsOf(community.name)} color={accent} size={44} {...(community.avatar === null ? {} : { src: community.avatar })} />
       </span>

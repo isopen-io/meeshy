@@ -1,5 +1,5 @@
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { Field } from '@/components/field';
@@ -29,6 +29,7 @@ import {
   ScreenGlyph,
 } from '@/routes/communities-parts';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
+import '@/styles/community-grid.css';
 
 /**
  * **SES COMMUNAUTÉS** (#6364) — cinquième barreau de l'échelle, miroir
@@ -52,6 +53,9 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 const SEARCH_DEBOUNCE_MS = 350;
 const EMPTY_SEARCH = '';
 
+
+const enteringProps = (rank: number | undefined) =>
+  rank === undefined ? {} : { 'data-community-card-enter': '', style: { '--community-card-rank': String(rank) } as CSSProperties };
 
 export default function CommunitiesScreen() {
   const language = currentInterfaceLanguage();
@@ -78,6 +82,15 @@ export default function CommunitiesScreen() {
   const onRefresh = useCallback(() => refetch().then(() => undefined), [refetch]);
   const pull = usePullToRefresh({ root: scroller, onRefresh, threshold: PULL_THRESHOLD });
   const communities = list.data?.pages.flatMap((page) => page.communities) ?? null;
+  const signature = communities?.map((community) => community.id).join('\n') ?? '';
+  const painted = useRef<ReadonlySet<string>>(new Set(communities?.map((community) => community.id) ?? []));
+  const entering = useMemo(
+    () => new Map(signature.split('\n').filter((id) => id !== '' && !painted.current.has(id)).map((id, rank) => [id, rank] as const)),
+    [signature],
+  );
+  useEffect(() => {
+    painted.current = new Set([...painted.current, ...signature.split('\n').filter((id) => id !== '')]);
+  }, [signature]);
   const sentinel = useLoadMoreSentinel({
     root: scroller,
     rootMargin: '0px 0px 360px 0px',
@@ -102,7 +115,7 @@ export default function CommunitiesScreen() {
       <>
         <ul data-community-grid className="grid grid-cols-2 gap-3.5">
           {communities.map((community) => (
-            <li key={community.id}>
+            <li key={community.id} {...enteringProps(entering.get(community.id))}>
               <CommunityCard language={language} community={community} />
             </li>
           ))}
