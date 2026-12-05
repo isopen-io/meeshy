@@ -33,6 +33,7 @@ import { useUrlSharing } from '@/lib/links/use-url-sharing';
 import { shareLinkDetailState } from '@/lib/links/view';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
+import { impact } from '@/lib/view/haptics';
 import { useTapGate } from '@/lib/view/tap-gate';
 import {
   BreakdownCard,
@@ -159,7 +160,7 @@ export default function MyTrackingLinkScreen() {
   const owned = link !== undefined;
   const stats = useQuery({ ...trackingLinkStatsQueryOptions(apiDeps, token), enabled: enabled && owned }, appQueryClient);
   const clicks = useQuery({ ...trackingLinkClicksQueryOptions(apiDeps, token), enabled: enabled && owned }, appQueryClient);
-  const sharing = useUrlSharing(language);
+  const sharing = useUrlSharing(language, { confirmation: 'inline' });
   const { announce } = sharing.announcer;
   const state = shareLinkDetailState({
     found: owned,
@@ -185,7 +186,9 @@ export default function MyTrackingLinkScreen() {
         announce(
           translate(language, outcome === 'done' ? (next ? 'links.announce.activated' : 'links.announce.disabled') : TOGGLE_FAILURE[outcome]),
           outcome === 'done' ? 'neutral' : 'error',
+          outcome === 'done' ? 'quiet' : 'toast',
         );
+        if (outcome === 'done') impact('light');
       });
     },
     [admitTap, announce, deps, language],
@@ -336,7 +339,7 @@ export default function MyTrackingLinkScreen() {
           )}
         </div>
       </main>
-      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} quiet={sharing.announcer.quiet} marker="links" />
     </div>
   );
 }

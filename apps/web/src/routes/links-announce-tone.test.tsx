@@ -69,3 +69,49 @@ describe('une annonce de refus se lit comme un refus', () => {
     expect(announcement(host)?.getAttribute('data-announce-tone')).toBe('error');
   });
 });
+
+describe('sur une fiche, un succès se confirme sur place et à l’oreille, sans pastille', () => {
+  const mountTracking = async () => {
+    const { Router } = createRouter({ tracking: { pattern: '/links/tracking/$token', screen: async () => ({ default: MyTrackingLinkScreen }) } }, () => <p>absent</p>);
+    navigate('/links/tracking/rentree', true);
+    const host = await mounter.mount(<Router wrap={(children) => children} skeleton={null} />);
+    for (let attempt = 0; attempt < 40 && host.querySelector('[data-links-active-toggle]') === null; attempt += 1) await mounter.settle();
+    return host;
+  };
+  const quiet = (host: ParentNode) => announcement(host)?.classList.contains('sr-only') === true;
+
+  test('copier le billet le dit au lecteur d’écran seulement', async () => {
+    restores.push(stubGlobal(navigator, 'clipboard', { writeText: async () => undefined }));
+    const host = await mountTracking();
+    await act(async () => void host.querySelector<HTMLButtonElement>('[data-detail-action="copy"] button')?.click());
+    await flush();
+    expect(announcement(host)?.textContent).toBe('Lien copié');
+    expect(quiet(host)).toBe(true);
+  });
+
+  test('basculer « Actif » le dit au lecteur d’écran seulement', async () => {
+    const host = await mountTracking();
+    await act(async () => void host.querySelector<HTMLButtonElement>('[data-links-active-toggle]')?.click());
+    await flush();
+    expect(['Lien activé', 'Lien désactivé']).toContain(announcement(host)?.textContent ?? '');
+    expect(quiet(host)).toBe(true);
+  });
+
+  test('un refus reste visible, en ton d’erreur', async () => {
+    restores.push(stubGlobal(navigator, 'clipboard', { writeText: async () => Promise.reject(new Error('refusé')) }));
+    const host = await mountTracking();
+    await act(async () => void host.querySelector<HTMLButtonElement>('[data-detail-action="copy"] button')?.click());
+    await flush();
+    expect(announcement(host)?.getAttribute('data-announce-tone')).toBe('error');
+    expect(quiet(host)).toBe(false);
+  });
+
+  test('la liste garde sa pastille de confirmation', async () => {
+    restores.push(stubGlobal(navigator, 'clipboard', { writeText: async () => undefined }));
+    const host = await mounter.mount(<LinksScreen />);
+    await act(async () => void host.querySelector<HTMLButtonElement>('[data-links-profile-action="copy"] button')?.click());
+    await flush();
+    expect(announcement(host)?.textContent).toBe('Lien copié');
+    expect(quiet(host)).toBe(false);
+  });
+});

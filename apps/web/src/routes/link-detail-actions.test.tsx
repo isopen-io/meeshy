@@ -84,11 +84,11 @@ describe('la fiche d’un lien de suivi se manie comme sur iOS', () => {
     expect(document.querySelector('dialog[data-links-code-sheet] [data-sheet-title]')?.textContent).toBe('Rentrée 2026');
   });
 
-  test('Copier montre son résultat : l’action passe à l’état actif', async () => {
+  test('Copier montre son résultat : le glyphe devient une coche, le libellé dit « Copié »', async () => {
     restores.push(stubGlobal(navigator, 'clipboard', { writeText: async () => undefined }));
     const host = await open('/links/tracking/rentree');
     await press(host, 'copy');
-    expect(host.querySelector('[data-detail-action="copy"]')?.getAttribute('data-kind')).toBe('active');
+    expect(host.querySelector('[data-detail-action="copy"] [data-copy-check]')).not.toBeNull();
     expect(host.querySelector('[data-detail-action="copy"] [data-kit-action-title]')?.textContent).toBe('Copié');
   });
 });
@@ -122,9 +122,10 @@ describe('modifier un lien de suivi, comme TrackingLinkEditSheet', () => {
 });
 
 describe('la fiche d’un lien de communauté se manie comme sur iOS', () => {
-  test('Copier · QR · Partager · Ouvrir, et l’interrupteur sous le billet', async () => {
+  test('Copier · QR · Partager · Modifier, la ligne rôle-membres qui ouvre la communauté, et l’interrupteur sous le billet', async () => {
     const host = await open('/links/communities/cm1');
-    expect(actionsOf(host)).toEqual(['copy', 'qr', 'share', 'open']);
+    expect(actionsOf(host)).toEqual(['copy', 'qr', 'share', 'edit']);
+    expect(host.querySelector('[data-community-open]')?.getAttribute('href')).toBe('/communities/cm1');
     expect(host.querySelector('[data-links-active-toggle]')?.getAttribute('aria-checked')).toBe('true');
   });
 
@@ -147,7 +148,7 @@ describe('la fiche d’un lien de communauté se manie comme sur iOS', () => {
     ];
     appQueryClient.setQueryData(COMMUNITY_LINKS_QUERY_KEY, served);
     const host = await open('/links/communities/cm9');
-    expect(actionsOf(host)).toEqual(['copy', 'qr', 'share', 'open']);
+    expect(actionsOf(host)).toEqual(['copy', 'qr', 'share', 'edit']);
     expect(host.querySelector('[data-links-active-toggle]')).toBeNull();
   });
 });

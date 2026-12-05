@@ -28,6 +28,7 @@ import { useLinkSharing } from '@/lib/links/use-link-sharing';
 import { canReactivate, displayNameOf, findShareLink, joinUrlOf, shareLinkDetailState } from '@/lib/links/view';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
+import { impact } from '@/lib/view/haptics';
 import { useTapGate } from '@/lib/view/tap-gate';
 import { LinksGlyph, LinksHeader, LinksLoadError, LinksMoreButton, LinksOfflineNotice, SHARE_TINT, ShareLinkDetailSkeleton, ShareLinkRefused } from '@/routes/links-parts';
 import { LinkActiveRow } from '@/routes/links-active-row';
@@ -84,7 +85,7 @@ export default function ShareLinkScreen() {
   const enabled = apiDeps.source === 'fixtures' || signedIn;
   const list = useInfiniteQuery({ ...shareLinksQueryOptions(apiDeps), enabled }, appQueryClient);
   const stats = useQuery({ ...shareLinkStatsQueryOptions(apiDeps, linkId), enabled }, appQueryClient);
-  const sharing = useLinkSharing(language);
+  const sharing = useLinkSharing(language, { confirmation: 'inline' });
   const { announce } = sharing.announcer;
   const link = findShareLink(list.data, linkId);
   const state = shareLinkDetailState({
@@ -116,7 +117,9 @@ export default function ShareLinkScreen() {
         announce(
           translate(language, outcome === 'done' ? (next ? 'links.announce.activated' : 'links.announce.disabled') : TOGGLE_FAILURE[outcome]),
           outcome === 'done' ? 'neutral' : 'error',
+          outcome === 'done' ? 'quiet' : 'toast',
         );
+        if (outcome === 'done') impact('light');
       });
     },
     [admitTap, announce, deps, language],
@@ -293,7 +296,7 @@ export default function ShareLinkScreen() {
           )}
         </div>
       </main>
-      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} quiet={sharing.announcer.quiet} marker="links" />
     </div>
   );
 }

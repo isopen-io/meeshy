@@ -96,7 +96,7 @@ export default function CommunityLinkScreen() {
   const online = useOnline();
   const signedIn = useStore(sessionStore, (state) => state.session.status === 'authenticated');
   const list = useQuery({ ...communityLinksQueryOptions(apiDeps), enabled: apiDeps.source === 'fixtures' || signedIn }, appQueryClient);
-  const sharing = useUrlSharing(language);
+  const sharing = useUrlSharing(language, { confirmation: 'inline' });
   const { announce } = sharing.announcer;
   const link = findCommunityLink(list.data, community);
   const deps: CommunityJoinLinkDeps = useMemo(() => ({ ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine }), []);
@@ -110,7 +110,9 @@ export default function CommunityLinkScreen() {
         announce(
           translate(language, outcome === 'done' ? (paused ? 'links.announce.disabled' : 'links.announce.activated') : TOGGLE_FAILURE[outcome]),
           outcome === 'done' ? 'neutral' : 'error',
+          outcome === 'done' ? 'quiet' : 'toast',
         );
+        if (outcome === 'done') impact('light');
       });
     },
     [admitTap, announce, deps, language],
@@ -230,7 +232,7 @@ export default function CommunityLinkScreen() {
           {content}
         </div>
       </main>
-      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} quiet={sharing.announcer.quiet} marker="links" />
     </div>
   );
 }
