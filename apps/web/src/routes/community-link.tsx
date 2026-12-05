@@ -20,20 +20,20 @@ import { useUrlSharing } from '@/lib/links/use-url-sharing';
 import { portailDuNavigateur } from '@/lib/view/invitation';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
-import { COMMUNITY_TINT, DetailActions, DetailHero, DetailSkeleton, FamilyRefused, FamilySection, InfoList, type DetailAction, type InfoRow } from '@/routes/link-families-parts';
-import { CopyActionGlyph, LinksGlyph, LinksHeader, LinksLoadError, LinksMoreButton, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
+import { COMMUNITY_TINT, DetailActions, DetailHero, DetailSkeleton, FamilyRefused, type DetailAction } from '@/routes/link-families-parts';
+import { CopyActionGlyph, LinksGlyph, LinksHeader, LinksLoadError, LinksMoreButton, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
 import { useTapGate } from '@/lib/view/tap-gate';
 import { membersLabel, roleLabel, visibilityLabel } from '@/routes/community-links';
 import { LinkActiveRow } from '@/routes/links-active-row';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { href, Link, navigate } from '@/routes/route-table';
-import { impact, success } from '@/lib/view/haptics';
+import { impact, success, warning } from '@/lib/view/haptics';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **LE LIEN D'UNE COMMUNAUTÉ** (#6410) — miroir `CommunityLinkDetailView.swift` :
  * carte d'en-tête, rangée d'actions (copier, QR, partager, modifier), la ligne
- * « rôle · membres › » qui ouvre la communauté, puis la date de création.
+ * « rôle · membres · date de création › » qui ouvre la communauté.
  *
  * **Le lien d'entrée se met en pause** (#20255, passerelle #19661) : quand la
  * liste sert `joinLinkPaused`, l'en-tête dit « Actif » ou « Inactif » et
@@ -46,14 +46,6 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
  * une communauté dont il n'est que membre, ou celle d'un autre, rend le refus —
  * aucune lecture par identifiant n'est faite ici.
  */
-
-export function communityInfoRows(language: InterfaceLanguage, link: CommunityLink): readonly InfoRow[] {
-  return [
-    ...(link.createdAt === null
-      ? []
-      : [{ key: 'createdAt', label: translate(language, 'links.detail.createdAt'), value: new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(link.createdAt)) }]),
-  ];
-}
 
 const canEditCommunity = (link: CommunityLink): boolean => link.role === 'admin' || link.role === 'moderator';
 
@@ -68,7 +60,11 @@ export const communityEditAction = (language: InterfaceLanguage, link: Community
 
 /** Miroir de la ligne du billet d'iOS (« Tu l'animes · 342 membres › ») : ouvrir la communauté passe par elle. */
 export function CommunityOpenRow({ language, link }: { readonly language: InterfaceLanguage; readonly link: CommunityLink }) {
-  const facts = [roleLabel(language, link), ...(link.memberCount === null ? [] : [membersLabel(language, link.memberCount)])];
+  const facts = [
+    roleLabel(language, link),
+    ...(link.memberCount === null ? [] : [membersLabel(language, link.memberCount)]),
+    ...(link.createdAt === null ? [] : [linkCreatedLabel(language, link.createdAt)]),
+  ];
   return (
     <Link
       to="community"
@@ -113,7 +109,7 @@ export default function CommunityLinkScreen() {
           outcome === 'done' ? 'neutral' : 'error',
           outcome === 'done' ? 'quiet' : 'toast',
         );
-        if (outcome === 'done') impact('light');
+        if (outcome !== 'done') warning();
       });
     },
     [admitTap, announce, deps, language],
@@ -150,7 +146,6 @@ export default function CommunityLinkScreen() {
   const content = (() => {
     if (link !== undefined) {
       const url = communityLinkUrl(sharing.origin, link.identifier);
-      const infoRows = communityInfoRows(language, link);
       return (
         <>
           <DetailHero
@@ -195,11 +190,6 @@ export default function CommunityLinkScreen() {
               </div>
             </Sheet>
           ) : null}
-          {infoRows.length === 0 ? null : (
-            <FamilySection id="community-info-title" title={translate(language, 'links.detail.info')}>
-              <InfoList rows={infoRows} />
-            </FamilySection>
-          )}
           <MeeshyButton
             kind="outline"
             isDestructive={!link.isPrivate}
@@ -214,7 +204,7 @@ export default function CommunityLinkScreen() {
       );
     }
     if (list.data !== undefined) return <FamilyRefused language={language} back={{ to: 'communityLinks', label: translateLinkFamilies(language, 'linkFamilies.community.back') }} />;
-    if (list.isError) return <LinksLoadError language={language} onRetry={() => void list.refetch()} />;
+    if (list.isError) return <LinksLoadError language={language} retrying={list.isFetching} onRetry={() => void list.refetch()} />;
     return <DetailSkeleton label={translate(language, 'links.detail.loading')} />;
   })();
 
