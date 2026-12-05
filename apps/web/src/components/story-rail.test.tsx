@@ -149,20 +149,21 @@ describe('StoryRail — la grande en flux, la compacte épinglée', () => {
   });
 
   /**
-   * **CE TÉMOIN REMPLACE « les conversations ARCHIVÉES sont exclues »**, et le
-   * remplacement est une décision, pas une perte : l'archivage est une propriété
-   * de CONVERSATION, et le corpus n'en porte plus. La loi de sélection du rail
-   * est désormais le PLAFOND de six entrées (`LentilleRailPolicy.visibleEntries`),
-   * avec la porte « tout voir » pour le reste — et elle vaut, comme l'exclusion
-   * qu'elle remplace, dans les DEUX géographies.
+   * **AUCUN PLAFOND, COMME iOS** (#21704) — `StoryTrayView` rend `myStoryButton` puis
+   * `ForEach(visibleGroups)`, sans troncature (`StoryTrayProjection.visibleGroups`) : la
+   * `LentilleRailPolicy.visibleEntries` qui coupait à six n'existe plus dans `apps/ios`.
    */
-  test('le plafond de SIX entrées vaut dans les DEUX géographies', () => {
+  test('sept auteurs, sept tuiles, dans les DEUX géographies', () => {
     const sept = Array.from({ length: 7 }, (_, i) => group(`u-${i}`, `Auteur ${i}`));
     for (const variant of ['grande', 'pinned'] as const) {
       const el = mount({ variant, groups: sept });
-      expect(el.querySelectorAll('[data-rail-tile]').length).toBe(6);
-      expect(el.textContent).not.toContain('Auteur 6');
+      expect(el.querySelectorAll('[data-rail-tile]').length).toBe(7);
+      act(() => {
+        root!.unmount();
+      });
+      root = undefined;
     }
+    mount({ variant: 'grande', groups: sept });
   });
 
   /**
@@ -275,16 +276,21 @@ describe('StoryRail — ce que le corpus des stories apporte', () => {
     expect(lien.getAttribute('href')).toBe('/story/st-u-amina?from=story_rail');
   });
 
-  test('les deux portes flottantes n’existent QUE sur le grand plateau', () => {
+  test('le grand plateau finit par « Voir toutes les stories », DERNIÈRE cellule du défilement, sans (+) en double (#21704)', () => {
     const grande = mount({ variant: 'grande', groups: [group('u-amina', 'Amina Diallo')] });
-    expect(grande.querySelector('a[aria-label="Créer une story"]')).not.toBeNull();
-    expect(grande.querySelector('a[aria-label="Voir toutes les stories"]')).not.toBeNull();
+    expect(grande.querySelector('a[aria-label="Créer une story"]')).toBeNull();
+    const all = grande.querySelector('a[aria-label="Voir toutes les stories"]') as HTMLAnchorElement;
+    expect(all.getAttribute('href')).toBe('/stories');
+    expect(all.className).toContain('size-11');
+    const cells = [...grande.querySelectorAll('ul[data-rail="grande"] > li')];
+    expect(cells[cells.length - 1]?.contains(all)).toBe(true);
+    expect(grande.querySelector('[data-rail="grande"]')?.getAttribute('style')).not.toContain('padding-inline-end: 104px');
     act(() => {
       root!.unmount();
     });
     root = undefined;
     const pinned = mount({ variant: 'pinned', groups: [group('u-amina', 'Amina Diallo')] });
-    expect(pinned.querySelector('a[aria-label="Créer une story"]')).toBeNull();
+    expect(pinned.querySelector('a[aria-label="Voir toutes les stories"]')).toBeNull();
   });
 
   test('un auteur qui a plusieurs stories l’ANNONCE, et le non-vu aussi', () => {

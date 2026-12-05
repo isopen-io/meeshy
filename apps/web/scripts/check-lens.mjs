@@ -862,11 +862,10 @@ for (const [index, attendu] of CHAINE.entries()) {
     ariaLabel: document.activeElement?.getAttribute('aria-label') ?? null,
     scrollTop: document.getElementById('contenu')?.scrollTop ?? null,
     dansGrandRail: document.activeElement?.closest('[data-rail="grande"]') !== null,
-    /* L'ENVELOPPE, PAS SEULEMENT LE `<ul>` : les deux portes flottantes (« Créer
-       une story », « Voir toutes les stories ») vivent DANS la `<section>` du
-       grand plateau, à CÔTÉ du rail — un `closest('[data-rail="grande"]')` ne les
-       voit pas. Elles tabulaient donc hors champ en toute impunité, et ramenaient
-       le plateau dans la vue exactement comme les tuiles. */
+    /* L'ENVELOPPE, PAS SEULEMENT LE `<ul>` : les portes flottantes d'hier vivaient
+       DANS la `<section>` du grand plateau, à CÔTÉ du rail, et tabulaient hors champ.
+       « Voir toutes les stories » est désormais une cellule du rail (#21704) ; la
+       mesure garde l'enveloppe, qui reste la prise de `inert`. */
     dansEnveloppeDuPlateau: document.activeElement?.closest('section:has([data-rail="grande"])') !== null,
     storyAuthor: document.activeElement?.getAttribute('data-story-author') ?? null,
   }));

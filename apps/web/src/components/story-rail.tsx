@@ -1,8 +1,8 @@
 import { forwardRef } from 'react';
 
 import { PeerAvatar } from '@/components/peer-avatar';
-import { ChromeActionDisc, CHROME_ACTION_HIT, CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
-import { Glyph } from '@/components/glyph';
+import { GlyphSvg } from '@/components/glyph';
+import { LIST_CHROME_GLYPHS } from '@/components/glyphs-list-chrome';
 import {
   MIN_TOUCH_TARGET,
   RAIL_TILE_COMPACT,
@@ -15,7 +15,7 @@ import {
 import { StoryRailSelfTile } from '@/components/story-rail-self-tile';
 import { GLYPH_SIZE } from '@/components/ui-chrome';
 import { translate } from '@/lib/i18n-catalog';
-import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { servedRingOf } from '@/lib/profile-decor/served-ring';
 import { railGroupsWithoutSelf, type StoryRailSelfEntry } from '@/lib/view/story-rail-self';
@@ -106,11 +106,8 @@ export type StoryRailVariant = 'grande' | 'pinned';
 const RAIL = {
   gap: 8,
   padding: 16,
-  /** L'air au-dessus et au-dessous des anneaux du grand plateau — et le calage
-   * haut de ses deux portes (`RailActions`). */
+  /** L'air au-dessus et au-dessous des anneaux du grand plateau. */
   paddingBlock: 8,
-  /** `LentilleRailPolicy.visibleEntries` — au-delà, la porte « tout voir ». */
-  maxEntries: 6,
 } as const;
 
 /**
@@ -288,72 +285,24 @@ function StoryTile({
 }
 
 /**
- * **LES DEUX BOUTONS FLOTTANTS** — composer, et tout voir (directive porteur).
- *
- * **Ils flottent SANS rien couvrir.** La première version les posait
- * `inset-y-0 right-2` au-dessus du plateau : à la capture, le disque « + »
- * était assis sur le visage de la troisième tuile et le second bouton était
- * tranché par le bord droit de l'écran. Un bouton flottant qui masque le
- * contenu qu'il commande n'est pas un bouton flottant, c'est un obstacle.
- *
- * La pose juste tient en deux gestes : le plateau réserve la largeur de la
- * grappe en `padding-inline-end`, donc aucune tuile ne peut s'arrêter dessous ;
- * et un voile dégradé la borde, donc une tuile qui DÉFILE sous elle s'efface
- * au lieu de la percuter. `pointer-events-none` sur le conteneur et le voile,
- * `auto` sur chaque bouton : le rail reste défilable de bout en bout.
- *
- * **Elles se calent en HAUT du plateau, jamais en son milieu** (#6133, #6277).
- * Centrées sur un anneau de 94, elles descendaient à 129 px de l'écran — sous
- * le disque du menu, dont le couloir commence à 126 (`FLOATING_TOP`,
- * `lib/view/floating-corridor.ts`) : exactement le défaut que
- * `FloatingButtonSafeZone` corrige chez iOS (« recouvrait « Créer une story »
- * sur 60 % de sa surface »). Calées sur l'air du plateau, elles finissent à
- * 116 sous un en-tête de 64. `check-floating-clearance.mjs` le mesure au
- * centre de chacune.
- *
- * Les deux portes sont RÉELLES (`routes/stories.tsx`, `routes/story-compose.tsx`)
- * et la seconde est aussi la sortie du plafond de six entrées.
+ * **« VOIR TOUTES LES STORIES » EST LA DERNIÈRE CELLULE DU DÉFILEMENT** (#21704) — iOS ne pose aucun bouton
+ * flottant au bout de son rail (`StoryTrayView.swift:143-156`) : `myStoryButton` porte déjà le (+), et le rail ne
+ * tronque rien. Le web garde l'accès à `/stories`, mais DANS le défilement, après la dernière tuile : aucune réserve
+ * permanente au bout du rail, aucun disque « plus d'actions » pour une simple navigation, et le (+) n'existe qu'une
+ * fois, sur ma tuile.
  */
-export const RAIL_ACTIONS_WIDTH = CHROME_ACTION_HIT * 2;
-
-function RailActions() {
-  const language = currentInterfaceLanguage();
+function RailSeeAll({ size, language }: { readonly size: number; readonly language: InterfaceLanguage }) {
   return (
-    <div className="pointer-events-none absolute inset-y-0 end-0 flex">
-      <span
-        aria-hidden="true"
-        className="h-full"
-        style={{
-          width: RAIL.padding,
-          background: 'linear-gradient(to right, transparent, var(--color-ios-surface))',
-        }}
-      />
-      <span
-        className="flex h-full items-start"
-        style={{ width: RAIL_ACTIONS_WIDTH, paddingTop: RAIL.paddingBlock, backgroundColor: 'var(--color-ios-surface)' }}
+    <li className="grid shrink-0 place-items-center" style={{ height: railRingBox(size) }}>
+      <Link
+        to="stories"
+        aria-label={translate(language, 'stories.rail.all')}
+        className="btn-press grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
       >
-        <Link
-          to="storyCompose"
-          aria-label={translate(language, 'stories.rail.create')}
-          className={`pointer-events-auto ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
-          style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-        >
-          <ChromeActionDisc>
-            <Glyph name="plus" size={GLYPH_SIZE.sm} />
-          </ChromeActionDisc>
-        </Link>
-        <Link
-          to="stories"
-          aria-label={translate(language, 'stories.rail.all')}
-          className={`pointer-events-auto ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
-          style={{ color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
-        >
-          <ChromeActionDisc>
-            <Glyph name="dotsThreeVertical" size={GLYPH_SIZE.sm} />
-          </ChromeActionDisc>
-        </Link>
-      </span>
-    </div>
+        <GlyphSvg glyph={LIST_CHROME_GLYPHS.squaresFour} size={GLYPH_SIZE.sm} />
+      </Link>
+    </li>
   );
 }
 
@@ -440,8 +389,6 @@ export const StoryRail = forwardRef<
     moi === undefined && (grande ? !chargement && autres.length === 0 : autres.length === 0);
   if (rienÀMontrer) return null;
 
-  const visibles = autres.slice(0, RAIL.maxEntries);
-
   /**
    * LA GARDE D'ACCESSIBILITÉ, portée de #6103 — tant que la bande épinglée le
    * remplace, le grand rail ne quitte pas le DOM (il défile simplement hors du
@@ -477,7 +424,6 @@ export const StoryRail = forwardRef<
           ? {
               paddingInline: RAIL.padding,
               paddingBlock: RAIL.paddingBlock,
-              paddingInlineEnd: RAIL_ACTIONS_WIDTH + RAIL.padding,
             }
           : {}),
       }}
@@ -501,14 +447,15 @@ export const StoryRail = forwardRef<
               }}
             />
           ))
-        : visibles.map((g) => <StoryTile key={g.authorId} group={g} size={size} showsLabel={grande} language={language} />)}
+        : autres.map((g) => <StoryTile key={g.authorId} group={g} size={size} showsLabel={grande} language={language} />)}
+      {grande && !chargement ? <RailSeeAll size={size} language={language} /> : null}
     </ul>
   );
 
   /* La bande épinglée est montée DANS l'en-tête, qui porte déjà sa région :
      l'envelopper d'un second conteneur étiqueté ajouterait un repère de
-     navigation en double. Le grand plateau, lui, a besoin du sien — pour
-     POSITIONNER ses deux boutons flottants (`position: relative`). */
+     navigation en double. Le grand plateau, lui, garde le sien : c'est la prise
+     de `inert` (ci-dessous). */
   if (!grande) return rail;
 
   /**
@@ -527,8 +474,8 @@ export const StoryRail = forwardRef<
    *     ici : le `<ul>` nomme déjà la liste, et il le fait dans les DEUX
    *     géographies.
    *
-   *  2. `RailActions` — « Créer une story » et « Voir toutes les stories » —
-   *     restait TABULABLE hors champ. Un `Tab` depuis la bande y atterrissait,
+   *  2. `RailActions` — « Créer une story » et « Voir toutes les stories »,
+   *     retirées depuis (#21704) — restait TABULABLE hors champ. Un `Tab` depuis la bande y atterrissait,
    *     et le navigateur ramenait le plateau DANS la vue pour honorer le
    *     focus, faisant sauter le défilement : exactement le symptôme que
    *     #6103 a corrigé pour les tuiles, laissé intact pour les deux portes
@@ -542,7 +489,6 @@ export const StoryRail = forwardRef<
   return (
     <section inert={inert} className="relative shrink-0">
       {rail}
-      <RailActions />
     </section>
   );
 });

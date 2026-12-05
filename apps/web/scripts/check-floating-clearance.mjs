@@ -118,10 +118,9 @@ const releve = (page, chrome) =>
         return hit !== null && (hit === el || el.contains(hit));
       };
 
-      /* Les tuiles qui défilent SOUS les portes du plateau sont voilées par
-         construction (`RailActions`) : seule la zone libre compte. */
-      const portesTextes = [...document.querySelectorAll('[aria-label="Créer une story"]')].map((a) => a.getBoundingClientRect().left);
-      const libreTextes = portesTextes.length > 0 ? Math.min(...portesTextes) - 16 : innerWidth;
+      /* Le plateau n'a plus de portes flottantes au bout (#21704) : « Voir toutes les stories » est la dernière
+         cellule du défilement, aucune zone n'y est voilée. */
+      const libreTextes = innerWidth;
       /* Les textes mesurés : ceux des cartes du Flux ET les libellés du grand
          plateau — un disque qui mange « Votre story » mange un texte. */
       const conteneurs = '[data-feed-card], [data-rail="grande"] [data-rail-tile]';
@@ -162,10 +161,7 @@ const releve = (page, chrome) =>
         })
         .filter((c) => c !== null);
 
-      /* Les tuiles qui défilent SOUS les portes du plateau sont voilées par
-         construction (`RailActions`) : seules celles de la zone libre comptent. */
-      const portes = [...document.querySelectorAll('[aria-label="Créer une story"]')].map((a) => a.getBoundingClientRect().left);
-      const zoneLibre = portes.length > 0 ? Math.min(...portes) - 16 : innerWidth;
+      const zoneLibre = innerWidth;
       const tuiles = [...document.querySelectorAll('[data-rail="grande"] a[data-story-author]')]
         .map((el) => {
           const r = el.getBoundingClientRect();

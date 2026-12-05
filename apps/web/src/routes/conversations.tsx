@@ -210,9 +210,8 @@ export default function ConversationsScreen() {
    * conversation » — VOLÉ par cette même barre (`elementFromPoint`), sans
    * qu'aucun défilement ne puisse jamais l'en sortir : la frontière de
    * défilement ÉTAIT la barre elle-même. `#contenu` réserve donc sa hauteur en
-   * `padding-block-end`, exactement la doctrine du rail de stories pour ses
-   * boutons flottants (`story-rail.tsx`, `RAIL_ACTIONS_WIDTH`) : le contenu ne
-   * s'arrête jamais SOUS un flotteur, il lui laisse sa place.
+   * `padding-block-end` : le contenu ne s'arrête jamais SOUS un flotteur, il lui
+   * laisse sa place.
    */
   const [searchBarHeight, setSearchBarHeight] = useState(0);
   const observedSearchBar = useRef<ResizeObserver | null>(null);
