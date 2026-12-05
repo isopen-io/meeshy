@@ -15,6 +15,7 @@ import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadCallStudioCatalog } from '@/lib/i18n-call-studio-catalog';
 import { loadFrameUsageCatalog } from '@/lib/i18n-frame-usage-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubPrototype } from '@/test-support/prototype-patch';
 
 import { CallMontageMode, type LiveFrameHold } from './call-montage-mode';
 import type { FrameStudioModule } from './use-montage-frames';
@@ -263,7 +264,7 @@ describe('CallMontageMode — après un choix, le menu de base', () => {
   });
 
   test('rien ne régresse : l’appui long sur le montage choisi le filme, le carrousel reste ouvert', async () => {
-    Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', { configurable: true, value: () => ({ getVideoTracks: () => [{ kind: 'video', stop: () => undefined }] }) });
+    const rendre = stubPrototype(HTMLCanvasElement.prototype, 'captureStream', () => ({ getVideoTracks: () => [{ kind: 'video', stop: () => undefined }] }));
     try {
       const view = await mount();
       await view.hold('[data-carousel-item="grid"]');
@@ -274,7 +275,7 @@ describe('CallMontageMode — après un choix, le menu de base', () => {
       await act(async () => {});
       view.done();
     } finally {
-      delete (HTMLCanvasElement.prototype as { captureStream?: unknown }).captureStream;
+      rendre();
     }
   });
 });

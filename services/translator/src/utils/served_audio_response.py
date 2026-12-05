@@ -8,45 +8,104 @@ descripteur est fermé UNE fois : quand la réponse se termine, qu'elle ait ét�
 envoyée en entier ou que le client ait coupé, ou quand une réponse jamais appelée
 est ramassée. Après la fin d'une réponse, rien ne referme ce numéro, que le
 processus a pu réattribuer à un autre fichier.
+
+La fermeture n'interrompt jamais une lecture en vol (#21676) : une requête annulée
+lève à l'`await` sans attendre le fil de `os.pread`. La fin de la réponse attend
+alors, à l'abri de l'annulation, que cette lecture rende — au plus
+`READ_DRAIN_TIMEOUT` secondes — et aucune lecture ne commence après la demande de
+fermeture. Si l'attente expire, la fermeture est portée par le fil lui-même, qui
+ferme le numéro dès que sa lecture rend : l'arrêt ne bloque jamais indéfiniment.
 Pas de support des plages (`Range`) : aucun appelant connu de GET /v1/audio/.
 """
 
 import os
+import threading
 import weakref
 from typing import AsyncIterator
 
-from anyio import to_thread
+from anyio import CancelScope, move_on_after, sleep, to_thread
 from starlette.responses import StreamingResponse
 from starlette.types import Receive, Scope, Send
 
 from utils.audio_file_guard import ServedAudioFile
 
 CHUNK_SIZE = 64 * 1024
+READ_DRAIN_TIMEOUT = 5.0
+READ_DRAIN_POLL = 0.001
+
+
+class _Descriptor:
+    def __init__(self, fd: int) -> None:
+        self._fd = fd
+        self._lock = threading.Lock()
+        self._reading = False
+        self._closing = False
+        self._closed = False
+
+    def pread(self, length: int, offset: int) -> bytes:
+        with self._lock:
+            if self._closing:
+                return b""
+            self._reading = True
+        try:
+            return os.pread(self._fd, length, offset)
+        finally:
+            with self._lock:
+                self._reading = False
+                self._close_if_idle()
+
+    @property
+    def reading(self) -> bool:
+        with self._lock:
+            return self._reading
+
+    def close(self) -> None:
+        with self._lock:
+            self._closing = True
+            self._close_if_idle()
+
+    def _close_if_idle(self) -> None:
+        if self._closed or self._reading or not self._closing:
+            return
+        self._closed = True
+        os.close(self._fd)
 
 
 class ServedAudioResponse(StreamingResponse):
     def __init__(self, served: ServedAudioFile, *, filename: str, media_type: str) -> None:
+        descriptor = _Descriptor(served.fd)
         super().__init__(
-            _chunks(served.fd, served.size),
+            _chunks(descriptor, served.size),
             media_type=media_type,
             headers={
                 "content-length": str(served.size),
                 "content-disposition": f'attachment; filename="{filename}"',
             },
         )
-        self._close = weakref.finalize(self, os.close, served.fd)
+        self._descriptor = descriptor
+        self._close = weakref.finalize(self, descriptor.close)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
             await super().__call__(scope, receive, send)
         finally:
-            self._close()
+            try:
+                with CancelScope(shield=True):
+                    await _drain_read_in_flight(self._descriptor)
+            finally:
+                self._close()
 
 
-async def _chunks(fd: int, size: int) -> AsyncIterator[bytes]:
+async def _drain_read_in_flight(descriptor: _Descriptor) -> None:
+    with move_on_after(READ_DRAIN_TIMEOUT):
+        while descriptor.reading:
+            await sleep(READ_DRAIN_POLL)
+
+
+async def _chunks(descriptor: _Descriptor, size: int) -> AsyncIterator[bytes]:
     for offset in range(0, size, CHUNK_SIZE):
         wanted = min(CHUNK_SIZE, size - offset)
-        chunk = await to_thread.run_sync(os.pread, fd, wanted, offset)
+        chunk = await to_thread.run_sync(descriptor.pread, wanted, offset)
         if chunk:
             yield chunk
         if len(chunk) < wanted:

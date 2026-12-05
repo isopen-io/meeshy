@@ -42,6 +42,7 @@ import me.meeshy.app.navigation.rememberProfileOpenerOverSheet
 import me.meeshy.app.navigation.sheetComposable
 import me.meeshy.app.feed.MoodLookup
 import me.meeshy.app.feed.StatusesViewModel
+import me.meeshy.app.navigation.rememberPlayerBannerRecall
 import me.meeshy.app.navigation.rememberStatusBubbleController
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.search.PostSearchDestination
@@ -83,6 +84,7 @@ internal fun NavGraphBuilder.conversationsNavGraph(
         }
         // La bulle d'humeur du badge d'avatar : les humeurs se lisent au toucher (`state.value`), jamais ici,
         // pour qu'une humeur qui change ne recompose pas les lignes ; la bulle se dessine à la racine.
+        val recallPlayerBanner = rememberPlayerBannerRecall()
         val moodBubble = rememberStatusBubbleController()
         val moodsNow = { MoodLookup.from(statusesViewModel.state.value) }
         val openProfile = rememberProfileOpenerOverSheet(navController)
@@ -102,6 +104,7 @@ internal fun NavGraphBuilder.conversationsNavGraph(
             onRefresh = {
                 storiesViewModel.refresh()
                 statusesViewModel.refresh()
+                recallPlayerBanner()
             },
             rowNavigation = ConversationRowNavigation(
                 onManageMembers = { conversationId, accent -> membersTarget = conversationId to accent },
