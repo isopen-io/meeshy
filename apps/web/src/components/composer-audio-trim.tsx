@@ -49,7 +49,7 @@ function ToolButton({ on, tool, onPress, children }: { readonly on: boolean; rea
       className="min-h-11 flex-1 whitespace-nowrap rounded-xl px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{
         outlineColor: 'var(--accent, var(--color-ios-brand))',
-        color: on ? '#fff' : 'var(--color-ios-ink)',
+        color: on ? 'var(--accent-ink, #fff)' : 'var(--color-ios-ink)',
         backgroundColor: on ? 'var(--accent, var(--color-ios-brand))' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
       }}
     >
@@ -69,7 +69,7 @@ function FadeSwitch({ edge, on, label, onPress }: { readonly edge: 'in' | 'out';
       className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{
         outlineColor: 'var(--accent, var(--color-ios-brand))',
-        color: on ? '#fff' : 'var(--color-ios-ink)',
+        color: on ? 'var(--accent-ink, #fff)' : 'var(--color-ios-ink)',
         backgroundColor: on ? 'var(--accent, var(--color-ios-brand))' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
       }}
     >
@@ -104,7 +104,7 @@ function SpeedPanel({ lang, speed, onSpeed }: { readonly lang: InterfaceLanguage
             className="min-h-11 flex-1 rounded-xl text-caption font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{
               outlineColor: 'var(--accent, var(--color-ios-brand))',
-              color: on ? '#fff' : 'var(--color-ios-ink)',
+              color: on ? 'var(--accent-ink, #fff)' : 'var(--color-ios-ink)',
               backgroundColor: on ? 'var(--accent, var(--color-ios-brand))' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
             }}
           >
@@ -323,8 +323,8 @@ export default function ComposerAudioTrim({
             data-audio-trim-done
             onClick={finish}
             disabled={decoded === null}
-            className="min-h-11 rounded-full px-5 text-body font-semibold text-white disabled:opacity-40"
-            style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))' }}
+            className="min-h-11 rounded-full px-5 text-body font-semibold disabled:opacity-40"
+            style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))', color: 'var(--accent-ink, #fff)' }}
           >
             {translate(lang, 'story.studio.retouch.done')}
           </button>
