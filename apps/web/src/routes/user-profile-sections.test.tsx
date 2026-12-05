@@ -140,6 +140,15 @@ describe('ProfileStatsSection — le défaut d’iOS qu’on ne copie pas', () =
     expect(el.querySelectorAll('[data-kit-figure][data-state="loading"]').length).toBe(4);
   });
 
+  test('chiffres en échec, chargement fini : « En chiffres » ne reste pas seul au-dessus de rien (#21806)', () => {
+    expect(statsSection(null).querySelector('[data-profile-stats]')).toBeNull();
+  });
+
+  test('aucun compteur servi : la section se retire', () => {
+    const empty: PublicProfileStats = { ...THIRD_PARTY, languagesUsed: null, memberDays: null };
+    expect(statsSection(empty).querySelector('[data-profile-stats]')).toBeNull();
+  });
+
   test('l’ancienneté quitte les statistiques pour la ligne du pseudo ; la tuile « Jours » reste, comme iOS', () => {
     const el = statsSection(THIRD_PARTY);
     expect(el.querySelector('[data-profile-member-since]')).toBeNull();

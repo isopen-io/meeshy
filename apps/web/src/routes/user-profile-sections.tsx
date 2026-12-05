@@ -234,29 +234,28 @@ export const ProfileStatsSection = memo(function ProfileStatsSection({
 }) {
   const waits = loading && stats === null;
   const figures = stats === null ? (waits ? STAT_FIGURES : []) : STAT_FIGURES.filter((figure) => stats[figure.key] !== null);
+  if (figures.length === 0) return null;
   const format = new Intl.NumberFormat(language);
   return (
     <section data-profile-stats="" className="grid min-w-0 gap-3">
       <MeeshySectionHeader title={translate(language, 'userProfile.section.figures')} level={2} />
-      {figures.length === 0 ? null : (
-        <div {...(waits ? { 'aria-busy': 'true', role: 'status', 'aria-label': translate(language, 'userProfile.loading') } : {})}>
-          <MeeshyFigureBand size="compact">
-            {figures.map((figure) => {
-              const value = stats?.[figure.key];
-              return (
-                <StatFigure
-                  key={figure.key}
-                  stat={figure.key}
-                  unit={translate(language, figure.label)}
-                  isLoading={waits}
-                  rolls={false}
-                  {...(value === null || value === undefined ? {} : { value: format.format(value) })}
-                />
-              );
-            })}
-          </MeeshyFigureBand>
-        </div>
-      )}
+      <div {...(waits ? { 'aria-busy': 'true', role: 'status', 'aria-label': translate(language, 'userProfile.loading') } : {})}>
+        <MeeshyFigureBand size="compact">
+          {figures.map((figure) => {
+            const value = stats?.[figure.key];
+            return (
+              <StatFigure
+                key={figure.key}
+                stat={figure.key}
+                unit={translate(language, figure.label)}
+                isLoading={waits}
+                rolls={false}
+                {...(value === null || value === undefined ? {} : { value: format.format(value) })}
+              />
+            );
+          })}
+        </MeeshyFigureBand>
+      </div>
     </section>
   );
 });
