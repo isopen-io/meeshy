@@ -76,7 +76,7 @@ import { emitMessageNewBestEffort } from '../messageNewEmission';
 import { emitMessageNewByLanguage } from '../messageNewByLanguage';
 import { readerSignedPlanBestEffort, readerSignedPlanForMessageIdBestEffort } from '../readerSignedDelivery';
 import { messageReadership, blockedReaderKeys, emitEditedToReaders } from '../editedAudience';
-import { buildMessageAckData, buildMessageFailureAck, messageRefusalEvent, stripClientMessageId, type MessageAckSource } from '../utils/message-ack-shaping.js';
+import { buildMessageAckData, buildMessageFailureAck, messageRateLimitRefusal, messageRefusalEvent, stripClientMessageId, type MessageAckSource } from '../utils/message-ack-shaping.js';
 import { messageTypeFromMimeTypes } from '../../services/messaging/attachmentMessageType.js';
 import { admitLoadedMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
 import { BoundedTtlCache } from '../../utils/bounded-cache.js';
@@ -280,14 +280,9 @@ export class MessageHandler {
       const rateLimitAllowed = await this.rateLimiter.checkLimit(userId || participantId, SOCKET_RATE_LIMITS.MESSAGE_SEND);
       if (!rateLimitAllowed) {
         const info = this.rateLimiter.getRateLimitInfo(userId || participantId, SOCKET_RATE_LIMITS.MESSAGE_SEND);
-        const errorResponse: SocketIOResponse<{ messageId: string }> = {
-          success: false,
-          error: 'Rate limit exceeded'
-        };
-        if (callback) callback(errorResponse);
-        socket.emit(SERVER_EVENTS.ERROR, {
-          message: `Rate limit exceeded. Please wait ${Math.ceil(info.resetIn / 1000)} seconds.`
-        });
+        const refusal = messageRateLimitRefusal({ scope: 'account', resetInMs: info.resetIn });
+        if (callback) callback(refusal.ack);
+        socket.emit(SERVER_EVENTS.ERROR, refusal.event);
         return;
       }
 
@@ -297,14 +292,9 @@ export class MessageHandler {
       const convRateLimitAllowed = await this.rateLimiter.checkLimit(convRateLimitKey, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION);
       if (!convRateLimitAllowed) {
         const convInfo = this.rateLimiter.getRateLimitInfo(convRateLimitKey, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION);
-        const errorResponse: SocketIOResponse<{ messageId: string }> = {
-          success: false,
-          error: 'Rate limit exceeded'
-        };
-        if (callback) callback(errorResponse);
-        socket.emit(SERVER_EVENTS.ERROR, {
-          message: `Too many messages in this conversation. Please wait ${Math.ceil(convInfo.resetIn / 1000)} seconds.`
-        });
+        const refusal = messageRateLimitRefusal({ scope: 'conversation', resetInMs: convInfo.resetIn });
+        if (callback) callback(refusal.ack);
+        socket.emit(SERVER_EVENTS.ERROR, refusal.event);
         return;
       }
 
@@ -493,14 +483,9 @@ export class MessageHandler {
       const rateLimitAllowed = await this.rateLimiter.checkLimit(userId || participantId, SOCKET_RATE_LIMITS.MESSAGE_SEND);
       if (!rateLimitAllowed) {
         const info = this.rateLimiter.getRateLimitInfo(userId || participantId, SOCKET_RATE_LIMITS.MESSAGE_SEND);
-        const errorResponse: SocketIOResponse<{ messageId: string }> = {
-          success: false,
-          error: 'Rate limit exceeded'
-        };
-        if (callback) callback(errorResponse);
-        socket.emit(SERVER_EVENTS.ERROR, {
-          message: `Rate limit exceeded. Please wait ${Math.ceil(info.resetIn / 1000)} seconds.`
-        });
+        const refusal = messageRateLimitRefusal({ scope: 'account', resetInMs: info.resetIn });
+        if (callback) callback(refusal.ack);
+        socket.emit(SERVER_EVENTS.ERROR, refusal.event);
         return;
       }
 
@@ -509,14 +494,9 @@ export class MessageHandler {
       const convRateLimitAllowedWA = await this.rateLimiter.checkLimit(convRateLimitKeyWA, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION);
       if (!convRateLimitAllowedWA) {
         const convInfoWA = this.rateLimiter.getRateLimitInfo(convRateLimitKeyWA, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION);
-        const errorResponse: SocketIOResponse<{ messageId: string }> = {
-          success: false,
-          error: 'Rate limit exceeded'
-        };
-        if (callback) callback(errorResponse);
-        socket.emit(SERVER_EVENTS.ERROR, {
-          message: `Too many messages in this conversation. Please wait ${Math.ceil(convInfoWA.resetIn / 1000)} seconds.`
-        });
+        const refusal = messageRateLimitRefusal({ scope: 'conversation', resetInMs: convInfoWA.resetIn });
+        if (callback) callback(refusal.ack);
+        socket.emit(SERVER_EVENTS.ERROR, refusal.event);
         return;
       }
 
