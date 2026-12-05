@@ -210,55 +210,57 @@ export default function PostDetailScreen() {
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <PostDetailHeader />
-      <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
-      {/* LA MÊME COLONNE QUE LE FIL (#7449) — cet écran EST la destination du
-          geste d'ouverture d'une carte : laissé pleine largeur, il aurait
-          étiré, à UN tap du fil borné, la carte que le fil venait de borner.
-          Elle est ici sur le SCROLLPORT et non sur les cartes, parce que cet
-          écran n'a aucun chrome à l'intérieur de son défilement — pas de
-          plateau de stories à laisser courir de bord à bord. L'en-tête, lui,
-          prend la fenêtre, comme celui du fil. */}
-      <main ref={frame} id="contenu" className={`scrollbar-none flex flex-1 flex-col overflow-y-auto px-3 ${pinsComposer ? '' : 'pb-safe'}`} style={READING_COLUMN_STYLE}>
-        {model !== undefined ? (
-          <FeedPostCard
-            model={model}
-            /* LA FICHE NE MÈNE PAS À ELLE-MÊME (#7284) — cet écran EST la
-               destination du geste d'ouverture ; l'y poser ajouterait un tour
-               de clavier vers la page courante. C'est le SEUL hôte de la carte
-               qui le déclare, et `routes/post-card-hosts.test.ts` le garde. */
-            isDetail
-            onGesture={visitor ? ask : onGesture}
-            onShare={visitor ? ask : onShare}
-            onComment={visitor ? ask : onComment}
-            onRepost={visitor ? ask : onRepost}
-            {...(visitor ? {} : { menu })}
-            preferredLanguages={readerLanguages}
-            onOpenScene={sceneGallery.onOpenScene}
-            registerScene={registerScene}
-          />
-        ) : body === 'visitor-refused' ? (
-          <RefusedContentBackdrop />
-        ) : body === 'refused' ? (
-          <RefusedContentNotice language={currentInterfaceLanguage()} onBack={() => navigate(href('feed'), true)} />
-        ) : body === 'error' ? (
-          <PostDetailError online={online} onRetry={() => void post.refetch()} isPending={post.isFetching} />
-        ) : (
-          <div aria-busy="true" aria-label={translate(currentInterfaceLanguage(), 'post.detail.loading')}>
-            <FeedSkeleton />
-          </div>
-        )}
-        {/* LE FIL — seulement sur une publication SERVIE : l'ouvrir sur un
-            refus (D-6) dirait que la publication existe. Le même argument que
-            la carte elle-même, appliqué à ce qui la suit. */}
-        {model !== undefined && !visitor ? (
-          <div id={COMMENTS_ANCHOR} ref={commentsAnchor} className="flex flex-col pt-2">
-            <h2 className="text-body font-semibold px-1 pb-1" style={{ color: 'var(--color-ios-ink)' }}>
-              {commentsTitle}
-            </h2>
-            <CommentThread postId={postId} composerSlot={composerSlot} />
-          </div>
-        ) : null}
-      </main>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <LiveAnnouncement text={announcement} tone={tone} marker="feed" {...(pinsComposer ? { bottomOffset: '12px' } : {})} />
+        {/* LA MÊME COLONNE QUE LE FIL (#7449) — cet écran EST la destination du
+            geste d'ouverture d'une carte : laissé pleine largeur, il aurait
+            étiré, à UN tap du fil borné, la carte que le fil venait de borner.
+            Elle est ici sur le SCROLLPORT et non sur les cartes, parce que cet
+            écran n'a aucun chrome à l'intérieur de son défilement — pas de
+            plateau de stories à laisser courir de bord à bord. L'en-tête, lui,
+            prend la fenêtre, comme celui du fil. */}
+        <main ref={frame} id="contenu" className={`scrollbar-none flex flex-1 flex-col overflow-y-auto px-3 ${pinsComposer ? '' : 'pb-safe'}`} style={READING_COLUMN_STYLE}>
+          {model !== undefined ? (
+            <FeedPostCard
+              model={model}
+              /* LA FICHE NE MÈNE PAS À ELLE-MÊME (#7284) — cet écran EST la
+                 destination du geste d'ouverture ; l'y poser ajouterait un tour
+                 de clavier vers la page courante. C'est le SEUL hôte de la carte
+                 qui le déclare, et `routes/post-card-hosts.test.ts` le garde. */
+              isDetail
+              onGesture={visitor ? ask : onGesture}
+              onShare={visitor ? ask : onShare}
+              onComment={visitor ? ask : onComment}
+              onRepost={visitor ? ask : onRepost}
+              {...(visitor ? {} : { menu })}
+              preferredLanguages={readerLanguages}
+              onOpenScene={sceneGallery.onOpenScene}
+              registerScene={registerScene}
+            />
+          ) : body === 'visitor-refused' ? (
+            <RefusedContentBackdrop />
+          ) : body === 'refused' ? (
+            <RefusedContentNotice language={currentInterfaceLanguage()} onBack={() => navigate(href('feed'), true)} />
+          ) : body === 'error' ? (
+            <PostDetailError online={online} onRetry={() => void post.refetch()} isPending={post.isFetching} />
+          ) : (
+            <div aria-busy="true" aria-label={translate(currentInterfaceLanguage(), 'post.detail.loading')}>
+              <FeedSkeleton />
+            </div>
+          )}
+          {/* LE FIL — seulement sur une publication SERVIE : l'ouvrir sur un
+              refus (D-6) dirait que la publication existe. Le même argument que
+              la carte elle-même, appliqué à ce qui la suit. */}
+          {model !== undefined && !visitor ? (
+            <div id={COMMENTS_ANCHOR} ref={commentsAnchor} className="flex flex-col pt-2">
+              <h2 className="text-body font-semibold px-1 pb-1" style={{ color: 'var(--color-ios-ink)' }}>
+                {commentsTitle}
+              </h2>
+              <CommentThread postId={postId} composerSlot={composerSlot} />
+            </div>
+          ) : null}
+        </main>
+      </div>
       {pinsComposer ? <div ref={setComposerSlot} data-comment-composer-slot="" className="shrink-0 pb-safe" style={READING_COLUMN_STYLE} /> : null}
       {model !== undefined ? (
         <SceneFullscreenGallery

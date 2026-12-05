@@ -86,4 +86,15 @@ describe('le détail d’une publication épingle sa saisie de commentaire', () 
     expect(el.querySelector('[data-comment-composer-slot]')?.classList.contains('pb-safe')).toBe(true);
     expect(el.querySelector('#contenu')?.classList.contains('pb-safe')).toBe(false);
   });
+
+  test('la pastille d’issue d’un geste se pose au-dessus de la saisie épinglée, jamais sur elle', async () => {
+    const el = await mountDetail();
+    const announce = el.querySelector<HTMLElement>('[data-feed-announce]');
+    const slot = el.querySelector('[data-comment-composer-slot]');
+    const frame = announce?.parentElement ?? null;
+    expect(slot).not.toBeNull();
+    expect(frame?.classList.contains('relative')).toBe(true);
+    expect(frame?.contains(el.querySelector('#contenu'))).toBe(true);
+    expect(frame?.contains(slot)).toBe(false);
+  });
 });

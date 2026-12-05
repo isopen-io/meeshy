@@ -106,14 +106,18 @@ const TONE_STYLE: Readonly<Record<AnnouncementTone, { readonly color: string; re
   error: { color: 'var(--color-on-status)', backgroundColor: 'var(--color-error)' },
 };
 
+const DEFAULT_BOTTOM = 'calc(env(safe-area-inset-bottom, 0px) + 20px)';
+
 export function LiveAnnouncement({
   text,
   tone,
   marker,
+  bottomOffset = DEFAULT_BOTTOM,
 }: {
   readonly text: string;
   readonly tone: AnnouncementTone;
   readonly marker: AnnouncementMarker;
+  readonly bottomOffset?: string;
 }) {
   const shown = useMemo(() => (text === '' ? null : { text, tone }), [text, tone]);
   const presence = useLayerPresence(shown, ANNOUNCE_EXIT_MS);
@@ -129,7 +133,7 @@ export function LiveAnnouncement({
       data-announce-tone={held.tone}
       {...(presence.leaving ? { 'data-leaving': '' } : {})}
       className={VISIBLE_CLASS}
-      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)', ...TONE_STYLE[held.tone] }}
+      style={{ bottom: bottomOffset, ...TONE_STYLE[held.tone] }}
     >
       {held.text}
     </p>
