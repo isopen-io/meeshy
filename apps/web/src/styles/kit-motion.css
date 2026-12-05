@@ -103,3 +103,19 @@
     transform: translateY(0);
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .kit-fade-in {
+    animation: kit-fade-in var(--motion-reduced-duration) var(--motion-reduced);
+  }
+}
+
+@keyframes kit-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}

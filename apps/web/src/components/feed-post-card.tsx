@@ -5,6 +5,8 @@ import type { ListingContext } from '@/lib/api/social-events-v2-types';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
+import { usePopsOn } from '@/lib/view/use-pops';
+import '@/styles/kit-motion.css';
 import { contentLinksIn } from '@/lib/links/content-link';
 import { EmbeddedLinkText } from './embedded-link-text';
 
@@ -274,6 +276,7 @@ function FeedPostText({
    * qu'on coupe, jamais la traduction pendant qu'on lit l'original.
    */
   const [showingOriginal, setShowingOriginal] = useState(false);
+  const swaps = usePopsOn(showingOriginal);
   /* LA CARTE REMPLACE SON LIEN (#21307) — l'adresse que la carte de dessous
      représente quitte le texte lu ; le texte publié n'est pas réécrit. */
   const candidates = useMemo(() => contentLinksIn(text.original, { trackingLinks: text.trackingLinks, excludePostId: postId }), [text.original, text.trackingLinks, postId]);
@@ -289,10 +292,11 @@ function FeedPostText({
           <div className="px-3">
             <div className="flex items-start gap-1">
               <RichText
+                key={swaps}
                 data-feed-text
                 id={textId}
                 text={shown}
-                className="min-w-0 flex-1 whitespace-pre-wrap text-bubble"
+                className={`min-w-0 flex-1 whitespace-pre-wrap text-bubble${swaps === 0 ? '' : ' kit-fade-in'}`}
                 {...(lu.language !== '' ? { lang: lu.language } : {})}
                 style={{ color: 'var(--color-ios-ink)' }}
                 hashtags

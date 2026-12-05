@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { RollingCount, TogglePop } from './toggle-pop';
+import { usePopsOn } from '@/lib/view/use-pops';
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
 import type { MediaCarrier } from '@/lib/view/media';
@@ -481,6 +482,7 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
      non traduite ne doit rien porter, sans quoi la voix ment). Montrer
      l'original ne se produit QUE sur une rangée traduite : la marque y vaut
      donc aussi, avec la langue de l'original. */
+  const swaps = usePopsOn(displayLanguage);
   const lu = {
     text: prism.text.text,
     language: prism.text.language,
@@ -697,9 +699,10 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
                 ) : null}
                 {(sticker === null && media.length === 0) || lu.text.trim() !== '' ? (
                   <RichText
+                    key={swaps}
                     text={lu.text}
                     trackingLinks={trackingLinks}
-                    className="text-body break-words whitespace-pre-wrap"
+                    className={`text-body break-words whitespace-pre-wrap${swaps === 0 ? '' : ' kit-fade-in'}`}
                     style={COMMENT_TEXT_STYLE}
                     {...(lu.marque ? { lang: lu.language } : {})}
                   />
