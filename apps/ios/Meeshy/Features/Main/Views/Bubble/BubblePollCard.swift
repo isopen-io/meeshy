@@ -10,6 +10,7 @@ nonisolated enum PollCardCopy {
     static var single: String { String(localized: "poll.card.single", defaultValue: "Une seule réponse", bundle: .main) }
     static var anonymous: String { String(localized: "poll.card.anonymous", defaultValue: "Anonyme", bundle: .main) }
     static var closed: String { String(localized: "poll.card.closed", defaultValue: "Sondage clos", bundle: .main) }
+    static var viewResults: String { String(localized: "poll.card.viewResults", defaultValue: "Voir les résultats", bundle: .main) }
     static var mine: String { String(localized: "poll.option.mine", defaultValue: "Votre choix", bundle: .main) }
 
     static func voters(_ count: Int) -> String {
@@ -86,7 +87,8 @@ struct BubblePollCard: View {
             accentColor: accentColor,
             isDark: isDark,
             onSentBubble: onSentBubble,
-            onVote: { optionId in Task { await store.vote(messageId: messageId, optionId: optionId) } }
+            onVote: { optionId in Task { await store.vote(messageId: messageId, optionId: optionId) } },
+            onViewResults: { store.openResults(messageId) }
         )
         .task(id: messageId) { await store.appeared(messageId) }
     }
@@ -100,6 +102,7 @@ struct PollCardView: View {
     let isDark: Bool
     let onSentBubble: Bool
     let onVote: (String) -> Void
+    let onViewResults: () -> Void
 
     @Environment(\.bubbleSkin) private var skin
 
@@ -130,15 +133,35 @@ struct PollCardView: View {
                 onVote: face.isOpen ? { onVote(row.id) } : nil
             )
         }
-        Text(PollCardCopy.voters(face.totalVoters))
-            .font(MeeshyFont.relative(12, weight: .medium))
-            .foregroundStyle(mutedInk)
+        footer(face)
         if let notice {
             Text(PollCardCopy.notice(notice))
                 .font(MeeshyFont.relative(12, weight: .medium))
                 .foregroundStyle(onSentBubble ? ink : MeeshyColors.error)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("poll.card.notice")
+        }
+    }
+
+    /// Le nombre de votants, et l'entrée des résultats en direct — la même
+    /// feuille que « Voir les résultats » du menu d'appui long.
+    private func footer(_ face: PollCardFace) -> some View {
+        let voters = PollCardCopy.voters(face.totalVoters)
+        let viewResults = PollCardCopy.viewResults
+        return HStack(spacing: MeeshySpacing.sm) {
+            Text(voters)
+                .font(MeeshyFont.relative(12, weight: .medium))
+                .foregroundStyle(mutedInk)
+            Spacer(minLength: MeeshySpacing.sm)
+            Button(action: onViewResults) {
+                Text(viewResults)
+                    .font(MeeshyFont.relative(13, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(minHeight: MeeshyControlSize.tapTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("poll.card.viewResults")
         }
     }
 

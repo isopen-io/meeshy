@@ -2,8 +2,8 @@ import Combine
 import Foundation
 import MeeshySDK
 
-/// Les sondages d'UNE conversation (#12640) : ce que la carte du fil lit, et le
-/// seul chemin par lequel on vote.
+/// Les sondages d'UNE conversation (#12640) : ce que la carte du fil et la
+/// feuille des résultats lisent, et le seul chemin par lequel on vote.
 ///
 /// - Cache d'abord : un sondage connu reste montré ; chaque carte le relit en
 ///   silence une fois par vie du magasin (`appeared`), une lecture manquée se retente.
@@ -12,7 +12,8 @@ import MeeshySDK
 ///   et se dit (`notices`).
 /// - En direct : `poll:voted` et `poll:closed` remplacent les décomptes en
 ///   gardant le choix du lecteur.
-/// - Clos : rien ne part, et la carte le dit.
+/// - Clos : rien ne part, et la carte le dit. Seul l'auteur clôt (`close`), et
+///   le refus de la passerelle se dit dans la feuille des résultats.
 @MainActor
 final class ConversationPollStore: ObservableObject {
     nonisolated deinit {}
@@ -20,6 +21,9 @@ final class ConversationPollStore: ObservableObject {
     @Published private(set) var polls: [String: PollViewerResults] = [:]
     @Published private(set) var missed: Set<String> = []
     @Published private(set) var notices: [String: PollVoteNotice] = [:]
+    @Published private(set) var resultsTarget: PollResultsTarget?
+    @Published private(set) var closing: Set<String> = []
+    @Published private(set) var closeFailures: [String: PollCloseFailure] = [:]
 
     let conversationId: String
     private let service: PollServiceProviding
@@ -112,6 +116,35 @@ final class ConversationPollStore: ObservableObject {
             return try await service.retractVote(conversationId: conversationId, messageId: messageId)
         }
         return try await service.vote(conversationId: conversationId, messageId: messageId, optionIds: choice)
+    }
+
+    // MARK: - Résultats et clôture
+
+    func openResults(_ messageId: String) {
+        closeFailures.removeValue(forKey: messageId)
+        resultsTarget = PollResultsTarget(messageId: messageId)
+    }
+
+    func closeResults() {
+        resultsTarget = nil
+    }
+
+    /// « Clore le sondage ». Rien d'optimiste : un sondage ne se rouvre pas, la
+    /// carte ne le dit donc clos que lorsque la passerelle l'a clos.
+    func close(_ messageId: String) async {
+        guard !closing.contains(messageId) else { return }
+        closing.insert(messageId)
+        closeFailures.removeValue(forKey: messageId)
+        defer { closing.remove(messageId) }
+        do {
+            let served = try await service.close(conversationId: conversationId, messageId: messageId)
+            voteGenerations[messageId] = (voteGenerations[messageId] ?? 0) + 1
+            missed.remove(messageId)
+            settle(served, for: messageId)
+        } catch {
+            guard PollErrorCode.refusal(of: error) != .closed else { return await reload(messageId) }
+            closeFailures[messageId] = PollCloseFailure.of(error)
+        }
     }
 
     // MARK: - En direct

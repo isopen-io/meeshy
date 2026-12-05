@@ -356,6 +356,81 @@ final class ConversationPollStoreTests: XCTestCase {
         XCTAssertEqual(sut.polls[Self.messageId]?.results.isClosed(now: Self.now), true)
     }
 
+    // MARK: - Résultats et clôture
+
+    func test_openResults_namesThePollOfTheSheet() async {
+        let sut = await makeLoadedSUT(makePoll())
+
+        sut.openResults(Self.messageId)
+        XCTAssertEqual(sut.resultsTarget, PollResultsTarget(messageId: Self.messageId))
+
+        sut.closeResults()
+        XCTAssertNil(sut.resultsTarget)
+    }
+
+    func test_close_served_closesThePollAndKeepsMyChoice() async {
+        let service = MockPollService()
+        let sut = await makeLoadedSUT(makePoll(votes: [1, 0, 0], mine: ["a"]), service: service)
+        let closed = makePoll(closedAt: Self.now.addingTimeInterval(-1), votes: [1, 0, 0], mine: ["a"])
+        service.closeResult = .success(closed)
+
+        await sut.close(Self.messageId)
+
+        XCTAssertEqual(service.closeCalls, [.init(conversationId: Self.conversationId, messageId: Self.messageId)])
+        XCTAssertEqual(sut.polls[Self.messageId], closed)
+        XCTAssertNil(sut.closeFailures[Self.messageId])
+        XCTAssertFalse(sut.closing.contains(Self.messageId))
+    }
+
+    func test_close_notCreator_leavesThePollOpenAndSaysSo() async {
+        let service = MockPollService()
+        let open = makePoll(votes: [1, 0, 0])
+        let sut = await makeLoadedSUT(open, service: service)
+        service.closeResult = .failure(rejection(.notCreator, status: 403))
+
+        await sut.close(Self.messageId)
+
+        XCTAssertEqual(sut.closeFailures[Self.messageId], .notCreator)
+        XCTAssertEqual(sut.polls[Self.messageId], open)
+    }
+
+    func test_close_offline_leavesThePollOpenAndSaysSo() async {
+        let service = MockPollService()
+        let open = makePoll()
+        let sut = await makeLoadedSUT(open, service: service)
+        service.closeResult = .failure(MeeshyError.network(.noConnection))
+
+        await sut.close(Self.messageId)
+
+        XCTAssertEqual(sut.closeFailures[Self.messageId], .offline)
+        XCTAssertEqual(sut.polls[Self.messageId], open)
+    }
+
+    func test_close_alreadyClosed_rereadsThePollWithoutAFailure() async {
+        let service = MockPollService()
+        let sut = await makeLoadedSUT(makePoll(), service: service)
+        let closed = makePoll(closedAt: Self.now.addingTimeInterval(-1))
+        service.closeResult = .failure(rejection(.closed))
+        service.resultsResult = .success(closed)
+
+        await sut.close(Self.messageId)
+
+        XCTAssertNil(sut.closeFailures[Self.messageId])
+        XCTAssertEqual(sut.polls[Self.messageId], closed)
+    }
+
+    func test_openResults_afterAFailedClose_forgetsTheFailure() async {
+        let service = MockPollService()
+        let sut = await makeLoadedSUT(makePoll(), service: service)
+        service.closeResult = .failure(MeeshyError.server(statusCode: 500, message: "panne"))
+        await sut.close(Self.messageId)
+        XCTAssertEqual(sut.closeFailures[Self.messageId], .failed)
+
+        sut.openResults(Self.messageId)
+
+        XCTAssertNil(sut.closeFailures[Self.messageId])
+    }
+
     // MARK: - Un magasin par conversation
 
     func test_stores_sameConversation_returnsTheSameStore() {
