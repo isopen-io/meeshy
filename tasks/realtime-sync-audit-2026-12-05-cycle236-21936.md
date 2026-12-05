@@ -270,3 +270,41 @@ fait tomber 11 témoins). C'est beaucoup, et ce n'est pas la même chose. **Un
 faisceau de gardes locales n'est pas un verdict** — la distinction est celle
 que le § « UN ARTEFACT PÉRIMÉ » du `CLAUDE.md` racine enseigne dans l'autre
 sens, et elle vaut ici aussi.
+
+### Et le gate de PROFIL a gardé deux invariants que #21911 n'a pas emportés
+
+Même mesure, même tête de `dev` :
+
+```
+node scripts/check-profile.mjs   → 392 témoins ok, 2 invariants rompus, exit 1
+```
+
+De **quatorze** invariants cassés le matin à **deux** : #21911 en a réparé douze.
+Les deux restants sont le même défaut, aux deux thèmes du gabarit 320 × 568, et
+ils valaient d'être instrumentés plutôt que rangés avec les autres — **#21993**.
+
+La cause, mesurée au navigateur et non supposée : la rangée d'actions d'une
+carte de publication porte **six cibles de 44 px et cinq écarts de 8 px**, soit
+**304 px** de contenu dans une rangée qui en offre **262**. Sans `flex-wrap`, le
+sixième enfant commence à `x=289` et finit à `333` — au-delà du bord droit de sa
+propre rangée (291) et du cadre (320). Son centre, `x=311`, tombe hors de la
+zone hittable, et `elementFromPoint` rend `main#contenu`.
+
+Deux choses à retenir de ce diagnostic :
+
+- **`"hauteur": 44` dans le relevé du gate.** Le bouton RESPECTE le plancher de
+  cible ; c'est la moitié *atteignabilité* de l'invariant qui tombe. Un
+  invariant qui nomme deux propriétés (« s'atteint ET fait 44 de haut ») envoie
+  au mauvais endroit si on lit son titre au lieu de sa charge.
+- **`overflow-y-auto` seul ne laisse pas l'autre axe `visible`.** La classe ne
+  déclare que l'axe vertical, et CSS calcule `overflow-x: visible` en **`auto`**
+  dès que l'autre axe scrolle (mesuré : `ovx: "auto"`). Le conteneur CLIPPE donc
+  horizontalement alors que rien dans la classe ne le dit. C'est le mécanisme
+  qui transforme un débordement visuel en bouton INERTE.
+
+**Non livré, et la raison est de périmètre, pas de difficulté** : la rangée
+appartient à une carte PARTAGÉE (Flux, profil, Réels, collections), et replier
+ses actions derrière « ⋯ » — la direction que `media-viewer.tsx` porte déjà et
+que l'épure #17584 prescrit — se répercute sur plusieurs gardes de navigateur et
+sur les budgets de poids par chunk. Poser ce changement en fin de session sans
+rejouer cette série serait un pari, pas un lot.
