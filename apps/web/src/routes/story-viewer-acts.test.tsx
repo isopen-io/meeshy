@@ -234,3 +234,55 @@ describe('/story/:id — la légende tronquée se déplie', () => {
     }
   });
 });
+
+describe('/story/:id — fermer rend l’écran qui a ouvert le lecteur', () => {
+  const stubNavigation = (canGoBack: boolean) => Object.defineProperty(window, 'navigation', { value: { canGoBack }, configurable: true });
+  const backSpy = () => {
+    const calls: number[] = [];
+    const original = window.history.back.bind(window.history);
+    window.history.back = () => {
+      calls.push(1);
+    };
+    return { calls, restore: () => (window.history.back = original) };
+  };
+  const close = async (host: HTMLDivElement) => {
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-story-header] [data-viewer-exit="close"]')?.click());
+    await tick();
+  };
+
+  test('ouvert depuis « Mes stories », la croix recule l’historique au lieu d’aller à la liste', async () => {
+    const host = await mountAt('/story/st-mienne?scope=mine');
+    stubNavigation(true);
+    const spy = backSpy();
+    try {
+      await close(host);
+      expect(spy.calls).toHaveLength(1);
+      expect(window.location.pathname).toBe('/story/st-mienne');
+    } finally {
+      spy.restore();
+      Reflect.deleteProperty(window, 'navigation');
+    }
+  });
+
+  test('ouvert par lien profond sur « Mes stories », la croix remplace l’adresse par « Mes stories »', async () => {
+    const host = await mountAt('/story/st-mienne?scope=mine');
+    stubNavigation(false);
+    const spy = backSpy();
+    try {
+      await close(host);
+      expect(spy.calls).toHaveLength(0);
+      expect(window.location.pathname).toBe('/stories/mine');
+    } finally {
+      spy.restore();
+      Reflect.deleteProperty(window, 'navigation');
+    }
+  });
+
+  test('ouvert par lien profond hors de « Mes stories », la croix remplace l’adresse par la liste', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    stubNavigation(false);
+    await close(host);
+    Reflect.deleteProperty(window, 'navigation');
+    expect(window.location.pathname).toBe('/chats');
+  });
+});

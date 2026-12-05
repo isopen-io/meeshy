@@ -87,6 +87,7 @@ import { useElementSize } from '@/lib/view/use-element-size';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useParams, useSearch } from '@/lib/router';
+import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
 import { href, navigate } from '@/routes/route-table';
 
@@ -213,9 +214,16 @@ export default function StoryScreen() {
     [scopedGroups, rawPosition],
   );
 
+  const leaving = useRef<string | null>(null);
   const closeViewer = useCallback(() => {
-    navigate(href('list'), true);
-  }, []);
+    if (leaving.current === post) return;
+    leaving.current = post;
+    if (reelsExitOf(currentHistory()) === 'back') {
+      window.history.back();
+      return;
+    }
+    navigate(href(singleGroupScope ? 'storiesMine' : 'list'), true);
+  }, [singleGroupScope, post]);
 
   /* LE SAUT DES ILLISIBLES (§ 1.2) — reconcilie l'ÉTAT après chaque
      changement de position : la story ciblée peut être expirée ou vide, et
