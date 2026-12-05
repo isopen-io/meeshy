@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { loadStageFlip, useStageFlip } from './use-stage-flip';
 
@@ -22,7 +23,8 @@ let scene = 'grid';
 
 const runs: { readonly target: Element; readonly frames: readonly Keyframe[]; readonly duration: number }[] = [];
 let cancelled = 0;
-const saved: { animate?: PropertyDescriptor | undefined; rect?: PropertyDescriptor | undefined; media?: PropertyDescriptor | undefined } = {};
+const saved: { media?: PropertyDescriptor | undefined } = {};
+let rendrePrototypes: () => void = () => {};
 
 beforeAll(async () => {
   await loadStageFlip();
@@ -38,29 +40,34 @@ beforeEach(() => {
   runs.length = 0;
   cancelled = 0;
   scene = 'grid';
-  saved.animate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
-  saved.rect = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
+  rendrePrototypes = patchPrototypes([
+    [
+      Element.prototype,
+      'animate',
+      {
+        value(this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
+          runs.push({ target: this, frames, duration: Number(options.duration) });
+          return { cancel: () => (cancelled += 1) };
+        },
+      },
+    ],
+    [
+      Element.prototype,
+      'getBoundingClientRect',
+      {
+        value(this: Element) {
+          const box = layouts[scene]?.[this.getAttribute('data-call-slot') ?? ''] ?? { left: 0, top: 0, width: 0, height: 0 };
+          return { ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height };
+        },
+      },
+    ],
+  ]);
   saved.media = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-  Object.defineProperty(HTMLElement.prototype, 'animate', {
-    configurable: true,
-    value(this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
-      runs.push({ target: this, frames, duration: Number(options.duration) });
-      return { cancel: () => (cancelled += 1) };
-    },
-  });
-  Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
-    configurable: true,
-    value(this: Element) {
-      const box = layouts[scene]?.[this.getAttribute('data-call-slot') ?? ''] ?? { left: 0, top: 0, width: 0, height: 0 };
-      return { ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height };
-    },
-  });
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: false }) });
 });
 afterEach(() => {
   const restore = (target: object, key: string, descriptor: PropertyDescriptor | undefined) => (descriptor === undefined ? Reflect.deleteProperty(target, key) : Object.defineProperty(target, key, descriptor));
-  restore(HTMLElement.prototype, 'animate', saved.animate);
-  restore(HTMLElement.prototype, 'getBoundingClientRect', saved.rect);
+  rendrePrototypes();
   restore(window, 'matchMedia', saved.media);
 });
 
