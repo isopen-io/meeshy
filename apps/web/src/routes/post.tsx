@@ -244,7 +244,7 @@ export default function PostDetailScreen() {
               onComment={visitor ? ask : onComment}
               onRepost={visitor ? ask : onRepost}
               {...(visitor ? {} : { menu })}
-            menuHosted={!model.isReel && !visitor}
+              menuHosted={!model.isReel && !visitor}
               preferredLanguages={readerLanguages}
               onOpenScene={sceneGallery.onOpenScene}
               registerScene={registerScene}

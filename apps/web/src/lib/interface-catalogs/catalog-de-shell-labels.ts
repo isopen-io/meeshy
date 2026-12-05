@@ -234,7 +234,6 @@ const deShellLabels = {
   'story.viewer.error.body': 'Diese Story konnte nicht geladen werden. Versuch es erneut oder schließe sie.',
   'story.viewer.offline.body': 'Diese Story erscheint, sobald du wieder online bist.',
   'story.viewer.position': 'Story {index} von {total}',
-  'feed.backToFeed': 'Zurück zum Feed',
   'post.detail.title': 'Beitrag',
   'post.detail.error': 'Der Beitrag konnte nicht geladen werden',
   'post.detail.error.body': 'Versuch es gleich noch einmal.',

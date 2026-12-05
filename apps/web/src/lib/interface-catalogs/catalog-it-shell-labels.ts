@@ -234,7 +234,6 @@ const itShellLabels = {
   'story.viewer.error.body': 'Impossibile caricare questa storia. Riprova o chiudi.',
   'story.viewer.offline.body': 'Questa storia comparirà quando tornerà la connessione.',
   'story.viewer.position': 'Storia {index} di {total}',
-  'feed.backToFeed': 'Torna al feed',
   'post.detail.title': 'Pubblicazione',
   'post.detail.error': 'Impossibile caricare la pubblicazione',
   'post.detail.error.body': 'Riprova tra un momento.',
