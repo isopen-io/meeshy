@@ -344,6 +344,7 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     expect(keys).toEqual(['share', 'report', 'remove']);
     const report = el.querySelector('[role="menuitem"][data-viewer-menu-item="report"]');
     expect(report?.textContent).toContain('Signaler');
+    expect(report?.getAttribute('data-destructive')).toBe('true');
     click(report);
     expect(calls).toEqual(['report']);
   });

@@ -200,7 +200,7 @@ export function StoryTopBar({
                 glyph: <GlyphSvg glyph={FEED_GLYPHS.chatCircle} size={18} />,
                 onSelect: onToggleComments,
               },
-              { key: 'report', label: translate(language, 'report.action'), glyph: <GlyphSvg glyph={GLYPHS.warningCircle} size={18} />, onSelect: ownStory ? undefined : onReport },
+              { key: 'report', label: translate(language, 'report.action'), glyph: <GlyphSvg glyph={GLYPHS.warningCircle} size={18} />, onSelect: ownStory ? undefined : onReport, destructive: true },
               { key: 'makePrivate', label: translate(language, 'moderation.makePrivate.action'), glyph: <GlyphSvg glyph={GLYPHS.lock} size={18} />, onSelect: ownStory ? undefined : onMakePrivate },
               { key: 'remove', label: translate(language, 'moderation.remove.action'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: onRemove, destructive: true },
               { key: 'delete', label: translate(language, 'storiesMine.action.delete'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: ownStory ? onDelete : undefined, destructive: true },
