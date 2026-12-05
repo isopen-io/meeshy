@@ -3,7 +3,6 @@ package me.meeshy.app.chat
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -81,6 +80,7 @@ import me.meeshy.ui.component.EmojiQuickStrip
 import me.meeshy.ui.component.ReactionStripChrome
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -137,7 +137,7 @@ internal fun MessageOverlaySurface(
     val progress = remember { Animatable(if (reduceMotion) 1f else 0f) }
     val drag = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 520f)) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, MeeshyMotion.messagePreviewSettle()) }
     val dark = isSystemInDarkTheme()
     val matter = MessageOverlayMaterial.matter(Build.VERSION.SDK_INT, rememberReduceTransparency())
 
