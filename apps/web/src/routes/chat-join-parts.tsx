@@ -1,3 +1,4 @@
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import '@/styles/link-page-motion.css';
 import { useId, useState } from 'react';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
@@ -484,8 +485,8 @@ export function RightsCard({ language, invitation, now }: { readonly language: I
 export function InvitationPending({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div aria-busy="true" data-invite-pending className="grid w-full gap-4">
-      <span aria-hidden="true" className="block h-16 rounded-hero" style={{ backgroundColor: 'var(--color-ios-card)' }} />
-      <span aria-hidden="true" className="block h-72 rounded-[28px]" style={{ backgroundColor: 'var(--color-ios-card)' }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 64, cut: 0 }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 288, cut: 0 }} />
       <p className="text-center text-body" style={{ color: INK_2 }}>
         {translateInvite(language, 'invite.loading')}
       </p>

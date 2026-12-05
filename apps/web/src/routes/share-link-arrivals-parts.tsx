@@ -1,3 +1,4 @@
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
 import { Avatar } from '@/components/avatar';
@@ -120,7 +121,7 @@ export function ArrivalsFooter({ language, state, onMore }: { readonly language:
     return (
       <div data-link-arrivals-loading aria-busy="true" aria-live="polite" className="grid gap-2" aria-label={translate(language, 'links.detail.loading')}>
         {[0, 1].map((row) => (
-          <span key={row} className="block h-14 rounded-card" style={{ backgroundColor: 'var(--color-ios-fill)' }} />
+          <MeeshySkeleton key={row} shape={{ kind: 'ticket', height: 56, cut: 0 }} />
         ))}
       </div>
     );
@@ -150,7 +151,7 @@ export function ArrivalsSkeleton({ language }: { readonly language: InterfaceLan
   return (
     <div data-link-arrivals-skeleton aria-busy="true" aria-label={translate(language, 'links.detail.loading')} className="grid gap-2">
       {[0, 1, 2, 3, 4].map((row) => (
-        <span key={row} className="block h-14 rounded-card" style={{ backgroundColor: 'var(--color-ios-fill)' }} />
+        <MeeshySkeleton key={row} shape={{ kind: 'ticket', height: 56, cut: 0 }} />
       ))}
     </div>
   );

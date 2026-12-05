@@ -1,3 +1,4 @@
+import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
 import '@/styles/link-page-motion.css';
 import type { ReactNode } from 'react';
 
@@ -315,8 +316,10 @@ export function ShareLinksSkeleton({ language, rows = 3 }: { readonly language: 
     <div data-share-links-skeleton aria-busy="true" aria-label={translate(language, 'links.share.loading')} className="grid gap-2">
       {Array.from({ length: rows }, (_, index) => (
         <span key={index} className="flex items-center gap-3 rounded-card px-3.5" style={{ ...CARD_STYLE, height: SHARE_LINK_ROW_HEIGHT }}>
-          <span className="block size-10 rounded-full" style={{ backgroundColor: SKELETON_TINT }} />
-          <span className="block h-3 w-40 rounded-chip" style={{ backgroundColor: SKELETON_TINT }} />
+          <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+          <span className="flex-1">
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: meeshySkeletonLineRatio(index) }} />
+          </span>
         </span>
       ))}
     </div>
@@ -395,9 +398,9 @@ export function LinksOfflineNotice({ language }: { readonly language: InterfaceL
 export function ShareLinkDetailSkeleton({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div data-share-link-skeleton aria-busy="true" aria-label={translate(language, 'links.detail.loading')} className="grid gap-4">
-      <span className="block rounded-hero" style={{ ...CARD_STYLE, height: 200 }} />
-      <span className="block h-16 rounded-card" style={{ backgroundColor: SKELETON_TINT }} />
-      <span className="block rounded-card" style={{ ...CARD_STYLE, height: 72 }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 200, cut: 0 }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 64, cut: 0 }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 72, cut: 0 }} />
     </div>
   );
 }
