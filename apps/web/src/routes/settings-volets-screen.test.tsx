@@ -70,17 +70,17 @@ describe('les volets des réglages', () => {
     await until(() => host.querySelector('[data-setting="pushEnabled"]') !== null);
     expect(host.querySelector('h1')?.textContent).toBe('Notifications');
     expect(host.querySelector('header a')?.getAttribute('href')).toBe('/settings');
-    expect(switches(host).slice(0, 2)).toEqual(['pushEnabled', 'soundEnabled']);
-    expect(switches(host)).toHaveLength(8);
+    expect(switches(host).slice(0, 3)).toEqual(['pushEnabled', 'emailEnabled', 'soundEnabled']);
+    expect(switches(host)).toHaveLength(9);
     expect(host.querySelector('#settings-notifications')?.textContent).toBe('GÉNÉRAL');
   });
 
-  test('`?volet=confidentialite` porte les huit bascules de confidentialité', async () => {
+  test('`?volet=confidentialite` porte les sept bascules de confidentialité', async () => {
     at('/settings?volet=confidentialite');
     const host = await mounter.mount(screen());
     await until(() => host.querySelector('[data-setting="showOnlineStatus"]') !== null);
     expect(host.querySelector('h1')?.textContent).toBe('Confidentialité');
-    expect(switches(host)).toHaveLength(8);
+    expect(switches(host)).toHaveLength(7);
     expect(host.querySelector('#settings-privacy')?.textContent).toBe('VISIBILITÉ');
   });
 

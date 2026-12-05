@@ -271,26 +271,24 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
     }
   });
 
-  /* #14641 — « Sauvegarder média », au même endroit et sous le même nom
-     qu'iOS (`PrivacySettingsView.mediaSection`), synchronisé par
-     `/me/preferences` : il gouverne l'enregistrement des médias reçus. */
-  const SAVE_MEDIA = 'Sauvegarder média';
+  const SAVE_MEDIA = 'Enregistrer dans la galerie';
+  const gallery = (checked: boolean) => ({ checked, disabled: false, onToggle: noop });
 
-  test('« Sauvegarder média » annonce son état et porte SA clé, synchronisée', () => {
-    const host = dom(<PrivacySection language="fr" view={ready({ saveMediaToGallery: false })} disabled={false} onToggle={noop} onRetry={noop} />);
+  test('« Enregistrer dans la galerie » annonce son état et porte SA clé, synchronisée', () => {
+    const host = dom(<MediaSection language="fr" gallery={gallery(false)} />);
     const toggle = switchNamed(host, SAVE_MEDIA);
     expect(toggle?.getAttribute('aria-checked')).toBe('false');
     expect(toggle?.getAttribute('data-setting')).toBe('saveMediaToGallery');
-    const on = dom(<PrivacySection language="fr" view={ready({ saveMediaToGallery: true })} disabled={false} onToggle={noop} onRetry={noop} />);
+    const on = dom(<MediaSection language="fr" gallery={gallery(true)} />);
     expect(switchNamed(on, SAVE_MEDIA)?.getAttribute('aria-checked')).toBe('true');
   });
 
-  test('« Sauvegarder média » se dit dans chaque langue du catalogue, avec le libellé d’iOS', async () => {
-    const IOS = { en: 'Save media', es: 'Guardar multimedia', de: 'Medien sichern', it: 'Salva contenuto', pt: 'Salvar mídia', ar: 'حفظ الوسائط' } as const;
+  test('« Enregistrer dans la galerie » se dit dans chaque langue du catalogue', async () => {
+    const SAID = { en: 'Save to gallery', es: 'Guardar en la galería', de: 'In der Galerie sichern', it: 'Salva nella galleria', pt: 'Salvar na galeria', ar: 'الحفظ في المعرض' } as const;
     for (const language of ['en', 'es', 'de', 'it', 'pt', 'ar'] as const) {
       await loadInterfaceCatalog(language);
-      const host = dom(<PrivacySection language={language} view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
-      expect(host.querySelector('[data-setting="saveMediaToGallery"]')?.getAttribute('aria-label')).toBe(IOS[language]);
+      const host = dom(<MediaSection language={language} gallery={gallery(false)} />);
+      expect(host.querySelector('[data-setting="saveMediaToGallery"]')?.getAttribute('aria-label')).toBe(SAID[language]);
     }
   });
 
@@ -316,7 +314,7 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
      rangée inerte (loi 4). */
   test('les options fines, non portées, ne sont pas offertes', () => {
     const host = dom(<PrivacySection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(host.querySelectorAll('a')).toHaveLength(0);
+    expect([...host.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(['/settings?volet=appareils-chiffres']);
     expect(host.textContent).not.toContain("Plus d'options");
   });
 });
@@ -559,7 +557,7 @@ describe('les notifications', () => {
     expect(toggle?.getAttribute('data-setting')).toBe('togetherEnabled');
     expect(host.textContent).toContain('regarder ou écouter ensemble');
     const order = [...host.querySelectorAll('[data-setting]')].map((node) => node.getAttribute('data-setting'));
-    expect(order.indexOf('togetherEnabled')).toBe(order.indexOf('bringEnabled') + 1);
+    expect(order.indexOf('togetherEnabled')).toBe(order.indexOf('voicemailEnabled') + 1);
   });
 
   test('« Recevoir les invitations « ensemble » » est activé par défaut', () => {
@@ -651,9 +649,9 @@ describe('les notifications', () => {
 
   /* Le legacy est décommissionné (#6702) : les options fines de notification
      n'ont plus d'adresse où mener. MASQUÉES — ni lien, ni rangée inerte. */
-  test('les options fines, non portées, ne sont pas offertes : le seul lien est celui de l’e-mail (#21807)', () => {
+  test('les options fines, non portées, ne sont pas offertes : aucun lien, l’e-mail est une bascule (#21807)', () => {
     const host = dom(<NotificationsSection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect([...host.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(['/settings/notifications']);
+    expect(host.querySelectorAll('a')).toHaveLength(0);
     expect(host.textContent).not.toContain("Plus d'options");
   });
 });

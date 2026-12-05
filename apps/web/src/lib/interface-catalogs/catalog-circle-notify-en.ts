@@ -34,6 +34,11 @@ const en = {
   'settings.notif.email': 'Email',
   'settings.notif.general': 'General',
   'settings.privacy.visibility': 'Visibility',
+  'settings.privacy.calls': 'Calls',
+  'settings.privacy.encryption': 'Encryption',
+  'settings.privacy.e2ee_devices': 'My encrypted devices',
+  'settings.notif.messages': 'Messages',
+  'settings.notif.contacts_groups': 'Contacts and groups',
 } as const satisfies CircleNotifyCatalog;
 
 export default en;

@@ -174,7 +174,7 @@ function SettingsHome() {
    */
   const droits = useQuery(adminIdentityQueryOptions(apiDeps));
   const peutAdministrer = canEnterAdmin(droits.data?.permissions ?? null);
-  const { online, sessionUser, enabled, notice, setNotice } = useSettingsPreferences(language);
+  const { online, sessionUser, enabled, notice, setNotice, view: preferencesView, toggle } = useSettingsPreferences(language);
 
   const [theme, setTheme] = useState<ThemePreference>(currentThemePreference);
   const [interfaceChoice, setInterfaceChoice] = useState<InterfaceLanguage | null>(interfaceLanguageChoice);
@@ -239,7 +239,20 @@ function SettingsHome() {
                 />
               ),
               voice: <VoiceSection language={language} enabled={sessionUser !== null && apiDeps.source !== 'fixtures'} online={online} onNotice={setNotice} />,
-              media: <MediaSection language={language} />,
+              media: (
+                <MediaSection
+                  language={language}
+                  gallery={
+                    enabled
+                      ? {
+                          checked: preferencesView.kind === 'ready' && preferencesView.preferences.saveMediaToGallery,
+                          disabled: !online || preferencesView.kind !== 'ready',
+                          onToggle: (value) => toggle('saveMediaToGallery', value),
+                        }
+                      : null
+                  }
+                />
+              ),
               interfaceFeatures: <InterfaceFeaturesSection language={language} deviceTranslation={deviceTranslation} showAdmin={peutAdministrer} />,
               dataStorage: <DataSection language={language} />,
               about: <AboutSection language={language} version={__APP_VERSION__} />,

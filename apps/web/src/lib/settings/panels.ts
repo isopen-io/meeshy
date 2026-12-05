@@ -10,29 +10,30 @@ import { settingRequestedIn } from '@/lib/view/setting-focus';
 export const PANEL_PARAM = 'volet';
 export const NOTIFICATIONS_PANEL = 'notifications';
 export const PRIVACY_PANEL = 'confidentialite';
+export const E2EE_DEVICES_PANEL = 'appareils-chiffres';
 export const PACKS_SEGMENT_PARAM = 'type';
 export const PACKS_SHOP_SEGMENT = 'boutique';
 
 export const NOTIFICATIONS_PANEL_SETTINGS: readonly string[] = [
   'pushEnabled',
+  'emailEnabled',
   'soundEnabled',
-  'contactActivityEnabled',
-  'bloodProximityEnabled',
   'bringEnabled',
+  'voicemailEnabled',
   'togetherEnabled',
   'talkieEnabled',
-  'voicemailEnabled',
+  'contactActivityEnabled',
+  'bloodProximityEnabled',
 ];
 
 export const PRIVACY_PANEL_SETTINGS: readonly string[] = [
   'showOnlineStatus',
+  'notifyContactsOnReturn',
   'showLastSeen',
   'showReadReceipts',
   'showTypingIndicator',
   'hideProfileFromSearch',
   'acceptCallsFromNonContacts',
-  'notifyContactsOnReturn',
-  'saveMediaToGallery',
   'publisher-show-owner',
 ];
 

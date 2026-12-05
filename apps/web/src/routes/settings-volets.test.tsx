@@ -75,14 +75,12 @@ describe('l’accueil des réglages porte des rangées, pas des bascules', () =>
 });
 
 describe('le volet Notifications, dans l’ordre d’iOS', () => {
-  test('push nommé « Notifications push », puis l’e-mail, puis les sons, puis les cercles', () => {
-    const host = dom(<NotificationsSection language="fr" view={ready} disabled={false} onToggle={() => undefined} onRetry={() => undefined} />);
-    const controls = [...host.querySelectorAll('[role="switch"], a')].map((node) => node.getAttribute('data-setting') ?? (node.hasAttribute('data-settings-email') ? 'email' : '?'));
-    expect(controls.slice(0, 3)).toEqual(['pushEnabled', 'email', 'soundEnabled']);
+  test('push nommé « Notifications push », puis l’e-mail, puis les sons', () => {
+    const email = { checked: true, disabled: false, onToggle: () => undefined };
+    const host = dom(<NotificationsSection language="fr" view={ready} email={email} disabled={false} onToggle={() => undefined} onRetry={() => undefined} />);
+    const controls = [...host.querySelectorAll('[role="switch"]')].map((node) => node.getAttribute('data-setting'));
+    expect(controls.slice(0, 3)).toEqual(['pushEnabled', 'emailEnabled', 'soundEnabled']);
     expect(host.querySelector('[data-setting="pushEnabled"]')?.getAttribute('aria-label')).toBe('Notifications push');
-    const email = host.querySelector('[data-settings-email]');
-    expect(email?.getAttribute('href')).toBe('/settings/notifications');
-    expect(email?.textContent).toBe('E-mail');
   });
 
   test('le titre de la section et la bascule ne disent plus deux fois le même mot', () => {

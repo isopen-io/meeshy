@@ -34,6 +34,11 @@ const ar = {
   'settings.notif.email': 'البريد الإلكتروني',
   'settings.notif.general': 'عام',
   'settings.privacy.visibility': 'الظهور',
+  'settings.privacy.calls': 'المكالمات',
+  'settings.privacy.encryption': 'التشفير',
+  'settings.privacy.e2ee_devices': 'أجهزتي المشفّرة',
+  'settings.notif.messages': 'الرسائل',
+  'settings.notif.contacts_groups': 'جهات الاتصال والمجموعات',
 } as const satisfies CircleNotifyCatalog;
 
 export default ar;

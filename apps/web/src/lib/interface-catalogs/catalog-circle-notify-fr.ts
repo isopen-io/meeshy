@@ -33,6 +33,11 @@ const fr = {
   'settings.notif.email': 'E-mail',
   'settings.notif.general': 'Général',
   'settings.privacy.visibility': 'Visibilité',
+  'settings.privacy.calls': 'Appels',
+  'settings.privacy.encryption': 'Chiffrement',
+  'settings.privacy.e2ee_devices': 'Mes appareils chiffrés',
+  'settings.notif.messages': 'Messages',
+  'settings.notif.contacts_groups': 'Contacts et groupes',
 } as const;
 
 export default fr;

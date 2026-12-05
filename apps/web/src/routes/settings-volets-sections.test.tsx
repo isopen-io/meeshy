@@ -1,0 +1,196 @@
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { ReactElement } from 'react';
+
+import type { AppPreferences } from '@/lib/api/app-preferences';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
+import { createActMounter } from '@/test-support/act-mount';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import type { ApiResult } from '@/lib/api/http';
+
+import { useEmailNotificationsToggle } from './settings-email-toggle';
+import { MediaSection, NotificationsSection, PrivacySection, type PreferencesView } from './settings-sections';
+import { NOTIFICATIONS_PANEL_SETTINGS, PRIVACY_PANEL_SETTINGS, settingsPanelIn } from '@/lib/settings/panels';
+import { QueryClient } from '@tanstack/react-query';
+
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+const { mount, unmountAll, click } = createActMounter();
+
+beforeAll(async () => {
+  ensureHappyDomRegistered();
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await Promise.all([loadCircleNotifyCatalog('fr'), loadInterfaceCatalog('fr')]);
+});
+
+afterEach(() => unmountAll());
+
+afterAll(async () => {
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
+  await releaseHappyDomIfRegistered();
+});
+
+const preferences: AppPreferences = {
+  theme: 'auto',
+  pushEnabled: true,
+  soundEnabled: true,
+  showOnlineStatus: true,
+  showLastSeen: true,
+  showReadReceipts: true,
+  showTypingIndicator: true,
+  hideProfileFromSearch: false,
+  acceptCallsFromNonContacts: true,
+  notifyContactsOnReturn: true,
+  contactActivityEnabled: true,
+  bringEnabled: true,
+  bloodProximityEnabled: true,
+  voicemailEnabled: true,
+  togetherEnabled: true,
+  talkieEnabled: true,
+  gameEnabled: true,
+  gamePhotoEnabled: true,
+  saveMediaToGallery: false,
+};
+
+const ready: PreferencesView = { kind: 'ready', preferences };
+
+const dom = (element: ReactElement): HTMLElement => {
+  const host = document.createElement('div');
+  host.innerHTML = renderToStaticMarkup(element);
+  return host;
+};
+
+const sectionTitleOf = (host: HTMLElement, selector: string): string | undefined =>
+  host.querySelector(selector)?.closest('section')?.querySelector('h2')?.textContent ?? undefined;
+
+const settingsIn = (section: Element | null | undefined): Array<string | null> =>
+  [...(section?.querySelectorAll('[data-setting]') ?? [])].map((node) => node.getAttribute('data-setting'));
+
+const noop = () => undefined;
+
+describe('le volet Notifications range ses bascules comme iOS', () => {
+  const email = { checked: true, disabled: false, onToggle: noop };
+
+  test('Général porte Push, l’e-mail et les sons ; Messages porte les portes de sonnerie ; Contacts et groupes porte les cercles', () => {
+    const host = dom(<NotificationsSection language="fr" view={ready} email={email} disabled={false} onToggle={noop} onRetry={noop} />);
+    const sections = [...host.querySelectorAll('section')];
+    expect(sections.map((section) => section.querySelector('h2')?.textContent)).toEqual(['GÉNÉRAL', 'MESSAGES', 'CONTACTS ET GROUPES']);
+    expect(settingsIn(sections[0])).toEqual(['pushEnabled', 'emailEnabled', 'soundEnabled']);
+    expect(settingsIn(sections[1])).toEqual(['bringEnabled', 'voicemailEnabled', 'togetherEnabled', 'talkieEnabled']);
+    expect(settingsIn(sections[2])).toEqual(['contactActivityEnabled', 'bloodProximityEnabled']);
+    expect(sectionTitleOf(host, '[data-setting="bloodProximityEnabled"]')).toBe('CONTACTS ET GROUPES');
+  });
+
+  test('chaque section a son identifiant propre', () => {
+    const host = dom(<NotificationsSection language="fr" view={ready} email={email} disabled={false} onToggle={noop} onRetry={noop} />);
+    expect([...host.querySelectorAll('h2')].map((title) => title.id)).toEqual(['settings-notifications', 'settings-notifications-messages', 'settings-notifications-contacts']);
+  });
+
+  test('l’e-mail est une bascule en place, plus un lien vers une autre page', () => {
+    const host = dom(<NotificationsSection language="fr" view={ready} email={email} disabled={false} onToggle={noop} onRetry={noop} />);
+    const toggle = host.querySelector('[data-setting="emailEnabled"]');
+    expect(toggle?.getAttribute('role')).toBe('switch');
+    expect(toggle?.getAttribute('aria-label')).toBe('E-mail');
+    expect(host.querySelector('a[href="/settings/notifications"]')).toBeNull();
+  });
+
+  test('l’adresse d’un réglage e-mail ouvre le volet Notifications', () => {
+    expect(NOTIFICATIONS_PANEL_SETTINGS).toContain('emailEnabled');
+  });
+});
+
+describe('le volet Confidentialité range ses bascules comme iOS', () => {
+  test('« Annoncer mon retour » suit « Statut en ligne », et les appels ont leur section', () => {
+    const host = dom(<PrivacySection language="fr" view={ready} disabled={false} onToggle={noop} onRetry={noop} />);
+    const sections = [...host.querySelectorAll('section')];
+    expect(settingsIn(sections[0]).slice(0, 2)).toEqual(['showOnlineStatus', 'notifyContactsOnReturn']);
+    expect(sectionTitleOf(host, '[data-setting="acceptCallsFromNonContacts"]')).toBe('APPELS');
+    expect(settingsIn(sections[0])).not.toContain('acceptCallsFromNonContacts');
+  });
+
+  test('le chiffrement mène à « Mes appareils chiffrés »', () => {
+    const host = dom(<PrivacySection language="fr" view={ready} disabled={false} onToggle={noop} onRetry={noop} />);
+    const link = host.querySelector('[data-settings-privacy-e2ee-devices]');
+    expect(link?.getAttribute('href')).toBe('/settings?volet=appareils-chiffres');
+    expect(link?.textContent).toBe('Mes appareils chiffrés');
+    expect(sectionTitleOf(host, '[data-settings-privacy-e2ee-devices]')).toBe('CHIFFREMENT');
+  });
+
+  test('l’enregistrement des médias a quitté la Confidentialité', () => {
+    const host = dom(<PrivacySection language="fr" view={ready} disabled={false} onToggle={noop} onRetry={noop} />);
+    expect(host.querySelector('[data-setting="saveMediaToGallery"]')).toBeNull();
+    expect(PRIVACY_PANEL_SETTINGS).not.toContain('saveMediaToGallery');
+    expect(PRIVACY_PANEL_SETTINGS.slice(0, 2)).toEqual(['showOnlineStatus', 'notifyContactsOnReturn']);
+  });
+});
+
+type Pending = { resolve: (result: ApiResult<boolean>) => void };
+
+function EmailProbe({ deps }: { readonly deps: Parameters<typeof useEmailNotificationsToggle>[0] }) {
+  const email = useEmailNotificationsToggle(deps);
+  return (
+    <NotificationsSection
+      language="fr"
+      view={ready}
+      email={email}
+      disabled={false}
+      onToggle={noop}
+      onRetry={noop}
+    />
+  );
+}
+
+const settle = async () => {
+  for (let round = 0; round < 5; round += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+describe('la bascule de l’e-mail est optimiste', () => {
+  test('le toucher retourne la bascule tout de suite, et un refus la rend', async () => {
+    const saves: Pending[] = [];
+    const refused: string[] = [];
+    const deps = {
+      queryClient: new QueryClient(),
+      online: true,
+      load: async (): Promise<ApiResult<boolean>> => ({ ok: true, data: true }),
+      save: () => new Promise<ApiResult<boolean>>((resolve) => saves.push({ resolve })),
+      onRefused: () => refused.push('refused'),
+    };
+    const host = await mount(<EmailProbe deps={deps} />);
+    await settle();
+    const toggle = () => host.querySelector<HTMLElement>('[data-setting="emailEnabled"]');
+    expect(toggle()?.getAttribute('aria-checked')).toBe('true');
+    await click(toggle());
+    expect(toggle()?.getAttribute('aria-checked')).toBe('false');
+    saves[0]?.resolve({ ok: false, status: 500, error: 'refus' });
+    await settle();
+    expect(toggle()?.getAttribute('aria-checked')).toBe('true');
+    expect(refused).toEqual(['refused']);
+  });
+
+  test('hors ligne, la bascule est grisée', async () => {
+    const deps = {
+      queryClient: new QueryClient(),
+      online: false,
+      load: async (): Promise<ApiResult<boolean>> => ({ ok: true, data: false }),
+      save: async (): Promise<ApiResult<boolean>> => ({ ok: true, data: true }),
+      onRefused: noop,
+    };
+    const host = await mount(<EmailProbe deps={deps} />);
+    await settle();
+    expect(host.querySelector<HTMLButtonElement>('[data-setting="emailEnabled"]')?.disabled).toBe(true);
+  });
+});
+
+describe('l’enregistrement dans la galerie vit avec les médias, comme sur iOS', () => {
+  test('la bascule est sous les téléchargements automatiques, et dit son état', () => {
+    const host = dom(<MediaSection language="fr" gallery={{ checked: true, disabled: false, onToggle: noop }} />);
+    const toggle = host.querySelector('[data-settings-media-download] [data-setting="saveMediaToGallery"]');
+    expect(toggle?.getAttribute('role')).toBe('switch');
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    expect(toggle?.getAttribute('aria-label')).toBe('Enregistrer dans la galerie');
+  });
+
+  test('l’adresse de ce réglage reste sur l’accueil', () => {
+    expect(settingsPanelIn('?reglage=saveMediaToGallery')).toBeNull();
+  });
+});

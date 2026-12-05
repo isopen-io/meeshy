@@ -199,7 +199,8 @@ try {
       check(footer === '/account/deletion', `${label} : la suppression du compte est la dernière rangée (${footer})`);
       /* LES VOLETS (#21807) — l'accueil ne déroule plus les bascules de la passerelle : Confidentialité et
          Notifications sont des rangées qui ouvrent leur volet, comme les feuilles d'iOS. */
-      check((await page.$$('[role="switch"]:not([data-setting="deviceTranslation"])')).length === 0, `${label} : l'accueil ne déroule aucune bascule de la passerelle`);
+      check((await page.$$('[role="switch"]:not([data-setting="deviceTranslation"]):not([data-setting="saveMediaToGallery"])')).length === 0, `${label} : l'accueil ne déroule aucune bascule de la passerelle`);
+      check((await page.$$('[data-settings-media-download] [role="switch"][data-setting="saveMediaToGallery"]')).length === 1, `${label} : « Enregistrer dans la galerie » vit avec les médias, comme sur iOS`);
       check((await page.getAttribute('[data-settings-privacy]', 'href')) === '/settings?volet=confidentialite', `${label} : « Confidentialité » ouvre son volet`);
       check((await page.getAttribute('[data-settings-notifications]', 'href')) === '/settings?volet=notifications', `${label} : « Notifications » ouvre son volet`);
       check(
@@ -233,10 +234,12 @@ try {
       await page.click('[data-settings-notifications]');
       await page.waitForSelector('section[aria-labelledby="settings-notifications"] [role="switch"]');
       check((await textOf(page, 'h1')) === 'Notifications', `${label} : le volet Notifications dit son titre`);
-      const notificationSwitches = await page.$$eval('section[aria-labelledby="settings-notifications"] [role="switch"]', (els) => els.map((el) => el.getAttribute('data-setting')));
-      check(notificationSwitches.length === 8 && notificationSwitches[0] === 'pushEnabled' && notificationSwitches[1] === 'soundEnabled', `${label} : huit bascules de notification, Push puis Sons (${JSON.stringify(notificationSwitches)})`);
-      check(notificationSwitches.includes('bringEnabled'), `${label} : « Recevoir des Bring » vit en Notifications, synchronisé par /me/preferences (#16588)`);
-      check((await page.getAttribute('[data-settings-email]', 'href')) === '/settings/notifications', `${label} : l'e-mail suit Push et mène à sa page`);
+      const notificationSwitches = await page.$$eval('section[aria-labelledby^="settings-notifications"] [role="switch"]', (els) => els.map((el) => el.getAttribute('data-setting')));
+      check(
+        JSON.stringify(notificationSwitches.slice(0, 3)) === JSON.stringify(['pushEnabled', 'emailEnabled', 'soundEnabled']) && notificationSwitches.includes('bringEnabled'),
+        `${label} : Push, l'e-mail en bascule, puis Sons ; « Recevoir des Bring » vit en Notifications (${JSON.stringify(notificationSwitches)})`,
+      );
+      check((await textOf(page, '#settings-notifications-contacts')) === 'CONTACTS ET GROUPES', `${label} : les cercles ont leur section, comme sur iOS`);
       const notificationReach = await reachScrolled(page);
       check(notificationReach.every((c) => c.ok && c.hauteur >= TAP_FLOOR), `${label} : chaque contrôle du volet Notifications s'atteint et fait ${TAP_FLOOR} px — ${JSON.stringify(notificationReach.filter((c) => !c.ok || c.hauteur < TAP_FLOOR))}`);
       await capture(page, `reglages-notifications-${suffix}`);
@@ -246,8 +249,9 @@ try {
       await page.waitForSelector('section[aria-labelledby="settings-privacy"] [role="switch"]');
       check((await textOf(page, 'h1')) === 'Confidentialité', `${label} : le volet Confidentialité dit son titre`);
       const privacySwitches = await page.$$eval('section[aria-labelledby="settings-privacy"] [role="switch"]', (els) => els.map((el) => el.getAttribute('data-setting')));
-      check(privacySwitches.length === 8, `${label} : huit bascules de confidentialité (${JSON.stringify(privacySwitches)})`);
-      check(privacySwitches.includes('saveMediaToGallery'), `${label} : « Sauvegarder média » vit en Confidentialité, synchronisée par /me/preferences, comme sur iOS (#14641)`);
+      check(privacySwitches.length === 6 && privacySwitches[1] === 'notifyContactsOnReturn', `${label} : six bascules de visibilité, le retour sous le statut (${JSON.stringify(privacySwitches)})`);
+      check((await page.$$('section[aria-labelledby="settings-privacy-calls"] [data-setting="acceptCallsFromNonContacts"]')).length === 1, `${label} : les appels ont leur section`);
+      check((await page.getAttribute('[data-settings-privacy-e2ee-devices]', 'href')) === '/settings?volet=appareils-chiffres', `${label} : le chiffrement mène à « Mes appareils chiffrés »`);
       const privacyInks = {
         libelle: await contrastOf(page, 'section[aria-labelledby="settings-privacy"] .text-body'),
         legende: await contrastOf(page, 'section[aria-labelledby="settings-privacy"] .text-caption'),

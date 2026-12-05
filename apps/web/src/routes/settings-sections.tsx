@@ -20,7 +20,7 @@ import type { ThemePreference } from '@/lib/scheme';
 import { NOTIFICATIONS_PANEL, PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT, PANEL_PARAM, PRIVACY_PANEL } from '@/lib/settings/panels';
 import { initialsOf } from '@/lib/view/conversation';
 import { Link } from '@/routes/route-table';
-import { MediaDownloadRows } from '@/routes/settings-media-download';
+import { MediaDownloadRows, type GalleryToggle } from '@/routes/settings-media-download';
 import { loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
 import { Chevron, IconOf, ROW_CLASS, ROW_STYLE, RowText, SECTION_ICON, upper, type IconSpec, type SettingsKey } from '@/routes/settings-row-parts';
 import { SettingsSwitch } from '@/routes/settings-switch';
@@ -56,7 +56,7 @@ export const SETTINGS_HEADER_HEIGHT = 64;
 export const SECURITY_PANEL_PARAM = 'volet';
 export const SECURITY_PANEL = 'securite';
 /** « Mes appareils chiffrés » (#13013), poussé depuis la Sécurité — `/settings?volet=appareils-chiffres`. */
-export const E2EE_DEVICES_PANEL = 'appareils-chiffres';
+export { E2EE_DEVICES_PANEL } from '@/lib/settings/panels';
 /** Le volet des packs (#10149) — `/settings?volet=packs`, sans route neuve. */
 export const PACKS_PANEL = 'packs';
 /** Le volet des licences (#14628) — `/settings?volet=licences`, chargé à la demande. */
@@ -197,10 +197,10 @@ export function DataSection({ language }: { readonly language: InterfaceLanguage
 
 /* « MÉDIAS » (#18593, vie) — le téléchargement automatique (#6333), sorti de
    « Données » : le fil l'entend à chaque image. */
-export function MediaSection({ language }: { readonly language: InterfaceLanguage }) {
+export function MediaSection({ language, gallery = null }: { readonly language: InterfaceLanguage; readonly gallery?: GalleryToggle | null }) {
   return (
     <GroupedSection id="settings-media" title={upper(language, 'settings.media')} icon={SECTION_ICON({ set: 'socle', name: 'image' })}>
-      <MediaDownloadRows language={language} />
+      <MediaDownloadRows language={language} gallery={gallery} />
     </GroupedSection>
   );
 }

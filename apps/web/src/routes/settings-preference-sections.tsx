@@ -7,8 +7,11 @@ import { translate } from '@/lib/i18n-catalog';
 import { translateCircleNotify } from '@/lib/i18n-circle-notify-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { DevicePushRow } from '@/lib/push/use-device-push';
+import { E2EE_DEVICES_PANEL, PANEL_PARAM } from '@/lib/settings/panels';
 import { Link } from '@/routes/route-table';
-import { Chevron, IconOf, ROW_CLASS, ROW_STYLE, RowText, SECTION_ICON, rowNote, upper, type IconSpec, type RowNoteKeys, type SettingsKey } from '@/routes/settings-row-parts';
+import type { EmailToggle } from '@/routes/settings-email-toggle';
+import { loadE2eeDevicesPanel } from '@/routes/settings-panel-modules';
+import { Chevron, IconOf, ROW_CLASS, ROW_STYLE, RowText, SECTION_ICON, rowNote, type IconSpec, type RowNoteKeys, type SettingsKey } from '@/routes/settings-row-parts';
 import { SettingsSwitch } from '@/routes/settings-switch';
 import { impact } from '@/lib/view/haptics';
 
@@ -140,6 +143,13 @@ const PRIVACY_TOGGLES = [
     icon: { set: 'ecran', name: 'circle' },
     tint: 'var(--color-success)',
   },
+  {
+    key: 'notifyContactsOnReturn',
+    label: 'settings.privacy.notify_contacts_on_return',
+    caption: 'settings.privacy.notify_contacts_on_return.info',
+    icon: { set: 'socle', name: 'users' },
+    tint: 'var(--color-success)',
+  },
   { key: 'showLastSeen', label: 'settings.privacy.last_seen', icon: { set: 'socle', name: 'clock' }, tint: 'var(--ios-indigo-400)' },
   {
     key: 'showReadReceipts',
@@ -156,6 +166,9 @@ const PRIVACY_TOGGLES = [
     icon: { set: 'ecran', name: 'shieldCheck' },
     tint: 'var(--ios-indigo-500)',
   },
+] as const satisfies readonly ToggleSpec[];
+
+const PRIVACY_CALL_TOGGLES = [
   {
     key: 'acceptCallsFromNonContacts',
     label: 'settings.privacy.calls_non_contacts',
@@ -163,36 +176,23 @@ const PRIVACY_TOGGLES = [
     icon: { set: 'socle', name: 'phone' },
     tint: 'var(--color-error)',
   },
-  {
-    key: 'notifyContactsOnReturn',
-    label: 'settings.privacy.notify_contacts_on_return',
-    caption: 'settings.privacy.notify_contacts_on_return.info',
-    icon: { set: 'socle', name: 'users' },
-    tint: 'var(--color-success)',
-  },
-  /* « Sauvegarder média » (#14641) — même place et même nom qu'iOS
-     (`PrivacySettingsView.mediaSection`), synchronisé par `/me/preferences` :
-     la porte de l'enregistrement des médias reçus dans la galerie. */
-  { key: 'saveMediaToGallery', label: 'settings.privacy.save_media', icon: { set: 'socle', name: 'image' }, tint: 'var(--color-success)' },
 ] as const satisfies readonly ToggleSpec[];
 
-const NOTIFICATION_TOGGLES = [
+const NOTIFICATION_GENERAL_TOGGLES = [
   { key: 'pushEnabled', label: 'settings.notifications.title', icon: { set: 'ecran', name: 'bellRinging' }, tint: 'var(--color-error)' },
   { key: 'soundEnabled', label: 'settings.notif.sounds', icon: { set: 'ecran', name: 'speakerHigh' }, tint: 'var(--ios-indigo-300)' },
-  { key: 'contactActivityEnabled', label: 'settings.notif.contact_activity', caption: 'settings.notif.contact_activity.info', icon: { set: 'ecran', name: 'handPalm' }, tint: 'var(--color-ios-brand)' },
-  /* « Un Sang tout près » (#20540) — la porte du push `blood_proximity`, rangée avec les cercles. */
-  { key: 'bloodProximityEnabled', label: 'settings.notif.blood_proximity', caption: 'settings.notif.blood_proximity.info', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-error)' },
-  /* « Recevoir des Bring » (#16588) — l'interrupteur GLOBAL que la passerelle lit
-     avant de faire sonner ; le blocage par personne reste sur la fiche d'un lien. */
+] as const satisfies readonly ToggleSpec[];
+
+const NOTIFICATION_MESSAGE_TOGGLES = [
   { key: 'bringEnabled', label: 'settings.notif.bring', caption: 'settings.notif.bring.info', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-error)' },
-  /* « Recevoir les invitations « ensemble » » (#17990) — l'interrupteur GLOBAL que la passerelle
-     lit avant d'inviter à regarder ou écouter ensemble ; la coupure par personne reste sur la fiche. */
-  { key: 'togetherEnabled', label: 'settings.notif.together', caption: 'settings.notif.together.info', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-ios-brand)' },
-  /* « Recevoir le talkie » (#20700) — l'interrupteur GLOBAL que la passerelle lit avant
-     d'ouvrir une prise de parole ; la coupure par personne reste sur la fiche. */
-  { key: 'talkieEnabled', label: 'settings.notif.talkie', caption: 'settings.notif.talkie.info', icon: { set: 'socle', name: 'microphone' }, tint: 'var(--color-ios-brand)' },
-  /* « Messagerie » (#21180) — la porte de la notification d'un message laissé après un appel manqué. */
   { key: 'voicemailEnabled', label: 'settings.notif.voicemail', caption: 'settings.notif.voicemail.info', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-success)' },
+  { key: 'togetherEnabled', label: 'settings.notif.together', caption: 'settings.notif.together.info', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-ios-brand)' },
+  { key: 'talkieEnabled', label: 'settings.notif.talkie', caption: 'settings.notif.talkie.info', icon: { set: 'socle', name: 'microphone' }, tint: 'var(--color-ios-brand)' },
+] as const satisfies readonly ToggleSpec[];
+
+const NOTIFICATION_CONTACT_TOGGLES = [
+  { key: 'contactActivityEnabled', label: 'settings.notif.contact_activity', caption: 'settings.notif.contact_activity.info', icon: { set: 'ecran', name: 'handPalm' }, tint: 'var(--color-ios-brand)' },
+  { key: 'bloodProximityEnabled', label: 'settings.notif.blood_proximity', caption: 'settings.notif.blood_proximity.info', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-error)' },
 ] as const satisfies readonly ToggleSpec[];
 
 type PreferenceSectionProps = {
@@ -203,27 +203,50 @@ type PreferenceSectionProps = {
   readonly onRetry: () => void;
 };
 
-/* Les options FINES de confidentialité et de notification n'ont plus
-   d'adresse depuis le décommissionnement du legacy (#6702) : leur rangée
-   « Plus d'options » est MASQUÉE jusqu'à leur portage — jamais une rangée qui
-   ne mène nulle part (loi 4). */
-export function PrivacySection({ language, view, disabled, onToggle, onRetry, title }: PreferenceSectionProps & { readonly title?: string }) {
+const sectionTitle = (language: InterfaceLanguage, title: string): string => title.toLocaleUpperCase(language);
+
+function E2eeDevicesLink({ language }: { readonly language: InterfaceLanguage }) {
   return (
-    <GroupedSection
-      id="settings-privacy"
-      title={title === undefined ? upper(language, 'settings.privacy.title') : title.toLocaleUpperCase(language)}
-      icon={SECTION_ICON({ set: 'socle', name: 'lock' })}
+    <Link
+      to="settings"
+      search={{ [PANEL_PARAM]: E2EE_DEVICES_PANEL }}
+      data-settings-privacy-e2ee-devices
+      onPointerDown={() => void loadE2eeDevicesPanel()}
+      className={ROW_CLASS}
+      style={ROW_STYLE}
     >
-      <Toggles language={language} view={view} specs={PRIVACY_TOGGLES} disabled={disabled} onToggle={onToggle} onRetry={onRetry} />
-    </GroupedSection>
+      <RowIcon>
+        <Glyph name="lock" size={15} />
+      </RowIcon>
+      <RowText label={translateCircleNotify(language, 'settings.privacy.e2ee_devices')} />
+      <Chevron />
+    </Link>
   );
 }
 
-/**
- * LA PERMISSION DE L'APPAREIL (#7307) — la coque seule la porte. Refusée,
- * la bascule `pushEnabled` ne gouverne plus rien sur CET appareil : la rangée
- * le dit, et donne le seul chemin de retour qu'Android laisse.
- */
+export function PrivacySection({ language, view, disabled, onToggle, onRetry }: PreferenceSectionProps) {
+  const toggles = { language, view, disabled, onToggle, onRetry };
+  return (
+    <>
+      <GroupedSection
+        id="settings-privacy"
+        title={sectionTitle(language, translateCircleNotify(language, 'settings.privacy.visibility'))}
+        icon={SECTION_ICON({ set: 'socle', name: 'lock' })}
+      >
+        <Toggles {...toggles} specs={PRIVACY_TOGGLES} />
+      </GroupedSection>
+      {view.kind === 'error' ? null : (
+        <GroupedSection id="settings-privacy-calls" title={sectionTitle(language, translateCircleNotify(language, 'settings.privacy.calls'))} icon={SECTION_ICON({ set: 'socle', name: 'phone' })}>
+          <Toggles {...toggles} specs={PRIVACY_CALL_TOGGLES} />
+        </GroupedSection>
+      )}
+      <GroupedSection id="settings-privacy-encryption" title={sectionTitle(language, translateCircleNotify(language, 'settings.privacy.encryption'))} icon={SECTION_ICON({ set: 'ecran', name: 'shieldCheck' })}>
+        <E2eeDevicesLink language={language} />
+      </GroupedSection>
+    </>
+  );
+}
+
 function DevicePushRowView({ language, device }: { readonly language: InterfaceLanguage; readonly device: DevicePushRow }) {
   const denied = device.permission === 'denied';
   const label = translate(language, denied ? 'settings.notif.device.blocked' : 'settings.notif.device.prompt');
@@ -246,6 +269,19 @@ function DevicePushRowView({ language, device }: { readonly language: InterfaceL
   );
 }
 
+function EmailToggleRow({ language, email }: { readonly language: InterfaceLanguage; readonly email: EmailToggle }) {
+  const label = translateCircleNotify(language, 'settings.notif.email');
+  return (
+    <div className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
+      <RowIcon tint="var(--ios-indigo-400)">
+        <IconOf icon={{ set: 'socle', name: 'envelopeOpen' }} size={15} />
+      </RowIcon>
+      <RowText label={label} />
+      <SettingsSwitch name={label} checked={email.checked} disabled={email.disabled} setting="emailEnabled" onToggle={email.onToggle} />
+    </div>
+  );
+}
+
 export function NotificationsSection({
   language,
   view,
@@ -253,40 +289,34 @@ export function NotificationsSection({
   onToggle,
   onRetry,
   device = null,
-  title,
-}: PreferenceSectionProps & { readonly device?: DevicePushRow | null; readonly title?: string }) {
+  email = null,
+}: PreferenceSectionProps & { readonly device?: DevicePushRow | null; readonly email?: EmailToggle | null }) {
+  const toggles = { language, view, disabled, onToggle, onRetry };
   return (
-    <GroupedSection
-      id="settings-notifications"
-      title={title === undefined ? upper(language, 'settings.section.notifications') : title.toLocaleUpperCase(language)}
-      icon={SECTION_ICON({ set: 'socle', name: 'bell' })}
-    >
-      {device !== null && device.permission !== 'granted' ? <DevicePushRowView language={language} device={device} /> : null}
-      <Toggles
-        language={language}
-        view={view}
-        specs={NOTIFICATION_TOGGLES}
-        names={{ pushEnabled: translateCircleNotify(language, 'settings.notif.push') }}
-        after={{ pushEnabled: <EmailNotificationsRow language={language} /> }}
-        disabled={disabled}
-        onToggle={onToggle}
-        onRetry={onRetry}
-      />
-    </GroupedSection>
-  );
-}
-
-/* L'E-MAIL (#21807) — juste après Push, comme `NotificationSettingsView` : la
-   rangée mène à la page des e-mails de Meeshy, qui lit l'état, fait le geste
-   optimiste et dit le refus. */
-function EmailNotificationsRow({ language }: { readonly language: InterfaceLanguage }) {
-  return (
-    <Link to="settingsNotifications" data-settings-email className={ROW_CLASS} style={ROW_STYLE}>
-      <RowIcon tint="var(--ios-indigo-400)">
-        <IconOf icon={{ set: 'socle', name: 'envelopeOpen' }} size={15} />
-      </RowIcon>
-      <RowText label={translateCircleNotify(language, 'settings.notif.email')} />
-      <Chevron />
-    </Link>
+    <>
+      <GroupedSection
+        id="settings-notifications"
+        title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.general'))}
+        icon={SECTION_ICON({ set: 'socle', name: 'bell' })}
+      >
+        {device !== null && device.permission !== 'granted' ? <DevicePushRowView language={language} device={device} /> : null}
+        <Toggles
+          {...toggles}
+          specs={NOTIFICATION_GENERAL_TOGGLES}
+          names={{ pushEnabled: translateCircleNotify(language, 'settings.notif.push') }}
+          after={email === null ? {} : { pushEnabled: <EmailToggleRow language={language} email={email} /> }}
+        />
+      </GroupedSection>
+      {view.kind === 'error' ? null : (
+        <>
+          <GroupedSection id="settings-notifications-messages" title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.messages'))} icon={SECTION_ICON({ set: 'socle', name: 'phone' })}>
+            <Toggles {...toggles} specs={NOTIFICATION_MESSAGE_TOGGLES} />
+          </GroupedSection>
+          <GroupedSection id="settings-notifications-contacts" title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.contacts_groups'))} icon={SECTION_ICON({ set: 'socle', name: 'users' })}>
+            <Toggles {...toggles} specs={NOTIFICATION_CONTACT_TOGGLES} />
+          </GroupedSection>
+        </>
+      )}
+    </>
   );
 }

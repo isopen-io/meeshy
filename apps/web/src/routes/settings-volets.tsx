@@ -1,10 +1,14 @@
-import { loadCircleNotifyCatalog, translateCircleNotify } from '@/lib/i18n-circle-notify-catalog';
+import { apiDeps } from '@/lib/api/deps';
+import { loadEmailNotifications, saveEmailNotifications } from '@/lib/api/email-notifications';
+import { appQueryClient } from '@/lib/api/query-client';
+import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useDevicePushRow } from '@/lib/push/use-device-push';
 import { useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
 import { SettingsAnnounce } from '@/routes/settings-announce';
 import { CircleNotifySection } from '@/routes/settings-circle-notify';
+import { useEmailNotificationsToggle } from '@/routes/settings-email-toggle';
 import { useSettingsPreferences } from '@/routes/settings-preferences';
 import { PublisherPageSection } from '@/routes/settings-publisher-page';
 import { NotificationsSection, PrivacySection, SettingsContent, SettingsHeaderBar, SettingsOfflineNotice } from '@/routes/settings-sections';
@@ -23,6 +27,14 @@ export const prepareSettingsVolet = async (language: InterfaceLanguage): Promise
 export function SettingsNotificationsVolet({ language }: { readonly language: InterfaceLanguage }) {
   const preferences = useSettingsPreferences(language);
   const device = useDevicePushRow();
+  const email = useEmailNotificationsToggle({
+    queryClient: appQueryClient,
+    online: preferences.online,
+    enabled: preferences.enabled,
+    load: () => loadEmailNotifications(apiDeps),
+    save: (enabled) => saveEmailNotifications(apiDeps, enabled),
+    onRefused: () => preferences.reportOutcome({ status: 'refused' }),
+  });
   useSettingFocusFromAddress();
   return (
     <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-settings-volet="notifications">
@@ -32,8 +44,8 @@ export function SettingsNotificationsVolet({ language }: { readonly language: In
           {preferences.online ? null : <SettingsOfflineNotice language={language} />}
           <NotificationsSection
             language={language}
-            title={translateCircleNotify(language, 'settings.notif.general')}
             device={device}
+            email={preferences.enabled ? email : null}
             view={preferences.view}
             disabled={!preferences.online}
             onToggle={preferences.toggle}
@@ -56,10 +68,7 @@ export function SettingsPrivacyVolet({ language }: { readonly language: Interfac
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <SettingsContent>
           {preferences.online ? null : <SettingsOfflineNotice language={language} />}
-          <PrivacySection
-            language={language}
-            title={translateCircleNotify(language, 'settings.privacy.visibility')}
-            view={preferences.view} disabled={!preferences.online} onToggle={preferences.toggle} onRetry={preferences.refetch} />
+          <PrivacySection language={language} view={preferences.view} disabled={!preferences.online} onToggle={preferences.toggle} onRetry={preferences.refetch} />
           <PublisherPageSection language={language} enabled={preferences.enabled} online={preferences.online} onOutcome={preferences.reportOutcome} />
         </SettingsContent>
       </main>
