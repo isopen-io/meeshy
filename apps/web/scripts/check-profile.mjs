@@ -124,13 +124,17 @@ const glyphOnFillContrastOf = (page, selector) =>
     const glyphColor = getComputedStyle(glyph).color;
     const fillColor = getComputedStyle(fill).backgroundColor;
     const fillOpacity = Number(getComputedStyle(fill).opacity);
-    if (fillOpacity < 1) return { ratio: null, why: `remplissage translucide (opacity ${fillOpacity}, ${fillColor})` };
     const ink = channels(glyphColor);
     const ground = channels(fillColor);
     if (ink === null) return { ratio: null, why: `encre non mesurée (${glyphColor})` };
     if (ground === null) return { ratio: null, why: `remplissage non mesuré (${fillColor})` };
-    const [a, b] = [luminance(ink), luminance(ground)].sort((x, y) => y - x);
-    return { ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, why: `${glyphColor} sur ${fillColor}` };
+    const ratioOn = (backdrop) => {
+      const seen = ground.map((v, i) => v * fillOpacity + backdrop[i] * (1 - fillOpacity));
+      const [a, b] = [luminance(ink), luminance(seen)].sort((x, y) => y - x);
+      return (a + 0.05) / (b + 0.05);
+    };
+    const worst = Math.min(ratioOn([255, 255, 255]), ratioOn([0, 0, 0]));
+    return { ratio: Math.round(worst * 100) / 100, why: `${glyphColor} sur ${fillColor} à ${fillOpacity}, pire fond` };
   }, selector);
 
 const settled = (page) =>
