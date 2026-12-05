@@ -218,7 +218,10 @@ struct ContactCardDetailSheet: View {
             }
             if model.accounts.isEmpty, let phone = model.card?.primaryPhone?.value, MFMessageComposeViewController.canSendText() {
                 footerButton(String(localized: "contact-card.action.invite", defaultValue: "Inviter sur Meeshy", bundle: .main), icon: "paperplane") {
-                    invitation = PhonebookInvitation(phoneNumber: phone, message: PhonebookViewModel.invitationMessage(name: model.card?.displayName ?? ""))
+                    Task {
+                        let message = await PhonebookViewModel.invitationMessage(name: model.card?.displayName ?? "", referralLinks: ReferralLinkService.shared)
+                        invitation = PhonebookInvitation(phoneNumber: phone, message: message)
+                    }
                 }
             }
         }
