@@ -26,6 +26,15 @@ private val photo = ApiMessageAttachment(
     thumbnailUrl = "https://cdn.example/thumb.jpg",
 )
 
+private val clip = ApiMessageAttachment(
+    id = "v1",
+    mimeType = "video/mp4",
+    fileUrl = "https://cdn.example/clip.mp4",
+    thumbnailUrl = "https://cdn.example/poster.jpg",
+    isViewOnce = false,
+    isBlurred = false,
+)
+
 private fun replyingTo(quoted: ApiMessageReplyPreview, prefs: ReaderPrefs = ReaderPrefs("fr")) =
     BubbleContentBuilder.build(
         ApiMessage(id = "m1", conversationId = "c1", senderId = "me", content = "ok", replyTo = quoted),
@@ -194,5 +203,56 @@ class BubbleQuotedReplyTest {
 
         assertThat(content.replyToMediaKind).isEqualTo(ReplyMediaKind.Image)
         assertThat(content.replyToThumbnailUrl).isEqualTo("https://cdn.example/thumb.jpg")
+    }
+
+    @Test
+    fun `a quoted video shows its poster, never its file`() {
+        val content = replyingTo(ApiMessageReplyPreview(id = "q", content = "", attachments = listOf(clip)))
+
+        assertThat(content.replyToMediaKind).isEqualTo(ReplyMediaKind.Video)
+        assertThat(content.replyToThumbnailUrl).isEqualTo("https://cdn.example/poster.jpg")
+    }
+
+    @Test
+    fun `a quoted video without a poster is still a video, with no thumbnail`() {
+        val content = replyingTo(
+            ApiMessageReplyPreview(id = "q", content = "", attachments = listOf(clip.copy(thumbnailUrl = null))),
+        )
+
+        assertThat(content.replyToMediaKind).isEqualTo(ReplyMediaKind.Video)
+        assertThat(content.replyToThumbnailUrl).isNull()
+    }
+
+    @Test
+    fun `a quoted protected message carrying a video shows neither kind nor poster`() {
+        val content = replyingTo(
+            ApiMessageReplyPreview(id = "q", content = "secret", isViewOnce = true, attachments = listOf(clip)),
+        )
+
+        assertThat(content.replyToMediaKind).isEqualTo(ReplyMediaKind.None)
+        assertThat(content.replyToThumbnailUrl).isNull()
+    }
+
+    @Test
+    fun `a quoted video whose piece is protected, or says nothing, serves no poster`() {
+        val masked = replyingTo(
+            ApiMessageReplyPreview(id = "q", content = "", attachments = listOf(clip.copy(isBlurred = true))),
+        )
+        val silent = replyingTo(
+            ApiMessageReplyPreview(id = "q", content = "", attachments = listOf(clip.copy(isViewOnce = null, isBlurred = null))),
+        )
+
+        assertThat(masked.replyToThumbnailUrl).isNull()
+        assertThat(silent.replyToThumbnailUrl).isNull()
+    }
+
+    @Test
+    fun `without a named piece the quote prefers a photo, then a video, then the first piece`() {
+        val file = ApiMessageAttachment(id = "f1", mimeType = "application/pdf", fileUrl = "https://cdn.example/a.pdf")
+        val photoFirst = replyingTo(ApiMessageReplyPreview(id = "q", content = "", attachments = listOf(file, clip, photo)))
+        val videoNext = replyingTo(ApiMessageReplyPreview(id = "q", content = "", attachments = listOf(file, clip)))
+
+        assertThat(photoFirst.replyToMediaKind).isEqualTo(ReplyMediaKind.Image)
+        assertThat(videoNext.replyToMediaKind).isEqualTo(ReplyMediaKind.Video)
     }
 }

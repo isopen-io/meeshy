@@ -125,6 +125,57 @@ final class OutgoingImagePreparerTests: XCTestCase {
         XCTAssertEqual(out.data, data)
     }
 
+    // MARK: - Le lieu réduit à la précision du lieu (OPUS-13)
+
+    func test_plan_locationRounded_rewritesInsteadOfPassingTheOriginal() {
+        let rounded = Self.kept(decimalPlaces: 2)
+        XCTAssertEqual(OutgoingImagePlanner.plan(format: .jpeg, pixelSize: CGSize(width: 800, height: 600), byteCount: 100_000,
+                                                 carriesLocation: true, policy: rounded),
+                       .reencode(.jpeg, maxPixelDimension: nil), "l'original efficace emporterait la position précise")
+        XCTAssertEqual(OutgoingImagePlanner.plan(format: .png, pixelSize: CGSize(width: 800, height: 600), byteCount: 100_000,
+                                                 carriesLocation: true, policy: rounded),
+                       .reencode(.png, maxPixelDimension: nil))
+        XCTAssertEqual(OutgoingImagePlanner.plan(format: .png, pixelSize: CGSize(width: 800, height: 600), byteCount: 100_000,
+                                                 carriesLocation: true, policy: rounded, isAnimated: true),
+                       .stripLocation, "une animation ne se ré-encode pas : son lieu est retiré")
+        XCTAssertEqual(OutgoingImagePlanner.plan(format: .jpeg, pixelSize: CGSize(width: 800, height: 600), byteCount: 100_000,
+                                                 carriesLocation: false, policy: rounded),
+                       .reencodeUnlessAlreadyEfficient(.jpeg, maxPixelDimension: nil))
+    }
+
+    func test_prepare_locationRounded_sendsOnlyTheRoundedPosition() throws {
+        let data = try Self.photo(width: 800, height: 600, quality: 0.5, gps: true)
+        let out = try XCTUnwrap(OutgoingImagePreparer().prepare(data, policy: Self.kept(decimalPlaces: 2)))
+        let gps = try XCTUnwrap(try Self.properties(of: out.data)[kCGImagePropertyGPSDictionary] as? [CFString: Any])
+        XCTAssertEqual(try XCTUnwrap((gps[kCGImagePropertyGPSLatitude] as? NSNumber)?.doubleValue), 48.86, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap((gps[kCGImagePropertyGPSLongitude] as? NSNumber)?.doubleValue), 2.35, accuracy: 1e-6)
+        XCTAssertNil(gps[kCGImagePropertyGPSAltitude], "l'altitude situerait plus finement que l'arrondi")
+        XCTAssertEqual(out.encodedGenerations, 1)
+    }
+
+    func test_prepare_locationExact_keepsThePrecisePosition() throws {
+        let data = try Self.photo(width: 800, height: 600, quality: 0.5, gps: true)
+        let out = try XCTUnwrap(OutgoingImagePreparer().prepare(data, policy: Self.kept(decimalPlaces: nil)))
+        XCTAssertEqual(out.data, data)
+    }
+
+    /// La prise de l'objectif, géolocalisée : sans accord, aucun lieu ne part ; avec
+    /// la précision « Ville », la position arrondie à ~10 km.
+    func test_cameraShot_locationNeverLeavesWithoutConsent_andFollowsThePrecision() throws {
+        let raw = try Self.photo(width: 1600, height: 1200, quality: 1, gps: true)
+        let shot = try XCTUnwrap(PhotoCaptureProcessor().process(encoded: raw, settings: .capture))
+        XCTAssertNotNil(try Self.properties(of: shot.data)[kCGImagePropertyGPSDictionary], "la copie d'envoi porte le lieu de la prise")
+        let refused = OutgoingImagePolicy(maxPixelDimension: 1200, compresses: false, quality: 0.85, keepsLocation: false,
+                                          locationDecimalPlaces: LocationPrecision.exact.decimalPlaces)
+        let sansAccord = try XCTUnwrap(OutgoingImagePreparer().prepare(shot.data, policy: refused))
+        XCTAssertNil(try Self.properties(of: sansAccord.data)[kCGImagePropertyGPSDictionary])
+        let ville = try XCTUnwrap(OutgoingImagePreparer().prepare(shot.data,
+                                                                  policy: Self.kept(decimalPlaces: LocationPrecision.city.decimalPlaces)))
+        let gps = try XCTUnwrap(try Self.properties(of: ville.data)[kCGImagePropertyGPSDictionary] as? [CFString: Any])
+        XCTAssertEqual(try XCTUnwrap((gps[kCGImagePropertyGPSLatitude] as? NSNumber)?.doubleValue), 48.9, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap((gps[kCGImagePropertyGPSLongitude] as? NSNumber)?.doubleValue), 2.4, accuracy: 1e-6)
+    }
+
     func test_prepare_reencodeDropsGPS() throws {
         let data = try Self.photo(width: 1600, height: 1200, quality: 1, gps: true)
         let out = try XCTUnwrap(OutgoingImagePreparer().prepare(data, policy: Self.hd()))
@@ -296,6 +347,12 @@ final class OutgoingImagePreparerTests: XCTestCase {
     /// Le défaut : HD, une génération perceptuelle, lieu retiré.
     private static func hd() -> OutgoingImagePolicy {
         OutgoingImagePolicy(maxPixelDimension: 1200, compresses: false, quality: 0.85, keepsLocation: false)
+    }
+
+    /// Le lieu gardé par l'utilisateur, au grain de sa précision (`nil` : exacte).
+    private static func kept(decimalPlaces: Int?) -> OutgoingImagePolicy {
+        OutgoingImagePolicy(maxPixelDimension: 1200, compresses: false, quality: 0.85, keepsLocation: true,
+                            locationDecimalPlaces: decimalPlaces)
     }
 
     /// La compression forte, choisie par l'utilisateur pour économiser des données.

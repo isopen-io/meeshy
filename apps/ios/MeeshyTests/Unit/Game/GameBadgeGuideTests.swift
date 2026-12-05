@@ -238,6 +238,53 @@ final class GameBadgeGuideTests: XCTestCase {
         }
     }
 
+    // MARK: - Le sommaire du carnet (#18424, miroir du web #18423)
+
+    func test_theTableOfContents_namesTheFiveSectionsInPageOrder_withTheWebAddresses() {
+        XCTAssertEqual(GameRulesTableOfContents.entries.map(\.rawValue), ["regles", "concepts", "badges", "atlas", "etapes"],
+                       "les valeurs de `RULES_SECTIONS` (web), dans l'ordre de la page")
+        let titles = GameRulesTableOfContents.entries.map(GameRulesTableOfContents.title)
+        XCTAssertFalse(titles.contains(where: \.isEmpty), "une entrée sans nom : \(titles)")
+        XCTAssertEqual(Set(titles).count, titles.count, "deux entrées du sommaire portent le même nom : \(titles)")
+        XCTAssertEqual(GameRulesPage.sectionID(.badges), "game.rules.section.badges", "l'adresse de « Comprendre les badges » ne bouge pas")
+        XCTAssertEqual(GameRulesPage.sectionID(.concepts), GameRulesGlossarySection.identifier)
+    }
+
+    func test_theRulesPage_showsItsTableOfContentsFirst_thenEverySectionItNames() {
+        let rendu = RenderedScreen(GameRulesPage(focusedRule: nil, focusedSection: nil), size: CGSize(width: 402, height: 12000))
+        ecran = rendu
+
+        let toc = rendu.frame(of: GameRulesTableOfContents.identifier)
+        XCTAssertNotNil(toc, "le carnet n'a pas de sommaire. Vus : \(rendu.identifiers)")
+        let sections = [GameRulesPage.sectionID(.regles), GameRulesPage.sectionID(.concepts), GameRulesPage.sectionID(.badges),
+                        "game.rules.atlas", GameRulesPage.sectionID(.etapes)]
+        let tops = sections.map { rendu.frame(of: $0, borne: 5)?.minY }
+        for (section, top) in zip(sections, tops) {
+            XCTAssertNotNil(top, "\(section) manque au carnet. Vus : \(rendu.identifiers)")
+        }
+        let placed = tops.compactMap { $0 }
+        XCTAssertEqual(placed, placed.sorted(), "les sections ne sont pas dans l'ordre du sommaire : \(zip(sections, tops).map { "\($0) \($1 ?? -1)" })")
+        if let toc, let first = placed.first {
+            XCTAssertLessThan(toc.minY, first, "le sommaire se lit avant la première section")
+        }
+    }
+
+    func test_everyTableOfContentsEntry_isTranslatedInTheSevenLanguages() throws {
+        let catalog = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Localizable.xcstrings")
+        let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: catalog)) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+        let keys = ["game.rules.toc.label"] + GameRulesTableOfContents.entries.map { "game.rules.toc.\($0.rawValue)" }
+        for key in keys {
+            let localizations = (strings[key] as? [String: Any])?["localizations"] as? [String: Any] ?? [:]
+            for locale in ["fr", "en", "es", "de", "it", "pt-BR", "ar"] {
+                let unit = (localizations[locale] as? [String: Any])?["stringUnit"] as? [String: Any]
+                XCTAssertFalse((unit?["value"] as? String ?? "").isEmpty, "\(key) : pas de \(locale)")
+            }
+        }
+    }
+
     // MARK: - Une médaille dessine le glyphe de SON axe
 
     /// Les alias de famille (`.text`, `.voice`, `.comment`, `.conversation`, `.tool`, `.social`) sont dépréciés depuis

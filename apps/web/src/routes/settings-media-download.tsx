@@ -9,6 +9,9 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { AUTO_DOWNLOAD_POLICIES, type AutoDownloadKind, type AutoDownloadPolicy } from '@/lib/media/auto-download-policy';
 import { mediaDownloadStore, useMediaDownloadPreferences, type MediaDownloadStore } from '@/lib/media/media-download-preferences';
+import { SettingsSwitch } from '@/routes/settings-switch';
+
+export type GalleryToggle = { readonly checked: boolean; readonly disabled: boolean; readonly onToggle: (enabled: boolean) => void };
 
 /**
  * **LE TÉLÉCHARGEMENT AUTOMATIQUE DES MÉDIAS** (#6333) — la rangée de
@@ -31,7 +34,30 @@ const KINDS: readonly { readonly kind: AutoDownloadKind; readonly label: 'settin
 
 const isPolicy = (value: string): value is AutoDownloadPolicy => (AUTO_DOWNLOAD_POLICIES as readonly string[]).includes(value);
 
-export function MediaDownloadRows({ language, store = mediaDownloadStore() }: { readonly language: InterfaceLanguage; readonly store?: MediaDownloadStore }) {
+function GalleryRow({ language, gallery }: { readonly language: InterfaceLanguage; readonly gallery: GalleryToggle }) {
+  const label = translate(language, 'settings.media.autosave.title');
+  return (
+    <div className="flex items-center gap-3 px-3.5 py-2" style={{ minHeight: 52 }}>
+      <RowIcon tint="var(--color-success)">
+        <Glyph name="image" size={15} />
+      </RowIcon>
+      <span className="min-w-0 flex-1 text-body font-medium" style={{ color: SECTION_INK }}>
+        {label}
+      </span>
+      <SettingsSwitch name={label} checked={gallery.checked} disabled={gallery.disabled} setting="saveMediaToGallery" onToggle={gallery.onToggle} />
+    </div>
+  );
+}
+
+export function MediaDownloadRows({
+  language,
+  store = mediaDownloadStore(),
+  gallery = null,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly store?: MediaDownloadStore;
+  readonly gallery?: GalleryToggle | null;
+}) {
   const preferences = useMediaDownloadPreferences(store);
   const captionId = useId();
   return (
@@ -75,6 +101,7 @@ export function MediaDownloadRows({ language, store = mediaDownloadStore() }: { 
           </select>
         </label>
       ))}
+      {gallery === null ? null : <GalleryRow language={language} gallery={gallery} />}
     </div>
   );
 }

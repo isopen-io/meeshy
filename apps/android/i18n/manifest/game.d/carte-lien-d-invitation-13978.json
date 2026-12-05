@@ -27,6 +27,18 @@
           "iosKey": "game.referral.link_toggle",
           "androidName": "game_referral_link_toggle",
           "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.referral.flame_toggle",
+          "androidName": "game_referral_flame_toggle",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.referral.flame_days",
+          "androidName": "game_referral_flame_days",
+          "status": "adopted"
         }
       ]
     }

@@ -16,6 +16,7 @@ object FocalMediaGridLayout {
     const val GRID_MAX_WIDTH: Float = 300f
     const val GRID_SPACING: Float = 2f
     const val SOLO_VIDEO_MAX_HEIGHT_RATIO: Float = 1.6f
+    const val COMPACT_CELL_MAX_HEIGHT: Float = 120f
 
     /** Vidéo seule : le slot suit le format réel, la hauteur plafonnée à 1.6x la largeur. */
     fun soloVideoSlot(aspectRatio: Float?, maxWidth: Float = GRID_MAX_WIDTH): FocalMediaSlot {
@@ -53,6 +54,12 @@ object FocalMediaGridLayout {
             }
         }
     }
+
+    /** Une case de demi-hauteur (3 médias et plus) porte le petit disque lecture : il laisse voir l'affiche. */
+    fun usesCompactPlayDisc(slot: FocalMediaSlot): Boolean = slot.height <= COMPACT_CELL_MAX_HEIGHT
+
+    /** La case « +N » est sous son voile : ni disque lecture, ni durée, ni réactions ne s'y superposent. */
+    fun showsCellBadges(slot: FocalMediaSlot): Boolean = slot.overflowCount == 0
 
     private fun roundHalfAway(value: Float): Float = value.roundToInt().toFloat()
 }

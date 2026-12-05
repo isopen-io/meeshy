@@ -91,7 +91,7 @@ class MediaHubLaunchTest {
             MediaHubAttachment("v", "/api/v1/attachments/file/v.mp4", null, "v.mp4", "video/mp4", null, null, true, false, null),
         )
         assertThat(mediaHubLaunchFor(video, base, resolve, open))
-            .isEqualTo(MediaHubLaunch.Video("https://gate.meeshy.me/api/v1/attachments/file/v.mp4", shieldsCapture = false))
+            .isEqualTo(MediaHubLaunch.Video("https://gate.meeshy.me/api/v1/attachments/file/v.mp4", shieldsCapture = false, mayLeave = true))
     }
 
     @Test
@@ -106,6 +106,6 @@ class MediaHubLaunchTest {
             MediaHubAttachment("v", "/api/v1/attachments/file/v.mp4", null, "v.mp4", "video/mp4", null, null, true, false, null),
         )
         assertThat(mediaHubLaunchFor(video, base, resolve, MediaHubRowExit.Sealed))
-            .isEqualTo(MediaHubLaunch.Video("https://gate.meeshy.me/api/v1/attachments/file/v.mp4", shieldsCapture = true))
+            .isEqualTo(MediaHubLaunch.Video("https://gate.meeshy.me/api/v1/attachments/file/v.mp4", shieldsCapture = true, mayLeave = false))
     }
 }

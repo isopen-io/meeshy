@@ -39,7 +39,7 @@ export type MeeshySegmentedOption<T extends MeeshySegmentedId = MeeshySegmentedI
   readonly controls?: string | undefined;
   readonly icon?: ReactNode;
   readonly currentIcon?: ReactNode;
-  readonly data?: Readonly<Record<`data-${string}`, string>> | undefined;
+  readonly marker?: { readonly name: `data-${string}`; readonly value: string } | undefined;
 };
 
 export type MeeshySegmentedRole = 'choice' | 'tabs';
@@ -120,7 +120,6 @@ function Segment({ option, index, role, isCurrent, isShown, isPressed, isTabStop
   const glyph = isShown ? (option.currentIcon ?? option.icon) : option.icon;
   return (
     <button
-      {...option.data}
       ref={ref}
       type="button"
       role={isTabs ? 'tab' : 'radio'}
@@ -129,6 +128,7 @@ function Segment({ option, index, role, isCurrent, isShown, isPressed, isTabStop
       aria-label={option.label}
       tabIndex={isTabStop ? 0 : -1}
       disabled={disabled}
+      {...(option.marker === undefined ? {} : { [option.marker.name]: option.marker.value })}
       data-shown={isShown ? '' : undefined}
       data-pressed={isPressed && !isCurrent ? '' : undefined}
       className="kit-seg__face"

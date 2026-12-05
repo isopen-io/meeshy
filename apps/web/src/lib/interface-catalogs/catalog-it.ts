@@ -498,7 +498,7 @@ const it = {
   'settings.loading': 'Caricamento delle impostazioni',
   'settings.error.title': 'Impossibile caricare le impostazioni',
   'settings.retry': 'Riprova',
-  'settings.offline.body': 'Offline: le impostazioni restano leggibili; potrai modificarle quando torna la rete.',
+  'settings.offline.body': 'Le impostazioni restano leggibili; potrai modificarle quando torna la rete.',
   'settings.save.error': "L'impostazione non è stata salvata.",
   'settings.theme.sync_error': 'Tema non sincronizzato',
   'common.cancel': 'Annulla',
