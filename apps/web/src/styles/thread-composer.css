@@ -1,5 +1,6 @@
 [data-composer-reply],
-[data-composer-edit] {
+[data-composer-edit],
+[data-composer-recording] {
   animation: composer-reply-in var(--motion-rise-duration) var(--motion-rise) both;
 }
 
@@ -25,7 +26,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   [data-composer-reply],
-  [data-composer-edit] {
+  [data-composer-edit],
+  [data-composer-recording] {
     animation-name: composer-reply-fade;
   }
 }

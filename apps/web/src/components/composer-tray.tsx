@@ -25,6 +25,8 @@ import { MIN_SENDABLE_DURATION_MS, type RecorderState } from '@/lib/view/use-rec
 import { interpolatedLevel, waveformBarCount } from '@/lib/view/waveform';
 
 import { CompactAudioPlayer } from './compact-audio-player';
+import { confirmSendGesture } from './composer-send-rebound';
+import { impact, warning } from '@/lib/view/haptics';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 
 /**
@@ -214,7 +216,7 @@ function RecordingBar({
   const remaining = captureCountdownSeconds(recorderState.durationMs, limitMs);
   const gaugeInk = remaining === null ? 'var(--recording-ink)' : 'var(--color-warning)';
   return (
-    <div className="px-3 py-2.5">
+    <div data-composer-recording className="px-3 py-2.5">
       <div
         className="flex min-h-11 items-center gap-2.5 rounded-[22px] px-1.5 py-1"
         style={{
@@ -224,7 +226,10 @@ function RecordingBar({
       >
         <button
           type="button"
-          onClick={onCancelRecording}
+          onClick={() => {
+            impact('light');
+            onCancelRecording();
+          }}
           className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full"
           style={{ backgroundColor: 'color-mix(in srgb, var(--ios-error-strong) 14%, transparent)' }}
           aria-label={translate(language, 'composer.recording.cancel')}
@@ -265,9 +270,16 @@ function RecordingBar({
 
         <button
           type="button"
-          onClick={canSend ? onStopToTray : undefined}
+          onClick={
+            canSend
+              ? () => {
+                  impact('medium');
+                  onStopToTray();
+                }
+              : () => warning()
+          }
           aria-disabled={canSend ? undefined : true}
-          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full"
+          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-200"
           style={{ backgroundColor: 'var(--recording-fill)', opacity: canSend ? 1 : 0.4 }}
           aria-label={translate(language, 'composer.recording.stop')}
           title={canSend ? translate(language, 'composer.recording.stop.hint') : holdOn}
@@ -277,9 +289,16 @@ function RecordingBar({
 
         <button
           type="button"
-          onClick={canSend ? onSendRecording : undefined}
+          onClick={
+            canSend
+              ? (event) => {
+                  confirmSendGesture(event.currentTarget);
+                  onSendRecording();
+                }
+              : () => warning()
+          }
           aria-disabled={canSend ? undefined : true}
-          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full"
+          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-200"
           style={{
             background: 'var(--send-accent-fill)',
             opacity: canSend ? 1 : 0.4,

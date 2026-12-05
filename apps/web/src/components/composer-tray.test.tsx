@@ -5,6 +5,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { pendingAttachmentOf } from '@/lib/send/attachments';
 import { MIN_SENDABLE_DURATION_MS, type RecorderState } from '@/lib/view/use-recorder';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { readFileSync } from 'node:fs';
 
 import ComposerTray from './composer-tray';
 
@@ -134,6 +136,50 @@ describe('RecordingBar — le seuil de 0,5 s (#5668, revue-correction)', () => {
     expect(timer.textContent).toContain('1 min 30 s');
     expect(timer.textContent).not.toContain('1:31');
     expect(timer.textContent).not.toContain('1 min 31 s');
+  });
+});
+
+describe('RecordingBar — chaque geste se sent, comme iOS', () => {
+  const listen = (): HapticCue[] => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    return cues;
+  };
+
+  test('annuler vibre léger, arrêter vers le tiroir vibre moyen, envoyer confirme et rebondit', () => {
+    const cues = listen();
+    const el = mountBar(MIN_SENDABLE_DURATION_MS);
+    const send = el.querySelector<HTMLButtonElement>('[aria-label="Envoyer le message vocal"]');
+    const played: Keyframe[][] = [];
+    if (send !== null) {
+      const inherited = send.animate.bind(send);
+      send.animate = (keyframes, options) => (played.push(keyframes as Keyframe[]), inherited(keyframes, options));
+    }
+    act(() => el.querySelector<HTMLButtonElement>('[aria-label="Annuler l’enregistrement"]')?.click());
+    act(() => el.querySelector<HTMLButtonElement>('[aria-label="Arrêter et ajouter aux pièces jointes"]')?.click());
+    act(() => send?.click());
+    installHapticsDriver(null);
+    expect(cues).toEqual(['light', 'medium', 'light']);
+    expect(played[0]?.map((frame) => frame.transform)).toEqual(['scale(0.92)', 'scale(1.06)', 'scale(1)']);
+  });
+
+  test('sous le seuil, toucher arrêter ou envoyer avertit au lieu de rester muet', () => {
+    const cues = listen();
+    const el = mountBar(MIN_SENDABLE_DURATION_MS - 1);
+    act(() => el.querySelector<HTMLButtonElement>('[aria-label="Arrêter et ajouter aux pièces jointes"]')?.click());
+    act(() => el.querySelector<HTMLButtonElement>('[aria-label="Envoyer le message vocal"]')?.click());
+    installHapticsDriver(null);
+    expect(cues).toEqual(['warning', 'warning']);
+  });
+
+  test('les deux disques s’allument en fondu, et la bande entre comme la bande de réponse', () => {
+    const el = mountBar(MIN_SENDABLE_DURATION_MS);
+    const send = el.querySelector<HTMLElement>('[aria-label="Envoyer le message vocal"]');
+    expect(send?.className).toContain('transition-opacity');
+    expect(el.querySelector('[data-composer-recording]')).not.toBeNull();
+    const css = readFileSync(new URL('../styles/thread-composer.css', import.meta.url), 'utf8');
+    expect(/([^{}]*)\{\s*animation:\s*composer-reply-in/.exec(css)?.[1] ?? '').toContain('[data-composer-recording]');
+    expect(/prefers-reduced-motion: reduce\)\s*\{([^}]*)\{\s*animation-name:\s*composer-reply-fade/.exec(css)?.[1] ?? '').toContain('[data-composer-recording]');
   });
 });
 

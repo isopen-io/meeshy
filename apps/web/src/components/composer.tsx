@@ -9,6 +9,7 @@ import { ComposerContentCard } from './composer-content-card';
 import { ComposerReplyBand } from './composer-reply-band';
 import { QUICK_EMOJI_FRAME_WIDTH, QuickEmojiFrame } from './composer-quick-emoji';
 import { confirmSendGesture } from './composer-send-rebound';
+import { impact } from '@/lib/view/haptics';
 import { Glyph } from './glyph';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { MentionFieldPanel } from './mention-suggestions';
@@ -704,6 +705,11 @@ export const Composer = memo(function Composer({
     setPending((prev) => removePendingAttachment(prev, localId));
   };
 
+  const startRecording = () => {
+    impact('medium');
+    recorder.start();
+  };
+
   /** ARRÊTER → JOINDRE — place le vocal dans le tiroir, la composition
    * continue (miroir `stopRecordingToAttachment`, `+AttachmentHandlers.swift:107-114`). */
   const stopRecordingToTray = () => {
@@ -931,7 +937,7 @@ export const Composer = memo(function Composer({
             {canRecord && !focused && !sendTarget ? (
               <button
                 type="button"
-                onClick={() => recorder.start()}
+                onClick={startRecording}
                 aria-busy={recorder.state.status === 'requesting'}
                 className="grid size-9 shrink-0 place-items-center self-end"
                 style={{ marginBottom: 4, marginLeft: 4, color: 'var(--composer-icon)' }}
@@ -1090,7 +1096,7 @@ export const Composer = memo(function Composer({
             {...(poll.tile === undefined ? {} : { poll: poll.tile })}
             onStartVoice={() => {
               setPanelOpen(false);
-              recorder.start();
+              startRecording();
             }}
             canRecord={canRecord}
             canLocate={canLocate}
