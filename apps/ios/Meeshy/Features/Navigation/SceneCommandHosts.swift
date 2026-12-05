@@ -25,7 +25,7 @@ struct GlobalSearchCoverHost: ViewModifier {
     func body(content: Content) -> some View {
         content
             .fullScreenCover(isPresented: $isPresented) {
-                GlobalSearchView()
+                GlobalSearchView(initialQuery: conversationViewModel.searchTextModel.text)
                     .environmentObject(conversationViewModel)
                     .modifier(MeeshyRouterInjection(router: router))
             }

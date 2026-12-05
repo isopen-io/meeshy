@@ -134,4 +134,47 @@ final class ConversationSearchCommunitiesBandTests: XCTestCase {
         XCTAssertFalse(bar.contains("ConversationFilter.allCases"))
         XCTAssertTrue(bar.contains("ConversationSearchCommunitiesBandLaw.drawsBand(for: userCommunities, queryIsEmpty: searchTextIsEmpty)"))
     }
+
+    // MARK: - #21692 — la barre suit le kit, la recherche globale quitte le repos
+
+    func test_quotedQuery_blankQuery_isNil() {
+        XCTAssertNil(ConversationSearchEverywhereLaw.quotedQuery(""))
+        XCTAssertNil(ConversationSearchEverywhereLaw.quotedQuery("  \n "))
+    }
+
+    func test_quotedQuery_paddedQuery_isTrimmed() {
+        XCTAssertEqual(ConversationSearchEverywhereLaw.quotedQuery("  marché "), "marché")
+    }
+
+    func test_searchBarGlyphs_reach44InHeight_andStayWithinHalfTheGap() {
+        XCTAssertEqual(ConversationSearchBarGlyphs.drawnSide + 2 * ConversationSearchBarGlyphs.verticalMargin, 44)
+        XCTAssertLessThanOrEqual(ConversationSearchBarGlyphs.horizontalMargin, 6)
+    }
+
+    func test_bottomBar_drawsKitGlassAndKitMotion_only() throws {
+        let code = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+BottomBar.swift")
+        )
+        XCTAssertFalse(code.contains(".ultraThinMaterial"), "le verre de la barre et du panneau vient de .meeshyGlass")
+        XCTAssertFalse(code.contains(".spring("), "le mouvement vient des jetons de MeeshyMotion")
+        XCTAssertTrue(code.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus"))
+        XCTAssertTrue(code.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xxl"))
+        XCTAssertTrue(code.contains("MeeshyMotion.shouldReduce(system:"))
+    }
+
+    func test_globalSearch_leavesTheRestingBar_forTheFocusPanel() throws {
+        let code = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+BottomBar.swift")
+        )
+        let start = try XCTUnwrap(code.range(of: "private var themedSearchBar"))
+        let end = try XCTUnwrap(code.range(of: "nonisolated enum ConversationSearchBarGlyphs"))
+        let bar = String(code[start.upperBound..<end.lowerBound])
+        XCTAssertFalse(bar.contains("showGlobalSearch = true"), "une seule loupe au repos")
+        XCTAssertTrue(code.contains("ConversationSearchEverywhereRow(searchTextModel: conversationViewModel.searchTextModel)"))
+        let empty = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+EmptyState.swift")
+        )
+        XCTAssertTrue(empty.contains("String(localized: \"search.everywhere\""), "« Aucun résultat » propose d'élargir la recherche")
+    }
 }
+

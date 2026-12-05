@@ -6,6 +6,8 @@ import MeeshyUI
 // MARK: - Global Search View
 
 struct GlobalSearchView: View {
+    /// La requête de la liste, quand on élargit la recherche depuis elle (#21692).
+    var initialQuery = ""
     @StateObject private var viewModel = GlobalSearchViewModel()
     private var theme: ThemeManager { ThemeManager.shared }
     @Environment(\.meeshyConversationList) var conversationListViewModel
@@ -34,6 +36,10 @@ struct GlobalSearchView: View {
                 tabBar
                 resultsList
             }
+        }
+        .onAppear {
+            guard viewModel.searchText.isEmpty, let query = ConversationSearchEverywhereLaw.quotedQuery(initialQuery) else { return }
+            viewModel.searchText = query
         }
         .onAppear(after: .milliseconds(100)) { isSearchFieldFocused = true }
         .profileCover(item: $selectedProfileUser) { user in
