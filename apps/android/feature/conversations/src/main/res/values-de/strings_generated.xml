@@ -205,6 +205,7 @@
     <string name="links_section_collapsed">Eingeklappt</string>
     <string name="links_section_expanded">Ausgeklappt</string>
     <string name="links_tracking_create_button">Link erstellen</string>
+    <string name="links_tracking_create_error">Fehler beim Erstellen</string>
     <string name="links_tracking_create_field_name">Interner Name</string>
     <string name="links_tracking_create_field_name_placeholder">z. B. Instagram-Kampagne</string>
     <string name="links_tracking_create_field_url">Ziel-URL *</string>

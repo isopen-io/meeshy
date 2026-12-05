@@ -208,6 +208,7 @@
     <string name="links_section_collapsed">Contraída</string>
     <string name="links_section_expanded">Expandida</string>
     <string name="links_tracking_create_button">Crear el enlace</string>
+    <string name="links_tracking_create_error">Error al crear</string>
     <string name="links_tracking_create_field_name">Nombre interno</string>
     <string name="links_tracking_create_field_name_placeholder">ej.: Campaña de Instagram</string>
     <string name="links_tracking_create_field_url">URL de destino *</string>

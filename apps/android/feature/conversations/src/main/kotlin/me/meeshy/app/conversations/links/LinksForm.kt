@@ -1,21 +1,24 @@
 package me.meeshy.app.conversations.links
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -26,13 +29,19 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import me.meeshy.ui.component.MeeshyInfoNote
 import me.meeshy.ui.component.MeeshyInfoNoteButton
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonSize
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -95,37 +104,46 @@ internal fun LinkField(
     }
 }
 
-/** Le bouton plein de validation d'une feuille : grisé tant que le formulaire est invalide, un cercle pendant l'envoi. */
+/** Le bouton de validation d'une feuille, du kit : grisé tant que le formulaire est invalide, occupé pendant l'envoi. */
 @Composable
 internal fun LinkPrimaryButton(
     text: String,
     enabled: Boolean,
     isLoading: Boolean,
     accent: Color,
-    inProgressDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Button(
+    MeeshyButton(
+        title = text,
         onClick = onClick,
-        enabled = enabled && !isLoading,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .semantics { if (isLoading) stateDescription = inProgressDescription },
-        colors = ButtonDefaults.buttonColors(containerColor = accent, disabledContainerColor = accent.copy(alpha = 0.4f)),
+        modifier = modifier,
+        kind = MeeshyButtonKind.Accent,
+        tint = accent,
+        size = MeeshyButtonSize.S50,
+        width = MeeshyButtonWidth.Fill,
+        isPending = isLoading,
+        enabled = enabled,
+    )
+}
+
+/** La ligne d'erreur d'une feuille : elle se déplie au ressort Meeshy et garde son dernier message pendant qu'elle se replie. */
+@Composable
+internal fun AnimatedLinkFormError(message: String?) {
+    val reduce = LocalReduceMotion.current
+    var last by remember { mutableStateOf(message.orEmpty()) }
+    LaunchedEffect(message) { if (message != null) last = message }
+    AnimatedVisibility(
+        visible = message != null,
+        enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+        exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springFast()) + fadeOut(MeeshyMotion.springFast())),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-            if (isLoading) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-            }
-            Text(text, fontWeight = FontWeight.SemiBold, color = Color.White)
-        }
+        LinkFormError(message ?: last)
     }
 }
 
 @Composable
-internal fun LinkFormError(message: String) {
+private fun LinkFormError(message: String) {
     Text(
         text = message,
         style = MaterialTheme.typography.bodySmall,

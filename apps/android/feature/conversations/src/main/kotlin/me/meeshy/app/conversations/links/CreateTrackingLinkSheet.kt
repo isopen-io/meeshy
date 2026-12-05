@@ -22,6 +22,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,6 +41,7 @@ import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.motion.meeshyExit
 import me.meeshy.ui.motion.meeshyEnter
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -116,13 +118,14 @@ internal fun CreateTrackingLinkSheet(sheet: TrackingCreateSheet, accent: Color, 
                 { value -> viewModel.editForm { it.copy(customToken = value) } }, accent,
                 placeholder = stringResource(R.string.links_tracking_create_token_placeholder), lowercase = true,
             )
-            sheet.error?.let { LinkFormError(it) }
+            val haptics = rememberMeeshyHaptics()
+            LaunchedEffect(sheet.failed) { if (sheet.failed) haptics.error() }
+            AnimatedLinkFormError(stringResource(R.string.links_tracking_create_error).takeIf { sheet.failed })
             LinkPrimaryButton(
                 text = stringResource(R.string.links_tracking_create_button),
                 enabled = form.isValid,
                 isLoading = sheet.isCreating,
                 accent = accent,
-                inProgressDescription = stringResource(R.string.links_tracking_create_in_progress),
                 onClick = viewModel::create,
             )
         }

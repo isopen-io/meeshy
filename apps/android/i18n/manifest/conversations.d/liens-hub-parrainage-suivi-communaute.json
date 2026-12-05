@@ -20,6 +20,7 @@
         {"catalog": "app", "iosKey": "affiliate.create.maxUses.placeholder", "androidName": "links_affiliate_create_max_uses_placeholder", "status": "adopted"},
         {"catalog": "app", "iosKey": "affiliate.create.button", "androidName": "links_affiliate_create_button", "status": "adopted"},
         {"catalog": "app", "iosKey": "affiliate.create.error", "androidName": "links_affiliate_create_error", "status": "adopted"},
+        {"catalog": "app", "iosKey": "affiliate.create.error", "androidName": "links_tracking_create_error", "status": "adopted"},
         {"catalog": "app", "iosKey": "common.active", "androidName": "links_common_active", "status": "adopted"},
         {"catalog": "app", "iosKey": "common.inactive", "androidName": "links_common_inactive", "status": "adopted"},
         {"catalog": "app", "iosKey": "communityLink.sheet.joinLinkPaused", "androidName": "links_community_join_link_paused", "status": "adopted"},

@@ -208,6 +208,7 @@
     <string name="links_section_collapsed">Réduite</string>
     <string name="links_section_expanded">Développée</string>
     <string name="links_tracking_create_button">Créer le lien</string>
+    <string name="links_tracking_create_error">Erreur lors de la création</string>
     <string name="links_tracking_create_field_name">Nom interne</string>
     <string name="links_tracking_create_field_name_placeholder">ex. : Campagne Instagram</string>
     <string name="links_tracking_create_field_url">URL de destination *</string>

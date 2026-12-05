@@ -217,6 +217,7 @@
     <string name="links_section_collapsed">مطوية</string>
     <string name="links_section_expanded">موسّعة</string>
     <string name="links_tracking_create_button">إنشاء الرابط</string>
+    <string name="links_tracking_create_error">خطأ أثناء الإنشاء</string>
     <string name="links_tracking_create_field_name">الاسم الداخلي</string>
     <string name="links_tracking_create_field_name_placeholder">مثال: حملة إنستغرام</string>
     <string name="links_tracking_create_field_url">* رابط الوجهة</string>

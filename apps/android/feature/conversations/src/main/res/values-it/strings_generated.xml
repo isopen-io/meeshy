@@ -208,6 +208,7 @@
     <string name="links_section_collapsed">Ridotta</string>
     <string name="links_section_expanded">Espansa</string>
     <string name="links_tracking_create_button">Crea il link</string>
+    <string name="links_tracking_create_error">Errore durante la creazione</string>
     <string name="links_tracking_create_field_name">Nome interno</string>
     <string name="links_tracking_create_field_name_placeholder">es.: Campagna Instagram</string>
     <string name="links_tracking_create_field_url">URL di destinazione *</string>

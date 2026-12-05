@@ -205,6 +205,7 @@
     <string name="links_section_collapsed">Collapsed</string>
     <string name="links_section_expanded">Expanded</string>
     <string name="links_tracking_create_button">Create the link</string>
+    <string name="links_tracking_create_error">Error while creating</string>
     <string name="links_tracking_create_field_name">Internal name</string>
     <string name="links_tracking_create_field_name_placeholder">e.g. Instagram campaign</string>
     <string name="links_tracking_create_field_url">Destination URL *</string>

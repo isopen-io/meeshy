@@ -250,13 +250,14 @@ private fun AffiliateCreateSheet(sheet: AffiliateCreateSheet, accent: Color, vie
                 openNoteId = openNoteId,
                 onOpenNoteIdChange = { openNoteId = it },
             )
-            if (sheet.failed) LinkFormError(stringResource(R.string.links_affiliate_create_error))
+            val haptics = rememberMeeshyHaptics()
+            LaunchedEffect(sheet.failed) { if (sheet.failed) haptics.error() }
+            AnimatedLinkFormError(stringResource(R.string.links_affiliate_create_error).takeIf { sheet.failed })
             LinkPrimaryButton(
                 text = stringResource(R.string.links_affiliate_create_button),
                 enabled = sheet.form.isSubmittable,
                 isLoading = sheet.isCreating,
                 accent = accent,
-                inProgressDescription = stringResource(R.string.links_tracking_create_in_progress),
                 onClick = viewModel::create,
             )
         }
