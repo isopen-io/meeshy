@@ -69,6 +69,7 @@ object PendingFeedPublications {
         type = if (kind == UnsentPublicationKind.REEL) REEL else POST,
         content = text,
         createdAt = Instant.ofEpochMilli(createdAtMillis).toString(),
+        communityId = communityId,
         author = author?.let { ApiAuthor(id = it.id, username = it.username, displayName = it.displayName, avatar = it.avatar) },
     )
 
