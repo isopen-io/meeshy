@@ -92,7 +92,7 @@ final class MessageListCellSizingTests: XCTestCase {
         func measuredHeight(atY y: CGFloat) -> CGFloat {
             let cell = MessageListCell(frame: CGRect(x: 0, y: y, width: 402, height: 36))
             cell.contentConfiguration = UIHostingConfiguration {
-                MessageDaySeparator(label: "Aujourd'hui", isDark: false)
+                MessageDaySeparator(label: "Aujourd'hui", isDark: false, accentHex: "6366F1")
             }
             .margins(.all, 0)
             host.view.addSubview(cell)

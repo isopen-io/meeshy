@@ -32,6 +32,10 @@ final class ConversationFilKitGuardTests: XCTestCase {
         views + "ConversationView+ComposerBanners.swift",
         views + "ConversationSelectionBar.swift",
         views + "BubbleSwipeContainer.swift",
+        views + "Bubble/MessageDaySeparator.swift",
+        views + "Bubble/MessageDayStickyOverlay.swift",
+        views + "Bubble/BubbleFailedRetryBar.swift",
+        views + "Bubble/BubbleCarouselView.swift",
     ]
 
     /// Verre du kit, et aucun ressort local ; une courbe nommée par un jeton de
@@ -183,5 +187,32 @@ final class ConversationFilKitGuardTests: XCTestCase {
         let mine = BubbleReactionsOverlay.pillAccessibilityLabel(ReactionSummary(emoji: "👍", count: 3, includesMe: true))
         XCTAssertTrue(mine.hasPrefix(label), "réagir soi-même s'ajoute au nom, sans le remplacer")
         XCTAssertGreaterThan(mine.count, label.count)
+    }
+
+    func test_daySeparator_carriesTheConversationAccent_inItsEquality() {
+        let a = MessageDaySeparator(label: "Hier", isDark: false, accentHex: "FF0000")
+        let b = MessageDaySeparator(label: "Hier", isDark: false, accentHex: "00FF00")
+        XCTAssertNotEqual(a, b, "changer l'accent de la conversation repeint la pastille de jour")
+        XCTAssertEqual(a, MessageDaySeparator(label: "Hier", isDark: false, accentHex: "FF0000"))
+    }
+
+    func test_daySeparator_isNonInteractiveKitGlass_withoutHardcodedIndigo() throws {
+        let separator = try source(Self.views + "Bubble/MessageDaySeparator.swift")
+        XCTAssertTrue(separator.contains(".meeshyGlass(in: Capsule())"))
+        XCTAssertFalse(separator.contains("indigo"), "texte et liseré portent l'accent de la conversation")
+    }
+
+    func test_retryBar_readsBothReduceMotionSwitches_andLoopsThroughTheKit() throws {
+        let bar = try source(Self.views + "Bubble/BubbleFailedRetryBar.swift")
+        XCTAssertTrue(bar.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
+        XCTAssertTrue(bar.contains("MeeshyMotion.loopAnimation(.pulse, isRunning: isRetrying, reduce: reduceMotion)"))
+        XCTAssertFalse(bar.contains(".repeatForever("))
+    }
+
+    func test_carousel_closesWithAKitButton_andStillReleasesTheInlinePlayer() throws {
+        let carousel = try source(Self.views + "Bubble/BubbleCarouselView.swift")
+        XCTAssertTrue(carousel.contains("MeeshyGlassButton("))
+        XCTAssertTrue(carousel.contains("SharedAVPlayerManager.shared.releaseInline("), "fermer libère le lecteur vidéo de la page")
+        XCTAssertTrue(carousel.contains(".accessibilityAdjustableAction"), "les points gardent leur action réglable")
     }
 }
