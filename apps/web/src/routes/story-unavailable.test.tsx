@@ -32,6 +32,15 @@ describe('StoryUnavailable — « Story introuvable » et hors ligne', () => {
     expect(calls).toEqual(['retry']);
   });
 
+  test('pendant le nouvel essai, « Réessayer » est occupé et ne relance rien', async () => {
+    const calls: string[] = [];
+    const host = await mounter.mount(<StoryUnavailable language="fr" online onRetry={() => calls.push('retry')} retrying />);
+    const button = host.querySelector<HTMLButtonElement>('button');
+    expect(button?.getAttribute('aria-busy')).toBe('true');
+    await mounter.click(button);
+    expect(calls).toEqual([]);
+  });
+
   test('hors ligne, le titre le dit', async () => {
     const host = await mounter.mount(<StoryUnavailable language="fr" online={false} onRetry={() => undefined} />);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Hors ligne');

@@ -22,3 +22,12 @@ export function viewerMenuShift(params: {
   if (bottom > lowest) return Math.max(highest - top, lowest - bottom);
   return 0;
 }
+
+export function viewerMenuInlineShift(params: { readonly left: number; readonly right: number; readonly viewportWidth: number }): number {
+  const { left, right, viewportWidth } = params;
+  const leftmost = VIEWER_MENU_MARGIN;
+  const rightmost = viewportWidth - VIEWER_MENU_MARGIN;
+  if (left < leftmost) return leftmost - left;
+  if (right > rightmost) return Math.max(leftmost - left, rightmost - right);
+  return 0;
+}

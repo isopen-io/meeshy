@@ -23,7 +23,7 @@ import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { Link, href, navigate } from '@/routes/route-table';
 
-import { StoriesHeader, StoriesLoadError, StoriesLoading } from './stories-parts';
+import { StoriesCreateAction, StoriesHeader, StoriesLoadError, StoriesLoading } from './stories-parts';
 
 /**
  * **« MES STORIES »** (#6149) — le listing que la pastille « moi » du rail
@@ -287,26 +287,7 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
         language={language}
         title={translate(language, 'storiesMine.title')}
         titleRef={titleRef}
-        action={
-          /* LE (+) DE LA BARRE (`MyStoriesView.swift:174-186`) : iOS le pose
-             en tête de barre parce qu'une feuille n'a pas de retour ; ici le
-             début de ligne porte déjà le retour, le (+) prend la fin. Disque
-             de 32 dans une cible de 44. */
-          <Link
-            to="storyCompose"
-            aria-label={translate(language, 'stories.create')}
-            data-my-stories-create
-            className={CHROME_ACTION_HIT_CLASS}
-          >
-            <span
-              aria-hidden="true"
-              className="grid size-8 place-items-center rounded-full text-ios-on-brand"
-              style={{ background: 'var(--color-ios-brand)' }}
-            >
-              <Glyph name="plus" size={GLYPH_SIZE.md} />
-            </span>
-          </Link>
-        }
+        action={<StoriesCreateAction language={language} />}
       />
 
       {online ? null : (
@@ -319,7 +300,7 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
         {chargement ? (
           <StoriesLoading language={language} />
         ) : tray.isError && tray.data === undefined ? (
-          <StoriesLoadError language={language} onRetry={() => void tray.refetch()} />
+          <StoriesLoadError language={language} onRetry={() => void tray.refetch()} retrying={tray.isFetching} />
         ) : mine.length === 0 ? (
           <MyStoriesEmpty language={language} />
         ) : (

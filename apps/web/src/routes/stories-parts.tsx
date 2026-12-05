@@ -1,7 +1,9 @@
 import type { ReactNode, Ref } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
-import { BUTTON, BackGlyph, SCREEN_HEADER_HEIGHT } from '@/components/ui-chrome';
+import { Glyph } from '@/components/glyph';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { BackGlyph, GLYPH_SIZE, SCREEN_HEADER_HEIGHT } from '@/components/ui-chrome';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { Link } from '@/routes/route-table';
@@ -66,15 +68,38 @@ export function StoriesLoading({ language }: { readonly language: InterfaceLangu
   );
 }
 
-export function StoriesLoadError({ language, onRetry }: { readonly language: InterfaceLanguage; readonly onRetry: () => void }) {
+export function StoriesLoadError({
+  language,
+  onRetry,
+  retrying = false,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly onRetry: () => void;
+  readonly retrying?: boolean;
+}) {
   return (
     <div className="grid justify-items-center gap-3 py-8">
       <p role="alert" className="text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
         {translate(language, 'stories.error')}
       </p>
-      <button type="button" onClick={onRetry} className={`${BUTTON.secondary} px-5`} style={{ minHeight: 44 }}>
-        {translate(language, 'common.retry')}
-      </button>
+      <MeeshyButton
+        title={translate(language, 'common.retry')}
+        kind="tinted"
+        size={44}
+        onPress={onRetry}
+        isPending={retrying}
+        pendingLabel={translate(language, 'stories.loading')}
+      />
     </div>
+  );
+}
+
+export function StoriesCreateAction({ language }: { readonly language: InterfaceLanguage }) {
+  return (
+    <Link to="storyCompose" aria-label={translate(language, 'stories.create')} data-stories-create className={CHROME_ACTION_HIT_CLASS}>
+      <span aria-hidden="true" className="grid size-8 place-items-center rounded-full text-ios-on-brand" style={{ background: 'var(--color-ios-brand)' }}>
+        <Glyph name="plus" size={GLYPH_SIZE.md} />
+      </span>
+    </Link>
   );
 }

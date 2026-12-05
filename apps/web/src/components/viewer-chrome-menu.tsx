@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { safeAreaInsets } from '@/lib/view/safe-area';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
-import { viewerMenuShift } from '@/lib/view/viewer-menu-placement';
+import { viewerMenuInlineShift, viewerMenuShift } from '@/lib/view/viewer-menu-placement';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
@@ -118,6 +118,7 @@ export function ViewerMenu({
   const menu = useLayerPresence(open ? true : null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [shift, setShift] = useState(0);
+  const [inline, setInline] = useState<{ readonly dx: number; readonly rtl: boolean }>({ dx: 0, rtl: false });
   /* IL TIENT DANS LA FENÊTRE (#21530) — mesuré sans la transformation d'entrée : la boîte du bouton et la hauteur posée. */
   useLayoutEffect(() => {
     const box = menuRef.current;
@@ -128,10 +129,18 @@ export function ViewerMenu({
     const top = placement === 'beside' ? anchor.bottom - height : anchor.bottom + 4;
     const insets = safeAreaInsets();
     setShift(viewerMenuShift({ top, bottom: top + height, viewportHeight: window.innerHeight, insetTop: insets.top, insetBottom: insets.bottom }));
+    if (placement !== 'below') return;
+    const width = box.offsetWidth;
+    const rtl = (box.closest('[dir]')?.getAttribute('dir') ?? getComputedStyle(box).direction) === 'rtl';
+    const left = rtl ? anchor.left : anchor.right - width;
+    setInline({ dx: viewerMenuInlineShift({ left, right: left + width, viewportWidth: window.innerWidth }), rtl });
   }, [open, placement, items.length]);
   const shown = items.filter((item) => item.onSelect !== undefined);
   if (shown.length === 0) return null;
-  const shifted: CSSProperties = shift === 0 ? {} : placement === 'beside' ? { bottom: `${-shift}px` } : { top: `calc(100% + ${shift}px)` };
+  const shifted: CSSProperties = {
+    ...(shift === 0 ? {} : placement === 'beside' ? { bottom: `${-shift}px` } : { top: `calc(100% + ${shift}px)` }),
+    ...(inline.dx === 0 || placement !== 'below' ? {} : inline.rtl ? { left: `${inline.dx}px` } : { right: `${-inline.dx}px` }),
+  };
 
   return (
     <div ref={rootRef} className="pointer-events-auto relative shrink-0" onPointerDown={(event) => event.stopPropagation()}>

@@ -84,7 +84,6 @@ describe('StoriesLoadError — une erreur offre de réessayer, comme le lecteur'
     await loadInterfaceCatalog('fr');
     const html = renderToStaticMarkup(<StoriesLoadError language="fr" onRetry={() => undefined} />);
     expect(html).toContain('Les stories n&#x27;ont pas pu être chargées.');
-    expect(html).toMatch(/<button[^>]*type="button"[^>]*>Réessayer<\/button>/);
-    expect(html).toContain('min-height:44px');
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*data-kit-button[^>]*data-size="44"[\s\S]*?>Réessayer<\/span>/);
   });
 });

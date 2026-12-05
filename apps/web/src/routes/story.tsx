@@ -761,7 +761,12 @@ export default function StoryScreen() {
       ) : refusalView === 'notice' ? (
         <RefusedContentNotice language={interfaceLanguage} onBack={closeViewer} />
       ) : notFound ? (
-        <StoryUnavailable language={interfaceLanguage} online={online} onRetry={() => void (visitor ? fallback.refetch() : feed.refetch())} />
+        <StoryUnavailable
+          language={interfaceLanguage}
+          online={online}
+          onRetry={() => void (visitor ? fallback.refetch() : feed.refetch())}
+          retrying={visitor ? fallback.isFetching : feed.isFetching}
+        />
       ) : group !== undefined && identity !== null && currentStory !== undefined && playablePosition !== null && playablePosition !== 'close' ? (
         <div
           ref={sceneRef}
