@@ -47,6 +47,7 @@ export function ViewerInfoLine({
           node: (
             <span data-viewer-duration={duration.remaining ? 'remaining' : 'total'} className="tabular-nums">
               <span className="sr-only">{translate(language, duration.remaining ? 'media.video.remaining' : 'media.video.duration')} </span>
+              {duration.remaining ? <span aria-hidden="true">−</span> : null}
               {duration.label}
             </span>
           ),

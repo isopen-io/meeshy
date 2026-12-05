@@ -11,6 +11,7 @@ import type { Attachment, Message } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { dropCarriedAudio } from '@/lib/view/audio-carry';
 import { ThreadMediaContext } from '@/lib/view/thread-media-context';
+import { viewerLeaves } from '@/test-support/viewer-leave';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Attachments } from './attachment-blocks';
@@ -171,6 +172,7 @@ describe('MediaViewer — la page audio (#8333)', () => {
     act(() => {
       dialog()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
+    await viewerLeaves();
     expect(closed).toBe(1);
   });
 
