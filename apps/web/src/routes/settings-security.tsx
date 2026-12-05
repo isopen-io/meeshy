@@ -31,6 +31,7 @@ import { orderedSessions, sessionFields, sessionTitle, withoutSessions, type Ses
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
 import { sessionsHint } from '@/routes/settings-sessions-hint';
+import { loadE2eeDevicesPanel } from '@/routes/settings-panel-modules';
 import { E2EE_DEVICES_PANEL, SECURITY_PANEL_PARAM } from '@/routes/settings-sections';
 
 /**
@@ -231,6 +232,7 @@ export function SettingsSecurityScreen({
               to="settings"
               search={{ [SECURITY_PANEL_PARAM]: E2EE_DEVICES_PANEL }}
               data-settings-e2ee-devices-row
+              onPointerDown={() => void loadE2eeDevicesPanel()}
               className="flex items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2"
               style={{ minHeight: 52, outlineColor: 'var(--color-ios-brand)' }}
             >

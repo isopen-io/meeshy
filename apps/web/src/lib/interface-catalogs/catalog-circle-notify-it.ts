@@ -30,6 +30,8 @@ const it = {
   'circleNotify.loading': 'Caricamento…',
   'circleNotify.unavailable': 'Impossibile leggere queste impostazioni.',
   'circleNotify.retry': 'Riprova',
+  'settings.notif.push': 'Notifiche push',
+  'settings.notif.email': 'E-mail',
 } as const satisfies CircleNotifyCatalog;
 
 export default it;

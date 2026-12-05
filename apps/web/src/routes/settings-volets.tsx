@@ -1,0 +1,65 @@
+import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
+import { translate } from '@/lib/i18n-catalog';
+import type { InterfaceLanguage } from '@/lib/interface-language';
+import { useDevicePushRow } from '@/lib/push/use-device-push';
+import { useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
+import { SettingsAnnounce } from '@/routes/settings-announce';
+import { CircleNotifySection } from '@/routes/settings-circle-notify';
+import { useSettingsPreferences } from '@/routes/settings-preferences';
+import { PublisherPageSection } from '@/routes/settings-publisher-page';
+import { NotificationsSection, PrivacySection, SettingsContent, SettingsHeaderBar, SettingsOfflineNotice } from '@/routes/settings-sections';
+
+/**
+ * **LES VOLETS NOTIFICATIONS ET CONFIDENTIALITÉ** (#21807) — miroirs de
+ * `NotificationSettingsView` et `PrivacySettingsView`, poussés depuis une
+ * rangée de l'accueil (`?volet=notifications`, `?volet=confidentialite`) et
+ * chargés à la demande avec le fragment de catalogue qui nomme Push et E-mail.
+ * Un réglage désigné par `?reglage=` y reçoit le focus.
+ */
+export const prepareSettingsVolet = async (language: InterfaceLanguage): Promise<void> => {
+  await loadCircleNotifyCatalog(language);
+};
+
+export function SettingsNotificationsVolet({ language }: { readonly language: InterfaceLanguage }) {
+  const preferences = useSettingsPreferences(language);
+  const device = useDevicePushRow();
+  useSettingFocusFromAddress();
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-settings-volet="notifications">
+      <SettingsHeaderBar language={language} back="settings" title={translate(language, 'settings.section.notifications')} />
+      <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
+        <SettingsContent>
+          {preferences.online ? null : <SettingsOfflineNotice language={language} />}
+          <NotificationsSection
+            language={language}
+            device={device}
+            view={preferences.view}
+            disabled={!preferences.online}
+            onToggle={preferences.toggle}
+            onRetry={preferences.refetch}
+          />
+          <CircleNotifySection language={language} enabled={preferences.enabled} online={preferences.online} onOutcome={preferences.reportOutcome} />
+        </SettingsContent>
+      </main>
+      <SettingsAnnounce text={preferences.notice ?? ''} data="data-settings-notice" />
+    </div>
+  );
+}
+
+export function SettingsPrivacyVolet({ language }: { readonly language: InterfaceLanguage }) {
+  const preferences = useSettingsPreferences(language);
+  useSettingFocusFromAddress();
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-settings-volet="confidentialite">
+      <SettingsHeaderBar language={language} back="settings" title={translate(language, 'settings.privacy.title')} />
+      <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
+        <SettingsContent>
+          {preferences.online ? null : <SettingsOfflineNotice language={language} />}
+          <PrivacySection language={language} view={preferences.view} disabled={!preferences.online} onToggle={preferences.toggle} onRetry={preferences.refetch} />
+          <PublisherPageSection language={language} enabled={preferences.enabled} online={preferences.online} onOutcome={preferences.reportOutcome} />
+        </SettingsContent>
+      </main>
+      <SettingsAnnounce text={preferences.notice ?? ''} data="data-settings-notice" />
+    </div>
+  );
+}

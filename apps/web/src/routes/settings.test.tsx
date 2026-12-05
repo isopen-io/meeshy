@@ -6,7 +6,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import type { AppPreferences } from '@/lib/api/app-preferences';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
 import { loadDeviceTranslationCatalog } from '@/lib/i18n-device-translation-catalog';
+import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 
 import {
   AboutSection,
@@ -36,7 +38,7 @@ import {
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
-  await loadDeviceTranslationCatalog('fr');
+  await Promise.all([loadDeviceTranslationCatalog('fr'), ...SUPPORTED_INTERFACE_LANGUAGES.map((language) => loadCircleNotifyCatalog(language))]);
 });
 
 afterAll(async () => {
@@ -490,7 +492,7 @@ describe('l’apparence', () => {
 describe('les notifications', () => {
   test('les notifications poussées et leur son, dans leur état réel', () => {
     const host = dom(<NotificationsSection language="fr" view={ready({ soundEnabled: false })} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(switchNamed(host, 'Notifications')?.getAttribute('aria-checked')).toBe('true');
+    expect(switchNamed(host, 'Notifications push')?.getAttribute('aria-checked')).toBe('true');
     expect(switchNamed(host, 'Sons')?.getAttribute('aria-checked')).toBe('false');
   });
 
@@ -649,9 +651,9 @@ describe('les notifications', () => {
 
   /* Le legacy est décommissionné (#6702) : les options fines de notification
      n'ont plus d'adresse où mener. MASQUÉES — ni lien, ni rangée inerte. */
-  test('les options fines, non portées, ne sont pas offertes', () => {
+  test('les options fines, non portées, ne sont pas offertes : le seul lien est celui de l’e-mail (#21807)', () => {
     const host = dom(<NotificationsSection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(host.querySelectorAll('a')).toHaveLength(0);
+    expect([...host.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(['/settings/notifications']);
     expect(host.textContent).not.toContain("Plus d'options");
   });
 });

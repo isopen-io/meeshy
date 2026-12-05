@@ -1,0 +1,90 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+
+import { appQueryClient } from '@/lib/api/query-client';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { createActMounter } from '@/test-support/act-mount';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+
+import SettingsScreen from './settings';
+
+/**
+ * LES VOLETS, MONTÉS (#21807) — l'adresse ouvre le volet, ses bascules y
+ * vivent, et un réglage désigné par `?reglage=` ouvre le volet qui le porte.
+ */
+
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+const mounter = createActMounter();
+
+beforeAll(async () => {
+  ensureHappyDomRegistered();
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await loadInterfaceCatalog('fr');
+});
+
+afterAll(async () => {
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
+  await releaseHappyDomIfRegistered();
+});
+
+afterEach(() => {
+  mounter.unmountAll();
+  appQueryClient.clear();
+  at('/');
+});
+
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const until = async (ready: () => boolean) => {
+  for (let i = 0; i < 120 && !ready(); i += 1) await act(settle);
+  expect(ready()).toBe(true);
+};
+
+const at = (path: string): void => {
+  const happyDom: unknown = Reflect.get(window, 'happyDOM');
+  const setUrl: unknown = typeof happyDom === 'object' && happyDom !== null ? Reflect.get(happyDom, 'setURL') : undefined;
+  if (typeof setUrl === 'function') Reflect.apply(setUrl, happyDom, [`http://localhost${path}`]);
+};
+
+const screen = () => (
+  <QueryClientProvider client={appQueryClient}>
+    <SettingsScreen />
+  </QueryClientProvider>
+);
+
+const switches = (host: HTMLElement) => [...host.querySelectorAll('[role="switch"]')].map((node) => node.getAttribute('data-setting'));
+
+describe('les volets des réglages', () => {
+  test('l’accueil ne déroule plus les bascules de confidentialité ni de notification', async () => {
+    at('/settings');
+    const host = await mounter.mount(screen());
+    await until(() => host.querySelector('[data-settings-notifications]') !== null);
+    expect(switches(host).filter((key) => key === 'pushEnabled' || key === 'showOnlineStatus')).toEqual([]);
+    expect(host.querySelector('[data-settings-privacy]')?.getAttribute('href')).toBe('/settings?volet=confidentialite');
+  });
+
+  test('`?volet=notifications` ouvre le volet : son titre, son retour, ses bascules dans l’ordre d’iOS', async () => {
+    at('/settings?volet=notifications');
+    const host = await mounter.mount(screen());
+    await until(() => host.querySelector('[data-setting="pushEnabled"]') !== null);
+    expect(host.querySelector('h1')?.textContent).toBe('Notifications');
+    expect(host.querySelector('header a')?.getAttribute('href')).toBe('/settings');
+    expect(switches(host).slice(0, 2)).toEqual(['pushEnabled', 'soundEnabled']);
+    expect(switches(host)).toHaveLength(8);
+  });
+
+  test('`?volet=confidentialite` porte les huit bascules de confidentialité', async () => {
+    at('/settings?volet=confidentialite');
+    const host = await mounter.mount(screen());
+    await until(() => host.querySelector('[data-setting="showOnlineStatus"]') !== null);
+    expect(host.querySelector('h1')?.textContent).toBe('Confidentialité');
+    expect(switches(host)).toHaveLength(8);
+  });
+
+  test('un réglage désigné qui vit dans un volet ouvre ce volet', async () => {
+    at('/settings?reglage=bringEnabled');
+    const host = await mounter.mount(screen());
+    await until(() => host.querySelector('[data-setting="bringEnabled"]') !== null);
+    expect(host.querySelector('[data-settings-volet]')?.getAttribute('data-settings-volet')).toBe('notifications');
+  });
+});

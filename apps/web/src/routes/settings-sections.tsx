@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
 
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
@@ -8,6 +8,7 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import type { GlyphName } from '@/components/glyphs';
 import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
 import { InfoHintScope, InfoNoted, type InfoHint } from '@/components/info-hint';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import {
   GroupedSection,
   RowIcon,
@@ -19,16 +20,19 @@ import {
 import type { AppPreferences } from '@/lib/api/app-preferences';
 import type { DeviceTranslationSetting } from '@/lib/device-translation/use-device-translation-setting';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import { translateCircleNotify } from '@/lib/i18n-circle-notify-catalog';
 import { isDeviceTranslationCatalogLoaded, loadDeviceTranslationCatalog, translateDeviceTranslation } from '@/lib/i18n-device-translation-catalog';
 import { isLicencesCatalogLoaded, loadLicencesCatalog, translateLicences } from '@/lib/i18n-licences-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 import { appInstitutionalHref } from '@/lib/institutional-href';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { ThemePreference } from '@/lib/scheme';
+import { NOTIFICATIONS_PANEL, PANEL_PARAM, PRIVACY_PANEL } from '@/lib/settings/panels';
 import { initialsOf } from '@/lib/view/conversation';
 import type { DevicePushRow } from '@/lib/push/use-device-push';
 import { Link } from '@/routes/route-table';
 import { MediaDownloadRows } from '@/routes/settings-media-download';
+import { loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
 import { SettingsSwitch } from '@/routes/settings-switch';
 import { useMyRing } from '@/lib/profile-decor/my-ring';
 import { impact } from '@/lib/view/haptics';
@@ -51,11 +55,9 @@ import { impact } from '@/lib/view/haptics';
  * données à la sienne (`routes/data-export.tsx`, #6725) : aucun contrôle des
  * réglages ne vise plus une autre origine.
  *
- * **Divergence assumée : la confidentialité est une SECTION, pas une feuille.**
- * iOS la range derrière une rangée de « Compte » (`PrivacySettingsView`) parce
- * que sa feuille porte cinq sections ; la v2.0 n'en porte que les quatre
- * bascules que la passerelle obéit, et une feuille pour quatre bascules
- * coûterait un geste de plus à chaque visite (dimension 7).
+ * **La confidentialité et les notifications sont des VOLETS** (#21807), comme
+ * les feuilles d'iOS (`PrivacySettingsView`, `NotificationSettingsView`) :
+ * huit bascules chacune, l'accueil n'en porte que la rangée.
  */
 
 export const SETTINGS_HEADER_HEIGHT = 64;
@@ -131,11 +133,20 @@ function Chevron() {
   );
 }
 
-export function SettingsHeaderBar({ language }: { readonly language: InterfaceLanguage }) {
+export function SettingsHeaderBar({
+  language,
+  back = 'list',
+  title,
+}: {
+  readonly language: InterfaceLanguage;
+  /** Un volet ramène aux réglages ; l'accueil, aux conversations. */
+  readonly back?: 'list' | 'settings';
+  readonly title?: string;
+}) {
   return (
     <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: SETTINGS_HEADER_HEIGHT }}>
       <Link
-        to="list"
+        to={back}
         aria-label={translate(language, 'pending.back')}
         className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
@@ -145,7 +156,7 @@ export function SettingsHeaderBar({ language }: { readonly language: InterfaceLa
         </ChromeActionDisc>
       </Link>
       <h1 className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: SECTION_INK }}>
-        {translate(language, 'settings.title')}
+        {title ?? translate(language, 'settings.title')}
       </h1>
     </header>
   );
@@ -192,7 +203,14 @@ export function ProfileCard({ language, user }: { readonly language: InterfaceLa
 export function AccountSection({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <GroupedSection id="settings-account" title={upper(language, 'settings.section.account')} icon={SECTION_ICON({ set: 'ecran', name: 'userCircle' })}>
-      <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: SECURITY_PANEL }} data-settings-security className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="settings" search={{ [PANEL_PARAM]: PRIVACY_PANEL }} data-settings-privacy onPointerDown={() => void loadVoletsPanel()} className={ROW_CLASS} style={ROW_STYLE}>
+        <RowIcon tint="var(--ios-indigo-500)">
+          <IconOf icon={{ set: 'socle', name: 'lock' }} size={15} />
+        </RowIcon>
+        <RowText label={translate(language, 'settings.privacy.title')} />
+        <Chevron />
+      </Link>
+      <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: SECURITY_PANEL }} data-settings-security onPointerDown={() => void loadSecurityPanel()} className={ROW_CLASS} style={ROW_STYLE}>
         <RowIcon>
           <IconOf icon={{ set: 'ecran', name: 'shieldCheck' }} size={15} />
         </RowIcon>
@@ -301,7 +319,7 @@ function LocalToggleRow({
    Profil. */
 function ShopRow({ language }: { readonly language: InterfaceLanguage }) {
   return (
-    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: PACKS_PANEL }} data-settings-packs className={ROW_CLASS} style={ROW_STYLE}>
+    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: PACKS_PANEL }} data-settings-packs onPointerDown={() => void loadPacksPanel()} className={ROW_CLASS} style={ROW_STYLE}>
       <RowIcon tint="var(--ios-indigo-400)">
         <IconOf icon={{ set: 'ecran', name: 'sparkle' }} size={15} />
       </RowIcon>
@@ -368,19 +386,21 @@ type ToggleSpec = {
 function ToggleRow({
   language,
   spec,
+  name,
   checked,
   disabled,
   onToggle,
 }: {
   readonly language: InterfaceLanguage;
   readonly spec: ToggleSpec;
+  readonly name?: string;
   readonly checked: boolean;
   readonly disabled: boolean;
   readonly onToggle: (key: BooleanPreference, value: boolean) => void;
 }) {
   const captionId = useId();
   const noteId = useId();
-  const label = translate(language, spec.label);
+  const label = name ?? translate(language, spec.label);
   const note = rowNote(language, spec.note);
   const describedBy = [spec.caption === undefined ? undefined : captionId, note === undefined ? undefined : noteId].filter((id) => id !== undefined).join(' ');
   return (
@@ -398,6 +418,8 @@ function Toggles({
   language,
   view,
   specs,
+  names = {},
+  after = {},
   disabled,
   onToggle,
   onRetry,
@@ -405,6 +427,10 @@ function Toggles({
   readonly language: InterfaceLanguage;
   readonly view: PreferencesView;
   readonly specs: readonly ToggleSpec[];
+  /** Le nom d'une bascule qui ne vit pas dans le catalogue d'interface. */
+  readonly names?: Partial<Record<BooleanPreference, string>>;
+  /** Une rangée posée juste après une bascule. */
+  readonly after?: Partial<Record<BooleanPreference, ReactNode>>;
   readonly disabled: boolean;
   readonly onToggle: (key: BooleanPreference, value: boolean) => void;
   readonly onRetry: () => void;
@@ -445,9 +471,15 @@ function Toggles({
   }
   return (
     <>
-      {specs.map((spec) => (
-        <ToggleRow key={spec.key} language={language} spec={spec} checked={view.preferences[spec.key]} disabled={disabled} onToggle={onToggle} />
-      ))}
+      {specs.map((spec) => {
+        const name = names[spec.key];
+        return (
+          <Fragment key={spec.key}>
+            <ToggleRow language={language} spec={spec} {...(name === undefined ? {} : { name })} checked={view.preferences[spec.key]} disabled={disabled} onToggle={onToggle} />
+            {after[spec.key] ?? null}
+          </Fragment>
+        );
+      })}
     </>
   );
 }
@@ -574,7 +606,47 @@ export function NotificationsSection({
   return (
     <GroupedSection id="settings-notifications" title={upper(language, 'settings.section.notifications')} icon={SECTION_ICON({ set: 'socle', name: 'bell' })}>
       {device !== null && device.permission !== 'granted' ? <DevicePushRowView language={language} device={device} /> : null}
-      <Toggles language={language} view={view} specs={NOTIFICATION_TOGGLES} disabled={disabled} onToggle={onToggle} onRetry={onRetry} />
+      <Toggles
+        language={language}
+        view={view}
+        specs={NOTIFICATION_TOGGLES}
+        names={{ pushEnabled: translateCircleNotify(language, 'settings.notif.push') }}
+        after={{ pushEnabled: <EmailNotificationsRow language={language} /> }}
+        disabled={disabled}
+        onToggle={onToggle}
+        onRetry={onRetry}
+      />
+    </GroupedSection>
+  );
+}
+
+/* L'E-MAIL (#21807) — juste après Push, comme `NotificationSettingsView` : la
+   rangée mène à la page des e-mails de Meeshy, qui lit l'état, fait le geste
+   optimiste et dit le refus. */
+function EmailNotificationsRow({ language }: { readonly language: InterfaceLanguage }) {
+  return (
+    <Link to="settingsNotifications" data-settings-email className={ROW_CLASS} style={ROW_STYLE}>
+      <RowIcon tint="var(--ios-indigo-400)">
+        <IconOf icon={{ set: 'socle', name: 'envelopeOpen' }} size={15} />
+      </RowIcon>
+      <RowText label={translateCircleNotify(language, 'settings.notif.email')} />
+      <Chevron />
+    </Link>
+  );
+}
+
+/* LE BLOC « NOTIFICATIONS » DE L'ACCUEIL (#21807) — une rangée vers le volet,
+   comme la rangée qui pousse `NotificationSettingsView` sur iOS. */
+export function NotificationsEntrySection({ language }: { readonly language: InterfaceLanguage }) {
+  return (
+    <GroupedSection id="settings-notifications-entry" title={upper(language, 'settings.section.notifications')} icon={SECTION_ICON({ set: 'socle', name: 'bell' })}>
+      <Link to="settings" search={{ [PANEL_PARAM]: NOTIFICATIONS_PANEL }} data-settings-notifications onPointerDown={() => void loadVoletsPanel()} className={ROW_CLASS} style={ROW_STYLE}>
+        <RowIcon tint="var(--color-error)">
+          <IconOf icon={{ set: 'ecran', name: 'bellRinging' }} size={15} />
+        </RowIcon>
+        <RowText label={translate(language, 'settings.section.notifications')} />
+        <Chevron />
+      </Link>
     </GroupedSection>
   );
 }
@@ -773,7 +845,7 @@ function LicencesRow({ language }: { readonly language: InterfaceLanguage }) {
   }, [language]);
   if (!isLicencesCatalogLoaded(language)) return null;
   return (
-    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: LICENCES_PANEL }} data-settings-licences className={ROW_CLASS} style={ROW_STYLE}>
+    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: LICENCES_PANEL }} data-settings-licences onPointerDown={() => void loadLicencesPanel()} className={ROW_CLASS} style={ROW_STYLE}>
       <RowIcon tint="var(--ios-indigo-400)">
         <GlyphSvg glyph={SETTINGS_GLYPHS.fileText} size={15} />
       </RowIcon>
@@ -859,5 +931,24 @@ export function SettingsContent({ children }: { readonly children: ReactNode }) 
         {children}
       </div>
     </InfoHintScope>
+  );
+}
+
+/**
+ * LE VOLET QUI SE CHARGE (#21807) — un volet est chargé à la demande ; tant que
+ * son morceau arrive, l'écran garde son en-tête et son retour, et dessine des
+ * cartes squelettes du kit au lieu d'un écran vide.
+ */
+export function SettingsPanelFallback({ language }: { readonly language: InterfaceLanguage }) {
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-settings-panel-fallback aria-busy="true">
+      <SettingsHeaderBar language={language} back="settings" />
+      <div className="mx-auto grid w-full max-w-xl gap-4 px-4 pt-2">
+        <span className="sr-only">{translate(language, 'settings.loading')}</span>
+        {[0, 1, 2].map((index) => (
+          <MeeshySkeleton key={index} shape={{ kind: 'card', aspect: 3, radius: 20 }} />
+        ))}
+      </div>
+    </div>
   );
 }

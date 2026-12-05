@@ -30,6 +30,8 @@ const ar = {
   'circleNotify.loading': 'جارٍ التحميل…',
   'circleNotify.unavailable': 'تعذّرت قراءة هذه الإعدادات.',
   'circleNotify.retry': 'إعادة المحاولة',
+  'settings.notif.push': 'الإشعارات الفورية',
+  'settings.notif.email': 'البريد الإلكتروني',
 } as const satisfies CircleNotifyCatalog;
 
 export default ar;
