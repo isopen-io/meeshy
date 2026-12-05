@@ -21,14 +21,15 @@ import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useConversationPreferences } from '@/lib/view/use-conversation-preferences';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { Link } from '@/routes/route-table';
 
 /**
  * **LES MESSAGES FAVORIS** (#7286, second lot) — `/me/starred-messages`,
  * miroir de `StarredMessagesView.swift`, lu sur le contrat de #7377.
  *
- * **LA PORTE EST CELLE D'iOS** : Réglages › Outils, en PREMIÈRE rangée — d'où
- * le retour vers `/settings`. Le favori se POSE depuis « Plus… » dans le fil
+ * **LA PORTE EST LA SECTION « CONTENU ENREGISTRÉ » DU PROFIL** : le chevron
+ * revient à l'origine, `/me` en repli. Le favori se POSE depuis « Plus… » dans le fil
  * (#7378) ; cet écran le RELIT.
  *
  * **UNE LIGNE** : l'auteur, la date du message, l'extrait (quatre lignes au
@@ -61,8 +62,10 @@ export function StarredMessagesHeader() {
   return (
     <header className="flex shrink-0 items-center gap-2 px-3" style={{ height: HEADER_HEIGHT }}>
       <Link
-        to="settings"
-        aria-label={translate(language, 'starred.messages.back')}
+        to="profile"
+        replace
+        onClick={returnToOrigin}
+        aria-label={translate(language, 'common.back')}
         className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >

@@ -180,7 +180,6 @@ const fr = {
   'starred.messages.notStarrable': 'Ce message ne peut pas être mis en favori',
   'settings.tools.starred': 'Messages favoris',
   'starred.messages.title': 'Messages favoris',
-  'starred.messages.back': 'Retour aux réglages',
   'starred.messages.loading': 'Chargement des messages favoris',
   'starred.messages.empty.title': 'Aucun message favori',
   'starred.messages.empty.subtitle': 'Appuyez longuement sur un message et choisissez « Ajouter aux favoris » pour le retrouver ici.',

@@ -195,7 +195,6 @@ const pt = {
   'starred.messages.notStarrable': 'Esta mensagem não pode ser adicionada aos favoritos',
   'settings.tools.starred': 'Mensagens favoritas',
   'starred.messages.title': 'Mensagens favoritas',
-  'starred.messages.back': 'Voltar às configurações',
   'starred.messages.loading': 'Carregando suas mensagens favoritas',
   'starred.messages.empty.title': 'Nenhuma mensagem favorita',
   'starred.messages.empty.subtitle': 'Mantenha uma mensagem pressionada e escolha “Adicionar aos favoritos” para encontrá-la aqui.',
