@@ -4,7 +4,7 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import { MeeshyFigure, MeeshyFigureBand, type MeeshyFigureProps } from '@/components/kit/meeshy-figures';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { Link } from '@/routes/route-table';
-import { GroupedSection, SECTION_CARD_STYLE } from '@/components/grouped-section';
+import { SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
 import type {  PublicProfileStats } from '@/lib/api/public-profile';
@@ -147,12 +147,8 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
   const resting = actions.filter((kind) => !TUCKED_ACTIONS.includes(kind));
   const tucked = actions.filter((kind) => TUCKED_ACTIONS.includes(kind));
   return (
-    <GroupedSection
-      id="user-profile-relation"
-      title={translate(language, 'userProfile.section.relation')}
-      icon={<GlyphSvg glyph={PROFILE_GLYPHS.userPlus} size={12} />}
-      card={false}
-    >
+    <section className="grid gap-2">
+      {relation.kind === 'friend' ? null : <MeeshySectionHeader title={translate(language, 'userProfile.relation.circle.title')} level={2} />}
       <div data-profile-relation={relation.kind} className="grid gap-2">
         {signedIn ? (
           <>
@@ -182,7 +178,7 @@ export const ProfileRelationSection = memo(function ProfileRelationSection({
           </div>
         )}
       </div>
-    </GroupedSection>
+    </section>
   );
 });
 

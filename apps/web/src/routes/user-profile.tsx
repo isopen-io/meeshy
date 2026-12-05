@@ -47,7 +47,7 @@ import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
 import { ProfileInCommonSection } from '@/routes/user-profile-in-common';
 import { ProfileCardSection } from '@/routes/user-profile-card';
-import { ProfileRelationRows, rowOffered } from '@/routes/user-profile-relation-rows';
+import { preloadRelationRows, ProfileRelationRows, rowOffered } from '@/routes/user-profile-relation-rows';
 import { useRelationCircleVerdict } from '@/routes/user-profile-circle-verdict';
 import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 import {
@@ -283,7 +283,9 @@ export function UserProfileView({ username }: { readonly username: string }) {
   const safetyKinds = useMemo(() => actions.filter(isTuckedAction), [actions]);
   const showsFaces = person !== undefined && relation.kind !== 'blocked' && !isSelf;
   useEffect(() => {
-    if (showsFaces) void loadProfileNextCatalog(language).catch(() => undefined);
+    if (!showsFaces) return;
+    void loadProfileNextCatalog(language).catch(() => undefined);
+    void preloadRelationRows().catch(() => undefined);
   }, [showsFaces, language]);
   const write = showsFaces && signedIn && face === 'vitrine' ? openWriteOf(items, actions) : null;
 
@@ -388,16 +390,14 @@ export function UserProfileView({ username }: { readonly username: string }) {
                             pending={pending}
                             onAction={onAction}
                             onSignIn={onSignIn}
-                            circle={
-                              signedIn && (relation.kind === 'friend' || relation.kind === 'none') ? (
-                                <>
-                                <ProfileRelationRows language={language} person={person} relation={relation} viewerId={viewerId} items={rowItems} announce={announce} />
-                                {ladder !== null && relation.kind === 'friend' ? <CircleLadderCard language={language} ladder={ladder} name={name} compact /> : null}
-                              </>
-                              ) : null
-                            }
+                            circle={ladder === null || relation.kind === 'friend' ? null : <CircleLadderCard language={language} ladder={ladder} name={name} compact />}
                           />
-                          {ladder === null || (signedIn && relation.kind === 'friend') ? null : <CircleLadderCard language={language} ladder={ladder} name={name} />}
+                          {signedIn && (relation.kind === 'friend' || relation.kind === 'none') ? (
+                            <div data-profile-relation-rows="" className="grid gap-2">
+                              <ProfileRelationRows language={language} person={person} relation={relation} viewerId={viewerId} items={rowItems} announce={announce} />
+                              {ladder !== null && relation.kind === 'friend' ? <CircleLadderCard language={language} ladder={ladder} name={name} compact /> : null}
+                            </div>
+                          ) : null}
                           {nextCircles === null ? null : <ProfileNextCircles language={language} steps={nextCircles} name={name} />}
                       </>
                       {/* APPELER suit le verdict du cercle commun : un appel qu'il ferme a sa rangée verrouillée, jamais un bouton à côté. */}

@@ -266,6 +266,19 @@ describe('ProfileRelationSection — un contrôle existe s’il a un effet', () 
     expect([...el.querySelectorAll('[data-profile-action]')].every((n) => n.hasAttribute('disabled'))).toBe(true);
   });
 
+  test('un ami : la section n’a ni titre ni icône — les outils ne se rangent sous aucun « Connexion »', () => {
+    const el = relationSection({ relation: { kind: 'friend' } });
+    expect(el.querySelector('h2, [role="heading"]')).toBeNull();
+    expect(el.textContent).not.toContain('Connexion');
+  });
+
+  test('sans lien servi, la section se titre « Notre cercle », sans icône', () => {
+    const el = relationSection({ relation: { kind: 'none' } });
+    const heading = el.querySelector('h2, [role="heading"]');
+    expect(heading?.textContent).toBe('Notre cercle');
+    expect(heading?.querySelector('svg')).toBeNull();
+  });
+
   test('un CONTACT ne se redemande pas : écrire au repos, bloquer et signaler derrière ⋯', () => {
     const el = relationSection({ relation: { kind: 'friend' } });
     expect([...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual(['write']);

@@ -152,3 +152,14 @@ describe('la pilule de relation dit le cercle commun dans le héros (planche, lo
     expect(el.querySelector('[data-profile-relation-pill]')).toBeNull();
   });
 });
+
+describe('les rangées de relation ne poussent pas les gestes déjà peints', () => {
+  test('elles vivent hors de la section relationnelle, après elle', async () => {
+    const el = await mountActions(verdictOf({ granted: 'PUBLIC' }));
+    const section = el.querySelector('[data-profile-relation]');
+    const rows = el.querySelector('[data-profile-relation-rows]');
+    expect(rows).not.toBeNull();
+    expect(section?.contains(rows)).toBe(false);
+    expect(section !== null && rows !== null && Boolean(section.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+});

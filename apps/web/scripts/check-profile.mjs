@@ -461,21 +461,22 @@ try {
       });
       check(debordementPublic === 0, `${label} : /u/ — le sélecteur de faces n'élargit pas la colonne (débord ${debordementPublic} px)`);
 
-      const publicSections = await page.$$eval('#contenu section h2', (els) => els.map((el) => (el.textContent ?? '').trim()));
+      const publicSections = await page.$$eval('[data-profile-face="actions"] :is(h2, [role="heading"][aria-level="2"])', (els) => els.map((el) => (el.textContent ?? '').trim()));
       check(
-        JSON.stringify(publicSections) === JSON.stringify(['CONNEXION']),
-        `${label} : /u/ — la face Actions porte la connexion, sans bloc du jeu (#10092 : niveau et rang vivent sur la bannière) (${JSON.stringify(publicSections)})`,
+        publicSections[0] === 'Notre cercle' && !publicSections.includes('CONNEXION') && publicSections.filter((title) => title === 'Notre cercle').length === 1,
+        `${label} : /u/ — sans lien servi, la face Actions s'ouvre sur « Notre cercle », dit une fois, sans bloc du jeu (#10092 : niveau et rang vivent sur la bannière) (${JSON.stringify(publicSections)})`,
       );
       await capture(page, `profil-public-${scheme}-${width}x${height}`);
       const detailsRest = await reachAtRest(page, REACH);
-      const underFacesBar = await page.evaluate((selector) =>
-        [...document.querySelectorAll(selector)]
+      const underFacesBar = await page.evaluate((selector) => {
+        const barTop = document.querySelector('[data-profile-faces-bar]')?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
+        return [...document.querySelectorAll(selector)]
           .filter((el) => {
             const r = el.getBoundingClientRect();
-            return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('[data-profile-faces-bar]') != null;
+            return r.top >= barTop && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('[data-profile-faces-bar]') != null;
           })
-          .map((el) => el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 40)),
-      REACH.controls);
+          .map((el) => el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 40));
+      }, REACH.controls);
       const detailsBlocked = detailsRest.controls.filter((c) => !c.ok && !underFacesBar.includes(c.nom));
       check(detailsBlocked.length === 0, `${label} : /u/ Détails — aucun contrôle volé à son centre au repos — ${JSON.stringify(detailsBlocked)}`);
       const detailsScrolled = await reachScrolled(page);
@@ -499,6 +500,8 @@ try {
       await page.click('[data-profile-face-tab="vitrine"]');
       await page.waitForSelector('[data-profile-face="vitrine"] [data-profile-stats]');
       check((await page.$('[data-profile-faces-bar] [data-profile-talk]')) !== null, `${label} : /u/ Vitrine — « Écrire » est le bouton rond à droite des faces`);
+      const parlerGlyphe = await contrastOf(page, '[data-profile-faces-bar] [data-profile-talk] svg');
+      check(parlerGlyphe !== null && parlerGlyphe >= 3, `${label} : /u/ Vitrine — le glyphe de « Parler » tient 3:1 sur son verre (WCAG 1.4.11) (${parlerGlyphe})`);
       check(new URL(page.url()).searchParams.get('face') === null, `${label} : /u/ — revenir à la Vitrine nettoie l'adresse`);
       check((await page.$('[role="tab"][data-profile-tab]')) === null, `${label} : /u/ Vitrine — aucun onglet imbriqué sous les faces`);
       check(
