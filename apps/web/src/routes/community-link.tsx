@@ -28,6 +28,7 @@ import { LinkActiveRow } from '@/routes/links-active-row';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { href, Link, navigate } from '@/routes/route-table';
 import { impact, success } from '@/lib/view/haptics';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **LE LIEN D'UNE COMMUNAUTÉ** (#6410) — miroir `CommunityLinkDetailView.swift` :
@@ -74,7 +75,7 @@ export function CommunityOpenRow({ language, link }: { readonly language: Interf
       params={{ community: link.id }}
       data-community-open=""
       onClick={() => impact('light')}
-      className="btn-press-fade flex items-center gap-3 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
+      className={`${PRESS_FEEDBACK} flex items-center gap-3 rounded-card px-4 text-body font-semibold focus-visible:outline-2`}
       style={{ minHeight: 44, backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)', outlineColor: COMMUNITY_TINT }}
     >
       <span className="min-w-0 flex-1 truncate">{facts.join(' · ')}</span>

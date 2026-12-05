@@ -364,9 +364,14 @@ try {
         })
         .then(() => true, () => false);
       check(optimistic, `${label} : désactiver se lit AU GESTE — « Inactif » et « Activer » en moins de 500 ms`);
-      await page.waitForTimeout(400);
+      const reactivated = await page
+        .waitForFunction(() => document.querySelector('[data-links-active-toggle]')?.getAttribute('aria-checked') !== 'false', null, { timeout: 400 })
+        .then(
+          () => true,
+          () => false,
+        );
       check(
-        (await page.getAttribute('[data-links-active-toggle]', 'aria-checked')) === 'false' && (await page.$('[data-share-link-action="activate"]')) !== null,
+        !reactivated && (await page.$('[data-share-link-action="activate"]')) !== null,
         `${label} : le second tap d'un double tap ne réactive pas le lien`,
       );
       check(await announced(page, 'Lien désactivé'), `${label} : la désactivation s'annonce`);
@@ -387,8 +392,15 @@ try {
       check(await announced(page, 'Lien activé'), `${label} : « Activer » rend le lien`);
       await page.keyboard.press('Escape');
       await page.waitForSelector('[data-link-edit-form]', { state: 'detached' });
-      await page.waitForTimeout(300);
-      check((await page.getAttribute('[data-links-active-toggle]', 'aria-checked')) === 'true', `${label} : et l'état redevient « Actif »`);
+      check(
+        await page
+          .waitForFunction(() => document.querySelector('[data-links-active-toggle]')?.getAttribute('aria-checked') === 'true', null, { timeout: 3000 })
+          .then(
+            () => true,
+            () => false,
+          ),
+        `${label} : et l'état redevient « Actif »`,
+      );
 
       // ------------------------------------------------ 5. conversation fermée, lien inconnu
       await page.goto(`${BASE}/links/share/${SALON}`, { waitUntil: 'load' });
