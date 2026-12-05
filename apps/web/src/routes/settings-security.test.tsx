@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { SESSIONS_QUERY_KEY, type ActiveSession, type ActiveSessions } from '@/lib/api/account-security';
 import type { ApiResult } from '@/lib/api/http';
 import { loadSessionsCatalog } from '@/lib/i18n-sessions-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -257,5 +258,30 @@ describe('le chiffrement de bout en bout', () => {
     const row = host.querySelector<HTMLAnchorElement>('[data-settings-e2ee-devices-row]');
     expect(row?.textContent).toContain('Mes appareils chiffrés');
     expect(row?.getAttribute('href')).toContain('volet=appareils-chiffres');
+  });
+});
+
+describe('les gestes enfoncent', () => {
+  test('les gestes de retrait enfoncent au toucher', async () => {
+    const { element } = harness();
+    const host = await mount(element);
+    await settle();
+    for (const selector of ['[data-session-revoke]', '[data-sessions-revoke-others]']) expect(host.querySelector(selector)?.className).toContain('btn-press');
+  });
+
+  test('« Réessayer » enfonce et vibre léger', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const { element } = harness({ load: async () => ({ ok: false, status: 500, error: 'panne' }) });
+      const host = await mount(element);
+      await settle();
+      const retry = host.querySelector<HTMLButtonElement>('[data-sessions-error] button');
+      expect(retry?.className).toContain('btn-press');
+      await click(retry);
+      expect(cues).toEqual(['light']);
+    } finally {
+      installHapticsDriver(null);
+    }
   });
 });

@@ -25,6 +25,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadSessionsCatalog, sessionsTextOf, type SessionsText } from '@/lib/i18n-sessions-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { impact } from '@/lib/view/haptics';
 import { orderedSessions, sessionFields, sessionTitle, withoutSessions, type SessionField } from '@/lib/view/sessions';
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
@@ -210,7 +211,7 @@ export function SettingsSecurityScreen({
               data-sessions-revoke-others
               disabled={!online}
               onClick={() => setPending({ kind: 'others' })}
-              className="flex items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2 disabled:opacity-40"
+              className="btn-press flex items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2 disabled:opacity-40"
               style={{ ...SECTION_CARD_STYLE, ...BUTTON_STYLE, color: 'var(--color-error)' }}
             >
               <GlyphSvg glyph={SETTINGS_GLYPHS.signOut} size={16} className="rtl:-scale-x-100" />
@@ -328,7 +329,7 @@ function SessionCard({
           aria-label={t('sessions.revoke.label', { device: title })}
           disabled={disabled}
           onClick={onRevoke}
-          className="inline-flex items-center gap-2 rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 disabled:opacity-40"
+          className="btn-press inline-flex items-center gap-2 rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 disabled:opacity-40"
           style={{ ...BUTTON_STYLE, justifySelf: 'start', color: 'var(--color-error)', border: '1px solid var(--color-edge)' }}
         >
           {t('sessions.revoke')}
@@ -398,8 +399,11 @@ function SessionsError({
       {failure === 'signed-out' ? null : (
         <button
           type="button"
-          onClick={onRetry}
-          className={`rounded-chip px-4 text-body font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
+          onClick={() => {
+            impact('light');
+            onRetry();
+          }}
+          className={`btn-press rounded-chip px-4 text-body font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
           style={{ ...BUTTON_STYLE, justifySelf: 'center' }}
         >
           {t('sessions.error.retry')}

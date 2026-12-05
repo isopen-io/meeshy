@@ -31,6 +31,7 @@ import {
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { relationLevelLabel } from '@/lib/relations/level-labels';
 import { LAYER_MOTION_MS, layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **« QUI EST PRÉVENU »** (#14063) — Réglages › Notifications. Trois
@@ -244,8 +245,11 @@ export function CircleNotifySectionView({
           <button
             type="button"
             data-circle-retry
-            onClick={onRetry}
-            className={`grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
+            onClick={() => {
+              impact('light');
+              onRetry();
+            }}
+            className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
             style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
           >
             {t(language, 'circleNotify.retry')}

@@ -31,6 +31,7 @@ import { Link } from '@/routes/route-table';
 import { MediaDownloadRows } from '@/routes/settings-media-download';
 import { SettingsSwitch } from '@/routes/settings-switch';
 import { useMyRing } from '@/lib/profile-decor/my-ring';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **LES SECTIONS DES RÉGLAGES** (#5563) — miroir de `SettingsView.swift`. Leur
@@ -217,7 +218,8 @@ export function DeleteAccountButton({ language }: { readonly language: Interface
     <Link
       to="accountDeletion"
       data-settings-account-deletion
-      className="flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
+      onClick={() => impact('rigid')}
+      className="btn-press flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
       style={{ minHeight: 52, color: 'var(--color-danger)', outlineColor: 'var(--color-danger)', ...SECTION_CARD_STYLE }}
     >
       <span aria-hidden="true">
@@ -429,8 +431,11 @@ function Toggles({
         <button
           type="button"
           data-settings-retry
-          onClick={onRetry}
-          className={`grid place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
+          onClick={() => {
+            impact('light');
+            onRetry();
+          }}
+          className={`btn-press grid place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
           style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
         >
           {translate(language, 'settings.retry')}
@@ -804,8 +809,11 @@ export function LogoutButton({ language, busy, onPress }: { readonly language: I
       data-settings-logout
       disabled={busy}
       aria-busy={busy}
-      onClick={onPress}
-      className="flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
+      onClick={() => {
+        impact('rigid');
+        onPress();
+      }}
+      className="btn-press flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
       style={{
         minHeight: 52,
         color: 'var(--color-danger)',

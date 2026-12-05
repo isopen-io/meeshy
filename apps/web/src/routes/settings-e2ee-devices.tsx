@@ -24,6 +24,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadSessionsCatalog, sessionsTextOf, type SessionsText } from '@/lib/i18n-sessions-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { impact } from '@/lib/view/haptics';
 import { e2eeDeviceFields, e2eeDeviceTitle } from '@/lib/view/e2ee-devices';
 import { Link } from '@/routes/route-table';
 import { MoreFields } from '@/routes/settings-more-fields';
@@ -300,7 +301,7 @@ function DeviceCard({
           aria-label={t('e2eeDevices.retire.label', { device: title })}
           disabled={disabled}
           onClick={onRetire}
-          className="inline-flex items-center gap-2 rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 disabled:opacity-40"
+          className="btn-press inline-flex items-center gap-2 rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 disabled:opacity-40"
           style={{ ...BUTTON_STYLE, justifySelf: 'start', color: 'var(--color-error)', border: '1px solid var(--color-edge)' }}
         >
           {t('e2eeDevices.retire')}
@@ -344,8 +345,11 @@ function DevicesError({
       {failure === 'signed-out' ? null : (
         <button
           type="button"
-          onClick={onRetry}
-          className={`rounded-chip px-4 text-body font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
+          onClick={() => {
+            impact('light');
+            onRetry();
+          }}
+          className={`btn-press rounded-chip px-4 text-body font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
           style={{ ...BUTTON_STYLE, justifySelf: 'center' }}
         >
           {t('sessions.error.retry')}
