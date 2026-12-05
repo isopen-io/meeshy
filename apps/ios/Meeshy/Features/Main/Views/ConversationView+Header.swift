@@ -127,7 +127,7 @@ extension ConversationView {
     }
 
     func openHeaderSearch() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { headerState.showSearch = true }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { headerState.showSearch = true }
         isSearchFocused = true
     }
 
@@ -168,7 +168,7 @@ extension ConversationView {
     /// touchée (`HeaderFlameVisibility`). Les replis automatiques (frappe, menu
     /// d'appui long) ne passent pas ici : ils ne disent rien de sa préférence.
     func setHeaderExpanded(_ expanded: Bool) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             composerState.showOptions = expanded
         }
         guard !previewMode, let conversationId = conversation?.id else { return }

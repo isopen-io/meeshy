@@ -36,6 +36,9 @@ final class ConversationFilKitGuardTests: XCTestCase {
         views + "Bubble/MessageDayStickyOverlay.swift",
         views + "Bubble/BubbleFailedRetryBar.swift",
         views + "Bubble/BubbleCarouselView.swift",
+        views + "ConversationView+Composer.swift",
+        views + "ConversationView+ComposerAttachments.swift",
+        views + "ConversationView+Header.swift",
     ]
 
     /// Verre du kit, et aucun ressort local ; une courbe nommée par un jeton de
