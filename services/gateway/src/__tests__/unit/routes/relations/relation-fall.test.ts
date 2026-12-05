@@ -33,7 +33,7 @@ jest.mock('../../../../services/PushNotificationService', () => ({
   getPushNotificationService: () => ({
     sendToUser: async (options: { userId: string; payload: { title: string; body: string } }) => {
       pushes.push(options);
-      return [];
+      return [{ success: true }];
     },
   }),
 }));

@@ -185,12 +185,12 @@ final class LentilleRowBehaviourAnchorTests: XCTestCase {
 
     // behaviour-matrix:L05
     /// Un message position-seule dit « Position » et le nom du lieu, sous
-    /// `mappin.and.ellipse`.
+    /// `meeshy.pin`, la goutte Meeshy.
     func test_L05_locationOnlyMessage_saysThePlaceName() {
         let preview = composed {
             $0.lastMessageLocation = SharedPlace(latitude: 48.8, longitude: 2.3, name: "Gare de Lyon")
         }
-        XCTAssertEqual(ConversationPreviewLine.symbol(for: preview.icon), "mappin.and.ellipse")
+        XCTAssertEqual(ConversationPreviewLine.symbol(for: preview.icon), "meeshy.pin")
         XCTAssertTrue(preview.segments.contains(.label("Gare de Lyon")), "\(preview.segments)")
     }
 

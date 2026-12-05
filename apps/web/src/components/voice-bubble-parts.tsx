@@ -9,8 +9,8 @@ import { LENS_PREVIEW_GLYPHS } from './glyphs-lens-preview';
 /**
  * LES PIÈCES DE LA BULLE AUDIO — le nom du fichier (tronqué au milieu, masqué
  * pour un vocal enregistré), le titre d'un audio qui n'est pas un vocal
- * (#21179 : fichier, talkie, messagerie), la barre de lecture d'un fichier
- * audio, et la zone « Transcrire », qui
+ * (#21179 : fichier, talkie, messagerie), le rail neutre d'un fichier audio
+ * (l'anneau dit seul l'avancement, #21529), et la zone « Transcrire », qui
  * demande la transcription à la demande (`useAudioOnDemand`) avec son état en
  * cours et son échec. Extraites de `attachment-blocks.tsx` pour le garder
  * sous budget.
@@ -61,12 +61,8 @@ export function VoiceKindHeading({
   );
 }
 
-export function VoiceProgressBar({ fraction }: { readonly fraction: number }) {
-  return (
-    <span data-voice-progress className="relative block h-1 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'color-mix(in srgb, currentColor 20%, transparent)' }}>
-      <span className="absolute inset-y-0 start-0 block rounded-full" style={{ width: `${Math.min(1, Math.max(0, fraction)) * 100}%`, backgroundColor: 'currentColor' }} />
-    </span>
-  );
+export function VoiceRail() {
+  return <span data-voice-progress aria-hidden="true" className="block h-1 w-full rounded-full" style={{ backgroundColor: 'color-mix(in srgb, currentColor 20%, transparent)' }} />;
 }
 
 export function VoiceTranscribeZone({
@@ -88,7 +84,7 @@ export function VoiceTranscribeZone({
         aria-busy={busy}
         disabled={busy}
         onClick={onTranscribe}
-        className="tap-target-22 flex items-center gap-1 rounded-chip px-2 text-mini font-semibold"
+        className="btn-press tap-target-22 flex items-center gap-1 rounded-chip px-2 text-mini font-semibold"
         style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 14%, transparent)', color: 'var(--accent)', opacity: busy ? 0.6 : 1 }}
       >
         <Glyph name="microphone" size={14} />

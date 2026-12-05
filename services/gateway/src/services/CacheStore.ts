@@ -31,6 +31,19 @@ export type CacheStore = {
   getNativeClient(): Redis | null;
 };
 
+const REDIS_RECONNECT_STEP_MS = 250;
+const REDIS_RECONNECT_CAP_MS = 5000;
+const REDIS_RECONNECT_WARN_AFTER = 4;
+
+/**
+ * L'attente avant la tentative `times` de reconnexion à Redis (#21442) : elle s'allonge puis se plafonne, et ne rend
+ * jamais `null`. Un `null` fait abandonner ioredis pour de bon : la passerelle restait sur sa mémoire jusqu'au
+ * redémarrage, sans verrous, registres ni budgets partagés, même une fois Redis revenu.
+ */
+export function redisReconnectDelay(times: number): number {
+  return Math.min(Math.max(times, 1) * REDIS_RECONNECT_STEP_MS, REDIS_RECONNECT_CAP_MS);
+}
+
 export class RedisCacheStore implements CacheStore {
   private redis: Redis | null = null;
   private memoryCache: Map<string, MemoryCacheEntry> = new Map();
@@ -53,11 +66,10 @@ export class RedisCacheStore implements CacheStore {
     try {
       this.redis = new Redis(url, {
         retryStrategy: (times: number) => {
-          if (times > 3) {
-            logger.warn('Max connection attempts reached, switching to memory cache');
-            return null;
+          if (times === REDIS_RECONNECT_WARN_AFTER) {
+            logger.warn('Redis unreachable, serving from memory cache while reconnecting');
           }
-          return 2000;
+          return redisReconnectDelay(times);
         },
         maxRetriesPerRequest: 1,
         lazyConnect: true,
@@ -69,7 +81,7 @@ export class RedisCacheStore implements CacheStore {
       });
 
       this.redis.on('error', (error) => {
-        const suppressedErrors = ['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT'];
+        const suppressedErrors = ['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH'];
         if (!suppressedErrors.some(code => error.message.includes(code))) {
           logger.warn('Redis error', { error: error.message });
         }
@@ -169,6 +181,7 @@ export class RedisCacheStore implements CacheStore {
   }
 
   async del(key: string): Promise<void> {
+    this.memoryCache.delete(key);
     if (this.redis) {
       try {
         await this.circuitBreaker.execute(() => this.redis!.del(key));
@@ -177,7 +190,6 @@ export class RedisCacheStore implements CacheStore {
         // fall through to memory
       }
     }
-    this.memoryCache.delete(key);
   }
 
   async keys(pattern: string): Promise<string[]> {
@@ -200,7 +212,12 @@ export class RedisCacheStore implements CacheStore {
     return matching;
   }
 
+  /**
+   * Une clé prise en mémoire pendant une panne reste prise au retour de Redis (#21442) : sans cette garde, le même
+   * processus détiendrait deux fois le verrou, une fois en mémoire et une fois dans Redis, jusqu'à l'expiration.
+   */
   async setnx(key: string, value: string, ttlSeconds?: number): Promise<boolean> {
+    if (this.getMemory(key) !== null) return false;
     if (this.redis) {
       try {
         if (ttlSeconds) {
@@ -216,10 +233,6 @@ export class RedisCacheStore implements CacheStore {
       }
     }
 
-    const existing = this.getMemory(key);
-    if (existing !== null) {
-      return false;
-    }
     this.setMemory(key, value, ttlSeconds);
     return true;
   }

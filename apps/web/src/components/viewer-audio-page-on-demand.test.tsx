@@ -195,6 +195,9 @@ describe('Traduire depuis le lecteur (#9256)', () => {
     expect(offered[0]).toBe('en');
     expect(offered).not.toContain('fr');
     expect(offer('en')?.getAttribute('aria-label')).toBe('Traduire en anglais');
+    expect(translateButton()?.className).toContain('glass-touch');
+    expect(offer('en')?.className).toContain('glass-touch');
+    expect(offer('en')?.closest('[data-viewer-audio-offers]')?.className).toContain('viewer-audio-offers');
   });
 
   test('demander une langue part à la passerelle, dit « en cours », puis la version arrivée se joue', async () => {

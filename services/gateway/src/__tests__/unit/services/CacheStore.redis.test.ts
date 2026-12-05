@@ -46,7 +46,7 @@ const mockRedisInstance = {
 
 jest.mock('ioredis', () => jest.fn().mockImplementation(() => mockRedisInstance));
 
-import { RedisCacheStore, getCacheStore, resetCacheStore } from '../../../services/CacheStore';
+import { RedisCacheStore, getCacheStore, redisReconnectDelay, resetCacheStore } from '../../../services/CacheStore';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -364,13 +364,13 @@ describe('getCacheStore / resetCacheStore', () => {
 // ─── initializeRedis — retryStrategy ─────────────────────────────────────────
 
 describe('initializeRedis — retryStrategy callback', () => {
-  it('returns 2000 for attempt counts ≤ 3 and null beyond 3', () => {
+  it('keeps reconnecting with the capped backoff and never gives up (#21442)', () => {
     const store = makeRedisStore();
     const MockRedis = jest.requireMock('ioredis') as jest.MockedFunction<any>;
     const opts = MockRedis.mock.calls[0][1] as { retryStrategy: (t: number) => number | null };
-    expect(opts.retryStrategy(1)).toBe(2000);
-    expect(opts.retryStrategy(3)).toBe(2000);
-    expect(opts.retryStrategy(4)).toBeNull();
+    expect([1, 3, 4, 50, 10_000].map(opts.retryStrategy)).toEqual(
+      [1, 3, 4, 50, 10_000].map(redisReconnectDelay),
+    );
     store.close();
   });
 });

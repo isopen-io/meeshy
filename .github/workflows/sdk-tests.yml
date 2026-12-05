@@ -61,6 +61,8 @@ on:
       # La loi de DEMANDE de cran (#13938) : RelationRequestCasesTests rejoue ces cas.
       - 'packages/shared/fixtures/relation-request-cases.json'
       - 'packages/shared/utils/relation-levels.ts'
+      - 'packages/shared/utils/relation-emitter-consent.ts'
+      - 'packages/shared/types/activity.ts'
       - 'packages/shared/types/relation.ts'
       - 'packages/shared/types/call-rules.ts'
       - 'packages/shared/types/consents.ts'
@@ -134,6 +136,8 @@ on:
       # La loi de DEMANDE de cran (#13938) : RelationRequestCasesTests rejoue ces cas.
       - 'packages/shared/fixtures/relation-request-cases.json'
       - 'packages/shared/utils/relation-levels.ts'
+      - 'packages/shared/utils/relation-emitter-consent.ts'
+      - 'packages/shared/types/activity.ts'
       - 'packages/shared/types/relation.ts'
       - 'packages/shared/types/call-rules.ts'
       - 'packages/shared/types/consents.ts'

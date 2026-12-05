@@ -69,7 +69,10 @@ describe('l’aperçu d’une publication', () => {
   test('une image se montre en plein format ; un audio se lit', async () => {
     await open(ID(2), { [ID(2)]: fiche(2, { media: [{ id: 'i', mimeType: 'image/png', fileUrl: '/u/i.png' }, { id: 'a', mimeType: 'audio/mpeg', fileUrl: '/u/a.mp3' }] }) });
     expect(document.querySelector('[data-admin-preview-media="image"]')?.getAttribute('src')).toContain('/u/i.png');
-    expect(document.querySelector('[data-admin-preview-media="audio"]')?.hasAttribute('controls')).toBe(true);
+    const sound = document.querySelector<HTMLAudioElement>('audio[data-admin-preview-media="audio"]');
+    expect(sound?.hasAttribute('controls')).toBe(false);
+    expect(sound?.getAttribute('src')).toContain('/u/a.mp3');
+    expect(sound?.closest('[data-compact-audio]')?.querySelector('[data-kit-play-ring-toggle]')).not.toBeNull();
   });
 
   test('une story qui porte une scène se rend par le lecteur de scène, en mode story', async () => {

@@ -31,6 +31,7 @@ const ptNotificationRow = {
   'notifications.banner.play': 'Reproduzir',
   'notifications.banner.pause': 'Pausar',
   'notifications.banner.speed': 'Velocidade de reprodução',
+  'notifications.banner.position': 'Posição de reprodução',
   'notifications.preview.label': 'Pré-visualização da conversa',
   'notifications.preview.close': 'Fechar a pré-visualização',
   'notifications.preview.open': 'Abrir a conversa',

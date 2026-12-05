@@ -1,5 +1,6 @@
 #if DEBUG
 import SwiftUI
+import MeeshySDK
 
 extension MeeshyKitCatalog {
     nonisolated static let entryK24 = MeeshyKitCatalogEntry(
@@ -64,7 +65,7 @@ private struct MeeshyContextLinesSample: View {
         switch stateID {
         case "references-lieu":
             MeeshyContextReferenceLine(label: "Références", references: [
-                MeeshyContextReference(id: "l", text: "Plage de Ngor", spokenLabel: "Lieu : Plage de Ngor", systemImage: "mappin"),
+                MeeshyContextReference(id: "l", text: "Plage de Ngor", spokenLabel: "Lieu : Plage de Ngor", systemImage: MeeshySymbol.pin),
                 MeeshyContextReference(id: "h", text: "#dakar", spokenLabel: "Hashtags : dakar"),
             ])
         case "references-debord":

@@ -110,7 +110,7 @@ struct ComposerLookTuningPanel: View {
                 onChange(look.tuning.with(warmth: chaleur, contrast: contraste))
             }
             .frame(width: Self.padSide, height: Self.padSide)
-            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: MeeshySpacing.xs) {
                     Text(Self.readout(look))
                         .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
@@ -123,13 +123,11 @@ struct ComposerLookTuningPanel: View {
                     if look.tuning != .neutral { reset }
                 }
                 .frame(height: MeeshyControlSize.tapTarget)
-                if ComposerPhotoLookRule.grades(look.filter) {
-                    Slider(value: Binding(get: { look.tuning.intensity },
-                                          set: { onChange(look.tuning.with(intensity: $0)) }),
-                           in: 0...1)
-                        .tint(.white)
-                        .accessibilityLabel(ComposerCaptureCopy.ambianceIntensity)
-                        .accessibilityValue(look.tuning.intensity.formatted(.percent.precision(.fractionLength(0))))
+                ForEach(ComposerLookTuningSliders.rows(for: look), id: \.self) { curseur in
+                    switch curseur {
+                    case .intensity: intensitySlider
+                    case .smoothing: ComposerSkinSmoothingRow()
+                    }
                 }
             }
             .frame(maxWidth: 200, alignment: .leading)
@@ -141,6 +139,16 @@ struct ComposerLookTuningPanel: View {
         .overlay(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous)
             .strokeBorder(Color.white.opacity(0.15), lineWidth: 1))
         .environment(\.colorScheme, .dark)
+    }
+
+    private var intensitySlider: some View {
+        Slider(value: Binding(get: { look.tuning.intensity },
+                              set: { onChange(look.tuning.with(intensity: $0)) }),
+               in: 0...1)
+            .tint(.white)
+            .frame(height: ComposerLookTuningSliders.height)
+            .accessibilityLabel(ComposerCaptureCopy.ambianceIntensity)
+            .accessibilityValue(look.tuning.intensity.formatted(.percent.precision(.fractionLength(0))))
     }
 
     private var reset: some View {

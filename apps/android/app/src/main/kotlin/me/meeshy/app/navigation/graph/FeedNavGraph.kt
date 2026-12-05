@@ -196,6 +196,11 @@ internal fun NavGraphBuilder.feedNavGraph(
                 nullable = true
                 defaultValue = null
             },
+            navArgument(ComposerHostRoute.COMMUNITY_ARG) {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
         ),
     ) { entry ->
         // The feed's entry, when it is under the host: its ViewModels are SHARED, never re-created.

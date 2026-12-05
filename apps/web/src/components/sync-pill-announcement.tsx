@@ -12,12 +12,14 @@ import {
 } from '@/lib/view/sync-pill-announcements';
 
 import { BatteryGlyph } from './battery-glyph';
+import { CallAvailabilityGlyph } from './call-availability-glyph';
 import { FallGlyph } from './fall-glyph';
 import { InactivityGlyph } from './inactivity-glyph';
 import { LocalTimeGlyph } from './local-time-glyph';
 import { PhoneCallGlyph } from './phone-call-glyph';
 import { PhoneReachabilityGlyph } from './phone-reachability-glyph';
 import { SleepGlyph } from './sleep-glyph';
+import { UnwellGlyph } from './unwell-glyph';
 
 /**
  * **CE QUE LA PASTILLE ANNONCE, UNE ANNONCE APRÈS L'AUTRE** (#14147) — le défilement de la file
@@ -86,5 +88,7 @@ function PillAnnouncementIconOf({ icon }: { readonly icon: PillAnnouncement['ico
   if (icon.kind === 'call') return <PhoneCallGlyph active={icon.active} size={16} />;
   if (icon.kind === 'clock') return <LocalTimeGlyph size={16} />;
   if (icon.kind === 'sleep') return <SleepGlyph awake={icon.awake} size={16} />;
+  if (icon.kind === 'unwell') return <UnwellGlyph size={16} />;
+  if (icon.kind === 'callAvailability') return <CallAvailabilityGlyph size={16} />;
   return <BatteryGlyph level={icon.level ?? 0} tone={icon.level === null ? 'off' : 'low'} charging={icon.charging} width={18} ink="currentColor" />;
 }

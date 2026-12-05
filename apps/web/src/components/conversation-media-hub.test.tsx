@@ -297,9 +297,9 @@ describe('les actions de la visionneuse ouverte depuis l’écran (#8180)', () =
 
   test('Enregistrer, Réagir et Créer avec ce média sont offerts ; Répondre ne l’est pas', async () => {
     await openFirst([photoMessage('m2'), photoMessage('m1')]);
-    await until(() => $('[data-viewer-action="compose"]') !== null && $('[data-viewer-menu-button]') !== null);
-    click($('[data-viewer-menu-button]'));
-    expect($('[data-viewer-menu-item="save"]')).not.toBeNull();
+    await until(() => $('[data-viewer-action="compose"]') !== null);
+    expect($('[data-viewer-top-bar] [data-viewer-menu-button]')).toBeNull();
+    expect($('[data-viewer-action="save"]')).not.toBeNull();
     expect($('[data-viewer-action="react"]')).not.toBeNull();
     expect($('[data-viewer-action="compose"]')).not.toBeNull();
     expect($('[data-viewer-action="reply"]')).toBeNull();
