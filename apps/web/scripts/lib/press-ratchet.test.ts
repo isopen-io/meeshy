@@ -65,9 +65,10 @@ const sourcesOfTree = () =>
  * (f6795d7f28). Au #21705, les contrôles du fil de conversation répondent à l'appui et ses fondus prennent
  * les durées nommées du mouvement : 831 et 16 sur l'arbre fusionné avec dev (fc0312792f). Au #21807, les réglages
  * s'enfoncent à l'appui (`btn-press` sur la bascule, les boutons de session, de lien et de reprise) : 823 sur l'arbre
- * fusionné avec dev (9d9009a7e4).
+ * fusionné avec dev (9d9009a7e4). Au #21806, les gestes du profil s'enfoncent par la recette du dépôt et ses boutons
+ * d'état et ses appels passent au kit : 808 sur l'arbre fusionné avec dev (f644342014).
  */
-const PLAFOND = { mute: 822, durations: 16 } as const;
+const PLAFOND = { mute: 808, durations: 16 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
