@@ -4,7 +4,6 @@ import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,7 +27,7 @@ private const val FOLD_DAMPING = 0.8f
 
 /** Le ressort de repli / dépliage d'une section (iOS `spring(response: 0.3, dampingFraction: 0.8)`). */
 internal fun <T> sectionFoldSpring(): androidx.compose.animation.core.SpringSpec<T> =
-    spring(dampingRatio = FOLD_DAMPING, stiffness = MeeshyMotion.stiffnessForResponse(FOLD_RESPONSE_SECONDS))
+    MeeshyMotion.springFor(FOLD_RESPONSE_SECONDS, FOLD_DAMPING)
 
 /**
  * Le ressort de placement des lignes pour CE passage de liste : celui de la remontée en tête
@@ -52,9 +51,9 @@ internal fun rememberBumpPlacementSpec(ids: List<String>, listState: LazyListSta
     )
     SideEffect { previous[0] = ids }
     return if (springs) {
-        spring(
-            dampingRatio = ConversationListReorderMotion.DAMPING_FRACTION,
-            stiffness = MeeshyMotion.stiffnessForResponse(ConversationListReorderMotion.RESPONSE_SECONDS),
+        MeeshyMotion.springFor(
+            ConversationListReorderMotion.RESPONSE_SECONDS,
+            ConversationListReorderMotion.DAMPING_FRACTION,
             visibilityThreshold = IntOffset.VisibilityThreshold,
         )
     } else {

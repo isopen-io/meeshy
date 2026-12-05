@@ -3,7 +3,6 @@ package me.meeshy.app.conversations
 import android.content.ClipData
 import android.content.ClipDescription
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.DragAndDropSourceScope
 import androidx.compose.foundation.draganddrop.dragAndDropSource
@@ -43,7 +42,10 @@ import me.meeshy.sdk.model.conversationlist.ChipDropAction
 import me.meeshy.sdk.model.conversationlist.ConversationListSectionDefaults
 import me.meeshy.sdk.model.conversationlist.DragAutoScroll
 import me.meeshy.sdk.model.conversationlist.DragSectionCollapse
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.MeeshyHaptics
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 
@@ -234,10 +236,13 @@ internal fun Modifier.sectionDropTarget(
  */
 @Composable
 internal fun Modifier.dragHeaderDecoration(isOrigin: Boolean, isTarget: Boolean, sectionColor: Color): Modifier {
-    val origin by animateFloatAsState(if (isOrigin) ORIGIN_ALPHA else 0f, tween(FADE_MILLIS), label = "drag-origin")
-    val target by animateFloatAsState(if (isTarget) 1f else 0f, tween(FADE_MILLIS), label = "drag-target")
+    val reduce = LocalReduceMotion.current
+    val originRaw by animateFloatAsState(if (isOrigin) ORIGIN_ALPHA else 0f, MeeshyMotion.spec(MeeshyMotionToken.Morph, reduce), label = "drag-origin")
+    val targetRaw by animateFloatAsState(if (isTarget) 1f else 0f, MeeshyMotion.spec(MeeshyMotionToken.Morph, reduce), label = "drag-target")
     return drawWithContent {
         drawContent()
+        val origin = originRaw.coerceIn(0f, 1f)
+        val target = targetRaw.coerceIn(0f, 1f)
         val radius = CornerRadius(MeeshyRadius.sm.toPx())
         if (origin > 0f) drawRoundRect(MeeshyPalette.Indigo500.copy(alpha = origin), cornerRadius = radius)
         if (target > 0f) {
@@ -278,5 +283,4 @@ internal fun ConversationDragAutoScroll(state: ConversationDragState, listState:
 private const val DRAG_LABEL = "conversation"
 private const val ORIGIN_ALPHA = 0.22f
 private const val TARGET_ALPHA = 0.12f
-private const val FADE_MILLIS = 200
 private val TARGET_BORDER = 2.dp

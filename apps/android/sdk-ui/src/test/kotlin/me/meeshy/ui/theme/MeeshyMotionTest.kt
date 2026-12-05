@@ -74,4 +74,13 @@ class MeeshyMotionTest {
     fun `a negative index never produces a negative delay`() {
         assertThat(MeeshyMotion.staggerDelayMillis(-3)).isEqualTo(0)
     }
+
+    @Test
+    fun `springFor keeps the visibility threshold it is given`() {
+        val spec: SpringSpec<Float> = MeeshyMotion.springFor(0.35f, 0.86f, visibilityThreshold = 0.5f)
+
+        assertThat(spec.dampingRatio).isEqualTo(0.86f)
+        assertThat(spec.stiffness).isWithin(0.01f).of(MeeshyMotion.stiffnessForResponse(0.35f))
+        assertThat(spec.visibilityThreshold).isEqualTo(0.5f)
+    }
 }

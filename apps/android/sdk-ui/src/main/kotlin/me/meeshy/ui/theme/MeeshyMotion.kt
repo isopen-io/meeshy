@@ -79,6 +79,10 @@ public object MeeshyMotion {
     public fun <T> springFor(response: Float, dampingFraction: Float): SpringSpec<T> =
         spring(dampingRatio = dampingFraction, stiffness = stiffnessForResponse(response))
 
+    /** [springFor] with the value's [visibilityThreshold] (a list placement settles on `IntOffset.VisibilityThreshold`). */
+    public fun <T> springFor(response: Float, dampingFraction: Float, visibilityThreshold: T): SpringSpec<T> =
+        spring(dampingRatio = dampingFraction, stiffness = stiffnessForResponse(response), visibilityThreshold = visibilityThreshold)
+
     /** Standard UI transition — the historic name of [springDefault]. */
     public fun <T> standardSpring(): SpringSpec<T> = springDefault()
 
