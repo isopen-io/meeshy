@@ -10,6 +10,7 @@ import { callStore, type ActiveCall, type CallMember } from '@/lib/calls/call-st
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { loadCallRecordingCatalog } from '@/lib/i18n-call-recording-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototype } from '@/test-support/prototype-patch';
 
 import CallRecordingLayer, { CallRecordingPanel } from './call-recording-layer';
 
@@ -344,15 +345,16 @@ describe('la carte d’accord et la capsule de l’enregistrement', () => {
     });
 
     test('la carte publie sa hauteur mesurée à la pile (R2.1) et la rend quand elle repart', async () => {
-      const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
-      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 132 });
-      const view = await mount(pending(false, true));
-      expect(callChromeStore.getState().recordingCard).toBe(132);
-      await view.renderState(recording);
-      expect(callChromeStore.getState().recordingCard).toBe(0);
-      await view.done();
-      if (real === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight');
-      else Object.defineProperty(HTMLElement.prototype, 'offsetHeight', real);
+      const rendre = patchPrototype(HTMLElement.prototype, 'offsetHeight', { get: () => 132 });
+      try {
+        const view = await mount(pending(false, true));
+        expect(callChromeStore.getState().recordingCard).toBe(132);
+        await view.renderState(recording);
+        expect(callChromeStore.getState().recordingCard).toBe(0);
+        await view.done();
+      } finally {
+        rendre();
+      }
     });
   });
 });
