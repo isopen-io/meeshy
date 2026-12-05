@@ -1,13 +1,13 @@
-export function LensCategoryPill({ name, label, onOpen }: { readonly name: string; readonly label: string; readonly onOpen: () => void }) {
+export function LensCategoryPill({ name, action, onOpen }: { readonly name: string; readonly action?: string; readonly onOpen: () => void }) {
   return (
     <button
       type="button"
       data-lens-category=""
       tabIndex={-1}
       aria-haspopup="menu"
-      aria-label={`${label} ${name}`}
+      aria-label={action === undefined ? name : `${name}, ${action}`}
       onClick={onOpen}
-      className="btn-press relative z-10 grid min-h-11 shrink-0 place-items-center focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="btn-press relative grid min-h-11 shrink-0 place-items-center focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ outlineColor: 'var(--accent)' }}
     >
       <span

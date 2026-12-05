@@ -94,6 +94,22 @@ describe('la rangée magnifiée porte sa catégorie, actionnable comme sur iOS (
     expect(pill()?.tabIndex).toBe(-1);
   });
 
+  test('le lecteur d’écran entend la catégorie actuelle, puis l’action qu’elle ouvre', () => {
+    mount(group('cat-a'));
+    expect(pill()?.getAttribute('aria-label')).toBe('Travail, Déplacer vers…');
+  });
+
+  test('sans catégorie, le lecteur d’écran entend seulement « Classer »', () => {
+    mount(group());
+    expect(pill()?.getAttribute('aria-label')).toBe('Classer');
+  });
+
+  test('la cible agrandie de la pastille passe SOUS le lien de la rangée : toucher le nom ouvre la conversation', () => {
+    mount(group('cat-a'));
+    expect(pill()?.className.split(/\s+/)).not.toContain('z-10');
+    expect(container.querySelector('[data-row-primary]')?.className.split(/\s+/)).toContain('relative');
+  });
+
   test('l’appui ouvre le choix de catégorie, et y choisir une section la déplace', async () => {
     const { intents } = mount(group());
     await act(async () => {

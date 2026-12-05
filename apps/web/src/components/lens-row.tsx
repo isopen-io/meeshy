@@ -638,7 +638,7 @@ function LensRowImpl({
             {status.magnified && menuMore?.organize === true ? (
               <LensCategoryPill
                 name={categoryName ?? translate(currentInterfaceLanguage(), 'list.row.category.none')}
-                label={rowMenuText(currentInterfaceLanguage(), 'rowMenu.moveTo')}
+                {...(categoryName === undefined ? {} : { action: rowMenuText(currentInterfaceLanguage(), 'rowMenu.moveTo') })}
                 onOpen={() => categoryOpener.current?.()}
               />
             ) : null}
@@ -649,7 +649,7 @@ function LensRowImpl({
         <Link
           to="thread"
           params={{ conversation: conversation.id }}
-          className="flex min-w-0 flex-col"
+          className="relative flex min-w-0 flex-col"
           data-row-primary=""
           tabIndex={roving.tabIndex}
           {...(active ? { 'aria-current': 'page' as const } : {})}

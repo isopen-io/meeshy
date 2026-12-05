@@ -463,6 +463,29 @@ check(
   `magnifiée, la rangée dit la date et l'heure à droite, comme LentilleFocusCard.fullTimestamp (#21704) (« ${fullTimeLabel} »)`,
 );
 
+/**
+ * LE NOM D'UNE RANGÉE MAGNIFIÉE OUVRE LA CONVERSATION (#21704) — la pastille de
+ * catégorie a une cible de 44 px dans une ligne de 16 : son débord ne doit
+ * jamais passer AU-DESSUS du lien de la rangée. Mesuré par `elementFromPoint`
+ * 4 px sous le bord haut du nom, là où le débord le couvrait.
+ */
+const nameHits = await page.$$eval('[data-row]', (rows) =>
+  rows
+    .filter((row) => row.querySelector('[data-lens-category]') !== null)
+    .map((row) => {
+      const name = row.querySelector('[data-name]');
+      if (name === null) return { row: row.getAttribute('data-row'), primary: false };
+      const r = name.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + 4, r.top + 4);
+      return { row: row.getAttribute('data-row'), primary: hit?.closest('[data-row-primary]') !== null && hit?.closest('[data-lens-category]') === null };
+    }),
+);
+check(nameHits.length > 0, `au moins une rangée magnifiée porte sa pastille de catégorie (${nameHits.length})`);
+check(
+  nameHits.every((hit) => hit.primary),
+  `toucher le début du nom d'une rangée magnifiée ouvre la conversation, pas la pastille (${JSON.stringify(nameHits)})`,
+);
+
 check(
   timeLabel === null || !/^\d{1,2}:\d{2}$/.test(timeLabel.trim()),
   `l'heure de la rangée est RELATIVE, pas une horloge HH:MM (« ${timeLabel} »)`,
