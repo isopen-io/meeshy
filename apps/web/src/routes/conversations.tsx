@@ -19,6 +19,8 @@ import { useSpeaksAsGuest } from '@/lib/view/guest-focus';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { carriedRowCount, LensVirtualSections } from '@/components/lens-virtual-sections';
 import { LensSkeletonRows } from '@/components/lens-skeleton';
+import { ListError, ListFilterEmpty } from '@/components/list-states';
+import { listBodyState } from '@/lib/view/list-body-state';
 import { PullIndicator } from '@/components/pull-indicator';
 import { useListReorderFlip, useScene } from '@/lib/lens/scene';
 import { useListDepartures } from '@/lib/view/list-departures';
@@ -140,50 +142,6 @@ const ConversationRowDialogs = lazy(() => import('@/components/conversation-row-
 /* Les suggestions d'amis (#21316) : hors du chunk de la liste, peintes dès que leur module est là. */
 const FriendSuggestionsBand = lazy(() => import('@/components/friend-suggestions-band'));
 
-/**
- * `content-center` ET NON `place-items-center` SEUL (#5650, revue-correction)
- * — `grid flex-1 place-items-center` centre chaque enfant DANS SA RANGÉE, et
- * les rangées implicites se répartissent sur toute la hauteur : à l'écran,
- * l'icône était collée en haut, le titre au tiers, le bouton en bas — quatre
- * éléments éparpillés au lieu d'un bloc. `align-content: center` TASSE les
- * rangées au centre ; `gap-3` redevient l'espacement réel entre elles.
- */
-function ListError({ online, onRetry }: { readonly online: boolean; readonly onRetry: () => void }) {
-  const language = currentInterfaceLanguage();
-  return (
-    <li role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
-      <span style={{ color: 'var(--color-error)' }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, online ? 'list.error.title' : 'common.offline')}
-      </p>
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {/*
-          UNE PHRASE DE PRODUIT, JAMAIS LE MESSAGE DU SERVEUR
-          (revue-correction #5650) — cette ligne rendait `error.message`,
-          c'est-à-dire la CHAÎNE PLATE que la passerelle sert
-          (`sendError`) : « Internal server error », « Unauthorized access
-          to this conversation »… de l'ANGLAIS technique sur le premier
-          écran d'un lecteur francophone, et une fuite d'interne quand la
-          chaîne nomme une contrainte ou une table. iOS ne fait pas
-          autrement : `conversations.error.title` + un sous-titre FIXE
-          (`ConversationListView.swift:1761-1793`), jamais l'erreur brute.
-        */}
-        {translate(language, online ? 'list.error.body' : 'list.error.body.offline')}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(language, 'common.retry')}
-      </button>
-    </li>
-  );
-}
-
 export default function ConversationsScreen() {
   const [selection, setSelection] = useState<ListSelection>(NEUTRAL_SELECTION);
   const [search, setSearch] = useState('');
@@ -290,7 +248,8 @@ export default function ConversationsScreen() {
    * cache vide est un ÉCHEC, pas un chargement — annoncer « Chargement des
    * conversations » au-dessus d'un `role="alert"` masquerait l'alerte pour
    * un lecteur d'écran, qui n'annonce pas le contenu d'une région occupée. */
-  const loading = list.data === undefined && !list.isError;
+  const bodyState = listBodyState(list);
+  const loading = bodyState === 'loading';
   /**
    * L'HEURE ET LES POINTS DES RANGÉES NE PARAISSENT QU'AU DÉFILEMENT (#9570) —
    * la loi de la pilule de jour du fil, projetée sur `data-row-meta` de CE
@@ -653,7 +612,7 @@ export default function ConversationsScreen() {
           `.offline` garde le snapshot) : c'est la branche `list.data`
           présent qui l'assure, quel que soit `list.isError`.
         */}
-        {list.data === undefined && list.isError ? (
+        {bodyState === 'error' ? (
           <ListError online={online} onRetry={() => void list.refetch()} />
         ) : loading ? (
           <LensSkeletonRows />
@@ -752,28 +711,13 @@ export default function ConversationsScreen() {
           </li>
         ) : null}
         {emptiness === 'empty-filter' && !messagesShown ? (
-          /* Status vide : jamais un spinner, jamais une phrase seule — un
-             contour pointille de CONTROLE, un glyphe, une phrase, une sortie. */
-          <li
-            className="mx-2 mt-8 grid place-items-center gap-3 rounded-hero p-6 text-center"
-            style={{ border: '2px dashed color-mix(in srgb, var(--color-ios-brand) 40%, transparent)' }}
-          >
-            <Glyph name="magnifyingGlass" size={40} style={{ color: 'var(--color-ios-ink-3)' }} />
-            <p className="text-body" style={{ color: 'var(--color-ios-ink)' }}>
-              {translate(interfaceLanguage, 'list.empty.filter', { query: search || selectionLabel(selection, interfaceLanguage) })}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setSelection(NEUTRAL_SELECTION);
-              }}
-              className="rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-              style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-            >
-              {translate(interfaceLanguage, 'list.showAll')}
-            </button>
-          </li>
+          <ListFilterEmpty
+            message={translate(interfaceLanguage, 'list.empty.filter', { query: search || selectionLabel(selection, interfaceLanguage) })}
+            onShowAll={() => {
+              setSearch('');
+              setSelection(NEUTRAL_SELECTION);
+            }}
+          />
         ) : null}
         {/*
           LA QUEUE DE LISTE — une demi-hauteur de fenêtre de vide sous la
