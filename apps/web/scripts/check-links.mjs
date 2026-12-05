@@ -247,6 +247,9 @@ try {
         `${label} : l'annonce se VOIT, pas seulement au lecteur d'écran`,
       );
       check(((await page.getAttribute(`[data-share-link="${DEPLOIEMENT}"] [data-share-link-copy]`, 'style')) ?? '').includes('--color-success'), `${label} : « copier » devient une coche`);
+      await page
+        .waitForFunction(() => document.querySelector('[data-links-announcement]')?.getAnimations().every((animation) => animation.playState !== 'running') ?? true, undefined, { timeout: 3000 })
+        .catch(() => undefined);
       await assertInks(label, "l'annonce", page, { annonce: '[data-links-announcement]' });
       await capture(page, `liste-copie-${slug}`);
 
