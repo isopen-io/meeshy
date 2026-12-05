@@ -108,7 +108,8 @@ struct PendingAudioTile: View {
 /// La commande de lecture d'un vocal en attente (#7171) : le bouton rond du
 /// kit (K02), posé sur la tuile en sœur du toucher qui édite. Second
 /// observateur du lecteur avec la tuile — il dessine « lecture » ou « pause »
-/// pour CE vocal, et bascule en tenue active tant qu'il joue.
+/// pour CE vocal, et bascule en tenue active tant qu'il joue. L'anneau du kit
+/// (K09) l'entoure et dit l'avancement, depuis midi (#21526).
 struct PendingAudioPlayControl: View {
     let attachmentId: String
     @ObservedObject var player: AudioPlaybackManager
@@ -129,5 +130,20 @@ struct PendingAudioPlayControl: View {
             tone: .deep,
             action: onToggle
         )
+        .overlay {
+            MeeshyProgressRing(
+                progress: Self.shownProgress(isLoadedThis: player.attachmentId == attachmentId, progress: player.progress),
+                label: nil,
+                diameter: CGFloat(AudioProgressRingRecipe.resolve(discDiameter: MeeshyGlassButtonSize.s36.diameter).ringDiameter),
+                showsPercent: false,
+                tone: .deep
+            )
+        }
+    }
+
+    /// L'avancement que l'anneau dessine : celui du lecteur quand il porte CE
+    /// vocal, zéro sinon. Pas de pourcentage : il n'y a rien à ouvrir (#21526).
+    static func shownProgress(isLoadedThis: Bool, progress: Double) -> Double {
+        isLoadedThis ? AudioProgressRingRecipe.quantized(progress) : 0
     }
 }

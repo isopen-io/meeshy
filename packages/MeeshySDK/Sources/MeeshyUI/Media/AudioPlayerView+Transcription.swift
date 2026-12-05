@@ -125,7 +125,7 @@ extension AudioPlayerView {
                     transcriptionDisplayed: false,
                     horizontalPadding: MeeshySpacing.md
                 ) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         hasManuallyRevealedTranscription = true
                     }
                     HapticFeedback.light()
@@ -165,7 +165,7 @@ extension AudioPlayerView {
                     transcriptionDisplayed: false,
                     horizontalPadding: MeeshySpacing.md
                 ) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         isTranscribing = true
                     }
                     onRequest()
@@ -220,7 +220,7 @@ extension AudioPlayerView {
                 transcriptionDisplayed: false,
                 horizontalPadding: 0
             ) {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     isTranscribing = true
                 }
                 onRequest()
@@ -273,7 +273,7 @@ extension AudioPlayerView {
     @ViewBuilder
     private var expandToggleButton: some View {
         Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 isTranscriptionExpanded.toggle()
             }
             HapticFeedback.light()
@@ -623,7 +623,7 @@ public nonisolated enum AudioTranscriptionCTA: Equatable, Sendable {
         }
     }
 
-    public var localizedLabel: String {
+    @MainActor public var localizedLabel: String {
         switch self {
         case .transcribe:
             String(localized: "media.audio.transcribe", defaultValue: "Transcrire", bundle: .module)

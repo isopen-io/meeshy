@@ -20,6 +20,9 @@ import MeeshyUI
 struct AudioFullscreenDismissDrag: ViewModifier {
     /// La fenêtre qui porte la vue (Stage Manager, Split View) — la fenêtre clé en repli.
     @Environment(\.sceneWindowSize) var sceneWindowSize
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     private var hostHeight: CGFloat { SceneWindowSize.resolve(sceneWindowSize, fallback: DeviceLayout.windowSize).height }
     @Binding var offset: CGFloat
     let onDismiss: () -> Void
@@ -41,7 +44,7 @@ struct AudioFullscreenDismissDrag: ViewModifier {
                                                 height: hostHeight) {
             onDismiss()
         } else {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { offset = 0 }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { offset = 0 }
         }
     }
 
