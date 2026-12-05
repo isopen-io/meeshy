@@ -3011,3 +3011,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Reste (porteur) : le rejeu sur le staging puis en production, avec sauvegarde vérifiée et feu vert ; l'issue reste
   ouverte jusque-là.
 - Prochain lot : #18034 (rejugement du talkie sous charge), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 15 h 13 UTC : une voix réveillée se rejuge sans relire ses jetons (#18034)
+
+- Reprise : aucune PR de la routine ouverte (#21873 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #18034 (constat m4 de l'audit de #14490), qu'aucune branche n'écrivait.
+- Lot : la porte du talkie reçoit `held`, le canal par lequel une voix réveillée (#17142) a déjà envoyé son push.
+  Son rejugement (toutes les 2 s) et le rejugement au `talkie:join` ne relisent plus les jetons du destinataire :
+  une lecture des jetons lente ou en panne ne coupe plus une voix légitime, et le rejugement perd sa vague de
+  lectures la plus exposée. Toutes les gardes restent rejugées (loi, coupure, chiffrement, présence, appel, Ne pas
+  déranger). Chaque rejugement trace `[TALKIE_REJUDGED]` (identifiants, `delivery`, `tookMs`, issue ; aucun octet de
+  voix) : c'est l'instrument du p99 que l'issue demande de mesurer sur le staging.
+- Témoins (`talkie-rejudge-waking-18034.test.ts`) : 6 rouges sur le code d'avant, 12/12 verts.
+- Reste (issue ouverte) : mesurer le p99 de `[TALKIE_REJUDGED]` sur le staging et ajuster `REJUDGE_TIMEOUT_MS`
+  (2 000 ms) sur la mesure.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.

@@ -189,7 +189,7 @@ function createRelay(params: { readonly prisma: PrismaClient; readonly io: Serve
     followUp: ({ availableUntil, bytes, durationMs, ...pair }) => wakeAndTrace(wakeDeps, { ...pair, phase: 'ended', availableUntil, bytes, durationMs }),
     fallbackConversation: (fromUserId, toUserId) => mostRecentSharedConversation(params.prisma, fromUserId, toUserId),
     trace: (event, fields) => logger.info(event, fields),
-    judge: async (fromUserId, toUserId, sealed) => {
+    judge: async (fromUserId, toUserId, sealed, held) => {
       const verdict = await judgeTalkie(
         {
           prisma: params.prisma,
@@ -201,7 +201,7 @@ function createRelay(params: { readonly prisma: PrismaClient; readonly io: Serve
         },
         fromUserId,
         toUserId,
-        { sealed },
+        { sealed, ...(held === undefined ? {} : { held }) },
       );
       if (verdict.ok === false) {
         const wakeMiss = verdict.wakeMiss === undefined ? {} : { wakeMiss: verdict.wakeMiss };

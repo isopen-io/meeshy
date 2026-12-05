@@ -29,7 +29,9 @@
  *    Appel, Ne pas déranger et présence masquée gardent le repli : ces gardes
  *    passent AVANT le réveil. Un jeton ne suffit pas (#17249) : il faut que son
  *    TRANSPORT parte (APNs complet pour PushToTalk ou APNs, FCM pour Android). Sinon le
- *    repli, et le refus porte `wakeMiss`, la cause que le journal nomme.
+ *    repli, et le refus porte `wakeMiss`, la cause que le journal nomme. Une voix
+ *    DÉJÀ réveillée (`held`, #18034) a envoyé son push : son rejugement ne relit pas
+ *    les jetons — une lecture lente ou en panne ne coupe plus une voix légitime.
  *
  * Les étapes 2 et 3 ne se jugent qu'APRÈS la loi : un inconnu n'apprend ni le
  * chiffrement d'une paire, ni la disponibilité de quelqu'un. Le chiffrement et la
@@ -180,7 +182,7 @@ export async function judgeTalkie(
   deps: TalkieGateDeps,
   fromUserId: string,
   toUserId: string,
-  options: { readonly sealed: boolean } = { sealed: false },
+  options: { readonly sealed: boolean; readonly held?: TalkieWakeChannel } = { sealed: false },
 ): Promise<TalkieVerdict> {
   const { prisma } = deps;
   const [blocked, level, sender, recipient, setting, prefs] = await Promise.all([
@@ -233,8 +235,10 @@ export async function judgeTalkie(
   const dnd = isWithinDnd(prefs, now);
   const cause = unavailability(busy, connected, dnd);
   if (cause === null) return OPEN;
+  if (cause !== 'not-connected' || dnd) return because(FALLBACK, cause);
+  if (options.held) return { ok: true, delivery: 'waking', channel: options.held };
   const { wakeChannel } = deps;
-  if (cause !== 'not-connected' || dnd || !wakeChannel) return because(FALLBACK, cause);
+  if (!wakeChannel) return because(FALLBACK, cause);
   const wake = await wakeOf(wakeChannel, toUserId, prefs.pushEnabled !== false);
   return typeof wake === 'string' ? { ok: true, delivery: 'waking', channel: wake } : { ...because(FALLBACK, cause), wakeMiss: wake.miss };
 }
