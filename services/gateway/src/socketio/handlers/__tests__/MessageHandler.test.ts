@@ -45,16 +45,33 @@ jest.mock('../../../config/message-limits', () => ({
 
 const mockCheckLimit = jest.fn() as jest.Mock<any>;
 const mockGetRateLimitInfo = jest.fn() as jest.Mock<any>;
+const mockGiveBack = jest.fn() as jest.Mock<any>;
+/**
+ * `spend` est DÉRIVÉ de `mockCheckLimit` / `mockGetRateLimitInfo` : les témoins
+ * de débit de cette suite pilotent ces deux-là depuis toujours, et la fenêtre
+ * (`window`) est l'identité que `giveBack` doit retrouver — un nombre stable
+ * suffit ici, le vrai limiteur a ses propres témoins (#21945).
+ */
 const mockGetSocketRateLimiter = jest.fn(() => ({
   checkLimit: (...a: any[]) => mockCheckLimit(...a),
   getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
-}));
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  getSocketRateLimiter: () => mockGetSocketRateLimiter(),
-  SOCKET_RATE_LIMITS: {
-    MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    MESSAGE_SEND_PER_CONVERSATION: { maxRequests: 10, windowMs: 10000, keyPrefix: 'socket:message:send-conv' },
+  spend: async (...a: any[]) => {
+    const allowed = await mockCheckLimit(...a);
+    const info = mockGetRateLimitInfo(...a) ?? {};
+    return { allowed: Boolean(allowed), window: info.resetTime ?? 1, resetInMs: info.resetIn ?? 0 };
   },
+  giveBack: (...a: any[]) => mockGiveBack(...a),
+}));
+/**
+ * `jest.requireActual` pour les CONSTANTES (§ « un double PARTIEL d'un module
+ * perd en silence tout ce que le module GAGNE ») : ce double énumérait deux
+ * budgets à la main, et `MESSAGE_SEND_REPLAY` (#21945) y serait arrivé
+ * `undefined` — avec, pour seul symptôme, un rendu qui ne se produit jamais.
+ * Seul `getSocketRateLimiter` est remplacé.
+ */
+jest.mock('../../../utils/socket-rate-limiter', () => ({
+  ...jest.requireActual('../../../utils/socket-rate-limiter'),
+  getSocketRateLimiter: () => mockGetSocketRateLimiter(),
 }));
 
 const mockIsBlockedBetween = jest.fn() as jest.Mock<any>;
@@ -3019,6 +3036,89 @@ describe('MessageHandler', () => {
       expect(callback).toHaveBeenCalledWith(
         expect.objectContaining({ success: false, error: 'Rate limit exceeded', code: 'MESSAGE_RATE_LIMITED', retryAfter: 30 })
       );
+    });
+
+    /**
+     * #21945 — LE REJEU REND SON JETON. Le débit est posé deux crans au-dessus
+     * de la garde d'idempotence : sur un rejeu au même `clientMessageId`, la
+     * ligne existe déjà, le serveur n'écrit RIEN, et le jeton restait consommé.
+     *
+     * Ces deux témoins assertent sur le RENDU, pas sur le câblage : « le
+     * handler appelle-t-il le module ? » est la question que `ack-exit-sweep` a
+     * déjà rendue verte sur un défaut vivant — appeler n'est pas PORTER.
+     */
+    describe('le rendu d\'un rejeu (#21945)', () => {
+      beforeEach(() => {
+        mockCheckLimit.mockResolvedValue(true);
+        mockGetRateLimitInfo.mockReturnValue({ resetIn: 30000, resetTime: 777 });
+        mockGroupSocketsByLanguage.mockReturnValue(new Map());
+      });
+
+      it('un REJEU (isDuplicate) rend les jetons des DEUX seaux', async () => {
+        (deps.messagingService.handleMessage as jest.Mock<any>).mockResolvedValue({
+          success: true,
+          data: { id: 'msg-1', conversationId: VALID_CONV_ID, isDuplicate: true },
+        });
+
+        await handler.handleMessageSend(socket, makeValidSendData(), callback);
+
+        const keys = mockGiveBack.mock.calls.map((c: any[]) => c[0]);
+        expect(keys).toEqual([USER_ID, `${USER_ID}:${VALID_CONV_ID}`]);
+        // La fenêtre CHARGÉE voyage avec le rendu : sans elle, un jeton se
+        // rendrait dans une fenêtre qui ne l'a jamais compté.
+        expect(mockGiveBack.mock.calls.every((c: any[]) => c[2] === 777)).toBe(true);
+      });
+
+      it('un envoi NEUF ne rend rien', async () => {
+        (deps.messagingService.handleMessage as jest.Mock<any>).mockResolvedValue({
+          success: true,
+          data: { id: 'msg-2', conversationId: VALID_CONV_ID },
+        });
+
+        await handler.handleMessageSend(socket, makeValidSendData(), callback);
+
+        expect(mockGiveBack).not.toHaveBeenCalled();
+      });
+
+      it('un ÉCHEC ne rend rien, même sur un cid déjà vu', async () => {
+        (deps.messagingService.handleMessage as jest.Mock<any>).mockResolvedValue({
+          success: false,
+          error: 'Permissions insuffisantes',
+          data: { isDuplicate: true },
+        });
+
+        await handler.handleMessageSend(socket, makeValidSendData(), callback);
+
+        expect(mockGiveBack).not.toHaveBeenCalled();
+      });
+
+      it('le transport des PIÈCES JOINTES rend aussi — les deux portaient la garde copiée', async () => {
+        const attachData = {
+          conversationId: VALID_CONV_ID,
+          content: 'see this',
+          attachmentIds: ['a1b2c3d4e5f6a1b2c3d4e5f0'],
+          clientMessageId: VALID_CID,
+        };
+        mockValidateSocketEvent.mockReturnValue({ success: true, data: attachData });
+        (deps.attachmentService.getAttachment as jest.Mock<any>).mockResolvedValue({
+          id: 'a1b2c3d4e5f6a1b2c3d4e5f0',
+          uploadedBy: USER_ID,
+        });
+        (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
+        (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
+        (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
+        (deps.messagingService.handleMessage as jest.Mock<any>).mockResolvedValue({
+          success: true,
+          data: { id: 'msg-3', conversationId: VALID_CONV_ID, isDuplicate: true },
+        });
+
+        await handler.handleMessageSendWithAttachments(socket, attachData, callback);
+
+        expect(mockGiveBack.mock.calls.map((c: any[]) => c[0])).toEqual([
+          USER_ID,
+          `${USER_ID}:${VALID_CONV_ID}`,
+        ]);
+      });
     });
 
     it('uses composite userId:conversationId key for per-conversation check', async () => {

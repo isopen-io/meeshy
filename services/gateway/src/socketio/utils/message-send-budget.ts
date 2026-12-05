@@ -152,3 +152,34 @@ export async function spendMessageSendBudget(input: {
     }),
   };
 }
+
+/**
+ * LE RENDU, POSÉ AU SEUL ENDROIT QUI CONNAÎT LE VERDICT (#21945).
+ *
+ * Le site qui SAIT qu'un envoi est un rejeu — la garde d'idempotence de
+ * `MessagingService` — ne peut rien rendre à un seau situé chez son appelant :
+ * il ne le connaît pas. Ce qu'il peut faire, et fait déjà, est de POSER le
+ * drapeau `isDuplicate` sur la ligne relue, pour les deux chemins de dédup (le
+ * précoce et le rattrapage `P2002`). C'est donc la réponse qui porte le verdict,
+ * et ce helper est le seul lecteur autorisé à en déduire un rendu.
+ *
+ * Il vit ici, et non dans `MessageHandler`, parce que les deux transports y
+ * portaient déjà la même paire de gardes COPIÉE : une règle retapée à chaque
+ * transport est une règle qu'un transport finira par ne pas avoir — et c'est
+ * exactement comment le rendu a manqué aux deux à la fois.
+ *
+ * **Un ÉCHEC ne rend rien, et c'est une décision.** Un envoi refusé plus bas
+ * (permissions, mode lent, conversation close) n'écrit pas non plus, mais un
+ * geste refusé coûte une unité partout ailleurs dans le dépôt (#20795) : sans
+ * quoi sonder une porte fermée redeviendrait gratuit. Seul le REJEU — un
+ * message que le serveur possède DÉJÀ et qu'il vient de servir avec succès —
+ * est rendu.
+ */
+export async function giveBackMessageSendBudgetOnReplay(
+  budget: UndoableMessageSendBudget,
+  response: { readonly success?: boolean; readonly data?: unknown },
+): Promise<void> {
+  if (!response.success) return;
+  if (!(response.data as { isDuplicate?: boolean } | undefined)?.isDuplicate) return;
+  await budget.rendre();
+}
