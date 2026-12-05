@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from './chrome-action';
@@ -15,6 +15,7 @@ import { callStore, liveCallIn, type CallMedia } from '@/lib/calls/call-store';
 import { conversationActiveCallQuery } from '@/lib/calls/conversation-active-call-query';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
 /**
  * **LE BOUTON D'APPEL DU FIL** (#6382, #8045) — iOS pose deux boutons,
@@ -60,6 +61,7 @@ export function ThreadCallButton({
 }) {
   const language = currentInterfaceLanguage();
   const [open, setOpen] = useState(false);
+  const presence = useLayerPresence(open ? true : null);
   const root = useRef<HTMLDivElement | null>(null);
   const live = useStore(callStore, (state) => liveCallIn(state, conversationId) !== null);
   /* La passerelle refuse l'appel à un invité anonyme (`CallEventsHandler.ts`,
@@ -151,22 +153,26 @@ export function ThreadCallButton({
           <Glyph name="phone" size={13} />
         </ChromeActionDisc>
       </button>
-      {open ? (
+      {presence.value === null ? null : (
         <div
           role="menu"
           className="absolute end-0 top-full z-50 mt-1 grid min-w-44 overflow-hidden rounded-card py-1 shadow-lg"
-          style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }}
+          {...layerMotion(presence.leaving, {
+            '--layer-shift': '0 -4px',
+            backgroundColor: 'var(--color-ios-card)',
+            color: 'var(--color-ios-ink)',
+          } as CSSProperties)}
         >
-          <button type="button" role="menuitem" className="flex min-h-11 items-center gap-3 px-4 text-start text-body" onClick={() => call('audio')}>
+          <button type="button" role="menuitem" className="menu-row-press flex min-h-11 items-center gap-3 px-4 text-start text-body" onClick={() => call('audio')}>
             <Glyph name="phone" size={18} style={{ color: 'var(--accent)' }} />
             {translate(language, 'call.action.audio')}
           </button>
-          <button type="button" role="menuitem" className="flex min-h-11 items-center gap-3 px-4 text-start text-body" onClick={() => call('video')}>
+          <button type="button" role="menuitem" className="menu-row-press flex min-h-11 items-center gap-3 px-4 text-start text-body" onClick={() => call('video')}>
             <GlyphSvg glyph={CALLS_GLYPHS.videoCamera} size={18} style={{ color: 'var(--accent)' }} />
             {translate(language, 'call.action.video')}
           </button>
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

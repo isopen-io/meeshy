@@ -268,7 +268,7 @@ export function ComposerStickerSheet({
             data-sticker-shop-more
             onClick={onClose}
             className="mt-3 flex min-h-11 items-center justify-center rounded-card px-4 text-body font-semibold focus-visible:outline-2"
-            style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)', backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 10%, transparent)' }}
+            style={{ color: 'var(--accent, var(--color-ios-brand))', outlineColor: 'var(--accent, var(--color-ios-brand))', backgroundColor: 'color-mix(in srgb, var(--accent, var(--color-ios-brand)) 10%, transparent)' }}
           >
             {translateStickerPacks(language, 'stickerPacks.shopMore')}
           </Link>
