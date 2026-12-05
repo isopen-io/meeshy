@@ -4,6 +4,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
+
 import { PlaybackStallIndicator, STALL_INDICATOR_GRACE_MS } from './playback-stall-indicator';
 
 /**
@@ -33,7 +35,7 @@ afterEach(() => {
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('PlaybackStallIndicator', () => {
-  test('paraît après la grâce, disparaît tout de suite à la reprise', async () => {
+  test('paraît après la grâce en fondu, quitte la lecture tout de suite à la reprise et s’efface en fondu', async () => {
     container = window.document.createElement('div');
     window.document.body.appendChild(container);
     root = createRoot(container);
@@ -43,7 +45,11 @@ describe('PlaybackStallIndicator', () => {
     await act(() => wait(STALL_INDICATOR_GRACE_MS + 50));
     expect(shown()).toBe(true);
     expect(container.querySelector('[role="status"]')?.getAttribute('aria-label')).toBe('Chargement…');
+    expect(container.querySelector('[data-playback-stall]')?.closest('[data-layer-motion]')).not.toBeNull();
     act(() => root.render(<PlaybackStallIndicator stalled={false} language="fr" />));
+    expect(container.querySelector('[data-playback-stall]:not([data-leaving])')).toBeNull();
+    expect(container.querySelector('[data-playback-stall][data-leaving]')?.hasAttribute('inert')).toBe(true);
+    await act(() => wait(LAYER_MOTION_MS + 50));
     expect(shown()).toBe(false);
   });
 
