@@ -1,6 +1,7 @@
 import XCTest
 import CoreGraphics
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// **La galerie média demande ses cotes au solveur — elle n'en calcule aucune.**
@@ -41,6 +42,24 @@ final class MediaGalleryStageGeometryTests: XCTestCase {
             presentation: presentation,
             corridors: corridors(mediaCount: mediaCount)
         )
+    }
+
+    // MARK: - Le couloir haut sur l'axe du plateau (#21858, règle 7)
+
+    /// **Le ✕ et le ⋯ tombent sur les colonnes du plateau.** Le couloir haut
+    /// avait sa marge à lui (`gutter + 2`) : son disque était à 18 pt du bord,
+    /// ceux du rail et le bloc auteur à 28 — dix points d'écart dans la même
+    /// colonne. La marge se DÉRIVE désormais des deux gouttières que la colonne
+    /// d'actions empile.
+    func test_topCorridorInset_alignsTheCloseDisc_withTheAuthorBlock_andTheMenuDisc_withTheRail() {
+        let discInset = (FullscreenChromeMetrics.tapTarget - FullscreenChromeMetrics.discDiameter) / 2
+        let topDisc = MediaGalleryStage.topCorridorInset + discInset
+        let railDisc = MediaGalleryStage.gutter + MediaGalleryStage.gutter + discInset
+        let authorBlock = MediaGalleryStage.gutter + MeeshySpacing.lg
+
+        XCTAssertEqual(topDisc, railDisc, "le ⋯ sur l'axe des disques du rail")
+        XCTAssertEqual(topDisc, authorBlock, "le ✕ sur le bord de début du bloc auteur")
+        XCTAssertEqual(topDisc, 28)
     }
 
     // MARK: - Les trois ratios, en cadré

@@ -123,7 +123,8 @@ extension ConversationMediaGalleryView {
     var cadreCenterPlayPause: some View {
         if let scene = currentScene {
             if scene.moves {
-                GalleryScenePlayPause(isPlaying: scenePlaying, accentColor: accentColor) {
+                GalleryScenePlayPause(isPlaying: scenePlaying, isVisible: playPauseFade.isVisible,
+                                      accentColor: accentColor) {
                     scenePlaying.toggle()
                 }
             }

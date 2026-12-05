@@ -136,28 +136,39 @@ extension ConversationMediaGalleryView {
         return allAttachments[currentIndex].type == .video
     }
 
-    /// **Ce qui rend `pausedOnEntry` visible** (#6142, spec § 3.2).
-    ///
-    /// Sans elle, l'appui long et le glissement produiraient exactement le même
-    /// écran, et la distinction des deux portes ne serait qu'un champ dans un
-    /// `enum` — la définition d'un état décoratif.
-    ///
-    /// La couche ne teste aucune touche : la pastille ANNONCE, elle ne commande
-    /// pas. Reprendre la lecture se fait par le play/pause du cadre, qu'un tap
-    /// ramène (`cadreCenterPlayPause`, `+Transport.swift`, #6162) ; poser ici un
-    /// second play/pause ferait deux contrôleurs pour une seule lecture, au
-    /// MÊME endroit de l'écran — le défaut que le poster central de la page
-    /// vidéo a déjà coûté une fois.
-    ///
-    /// L'état de lecture est celui de ce qui est OUVERT : la commande de la
-    /// galerie pour une scène (#6709), le player partagé pour une vidéo.
-    @ViewBuilder
+    /// La couche de la pastille « en pause » : son verdict, lu ici ; son dessin,
+    /// `MediaStagePausedBadgeLayer`.
     var pausedBadgeLayer: some View {
-        if MediaStageVeil.showsPausedBadge(
+        MediaStagePausedBadgeLayer(isShown: MediaStageVeil.showsPausedBadge(
             MediaStagePause.showsBadge(presentation: stagePresentation,
                                        isPlayable: currentMediaIsPlayable,
-                                       isPlaying: currentScene != nil ? scenePlaying : videoManagerIsPlaying),
-            overlays: stageOverlays) {
+                                       isPlaying: GalleryPlayPauseDriver.isPlaying(
+                                           currentIsScene: currentScene != nil, scenePlaying: scenePlaying,
+                                           videoIsPlaying: videoManagerIsPlaying)),
+            overlays: stageOverlays))
+    }
+}
+
+/// **Ce qui rend `pausedOnEntry` visible** (#6142, spec § 3.2).
+///
+/// Sans elle, l'appui long et le glissement produiraient exactement le même
+/// écran, et la distinction des deux portes ne serait qu'un champ dans un
+/// `enum` — la définition d'un état décoratif.
+///
+/// La couche ne teste aucune touche : la pastille ANNONCE, elle ne commande
+/// pas. Reprendre la lecture se fait par le play/pause du cadre, qu'un tap
+/// ramène (`cadreCenterPlayPause`, `+Transport.swift`, #6162) ; poser ici un
+/// second play/pause ferait deux contrôleurs pour une seule lecture, au
+/// MÊME endroit de l'écran — le défaut que le poster central de la page
+/// vidéo a déjà coûté une fois.
+///
+/// L'état de lecture est celui de ce qui est OUVERT : la commande de la
+/// galerie pour une scène (#6709), le player partagé pour une vidéo.
+struct MediaStagePausedBadgeLayer: View {
+    let isShown: Bool
+
+    var body: some View {
+        if isShown {
             MediaStagePausedBadge()
                 .allowsHitTesting(false)
                 .meeshyTransition(.scale(scale: 0.9).combined(with: .opacity))

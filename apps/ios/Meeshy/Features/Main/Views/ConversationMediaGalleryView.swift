@@ -434,7 +434,7 @@ struct ConversationMediaGalleryView: View {
         .onReceive(videoManager.$player) { videoManagerPlayer = $0 }
         .onReceive(videoManager.$isPlaying) {
             videoManagerIsPlaying = $0
-            playPauseFade = playPauseFade.playback(isPlaying: $0)
+            syncPlayPauseFade()
         }
         .task(id: playPauseFade) { await fadePlayPauseAfterDelay() }
         .sheet(isPresented: $showFullEmojiPicker) { fullEmojiPickerSheet }
@@ -516,6 +516,7 @@ struct ConversationMediaGalleryView: View {
         .adaptiveOnChange(of: currentPageID) { oldID, newID in
             handlePageChange(from: oldID, to: newID)
         }
+        .adaptiveOnChange(of: scenePlaying) { _, _ in syncPlayPauseFade() }
         // Le pager vit autant que la galerie : toute sortie, même venue de
         // l'hôte, rend la piste — ou la laisse à la fenêtre PiP qui la joue.
         .onDisappear { stopActiveVideoAudio() }
@@ -600,7 +601,7 @@ struct ConversationMediaGalleryView: View {
                 // ses deux transports vivent dans `+Menu.swift`.
                 overflowMenu
             }
-            .padding(.horizontal, MediaGalleryStage.gutter + 2)
+            .padding(.horizontal, MediaGalleryStage.topCorridorInset)
             .frame(height: MediaGalleryStage.topCorridorHeight)
 
             // LE CADRE, puis LES DEUX BANDES DU COULOIR BAS. Ce qui se pose sur

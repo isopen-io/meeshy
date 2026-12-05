@@ -574,3 +574,21 @@ nonisolated enum GalleryScenePlayback {
         }
     }
 }
+
+/// **Ce que le bouton central d'une page SUIT** (#21858). Une scène se commande
+/// par la galerie (`scenePlaying`), une vidéo par le player partagé : le fondu
+/// du bouton (`FullscreenPlayPauseFade`) suit la lecture de la page OUVERTE, et
+/// se resynchronise au changement de page — sans quoi une scène qui jouait
+/// laisserait le bouton effacé au-dessus d'une vidéo à l'arrêt.
+nonisolated enum GalleryPlayPauseDriver {
+
+    static func isPlaying(currentIsScene: Bool, scenePlaying: Bool, videoIsPlaying: Bool) -> Bool {
+        currentIsScene ? scenePlaying : videoIsPlaying
+    }
+
+    static func resynced(_ fade: FullscreenPlayPauseFade, currentIsScene: Bool,
+                         scenePlaying: Bool, videoIsPlaying: Bool) -> FullscreenPlayPauseFade {
+        fade.playback(isPlaying: isPlaying(currentIsScene: currentIsScene, scenePlaying: scenePlaying,
+                                           videoIsPlaying: videoIsPlaying))
+    }
+}

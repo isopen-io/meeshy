@@ -378,8 +378,17 @@ struct GallerySceneFloor: View, Equatable {
 /// quand la personne monte son Dynamic Type.
 struct GalleryScenePlayPause: View {
     let isPlaying: Bool
+    /// Le fondu de la vidéo (#9577), suivi par la scène depuis #21858 : une
+    /// seconde après le début de la lecture, le bouton part ; un toucher sur
+    /// le média le ramène. Jamais effacé sous VoiceOver : il y est le seul
+    /// chemin vers la pause.
+    let isVisible: Bool
     let accentColor: String
     let onToggle: () -> Void
+
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+
+    private var shown: Bool { isVisible || voiceOverEnabled }
 
     var body: some View {
         Button {
@@ -392,9 +401,13 @@ struct GalleryScenePlayPause: View {
                 .offset(x: isPlaying ? 0 : 2)
                 .frame(width: UIFontMetrics.default.scaledValue(for: 64),
                        height: UIFontMetrics.default.scaledValue(for: 64))
-                .adaptiveGlassProminent(in: Circle(), tint: Color(hex: accentColor).opacity(MeeshyOpacity.intense))
+                .meeshyGlass(in: Circle(), tint: Color(hex: accentColor).opacity(MeeshyOpacity.intense),
+                             isInteractive: true)
         }
-        .opacity(MeeshyOpacity.strong)
+        .buttonStyle(MeeshyGlassPressStyle())
+        .opacity(shown ? 0.55 : 0)
+        .allowsHitTesting(shown)
+        .meeshyMotion(.rise, value: shown)
         // **L'annonce SUIT l'état** : un libellé figé ferait dire « Lecture » à
         // un bouton qui met en pause.
         .accessibilityLabel(isPlaying
