@@ -14,4 +14,17 @@
     <string name="poll_compose_duplicate">Two choices cannot be the same</string>
     <string name="poll_compose_refused">The poll could not be sent in this conversation</string>
     <string name="poll_compose_offline">Offline: the poll was not sent</string>
+    <string name="poll_card_loading">Loading the poll…</string>
+    <string name="poll_card_unavailable">Poll unavailable</string>
+    <string name="poll_card_multiple">Several answers allowed</string>
+    <string name="poll_card_single">One answer only</string>
+    <string name="poll_card_anonymous">Anonymous</string>
+    <string name="poll_card_closed">Poll closed</string>
+    <string name="poll_card_voters">Voters: %1$d</string>
+    <string name="poll_card_percent">%1$d%%</string>
+    <string name="poll_option_summary">%1$s: %2$d%% (%3$d)</string>
+    <string name="poll_option_mine">Your choice</string>
+    <string name="poll_vote_failed">Your vote was not counted</string>
+    <string name="poll_vote_offline">Offline: your vote was not sent</string>
+    <string name="poll_vote_closed">This poll is closed</string>
 </resources>

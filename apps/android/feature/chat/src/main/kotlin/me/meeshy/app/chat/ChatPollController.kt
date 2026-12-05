@@ -15,15 +15,24 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.ClientIdFormat
+import me.meeshy.sdk.model.ObjectIdGuard
+import me.meeshy.sdk.model.poll.PollCard
 import me.meeshy.sdk.model.poll.PollComposition
 import me.meeshy.sdk.model.poll.PollCreateOutcome
 import me.meeshy.sdk.model.poll.PollDraft
+import me.meeshy.sdk.model.poll.PollResults
+import me.meeshy.sdk.model.poll.PollView
+import me.meeshy.sdk.model.poll.PollVoteOutcome
 import me.meeshy.sdk.poll.PollGateway
 
 /**
  * LE SONDAGE DANS LE FIL (#21277) — ce que l'écran de conversation fait d'un sondage : la tuile du « + » n'existe que
  * hors bout en bout ([offered]), et la feuille de création tient son brouillon ici ([composition]) pour survivre à une
  * rotation. L'envoi passe par [PollGateway.create] ; la bulle arrive ensuite par `message:new`, comme tout message.
+ *
+ * Sous la bulle, la carte lit [polls] (cache d'abord, décomptes en direct) ; une bulle qui apparaît relit son sondage une
+ * fois par ouverture du fil ([appeared]), et un toucher vote tout de suite ([vote]) : le dépôt rend le choix d'avant au
+ * refus, et [voteNotices] dit ce qui a manqué.
  */
 class ChatPollController @Inject constructor(
     private val gateway: PollGateway,
@@ -32,7 +41,25 @@ class ChatPollController @Inject constructor(
     /** Tire l'identifiant client d'une feuille, UNE fois à son ouverture. */
     internal var newClientMessageId: () -> String = { ClientIdFormat.newCid() }
 
+    internal var nowMillis: () -> Long = { System.currentTimeMillis() }
+
     private var host: ChatControllerHost? = null
+
+    /** `messageId → résultats` connus, votes optimistes et décomptes poussés compris. */
+    val polls: StateFlow<Map<String, PollResults>> get() = gateway.polls
+
+    private val _missed = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Les messages dont la dernière relecture n'a rien servi : sans cache, leur carte dit « indisponible ». */
+    val missed: StateFlow<Set<String>> = _missed.asStateFlow()
+
+    private val _voteNotices = MutableStateFlow<Map<String, PollVoteOutcome>>(emptyMap())
+
+    /** Ce que le dernier vote d'un message a manqué (clos, hors ligne, refusé) ; un nouveau geste l'efface. */
+    val voteNotices: StateFlow<Map<String, PollVoteOutcome>> = _voteNotices.asStateFlow()
+
+    private val refreshed = mutableSetOf<String>()
+    private val refreshing = mutableSetOf<String>()
 
     private val _offered = MutableStateFlow(false)
 
@@ -55,6 +82,39 @@ class ChatPollController @Inject constructor(
                     _offered.value = isOffered
                     if (!isOffered) _composition.value = null
                 }
+        }
+    }
+
+    /** La carte d'un sondage entre à l'écran : son décompte se relit une fois par ouverture, une lecture manquée se retente. */
+    fun appeared(messageId: String) {
+        val host = host ?: return
+        if (ObjectIdGuard.isLocalId(messageId)) return
+        if (messageId in refreshed || !refreshing.add(messageId)) return
+        host.scope.launch {
+            val served = try {
+                gateway.refresh(host.conversationId, messageId)
+            } finally {
+                refreshing.remove(messageId)
+            }
+            if (served) refreshed.add(messageId)
+            _missed.update { if (served) it - messageId else it + messageId }
+        }
+    }
+
+    /** Le toucher d'une option : le choix part aussitôt ; un sondage clos ou inconnu n'envoie rien. */
+    fun vote(messageId: String, optionId: String) {
+        val host = host ?: return
+        val poll = gateway.polls.value[messageId] ?: return
+        val now = nowMillis()
+        val choice = PollCard.choiceOnTap(poll, optionId, now)
+        if (choice == null) {
+            if (!PollView.isOpen(poll, now)) _voteNotices.update { it + (messageId to PollVoteOutcome.CLOSED) }
+            return
+        }
+        _voteNotices.update { it - messageId }
+        host.scope.launch {
+            val outcome = gateway.vote(host.conversationId, messageId, choice)
+            if (outcome != PollVoteOutcome.DONE) _voteNotices.update { it + (messageId to outcome) }
         }
     }
 

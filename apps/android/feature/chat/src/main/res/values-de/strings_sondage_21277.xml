@@ -14,4 +14,17 @@
     <string name="poll_compose_duplicate">Zwei Antworten dürfen nicht gleich sein</string>
     <string name="poll_compose_refused">Die Umfrage konnte in dieser Unterhaltung nicht gesendet werden</string>
     <string name="poll_compose_offline">Offline: Die Umfrage wurde nicht gesendet</string>
+    <string name="poll_card_loading">Umfrage wird geladen…</string>
+    <string name="poll_card_unavailable">Umfrage nicht verfügbar</string>
+    <string name="poll_card_multiple">Mehrere Antworten möglich</string>
+    <string name="poll_card_single">Nur eine Antwort</string>
+    <string name="poll_card_anonymous">Anonym</string>
+    <string name="poll_card_closed">Umfrage beendet</string>
+    <string name="poll_card_voters">Abstimmende: %1$d</string>
+    <string name="poll_card_percent">%1$d %%</string>
+    <string name="poll_option_summary">%1$s: %2$d %% (%3$d)</string>
+    <string name="poll_option_mine">Deine Wahl</string>
+    <string name="poll_vote_failed">Deine Stimme wurde nicht gezählt</string>
+    <string name="poll_vote_offline">Offline: Deine Stimme wurde nicht gesendet</string>
+    <string name="poll_vote_closed">Diese Umfrage ist beendet</string>
 </resources>

@@ -14,4 +14,17 @@
     <string name="poll_compose_duplicate">لا يمكن أن يتطابق خياران</string>
     <string name="poll_compose_refused">تعذّر إرسال الاستطلاع في هذه المحادثة</string>
     <string name="poll_compose_offline">غير متصل: لم يُرسل الاستطلاع</string>
+    <string name="poll_card_loading">جارٍ تحميل الاستطلاع…</string>
+    <string name="poll_card_unavailable">الاستطلاع غير متاح</string>
+    <string name="poll_card_multiple">يُسمح بعدة إجابات</string>
+    <string name="poll_card_single">إجابة واحدة فقط</string>
+    <string name="poll_card_anonymous">مجهول</string>
+    <string name="poll_card_closed">الاستطلاع مغلق</string>
+    <string name="poll_card_voters">المصوّتون: %1$d</string>
+    <string name="poll_card_percent">%1$d٪</string>
+    <string name="poll_option_summary">%1$s: %2$d٪ (%3$d)</string>
+    <string name="poll_option_mine">اختيارك</string>
+    <string name="poll_vote_failed">لم يُحتسب صوتك</string>
+    <string name="poll_vote_offline">غير متصل: لم يُرسل صوتك</string>
+    <string name="poll_vote_closed">هذا الاستطلاع مغلق</string>
 </resources>

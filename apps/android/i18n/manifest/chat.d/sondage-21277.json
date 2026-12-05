@@ -59,6 +59,58 @@
         {
           "androidName": "poll_compose_offline",
           "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_loading",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_unavailable",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_multiple",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_single",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_anonymous",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_closed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_voters",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_card_percent",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_option_summary",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_option_mine",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_vote_failed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_vote_offline",
+          "status": "android-only"
+        },
+        {
+          "androidName": "poll_vote_closed",
+          "status": "android-only"
         }
       ]
     }

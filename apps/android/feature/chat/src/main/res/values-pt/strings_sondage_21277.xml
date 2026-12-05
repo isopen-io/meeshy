@@ -14,4 +14,17 @@
     <string name="poll_compose_duplicate">Duas opções não podem ser iguais</string>
     <string name="poll_compose_refused">A enquete não pôde ser enviada nesta conversa</string>
     <string name="poll_compose_offline">Sem conexão: a enquete não foi enviada</string>
+    <string name="poll_card_loading">Carregando a enquete…</string>
+    <string name="poll_card_unavailable">Enquete indisponível</string>
+    <string name="poll_card_multiple">Várias respostas permitidas</string>
+    <string name="poll_card_single">Uma única resposta</string>
+    <string name="poll_card_anonymous">Anônima</string>
+    <string name="poll_card_closed">Enquete encerrada</string>
+    <string name="poll_card_voters">Votantes: %1$d</string>
+    <string name="poll_card_percent">%1$d %%</string>
+    <string name="poll_option_summary">%1$s: %2$d %% (%3$d)</string>
+    <string name="poll_option_mine">Sua escolha</string>
+    <string name="poll_vote_failed">Seu voto não foi registrado</string>
+    <string name="poll_vote_offline">Sem conexão: seu voto não foi enviado</string>
+    <string name="poll_vote_closed">Esta enquete está encerrada</string>
 </resources>

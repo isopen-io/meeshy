@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.model.poll.PollCreateOutcome
 import me.meeshy.sdk.model.poll.PollCreateRequest
+import me.meeshy.sdk.model.poll.PollOptionResult
 import me.meeshy.sdk.model.poll.PollResults
 import me.meeshy.sdk.model.poll.PollVoteOutcome
 import me.meeshy.sdk.poll.PollGateway
@@ -33,12 +34,23 @@ class ChatPollControllerTest {
     private class FakeGateway(var createOutcome: PollCreateOutcome = PollCreateOutcome.SENT) : PollGateway {
         val created = mutableListOf<Pair<String, PollCreateRequest>>()
         var gate: CompletableDeferred<Unit>? = null
-        override val polls: StateFlow<Map<String, PollResults>> = MutableStateFlow(emptyMap())
+        val ledger = MutableStateFlow<Map<String, PollResults>>(emptyMap())
+        override val polls: StateFlow<Map<String, PollResults>> = ledger
+        val refreshes = mutableListOf<Pair<String, String>>()
+        var refreshServes = true
+        val votes = mutableListOf<Triple<String, String, List<String>>>()
+        var voteOutcome = PollVoteOutcome.DONE
 
-        override suspend fun refresh(conversationId: String, messageId: String): Boolean = false
+        override suspend fun refresh(conversationId: String, messageId: String): Boolean {
+            refreshes += conversationId to messageId
+            gate?.await()
+            return refreshServes
+        }
 
-        override suspend fun vote(conversationId: String, messageId: String, optionIds: List<String>): PollVoteOutcome =
-            PollVoteOutcome.FAILED
+        override suspend fun vote(conversationId: String, messageId: String, optionIds: List<String>): PollVoteOutcome {
+            votes += Triple(conversationId, messageId, optionIds)
+            return voteOutcome
+        }
 
         override suspend fun create(conversationId: String, request: PollCreateRequest): PollCreateOutcome {
             created += conversationId to request
@@ -46,6 +58,24 @@ class ChatPollControllerTest {
             return createOutcome
         }
     }
+
+    private fun poll(
+        messageId: String = "m1",
+        mine: List<String> = emptyList(),
+        multipleChoice: Boolean = false,
+        closedAt: String? = null,
+    ) = PollResults(
+        pollId = "p1",
+        messageId = messageId,
+        conversationId = "conv",
+        question = "Où ?",
+        multipleChoice = multipleChoice,
+        anonymous = false,
+        closedAt = closedAt,
+        totalVoters = 1,
+        options = listOf(PollOptionResult(id = "o1", text = "Ici", votes = 1), PollOptionResult(id = "o2", text = "Là", votes = 0)),
+        myOptionIds = mine,
+    )
 
     private fun readable() = ChatUiState(conversationId = "conv", encryptionMode = "server")
 
@@ -225,5 +255,140 @@ class ChatPollControllerTest {
         val reopened = rig.controller.composition.value
         assertThat(reopened?.clientMessageId).isEqualTo("cid_2")
         assertThat(reopened?.failure).isNull()
+    }
+
+    @Test
+    fun `une carte qui apparaît relit son sondage une fois par ouverture du fil`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+
+        rig.controller.appeared("m1")
+        runCurrent()
+        rig.controller.appeared("m1")
+        runCurrent()
+
+        assertThat(rig.gateway.refreshes).containsExactly("conv" to "m1")
+        assertThat(rig.controller.missed.value).isEmpty()
+    }
+
+    @Test
+    fun `deux apparitions pendant la même lecture n'en lancent qu'une`() = runTest {
+        val gateway = FakeGateway().apply { gate = CompletableDeferred() }
+        val rig = Rig(backgroundScope, readable(), gateway)
+        runCurrent()
+
+        rig.controller.appeared("m1")
+        runCurrent()
+        rig.controller.appeared("m1")
+        runCurrent()
+
+        assertThat(gateway.refreshes).hasSize(1)
+    }
+
+    @Test
+    fun `une lecture manquée se dit, se retente à la prochaine apparition, et se tait une fois servie`() = runTest {
+        val gateway = FakeGateway().apply { refreshServes = false }
+        val rig = Rig(backgroundScope, readable(), gateway)
+        runCurrent()
+
+        rig.controller.appeared("m1")
+        runCurrent()
+        assertThat(rig.controller.missed.value).containsExactly("m1")
+
+        gateway.refreshServes = true
+        rig.controller.appeared("m1")
+        runCurrent()
+
+        assertThat(gateway.refreshes).hasSize(2)
+        assertThat(rig.controller.missed.value).isEmpty()
+    }
+
+    @Test
+    fun `une bulle encore locale ne relit rien`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+
+        rig.controller.appeared("cid_3f2c1a9e-0b7d-4c55-9a51-2f6f0f3f9d11")
+        runCurrent()
+
+        assertThat(rig.gateway.refreshes).isEmpty()
+    }
+
+    @Test
+    fun `toucher une option envoie le choix, et la retoucher retire le vote`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+        rig.gateway.ledger.value = mapOf("m1" to poll())
+
+        rig.controller.vote("m1", "o2")
+        runCurrent()
+        rig.gateway.ledger.value = mapOf("m1" to poll(mine = listOf("o2")))
+        rig.controller.vote("m1", "o2")
+        runCurrent()
+
+        assertThat(rig.gateway.votes).containsExactly(
+            Triple("conv", "m1", listOf("o2")),
+            Triple("conv", "m1", emptyList<String>()),
+        ).inOrder()
+        assertThat(rig.controller.voteNotices.value).isEmpty()
+    }
+
+    @Test
+    fun `en choix multiple l'option touchée s'ajoute au choix`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+        rig.gateway.ledger.value = mapOf("m1" to poll(mine = listOf("o1"), multipleChoice = true))
+
+        rig.controller.vote("m1", "o2")
+        runCurrent()
+
+        assertThat(rig.gateway.votes.single().third).containsExactly("o1", "o2").inOrder()
+    }
+
+    @Test
+    fun `un vote refusé, hors ligne ou sur un sondage clos se dit, et le geste suivant l'efface`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+        rig.gateway.ledger.value = mapOf("m1" to poll())
+
+        rig.gateway.voteOutcome = PollVoteOutcome.OFFLINE
+        rig.controller.vote("m1", "o2")
+        runCurrent()
+        assertThat(rig.controller.voteNotices.value).containsExactly("m1", PollVoteOutcome.OFFLINE)
+
+        rig.gateway.voteOutcome = PollVoteOutcome.FAILED
+        rig.controller.vote("m1", "o2")
+        runCurrent()
+        assertThat(rig.controller.voteNotices.value).containsExactly("m1", PollVoteOutcome.FAILED)
+
+        rig.gateway.voteOutcome = PollVoteOutcome.DONE
+        rig.controller.vote("m1", "o2")
+        runCurrent()
+        assertThat(rig.controller.voteNotices.value).isEmpty()
+    }
+
+    @Test
+    fun `un sondage clos n'envoie aucun vote et le dit`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+        rig.gateway.ledger.value = mapOf("m1" to poll(closedAt = "2026-01-01T00:00:00.000Z"))
+
+        rig.controller.vote("m1", "o2")
+        runCurrent()
+
+        assertThat(rig.gateway.votes).isEmpty()
+        assertThat(rig.controller.voteNotices.value).containsExactly("m1", PollVoteOutcome.CLOSED)
+    }
+
+    @Test
+    fun `un sondage inconnu du cache n'envoie aucun vote`() = runTest {
+        val rig = Rig(backgroundScope, readable())
+        runCurrent()
+
+        rig.controller.vote("m1", "o2")
+        runCurrent()
+
+        assertThat(rig.gateway.votes).isEmpty()
+        assertThat(rig.controller.voteNotices.value).isEmpty()
     }
 }

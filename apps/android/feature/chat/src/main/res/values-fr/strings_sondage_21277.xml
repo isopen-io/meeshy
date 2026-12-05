@@ -14,4 +14,17 @@
     <string name="poll_compose_duplicate">Deux options ne peuvent pas être identiques</string>
     <string name="poll_compose_refused">Le sondage n’a pas pu partir dans cette conversation</string>
     <string name="poll_compose_offline">Hors ligne : le sondage n’est pas parti</string>
+    <string name="poll_card_loading">Chargement du sondage…</string>
+    <string name="poll_card_unavailable">Sondage indisponible</string>
+    <string name="poll_card_multiple">Plusieurs réponses possibles</string>
+    <string name="poll_card_single">Une seule réponse</string>
+    <string name="poll_card_anonymous">Anonyme</string>
+    <string name="poll_card_closed">Sondage clos</string>
+    <string name="poll_card_voters">Votants : %1$d</string>
+    <string name="poll_card_percent">%1$d %%</string>
+    <string name="poll_option_summary">%1$s : %2$d %% (%3$d)</string>
+    <string name="poll_option_mine">Votre choix</string>
+    <string name="poll_vote_failed">Votre vote n’a pas été pris en compte</string>
+    <string name="poll_vote_offline">Hors ligne : votre vote n’est pas parti</string>
+    <string name="poll_vote_closed">Ce sondage est clos</string>
 </resources>
