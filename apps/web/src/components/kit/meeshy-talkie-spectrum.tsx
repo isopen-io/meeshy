@@ -101,7 +101,8 @@ export type MeeshyTalkieSpectrumProps = {
  * LE SPECTRE DU TALKIE (#21693) — des barres miroir qui suivent le niveau du son joué à
  * l'instant, peintes sur un canevas à chaque image sans rien re-rendre. À la pause, elles
  * retombent au niveau de pose puis la boucle s'arrête ; avec le mouvement réduit, elles
- * suivent le niveau à 10 Hz sans houle. L'encre est la couleur CSS de l'hôte.
+ * suivent le niveau à 10 Hz sans houle. L'encre est la couleur CSS de l'hôte, relue quand
+ * le schéma peint change.
  */
 export const MeeshyTalkieSpectrum = memo(function MeeshyTalkieSpectrum({ reading, playing, restLevel, bar = MEESHY_SPECTRUM_BAR, className, data }: MeeshyTalkieSpectrumProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -113,7 +114,6 @@ export const MeeshyTalkieSpectrum = memo(function MeeshyTalkieSpectrum({ reading
     if (canvas === null || context === null) return undefined;
     const reduced = prefersReducedMotion();
     const ink = { value: canvasInk(canvas) };
-    const scheme = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     const draw = (smoothed: number, timeS: number): void => {
       const { width, height } = fitCanvas(canvas, context);
       const count = talkieWaveBarCount({ width, barWidth: bar.width, gap: bar.gap });
@@ -125,14 +125,15 @@ export const MeeshyTalkieSpectrum = memo(function MeeshyTalkieSpectrum({ reading
       ink.value = canvasInk(canvas);
       draw(state.current.smoothed, 0);
     };
-    scheme?.addEventListener?.('change', repaint);
+    const scheme = typeof MutationObserver === 'function' ? new MutationObserver(repaint) : null;
+    scheme?.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const observer = typeof ResizeObserver === 'function' && !playing ? new ResizeObserver(repaint) : null;
     observer?.observe(canvas);
     const stop = startSpectrumLoop({ reading, playing, rest: restLevel, reduced, state: state.current, draw, ...frameScheduler(reduced) });
     return () => {
       stop();
       observer?.disconnect();
-      scheme?.removeEventListener?.('change', repaint);
+      scheme?.disconnect();
     };
   }, [reading, playing, restLevel, bar]);
 
