@@ -4,7 +4,7 @@ import MeeshySDK
 // MARK: - Speed Chip
 
 /// La puce de vitesse, à droite de l'onde : le verre du kit (K01), teinté à
-/// l'accent hors ×1. Le pourcentage d'avancement se lit à midi sur l'anneau de
+/// l'accent hors ×1. Le pourcentage d'avancement se lit sous l'anneau de
 /// la commande (`AudioProgressPercentBadge`, #21526), avec l'affordance plein écran.
 /// La puce se dessine petite ; sa cible prend la hauteur de la rangée, sans
 /// toucher la nappe de frottement voisine.
