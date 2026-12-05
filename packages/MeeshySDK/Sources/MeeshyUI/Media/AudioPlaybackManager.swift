@@ -21,6 +21,19 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
     @Published public var duration: TimeInterval = 0
     @Published public var speed: PlaybackSpeed = .x1_0
     @Published public var isLoading = false
+    /// Le niveau du son JOUÉ, 0…1, lissé (`MeeshyVoiceLevelLaw`) — publié à
+    /// chaque tic tant que `meteringEnabled` (#21889, onde vive du talkie).
+    @Published public private(set) var outputLevel: Float = 0
+    /// Mesure le niveau de sortie du lecteur en cours et des suivants. Coupé,
+    /// le niveau retombe à zéro et le tic garde sa cadence d'économie.
+    public var meteringEnabled = false {
+        didSet {
+            guard meteringEnabled != oldValue else { return }
+            player?.isMeteringEnabled = meteringEnabled
+            if !meteringEnabled { outputLevel = 0 }
+            if player?.isPlaying == true { startProgressTimer() }
+        }
+    }
     /// Mirrors `SharedAVPlayerManager.shouldLoop` (the video engine): when
     /// `true`, natural end-of-playback seeks back to 0 and replays instead of
     /// tearing the engine down — used by the reels pager so an audio reel
@@ -310,6 +323,7 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
             let ready = box.player
             player = ready
             ready.delegate = self
+            ready.isMeteringEnabled = meteringEnabled
             ready.rate = Float(speed.rawValue)
             duration = ready.duration
             applyResumePositionIfAvailable()
@@ -612,6 +626,8 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
     // we skip writes whose delta is below a perceptible threshold to
     // collapse the Combine downstream into ~5 Hz of distinct values.
     private static let progressTickInterval: TimeInterval = 0.1
+    /// Une onde vive à 10 Hz saccade : la mesure seule tique à 30 Hz.
+    private static let meteredTickInterval: TimeInterval = 1.0 / 30.0
     /// `currentTime` is exposed in seconds with 100ms display granularity
     /// (`MediaFormat.duration` truncates below that). Any smaller delta is
     /// invisible to the user and only generates wasted re-renders.
@@ -625,7 +641,8 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
         // Le minuteur tire sur le run loop principal qui l'a planifié : le
         // corps y est déjà isolé, une `Task` par tick n'ajoutait qu'une
         // allocation et un saut de file (#9702).
-        timer = Timer.scheduledTimer(withTimeInterval: Self.progressTickInterval, repeats: true) { [weak self] _ in
+        let interval = meteringEnabled ? Self.meteredTickInterval : Self.progressTickInterval
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.publishProgressTick()
             }
@@ -640,6 +657,13 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
         // la position finale serait illisible (fermeture brutale).
         stretchTracker.observe(Int(newTime * 1000))
         let newProgress = player.duration > 0 ? newTime / player.duration : 0
+        if meteringEnabled {
+            player.updateMeters()
+            outputLevel = MeeshyVoiceLevelLaw.smoothed(
+                previous: outputLevel,
+                target: MeeshyVoiceLevelLaw.level(decibels: player.averagePower(forChannel: 0))
+            )
+        }
         if abs(newTime - currentTime) >= Self.currentTimeWriteThresholdSeconds {
             currentTime = newTime
         }

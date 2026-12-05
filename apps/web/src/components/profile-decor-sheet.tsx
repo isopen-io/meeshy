@@ -42,8 +42,8 @@ const NAME_TABLE = { avatarRing: 'rings', banner: 'designs', bannerFrame: 'frame
 
 type AnyDesign = AvatarRingDesign | AppearanceDesign | BannerFrameDesign;
 
-const TILE_CLASS =
-  'relative grid min-h-11 w-full place-items-center gap-1 rounded-card p-2 text-center text-caption focus-visible:outline-2 focus-visible:outline-offset-2';
+const TILE_PRESS_CLASS =
+  'btn-press relative grid min-h-11 w-full place-items-center gap-1 rounded-card p-2 text-center text-caption focus-visible:outline-2 focus-visible:outline-offset-2';
 
 export const decorChoiceOf = (group: OptionGroup<unknown>, ref: ProfileDecorRef): ServedProfileDecorItem => ({
   pack: ref.pack,
@@ -64,7 +64,7 @@ function Tile({ label, checked, choice, onChoose, children }: { readonly label: 
       aria-label={label}
       data-decor-choice={choice}
       onClick={onChoose}
-      className={TILE_CLASS}
+      className={TILE_PRESS_CLASS}
       style={{
         outlineColor: 'var(--color-ios-brand)',
         border: `2px solid ${checked ? 'var(--color-ios-brand)' : 'transparent'}`,
@@ -153,7 +153,7 @@ export function DecorChoices({
         to="settings"
         search={{ volet: 'packs', domaine: SHOP_DOMAIN[side] }}
         data-decor-shop={SHOP_DOMAIN[side]}
-        className="flex min-h-11 items-center justify-center rounded-card px-4 text-body font-semibold focus-visible:outline-2"
+        className="btn-press flex min-h-11 items-center justify-center rounded-card px-4 text-body font-semibold focus-visible:outline-2"
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)', backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 10%, transparent)' }}
       >
         {translateProfileDecor(language, 'profileDecor.shop')}
