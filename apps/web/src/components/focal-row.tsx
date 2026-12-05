@@ -894,6 +894,7 @@ export const FocalRow = memo(function FocalRow({
 
             <FocalBottomLine
               mounts={showsBottomLine}
+              messageId={message.id}
               elected={elected}
               originalLanguage={message.originalLanguage}
               naturalServedLanguage={naturalServedLanguage}
@@ -986,6 +987,7 @@ export const FocalRow = memo(function FocalRow({
                   que la surface transporte). */}
               {showsBottomLine ? (
                 <FocusStrip
+                  messageId={message.id}
                   servedLanguage={naturalServedLanguage}
                   originalLanguage={message.originalLanguage}
                   footerLanguages={footerLanguages}
