@@ -42,6 +42,7 @@ import { useStoryCommentSettings } from './story-comment-settings';
 import { useStoryActs } from './story-acts';
 import { STORY_NOTICE_MS, StoryAnnouncement } from './story-announcement';
 import { useStoryRemoval } from './story-removal';
+import { useStoryRepost } from './story-repost';
 import { StoryUnavailable } from './story-unavailable';
 import { useStoryScrub } from './use-story-scrub';
 import {
@@ -613,7 +614,8 @@ export default function StoryScreen() {
     onDeleted: dismissByUser,
   });
   const commentSettings = useStoryCommentSettings({ storyId: currentStory?.id, isMine: group?.isMine === true, announce });
-  const engaged = layerOpen || optionsOpen || removal.open || acts.open;
+  const storyRepost = useStoryRepost({ storyId: currentStory?.id, isMine: group?.isMine === true, announce });
+  const engaged = layerOpen || optionsOpen || removal.open || acts.open || storyRepost.open;
   const hold = resolveStoryPlaybackHold({ paused, engaged });
   holdRef.current = hold;
 
@@ -632,6 +634,7 @@ export default function StoryScreen() {
     openComments,
     ownerHandlers: ownerRailHandlers,
     forwardHandlers: storySend.handlers,
+    repostHandlers: storyRepost.handlers,
     translations: { available: language.offersTranslations, onOpen: language.openBar },
   });
 
@@ -977,6 +980,7 @@ export default function StoryScreen() {
       {invitation.dialog}
       {removal.sheet}
       {acts.sheet}
+      {storyRepost.sheet}
     </div>
   );
 }

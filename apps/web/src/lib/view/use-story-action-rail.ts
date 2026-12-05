@@ -30,6 +30,8 @@ export type StoryActionRailHost = {
   readonly shown: boolean;
 };
 
+const NO_REPOST: Pick<StoryActionRailHandlers, 'repost'> = {};
+
 export function useStoryActionRail(params: {
   readonly story: StoryPlaybackStory | undefined;
   readonly isOwnStory: boolean;
@@ -42,6 +44,8 @@ export function useStoryActionRail(params: {
   readonly openComments: () => void;
   readonly ownerHandlers: StoryActionRailHandlers;
   readonly forwardHandlers: Pick<StoryActionRailHandlers, 'forward'>;
+  /** « Republier » (D-125) : la story d'autrui, derrière une confirmation tenue par son hôte. */
+  readonly repostHandlers?: Pick<StoryActionRailHandlers, 'repost'>;
   /** La disponibilité du Prisme (#7114) — `available` gouverne l'entrée dans
    * le GEL comme dans les GESTIONNAIRES (garde 1 = garde 2 en tranche 1, mais
    * la seconde reste structurelle pour la tranche 2 hors ligne, § 5.5.3). */
@@ -49,6 +53,7 @@ export function useStoryActionRail(params: {
 }): StoryActionRailHost {
   const { story, isOwnStory, visitor, showsSound, toggleSound, announce, language, openComments, ownerHandlers, forwardHandlers, translations } =
     params;
+  const repostHandlers = params.repostHandlers ?? NO_REPOST;
 
   /**
    * **LE PLAN DU RAIL, FIGÉ À L'ENTRÉE DE LA DIAPOSITIVE** (directive porteur
@@ -115,13 +120,14 @@ export function useStoryActionRail(params: {
       /* « Envoyer » (`showsForward`, toute story) : la loi le déclarait sans
          qu'aucun hôte ne remette de gestionnaire (#8884). */
       ...forwardHandlers,
+      ...(isOwnStory ? {} : repostHandlers),
       /* Garde 2 (§ loi 4) : un bouton n'existe que si la loi le dit ET
          qu'un gestionnaire l'atteint — ici structurellement la MÊME
          condition que le gel (`translations.available`), mais la tranche 2
          (hors ligne, `canRequestTranslation`) les dissociera. */
       ...(translations.available ? { translations: translations.onOpen } : {}),
     };
-  }, [story, showsSound, toggleSound, announce, language, openComments, ownerHandlers, forwardHandlers, translations.available, translations.onOpen]);
+  }, [story, isOwnStory, showsSound, toggleSound, announce, language, openComments, ownerHandlers, forwardHandlers, repostHandlers, translations.available, translations.onOpen]);
 
   /* LE RAIL EST-IL PEINT ? Une seule réponse, lue par le rail ET par la
      légende qui doit lui laisser la place. */
