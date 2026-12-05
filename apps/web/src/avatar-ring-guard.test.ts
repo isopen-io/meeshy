@@ -47,6 +47,7 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'components/device-account-list.tsx', combien: 1, pourquoi: 'les comptes mémorisés sur l’appareil : la carte locale ne garde que nom et photo, et le compte actif a déjà son disque' },
   { fichier: 'routes/onboarding-visuals.tsx', combien: 1, pourquoi: 'illustration décorative de l’arrivée (`aria-hidden`) — le visage du nouveau compte, sans décor équipé à ce stade' },
   { fichier: 'routes/onboarding-profile.tsx', combien: 1, pourquoi: 'l’aperçu de « Montre-toi » (#17237) — la photo que le nouveau compte pose, sans décor équipé à ce stade' },
+  { fichier: 'components/global-search-results.tsx', combien: 1, pourquoi: `l’auteur d’un post trouvé (#21983) est un \`FeedAuthor\` : nom et photo seulement — ${NON_SERVI}` },
   { fichier: 'components/thread-chrome.tsx', combien: 1, pourquoi: `les visages de 22 px de la pastille de retour en bas (#21705) : l’entrée de frappe ne porte que nom et photo — ${NON_SERVI}` },
   { fichier: 'components/call-bubble.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
   { fichier: 'components/call-grid-screen.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
