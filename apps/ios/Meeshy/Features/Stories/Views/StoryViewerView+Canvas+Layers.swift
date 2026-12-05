@@ -92,8 +92,7 @@ extension StoryCardView {
                 pauseTimer: pauseTimer,
                 dismissViewer: dismissViewer,
                 reportStory: reportStory,
-                isFullscreenStorySession: $isFullscreenStorySession,
-                chromeVisible: $chromeVisible
+                isFullscreenStorySession: $isFullscreenStorySession
             )
                 .padding(.top, MeeshySpacing.smPlus)
 
