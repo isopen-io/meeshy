@@ -139,3 +139,20 @@ describe('pendant la saisie, l’en-tête se réduit au retour et à l’avatar,
     expect(el.querySelector('.thread-header-actions')?.hasAttribute('data-thread-header-returning')).toBe(true);
   });
 });
+
+describe('déplier l’en-tête fait descendre son contenu, comme iOS', () => {
+  test('l’identité dépliée porte le marqueur de l’entrée ; repliée, non', () => {
+    asAccount();
+    const el = mount(header({ composing: false, expanded: true }));
+    expect(el.querySelector('[data-thread-expanded]')).not.toBeNull();
+    rerender({ composing: false, expanded: false });
+    expect(el.querySelector('[data-thread-expanded]')).toBeNull();
+  });
+
+  test('l’entrée glisse de 6 px et se révèle sur la courbe de montée ; sous mouvement réduit, un fondu seul', () => {
+    const css = readFileSync(new URL('../styles/thread-scene.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\[data-thread-expanded\] \{\s*animation: thread-header-drop var\(--motion-rise-duration\) var\(--motion-rise\) backwards;/);
+    expect(css).toMatch(/@keyframes thread-header-drop \{\s*from \{\s*opacity: 0;\s*transform: translateY\(-6px\);/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^}]*\[data-thread-expanded\][^}]*animation-name: thread-chrome-fade;/);
+  });
+});

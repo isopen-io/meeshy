@@ -32,7 +32,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
  * navigation, jamais un texte décoratif à masquer du lecteur d'écran.
  */
 export function DayPill({ label, headerExpanded }: { readonly label: string | null; readonly headerExpanded: boolean }) {
-  if (label === null || headerExpanded) return null;
+  if (label === null) return null;
   return (
     /* `pointer-events-none` sur le CONTENEUR, pas seulement sur la capsule —
        miroir `.allowsHitTesting(false)` posé sur TOUT l'overlay
@@ -41,10 +41,12 @@ export function DayPill({ label, headerExpanded }: { readonly label: string | nu
        `elementFromPoint` sur toute la largeur et volait le tap de la bulle qui
        passe dessous — un contrôle rendu inerte par un voisin invisible, le
        défaut que `check-reading-mode.mjs` §6 nomme déjà. */
-    <div className="thread-day-pill pointer-events-none absolute inset-x-0 z-10 flex justify-center">
+    <div
+      className="thread-day-pill pointer-events-none absolute inset-x-0 z-10 flex justify-center"
+      {...(headerExpanded ? { 'data-hidden': '', 'aria-hidden': true } : {})}
+    >
       <span
-        role="heading"
-        aria-level={2}
+        {...(headerExpanded ? {} : { role: 'heading', 'aria-level': 2 })}
         className="glass glass-card rounded-chip px-3 py-1.5 text-time font-semibold"
         style={{
           color: 'var(--color-day-ink)',

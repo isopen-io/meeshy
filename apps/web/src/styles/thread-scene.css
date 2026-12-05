@@ -426,6 +426,10 @@ button.focus-stamp::after {
 [data-day-pill='revealed'] .thread-day-pill {
   opacity: 1;
 }
+[data-day-pill='revealed'] .thread-day-pill[data-hidden],
+.thread-day-pill[data-hidden] {
+  opacity: 0;
+}
 
 /* L'ACTE QUI AVANCE (#17367) — sous la pilule de jour, jamais sur elle ni sur le
    composeur ; entrée en `opacity`/`transform` seulement (aucune image perdue
@@ -617,6 +621,21 @@ button.focus-stamp::after {
   animation: thread-chrome-fade var(--motion-rise-duration) var(--motion-rise) backwards;
 }
 
+[data-thread-expanded] {
+  animation: thread-header-drop var(--motion-rise-duration) var(--motion-rise) backwards;
+}
+
+@keyframes thread-header-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @keyframes thread-chrome-pop {
   from {
     opacity: 0;
@@ -638,7 +657,8 @@ button.focus-stamp::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-thread-bring] {
+  [data-thread-bring],
+  [data-thread-expanded] {
     animation-name: thread-chrome-fade;
   }
 }

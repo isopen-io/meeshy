@@ -387,7 +387,11 @@ export function ThreadHeader({
 
         {compact ? <span className="flex-1" aria-hidden="true" /> : null}
         {(besideIdentity || expanded) && !compact ? (
-          <div className="relative flex min-w-0 flex-1 flex-col gap-0.5" {...(returning ? { 'data-thread-header-returning': '' } : {})}>
+          <div
+            className="relative flex min-w-0 flex-1 flex-col gap-0.5"
+            {...(returning ? { 'data-thread-header-returning': '' } : {})}
+            {...(expanded && !preview ? { 'data-thread-expanded': '' } : {})}
+          >
             {bandToggles ? (
               <button
                 type="button"

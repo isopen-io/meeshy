@@ -18,9 +18,16 @@ describe('DayPill (#5774, travail 3/3, T9)', () => {
     expect(html).toContain('pointer-events-none');
   });
 
-  test('en-tete DEPLIE -> rien ne se monte, quel que soit le libelle', () => {
+  test('en-tete DEPLIE -> la pilule reste montee mais s’efface en fondu, cachee au lecteur d’ecran', () => {
     const html = renderToStaticMarkup(<DayPill label="Hier" headerExpanded />);
-    expect(html).toBe('');
+    expect(html).toContain('data-hidden');
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).not.toContain('role="heading"');
+  });
+
+  test('la pilule cachee tombe a l’opacite nulle en 180 ms, meme revelee par le defilement', () => {
+    const css = readFileSync(new URL('../styles/thread-scene.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\[data-day-pill='revealed'\] \.thread-day-pill\[data-hidden\][^{]*\{\s*opacity: 0;/);
   });
 
   test('aucun libelle -> rien ne se monte', () => {
