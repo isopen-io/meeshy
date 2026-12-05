@@ -60,6 +60,8 @@ import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
+import { impact, success, warning } from '@/lib/view/haptics';
+import { peekProfile } from '@/lib/view/profile-peek';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { useSettled } from '@/lib/view/use-settled';
 import {
@@ -166,7 +168,7 @@ const SEARCH_DEBOUNCE_MS = 350;
 const MIN_QUERY_LENGTH = 2;
 const ANNOUNCE_MS = 4000;
 
-type ListQuery = Pick<UseInfiniteQueryResult, 'data' | 'isError' | 'isPaused' | 'refetch' | 'fetchNextPage'>;
+type ListQuery = Pick<UseInfiniteQueryResult, 'data' | 'isError' | 'isPaused' | 'isFetching' | 'refetch' | 'fetchNextPage'>;
 
 type AnnounceKey = Extract<InterfaceCatalogKey, `discover.announce.${string}`>;
 
@@ -220,11 +222,13 @@ export default function DiscoverScreen() {
      lisent pas comme une réussite. Le ton voyage avec le texte, dans le même
      état — voir `use-live-announcer.ts`. */
   const report = useCallback(
-    (outcome: FriendActionOutcome, done: AnnounceKey, failed: AnnounceKey) =>
+    (outcome: FriendActionOutcome, done: AnnounceKey, failed: AnnounceKey) => {
+      if (outcome !== 'done') warning();
       announce(
         translate(language, outcome === 'done' ? done : outcome === 'offline' ? 'discover.announce.offline' : failed),
         announcementToneOf(outcome),
-      ),
+      );
+    },
     [announce, language],
   );
 
@@ -250,6 +254,7 @@ export default function DiscoverScreen() {
         return;
       }
       if (!admitTap()) return;
+      impact('medium');
       void performRespondToRequest({ request, action: 'accept', deps }).then((o) => report(o, 'discover.announce.accepted', 'discover.announce.acceptFailed'));
     },
     [admitTap, deps, report, openRitual],
@@ -257,6 +262,7 @@ export default function DiscoverScreen() {
   const onReject = useCallback(
     (request: FriendRequestRecord) => {
       if (!admitTap()) return;
+      impact('medium');
       void performRespondToRequest({ request, action: 'reject', deps }).then((o) => report(o, 'discover.announce.rejected', 'discover.announce.rejectFailed'));
     },
     [admitTap, deps, report],
@@ -264,6 +270,7 @@ export default function DiscoverScreen() {
   const onCancel = useCallback(
     (request: FriendRequestRecord) => {
       if (!admitTap()) return;
+      impact('medium');
       void performRespondToRequest({ request, action: 'cancel', deps }).then((o) => report(o, 'discover.announce.cancelled', 'discover.announce.cancelFailed'));
     },
     [admitTap, deps, report],
@@ -271,6 +278,7 @@ export default function DiscoverScreen() {
   const onAdd = useCallback(
     (person: PersonSummary) => {
       if (!admitTap()) return;
+      success();
       void performSendRequest({ person, deps }).then((o) => report(o, 'discover.announce.sent', 'discover.announce.sendFailed'));
     },
     [admitTap, deps, report],
@@ -280,6 +288,7 @@ export default function DiscoverScreen() {
   const onRaise = useCallback(
     (person: PersonSummary, targetLevel: RelationRequestLevel) => {
       if (!admitTap()) return;
+      success();
       void performSendRequest({ person, targetLevel, deps }).then((o) => report(o, 'discover.announce.sent', 'discover.announce.sendFailed'));
     },
     [admitTap, deps, report],
@@ -370,6 +379,7 @@ export default function DiscoverScreen() {
     },
     [admitTap, deps, report],
   );
+  const [writingId, setWritingId] = useState<string | null>(null);
   const onMessage = useCallback(
     (person: PersonSummary) => {
       if (!admitTap()) return;
@@ -377,13 +387,18 @@ export default function DiscoverScreen() {
         report('offline', 'discover.announce.sent', 'discover.announce.messageFailed');
         return;
       }
+      setWritingId(person.id);
       void createDirectConversation(apiDeps, person.id).then((result) => {
+        setWritingId(null);
         if (result.ok) navigate(href('thread', { conversation: result.data.id }));
         else report('failed', 'discover.announce.sent', 'discover.announce.messageFailed');
       });
     },
     [admitTap, report],
   );
+  const onOpenProfile = useCallback((username: string) => {
+    if (!peekProfile(username)) navigate(href('userProfile', { username }));
+  }, []);
 
   const refreshTargets: readonly ListQuery[] = view === 'blocked' ? [blocked] : view === 'circles' ? [received, sent, accepted] : [received, sent, accepted, blocked];
   const onRefresh = useCallback(
@@ -413,7 +428,7 @@ export default function DiscoverScreen() {
   const listBody = (list: ListQuery, count: number, empty: ReactNode, rows: ReactNode) =>
     list.data === undefined ? (
       coldStateOf(list) === 'error' ? (
-        <DiscoverError language={language} online={online} onRetry={() => void list.refetch()} />
+        <DiscoverError language={language} online={online} retrying={list.isFetching} onRetry={() => void list.refetch()} />
       ) : coldStateOf(list) === 'offline' ? (
         <DiscoverOfflineNotice language={language} cold />
       ) : (
@@ -440,7 +455,7 @@ export default function DiscoverScreen() {
   ) : (
     <ul data-discover-results aria-busy={results.isPlaceholderData} className="flex flex-col" onClickCapture={onResultsClick}>
       {results.data.map((person) => (
-        <PersonResultRow key={person.id} language={language} person={person} relationship={relationshipOf(index, person.id)} handlers={handlers} />
+        <PersonResultRow key={person.id} language={language} person={person} relationship={relationshipOf(index, person.id)} handlers={handlers} onOpenProfile={onOpenProfile} />
       ))}
     </ul>
   );
@@ -494,6 +509,8 @@ export default function DiscoverScreen() {
                 handlers={handlers}
                 onMessage={onMessage}
                 onDismiss={onDismiss}
+                onOpenProfile={onOpenProfile}
+                writingId={writingId}
               />
             ))}
           </ul>
@@ -515,10 +532,7 @@ export default function DiscoverScreen() {
   const panels: Readonly<Record<FriendsView, () => ReactNode>> = {
     friends: () => (
       <section data-friends-list className="flex flex-1 flex-col gap-2 pb-8">
-        <div className="grid gap-2 px-4">
-          <DiscoverSearchField language={language} value={typed} onChange={setTyped} />
-          {searchBody}
-        </div>
+        {searchBody === null ? null : <div className="grid gap-2 px-4">{searchBody}</div>}
         {searching || !networkReady ? null : (
           <FriendsNetworkTiles language={language} heading={translateMyFriends(language, 'myFriends.network.title')} onOpen={openNetwork} />
         )}
@@ -596,6 +610,11 @@ export default function DiscoverScreen() {
         {...(loading ? { 'aria-busy': true } : {})}
       >
         <div aria-hidden="true" className="shrink-0" style={{ height: DISCOVER_TOP_RESERVE }} />
+        {view === 'friends' ? (
+          <div data-discover-search-sticky className="sticky z-10 shrink-0 px-4 pb-2" style={{ top: 0, backgroundColor: 'var(--color-ios-surface)' }}>
+            <DiscoverSearchField language={language} value={typed} onChange={setTyped} />
+          </div>
+        ) : null}
         {panels[view]()}
       </div>
       {/* LA PASTILLE D'ANNONCE VIT DANS `components/live-announcement.tsx`

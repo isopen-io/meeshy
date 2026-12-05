@@ -67,7 +67,7 @@ const action = (relationship: Relationship) =>
 describe('aucune pastille de présence, même quand la charge en porte une', () => {
   test('une personne de la recherche, une demande reçue, une envoyée, un bloqué : aucun point', () => {
     const rows = [
-      renderToStaticMarkup(<PersonResultRow language="fr" person={ada} relationship={{ kind: 'none' }} handlers={handlers} />),
+      renderToStaticMarkup(<PersonResultRow language="fr" person={ada} relationship={{ kind: 'none' }} handlers={handlers} onOpenProfile={noop} />),
       renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request()} now={NOW} onAccept={noop} onReject={noop} />),
       renderToStaticMarkup(<SentRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-ada', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson() })} now={NOW} onCancel={noop} />),
       renderToStaticMarkup(<BlockedPersonRow language="fr" person={ada} onUnblock={noop} />),
@@ -158,7 +158,7 @@ describe('une section et une suggestion de la vue Amis (#21317)', () => {
 
   const suggestion = (relationship: Relationship) =>
     renderToStaticMarkup(
-      <SuggestionPersonRow language="fr" person={ada} reason="3 amis en commun" relationship={relationship} handlers={handlers} onMessage={noop} onDismiss={noop} />,
+      <SuggestionPersonRow language="fr" person={ada} reason="3 amis en commun" relationship={relationship} handlers={handlers} onMessage={noop} onDismiss={noop} onOpenProfile={noop} writingId={null} />,
     );
 
   test('une suggestion dit sa raison et offre Ajouter, Écrire et écarter, trois gestes nommés', () => {
@@ -188,7 +188,7 @@ describe('la carte de verre des suggestions et des demandes (#21354)', () => {
   };
   const row = (look?: typeof LOOK) =>
     renderToStaticMarkup(
-      <SuggestionPersonRow language="fr" person={ada} reason="3 amis en commun" look={look} relationship={{ kind: 'none' }} handlers={handlers} onMessage={noop} onDismiss={noop} />,
+      <SuggestionPersonRow language="fr" person={ada} reason="3 amis en commun" look={look} relationship={{ kind: 'none' }} handlers={handlers} onMessage={noop} onDismiss={noop} onOpenProfile={noop} writingId={null} />,
     );
 
   test('une suggestion : verre teinté par l’accent servi, bannière, drapeau nommé, deux puces et « +1 », la raison toujours là', () => {

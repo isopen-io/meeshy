@@ -11,6 +11,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMyFriendsCatalog } from '@/lib/i18n-my-friends-catalog';
 import { createRouter, navigate } from '@/lib/router';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { typeInto } from '@/test-support/act-mount';
 
 /**
@@ -115,6 +116,19 @@ describe('la vue Amis est une liste, sans onglets', () => {
   });
 });
 
+describe('la recherche reste sous l’en-tête quand la liste défile, comme iOS', () => {
+  test('le champ vit dans un bloc collant du cadre qui défile, au-dessus des résultats et des sections', async () => {
+    await ouvrir('/discover');
+    await attendre(() => sections().length === 3);
+    const sticky = container.querySelector<HTMLElement>('[data-discover-search-sticky]');
+    expect(sticky?.className).toContain('sticky');
+    expect(sticky?.style.top).toBe('0px');
+    expect(sticky?.querySelector('[data-discover-search]')).not.toBeNull();
+    expect(sticky?.parentElement?.getAttribute('data-discover-panel')).toBe('friends');
+    expect(sticky?.querySelector('[data-friends-section]')).toBeNull();
+  });
+});
+
 describe('les gestes de la section « Suggestions »', () => {
   test('« Ajouter » : la personne reste à sa place, « En attente », sans doublon dans la section du bas', async () => {
     await ouvrir('/discover');
@@ -127,6 +141,21 @@ describe('les gestes de la section « Suggestions »', () => {
     expect(section('suggestions')?.querySelector('[data-suggestion="u-selma"]')?.textContent).toContain('En attente');
     expect(rows('sent', '[data-request]')).toHaveLength(1);
     expect(section('sent')?.textContent).not.toContain('Selma Okoye');
+  });
+
+  test('« Ajouter » se sent au geste, avant la réponse du réseau', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      await ouvrir('/discover');
+      await attendre(() => sections().length === 3);
+      act(() => {
+        (section('suggestions')?.querySelector('[data-suggestion="u-tiago"] [data-connection="none"]') as HTMLButtonElement).click();
+      });
+      expect(cues).toContain('success');
+    } finally {
+      installHapticsDriver(null);
+    }
   });
 
   test('écarter retire la ligne ; la dernière écartée, la section disparaît', async () => {

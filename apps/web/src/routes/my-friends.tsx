@@ -126,10 +126,10 @@ export default function MyFriendsScreen() {
         {...(body === 'loading' ? { 'aria-busy': true } : {})}
       >
         <div aria-hidden="true" className="shrink-0" style={{ height: DISCOVER_TOP_RESERVE }} />
+        <div data-discover-search-sticky className="sticky z-10 shrink-0 px-4 pb-2" style={{ top: 0, backgroundColor: 'var(--color-ios-surface)' }}>
+          <DiscoverSearchField language={language} value={typed} onChange={setTyped} label={translateMyFriends(language, 'myFriends.search.label')} />
+        </div>
         <section className="flex flex-1 flex-col gap-2 pb-8">
-          <div className="px-4">
-            <DiscoverSearchField language={language} value={typed} onChange={setTyped} label={translateMyFriends(language, 'myFriends.search.label')} />
-          </div>
           {stale ? (
             <div data-my-friends-stale className="px-4">
               <MeeshyNote kind="warn" form="band" text={translate(language, online ? 'discover.error.title' : 'discover.offline.title')} detail={translate(language, online ? 'discover.error.body' : 'discover.offline.body')} />
