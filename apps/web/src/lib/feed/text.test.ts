@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { FEED_TEXT_TRUNCATION_LIMIT, resolveFeedText, truncateWords, wordCountOf } from './text';
+import { collapseCaption, FEED_TEXT_TRUNCATION_LIMIT, resolveFeedText, truncateWords, wordCountOf } from './text';
 
 describe('truncateWords — miroir FeedPostCard.swift:171-176', () => {
   test('20 mots ou moins ⇒ intact, jamais tronqué', () => {
@@ -66,5 +66,17 @@ describe('resolveFeedText — le SITE UNIQUE Prisme + dépouillement POST', () =
 
   test('FEED_TEXT_TRUNCATION_LIMIT vaut 20 — le seuil que FeedPostCard.swift applique', () => {
     expect(FEED_TEXT_TRUNCATION_LIMIT).toBe(20);
+  });
+});
+
+describe('collapseCaption — la légende d’un réel, comme MediaCaptionRule', () => {
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `m${i}`).join(' ');
+
+  test('30 mots ou moins ⇒ entière, rien à déplier', () => {
+    expect(collapseCaption(words(30))).toEqual({ head: words(30), collapsed: false });
+  });
+
+  test('au-delà de 30 mots ⇒ les 15 premiers, suivis de « … »', () => {
+    expect(collapseCaption(words(31))).toEqual({ head: `${words(15)}…`, collapsed: true });
   });
 });

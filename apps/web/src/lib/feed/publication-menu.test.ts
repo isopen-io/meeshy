@@ -74,13 +74,26 @@ describe('« Retirer » une publication d’un autre (#11150)', () => {
 
 describe('une publication à SCÈNE s’exporte (#13873)', () => {
   test('« Sauvegarder » et « Imager » suivent « Partager », pour tout lecteur', () => {
-    expect(postMenuEntries({ ...base, canSaveScene: true, canImage: true })).toEqual(['open', 'copyText', 'share', 'saveMedia', 'imager', 'save', 'report']);
+    expect(postMenuEntries({ ...base, canSaveScene: true, canImage: true })).toEqual(['open', 'copyText', 'share', 'saveMedia', 'imager', 'report']);
     expect(postMenuEntries({ ...base, viewerId: null, canSaveScene: true })).toContain('saveMedia');
   });
 
   test('sans scène, rien à sauvegarder ni à imager', () => {
     expect(postMenuEntries(base)).not.toContain('saveMedia');
     expect(postMenuEntries(base)).not.toContain('imager');
+  });
+});
+
+describe('UNE seule entrée de garde, comme iOS (FeedPostCard+Header.swift)', () => {
+  test('une scène offre « Sauvegarder » et jamais « Enregistrer » à côté', () => {
+    const entries = postMenuEntries({ ...base, canSaveScene: true });
+    expect(entries).toContain('saveMedia');
+    expect(entries).not.toContain('save');
+  });
+
+  test('un réel dont le rail porte le signet n’offre pas « Enregistrer » dans son ⋯', () => {
+    expect(postMenuEntries({ ...base, bookmarkInRail: true })).not.toContain('save');
+    expect(postMenuEntries({ ...base, bookmarkInRail: true })).toContain('share');
   });
 });
 
