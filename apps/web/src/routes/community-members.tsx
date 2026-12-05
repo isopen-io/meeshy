@@ -200,7 +200,7 @@ export default function CommunityMembersScreen() {
             failure={failure === null || failedRow === null ? null : { requestId: failure.targetId, ...failedRow }}
           />
         )}
-        {memberSectionsOf(rows).map((section) => (
+        {memberSectionsOf(rows, community?.createdBy ?? null).map((section) => (
           <MemberSection key={section.role} language={language} role={section.role} count={section.members.length}>
             {section.members.map((member, index) => (
               <MemberRow

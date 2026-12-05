@@ -26,6 +26,7 @@ const itCommunityMembership = {
   'community.settings.open': "Impostazioni",
   'community.members.open': 'Membri',
   'community.members.title': 'Membri',
+  'community.members.section.creator': 'Creatore',
   'community.members.section.admin': 'Amministratori',
   'community.members.section.moderator': 'Moderatori',
   'community.members.section.member': 'Membri',

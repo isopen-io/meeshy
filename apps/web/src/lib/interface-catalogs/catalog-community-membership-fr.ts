@@ -24,6 +24,7 @@ const frCommunityMembership = {
   'community.settings.open': "Réglages",
   'community.members.open': 'Membres',
   'community.members.title': 'Membres',
+  'community.members.section.creator': 'Créateur',
   'community.members.section.admin': 'Administrateurs',
   'community.members.section.moderator': 'Modérateurs',
   'community.members.section.member': 'Membres',

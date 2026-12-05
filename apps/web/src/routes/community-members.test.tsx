@@ -100,6 +100,17 @@ describe('l’écran Membres', () => {
     expect(row()).not.toContain('data-community-members-failure');
   });
 
+  test('la section du créateur se nomme « Créateur », son glyphe à l’encre d’avertissement', () => {
+    const html = renderToStaticMarkup(
+      <MemberSection language="fr" role="creator" count={1}>
+        <li />
+      </MemberSection>,
+    );
+    expect(html).toContain('Créateur · 1');
+    expect(html).toContain('data-community-member-section="creator"');
+    expect(html).toContain('var(--color-warning)');
+  });
+
   test('une section dit son rôle et son compte', () => {
     const html = renderToStaticMarkup(
       <MemberSection language="fr" role="admin" count={2}>

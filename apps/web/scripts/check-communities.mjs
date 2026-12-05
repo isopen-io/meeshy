@@ -414,7 +414,7 @@ try {
       await page.waitForURL('**/communities/m-deploiement/members');
       await page.waitForSelector('[data-community-member]');
       const sections = await page.$$eval('[data-community-member-section]', (els) => els.map((el) => el.getAttribute('data-community-member-section')));
-      check(JSON.stringify(sections) === JSON.stringify(['admin', 'moderator', 'member']), `${label} : les membres se rangent par rôle (${JSON.stringify(sections)})`);
+      check(JSON.stringify(sections) === JSON.stringify(['creator', 'admin', 'moderator', 'member']), `${label} : le créateur ouvre la liste, puis les membres se rangent par rôle (${JSON.stringify(sections)})`);
       const managed = await page.$$eval('[data-community-member]', (els) =>
         els.filter((el) => el.querySelector('[data-community-member-manage]') !== null).map((el) => el.getAttribute('data-community-member')),
       );

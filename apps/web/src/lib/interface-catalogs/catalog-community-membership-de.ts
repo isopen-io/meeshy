@@ -26,6 +26,7 @@ const deCommunityMembership = {
   'community.settings.open': "Einstellungen",
   'community.members.open': 'Mitglieder',
   'community.members.title': 'Mitglieder',
+  'community.members.section.creator': 'Ersteller',
   'community.members.section.admin': 'Admins',
   'community.members.section.moderator': 'Moderatoren',
   'community.members.section.member': 'Mitglieder',

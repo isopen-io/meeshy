@@ -112,8 +112,17 @@ describe('les gestes envoyés', () => {
 });
 
 describe('les sections et les gestes offerts', () => {
+  test('le créateur ouvre la liste dans sa propre section, retiré de celle de son rôle', () => {
+    const sections = memberSectionsOf([member({ id: 'a', role: 'member' }), member({ id: 'b', role: 'admin', userId: 'u-boss' }), member({ id: 'c', role: 'admin' })], 'u-boss');
+    expect(sections.map((section) => [section.role, section.members.map((row) => row.id)])).toEqual([
+      ['creator', ['b']],
+      ['admin', ['c']],
+      ['member', ['a']],
+    ]);
+  });
+
   test('les membres se rangent par rôle, administrateurs d’abord, sections vides tues', () => {
-    const sections = memberSectionsOf([member({ id: 'a', role: 'member' }), member({ id: 'b', role: 'admin' }), member({ id: 'c', role: 'member' })]);
+    const sections = memberSectionsOf([member({ id: 'a', role: 'member' }), member({ id: 'b', role: 'admin' }), member({ id: 'c', role: 'member' })], null);
     expect(sections.map((section) => [section.role, section.members.map((row) => row.id)])).toEqual([
       ['admin', ['b']],
       ['member', ['a', 'c']],

@@ -26,6 +26,7 @@ const esCommunityMembership = {
   'community.settings.open': "Ajustes",
   'community.members.open': 'Miembros',
   'community.members.title': 'Miembros',
+  'community.members.section.creator': 'Creador',
   'community.members.section.admin': 'Administradores',
   'community.members.section.moderator': 'Moderadores',
   'community.members.section.member': 'Miembros',

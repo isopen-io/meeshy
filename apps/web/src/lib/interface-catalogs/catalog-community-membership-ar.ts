@@ -26,6 +26,7 @@ const arCommunityMembership = {
   'community.settings.open': "الإعدادات",
   'community.members.open': 'الأعضاء',
   'community.members.title': 'الأعضاء',
+  'community.members.section.creator': 'المنشئ',
   'community.members.section.admin': 'المسؤولون',
   'community.members.section.moderator': 'المشرفون',
   'community.members.section.member': 'الأعضاء',

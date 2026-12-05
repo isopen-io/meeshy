@@ -26,6 +26,7 @@ const ptCommunityMembership = {
   'community.settings.open': "Definições",
   'community.members.open': 'Membros',
   'community.members.title': 'Membros',
+  'community.members.section.creator': 'Criador',
   'community.members.section.admin': 'Administradores',
   'community.members.section.moderator': 'Moderadores',
   'community.members.section.member': 'Membros',

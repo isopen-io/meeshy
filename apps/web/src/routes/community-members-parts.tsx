@@ -6,7 +6,7 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import { GroupedSection, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
 import { ROW_MENU_GLYPHS } from '@/components/glyphs-row-menu';
-import type { CommunityMember, CommunityMemberRole, MemberGestures } from '@/lib/api/community-members';
+import type { CommunityMember, CommunityMemberRole, CommunityMemberSectionRole, MemberGestures } from '@/lib/api/community-members';
 import { communityAccent } from '@/lib/communities/view';
 import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -35,6 +35,7 @@ const ERROR_INK = 'var(--color-error)';
 const ROW_SEPARATOR = '1px solid color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)';
 
 const SECTION_KEY = {
+  creator: 'community.members.section.creator',
   admin: 'community.members.section.admin',
   moderator: 'community.members.section.moderator',
   member: 'community.members.section.member',
@@ -59,7 +60,7 @@ export function MemberSection({
   children,
 }: {
   readonly language: InterfaceLanguage;
-  readonly role: CommunityMemberRole;
+  readonly role: CommunityMemberSectionRole;
   readonly count: number;
   readonly children: ReactNode;
 }) {
@@ -67,7 +68,15 @@ export function MemberSection({
     <GroupedSection
       id={`community-members-${role}`}
       title={`${translateMembership(language, SECTION_KEY[role])} · ${new Intl.NumberFormat(language).format(count)}`}
-      icon={<Glyph name="users" size={12} />}
+      icon={
+        role === 'creator' ? (
+          <span aria-hidden="true" style={{ color: 'var(--color-warning)' }}>
+            <GlyphSvg glyph={ROW_MENU_GLYPHS.starFill} size={12} />
+          </span>
+        ) : (
+          <Glyph name="users" size={12} />
+        )
+      }
     >
       <ul data-community-member-section={role}>{children}</ul>
     </GroupedSection>
