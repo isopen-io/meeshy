@@ -15,6 +15,7 @@ import { createTalkieLevelMeter } from '@/lib/talkie/talkie-header-law';
 import { createTalkieStore } from '@/lib/talkie/talkie-live';
 import type { TalkieCaptureFactory, TalkieVoiceCopy } from '@/lib/talkie/talkie-sender';
 import { createActMounter } from '@/test-support/act-mount';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { TalkieHeaderBand, talkieAnnouncement, ThreadHeaderTalkie, type ThreadTalkieLive } from './thread-header-talkie';
@@ -232,6 +233,27 @@ describe('le bouton talkie de l’en-tête', () => {
       store.getState().close('t1');
     });
     expect(lives.at(-1)).toEqual({ voice: 'none', delivery: 'live' });
+  });
+});
+
+describe('l’appui du talkie se sent et ne repeint que transform et opacité', () => {
+  test('maintenir vibre moyen ; le dégradé est une couche dont seule l’opacité change, le disque ne transitionne que son échelle', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const node = await mount(harness(OPENED).slot);
+    await settle();
+    const disc = () => node.querySelector<HTMLElement>('[data-thread-talkie] [data-chrome-disc]');
+    const layer = () => node.querySelector<HTMLElement>('[data-thread-talkie] [data-talkie-gradient]');
+    expect(disc()?.className).not.toContain('background');
+    expect(disc()?.className).toContain('transition-transform');
+    expect(layer()?.style.opacity).toBe('0');
+    expect(layer()?.getAttribute('aria-hidden')).toBe('true');
+    await hold(node);
+    installHapticsDriver(null);
+    expect(cues).toContain('medium');
+    expect(layer()?.style.opacity).toBe('1');
+    expect(layer()?.className).toContain('transition-opacity');
   });
 });
 

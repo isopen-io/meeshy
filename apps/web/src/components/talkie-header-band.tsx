@@ -9,14 +9,13 @@ import {
   talkieElapsed,
   talkieWaveBarCount,
   talkieWaveBarHeights,
-  talkieWaveMirroredBarHeights,
-  talkieWaveSmoothed,
   type TalkieHeaderDelivery,
   type TalkieHeaderVoice,
   type TalkieLevelReading,
 } from '@/lib/talkie/talkie-header-law';
 
 import { GlyphSvg } from './glyph';
+import { canvasInk, drawMeeshySpectrumBars, fitCanvas, MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 import { GLYPHS } from './glyphs';
 import { FEED_GLYPHS } from './glyphs-feed';
 import { MEDIA_TRANSPORT_GLYPHS } from './glyphs-media-transport';
@@ -76,35 +75,10 @@ const REDUCED_MOTION_PERIOD_MS = 100;
 
 const prefersReducedMotion = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(REDUCED_MOTION_QUERY).matches;
 
-type WaveMode = 'mirror' | 'tape';
-
-const MIRROR_BAR = { width: 3.5, gap: 3 } as const;
 const TAPE_BAR = { width: 3, gap: 3 } as const;
 
-function drawBars(context: CanvasRenderingContext2D, { heights, barWidth, gap, originX, height, strength }: {
-  readonly heights: readonly number[];
-  readonly barWidth: number;
-  readonly gap: number;
-  readonly originX: number;
-  readonly height: number;
-  readonly strength: boolean;
-}): void {
-  heights.forEach((barHeight, index) => {
-    const x = originX + index * (barWidth + gap);
-    const fill = strength && height > barWidth ? (barHeight - barWidth) / (height - barWidth) : 1;
-    // harmony-exempt: encre blanche « on-media » peinte en CANVAS (hors du DOM, même raison que lib/canvas/) — l'alpha suit l'amplitude de la voix
-    context.fillStyle = `rgba(255, 255, 255, ${strength ? 0.6 + 0.4 * fill : 1})`;
-    const y = (height - barHeight) / 2;
-    if (typeof context.roundRect !== 'function') return context.fillRect(x, y, barWidth, barHeight);
-    context.beginPath();
-    context.roundRect(x, y, barWidth, barHeight, barWidth / 2);
-    context.fill();
-    return undefined;
-  });
-}
-
-/** L'onde : un canevas redessiné à chaque image (ou à 10 Hz sans animation) depuis le compteur, hors de tout état observé. */
-function TalkieWaveCanvas({ mode, meter }: { readonly mode: WaveMode; readonly meter: TalkieLevelReading }) {
+/** La bande défilante : un canevas redessiné à chaque image (ou à 10 Hz sans animation) depuis le compteur, hors de tout état observé. */
+function TalkieTapeCanvas({ meter }: { readonly meter: TalkieLevelReading }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -113,29 +87,14 @@ function TalkieWaveCanvas({ mode, meter }: { readonly mode: WaveMode; readonly m
     if (canvas === null || context === null) return undefined;
     const reduced = prefersReducedMotion();
     const trail = createTalkieWaveTrail();
-    let smoothed = 0;
+    const ink = canvasInk(canvas);
     const frame = (nowMs: number): void => {
-      const ratio = window.devicePixelRatio || 1;
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
-        canvas.width = Math.round(width * ratio);
-        canvas.height = Math.round(height * ratio);
-      }
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.clearRect(0, 0, width, height);
-      const bar = mode === 'mirror' ? MIRROR_BAR : TAPE_BAR;
-      const count = talkieWaveBarCount({ width, barWidth: bar.width, gap: bar.gap });
-      const span = count * bar.width + Math.max(count - 1, 0) * bar.gap;
-      if (mode === 'mirror') {
-        smoothed = talkieWaveSmoothed(smoothed, meter.level());
-        const heights = talkieWaveMirroredBarHeights({ level: smoothed, barCount: count, timeS: reduced ? 0 : nowMs / 1_000, minHeight: bar.width, maxHeight: height });
-        drawBars(context, { heights, barWidth: bar.width, gap: bar.gap, originX: Math.max((width - span) / 2, 0), height, strength: true });
-        return;
-      }
+      const { width, height } = fitCanvas(canvas, context);
+      const count = talkieWaveBarCount({ width, barWidth: TAPE_BAR.width, gap: TAPE_BAR.gap });
+      const span = count * TAPE_BAR.width + Math.max(count - 1, 0) * TAPE_BAR.gap;
       trail.advance(nowMs, meter.level());
-      const heights = talkieWaveBarHeights({ levels: trail.levels(), barCount: count, minHeight: bar.width, maxHeight: height });
-      drawBars(context, { heights, barWidth: bar.width, gap: bar.gap, originX: Math.max(width - span, 0), height, strength: false });
+      const heights = talkieWaveBarHeights({ levels: trail.levels(), barCount: count, minHeight: TAPE_BAR.width, maxHeight: height });
+      drawMeeshySpectrumBars(context, { heights, bar: TAPE_BAR, originX: Math.max(width - span, 0), height, strength: false, ink });
     };
     if (reduced) {
       const timer = setInterval(() => frame(performance.now()), REDUCED_MOTION_PERIOD_MS);
@@ -148,9 +107,9 @@ function TalkieWaveCanvas({ mode, meter }: { readonly mode: WaveMode; readonly m
     };
     handle = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(handle);
-  }, [mode, meter]);
+  }, [meter]);
 
-  return <canvas ref={canvasRef} data-talkie-wave={mode} aria-hidden="true" className="block size-full" />;
+  return <canvas ref={canvasRef} data-talkie-wave="tape" aria-hidden="true" className="block size-full" />;
 }
 
 /** Le chrono m:ss : seul lui se re-rend, une fois par seconde. */
@@ -237,14 +196,14 @@ export function TalkieHeaderBand({
         />
         <span className="relative flex size-full items-center gap-2">
           <TalkieDeliveryBadge language={language} live={live} />
-          <span className="relative h-full min-w-0 flex-1 py-1.5">
+          <span className="relative h-full min-w-0 flex-1 py-1.5" style={{ color: 'var(--color-on-media)' }}>
             {realtime ? (
-              <TalkieWaveCanvas key="mirror" mode="mirror" meter={meter} />
+              <MeeshyTalkieSpectrum key="mirror" reading={meter} playing restLevel={0} data={{ 'data-talkie-wave': 'mirror' }} />
             ) : (
               <>
                 {/* harmony-exempt: masque de luminance (fondu d'entrée de la bande défilante) — #000 = opaque, pas une couleur */}
                 <span className="block size-full pe-1" style={{ maskImage: 'linear-gradient(to right, transparent, #000 40%, #000)', WebkitMaskImage: 'linear-gradient(to right, transparent, #000 40%, #000)' }}>
-                  <TalkieWaveCanvas key="tape" mode="tape" meter={meter} />
+                  <TalkieTapeCanvas key="tape" meter={meter} />
                 </span>
                 <span data-talkie-playhead="" className="absolute inset-y-1 end-0 rounded-full" style={{ width: 2, backgroundColor: RECORDING_RED }} />
               </>

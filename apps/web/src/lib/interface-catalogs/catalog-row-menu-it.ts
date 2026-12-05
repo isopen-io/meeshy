@@ -23,6 +23,7 @@ const it = {
   'rowMenu.peek.failed': 'Impossibile caricare i messaggi',
   'rowMenu.peek.expand': 'Tutte le azioni',
   'rowMenu.back': 'Indietro',
+  'rowMenu.moreOptions': 'Altre opzioni',
   'rowMenu.block.title': 'Bloccare questo utente?',
   'rowMenu.block.message': 'Questa persona non potrà più inviarti messaggi. La conversazione passa nel tuo archivio.',
   'rowMenu.rename.title': 'Rinomina la conversazione',

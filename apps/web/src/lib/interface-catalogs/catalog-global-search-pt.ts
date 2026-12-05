@@ -8,7 +8,6 @@ const pt = {
   'search.label': 'Pesquisar em todo lado',
   'search.clear': 'Limpar a pesquisa',
   'search.back': 'Voltar',
-  'search.everywhere': 'Pesquisar em todo lado',
   'search.hint': 'Escreva pelo menos dois caracteres',
   'search.loading': 'A pesquisar',
   'search.loadMore': 'Mostrar mais',

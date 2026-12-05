@@ -76,6 +76,8 @@ const ar = {
   'conversationManage.obsolete.requestSender': 'وحده متلقي الطلب يمكنه حذف هذه المحادثة.',
   'conversationManage.header.created_on': 'أُنشئت في {date}',
   'conversationManage.header.muted': 'الإشعارات متوقفة',
+  'conversationManage.pinned.title': 'الرسائل المثبّتة',
+  'conversationManage.pinned.see_all': 'عرض الرسائل المثبّتة ({count})',
 } satisfies ConversationManageCatalog;
 
 export default ar;

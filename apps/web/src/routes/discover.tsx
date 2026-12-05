@@ -72,6 +72,7 @@ import {
   DiscoverOfflineNotice,
   DiscoverSearchField,
   DiscoverSkeleton,
+  FriendsNetworkTiles,
   FriendsSection,
   InviteCard,
   PERSON_ROW_HEIGHT,
@@ -80,8 +81,11 @@ import {
   SentRequestRow,
   SuggestionPersonRow,
   type ConnectionHandlers,
+  type FriendsNetworkDoor,
   type InviteStatus,
 } from '@/routes/discover-parts';
+import { translateMyFriends } from '@/lib/i18n-my-friends-catalog';
+import { useMyFriendsCatalog } from '@/lib/use-my-friends-catalog';
 import { PhoneAddPrompt } from '@/components/phone-add-prompt';
 import { usePhoneAddPrompt } from '@/lib/view/use-phone-add-prompt';
 import type { RelationRequestLevel } from '@meeshy/shared/types/relation';
@@ -127,9 +131,16 @@ function useRaiseCaption(rows: readonly FriendRequestRecord[], language: Interfa
  *    Écrire, écarter ;
  * 3. « En attente » — les demandes envoyées, Annuler.
  *
- * « Cercles » et « Bloqués » restent deux listes à part, ouvertes par les liens
- * de l'en-tête, à leur adresse d'avant ; les anciennes adresses d'onglet
- * atterrissent au bon endroit (`friendsDestinationFromSearch`).
+ * **En tête, les tuiles « Mon réseau »** (#21589) : Amis ouvre « Mes amis »
+ * (`/discover/friends`), Cercles la liste des cercles, à son adresse d'avant.
+ * Elles ne paraissent pas pendant une recherche, qui remplace les sections.
+ * « Bloqués » reste une liste à part, ouverte par le lien de l'en-tête ; les
+ * anciennes adresses d'onglet atterrissent au bon endroit
+ * (`friendsDestinationFromSearch`).
+ *
+ * **Pas de rail de sections** (planche `docs/product/vues-complexes-vue-finale.md`,
+ * V1) : le web n'en a pas encore, et ses sections ne sont que trois quand
+ * elles sont toutes pleines (« Jouer » et « Du nouveau » n'y existent pas).
  *
  * **Une source par fait.** Les demandes reçues, la pastille de la porte
  * « Amis » (#6321) et le compte du profil lisent le MÊME panier
@@ -174,6 +185,10 @@ export default function DiscoverScreen() {
   /* « AJOUTEZ VOTRE NUMÉRO » (#8843) — là où l'on cherche des gens, si le
      profil n'en a pas ; miroir de la vue iOS d'avant la recherche par contacts. */
   const phonePrompt = usePhoneAddPrompt(enabled);
+  const networkReady = useMyFriendsCatalog(language);
+  const openNetwork = useCallback((door: FriendsNetworkDoor) => {
+    navigate(door === 'friends' ? href('myFriends') : href('discover', undefined, { [DISCOVER_TAB_PARAM]: 'circles' }));
+  }, []);
 
   const received = useInfiniteQuery({ ...friendRequestsQueryOptions(apiDeps, 'received'), enabled }, appQueryClient);
   const sent = useInfiniteQuery({ ...friendRequestsQueryOptions(apiDeps, 'sent'), enabled }, appQueryClient);
@@ -504,6 +519,9 @@ export default function DiscoverScreen() {
           <DiscoverSearchField language={language} value={typed} onChange={setTyped} />
           {searchBody}
         </div>
+        {searching || !networkReady ? null : (
+          <FriendsNetworkTiles language={language} heading={translateMyFriends(language, 'myFriends.network.title')} onOpen={openNetwork} />
+        )}
         {phonePrompt.visible && !searching ? (
           <div className="px-4">
             <PhoneAddPrompt language={language} deps={phonePrompt.deps} onDismiss={phonePrompt.dismiss} onVerified={phonePrompt.verified} />

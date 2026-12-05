@@ -134,7 +134,6 @@
     <string name="chat_media_skip_forward">Avancer de 5 secondes</string>
     <string name="chat_menu_e2ee_notice">Chiffrée de bout en bout : la traduction et la transcription par le serveur ne sont pas disponibles dans cette conversation.</string>
     <string name="chat_message_placeholder">Message</string>
-    <string name="chat_offline">Hors ligne</string>
     <string name="chat_pinned_message">Message épinglé</string>
     <string name="chat_pinned_sheet_title">Messages épinglés</string>
     <string name="chat_pinned_title">Message épinglé</string>
