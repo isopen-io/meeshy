@@ -308,3 +308,50 @@ ses actions derrière « ⋯ » — la direction que `media-viewer.tsx` porte d�
 que l'épure #17584 prescrit — se répercute sur plusieurs gardes de navigateur et
 sur les budgets de poids par chunk. Poser ce changement en fin de session sans
 rejouer cette série serait un pari, pas un lot.
+
+### Et le périmètre de #21993 était sous-estimé d'un facteur six
+
+La CI d'après-fusion (run `47535371815`, sur `dc78155b6`) a rendu **15 travaux
+verts et deux rouges**, et les deux rouges ont corrigé ce journal.
+
+**La prédiction écrite avant de lire le verdict était fausse** : « la tranche 2
+sera rouge pour #21993, les sept autres passeront ». La **tranche 1** est tombée
+d'abord, sur `check-phone-frame.mjs` — un gate que ce cycle n'avait pas joué :
+
+```
+check-phone-frame : 5 échec(s)
+  ✗ /feed · /feeds/post/post-mine · /me/bookmarks · /mood/post-mine · /post/post-mine
+    @ 320×568 : défile de côté (9 px de trop) — coupable : button…
+```
+
+Même cause que #21993 — six cibles de 44 px et cinq écarts de 8 px dans un
+conteneur plus étroit — mais **un autre symptôme** : le profil rend une cible
+INATTEIGNABLE, ces cinq routes un **défilement latéral de la page**, dont
+`/feed`, l'écran principal. Reproduit localement à l'identique sur un arbre qui
+ne diffère de `dev` que par un fichier Markdown.
+
+Le titre et le périmètre de l'issue sont corrigés ; la leçon est à
+`tasks/lessons/2026-12-05-une-cause-a-deux-symptomes-et-deux-gates-que-rien-ne-relie.md`.
+
+> **L'énumération d'un défaut se fait sur sa CAUSE, jamais sur le symptôme par
+> lequel on l'a rencontré** — et c'est la leçon 261, citée deux fois dans ce
+> cycle le matin et commise l'après-midi. Elle est formulée en vocabulaire de
+> Prisme et de résolveurs ; devant un défaut de MISE EN PAGE, ce vocabulaire ne
+> déclenche rien. Une leçon ne traverse pas les domaines d'elle-même.
+
+### Le second rouge de la tranche 2 n'en était pas un
+
+`check-settings.mjs` y rend ses 8 invariants cassés — ceux que ce cycle avait
+mesurés le matin. Or la clôture ci-dessus les donne pour réparés, à 228 témoins
+verts. Les deux lectures sont justes, et l'horloge tranche :
+
+```
+dc78155b6  (ce que la CI juge)     créé  15:16 UTC
+033f4551c  (#21902, le correctif)  fusionné 15:56 UTC   ← 40 min plus tard
+```
+
+Le SHA jugé **précède** le correctif. C'est la règle du cliquet des verdicts
+(#21661) rencontrée à l'envers : non pas un verdict trop VIEUX pour une branche
+qui a avancé, mais un verdict dont le SHA est trop vieux pour une RÉPARATION
+arrivée entre-temps. **Un verdict porte sur un SHA, et la question « de quand
+est ce SHA ? » se pose avant « que dit ce verdict ? ».**
