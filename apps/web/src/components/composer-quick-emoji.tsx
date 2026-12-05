@@ -125,7 +125,7 @@ export function QuickEmojiFrame({
               confirmSendGesture(event.currentTarget);
               sendEmoji(emoji);
             }}
-            className="grid min-h-0 shrink-0 place-items-center rounded-[10px] text-[24px] leading-none"
+            className="grid min-h-0 shrink-0 place-items-center rounded-[10px] text-[24px] leading-none transition-opacity active:opacity-70"
             style={{ width: CELL, touchAction: 'manipulation', WebkitTouchCallout: 'none', userSelect: 'none' }}
             aria-label={`${sendLabel} ${emoji}`}
             aria-haspopup="dialog"
