@@ -54,7 +54,7 @@ final class LocalTimeCenterTests: XCTestCase {
             connected: connected.eraseToAnyPublisher(),
             cacheOwner: MemoryCacheOwner(cacheOwner)
         )
-        return Rig(sut: sut, store: store, announcer: feed, service: service, session: session,
+        return Rig(sut: sut, store: store, feed: feed, service: service, session: session,
                    timeZoneChanges: timeZoneChanges, connected: connected)
     }
 

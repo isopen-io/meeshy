@@ -50,7 +50,7 @@ final class PhoneCallCenterTests: XCTestCase {
             connected: Empty().eraseToAnyPublisher(),
             cacheOwner: MemoryCacheOwner(cacheOwner)
         )
-        return Rig(sut: sut, store: store, announcer: feed, service: service, session: session)
+        return Rig(sut: sut, store: store, feed: feed, service: service, session: session)
     }
 
     private func state(_ userId: String = "peer", sinceMinutesAgo: Double = 10) -> PhoneCallState {

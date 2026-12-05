@@ -81,7 +81,7 @@ final class SleepCenterTests: XCTestCase {
             connected: connected.eraseToAnyPublisher(),
             cacheOwner: MemoryCacheOwner(cacheOwner)
         )
-        return Rig(sut: sut, store: store, announcer: feed, consent: consent, service: service, journal: journal,
+        return Rig(sut: sut, store: store, feed: feed, consent: consent, service: service, journal: journal,
                    session: session, becameActive: becameActive, wentInactive: wentInactive, connected: connected)
     }
 
