@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La carte montre les publications proches et règle le partage de ma position (#21570, #21572, #21573, #21574). -->
+<resources>
+    <string name="map_publications_mode_a11y">Publications: %1$s</string>
+    <string name="map_publications_mode_density">Density</string>
+    <string name="map_publications_mode_pins">Pins</string>
+    <string name="map_publications_mode_list">List</string>
+    <string name="map_publication_kind_post">Posts</string>
+    <string name="map_publication_kind_reel">Reels</string>
+    <string name="map_publication_kind_story">Stories</string>
+    <string name="map_publication_open_post">Open the post</string>
+    <string name="map_publication_open_reel">Open the reel</string>
+    <string name="map_publication_open_story">Open the story</string>
+    <string name="map_publications_list_title">Publications nearby</string>
+    <string name="map_publications_stacked">Publications here: %1$d</string>
+    <string name="map_self_pin">My position</string>
+    <string name="map_self_title">My position</string>
+    <string name="map_self_viewers_title">Who sees me</string>
+    <string name="map_self_viewers_empty">No one sees your position</string>
+    <string name="map_self_share">Share my position</string>
+    <string name="map_self_settings">What leaves with my position</string>
+    <string name="map_self_viewer_until">%1$s · until %2$s</string>
+    <string name="map_share_title">Share my position</string>
+    <string name="map_share_people">With whom</string>
+    <string name="map_share_precision">What they see</string>
+    <string name="map_share_duration">For how long</string>
+    <string name="map_share_one_hour">1 h</string>
+    <string name="map_share_eight_hours">8 h</string>
+    <string name="map_share_send">Share</string>
+    <string name="map_share_stop">Stop sharing with %1$s</string>
+    <string name="map_share_empty">No one in your circles yet</string>
+    <string name="map_share_denied">Location access is off</string>
+    <string name="map_share_unavailable">Your position is unavailable</string>
+    <string name="map_share_refused">Sharing was refused</string>
+    <string name="map_share_stop_pending">Stopping will go out when you\'re back online</string>
+    <string name="map_share_replace_title">Show your real position?</string>
+    <string name="map_share_replace_message">Another device shows a chosen point. Yours will replace it.</string>
+    <string name="map_share_replace_confirm">Show my real position</string>
+    <string name="map_share_replace_keep">Keep the chosen point</string>
+    <string name="map_zone_title">Publications in this area</string>
+    <string name="map_zone_open">Open the publications of this area</string>
+</resources>
