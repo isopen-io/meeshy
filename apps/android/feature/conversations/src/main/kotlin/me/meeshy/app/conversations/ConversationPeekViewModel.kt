@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.lang.ComposeLanguageDetector
@@ -22,6 +23,7 @@ import me.meeshy.sdk.model.conversationlist.ConversationPreviewIntent
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewPhase
 import me.meeshy.sdk.outbox.OutboxFlushWorker
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.theme.accentColorPalette
 
 /** Une ligne de l'aperçu : le texte est celui que le Prisme du lecteur sert, jamais `translations.first()`. */
 @Immutable
@@ -42,6 +44,8 @@ data class ConversationPeekUiState(
     /** Conversation chiffrée de bout en bout : le composeur simple n'écrit jamais en clair (fail-closed). */
     val composerLocked: Boolean = false,
     val sendFailed: Boolean = false,
+    /** L'accent de la conversation chargée (cache d'abord) ; `null` tant qu'elle n'est pas en cache. */
+    val accentHex: String? = null,
 ) {
     val canSend: Boolean get() = !composerLocked && draft.isNotBlank()
 }
@@ -54,6 +58,7 @@ data class ConversationPeekUiState(
 @HiltViewModel
 class ConversationPeekViewModel @Inject constructor(
     private val messageRepository: MessageRepository,
+    private val conversationRepository: ConversationRepository,
     private val sessionRepository: SessionRepository,
     private val workManager: WorkManager,
     private val endToEndRegime: EndToEndRegimeLedger,
@@ -72,6 +77,7 @@ class ConversationPeekViewModel @Inject constructor(
 
     private var conversationId: String? = null
     private var observing: Job? = null
+    private var accentWatch: Job? = null
 
     fun open(id: String) {
         if (conversationId == id) return
@@ -80,6 +86,13 @@ class ConversationPeekViewModel @Inject constructor(
         _state.value = ConversationPeekUiState(composerLocked = endToEndRegime.isSealed(id))
         observing = viewModelScope.launch {
             loader.states.collect { project(id) }
+        }
+        accentWatch?.cancel()
+        accentWatch = viewModelScope.launch {
+            conversationRepository.conversationStream(id).collect { conversation ->
+                val primary = conversation?.accentColorPalette()?.primary ?: return@collect
+                _state.update { it.copy(accentHex = primary) }
+            }
         }
         viewModelScope.launch { loader.load(id, ConversationPreviewIntent.Open) }
     }
