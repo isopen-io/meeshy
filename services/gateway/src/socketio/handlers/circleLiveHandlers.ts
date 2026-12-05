@@ -10,6 +10,7 @@ import { batteryHandlerDeps, listenBattery } from './BatteryHandler';
 import { listenNowPlaying, nowPlayingHandlerDeps } from './NowPlayingHandler';
 import { ensurePhoneReachabilitySweep } from './PhoneReachabilityHandler';
 import { ensureInactivitySweep } from './InactivityHandler';
+import { ensureSosSweep } from './SosHandler';
 import { listenSharedLocation, sharedLocationHandlerDeps } from './SharedLocationHandler';
 import { listenTalkie, talkieHandlerDeps } from './TalkieHandler';
 import { listenTogether, togetherHandlerDeps } from './TogetherHandler';
@@ -32,4 +33,5 @@ export function listenCircleLive(
   listenBattery(socket, batteryHandlerDeps(params));
   ensurePhoneReachabilitySweep(params);
   ensureInactivitySweep(params);
+  ensureSosSweep(params);
 }
