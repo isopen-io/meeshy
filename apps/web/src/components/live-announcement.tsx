@@ -56,6 +56,9 @@ const MARKERS = {
   /* Les publications d'une communauté (#6379) — l'issue d'un geste posé sur
      une carte de l'onglet Publications du détail. */
   communityPosts: { 'data-community-posts-announce': '' },
+  /* Le fil et ses écrans frères (détail, réels, hashtag, enregistrements) —
+     l'issue d'un geste posé sur une publication. */
+  feed: { 'data-feed-announce': '' },
 } as const;
 
 export type AnnouncementMarker = keyof typeof MARKERS;

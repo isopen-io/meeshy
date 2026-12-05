@@ -1,4 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { LiveAnnouncement } from '@/components/live-announcement';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ModelPostMenu, type PostMenuHost } from '@/components/feed-post-menu';
@@ -238,7 +240,7 @@ export default function ReelsScreen() {
     setHiddenIds((ids) => new Set([...ids, postId]));
     return () => setHiddenIds((ids) => new Set([...ids].filter((id) => id !== postId)));
   }, []);
-  const { announcement, onGesture, onShare, onRepost, repostConfirm, menu } = usePostGesture({ onDeleting });
+  const { announcement, tone, onGesture, onShare, onRepost, repostConfirm, menu } = usePostGesture({ onDeleting });
   const [soundOn, setSoundOn] = useState(hasUserActivation);
   const toggleSound = useCallback(() => setSoundOn((on) => !on), []);
   const soundBlocked = useCallback(() => setSoundOn(false), []);
@@ -507,7 +509,7 @@ export default function ReelsScreen() {
   );
 
   return (
-    <ReelsFrame language={language} onBack={close} announcement={announcement} chromeHidden={chromeYielded} trailing={reelMenu}>
+    <ReelsFrame language={language} onBack={close} announcement={announcement} tone={tone} chromeHidden={chromeYielded} trailing={reelMenu}>
       {body}
       {repostConfirm}
       {invitation.dialog}
@@ -519,6 +521,7 @@ export function ReelsFrame({
   language,
   onBack,
   announcement,
+  tone = 'neutral',
   children,
   chromeHidden = false,
   trailing,
@@ -526,12 +529,13 @@ export function ReelsFrame({
   readonly language: InterfaceLanguage;
   readonly onBack: () => void;
   readonly announcement: string;
+  readonly tone?: AnnouncementTone;
   readonly children: React.ReactNode;
   readonly chromeHidden?: boolean;
   readonly trailing?: React.ReactNode;
 }) {
   return (
-    <div data-reels className="h-dvh overflow-hidden bg-media-backdrop text-on-media">
+    <div data-reels className="relative h-dvh overflow-hidden bg-media-backdrop text-on-media">
       {/* LA COLONNE DES RÉELS (#7449) — `REEL_COLUMN_STYLE`
           (`lib/view/reading-column.ts`) : un réel est en 9:16, sa largeur utile
           est donc `hauteur × 9/16` et tout le reste n'est que du noir — du noir
@@ -549,9 +553,7 @@ export function ReelsFrame({
         <ReelsBackButton language={language} onBack={onBack} hidden={chromeHidden} {...(trailing === undefined ? {} : { trailing })} />
         {children}
       </div>
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+      <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
     </div>
   );
 }

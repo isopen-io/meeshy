@@ -1,4 +1,5 @@
 import { noteListingRefresh } from '@/lib/telemetry/listing-registry';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { useListingScrollTelemetry } from '@/lib/telemetry/listing-scroll';
 import { useListingSessionId } from '@/lib/telemetry/listing-session';
 import { listingAt } from '@/lib/telemetry/served-listing';
@@ -349,7 +350,7 @@ export default function FeedScreen() {
      autres gestes de la rangée (`use-post-gesture.ts`) : l'adresse du fil
      s'écrit une seule fois pour les quatre écrans qui montent la carte. Elle
      était recopiée ici, et deux de ces écrans l'avaient oubliée. */
-  const { announcement, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
+  const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
 
   // L'ÉLECTION DE LA SCÈNE QUI JOUE (#6898 § 5.3) — UN SEUL
   // `IntersectionObserver`, posé ici, pour toutes les cartes du fil.
@@ -381,9 +382,7 @@ export default function FeedScreen() {
           dans le flux, elle n'aurait été visible qu'en haut du fil, là où son
           information est déjà sous les yeux et son geste sans objet. */}
       <FeedNewPostsBanner count={newPosts.data ?? 0} topPx={FEED_HEADER_HEIGHT + 8} onTap={onSeeNewPosts} />
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+      <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
       <ul
         ref={frame}

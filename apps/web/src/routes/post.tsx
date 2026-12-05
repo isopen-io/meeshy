@@ -1,4 +1,5 @@
 import { useScrollDepthTelemetry } from '@/lib/telemetry/scroll-depth';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { CommentThread } from '@/components/comment-thread';
@@ -145,7 +146,7 @@ export default function PostDetailScreen() {
      `PostDetailView.swift` (`router.pop()` après `deletePost`) ; vers le FIL,
      comme le retour de l'en-tête, et en REMPLAÇANT l'adresse : un retour
      arrière ne doit pas rouvrir une publication qui n'existe plus. */
-  const { announcement, onGesture, onShare, onRepost, repostConfirm, menu } = usePostGesture({
+  const { announcement, tone, onGesture, onShare, onRepost, repostConfirm, menu } = usePostGesture({
     onDeleted: () => navigate(href('feed'), true),
   });
   const frame = useRef<HTMLElement | null>(null);
@@ -214,11 +215,9 @@ export default function PostDetailScreen() {
   }, [model?.id, model?.scene !== undefined]);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe">
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <PostDetailHeader />
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+      <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
       {/* LA MÊME COLONNE QUE LE FIL (#7449) — cet écran EST la destination du
           geste d'ouverture d'une carte : laissé pleine largeur, il aurait
           étiré, à UN tap du fil borné, la carte que le fil venait de borner.

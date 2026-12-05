@@ -1,4 +1,5 @@
 import { useListingScrollTelemetry } from '@/lib/telemetry/listing-scroll';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { useListingSessionId } from '@/lib/telemetry/listing-session';
 import { listingAt } from '@/lib/telemetry/served-listing';
 import { useMemo, useRef } from 'react';
@@ -63,7 +64,7 @@ export default function HashtagScreen() {
      retombait en `<span>` inerte, ce que la loi 4 rend correct et ce qui fait
      qu'aucun témoin ne rougissait. Le rappel vient du seul hôte des gestes
      d'une publication, comme les deux autres de la rangée. */
-  const { announcement, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
+  const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
 
   const page = useInfiniteQuery(hashtagInfiniteOptions({ ...apiDeps, tag: canonical }));
   const listingSessionId = useListingSessionId();
@@ -89,11 +90,9 @@ export default function HashtagScreen() {
   );
 
   return (
-    <div data-hashtag={canonical} className="flex h-dvh flex-col overflow-hidden pt-safe">
+    <div data-hashtag={canonical} className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <HashtagHeader tag={canonical} />
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+      <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
       <main ref={frame} id="contenu" className="scrollbar-none flex flex-1 flex-col gap-3 overflow-y-auto px-3 pb-safe">
         {page.isPending ? (
           <div aria-busy="true" aria-label={translate(currentInterfaceLanguage(), 'hashtag.loading')}>

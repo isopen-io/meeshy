@@ -1,4 +1,5 @@
 import { useListingScrollTelemetry } from '@/lib/telemetry/listing-scroll';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone } from '@/components/info-hint';
 import { useListingSessionId } from '@/lib/telemetry/listing-session';
@@ -235,7 +236,7 @@ export default function BookmarksScreen() {
   const [filter, setFilter] = useState<BookmarkFilter>('all');
 
   const corpus = useInfiniteQuery(bookmarkedPostsQuery(apiDeps));
-  const { announcement, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
+  const { announcement, tone, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
 
   const posts = corpus.data ?? [];
   const listingSessionId = useListingSessionId();
@@ -268,11 +269,9 @@ export default function BookmarksScreen() {
   });
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pt-safe">
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <BookmarksHeader />
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+      <LiveAnnouncement text={announcement} tone={tone} marker="feed" />
       <ul
         ref={frame}
         id="contenu"

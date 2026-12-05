@@ -75,4 +75,10 @@ describe('la page d’un hashtag', () => {
     expect(el.textContent).not.toContain('Charger plus');
     expect(el.querySelector('[data-pagination-footer]')).not.toBeNull();
   });
+
+  test('l’issue d’un geste se dit dans une région VISIBLE, pas seulement aux lecteurs d’écran', async () => {
+    const el = await mountWith([{ posts, nextCursor: null }]);
+    const region = el.querySelector('[data-feed-announce]');
+    expect(region?.getAttribute('role')).toBe('status');
+  });
 });
