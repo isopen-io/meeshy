@@ -199,6 +199,17 @@ final class AvatarPresenceDotTests: XCTestCase {
         XCTAssertEqual(MeeshyMoodBadge.outlineWidth(diameter: 32), 32 * 0.07, accuracy: 0.001)
     }
 
+    /// #21707 — un point de présence sans action ne doit pas avaler le toucher de l'avatar (la fiche s'ouvre).
+    func test_onlineDot_withoutAnAction_leavesTheTapToTheAvatar() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/MeeshyUI/Primitives/MeeshyAvatar.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let dot = try XCTUnwrap(source.range(of: "private func onlineDot("))
+        let body = String(source[dot.lowerBound...].prefix(1200))
+        XCTAssertTrue(body.contains(".allowsHitTesting(onOnlineTap != nil)"))
+    }
+
     private func assertCentreOnCircle(avatarSize: CGFloat, frameSize: CGFloat, dot: CGFloat, line: UInt = #line) {
         let offset = AvatarPresenceDot.centerOffset(avatarSize: avatarSize, frameSize: frameSize, dotDiameter: dot)
         let centreX = frameSize - dot / 2 + offset.width

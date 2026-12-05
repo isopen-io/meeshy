@@ -305,6 +305,7 @@ function VoiceAttachment({
    * inoffensif, un `lang` manquant ou vide ne l'est pas.
    */
   const lang = transcript.language !== '' ? transcript.language : undefined;
+  const transcriptShown = transcript.text !== '' && transcript.text !== attachment.originalName;
 
   return (
     /* LE VOCAL EN CARTE TEINTÉE PAR L'ACCENT (#10004, `styles/conversation-look.css`). */
@@ -428,11 +429,7 @@ function VoiceAttachment({
       {presentation.heading === null ? <VoiceFileName label={presentation.fileName} originalName={attachment.originalName ?? ''} /> : null}
       {/* LES RÉACTIONS DE LA PISTE (#10745) — la pastille partagée, au coin bas-gauche de la carte, comme sur une photo (`FocalAttachmentBlock.reactionsBadge`, toutes natures). */}
       <AttachmentReactionBadge attachment={attachment} />
-      {onDemand.canTranscribe ? (
-        <VoiceTranscribeZone language={uiLanguage} busy={onDemand.transcribing} notice={onDemand.notice} onTranscribe={onDemand.transcribe} />
-      ) : null}
-
-      {transcript.text !== '' && transcript.text !== attachment.originalName ? (
+      {transcriptShown ? (
         <p
           data-transcript
           className="text-title"
@@ -474,6 +471,17 @@ function VoiceAttachment({
             {translate(currentInterfaceLanguage(), 'media.playback.failed')}
           </button>
         </div>
+      ) : null}
+      {/* « TRANSCRIRE » / « RETRANSCRIRE » (#21749) — en bas à droite du lecteur, la dernière ligne de la carte. « Retranscrire »
+          relance Whisper : il ne s'offre que dans le fil, jamais là où le lecteur n'est que spectateur (admin, médias). */}
+      {onDemand.canTranscribe || (onDemand.canRetranscribe && transcriptShown && thread !== null) ? (
+        <VoiceTranscribeZone
+          language={uiLanguage}
+          busy={onDemand.transcribing}
+          retranscribe={!onDemand.canTranscribe}
+          notice={onDemand.notice}
+          onTranscribe={onDemand.transcribe}
+        />
       ) : null}
     </div>
   );
