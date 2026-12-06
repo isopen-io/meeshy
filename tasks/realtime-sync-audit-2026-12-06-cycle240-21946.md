@@ -545,6 +545,49 @@ mélange les deux apports et le fait dans le sens qui accuse l'autre.
 
 SHA de `dev` contenu : `4a4ca7fe9`.
 
+## #22166 était un DOUBLON, et c'est la faute la plus coûteuse de ce cycle
+
+Le rouge hérité de `Tests · web` a été diagnostiqué par un sous-agent, vérifié
+par moi, classé en #22166, et commenté trois fois. **Trois issues antérieures
+le portaient déjà, et une quatrième était fermée par son correctif :**
+
+| issue | créée | ce qu'elle portait |
+|---|---|---|
+| #21984 | 2026-12-05 16:19 | le mécanisme (« racine React fuitée + store partagé »), **la victime exacte**, **et la garde structurelle** avec son précédent `act-leak-guard` |
+| #22024 | 2026-12-05 17:46 | « la victime change à chaque exécution » — ce que j'ai présenté comme ma confirmation « plus forte qu'une comparaison à la base » |
+| #22147 | fermée | le correctif, commit `23a46487b`, **13 fichiers**, exactement le recensement que mon issue publiait |
+
+Le correctif a été écrit **avant que mon diagnostic ne commence**. C'est lui,
+arrivé dans les 22 commits de `dev` que j'ai fusionnés, qui explique que
+`Tests · web` soit passé au VERT sur l'arbre fusionné — et j'avais d'abord
+attribué ce vert à une chance d'ordre, ce qui était faux.
+
+Une requête d'une ligne les rend en première page :
+
+```bash
+gh api -X GET search/issues -f q='repo:isopen-io/meeshy is:issue "Tests · web"'
+```
+
+> **Le `CLAUDE.md` dit « ouvrir (ou RETROUVER) son issue ». J'ai appliqué la
+> première moitié.** Un agent à qui l'on confie « diagnostique ce rouge » ne
+> cherchera pas l'issue : il cherchera la CAUSE, et il la trouvera —
+> correctement, longuement, et pour rien.
+
+Et le discriminant qui aurait dû se déclencher est simple : **le rouge était
+HÉRITÉ.** Un rouge hérité a préexisté à la session, donc quelqu'un a pu le voir
+avant. *« Ce rouge est-il à moi ? »* et *« ce rouge est-il connu ? »* sont deux
+questions ; j'ai posé la première avec un soin considérable — comparaison à la
+base étape par étape, relance à l'appui, trois points de mesure — et jamais la
+seconde. La première protège ma PR ; la seconde protège le temps de tout le
+monde.
+
+Ce qui survit : la **correction** du diagnostic (les victimes ne sont pas toutes
+des témoins « invité » — la session invitée est le DÉCLENCHEUR), trouvée par un
+troisième point de mesure qui cassait une généralisation faite sur deux. Elle ne
+justifie pas l'issue ; elle justifie d'avoir vérifié les constats de l'agent au
+lieu de les relayer. #22166 est fermée en doublon, la garde structurelle restant
+chez #21984, qui la portait déjà.
+
 ## Suivis ouverts
 
 - **Suivi de l'audit, point S6** (écrit sur place, sans issue) : la décision ne
@@ -561,8 +604,9 @@ SHA de `dev` contenu : `4a4ca7fe9`.
   lire.
 - **#22130** — les 118 doubles partiels des quatre autres modules de constantes
   pures (hérité du cycle 239, intact).
-- **#10300 / `Tests · web`** — le rouge hérité de `dev`, déclaré vert par le
-  cycle 239 et contredit par la CI ; diagnostic lancé dans ce cycle, à trancher.
+- **`Tests · web`** — SOLDÉ sur `dev` par #22147 (commit `23a46487b`, 13
+  fichiers), avant ce cycle. Mon #22166 était un doublon de #21984 / #22024 et
+  est fermée. La garde STRUCTURELLE reste à écrire, et vit chez #21984.
 - **Le délai annoncé sur un refus est en SECONDES ENTIÈRES, plancher 1.** Un
   seau de 10 s refusé à 200 ms de sa fin annonce « 1 seconde » ; c'était « 0 »
   avant le plancher. Pas une issue : un `Retry-After` de zéro n'est pas une
