@@ -12,11 +12,15 @@ import {
   densityTint,
   densityPaint,
   densityPeak,
+  ORIGIN_ZONE_DEGREES,
+  originZones,
+  placePublications,
   showsDensity,
   showsPublicationPins,
   showsZonePins,
   zonePins,
   type MapPublication,
+  type OriginZone,
   type PublicationKind,
   type PublicationMode,
 } from '@/lib/map/publications';
@@ -31,6 +35,10 @@ import type { GlyphName } from './glyphs';
  * jamais de nappe : une épingle par zone sur une vue large, qui porte le nombre de ses publications (#21599). Pure :
  * la vue, les cellules et les publications viennent de l'hôte ; toucher une épingle ouvre sa publication, toucher une
  * épingle de zone ouvre sa liste.
+ *
+ * Une publication plantée à sa VILLE d'origine (`geoSource: ORIGIN`, spec 2026-12-06) ne se dessine jamais en
+ * épingle : une ZONE diffuse de la taille de sa maille (~10 km), libellée du nom de la ville, regroupe les
+ * publications de la même ville ; la toucher ouvre la plus récente. Le LIEU (`PLACE`) garde son épingle précise.
  *
  * Les halos sont muets et ne prennent aucun toucher : glisser la carte part d'eux, et le toucher bref de la carte
  * ouvre la zone dessous (l'hôte le résout, #21598). Une épingle garde son toucher (la carte capture le pointeur).
@@ -81,6 +89,62 @@ function DensityHalos({ cells, view, cellDegrees }: { readonly cells: readonly N
             className="map-density-halo"
             style={{ left: topLeft.x, top: topLeft.y, width, height, background: densityHaloBackground(paint) }}
           />
+        );
+      })}
+    </>
+  );
+}
+
+const ORIGIN_ZONE_MIN_PX = 44;
+const ORIGIN_ZONE_MAX_PX = 240;
+
+/** Le diamètre à l'écran d'une maille de ville : borné, pour rester touchable et ne pas couvrir la carte. */
+const originZoneDiameter = (zone: OriginZone, view: MapView): number => {
+  const half = ORIGIN_ZONE_DEGREES / 2;
+  const north = screenPoint({ latitude: zone.point.latitude + half, longitude: zone.point.longitude }, view);
+  const south = screenPoint({ latitude: zone.point.latitude - half, longitude: zone.point.longitude }, view);
+  return Math.min(ORIGIN_ZONE_MAX_PX, Math.max(ORIGIN_ZONE_MIN_PX, Math.abs(south.y - north.y)));
+};
+
+function originZoneLabel(language: InterfaceLanguage, zone: OriginZone): string {
+  const first = zone.publications[0];
+  const what =
+    zone.publications.length > 1 || first === undefined
+      ? zonePinLabel(language, zone.publications.length)
+      : authorNameOf(first) === ''
+        ? kindLabel(language, first.kind)
+        : translateCircles(language, 'map.publications.pin.a11y', { kind: kindLabel(language, first.kind), name: authorNameOf(first) });
+  return zone.city === null ? what : `${what}, ${zone.city}`;
+}
+
+function OriginZones({ language, zones, view, onOpen }: { readonly language: InterfaceLanguage; readonly zones: readonly OriginZone[]; readonly view: MapView; readonly onOpen: (publication: MapPublication) => void }) {
+  return (
+    <>
+      {zones.map((zone) => {
+        const first = zone.publications[0];
+        const at = screenPoint(zone.point, view);
+        const diameter = originZoneDiameter(zone, view);
+        if (first === undefined || !isNear(at, view, diameter / 2)) return null;
+        return (
+          <button
+            key={zone.key}
+            type="button"
+            data-map-origin-zone={zone.key}
+            data-geo-source="ORIGIN"
+            data-kind={first.kind}
+            aria-label={originZoneLabel(language, zone)}
+            onPointerDown={keepsItsTouch}
+            onClick={() => onOpen(first)}
+            className="map-origin-zone btn-press focus-visible:outline-2 focus-visible:outline-offset-2"
+            style={{ left: at.x, top: at.y, width: diameter, height: diameter }}
+          >
+            <span aria-hidden="true" className="map-origin-zone__halo" style={{ background: `radial-gradient(circle, color-mix(in srgb, ${KIND_TOKEN[first.kind]} 38%, transparent) 0%, color-mix(in srgb, ${KIND_TOKEN[first.kind]} 14%, transparent) 60%, transparent 100%)` }} />
+            {zone.city === null ? null : (
+              <span aria-hidden="true" data-map-origin-city="" className="map-origin-zone__label">
+                {zone.city}
+              </span>
+            )}
+          </button>
         );
       })}
     </>
@@ -145,7 +209,9 @@ export const MapPublicationsLayer = memo(function MapPublicationsLayer({
   readonly onOpen: (publication: MapPublication) => void;
   readonly onZone: (cell: NearbyDensityCell) => void;
 }) {
-  const pins = showsPublicationPins(mode, radiusKm) ? publications : [];
+  const shown = showsPublicationPins(mode, radiusKm) ? publications : [];
+  const pins = placePublications(shown);
+  const zones = originZones(shown);
   const placed = spreadPins(
     pins.map((publication) => ({ id: publication.id, ...screenPoint(publication.point, view) })).filter((pin) => isNear(pin, view, 0)),
     PIN_SPREAD,
@@ -154,6 +220,7 @@ export const MapPublicationsLayer = memo(function MapPublicationsLayer({
     <>
       {showsDensity(mode) ? <DensityHalos cells={cells} view={view} cellDegrees={cellDegrees} /> : null}
       {showsZonePins(mode, radiusKm) ? <ZonePins language={language} cells={cells} view={view} onZone={onZone} /> : null}
+      <OriginZones language={language} zones={zones} view={view} onOpen={onOpen} />
       {pins.map((publication) => {
         const at = placed.get(publication.id);
         if (at === undefined) return null;
@@ -164,6 +231,7 @@ export const MapPublicationsLayer = memo(function MapPublicationsLayer({
             key={publication.id}
             type="button"
             data-map-publication-pin={publication.id}
+            data-geo-source="PLACE"
             data-kind={publication.kind}
             aria-label={name === '' ? kind : translateCircles(language, 'map.publications.pin.a11y', { kind, name })}
             onPointerDown={keepsItsTouch}

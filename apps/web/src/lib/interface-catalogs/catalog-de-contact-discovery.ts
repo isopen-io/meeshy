@@ -8,6 +8,8 @@ const deContactDiscovery = {
   'settings.privacy.notify_contacts_on_return': 'Meine Rückkehr ankündigen',
   'settings.privacy.notify_contacts_on_return.info':
     'Deine Freunde und alle, die deine Nummer oder E-Mail haben, sehen „war kürzlich auf Meeshy“ – höchstens alle 3 Stunden.',
+  'settings.privacy.attach_city': 'Meine Stadt an meine Beiträge anhängen',
+  'settings.privacy.attach_city.info': 'Nur die Stadt geht mit deinen Beiträgen mit, nie dein genauer Standort.',
   'settings.notif.contact_activity': 'Rückkehr eines Kontakts',
   'settings.notif.contact_activity.info': 'Eine Benachrichtigung, wenn ein Kontakt zu Meeshy zurückkehrt.',
   'settings.notif.blood_proximity': 'Jemand aus meinem Blut in der Nähe',

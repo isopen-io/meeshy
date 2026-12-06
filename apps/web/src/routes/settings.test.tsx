@@ -59,6 +59,7 @@ const preferencesOf = (overrides: Partial<AppPreferences> = {}): AppPreferences 
   hideProfileFromSearch: false,
   acceptCallsFromNonContacts: true,
   notifyContactsOnReturn: true,
+  attachCityToPublications: true,
   contactActivityEnabled: true,
   bringEnabled: true,
   bloodProximityEnabled: true,
@@ -319,6 +320,12 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
     }
   });
 
+  test('« Joindre ma ville à mes publications » : activée par défaut, et dit que seule la ville part', () => {
+    const host = dom(<PrivacySection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
+    expect(switchNamed(host, 'Joindre ma ville à mes publications')?.getAttribute('aria-checked')).toBe('true');
+    expect(host.textContent).toContain('Seule la ville part avec vos publications, jamais votre position précise.');
+  });
+
   test('hors ligne, aucune bascule n’est actionnable', () => {
     const host = dom(<PrivacySection language="fr" view={ready()} disabled onToggle={noop} onRetry={noop} />);
     expect(NAMES.every((name) => switchNamed(host, name)?.hasAttribute('disabled'))).toBe(true);
@@ -327,7 +334,7 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
   test('sans cache : un squelette nommé, jamais une bascule inventée', () => {
     const host = dom(<PrivacySection language="fr" view={{ kind: 'loading' }} disabled={false} onToggle={noop} onRetry={noop} />);
     expect(host.querySelectorAll('[role="switch"]')).toHaveLength(0);
-    expect(host.querySelectorAll('#settings-privacy ~ * [data-settings-loading] [data-kit-skeleton]')).toHaveLength(6);
+    expect(host.querySelectorAll('#settings-privacy ~ * [data-settings-loading] [data-kit-skeleton]')).toHaveLength(7);
     expect(host.querySelector('[aria-busy="true"]')?.textContent).toContain('Chargement des réglages');
   });
 
