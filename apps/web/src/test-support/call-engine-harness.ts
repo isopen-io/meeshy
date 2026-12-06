@@ -9,7 +9,7 @@ import { mediaFailureOf } from '@/lib/calls/call-media';
 import { createCallStore, type CallStoreApi } from '@/lib/calls/call-store';
 import { bindCallTransport, resetCallTransportForTests, type CallTransport } from '@/lib/calls/call-transport';
 import type { QualityLoopDeps, QualityTick } from '@/lib/calls/call-quality-loop';
-import { createCallEngine, QUALITY_INTERVAL_MS, type CallEngineDeps, type StartCallRequest } from '@/lib/calls/engine';
+import { createCallEngine, HEARTBEAT_INTERVAL_MS, QUALITY_INTERVAL_MS, type CallEngineDeps, type StartCallRequest } from '@/lib/calls/engine';
 import type { LinkState, PeerLink, PeerLinkDeps } from '@/lib/calls/peer-link';
 
 /**
@@ -184,6 +184,7 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
     for (const entry of repeats.filter((candidate) => candidate.ms === QUALITY_INTERVAL_MS && !candidate.stopped)) entry.fn();
     await flush();
   };
+  const heartbeats = (): number => repeats.filter((entry) => entry.ms === HEARTBEAT_INTERVAL_MS && !entry.stopped).length;
   const networkChanged = (): void => networkListeners.forEach((listener) => listener());
   const networkPathChanged = (): void => [...pathListeners].forEach((listener) => listener());
 
@@ -192,7 +193,7 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
     return () => deps.cancel(handle);
   } };
 
-  return { engine, store, elapsed: () => clock, timer, emitted, requested, links, tones, displays, cameras, remembered, notices, advance, call, names, linkState, binding, sampleQuality, networkChanged, networkPathChanged, socket, qualityDeps: () => qualityDeps };
+  return { engine, store, elapsed: () => clock, timer, emitted, requested, heartbeats, links, tones, displays, cameras, remembered, notices, advance, call, names, linkState, binding, sampleQuality, networkChanged, networkPathChanged, socket, qualityDeps: () => qualityDeps };
 }
 
 export const DIRECT: StartCallRequest = { conversationId: 'c-1', media: 'audio', title: 'Amina', avatar: null, isGroup: false };
