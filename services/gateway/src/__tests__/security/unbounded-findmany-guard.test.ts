@@ -332,7 +332,6 @@ const FROZEN_UNBOUNDED_FINDMANY: Readonly<Record<string, number>> = {
   'conversations/participant-removal.ts': 2,
   'conversations/search.ts': 1,
   'conversations/sharing.ts': 2,
-  'conversations/stats.ts': 1,
   'conversations/threads.ts': 1,
   'directory/availability.ts': 1,
   'directory/blocks.ts': 1,

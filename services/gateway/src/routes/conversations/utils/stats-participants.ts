@@ -39,6 +39,7 @@ export async function enrichParticipantStats(
   const users = await prisma.user.findMany({
     where: { id: { in: ids } },
     select: { id: true, username: true, displayName: true, avatar: true },
+    take: ids.length,
   });
   const identities = new Map<string, NamedIdentity>();
   for (const user of users) {
@@ -55,6 +56,8 @@ export async function enrichParticipantStats(
     const participants = await prisma.participant.findMany({
       where: { conversationId: params.conversationId, OR: [{ id: { in: unresolved } }, { userId: { in: unresolved } }] },
       select: { id: true, userId: true, displayName: true, avatar: true, anonymousSession: { select: { profile: true } } },
+      // Une clé désigne au plus deux lignes (le `Participant.id` ou le compte disparu).
+      take: unresolved.length * 2,
     });
     for (const participant of participants) {
       const identity = resolveAnonymousSenderIdentity(participant);
