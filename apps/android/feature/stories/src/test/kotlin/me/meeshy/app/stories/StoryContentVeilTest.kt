@@ -41,11 +41,18 @@ class StoryContentVeilTest {
     }
 
     @Test
+    fun `sous une video, le voile se tait et l'indicateur de blocage seul dit l'attente`() {
+        assertThat(StoryContentVeil.spins(slide(videoUrl = "https://cdn/v.mp4"))).isFalse()
+        assertThat(StoryContentVeil.spins(slide(imageUrl = "https://cdn/x.jpg"))).isTrue()
+    }
+
+    @Test
     fun `la scene du lecteur lit la premiere image de la video de fond`() {
         val scene = File("src/main/kotlin/me/meeshy/app/stories/StoryViewerReaderScene.kt").readText()
         val canvas = File("src/main/kotlin/me/meeshy/app/stories/StoryViewerCanvas.kt").readText()
         val player = File("src/main/kotlin/me/meeshy/app/stories/StoryScenePlayer.kt").readText()
         assertThat(scene).contains("StoryContentVeil.lifted(")
+        assertThat(scene).contains("spinner = StoryContentVeil.spins(slide)")
         assertThat(canvas).contains("onVideoFirstFrame = onVideoFirstFrame")
         assertThat(player).contains("onFirstFrame = onVideoFirstFrame")
     }

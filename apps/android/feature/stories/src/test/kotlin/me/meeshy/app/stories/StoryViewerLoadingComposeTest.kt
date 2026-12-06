@@ -32,7 +32,7 @@ class StoryViewerLoadingComposeTest {
     private val loading: String =
         ApplicationProvider.getApplicationContext<android.content.Context>().getString(R.string.stories_viewer_loading)
     private val close: String =
-        ApplicationProvider.getApplicationContext<android.content.Context>().getString(R.string.stories_viewer_close)
+        ApplicationProvider.getApplicationContext<android.content.Context>().getString(me.meeshy.ui.R.string.fullscreen_close)
 
     @Test
     fun `pendant la grace, ni texte ni croix ne clignotent`() {
