@@ -27,22 +27,17 @@ extension MessagePersistenceActor {
         postMessageStoreRefresh(conversationIds: [conversationId])
     }
 
-    /// Delete ephemeral messages whose expiry has passed.
+    /// Les éphémères échus quittent la base, et leurs traductions avec eux, sous l'id local comme serveur
+    /// (`MessageEnrichmentLaw` : un éphémère vivant les gardait). Un rafraîchissement par conversation touchée :
+    /// les observateurs de `MessageStore` filtrent par conversation, et sans lui la bulle échue resterait peinte.
     public func deleteExpiredEphemeral(before: Date) async throws {
-        // Collect the affected conversationIds BEFORE the delete so we can
-        // post one targeted refresh per conversation. A single sweep may
-        // touch multiple conversations at once, and MessageStore observers
-        // filter notifications by conversationId — posting nothing leaves
-        // expired rows rendering until the conversation reloads from
-        // another path. We return the set from the write closure rather
-        // than mutating an outer var (Swift 6 strict concurrency rejects
-        // the latter inside a Sendable closure).
         let affectedConvIds: Set<String> = try await dbWriter.write { db in
             let expired = try MessageRecord
                 .filter(Column("expiresAt") != nil)
                 .filter(Column("expiresAt") <= before)
                 .fetchAll(db)
             let ids = Set(expired.map { $0.conversationId })
+            for row in expired { try MessageContentErasure.eraseTranslations(row.localId, in: db) }
             try MessagePlaintextErasures.record(
                 rowsMatching: "expiresAt IS NOT NULL AND expiresAt <= ?", arguments: [before], cause: .expired, in: db
             )

@@ -4890,6 +4890,22 @@ model Post {
   /// `"EXACT" | "NEIGHBORHOOD" | "CITY" | "REGION"`. `null` si `geoPoint`
   /// est `null` (découvrabilité désactivée pour ce post).
   geoPrecision     String?
+  /// Ce que `geoPoint` plante sur la carte : `"PLACE"` (le lieu nommé par
+  /// l'auteur, `metadata.location`) ou `"ORIGIN"` (sa ville d'origine,
+  /// `originGeoPoint`, quand il n'a nommé aucun lieu). `null` hors carte.
+  /// Absent sur les publications antérieures : un `geoPoint` sans source est
+  /// un LIEU (seul cas qui en posait un). Voir `location/postOriginPosition.ts`.
+  geoSource        String?
+  /// Position d'ORIGINE — la ville d'où la publication est partie, jointe
+  /// systématiquement par l'appareil (préférence `attachCityToPublications`,
+  /// défaut activé, CGU § « Localisation des publications »). GeoJSON Point
+  /// déjà ramené par le SERVEUR à la grille CITY (~10 km) : la position
+  /// précise de l'appareil n'est jamais écrite. Distincte du LIEU.
+  originGeoPoint   Json?
+  /// Nom de la ville d'origine, tel que l'appareil l'a géocodé (« Courbevoie »).
+  originCity        String?
+  /// Pays de la ville d'origine, ISO 3166-1 alpha-2 (« FR »).
+  originCountryCode String?
 
   // ============================================
   // CONTEXTE

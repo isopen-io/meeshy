@@ -17,7 +17,7 @@ import type { ContentPage } from './type';
 export const PAGE_TERMS: ContentPage = {
   title: "Conditions d'utilisation",
   hero: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
-  mention: 'Dernière mise à jour : 22 octobre 2026',
+  mention: 'Dernière mise à jour : 6 décembre 2026',
   description: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
   mee: { sticker: 'meo-ok', caption: 'Meo a tout lu. L’essentiel tient en quelques règles claires, juste en dessous.' },
   sections: [
@@ -105,6 +105,19 @@ export const PAGE_TERMS: ContentPage = {
             'Vous accordez à Meeshy une licence pour utiliser votre contenu dans le but de fournir le service',
             "En contrepartie, nous nous engageons à créditer l'auteur de tout contenu publié, y compris lorsqu'il est transféré ou republié, partout où son origine peut être tracée. Cet engagement est de moyens : la mention peut être absente ou incomplète si nos systèmes ne conservent pas ce lien, ou si les réglages de confidentialité des personnes concernées, y compris ceux de l'auteur, s'y opposent.",
             'Vous êtes responsable du contenu que vous publiez',
+          ],
+        },
+      ],
+    },
+    {
+      title: 'Localisation des publications',
+      blocks: [
+        {
+          kind: 'paragraphes',
+          body: [
+            "Par défaut, chaque publication (post, réel, story, statut) est accompagnée de la ville d'où vous la publiez, lorsque votre appareil donne accès à sa position. Seule la ville est enregistrée : la position est ramenée à une zone d'environ 10 km avant d'être conservée, et votre position précise n'est jamais enregistrée.",
+            "Cette ville place la publication sur la carte des publications lorsque vous ne lui donnez pas de lieu. Si vous ajoutez une adresse ou un lieu à une publication, c'est ce lieu, exact, qui apparaît sur la carte ; la ville d'origine reste attachée à la publication.",
+            "Vous pouvez à tout moment couper « Joindre ma ville à mes publications » dans vos réglages de confidentialité : vos publications suivantes partent alors sans ville.",
           ],
         },
       ],

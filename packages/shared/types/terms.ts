@@ -12,7 +12,8 @@
  * personne avait sous les yeux.
  *
  * La date est celle qu'affiche la page des conditions
- * (`apps/web/src/institutional/terms.ts`, « Dernière mise à jour : 23 août 2026 »).
+ * (`apps/web/src/institutional/terms.ts`, « Dernière mise à jour : 6 décembre 2026 » — la localisation
+ * des publications par la ville).
  * Elle vit ici pour que la page, le serveur et un futur écran de ré-acceptation
  * citent la MÊME valeur — c'est la leçon de `CONSENT_POLICY_VERSION_DEFAULT`
  * (`types/consents.ts`), où deux côtés tenant la valeur séparément ont fini par
@@ -37,4 +38,4 @@
  */
 
 /** La version des CGU que l'inscription grave dans `User.termsVersion`. */
-export const CURRENT_TERMS_VERSION = '2026-08-23';
+export const CURRENT_TERMS_VERSION = '2026-12-06';

@@ -45,9 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +68,7 @@ import me.meeshy.sdk.model.CommunityJoinRefusal
 import me.meeshy.sdk.model.CommunityLoadFailure
 import me.meeshy.sdk.model.CommunityDetailAction
 import me.meeshy.sdk.model.ShareLinkDateFormat
+import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.FeedbackKind
 import me.meeshy.ui.component.FeedbackToastHost
 import me.meeshy.ui.component.FeedbackToastRequest
@@ -191,7 +194,7 @@ fun CommunityDetailScreen(
     }
     if (showReport) {
         CommunityReportSheet(
-            accent = remember(state.appearance?.color) { hexColor(state.appearance?.color ?: "6366F1") },
+            accent = remember(state.headerAccentHex) { hexColor(state.headerAccentHex ?: "6366F1") },
             onSubmit = { reason ->
                 showReport = false
                 haptics.medium()
@@ -219,11 +222,11 @@ private fun LoadedDetail(
     onReport: () -> Unit,
     snackbar: SnackbarHostState,
 ) {
-    val accentHex = state.appearance?.color ?: "6366F1"
+    val accentHex = state.headerAccentHex ?: DynamicColorGenerator.colorForName(community.name)
     val postsSlot = navigation.postsItems
     val posts = if (state.tab == CommunityDetailTab.FEED && access.canReadPosts && postsSlot != null) postsSlot(community.id, access.canPublishPosts, snackbar) else null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item(key = "header", contentType = "header") { DetailHeader(community, accentHex) }
+        item(key = "header", contentType = "header") { DetailHeader(community, accentHex, state.headerEmoji) }
         item(key = "stats", contentType = "stats") { StatsRow(community) }
         item(key = "actions", contentType = "actions") {
             ActionsSection(
@@ -322,7 +325,7 @@ private fun HeaderMenuEntry(
 }
 
 @Composable
-private fun DetailHeader(community: Community, accentHex: String) {
+private fun DetailHeader(community: Community, accentHex: String, emoji: String?) {
     val tokens = MeeshyTheme.tokens
     val accent = remember(accentHex) { hexColor(accentHex) }
     Column {
@@ -333,6 +336,7 @@ private fun DetailHeader(community: Community, accentHex: String) {
                     androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.3f))),
                 ),
             )
+            emoji?.let { CommunityEmojiMark(it, Modifier.align(Alignment.TopEnd)) }
             MeeshyAvatar(
                 name = community.name,
                 size = 72.dp,
@@ -368,6 +372,24 @@ private fun DetailHeader(community: Community, accentHex: String) {
             }
         }
     }
+}
+
+/** L'emoji choisi pour la communauté, en coin de bannière (iOS `CommunityEmojiMark`) : décoratif, le nom est lu à côté. */
+@Composable
+private fun CommunityEmojiMark(emoji: String, modifier: Modifier = Modifier) {
+    Text(
+        emoji,
+        fontSize = 44.sp,
+        modifier = modifier
+            .padding(end = 14.dp, top = 12.dp)
+            .clearAndSetSemantics {}
+            .graphicsLayer {
+                rotationZ = -8f
+                translationX = 8.dp.toPx()
+                translationY = 6.dp.toPx()
+                alpha = 0.85f
+            },
+    )
 }
 
 @Composable

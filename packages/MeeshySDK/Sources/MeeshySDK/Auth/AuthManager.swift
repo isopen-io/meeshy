@@ -559,11 +559,10 @@ public final class AuthManager: ObservableObject, AuthManaging {
                 Logger.auth.error("Failed to save sessionToken to keychain for userId \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }
         }
-        // U3 — a token refresh/rotation carries the server's session response,
-        // which doesn't port voicePublic (self-only /auth/me payload shape);
-        // re-apply the locally-held value before persisting so a background
-        // token refresh can't silently flip the toggle back off.
-        let user = user.carryingDeclaredCity(from: currentUser).withProfileChanges(voicePublic: currentUser?.voicePublic)
+        // U3 — the session response doesn't port voicePublic (self-only /auth/me shape): re-apply the
+        // locally-held value before persisting so a background token refresh can't flip it back off.
+        let confirmable = OwnProfileSync.confirmableFields(of: user, holding: currentUser)
+        let user = OwnProfileSync.settled(user, holding: currentUser).withProfileChanges(voicePublic: currentUser?.voicePublic)
         saveUserToKeychain(user, userId: userId)
         let now = String(Date().timeIntervalSince1970)
         do {
@@ -583,7 +582,7 @@ public final class AuthManager: ObservableObject, AuthManaging {
         // U3 — preserve an in-flight optimistic profile edit across a token
         // refresh (applySession also runs on rotation). On a fresh login the
         // pending guard is nil (cleared on logout), so this is a no-op.
-        let resolved = Self.resolveServerUserWithOptimistic(user, pending: pendingOptimisticProfile)
+        let resolved = Self.resolveServerUserWithOptimistic(user, pending: pendingOptimisticProfile, carrying: confirmable)
         currentUser = resolved.user
         if resolved.clearedPending {
             pendingOptimisticProfile = nil
@@ -645,15 +644,15 @@ public final class AuthManager: ObservableObject, AuthManaging {
             requireReauthentication(userId: userId, generation: generation)
             return
         }
-        // U3 — the revalidated /auth/me user doesn't port voicePublic (self-only
-        // response shape); re-apply the locally-held value before persisting so
-        // the throttled background revalidation can't silently flip it back off.
-        let user = user.carryingDeclaredCity(from: currentUser).withProfileChanges(voicePublic: currentUser?.voicePublic)
+        // U3 — /auth/me doesn't port voicePublic: re-apply the locally-held value before persisting so the
+        // throttled background revalidation can't silently flip it back off.
+        let confirmable = OwnProfileSync.confirmableFields(of: user, holding: currentUser)
+        let user = OwnProfileSync.settled(user, holding: currentUser).withProfileChanges(voicePublic: currentUser?.voicePublic)
         saveUserToKeychain(user, userId: userId)
         // U3 — don't clobber an in-flight optimistic profile edit with the
         // revalidated server user; re-apply it (and drop the guard once the
         // server already reflects the edit).
-        let resolved = Self.resolveServerUserWithOptimistic(user, pending: pendingOptimisticProfile)
+        let resolved = Self.resolveServerUserWithOptimistic(user, pending: pendingOptimisticProfile, carrying: confirmable)
         self.currentUser = resolved.user
         if resolved.clearedPending {
             pendingOptimisticProfile = nil

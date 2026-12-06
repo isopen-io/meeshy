@@ -29,6 +29,7 @@ describe.each([
   });
 
   test('la date de mise à jour suit le changement', () => {
-    expect(page.mention).toBe('Dernière mise à jour : 22 octobre 2026');
+    expect(page.mention).toBe('Dernière mise à jour : 6 décembre 2026');
+
   });
 });
