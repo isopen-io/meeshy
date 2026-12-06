@@ -3754,6 +3754,11 @@ socket jusqu'au client.
   - Réserve préexistante : les identifiants ZMQ ne sont pas validés avant de composer le chemin écrit. Ouvert en **#22157**.
 - **Limites** : rien vérifié en image Docker réelle. Le témoin de bout en bout sans `OUTPUT_DIR` écrit dans le dossier par défaut du dépôt et nettoie après lui, ce qui exclut une exécution parallèle.
 
+- **CI à la clôture** :
+  - **#22129** (run 47598978736) : les 5 jobs « Traducteur · » sont verts. Rouges : « Tests · web » (avatar de l'en-tête du fil, #10300) et Playwright tranche 2. Ces deux jobs sont rouges sur `dev` aussi (run 47590694987).
+  - **#22158** (run 47600773992) : mêmes rouges web. En plus, « Traducteur · tests Python » a 1 échec sur 3 254 : `TestNoDescriptorLeaks::test_after_serving_and_after_every_refusal` (`57 == 58`). C'est le témoin instable #22144, corrigé par #22129 qui n'est pas encore fusionnée.
+  - Aucune des deux PR n'est fusionnée, puisque la routine ne fusionne qu'au vert. Les deux PR portent un commentaire qui le dit.
+
 ### Cycle suivant : par où reprendre
 
 0. Fusionner les PR #22129 (cycle 112) et celle du cycle 113 si leurs jobs « Traducteur · » sont verts et non sautés. Un rouge web hérité de `dev` ne bloque pas un lot traducteur, mais il se constate sur le run de `dev`.
