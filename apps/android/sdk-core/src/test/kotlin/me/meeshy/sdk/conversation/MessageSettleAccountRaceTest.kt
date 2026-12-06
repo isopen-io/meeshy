@@ -12,6 +12,7 @@ import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.outbox.DeletionRefusal
 import me.meeshy.sdk.net.SessionTransitionFlags
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.outbox.OutboxOwnerSource
@@ -127,7 +128,7 @@ class MessageSettleAccountRaceTest {
         val sessionAlreadyOnB = PlaintextErasureLedger(db, clock) { "B" }
         val api = mockk<MessageApi> { coEvery { listAround("c1", "m1", any()) } returns ApiResponse(success = true, data = emptyList()) }
 
-        repository(api, sessionAlreadyOnB).settleRefusedDeletion("c1", "m1", refusedAsGone = true)
+        repository(api, sessionAlreadyOnB).settleRefusedDeletion("c1", "m1", refusal = DeletionRefusal.GONE)
 
         assertThat(sessionAlreadyOnB.pending("A", 10)).isNotEmpty()
         assertThat(sessionAlreadyOnB.pending("B", 10)).isEmpty()

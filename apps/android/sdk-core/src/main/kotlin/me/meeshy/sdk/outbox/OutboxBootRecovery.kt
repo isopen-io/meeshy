@@ -8,9 +8,6 @@ import dagger.multibindings.IntoSet
 import me.meeshy.sdk.lifecycle.AppLifecycleHook
 import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.MediaLoss
-import me.meeshy.sdk.outbox.senders.RefusedDeletionMarks
-import me.meeshy.sdk.outbox.senders.awaitsSettlement
-import me.meeshy.core.database.entity.OutboxEntity
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -43,8 +40,8 @@ public fun interface PendingMediaPresence {
  *   retour au premier plan seules celles figées depuis plus de [OutboxRepository.STALE_INFLIGHT_MS] le sont.
  * - Une ligne de téléversement dont les octets ont disparu ne pourra jamais partir : `EXHAUSTED` avec [MediaLoss.REASON],
  *   la bulle propose de rechoisir le média.
- * - Les lignes terminales jetables échues sortent de la file ([OutboxTerminalRetention]), sauf celles que [holds] retient :
- *   une suppression refusée dont le règlement n'a pas fini ne sort pas avant que la session suivante l'ait réglée.
+ * - Les lignes terminales jetables échues sortent de la file ([OutboxTerminalRetention]), sauf celles que la file retient
+ *   ([OutboxTerminalHold]) : une suppression refusée dont le règlement n'a pas fini ne sort pas avant qu'une session l'ait réglée.
  */
 public class OutboxBootRecovery(
     private val outbox: OutboxRepository,
@@ -57,7 +54,6 @@ public class OutboxBootRecovery(
             report.terminalPurged,
         )
     },
-    private val holds: suspend (OutboxEntity) -> Boolean = { false },
 ) {
     /** @param cold `true` au démarrage du process, `false` au retour au premier plan. */
     public suspend fun run(cold: Boolean): BootRecoveryReport {
@@ -67,7 +63,7 @@ public class OutboxBootRecovery(
         val report = BootRecoveryReport(
             inflightReset = inflightReset,
             mediaOrphanFailed = orphans.size,
-            terminalPurged = outbox.purgeDiscardableTerminalRows(holds = holds),
+            terminalPurged = outbox.purgeDiscardableTerminalRows(),
         )
         journal(report)
         return report
@@ -78,13 +74,8 @@ public class OutboxBootRecovery(
 public class OutboxBootRecoveryHook @Inject constructor(
     outbox: OutboxRepository,
     blobs: MediaBlobStore,
-    marks: RefusedDeletionMarks,
 ) : AppLifecycleHook {
-    private val recovery = OutboxBootRecovery(
-        outbox,
-        PendingMediaPresence { blobs.has(it) },
-        holds = { row -> marks.awaitsSettlement(row, System.currentTimeMillis()) },
-    )
+    private val recovery = OutboxBootRecovery(outbox, PendingMediaPresence { blobs.has(it) })
     private val coldDone = AtomicBoolean(false)
 
     override val priority: Int get() = -100

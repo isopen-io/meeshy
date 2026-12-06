@@ -13,6 +13,7 @@ import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.outbox.DeletionRefusal
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxOwnerSource
@@ -98,7 +99,7 @@ class RefusedDeletionReplayAttackTest {
 
         assertThat(repo.settleRefusedDeletion(CONVERSATION, "m1")).isFalse()
         coEvery { api.listAround(CONVERSATION, "m1", any()) } returns ApiResponse(success = false)
-        assertThat(repo.settleRefusedDeletion(CONVERSATION, "m1", refusedAsGone = true)).isTrue()
+        assertThat(repo.settleRefusedDeletion(CONVERSATION, "m1", refusal = DeletionRefusal.GONE)).isTrue()
 
         assertThat(harness.cachedMessage("m1").deletedAt).isNull()
         assertThat(erasures.pending("me", 100)).isEmpty()

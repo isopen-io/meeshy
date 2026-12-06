@@ -26,6 +26,7 @@ import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.CursorPagination
 import me.meeshy.sdk.model.MessagesApiResponse
+import me.meeshy.sdk.model.outbox.DeletionRefusal
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.api.MessageChatRestApi
@@ -577,6 +578,27 @@ class ExhaustedMessageGestureTest {
         harness.exhausted(OutboxLanes.forMessage(CONVERSATION))
 
         val decided = repo.settleRefusedDeletion(CONVERSATION, "m1", readBackBudgetMillis = 100)
+
+        assertThat(decided).isFalse()
+        assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+    }
+
+    /** #22423 — not even the refusal that just proved the message alive gives it back on a read that outlasted its budget. */
+    @Test
+    fun `a refusal that proved the message alive gives nothing back on a read that outlasts its budget`() = runHarnessTest { harness ->
+        harness.seedSynced(message("m1", T1, content = "bonjour"))
+        val api = mockk<MessageApi> { coEvery { listAround(CONVERSATION, "m1", any()) } coAnswers { awaitCancellation() } }
+        val repo = harness.repository(api)
+        repo.deleteOptimistic("m1")
+        harness.exhausted(OutboxLanes.forMessage(CONVERSATION))
+
+        val decided = repo.settleRefusedDeletion(
+            CONVERSATION,
+            "m1",
+            refusal = DeletionRefusal.ALIVE,
+            refusalIsFresh = true,
+            readBackBudgetMillis = 100,
+        )
 
         assertThat(decided).isFalse()
         assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()

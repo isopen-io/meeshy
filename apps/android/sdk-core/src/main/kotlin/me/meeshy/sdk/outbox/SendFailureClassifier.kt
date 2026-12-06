@@ -1,6 +1,7 @@
 package me.meeshy.sdk.outbox
 
 import me.meeshy.sdk.model.feedback.DailyGestureLimit
+import me.meeshy.sdk.model.outbox.DeletionRefusal
 import me.meeshy.sdk.net.ApiError
 import java.io.IOException
 
@@ -15,8 +16,11 @@ import java.io.IOException
  *
  * Un geste idempotent qui lit un 404 de la passerelle ou un 410 comme « déjà fait » (supprimer un commentaire, archiver une
  * conversation…) le décide dans son sender, avant ce classeur. Pas la suppression pour tous d'un message (`DELETE_MESSAGE`,
- * #19047) : le 404 que la passerelle y sert (`MESSAGE_NOT_FOUND`) est un refus définitif dont la raison garde le statut et le code, et
- * [refusedAsGone] le relit (par le code, jamais par le statut seul) quand la ligne s'épuise pour ne jamais faire revenir le message.
+ * #19047, #22341) : pour un message qu'elle a déjà supprimé, la passerelle de `dev` et de la production répond
+ * `sendNotFound(reply, 'Message non trouvé')` SANS code — lu `HTTP_404`, donc retenté comme le 404 d'un proxy, puis épuisé sur
+ * une raison qui ne dit rien du message —, et celle de #22475 répond `404 MESSAGE_NOT_FOUND`, un refus définitif dont la raison
+ * garde le statut et le code. [deletionRefusal] relit cette raison quand la ligne s'épuise, par le code et jamais par le statut
+ * seul : le client reste juste contre les deux passerelles (#9223).
  */
 public object SendFailureClassifier {
 
@@ -24,15 +28,7 @@ public object SendFailureClassifier {
 
     private val PERMANENT_STATUSES = setOf(400, 403, 404, 410, 413, 415, 422)
 
-    private val GONE_STATUSES = setOf(404, 410)
-
-    /**
-     * The gateway's own word that the target is gone, by CODE and not by status (audit A6): a 404 or a 410 coded for another
-     * reason (`CONVERSATION_CLOSED`…) says nothing about the message, and erasing a plaintext on it is irreversible.
-     */
-    private val GONE_CODES = setOf("MESSAGE_NOT_FOUND")
-
-    /** How a definitive refusal names its status in the reason it leaves ([refusedAsGone] reads it back). */
+    /** How a definitive refusal names its status in the reason it leaves ([deletionRefusal] reads it back). */
     private const val REFUSED_PREFIX = "Refused: HTTP "
 
     /** Refused for good wherever the answer comes from: a proxy that finds the body too large refuses it again. */
@@ -53,13 +49,23 @@ public object SendFailureClassifier {
     }
 
     /**
-     * #19047 — whether a row was refused because the gateway itself said its target is gone (`MESSAGE_NOT_FOUND`), read back from the
-     * reason [classify] wrote: the only trace of the refusal an exhausted row keeps (`OutboxEntity.lastError`).
+     * #22341 (ADR-039) — what the refusal of a deletion for everyone said of its message, read back from the reason the exhausted
+     * row keeps (`OutboxEntity.lastError`): a refusal of the gateway as [classify] wrote it, or the signal channel's (#13790),
+     * served only once the gateway found the message. [DeletionRefusal.of] (`:core:model`) decides what each one proves; any
+     * other reason — a budget spent on the codeless 404 of today's gateway, a proxy, a row withheld on the device — says nothing.
      */
-    public fun refusedAsGone(reason: String?): Boolean {
-        val refusal = reason?.takeIf { it.startsWith(REFUSED_PREFIX) }?.removePrefix(REFUSED_PREFIX) ?: return false
-        val status = refusal.substringBefore(' ').toIntOrNull() ?: return false
-        return status in GONE_STATUSES && refusal.substringAfter(' ', "").trim() in GONE_CODES
+    public fun deletionRefusal(reason: String?): DeletionRefusal = when (reason) {
+        OutboxPlaintextAdmission.REASON_SIGNAL_CHANNEL_REQUIRED -> DeletionRefusal.of(SignalChannelRefusal.STATUS, SignalChannelRefusal.CODE)
+        else -> refusedStatusAndCode(reason)?.let { (status, code) -> DeletionRefusal.of(status, code) } ?: DeletionRefusal.SILENT
+    }
+
+    /** #19047 — whether the gateway itself said the target is gone (`MESSAGE_NOT_FOUND`): [deletionRefusal]'s proof of deletion. */
+    public fun refusedAsGone(reason: String?): Boolean = deletionRefusal(reason) == DeletionRefusal.GONE
+
+    private fun refusedStatusAndCode(reason: String?): Pair<Int, String>? {
+        val refusal = reason?.takeIf { it.startsWith(REFUSED_PREFIX) }?.removePrefix(REFUSED_PREFIX) ?: return null
+        val status = refusal.substringBefore(' ').toIntOrNull() ?: return null
+        return status to refusal.substringAfter(' ', "").trim()
     }
 
     public fun classify(failure: Throwable): SendResult = when (failure) {

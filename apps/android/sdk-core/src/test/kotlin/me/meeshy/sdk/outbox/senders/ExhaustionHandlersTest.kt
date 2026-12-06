@@ -15,6 +15,7 @@ import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.MediaRepository
 import me.meeshy.sdk.media.TusUploadRepository
 import me.meeshy.sdk.model.friend.FriendshipStatus
+import me.meeshy.sdk.model.outbox.DeletionRefusal
 import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.api.PostApi
@@ -109,19 +110,25 @@ class ExhaustionHandlersTest {
     }
 
     /**
-     * The handler never confirms the erasure itself: it hands the refused deletion to the repository, which erases the
-     * plaintext only when the message read back proves it gone (#19047, `ExhaustedMessageGestureTest`).
+     * The handler never confirms the erasure itself: it hands the refused deletion to the repository with what the refusal
+     * said (here nothing: no reason) and that it was received just now; the repository erases the plaintext only on the
+     * gateway's word that the message is gone (#19047, #22341, `ExhaustedMessageGestureTest`).
      */
     @Test
     fun `an exhausted delete for everyone hands the refusal to the repository and never confirms the erasure itself`() = runTest {
         DeleteMessageHandler(mockk<MessageApi>(), messageRepository)
             .onExhausted(outboxRow(OutboxKind.DELETE_MESSAGE, targetId = "m1", lane = OutboxLanes.forMessage("c1")))
 
-        coVerify(exactly = 1) { messageRepository.settleRefusedDeletion("c1", "m1") }
+        coVerify(exactly = 1) {
+            messageRepository.settleRefusedDeletion("c1", "m1", refusal = DeletionRefusal.SILENT, refusalIsFresh = true)
+        }
         coVerify(exactly = 0) { messageRepository.confirmDeletion(any()) }
     }
 
-    /** #19047 — the refusal the gateway's 404 left on the row (the code it serves, audit A6) tells the repository the target is gone. */
+    /**
+     * #19047 — the refusal the gateway's coded 404 left on the row (`MESSAGE_NOT_FOUND`, served by the gateway of #22475: audit
+     * A6) tells the repository the target is gone.
+     */
     @Test
     fun `an exhausted delete the gateway refused as gone says so to the repository`() = runTest {
         val refused = outboxRow(OutboxKind.DELETE_MESSAGE, targetId = "m1", lane = OutboxLanes.forMessage("c1"))
@@ -129,7 +136,9 @@ class ExhaustionHandlersTest {
 
         DeleteMessageHandler(mockk<MessageApi>(), messageRepository).onExhausted(refused)
 
-        coVerify(exactly = 1) { messageRepository.settleRefusedDeletion("c1", "m1", refusedAsGone = true) }
+        coVerify(exactly = 1) {
+            messageRepository.settleRefusedDeletion("c1", "m1", refusal = DeletionRefusal.GONE, refusalIsFresh = true)
+        }
     }
 
     @Test

@@ -1087,48 +1087,73 @@ Un clair qui s'attarde se rattrape par la preuve positive ; un clair vivant perd
   donc elle ne peut plus l'écrire. Les témoins voisins servent chacun un autre signal tentant (lecture `before` qui trouve
   ou échoue, `hasMore` vrai, nul ou absent, page pleine) et gardent contre un A8 plus étroit.
 
-## ADR-039 — Une suppression refusée n'efface le clair que d'un message marqué supprimé ; « absent » ne prouve rien, le 404 de la passerelle n'agit qu'avec son code, la rétention ne purge pas un règlement en attente (#18909, reprise de #19352)
+## ADR-039 — Une suppression refusée ne se décide que sur une preuve du serveur : « absent », le silence et un 404 sans code ne décident rien, et la file retient le règlement en attente (#18909, reprise de #19352, #22341, #22423)
 
-Audit du 2026-12-06 sur le report Android de #19352 (rejeu A1, A6). L'effacement du clair E2EE est irréversible
-(`PlaintextErasureLedger`, concierge, `wasErased`) : ce qui l'inscrit se décide sur une preuve, pas sur un silence.
+Audit du 2026-12-06 sur le report Android de #19352 (rejeu A1, A6), puis audit 3 du même lot (constats 1, 2, 5 et 6).
+L'effacement du clair E2EE est irréversible (`PlaintextErasureLedger`, concierge, `wasErased`), et rendre vivant un message
+supprimé pour tous fait reparaître son clair chez son auteur (`EndToEndPlaintextOverlay` ne lit que `deletedAt`) : ce qui se
+décide après un refus se décide sur une preuve, jamais sur un silence.
 
-- **Une lecture « absente » n'est pas une preuve** (D1). Sous le plancher d'historique d'un lecteur, la passerelle ne trouve
-  pas le message et sert la page la plus récente : `MessageReadBack.Absent` peut désigner un message VIVANT que ce lecteur
-  ne voit plus (ADR-038 de #22313 : « ne plus servir n'est pas supprimer »). `settleRefusedDeletion` n'inscrit donc un
-  effacement — sur `Absent` comme sur un refus « disparu » — que si le message est encore marqué supprimé en base (ou
-  qu'aucune ligne ne le porte) ; un message rendu vivant le reste, et le règlement est décidé sans rien effacer.
-- **Le rejeu ne relit que ce qui est encore suspendu** (D1, D3). `RefusedDeletionReplay` marque réglée, SANS lecture, une
-  ligne épuisée dont le message n'est plus marqué supprimé (un règlement antérieur l'a rendu vivant : dev n'écrivait aucune
-  marque) ou dont une suppression PLUS RÉCENTE du même message attend en file (la pierre tombale est la sienne). Une mort
-  entre `markUndeleted` et `markSettled` retombe dans le premier cas.
-- **Le budget de 15 s ne borne que la requête** (D2) : `readBack(networkBudgetMillis)` pose le délai autour de l'appel
-  réseau, jamais autour de l'ingestion d'une page déjà servie — sinon un délai expirant pendant l'écriture Room rendait
-  `Unknown` APRÈS ses effets, et `markUndeleted(null)` retirait la marque qu'une copie servie supprimée venait de poser.
-- **A6 est INERTE contre la passerelle de dev et de production** (D5). `DELETE /messages/:id` y répond `404` sans `code`
-  (`sendNotFound(reply, 'Message non trouvé')`) : le client le lit `HTTP_404`, donc transitoire, jamais « Refused: HTTP 404 »
-  — `refusedAsGone` ne s'active qu'avec le code `MESSAGE_NOT_FOUND` du lot passerelle (branche `claude/reprise-passerelle`,
-  hors de dev). Le client l'attend sans le supposer ; avec le code, le 404 de `findFirst({id, deletedAt: null})` est une preuve
-  positive défendable, et seulement alors. Témoin : `DeleteMessageGoneRefusalTest` pose le 404 sans code (transitoire) et
-  celui avec code (définitif).
-- **« Absent » ne décide plus rien, même pour une ligne encore marquée supprimée** (D1, #22316, tour 2). Le scénario nommé par
-  #22313 est un REFUS : un modérateur rétrogradé voit sa suppression du message d'autrui refusée (403), son plancher
-  d'historique a avancé, `listAround` sert la page récente sans le message — et la pierre tombale est toujours posée par
-  `deleteOptimistic`, donc « encore marqué supprimé » ne prouvait rien. `settleRefusedDeletion` traite `Absent` comme `Unknown` :
-  seule la parole de la passerelle (A6) ou un message servi supprimé efface le clair ; sinon le drainer rend le message vivant
-  (clair gardé dans le coffre) et le rejeu ne décide rien. La décision « encore marqué supprimé ? » se prend DANS l'écriture
-  (`commitUnder`), pas avant.
-- **A6 se lie au CODE, pas au statut** : `refusedAsGone` exige `MESSAGE_NOT_FOUND` ; un 404 ou un 410 codé pour une autre
-  raison (`CONVERSATION_CLOSED` sur la route d'édition) n'efface rien. Témoins : `SendFailureClassifierTest`,
-  `ExhaustedMessageGestureTest`.
-- **La rétention terminale ne collecte pas une suppression dont le règlement n'est pas marqué** (F1). `DELETE_MESSAGE` est
-  jetable (10 min) sur l'hypothèse « effet déjà défait » — fausse tant que le règlement n'a pas fini : `OutboxBootRecovery`
-  (priorité -100) purgeait la ligne avant que la session n'attache le rejeu, et la pierre tombale d'un message vivant restait
-  pour toujours. `purgeDiscardableTerminalRows(holds)` retient ces lignes (`RefusedDeletionMarks.awaitsSettlement`) jusqu'à une
-  borne longue (`UNSETTLED_DELETION_BOUND_MS`, 30 jours) qui évite que la file ne grossisse. Témoin :
-  `RefusedDeletionSurvivesRetentionTest` (le temps passe, `OutboxBootRecoveryHook` joue).
-- **Les règlements d'UNE ligne se suivent** : un verrou par cmid (16 bandes, process-wide) sérialise le drainer et le rejeu ;
-  le second entrant retrouve la ligne marquée et ne relit ni ne décide.
-- **Reste, par issues** : la marque positive de purge d'un fil, au lieu de deux absences, pour A2 (D4) ; le drainer qui laisse
-  la ligne non marquée sur `Unknown` (un budget de 15 s dépassé rend aujourd'hui le message vivant mais VIDE jusqu'au
-  rafraîchissement) ; `keepOnly` qui efface une marque posée entre l'instantané et l'écriture, et `markSettled` non borné par le
-  ticket de compte (une clé orpheline, balayée ensuite).
+- **La règle vit dans `:core:model`** (`RefusedDeletionSettlement`, prouvée par `jvm-check`) ; `settleRefusedDeletion` l'applique
+  et `SendFailureClassifier.deletionRefusal` relit le refus dans la raison que la ligne épuisée garde.
+
+| relecture du message par son id | refus servi | décision |
+|---|---|---|
+| servi vivant | quel qu'il soit | rendu, la copie servie reprend sa place |
+| page sans lui, ou pas de réponse à temps | `404`/`410` codé `MESSAGE_NOT_FOUND` | suppression confirmée, clair effacé |
+| page sans lui | `409 E2EE_SIGNAL_CHANNEL_REQUIRED` ou `400 MODERATION_REASON_REQUIRED`, reçu à l'instant (drainer) | rendu sans copie (la passerelle venait de trouver le message vivant) |
+| pas de réponse à temps | ces deux mêmes refus | rien (#22423) |
+| page sans lui, ou pas de réponse | tout autre : 404 sans code, page d'un proxy, budget d'essais épuisé, 403 du middleware, 410 codé pour autre chose, preuve de vie relue au rejeu | rien : pierre tombale et clair gardés, ligne laissée sans marque pour le rejeu |
+
+- **« Un message servi supprimé » n'est PAS une preuve disponible**, contrairement à ce que posait la première rédaction de
+  cette ADR : la liste ne sert jamais la pierre tombale (`messages-list.ts`, `deletedAt: null`, mesuré par l'ADR-038 « Événement
+  manqué a une mesure »). Le cas reste câblé (`SERVED_DELETED` : la relecture a déjà appliqué ce qu'elle a servi) pour une
+  passerelle qui le servirait un jour ; aucune décision ne l'attend.
+- **Le client est juste contre les DEUX passerelles** (#9223). Celle de `dev` et de la production répond au `DELETE` d'un message
+  qu'elle a déjà supprimé par un `404` SANS code (`sendNotFound(reply, 'Message non trouvé')`) : lu `HTTP_404`, indiscernable d'un
+  proxy, retenté puis épuisé sur « Transient delivery failure ». Une réponse perdue après la validation, une suppression faite
+  depuis un autre appareil, un modérateur qui a supprimé le premier : la première rédaction RENDAIT ce message vivant, en clair
+  s'il était scellé (audit 3, constat 1) ; il reste supprimé, son clair au coffre jusqu'à une preuve (l'événement
+  `message:deleted` rejoué, ou #19423). Celle de #22475 (`claude/reprise-passerelle`, pas encore dans `dev`) code ce 404
+  `MESSAGE_NOT_FOUND` : la seule preuve de suppression qu'un refus apporte. Témoins : `ExhaustedMessageGestureTest` (« a deletion
+  the current gateway already applied, whose answer was lost, stays deleted », son maillon, et le témoin de `dev` « refused for
+  good » restauré avec sa raison d'origine), `DeleteMessageGoneRefusalTest`.
+- **Les refus qui prouvent l'existence sont une liste BLANCHE de codes servis APRÈS la recherche du message**
+  (`findFirst({ id, deletedAt: null })`) : `409 E2EE_SIGNAL_CHANNEL_REQUIRED` (#13790) et `400 MODERATION_REASON_REQUIRED`. Le 403
+  que la route sert après la recherche n'a pas de code (`sendForbidden(reply, …)`) : il se lit `HTTP_403`, comme un proxy. Les 403
+  CODÉS qui atteignent la route (`REGISTERED_USER_REQUIRED`) viennent du middleware d'authentification, avant toute lecture du
+  message : ils ne prouvent rien de lui. Un code inconnu ne décide rien ; un code que la passerelle ajoute se rajoute ici, avec son
+  témoin (`RefusedDeletionSettlementTest`).
+- **Une relecture qui n'a pas répondu ne rend rien** (#22423), même après un refus qui a prouvé le message vivant : la suppression
+  optimiste a vidé son contenu, et un rendu sans copie laissait une bulle vivante et VIDE. La ligne reste sans marque, et le
+  rejeu de la session suivante la relit et rend le message ENTIER. Au rejeu, la preuve de vie date de la session d'avant : elle
+  ne rend plus rien sans copie servie.
+- **Une lecture « absente » n'est pas une preuve** (D1) : sous le plancher d'historique d'un lecteur, la passerelle sert la page
+  la plus récente (ADR-038 : « ne plus servir n'est pas supprimer »). Et rien n'efface le clair d'un message qui n'est plus marqué
+  supprimé, pas même le mot de la passerelle : la décision « encore marqué supprimé ? » se prend DANS l'écriture (`commitUnder`).
+- **Une suppression du même message encore en route possède la pierre tombale** (D3 ; audit 3, constat 6). Sur les DEUX chemins
+  — le drainer qui règle la ligne qu'il vient d'épuiser, et le rejeu —, une ligne dont le message a une autre suppression en file
+  ou en vol (`OutboxRepository.hasUnsentRow`) est marquée réglée SANS lecture : la suppression en route décide pour elle-même. Le
+  rejeu marque aussi réglée, sans lecture, une ligne dont le message n'est plus marqué supprimé (un règlement antérieur l'a rendu
+  vivant) ; une mort entre `markUndeleted` et `markSettled` retombe dans ce cas.
+- **Le budget de 15 s ne borne que la requête** (D2) : `readBack(networkBudgetMillis)` pose le délai autour de l'appel réseau,
+  jamais autour de l'ingestion d'une page déjà servie.
+- **La file retient une suppression dont le règlement n'est pas marqué, contre ses DEUX collecteurs** (F1 ; audit 3, constat 2).
+  `DELETE_MESSAGE` est jetable sur l'hypothèse « effet déjà défait », fausse tant que le règlement n'a pas fini. La retenue est
+  un `OutboxTerminalHold` injecté dans `OutboxRepository` (`RefusedDeletionHold`, borne `UNSETTLED_DELETION_BOUND_MS` de 30 jours)
+  et interrogé par ses deux collecteurs : `purgeDiscardableTerminalRows` (reprise au démarrage, 10 min) ET `collectExhausted`
+  (passe quotidienne de `RetentionWorker`, 7 jours). Tenue par la seule reprise, la ligne partait avec la passe quotidienne dès
+  le huitième jour, et le rejeu ne la voyait plus. Témoin : `RefusedDeletionSurvivesRetentionTest`, par
+  `OutboxBootRecoveryHook` et par `MessageRetentionPurger.run`.
+- **Le rejeu part de son vrai déclencheur** : l'ouverture de session attache les `RealtimeBinding`
+  (`RealtimeSessionCoordinator`), le rejeu parmi elles. Témoin : `RefusedDeletionSurvivesRetentionTest`.
+- **Les règlements d'UNE ligne se suivent** : un verrou par cmid (16 bandes, process-wide) sérialise le drainer et le rejeu ; le
+  second entrant retrouve la ligne marquée et ne relit ni ne décide.
+- **Ce que la règle coûte, assumé.** Contre la passerelle d'aujourd'hui, un message supprimé ailleurs pendant une absence garde
+  sa pierre tombale et son clair au coffre, ni rendu ni effacé, jusqu'à l'événement rejoué ou #19423 ; sa ligne est relue à chaque
+  ouverture de session jusqu'à la borne de 30 jours (une lecture par ligne non réglée, la file étant plafonnée). Un message vivant
+  sous le plancher d'un lecteur, refusé sans code, garde sa pierre tombale chez ce lecteur. Un clair qui s'attarde se rattrape ;
+  un message supprimé rendu vivant, en clair, ne se rattrape pas.
+- **Reste, par issues** : la marque positive de purge d'un fil, au lieu de deux absences, pour A2 (#22340) ; `keepOnly` qui
+  efface une marque posée entre l'instantané et l'écriture, et `markSettled` non borné par le ticket de compte (#22424) ; le code
+  `MESSAGE_NOT_FOUND` côté passerelle (#22475, critère (2) de #22341).

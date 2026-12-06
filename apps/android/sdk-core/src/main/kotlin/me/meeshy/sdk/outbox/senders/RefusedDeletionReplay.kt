@@ -22,6 +22,7 @@ import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxOwnerSource
 import me.meeshy.sdk.outbox.OutboxState
+import me.meeshy.sdk.outbox.OutboxTerminalHold
 import me.meeshy.sdk.outbox.OutboxTerminalRetention
 import me.meeshy.sdk.socket.RealtimeBinding
 import timber.log.Timber
@@ -72,13 +73,14 @@ internal class SyncMetaRefusedDeletionMarks @Inject constructor(
 }
 
 /**
- * Audit A1 — at each session start, every exhausted deletion of the signed-in account whose settlement never finished
- * (no mark) is settled again ([DeleteMessageHandler.replaySettlement]) — but only while its message is still marked deleted
- * and no newer deletion of it waits in the queue (audit D1/D3): the message read back by its id gives the live one
- * back, or confirms the one the server no longer knows — a read that proves nothing decides nothing (the row may have been
- * settled before the marks existed). Each decided settlement marks its row, so it replays once;
- * a row of another account waits for that account, and a row without an author (queued before authorship) is never
- * attributed to the one signed in.
+ * Audit A1 — at each session start (the session opening attaches every [RealtimeBinding]), every exhausted deletion of the
+ * signed-in account whose settlement never finished (no mark) is settled again ([DeleteMessageHandler.replaySettlement]) —
+ * but only while its message is still marked deleted and no other deletion of it is on its way (audit D1/D3). The message
+ * read back by its id gives the live one back; the gateway's word that it is gone (`MESSAGE_NOT_FOUND`) confirms the
+ * deletion; anything else — a page without it, no answer, a refusal that says nothing, an old proof of life — decides
+ * nothing (#22341, #22423), and the row waits, unmarked, for the next session. Each decided settlement marks its row, so
+ * it replays once; a row of another account waits for that account, and a row without an author (queued before
+ * authorship) is never attributed to the one signed in.
  */
 @Singleton
 public class RefusedDeletionReplay @Inject constructor(
@@ -115,15 +117,19 @@ public class RefusedDeletionReplay @Inject constructor(
         marks.keepOnly(exhausted.mapTo(HashSet()) { it.cmid })
         val signedIn = owner.currentOwnerId() ?: return 0
         val due = exhausted.filter { it.ownerId == signedIn && !marks.isSettled(it.cmid) }
-        if (due.isEmpty()) return 0
-        val queued = outboxDao.byKind(OutboxKind.DELETE_MESSAGE.name)
-        return due.count { row -> handler.replaySettlement(row, newerDeletionPending = queued.any { it.supersedes(row) }) }
+        return due.count { row -> handler.replaySettlement(row) }
     }
 }
 
-/** A deletion of the same message, queued after [row] and still waiting: the tombstone the message carries is its own. */
-private fun OutboxEntity.supersedes(row: OutboxEntity): Boolean =
-    cmid != row.cmid && targetId == row.targetId && state != OutboxState.EXHAUSTED.name && createdAt >= row.createdAt
+/**
+ * Audit F1 (#18909) — a refused deletion whose settlement is not marked still has its message tombstoned on this device,
+ * and its row is the only thing that tells the replay so: the queue holds it, up to a long bound
+ * ([OutboxTerminalRetention.UNSETTLED_DELETION_BOUND_MS]), against BOTH its collectors — the boot recovery's ten minutes and
+ * the daily retention pass's seven days (audit 3, constat 2).
+ */
+internal class RefusedDeletionHold @Inject constructor(private val marks: RefusedDeletionMarks) : OutboxTerminalHold {
+    override suspend fun holds(row: OutboxEntity, nowMs: Long): Boolean = marks.awaitsSettlement(row, nowMs)
+}
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -132,15 +138,13 @@ internal abstract class RefusedDeletionModule {
     abstract fun marks(impl: SyncMetaRefusedDeletionMarks): RefusedDeletionMarks
 
     @Binds
+    abstract fun terminalHold(impl: RefusedDeletionHold): OutboxTerminalHold
+
+    @Binds
     @IntoSet
     abstract fun replay(binding: RefusedDeletionReplay): RealtimeBinding
 }
 
-/**
- * Audit F1 (#18909) — a refused deletion whose settlement is not marked still has its message tombstoned on this device,
- * and its row is the only thing that tells the replay so: the terminal retention keeps it, up to a long bound
- * ([OutboxTerminalRetention.UNSETTLED_DELETION_BOUND_MS]), instead of collecting it after its ten minutes.
- */
 internal suspend fun RefusedDeletionMarks.awaitsSettlement(row: OutboxEntity, nowMs: Long): Boolean =
     row.kind == OutboxKind.DELETE_MESSAGE.name &&
         row.updatedAt >= nowMs - OutboxTerminalRetention.UNSETTLED_DELETION_BOUND_MS &&

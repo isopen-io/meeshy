@@ -27,6 +27,9 @@ import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.TranscriptionSegment
+import me.meeshy.sdk.model.outbox.DeletionRefusal
+import me.meeshy.sdk.model.outbox.RefusedDeletionSettlement
+import me.meeshy.sdk.model.outbox.RefusedDeletionVerdict
 import me.meeshy.sdk.model.search.ConversationSearchResults
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.api.TranslationApi
@@ -385,15 +388,21 @@ class MessageRepository internal constructor(
     }
 
     /**
-     * #19047 — a deletion refused for good keeps its optimistic tombstone until the server proves the message alive. The
-     * message is read back by its id with the tombstone in place — a served row cannot lift it, and the plaintext of a
-     * message deleted on the device never shows again, not even for the time of the read:
-     * - served alive ⇒ the tombstone falls and the server's message takes its place (#18915); served deleted ⇒ the
-     *   read's own ingestion applied the deletion, and erased a sealed message's plaintext;
-     * - answered WITHOUT it, or not answered at all (offline, refused) ⇒ nothing is proven (#22316: an absent message may be
-     *   a live one hidden under the reader's history floor): a refusal that already said the target is gone
-     *   ([refusedAsGone]: the gateway's own `MESSAGE_NOT_FOUND`) is the only proof — the deletion is confirmed, its
-     *   plaintext erased (audit A6); any other refusal gives the message back, its plaintext kept in the vault.
+     * #19047, #22341 (ADR-039) — a deletion for everyone that the gateway refused, or whose retries ran out, keeps its
+     * optimistic tombstone AND its plaintext until the server proves something; [RefusedDeletionSettlement] (`:core:model`)
+     * says what proves what. The message is read back by its id with the tombstone in place — a served row cannot lift it,
+     * and the plaintext of a message deleted on the device never shows again, not even for the time of the read:
+     * - served alive ⇒ the tombstone falls and the server's copy takes its place (#18915);
+     * - not served — a page without it, or no answer in time — ⇒ the [refusal] decides alone. A page without the message
+     *   proves nothing of its deletion (a live message under the reader's history floor, #22313; ADR-038: « no longer served
+     *   is not deleted »), and the list never serves a tombstone. The gateway's word that the message is gone
+     *   ([DeletionRefusal.GONE], `MESSAGE_NOT_FOUND`, served by the gateway of #22475) confirms the deletion and erases the
+     *   plaintext. A refusal the gateway serves only once it FOUND the message alive ([DeletionRefusal.ALIVE]), received a
+     *   moment ago ([refusalIsFresh]) and answered by a page without it, gives the message back. Anything else decides
+     *   NOTHING: the codeless 404 the gateway of `dev` and production serves for a message it already deleted (exhausted on
+     *   « Transient delivery failure »), a proxy, an old proof of life, and a read that never answered (#22423: it may still
+     *   serve the message whole, where a give-back would hand it back empty). The tombstone and the plaintext stay, and the row
+     *   waits, unmarked, for a read that proves something ([me.meeshy.sdk.outbox.senders.RefusedDeletionReplay]).
      *
      * #19422 — what the read decides belongs to the account that ASKED for it: its ticket is taken before the request, and
      * the settlement lands only while that account is still the current one — never in the same message id of the next
@@ -402,45 +411,40 @@ class MessageRepository internal constructor(
      * account about the message of another.
      *
      * Audit A1 — the settlement starts once the outbox row is EXHAUSTED and nothing else ever lifts the tombstone (a served
-     * copy never does once the deletion left the queue): interrupted midway (the worker stopped, the drainer cancelled),
-     * it left a LIVE message « deleted » for good. It therefore runs out of reach of cancellation, and its read is bounded
-     * in REAL time ([readBackBudgetMillis], on an IO thread: a virtual clock never ends it early) — an answer that never
-     * comes proves nothing ([MessageReadBack.Unknown]).
+     * copy never does once the deletion left the queue). It therefore runs out of reach of cancellation, and its read is
+     * bounded in REAL time ([readBackBudgetMillis], on an IO thread: a virtual clock never ends it early) — an answer that
+     * never comes proves nothing ([MessageReadBack.Unknown]), and the row is left for the replay.
      *
-     * Audit D1 (#22316) — « absent » is not a proof of deletion: the gateway looks the message up under the reader's history
-     * floor and serves the newest page when it finds nothing (a live message hidden from this reader, #22313; a demoted
-     * moderator whose deletion of another's message is refused, 403). An erasure is irreversible, so an absent read decides
-     * nothing, exactly like a read that failed. And nothing confirms one — not even a refusal that said the target gone —
-     * for a message that is not marked deleted in the cache: it was given back alive, and it stays so.
+     * Audit D1 (#22316) — nothing erases the plaintext of a message that is not marked deleted in the cache, not even the
+     * gateway's word that it is gone: it was given back alive, and it stays so.
      *
-     * Returns whether the settlement was DECIDED: `false` when it was refused (another account queued it, the account
-     * changed during the read) — the row then still waits for its own account ([me.meeshy.sdk.outbox.senders.RefusedDeletionReplay]).
-     *
-     * [givesBackUnproven] — a read that proves nothing gives the message back (the drainer's first settlement). A REPLAY
-     * passes `false`: it may re-read a row already settled (queued before the replay existed), and a blind give-back would
-     * bring back, as an empty live bubble, a message the server already proved gone. Undecided, the row waits for a read.
+     * Returns whether the settlement was DECIDED: `false` when it was refused (another account queued it, the account changed
+     * during the read) or when nothing was proved — the row then still waits, unmarked, for the replay.
      */
     suspend fun settleRefusedDeletion(
         conversationId: String?,
         messageId: String,
-        refusedAsGone: Boolean = false,
+        refusal: DeletionRefusal = DeletionRefusal.SILENT,
+        refusalIsFresh: Boolean = false,
         authorId: String? = null,
         readBackBudgetMillis: Long = READ_BACK_BUDGET_MS,
-        givesBackUnproven: Boolean = true,
     ): Boolean = withContext(NonCancellable) {
         val ticket = mutations.ticket()
         if (!authorId.isNullOrBlank() && ticket != null && ticket.ownerId != authorId) return@withContext false
         val read = conversationId?.let { readBackWithin(it, messageId, readBackBudgetMillis) } ?: MessageReadBack.Unknown
         if (!mutations.isCurrent(ticket)) return@withContext false
-        val proven = read is MessageReadBack.Served
-        if (!proven && !refusedAsGone && !givesBackUnproven) return@withContext false
-        when (read) {
-            is MessageReadBack.Served -> if (read.message.deletedAt == null) mutations.markUndeleted(ticket, messageId, read.message)
-            MessageReadBack.Absent, MessageReadBack.Unknown ->
-                if (refusedAsGone) confirmUnder(ticket, messageId) else mutations.markUndeleted(ticket, messageId, null)
+        val served = (read as? MessageReadBack.Served)?.message
+        when (RefusedDeletionSettlement.decide(refusal, read.deletionReadBack, refusalIsFresh)) {
+            RefusedDeletionVerdict.RESTORE_SERVED, RefusedDeletionVerdict.RESTORE_UNSERVED -> mutations.markUndeleted(ticket, messageId, served)
+            RefusedDeletionVerdict.CONFIRM -> confirmUnder(ticket, messageId)
+            RefusedDeletionVerdict.APPLIED_BY_READ -> Unit
+            RefusedDeletionVerdict.UNDECIDED -> return@withContext false
         }
         true
     }
+
+    /** Audit D3 — a deletion of [messageId] is still on its way (queued or in flight): the tombstone it carries is that deletion's. */
+    suspend fun hasQueuedDeletion(messageId: String): Boolean = mutations.deletionQueued(messageId)
 
     /** Whether the message is still marked deleted is decided INSIDE the write: a give-back landing meanwhile keeps its plaintext. */
     private suspend fun confirmUnder(ticket: AccountTicket?, messageId: String) {

@@ -6,7 +6,8 @@ package me.meeshy.sdk.outbox
  *
  * Seules les lignes JETABLES du catalogue ([OutboxKindMeta.terminalDisposable] : aucun contenu écrit par l'utilisateur,
  * effet défait localement par le renoncement lui-même) ont une fenêtre — sauf une suppression refusée dont le règlement n'est pas
- * marqué : son effet (la pierre tombale) tient encore, la ligne est retenue ([UNSETTLED_DELETION_BOUND_MS], audit F1 de #18909). Tout le reste — un message, un post, un commentaire — est GARDÉ : la bulle
+ * marqué : son effet (la pierre tombale) tient encore, la file la retient contre ses DEUX collecteurs ([OutboxTerminalHold],
+ * [UNSETTLED_DELETION_BOUND_MS], audit F1 de #18909). Tout le reste — un message, un post, un commentaire — est GARDÉ : la bulle
  * en échec en dépend pour « Réessayer ». La fenêtre se mesure depuis `updatedAt`, l'instant du renoncement.
  */
 public object OutboxTerminalRetention {

@@ -189,10 +189,16 @@ internal object PlaintextRefusal {
 /**
  * `DELETE_MESSAGE`: deletes the message for everyone. Only an ACCEPTED deletion lets the end-to-end plaintext leave the
  * vault (#14656, iOS `confirmDeletion`). An exhausted deletion (refused in clear for an end-to-end conversation, #13790,
- * refused for good, or retries spent) reads the message back by its id (#18915) — wherever it sits in the thread: a
- * refresh of the conversation only reads its recent window — and its tombstone falls only when the server serves the
- * message alive; a read back that does not serve it confirms the deletion and erases its plaintext, and a refusal that
- * already said the target is gone (404, 410) never brings it back (#19047, [MessageRepository.settleRefusedDeletion]).
+ * refused for good, or retries spent) keeps its tombstone and its plaintext until the server proves something (#19047,
+ * #22341, ADR-039, [MessageRepository.settleRefusedDeletion]). The message is read back by its id (#18915) — wherever it
+ * sits in the thread: a refresh of the conversation only reads its recent window — and comes back when the server serves
+ * it alive, or when the refusal was one the gateway serves only once it FOUND the message alive (the signal channel,
+ * #13790; a moderation without its reason) and the page does not carry it. Its plaintext is erased only on the gateway's
+ * word that it is gone (`MESSAGE_NOT_FOUND`, served by the gateway of #22475). The gateway of `dev` and production answers
+ * the deletion of a message it already deleted with a 404 WITHOUT a code: retried, then exhausted on a reason that says
+ * nothing of the message, it proves nothing — the tombstone and the plaintext stay, and the row waits, unmarked, for
+ * [RefusedDeletionReplay] and a read that proves. A deletion of the same message still on its way owns the tombstone: the
+ * settlement of an older row leaves it, without reading (audit D3).
  */
 public class DeleteMessageHandler @Inject constructor(
     private val messageApi: MessageApi,
@@ -208,30 +214,27 @@ public class DeleteMessageHandler @Inject constructor(
         return result
     }
 
+    /** The drainer's settlement, of a row it exhausted a moment ago: its refusal is the gateway's word of NOW. */
     override suspend fun onExhausted(row: OutboxEntity) {
-        settle(row, givesBackUnproven = true)
+        settle(row)
     }
 
     /**
-     * Audit A1 — [RefusedDeletionReplay]'s settlement: decided only on a read that proves something (or a refusal that
-     * said the target gone), never a blind give-back of a row the drainer may already have settled. `true` once decided.
+     * Audit A1 — [RefusedDeletionReplay]'s settlement, at a later session: the refusal the row keeps is no longer fresh, so
+     * only a read that proves something — or the gateway's word that the message is gone — decides. `true` once decided.
      *
-     * Audit D1/D3 — a row whose message is no longer marked deleted (an earlier settlement gave it back alive, and nothing
-     * marked the row: marks did not exist yet, or the process died between) or whose message has a NEWER deletion waiting
-     * in the queue (the tombstone it carries is that deletion's) is marked settled WITHOUT reading: nothing is left to
-     * decide, and a read that served nothing (a history floor, #22313) must not erase a live message's plaintext nor lift
-     * the newer deletion's tombstone. Not a decided settlement: `false`.
+     * Audit D1 — a row whose message is no longer marked deleted (an earlier settlement gave it back alive, and nothing marked
+     * the row: marks did not exist yet, or the process died between) is marked settled WITHOUT reading: nothing is left to
+     * decide, and a read that served nothing (a history floor, #22313) must not erase a live message's plaintext. Not a
+     * decided settlement: `false`.
      */
-    internal suspend fun replaySettlement(row: OutboxEntity, newerDeletionPending: Boolean = false): Boolean =
+    internal suspend fun replaySettlement(row: OutboxEntity): Boolean =
         withContext(NonCancellable) {
             settlementLock(row.cmid).withLock {
                 when {
                     settledMarks.isSettled(row.cmid) -> false
-                    newerDeletionPending || messageRepository.isMarkedDeleted(row.targetId) == false -> {
-                        settledMarks.markSettled(row.cmid)
-                        false
-                    }
-                    else -> settleLocked(row, givesBackUnproven = false)
+                    messageRepository.isMarkedDeleted(row.targetId) == false -> settledWithoutReading(row)
+                    else -> settleLocked(row, refusalIsFresh = false)
                 }
             }
         }
@@ -240,20 +243,31 @@ public class DeleteMessageHandler @Inject constructor(
      * The drainer (a row exhausted a moment ago) and the replay (the session opening) can reach the same row together: the
      * settlements of ONE row run one after the other, and the replay, entering second, finds the row marked.
      */
-    private suspend fun settle(row: OutboxEntity, givesBackUnproven: Boolean): Boolean = withContext(NonCancellable) {
-        settlementLock(row.cmid).withLock { settleLocked(row, givesBackUnproven) }
+    private suspend fun settle(row: OutboxEntity): Boolean = withContext(NonCancellable) {
+        settlementLock(row.cmid).withLock { settleLocked(row, refusalIsFresh = true) }
     }
 
-    private suspend fun settleLocked(row: OutboxEntity, givesBackUnproven: Boolean): Boolean {
+    /**
+     * Audit D3 — on both paths, a deletion of the same message still on its way owns the tombstone the message carries: the
+     * older row neither reads nor lifts it, and is marked settled — the newer deletion decides for itself.
+     */
+    private suspend fun settleLocked(row: OutboxEntity, refusalIsFresh: Boolean): Boolean {
+        if (messageRepository.hasQueuedDeletion(row.targetId)) return settledWithoutReading(row)
         val settled = messageRepository.settleRefusedDeletion(
             PlaintextRefusal.laneConversation(row.lane),
             row.targetId,
-            refusedAsGone = SendFailureClassifier.refusedAsGone(row.lastError),
+            refusal = SendFailureClassifier.deletionRefusal(row.lastError),
+            refusalIsFresh = refusalIsFresh,
             authorId = row.ownerId,
-            givesBackUnproven = givesBackUnproven,
         )
         if (settled) settledMarks.markSettled(row.cmid)
         return settled
+    }
+
+    /** Nothing is left for this row to decide: marked settled without a read, never counted as a decided settlement. */
+    private suspend fun settledWithoutReading(row: OutboxEntity): Boolean {
+        settledMarks.markSettled(row.cmid)
+        return false
     }
 
     private companion object {

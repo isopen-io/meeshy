@@ -31,8 +31,9 @@ import org.robolectric.RobolectricTestRunner
 /**
  * Audit F1 (#18909) — the replay of refused deletions reads the EXHAUSTED rows still in the queue, and the boot recovery
  * (priority -100, at creation and at every foreground) collects the disposable terminal rows older than ten minutes BEFORE the
- * session opens and attaches the replay. A row whose settlement never finished is the only trace of a message that may be
- * alive on the server yet « deleted » here for good: it is held until its settlement is marked (bounded, long).
+ * session opens and attaches the replay; the daily retention pass collects them after seven days. A row whose settlement
+ * never finished is the only trace of a message that may be alive on the server yet « deleted » here for good: the queue
+ * holds it against both collectors until its settlement is marked (bounded, long).
  */
 @RunWith(RobolectricTestRunner::class)
 class RefusedDeletionSurvivesRetentionTest {
@@ -40,8 +41,9 @@ class RefusedDeletionSurvivesRetentionTest {
     private fun message(id: String) =
         ApiMessage(id = id, conversationId = CONVERSATION, senderId = "me", content = "bonjour", createdAt = T1)
 
+    /** The queue as the app builds it: its two collectors ask the hold of the refused deletions ([RefusedDeletionHold]). */
     private fun MessageCollaboratorHarness.queue() =
-        OutboxRepository(database, database.outboxDao(), OutboxOwnerSource { "me" })
+        OutboxRepository(database, database.outboxDao(), OutboxOwnerSource { "me" }, terminalHold = RefusedDeletionHold(marks()))
 
     private fun MessageCollaboratorHarness.repository(api: MessageApi, queue: OutboxRepository) = MessageRepository(
         api,
@@ -101,8 +103,7 @@ class RefusedDeletionSurvivesRetentionTest {
         queue,
     )
 
-    private fun MessageCollaboratorHarness.hook(queue: OutboxRepository, marks: RefusedDeletionMarks) =
-        OutboxBootRecoveryHook(queue, mockk<MediaBlobStore>(relaxed = true), marks)
+    private fun hook(queue: OutboxRepository) = OutboxBootRecoveryHook(queue, mockk<MediaBlobStore>(relaxed = true))
 
     /** The process died while settling: the row is exhausted, unmarked, and its age is [agoMs]. */
     private suspend fun MessageCollaboratorHarness.exhaustedAgo(queue: OutboxRepository, agoMs: Long): String {
@@ -130,7 +131,7 @@ class RefusedDeletionSurvivesRetentionTest {
             repo.deleteOptimistic("m1")
             harness.exhaustedAgo(queue, ELEVEN_MINUTES)
 
-            harness.hook(queue, marks).onAppCreate()
+            hook(queue).onAppCreate()
             sessionOpening(harness.replay(repo, marks, Dispatchers.IO)).onAuthenticatedChanged(isAuthenticated = true)
             marks.awaitSettlement()
 
@@ -153,7 +154,7 @@ class RefusedDeletionSurvivesRetentionTest {
             val replay = harness.replay(repo, marks)
             assertThat(replay.replay()).isEqualTo(0)
 
-            harness.hook(queue, marks).onForeground()
+            hook(queue).onForeground()
             coEvery { api.listAround(CONVERSATION, "m1", any()) } returns ApiResponse(success = true, data = listOf(message("m1")))
 
             assertThat(replay.replay()).isEqualTo(1)
@@ -169,7 +170,7 @@ class RefusedDeletionSurvivesRetentionTest {
         val cmid = harness.exhaustedAgo(queue, ELEVEN_MINUTES)
         marks.markSettled(cmid)
 
-        harness.hook(queue, marks).onAppCreate()
+        hook(queue).onAppCreate()
 
         assertThat(harness.database.outboxDao().find(cmid)).isNull()
     }
@@ -178,11 +179,10 @@ class RefusedDeletionSurvivesRetentionTest {
     fun `an unsettled refusal is not held forever, the long bound collects it`() = runHarnessTest { harness ->
         harness.seedSynced(message("m1"))
         val queue = harness.queue()
-        val marks = harness.marks()
         harness.repository(mockk(relaxed = true), queue).deleteOptimistic("m1")
         val cmid = harness.exhaustedAgo(queue, THIRTY_ONE_DAYS)
 
-        harness.hook(queue, marks).onAppCreate()
+        hook(queue).onAppCreate()
 
         assertThat(harness.database.outboxDao().find(cmid)).isNull()
     }

@@ -35,6 +35,8 @@ class OutboxRepository @Inject constructor(
     private val outboxDao: OutboxDao,
     private val ownerSource: OutboxOwnerSource = OutboxOwnerSource { null },
     private val fence: AccountFence? = null,
+    /** What neither collector removes, past its window ([collectExhausted], [purgeDiscardableTerminalRows]). */
+    private val terminalHold: OutboxTerminalHold = OutboxTerminalHold.None,
 ) {
     private val _outcomes = MutableSharedFlow<OutboxOutcome>(extraBufferCapacity = 128)
 
@@ -382,13 +384,15 @@ class OutboxRepository @Inject constructor(
     /**
      * Garbage-collects rows that gave up more than [olderThanMs] ago, but only the kinds whose
      * terminal rows are [disposable][OutboxKindMeta.terminalDisposable] — a failed send that still
-     * carries the user's text is kept.
+     * carries the user's text is kept — and never a row the [terminalHold] holds (audit 3, constat 2: the daily
+     * pass removed from its eighth day the unsettled refusal the boot recovery holds thirty).
      *
      * @return how many rows were removed.
      */
     suspend fun collectExhausted(olderThanMs: Long = EXHAUSTED_RETENTION_MS): Int {
-        val doomed = outboxDao.exhaustedOlderThan(now() - olderThanMs)
-            .filter { it.kind in OutboxKindCatalog.terminalDisposableDiskValues }
+        val at = now()
+        val doomed = outboxDao.exhaustedOlderThan(at - olderThanMs)
+            .filter { it.kind in OutboxKindCatalog.terminalDisposableDiskValues && !terminalHold.holds(it, at) }
             .map { it.cmid }
         if (doomed.isNotEmpty()) outboxDao.deleteAll(doomed)
         return doomed.size
@@ -483,17 +487,17 @@ class OutboxRepository @Inject constructor(
      * Retire les lignes terminales JETABLES dont la fenêtre ([OutboxTerminalRetention.windowFor]) est écoulée depuis leur
      * renoncement (`updatedAt`). Une ligne qui porte le texte de l'utilisateur n'a pas de fenêtre : elle reste.
      *
-     * [holds] retient une ligne dont l'effet n'est PAS encore défait localement, même fenêtre écoulée : la ligne est encore
-     * la seule trace de ce qu'il reste à régler (une suppression refusée dont le règlement n'a pas fini, audit F1 de #18909).
-     * Une rétention sans cette garde supposait « effet déjà défait » — faux tant que le règlement n'est pas marqué.
+     * [terminalHold] retient une ligne dont l'effet n'est PAS encore défait localement, même fenêtre écoulée : la ligne est
+     * encore la seule trace de ce qu'il reste à régler (une suppression refusée dont le règlement n'a pas fini, audit F1 de
+     * #18909). Une rétention sans cette garde supposait « effet déjà défait » — faux tant que le règlement n'est pas marqué.
      *
      * @return combien de lignes sont sorties.
      */
-    suspend fun purgeDiscardableTerminalRows(nowMs: Long = now(), holds: suspend (OutboxEntity) -> Boolean = { false }): Int {
+    suspend fun purgeDiscardableTerminalRows(nowMs: Long = now()): Int {
         val doomed = outboxDao.exhaustedOlderThan(nowMs)
             .filter { row ->
                 val window = row.kindEnum?.let(OutboxTerminalRetention::windowFor) ?: return@filter false
-                row.updatedAt < nowMs - window && !holds(row)
+                row.updatedAt < nowMs - window && !terminalHold.holds(row, nowMs)
             }
             .map { it.cmid }
         if (doomed.isNotEmpty()) outboxDao.deleteAll(doomed)
