@@ -374,6 +374,13 @@ export const CreatePostSchema = z.object({
   // dont la majorité n'est pas vérifiée), `EXACT` retombe sur `NEIGHBORHOOD`
   // côté serveur (`PostService.createPost` via `resolveDiscoverabilityPrecision`).
   discoverabilityPrecisionConfirmed: z.boolean().optional(),
+  // Position de l'APPAREIL à la publication — distincte du LIEU (`location`).
+  // Les clients l'arrondissent déjà à la ville ; le serveur la ramène de
+  // nouveau à la grille CITY avant toute écriture et l'ignore si l'auteur a
+  // coupé `attachCityToPublications` (`location/postOriginPosition.ts`).
+  // `unknown` comme `location` : une origine invalide est IGNORÉE, elle ne
+  // fait jamais échouer la publication qu'elle accompagne.
+  originPosition: z.unknown().optional(),
   // « Publier AUSSI en réel » (#9476) — OPTIONNEL : un client qui n'envoie que
   // `type` publie exactement comme avant. Vrai, il n'est admis que sur une
   // STORY originale (`ALSO_AS_REEL_REQUIRES_STORY` sinon) ; le réel reçoit ses
