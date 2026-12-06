@@ -30,12 +30,15 @@ afterEach(() => {
   document.documentElement.classList.add('dark');
 });
 
+/** UN SECOND APPEL DÉMONTE LE PREMIER (#22147) — voir `use-media-playback.test.tsx`. */
 const mount = (element: ReactElement): HTMLElement => {
+  act(() => mounted?.root.unmount());
+  mounted?.container.remove();
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() => root.render(element));
   mounted = { container, root };
+  act(() => root.render(element));
   return container;
 };
 
