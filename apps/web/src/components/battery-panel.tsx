@@ -1,31 +1,32 @@
 import { BATTERY_RECEIVE_MODES, type BatteryReceiveMode } from '@meeshy/shared/types/battery-constants';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
-import { memo, useEffect, useId, useState, type ReactNode } from 'react';
+import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import {
   BATTERY_EMITTER_SETTINGS_QUERY_KEY,
   batteryPersonSettingsQueryKey,
   loadBatteryEmitterSettings,
   loadBatteryPersonSettings,
-  requestBatteryPull,
   saveBatteryEmitterSettings,
   saveBatteryPersonSettings,
   type BatteryDeps,
   type BatteryEmitterSettings,
   type BatteryPersonSettings,
-  type BatteryPullOutcome,
 } from '@/lib/api/battery';
+import { askBatteryCharge, readOwnBattery, type BatteryAskOutcome, type BatteryNavigator } from '@/lib/api/battery-ask';
 import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import type { ApiResult } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { relationLinksQueryOptions } from '@/lib/api/relations';
+import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
 import { useBatteryEntry } from '@/lib/battery/use-battery';
 import { batteryDetailOf, type BatteryDetail } from '@/lib/battery/battery-view';
 import { translateBattery, useBatteryCatalog, type BatteryCatalogKey } from '@/lib/i18n-battery-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { usePhoneUnreachableLasting } from '@/lib/phone-reachability/use-phone-reachability';
 import { useRelationSettingsLive } from '@/lib/relations/settings-changed-live';
+import type { SocketClient } from '@/lib/net/socket';
 import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
 
 import { BatteryGlyph } from './battery-glyph';
@@ -42,9 +43,10 @@ import { GroupedSection, SECTION_INK, SECTION_INK_2 } from './grouped-section';
  * - **Ce que je reçois** (fiche d'un direct) : tout · notification si critique · pastille seulement · rien.
  * - **Ce que je partage** (profil de la personne) : proposé à un Proche, jamais pré-coché ; chez un Sang, partagé
  *   par défaut et retirable. Le serveur décide de l'état servi ; l'interface ne le présume pas.
- * - **« Demander un relevé »** n'existe que pour un Sang, dans son PROFIL — comme sur iOS, la fiche d'un direct
- *   porte le détail et ce que je reçois, pas le relevé ; le serveur borne la cadence et le dit. Un téléphone qu'on
- *   SAIT injoignable depuis cinq minutes (#20241) ne répondra pas : la rangée ne se propose pas.
+ * - **« Tu as la charge ? »** (spec 2026-12-06 § 2, qui remplace « Demander un relevé ») n'existe que pour un Sang,
+ *   dans son PROFIL — comme sur iOS, la fiche d'un direct porte le détail et ce que je reçois ; mon niveau part avec
+ *   la demande quand ce navigateur sait le lire ; le serveur borne la cadence et le dit. Un téléphone qu'on SAIT
+ *   injoignable depuis cinq minutes (#20241) ne répondra pas : la rangée ne se propose pas.
  * - **La proposition au Proche** arrive UNE fois par compte et par personne, case non cochée, à la place de
  *   l'interrupteur, et seulement quand mon partage global est actif ; la réponse la retire pour de bon.
  * - **Mon partage global** (`/me`) : la coupure pour tous.
@@ -57,17 +59,16 @@ type PanelDeps = { readonly deps?: BatteryDeps; readonly client?: QueryClient };
 
 const BATTERY_LEVELS: ReadonlySet<string> = new Set(['CLOSE', 'BLOOD']);
 
-/** La batterie se partage dès Proche, le relevé à la demande entre Sangs seulement. */
+/** La batterie se partage dès Proche, « Tu as la charge ? » entre Sangs seulement. */
 export const batteryOfferedAt = (level: string | null | undefined): boolean => level != null && BATTERY_LEVELS.has(level);
 
-const PULL_NOTICE = {
-  requested: 'battery.pull.sent',
-  'too-soon': 'battery.pull.tooSoon',
-  forbidden: 'battery.pull.forbidden',
-  'rate-limited': 'battery.pull.rateLimited',
-  offline: 'battery.pull.offline',
-  failed: 'battery.pull.failed',
-} as const satisfies Readonly<Record<BatteryPullOutcome, BatteryCatalogKey>>;
+const ASK_NOTICE = {
+  'too-soon': 'battery.ask.tooSoon',
+  forbidden: 'battery.ask.forbidden',
+  'rate-limited': 'battery.ask.rateLimited',
+  offline: 'battery.ask.offline',
+  failed: 'battery.ask.failed',
+} as const satisfies Readonly<Record<Exclude<BatteryAskOutcome, 'sent'>, BatteryCatalogKey>>;
 
 const RECEIVE_LABEL = {
   all: 'battery.receive.all',
@@ -162,13 +163,33 @@ export const BatteryDetailCard = memo(function BatteryDetailCard({ detail, level
   );
 });
 
-function PullButton({ language, name, userId, deps }: { readonly language: InterfaceLanguage; readonly name: string; readonly userId: string; readonly deps: BatteryDeps }) {
+/** La socket vivante, tenue le temps où le bouton est monté : la demande part dessus, REST sinon. */
+function useLiveSocket(watch: WatchRealtime) {
+  const socket = useRef<SocketClient | null>(null);
+  useEffect(
+    () =>
+      watch((live) => {
+        socket.current = live;
+        return () => {
+          if (socket.current === live) socket.current = null;
+        };
+      }),
+    [watch],
+  );
+  return socket;
+}
+
+type AskChannel = { readonly deps: BatteryDeps; readonly watch: WatchRealtime; readonly batteryNav: BatteryNavigator | undefined };
+
+function AskButton({ language, name, userId, channel }: { readonly language: InterfaceLanguage; readonly name: string; readonly userId: string; readonly channel: AskChannel }) {
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<BatteryPullOutcome | null>(null);
-  const onPull = async (): Promise<void> => {
+  const [notice, setNotice] = useState<BatteryAskOutcome | null>(null);
+  const socket = useLiveSocket(channel.watch);
+  const onAsk = async (): Promise<void> => {
     setBusy(true);
     setNotice(null);
-    const outcome = await requestBatteryPull(deps, userId);
+    const own = await readOwnBattery(channel.batteryNav);
+    const outcome = await askBatteryCharge({ deps: channel.deps, socket: socket.current, userId, own });
     setBusy(false);
     setNotice(outcome);
   };
@@ -176,17 +197,17 @@ function PullButton({ language, name, userId, deps }: { readonly language: Inter
     <div className="grid gap-1 px-3 py-2">
       <button
         type="button"
-        data-battery-pull=""
+        data-battery-ask=""
         disabled={busy}
         aria-busy={busy}
-        onClick={() => void onPull()}
+        onClick={() => void onAsk()}
         className="grid place-items-center rounded-chip px-3 text-body font-semibold transition-transform focus-visible:outline-2 active:scale-[0.98]"
         style={{ minHeight: 44, color: 'var(--color-ios-brand)', backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 10%, transparent)', opacity: busy ? 0.6 : 1 }}
       >
-        {translateBattery(language, 'battery.pull.action')}
+        {translateBattery(language, 'battery.ask.action')}
       </button>
-      <span data-battery-pull-notice={notice ?? ''} role="status" className="text-caption" style={{ color: SECTION_INK_2 }}>
-        {notice === null ? '' : notice === 'requested' ? translateBattery(language, 'battery.pull.sent', { name }) : translateBattery(language, PULL_NOTICE[notice])}
+      <span data-battery-ask-notice={notice ?? ''} role="status" className="text-caption" style={{ color: SECTION_INK_2 }}>
+        {notice === null ? '' : notice === 'sent' ? translateBattery(language, 'battery.ask.sent', { name }) : translateBattery(language, ASK_NOTICE[notice])}
       </span>
     </div>
   );
@@ -242,8 +263,8 @@ function DetailOf({ userId, language, client }: { readonly userId: string; reado
 }
 
 /**
- * La section « Batterie » de la fiche d'un DIRECT : le détail pendant un épisode, le relevé à la demande entre
- * Sangs, et ce que je reçois de sa batterie. Sous Proche, rien.
+ * La section « Batterie » de la fiche d'un DIRECT : le détail pendant un épisode et ce que je reçois de sa
+ * batterie. Sous Proche, rien.
  */
 export function ConversationBatterySection({
   userId,
@@ -322,7 +343,7 @@ function ConsentOffer({ language, name, onAnswer }: { readonly language: Interfa
 }
 
 /**
- * La rangée « Batterie » du PROFIL d'un Proche ou d'un Sang : le détail, le relevé (Sang), et le partage de MA
+ * La rangée « Batterie » du PROFIL d'un Proche ou d'un Sang : le détail, « Tu as la charge ? » (Sang), et le partage de MA
  * batterie avec cette personne — proposé à un Proche sans être coché, partagé par défaut avec un Sang.
  */
 export function ProfileBatteryRow({
@@ -332,11 +353,15 @@ export function ProfileBatteryRow({
   storage = safeLocalStorage(),
   deps = apiDeps,
   client = appQueryClient,
+  watch = watchRealtime,
+  batteryNav = globalThis.navigator as BatteryNavigator | undefined,
 }: {
   readonly language: InterfaceLanguage;
   readonly person: { readonly id: string; readonly username: string; readonly displayName?: string | null };
   readonly viewerId?: string | null;
   readonly storage?: SafeStorage;
+  readonly watch?: WatchRealtime;
+  readonly batteryNav?: BatteryNavigator;
 } & PanelDeps) {
   const level = useRelationLevel(person.id, deps, client);
   const offered = batteryOfferedAt(level);
@@ -355,7 +380,7 @@ export function ProfileBatteryRow({
   return (
     <div data-profile-battery={level ?? ''} className="grid gap-1 rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
       <DetailOf userId={person.id} language={language} client={client} />
-      {level === 'BLOOD' && !unreachable ? <PullButton language={language} name={name} userId={person.id} deps={deps} /> : null}
+      {level === 'BLOOD' && !unreachable ? <AskButton language={language} name={name} userId={person.id} channel={{ deps, watch, batteryNav }} /> : null}
       {proposes ? <ConsentOffer language={language} name={name} onAnswer={answerConsent} /> : null}
       {settings === null || proposes ? null : (
         <SwitchRow

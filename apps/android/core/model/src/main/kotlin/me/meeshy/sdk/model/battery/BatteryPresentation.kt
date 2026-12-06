@@ -2,8 +2,11 @@ package me.meeshy.sdk.model.battery
 
 import me.meeshy.sdk.model.relation.RelationLevel
 
-/** La teinte de l'icône : rouge en critique, ambre bas, vert en charge, gris éteint. */
-public enum class BatteryTone { CRITICAL, LOW, CHARGING, OFF }
+/**
+ * La teinte de l'icône : rouge en critique, ambre bas, vert en charge, gris éteint ; [OK] au-dessus du seuil bas (un
+ * niveau rendu par « Tu as la charge ? », hors épisode).
+ */
+public enum class BatteryTone { CRITICAL, LOW, CHARGING, OFF, OK }
 
 /** Une autonomie estimée, en heures et minutes, telle que la fiche l'écrit. */
 public data class BatteryAutonomy(val hours: Int, val minutes: Int)
@@ -18,6 +21,7 @@ public object BatteryPresentation {
         state.phase == BatteryPhase.OFF -> BatteryTone.OFF
         state.charging || state.phase == BatteryPhase.CHARGING -> BatteryTone.CHARGING
         state.phase == BatteryPhase.CRITICAL || state.level <= BatteryContract.CRITICAL_THRESHOLD -> BatteryTone.CRITICAL
+        state.level > BatteryContract.LOW_THRESHOLD -> BatteryTone.OK
         else -> BatteryTone.LOW
     }
 

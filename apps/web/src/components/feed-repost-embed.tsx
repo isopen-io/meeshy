@@ -9,6 +9,8 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { Link } from '@/routes/route-table';
 
+import '@/styles/content-press.css';
+
 /**
  * `FeedRepostEmbed` (#6278 c) — LA CARTE CITÉE d'un repost SIMPLE, miroir
  * `FeedPostCard.swift:822-910` (`repostView`) : auteur, corps déjà résolu par
@@ -154,7 +156,7 @@ export function FeedRepostEmbed({ repost, openOrigin = null }: { readonly repost
       aria-label={translate(language, 'feed.post.original.open', { author: repost.author.name })}
       draggable={false}
       data-feed-repost-embed-open
-      className="block focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="content-press block focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ borderRadius: 'var(--ios-radius-repost-embed)', outlineColor: 'var(--color-ios-brand)' }}
     >
       {body}

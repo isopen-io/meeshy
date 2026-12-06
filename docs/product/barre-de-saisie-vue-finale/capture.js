@@ -1,6 +1,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
-const vues = ['Main', 'Ecriture', 'Tiroir', 'Enregistrement'];
+const canvas = require('./canvas.json');
+const vues = canvas.order.map((f) => f.replace('.dc.html', ''));
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });

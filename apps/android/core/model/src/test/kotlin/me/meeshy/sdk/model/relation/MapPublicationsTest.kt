@@ -207,8 +207,68 @@ class MapPublicationsTest {
     @Test
     fun `une publication s'ouvre par le lien que la navigation recoit deja`() {
         fun of(kind: PublicationKind) = MapPublicationLink.of(MapPublication("abc", kind, GeoPoint(0.0, 0.0), null, null))
-        assertThat(of(PublicationKind.POST)).isEqualTo("https://meeshy.me/feeds/post/abc")
+        assertThat(of(PublicationKind.POST)).isEqualTo("https://meeshy.me/post/abc")
         assertThat(of(PublicationKind.REEL)).isEqualTo("https://meeshy.me/reel/abc")
         assertThat(of(PublicationKind.STORY)).isEqualTo("https://meeshy.me/story/abc")
+    }
+
+    /** La charge réelle de `GET /social/posts?scope=nearby` pour une publication placée par sa VILLE (`postScalarSelect`). */
+    @Test
+    fun `une publication placee par sa ville se lit en zone avec le nom de la ville`() {
+        val origin = MapPublication.from(
+            served(
+                """
+                {"id":"6650f0c2a1b2c3d4e5f60718","authorId":"6650f0c2a1b2c3d4e5f60001","type":"POST","visibility":"PUBLIC",
+                 "content":"bonjour","geoPoint":{"type":"Point","coordinates":[2.2,48.9]},"geoPrecision":"CITY",
+                 "geoSource":"ORIGIN","originCity":"Courbevoie","originCountryCode":"fr","communityId":null,
+                 "distanceMeters":812.4,"unknownFutureKey":{"a":1}}
+                """.trimIndent(),
+            ),
+        )!!
+
+        assertThat(origin.geoSource).isEqualTo(PublicationGeoSource.ORIGIN)
+        assertThat(origin.isOriginZone).isTrue()
+        assertThat(origin.zoneLabel).isEqualTo("Courbevoie")
+        assertThat(origin.originCountryCode).isEqualTo("FR")
+        assertThat(origin.point).isEqualTo(GeoPoint(48.9, 2.2))
+        assertThat(origin.zoneRadiusMeters).isWithin(1.0).of(5_566.0)
+    }
+
+    @Test
+    fun `un lieu nomme reste une epingle precise, sans libelle de ville`() {
+        val place = MapPublication.from(
+            served(
+                """{"id":"p1","type":"REEL","geoPoint":{"type":"Point","coordinates":[2.3522,48.8566]},"geoPrecision":"NEIGHBORHOOD",
+                   "geoSource":"PLACE","originCity":"Courbevoie","originCountryCode":"FR"}""",
+            ),
+        )!!
+
+        assertThat(place.isOriginZone).isFalse()
+        assertThat(place.zoneLabel).isNull()
+        assertThat(place.zoneRadiusMeters).isNull()
+    }
+
+    @Test
+    fun `une publication anterieure sans geoSource se lit comme un lieu, une source inconnue aussi`() {
+        val legacy = MapPublication.from(served("""{"id":"p2","type":"STORY","geoPoint":{"type":"Point","coordinates":[2.0,48.0]}}"""))!!
+        val future = MapPublication.from(
+            served("""{"id":"p3","type":"POST","geoPoint":{"type":"Point","coordinates":[2.0,48.0]},"geoSource":"SATELLITE","originCity":null}"""),
+        )!!
+
+        assertThat(legacy.geoSource).isEqualTo(PublicationGeoSource.PLACE)
+        assertThat(legacy.originCity).isNull()
+        assertThat(future.geoSource).isEqualTo(PublicationGeoSource.PLACE)
+        assertThat(future.originCity).isNull()
+    }
+
+    @Test
+    fun `une origine sans ville reste une zone, sans libelle`() {
+        val anonymous = MapPublication.from(
+            served("""{"id":"p4","type":"POST","geoPoint":{"type":"Point","coordinates":[2.0,48.0]},"geoSource":"ORIGIN","originCity":"  "}"""),
+        )!!
+
+        assertThat(anonymous.isOriginZone).isTrue()
+        assertThat(anonymous.zoneLabel).isNull()
+        assertThat(anonymous.zoneRadiusMeters).isNotNull()
     }
 }
