@@ -15,6 +15,7 @@ import { socketIOAdminRoutes } from './socketio-admin-routes';
 import { setEngagementEmitIOProvider } from '../services/engagement/engagement-emit-registry';
 import { setCommunityAdmissionBudgetHost } from '../services/conversations/communitySalonAdmissionBudget';
 import { setPairNotificationBudgetRedis } from '../services/notifications/pair-notification-budget';
+import { setSocketRateLimiterRedis } from '../utils/socket-rate-limiter';
 import { setPostRoomAccessProvider } from './postRoomAccess';
 import { shareTogetherCuts } from '../services/together/togetherDeps';
 import { GameStateBroadcast, setGameStateBroadcast } from '../services/game/GameStateBroadcast';
@@ -74,12 +75,18 @@ export class MeeshySocketIOHandler {
     // `NotificationService` n'est pas servi par une route Fastify — même
     // raison, et même endroit, que le seau des ajouts juste au-dessus.
     setPairNotificationBudgetRedis(fastify.redis ?? null);
+    // Les 48 budgets de debit Socket.IO sont ceux de la GRAPPE, pas ceux d'un
+    // processus (#21946) : la fenetre vivait dans une `Map` d'INSTANCE, donc
+    // « 20 envois par minute » valait 20·N avec N passerelles, et un
+    // redeploiement remettait tous les seaux a zero. Meme client, meme endroit
+    // et meme raison que le seau de paire juste au-dessus.
+    setSocketRateLimiterRedis(fastify.redis ?? null);
     // Un hôte NUL retombe sur le repli mémoire, donc sur le plafond par
     // PROCESSUS que #21078 vient de retirer — et il le ferait en silence, la
     // prémisse du lot disparaissant sans une ligne de journal. On le DIT, et
     // plus fort en production, où c'est une anomalie de déploiement.
     if (!fastify.redis) {
-      const message = 'Budget de notification par paire SANS Redis : le plafond redevient par processus (#21078)';
+      const message = 'Budgets de debit SANS Redis (notification par paire, 48 budgets Socket.IO) : les plafonds redeviennent par processus (#21078, #21946)';
       if (process.env.NODE_ENV === 'production') logger.error(message);
       else logger.warn(message);
     }

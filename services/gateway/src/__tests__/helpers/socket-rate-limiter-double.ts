@@ -128,11 +128,10 @@ export function limiterModuleDouble(input: {
 }): Record<string, unknown> {
   const instance = {
     checkLimit: async (...args: unknown[]): Promise<boolean> => input.probes.allowed(...args),
-    getRateLimitInfo: (...args: unknown[]): { resetIn: number } =>
+    getRateLimitInfo: async (...args: unknown[]): Promise<{ resetIn: number }> =>
       input.probes.resetIn ? input.probes.resetIn(...args) : { resetIn: DOUBLE_RESET_IN_MS },
-    reset: (): void => undefined,
+    reset: async (): Promise<void> => undefined,
     destroy: (): void => undefined,
-    getTrackedCount: (): number => 0,
     ...limiterSpendPortFrom(input.probes),
     ...(input.instance ?? {}),
   };

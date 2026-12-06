@@ -132,16 +132,16 @@ describe('SocketRateLimiter', () => {
   });
 
   describe('getRateLimitInfo', () => {
-    it('returns zero count and full remaining for an unknown user', () => {
-      const info = limiter.getRateLimitInfo('unknown-user', FAST_CONFIG);
+    it('returns zero count and full remaining for an unknown user', async () => {
+      const info = await limiter.getRateLimitInfo('unknown-user', FAST_CONFIG);
       expect(info.count).toBe(0);
       expect(info.remaining).toBe(FAST_CONFIG.maxRequests);
       expect(info.resetIn).toBe(FAST_CONFIG.windowMs);
     });
 
-    it('falls back to socket prefix when keyPrefix is absent', () => {
+    it('falls back to socket prefix when keyPrefix is absent', async () => {
       const configNoPrefix = { maxRequests: 5, windowMs: 60_000 } as any;
-      const info = limiter.getRateLimitInfo('u-no-prefix', configNoPrefix);
+      const info = await limiter.getRateLimitInfo('u-no-prefix', configNoPrefix);
       expect(info.count).toBe(0);
       expect(info.remaining).toBe(5);
     });
@@ -149,7 +149,7 @@ describe('SocketRateLimiter', () => {
     it('reflects the correct count and remaining after requests', async () => {
       await limiter.checkLimit('user6', FAST_CONFIG);
       await limiter.checkLimit('user6', FAST_CONFIG);
-      const info = limiter.getRateLimitInfo('user6', FAST_CONFIG);
+      const info = await limiter.getRateLimitInfo('user6', FAST_CONFIG);
       expect(info.count).toBe(2);
       expect(info.remaining).toBe(FAST_CONFIG.maxRequests - 2);
     });
@@ -158,13 +158,13 @@ describe('SocketRateLimiter', () => {
       for (let i = 0; i <= FAST_CONFIG.maxRequests + 2; i++) {
         await limiter.checkLimit('user7', FAST_CONFIG);
       }
-      const info = limiter.getRateLimitInfo('user7', FAST_CONFIG);
+      const info = await limiter.getRateLimitInfo('user7', FAST_CONFIG);
       expect(info.remaining).toBe(0);
     });
 
-    it('returns fresh window info after entry expires', () => {
+    it('returns fresh window info after entry expires', async () => {
       jest.advanceTimersByTime(FAST_CONFIG.windowMs + 1);
-      const info = limiter.getRateLimitInfo('expired-user', FAST_CONFIG);
+      const info = await limiter.getRateLimitInfo('expired-user', FAST_CONFIG);
       expect(info.count).toBe(0);
       expect(info.remaining).toBe(FAST_CONFIG.maxRequests);
     });
@@ -177,80 +177,105 @@ describe('SocketRateLimiter', () => {
       }
       expect(await limiter.checkLimit('user8', FAST_CONFIG)).toBe(false);
 
-      limiter.reset('user8', FAST_CONFIG);
+      await limiter.reset('user8', FAST_CONFIG);
       expect(await limiter.checkLimit('user8', FAST_CONFIG)).toBe(true);
     });
 
-    it('is a no-op when no entry exists', () => {
-      expect(() => limiter.reset('nonexistent', FAST_CONFIG)).not.toThrow();
+    it('is a no-op when no entry exists', async () => {
+      await expect(limiter.reset('nonexistent', FAST_CONFIG)).resolves.toBeUndefined();
     });
 
     it('falls back to socket prefix when keyPrefix is absent', async () => {
       const configNoPrefix = { maxRequests: 1, windowMs: 60_000 } as any;
       await limiter.checkLimit('u-reset-no-pfx', configNoPrefix);
       expect(await limiter.checkLimit('u-reset-no-pfx', configNoPrefix)).toBe(false);
-      limiter.reset('u-reset-no-pfx', configNoPrefix);
+      await limiter.reset('u-reset-no-pfx', configNoPrefix);
       expect(await limiter.checkLimit('u-reset-no-pfx', configNoPrefix)).toBe(true);
     });
   });
 
-  describe('getTrackedCount', () => {
-    it('returns 0 when no users tracked', () => {
-      expect(limiter.getTrackedCount()).toBe(0);
+  /**
+   * CE QUE CE LOT A RETIRÉ, ET CE QUI LE REMPLACE (#21946)
+   *
+   * Trois blocs vivaient ici — `getTrackedCount`, `cleanup (via timer)` et un
+   * `destroy` qui comptait des entrées. Tous les trois interrogeaient la `Map`
+   * d'INSTANCE, c'est-à-dire précisément le défaut : ils attestaient que le
+   * limiteur tenait bien SON magasin à lui, ce qu'on ne veut plus qu'il fasse.
+   *
+   * `getTrackedCount` est SUPPRIMÉ plutôt que porté : il n'avait aucun appelant
+   * de production, et aucune implémentation honnête contre un magasin
+   * distribué — compter les clés d'une grappe demanderait un balayage Redis par
+   * question. Une méthode qui rendrait `0` à jamais serait pire que son
+   * absence (c'est la leçon du cycle 239 sur les surfaces qui mentent).
+   *
+   * Le minuteur d'hygiène part pour la même raison : une fenêtre s'efface par
+   * sa DURÉE DE VIE — dans Redis comme dans le magasin mémoire — et il n'y a
+   * plus de carte à balayer. Ce que ces deux blocs voulaient vraiment prouver
+   * est conservé ci-dessous, mais à travers l'API publique : **un budget épuisé
+   * redevient entier quand sa fenêtre a passé.**
+   */
+  describe('l’expiration d’une fenêtre, vue de l’API publique', () => {
+    it('un budget épuisé redevient entier quand sa fenêtre a passé', async () => {
+      const court = { maxRequests: 2, windowMs: 1_000, keyPrefix: 'expiry-test' };
+
+      expect(await limiter.checkLimit('cu1', court)).toBe(true);
+      expect(await limiter.checkLimit('cu1', court)).toBe(true);
+      expect(await limiter.checkLimit('cu1', court)).toBe(false);
+
+      jest.advanceTimersByTime(court.windowMs + 1);
+
+      expect(await limiter.checkLimit('cu1', court)).toBe(true);
     });
 
-    it('increments when new users make requests', async () => {
-      await limiter.checkLimit('u1', FAST_CONFIG);
-      await limiter.checkLimit('u2', FAST_CONFIG);
-      expect(limiter.getTrackedCount()).toBe(2);
-    });
+    it('une fenêtre encore vivante garde son compte', async () => {
+      const long = { maxRequests: 5, windowMs: 120_000, keyPrefix: 'long-lived' };
 
-    it('same user with same config counts as one entry', async () => {
-      await limiter.checkLimit('u3', FAST_CONFIG);
-      await limiter.checkLimit('u3', FAST_CONFIG);
-      expect(limiter.getTrackedCount()).toBe(1);
+      await limiter.checkLimit('long-user', long);
+      jest.advanceTimersByTime(60_000);
+
+      expect((await limiter.getRateLimitInfo('long-user', long)).count).toBe(1);
     });
   });
 
-  describe('cleanup (via timer)', () => {
-    it('removes expired entries after 60s cleanup interval', async () => {
-      const shortConfig = { maxRequests: 5, windowMs: 1_000, keyPrefix: 'cleanup-test' };
-      await limiter.checkLimit('cu1', shortConfig);
-      expect(limiter.getTrackedCount()).toBe(1);
+  /**
+   * LE MAGASIN EST CELUI DU PROCESSUS, PLUS CELUI DE L'OBJET (#21946)
+   *
+   * C'est la moitié du défaut qui se mesure sans Redis, et elle vaut d'être
+   * gardée ici : la `Map` étant un champ d'instance, tout
+   * `new SocketRateLimiter()` hors du singleton repartait d'un seau NEUF — et
+   * quatre sites de production empruntent un limiteur par des chemins
+   * différents. Le témoin inter-instances à vrai Redis
+   * (`socket-rate-limiter-cross-instance-21946.test.ts`) prouve l'autre
+   * moitié, celle de la grappe.
+   */
+  describe('deux instances du limiteur comptent dans le même seau', () => {
+    it('le jeton pris par une instance manque à l’autre', async () => {
+      const partage = { maxRequests: 2, windowMs: 60_000, keyPrefix: 'inter-instance' };
+      const autre = new SocketRateLimiter();
 
-      jest.advanceTimersByTime(2_000);
-      jest.advanceTimersByTime(60_000);
+      expect(await limiter.checkLimit('partage-1', partage)).toBe(true);
+      expect(await autre.checkLimit('partage-1', partage)).toBe(true);
 
-      expect(limiter.getTrackedCount()).toBe(0);
-    });
-
-    it('does not log when nothing was cleaned', () => {
-      const { logger } = require('../../../utils/logger');
-      const debugCallsBefore = (logger.debug as jest.Mock).mock.calls.length;
-      jest.advanceTimersByTime(60_000);
-      const debugCallsAfter = (logger.debug as jest.Mock).mock.calls.length;
-      expect(debugCallsAfter).toBe(debugCallsBefore);
-    });
-
-    it('keeps valid (non-expired) entries during cleanup', async () => {
-      const longConfig = { maxRequests: 5, windowMs: 120_000, keyPrefix: 'long-lived' };
-      await limiter.checkLimit('long-user', longConfig);
-      expect(limiter.getTrackedCount()).toBe(1);
-
-      jest.advanceTimersByTime(60_000);
-
-      expect(limiter.getTrackedCount()).toBe(1);
+      // Sous la `Map` d'instance, `autre` avait son propre seau et ce geste
+      // passait. Le magasin étant au processus, le budget est épuisé.
+      expect(await autre.checkLimit('partage-1', partage)).toBe(false);
+      expect(await limiter.checkLimit('partage-1', partage)).toBe(false);
     });
   });
 
   describe('destroy', () => {
-    it('clears all tracked entries', async () => {
-      await limiter.checkLimit('u9', FAST_CONFIG);
+    it('jette les seaux du processus, de sorte qu’un budget reparte à zéro', async () => {
+      const config = { maxRequests: 1, windowMs: 60_000, keyPrefix: 'destroy-test' };
+
+      expect(await limiter.checkLimit('u9', config)).toBe(true);
+      expect(await limiter.checkLimit('u9', config)).toBe(false);
+
       limiter.destroy();
-      expect(limiter.getTrackedCount()).toBe(0);
+
+      expect(await limiter.checkLimit('u9', config)).toBe(true);
     });
 
-    it('prevents further cleanup callbacks (no error after destroy)', () => {
+    it('ne jette rien qu’on ne puisse rejouer (aucun minuteur à arrêter)', () => {
       limiter.destroy();
       expect(() => jest.advanceTimersByTime(60_000)).not.toThrow();
     });

@@ -135,6 +135,15 @@ describeWithRedisServer('Le plafond d’un budget socket est celui de la GRAPPE 
     expect(vuDepuisB.remaining).toBe(1);
   });
 
+  /**
+   * Le constat se fait par `getRateLimitInfo`, qui est une QUESTION pure.
+   *
+   * Un `checkLimit` posé ici pour « voir » si ça passe DÉBITE : un geste refusé
+   * coûte une unité partout dans le dépôt (#20795), si bien qu'une lecture par
+   * refus laisserait le seau un jeton au-dessus du plafond et ferait échouer le
+   * rendu qu'on mesure. C'est la forme « une garde conditionnée à ce qu'elle
+   * garde » appliquée à un témoin — l'instrument changeait l'état mesuré.
+   */
   it('un rendu fait sur A libère le jeton pour B — le crédit voyage aussi', async () => {
     const limiteurA = passerelleA.module.getSocketRateLimiter();
     const limiteurB = passerelleB.module.getSocketRateLimiter();
@@ -142,12 +151,50 @@ describeWithRedisServer('Le plafond d’un budget socket est celui de la GRAPPE 
     const premier = await limiteurA.spend('compte-3', BUDGET);
     await limiteurA.spend('compte-3', BUDGET);
     await limiteurA.spend('compte-3', BUDGET);
-    expect((await limiteurB.checkLimit('compte-3', BUDGET))).toBe(false);
+    expect((await limiteurB.getRateLimitInfo('compte-3', BUDGET)).remaining).toBe(0);
 
     await limiteurA.giveBack('compte-3', BUDGET, premier.window);
 
-    // Le seau est redescendu sous le plafond, et B le voit.
+    // Le seau est redescendu sous le plafond, et B le voit — puis le consomme.
+    expect((await limiteurB.getRateLimitInfo('compte-3', BUDGET)).remaining).toBe(1);
     expect(await limiteurB.checkLimit('compte-3', BUDGET)).toBe(true);
+    expect(await limiteurB.checkLimit('compte-3', BUDGET)).toBe(false);
+  });
+
+  /**
+   * La fenêtre roule par EXPIRATION, et le témoin doit la laisser expirer.
+   *
+   * Un `flushall` au milieu modéliserait mal le défaut : il détruit la fenêtre
+   * AVANT son terme, si bien que la suivante démarre dans la même seconde et
+   * porte donc la même identité (`reset` est un instant epoch en secondes).
+   * Le rendu la reconnaîtrait à tort — et le témoin accuserait l'identité
+   * alors que c'est l'instrument qui est faux.
+   *
+   * En production une fenêtre ne disparaît que par sa durée de vie, donc sa
+   * successeure se termine `windowMs` plus tard : les deux identités diffèrent
+   * d'au moins une seconde, puisque AUCUN budget ne descend sous 1 000 ms —
+   * invariant que `socket-rate-limiter-window-identity-21946.test.ts` gèle.
+   */
+  it('un rendu sur une fenêtre qui a ROULÉ est un no-op — jamais de dette', async () => {
+    const limiteurA = passerelleA.module.getSocketRateLimiter();
+    const COURT: RateLimitConfig = {
+      maxRequests: 3,
+      windowMs: 1_000,
+      keyPrefix: 'socket:test:grappe-court',
+    };
+
+    const premier = await limiteurA.spend('compte-7', COURT);
+
+    // On LAISSE la fenêtre expirer, puis une neuve charge son premier jeton.
+    await new Promise((resolve) => setTimeout(resolve, 1_300));
+    await limiteurA.spend('compte-7', COURT);
+    expect((await limiteurA.getRateLimitInfo('compte-7', COURT)).remaining).toBe(2);
+
+    await limiteurA.giveBack('compte-7', COURT, premier.window);
+
+    // Créditer la fenêtre NEUVE lui offrirait un jeton qu'elle n'a jamais
+    // chargé (#20795) : elle en porte toujours exactement un.
+    expect((await limiteurA.getRateLimitInfo('compte-7', COURT)).remaining).toBe(2);
   });
 
   it('un compte distinct garde son propre seau — la clé porte l’identité', async () => {
