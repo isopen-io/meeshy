@@ -54,6 +54,7 @@ const PULL_STATUS: Record<BatteryErrorCode, number> = {
   [BATTERY_ERROR_CODES.UNAVAILABLE]: 503,
   [BATTERY_ERROR_CODES.PULL_FORBIDDEN]: 403,
   [BATTERY_ERROR_CODES.PULL_TOO_SOON]: 429,
+  [BATTERY_ERROR_CODES.ASK_GONE]: 410,
 };
 
 /** Un accusé de la batterie rendu par REST : sa donnée, ou son refus sous le statut que son code dit. */

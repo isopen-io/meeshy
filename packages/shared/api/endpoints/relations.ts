@@ -18,6 +18,9 @@ export const activity = '/api/v1/relations/activity';
 /** GET /api/v1/relations/battery */
 export const battery = '/api/v1/relations/battery';
 
+/** POST /api/v1/relations/battery/asks/:askId/answer */
+export const batteryAsksByAskIdAnswer = (askId: string): string => `/api/v1/relations/battery/asks/${encodeURIComponent(askId)}/answer`;
+
 /** GET /api/v1/relations/:userId */
 export const byUserId = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}`;
 
@@ -26,6 +29,9 @@ export const byUserIdActivitySettings = (userId: string): string => `/api/v1/rel
 
 /** GET /api/v1/relations/:userId/battery */
 export const byUserIdBattery = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/battery`;
+
+/** POST /api/v1/relations/:userId/battery/ask */
+export const byUserIdBatteryAsk = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/battery/ask`;
 
 /** POST /api/v1/relations/:userId/battery/pull */
 export const byUserIdBatteryPull = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/battery/pull`;

@@ -52,8 +52,8 @@ describe('Pages longues — le texte reste mot pour mot', () => {
     about: '440934f41ee5918b',
     'child-safety': '2c5630eb00cf5dc1',
     partners: '4dcbeb4b485f5776',
-    privacy: '52781e4122a781a7',
-    terms: 'ca21adee26a544e8',
+    privacy: 'd658846aaec2e177',
+    terms: '7e1ccf9e0f3bb514',
   };
   for (const [route, page] of LONG_PAGES) {
     test(`/${route} : hors titres, le contenu est celui d’avant le gabarit`, () => {
@@ -115,7 +115,7 @@ describe('Pages longues — le gabarit rendu', () => {
   });
 
   test('la date et la durée de lecture suivent le titre', () => {
-    expect(html).toMatch(/<h1 class="inst-h1">Politique de confidentialité<\/h1><p class="inst-meta"><span>Dernière mise à jour : 22 octobre 2026<\/span><span>\d+ min de lecture<\/span><\/p>/);
+    expect(html).toMatch(/<h1 class="inst-h1">Politique de confidentialité<\/h1><p class="inst-meta"><span>Dernière mise à jour : 6 décembre 2026<\/span><span>\d+ min de lecture<\/span><\/p>/);
   });
 
   test('le titre de page n’emploie plus `text-screen`', () => {

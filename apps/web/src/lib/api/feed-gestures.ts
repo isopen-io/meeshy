@@ -4,10 +4,14 @@ import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 import { bookmarkSlotOf, withBookmark, withoutBookmark, type BookmarkSlot } from '@/lib/feed/bookmark-membership';
 import { togglePost, withServedCount, type PostToggleKind } from '@/lib/feed/interactions';
 
+import { translate } from '@/lib/i18n-catalog';
+import type { InterfaceLanguage } from '@/lib/interface-language';
+
 import { BOOKMARKS_QUERY_KEY } from './bookmarked-posts';
 import { findCardPost, invalidateCardPost, updateCardPost, writeCardCache } from './card-caches';
 import { newClientMessageId } from './client-message-id';
 import type { DataSource } from './config';
+import { dailyGestureLimitOf, dailyGestureLimitText, type DailyGestureLimit } from './daily-gesture-limit';
 import type { FeedInfiniteData, FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
 import { outcomeOf } from './outcome';
@@ -41,6 +45,10 @@ import { outcomeOf } from './outcome';
  *
  * LES ISSUES :
  * - succès : l'optimiste reflète déjà la réalité ; un compte servi le remplace.
+ * - LIMITE DU JOUR (`429` + `DAILY_REACTION_LIMIT`, #22300) : l'optimiste est
+ *   DÉFAIT et la limite DITE, avec son heure de reprise — rejouer avant
+ *   `resetAt` rend le même refus, ce n'est pas une panne (iOS
+ *   `DailyGestureLimitNotice`, Android `dailyGestureLimitMessage`).
  * - panne passagère (réseau, 5xx, 408/425/429 — `outcomeOf`) : l'optimiste
  *   RESTE, ANNONCÉ. Aucune promesse de rejeu : la file de reprise est #5868.
  * - 409 sur « aimer » : le lecteur a déjà réagi d'un autre emoji ailleurs, le
@@ -71,16 +79,28 @@ export type PostGestureDeps = {
  * serait-ce qu'UNE clé paramétrée du catalogue, même si ces trois-ci n'en
  * portent aucun.
  */
-type PostGestureMessageKey = 'feed.like.error' | 'post.bookmark.error' | 'feed.gesture.pending';
+type PostGestureMessageKey = 'feed.like.error' | 'post.bookmark.error' | 'feed.gesture.pending' | 'post.daily_limit.reaction.untimed';
 
-export type PostGestureResult =
-  | { readonly ok: true; readonly notice?: PostGestureMessageKey }
-  | { readonly ok: false; readonly message: PostGestureMessageKey };
+/** `dailyLimit` : la limite du jour atteinte — sa phrase porte l'heure de reprise, que `message` (sans heure) ne dit pas. */
+export type PostGestureRefusal = {
+  readonly ok: false;
+  readonly message: PostGestureMessageKey;
+  readonly dailyLimit?: DailyGestureLimit;
+};
+
+export type PostGestureResult = { readonly ok: true; readonly notice?: PostGestureMessageKey } | PostGestureRefusal;
 
 /** `feed.like.error` et `post.bookmark.error` (`Localizable.xcstrings`). */
 export const LIKE_FAILED_MESSAGE: PostGestureMessageKey = 'feed.like.error';
 export const BOOKMARK_FAILED_MESSAGE: PostGestureMessageKey = 'post.bookmark.error';
 export const GESTURE_PENDING_MESSAGE: PostGestureMessageKey = 'feed.gesture.pending';
+/** La limite du jour SANS heure — un hôte qui ne lit que `message` dit déjà la vérité. */
+export const LIKE_DAILY_LIMIT_MESSAGE: PostGestureMessageKey = 'post.daily_limit.reaction.untimed';
+
+/** Ce que l'hôte DIT d'un refus : la limite du jour avec son heure de reprise, sinon la phrase de sa clé. */
+export function postGestureRefusalText(language: InterfaceLanguage, refusal: PostGestureRefusal): string {
+  return refusal.dailyLimit === undefined ? translate(language, refusal.message) : dailyGestureLimitText(language, refusal.dailyLimit);
+}
 
 const inFlight = new Set<string>();
 
@@ -168,6 +188,11 @@ export async function performPostGesture(params: {
       return { ok: true };
     }
 
+    const dailyLimit = dailyGestureLimitOf(result);
+    if (dailyLimit !== null) {
+      setOn(!on);
+      return { ok: false, message: LIKE_DAILY_LIMIT_MESSAGE, dailyLimit };
+    }
     if (outcomeOf(result) !== 'permanent') return { ok: true, notice: GESTURE_PENDING_MESSAGE };
 
     setOn(!on);

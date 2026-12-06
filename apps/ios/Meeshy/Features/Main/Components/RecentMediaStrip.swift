@@ -549,6 +549,8 @@ final class RecentMediaStripModelHolder: ObservableObject {
     init(make: @escaping () -> RecentMediaStripModel = { RecentMediaStripModel() }) {
         self.make = make
     }
+
+    nonisolated deinit {}
 }
 
 // ============================================================================

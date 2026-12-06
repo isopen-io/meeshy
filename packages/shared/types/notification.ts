@@ -86,6 +86,8 @@ export enum NotificationTypeEnum {
   RELATION_ACQUAINTANCE = 'relation_acquaintance',
   /** La batterie d'un Proche ou d'un Sang l'empêchera bientôt de répondre (#14147) : le palier est dans les métadonnées. */
   DEVICE_BATTERY = 'device_battery',
+  /** « Tu as la charge ? » — un Sang demande, Oui / Non envoie mon niveau une fois. */
+  DEVICE_BATTERY_ASK = 'device_battery_ask',
   /** Le téléphone d'un Proche ou d'un Sang est injoignable, ou répond de nouveau (#18737). */
   DEVICE_UNREACHABLE = 'device_unreachable',
   /** « Tout va bien ? » — à soi, quand son téléphone est resté inactif au-delà du délai choisi (#18738). */

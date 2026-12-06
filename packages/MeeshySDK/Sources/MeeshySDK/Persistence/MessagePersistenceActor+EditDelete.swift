@@ -47,7 +47,7 @@ extension MessagePersistenceActor {
                 let edit = PendingEdit(newContent: newContent, editedAt: editedAt,
                                        marksEdited: marksEdited, noticeJson: noticeJson, authorship: authorship)
                 if let kept = events.edit, kept.editedAt > edit.editedAt { return }
-                events.edit = edit
+                events.keep(edit)
             }
             return
         }
@@ -56,7 +56,7 @@ extension MessagePersistenceActor {
     }
 
     /// Une modification servie, sous la garde d'ordre.
-    private func applyServerEdit(
+    func applyServerEdit(
         localId: String, newContent: String, editedAt: Date, marksEdited: Bool, noticeJson: Data?,
         authorship: EditAuthorship = .untouched
     ) throws {
@@ -202,14 +202,11 @@ extension MessagePersistenceActor {
 
     // MARK: - Événements arrivés avant leur message
     //
-    // Un `message:new` passe par le flux d'écriture ; `message:deleted`,
-    // `message:edited` et `reaction:*` s'écrivent tout de suite. Ils trouvaient
-    // la table sans la ligne, ne faisaient rien, puis l'insertion posait le
-    // message intact : « supprimé pour tous », il restait lisible ; modifié,
-    // il gardait l'ancien texte ; la réaction n'apparaissait jamais. Ces
-    // événements sont gardés et rejoués quand la ligne arrive. Bornés en
-    // NOMBRE (le plus ancien part) et en DURÉE : ceux d'un message qu'on ne
-    // recevra jamais — hors de la fenêtre chargée — ne s'accumulent pas.
+    // Un `message:new` passe par le flux d'écriture ; `message:deleted`, `message:edited`, `reaction:*` et
+    // `message:translation` s'écrivent tout de suite. Sans la ligne, « supprimé pour tous » restait lisible, une
+    // modification gardait l'ancien texte, une réaction n'apparaissait jamais, une traduction restait en clair sous
+    // une ligne née chiffrée ou déjà ouverte. Ils attendent la ligne et se rejouent à son arrivée, bornés en NOMBRE
+    // et en DURÉE : ceux d'un message qu'on ne recevra jamais ne s'accumulent pas.
 
     func rowExists(_ localId: String) throws -> Bool {
         try dbWriter.read { db in
@@ -228,22 +225,7 @@ extension MessagePersistenceActor {
         pendingRowEvents.dropExpired(now: now)
         for id in ids {
             guard let events = pendingRowEvents.take(id) else { continue }
-            do {
-                if let edit = events.edit {
-                    try applyServerEdit(localId: id, newContent: edit.newContent, editedAt: edit.editedAt,
-                                        marksEdited: edit.marksEdited, noticeJson: edit.noticeJson,
-                                        authorship: edit.authorship)
-                }
-                for change in events.reactions { try mutateReactions(localId: id, change: change) }
-                for removal in events.attachmentRemovals { try MessageAttachmentRemovalStore.apply(removal, toMessage: id, on: self) }
-                if let tombstone = events.tombstone {
-                    try markDeleted(localId: id, deletedAt: tombstone.deletedAt,
-                                    sparingOpenedViewOnce: tombstone.sparingOpenedViewOnce, expired: tombstone.expired,
-                                    awaitingConfirmation: tombstone.awaitingConfirmation, origin: tombstone.origin)
-                }
-            } catch {
-                Logger.messages.error("replayPendingRowEvents failed for \(id, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            }
+            events.replay(onto: id, on: self)
         }
     }
 

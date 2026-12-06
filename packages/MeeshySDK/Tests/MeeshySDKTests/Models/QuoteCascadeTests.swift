@@ -223,6 +223,24 @@ final class QuoteCascadeTests: XCTestCase {
         XCTAssertEqual(try Self.ids(in: queue), ["m-autre", "m-eph"])
     }
 
+    func test_purge_ofADeadEphemeral_takesItsTranslations_whateverItsExpiresAt() async throws {
+        let (actor, queue) = try Self.makeActor()
+        try await actor.insertOptimistic(Self.record(id: "m-eph", flags: [.ephemeral], duration: 60))
+        try await actor.insertOptimistic(Self.record(id: "m-autre"))
+        for id in ["m-eph", "m-autre"] {
+            try await MessageEnrichmentWriter.save([
+                TranslationData(id: "t-\(id)", messageId: id, sourceLanguage: "en", targetLanguage: "fr",
+                                translatedContent: "traduit", translationModel: "nllb")
+            ], into: actor)
+        }
+        XCTAssertEqual(try queue.read { try TranslationRecord.fetchCount($0) }, 2, "précondition : le vivant les garde")
+
+        try await actor.purgeQuoteCascade(fromDead: ["m-eph"], ledger: FixedLedger(), now: Self.t0)
+
+        XCTAssertEqual(try queue.read { try TranslationRecord.fetchAll($0).map(\.messageLocalId) }, ["m-autre"],
+                       "la mort constatée emporte la traduction du mort, jamais celle d'un autre")
+    }
+
     func test_messageExpired_ofTheQuotedFlameEye_purgesAViewOnceReply_evenWhenTheFlameIsNotStored() async throws {
         let (actor, queue) = try Self.makeActor()
         try await actor.insertOptimistic(try Self.record(id: "m-reply", replyingTo: Self.quote(of: "m-flamme"), flags: [.viewOnce]))

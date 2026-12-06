@@ -215,6 +215,12 @@ import type {
   NowPlayingUpdatePayload,
 } from '../now-playing.js';
 import type {
+  BatteryAskAck,
+  BatteryAskAnswerAck,
+  BatteryAskAnswerPayload,
+  BatteryAskAnsweredEventData,
+  BatteryAskedEventData,
+  BatteryAskPayload,
   BatteryChangedEventData,
   BatteryClearedEventData,
   BatteryPullAck,
@@ -455,6 +461,8 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.BATTERY_CHANGED]: (data: BatteryChangedEventData) => void;
   [SERVER_EVENTS.BATTERY_CLEARED]: (data: BatteryClearedEventData) => void;
   [SERVER_EVENTS.BATTERY_PULL_REQUESTED]: (data: BatteryPullRequestedEventData) => void;
+  [SERVER_EVENTS.BATTERY_ASKED]: (data: BatteryAskedEventData) => void;
+  [SERVER_EVENTS.BATTERY_ASK_ANSWERED]: (data: BatteryAskAnsweredEventData) => void;
   [SERVER_EVENTS.TRACKING_LINK_CLICKED]: (data: TrackingLinkClickedEventData) => void;
   [SERVER_EVENTS.SHARE_LINK_ARRIVAL]: (data: ShareLinkArrivalEventData) => void;
   [SERVER_EVENTS.COMMUNITY_LINK_ENTRY]: (data: CommunityLinkEntryEventData) => void;
@@ -685,6 +693,8 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.NOW_PLAYING_CLEAR]: (data: Record<string, never>, callback?: (response: NowPlayingClearAck) => void) => void;
   [CLIENT_EVENTS.BATTERY_REPORT]: (data: BatteryReport, callback?: (response: BatteryReportAck) => void) => void;
   [CLIENT_EVENTS.BATTERY_PULL]: (data: BatteryPullPayload, callback?: (response: BatteryPullAck) => void) => void;
+  [CLIENT_EVENTS.BATTERY_ASK]: (data: BatteryAskPayload, callback?: (response: BatteryAskAck) => void) => void;
+  [CLIENT_EVENTS.BATTERY_ASK_ANSWER]: (data: BatteryAskAnswerPayload, callback?: (response: BatteryAskAnswerAck) => void) => void;
   [CLIENT_EVENTS.SHARED_LOCATION_START]: (data: SharedLocationStartPayload, callback?: (response: SharedLocationAck) => void) => void;
   [CLIENT_EVENTS.SHARED_LOCATION_UPDATE]: (data: SharedLocationUpdatePayload, callback?: (response: SharedLocationAck) => void) => void;
   [CLIENT_EVENTS.SHARED_LOCATION_STOP]: (data: Record<string, never>, callback?: (response: SharedLocationStopAck) => void) => void;
