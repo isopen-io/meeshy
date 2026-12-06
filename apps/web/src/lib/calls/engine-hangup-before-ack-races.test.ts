@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
-import { DIRECT, flush, harness, stream, track, type FakeTrack } from '@/test-support/call-engine-harness';
+import { DIRECT, flush, harness, PEER, stream, track, type FakeTrack } from '@/test-support/call-engine-harness';
 
 import type { CameraEffectsPort } from './camera-effects';
 import { resetCallTransportForTests } from './call-transport';
@@ -18,8 +18,12 @@ afterEach(() => resetCallTransportForTests());
 
 const deferred = <T>() => {
   let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((settle) => (resolve = settle));
-  return { promise, resolve };
+  let reject: (reason: unknown) => void = () => undefined;
+  const promise = new Promise<T>((settle, fail) => {
+    resolve = settle;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
 };
 
 /* Un accusé par requête, dans l'ordre des requêtes : chaque `await` du transport consomme le suivant. */
@@ -119,5 +123,56 @@ describe('la caméra d’un appel vidéo raccroché pendant son ouverture', () =
     expect(released).toEqual([processed as unknown as MediaStreamTrack]);
     expect((microphone as FakeTrack).readyState).toBe('ended');
     expect(h.requested).toHaveLength(0);
+  });
+});
+
+describe('le micro de l’appel suivant survit au micro tardif de l’appel abandonné', () => {
+  test('l’appel relancé pendant que l’ancien micro s’ouvre encore se connecte au pair avec SON micro', async () => {
+    const slow = deferred<MediaStream>();
+    const oldMicrophone = track('audio');
+    const newMicrophone = track('audio');
+    let calls = 0;
+    const h = harness({
+      acquireMedia: () => {
+        calls += 1;
+        return calls === 1 ? slow.promise : Promise.resolve(stream([newMicrophone]));
+      },
+    });
+    const first = h.engine.start(DIRECT);
+    await flush();
+    h.engine.hangup();
+    await h.engine.start(DIRECT);
+    slow.resolve(stream([oldMicrophone]));
+    await first;
+
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } });
+    await flush();
+
+    expect((oldMicrophone as FakeTrack).readyState).toBe('ended');
+    expect((newMicrophone as FakeTrack).readyState).toBe('live');
+    expect(h.links).toHaveLength(1);
+    expect(h.links[0]?.deps.localStream.getAudioTracks()[0]).toBe(newMicrophone as unknown as MediaStreamTrack);
+  });
+});
+
+describe('l’échec tardif du micro de l’appel abandonné', () => {
+  test('ne termine pas l’appel relancé entre-temps', async () => {
+    const slow = deferred<MediaStream>();
+    let calls = 0;
+    const h = harness({
+      acquireMedia: () => {
+        calls += 1;
+        return calls === 1 ? slow.promise : Promise.resolve(stream([track('audio')]));
+      },
+    });
+    const first = h.engine.start(DIRECT);
+    await flush();
+    h.engine.hangup();
+    await h.engine.start(DIRECT);
+    slow.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
+    await first;
+
+    expect(h.call()?.phase.kind).toBe('outgoing');
+    expect(h.call()?.callId).toBe('call-1');
   });
 });
