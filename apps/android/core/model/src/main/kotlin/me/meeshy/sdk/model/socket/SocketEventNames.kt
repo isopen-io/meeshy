@@ -278,6 +278,8 @@ object SocketEventNames {
     const val RELATION_RITUAL_STARTED = "relation:ritual-started"
     const val RELATION_RITUAL_PROGRESS = "relation:ritual-progress"
     const val RELATION_RITUAL_COMPLETED = "relation:ritual-completed"
+    // un réglage accordé à une personne a changé sur un de MES appareils (#19397, #22123) : à MA seule room
+    const val RELATION_SETTINGS_CHANGED = "relation:settings-changed"
     const val BRING_STOPPED = "bring:stopped"
 
     // talkie (#13935, #16675) : serveur -> client, sur la room `user:<id>` ; le fragment voyage en binaire natif
@@ -554,6 +556,7 @@ object SocketEventNames {
         RELATION_RITUAL_STARTED,
         RELATION_RITUAL_PROGRESS,
         RELATION_RITUAL_COMPLETED,
+        RELATION_SETTINGS_CHANGED,
         BRING_STOPPED,
         TALKIE_INCOMING,
         TALKIE_CHUNK,

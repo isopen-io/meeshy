@@ -15,6 +15,8 @@ const dePublicEntry = {
   'login.error.rateLimited': 'Zu viele Anmeldeversuche. Versuche es in ein paar Minuten erneut.',
   'login.error.invalidCredentials': 'Ungültige Anmeldedaten.',
   'login.error.generic': 'Anmeldung fehlgeschlagen – versuche es gleich erneut. ({code})',
+  'forgotPassword.error.rateLimited': 'Zu viele Anfragen. Versuche es in ein paar Minuten erneut.',
+  'forgotPassword.error.generic': 'E-Mail konnte nicht gesendet werden – versuche es gleich erneut. ({code})',
   'login.twoFactor.title': 'Zwei-Faktor-Authentifizierung',
   'login.twoFactor.lead': 'Gib den Code aus deiner Authentifizierungs-App ein.',
   'login.twoFactor.code': '6-stelliger Code',

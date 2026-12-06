@@ -1,9 +1,12 @@
 package me.meeshy.sdk.session
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.ProfileEditApply
 import me.meeshy.sdk.model.ProfileGuard
@@ -42,6 +45,15 @@ class SessionRepository @Inject constructor(
     /** Horloge de la limite d'une relecture par minute ; remplaçable par les tests. */
     internal var nowMillis: () -> Long = System::currentTimeMillis
 
+    /**
+     * #22174 — où l'identité gardée se relit ET se publie. Hors du fil appelant : au démarrage à froid, le fil principal
+     * est pris des secondes par la composition, et la liste attendait le lecteur derrière elle. Remplaçable par les tests.
+     */
+    internal var restoreOn: CoroutineDispatcher = Dispatchers.IO
+
+    /** Changer de génération et écrire l'identité, ou vérifier la génération et publier l'identité gardée : jamais entrelacés. */
+    private val identityTransition = Any()
+
     private var lastRevalidatedAtMillis: Long? = null
 
     private val _currentUser = MutableStateFlow<MeeshyUser?>(null)
@@ -73,8 +85,10 @@ class SessionRepository @Inject constructor(
      * startup flow) reads back.
      */
     fun adopt(user: MeeshyUser, origin: SessionOrigin = SessionOrigin.LOGIN) {
-        if (tokenStore.userId != user.id) transition.bumpGeneration()
-        _currentUser.value = user
+        synchronized(identityTransition) {
+            if (tokenStore.userId != user.id) transition.bumpGeneration()
+            _currentUser.value = user
+        }
         tokenStore.userId = user.id
         identities.remember(user)
         _sessionOrigin.value = origin
@@ -208,13 +222,18 @@ class SessionRepository @Inject constructor(
      * Démarrage à froid : l'identité gardée du compte des jetons se sert avant la relecture du serveur, qui la remplace
      * si elle aboutit — hors ligne, l'app garde le nom, l'avatar et les langues du compte au lieu d'un compte sans nom.
      */
-    private suspend fun restoreRemembered(generation: Long) {
+    private suspend fun restoreRemembered(generation: Long) = withContext(restoreOn) { publishRemembered(generation) }
+
+    private suspend fun publishRemembered(generation: Long) {
         if (_currentUser.value != null) return
         val userId = tokenStore.userId?.takeIf { it.isNotBlank() } ?: return
         val remembered = identities.recall(userId) ?: return
-        if (generation != transition.generation || _currentUser.value != null || remembered.id != userId) return
-        _currentUser.value = remembered
-        _hasResolvedStoredSession.value = true
+        val published = synchronized(identityTransition) {
+            val current = generation == transition.generation && _currentUser.value == null && remembered.id == userId
+            if (current) _currentUser.value = remembered
+            current
+        }
+        if (published) _hasResolvedStoredSession.value = true
     }
 
     /** Efface du coffre le profil gardé pour [userId], le compte qui quitte l'appareil ; les autres comptes gardent le leur. */
@@ -222,8 +241,10 @@ class SessionRepository @Inject constructor(
 
     /** Drop the identity on logout / account switch. */
     fun clear() {
-        transition.bumpGeneration()
-        _currentUser.value = null
+        synchronized(identityTransition) {
+            transition.bumpGeneration()
+            _currentUser.value = null
+        }
         _sessionOrigin.value = null
         tokenStore.userId = null
     }
