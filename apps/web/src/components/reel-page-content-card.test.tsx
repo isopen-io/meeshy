@@ -6,8 +6,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { REEL_STUDIO } from '@/lib/api/fixtures-reels';
 import { postQueryKey } from '@/lib/api/publication-detail';
+import type { SocialEventV2Input } from '@/lib/api/social-events-v2-types';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { readingTelemetry } from '@/lib/view/reading-telemetry';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ReelPage } from './reel-page';
@@ -160,5 +162,25 @@ describe('les autres liens de la légende d’un réel restent touchables', () =
     expect(link?.getAttribute('href')).toBe('/u/kofi');
     expect(link?.hasAttribute('target')).toBe(false);
     expect(cardSlotOf(el)).toBeNull();
+  });
+});
+
+describe('un tap dans la carte appartient au contenu cité, pas au réel', () => {
+  test('toucher l’auteur du post cité n’émet aucun profile_tap au nom du réel', async () => {
+    const recorded: SocialEventV2Input[] = [];
+    const original = readingTelemetry.recordV2;
+    const keepHere = (event: Event) => event.preventDefault();
+    readingTelemetry.recordV2 = (event) => void recorded.push(event);
+    window.addEventListener('click', keepHere, true);
+    try {
+      const el = await reelWithCaption(`La recette de Kofi https://meeshy.me/post/${SHARED_ID}`);
+      const author = cardSlotOf(el)?.querySelector<HTMLElement>('a[href="/u/kofi"]') ?? null;
+      expect(author).not.toBeNull();
+      await act(async () => author?.click());
+      expect(recorded.filter((event) => event.type === 'interaction' && event.target.id === REEL_ID)).toHaveLength(0);
+    } finally {
+      window.removeEventListener('click', keepHere, true);
+      readingTelemetry.recordV2 = original;
+    }
   });
 });
