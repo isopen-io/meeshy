@@ -54,7 +54,7 @@ import me.meeshy.sdk.model.composer.ComposerTextFormat
 import me.meeshy.sdk.model.composer.ComposerToolbarLaw
 import me.meeshy.sdk.model.composer.ComposerMinimizeOutcome
 import me.meeshy.sdk.model.composer.ConversationComposerFold
-import me.meeshy.ui.component.recording.VoiceRecordingPill
+import me.meeshy.ui.component.recording.ComposerRecordingPlate
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -437,8 +437,8 @@ internal fun ChatComposer(
                         onDismiss = { cameraChooserOpen = false },
                     )
                 }
-                if (replyBanner != null) ComposerReplyRow(replyBanner, accentColor, onCancelReply)
                 if (isEditing) ComposerEditRow(editingOriginalText, onCancelEdit)
+                if (replyBanner != null) ComposerReplyRow(replyBanner, accentColor, onCancelReply)
                 pendingSlot?.invoke()
                 if (clipboardContent != null) {
                     ClipboardContentPreview(
@@ -515,11 +515,12 @@ internal fun ChatComposer(
                     )
                 }
                 when {
-                    voice.isRecording -> VoiceRecordingPill(
+                    voice.isRecording -> ComposerRecordingPlate(
                         session = voice.session,
                         accentColor = accentColor,
+                        secondaryColor = secondaryColor,
                         onCancel = voice.cancel,
-                        onStop = voice.finish,
+                        onKeep = voice.finish,
                         onSend = {
                             pendingCountAtVoiceSend = pendingAttachmentCount
                             voice.finish()
