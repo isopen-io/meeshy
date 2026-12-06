@@ -17,7 +17,7 @@ final class AttachmentSizeCeilingTests: XCTestCase {
 
     func test_family_followsTheMimeType() {
         XCTAssertEqual(AttachmentSizeCeiling.family(forMimeType: "image/heic"), .image)
-        XCTAssertEqual(AttachmentSizeCeiling.family(forMimeType: "AUDIO/MPEG"), .audio)
+        XCTAssertEqual(AttachmentSizeCeiling.family(forMimeType: "audio/webm;codecs=opus"), .audio)
         XCTAssertEqual(AttachmentSizeCeiling.family(forMimeType: "video/quicktime"), .video)
         XCTAssertEqual(AttachmentSizeCeiling.family(forMimeType: "application/pdf"), .document)
         XCTAssertEqual(AttachmentSizeCeiling.family(forMimeType: "text/plain"), .document)
@@ -36,5 +36,24 @@ final class AttachmentSizeCeilingTests: XCTestCase {
 
     func test_verdict_aDocumentOfAHundredAndOneMB_isAccepted() {
         XCTAssertEqual(AttachmentSizeCeiling.verdict(mimeType: "application/pdf", byteCount: 101 * mebibyte), .accepted)
+    }
+
+    // MARK: - La famille est celle de la passerelle : listes fermées, jamais le préfixe
+
+    func test_family_ofAnImageOutsideTheAcceptedList_isDocument() {
+        XCTAssertEqual(AttachmentSizeCeiling.family(forMimeType: "image/tiff"), .document)
+        XCTAssertEqual(AttachmentSizeCeiling.family(forMimeType: "image/vnd.adobe.photoshop"), .document)
+        XCTAssertEqual(AttachmentSizeCeiling.family(forMimeType: "image/x-adobe-dng"), .document)
+        XCTAssertEqual(AttachmentSizeCeiling.family(forMimeType: "image/bmp"), .document)
+        XCTAssertEqual(AttachmentSizeCeiling.family(forMimeType: "image/svg+xml"), .document)
+    }
+
+    func test_verdict_aTiffOrAPsdOfAHundredAndOneMB_isAccepted() {
+        XCTAssertEqual(AttachmentSizeCeiling.verdict(mimeType: "image/tiff", byteCount: 101 * mebibyte), .accepted)
+        XCTAssertEqual(AttachmentSizeCeiling.verdict(mimeType: "image/vnd.adobe.photoshop", byteCount: 101 * mebibyte), .accepted)
+    }
+
+    func test_verdict_aMatroskaVideoOfFiveHundredAndOneMB_isRefusedAtTheDocumentCeiling() {
+        XCTAssertEqual(AttachmentSizeCeiling.verdict(mimeType: "video/x-matroska", byteCount: 501 * mebibyte), .refused(maxMB: 500))
     }
 }
