@@ -32,7 +32,12 @@ import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
 import me.meeshy.ui.component.viewer.ImageViewerExit
-import me.meeshy.ui.component.viewer.ImageViewerMoreMenu
+import me.meeshy.ui.component.viewer.ImageViewerMenuHost
+import me.meeshy.ui.component.viewer.ImageViewerMoreButton
+import me.meeshy.ui.component.viewer.ViewerWindowCoversBars
+import me.meeshy.ui.component.viewer.asExit
+import me.meeshy.ui.component.viewer.asMenuAction
+import me.meeshy.ui.component.viewer.rememberImageViewerMenu
 import me.meeshy.ui.component.viewer.ViewerDialog
 import me.meeshy.ui.component.viewer.ViewerExitNotice
 import me.meeshy.ui.component.viewer.ViewerExitNoticeCapsule
@@ -79,7 +84,9 @@ public fun MeeshyVideoViewer(
         onDismissRequest = onDismiss,
         properties = viewerDialogProperties(secure),
     ) {
+        ViewerWindowCoversBars()
         val stage = rememberVideoStageState()
+        val menu = rememberImageViewerMenu()
         var chrome by remember { mutableStateOf(FullscreenChromeState.Initial) }
         val pip = rememberVideoPictureInPicture(
             presentation = VideoPresentation.FULLSCREEN,
@@ -138,7 +145,7 @@ public fun MeeshyVideoViewer(
                                 onClick = pip.enter,
                             )
                         }
-                        if (exits.isNotEmpty()) ImageViewerMoreMenu(exits = exits, isBusy = isBusy, onExit = onExit)
+                        if (exits.isNotEmpty()) ImageViewerMoreButton(menu = menu, isBusy = isBusy)
                     },
                 )
                 VideoStageTrack(
@@ -161,6 +168,11 @@ public fun MeeshyVideoViewer(
                         ),
                 )
             }
+            ImageViewerMenuHost(
+                menu = menu,
+                entries = exits.map { it.asMenuAction() },
+                onSelect = { action -> action.asExit()?.let(onExit) },
+            )
         }
     }
 }

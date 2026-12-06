@@ -75,10 +75,13 @@ class AudioFullscreenReplyController @Inject constructor(
     }
 
     /** Le message de la fenêtre qui porte [source] ; `null` s'il en est sorti, n'est pas accusé ou vit dans une autre conversation. */
-    internal fun carrierOf(source: AudioFullscreenSource): ApiMessage? {
+    internal fun carrierOf(source: AudioFullscreenSource): ApiMessage? = carrierOf(source.carrierId)
+
+    /** Le même porteur, nommé par son seul identifiant : la page d'une image en plein écran (#21926). */
+    internal fun carrierOf(messageId: String): ApiMessage? {
         val host = host ?: return null
         return host.messages.value
-            .firstOrNull { it.message.id == source.carrierId && it.sendState == LocalSendState.SYNCED }
+            .firstOrNull { it.message.id == messageId && it.sendState == LocalSendState.SYNCED }
             ?.message
             ?.takeIf { it.conversationId == host.conversationId }
     }

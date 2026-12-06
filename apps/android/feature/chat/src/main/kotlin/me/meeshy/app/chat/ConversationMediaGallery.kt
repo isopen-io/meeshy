@@ -39,6 +39,9 @@ public data class GalleryPage(
      * captures et ne copie rien dans le cache disque d'images tant qu'elle la montre.
      */
     val shieldsCapture: Boolean = false,
+    /** Le message qui porte la pièce et la pièce elle-même : les actions du plein écran s'y appliquent (#21926). */
+    val messageId: String? = null,
+    val attachmentId: String? = null,
 )
 
 /**
@@ -173,6 +176,8 @@ public object ConversationMediaGallery {
                         alt = it.alt,
                         isProtected = isProtected || !message.exitOffer.offers(MessageExit.SAVE),
                         shieldsCapture = isProtected || message.exitOffer.capture.shieldsCapture(),
+                        messageId = message.messageId,
+                        attachmentId = it.attachmentId,
                     ),
                 )
             }
