@@ -205,6 +205,18 @@ final class ComposerFileImporterTests: XCTestCase {
         XCTAssertTrue(state.fileDoorAfterAlert)
     }
 
+    func test_cancel_closesTheAlert_andRetainsNoDoor() {
+        var state = ConversationComposerState()
+        state.fileImportIssue = .tooLarge(fileName: "archive.pdf", maxMB: 500)
+
+        state.dismissFileImportIssue()
+        state.alertHasLeft(allowance: .unrestricted)
+
+        XCTAssertNil(state.fileImportIssue)
+        XCTAssertFalse(state.fileDoorAfterAlert)
+        XCTAssertFalse(state.showFilePicker)
+    }
+
     func test_alertHasLeft_withoutAPendingDoor_opensNothing() {
         var state = ConversationComposerState()
 

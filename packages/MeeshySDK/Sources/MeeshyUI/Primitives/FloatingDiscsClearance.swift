@@ -155,6 +155,9 @@ private struct FloatingDiscsClearanceModifier: ViewModifier {
     @Environment(\.floatingDiscFrames) private var discs
     @Environment(\.floatingDiscsYield) private var yieldSignal
     @State private var listId = UUID()
+    /// La liste est à l'écran. Recouverte par un écran poussé, elle peut encore rapporter un défilement
+    /// (la transition la déplace) : elle ne parle alors plus aux disques, qui appartiennent à l'écran du dessus.
+    @State private var isOnScreen = false
     @ScaledMetric(relativeTo: .body) private var leadZone = FloatingDiscsClearance.leadZone
     @State private var listTop: CGFloat?
     @State private var probe = FloatingDiscsListTopProbe()
@@ -175,12 +178,13 @@ private struct FloatingDiscsClearanceModifier: ViewModifier {
             .adaptiveOnChange(of: isAtRest) { _, _ in settle(); reportYield() }
             .adaptiveOnChange(of: isActive) { _, _ in reportYield() }
             .adaptiveOnChange(of: discs.isEmpty) { _, _ in reportYield() }
-            .onAppear { reportYield() }
-            .onDisappear { yieldSignal?.list(listId, yields: false) }
+            .onAppear { isOnScreen = true; reportYield() }
+            .onDisappear { isOnScreen = false; reportYield() }
     }
 
     private func reportYield() {
-        yieldSignal?.list(listId, yields: isActive && FloatingDiscsClearance.discsYield(listIsAtRest: isAtRest, discs: discs))
+        let yields = isOnScreen && isActive && FloatingDiscsClearance.discsYield(listIsAtRest: isAtRest, discs: discs)
+        yieldSignal?.list(listId, yields: yields)
     }
 
     private func settle() {
