@@ -102,7 +102,7 @@ struct ReelRepostEmbedCell: View {
                 } label: {
                     reelCard(repost)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ElasticPressButtonStyle())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Self.reelCardAccessibilityLabel(for: repost))
                 .accessibilityHint(String(localized: "feed.reel.repost.hint", defaultValue: "Appuyez deux fois pour ouvrir le réel", bundle: .main))

@@ -124,6 +124,9 @@ struct RootView: View {
     /// La géométrie mesurée par le conteneur des boutons : l'échelle du menu et
     /// l'ancre des réels lisent la même.
     @State private var floatingGeometry: FloatingButtonGeometry?
+    /// Une liste défilée sous les disques les efface jusqu'à son retour en haut (#22115). Tenu en `@State` :
+    /// seul le chrome flottant l'observe, la racine ne se redessine pas quand il bascule.
+    @State private var floatingDiscsYield = FloatingDiscsYield()
     /// L'onboarding recouvre le chrome ; les boutons flottants, posés au-dessus
     /// du chrome, s'effacent tant qu'il est là.
     @ObservedObject private var onboardingPresence: OnboardingPresenceSignal
@@ -206,7 +209,7 @@ struct RootView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.clear)
-            .environment(\.floatingDiscFrames, floatingDiscFrames)
+            .publishesFloatingDiscs(floatingDiscFrames, yield: floatingDiscsYield)
             .opacity(reelsCoverScreen ? 0 : 1)
 
             // 3. Feed overlay — retenu une fois ouvert : le cacher ne le
@@ -758,6 +761,7 @@ struct RootView: View {
     private var floatingChrome: some View {
         ZStack { floatingChromeContent }
             .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: floatingChromeIsShown)
+            .modifier(YieldsToScrolledList(signal: floatingDiscsYield))
     }
 
     /// Les listes des écrans de premier niveau commencent sous les disques au repos (#22115) ; publiés même
