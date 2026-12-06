@@ -81,6 +81,8 @@ struct LocationMapPinsLayer: View {
     var meFace: UnifiedMapPersonFace?
     var meId: String?
     var meIsSelected = false
+    /// Ma batterie lue sur l'appareil, en badge sur mon épingle (#22199) ; `nil` : aucun badge.
+    var meBattery: UnifiedMapSelfBattery?
     /// Toucher mon épingle : l'hôte ouvre ma fiche.
     var onSelectMe: (() -> Void)?
     var focusedName: String?
@@ -170,10 +172,17 @@ struct LocationMapPinsLayer: View {
         let hint = onSelectMe == nil ? nil : UnifiedMapSelfCopy.open
         if let meFace, let meId {
             MeeshyMapPin(label: label, isLive: meShare != .notShared, isSelected: meIsSelected, hint: hint,
-                         onPress: onSelectMe) {
-                UnifiedMapPersonAvatar(userId: meId, face: meFace, size: CGFloat(Self.diameter(meIsSelected)))
-                    .accessibilityHidden(true)
-            }
+                         onPress: onSelectMe,
+                         content: {
+                             UnifiedMapPersonAvatar(userId: meId, face: meFace, size: CGFloat(Self.diameter(meIsSelected)))
+                                 .accessibilityHidden(true)
+                         },
+                         badge: { EmptyView() }, above: { EmptyView() },
+                         below: {
+                             if let meBattery {
+                                 UnifiedMapSelfBatteryBadge(battery: meBattery).equatable().allowsHitTesting(false)
+                             }
+                         })
         } else {
             MeeshyMapPin(label: label, kind: .own, isSelected: meIsSelected, hint: hint, onPress: onSelectMe) {
                 MeeshyMapPinOwnContent()
