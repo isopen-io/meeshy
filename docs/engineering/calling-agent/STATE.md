@@ -3759,6 +3759,11 @@ socket jusqu'au client.
   - Réserve a : « le serveur coupe » n'est pas mesuré contre uvicorn. La docstring et la décision le donnent désormais comme une hypothèse.
   - Réserve b : les témoins R2 et R3 sont sautés hors Linux (`/proc`).
   - Réserve c : la décision cite maintenant #22128.
+- **Rouge de `dev` traité dans le même lot (#22144)** : le run 47589056158 de `dev` (sha `78d9d4ce`) a rendu « Traducteur · tests Python » rouge sur `test_no_descriptor_leaks_when_translated_is_absent_or_a_link` (`53 == 54`). Le témoin comptait tous les descripteurs du processus.
+  - `c50534233` : `_open_fds_under(tmp_path)` ne liste plus que les cibles sous la racine du test, et deux témoins gardent ce helper.
+  - Mutations qui retirent un `os.close` (`served_audio_response.py:89`, `audio_file_guard.py:85`, `audio_file_guard.py:100`) : 18, 5 et 1 rouges.
+  - L'ancien compte global, remis dans le nouveau témoin, reproduit la signature de la CI (`12 == 13`).
+  - 87 passed, 5 passes de suite, rejoué par l'orchestrateur sur l'arbre fusionné.
 - **Limites** :
   - La combinaison F2 + M10 fige encore la suite. Seul le `timeout-minutes` du job CI la borne.
   - Rien n'a été vérifié sous un serveur HTTP réel.
