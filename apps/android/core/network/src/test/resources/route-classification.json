@@ -463,9 +463,7 @@
     "POST /api/v1/me/sos/end",
     "POST /api/v1/me/sos/position",
     "POST /api/v1/relations/:userId/sos/ack",
-    "PUT /api/v1/me/sos/settings",
-    "POST /api/v1/relations/:userId/battery/ask",
-    "POST /api/v1/relations/battery/asks/:askId/answer"
+    "PUT /api/v1/me/sos/settings"
    ]
   },
   {
