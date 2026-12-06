@@ -1,10 +1,10 @@
-# Le plafond d'un budget Socket.IO est celui de la GRAPPE, et l'en-tête cesse de promettre un Redis qui n'existait pas (#21946)
+## Le plafond d'un budget Socket.IO est celui de la GRAPPE, et l'en-tête cesse de promettre un Redis qui n'existait pas (#21946)
 
 **Date** : 2026-12-06 · **Issue** : #21946 · **Instruit par** : #21078 (le budget
 jumeau), #21945 et #22036 (qui ont rendu `checkLimit` asynchrone), #22029 (qui a
 rendu les harnais capables de l'exercer)
 
-## Le défaut
+### Le défaut
 
 `SocketRateLimiter` portait sa fenêtre dans une `Map` d'**instance** :
 
@@ -26,7 +26,7 @@ Le défaut était **double dans un seul processus** : la carte étant un champ
 d'instance, tout `new SocketRateLimiter()` hors du singleton repartait d'un seau
 neuf.
 
-## Et le fichier affirmait l'inverse
+### Et le fichier affirmait l'inverse
 
 ```
 :5    * CVE-002 Fix: … using in-memory or Redis-backed token bucket   ← FAUX
@@ -40,7 +40,7 @@ une contrainte est une AFFIRMATION, et se vérifie comme telle*. Ici l'affirmati
 se relisait comme une garde de grappe **déjà posée**, donc comme une raison de ne
 pas regarder.
 
-## La décision
+### La décision
 
 La fenêtre vit dans **Redis**, sur le modèle de `utils/pair-notification-budget.ts`
 (#21078) : un seau `RateLimiter` par **budget** (clé par `keyPrefix`), construit
@@ -48,7 +48,7 @@ paresseusement, contre l'hôte posé par `setSocketRateLimiterRedis(fastify.redi
 au montage de Socket.IO — **le même client, le même endroit et la même raison**
 que le seau de paire, deux lignes au-dessus.
 
-### Le périmètre est LES 48 BUDGETS, et non les deux d'envoi que l'issue exigeait
+#### Le périmètre est LES 48 BUDGETS, et non les deux d'envoi que l'issue exigeait
 
 L'issue permettait de ne porter que `MESSAGE_SEND` et
 `MESSAGE_SEND_PER_CONVERSATION`, « à condition de le dire ». Le lot porte tout, et
@@ -61,7 +61,7 @@ seule classe, et une suite qui aurait eu à **défaire** cette liste. Un magasin
 mixte est strictement plus coûteux à écrire, à lire et à retirer qu'un magasin
 unique.
 
-### La fenêtre devient FIXE, pas glissante
+#### La fenêtre devient FIXE, pas glissante
 
 Relaxation assumée, déjà instruite par #21078 : la carte retirée gardait un
 horodatage par jeton et refiltrait à chaque question ; le magasin du dépôt pose la
@@ -71,7 +71,7 @@ dans un intervalle bien plus court que la fenêtre. La correction de grappe
 (20·N → 20) vaut incomparablement plus que ce doublement à la frontière, et le
 dépôt a **un** magasin de débit, partagé par ses vingt limiteurs.
 
-### Redis absent ou en panne : FAIL-OPEN, et sa portée est plus étroite qu'il n'y paraît
+#### Redis absent ou en panne : FAIL-OPEN, et sa portée est plus étroite qu'il n'y paraît
 
 | état | ce qui se passe |
 |---|---|
@@ -84,7 +84,7 @@ d'accès (appartenance, blocage, sourdine, permissions, protection du contenu)
 restent en amont et ne dépendent d'aucun seau. C'est l'arbitrage des quatre autres
 budgets du dépôt.
 
-### L'identité d'une fenêtre est une SECONDE — d'où un plancher sur tout budget
+#### L'identité d'une fenêtre est une SECONDE — d'où un plancher sur tout budget
 
 `giveBack` (#21945) doit savoir si son jeton appartient encore à la fenêtre
 vivante : créditer une fenêtre qui ne l'a jamais chargé la ferait partir en dette
@@ -102,7 +102,7 @@ d'une fenêtre. Le même témoin gèle qu'aucun budget ne **partage** un `keyPre
 puisque deux budgets qui le partageraient partageraient leur fenêtre, le plus
 serré imposant son plafond à l'autre en silence.
 
-### La course de frontière du rendu, assumée et écrite
+#### La course de frontière du rendu, assumée et écrite
 
 `peek` puis `release` sont deux allers-retours ; entre les deux la fenêtre peut
 rouler, et le rendu créditerait la fenêtre neuve d'un jeton qu'elle n'a pas
@@ -112,7 +112,7 @@ ce seul rendu, donc une **seconde sémantique de débit** dans le paquet — alo
 le dépôt a déjà assumé, sur ce même magasin, une relaxation strictement plus large
 (la fenêtre fixe ci-dessus).
 
-## Ce que le lot RETIRE, et pourquoi ce n'est pas une perte
+### Ce que le lot RETIRE, et pourquoi ce n'est pas une perte
 
 `getTrackedCount()` est **supprimé**, avec la `Map`, le minuteur d'hygiène et
 `cleanup()`. Aucun appelant de production ne le nommait, et **aucune
@@ -124,7 +124,7 @@ d'une grappe demanderait un balayage Redis par question. Une méthode qui rendra
 désormais le cache de seaux du **module** : une ressource de processus a besoin
 d'un réarmement explicite là où un champ d'instance se renouvelait avec son objet.
 
-### Le cliquet balaie la POPULATION, pas la table
+#### Le cliquet balaie la POPULATION, pas la table
 
 **Huit budgets de production vivent hors de `SOCKET_RATE_LIMITS`**, déclarés chez
 leur handler — `socket:comment:{reaction,reaction-replay,sync}`,
@@ -140,7 +140,7 @@ Le relevé est une **LISTE dédoublonnée par SITE**, jamais une carte clé par
 collision qu'on cherche, et c'est une mutation qui l'a appris (le témoin restait
 vert).
 
-## La preuve, en DEUX témoins dont aucun ne subsume l'autre
+### La preuve, en DEUX témoins dont aucun ne subsume l'autre
 
 C'est la découverte de méthode du lot, et elle a été **mesurée par mutation** :
 
@@ -164,7 +164,7 @@ Le saut hors CI n'est la décision d'aucune de ces suites :
 `describeWithRedisServer` en est le site unique (#21126) — hors CI elle se saute
 en le disant, sous CI elle **rougit**, une suite sautée étant verte.
 
-## Ce que le lot NE fait pas
+### Ce que le lot NE fait pas
 
 - **La fenêtre reste FIXE** (ci-dessus) : aucune fenêtre glissante n'est
   reproduite.

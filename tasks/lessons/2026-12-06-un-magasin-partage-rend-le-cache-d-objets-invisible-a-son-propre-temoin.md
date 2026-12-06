@@ -1,9 +1,9 @@
-# Un magasin partagé rend le cache d'objets INVISIBLE au témoin qui passe par ce magasin
+## Un magasin partagé rend le cache d'objets INVISIBLE au témoin qui passe par ce magasin
 
 **Date** : 2026-12-06 · **Lot** : #21946 (la fenêtre des budgets Socket.IO passe
 dans Redis) · **Cycle** : 240
 
-## Le fait
+### Le fait
 
 Le lot remplace une `Map` d'INSTANCE par des seaux `RateLimiter` tenus dans un
 cache de **module**, construits contre un Redis hôte. Deux mécaniques portent
@@ -31,7 +31,7 @@ n'est une mécanique de correction **que pour le repli mémoire**, où chaque
 Ce sont les témoins unitaires, qui tournent **sans hôte** (donc sur le repli
 mémoire), qui attrapent la mutation — **32 rouges**.
 
-## La règle
+### La règle
 
 > La question à poser à un témoin n'est pas « couvre-t-il le chemin ? » mais
 > **« quelle COUCHE traverse-t-il, et laquelle rend donc le défaut indolore ? »**
@@ -55,7 +55,7 @@ Aucun des deux ne subsume l'autre, et le plus cher des deux n'est pas le plus
 couvrant. **Écrire le témoin le plus impressionnant d'abord invite à s'arrêter
 là.**
 
-## Comment on l'a trouvé
+### Comment on l'a trouvé
 
 Pas par relecture : par **mutation systématique**, en passant trois mutations sur
 le lot une fois vert. Les deux premières (un budget sous la seconde, un `giveBack`
@@ -68,7 +68,7 @@ quelque chose.
 > plus au défaut qu'on vient de corriger : si elle passe, c'est que le témoin
 > prouve autre chose que ce qu'on croit.
 
-## Deux observations annexes du même lot
+### Deux observations annexes du même lot
 
 - **Un instrument de mesure qui débite change l'état mesuré.** Le premier jet du
   témoin de rendu lisait le seau par `checkLimit` « pour voir si ça passe » — un
@@ -86,13 +86,13 @@ quelque chose.
   de vraie attente) pour modéliser le fait. *Avant d'accuser le code, vérifier que
   le témoin reproduit le mécanisme et pas seulement le symptôme.*
 
-## Deux fois dans le même cycle, le défaut était dans le TÉMOIN — et il se présentait en VERT
+### Deux fois dans le même cycle, le défaut était dans le TÉMOIN — et il se présentait en VERT
 
 La mutation systématique n'a pas seulement mesuré la portée du témoin
 inter-instances. Elle a trouvé **deux défauts du cliquet d'identité de fenêtre**,
 écrit par le même lot, le même jour.
 
-### 1. La TABLE n'est pas la POPULATION
+#### 1. La TABLE n'est pas la POPULATION
 
 Le cliquet balayait `SOCKET_RATE_LIMITS`. Il portait donc les deux affirmations
 de la leçon 261 : « ces budgets tiennent l'invariant » (vérifiable) et « ce sont
@@ -104,7 +104,7 @@ la table, déclarés chez leur handler (`socket:comment:*`, `socket:post:*`,
 > pas sur la population que le lot gouverne.** Le code porté était juste ; la
 > garde était trop étroite — et une garde trop étroite est VERTE.
 
-### 2. L'instrument dédoublonnait par la clé dont il testait l'unicité
+#### 2. L'instrument dédoublonnait par la clé dont il testait l'unicité
 
 Une fois élargi au balayage du source, le cliquet a reçu deux mutations. « Un
 budget hors table sous la seconde » l'a fait rougir. « Un budget hors table qui
