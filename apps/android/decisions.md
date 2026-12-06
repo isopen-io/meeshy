@@ -1120,10 +1120,10 @@ décide après un refus se décide sur une preuve, jamais sur un silence.
   good » restauré avec sa raison d'origine), `DeleteMessageGoneRefusalTest`.
 - **Les refus qui prouvent l'existence sont une liste BLANCHE de codes servis APRÈS la recherche du message**
   (`findFirst({ id, deletedAt: null })`) : `409 E2EE_SIGNAL_CHANNEL_REQUIRED` (#13790) et `400 MODERATION_REASON_REQUIRED`. Le 403
-  que la route sert après la recherche n'a pas de code (`sendForbidden(reply, …)`) : il se lit `HTTP_403`, comme un proxy. Les 403
-  CODÉS qui atteignent la route (`REGISTERED_USER_REQUIRED`) viennent du middleware d'authentification, avant toute lecture du
-  message : ils ne prouvent rien de lui. Un code inconnu ne décide rien ; un code que la passerelle ajoute se rajoute ici, avec son
-  témoin (`RefusedDeletionSettlementTest`).
+  que la route sert après la recherche n'a pas de code (`sendForbidden(reply, …)`) : il se lit `HTTP_403`, comme un proxy (#22507
+  le fait coder). Les 403 CODÉS qui atteignent la route (`REGISTERED_USER_REQUIRED`) viennent du middleware d'authentification,
+  avant toute lecture du message : ils ne prouvent rien de lui. Un code inconnu ne décide rien ; un code que la passerelle ajoute se
+  rajoute ici, avec son témoin (`RefusedDeletionSettlementTest`).
 - **Une relecture qui n'a pas répondu ne rend rien** (#22423), même après un refus qui a prouvé le message vivant : la suppression
   optimiste a vidé son contenu, et un rendu sans copie laissait une bulle vivante et VIDE. La ligne reste sans marque, et le
   rejeu de la session suivante la relit et rend le message ENTIER. Au rejeu, la preuve de vie date de la session d'avant : elle
@@ -1156,4 +1156,4 @@ décide après un refus se décide sur une preuve, jamais sur un silence.
   un message supprimé rendu vivant, en clair, ne se rattrape pas.
 - **Reste, par issues** : la marque positive de purge d'un fil, au lieu de deux absences, pour A2 (#22340) ; `keepOnly` qui
   efface une marque posée entre l'instantané et l'écriture, et `markSettled` non borné par le ticket de compte (#22424) ; le code
-  `MESSAGE_NOT_FOUND` côté passerelle (#22475, critère (2) de #22341).
+  `MESSAGE_NOT_FOUND` côté passerelle (#22475, critère (2) de #22341) ; le code du 403 servi après la recherche (#22507).
