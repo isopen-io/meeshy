@@ -20,16 +20,25 @@ class StoryCoverTransitionsTest {
 
     private val millis = StoryCoverTransitions.COVER_MILLIS
 
+    /** Le décalage d'un glissement est une lambda neuve à chaque appel : on compare sa forme, et son amplitude à part. */
     @Test
     fun `le lecteur monte du bas sur toute la hauteur`() {
-        assertThat(StoryCoverTransitions.enter(reduceMotion = false))
-            .isEqualTo(slideInVertically(tween(millis)) { it })
+        assertThat(StoryCoverTransitions.enter(reduceMotion = false).toString())
+            .isEqualTo(slideInVertically(tween(millis)) { it }.toString())
+        assertThat(StoryCoverTransitions.coverOffset(fullHeight = 2400)).isEqualTo(2400)
     }
 
     @Test
     fun `le lecteur redescend sur toute la hauteur a la fermeture`() {
-        assertThat(StoryCoverTransitions.popExit(reduceMotion = false))
-            .isEqualTo(slideOutVertically(tween(millis)) { it })
+        assertThat(StoryCoverTransitions.popExit(reduceMotion = false).toString())
+            .isEqualTo(slideOutVertically(tween(millis)) { it }.toString())
+    }
+
+    @Test
+    fun `montee et descente passent par le meme decalage, celui du bas de l'ecran`() {
+        val source = File("src/main/kotlin/me/meeshy/app/navigation/StoryCoverTransitions.kt").readText()
+        val vertical = Regex("""slide(In|Out)Vertically\(tween\(COVER_MILLIS\), ::coverOffset\)""")
+        assertThat(vertical.findAll(source).count()).isEqualTo(2)
     }
 
     @Test

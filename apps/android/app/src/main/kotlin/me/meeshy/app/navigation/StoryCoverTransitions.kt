@@ -20,13 +20,16 @@ internal object StoryCoverTransitions {
 
     const val COVER_MILLIS: Int = 350
 
+    /** Le lecteur part du bas de l'écran (décalage positif = sous l'écran), sur toute sa hauteur. */
+    fun coverOffset(fullHeight: Int): Int = fullHeight
+
     fun isStoryCover(route: String?): Boolean = route == Routes.STORY_VIEWER || route == StoryRoutes.STORY_POST
 
     fun enter(reduceMotion: Boolean): EnterTransition =
-        if (reduceMotion) meeshyReducedFadeIn() else slideInVertically(tween(COVER_MILLIS)) { it }
+        if (reduceMotion) meeshyReducedFadeIn() else slideInVertically(tween(COVER_MILLIS), ::coverOffset)
 
     fun popExit(reduceMotion: Boolean): ExitTransition =
-        if (reduceMotion) meeshyReducedFadeOut() else slideOutVertically(tween(COVER_MILLIS)) { it }
+        if (reduceMotion) meeshyReducedFadeOut() else slideOutVertically(tween(COVER_MILLIS), ::coverOffset)
 
     /** La liste sous le lecteur qui monte : tenue composée et opaque jusqu'à la fin de la montée. */
     fun underlayExit(reduceMotion: Boolean): ExitTransition =
