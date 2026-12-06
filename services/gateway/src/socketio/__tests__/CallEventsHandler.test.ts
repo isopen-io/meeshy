@@ -91,21 +91,18 @@ jest.mock('../../middleware/validation', () => ({
 }));
 
 const mockCheckSocketRateLimit = jest.fn() as jest.Mock<any>;
-const mockGetSocketRateLimiter = jest.fn() as jest.Mock<any>;
-jest.mock('../../utils/socket-rate-limiter', () => ({
-  checkSocketRateLimit: (...a: unknown[]) => mockCheckSocketRateLimit(...a),
-  getSocketRateLimiter: (...a: unknown[]) => mockGetSocketRateLimiter(...a), callSignalBudgetId: (u: string, s: string) => `${u}:${s}`,
-  SOCKET_RATE_LIMITS: {
-    CALL_INITIATE: { max: 5, window: 60 },
-    CALL_JOIN: { max: 20, window: 60 },
-    CALL_LEAVE: { max: 20, window: 60 },
-    CALL_SIGNAL: { max: 100, window: 10 },
-    MEDIA_TOGGLE: { max: 50, window: 60 },
-    CALL_BACKGROUNDED: { max: 20, window: 60 },
-    CALL_FOREGROUNDED: { max: 20, window: 60 },
-    PRESENCE_APP_STATE: { max: 30, window: 60 },
-  },
-}));
+// #22029 — double de module ENTIER. `callSignalBudgetId` était recopié à la
+// main, à l'identique du réel (`${userId}:${socketId}`) : `requireActual` le
+// rend sans risque de dérive. L'instance n'est lue par personne ici, la garde
+// doublée étant `checkSocketRateLimit`.
+jest.mock('../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: unknown[]) => mockCheckSocketRateLimit(...a) },
+    module: { checkSocketRateLimit: (...a: unknown[]) => mockCheckSocketRateLimit(...a) },
+  });
+});
 
 jest.mock('../../validation/call-schemas', () => ({
   socketInitiateCallSchema: {},
@@ -353,7 +350,6 @@ function setupWithSocket(prismaOverrides?: Record<string, any>) {
 describe('CallEventsHandler', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetSocketRateLimiter.mockReturnValue({});
     mockCheckSocketRateLimit.mockResolvedValue(true);
     // Echo the input back as `data`, mirroring the real validateSocketEvent
     // (Zod's schema.parse() on success) — handlers that forward the

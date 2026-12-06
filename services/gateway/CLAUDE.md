@@ -1239,6 +1239,53 @@ Et quand le module doublé n'expose que des CONSTANTES pures (`SERVER_EVENTS`,
 `ROOMS`), la bonne réponse n'est même pas `jest.requireActual` : c'est **pas de
 double du tout**.
 
+**QUATRIÈME exemplaire au cycle 239, et le premier mis en CLIQUET : les 90
+fabriques qui doublaient `socket-rate-limiter` (#22029).** Le module expose une
+TABLE de 48 budgets et une CLASSE à sept méthodes publiques ; 218 entrées de
+budget étaient écrites à la main dans 78 fichiers — **trois budgets sur
+quarante-huit par harnais**, les quarante-cinq autres arrivant `undefined`. Les
+sept harnais de `LocationHandler` déclaraient même des budgets CREUX
+(`LOCATION_LIVE_START: {}`) sous un `checkLimit: async () => true` : la garde de
+débit n'était pas mal testée, elle n'était pas testable.
+
+La perte avait **deux niveaux**, et #21945 puis #22036 ont buté sur un chacun :
+la TABLE au module, une MÉTHODE à l'instance — ce second cas dans une suite qui
+portait DÉJÀ la forme prescrite (`requireActual` + surcharge ciblée). *Une règle
+qui garde un niveau ne garde pas le niveau d'en dessous.*
+
+Site unique : `limiterModuleDouble` (`__tests__/helpers/socket-rate-limiter-double.ts`),
+qui DÉRIVE la table de `requireActual` et la surface de l'instance de la classe,
+avec deux points d'extension — `instance:` (un membre espionné) et `module:`
+(un export du module, `checkSocketRateLimit` pour les 49 harnais d'appel).
+Cliquet à inventaire VIDE : `__tests__/security/socket-limiter-partial-double-ratchet.test.ts`.
+
+Quatre choses apprises en le posant, chacune mesurée :
+
+- **Un port « complet » est complet à la DATE où on l'écrit.** Le port de #22036
+  en portait six méthodes sur sept — `getTrackedCount` manquait. Sans appelant de
+  production, donc piège armé et non panne ; trouvé parce que le cliquet DÉRIVE
+  la surface attendue de la source de la classe au lieu de la fixer.
+- **Un double complet n'est pas neutre : il REMPLACE ce que la suite
+  observait.** Fournir `giveBack` a rendu INERTE l'espion de
+  `MessageHandler.replayBudget-21945`, dont c'était tout l'objet. La question à
+  toute généralisation de harnais n'est pas « ma surface est-elle complète ? »
+  mais **« qu'est-ce que cette suite OBSERVAIT, que ma complétude vient de
+  fournir à sa place ? »** — et le symptôme n'est pas un rouge, c'est un vert.
+- **Un cliquet qui prescrit une FORME au lieu d'interdire un DÉFAUT finit par
+  interdire mieux que ce qu'il prescrit.** Le premier jet n'admettait que
+  `limiterModuleDouble` et condamnait `reaction-replay-budget-22036`, qui monte
+  le VRAI limiteur — la forme la plus fidèle qui existe.
+- **L'ordre des tests d'un discriminant est une propriété.** Reconnaître la forme
+  conforme AVANT de chercher le défaut laissait passer une réénumération faite
+  par le point d'extension `module:` — le cliquet se contournait par
+  l'échappatoire qu'il venait d'ouvrir. Trouvé par une mutation qui devait le
+  faire rougir et ne l'a pas fait, puis gelé par un témoin.
+
+Sa limite est écrite : il juge la FABRIQUE, pas le fichier. Une instance écrite
+dans la portée du dessus n'est pas décidable statiquement, et deviner y
+fabriquerait des verdicts. **Les quatre autres modules de constantes pures
+doublés partiellement sont relevés et chiffrés — 118 fabriques : #22130.**
+
 Et **poser au moins un témoin de SURFACE** : « cette route est-elle
 enregistrée ? ». Aucun ne le demandait, et un `404` sur une route qu'un client
 appelle depuis toujours n'était vu par personne.
