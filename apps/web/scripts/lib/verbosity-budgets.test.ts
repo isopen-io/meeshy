@@ -158,3 +158,46 @@ describe('le relèvement motivé d’un budget', () => {
     expectOne(socleProblems({ socle: { ...measure({ links: a }), releves: { links: { de, a, motif: 'Autre', issue: 17584 } } }, previousSocle: socle }), 'links');
   });
 });
+
+/**
+ * #22433 — Le plafond d'avant l'épure est « le plafond des relèvements » : un invariant d'ÉTAT.
+ * Il était interrogé par le seul `releveProblem`, lui-même appelé par `raisedProblems` quand un
+ * budget MONTE par rapport à la base. Sur une poussée vers `dev`, la base EST la tête : rien ne
+ * montait, donc rien n'était interrogé, et trois budgets dormaient au-dessus de leur plafond.
+ */
+describe('le plafond d’avant l’épure est un invariant d’état', () => {
+  const socle = measure({ links: { total: 86, firstScreen: 80 } });
+  const atCeiling = measure({ links: { total: 86, firstScreen: 80 } });
+  const stateProblems = (budgets: VerbosityBudgets, base: VerbosityMeasure | null = socle) =>
+    verbosityProblems({ listed: ['links'], measured: budgets, budgets, previous: budgets, socle: base });
+
+  test('un budget au-dessus du plafond est refusé même quand la base ne change pas', () => {
+    expectOne(stateProblems(measure({ links: { total: 87, firstScreen: 80 } })), 'dépasse le budget d’avant l’épure');
+  });
+
+  test('un budget au-dessus du plafond au PREMIER ÉCRAN seul est refusé aussi', () => {
+    expectOne(stateProblems(measure({ links: { total: 86, firstScreen: 81 } })), 'dépasse le budget d’avant l’épure');
+  });
+
+  test('une entrée « releves » déjà fusionnée ne dispense pas du plafond', () => {
+    const releve = { de: { total: 39, firstScreen: 39 }, a: { total: 87, firstScreen: 80 }, motif: 'Un repère', issue: 22433 };
+    expectOne(stateProblems({ ...measure({ links: { total: 87, firstScreen: 80 } }), releves: { links: releve } }), 'dépasse le budget d’avant l’épure');
+  });
+
+  test('un budget EXACTEMENT au plafond passe', () => {
+    expect(stateProblems(atCeiling)).toEqual([]);
+  });
+
+  test('une vue postérieure à l’épure, sans plafond connu, n’en reçoit pas', () => {
+    expect(stateProblems(measure({ links: { total: 500, firstScreen: 400 } }), measure({}))).toEqual([]);
+  });
+
+  test('sans plafond lisible du tout, l’invariant est sauté et les budgets restent tenus', () => {
+    expect(stateProblems(measure({ links: { total: 500, firstScreen: 400 } }), null)).toEqual([]);
+  });
+
+  test('le plafond est tenu même sans base lisible', () => {
+    const over = measure({ links: { total: 87, firstScreen: 80 } });
+    expectOne(verbosityProblems({ listed: ['links'], measured: over, budgets: over, previous: null, socle }), 'dépasse le budget d’avant l’épure');
+  });
+});
