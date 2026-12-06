@@ -325,7 +325,7 @@ const FriendRow = memo(function FriendRow({
   const name = personNameOf(person, translate(language, 'discover.unknown'));
   const levelLabel = level === null ? undefined : relationLevelLabel(language, level);
   const word = presenceWordOf(presence);
-  const presenceLabel = word === null ? undefined : translateMyFriends(language, word === 'online' ? 'myFriends.presence.online' : 'myFriends.presence.recent');
+  const presenceLabel = word === null ? undefined : translateMyFriends(language, word === 'online' ? 'myFriends.presence.online' : 'myFriends.presence.away');
   const handle = person.username === '' ? undefined : `@${person.username}`;
   const phrase = [name, levelLabel, presenceLabel, handle].filter((part): part is string => part !== undefined).join(', ');
   return (

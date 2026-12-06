@@ -16,10 +16,11 @@ import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { typeInto } from '@/test-support/act-mount';
 
 /**
- * LA VUE AMIS, MONTÉE (#21317) — `/discover` sur le port de recette (trois
- * demandes reçues, une envoyée, trois suggestions) : UNE liste sans onglets,
- * ses sections dans l'ordre, absentes quand elles sont vides, et les anciennes
- * adresses d'onglet qui ouvrent toujours le bon endroit.
+ * LA VUE AMIS, MONTÉE (#21317, #22495) — `/discover` sur le port de recette
+ * (trois demandes reçues, un ami, une envoyée, trois suggestions) : UNE liste
+ * sans onglets, ouverte sur la puce « Amis » ; « Tout » montre ses sections
+ * dans l'ordre, absentes quand elles sont vides ; les anciennes adresses
+ * d'onglet ouvrent toujours le bon endroit.
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -70,18 +71,45 @@ async function ouvrir(address: string): Promise<void> {
 const sections = () => [...container.querySelectorAll('[data-friends-section]')].map((el) => el.getAttribute('data-friends-section'));
 const section = (name: string) => container.querySelector(`[data-friends-section="${name}"]`);
 const rows = (name: string, selector: string) => [...(section(name)?.querySelectorAll(selector) ?? [])];
+const chips = () => [...container.querySelectorAll('[data-friends-chip]')].map((el) => el.getAttribute('data-friends-chip'));
+
+/** Touche une puce du rail de sections, une fois qu'elle a paru. */
+async function puce(chip: string): Promise<void> {
+  await attendre(() => container.querySelector(`[data-friends-chip="${chip}"]`) !== null);
+  await act(async () => (container.querySelector(`[data-friends-chip="${chip}"]`) as HTMLButtonElement).click());
+}
+
+/** « Tout » : les quatre sections du port de recette, « En attente » sous les amis. */
+async function toutVoir(): Promise<void> {
+  await attendre(() => sections().length === 2);
+  await puce('all');
+  await attendre(() => sections().length === 4);
+}
 
 describe('la vue Amis est une liste, sans onglets', () => {
-  test('la recherche en tête, puis « À répondre », « Suggestions », « En attente », dans cet ordre', async () => {
+  test('elle s’ouvre sur la puce « Amis » : les amis, puis « En attente » dessous (#22495, G1)', async () => {
     await ouvrir('/discover');
-    await attendre(() => sections().length === 3);
+    await attendre(() => sections().length === 2);
 
     expect(container.querySelector('[role="tablist"]')).toBeNull();
     expect(container.querySelector('[role="tab"]')).toBeNull();
+    expect(chips()).toEqual(['all', 'received', 'friends', 'suggestions']);
+    expect([...container.querySelectorAll('[data-friends-chip]')].map((el) => el.textContent)).toEqual(['Tout', 'À répondre · 3', 'Amis · 1', 'Suggestions']);
+    expect(container.querySelector('[data-friends-rail]')?.getAttribute('data-friends-rail')).toBe('friends');
+    expect(sections()).toEqual(['friends', 'sent']);
+    expect(section('friends')?.contains(section('sent'))).toBe(true);
+    expect(rows('friends', '[data-my-friend]').map((el) => el.getAttribute('data-my-friend'))).toHaveLength(1);
+    expect(container.querySelector('[data-discover-invite]')).toBeNull();
+  });
+
+  test('« Tout » : la recherche en tête, puis « À répondre », « Amis » et « En attente », « Suggestions », dans cet ordre', async () => {
+    await ouvrir('/discover');
+    await toutVoir();
+
     expect(container.querySelector('h1')?.textContent).toBe('Amis');
-    expect(sections()).toEqual(['received', 'suggestions', 'sent']);
-    expect([...container.querySelectorAll('[data-friends-section] [role="heading"] [data-kit-section-title]')].map((h) => h.textContent)).toEqual(['À répondre', 'Suggestions', 'En attente']);
-    expect([...container.querySelectorAll('[data-friends-section] [role="heading"] [data-kit-section-count]')].map((h) => h.textContent)).toEqual(['3', '1']);
+    expect(sections()).toEqual(['received', 'friends', 'sent', 'suggestions']);
+    expect([...container.querySelectorAll('[data-friends-section] [role="heading"] [data-kit-section-title]')].map((h) => h.textContent)).toEqual(['À répondre', 'Amis', 'En attente', 'Suggestions']);
+    expect([...container.querySelectorAll('[data-friends-section] [role="heading"] [data-kit-section-count]')].map((h) => h.textContent)).toEqual(['3', '1', '1']);
     const search = container.querySelector('[data-discover-search]');
     expect(search).not.toBeNull();
     expect(search?.compareDocumentPosition(section('received') as Element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -98,7 +126,8 @@ describe('la vue Amis est une liste, sans onglets', () => {
     await ouvrir('/discover');
     await attendre(() => sections().length > 0);
 
-    expect(sections()).toEqual(['received']);
+    expect(sections()).toEqual(['received', 'friends']);
+    expect(chips()).toEqual([]);
     expect(container.textContent).not.toContain('Suggestions');
     expect(container.textContent).not.toContain('En attente');
   });
@@ -108,6 +137,7 @@ describe('la vue Amis est une liste, sans onglets', () => {
     appQueryClient.setQueryData<FriendSuggestionsResponse>(FRIEND_SUGGESTIONS_QUERY_KEY, { day: '2026-12-02', dailyLimit: 1, refreshesAt: '2026-12-03T00:00:00.000Z', suggestions: [] });
     appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('sent'), empty);
     appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('received'), empty);
+    appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('accepted'), empty);
     await ouvrir('/discover');
     await attendre(() => container.querySelector('[data-discover-empty="friends"]') !== null);
 
@@ -121,7 +151,7 @@ describe('la vue Amis est une liste, sans onglets', () => {
 describe('les lignes entrent en montée décalée, comme iOS', () => {
   test('les listes de demandes et de suggestions portent l’entrée en montée, sur les jetons du kit', async () => {
     await ouvrir('/discover');
-    await attendre(() => sections().length === 3);
+    await toutVoir();
     for (const selector of ['[data-request-list="received"]', '[data-suggestion-list]', '[data-request-list="sent"]']) {
       expect(container.querySelector(selector)?.hasAttribute('data-discover-rise')).toBe(true);
     }
@@ -143,7 +173,7 @@ describe('les lignes entrent en montée décalée, comme iOS', () => {
 describe('une ligne retirée se replie et rend le focus à sa voisine', () => {
   test('refuser une demande : la ligne sort en repli, inerte, et le focus passe à la demande suivante', async () => {
     await ouvrir('/discover');
-    await attendre(() => sections().length === 3);
+    await toutVoir();
     const [first, second] = rows('received', '[data-request]');
     const reject = first?.querySelector<HTMLButtonElement>('[data-request-reject]');
     reject?.focus();
@@ -155,7 +185,7 @@ describe('une ligne retirée se replie et rend le focus à sa voisine', () => {
 
   test('écarter la dernière suggestion rend le focus au titre de sa section, faute de voisine', async () => {
     await ouvrir('/discover');
-    await attendre(() => sections().length === 3);
+    await toutVoir();
     for (const id of ['u-selma', 'u-tiago']) {
       await act(async () => (section('suggestions')?.querySelector(`[data-suggestion="${id}"] [data-suggestion-dismiss]`) as HTMLButtonElement).click());
       await attendre(() => container.querySelector(`[data-suggestion="${id}"]`) === null);
@@ -174,7 +204,7 @@ describe('une ligne retirée se replie et rend le focus à sa voisine', () => {
 describe('la recherche reste sous l’en-tête quand la liste défile, comme iOS', () => {
   test('le champ vit dans un bloc collant du cadre qui défile, au-dessus des résultats et des sections', async () => {
     await ouvrir('/discover');
-    await attendre(() => sections().length === 3);
+    await attendre(() => sections().length === 2);
     const sticky = container.querySelector<HTMLElement>('[data-discover-search-sticky]');
     expect(sticky?.className).toContain('sticky');
     expect(sticky?.style.top).toBe('0px');
@@ -185,9 +215,9 @@ describe('la recherche reste sous l’en-tête quand la liste défile, comme iOS
 });
 
 describe('les gestes de la section « Suggestions »', () => {
-  test('« Ajouter » : la personne reste à sa place, « En attente », sans doublon dans la section du bas', async () => {
+  test('« Ajouter » : la personne reste à sa place, « En attente », sans doublon dans la section des envoyées', async () => {
     await ouvrir('/discover');
-    await attendre(() => sections().length === 3);
+    await toutVoir();
     act(() => {
       (section('suggestions')?.querySelector('[data-suggestion="u-selma"] [data-connection="none"]') as HTMLButtonElement).click();
     });
@@ -203,7 +233,9 @@ describe('les gestes de la section « Suggestions »', () => {
     installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
     try {
       await ouvrir('/discover');
-      await attendre(() => sections().length === 3);
+      await attendre(() => sections().length === 2);
+      await puce('suggestions');
+      await attendre(() => section('suggestions') !== null);
       act(() => {
         (section('suggestions')?.querySelector('[data-suggestion="u-tiago"] [data-connection="none"]') as HTMLButtonElement).click();
       });
@@ -215,7 +247,7 @@ describe('les gestes de la section « Suggestions »', () => {
 
   test('écarter retire la ligne ; la dernière écartée, la section disparaît', async () => {
     await ouvrir('/discover');
-    await attendre(() => sections().length === 3);
+    await toutVoir();
     for (const id of ['u-selma', 'u-tiago', 'u-nora']) {
       act(() => {
         (section('suggestions')?.querySelector(`[data-suggestion="${id}"] [data-suggestion-dismiss]`) as HTMLButtonElement).click();
@@ -225,16 +257,18 @@ describe('les gestes de la section « Suggestions »', () => {
         await new Promise((resolve) => setTimeout(resolve, 400));
       });
     }
-    expect(sections()).toEqual(['received', 'sent']);
+    expect(sections()).toEqual(['received', 'friends', 'sent']);
+    expect(chips()).toEqual([]);
   });
 });
 
 describe('les adresses d’avant restent servies', () => {
-  test('`?onglet=requests` ouvre la liste entière, « À répondre » comprise', async () => {
+  test('`?onglet=requests` ouvre la liste sur « À répondre »', async () => {
     await ouvrir('/discover?onglet=requests');
-    await attendre(() => sections().length === 3);
+    await attendre(() => section('received') !== null);
     expect(container.querySelector('[data-discover-panel]')?.getAttribute('data-discover-panel')).toBe('friends');
-    expect(sections()).toContain('received');
+    expect(container.querySelector('[data-friends-rail]')?.getAttribute('data-friends-rail')).toBe('received');
+    expect(sections()).toEqual(['received']);
   });
 
   test('`?onglet=requests&demandes=sent` ouvre la liste et la place sur « En attente », y compris quand les sections du dessus arrivent après', async () => {
@@ -245,7 +279,8 @@ describe('les adresses d’avant restent servies', () => {
     };
     try {
       await ouvrir('/discover?onglet=requests&demandes=sent');
-      await attendre(() => sections().length === 3);
+      await attendre(() => section('sent') !== null);
+      expect(container.querySelector('[data-friends-rail]')?.getAttribute('data-friends-rail')).toBe('friends');
       expect(sections()).toContain('sent');
       expect(placed.length).toBeGreaterThan(0);
       expect(new Set(placed)).toEqual(new Set(['sent']));
@@ -258,7 +293,7 @@ describe('les adresses d’avant restent servies', () => {
         appQueryClient.setQueryData<FriendSuggestionsResponse>(FRIEND_SUGGESTIONS_QUERY_KEY, { day: '2026-12-02', dailyLimit: 1, refreshesAt: '2026-12-03T00:00:00.000Z', suggestions: [] });
         await new Promise((resolve) => setTimeout(resolve, 30));
       });
-      expect(sections()).toEqual(['received', 'sent']);
+      expect(sections()).toEqual(['received', 'friends', 'sent']);
       expect(placed.length).toBe(before);
     } finally {
       Element.prototype.scrollIntoView = original;
@@ -273,7 +308,7 @@ describe('les adresses d’avant restent servies', () => {
     };
     try {
       await ouvrir('/discover');
-      await attendre(() => sections().length === 3);
+      await attendre(() => sections().length === 2);
       expect(placed).toHaveLength(0);
     } finally {
       Element.prototype.scrollIntoView = original;
@@ -314,43 +349,32 @@ describe('les adresses d’avant restent servies', () => {
   });
 });
 
-describe('« Mon réseau » en tête de la vue Amis (#21589)', () => {
-  const tile = (door: 'friends' | 'circles') =>
-    [...container.querySelectorAll<HTMLButtonElement>('[data-friends-network] [data-kit-action-hit]')].find((hit) => hit.textContent?.trim() === (door === 'friends' ? 'Amis' : 'Cercles')) ?? null;
-
-  test('deux tuiles titrées, Amis puis Cercles, avant les sections ; pas de Carnet sur le web', async () => {
+describe('« Cercles » dans l’en-tête, plus de tuiles « Mon réseau » (#22495, G1)', () => {
+  test('« Cercles » est un bouton de l’en-tête, avant ⋯ ; ni tuiles ni Carnet sur le web', async () => {
     await ouvrir('/discover');
-    await attendre(() => sections().length === 3);
-    const network = container.querySelector('[data-friends-network]');
-    expect(network?.querySelector('[role="heading"][aria-level="2"]')?.textContent).toContain('Mon réseau');
-    expect([...(network?.querySelectorAll('[data-kit-action-hit]') ?? [])].map((el) => el.textContent?.trim())).toEqual(['Amis', 'Cercles']);
-    expect(network?.compareDocumentPosition(section('received') as Element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(network?.textContent).not.toContain('Carnet');
-  });
-
-  test('« Amis » ouvre « Mes amis »', async () => {
-    await ouvrir('/discover');
-    await attendre(() => tile('friends') !== null);
-    act(() => {
-      tile('friends')?.click();
-    });
-    expect(window.location.pathname).toBe('/discover/friends');
+    await attendre(() => sections().length === 2);
+    const circles = container.querySelector<HTMLButtonElement>('header button[data-friends-circles]');
+    expect(circles?.getAttribute('aria-label')).toBe('Cercles');
+    expect(circles?.hasAttribute('data-kit-btn-glass')).toBe(true);
+    expect(container.querySelector('[data-friends-network]')).toBeNull();
+    expect(container.textContent).not.toContain('Mon réseau');
+    expect(container.textContent).not.toContain('Carnet');
   });
 
   test('« Cercles » ouvre les cercles de la vue Amis', async () => {
     await ouvrir('/discover');
-    await attendre(() => tile('circles') !== null);
+    await attendre(() => container.querySelector('header button[data-friends-circles]') !== null);
     act(() => {
-      tile('circles')?.click();
+      container.querySelector<HTMLButtonElement>('header button[data-friends-circles]')?.click();
     });
     expect(`${window.location.pathname}${window.location.search}`).toBe('/discover?onglet=circles');
   });
 
-  test('pendant une recherche, les tuiles s’effacent', async () => {
+  test('pendant une recherche, les puces s’effacent', async () => {
     await ouvrir('/discover');
-    await attendre(() => tile('friends') !== null);
+    await attendre(() => chips().length > 0);
     typeInto(container.querySelector<HTMLInputElement>('[data-discover-search]'), 'selma');
-    await attendre(() => container.querySelector('[data-friends-network]') === null);
-    expect(container.querySelector('[data-friends-network]')).toBeNull();
+    await attendre(() => container.querySelector('[data-friends-rail]') === null);
+    expect(container.querySelector('[data-friends-rail]')).toBeNull();
   });
 });

@@ -1,0 +1,199 @@
+/**
+ * LA LIGNE D'UN AMI (#22495, A1–A9) — `components/friend-row.tsx`. La mesure de la rangée du kit (64 px, avatar 44,
+ * écart 12) ; quand l'écoute tourne en orbite, la ligne réserve autour de l'avatar la portée de l'orbite
+ * (`--friend-row-reach`) pour que le texte ne couvre pas le nom. La flamme est une pastille ambre : fond ambre pâle,
+ * encre ambre profonde, lisibles dans les deux schémas. Les tailles de texte sont en rem : elles suivent l'échelle
+ * de police du lecteur.
+ */
+@layer components {
+  .friend-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: calc(8px + var(--friend-row-reach, 0px)) 12px calc(8px + var(--friend-row-reach, 0px)) 16px;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .friend-row__hit {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .friend-row__hit:focus-visible {
+    outline: 2px solid var(--color-ios-brand);
+    outline-offset: -2px;
+  }
+
+  .friend-row__hit:active {
+    background: color-mix(in srgb, var(--color-ios-ink-3) 10%, transparent);
+  }
+
+  .friend-row__avatar {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    margin-inline: var(--friend-row-reach, 0px);
+    pointer-events: none;
+  }
+
+  .friend-row__text {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 1px;
+    pointer-events: none;
+  }
+
+  .friend-row__name {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-ios-ink);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .friend-row__title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .friend-row__handle {
+    overflow: hidden;
+    color: var(--color-ios-ink-2);
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .friend-row__detail {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    color: var(--color-ios-ink-2);
+    font-size: 0.6875rem;
+    font-weight: 500;
+  }
+
+  .friend-row__circle {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--color-ios-brand-deep, var(--color-ios-brand));
+    font-weight: 600;
+  }
+
+  :root.dark .friend-row__circle {
+    color: var(--ios-indigo-300);
+  }
+
+  .friend-row__distance {
+    color: var(--color-ios-ink);
+    font-weight: 600;
+  }
+
+  .friend-row__sep {
+    color: var(--ios-indigo-300);
+  }
+
+  .friend-row__trailing {
+    position: relative;
+    z-index: 1;
+    flex: none;
+  }
+
+  .friend-flame {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 7px;
+    border-radius: var(--ios-radius-full);
+    background: color-mix(in srgb, var(--ios-warning) 26%, var(--color-ios-surface));
+    color: color-mix(in srgb, var(--ios-warning) 38%, var(--color-ios-ink));
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+
+  /* L'INDEX A…Z PUIS # (C1–C5, `components/alpha-index-rail.tsx`) : collé à droite, il suit la liste ; une lettre
+     sans entrée reste touchable, en indigo-300 ; la bulle montre la lettre sous le doigt. */
+  .alpha-index {
+    position: sticky;
+    top: 64px;
+    z-index: 2;
+    flex: none;
+    align-self: flex-start;
+  }
+
+  .alpha-index__rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-block: 4px;
+    touch-action: none;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .alpha-index__rail:focus-visible {
+    border-radius: var(--ios-radius-md);
+    outline: 2px solid var(--color-ios-brand);
+    outline-offset: -2px;
+  }
+
+  .alpha-index__letter {
+    display: grid;
+    width: 100%;
+    place-items: center;
+    color: var(--color-ios-brand);
+    font-size: 0.625rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .alpha-index__letter[data-empty] {
+    color: var(--ios-indigo-300);
+  }
+
+  .alpha-index__bubble {
+    position: absolute;
+    inset-inline-end: 52px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--ios-radius-full);
+    background: color-mix(in srgb, var(--ios-indigo-600) 92%, transparent);
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--ios-indigo-600) 35%, transparent);
+    color: var(--ios-on-brand);
+    font-size: 1.875rem;
+    font-weight: 800;
+    pointer-events: none;
+  }
+
+  .alpha-letter {
+    position: sticky;
+    top: 56px;
+    z-index: 1;
+    padding: 6px 16px 2px;
+    background: var(--color-ios-surface);
+    color: var(--color-ios-brand);
+    font-size: 0.75rem;
+    font-weight: 800;
+    scroll-margin-top: 64px;
+  }
+}

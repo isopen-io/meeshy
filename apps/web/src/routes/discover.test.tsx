@@ -117,13 +117,15 @@ describe('l’en-tête de la vue Amis (#21317)', () => {
     expect(html).not.toContain('role="tablist"');
   });
 
-  test('au repos, l’en-tête ne porte que le retour, le titre et ⋯ ; « Bloqués » est derrière, « Cercles » a sa tuile (#21589)', () => {
+  test('au repos, l’en-tête porte le retour, le titre, « Cercles » puis ⋯ ; « Bloqués » est derrière (#22495, G1)', () => {
     const html = renderToStaticMarkup(<DiscoverHeader language="fr" />);
     expect(html).toContain('data-friends-more');
     expect(html).toMatch(/<button[^>]*aria-label="Plus"[^>]*>/);
     expect(html).not.toContain('data-friends-list=');
     expect(html).not.toContain('Bloqués');
-    expect(html).not.toContain('Cercles');
+    expect(html).toMatch(/<button[^>]*aria-label="Cercles"[^>]*>/);
+    expect(html.indexOf('data-friends-circles')).toBeGreaterThan(-1);
+    expect(html.indexOf('data-friends-circles')).toBeLessThan(html.indexOf('data-friends-more'));
   });
 
   test('« Mes amis » porte son propre titre et revient à la vue Amis', () => {
@@ -140,6 +142,7 @@ describe('l’en-tête de la vue Amis (#21317)', () => {
     expect(back).toContain('href="/discover"');
     expect(back).toContain('aria-label="Revenir aux amis"');
     expect(html).not.toContain('data-friends-more');
+    expect(html).not.toContain('data-friends-circles');
   });
 });
 

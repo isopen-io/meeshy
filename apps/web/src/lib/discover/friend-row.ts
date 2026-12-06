@@ -34,13 +34,15 @@ type DirectConversation = {
   readonly id: string;
   readonly type: string;
   readonly participants: readonly { readonly userId?: string | null | undefined }[];
-  readonly lastMessageAt?: string | null | undefined;
-  readonly updatedAt?: string | null | undefined;
-  readonly createdAt?: string | null | undefined;
+  readonly lastMessageAt?: Instant;
+  readonly updatedAt?: Instant;
+  readonly createdAt?: Instant;
 };
 
-const timeOf = (value: string | null | undefined): number => {
-  const parsed = value === null || value === undefined ? Number.NaN : Date.parse(value);
+type Instant = string | Date | null | undefined;
+
+const timeOf = (value: Instant): number => {
+  const parsed = value === null || value === undefined ? Number.NaN : value instanceof Date ? value.getTime() : Date.parse(value);
   return Number.isNaN(parsed) ? 0 : parsed;
 };
 
