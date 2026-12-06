@@ -1,0 +1,109 @@
+import SwiftUI
+import UIKit
+import XCTest
+@testable import Meeshy
+
+/// #22107 — le fond figé d'une conversation ne réévalue pas ses calques quand l'écran se redessine
+/// pour une autre raison (clavier, tiroir, message reçu) : à clé égale, une seule évaluation.
+@MainActor
+final class ConversationAnimatedBackgroundStaticTests: XCTestCase {
+
+    final class Counter {
+        var evaluations = 0
+    }
+
+    final class Driver: ObservableObject {
+        nonisolated deinit {}
+        @Published var tick = 0
+        @Published var accentHex = "6366F1"
+    }
+
+    /// L'écran qui porte le fond : il se redessine (`tick`) pour une raison étrangère au décor.
+    struct Harness: View {
+        @ObservedObject var driver: Driver
+
+        var body: some View {
+            let _ = driver.tick
+            ConversationAnimatedBackground(config: ConversationAnimatedBackgroundStaticTests.makeConfig(accentHex: driver.accentHex))
+        }
+    }
+
+    /// Une configuration NEUVE à chaque appel (tableaux et chaînes réalloués), comme celle que
+    /// l'écran de conversation reconstruit à chacun de ses rendus.
+    static func makeConfig(accentHex: String) -> ConversationBackgroundConfig {
+        ConversationBackgroundConfig(
+            conversationType: .group,
+            isEncrypted: true,
+            memberCount: 6,
+            topLanguages: ["fr", "en", "es"].map { String($0) },
+            accentHex: String(accentHex),
+            secondaryHex: "818CF8",
+            isDarkMode: true,
+            groupEndHex: "A855F7"
+        )
+    }
+
+    private func pump(_ duration: TimeInterval) {
+        let deadline = Date().addingTimeInterval(duration)
+        while Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
+
+    private func pump(until condition: () -> Bool, bound: TimeInterval = 10) {
+        let deadline = Date().addingTimeInterval(bound)
+        while !condition(), Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
+
+    private func host(_ driver: Driver, counter: Counter) -> UIWindow {
+        let probe = ConversationDecorEvaluationProbe { counter.evaluations += 1 }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = UIHostingController(rootView: Harness(driver: driver).environment(\.conversationDecorProbe, probe))
+        window.isHidden = false
+        window.makeKeyAndVisible()
+        return window
+    }
+
+    func test_staticBackground_sameKey_evaluatesTheDecorOnce() {
+        XCTAssertFalse(ConversationBackgroundConfig.animationsEnabled)
+        let counter = Counter()
+        let driver = Driver()
+        let window = host(driver, counter: counter)
+        defer { window.isHidden = true; window.rootViewController = nil }
+
+        pump { counter.evaluations >= 1 }
+        pump(0.2)
+        let settled = counter.evaluations
+        driver.tick += 1
+        pump(0.2)
+        driver.tick += 1
+        pump(0.2)
+
+        XCTAssertEqual(settled, 1)
+        XCTAssertEqual(counter.evaluations, settled)
+    }
+
+    func test_staticBackground_changedAccent_redrawsTheDecor() {
+        let counter = Counter()
+        let driver = Driver()
+        let window = host(driver, counter: counter)
+        defer { window.isHidden = true; window.rootViewController = nil }
+
+        pump { counter.evaluations >= 1 }
+        pump(0.2)
+        let settled = counter.evaluations
+        driver.accentHex = "F59E0B"
+        pump { counter.evaluations > settled }
+
+        XCTAssertGreaterThan(counter.evaluations, settled)
+    }
+
+    func test_decorKey_roundsTheGeometryToThePoint() {
+        XCTAssertEqual(
+            ConversationBackgroundDecor.restingSize(CGSize(width: 402.3, height: 873.6)),
+            CGSize(width: 402, height: 874)
+        )
+    }
+}
