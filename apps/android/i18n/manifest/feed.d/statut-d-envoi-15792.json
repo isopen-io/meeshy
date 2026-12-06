@@ -5,10 +5,8 @@
       "resDir": "feature/feed/src/main/res",
       "entries": [
         {
-          "catalog": "app",
-          "iosKey": "contacts.requests.pending",
           "androidName": "feed_pending_chip",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "catalog": "app",

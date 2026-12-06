@@ -55,7 +55,6 @@
     <string name="feed_notice_translation_failed">Erro de tradução</string>
     <string name="feed_pending_already_sent">Esta publicação acabou de ser enviada. Exclua-a quando estiver online.</string>
     <string name="feed_pending_cancel_send">Cancelar envio</string>
-    <string name="feed_pending_chip">Pendente</string>
     <string name="feed_pending_retry_failed">Não foi possível repetir esta operação.</string>
     <string name="feed_pending_retry_started">Tentando novamente…</string>
     <string name="feed_pending_waiting">Aguardando envio</string>

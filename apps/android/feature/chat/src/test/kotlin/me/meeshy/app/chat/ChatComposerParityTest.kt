@@ -8,6 +8,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.unit.dp
+import me.meeshy.ui.icons.MeeshyIcons
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.composer.ComposerAffordances
@@ -45,15 +50,18 @@ class ChatComposerParityTest {
         foldable: Boolean = false,
         startsMinimized: Boolean = false,
         onMinimizedChange: (Boolean) -> Unit = {},
+        isEditing: Boolean = false,
+        replyBanner: ComposerReplyBanner? = null,
     ) {
         MeeshyTheme(darkTheme = false) {
             ChatComposer(
-                draft = draft, draftRevision = 0, canSend = draft.isNotBlank(), isEditing = false,
-                affordances = affordances, slowMode = slowMode, replyBanner = null,
+                draft = draft, draftRevision = 0, canSend = draft.isNotBlank(), isEditing = isEditing,
+                affordances = affordances, slowMode = slowMode, replyBanner = replyBanner,
                 clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
                 onDraftChange = {}, onPickLanguage = {}, onSend = onSend, onCancelEdit = {},
                 onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { _, _, _ -> }, canMinimize = canMinimize,
                 foldable = foldable, startsMinimized = startsMinimized, onMinimizedChange = onMinimizedChange,
+                editingOriginalText = if (isEditing) "Ancien texte" else null,
             )
         }
     }
@@ -126,5 +134,31 @@ class ChatComposerParityTest {
         compose.waitForIdle()
         assertThat(reported.last()).isFalse()
         assertThat(reported).contains(true)
+    }
+
+    @Test
+    fun `the photo library and camera doors keep a 44 dp target like iOS`() {
+        compose.setContent { Composer() }
+        listOf(R.string.composer_attach_photo, R.string.composer_attach_camera).forEach { door ->
+            compose.onNodeWithContentDescription(string(door))
+                .assertWidthIsAtLeast(44.dp)
+                .assertHeightIsAtLeast(44.dp)
+        }
+    }
+
+    @Test
+    fun `the sticker door wears the stacked cards, never the emoji face`() {
+        assertThat(AttachmentTileKind.Sticker.icon()).isEqualTo(MeeshyIcons.Sticker)
+        assertThat(AttachmentTileKind.Sticker.icon()).isNotEqualTo(AttachmentTileKind.Emoji.icon())
+    }
+
+    @Test
+    fun `the edit banner sits above the reply banner like iOS`() {
+        compose.setContent {
+            Composer(isEditing = true, replyBanner = ComposerReplyBanner(ReplyBannerAuthor.Me, "Citation", ReplyBannerKind.Text))
+        }
+        val edit = compose.onNodeWithContentDescription(string(R.string.chat_cancel_edit)).getBoundsInRoot()
+        val reply = compose.onNodeWithContentDescription(string(R.string.chat_cancel_reply)).getBoundsInRoot()
+        assertThat(edit.top.value).isLessThan(reply.top.value)
     }
 }

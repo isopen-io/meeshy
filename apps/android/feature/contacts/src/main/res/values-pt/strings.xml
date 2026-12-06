@@ -6,4 +6,5 @@
     <string name="contacts_discover_suggestions_empty">Nenhuma sugestão no momento</string>
     <string name="contacts_discover_error">Não foi possível pesquisar usuários</string>
     <string name="contacts_blocked_error">Não foi possível carregar os usuários bloqueados</string>
+    <string name="contacts_discover_pending">Pendente</string>
 </resources>

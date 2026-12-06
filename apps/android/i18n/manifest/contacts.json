@@ -103,10 +103,8 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "contacts.requests.pending",
           "androidName": "contacts_discover_pending",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "androidName": "contacts_discover_prompt",
