@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Phone
@@ -36,13 +35,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.settings.R
@@ -55,7 +50,6 @@ import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.component.settings.SettingsCard
 import me.meeshy.ui.component.settings.SettingsInfo
 import me.meeshy.ui.component.settings.SettingsInfoOverlay
-import me.meeshy.ui.component.settings.SettingsRow
 import me.meeshy.ui.component.settings.SettingsSectionHeader
 import me.meeshy.ui.component.settings.SettingsSeparator
 import me.meeshy.ui.component.settings.SettingsSwitchRow
@@ -67,13 +61,14 @@ import me.meeshy.ui.theme.MeeshyTheme
  * Privacy & visibility settings screen — port of iOS `PrivacySettingsView`. Tinted cards, one per
  * [PrivacyCategory], each row a coloured icon tile with an optional "(i)" explanation; the toggles
  * without any effect yet are not drawn. The Location section
- * is a composable slot inserted between Contacts and Media; Encryption closes the page, dimmed.
+ * is a composable slot inserted between Contacts and Media; Encryption closes the page, actionable.
  * Pure projection of [PrivacySettingsViewModel]; the rules live in `PrivacyCatalog`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrivacySettingsScreen(
     onBack: () -> Unit,
+    onOpenEncryptedDevices: (() -> Unit)? = null,
     viewModel: PrivacySettingsViewModel = hiltViewModel(),
     locationSection: @Composable (PrivacyUiState) -> Unit = { state ->
         PrivacyLocationSection(state, viewModel)
@@ -99,7 +94,7 @@ fun PrivacySettingsScreen(
                     PrivacyCategoryCard(category, state, viewModel)
                     if (category == PrivacyCategory.CONTACTS_GROUPS) locationSection(state)
                 }
-                EncryptionComingSoonSection()
+                PrivacyEncryptionSection(onOpenEncryptedDevices)
                 Spacer(Modifier.height(MeeshySpacing.xl))
             }
         }
@@ -170,42 +165,21 @@ private fun PrivacyToggleRow(toggle: PrivacyToggle, checked: Boolean, viewModel:
     )
 }
 
+/**
+ * Chiffrement (iOS `PrivacySettingsView` section chiffrement) : la phrase qui dit ce que protège le chiffrement de bout
+ * en bout, puis « Mes appareils chiffrés », actionnable. Sans destination, la section est absente : jamais grisée.
+ */
 @Composable
-private fun EncryptionComingSoonSection() {
-    // Mirrors iOS: E2EE is not yet operational, so the section is shown dimmed (0.55) and
-    // non-interactive with a "coming soon / disabled" status — never editable.
+internal fun PrivacyEncryptionSection(onOpenEncryptedDevices: (() -> Unit)?) {
+    val open = onOpenEncryptedDevices ?: return
     val tint = MeeshyPalette.TileBlue
-    val summary = stringResource(R.string.privacy_encryption_summary)
-    val status = stringResource(R.string.privacy_encryption_status_soon)
-    val spoken = "${stringResource(R.string.settings_privacy_encryption_coming_soon_a11y)}. $summary"
-    Column(
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(MeeshySpacing.md),
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(COMING_SOON_ALPHA)
-            .clearAndSetSemantics { contentDescription = spoken },
+    SettingsGroup(
+        stringResource(R.string.privacy_section_encryption),
+        Icons.Filled.Security,
+        tint,
+        orientation = stringResource(R.string.privacy_encryption_summary),
     ) {
-        SettingsSectionHeader(
-            title = stringResource(R.string.privacy_section_encryption),
-            icon = Icons.Filled.Security,
-            color = tint,
-        )
-        SettingsCard(tint = tint) {
-            SettingsRow(
-                icon = Icons.Filled.HourglassEmpty,
-                title = summary,
-                color = tint,
-                value = status,
-                trailing = {
-                    Text(
-                        text = status,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MeeshyTheme.tokens.textSecondary,
-                    )
-                },
-            )
-        }
+        SettingsChevronRow(Icons.Filled.Security, stringResource(R.string.encrypted_devices_title), tint, open)
     }
 }
 
@@ -253,8 +227,6 @@ private fun toggleSubtitle(toggle: PrivacyToggle): Int? = when (toggle) {
 
 private fun notDrawn(toggle: PrivacyToggle): Nothing =
     error("$toggle writes nothing yet: PrivacyCatalog.visibleToggles leaves it out")
-
-private const val COMING_SOON_ALPHA = 0.55f
 
 private fun categoryTitle(category: PrivacyCategory): Int = when (category) {
     PrivacyCategory.VISIBILITY -> R.string.privacy_section_visibility
