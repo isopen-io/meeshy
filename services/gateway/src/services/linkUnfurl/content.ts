@@ -14,6 +14,11 @@
  * robot sait jouer, `og:video`. Jamais un compteur, une
  * audience, un destinataire ni une coordonnée : le `select` ne les charge pas.
  *
+ * Aux MOTEURS (#22422), la même carte dit en plus son adresse canonique, sa date de
+ * publication, l'adresse de la fiche de son auteur, son image carrée et ses données
+ * structurées (`structuredData.ts`) — et s'indexe si le déploiement l'accorde
+ * (`indexable`). Le générique n'en porte aucune et reste `noindex`.
+ *
  * Langue (Prisme, face du cadrage) : celle que le robot demande (`Accept-Language`),
  * puis la langue d'origine du contenu, puis le français. Le texte descend les langues
  * du robot : une traduction à un rang servi gagne, sinon l'original (règle 1, jamais

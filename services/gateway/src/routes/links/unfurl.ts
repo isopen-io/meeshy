@@ -19,6 +19,11 @@
  * `GET /posts/:postId/og.png` (#21169) sert l'IMAGE que cette page annonce,
  * composée par la passerelle et gardée (`services/linkUnfurl/ogImage/`).
  *
+ * `GET /posts/:postId/og` est aussi la page que lisent les MOTEURS de recherche
+ * (#22422) : un contenu lisible sans compte s'y INDEXE, sur un déploiement
+ * indexable. Toute autre page — et toute page servie à `/l/<jeton>` — garde
+ * `noindex`. La balise et l'en-tête suivent la même décision (`pageHeaders`).
+ *
  * Pas de `sendSuccess` ici, et c'est le seul écart à la règle de réponse : un
  * robot d'aperçu lit du HTML, pas une enveloppe JSON.
  */
