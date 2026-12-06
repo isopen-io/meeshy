@@ -26,5 +26,7 @@ extension MessagePersistenceActor {
         if !changedConvIds.isEmpty {
             postMessageStoreRefresh(conversationIds: changedConvIds)
         }
+        // Ce qui attendait ces lignes s'y applique quel que soit l'appelant : le flux comme les écritures REST directes.
+        replayPendingRowEvents(for: apiMessages.map(\.id))
     }
 }

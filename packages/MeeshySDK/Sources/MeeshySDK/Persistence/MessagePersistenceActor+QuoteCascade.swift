@@ -23,6 +23,11 @@ extension MessagePersistenceActor {
     /// terme, `message:expired`) : c'est ce qui rend la purge définitive sans
     /// mentir. Les tables filles suivent (`purgeMessages`).
     ///
+    /// **Les morts perdent aussi leurs traductions** (`MessageContentErasure`) : c'est le SEUL site qui voit la mort
+    /// d'un éphémère constatée par ce lecteur (combustion menée à son terme, `message:expired`) — un éphémère après
+    /// lecture n'a pas d'`expiresAt` servi tant que son décompte n'a pas démarré, donc le balayage par échéance
+    /// (`deleteExpiredEphemeral`) ne le voit jamais, et la loi (`MessageEnrichmentLaw`) gardait sa traduction.
+    ///
     /// - Returns: les identifiants locaux purgés.
     @discardableResult
     public func purgeQuoteCascade(
@@ -31,6 +36,9 @@ extension MessagePersistenceActor {
         now: Date = Date()
     ) async throws -> [String] {
         guard !deadIds.isEmpty else { return [] }
+        try await dbWriter.write { db in
+            for id in deadIds { try MessageContentErasure.eraseTranslations(id, in: db) }
+        }
         let doomed = try await dbWriter.read { db in
             try Self.quoteCascadeVictims(of: deadIds, in: db, ledger: ledger, now: now)
         }
