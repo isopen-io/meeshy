@@ -406481,43 +406481,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تُرسَل المدينة فقط، وليس موقعك الدقيق أبدًا، وفقط إذا كان الوصول إلى الموقع ممنوحًا مسبقًا."
+            "value": "تُرسَل المدينة فقط، وليس موقعك الدقيق أبدًا."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur die Stadt wird gesendet, nie dein genauer Standort, und nur wenn der Standortzugriff bereits erlaubt ist."
+            "value": "Nur die Stadt wird gesendet, nie dein genauer Standort."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only the city is sent, never your exact location, and only if location access is already granted."
+            "value": "Only the city is sent, never your exact location."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo se envía la ciudad, nunca tu ubicación exacta, y solo si el acceso a la ubicación ya está concedido."
+            "value": "Solo se envía la ciudad, nunca tu ubicación exacta."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seule la ville part, jamais votre position précise, et seulement si l'accès à la position est déjà accordé."
+            "value": "Seule la ville part, jamais votre position précise."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Viene inviata solo la città, mai la tua posizione esatta, e solo se l'accesso alla posizione è già concesso."
+            "value": "Viene inviata solo la città, mai la tua posizione esatta."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Só a cidade é enviada, nunca sua localização exata, e apenas se o acesso à localização já estiver permitido."
+            "value": "Só a cidade é enviada, nunca sua localização exata."
           }
         }
       }
