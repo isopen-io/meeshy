@@ -25,7 +25,13 @@ const COLLECTIONS = [
 ] as const;
 
 type Key = Record<string, number>;
-type Index = { readonly name: string; readonly key: Key; readonly unique?: boolean };
+type Index = {
+  readonly name: string;
+  readonly key: Key;
+  readonly unique?: boolean;
+  readonly sparse?: boolean;
+  readonly partialFilterExpression?: Doc;
+};
 type Doc = Record<string, unknown>;
 type Table = { docs: Doc[]; indexes: Index[] };
 type World = Map<string, Table>;
@@ -41,12 +47,21 @@ const tuple = (doc: Doc, key: Key) => JSON.stringify(Object.keys(key).map((field
 const violatesUnique = (docs: readonly Doc[], index: Index) =>
   new Set(docs.map((doc) => tuple(doc, index.key))).size !== docs.length;
 
+const ABSENT = '<absent>';
+
+function groupValue(doc: Doc, expression: unknown): unknown {
+  if (typeof expression === 'string') return expression.slice(1) in doc ? doc[expression.slice(1)] : ABSENT;
+  const ifNull = (expression as { $ifNull?: [string, unknown] }).$ifNull;
+  if (!ifNull) throw new Error(`expression non simulée : ${JSON.stringify(expression)}`);
+  const value = doc[ifNull[0].slice(1)];
+  return value === undefined || value === null ? ifNull[1] : value;
+}
+
 function groupDuplicates(docs: readonly Doc[], pipeline: readonly Doc[]): Doc[] {
-  const group = pipeline.find((stage) => '$group' in stage)?.$group as { _id: Record<string, string> } | undefined;
+  const group = pipeline.find((stage) => '$group' in stage)?.$group as { _id: Record<string, unknown> } | undefined;
   if (!group) throw new Error(`pipeline non simulée : ${JSON.stringify(pipeline)}`);
-  const fields = Object.values(group._id).map((path) => path.replace(/^\$/, ''));
   const counts = docs.reduce((acc, doc) => {
-    const id = JSON.stringify(fields.map((field) => doc[field] ?? null));
+    const id = JSON.stringify(Object.values(group._id).map((expression) => groupValue(doc, expression)));
     return acc.set(id, (acc.get(id) ?? 0) + 1);
   }, new Map<string, number>());
   return [...counts.entries()].filter(([, n]) => n > 1).map(([id, n]) => ({ _id: id, n }));
@@ -155,14 +170,26 @@ describe('index de My Kernel, ContactAlias et FriendSuggestion (#22266)', () => 
   it('nomme chaque index comme Prisma le nommerait', async () => {
     const { writes } = await migrate(new Map(), true);
 
-    expect(indexWrites(writes).map((write) => write.options?.name)).toEqual(
-      expect.arrayContaining([
-        'KernelVault_userId_key',
-        'KernelVault_state_idx',
-        'KernelAttemptLedger_vaultId_key',
-        'KernelItem_vaultId_category_state_createdAt_idx',
+    expect(indexWrites(writes).map((write) => write.options?.name).sort()).toEqual(
+      [
+        'ContactAlias_ownerId_targetUserId_key',
+        'ContactAlias_targetUserId_idx',
+        'FriendSuggestion_suggestedUserId_idx',
+        'FriendSuggestion_userId_day_idx',
         'FriendSuggestion_userId_suggestedUserId_day_key',
-      ]),
+        'KernelAttemptLedger_vaultId_key',
+        'KernelCategoryKey_vaultId_category_key',
+        'KernelDestroyToken_tokenHash_key',
+        'KernelDestroyToken_vaultId_idx',
+        'KernelItem_state_createdAt_idx',
+        'KernelItem_vaultId_category_state_createdAt_idx',
+        'KernelItem_vaultId_clientItemId_key',
+        'KernelSession_expiresAt_idx',
+        'KernelSession_tokenHash_key',
+        'KernelSession_vaultId_idx',
+        'KernelVault_state_idx',
+        'KernelVault_userId_key',
+      ].sort(),
     );
   });
 
@@ -254,5 +281,56 @@ describe('index de My Kernel, ContactAlias et FriendSuggestion (#22266)', () => 
     expect(outcome).toBeInstanceOf(Error);
     expect(writes).toEqual([]);
     expect(log).toContain('KernelAttemptLedger');
+  });
+
+  it('à blanc, un blocage se dit aussi, et sort en erreur', async () => {
+    const twin = { ownerId: 'o', targetUserId: 't' };
+    const world: World = new Map([['ContactAlias', { docs: [twin, { ...twin }], indexes: [] }]]);
+
+    const { writes, outcome, log } = await migrate(world, false);
+
+    expect(outcome).toBeInstanceOf(Error);
+    expect(writes).toEqual([]);
+    expect(log).toContain('ContactAlias_ownerId_targetUserId_key : BLOQUÉ');
+  });
+
+  it.each([
+    ['partiel', { partialFilterExpression: { state: 'ACTIVE' } }],
+    ['sparse', { sparse: true }],
+  ])('un unique de même clé mais %s n’est pas l’unique de Prisma : bloqué, jamais compté présent', async (_label, options) => {
+    const world: World = new Map([
+      ['KernelVault', { docs: [], indexes: [{ name: 'userId_1', key: { userId: 1 }, unique: true, ...options }] }],
+    ]);
+
+    const { writes, outcome, log } = await migrate(world, true);
+
+    expect(outcome).toBeInstanceOf(Error);
+    expect(writes).toEqual([]);
+    expect(log).toContain('KernelVault_userId_key : BLOQUÉ');
+  });
+
+  it('le nom de Prisma déjà porté par une AUTRE clé : bloqué avant d’écrire', async () => {
+    const world: World = new Map([
+      ['KernelVault', { docs: [], indexes: [{ name: 'KernelVault_userId_key', key: { userId: -1 }, unique: true }] }],
+    ]);
+
+    const { writes, outcome } = await migrate(world, true);
+
+    expect(outcome).toBeInstanceOf(Error);
+    expect(writes).toEqual([]);
+  });
+
+  it('un champ null et un champ absent sont le même doublon pour un unique : refusé', async () => {
+    const world: World = new Map([
+      [
+        'FriendSuggestion',
+        { docs: [{ userId: 'a', suggestedUserId: 'b', day: null }, { userId: 'a', suggestedUserId: 'b' }], indexes: [] },
+      ],
+    ]);
+
+    const { writes, outcome } = await migrate(world, true);
+
+    expect(outcome).toBeInstanceOf(Error);
+    expect(writes).toEqual([]);
   });
 });

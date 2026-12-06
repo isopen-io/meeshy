@@ -1,7 +1,13 @@
 /**
  * Un Prisma en mémoire, juste assez pour `KernelVaultService` : égalité,
- * `null`, `lt`/`lte`/`gt`, `in`, `NOT`, `AND`/`OR`, `increment`, `groupBy`
- * par une colonne. Il n'émule pas l'atomicité de Mongo : les tests de
+ * `null`, `isSet`, `lt`/`lte`/`gt`, `in`, `NOT`, `AND`/`OR`, `increment`,
+ * `groupBy` par une colonne.
+ *
+ * Fidèle à Prisma sur MongoDB (#22267) : un champ optionnel que `create` ne
+ * nomme pas n'est PAS écrit (il est absent, pas `null`), et `{ champ: null }`
+ * ne trouve que les `null` explicites — un champ absent ne se trouve que par
+ * `{ champ: { isSet: false } }`. Un faux qui confondait les deux a caché que
+ * le premier coffre ne pouvait jamais être créé sur le staging. Il n'émule pas l'atomicité de Mongo : les tests de
  * concurrence s'appuient sur l'écriture conditionnelle, qui est séquentielle ici.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -26,10 +32,11 @@ export function matches(row: Row, where: Row | undefined): boolean {
     if (key === 'OR') return (cond as Row[]).some((w) => matches(row, w));
     if (key === 'NOT') return !matches(row, cond as Row);
     const value = row[key];
-    if (cond === null) return value === null || value === undefined;
+    if (cond === null) return value === null;
     if (cond instanceof Date || typeof cond !== 'object') return cmp(value, cond) === 0;
     return Object.entries(cond as Row).every(([op, arg]) => {
-      if (value === null || value === undefined) return op === 'equals' ? arg === null : false;
+      if (op === 'isSet') return (value !== undefined) === arg;
+      if (value === null || value === undefined) return op === 'equals' ? arg === null && value === null : false;
       switch (op) {
         case 'lt': return cmp(value, arg) < 0;
         case 'lte': return cmp(value, arg) <= 0;
@@ -112,11 +119,11 @@ function table(defaults: Row = {}, unique: string[][] = []) {
 
 export function fakeKernelPrisma() {
   return {
-    kernelVault: table({ state: 'ACTIVE', epoch: 1, opaqueRecord: null, wrappedMasterKey: null, destroyedAt: null, destroyedReason: null }, [['userId']]),
-    kernelCategoryKey: table({ mode: 'INHERITED', opaqueRecord: null, epoch: 1 }),
-    kernelItem: table({ state: 'PENDING', partCount: 0, committedAt: null }, [['vaultId', 'clientItemId']]),
-    kernelAttemptLedger: table({ consecutiveFailures: 0, lockedUntil: null, pendingLoginId: null, pendingExpiresAt: null, pendingServerState: null, pendingTarget: null, lastFailureAt: null }, [['vaultId']]),
-    kernelDestroyToken: table({ usedAt: null }),
+    kernelVault: table({ state: 'ACTIVE', epoch: 1 }, [['userId']]),
+    kernelCategoryKey: table({ mode: 'INHERITED', epoch: 1 }),
+    kernelItem: table({ state: 'PENDING', partCount: 0 }, [['vaultId', 'clientItemId']]),
+    kernelAttemptLedger: table({ consecutiveFailures: 0 }, [['vaultId']]),
+    kernelDestroyToken: table({}),
     kernelSession: table({ openedCategories: [] }),
   };
 }

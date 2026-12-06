@@ -11,9 +11,15 @@ import type { NamedMigration } from './types';
  * course d'en créer deux (ce qui contournerait l'échelle d'échecs 3/5/7/10).
  *
  * Un index se reconnaît à sa CLÉ. Une collection absente est créée par son
- * premier index. Avant toute écriture, la migration lit tout : un doublon sous
- * un futur unique, ou un index de même clé sans l'unicité attendue, l'arrête
- * sans qu'AUCUN index n'ait été posé. Additive et idempotente.
+ * premier index. Avant toute écriture, la migration lit tout et s'arrête sans
+ * rien poser devant : un doublon sous un futur unique (`null` et champ absent
+ * confondus, comme l'index les confond), un index de même clé dont l'unicité
+ * diverge ou qui est partiel, sparse, TTL ou à collation, ou le nom de Prisma
+ * déjà porté par une autre clé. Ce contrôle préalable ne ferme pas une course :
+ * un doublon écrit ENTRE le décompte et la construction fait échouer celle-ci
+ * en E11000, et les index déjà construits dans la boucle restent posés. Rien
+ * n'est corrompu et la migration se rejoue : elle ne refait que ce qui manque.
+ * Additive et idempotente.
  */
 
 type Key = Readonly<Record<string, 1>>;
@@ -46,7 +52,23 @@ export const KERNEL_CONTACT_SUGGESTION_INDEXES: readonly Spec[] = [
 const prismaName = (spec: Spec) => `${spec.collection}_${Object.keys(spec.key).join('_')}_${spec.unique ? 'key' : 'idx'}`;
 const sameKey = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
 
-type ExistingIndex = { readonly name: string; readonly key: object; readonly unique?: boolean };
+type ExistingIndex = {
+  readonly name: string;
+  readonly key: object;
+  readonly unique?: boolean;
+  readonly sparse?: boolean;
+  readonly partialFilterExpression?: object;
+  readonly collation?: object;
+  readonly expireAfterSeconds?: number;
+};
+
+const NARROWING_OPTIONS = ['sparse', 'partialFilterExpression', 'collation', 'expireAfterSeconds'] as const;
+
+function divergence(existing: ExistingIndex, spec: Spec): string | null {
+  if ((existing.unique === true) !== spec.unique) return `unique=${existing.unique === true} au lieu de ${spec.unique}`;
+  const options = NARROWING_OPTIONS.filter((option) => existing[option] !== undefined && existing[option] !== false);
+  return options.length > 0 ? `options ${options.join(', ')} que Prisma ne pose pas` : null;
+}
 type Plan =
   | { readonly kind: 'present'; readonly spec: Spec; readonly existing: string }
   | { readonly kind: 'create'; readonly spec: Spec; readonly collectionAbsent: boolean }
@@ -59,7 +81,7 @@ async function existingCollections(db: Db): Promise<ReadonlySet<string>> {
 }
 
 async function duplicateGroups(db: Db, spec: Spec): Promise<number> {
-  const groupId = Object.fromEntries(Object.keys(spec.key).map((field) => [field, `$${field}`]));
+  const groupId = Object.fromEntries(Object.keys(spec.key).map((field) => [field, { $ifNull: [`$${field}`, null] }]));
   const groups = await db
     .collection(spec.collection)
     .aggregate([{ $group: { _id: groupId, n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }], { allowDiskUse: true })
@@ -71,12 +93,13 @@ async function planFor(db: Db, spec: Spec, present: ReadonlySet<string>): Promis
   if (!present.has(spec.collection)) return { kind: 'create', spec, collectionAbsent: true };
   const indexes = (await db.collection(spec.collection).listIndexes().toArray()) as ExistingIndex[];
   const existing = indexes.find((index) => sameKey(index.key, spec.key));
-  if (existing && (existing.unique === true) !== spec.unique) {
-    return {
-      kind: 'blocked',
-      spec,
-      reason: `index ${existing.name} de même clé, unique=${existing.unique === true} au lieu de ${spec.unique} (décision à la main)`,
-    };
+  const differs = existing ? divergence(existing, spec) : null;
+  if (existing && differs) {
+    return { kind: 'blocked', spec, reason: `index ${existing.name} de même clé, ${differs} (décision à la main)` };
+  }
+  const homonym = indexes.find((index) => index.name === prismaName(spec) && !sameKey(index.key, spec.key));
+  if (homonym) {
+    return { kind: 'blocked', spec, reason: `le nom ${homonym.name} est déjà porté par la clé ${JSON.stringify(homonym.key)}` };
   }
   if (existing) return { kind: 'present', spec, existing: existing.name };
   if (!spec.unique) return { kind: 'create', spec, collectionAbsent: false };

@@ -30,6 +30,17 @@ import {
 import { kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
+/**
+ * « Ce champ optionnel n'a pas de valeur », tel que MongoDB le stocke (#22267).
+ * Prisma n'écrit PAS un champ optionnel que `create` ne nomme pas, et
+ * `{ champ: null }` ne trouve que les `null` explicites : un coffre neuf
+ * (`opaqueRecord` absent) n'était donc jamais trouvé par l'écriture
+ * conditionnelle de `finishSetup`, ni un jeton de destruction neuf (`usedAt`).
+ */
+function unset<F extends string>(field: F): { OR: Array<Record<F, null | { isSet: false }>> } {
+  return { OR: [{ [field]: null } as Record<F, null>, { [field]: { isSet: false } } as Record<F, { isSet: false }>] };
+}
+
 export const KERNEL_CATEGORIES = ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'] as const;
 export type KernelCategory = (typeof KERNEL_CATEGORIES)[number];
 export type KernelTarget = 'VAULT' | KernelCategory;
@@ -304,7 +315,7 @@ export class KernelVaultService {
     const now = this.now();
     // Écriture conditionnelle : deux appareils qui finissent ensemble, un seul gagne.
     const { count } = await this.prisma.kernelVault.updateMany({
-      where: { id: vault.id, state: 'ACTIVE', opaqueRecord: null },
+      where: { id: vault.id, state: 'ACTIVE', ...unset('opaqueRecord') },
       data: { opaqueRecord: input.registrationRecord, wrappedMasterKey: input.wrappedMasterKey, codeChangedAt: now },
     });
     if (count !== 1) throw new KernelServiceError('VAULT_EXISTS');
@@ -355,8 +366,8 @@ export class KernelVaultService {
       where: {
         vaultId: vault.id,
         AND: [
-          { OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }] },
-          { OR: [{ pendingLoginId: null }, { pendingExpiresAt: null }, { pendingExpiresAt: { lte: now } }] },
+          { OR: [...unset('lockedUntil').OR, { lockedUntil: { lte: now } }] },
+          { OR: [...unset('pendingLoginId').OR, ...unset('pendingExpiresAt').OR, { pendingExpiresAt: { lte: now } }] },
         ],
       },
       data: { pendingLoginId: loginId, pendingExpiresAt: expiresAt, pendingTarget: target, pendingServerState: null },
@@ -708,7 +719,7 @@ export class KernelVaultService {
     const row = await this.prisma.kernelDestroyToken.findUnique({ where: { tokenHash: hashKernelToken(token) } });
     const now = this.now();
     if (!row || row.userId !== userId || row.usedAt || row.expiresAt <= now) throw new KernelServiceError('INVALID_INPUT', { reason: 'token' });
-    const { count } = await this.prisma.kernelDestroyToken.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: now } });
+    const { count } = await this.prisma.kernelDestroyToken.updateMany({ where: { id: row.id, ...unset('usedAt') }, data: { usedAt: now } });
     if (count !== 1) throw new KernelServiceError('INVALID_INPUT', { reason: 'token' });
     await this.destroy(userId, 'EMAIL_LINK', context);
   }
