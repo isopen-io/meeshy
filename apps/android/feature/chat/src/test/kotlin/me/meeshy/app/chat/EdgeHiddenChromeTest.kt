@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -45,7 +46,7 @@ class EdgeHiddenChromeTest {
         var hidden by mutableStateOf(true)
         var clicks = 0
         compose.setContent {
-            Box(Modifier.hiddenTowardsEdge(hidden, ChromeEdge.Top)) {
+            Box(Modifier.hiddenTowardsEdge({ hidden }, ChromeEdge.Top)) {
                 Text("bouton", Modifier.testTag("b").size(48.dp).clickable { clicks += 1 })
             }
         }
@@ -57,5 +58,24 @@ class EdgeHiddenChromeTest {
         compose.waitForIdle()
         compose.onNodeWithTag("b").performClick()
         assertThat(clicks).isEqualTo(1)
+    }
+
+    @Test
+    fun `masquer puis rendre le chrome ne recompose pas l'ecran qui le porte`() {
+        var hidden by mutableStateOf(false)
+        var compositions = 0
+        compose.setContent {
+            SideEffect { compositions += 1 }
+            Box(Modifier.hiddenTowardsEdge({ hidden }, ChromeEdge.Top)) { Text("en-tête") }
+        }
+        compose.waitForIdle()
+        val settled = compositions
+
+        hidden = true
+        compose.waitForIdle()
+        hidden = false
+        compose.waitForIdle()
+
+        assertThat(compositions).isEqualTo(settled)
     }
 }
