@@ -17,7 +17,7 @@
  *  - **une saison fermée ne se réclame plus** (`SEASON_NOT_OPEN`).
  */
 
-import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { SeasonClaimResponse, SeasonSealResponse } from '@meeshy/shared/types/game';
 import {
   SEASON_SEAL_PRICE,
@@ -63,9 +63,6 @@ export type SeasonState = {
 const isP2002 = (err: unknown): boolean => typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002';
 
 const NO_SEASON: SeasonState = { number: null, stars: 0, claimedSteps: [], sealOwned: false };
-
-/** Une étape dont les points ne sont pas scellés (#13375) : la liste absente du document (saison d'avant le sceau), ou sans elle. */
-const stepNotCredited = (step: number): Prisma.GameSeasonWhereInput => ({ OR: [{ creditedSteps: { isSet: false } }, { NOT: { creditedSteps: { has: step } } }] });
 
 export class SeasonService {
   private readonly glory: GloryService;
@@ -227,7 +224,7 @@ export class SeasonService {
       const current = row?.claimedSteps ?? [];
       if (!current.includes(step)) return true;
       const released = await this.prisma.gameSeason.updateMany({
-        where: { userId, number: season, claimedSteps: { equals: current }, ...stepNotCredited(step) },
+        where: { userId, number: season, claimedSteps: { equals: current } },
         data: { claimedSteps: current.filter((s) => s !== step) },
       });
       if (released.count === 1) return true;
@@ -238,13 +235,16 @@ export class SeasonService {
   private async pay(userId: string, season: number, step: number, reward: { readonly kind: string; readonly amount: number }): Promise<void> {
     if (reward.kind === 'points') {
       await this.deps.creditPoints(userId, reward.amount, GAME_BONUS_AXIS, {
-        seal: async (tx) =>
-          (
-            await tx.gameSeason.updateMany({
-              where: { userId, number: season, claimedSteps: { has: step }, ...stepNotCredited(step) },
-              data: { creditedSteps: { push: step } },
-            })
-          ).count === 1,
+        // Prisma ne sait pas dire « liste absente » (une saison d'avant le sceau) : le sceau LIT la liste puis
+        // l'ÉCRIT en entier, dans la transaction du crédit — deux crédits concurrents s'y heurtent en conflit
+        // d'écriture, et celui qui rejoue relit l'étape déjà scellée.
+        seal: async (tx) => {
+          const row = await tx.gameSeason.findUnique({ where: { userId_number: { userId, number: season } }, select: { claimedSteps: true, creditedSteps: true } });
+          const credited = row?.creditedSteps ?? [];
+          if (!row?.claimedSteps.includes(step) || credited.includes(step)) return false;
+          await tx.gameSeason.update({ where: { userId_number: { userId, number: season } }, data: { creditedSteps: [...credited, step] } });
+          return true;
+        },
       });
     } else if (reward.kind === 'freeze') await this.deps.grantFreeze(userId);
     // `fragment` et `season-cup` ne portent aucun paiement ici : le fragment se grave avec l'étape
