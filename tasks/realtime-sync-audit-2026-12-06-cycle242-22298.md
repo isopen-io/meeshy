@@ -213,6 +213,17 @@ mesuré au cycle 231 — et la preuve finale reste le run `workflow_dispatch`.
   dimension qui a laissé passer #22343. Un cliquet y serait plus facile que
   pour #22338 (le motif est syntaxique : `mountedRef.current = false` sans
   `= true` dans le même effet) ; à trancher avec #22338, même milestone.
+- **CORRECTION d'un suivi du cycle 241.** Il notait, comme dette, que « les
+  deux cliquets du limiteur ne sont pas dans la voie de parité ». Vérifié ici,
+  en lisant l'en-tête de `scripts/ci/voie-parite.mjs` : **la voie n'est pas une
+  file prioritaire, c'est la file des tests qui LISENT HORS DE LEUR ZONE**
+  (#12558), et sa liste se DÉRIVE du texte de chaque test — elle ne se tient
+  pas à la main. Un cliquet qui ne lit que sa zone n'y a rien à faire, et le
+  rendre « plus prioritaire » en l'y ajoutant détournerait le mécanisme. Le
+  suivi du cycle 241 décrit donc un non-problème ; mes deux témoins n'y entrent
+  pas non plus, pour la même raison. Ce qu'on peut vouloir — « ce défaut doit
+  rougir avant douze minutes de suite » — est un AUTRE besoin, qui n'a pas
+  encore de mécanisme dans le dépôt.
 - **Suivis du cycle 241 intacts** : la divergence de SIGNATURE des doubles
   (`TS2322` musclé par #6160), les deux cliquets du limiteur hors voie de
   parité, **#22130** (à relire sous la règle du cycle 241), C5–C7 de l'audit,
