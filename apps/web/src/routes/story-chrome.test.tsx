@@ -40,17 +40,26 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-let container: HTMLDivElement;
-let root: Root;
+let container: HTMLDivElement | undefined;
+let root: Root | undefined;
 
 afterEach(() => {
-  act(() => {
-    root.unmount();
-  });
-  container.remove();
+  if (root !== undefined) act(() => root?.unmount());
+  container?.remove();
+  root = undefined;
+  container = undefined;
 });
 
+/**
+ * UN SECOND APPEL DÉMONTE LE PREMIER (#22147) — deux témoins remontent dans
+ * le même test (bascule de props lue séquentiellement) : `container`/`root`,
+ * réaffectés sans démonter l'ancien, laissaient le PREMIER rendu abonné pour
+ * le reste du process — jusqu'à ce qu'un store global notifie un abonné qui
+ * n'existe plus pour personne. `afterEach` ne voyait jamais que le DERNIER.
+ */
 function mount(node: React.ReactElement): HTMLDivElement {
+  if (root !== undefined) act(() => root?.unmount());
+  container?.remove();
   const c = window.document.createElement('div');
   window.document.body.appendChild(c);
   const r = createRoot(c);
@@ -117,10 +126,6 @@ describe('le bouton MUET du rail — un effet, jamais un décor', () => {
     const coupe = mount(railSon(true, () => {})).querySelector('button');
     expect(coupe?.getAttribute('aria-label')).toBe('Muet');
     expect(coupe?.getAttribute('aria-pressed')).toBe('true');
-    act(() => {
-      root.unmount();
-    });
-    container.remove();
     const joue = mount(railSon(false, () => {})).querySelector('button');
     expect(joue?.getAttribute('aria-label')).toBe('Muet');
     expect(joue?.getAttribute('aria-pressed')).toBe('false');
