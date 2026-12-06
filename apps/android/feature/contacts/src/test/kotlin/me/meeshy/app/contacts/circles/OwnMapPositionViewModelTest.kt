@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.StatusEntry
 import me.meeshy.sdk.model.battery.BatteryReading
 import me.meeshy.sdk.model.location.GeoPoint
 import org.junit.After
@@ -41,12 +42,15 @@ class OwnMapPositionViewModelTest {
         device: Device,
         user: MeeshyUser? = MeeshyUser(id = "me1", username = "talkieun", displayName = "Talkie Un", avatar = "a.jpg"),
         battery: () -> BatteryReading? = { null },
+        statuses: suspend () -> List<StatusEntry> = { emptyList() },
     ) =
         OwnMapPositionViewModel(
             isGranted = { device.granted },
             freshFix = { device.fixes += 1; device.fix },
             currentUser = MutableStateFlow(user),
             readBattery = battery,
+            readStatuses = statuses,
+            clock = { 1_800_000_000_000L },
         )
 
     @Test
@@ -145,7 +149,7 @@ class OwnMapPositionViewModelTest {
         val vm = model(Device(granted = true, fix = paris))
         advanceUntilIdle()
 
-        assertThat(vm.state.value.face).isEqualTo(OwnMapFace(userId = "me1", name = "Talkie Un", avatarUrl = "a.jpg"))
+        assertThat(vm.state.value.face).isEqualTo(OwnMapFace(userId = "me1", name = "Talkie Un", avatarUrl = "a.jpg", moodEmoji = null))
     }
 
     @Test
@@ -178,5 +182,37 @@ class OwnMapPositionViewModelTest {
         advanceUntilIdle()
 
         assertThat(vm.state.value.battery?.level).isEqualTo(55)
+    }
+
+    @Test
+    fun `mon humeur vient de mon statut, lu à l'ouverture`() = scope.runTest {
+        val vm = model(Device(granted = true, fix = paris), statuses = { listOf(StatusEntry(id = "s1", userId = "me1", moodEmoji = "😎")) })
+
+        vm.appeared()
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.face?.moodEmoji).isEqualTo("😎")
+    }
+
+    @Test
+    fun `l'accès se lit en quatre états : demandable, refusé, en recherche, localisé`() = scope.runTest {
+        val device = Device(granted = false, fix = null)
+        val vm = model(device)
+        vm.appeared()
+        advanceUntilIdle()
+        assertThat(vm.state.value.access).isEqualTo(OwnMapAccess.ASKABLE)
+
+        vm.accessResolved(granted = false)
+        advanceUntilIdle()
+        assertThat(vm.state.value.access).isEqualTo(OwnMapAccess.REFUSED)
+
+        device.granted = true
+        vm.accessResolved(granted = true)
+        assertThat(vm.state.value.access).isEqualTo(OwnMapAccess.LOCATING)
+
+        device.fix = paris
+        vm.locate()
+        advanceUntilIdle()
+        assertThat(vm.state.value.access).isEqualTo(OwnMapAccess.LOCATED)
     }
 }
