@@ -294,6 +294,36 @@ légitime ; les classer demanderait de juger, module par module, ce que la
 production lit de chacun. **Une énumération porte deux affirmations**, et seule
 la première est vérifiée ici.
 
+### La preuve sur l'arbre FUSIONNÉ, parce qu'un cliquet garde un arbre qu'il n'a pas vu
+
+Le cycle 231 a écrit la règle en se faisant prendre : *un lot ordinaire livre du
+code qui coexiste ; un cliquet livre une INTERDICTION, dont la surface n'est pas
+son diff mais le dépôt entier* — et vingt minutes après sa fusion, `dev` était
+rouge sur son propre cliquet, par trois fichiers écrits EN PARALLÈLE.
+
+Ce lot livre un cliquet, et `dev` avait avancé de **24 commits (64 fichiers)**
+depuis sa base. La question n'était donc pas « ma branche est-elle verte ? » mais
+**« l'inventaire est-il encore vide une fois `dev` dedans ? »**.
+
+Mesuré : aucun des 64 fichiers n'est un test de la passerelle qui double le
+limiteur — le danger ne se matérialise pas cette fois-ci. Mais la vérification
+devait être faite, et elle a été faite sur l'arbre fusionné, artefacts
+régénérés (`prisma generate`, `shared` reconstruit) :
+
+| porte, sur `dev` 0f8563fb4 fusionnée | mesure |
+|---|---|
+| le cliquet + `require-actual-bun-parity` + budget de taille + journal + `claude-md` | **5 / 5 suites, 47 témoins** |
+| `tsc --noEmit` (passerelle) | **0** |
+| tout le périmètre socket (`src/socketio`, `unit/socketio`, `unit/handlers`) | **381 / 381 suites, 4 990 / 4 990 témoins** |
+
+**Et le premier relevé que j'ai fait de « ce que `dev` a changé » était FAUX** :
+`git diff --name-only HEAD..origin/dev` m'a rendu mes 78 conversions, vues en
+sens inverse, et j'ai failli conclure que `dev` venait d'ajouter soixante-dix
+doubles du limiteur. La question « qu'a changé l'AUTRE branche ? » ne se pose pas
+à `HEAD..origin/dev` mais à **`$(git merge-base …)..origin/dev`** — une plage à
+deux points entre deux têtes divergentes mélange les deux apports, et elle le
+fait dans le sens qui accuse l'autre.
+
 ## Prouver par `workflow_dispatch` ne lance pas la même chose qu'une poussée
 
 La CI des PR est gelée dans ce dépôt (`vars.PR_CI_GEL`, lu par le `if:` de chaque
