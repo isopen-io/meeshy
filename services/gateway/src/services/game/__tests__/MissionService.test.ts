@@ -249,7 +249,7 @@ describe('MissionService.onSignal — la progression au geste', () => {
     for (let i = 0; i < 4; i += 1) await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
 
     expect(creditPoints).toHaveBeenCalledTimes(1);
-    expect(creditPoints).toHaveBeenCalledWith(USER, 40, 'content.text_message');
+    expect(creditPoints).toHaveBeenCalledWith(USER, 40, 'content.text_message', { seal: expect.any(Function) });
     expect(db.dailyMission.rows[0]).toMatchObject({ completedAt: NOW, paidPoints: 40 });
   });
 
@@ -262,7 +262,7 @@ describe('MissionService.onSignal — la progression au geste', () => {
 
     await service.onSignal(USER, 'axis:content.text_message', { now: inside });
 
-    expect(creditPoints).toHaveBeenCalledWith(USER, 80, 'content.text_message');
+    expect(creditPoints).toHaveBeenCalledWith(USER, 80, 'content.text_message', { seal: expect.any(Function) });
     expect(db.dailyMission.rows[0]?.paidPoints).toBe(80);
   });
 
@@ -275,7 +275,7 @@ describe('MissionService.onSignal — la progression au geste', () => {
 
     await service.onSignal(USER, 'axis:content.text_message', { now: outside });
 
-    expect(creditPoints).toHaveBeenCalledWith(USER, 40, 'content.text_message');
+    expect(creditPoints).toHaveBeenCalledWith(USER, 40, 'content.text_message', { seal: expect.any(Function) });
   });
 
   it('un signal que la mission n’attend pas ne la touche pas', async () => {
