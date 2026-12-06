@@ -177,12 +177,12 @@ struct LocationMapPinsLayer: View {
                              UnifiedMapPersonAvatar(userId: meId, face: meFace, size: CGFloat(Self.diameter(meIsSelected)))
                                  .accessibilityHidden(true)
                          },
-                         badge: {
+                         badge: { EmptyView() }, above: { EmptyView() },
+                         below: {
                              if let meBattery {
                                  UnifiedMapSelfBatteryBadge(battery: meBattery).equatable().allowsHitTesting(false)
                              }
-                         },
-                         above: { EmptyView() }, below: { EmptyView() })
+                         })
         } else {
             MeeshyMapPin(label: label, kind: .own, isSelected: meIsSelected, hint: hint, onPress: onSelectMe) {
                 MeeshyMapPinOwnContent()

@@ -32,14 +32,20 @@ final class UnifiedMapSelfPresenceTests: XCTestCase {
         XCTAssertEqual(symbols, ["battery.100", "battery.100", "battery.75", "battery.50", "battery.25", "battery.0"])
     }
 
-    func test_battery_low_andCritical_areToned() {
-        XCTAssertEqual(UnifiedMapSelfBattery.make(BatteryReading(level: 18, charging: false, lowPower: false))?.tone, .low)
-        XCTAssertEqual(UnifiedMapSelfBattery.make(BatteryReading(level: 8, charging: false, lowPower: false))?.tone,
-                       .critical)
+    /// Les seuils du contrat partagé (`BatteryContract`), les mêmes qu'Android (`OwnPinBattery`) : bas à 30, critique à 5.
+    func test_battery_low_andCritical_followTheSharedContract() {
+        func tone(_ level: Int) -> UnifiedMapSelfBattery.Tone? {
+            UnifiedMapSelfBattery.make(BatteryReading(level: level, charging: false, lowPower: false))?.tone
+        }
+
+        XCTAssertEqual(tone(31), .normal)
+        XCTAssertEqual(tone(30), .low)
+        XCTAssertEqual(tone(6), .low)
+        XCTAssertEqual(tone(5), .critical)
     }
 
     func test_battery_charging_winsOverTheLevel() {
-        let battery = UnifiedMapSelfBattery.make(BatteryReading(level: 8, charging: true, lowPower: false))
+        let battery = UnifiedMapSelfBattery.make(BatteryReading(level: 3, charging: true, lowPower: false))
 
         XCTAssertEqual(battery?.tone, .charging)
         XCTAssertEqual(battery?.systemImage, "battery.100percent.bolt")

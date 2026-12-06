@@ -34,12 +34,9 @@ nonisolated enum UnifiedMapSelfAccess: Equatable, Sendable {
 }
 
 /// MA BATTERIE SUR MON ÉPINGLE (#22199) : le niveau lu sur l'appareil, que quelqu'un me voie ou non. Un niveau inconnu
-/// (simulateur, surveillance coupée) ne dessine rien.
+/// (simulateur, surveillance coupée) ne dessine rien. Ses seuils sont ceux du contrat partagé, comme sur Android.
 nonisolated struct UnifiedMapSelfBattery: Equatable, Sendable {
     nonisolated enum Tone: Equatable, Sendable { case normal, low, critical, charging }
-
-    static let lowLevel = 20
-    static let criticalLevel = 10
 
     let level: Int
     let charging: Bool
@@ -50,8 +47,8 @@ nonisolated struct UnifiedMapSelfBattery: Equatable, Sendable {
 
     var tone: Tone {
         if charging { return .charging }
-        if level <= Self.criticalLevel { return .critical }
-        return level <= Self.lowLevel ? .low : .normal
+        if level <= BatteryContract.criticalThreshold { return .critical }
+        return level <= BatteryContract.lowThreshold ? .low : .normal
     }
 
     var systemImage: String {
