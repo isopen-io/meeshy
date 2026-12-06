@@ -31,31 +31,36 @@ nonisolated struct UnifiedMapNotices: Equatable, Sendable {
 
 /// CE QUE L'ÉCRAN MONTE (#21420 : aucun état vide). Le rail seulement s'il a quelqu'un à montrer (une personne
 /// localisée, ou un partage fini dont la position a été connue) ; la liste seulement s'il y a une zone ou une
-/// publication proche à y lire ; la
-/// rangée de fiches seulement avec une personne choisie ET localisée ; ma fiche quand je touche ma position. Sans rien
-/// de tout cela, il reste la carte, sa densité et ses publications. Le mode liste se retient d'une ouverture à
-/// l'autre : côté amis, il cède à la personne choisie, sinon « Lina est tout près » ouvrirait une liste de zones.
+/// publication proche à y lire ; la rangée de fiches seulement avec une personne choisie ET localisée. MA carte de
+/// configuration est ouverte d'office, même sur une carte vide et même sans ma position (#22199) : elle passe devant la
+/// liste, cède à une personne choisie, et repliée elle laisse une poignée qui la rouvre. Le mode liste se retient d'une
+/// ouverture à l'autre : côté amis, il cède à la personne choisie, sinon « Lina est tout près » ouvrirait une liste de
+/// zones.
 nonisolated struct UnifiedMapStage: Equatable, Sendable {
     let showsRail: Bool
     let showsZoneList: Bool
     let showsCards: Bool
     let showsSelfCard: Bool
+    /// Ma carte repliée : la poignée qui la rouvre, là où rien d'autre ne tient le bas.
+    let showsSelfHandle: Bool
     /// La densité ne s'atténue que derrière des amis localisés : seule sur la carte, elle reste pleine.
     let densityOpacity: Double
 
     static func make(mode: UnifiedMapPublicationMode, focus: UnifiedMapFocus, selectedPersonId: String?, rail: [String],
-                     railEntryCount: Int, zoneCount: Int, publicationCount: Int = 0, selfIsOpen: Bool,
-                     hasMyPosition: Bool) -> UnifiedMapStage {
-        let showsSelfCard = selfIsOpen && hasMyPosition
+                     railEntryCount: Int, zoneCount: Int, publicationCount: Int = 0,
+                     selfPanel: UnifiedMapSelfPanel) -> UnifiedMapStage {
         let isLocated = selectedPersonId.map { rail.contains($0) } ?? false
         let personHoldsTheBottom = focus == .friends && isLocated
         let hasSomethingToList = zoneCount > 0 || publicationCount > 0
-        let showsZoneList = mode == .list && hasSomethingToList && !personHoldsTheBottom && !showsSelfCard
+        let showsZoneList = mode == .list && hasSomethingToList && !personHoldsTheBottom && selfPanel == .folded
+        let showsCards = isLocated && !showsZoneList
+        let bottomIsFree = !showsCards && !showsZoneList
         return UnifiedMapStage(
             showsRail: railEntryCount > 0,
             showsZoneList: showsZoneList,
-            showsCards: isLocated && !showsZoneList && !showsSelfCard,
-            showsSelfCard: showsSelfCard,
+            showsCards: showsCards,
+            showsSelfCard: bottomIsFree && selfPanel == .open,
+            showsSelfHandle: bottomIsFree && selfPanel == .folded,
             densityOpacity: rail.isEmpty ? 1 : focus.densityOpacity
         )
     }

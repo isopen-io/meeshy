@@ -70,6 +70,35 @@ enum UnifiedMapSelfCopy {
         String(localized: "unifiedMap.self.close", defaultValue: "Fermer ma fiche", bundle: .main)
     }
 
+    static var fold: String {
+        String(localized: "unifiedMap.self.fold", defaultValue: "Replier ma carte", bundle: .main)
+    }
+
+    static var enableLocation: String {
+        String(localized: "unifiedMap.self.enableLocation", defaultValue: "Activer ma position", bundle: .main)
+    }
+
+    static func batteryLevel(_ percent: String) -> String {
+        String(format: String(localized: "unifiedMap.self.batteryLevel", defaultValue: "Ma batterie : %@",
+                              bundle: .main), percent)
+    }
+
+    /// Sans ma position, la ligne sous le titre dit pourquoi, et la carte propose de l'activer.
+    static func access(_ access: UnifiedMapSelfAccess) -> String? {
+        switch access {
+        case .located: return nil
+        case .locating:
+            return String(localized: "unifiedMap.self.locating", defaultValue: "Recherche de ta position…",
+                          bundle: .main)
+        case .askable:
+            return String(localized: "unifiedMap.self.askable",
+                          defaultValue: "Active ta position pour te voir sur la carte", bundle: .main)
+        case .refused:
+            return String(localized: "unifiedMap.self.refused",
+                          defaultValue: "Position non autorisée · active-la dans les réglages", bundle: .main)
+        }
+    }
+
     static var open: String {
         String(localized: "unifiedMap.self.open", defaultValue: "Ouvrir ma fiche", bundle: .main)
     }
@@ -134,13 +163,18 @@ struct UnifiedMapSelfHandlers {
     let onViewer: (String) -> Void
     let onStopAll: () -> Void
     let onSettings: () -> Void
-    let onClose: () -> Void
+    /// Replier la carte en sa poignée.
+    let onFold: () -> Void
+    /// Demander l'accès à ma position, ou ouvrir les réglages du système s'il a été refusé.
+    let onEnableLocation: () -> Void
 }
 
-/// MA FICHE, posée en bas de la carte quand je touche ma position (#21420) : ce que je partage et avec qui, ce qui
-/// part avec, et les réglages sous le pouce. Elle n'a rien d'une fiche d'ami : ni distance, ni joindre.
+/// MA CARTE DE CONFIGURATION, posée d'office en bas de la carte (#21420, #22199) : ce que je partage et avec qui, ce
+/// qui part avec, les réglages sous le pouce, et sans ma position de quoi l'activer. Elle se replie par son chevron ou
+/// en la glissant vers le bas. Elle n'a rien d'une fiche d'ami : ni distance, ni joindre.
 struct UnifiedMapSelfCard: View {
     let model: UnifiedMapSelfCardModel
+    let access: UnifiedMapSelfAccess
     let userId: String
     let face: UnifiedMapPersonFace
     let faces: [String: UnifiedMapPersonFace]
@@ -149,6 +183,7 @@ struct UnifiedMapSelfCard: View {
     @Environment(\.locale) private var locale
 
     static let avatarSize: CGFloat = 48
+    static let foldDistance: CGFloat = 40
     static let viewerAvatarSize: CGFloat = 36
     private var theme: ThemeManager { ThemeManager.shared }
     private var tint: Color { MeeshyColors.brandPrimary }
@@ -156,6 +191,11 @@ struct UnifiedMapSelfCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             header
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: MeeshySpacing.lg).onEnded { drag in
+                    guard drag.translation.height > Self.foldDistance else { return }
+                    handlers.onFold()
+                })
             if model.isShared {
                 viewersRow
                 shownRow
@@ -178,16 +218,16 @@ struct UnifiedMapSelfCard: View {
                     .font(.headline)
                     .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
-                Text(verbatim: UnifiedMapSelfCopy.status(model, locale: locale))
+                Text(verbatim: UnifiedMapSelfCopy.access(access) ?? UnifiedMapSelfCopy.status(model, locale: locale))
                     .font(.footnote)
                     .foregroundStyle(theme.textSecondary)
                     .lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapSelfCopy.close, size: .s36,
-                              action: handlers.onClose)
-                .accessibilityIdentifier("unifiedMap.self.close")
+            MeeshyGlassButton(systemImage: "chevron.down", label: UnifiedMapSelfCopy.fold, size: .s36,
+                              action: handlers.onFold)
+                .accessibilityIdentifier("unifiedMap.self.fold")
         }
     }
 
@@ -261,6 +301,11 @@ struct UnifiedMapSelfCard: View {
 
     private var actions: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.sm) {
+            if access.offersToEnable {
+                MeeshyLabeledAction(title: UnifiedMapSelfCopy.enableLocation, systemImage: "location.fill", tint: tint,
+                                    action: handlers.onEnableLocation)
+                    .accessibilityIdentifier("unifiedMap.self.enableLocation")
+            }
             MeeshyLabeledAction(title: model.isShared ? UnifiedMapSelfCopy.manage : LocationMapCopy.shareMyPosition,
                                 systemImage: MeeshySymbol.pin, tint: tint, action: handlers.onManage)
                 .accessibilityIdentifier("unifiedMap.self.manage")
