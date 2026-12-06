@@ -215,7 +215,42 @@ rendu suivant ne libère rien. Remplacé par la lecture non consommante.
 > dépense-t-elle ? »**. Une sonde qui mute est le défaut que #17073 a fermé dans
 > la production ; elle se réécrit aussi facilement dans un témoin.
 
-### 3. Un `head` dans la commande a masqué 21 rouges, et l'exit code a confirmé le masque
+### 3. Une SECONDE suite du limiteur vivait ailleurs, et ma recherche était à portée de RÉPERTOIRE
+
+J'ai cherché les suites du limiteur ainsi :
+
+```bash
+ls src/utils/__tests__/ | grep -i 'socket-rate'   # → socket-rate-limiter.test.ts
+```
+
+Une seule réponse, et j'ai porté cette suite-là. **`src/__tests__/unit/utils/socket-rate-limiter.test.ts`
+existe aussi** — 32 témoins, même nom de fichier, autre arbre — et ses six
+témoins de `getRateLimitInfo` sont tombés à la suite ENTIÈRE, pas avant.
+
+> **Une portée est une affirmation, et c'est celle que personne ne relit, parce
+> qu'elle ne ressemble pas à un inventaire** (#20091, écrit d'un `path.resolve`
+> de cliquet). Elle se rejoue identiquement sur un `ls` : `ls <un répertoire>`
+> répond à « quelles suites y a-t-il ICI ? », jamais à « quelles suites testent
+> cette unité ? ». La seconde question se pose à `grep -rl` sur le NOM DE
+> L'UNITÉ, à la racine des sources.
+
+Et la réparation a appris quelque chose de plus. Cette suite assertait
+`info.resetIn === windowMs` pour un utilisateur inconnu — faux sous une fenêtre
+alignée sur l'époque, puisque `resetIn` est ce qui RESTE de la fenêtre courante.
+La tentation était de relâcher l'attendu en `toBeLessThanOrEqual`. **Épingler
+l'horloge à l'époque (`jest.setSystemTime(0)`) rend le début de fenêtre égal à 0
+pour TOUTE durée**, si bien que les six attendus d'origine redeviennent EXACTS —
+y compris « une entrée non expirée survit au nettoyage », qui dépendait de la
+position de l'entrée dans sa fenêtre.
+
+> **Devant un attendu que la nouvelle sémantique rend faux, chercher
+> l'instrument qui le rend VRAI avant de le relâcher.** Un attendu relâché ne
+> tombe plus — c'est un témoin qu'on vient d'affaiblir au moment précis où il
+> aurait le plus de valeur. Les deux suites emploient deux outils différents
+> pour la même raison, et c'est cohérent : celle qui a des minuteries factices
+> ÉPINGLE l'horloge, celle qui n'en a pas la DÉCALE (§ 1).
+
+### 4. Un `head` dans la commande a masqué 21 rouges, et l'exit code a confirmé le masque
 
 Le premier passage du périmètre socket a rendu « exit code 0, zéro `✕` ». Les
 deux étaient vrais **du dernier maillon du tube** : `… | grep … | head -40`
@@ -276,7 +311,8 @@ restera vert. Relevé et chiffré : **→ #22161.**
 | `socket-rate-limiter-cross-instance-21946.test.ts` (neuf, `redis-server` RÉEL) | **6 / 6** |
 | `socket-rate-limiter-degradation-21946.test.ts` (neuf) | **4 / 4** |
 | `socket-rate-limit-cluster.test.ts` (neuf) | **7 / 7** |
-| `socket-rate-limiter.test.ts` (existant, portée async) | **26 / 26** |
+| `utils/__tests__/socket-rate-limiter.test.ts` (existant, portée async) | **26 / 26** |
+| `__tests__/unit/utils/socket-rate-limiter.test.ts` (la seconde, trouvée à la suite entière) | **32 / 32** |
 | `tsc --noEmit` (passerelle) | **0** |
 | `socket-limiter-partial-double-ratchet` + `detached-promise-catch-sweep` + budgets de taille + `claude-md-paths-exist-guard` | verts |
 | suite ENTIÈRE de la passerelle | § ci-dessous |
