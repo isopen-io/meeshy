@@ -6722,6 +6722,9 @@ model GameDay {
   dayKey           String
   rerollCount      Int       @default(0)
   chestClaimedAt   DateTime?
+  /// Le SCEAU du crédit du coffre (#13375) : posé dans la transaction qui crédite ses points, donc présent si et
+  /// seulement si les points sont versés. Absent d'un coffre ouvert avant lui. Un coffre scellé ne se rend jamais.
+  chestCreditedAt  DateTime?
   /// Le TOTAL crédité, prime comprise.
   chestPoints      Int?
   /// UN fragment d'étoile trouvé (une chance sur six) — compté dans le total collecté du compte
@@ -7015,6 +7018,9 @@ model GameSeason {
   number       Int
   stars        Int       @default(0)
   claimedSteps Int[]     @default([])
+  /// Les étapes dont les points sont VERSÉS (#13375) : scellées dans la transaction du crédit. Absent d'une saison
+  /// d'avant le sceau. Une étape scellée ne se rend jamais.
+  creditedSteps Int[]    @default([])
   sealOwnedAt  DateTime?
   settledAt    DateTime?
   createdAt    DateTime  @default(now())

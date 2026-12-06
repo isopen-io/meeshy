@@ -46,8 +46,8 @@
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import type { EngagementAxisKey } from '@meeshy/shared/types/engagement';
 import { MythicSeatService } from './MythicSeatService';
+import type { CreditGamePoints } from './GameCredit';
 
 /** Les modèles purgés par `userId`. */
 export const GAME_PURGED_MODELS = [
@@ -98,7 +98,7 @@ const DUO_NOTIFICATION_TYPES = ['game_duo_invited', 'game_duo_accepted'] as cons
 
 export type GamePurgeDeps = {
   /** Le crédit des points de jeu — payer sa part simple au partenaire d'un duo. Absent : `EngagementService`. */
-  readonly creditPoints?: (userId: string, points: number, axisKey: EngagementAxisKey) => Promise<void>;
+  readonly creditPoints?: CreditGamePoints;
 };
 
 async function settleOpenDuos(prisma: PurgeDb, userId: string, deps: GamePurgeDeps): Promise<number> {
@@ -107,7 +107,7 @@ async function settleOpenDuos(prisma: PurgeDb, userId: string, deps: GamePurgeDe
   if (!creditPoints) {
     const { EngagementService } = await import('../engagement/EngagementService');
     const engagement = new EngagementService(prisma as unknown as PrismaClient);
-    creditPoints = (id, points, axisKey) => engagement.creditGamePoints(id, points, axisKey);
+    creditPoints = (id, points, axisKey, credit) => engagement.creditGamePoints(id, points, axisKey, credit);
   }
   return new DuoService(prisma as unknown as PrismaClient, { creditPoints }).settleForDeletedAccount(userId);
 }
