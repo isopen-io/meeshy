@@ -289,7 +289,7 @@
       "firstScreen": 70
     },
     "privacy": {
-      "total": 1743,
+      "total": 1796,
       "firstScreen": 70
     },
     "reels": {
@@ -357,7 +357,7 @@
       "firstScreen": 13
     },
     "terms": {
-      "total": 606,
+      "total": 734,
       "firstScreen": 97
     },
     "welcome": {
@@ -748,27 +748,27 @@
     },
     "privacy": {
       "de": {
-        "total": 1725,
-        "firstScreen": 76
+        "total": 1743,
+        "firstScreen": 70
       },
       "a": {
-        "total": 1781,
-        "firstScreen": 98
+        "total": 1796,
+        "firstScreen": 70
       },
-      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 21170
+      "motif": "Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 1725 → 1781) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 22384
     },
     "terms": {
       "de": {
-        "total": 587,
+        "total": 606,
         "firstScreen": 97
       },
       "a": {
-        "total": 630,
-        "firstScreen": 120
+        "total": 734,
+        "firstScreen": 97
       },
-      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 21170
+      "motif": "Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 587 → 630) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 22384
     },
     "chats": {
       "de": {
