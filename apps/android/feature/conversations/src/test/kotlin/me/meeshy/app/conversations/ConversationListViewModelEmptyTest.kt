@@ -217,6 +217,16 @@ class ConversationListViewModelEmptyTest {
     }
 
     @Test
+    fun `the first frame already knows the reader, so a direct row is titled by its peer, never « Conversation »`() = runTest(dispatcher) {
+        val memory = me.meeshy.sdk.conversation.ConversationOpeningMemory()
+        memory.rememberConversations(listOf(ApiConversation(id = "c1")))
+
+        val vm = viewModel(repositoryReturning(MutableSharedFlow()), session = session("me"), openingMemory = memory)
+
+        assertThat(vm.state.value.currentUserId).isEqualTo("me")
+    }
+
+    @Test
     fun `an empty memory keeps the skeleton until the stream answers`() = runTest(dispatcher) {
         val vm = viewModel(repositoryReturning(MutableSharedFlow()))
 

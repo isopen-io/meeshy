@@ -88,10 +88,17 @@ class ConversationListViewModel @Inject constructor(
     openingMemory: ConversationOpeningMemory = ConversationOpeningMemory(),
 ) : ViewModel() {
 
-    /** #22174 — la liste que le cache a déjà décodée : la première image la peint, sans attendre le flux. */
+    /**
+     * #22174 — la liste que le cache a déjà décodée : la première image la peint, sans attendre le flux, et avec le
+     * lecteur déjà connu (un direct se titre par son pair, jamais « Conversation »).
+     */
     private val firstFrame: List<ApiConversation> = openingMemory.list()
 
-    private val _state = MutableStateFlow(ConversationListUiState().seededFrom(firstFrame))
+    private val _state = MutableStateFlow(
+        sessionRepository.currentUser.value
+            .let { user -> ConversationListUiState(currentUserId = user?.id, currentUser = user) }
+            .seededFrom(firstFrame),
+    )
     val state: StateFlow<ConversationListUiState> = _state.asStateFlow()
 
     /**
