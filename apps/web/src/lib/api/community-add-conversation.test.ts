@@ -90,6 +90,23 @@ describe('ajouter une conversation à une communauté', () => {
     });
   }
 
+  test('un salon trop peuplé pour un seul geste (409 COMMUNITY_ADDITION_TOO_MANY_ENTRANTS) rend le plafond servi et le cache d’avant (#22208)', async () => {
+    const { deps, rows, count, release } = setup({ answer: { ok: false, status: 409, error: 'x', code: 'COMMUNITY_ADDITION_TOO_MANY_ENTRANTS', limit: 30 } });
+    const pending = performAddConversationToCommunity({ community: community(), conversation: conversation(), deps });
+    release();
+    expect(await pending).toEqual({ status: 'tooMany', limit: 30 });
+    expect(rows()).toEqual(['conv-general']);
+    expect(count()).toBe(1);
+  });
+
+  test('le budget d’ajouts épuisé (429 COMMUNITY_ADDITION_BUDGET_EXCEEDED) se dit pour lui-même (#22208)', async () => {
+    const { deps, rows, release } = setup({ answer: { ok: false, status: 429, error: 'x', code: 'COMMUNITY_ADDITION_BUDGET_EXCEEDED' } });
+    const pending = performAddConversationToCommunity({ community: community(), conversation: conversation(), deps });
+    release();
+    expect(await pending).toEqual({ status: 'throttled' });
+    expect(rows()).toEqual(['conv-general']);
+  });
+
   test('une panne rend le cache d’avant et se dit autrement qu’un refus', async () => {
     const { deps, rows, release } = setup({ answer: { ok: false, status: 500, error: 'x' } });
     const pending = performAddConversationToCommunity({ community: community(), conversation: conversation(), deps });
