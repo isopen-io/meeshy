@@ -38,7 +38,7 @@ Reprise : relancer avec la même `plateforme`. Les lots fermés sont sautés, et
 
 ## Les lots
 
-iOS, Android et web jouent les mêmes dix lots, préfixés par la plateforme (`ios-…`, `android-…`, `web-…`) :
+iOS, Android et web jouent les mêmes douze lots, préfixés par la plateforme (`ios-…`, `android-…`, `web-…`) :
 
 | Clé | Ce que le lot livre | Écrans |
 |---|---|---|
@@ -47,8 +47,10 @@ iOS, Android et web jouent les mêmes dix lots, préfixés par la plateforme (`i
 | `recents-usage` | Récents : tout ce qui se partage (conversations, amis, contacts, scènes, réels compris), rangé selon l'usage, la tuile « Tout » en tête de chaque section | P1 |
 | `fichiers` | les fichiers déjà passés par Meeshy, puis « Parcourir » | P3 |
 | `meeshy-espace` | scènes, stories, réels, publications, conversations, médias, audios, documents ; recherche par publication ; référence d'origine ; destinations | P4, K4 |
+| `kernel-durcissement` ⚠ | le Kernel existant tient sa promesse avant toute nouvelle porte : rien en clair sur disque, quitter révoque la session, N1 à N14 conformes, témoins de `KernelVaultModel` | relevé du document, G |
 | `kernel-panneau` ⚠ | le Kernel dans le panneau, sans cadenas, verrouillé dès qu'on en sort, avec la minute d'un dossier | K1–K3 |
 | `garder-dans-kernel` ⚠ | garder une story, un réel, une publication ou un de leurs médias | K4, D |
+| `ajouter-au-kernel-partout` ⚠ | « Ajouter au Kernel » dans l'appui long et le « ⋯ » de chaque média, document, son et publication enregistrable, et dans la Galerie ; feuille et toast | G1–G8 |
 | `scene-feuille` | la porte « Ajouter » d'une scène ouvre le panneau en feuille, « Poser (n) » | C1, C2 |
 | `scene-document-chip` | un document posé en chip cliquable, la visionneuse, la story en pause. **Attend** `serveur-document-sur-scene`. | C3, C4 |
 | `retrait-ancien` | le retrait de la feuille Sources modale et des anciennes portes, seulement si l'écran F est entièrement livré | F, E |
@@ -79,4 +81,4 @@ Un besoin hors de ses chemins devient une issue, pas un commit.
 ## Ce que le workflow ne fait pas
 
 - La recette sur appareil et sur staging, et la promotion en production.
-- Le Kernel sur le web et sur Android quand il n'y existe pas encore : il dépend de #21489. Les lots `kernel-panneau` et `garder-dans-kernel` de ces plateformes s'arrêtent tant que le coffre n'y est pas servi, et le disent.
+- Le Kernel sur le web et sur Android quand il n'y existe pas encore : il dépend de #21489. Les lots `kernel-durcissement`, `kernel-panneau`, `garder-dans-kernel` et `ajouter-au-kernel-partout` de ces plateformes s'arrêtent tant que le coffre n'y est pas servi, et le disent.

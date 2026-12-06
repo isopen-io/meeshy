@@ -39,6 +39,7 @@
 6. **Sortir du Kernel le verrouille** (directive, point 7). Avant qu'un élément du Kernel soit joint ou posé, l'avertissement de sortie s'affiche (S7).
 7. **Cache d'abord** : jamais de squelette sur un cache non vide. Les grilles sont paresseuses. Une vignette du Kernel n'est déchiffrée qu'à l'affichage, jamais écrite en clair sur le disque.
 8. **« Réduire les animations » garde l'intention** : la pastille d'onglet change sans glisser, et le rebond d'apparition (#21479) devient un fondu.
+9. **« Ajouter au Kernel » est dans tout appui long et tout « ⋯ » d'un média, d'un document, d'un son ou d'une publication qui peut sortir de son support** (directive du 2026-12-06). Le verbe est UN : une ligne de `MessageActionVerb`, une destination `MediaSaveDestination.kernel`, offerte par la même loi que « Enregistrer » (`MessageExitOffer .save`) et rangée juste après lui. Le contenu protégé (vue unique, éphémère, flamme, flouté non dévoilé, story d'un autre sans sortie permise) ne l'offre jamais. Une conversation chiffrée de bout en bout l'offre : le média est rechiffré pour le Kernel sur l'appareil, sans passer par le serveur. L'original reste où il est. Ce verbe réalise N15 et N16 de la planche du 4 décembre, et la destination D « Garder » en devient le libellé.
 
 ## Les écrans
 
@@ -57,6 +58,14 @@
 | C2 | Scène, depuis le Kernel | `src/Scene-Ajout.dc.html` | avertissement de sortie, verrouillage à la fermeture |
 | C3 | La scène porte un document | `src/Scene-Ajout.dc.html` | chips document, lien et son |
 | C4 | Ouvrir le document | `src/Scene-Ajout.dc.html` | visionneuse par-dessus, story en pause |
+| G1 | Image reçue | `src/Garder-Kernel.dc.html` | appui long : « Ajouter au Kernel » sous « Enregistrer », aussi dans le menu d'une pièce |
+| G2 | Document reçu | `src/Garder-Kernel.dc.html` | appui long d'un PDF : le verbe est offert (pas de « Composer ») ; aussi dans le « ⋯ » du visualiseur |
+| G3 | Vocal ou son | `src/Garder-Kernel.dc.html` | appui long et rangée du plein écran ; la transcription n'est pas gardée |
+| G4 | Publication, story, réel | `src/Garder-Kernel.dc.html` | « ⋯ » à côté de « Sauvegarder » ; « toute la publication ou ce média » |
+| G5 | Image de la Galerie | `src/Garder-Kernel.dc.html` | aperçu + Ajouter · Sélectionner · Éditer, puis « Ajouter au Kernel » ; barre de sélection « Kernel » |
+| G6 | Feuille « Ajouter au Kernel » | `src/Garder-Kernel.dc.html` | catégorie déduite et modifiable ; pavé du code si le Kernel est fermé |
+| G7 | Gardé | `src/Garder-Kernel.dc.html` | toast « Gardé dans Images · Ouvrir » ; échec dit, jamais avalé |
+| G8 | Contenu protégé | `src/Garder-Kernel.dc.html` | le verbe n'existe pas |
 | F | Fusion | `src/Fusion.dc.html` | chaque idée des trois sources et ce qu'elle devient |
 | E | Existant iOS | `src/Existant.dc.html` | l'état relevé le 2026-12-06, ce qui se migre |
 
@@ -81,6 +90,28 @@ Les écrans N0 à N16 (Kernel), E1 à E5 et W1 (alertes) et D (destinations) de 
 | Feuille Sources | `Features/Kernel/SourcesSheet.swift` | l'onglet Meeshy (Scènes, Conversations, Kernel) |
 | Kernel | `Features/Kernel/*` (`KernelRootView`, `KernelAddView`, `KernelPinPad`, `KernelVaultModel`) | K1 à K3, plus la règle de la minute |
 | Portails de la scène | `Features/Composer/MeeshyComposerHost+Portals.swift`, `ComposerRailCopy.swift` | les portes ouvrent K56 en feuille |
+
+## Le Kernel iOS aujourd'hui (relevé sur `dev` le 2026-12-06)
+
+**Il n'est pas joignable en production** : `KernelOpaqueProvider.current` (`apps/ios/Meeshy/Features/Kernel/KernelOpaqueProvider.swift:18`) rend `nil` tant que le XCFramework de `packages/KernelOpaque` n'est pas publié ; Réglages › Sécurité dit « pas encore disponible » et l'onglet Kernel de la feuille Sources est caché. Les vues existent, avec ces écarts (le lot `kernel-durcissement` les solde avant tout ajout) :
+
+| Vue | Écart |
+|---|---|
+| N1 | aucun refus de date de naissance ; alphanumérique pas marqué « recommandé » |
+| N2 | ne dit pas la destruction au 10e échec |
+| N4 | le décompte (`Text(style: .relative)`) ne repasse jamais en « verrouillé » à la fin de la pause |
+| N5 | « Annuler » appelle `dismiss()` et ferme toute la feuille hôte |
+| N7 | pas de Récents ; cadenas encore affiché |
+| N8 | ni sélection multiple, ni Envoyer, ni Exporter ; pas de type de document, pas de durée ni de lecture pour l'audio |
+| N9 | le code de catégorie reçoit un `KernelLockInfo` factice : ni essais restants, ni N5 |
+| N10 | aucune action ; pas de liste des zip |
+| N11 | échecs avalés et feuille fermée ; noms de photos en UUID ; `ForEach(id: \.name)` collisionne ; ni caméra, ni « supprimer l'original » |
+| N12 | délai de verrouillage encore réglable (retiré par § 16) ; pas de GPS dans les alertes |
+| N14 | aucun chemin 2FA (`confirmDestroy(emailToken:)` jamais appelé) |
+| N15, N16 | absents (planche G) |
+| S7 | message statique, ne regarde pas si la cible est chiffrée de bout en bout |
+
+Défauts transverses : la source « Kernel » de la feuille Sources écrit le fichier déchiffré dans `tmp/sources/` (contraire à N10 et à la loi 7) ; fermer les Réglages efface les clés locales sans révoquer la session serveur ; la feuille Sources ne verrouille rien en disparaissant ; `reRegister` ignore le client injecté ; `delete()` vide toutes les vignettes ; le délai vit dans un `@AppStorage` d'`ObservableObject` et le verrou d'arrière-plan part dans une `Task` non attendue ; aucun test de `KernelVaultModel`.
 
 ## Ce qui reste ouvert
 
