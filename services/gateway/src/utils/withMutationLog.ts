@@ -97,6 +97,9 @@ export type ReplayCost =
  *
  * - `applied`  : `op()` vient de s'exécuter. Les effets de bord d'aval
  *                (diffusion, notification, traduction) sont LÉGITIMES.
+ *                `reclaimed` dit que l'op s'exécute sur une réservation
+ *                ABANDONNÉE : un écrivain précédent est mort sans conclure,
+ *                et ce qu'il a écrit avant de mourir est inconnu (#19352).
  * - `replayed` : rien n'a été exécuté, le résultat antérieur est resservi.
  *                Les effets de bord d'aval ont DÉJÀ eu lieu — les refaire
  *                double l'annonce d'un geste unique.
@@ -104,7 +107,7 @@ export type ReplayCost =
  *                relisible, et l'op ne peut pas être rejouée sans diverger.
  */
 export type MutationOutcome<T> =
-  | { readonly status: 'applied'; readonly result: T }
+  | { readonly status: 'applied'; readonly result: T; readonly reclaimed?: true }
   | { readonly status: 'replayed'; readonly result: T }
   | { readonly status: 'gone'; readonly resultId: string | null };
 
@@ -169,8 +172,10 @@ export async function withMutationOutcome<T>(
 
   const svc: MutationLogService = fastify.mutationLogService;
 
+  let reclaimed = false;
   try {
-    return { status: 'applied', result: await svc.recordOrReturn({ userId, clientMutationId: cmid, kind, op }) };
+    const result = await svc.recordOrReturn({ userId, clientMutationId: cmid, kind, op, onReclaimed: () => { reclaimed = true; } });
+    return reclaimed ? { status: 'applied', result, reclaimed: true } : { status: 'applied', result };
   } catch (err) {
     if (!(err instanceof MutationLogDuplicate)) throw err;
     if (err.kind !== kind) throw new MutationIdReusedError();
@@ -221,10 +226,14 @@ export async function withMutationLog<T>(
  */
 export async function withMutationVerdict<T>(
   args: WithMutationLogArgs<T>
-): Promise<{ readonly result: T & { id: string }; readonly replayed: boolean }> {
+): Promise<{ readonly result: T & { id: string }; readonly replayed: boolean; readonly reclaimed: boolean }> {
   const outcome = await withMutationOutcome(args);
   if (outcome.status === 'gone') {
     throw new MutationResultGone(outcome.resultId, args.kind);
   }
-  return { result: outcome.result, replayed: outcome.status === 'replayed' };
+  return {
+    result: outcome.result,
+    replayed: outcome.status === 'replayed',
+    reclaimed: outcome.status === 'applied' && outcome.reclaimed === true,
+  };
 }
