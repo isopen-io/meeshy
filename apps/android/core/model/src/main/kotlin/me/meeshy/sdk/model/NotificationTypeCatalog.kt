@@ -18,6 +18,7 @@ public enum class NotificationType {
     REACTION,
     CONVERSATION,
     INCOMING_CALL,
+    TALKIE,
     MISSED_CALL,
     VOICEMAIL,
     POST_LIKE,
@@ -94,6 +95,10 @@ public object NotificationTypeCatalog {
         NotificationTypeDescriptor(
             NotificationType.INCOMING_CALL, NotificationCategory.CALLS,
             { it.callsEnabled }, { p, e -> p.copy(callsEnabled = e) },
+        ),
+        NotificationTypeDescriptor(
+            NotificationType.TALKIE, NotificationCategory.CALLS,
+            { it.talkieEnabled }, { p, e -> p.copy(talkieEnabled = e) },
         ),
         NotificationTypeDescriptor(
             NotificationType.MISSED_CALL, NotificationCategory.CALLS,
