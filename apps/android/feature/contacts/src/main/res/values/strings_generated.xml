@@ -27,7 +27,6 @@
     <string name="contacts_discover_email_title">Invite by email</string>
     <string name="contacts_discover_invite_sent">Invitation sent to %1$s</string>
     <string name="contacts_discover_no_results">No user found</string>
-    <string name="contacts_discover_pending">Pending</string>
     <string name="contacts_discover_search_hint">Search for a Meeshy user</string>
     <string name="contacts_discover_sms_placeholder">Phone number</string>
     <string name="contacts_discover_sms_send">Send</string>
