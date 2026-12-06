@@ -305,7 +305,7 @@
     "Meeshy::View": 1640,
     "MeeshySDK::AuthManager": 1880,
     "MeeshySDK::ConversationSyncEngine": 2853,
-    "MeeshySDK::MessagePersistenceActor": 2294,
+    "MeeshySDK::MessagePersistenceActor": 2289,
     "MeeshySDK::MessageSocketManager": 1893,
     "MeeshySDK::OfflineQueue": 2957,
     "MeeshyUI::StickerPickerView": 1612,
