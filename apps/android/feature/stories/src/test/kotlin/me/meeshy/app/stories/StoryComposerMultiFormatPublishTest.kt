@@ -132,6 +132,23 @@ class StoryComposerMultiFormatPublishTest {
     }
 
     @Test
+    fun `a total failure names every format that did not leave, never the raw exception, and keeps the composition`() = runTest {
+        coEvery { repo.enqueuePublish(any(), any()) } throws IllegalStateException("disk full")
+        coEvery { publications.enqueuePost(any(), any()) } throws IllegalStateException("outbox full")
+        val vm = viewModel()
+        vm.onFormats(listOf(STORY, POST), layout = null)
+        vm.onAddSticker("🔥")
+
+        vm.publish()
+
+        val state = vm.state.value
+        assertThat(state.errorMessage).isEqualTo(StoryPublishFailures.PUBLISH_FAILED)
+        assertThat(state.publishFailedFormats).containsExactly(STORY, POST).inOrder()
+        assertThat(state.isPublishing).isFalse()
+        assertThat(state.deck.hasStickers).isTrue()
+    }
+
+    @Test
     fun `the capsule names the checked formats`() = runTest {
         val vm = viewModel()
 

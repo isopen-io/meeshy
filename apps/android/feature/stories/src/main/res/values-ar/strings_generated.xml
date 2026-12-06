@@ -126,6 +126,7 @@
     <string name="composer_publish_as_storyPostAndReel">نشر القصة والمنشور والريل</string>
     <string name="composer_publish_format_unsupported">لا يمكن نشر هذا التنسيق من هنا بعد</string>
     <string name="composer_rail_background">اختر خلفية</string>
+    <string name="composer_rail_camera">الكاميرا</string>
     <string name="composer_rail_hashtag">إضافة وسم</string>
     <string name="composer_rail_media">إضافة وسائط</string>
     <string name="composer_rail_mention">الإشارة إلى شخص</string>
@@ -166,6 +167,7 @@
     <string name="composer_socle_audience">الجمهور</string>
     <string name="composer_socle_blocked_audience">اختر شخصًا واحدًا على الأقل للنشر</string>
     <string name="composer_socle_publish">نشر</string>
+    <string name="composer_socle_publish_in_progress">جارٍ النشر</string>
     <string name="composer_sound_background_a11y">صوت الخلفية</string>
     <string name="composer_text_frame_cloud">سحابة</string>
     <string name="composer_text_frame_diamond">معيّن</string>
