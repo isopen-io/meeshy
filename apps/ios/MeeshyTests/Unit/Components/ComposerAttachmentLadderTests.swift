@@ -85,10 +85,11 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     }
 
     /// Invité d'un lien sans restriction : tout sauf l'espace Meeshy, qui est
-    /// celui d'un compte. Le sondage suit `PollComposeDoor`, inchangée.
-    func test_tabs_unrestrictedGuest_servesAllButMeeshy() {
+    /// celui d'un compte, et le Sondage (planche, loi 3 : « pour un invité,
+    /// pas de Sondage »).
+    func test_tabs_unrestrictedGuest_servesAllButPollAndMeeshy() {
         XCTAssertEqual(tabs(conversation(isGuest: true)),
-                       [.recents, .gallery, .files, .stickers, .poll, .location, .contact, .emoji])
+                       [.recents, .gallery, .files, .stickers, .location, .contact, .emoji])
     }
 
     /// Fil de commentaires (`FeedCommentsSheet`) : la bande des récents, la
