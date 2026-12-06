@@ -67,6 +67,7 @@ struct ContentLinkCardBody: View, Equatable {
             }
         }
         .modifier(ContentLinkCardSurface(isDark: isDark))
+        .modifier(ElasticPress())
         .accessibilityElement(children: .contain)
     }
 

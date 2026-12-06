@@ -64,7 +64,7 @@ class ContentLinkCardFaceOverlayTest {
     )
 
     private val photo = ContentCardVisual.Media(
-        ContentCardMedia(imageUrl = null, thumbHash = null, isVideo = false, durationSeconds = null, aspectRatio = 4f / 3f, maxHeightDp = 220, extraCount = 0, id = "m1"),
+        ContentCardMedia(imageUrl = null, thumbHash = null, isVideo = false, durationSeconds = null, aspectRatio = 4f / 3f, maxHeightDp = 350, extraCount = 0, id = "m1"),
     )
 
     private val events = mutableListOf<String>()

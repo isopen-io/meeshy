@@ -1,18 +1,12 @@
 package me.meeshy.ui.component.battery
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -24,12 +18,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.sdk.battery.BatteryStore
+import me.meeshy.sdk.model.battery.BatteryAvatarGlyph
 import me.meeshy.sdk.model.battery.BatteryPresentation
 import me.meeshy.sdk.model.battery.BatteryState
 import me.meeshy.sdk.model.battery.BatteryTone
@@ -62,6 +58,7 @@ fun BatteryTone.color(): Color = when (this) {
     BatteryTone.LOW -> MeeshyPalette.Warning
     BatteryTone.CHARGING -> MeeshyPalette.Success
     BatteryTone.OFF -> MeeshyPalette.Neutral500
+    BatteryTone.OK -> MeeshyPalette.Success
 }
 
 /** Ce que l'icône peint : deux primitives, pour qu'une feuille ne se recompose que sur un vrai changement. */
@@ -100,20 +97,20 @@ fun BatteryIndicator(userId: String?, name: String, modifier: Modifier = Modifie
     BatteryGlyph(BatteryGlyphModel.of(state), modifier.semantics { contentDescription = description })
 }
 
-/** La pastille posée sur l'avatar d'une ligne de liste. */
+/**
+ * Le glyphe posé EN HAUT À GAUCHE de l'avatar d'une ligne de liste (spec 2026-12-06 § 3) : le niveau écrit dans
+ * l'icône, sans « % », l'éclair en charge sous le chiffre ; trop petit pour être lu, le remplissage seul. TalkBack dit
+ * toujours le niveau.
+ */
 @Composable
-fun BatteryAvatarBadge(userId: String?, name: String, modifier: Modifier = Modifier) {
+fun BatteryAvatarBadge(userId: String?, name: String, modifier: Modifier = Modifier, width: Dp = 24.dp) {
     val state = rememberBattery(userId) ?: return
     val description = batteryDescription(state, name)
-    Box(
-        modifier = modifier
-            .background(MaterialTheme.colorScheme.surface, CircleShape)
-            .padding(horizontal = 2.dp, vertical = 3.dp)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        BatteryGlyph(BatteryGlyphModel.of(state), width = 12.dp)
-    }
+    BatteryLevelGlyph(
+        glyph = BatteryAvatarGlyph.of(state, width.value),
+        width = width,
+        modifier = modifier.clearAndSetSemantics { contentDescription = description },
+    )
 }
 
 @Composable

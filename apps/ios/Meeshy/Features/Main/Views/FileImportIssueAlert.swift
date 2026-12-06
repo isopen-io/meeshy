@@ -27,6 +27,11 @@ extension ConversationComposerState {
         fileDoorAfterAlert = true
     }
 
+    /// « Annuler » ferme l'alerte et ne rouvre rien.
+    mutating func dismissFileImportIssue() {
+        fileImportIssue = nil
+    }
+
     /// L'alerte a quitté l'écran : la porte retenue s'ouvre, une fois, par la
     /// MÊME porte que la tuile — un invité restreint ne reçoit jamais le
     /// sélecteur sans filtre.
@@ -55,13 +60,16 @@ struct FileImportIssueAlert: ViewModifier {
 
     func body(content: Content) -> some View {
         let issue = composerState.presentedFileImportIssue(on: host)
+        // Seuls les boutons écrivent : la fermeture passe par l'un d'eux. Le setter d'`isPresented`
+        // réécrivait l'état ENTIER du composeur depuis sa copie du dernier rendu, APRÈS le bouton, et
+        // effaçait ainsi la porte que « Choisir un autre fichier » venait de retenir (#22103).
         content.alert(
             issue?.title ?? "",
-            isPresented: Binding(get: { issue != nil }, set: { if !$0 { composerState.fileImportIssue = nil } }),
+            isPresented: Binding(get: { issue != nil }, set: { _ in }),
             presenting: issue
         ) { _ in
             Button(FileImportIssue.chooseAnotherFile) { composerState.chooseAnotherFile() }
-            Button(String(localized: "common.cancel", bundle: .main), role: .cancel) {}
+            Button(String(localized: "common.cancel", bundle: .main), role: .cancel) { composerState.dismissFileImportIssue() }
         } message: { issue in
             Text(issue.message)
         }
@@ -74,36 +82,58 @@ struct FileImportIssueAlert: ViewModifier {
     }
 }
 
+/// Un maillon de la chaîne des présentations d'une fenêtre, réduit à ce qui empêche d'en présenter une autre.
+struct PresentationLink: Equatable {
+    let isAlert: Bool
+    let isTransitioning: Bool
+}
+
 /// **Une présentation attend que l'écran soit calme.** UIKit refuse de
 /// présenter pendant qu'un contrôleur se ferme ou s'ouvre encore : la feuille
-/// demandée est alors créée puis retirée sans paraître. L'action part quand
-/// plus aucun contrôleur présenté n'est en transition, à la fin de la
-/// transition en cours — jamais sur un délai parié.
+/// demandée est alors créée puis retirée sans paraître, et son `isPresented`
+/// reste vrai sans rien à l'écran. Au moment où la porte est retenue, l'alerte
+/// n'a pas encore COMMENCÉ sa fermeture (SwiftUI la lance à la mise à jour
+/// suivante) : attendre la seule fin d'une transition partait donc trop tôt.
+/// L'écran est calme quand aucune alerte n'est plus présentée, dans aucune
+/// fenêtre, et que rien ne bouge — vérifié image par image, jamais sur un délai parié.
 @MainActor
 enum PresentationSettling {
-    static func whenQuiet(remaining: Int = 20, _ action: @escaping @MainActor () -> Void) {
+    static let frame: Duration = .milliseconds(16)
+    /// Deux secondes d'images : au-delà, l'action part quand même plutôt que jamais.
+    static let budget = 120
+
+    static func isQuiet(_ chain: [PresentationLink]) -> Bool {
+        !chain.contains { $0.isAlert || $0.isTransitioning }
+    }
+
+    /// Rend `true` dès que `isQuiet` le dit, `false` si le budget s'épuise avant.
+    @discardableResult
+    static func settle(frame: Duration = frame, budget: Int = budget,
+                       isQuiet: @MainActor () -> Bool) async -> Bool {
+        await Task.yield()
+        for _ in 0..<budget {
+            if isQuiet() { return true }
+            guard await cancellableSleep(for: frame) else { return false }
+        }
+        return isQuiet()
+    }
+
+    static func whenQuiet(_ action: @escaping @MainActor () -> Void) {
         Task { @MainActor in
-            await Task.yield()
-            guard remaining > 0, let busy = transitioningController() else {
-                action()
-                return
-            }
-            guard let coordinator = busy.transitionCoordinator else {
-                whenQuiet(remaining: remaining - 1, action)
-                return
-            }
-            coordinator.animate(alongsideTransition: nil) { _ in
-                whenQuiet(remaining: remaining - 1, action)
-            }
+            await settle { isQuiet(presentationChain()) }
+            action()
         }
     }
 
-    private static func transitioningController() -> UIViewController? {
-        let root = UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
-            .first?.rootViewController
-        let chain = sequence(first: root) { $0?.presentedViewController }.compactMap { $0 }
-        return chain.first { $0.isBeingDismissed || $0.isBeingPresented }
+    private static func presentationChain() -> [PresentationLink] {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .flatMap { window in
+                sequence(first: window.rootViewController) { $0?.presentedViewController }.compactMap { $0 }
+            }
+            .map { PresentationLink(isAlert: $0 is UIAlertController,
+                                    isTransitioning: $0.isBeingPresented || $0.isBeingDismissed) }
     }
 }
 

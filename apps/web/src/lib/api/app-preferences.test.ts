@@ -44,6 +44,7 @@ const wire = (overrides: Record<string, Record<string, unknown>> = {}) => ({
     hideProfileFromSearch: true,
     acceptCallsFromNonContacts: false,
     notifyContactsOnReturn: false,
+    attachCityToPublications: false,
     saveMediaToGallery: true,
     allowAnalytics: true,
     ...overrides.privacy,
@@ -88,6 +89,7 @@ const expected: AppPreferences = {
   hideProfileFromSearch: true,
   acceptCallsFromNonContacts: false,
   notifyContactsOnReturn: false,
+  attachCityToPublications: false,
   saveMediaToGallery: true,
   allowAnalytics: true,
 };
@@ -154,6 +156,14 @@ describe('decodeAppPreferences — une PROJECTION, jamais la charge reçue', () 
     expect(decodeAppPreferences(wire({ privacy: { saveMediaToGallery: false } }))?.saveMediaToGallery).toBe(false);
     const { saveMediaToGallery: _served, ...withoutGallery } = wire().privacy;
     expect(decodeAppPreferences({ ...wire(), privacy: withoutGallery })?.saveMediaToGallery).toBe(false);
+  });
+
+  test('« Joindre ma ville à mes publications » est lu sous `privacy` ; ABSENT (ancien serveur), il vaut ACTIVÉ, comme son défaut serveur', () => {
+    expect(decodeAppPreferences(wire({ privacy: { attachCityToPublications: true } }))?.attachCityToPublications).toBe(true);
+    const { attachCityToPublications: _served, ...withoutCity } = wire().privacy;
+    expect(decodeAppPreferences({ ...wire(), privacy: withoutCity })?.attachCityToPublications).toBe(true);
+    expect(decodeAppPreferences(wire({ privacy: { attachCityToPublications: 'oui' } }))).toBeNull();
+    expect(preferencesPatchBody({ attachCityToPublications: false })).toEqual({ privacy: { attachCityToPublications: false } });
   });
 
   test('« Sauvegarder média » de mauvais type rend la lecture illisible', () => {
@@ -326,6 +336,7 @@ describe('patchAppPreferences — l’écriture fusionne, et rend ce que le serv
         hideProfileFromSearch: true,
         acceptCallsFromNonContacts: false,
         notifyContactsOnReturn: false,
+        attachCityToPublications: false,
         saveMediaToGallery: true,
         allowAnalytics: true,
       },

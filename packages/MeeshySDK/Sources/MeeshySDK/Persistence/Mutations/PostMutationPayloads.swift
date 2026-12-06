@@ -277,6 +277,11 @@ public struct CreatePostPayload: Codable, Sendable, Equatable {
     /// première tentative — vaut « rien d'acquis ».
     public let uploadedMedia: [UploadedPostMedia]?
 
+    /// **La VILLE d'origine** (spec « ville des publications » § 1), relevée au moment de publier et déjà arrondie à la grille
+    /// CITY. `nil` omet la clé — et c'est ce que relit toute ligne écrite avant ce champ : le dispatcher tente alors
+    /// lui-même un relevé au moment du flush.
+    public let originPosition: PostOriginPosition?
+
     public init(
         clientMutationId: String,
         content: String,
@@ -303,7 +308,8 @@ public struct CreatePostPayload: Codable, Sendable, Equatable {
         allowSoundExtraction: Bool? = nil,
         commentsDisabled: Bool? = nil,
         communityId: String? = nil,
-        uploadedMedia: [UploadedPostMedia]? = nil
+        uploadedMedia: [UploadedPostMedia]? = nil,
+        originPosition: PostOriginPosition? = nil
     ) {
         self.clientMutationId = clientMutationId
         self.content = content
@@ -331,6 +337,7 @@ public struct CreatePostPayload: Codable, Sendable, Equatable {
         self.commentsDisabled = commentsDisabled
         self.communityId = communityId
         self.uploadedMedia = uploadedMedia
+        self.originPosition = originPosition
     }
 }
 

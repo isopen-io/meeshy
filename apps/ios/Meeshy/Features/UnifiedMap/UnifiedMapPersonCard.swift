@@ -226,7 +226,7 @@ struct UnifiedMapPersonCard: View, Equatable {
         case .shareMine: return LocationMapCopy.shareMine
         case .askExtend: return hasAsked ? SharedLocationAskWording.asked : SharedLocationAskWording.extend
         case .history: return LocationMapCopy.history
-        case .pullBattery: return BatteryProfileWording.pullAction
+        case .pullBattery: return BatteryAskWording.action
         }
     }
 

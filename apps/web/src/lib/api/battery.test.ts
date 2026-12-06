@@ -8,7 +8,6 @@ import {
   loadBatteryEmitterSettings,
   loadBatteryPersonSettings,
   loadBatterySnapshot,
-  requestBatteryPull,
   saveBatteryEmitterSettings,
   saveBatteryPersonSettings,
 } from './battery';
@@ -101,24 +100,6 @@ describe('le rattrapage', () => {
     const result = await loadBatterySnapshot(deps);
     expect(calls[0]).toMatchObject({ method: 'GET', path: '/api/v1/relations/battery' });
     expect(result.ok && result.data).toEqual([served()]);
-  });
-});
-
-describe('le relevé à la demande', () => {
-  test('une demande acceptée', async () => {
-    const { deps, calls } = transport({ ok: true, data: { requestedAt: '2026-11-15T10:00:00.000Z', episodeOnly: true } });
-    expect(await requestBatteryPull(deps, EMITTER)).toBe('requested');
-    expect(calls[0]).toMatchObject({ method: 'POST', path: `/api/v1/relations/${EMITTER}/battery/pull` });
-  });
-
-  test('chaque refus se dit par son nom', async () => {
-    const outcome = async (reply: Reply) => requestBatteryPull(transport(reply).deps, EMITTER);
-    expect(await outcome({ ok: false, status: 429, error: 'x', code: 'BATTERY_PULL_TOO_SOON' })).toBe('too-soon');
-    expect(await outcome({ ok: false, status: 403, error: 'x', code: 'BATTERY_PULL_FORBIDDEN' })).toBe('forbidden');
-    expect(await outcome({ ok: false, status: 429, error: 'x', code: 'BATTERY_RATE_LIMITED' })).toBe('rate-limited');
-    expect(await outcome({ ok: false, status: 429, error: 'x' })).toBe('rate-limited');
-    expect(await outcome({ ok: false, status: 0, error: 'x' })).toBe('offline');
-    expect(await outcome({ ok: false, status: 500, error: 'x' })).toBe('failed');
   });
 });
 

@@ -47,7 +47,7 @@ class ContentLinkCardSpacingTest {
         stats = ContentCardStats(views = 2, likes = 0, comments = 0, bookmarks = 0, isBookmarkedByMe = false, isLikedByMe = false, isViewedByMe = null),
         createdAtIso = null,
         visual = ContentCardVisual.Media(
-            ContentCardMedia(imageUrl = null, thumbHash = null, isVideo = false, durationSeconds = null, aspectRatio = 4f / 3f, maxHeightDp = 220, extraCount = 0, id = "m1"),
+            ContentCardMedia(imageUrl = null, thumbHash = null, isVideo = false, durationSeconds = null, aspectRatio = 4f / 3f, maxHeightDp = 350, extraCount = 0, id = "m1"),
         ),
         ownerId = "u1",
     )
