@@ -222,4 +222,37 @@ class CallViewModelLateInitiateAckTest {
         assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
         assertThat(vm.state.value.endReason).isNull()
     }
+
+    @Test
+    fun `a start replayed while the dial waits for its ACK leaves that ACK the live call's`() {
+        val vm = vm()
+        vm.start(outgoing)
+        vm.start(outgoing)
+        vm.start(outgoing.copy(peerId = "grace", conversationId = "conv-2"))
+
+        acks.removeFirst().complete(ack("call-1"))
+
+        mediaOpenedFor("call-1", times = 1)
+        assertThat(vm.activeCallId).isEqualTo("call-1")
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
+        verify(exactly = 0) { signalManager.emitEndAcked(any(), any(), any()) }
+        assertThat(acks).isEmpty()
+    }
+
+    @Test
+    fun `the first call's late ACK ends the first call and leaves an incoming call that rang since alone`() {
+        val vm = vm()
+        vm.start(outgoing)
+        vm.hangUp()
+        vm.dismiss()
+        vm.start(CallConfig(peerId = "grace", peerName = "Grace", isVideo = false, isOutgoing = false, conversationId = "conv-2", callId = "in-1"))
+
+        acks.removeFirst().complete(ack("call-1"))
+
+        endsSentFor("call-1")
+        mediaNeverOpened()
+        assertThat(vm.activeCallId).isEqualTo("in-1")
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.INCOMING)
+        verify(exactly = 0) { signalManager.emitEndAcked("in-1", any(), any()) }
+    }
 }
