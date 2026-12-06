@@ -267,10 +267,29 @@ try {
         'Amis',
         await reachAtRest(page, {
           controls:
-            'header a, header button[data-friends-circles], [data-discover-search], #contenu [data-friends-chip], #contenu [data-friend-row] button, #contenu [data-request] button, #contenu [data-suggestion] button',
+            'header a, header button[data-friends-circles], [data-discover-search], #contenu [data-friend-row] button, #contenu [data-request] button, #contenu [data-suggestion] button',
           texts: 'header h1, [data-friends-section] [role="heading"], [data-request] [data-person-name]',
         }),
         4,
+      );
+
+      /* LES PUCES DU RAIL : une pastille du kit porte sa cible dans son `::before`, élargi au plancher (`--target-min`) —
+         le cadre peint fait 36, la zone qu'un doigt touche 44 (même mesure que `check-profile.mjs`). Chacune retombe sur
+         elle-même à son centre. */
+      const chipReach = await page.$$eval('[data-friends-chip]', (els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return {
+            puce: el.getAttribute('data-friends-chip'),
+            ok: hit !== null && (hit === el || el.contains(hit)),
+            hauteur: Math.max(r.height, Number.parseFloat(getComputedStyle(el, '::before').height) || 0),
+          };
+        }),
+      );
+      check(
+        chipReach.length === 4 && chipReach.every((chip) => chip.ok && chip.hauteur >= TAP_FLOOR),
+        `${label} : chaque puce du rail retombe sur elle-même et offre une cible de ${TAP_FLOOR} (${JSON.stringify(chipReach)})`,
       );
 
       // ------------------------------------------------ 3. la recherche rend chaque relation par son geste

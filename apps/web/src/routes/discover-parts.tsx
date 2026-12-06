@@ -129,7 +129,7 @@ export function DiscoverHeader({ language, view = 'friends', title }: { readonly
         <MeeshyGlassButton
           label={translate(language, 'discover.tab.circles')}
           glyph={<DiscoverGlyph name="circlesThree" size={20} />}
-          size={40}
+          size={44}
           glyphTint={BRAND}
           data={{ 'data-friends-circles': '' }}
           onPress={() => navigate(href('discover', undefined, { [DISCOVER_TAB_PARAM]: 'circles' }))}
