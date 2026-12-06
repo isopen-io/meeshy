@@ -20,7 +20,7 @@
     <string name="battery_measured_ago">منذ %1$d د</string>
     <string name="battery_measured_now">الآن</string>
     <string name="battery_off">الهاتف مُطفأ على الأرجح</string>
-    <string name="battery_pull">طلب قراءة</string>
+    <string name="battery_pull">شحن البطارية</string>
     <string name="battery_pull_sent">تم طلب القراءة</string>
     <string name="battery_pull_episode_only">تم الطلب. لا يظهر المستوى إلا عندما ينخفض.</string>
     <string name="battery_pull_too_soon">طُلبت بالفعل. أعد المحاولة بعد بضع دقائق.</string>

@@ -20,7 +20,7 @@
     <string name="battery_measured_ago">vor %1$d min</string>
     <string name="battery_measured_now">Gerade eben</string>
     <string name="battery_off">Telefon wohl aus</string>
-    <string name="battery_pull">Messung anfordern</string>
+    <string name="battery_pull">Akkustand</string>
     <string name="battery_pull_sent">Messung angefordert</string>
     <string name="battery_pull_episode_only">Angefordert. Der Stand wird nur angezeigt, wenn er niedrig wird.</string>
     <string name="battery_pull_too_soon">Bereits angefordert. Versuche es in ein paar Minuten erneut.</string>

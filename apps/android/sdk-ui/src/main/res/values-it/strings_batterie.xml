@@ -20,7 +20,7 @@
     <string name="battery_measured_ago">%1$d min fa</string>
     <string name="battery_measured_now">Adesso</string>
     <string name="battery_off">Telefono probabilmente spento</string>
-    <string name="battery_pull">Chiedi una lettura</string>
+    <string name="battery_pull">Carica della batteria</string>
     <string name="battery_pull_sent">Lettura richiesta</string>
     <string name="battery_pull_episode_only">Richiesta. Il livello appare solo quando diventa basso.</string>
     <string name="battery_pull_too_soon">Già richiesta. Riprova tra qualche minuto.</string>
