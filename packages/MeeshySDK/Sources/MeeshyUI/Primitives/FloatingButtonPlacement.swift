@@ -223,6 +223,15 @@ public nonisolated struct FloatingButtonGeometry: Equatable, Sendable {
         return FloatingButtonsLayout(feed: feed, menu: resolved(menu, awayFrom: feed))
     }
 
+    /// Les deux disques au repos, en coordonnées globales : le Flux, puis le Menu.
+    /// Ce que les listes posées dessous lisent pour commencer sous eux (#22115).
+    public func discFrames(feedStorage: String, menuStorage: String) -> [CGRect] {
+        let centers = layout(feedStorage: feedStorage, menuStorage: menuStorage)
+        return [centers.feed, centers.menu].map { center in
+            CGRect(x: center.x - half, y: center.y - half, width: Self.buttonSize, height: Self.buttonSize)
+        }
+    }
+
     /// La place d'un bouton lâché en `point` quand l'autre est en `other` : le
     /// bord le plus proche, et, s'il tombe sur l'autre, juste au-dessus ou
     /// juste en dessous de lui (du côté où le doigt l'a lâché).

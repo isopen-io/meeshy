@@ -1294,6 +1294,116 @@ dans la portée du dessus n'est pas décidable statiquement, et deviner y
 fabriquerait des verdicts. **Les quatre autres modules de constantes pures
 doublés partiellement sont relevés et chiffrés — 118 fabriques : #22130.**
 
+**Et la limite est tombée du côté où personne ne l'attendait : un double se juge
+contre le TYPE que la production DÉCLARE — mais ce qui compte dans ce type est
+ce qu'il INTERDIT, pas le nombre de méthodes qu'il nomme (#22161).**
+
+Le lot a payé DEUX prémisses fausses, et la seconde était la sienne.
+
+**Première — celle de l'issue.** #22161 avait relevé douze suites passant
+`rateLimiter: { checkLimit: async () => true }` dans un objet de dépendances —
+« deux méthodes sur sept, les cinq autres `undefined` » — et prescrit leur
+conversion à `limiterInstanceDouble`. **Mesuré FAUX pour onze d'entre elles** :
+leur production déclare un port STRUCTUREL (`Pick<SocketRateLimiter,
+'checkLimit'>` sur les dix surfaces d'appel, `CaptureRateLimiter` à une méthode
+sur la capture), contre lequel `{ checkLimit }` est COMPLET. Les convertir
+aurait élargi onze doubles au-delà de ce que leur production peut toucher, ET
+rendu INERTES leurs témoins de refus, qui pilotent `checkLimit` par
+`mockResolvedValueOnce(false)`.
+
+**Seconde — celle du lot.** Il en a déduit la règle inverse (« aucun champ ne
+déclare la surface complète ») et a narrowé les trois sites qui la déclaraient.
+**Faux aussi, et dans le sens qui OUVRE une porte.** `SocketRateLimiter` porte
+quatre membres PRIVÉS (`limits`, `cleanupInterval`, `localKey`, `cleanup`) :
+son type est NOMINAL, donc **aucun objet littéral ne le satisfait, même complet
+sur les sept méthodes publiques** —
+
+```
+TS2739: Type '{ checkLimit; spend; giveBack; getRateLimitInfo; reset; destroy;
+  getTrackedCount; }' is missing the following properties from type
+  'SocketRateLimiter': limits, cleanupInterval, localKey, cleanup
+```
+
+Déclarer la classe EXIGE la vraie instance. Un `Pick<…>` est STRUCTUREL, et la
+bivariance des méthodes autorise son habitant à ignorer `config` : après le
+narrowing, `{ spend: async () => ({ allowed: true, … }) }` — un limiteur MUET
+qui autorise TOUT SEAU — passait `tsc` **sans aucun cast**.
+
+> **Un port étroit n'est pas toujours plus fort qu'une surface large.** Quand le
+> type large est NOMINAL, le déclarer INTERDIT tout double écrit à la main ; le
+> narrower échange cette interdiction contre une liste de méthodes. **Le
+> narrowing est un resserrement de CONTRAT et un relâchement de GARDE, et seul
+> le second compte sur un seau de débit.** La question à poser à un type de
+> dépendance n'est donc pas « nomme-t-il ce qu'il emploie ? » mais **« qu'est-ce
+> qu'il INTERDIT, et à qui ? »**.
+
+Pire : le narrowing a supprimé le FIL DE DÉCLENCHEMENT que la seconde moitié du
+cliquet existait pour être. Elle refuse un cast ; sans cast à poser, elle
+passait trivialement aux trois sites qu'elle devait garder. **Les deux moitiés,
+ensemble, autorisaient la forme qu'elles déclaraient impossible.**
+
+Les deux régimes du dépôt coexistent donc PAR DÉCISION, et le cliquet gèle
+lequel s'applique où :
+
+| régime | qui | ce qu'il permet | pourquoi |
+|---|---|---|---|
+| **NOMINAL** — la classe | `checkSocketRateLimit` et ses deux relais de passage (`call-media-toggle`, `call-client-reports`) | la vraie instance SEULE | ces sites ne pilotent aucun refus : ils PASSENT le limiteur |
+| **STRUCTUREL** — `Pick<…,'checkLimit'>`, `CaptureRateLimiter` | les dix surfaces d'appel, la capture | un double écrit à la main | leurs suites PILOTENT le refus, ce que la classe nominale interdirait |
+
+**Et « `tsc` le prouve » était faux sur le mécanisme.** Le lot appuyait sa
+prémisse sur un typecheck qui **ne lit aucun des onze fichiers** :
+`tsconfig.json` exclut `src/**/__tests__/**/*` et `src/**/*.test.ts`, et
+`tsconfig.jest.json` pose `isolatedModules: true`, donc ts-jest ne typecheque
+plus rien depuis #10203. Le seul typecheck des tests est le cliquet #6160
+(`tsc-never-loaded-tests-ratchet`), qui **musèle `TS2322`, `TS2339`, `TS2345` et
+`TS2740`** et plafonne le reste. Conséquence mesurée : `rateLimiter: {}`
+(`TS2741`) et `{ checkLimit }` contre un port `spend` (`TS2353`) rougissent,
+mais une divergence de SIGNATURE (`checkLimit: () => true` synchrone, `TS2322`)
+est MUETTE, et le limiteur muet ci-dessus ne produit aucun diagnostic.
+
+> **Avant d'écrire « `tsc` le prouve » d'un fichier de test, vérifier que le
+> `tsconfig` invoqué le LIT.** Trois couches se succèdent ici et deux ne
+> couvrent rien ; la troisième couvre avec quatre codes muets. Une preuve dont
+> le périmètre n'a pas été ouvert est une affirmation.
+
+Cliquet, TROIS règles dont aucune ne subsume les autres
+(`__tests__/security/socket-limiter-dependency-port-ratchet.test.ts`) :
+*le gel des NOMINAUX* (affaiblir un site en port structurel rougit), *aucun
+`indécidable`* (les sept formes d'élargissement que le balayage ne sait pas
+résoudre — `& {…}`, `interface … extends`, union, intersection, alias ambigu,
+`Pick` à `keyof` — rougissent au lieu de passer en silence), et *un double non
+TYPÉ vient d'un helper dérivé* (un cast, du champ OU de l'objet de deps entier,
+annule la vérification ; c'est le cas DOMINANT de ces suites, posé six lignes
+sous le champ). Les trois sont prouvées rouges sous la mutation qu'elles
+nomment.
+
+Trois pièges du balayage, tous mesurés en le corrigeant :
+
+- **Un discriminant qui COUPE son entrée juge une autre entrée que la sienne.**
+  Lire le type par `[^;,}]+` tronquait `Pick<SocketRateLimiter, 'checkLimit'>` à
+  sa virgule, donc publiait `indécidable` les dix sites les plus conformes du
+  dépôt. Le type se lit par ÉQUILIBRAGE des chevrons.
+- **Une PORTÉE est une affirmation.** Le dépôt porte DEUX classes de limiteur ;
+  cinq handlers déclarent `limiter: RateLimiter` (le REST), sans rapport. Les
+  publier `indécidable` les faisait rougir une règle qui ne les concerne pas.
+- **Une carte d'alias PLATE rend un verdict non déterministe.** Clé = nom nu,
+  dernier fichier gagnant, tests compris : un `export type …RateLimiter` déclaré
+  dans un harnais certifiait `structurel` une déclaration de production, et le
+  verdict dépendait de l'ordre de `readdirSync`. Un nom vu deux fois avec des
+  corps différents est AMBIGU, donc `indécidable`.
+
+> **La racine d'une largeur de surface n'est pas forcément un champ.** Le relevé
+> de #22161 cherchait des champs `readonly x: T;` et le site le plus large du
+> dépôt finissait par une VIRGULE, dans une liste de paramètres.
+
+> **Et un lot qui corrige la surgénéralisation d'une issue peut surgénéraliser
+> dans l'autre sens, dans le même commit.** C'est ce qui est arrivé ici : la
+> règle juste (« onze doubles sont complets contre leur port ») a été étendue en
+> « donc aucun champ ne doit déclarer la classe », ce qui était faux des trois
+> sites restants et ouvrait la porte que le lot prétendait fermer. Seul un audit
+> adversarial l'a vu — parce que la preuve invoquée ne lisait pas les fichiers
+> qu'elle prétendait prouver.
+
 Et **poser au moins un témoin de SURFACE** : « cette route est-elle
 enregistrée ? ». Aucun ne le demandait, et un `404` sur une route qu'un client
 appelle depuis toujours n'était vu par personne.

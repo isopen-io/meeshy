@@ -42,4 +42,38 @@ final class CategorizedEmojiPickerKitTests: XCTestCase {
         XCTAssertTrue(sheet.contains("categoryTabs"))
         XCTAssertTrue(sheet.contains("onReact?(emoji)"))
     }
+
+    /// La grille du clavier est devenue l'onglet Emoji du tiroir de toutes les
+    /// barres (#22112) : elle lit les deux interrupteurs de mouvement réduit,
+    /// ses emojis suivent Dynamic Type, et l'hôte peut retirer son fond.
+    private func panelSource() throws -> String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/MeeshyUI/Primitives/EmojiReactionPicker.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        guard let start = source.range(of: "public struct EmojiKeyboardPanel: View {") else {
+            XCTFail("EmojiKeyboardPanel introuvable")
+            return ""
+        }
+        return String(source[start.lowerBound...])
+    }
+
+    func test_keyboardPanel_readsReduceMotion_withoutLocalSpring() throws {
+        let panel = try panelSource()
+        XCTAssertFalse(panel.contains(".spring("))
+        XCTAssertTrue(panel.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
+    }
+
+    func test_keyboardPanel_emojiSizeFollowsDynamicType() throws {
+        let panel = try panelSource()
+        XCTAssertFalse(panel.contains(".font(.system(size: MeeshyFont.displaySize))"))
+        XCTAssertTrue(panel.contains("@ScaledMetric"))
+    }
+
+    func test_keyboardPanel_hostCanDropItsBackground() throws {
+        let panel = try panelSource()
+        XCTAssertTrue(panel.contains("showsBackground: Bool = true"))
+    }
 }

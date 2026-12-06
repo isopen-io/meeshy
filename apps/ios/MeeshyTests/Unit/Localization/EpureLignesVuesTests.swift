@@ -38,7 +38,6 @@ final class EpureLignesVuesTests: XCTestCase {
     private func served(_ key: String) -> String { Bundle.main.localizedString(forKey: key, value: nil, table: nil) }
 
     private static let french: [String: String] = [
-        "circles.requests.outgoing": "Niveau %@",
         "voice.profile.wizard.recording.question": "Comment dois-je parler ?",
         "voice.profile.wizard.recording.description": "Parlez naturellement, sans forcer le ton.",
         "profile.save.queued": "Enregistré, envoi au retour du réseau",
@@ -60,6 +59,8 @@ final class EpureLignesVuesTests: XCTestCase {
     func test_catalog_removedKeys_areGoneFromEveryLanguage() throws {
         let app = try app()
         XCTAssertNil(app["keypad.prompt.title"], "plus aucun lecteur : supprimée des sept langues")
+        XCTAssertNil(app["contacts.requests.pending"], "la pastille « En attente » a quitté la ligne (#22108)")
+        XCTAssertNil(app["circles.requests.outgoing"], "une montée envoyée dit « Demande envoyée · niveau » (#22108)")
         XCTAssertNil(app["Modifications enregistrees — seront synchronisees au retour en ligne"], "l'ancienne clé littérale quitte le catalogue")
     }
 
@@ -72,11 +73,14 @@ final class EpureLignesVuesTests: XCTestCase {
 
     // MARK: - Contacts > Demandes > Envoyées
 
-    func test_outgoingRequestRow_saysTheLevelOnly_theStatePillSaysWaiting() throws {
+    /// #22108 : plus de pastille « En attente » — le titre de section le dit ; une montée envoyée dit son cran
+    /// par la phrase partagée « Demande envoyée · %@ », dans la vue Amis comme dans Mes cercles.
+    func test_outgoingRequestRow_saysTheLevelThroughTheSharedPendingKey_withoutAPill() throws {
         let tab = try code("Features/Contacts/RequestsTab.swift")
-        XCTAssertTrue(tab.contains("defaultValue: \"Niveau %@\""))
         XCTAssertFalse(tab.contains("En attente · %@"))
-        XCTAssertTrue(tab.contains("contacts.requests.pending"), "la pastille « En attente » reste : c'est elle qui dit l'état")
+        XCTAssertFalse(tab.contains("contacts.requests.pending"))
+        XCTAssertFalse(tab.contains("circles.requests.outgoing"))
+        XCTAssertTrue(tab.contains("\"circles.pending\""))
     }
 
     func test_circlesTabOutgoingRaise_keepsSayingItIsWaiting_throughTheSharedPendingKey() throws {

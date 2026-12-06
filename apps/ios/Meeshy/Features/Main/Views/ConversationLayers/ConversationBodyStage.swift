@@ -21,7 +21,6 @@ struct ConversationBodyStage<Header: View, Quick: View, Banner: View, Scroll: Vi
     let showOptions: Bool
     let headerBand: CGFloat
     let hidesComposerChrome: Bool
-    let showTextEmojiPicker: Bool
     let hasMentionQuery: Bool
     let onDismissError: () -> Void
     let onLeaveSummary: () -> Void
@@ -64,7 +63,6 @@ struct ConversationBodyStage<Header: View, Quick: View, Banner: View, Scroll: Vi
             dock()
                 .zIndex(readingMode == .river ? 85 : 50)
                 .hiddenTowardsEdge(hidesComposerChrome, .bottom)
-                .meeshyMotion(.rise, value: showTextEmojiPicker)
                 .meeshyMotion(.rise, value: hasMentionQuery)
             searchOverlay()
         }

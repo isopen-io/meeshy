@@ -5,6 +5,7 @@ import { serverAtRestAttachmentFiles } from './server-at-rest-attachment-files';
 import { serverAtRestAttachmentFilesUnseal } from './server-at-rest-attachment-files-unseal';
 import { attachmentFileAtRestIndexes } from './attachment-file-at-rest-indexes';
 import { externalConversationPeerIndexes } from './external-conversation-peer-indexes';
+import { kernelContactAliasFriendSuggestionIndexes } from './kernel-contact-alias-friend-suggestion-indexes';
 import type { NamedMigration } from './types';
 
 export type { NamedMigration, NamedMigrationContext } from './types';
@@ -22,4 +23,5 @@ export const NAMED_MIGRATIONS: readonly NamedMigration[] = [
   serverAtRestAttachmentFiles,
   serverAtRestAttachmentFilesUnseal,
   externalConversationPeerIndexes,
+  kernelContactAliasFriendSuggestionIndexes,
 ];
