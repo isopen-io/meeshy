@@ -252,3 +252,28 @@ final class ConversationComposerLibraryLinkTests: XCTestCase {
         XCTAssertEqual(state.attachedLibraryAssetIds, [])
     }
 }
+
+/// **La grille du tiroir montre toujours ses cercles** (vue cible
+/// `Tiroir.png`, recette du 2026-12-06) : un cercle vide invite à choisir,
+/// et ce qui a rejoint la zone porte son rang dans la zone — plus seulement
+/// après « Sélectionner ».
+final class RecentMediaBadgeTests: XCTestCase {
+
+    func test_anUntouchedTile_showsAnOpenCircle_evenOutsideSelection() {
+        XCTAssertEqual(RecentMediaBadge.of("a", attached: [], selection: []), .open)
+    }
+
+    func test_anAttachedTile_carriesItsRankInTheZone() {
+        XCTAssertEqual(RecentMediaBadge.of("b", attached: ["c", "b"], selection: []), .numbered(2))
+        XCTAssertEqual(RecentMediaBadge.of("c", attached: ["c", "b"], selection: []), .numbered(1))
+    }
+
+    func test_aSelectedTile_isNumberedAfterThePiecesAlreadyInTheZone() {
+        XCTAssertEqual(RecentMediaBadge.of("x", attached: ["c", "b"], selection: ["y", "x"]), .numbered(4),
+                       "« Ajouter » la pose après les pièces déjà jointes : le numéro le dit d'avance")
+    }
+
+    func test_numbersAreAlwaysOneBased() {
+        XCTAssertEqual(RecentMediaBadge.of("y", attached: [], selection: ["y"]), .numbered(1))
+    }
+}
