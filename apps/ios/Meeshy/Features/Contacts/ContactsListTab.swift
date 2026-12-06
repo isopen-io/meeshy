@@ -302,7 +302,8 @@ struct ContactsListTab: View {
 /// écoute, en orbite autour de l'avatar ; la flamme d'amitié à côté du nom tant qu'elle court ; sous le `@pseudo`, la
 /// ligne de détail. Un élément ne paraît que si sa donnée est servie ; « En ligne » ne s'écrit plus, le point vert le
 /// dit et VoiceOver le lit. Toucher l'identité ouvre le profil ; à droite, les deux gestes de `FriendReachButtons`.
-/// « Renommer » (menu contextuel) n'est offert que si l'hôte le sait faire.
+/// Un appui long ouvre son aperçu et le menu de ce qu'on peut faire avec lui (`FriendPreviewMenu`, B1–B2) ; « Renommer »
+/// y est offert si l'hôte le sait faire.
 ///
 /// Cellule feuille : `==` sur ses seules entrées de VALEUR (closures exclues) — une ligne ne se réévalue que si la
 /// personne, son humeur, sa présence, son cercle, sa flamme, ce qu'elle vit ou le thème change, plus à chaque
@@ -381,7 +382,9 @@ struct FriendRow: View, Equatable {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .modifier(FriendRenameMenu(onRename: onRename))
+        .modifier(FriendPreviewMenu(friend: user, moodEmoji: moodEmoji, presence: presence, circle: circle,
+                                    flameDays: flameDays, live: live, onOpen: onOpen, onWrite: { onReach(nil) },
+                                    onRename: onRename))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(FriendRowSpeech.label(
             name: name,
@@ -434,24 +437,6 @@ struct FriendRow: View, Equatable {
             if let flameDays {
                 FriendFlamePill(days: flameDays).equatable()
             }
-        }
-    }
-}
-
-/// « Renommer », au menu contextuel de la ligne, quand l'hôte le sait faire.
-private struct FriendRenameMenu: ViewModifier {
-    let onRename: (() -> Void)?
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if let onRename {
-            content.contextMenu {
-                Button(action: onRename) {
-                    Label(String(localized: "contacts.list.rename", defaultValue: "Renommer", bundle: .main), systemImage: "pencil")
-                }
-            }
-        } else {
-            content
         }
     }
 }

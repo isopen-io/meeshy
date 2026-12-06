@@ -615,6 +615,8 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Contacts/FriendRowContent.swift",
         // Vue Amis v2 (#22468), lot 2 — l'index alphabétique naît épinglé avec ses deux clés.
         "apps/ios/Meeshy/Features/Contacts/AlphabetIndexRail.swift",
+        // … et l'aperçu au long press : « Renommer » a quitté `ContactsListTab.swift` pour son menu, avec sa clé.
+        "apps/ios/Meeshy/Features/Contacts/FriendPreview.swift",
         "apps/ios/Meeshy/Features/Main/Components/MessageDetail/MessageReportDetailView.swift",  // 9
         "apps/ios/Meeshy/Features/Main/Views/BookmarksView.swift",  // 9
         "apps/ios/Meeshy/Features/Settings/Views/PrivacyPolicyView.swift",  // 9

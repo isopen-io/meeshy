@@ -1,0 +1,204 @@
+import XCTest
+import Combine
+@testable import Meeshy
+import MeeshySDK
+import MeeshyUI
+
+/// L'aperçu d'un ami au long press (vue Amis v2, B1–B2, #22468) : l'ordre du menu et ce qui y paraît (une action n'est
+/// là que si son geste existe), ce que l'aperçu dit (rien que le servi), l'épingle tirée de la position partagée, et
+/// « Renommer » qui a quitté le menu contextuel nu pour celui de l'aperçu.
+@MainActor
+final class FriendPreviewTests: XCTestCase {
+
+    // MARK: - Fabriques
+
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let french = Locale(identifier: "fr_FR")
+    private let everyGesture = Set(FriendPreviewAction.allCases)
+
+    private func entry(circle: RelationLevel? = .blood, motion: SharedLocationMotion? = nil,
+                       updatedAt: Date? = nil) -> SharedLocationEntry {
+        SharedLocationEntry(latitude: 48.853, longitude: 2.369, precision: .exact, radiusMeters: 0,
+                            updatedAt: updatedAt ?? now.addingTimeInterval(-60),
+                            deadline: now.addingTimeInterval(3_600), circle: circle, motion: motion)
+    }
+
+    private func friend() -> FriendRequestUser {
+        FriendRequestUser(id: "awa", username: "awa", displayName: "Awa Diallo", avatar: "https://cdn/awa.jpg",
+                          contactName: "Awa ma sœur")
+    }
+
+    private func bloodDistance(expiresIn seconds: TimeInterval) -> BloodDistanceState {
+        BloodDistanceState(userId: "awa", distance: BloodDistanceValue(meters: 800, bucket: .meters),
+                           measuredAt: now.addingTimeInterval(-30), expiresAt: now.addingTimeInterval(seconds))
+    }
+
+    private func groups(_ gestures: Set<FriendPreviewAction>? = nil, sharesPosition: Bool = true,
+                        circle: RelationLevel? = .blood) -> [[FriendPreviewAction]] {
+        FriendPreviewActions.groups(gestures: gestures ?? everyGesture, sharesPosition: sharesPosition, circle: circle)
+    }
+
+    // MARK: - Le menu (B2)
+
+    func test_menu_everyGestureOfABloodSharingHisPosition_inTheOrderOfTheMockup() {
+        XCTAssertEqual(groups(), [
+            [.profile, .write, .call, .circle],
+            [.directions, .battery, .rename],
+            [.block]
+        ])
+    }
+
+    func test_menu_directions_onlyWhenHeSharesHisPosition() {
+        XCTAssertEqual(groups(sharesPosition: false)[1], [.battery, .rename])
+    }
+
+    func test_menu_batteryQuestion_onlyForABlood() {
+        XCTAssertEqual(groups(circle: .close)[1], [.directions, .rename])
+        XCTAssertEqual(groups(circle: .friend)[1], [.directions, .rename])
+        XCTAssertEqual(groups(circle: nil)[1], [.directions, .rename])
+    }
+
+    func test_menu_anActionWithoutItsGesture_isAbsent() {
+        let gestures = everyGesture.subtracting([.call, .rename])
+        XCTAssertEqual(groups(gestures), [[.profile, .write, .circle], [.directions, .battery], [.block]])
+    }
+
+    func test_menu_anEmptyGroup_isDropped_blockStaysLastAndAlone() {
+        let gestures: Set<FriendPreviewAction> = [.profile, .directions, .battery, .rename, .block]
+        XCTAssertEqual(groups(gestures, sharesPosition: false, circle: .close), [[.profile], [.rename], [.block]])
+        XCTAssertEqual(groups([.block], sharesPosition: false, circle: nil), [[.block]])
+        XCTAssertEqual(groups([], sharesPosition: true, circle: .blood), [])
+    }
+
+    func test_menu_eachActionHasItsWordsAndItsGlyph() {
+        let titles = FriendPreviewAction.allCases.map(FriendPreviewCopy.title)
+        XCTAssertFalse(titles.contains(where: \.isEmpty))
+        XCTAssertEqual(Set(titles).count, titles.count, "deux actions ne se disent pas pareil")
+        let symbols = FriendPreviewAction.allCases.map(FriendPreviewCopy.symbol)
+        XCTAssertEqual(Set(symbols).count, symbols.count)
+        XCTAssertEqual(FriendPreviewCopy.title(.battery), BatteryAskWording.action)
+    }
+
+    func test_blockMessage_namesThePerson() {
+        XCTAssertTrue(FriendPreviewCopy.blockMessage(name: "Awa").contains("Awa"))
+    }
+
+    // MARK: - Ce que l'aperçu dit (B1)
+
+    func test_facts_nothingServed_saysNothing() {
+        let facts = FriendPreviewFacts.make(circle: nil, live: FriendLiveSignals(), pin: nil, place: nil, me: nil,
+                                            now: now, locale: french)
+        XCTAssertNil(facts.detail)
+        XCTAssertFalse(facts.hasChips)
+    }
+
+    func test_facts_withoutPosition_detailIsTheCircleAlone() {
+        let facts = FriendPreviewFacts.make(circle: .close, live: FriendLiveSignals(), pin: nil, place: nil, me: nil,
+                                            now: now, locale: french)
+        XCTAssertEqual(facts.detail, CircleLevelNames.title(of: .close))
+        XCTAssertNil(facts.distance)
+        XCTAssertNil(facts.motion)
+    }
+
+    func test_facts_withPosition_detailIsCircleThenPlaceThenFreshness() throws {
+        let pin = FriendPreviewPlace.pin(of: friend(), entry: entry())
+        let facts = FriendPreviewFacts.make(circle: .blood, live: FriendLiveSignals(), pin: pin, place: "Bastille",
+                                            me: nil, now: now, locale: french)
+        let detail = try XCTUnwrap(facts.detail)
+        let circleAndPlace = "\(CircleLevelNames.title(of: .blood)) · Bastille · "
+        XCTAssertTrue(detail.hasPrefix(circleAndPlace), "cercle · lieu · fraîcheur : \(detail)")
+        XCTAssertGreaterThan(detail.count, circleAndPlace.count, "la fraîcheur suit le lieu")
+    }
+
+    func test_facts_distanceFromMe_needsHisPositionAndMine() {
+        let pin = FriendPreviewPlace.pin(of: friend(), entry: entry())
+        let me = UnifiedMapPoint(latitude: 48.86, longitude: 2.35)
+        let withMe = FriendPreviewFacts.make(circle: .blood, live: FriendLiveSignals(), pin: pin, place: nil, me: me,
+                                             now: now, locale: french)
+        XCTAssertNotNil(withMe.distance)
+        let withoutMe = FriendPreviewFacts.make(circle: .blood, live: FriendLiveSignals(), pin: pin, place: nil, me: nil,
+                                                now: now, locale: french)
+        XCTAssertNil(withoutMe.distance)
+    }
+
+    func test_facts_withoutPosition_aBloodDistanceStillSaysHowFar_whileItLives() {
+        var live = FriendLiveSignals()
+        live.distance = bloodDistance(expiresIn: 600)
+        let blood = FriendPreviewFacts.make(circle: .blood, live: live, pin: nil, place: nil, me: nil, now: now,
+                                            locale: french)
+        XCTAssertEqual(blood.distance, BloodDistanceWording.line(BloodDistanceValue(meters: 800, bucket: .meters), locale: french))
+
+        live.distance = bloodDistance(expiresIn: -1)
+        XCTAssertNil(FriendPreviewFacts.make(circle: .blood, live: live, pin: nil, place: nil, me: nil, now: now,
+                                             locale: french).distance, "passée son échéance, la distance s'efface")
+
+        live.distance = bloodDistance(expiresIn: 600)
+        XCTAssertNil(FriendPreviewFacts.make(circle: .close, live: live, pin: nil, place: nil, me: nil, now: now,
+                                             locale: french).distance, "un lien redescendu sous Sang ne la montre plus")
+    }
+
+    func test_facts_motion_onlyFromAFreshPosition_andNeverStill() {
+        let walking = FriendPreviewPlace.pin(of: friend(), entry: entry(motion: .walking))
+        XCTAssertEqual(FriendPreviewFacts.make(circle: .blood, live: FriendLiveSignals(), pin: walking, place: nil,
+                                               me: nil, now: now, locale: french).motion, .walking)
+
+        let stale = FriendPreviewPlace.pin(of: friend(), entry: entry(motion: .walking, updatedAt: now.addingTimeInterval(-600)))
+        XCTAssertNil(FriendPreviewFacts.make(circle: .blood, live: FriendLiveSignals(), pin: stale, place: nil, me: nil,
+                                             now: now, locale: french).motion)
+
+        let still = FriendPreviewPlace.pin(of: friend(), entry: entry(motion: .stationary))
+        XCTAssertNil(FriendPreviewFacts.make(circle: .blood, live: FriendLiveSignals(), pin: still, place: nil, me: nil,
+                                             now: now, locale: french).motion)
+    }
+
+    func test_facts_batteryAndListening_areWhatIsServed() {
+        var live = FriendLiveSignals()
+        live.battery = BatteryReaderState(userId: "awa", phase: .low, level: 12, charging: false, lowPower: false,
+                                          measuredAt: now)
+        live.listening = AvatarListening(glyph: "♪", text: "Fela Kuti", spoken: "En ce moment : Fela Kuti")
+        let facts = FriendPreviewFacts.make(circle: .friend, live: live, pin: nil, place: nil, me: nil, now: now,
+                                            locale: french)
+        XCTAssertEqual(facts.battery, live.battery)
+        XCTAssertEqual(facts.listening, live.listening)
+        XCTAssertTrue(facts.hasChips)
+    }
+
+    // MARK: - Sa position, telle que servie
+
+    func test_pin_isThePositionAsServed_underTheNameISeeHim() {
+        let served = entry(circle: .close, motion: .cycling)
+        let pin = FriendPreviewPlace.pin(of: friend(), entry: served)
+        XCTAssertEqual(pin.id, "awa")
+        XCTAssertEqual(pin.name, "Awa ma sœur")
+        XCTAssertEqual(pin.avatarURL, "https://cdn/awa.jpg")
+        XCTAssertEqual(pin.latitude, served.latitude)
+        XCTAssertEqual(pin.longitude, served.longitude)
+        XCTAssertEqual(pin.precision, served.precision)
+        XCTAssertEqual(pin.circle, .close)
+        XCTAssertEqual(pin.motion, .cycling)
+        XCTAssertEqual(pin.updatedAt, served.updatedAt)
+        XCTAssertEqual(pin.deadline, served.deadline)
+    }
+
+    func test_position_followsHisEntryOnly_withoutRepeats() {
+        let store = CurrentValueSubject<[String: SharedLocationEntry], Never>([:])
+        var seen: [SharedLocationEntry?] = []
+        let watch = FriendPreviewPlace.position(of: "awa", in: store.eraseToAnyPublisher())
+            .sink { seen.append($0) }
+        let first = entry()
+        store.send(["awa": first])
+        store.send(["awa": first, "léo": entry(circle: .friend)])
+        store.send([:])
+        watch.cancel()
+        XCTAssertEqual(seen, [nil, first, nil])
+    }
+
+    // MARK: - La ligne pose l'aperçu
+
+    func test_friendRow_opensThePreviewMenu_andRenameLivesInIt() throws {
+        let tab = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/ContactsListTab.swift"))
+        XCTAssertTrue(tab.contains(".modifier(FriendPreviewMenu("), "un appui long sur la ligne ouvre l'aperçu")
+        XCTAssertFalse(tab.contains("FriendRenameMenu"), "« Renommer » a quitté le menu contextuel nu")
+        XCTAssertTrue(tab.contains("onRename: onRename"), "… pour le menu de l'aperçu, offert si l'hôte le sait faire")
+    }
+}

@@ -5,16 +5,17 @@ import MeeshyUI
 
 // MARK: - Ce qu'un ami vit, en direct (vue Amis v2, #22468)
 
-/// Ce qu'un ami vit, tel que servi : ce qu'il écoute, sa batterie pendant un épisode, la distance d'un Sang. `nil` :
-/// rien de servi, rien ne se montre.
+/// Ce qu'un ami vit, tel que servi : ce qu'il écoute, sa batterie pendant un épisode, la distance d'un Sang, la position
+/// qu'il me partage (l'aperçu au long press la montre et en tire l'itinéraire). `nil` : rien de servi, rien ne se montre.
 struct FriendLiveSignals: Equatable {
     var listening: AvatarListening?
     var battery: BatteryReaderState?
     var distance: BloodDistanceState?
+    var position: SharedLocationEntry?
 }
 
 /// Abonne la ligne d'un ami aux flux que l'en-tête et la carte lisent déjà (`ListeningCenter`, `BatteryLiveState`,
-/// `BloodDistanceLiveState`) : la valeur du cache tout de suite, puis chaque changement. La ligne reçoit des VALEURS et
+/// `BloodDistanceLiveState`, le magasin des positions partagées) : la valeur du cache tout de suite, puis chaque changement. La ligne reçoit des VALEURS et
 /// reste une feuille `Equatable` ; on ne se réabonne qu'au changement de personne.
 struct FriendLive<Content: View>: View {
     let userId: String
@@ -47,6 +48,12 @@ struct FriendLive<Content: View>: View {
                 signals.distance = nil
                 for await next in BloodDistanceLiveState.stream(of: userId).values {
                     signals.distance = next
+                }
+            }
+            .task(id: userId) {
+                signals.position = nil
+                for await next in FriendPreviewPlace.position(of: userId).values {
+                    signals.position = next
                 }
             }
             .task(id: signals.distance?.expiresAt) { await expireDistance() }
