@@ -19,11 +19,13 @@ struct KernelViewerView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let data { KernelContentView(data: data, manifest: entry.manifest) }
+                if let data { KernelContentView(data: data, manifest: entry.manifest, onClose: { dismiss() }) }
                 else if failed {
                     MeeshyStateBlock(kind: .error, title: String(localized: "kernel.viewer.error", defaultValue: "Impossible d'ouvrir ce fichier"),
                                      primary: MeeshyStateBlockAction(title: String(localized: "kernel.retry", defaultValue: "Réessayer"),
                                                                      systemImage: "arrow.clockwise") { attempt += 1 },
+                                     secondary: MeeshyStateBlockAction(title: String(localized: "kernel.close", defaultValue: "Fermer"),
+                                                                       systemImage: "xmark") { dismiss() },
                                      art: .none)
                 }
                 else { ProgressView() }
@@ -36,23 +38,26 @@ struct KernelViewerView: View {
                 }
             }
         }
-        .task(id: attempt) {
-            failed = false
-            do { data = try await model.content(of: entry) } catch {
-                guard !Task.isCancelled else { return }
-                failed = true
-                model.handle(error)
-            }
-        }
+        .task(id: attempt) { await load() }
         .onDisappear { data = nil }
         .modifier(KernelPrivacyShield())
+    }
+
+    /// Le déchiffrement du contenu ; « Réessayer » le rejoue en changeant `attempt`.
+    private func load() async {
+        failed = false
+        do { data = try await model.content(of: entry) } catch {
+            guard !Task.isCancelled else { return }
+            failed = true
+            model.handle(error)
+        }
     }
 }
 
 private struct KernelContentView: View {
     let data: Data
     let manifest: KernelManifest
-    @Environment(\.dismiss) private var dismiss
+    let onClose: () -> Void
 
     var body: some View {
         let mime = manifest.mimeType
@@ -67,7 +72,7 @@ private struct KernelContentView: View {
         } else {
             MeeshyStateBlock(kind: .empty, title: String(localized: "kernel.viewer.noPreview", defaultValue: "Aperçu indisponible pour ce type de fichier"),
                              primary: MeeshyStateBlockAction(title: String(localized: "kernel.close", defaultValue: "Fermer"),
-                                                             systemImage: "xmark") { dismiss() },
+                                                             systemImage: "xmark", perform: onClose),
                              art: .none)
         }
     }
