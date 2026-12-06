@@ -110,4 +110,63 @@ final class FeedPostIndexTests: XCTestCase {
         XCTAssertNil(sut.index.post(id: "p1"))
         XCTAssertNil(sut.index.post(id: "p2"))
     }
+
+    // MARK: - Ce que les fils retirent ou corrigent s'y reporte
+
+    private static let serverPostId = "665f1c2e9b1d4a00feed1365"
+    private static let profileUserId = "feed-post-index-profile"
+
+    private func makeFeed(index: FeedPostIndex) -> FeedViewModel {
+        FeedViewModel(api: MockAPIClientForApp(), socialSocket: MockSocialSocket(), postService: MockPostService(),
+                      languageProvider: MockLanguageProvider(preferredLanguages: []), offlineQueue: MockOfflineQueue(),
+                      feedCache: SharedFeedCache(index: index))
+    }
+
+    private func makeLoadedProfile(index: FeedPostIndex,
+                                   postService: MockPostService = MockPostService()) async -> ProfileUserPostsViewModel {
+        let cacheKey = "user:\(Self.profileUserId)"
+        await CacheCoordinator.shared.feed.invalidate(for: cacheKey)
+        try? await CacheCoordinator.shared.feed.save([makePost(id: Self.serverPostId)], for: cacheKey)
+        let profile = ProfileUserPostsViewModel(userId: Self.profileUserId, postService: postService,
+                                                userService: MockUserService(),
+                                                languageProvider: MockLanguageProvider(preferredLanguages: []),
+                                                socialSocket: MockSocialSocket(), feedCache: SharedFeedCache(index: index))
+        await profile.loadInitial()
+        return profile
+    }
+
+    func test_deletePost_fromTheFeed_forgetsThePost() async {
+        let sut = makeSUT()
+        sut.index.record([makePost(id: Self.serverPostId)])
+        let feed = makeFeed(index: sut.index)
+
+        await feed.deletePost(Self.serverPostId)
+
+        XCTAssertNil(sut.index.post(id: Self.serverPostId), "une carte n'amorce jamais un post que son auteur a supprimé")
+    }
+
+    func test_deletePost_fromTheProfile_forgetsThePost() async {
+        let sut = makeSUT()
+        let profile = await makeLoadedProfile(index: sut.index)
+        sut.index.record([makePost(id: Self.serverPostId)])
+
+        await profile.deletePost(Self.serverPostId)
+
+        XCTAssertNil(sut.index.post(id: Self.serverPostId))
+    }
+
+    func test_updatePost_fromTheProfile_rewritesTheHeldCopy() async {
+        let sut = makeSUT()
+        let postService = MockPostService()
+        postService.createResult = .success(JSONStub.decode("""
+        {"id":"\(Self.serverPostId)","type":"POST","content":"Édité","createdAt":"2026-11-04T09:55:10.287Z",\
+        "author":{"id":"a1","username":"amani"}}
+        """))
+        let profile = await makeLoadedProfile(index: sut.index, postService: postService)
+        sut.index.record([makePost(id: Self.serverPostId)])
+
+        await profile.updatePost(Self.serverPostId, content: "Édité")
+
+        XCTAssertEqual(sut.index.post(id: Self.serverPostId)?.content, "Édité", "la carte d'un post modifié montre le texte modifié")
+    }
 }
