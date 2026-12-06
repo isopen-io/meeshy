@@ -97,3 +97,44 @@ def test_without_output_dir_the_served_root_stays_the_translator_outputs_audio(m
 
     assert os.path.abspath(served_audio_root()) == os.path.join(translator_root, "outputs", "audio")
     assert served_translated_audio_dir() == served_audio_root() / "translated"
+
+
+def _translator_outputs_audio():
+    return os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")), "outputs", "audio")
+
+
+def test_without_output_dir_the_default_root_does_not_follow_the_process_cwd(tmp_path, monkeypatch):
+    from utils.served_audio_root import served_audio_root
+
+    monkeypatch.delenv("OUTPUT_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    assert os.path.normpath(served_audio_root()) == _translator_outputs_audio()
+
+
+async def test_without_output_dir_the_produced_multi_speaker_audio_is_served_by_the_audio_route(tmp_path, monkeypatch):
+    import shutil
+
+    outputs_root = os.path.dirname(_translator_outputs_audio())
+    outputs_existed = os.path.isdir(outputs_root)
+    monkeypatch.delenv("OUTPUT_DIR", raising=False)
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "uploads"))
+    monkeypatch.chdir(tmp_path)
+    version = None
+    try:
+        version = await _produce(tmp_path, monkeypatch)
+        from api.audio_api import create_audio_router
+
+        app = FastAPI()
+        app.include_router(create_audio_router())
+
+        with service_client(app) as client:
+            response = client.get(f"/v1/{version.audio_url.removeprefix('/')}")
+
+        assert response.status_code == 200
+        assert response.content == CONCATENATED
+    finally:
+        if version is not None and os.path.exists(version.audio_path):
+            os.remove(version.audio_path)
+        if not outputs_existed:
+            shutil.rmtree(outputs_root, ignore_errors=True)
