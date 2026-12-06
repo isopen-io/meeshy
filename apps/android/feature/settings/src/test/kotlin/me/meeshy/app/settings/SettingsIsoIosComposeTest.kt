@@ -55,7 +55,7 @@ class SettingsIsoIosComposeTest {
 
     @Test
     fun `l epure garde les explications du hub sous leur budget - aucune cle d aide pour notifications ni suppression`() {
-        val keys = Tree.entriesOf(null).keys
+        val keys = SettingsResourceTree.entriesOf(null).keys
         assertThat(keys).doesNotContain("settings_notifications_open_hint")
         assertThat(keys).doesNotContain("settings_delete_account_hint")
     }

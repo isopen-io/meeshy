@@ -18,13 +18,7 @@ internal fun SettingsNotificationsSection(rows: List<SettingsHubRow>, onOpenNoti
     SettingsGroup(stringResource(R.string.settings_section_notifications), MeeshyIcons.BellFilled, tint) {
         SettingsRows(rows, tint) { row ->
             if (row.id == SettingsHubRowId.NOTIFICATIONS) {
-                SettingsChevronRow(
-                    MeeshyIcons.BellFilled,
-                    stringResource(R.string.settings_notifications_title),
-                    tint,
-                    onOpenNotificationSettings,
-                    subtitle = stringResource(R.string.settings_notifications_open_hint),
-                )
+                SettingsChevronRow(MeeshyIcons.BellFilled, stringResource(R.string.settings_notifications_title), tint, onOpenNotificationSettings)
             }
         }
     }
