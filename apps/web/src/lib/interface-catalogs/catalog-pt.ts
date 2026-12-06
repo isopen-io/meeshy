@@ -32,6 +32,7 @@ import ptShellLabels from './catalog-pt-shell-labels';
 import ptStudioChrome from './catalog-pt-studio-chrome';
 import ptEphemeral from './catalog-pt-ephemeral';
 import ptWriteRestriction from './catalog-pt-write-restriction';
+import ptDailyLimit from './catalog-pt-daily-limit';
 import ptConversationCard from './catalog-pt-conversation-card';
 import ptContentCard from './catalog-pt-content-card';
 import ptContentOrigin from './catalog-pt-content-origin';
@@ -1077,6 +1078,7 @@ const pt = {
   ...ptStudioChrome,
   ...ptEphemeral,
   ...ptWriteRestriction,
+  ...ptDailyLimit,
   ...ptGallery,
   ...ptMessageCard,
   ...ptConversationCard,

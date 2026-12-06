@@ -32,6 +32,7 @@ import enShellLabels from './catalog-en-shell-labels';
 import enStudioChrome from './catalog-en-studio-chrome';
 import enEphemeral from './catalog-en-ephemeral';
 import enWriteRestriction from './catalog-en-write-restriction';
+import enDailyLimit from './catalog-en-daily-limit';
 import enConversationCard from './catalog-en-conversation-card';
 import enContentCard from './catalog-en-content-card';
 import enContentOrigin from './catalog-en-content-origin';
@@ -1073,6 +1074,7 @@ const en = {
   ...enStudioChrome,
   ...enEphemeral,
   ...enWriteRestriction,
+  ...enDailyLimit,
   ...enGallery,
   ...enMessageCard,
   ...enConversationCard,
