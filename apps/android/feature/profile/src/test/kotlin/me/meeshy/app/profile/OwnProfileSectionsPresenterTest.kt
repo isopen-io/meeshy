@@ -57,8 +57,25 @@ class OwnProfileSectionsPresenterTest {
     )
 
     @Test
-    fun `the sections follow the iOS order`() {
-        assertThat(present().sections).containsExactly(
+    fun `at rest my page never reads my contact - like iOS, the email and phone show only while editing (#21930)`() {
+        assertThat(present(isEditing = false).sections).doesNotContain(OwnProfileSection.CONTACT)
+        assertThat(present(isEditing = true).sections).contains(OwnProfileSection.CONTACT)
+    }
+
+    @Test
+    fun `at rest the sections follow the iOS order`() {
+        assertThat(present(isEditing = false).sections).containsExactly(
+            OwnProfileSection.IDENTITY,
+            OwnProfileSection.LANGUAGES,
+            OwnProfileSection.STATS,
+            OwnProfileSection.FRIEND_REQUESTS,
+            OwnProfileSection.MEMBER_SINCE,
+        ).inOrder()
+    }
+
+    @Test
+    fun `while editing the sections follow the iOS order`() {
+        assertThat(present(isEditing = true).sections).containsExactly(
             OwnProfileSection.IDENTITY,
             OwnProfileSection.CONTACT,
             OwnProfileSection.LANGUAGES,

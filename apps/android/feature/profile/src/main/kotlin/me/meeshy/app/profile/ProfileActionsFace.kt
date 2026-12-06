@@ -25,8 +25,6 @@ import me.meeshy.sdk.model.profile.ProfileFace
 import me.meeshy.sdk.model.profile.ProfileRelationAction
 import me.meeshy.sdk.model.relation.ProfileCircle
 import me.meeshy.sdk.model.relation.RelationLevel
-import me.meeshy.ui.component.battery.BatteryPersonSection
-import me.meeshy.ui.component.battery.BatteryPersonSurface
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.circles.tint
 import me.meeshy.ui.component.kit.MeeshyActionGrid
@@ -37,8 +35,6 @@ import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.component.kit.MeeshyLabeledAction
 import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import me.meeshy.ui.component.kit.MeeshyLockedRow
-import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
-import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -227,15 +223,17 @@ internal fun ProfileWhereSection(
 }
 
 /**
- * La batterie et le téléphone injoignable : chaque section se tait d'elle-même hors épisode servi et hors lien qui l'ouvre
- * (le serveur juge), comme sur la fiche d'un lien et les infos d'une conversation. Aucun niveau local ne les retient : un
- * lien en cache en retard sur le serveur ne masque pas un épisode servi. Émises sans enveloppe, pour qu'une section muette
- * ne laisse aucun espace dans la face.
+ * Les outils de la personne, dans l'ordre de `ProfilePhoneSection` iOS (#21930) : ses interrupteurs de partage, son heure,
+ * sa distance, puis la batterie et le téléphone injoignable. Chaque section se tait d'elle-même hors épisode servi et hors
+ * lien qui l'ouvre (le serveur juge) : aucun niveau local ne les retient.
  */
 @Composable
 private fun PhoneSections(input: ProfileActionsFaceInput) {
-    BatteryPersonSection(userId = input.userId, name = input.displayName, surface = BatteryPersonSurface.PROFILE)
-    PhoneReachabilityPersonSection(userId = input.userId, name = input.displayName, surface = PhoneReachabilityPersonSurface.PROFILE)
+    Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
+        ProfilePersonTools.ACTIONS.forEach { tool ->
+            ProfilePersonToolSection(tool = tool, userId = input.userId, name = input.displayName)
+        }
+    }
 }
 
 @Composable
