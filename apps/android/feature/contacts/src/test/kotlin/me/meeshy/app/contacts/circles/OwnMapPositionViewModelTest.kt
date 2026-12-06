@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.battery.BatteryReading
 import me.meeshy.sdk.model.location.GeoPoint
 import org.junit.After
 import org.junit.Before
@@ -36,11 +37,16 @@ class OwnMapPositionViewModelTest {
         var fixes = 0
     }
 
-    private fun model(device: Device, user: MeeshyUser? = MeeshyUser(id = "me1", username = "talkieun", displayName = "Talkie Un", avatar = "a.jpg")) =
+    private fun model(
+        device: Device,
+        user: MeeshyUser? = MeeshyUser(id = "me1", username = "talkieun", displayName = "Talkie Un", avatar = "a.jpg"),
+        battery: () -> BatteryReading? = { null },
+    ) =
         OwnMapPositionViewModel(
             isGranted = { device.granted },
             freshFix = { device.fixes += 1; device.fix },
             currentUser = MutableStateFlow(user),
+            readBattery = battery,
         )
 
     @Test
@@ -148,5 +154,29 @@ class OwnMapPositionViewModelTest {
         advanceUntilIdle()
 
         assertThat(vm.state.value.face?.name).isEqualTo("talkieun")
+    }
+
+    @Test
+    fun `ma batterie se lit sur l'appareil à l'ouverture, même sans accès à la position`() = scope.runTest {
+        val vm = model(Device(granted = false, fix = null), battery = { BatteryReading(42, charging = false, lowPower = false) })
+
+        vm.appeared()
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.battery?.level).isEqualTo(42)
+    }
+
+    @Test
+    fun `ma batterie se relit quand je reviens sur moi`() = scope.runTest {
+        var level = 60
+        val vm = model(Device(granted = true, fix = paris), battery = { BatteryReading(level, charging = false, lowPower = false) })
+        vm.appeared()
+        advanceUntilIdle()
+
+        level = 55
+        vm.locate()
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.battery?.level).isEqualTo(55)
     }
 }

@@ -4,4 +4,5 @@
     <string name="map_notice_location_refused">الموقع غير مسموح · الخريطة تعمل بدونه</string>
     <string name="map_locate">الانتقال إلى موقعي</string>
     <string name="map_locate_refused">موقعي، الوصول غير مسموح</string>
+    <string name="map_self_stop_all">إيقاف الكل</string>
 </resources>

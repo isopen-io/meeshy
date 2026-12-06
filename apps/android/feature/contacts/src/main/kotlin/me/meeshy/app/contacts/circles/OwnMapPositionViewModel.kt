@@ -15,8 +15,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.battery.DeviceBatteryReader
 import me.meeshy.sdk.location.awaitFreshLocationFix
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.battery.BatteryReading
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.session.SessionRepository
 
@@ -35,6 +37,7 @@ data class OwnMapPositionState(
     val isRefused: Boolean = false,
     val face: OwnMapFace? = null,
     val flight: Int = 0,
+    val battery: BatteryReading? = null,
 ) {
     val notices: List<UnifiedMapNotice> get() = if (isRefused) listOf(UnifiedMapNotice.LOCATION_REFUSED) else emptyList()
 }
@@ -49,13 +52,15 @@ class OwnMapPositionViewModel internal constructor(
     private val isGranted: () -> Boolean,
     private val freshFix: suspend () -> GeoPoint?,
     currentUser: StateFlow<MeeshyUser?>,
+    private val readBattery: () -> BatteryReading?,
 ) : ViewModel() {
 
     @Inject
-    constructor(@ApplicationContext context: Context, session: SessionRepository) : this(
+    constructor(@ApplicationContext context: Context, session: SessionRepository, battery: DeviceBatteryReader) : this(
         isGranted = { context.hasLocationAccess() },
         freshFix = { context.awaitFreshLocationFix()?.let { GeoPoint(it.latitude, it.longitude) } },
         currentUser = session.currentUser,
+        readBattery = battery::read,
     )
 
     private val located = MutableStateFlow(OwnMapPositionState())
@@ -66,11 +71,13 @@ class OwnMapPositionViewModel internal constructor(
 
     /** À l'ouverture : relève ma position si l'accès est déjà accordé ; ne demande jamais rien. */
     fun appeared() {
+        rereadBattery()
         if (isGranted()) relocate(flies = false)
     }
 
     /** « Ma position » : sans accès, l'hôte le demande ; avec, on relève et la carte vole vers moi. */
     fun locate(): OwnMapLocate {
+        rereadBattery()
         if (!isGranted()) return OwnMapLocate.ASK_ACCESS
         relocate(flies = true)
         return OwnMapLocate.LOCATING
@@ -84,6 +91,11 @@ class OwnMapPositionViewModel internal constructor(
         }
         located.value = located.value.copy(isRefused = false)
         relocate(flies = true)
+    }
+
+    /** Ma batterie, lue sur l'APPAREIL : elle ne dépend ni de l'accès à la position ni de ce que le serveur sert. */
+    private fun rereadBattery() {
+        located.value = located.value.copy(battery = readBattery() ?: located.value.battery)
     }
 
     private fun relocate(flies: Boolean) {
