@@ -89,7 +89,6 @@
     "apps/ios/Meeshy/Features/Main/Views/BubbleSwipeContainer.swift::BubbleSwipeContainer.body": 100,
     "apps/ios/Meeshy/Features/Main/Views/CommentRowView.swift::CommentRowView.body": 217,
     "apps/ios/Meeshy/Features/Main/Views/CommentsSheetLiveSync.swift::CommentsSheetLiveSync.body": 102,
-    "apps/ios/Meeshy/Features/Main/Views/ConversationAnimatedBackground.swift::ConversationAnimatedBackground.intimateAnimation": 123,
     "apps/ios/Meeshy/Features/Main/Views/ConversationListHelpers.swift::SectionHeaderView.body": 96,
     "apps/ios/Meeshy/Features/Main/Views/ConversationListView+EmptyState.swift::ConversationListEmptyState.body": 120,
     "apps/ios/Meeshy/Features/Main/Views/ConversationListView+Rows.swift::ConversationRowItem.body": 111,

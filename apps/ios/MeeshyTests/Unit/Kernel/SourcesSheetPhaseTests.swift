@@ -201,3 +201,52 @@ final class SourceFilesDownloadTests: XCTestCase {
                                                         expectedContentLength: 0, textEncodingName: nil)))
     }
 }
+
+/// Joindre un média distant depuis la feuille Sources (#22116) : la tuile dit qu'elle télécharge et combien, un seul
+/// téléchargement à la fois, et un échec se dit sans jamais remettre de pièce.
+final class SourcesJoinTests: XCTestCase {
+
+    private let file = URL(fileURLWithPath: "/tmp/sources/x/photo.jpg")
+
+    func test_aTile_goesFromIdleToDownloading_thenDone_andHandsItsPiece() throws {
+        let downloading = try XCTUnwrap(SourcesJoin.idle.starting("a"))
+        XCTAssertEqual(downloading, .downloading(id: "a", fraction: nil))
+        XCTAssertTrue(downloading.isDownloading("a"))
+        XCTAssertFalse(downloading.isDownloading("b"))
+        let end = downloading.finishing("a", with: file)
+        XCTAssertEqual(end.join, .done(id: "a"))
+        XCTAssertEqual(end.pieces, [file])
+    }
+
+    func test_aFailure_isSaid_andNeverHandsAPiece() throws {
+        let downloading = try XCTUnwrap(SourcesJoin.idle.starting("a"))
+        let end = downloading.finishing("a", with: nil)
+        XCTAssertEqual(end.join, .failed(id: "a"))
+        XCTAssertTrue(end.join.announcesFailure)
+        XCTAssertEqual(end.pieces, [])
+    }
+
+    func test_oneDownloadAtATime() throws {
+        let downloading = try XCTUnwrap(SourcesJoin.idle.starting("a"))
+        XCTAssertNil(downloading.starting("b"))
+        XCTAssertTrue(downloading.isBusy)
+        XCTAssertFalse(SourcesJoin.failed(id: "a").isBusy)
+        XCTAssertNotNil(SourcesJoin.failed(id: "a").starting("a"), "un échec se retente")
+        XCTAssertNotNil(SourcesJoin.done(id: "a").starting("b"))
+    }
+
+    func test_progress_advancesOnlyTheTileThatDownloads() throws {
+        let downloading = try XCTUnwrap(SourcesJoin.idle.starting("a"))
+        XCTAssertEqual(downloading.progressing("a", 0.42), .downloading(id: "a", fraction: 0.42))
+        XCTAssertEqual(downloading.progressing("a", 0.42).fraction, 0.42)
+        XCTAssertEqual(downloading.progressing("a", 1.7).fraction, 1)
+        XCTAssertEqual(downloading.progressing("b", 0.5), downloading, "un écho d'un autre téléchargement n'écrit rien")
+        XCTAssertEqual(SourcesJoin.failed(id: "a").progressing("a", 0.9), .failed(id: "a"), "un écho tardif ne ranime pas un échec")
+    }
+
+    func test_aLateEnd_ofAnotherTile_handsNothing() {
+        let end = SourcesJoin.downloading(id: "b", fraction: nil).finishing("a", with: file)
+        XCTAssertEqual(end.join, .downloading(id: "b", fraction: nil))
+        XCTAssertEqual(end.pieces, [])
+    }
+}

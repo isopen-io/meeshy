@@ -54,6 +54,7 @@ struct SourcesSheet: View {
                 if case .success(let urls) = result { finish(urls) }
             }
         }
+        .feedbackToastOverlay()
     }
 
     @ViewBuilder private var content: some View {
@@ -279,12 +280,15 @@ nonisolated enum SourceFiles {
         return folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "_"))
     }
 
-    static func download(_ urlString: String, name: String) async -> URL? {
+    /// `progress` reçoit la part reçue sur l'acteur principal, seulement quand la taille est annoncée.
+    static func download(_ urlString: String, name: String,
+                         progress: @escaping @MainActor @Sendable (Double) -> Void = { _ in }) async -> URL? {
         guard let remote = MeeshyConfig.resolveMediaURL(urlString) else { return nil }
         var request = URLRequest(url: remote)
         if let token = APIClient.shared.currentTokens().auth { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         // Téléchargé vers un fichier, jamais rapatrié entier en mémoire (#9863).
-        guard let (temporary, response) = try? await URLSession.shared.download(for: request) else { return nil }
+        let relay = SourceDownloadProgress(report: progress)
+        guard let (temporary, response) = try? await URLSession.shared.download(for: request, delegate: relay) else { return nil }
         guard isServed(response) else {
             try? FileManager.default.removeItem(at: temporary)
             return nil
@@ -299,16 +303,104 @@ nonisolated enum SourceFiles {
     }
 }
 
-/// Joindre un média distant : un seul à la fois, son chargement visible, son échec dit.
-private struct SourcesJoining: ViewModifier {
-    @Binding var failed: Bool
+/// Relaie la part reçue d'un téléchargement : la tâche créée est lue au rythme de l'œil jusqu'à sa fin.
+private nonisolated final class SourceDownloadProgress: NSObject, URLSessionTaskDelegate, Sendable {
+    private let report: @MainActor @Sendable (Double) -> Void
 
-    func body(content: Content) -> some View {
-        content.alert(String(localized: "sources.join.failed", defaultValue: "Impossible de joindre ce fichier"), isPresented: $failed) {
-            Button(String(localized: "common.ok", defaultValue: "OK"), role: .cancel) {}
-        } message: {
-            Text(String(localized: "sources.join.failed.message", defaultValue: "Vérifie ta connexion et réessaie."))
+    init(report: @escaping @MainActor @Sendable (Double) -> Void) {
+        self.report = report
+    }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        let report = report
+        Task {
+            while task.state == .running || task.state == .suspended {
+                let progress = task.progress
+                if !progress.isIndeterminate { await report(progress.fractionCompleted) }
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            }
         }
+    }
+}
+
+/// Où en est l'ajout d'un média distant (#22116) : rien, en téléchargement (et sa part reçue, absente tant que la taille
+/// est inconnue), échoué ou remis. Un seul à la fois ; un échec se dit et ne remet jamais de pièce.
+nonisolated enum SourcesJoin: Equatable, Sendable {
+    case idle
+    case downloading(id: String, fraction: Double?)
+    case failed(id: String)
+    case done(id: String)
+
+    var isBusy: Bool {
+        guard case .downloading = self else { return false }
+        return true
+    }
+
+    func isDownloading(_ id: String) -> Bool {
+        guard case .downloading(let current, _) = self else { return false }
+        return current == id
+    }
+
+    var fraction: Double? {
+        guard case .downloading(_, let fraction) = self else { return nil }
+        return fraction
+    }
+
+    var announcesFailure: Bool {
+        guard case .failed = self else { return false }
+        return true
+    }
+
+    /// `nil` quand un téléchargement est déjà en vol : un second toucher n'en lance pas un autre.
+    func starting(_ id: String) -> SourcesJoin? {
+        isBusy ? nil : .downloading(id: id, fraction: nil)
+    }
+
+    /// Seule la tuile qui télécharge avance ; un écho tardif ou d'une autre tuile n'écrit rien.
+    func progressing(_ id: String, _ fraction: Double) -> SourcesJoin {
+        guard isDownloading(id) else { return self }
+        return .downloading(id: id, fraction: (min(max(fraction, 0), 1) * 100).rounded() / 100)
+    }
+
+    /// La fin du téléchargement de `id` : le fichier reçu part seul ; un échec ne remet rien.
+    func finishing(_ id: String, with url: URL?) -> (join: SourcesJoin, pieces: [URL]) {
+        guard isDownloading(id) else { return (self, []) }
+        guard let url else { return (.failed(id: id), []) }
+        return (.done(id: id), [url])
+    }
+}
+
+/// Joindre un média distant, une seule loi pour les Scènes et les Conversations : la tuile avance, l'échec se dit par
+/// un toast — la feuille porte son hôte de toast, elle couvre la racine.
+enum SourcesJoining {
+    static func join(_ id: String, address: String, name: String,
+                     state: Binding<SourcesJoin>, onPick: ([URL]) -> Void) async {
+        guard let started = state.wrappedValue.starting(id) else { return }
+        state.wrappedValue = started
+        let url = await SourceFiles.download(address, name: name) { fraction in
+            let next = state.wrappedValue.progressing(id, fraction)
+            if next != state.wrappedValue { state.wrappedValue = next }
+        }
+        let end = state.wrappedValue.finishing(id, with: url)
+        state.wrappedValue = end.join
+        if end.join.announcesFailure { FeedbackToastManager.shared.showError(failureMessage) }
+        if !end.pieces.isEmpty { onPick(end.pieces) }
+    }
+
+    static var failureMessage: String {
+        String(localized: "sources.join.failed", defaultValue: "Impossible de joindre ce fichier") + ". "
+            + String(localized: "sources.join.failed.message", defaultValue: "Vérifie ta connexion et réessaie.")
+    }
+}
+
+/// La part reçue d'un média en téléchargement, posée sur sa tuile : l'anneau du kit, nommé, inactif au toucher.
+private struct SourcesJoinProgress: View {
+    let fraction: Double?
+
+    var body: some View {
+        MeeshyProgressRing(progress: fraction,
+                           label: String(localized: "common.downloading", defaultValue: "Téléchargement…"),
+                           scrim: true)
     }
 }
 
@@ -318,8 +410,7 @@ struct SceneSourceView: View {
     let exits: SourcesExits
     @State private var kind: KernelService.SceneKind = .story
     @State private var phase: SourcesPhase<KernelService.SceneMedia> = .initial
-    @State private var joining: String?
-    @State private var joinFailed = false
+    @State private var join: SourcesJoin = .idle
 
     var body: some View {
         VStack(spacing: 8) {
@@ -341,10 +432,10 @@ struct SceneSourceView: View {
                     LazyVGrid(columns: SourcesSkeletonGrid.columns, spacing: 2) {
                         ForEach(phase.items) { media in
                             Button { Task { await pick(media) } } label: {
-                                SceneTile(media: media).overlay { if joining == media.id { ProgressView().controlSize(.large) } }
+                                SceneTile(media: media).overlay { if join.isDownloading(media.id) { SourcesJoinProgress(fraction: join.fraction) } }
                             }
                             .buttonStyle(.plain)
-                            .disabled(joining != nil)
+                            .disabled(join.isBusy)
                         }
                     }
                 }
@@ -354,7 +445,6 @@ struct SceneSourceView: View {
             phase = .initial
             await load()
         }
-        .modifier(SourcesJoining(failed: $joinFailed))
     }
 
     /// La réponse ne s'écrit que pour l'onglet qui l'a demandée : un « Réessayer » en vol ne peint pas l'onglet voisin.
@@ -368,14 +458,9 @@ struct SceneSourceView: View {
     }
 
     private func pick(_ media: KernelService.SceneMedia) async {
-        guard joining == nil else { return }
         let ext = UTType(mimeType: media.mimeType)?.preferredFilenameExtension ?? "bin"
         let name = media.originalName ?? "\(media.origin.type.lowercased())-\(media.id).\(ext)"
-        joining = media.id
-        let url = await SourceFiles.download(media.fileUrl, name: name)
-        joining = nil
-        guard let url else { joinFailed = true; return }
-        onPick([url])
+        await SourcesJoining.join(media.id, address: media.fileUrl, name: name, state: $join, onPick: onPick)
     }
 }
 
@@ -406,8 +491,7 @@ struct ConversationSourceView: View {
     @State private var phase: SourcesPhase<Item> = .loaded([])
     /// La requête à laquelle répondent les médias servis.
     @State private var servedQuery: String?
-    @State private var joining: String?
-    @State private var joinFailed = false
+    @State private var join: SourcesJoin = .idle
 
     /// La page que sert `GET /attachments/search` : `{ attachments: [...] }`, jamais un tableau nu.
     nonisolated struct Page: Decodable, Sendable {
@@ -443,25 +527,20 @@ struct ConversationSourceView: View {
                         HStack {
                             Label(item.originalName ?? item.id, systemImage: item.mimeType.hasPrefix("image/") ? "photo" : item.mimeType.hasPrefix("video/") ? "video" : "doc")
                             Spacer(minLength: MeeshySpacing.sm)
-                            if joining == item.id { ProgressView() }
+                            if join.isDownloading(item.id) { SourcesJoinProgress(fraction: join.fraction) }
                         }
                     }
-                    .disabled(joining != nil)
+                    .disabled(join.isBusy)
                 }
             }
         }
         .searchable(text: $query)
         .task(id: query) { await search(debounced: true) }
-        .modifier(SourcesJoining(failed: $joinFailed))
     }
 
     private func pick(_ item: Item) async {
-        guard joining == nil else { return }
-        joining = item.id
-        let url = await SourceFiles.download(item.fileAddress, name: item.originalName ?? item.id)
-        joining = nil
-        guard let url else { joinFailed = true; return }
-        onPick([url])
+        await SourcesJoining.join(item.id, address: item.fileAddress, name: item.originalName ?? item.id,
+                                  state: $join, onPick: onPick)
     }
 
     /// La réponse ne s'écrit que pour la requête encore affichée ; une frappe suivante annule celle-ci sans rien peindre.
