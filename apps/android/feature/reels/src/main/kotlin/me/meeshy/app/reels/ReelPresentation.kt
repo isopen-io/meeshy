@@ -26,6 +26,8 @@ data class ReelPresentation(
     /** The URL the player streams: the video, else the audio track; null for an images-only reel. */
     val videoUrl: String?,
     val posterUrl: String?,
+    /** Le ThumbHash du média affiché (iOS `FeedMedia.thumbHash`) : le fond instantané d'une page vidéo. */
+    val posterThumbHash: String? = null,
     /** Which surface renders the reel's media (video / images / audio / images + audio). */
     val layout: ReelMediaLayout = ReelMediaLayout.Empty,
     /** Resolved image URLs, in order — the slides of an image reel or the backdrop of an audio one. */
@@ -117,6 +119,7 @@ object ReelBuilder {
                     id = post.id,
                     videoUrl = if (scene != null) null else video?.url?.let(resolve) ?: audio,
                     posterUrl = (video?.thumbnailUrl ?: feedMedia.firstOrNull()?.thumbnailUrl)?.let(resolve),
+                    posterThumbHash = (video?.thumbHash ?: feedMedia.firstOrNull()?.thumbHash)?.takeIf { it.isNotBlank() },
                     layout = layout,
                     imageUrls = images,
                     audioUrl = audio,
@@ -177,7 +180,7 @@ object ReelBuilder {
             mime.startsWith("image/") -> FeedMediaType.IMAGE
             else -> return null
         }
-        return FeedMedia(id = id, type = type, url = url, thumbnailUrl = thumbnailUrl, duration = duration)
+        return FeedMedia(id = id, type = type, url = url, thumbnailUrl = thumbnailUrl, thumbHash = thumbHash, duration = duration)
     }
 
 }
