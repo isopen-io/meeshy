@@ -207,6 +207,10 @@ struct RootView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.clear)
+            // Les listes des écrans de premier niveau commencent sous les disques
+            // au repos (#22115) ; publiés même sous un écran profond, pour qu'au
+            // retour la liste ne saute pas pendant la transition.
+            .environment(\.floatingDiscFrames, floatingDiscFrames)
             .opacity(reelsCoverScreen ? 0 : 1)
 
             // 3. Feed overlay — retenu une fois ouvert : le cacher ne le
@@ -758,6 +762,10 @@ struct RootView: View {
     private var floatingChrome: some View {
         ZStack { floatingChromeContent }
             .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: floatingChromeIsShown)
+    }
+
+    private var floatingDiscFrames: [CGRect] {
+        floatingGeometry?.discFrames(feedStorage: feedButtonPosition, menuStorage: menuButtonPosition) ?? []
     }
 
     private var floatingChromeIsShown: Bool {

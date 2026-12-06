@@ -149,20 +149,19 @@ struct ContactsScrollSentinel: View {
 }
 
 extension View {
-    /// Apply to a `ScrollView` that contains a `ContactsScrollSentinel` as its
-    /// first child. Forwards the offset (only while `active`, so off-screen paged
-    /// tabs stay silent) to drive the hub's collapsing header.
+    /// Apply to a `ScrollView` whose first child is a `ContactsScrollSentinel`: forwards the offset (only while
+    /// `active`) to the hub's collapsing header, and starts the list under the resting floating discs (#22115).
     func reportsContactsScroll(active: Bool, onChange: @escaping (CGFloat) -> Void) -> some View {
         coordinateSpace(name: ContactsScrollOffset.space)
             // iOS 16–17: the sentinel preference drives the offset.
             .onPreferenceChange(ContactsScrollOffsetKey.self) { value in
                 if active { onChange(value) }
             }
-            // iOS 18+: `.onPreferenceChange` no longer re-fires on scroll, so read
-            // `contentOffset.y` natively (negated to match the sentinel's minY sign).
+            // iOS 18+: no re-fire on scroll there, so read `contentOffset.y` natively (negated, sentinel's sign).
             .trackScrollContentOffset { value in
                 if active { onChange(-value) }
             }
+            .clearsFloatingDiscs()
     }
 }
 
