@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Le (+) : le panneau d'ajout intégré</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ph{width:390px;height:844px;box-sizing:border-box;border-radius:44px;background:#0E0E1A;border:1px solid #2A2A40;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.chip{font-size:12px;padding:6px 11px;border-radius:999px;background:#1A1A2E;color:#C8C8DA;white-space:nowrap}
+.chip.on{background:#E0E7FF;color:#1E1B4B;font-weight:600}
+.tab{font-size:12px;font-weight:600;padding:8px 12px;border-radius:999px;color:#A1A1B5;white-space:nowrap}
+.tab.on{background:#4F46E5;color:#fff}
+.sec{font-size:12px;font-weight:700;color:#A1A1B5;text-transform:uppercase;letter-spacing:.05em;display:flex;justify-content:space-between}
+.lbl{font-size:13px;color:#A1A1B5;margin:0;line-height:1.45}
+.sel{position:absolute;right:5px;top:5px;width:20px;height:20px;border-radius:10px;background:#4F46E5;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+.badge{position:absolute;left:5px;bottom:5px;font-size:9px;font-weight:600;padding:2px 5px;border-radius:5px;background:rgba(0,0,0,.62);color:#fff}
+</style>
+</helmet>
+<div style="width:1760px;box-sizing:border-box;padding:40px;background:#07070F;font-family:Inter,sans-serif;color:#F5F5FA;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<h1 style="margin:0;font-size:32px;font-weight:700">Le (+) déplie le panneau d'ajout sous la barre</h1>
+<p class="lbl" style="font-size:15px;max-width:1500px">Le panneau prend la place du clavier. En BAS, les onglets (chips qui glissent, la pastille indigo suit le doigt) : Récents · Galerie · Fichiers · Stickers · Sondage · Position · Contact · Emoji · Meeshy. En HAUT, les filtres de l'onglet. Ce qu'on touche rejoint la zone d'attachement au-dessus du champ ; le panneau reste ouvert et le (+) porte le compte.</p>
+</div>
+
+<div style="display:flex;gap:40px">
+
+<!-- P1 Récents -->
+<div style="display:flex;flex-direction:column;gap:10px;width:390px">
+<p class="lbl"><b style="color:#fff">P1 · Récents</b> — tout ce qu'on a utilisé, classé par usage</p>
+<div class="ph">
+<div style="padding:52px 16px 10px;display:flex;flex-direction:column;gap:8px;opacity:.4"><div style="align-self:flex-start;background:#1A1A2E;border-radius:16px;padding:8px 12px;font-size:13px">On se retrouve où ?</div></div>
+<div style="background:#12121F;padding:10px 12px;display:flex;flex-direction:column;gap:8px;border-top:1px solid #22223A">
+<div style="display:flex;gap:6px"><div style="width:46px;height:46px;border-radius:10px;background:#3B3470"></div><div style="width:46px;height:46px;border-radius:10px;background:#5E3A2E"></div></div>
+<div style="display:flex;gap:8px;align-items:center"><div style="width:40px;height:40px;border-radius:20px;background:#4F46E5;display:flex;align-items:center;justify-content:center;position:relative;font-size:20px">×<span style="position:absolute;top:-4px;right:-4px;background:#fff;color:#312E81;font-size:10px;font-weight:700;border-radius:999px;padding:1px 5px">2</span></div><div style="flex:1;height:40px;border-radius:20px;background:#1A1A2E;color:#8B8BA3;font-size:14px;display:flex;align-items:center;padding:0 14px">Message</div></div>
+</div>
+<div style="flex:1;background:#14142A;display:flex;flex-direction:column;gap:12px;padding:12px 12px 0;min-height:0">
+<div style="display:flex;gap:6px;overflow:hidden"><span class="chip on">Tout</span><span class="chip">Images</span><span class="chip">Publications</span><span class="chip">Sons</span><span class="chip">Stickers</span><span class="chip">Emojis</span><span class="chip">Fichiers</span></div>
+<div class="sec"><span>Images</span><span style="color:#818CF8;text-transform:none">Tout voir</span></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px">
+<sc-for list="{{imgs}}" as="t" hint-placeholder-count="8"><div style="aspect-ratio:1;border-radius:8px;background:{{t.bg}};position:relative"><sc-if value="{{t.n}}" hint-placeholder-val="{{false}}"><span class="sel">{{t.n}}</span></sc-if></div></sc-for>
+</div>
+<div class="sec"><span>Stickers</span></div>
+<div style="display:flex;gap:8px"><sc-for list="{{stk}}" as="s" hint-placeholder-count="6"><div style="width:44px;height:44px;border-radius:12px;background:{{s}}"></div></sc-for></div>
+<div class="sec"><span>Publications</span></div>
+<div style="display:flex;gap:6px"><sc-for list="{{pubs}}" as="p" hint-placeholder-count="4"><div style="width:58px;height:92px;border-radius:8px;background:{{p.bg}};position:relative"><span class="badge">{{p.k}}</span></div></sc-for></div>
+<div class="sec"><span>Sons</span></div>
+<div style="display:flex;align-items:center;gap:8px;background:#1A1A2E;border-radius:12px;padding:8px"><div style="width:28px;height:28px;border-radius:14px;background:#312E81"></div><span style="font-size:12px;flex:1">Vocal de Léa · 0:42</span><span style="font-size:11px;color:#A1A1B5">Conversation</span></div>
+<div style="margin-top:auto;display:flex;gap:2px;overflow:hidden;padding:8px 0 22px;border-top:1px solid #22223A"><span class="tab on">Récents</span><span class="tab">Galerie</span><span class="tab">Fichiers</span><span class="tab">Stickers</span><span class="tab">Sondage</span></div>
+</div>
+</div>
+<p class="lbl">Les sections s'ordonnent selon ce que l'utilisateur emploie le plus (ici : images, puis stickers, puis publications). Les chips du haut filtrent un secteur d'un geste.</p>
+</div>
+
+<!-- P2 Galerie -->
+<div style="display:flex;flex-direction:column;gap:10px;width:390px">
+<p class="lbl"><b style="color:#fff">P2 · Galerie</b> — la pellicule et ses collections</p>
+<div class="ph">
+<div style="padding:52px 16px 10px;opacity:.4"><div style="background:#1A1A2E;border-radius:16px;padding:8px 12px;font-size:13px;width:180px">Les photos d'hier ?</div></div>
+<div style="background:#12121F;padding:10px 12px;border-top:1px solid #22223A;display:flex;gap:8px;align-items:center"><div style="width:40px;height:40px;border-radius:20px;background:#4F46E5;display:flex;align-items:center;justify-content:center;font-size:20px;position:relative">×<span style="position:absolute;top:-4px;right:-4px;background:#fff;color:#312E81;font-size:10px;font-weight:700;border-radius:999px;padding:1px 5px">3</span></div><div style="flex:1;height:40px;border-radius:20px;background:#1A1A2E;color:#8B8BA3;font-size:14px;display:flex;align-items:center;padding:0 14px">Message</div></div>
+<div style="flex:1;background:#14142A;display:flex;flex-direction:column;gap:10px;padding:12px 12px 0;min-height:0">
+<div style="display:flex;gap:6px;overflow:hidden"><span class="chip">Récents</span><span class="chip">Favoris</span><span class="chip">Vidéos</span><span class="chip">Images</span><span class="chip on">Vacances</span><span class="chip">Famille</span><span class="chip">Captures</span></div>
+<div style="background:#1A1A2E;border-radius:12px;padding:10px;font-size:12px;color:#C8C8DA;line-height:1.4"><b style="color:#fff">Vacances</b> · 214 éléments<br>Trois albums « Vacances » (iCloud, partagé, appareil) fusionnés en une collection.</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px">
+<sc-for list="{{gal}}" as="t" hint-placeholder-count="20"><div style="aspect-ratio:1;background:{{t.bg}};position:relative"><sc-if value="{{t.n}}" hint-placeholder-val="{{false}}"><span class="sel">{{t.n}}</span></sc-if><sc-if value="{{t.v}}" hint-placeholder-val="{{false}}"><span class="badge">{{t.v}}</span></sc-if></div></sc-for>
+</div>
+<div style="margin-top:auto;display:flex;gap:2px;overflow:hidden;padding:8px 0 22px;border-top:1px solid #22223A"><span class="tab">Récents</span><span class="tab on">Galerie</span><span class="tab">Fichiers</span><span class="tab">Stickers</span><span class="tab">Sondage</span></div>
+</div>
+</div>
+<p class="lbl">Chips fixes (Récents, Favoris, Vidéos, Images) puis les collections de l'utilisateur. Deux albums de même nom n'en font qu'un. Tirer la poignée vers le haut agrandit la grille en plein écran.</p>
+</div>
+
+<!-- P3 Fichiers -->
+<div style="display:flex;flex-direction:column;gap:10px;width:390px">
+<p class="lbl"><b style="color:#fff">P3 · Fichiers</b> — documents et sons</p>
+<div class="ph">
+<div style="padding:52px 16px 10px;opacity:.4"><div style="background:#1A1A2E;border-radius:16px;padding:8px 12px;font-size:13px;width:200px">Tu peux m'envoyer le contrat ?</div></div>
+<div style="background:#12121F;padding:10px 12px;border-top:1px solid #22223A;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;background:#1A1A2E;border-radius:10px;padding:6px 10px;width:170px"><span style="font-size:10px;font-weight:700;background:#F87171;color:#2A0A0A;border-radius:4px;padding:2px 4px">PDF</span><span style="font-size:12px">Contrat.pdf</span></div>
+<div style="display:flex;gap:8px;align-items:center"><div style="width:40px;height:40px;border-radius:20px;background:#4F46E5;display:flex;align-items:center;justify-content:center;font-size:20px">×</div><div style="flex:1;height:40px;border-radius:20px;background:#1A1A2E;color:#8B8BA3;font-size:14px;display:flex;align-items:center;padding:0 14px">Message</div></div>
+</div>
+<div style="flex:1;background:#14142A;display:flex;flex-direction:column;gap:10px;padding:12px 12px 0;min-height:0">
+<div style="display:flex;gap:6px;overflow:hidden"><span class="chip on">Récents</span><span class="chip">PDF</span><span class="chip">Sons</span><span class="chip">Documents</span><span class="chip">Archives</span><span class="chip">Parcourir…</span></div>
+<sc-for list="{{files}}" as="f" hint-placeholder-count="6">
+<div style="display:flex;align-items:center;gap:10px;background:#1A1A2E;border-radius:12px;padding:9px 10px">
+<span style="font-size:10px;font-weight:700;background:{{f.c}};color:#0E0E1A;border-radius:5px;padding:4px 5px;width:30px;text-align:center">{{f.t}}</span>
+<div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:13px">{{f.n}}</span><span style="font-size:11px;color:#A1A1B5">{{f.m}}</span></div>
+</div>
+</sc-for>
+<div style="margin-top:auto;display:flex;gap:2px;overflow:hidden;padding:8px 0 22px;border-top:1px solid #22223A"><span class="tab">Galerie</span><span class="tab on">Fichiers</span><span class="tab">Stickers</span><span class="tab">Sondage</span><span class="tab">Position</span></div>
+</div>
+</div>
+<p class="lbl">Les fichiers déjà passés par Meeshy en tête ; « Parcourir… » ouvre l'app Fichiers sans quitter le panneau à son retour.</p>
+</div>
+
+<!-- P4 Meeshy -->
+<div style="display:flex;flex-direction:column;gap:10px;width:390px">
+<p class="lbl"><b style="color:#fff">P4 · Meeshy</b> — mes scènes, mes médias, mon Kernel</p>
+<div class="ph">
+<div style="padding:52px 16px 10px;opacity:.4"><div style="background:#1A1A2E;border-radius:16px;padding:8px 12px;font-size:13px;width:200px">Tu te souviens de cette soirée ?</div></div>
+<div style="background:#12121F;padding:10px 12px;border-top:1px solid #22223A;display:flex;gap:8px;align-items:center"><div style="width:40px;height:40px;border-radius:20px;background:#4F46E5;display:flex;align-items:center;justify-content:center;font-size:20px">×</div><div style="flex:1;height:40px;border-radius:20px;background:#1A1A2E;color:#8B8BA3;font-size:14px;display:flex;align-items:center;padding:0 14px">Message</div></div>
+<div style="flex:1;background:#14142A;display:flex;flex-direction:column;gap:10px;padding:12px 12px 0;min-height:0">
+<div style="height:34px;border-radius:10px;background:#1A1A2E;color:#8B8BA3;font-size:13px;display:flex;align-items:center;padding:0 12px">Chercher dans mes publications</div>
+<div style="display:flex;gap:6px;overflow:hidden"><span class="chip on">Scènes</span><span class="chip">Stories</span><span class="chip">Réels</span><span class="chip">Publications</span><span class="chip">Conversations</span><span class="chip">Médias</span><span class="chip">Audios</span><span class="chip">Documents</span><span class="chip">Kernel</span></div>
+<div class="sec"><span>Soirée chez Inès · story · 2 déc.</span></div>
+<div style="display:flex;gap:4px"><sc-for list="{{scene1}}" as="p" hint-placeholder-count="4"><div style="width:84px;height:130px;border-radius:8px;background:{{p.bg}};position:relative"><sc-if value="{{p.n}}" hint-placeholder-val="{{false}}"><span class="sel">{{p.n}}</span></sc-if></div></sc-for></div>
+<div class="sec"><span>Marché de Dakar · publication · 28 nov.</span></div>
+<div style="display:flex;gap:4px"><sc-for list="{{scene2}}" as="p" hint-placeholder-count="3"><div style="width:84px;height:105px;border-radius:8px;background:{{p}}"></div></sc-for></div>
+<p style="margin:0;font-size:11px;color:#A1A1B5;line-height:1.4">Un média choisi part avec sa référence : « Extrait de ma story du 2 déc. ». La scène entière part en carte.</p>
+<div style="margin-top:auto;display:flex;gap:2px;overflow:hidden;padding:8px 0 22px;border-top:1px solid #22223A"><span class="tab">Sondage</span><span class="tab">Position</span><span class="tab">Emoji</span><span class="tab on">Meeshy</span></div>
+</div>
+</div>
+<p class="lbl">Tout ce que l'utilisateur a créé, rangé par scène, cherchable par publication ; l'historique des stories, les médias de toutes ses conversations (jamais un contenu protégé), ses audios, documents — et le Kernel (planche suivante).</p>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px">
+<sc-for list="{{others}}" as="o" hint-placeholder-count="4">
+<div style="background:#12121F;border:1px solid #22223A;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px"><b style="font-size:14px">{{o.t}}</b><span style="font-size:12px;color:#C8C8DA">Filtres : {{o.f}}</span><span style="font-size:12px;color:#A1A1B5;line-height:1.4">{{o.d}}</span></div>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const pal = ['#3B3470','#27435E','#5E3A2E','#2E5243','#46325A','#55607A','#6B3B52','#2F4F6F','#5B4A2E','#3A5A4A','#4A3A6A','#2E3E5E'];
+    const imgs = pal.slice(0, 8).map((bg, i) => ({ bg, n: i === 0 ? 1 : i === 2 ? 2 : null }));
+    const gal = pal.concat(pal).slice(0, 20).map((bg, i) => ({ bg, n: i === 1 ? 1 : i === 4 ? 2 : i === 9 ? 3 : null, v: i % 6 === 3 ? '0:24' : null }));
+    const stk = ['#F59E0B','#EC4899','#22D3EE','#34D399','#A855F7','#F97316'];
+    const pubs = [{ bg: '#3B3470', k: 'Story' }, { bg: '#6B3B52', k: 'Réel' }, { bg: '#2E5243', k: 'Post' }, { bg: '#5E3A2E', k: 'Story' }];
+    const files = [
+      { t: 'PDF', c: '#F87171', n: 'Contrat.pdf', m: 'Envoyé à Marc · hier' },
+      { t: 'M4A', c: '#A5B4FC', n: 'Interview.m4a', m: 'iCloud Drive · 12:04' },
+      { t: 'PDF', c: '#F87171', n: 'Billet-train.pdf', m: 'Reçu de Léa · 3 déc.' },
+      { t: 'DOC', c: '#60A5FA', n: 'Compte-rendu.docx', m: 'iCloud Drive · 1 déc.' },
+      { t: 'ZIP', c: '#FBBF24', n: 'Photos-mariage.zip', m: 'Téléchargements · 28 nov.' }
+    ];
+    const scene1 = [{ bg: '#3B3470', n: 1 }, { bg: '#46325A', n: null }, { bg: '#6B3B52', n: 2 }, { bg: '#2F4F6F', n: null }];
+    const scene2 = ['#5B4A2E', '#3A5A4A', '#5E3A2E'];
+    const others = [
+      { t: 'Stickers', f: 'Récents · Favoris · Mes stickers · Lieux proches · Packs', d: 'La bibliothèque actuelle, devenue un onglet ; le choix rejoint la zone d\'attachement.' },
+      { t: 'Sondage', f: 'aucun', d: 'La création du sondage s\'ouvre dans le panneau. Absent en conversation chiffrée et pour un invité.' },
+      { t: 'Position', f: 'Ma position · En direct · Lieux proches · Récents', d: 'Carte compacte dans le panneau, liste des lieux sous elle.' },
+      { t: 'Emoji', f: 'Récents · catégories', d: 'La grille écrit dans le champ ; le panneau reste ouvert.' },
+      { t: 'Contact', f: 'Récents · Favoris · Tous', d: 'La tuile Contact de l\'ancien « Plus » devient un onglet, pour ne rien perdre (à confirmer).' }
+    ];
+    return { imgs, gal, stk, pubs, files, scene1, scene2, others };
+  }
+}
+</script>
+</body>
+</html>
