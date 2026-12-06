@@ -100,6 +100,9 @@ const enCommunityMembership = {
   'community.members.requests.gone': "This request has already been handled.",
   'community.members.requests.accepted': "{name} is now a member of the community.",
   'community.members.requests.more': "Show more requests",
+  'community.report.open': "Report community",
+  'community.report.title': "Why are you reporting this community?",
+  'community.report.notFound': "This community can no longer be found.",
 } as const satisfies CommunityMembershipCatalog;
 
 export default enCommunityMembership;
