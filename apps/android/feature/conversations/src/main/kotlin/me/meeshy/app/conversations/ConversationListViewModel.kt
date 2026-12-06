@@ -19,6 +19,7 @@ import me.meeshy.sdk.category.CategoryRepository
 import me.meeshy.sdk.chat.ConversationDraftStore
 import me.meeshy.sdk.chat.StarredMessagesStore
 import me.meeshy.sdk.conversation.ConversationLivePatcher
+import me.meeshy.sdk.conversation.ConversationOpeningMemory
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.lang.ReaderPrism
@@ -84,9 +85,13 @@ class ConversationListViewModel @Inject constructor(
     private val sectionExpansion: ConversationSectionExpansionStore = ConversationSectionExpansionStore(),
     /** #18930 — the realtime mood deltas the row moods follow. */
     socialSocketManager: SocialSocketManager? = null,
+    openingMemory: ConversationOpeningMemory = ConversationOpeningMemory(),
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(ConversationListUiState())
+    /** #22174 — la liste que le cache a déjà décodée : la première image la peint, sans attendre le flux. */
+    private val firstFrame: List<ApiConversation> = openingMemory.list()
+
+    private val _state = MutableStateFlow(ConversationListUiState().seededFrom(firstFrame))
     val state: StateFlow<ConversationListUiState> = _state.asStateFlow()
 
     /**
@@ -110,7 +115,7 @@ class ConversationListViewModel @Inject constructor(
     val avatarEffects: Flow<ConversationAvatarEffect> = avatarEffectRequests.receiveAsFlow()
 
     /** Liste brute faisant autorite ; [ConversationListUiState.conversations] en est la vue filtree. */
-    private var rawConversations: List<ApiConversation> = emptyList()
+    private var rawConversations: List<ApiConversation> = firstFrame
 
     private val lock: ConversationListLockCoordinator = ConversationListLockCoordinator(
         state = _state,
