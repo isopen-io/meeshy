@@ -202,7 +202,7 @@
     },
     "login": {
       "total": 50,
-      "firstScreen": 47
+      "firstScreen": 48
     },
     "me": {
       "total": 548,
@@ -289,7 +289,7 @@
       "firstScreen": 74
     },
     "privacy": {
-      "total": 1781,
+      "total": 1796,
       "firstScreen": 98
     },
     "reels": {
@@ -349,7 +349,7 @@
       "firstScreen": 13
     },
     "terms": {
-      "total": 630,
+      "total": 734,
       "firstScreen": 120
     },
     "welcome": {
@@ -376,15 +376,15 @@
     },
     "login": {
       "de": {
-        "total": 37,
-        "firstScreen": 37
-      },
-      "a": {
         "total": 50,
         "firstScreen": 47
       },
-      "motif": "L'avant-épure ne nommait pas l'écran et gardait le geste du lien e-mail derrière un (i) : le titre « Connexion » et la phrase du lien sont des repères, pas un retour du bavardage",
-      "issue": 17584
+      "a": {
+        "total": 50,
+        "firstScreen": 48
+      },
+      "motif": "Glissement arithmétique de #17584 : l'entrée « releves » du BUDGET annonce 50/48 pour ce relèvement, celle du PLAFOND 50/47, pour un seul et même repère (le titre « Connexion » et la phrase du lien e-mail, que l'avant-épure gardait derrière un (i)). La mesure du gate est « 50 mots · 48 au premier écran » : le plafond porte le chiffre fautif. Corrigé sous #22433, qui rend le plafond vérifiable à chaque run. Relèvement précédent (#17584, 37/37 → 50/47) : L'avant-épure ne nommait pas l'écran et gardait le geste du lien e-mail derrière un (i) : le titre « Connexion » et la phrase du lien sont des repères, pas un retour du bavardage",
+      "issue": 22433
     },
     "auth-magic-link": {
       "de": {
@@ -520,27 +520,27 @@
     },
     "privacy": {
       "de": {
-        "total": 1725,
-        "firstScreen": 76
-      },
-      "a": {
         "total": 1781,
         "firstScreen": 98
       },
-      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 21170
+      "a": {
+        "total": 1796,
+        "firstScreen": 98
+      },
+      "motif": "Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 1725/76 → 1781/98) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 22384
     },
     "terms": {
       "de": {
-        "total": 587,
-        "firstScreen": 97
-      },
-      "a": {
         "total": 630,
         "firstScreen": 120
       },
-      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 21170
+      "a": {
+        "total": 734,
+        "firstScreen": 120
+      },
+      "motif": "Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 587/97 → 630/120) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 22384
     },
     "discover": {
       "de": {
