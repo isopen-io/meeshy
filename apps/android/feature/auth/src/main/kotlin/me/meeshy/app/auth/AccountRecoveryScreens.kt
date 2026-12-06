@@ -108,10 +108,14 @@ fun ForgotPasswordScreen(
     }
 }
 
+internal const val RECOVERY_HEADER_TAG: String = "recovery.header"
+internal const val RECOVERY_BODY_TAG: String = "recovery.body"
+
 @Composable
 internal fun RecoveryScaffold(
     title: String,
     onBack: () -> Unit,
+    centered: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     MeeshyBackground {

@@ -5,6 +5,10 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -118,5 +122,26 @@ class LoginScreenTest {
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("ada")
 
         assertThat(viewModel.state.value.username).isEqualTo("ada")
+    }
+
+    @Test
+    fun `the sign-up link names the action like iOS - Create account`() {
+        show(viewModel())
+
+        compose.onNodeWithText("Create account").assertExists()
+    }
+
+    @Test
+    fun `the footer sits apart from the form, as far from it as from the bottom edge (iOS three spacers)`() {
+        show(viewModel())
+
+        val root = compose.onRoot().getBoundsInRoot()
+        val form = compose.onNodeWithTag(LOGIN_FORM_TAG).getBoundsInRoot()
+        val footer = compose.onNodeWithTag(LOGIN_FOOTER_TAG).getBoundsInRoot()
+        val middleGap = footer.top - form.bottom
+        val bottomGap = root.bottom - footer.bottom
+
+        assertThat(middleGap.value).isGreaterThan(24.dp.value)
+        assertThat(kotlin.math.abs(middleGap.value - bottomGap.value)).isLessThan(2f)
     }
 }

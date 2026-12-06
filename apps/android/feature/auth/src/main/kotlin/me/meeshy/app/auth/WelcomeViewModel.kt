@@ -20,7 +20,10 @@ data class WelcomeUiState(
     /** Vrai tant que la lecture durable n'a pas répondu : l'accueil ne paraît jamais sur une réponse inconnue. */
     val hasSeenWelcome: Boolean = true,
     val isSigningUp: Boolean = false,
+    val recovery: WelcomeRecovery? = null,
 )
+
+enum class WelcomeRecovery { SIGN_IN_LINK, FORGOT_PASSWORD }
 
 sealed interface WelcomeUiEvent {
     data object CreateAccountTapped : WelcomeUiEvent
@@ -34,6 +37,14 @@ sealed interface WelcomeUiEvent {
 
     /** Bascule vers la connexion depuis l'inscription, avec l'e-mail déjà tapé. */
     data class SwitchToLogin(val email: String?) : WelcomeUiEvent
+
+    data object SignInLinkRequested : WelcomeUiEvent
+
+    data object ForgotPasswordRequested : WelcomeUiEvent
+
+    data object RecoveryClosed : WelcomeUiEvent
+
+    data object SessionOpened : WelcomeUiEvent
 }
 
 /** Qui solde l'accueil : « Se connecter », un compte créé et la bascule vers la connexion ; fermer l'inscription sans compte, non. */
@@ -59,6 +70,7 @@ class WelcomeViewModel @Inject constructor(
                 handoffs.signupEmail.hold(event.email?.trim()?.takeIf { it.isNotEmpty() })
                 settle()
             }
+            else -> Unit
         }
     }
 

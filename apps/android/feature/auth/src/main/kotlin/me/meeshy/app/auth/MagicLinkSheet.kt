@@ -95,8 +95,10 @@ fun MagicLinkSheet(
     }
 }
 
+internal const val MAGIC_LINK_HERO_TAG: String = "auth.magic.hero"
+
 @Composable
-private fun MagicLinkEmailInput(state: MagicLinkUiState, onEvent: (MagicLinkEvent) -> Unit) {
+internal fun MagicLinkEmailInput(state: MagicLinkUiState, onEvent: (MagicLinkEvent) -> Unit) {
     Text(
         text = stringResource(R.string.auth_magic_subtitle),
         style = MaterialTheme.typography.bodyMedium,

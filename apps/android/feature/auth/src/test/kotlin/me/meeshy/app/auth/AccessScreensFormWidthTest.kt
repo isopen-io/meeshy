@@ -105,7 +105,7 @@ class AccessScreensFormWidthTest {
     @Config(qualifiers = TABLET)
     fun `signup fields sit in the centered form column on a tablet`() {
         val viewModel = signupViewModel()
-        show { SignupScreen(onClose = {}, onRegistered = {}, viewModel = viewModel) }
+        show { SignupScreen(onClose = {}, onRegistered = {}, onOpenSignInLink = {}, onOpenForgotPassword = {}, viewModel = viewModel) }
 
         compose.assertInCenteredFormColumn(hasSetTextAction().or(hasTestTag(SIGNUP_PRIMARY_TAG)))
     }
@@ -114,7 +114,7 @@ class AccessScreensFormWidthTest {
     @Config(qualifiers = PHONE)
     fun `signup fields keep their phone geometry`() {
         val viewModel = signupViewModel()
-        show { SignupScreen(onClose = {}, onRegistered = {}, viewModel = viewModel) }
+        show { SignupScreen(onClose = {}, onRegistered = {}, onOpenSignInLink = {}, onOpenForgotPassword = {}, viewModel = viewModel) }
 
         compose.assertSpansPhoneWidth(hasTestTag(SIGNUP_PRIMARY_TAG), horizontalPadding = MeeshySpacing.lg)
     }

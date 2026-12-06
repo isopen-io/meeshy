@@ -65,4 +65,64 @@ class WelcomeViewModelTest {
         assertThat(rig.handoffs.signupEmail.take()).isEqualTo("ana@example.com")
         assertThat(rig.handoffs.signupEmail.take()).isNull()
     }
+
+    @Test
+    fun `est-ce vous ouvre le lien de connexion par-dessus l'inscription sans solder l'accueil`() = runTest {
+        val rig = Rig()
+        val job = backgroundScope.launch(Dispatchers.Unconfined) { rig.vm.state.collect {} }
+        rig.vm.onEvent(WelcomeUiEvent.CreateAccountTapped)
+        rig.vm.onEvent(WelcomeUiEvent.SignInLinkRequested)
+        assertThat(rig.vm.state.value.recovery).isEqualTo(WelcomeRecovery.SIGN_IN_LINK)
+        assertThat(rig.vm.state.value.isSigningUp).isTrue()
+        assertThat(rig.settled()).isFalse()
+        job.cancel()
+    }
+
+    @Test
+    fun `mot de passe oublie ouvre sa feuille par-dessus l'inscription`() = runTest {
+        val rig = Rig()
+        val job = backgroundScope.launch(Dispatchers.Unconfined) { rig.vm.state.collect {} }
+        rig.vm.onEvent(WelcomeUiEvent.CreateAccountTapped)
+        rig.vm.onEvent(WelcomeUiEvent.ForgotPasswordRequested)
+        assertThat(rig.vm.state.value.recovery).isEqualTo(WelcomeRecovery.FORGOT_PASSWORD)
+        assertThat(rig.settled()).isFalse()
+        job.cancel()
+    }
+
+    @Test
+    fun `refermer la feuille rend l'inscription telle quelle`() = runTest {
+        val rig = Rig()
+        val job = backgroundScope.launch(Dispatchers.Unconfined) { rig.vm.state.collect {} }
+        rig.vm.onEvent(WelcomeUiEvent.CreateAccountTapped)
+        rig.vm.onEvent(WelcomeUiEvent.SignInLinkRequested)
+        rig.vm.onEvent(WelcomeUiEvent.RecoveryClosed)
+        assertThat(rig.vm.state.value.recovery).isNull()
+        assertThat(rig.vm.state.value.isSigningUp).isTrue()
+        assertThat(rig.settled()).isFalse()
+        job.cancel()
+    }
+
+    @Test
+    fun `une session ouverte par le lien solde l'accueil et ferme inscription et feuille`() = runTest {
+        val rig = Rig()
+        val job = backgroundScope.launch(Dispatchers.Unconfined) { rig.vm.state.collect {} }
+        rig.vm.onEvent(WelcomeUiEvent.CreateAccountTapped)
+        rig.vm.onEvent(WelcomeUiEvent.SignInLinkRequested)
+        rig.vm.onEvent(WelcomeUiEvent.SessionOpened)
+        assertThat(rig.settled()).isTrue()
+        assertThat(rig.vm.state.value.isSigningUp).isFalse()
+        assertThat(rig.vm.state.value.recovery).isNull()
+        job.cancel()
+    }
+
+    @Test
+    fun `fermer l'inscription referme aussi sa feuille`() = runTest {
+        val rig = Rig()
+        val job = backgroundScope.launch(Dispatchers.Unconfined) { rig.vm.state.collect {} }
+        rig.vm.onEvent(WelcomeUiEvent.CreateAccountTapped)
+        rig.vm.onEvent(WelcomeUiEvent.ForgotPasswordRequested)
+        rig.vm.onEvent(WelcomeUiEvent.SignupClosed)
+        assertThat(rig.vm.state.value.recovery).isNull()
+        job.cancel()
+    }
 }

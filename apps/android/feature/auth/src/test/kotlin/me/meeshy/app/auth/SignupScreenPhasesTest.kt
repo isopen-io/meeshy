@@ -86,7 +86,7 @@ class SignupScreenPhasesTest {
 
     private fun show(rig: Rig, onClose: () -> Unit = {}, onRegistered: () -> Unit = {}) {
         compose.setContent {
-            MeeshyTheme { SignupScreen(onClose = onClose, onRegistered = onRegistered, viewModel = rig.viewModel) }
+            MeeshyTheme { SignupScreen(onClose = onClose, onRegistered = onRegistered, onOpenSignInLink = {}, onOpenForgotPassword = {}, viewModel = rig.viewModel) }
         }
         compose.waitForIdle()
     }
@@ -180,6 +180,8 @@ class SignupScreenPhasesTest {
                     onClose = { closed = true },
                     onRegistered = {},
                     onSignIn = { signedIn = true },
+                    onOpenSignInLink = {},
+                    onOpenForgotPassword = {},
                     viewModel = rig.viewModel,
                 )
             }

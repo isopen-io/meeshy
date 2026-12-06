@@ -104,6 +104,8 @@ class SignupEmailTakenTest {
                 SignupScreen(
                     onClose = {},
                     onRegistered = {},
+                    onOpenSignInLink = {},
+                    onOpenForgotPassword = {},
                     viewModel = rig.viewModel,
                     codeEntry = { remember { EmailVerificationViewModel(mockk(relaxed = true), mockk(relaxed = true)) } },
                 )

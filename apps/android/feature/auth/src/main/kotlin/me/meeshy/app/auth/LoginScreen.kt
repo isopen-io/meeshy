@@ -39,6 +39,9 @@ import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.ThemePalette
 import me.meeshy.ui.theme.formColumnWidth
 
+internal const val LOGIN_FORM_TAG: String = "login.form"
+internal const val LOGIN_FOOTER_TAG: String = "login.footer"
+
 /** iOS `LoginView` : les champs entrent 0,2 s après l'écran, en ressort (réponse 0,7 s, amortissement 0,8). */
 private const val FIELDS_DELAY_MS = 200L
 private const val FIELDS_SPRING_STIFFNESS = 80f
