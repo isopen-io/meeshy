@@ -91,7 +91,10 @@ public enum MessageEnrichmentWriter {
             case .withheld:
                 continue
             case .awaitingRow:
-                persistence.rememberPendingRowEvent(record.messageLocalId) { $0.translations.append(record) }
+                persistence.rememberPendingRowEvent(record.messageLocalId) { events in
+                    events.translations.removeAll { $0.targetLanguage == record.targetLanguage }
+                    events.translations.append(record)
+                }
             }
         }
     }

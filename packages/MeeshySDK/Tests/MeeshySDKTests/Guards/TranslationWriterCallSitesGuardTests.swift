@@ -38,6 +38,10 @@ final class TranslationWriterCallSitesGuardTests: XCTestCase {
     private static let scannedTrees = [
         "apps/ios/Meeshy",
         "apps/ios/MeeshyNotificationExtension",
+        "apps/ios/MeeshyNotificationContentExtension",
+        "apps/ios/MeeshyShareExtension",
+        "apps/ios/MeeshyBroadcastExtension",
+        "apps/ios/MeeshyWidgets",
         "packages/MeeshySDK/Sources",
     ]
 

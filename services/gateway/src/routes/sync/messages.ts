@@ -441,6 +441,7 @@ const syncMessageSchema = {
     // #7578 — l'état PAR LECTEUR d'une vue unique (`projectViewOnceForReader`).
     consumedByMe: { type: 'boolean' },
     isFullyConsumed: { type: 'boolean' },
+    purged: { type: 'boolean' },
     isBlurred: { type: 'boolean' },
     effectFlags: { type: 'number' },
     expiresAt: { type: 'string', format: 'date-time', nullable: true },

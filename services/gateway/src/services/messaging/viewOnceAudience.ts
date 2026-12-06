@@ -218,6 +218,13 @@ export interface ViewOnceServedFields {
   readonly isFullyConsumed: boolean;
   readonly viewOnceCount: number;
   readonly maxViewOnceCount: number;
+  /**
+   * Le contenu est PURGÉ (`viewOnceBurnedAt`), pour tout lecteur — servi seulement quand il est vrai. Un appareil
+   * qui a manqué l'annonce `message:view-once-purged` (hors ligne au-delà de la rétention de sa file) n'apprend la
+   * mort que par ce champ : `isFullyConsumed` ne la dit pas (vrai chez l'auteur pendant la grâce, sans purge).
+   * Les anciens clients l'ignorent.
+   */
+  readonly purged?: true;
 }
 
 /**
@@ -245,6 +252,7 @@ export function projectViewOnceForReader<T extends object>(
     isFullyConsumed: state.isFullyConsumed,
     viewOnceCount: state.openedCount,
     maxViewOnceCount: state.recipientCount,
+    ...(state.purged === true ? { purged: true as const } : {}),
   };
   // Une vue unique PURGÉE se retient à TOUT lecteur (#11269) : une pièce dont
   // les octets sont en reprise garde sa ligne, et un membre arrivé après la

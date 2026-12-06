@@ -56,7 +56,7 @@ extension APIMessageUpsert {
         record = mergedReferences(record, api: api, columns: columns, reply: reply)
         record = mergedMedia(record, api: api, columns: columns, guards: guards)
         record = mergedSender(record, api: api, columns: columns)
-        guard record.viewOnceOpenedAt != nil || api.consumedByMe == true else { return record }
+        guard record.viewOnceOpenedAt != nil || api.sealsViewOnce else { return record }
         record.sealAsOpenedViewOnce(at: Date())
         record.deletedAt = existing.deletedAt
         return record
@@ -142,7 +142,9 @@ extension APIMessageUpsert {
         guards: MergeGuards
     ) -> MessageRecord {
         var next = record
-        next.attachmentsJson = columns.attachmentsJson ?? next.attachmentsJson
+        next.attachmentsJson = api.servesNoAttachmentsForViewOnce
+            ? nil
+            : (columns.attachmentsJson ?? next.attachmentsJson)
         if !guards.pendingReaction && !guards.signalsAreLocal {
             next.reactionsJson = columns.reactionsJson
             next.reactionCount = columns.reactionCount
@@ -268,7 +270,7 @@ extension APIMessageUpsert {
         record.editedById = api.editedById
         record.servedClientMessageId = api.clientMessageId
         record.origin = api.origin?.rawValue
-        if api.consumedByMe == true {
+        if api.sealsViewOnce {
             record.sealAsOpenedViewOnce(at: Date())
         }
         return record
@@ -288,7 +290,15 @@ extension APIMessageUpsert {
     /// garde aucune. **La loi se tient dans les deux sens** : ce qu'elle ne garde plus s'EFFACE ici, dans le même
     /// lot que le scellement. Une traduction arrivée par le socket quand le message vivait encore ne part qu'avec
     /// cet effacement (`MessageContentErasure`) — le REST est le seul chemin par lequel l'appareil apprend la mort.
-    static func persistTranslations(for api: APIMessage, row: MessageRecord, in db: Database) throws {
+    ///
+    /// **Une suppression lancée d'ici que le serveur n'a pas encore acceptée** (`deletionAwaitsConfirmation`) ne fait
+    /// pas effacer les traductions : `markDeleted` les garde exprès (#13001) pour qu'un refus du serveur, qui annule
+    /// la suppression, ne laisse pas la ligne sans elles. Une page REST qui arrive entre-temps conserve le
+    /// `deletedAt` local, et sans cette réserve elle effaçait ce que le retour arrière devait retrouver.
+    static func persistTranslations(
+        for api: APIMessage, row: MessageRecord, deletionAwaitsConfirmation: Bool = false, in db: Database
+    ) throws {
+        guard !deletionAwaitsConfirmation else { return }
         guard MessageEnrichmentLaw.keepsEnrichments(of: row) else {
             try MessageContentErasure.eraseTranslations(row.localId, in: db)
             return
@@ -310,4 +320,14 @@ extension APIMessageUpsert {
             try TranslationRecordWriter.upsert(record, in: db)
         }
     }
+}
+
+extension APIMessage {
+    /// La passerelle dit que cette vue unique est finie pour ce lecteur : il l'a ouverte (`consumedByMe`) ou son
+    /// contenu est purgé pour tous (`purged`, #11269). Dans les deux cas la ligne se scelle et tout ce qui doublait
+    /// son contenu part avec lui.
+    var sealsViewOnce: Bool { consumedByMe == true || purged == true }
+
+    /// Une vue unique servie avec `attachments: []` n'a plus de pièce : on n'en garde pas l'ancienne copie.
+    var servesNoAttachmentsForViewOnce: Bool { isViewOnce == true && attachments?.isEmpty == true }
 }

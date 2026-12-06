@@ -228,4 +228,35 @@ final class MessageEnrichmentWriterTests: XCTestCase {
         XCTAssertNotNil(kept?.tombstone, "la suppression attend toujours sa ligne")
         XCTAssertEqual(count, PendingRowEventBuffer.cap)
     }
+
+    /// Un afflux de réactions sur des messages absents n'évince pas une pierre tombale : la réaction se retrouve au
+    /// REST, la suppression ne se retrouve nulle part.
+    func test_aFloodOfReactions_doesNotEvictAPendingTombstone() async throws {
+        let actor = try makeActor()
+        try await actor.markDeleted(localId: "msg_condamne", deletedAt: Date())
+
+        for index in 0...PendingRowEventBuffer.cap {
+            await actor.rememberPendingRowEvent("msg_r\(index)") { $0.reactions.append { _ in nil } }
+        }
+
+        let kept = await actor.pendingRowEvents["msg_condamne"]
+        let count = await actor.pendingRowEvents.count
+        XCTAssertNotNil(kept?.tombstone, "la suppression attend toujours sa ligne")
+        XCTAssertEqual(count, PendingRowEventBuffer.cap)
+    }
+
+    /// Les traductions tamponnées d'une ligne n'ont qu'une entrée par langue : la dernière remplace la précédente.
+    func test_pendingTranslations_keepOnePerLanguage() async throws {
+        let actor = try makeActor()
+
+        for revision in 0..<5 {
+            try await MessageEnrichmentWriter.save([
+                TranslationData(id: "tr-\(revision)", messageId: "msg_langues", sourceLanguage: "fr", targetLanguage: "en",
+                                translatedContent: "v\(revision)", translationModel: "nllb")
+            ], into: actor)
+        }
+
+        let kept = await actor.pendingRowEvents["msg_langues"]
+        XCTAssertEqual(kept?.translations.map(\.translatedContent), ["v4"])
+    }
 }

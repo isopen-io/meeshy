@@ -88,7 +88,8 @@ enum APIMessageUpsert {
             changedConversationId = api.conversationId
             settled = record
         }
-        try persistTranslations(for: api, row: settled, in: db)
+        try persistTranslations(
+            for: api, row: settled, deletionAwaitsConfirmation: pending.deletes.contains(api.id), in: db)
         return changedConversationId
     }
 

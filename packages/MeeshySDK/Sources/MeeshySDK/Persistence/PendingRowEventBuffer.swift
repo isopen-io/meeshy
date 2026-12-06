@@ -111,12 +111,19 @@ struct PendingRowEventBuffer: Sendable {
         while order.count > Self.cap { evictOne(sparing: id) }
     }
 
-    /// Une traduction attend sa ligne et se retrouve au REST ; une suppression, une modification ou une réaction
-    /// ne se retrouvent nulle part. Au plafond, ce qui ne tient que des traductions part d'abord : un afflux de
-    /// traductions n'évince pas une pierre tombale en attente. Sans cela, le plus ancien part, comme avant.
+    /// Une traduction attend sa ligne et se retrouve au REST ; une réaction se retrouve au REST aussi ; une
+    /// suppression et une modification ne se retrouvent nulle part, et une pierre tombale perdue laisse un clair
+    /// que plus rien n'efface. Au plafond, l'éviction suit donc cet ordre : ce qui ne tient que des traductions,
+    /// puis ce qui n'a pas de pierre tombale, et la pierre tombale en dernier recours seulement — un afflux de
+    /// réactions sur des messages absents n'en évince pas une.
     private mutating func evictOne(sparing id: String) {
-        let victim = order.firstIndex { $0 != id && events[$0]?.holdsOnlyTranslations == true } ?? 0
-        events.removeValue(forKey: order.remove(at: victim))
+        let others = order.filter { $0 != id }
+        let victimId = others.first { events[$0]?.holdsOnlyTranslations == true }
+            ?? others.first { events[$0]?.tombstone == nil }
+            ?? others.first
+            ?? order[0]
+        order.removeAll { $0 == victimId }
+        events.removeValue(forKey: victimId)
     }
 
     /// L'ordre de mémoire est celui des dates : les échus sont en tête.

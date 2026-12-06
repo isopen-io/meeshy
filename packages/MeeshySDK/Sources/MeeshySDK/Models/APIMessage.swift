@@ -44,6 +44,11 @@ public struct APIMessage: Sendable {
     /// ouvert » (`MessageRecord.viewOnceOpenedAt`). `nil` sur une charge
     /// antérieure au contrat.
     public var consumedByMe: Bool? = nil
+    /// Vue unique dont le contenu est PURGÉ pour tous (rétention ou fin de grâce) — servi seulement quand il est
+    /// vrai, `nil` sinon et chez une passerelle qui ne le sert pas encore. L'appareil qui a manqué l'annonce
+    /// `message:view-once-purged` n'apprend la mort que par ce champ : `isFullyConsumed` ne la dit pas (vrai chez
+    /// l'auteur pendant la grâce, sans purge).
+    public var purged: Bool? = nil
     /// Lieu partagé, hissé par le gateway depuis `metadata.location` — même
     /// mécanique que `postReplyTo`. Le SDK ne décode pas `metadata` brut.
     /// `var`/`= nil` (au lieu de `let`) : même patron que `trackingLinks`
@@ -146,7 +151,7 @@ extension APIMessage: Decodable {
         case id, clientMessageId, conversationId, senderId, content, originalLanguage
         case messageType, messageSource, isEdited, editedAt, editedById, deletedAt
         case replyToId, storyReplyToId, postReplyTo, storyReplyTo, forwardedFromId, forwardedFromConversationId
-        case pinnedAt, pinnedBy, isViewOnce, isBlurred, expiresAt, ephemeralDuration, location, sticker, consumedByMe
+        case pinnedAt, pinnedBy, isViewOnce, isBlurred, expiresAt, ephemeralDuration, location, sticker, consumedByMe, purged
         case isEncrypted, encryptionMode, createdAt, updatedAt
         case sender, attachments, replyTo, forwardedFrom, forwardedFromConversation
         case reactionSummary, reactionCount, currentUserReactions
@@ -226,6 +231,7 @@ extension APIMessage: Decodable {
         expiresAt = try c.decodeIfPresent(Date.self, forKey: .expiresAt)
         ephemeralDuration = Self.boundedEphemeralDuration(try c.decodeIfPresent(Int.self, forKey: .ephemeralDuration))
         consumedByMe = try c.decodeIfPresent(Bool.self, forKey: .consumedByMe)
+        purged = try c.decodeIfPresent(Bool.self, forKey: .purged)
         location = try c.decodeIfPresent(SharedPlace.self, forKey: .location)
         sticker = Self.servedSticker(in: c)
         origin = ContentOrigin(wire: (try? c.decodeIfPresent(String.self, forKey: .origin)) ?? nil)

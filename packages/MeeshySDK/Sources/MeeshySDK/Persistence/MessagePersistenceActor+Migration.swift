@@ -28,5 +28,6 @@ extension MessagePersistenceActor {
         }
         // Ce qui attendait ces lignes s'y applique quel que soit l'appelant : le flux comme les écritures REST directes.
         replayPendingRowEvents(for: apiMessages.map(\.id))
+        await SealedViewOnceCacheEraser.forget(in: apiMessages)
     }
 }

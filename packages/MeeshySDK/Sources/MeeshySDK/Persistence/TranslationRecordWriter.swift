@@ -3,11 +3,14 @@ import GRDB
 
 /// Écriture d'une traduction persistée, quel que soit le schéma d'id sous lequel elle arrive.
 ///
-/// L'écriture est BRUTE : elle ne regarde pas la ligne du message. Ce qui décide qu'une traduction peut se garder
-/// est `MessageEnrichmentLaw`, que ses deux seuls appelants consultent d'abord — `MessageEnrichmentWriter` (socket,
-/// via `saveTranslation`) et `APIMessageUpsert.persistTranslations` (REST). `TranslationWriterCallSitesGuardTests`
-/// rougit à l'apparition d'un troisième. Le cache de 24 h (`TranslationCacheRecord`) est un AUTRE disque, hors de
-/// cette loi : la garde le nomme comme dette (#20948).
+/// **Le puits consulte la loi** : une traduction dont la ligne EXISTE et ne garde plus son contenu en clair
+/// (`MessageEnrichmentLaw` : chiffrée de bout en bout, vue unique ouverte, supprimée, échue) n'est pas écrite, quel
+/// que soit l'appelant — la garantie est une affaire de type, plus de recherche textuelle. Une ligne ABSENTE s'écrit
+/// telle quelle : c'est `MessageEnrichmentWriter` qui tamponne la traduction jusqu'à l'arrivée de sa ligne
+/// (`awaitingRow`), puis la juge. Appelants : `MessageEnrichmentWriter` (socket, via `saveTranslation`) et
+/// `APIMessageUpsert.persistTranslations` (REST). `TranslationWriterCallSitesGuardTests` rougit à l'apparition d'un
+/// troisième. Le cache de 24 h (`TranslationCacheRecord`) est un AUTRE disque, hors de cette loi : la garde le nomme
+/// comme dette (#20948).
 enum TranslationRecordWriter {
     /// grdb-06 — deux schémas d'id coexistent pour la même (message, langue) :
     /// le fallback socket horodaté (`m1_en_1700…`) et l'id serveur stable
@@ -15,6 +18,8 @@ enum TranslationRecordWriter {
     /// `idx_trans_msg_lang` ; l'upsert cible cet index pour REMPLACER la row,
     /// quel que soit l'id sous lequel elle était arrivée.
     static func upsert(_ record: TranslationRecord, in db: Database) throws {
+        if let row = try MessageEnrichmentLaw.row(of: record.messageLocalId, in: db),
+           !MessageEnrichmentLaw.keepsEnrichments(of: row) { return }
         try db.execute(
             sql: """
             INSERT INTO message_translations

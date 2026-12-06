@@ -165,6 +165,8 @@ export interface GatewayMessage {
   readonly consumedByMe?: boolean;
   /** Vue unique (#7578) : tous les destinataires actifs l'ont ouverte — ne retire jamais la bulle */
   readonly isFullyConsumed?: boolean;
+  /** Vue unique : contenu PURGÉ pour tous (servi seulement quand vrai) — l'appareil qui a manqué l'annonce y scelle sa ligne */
+  readonly purged?: boolean;
   /** Contenu flouté jusqu'à ce que l'utilisateur clique */
   readonly isBlurred?: boolean;
   /** Bitfield for message effects (lifecycle, appearance, persistent) */

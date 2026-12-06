@@ -111,6 +111,8 @@ extension MessagePersistenceActor {
                     quote.followsParentEdits ? quote.withPreviewText(newContent) : nil
                 }
             }
+            // Les traductions décrivent le texte d'AVANT : elles partent avec lui, sur tous les chemins.
+            if existing.content != newContent { try MessageContentErasure.eraseTranslations(localId, in: db) }
             return (existing.conversationId, editedAt)
         }
         guard let applied else { return nil }

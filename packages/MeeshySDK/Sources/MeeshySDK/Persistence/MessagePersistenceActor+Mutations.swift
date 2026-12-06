@@ -20,12 +20,7 @@ extension MessagePersistenceActor {
     /// la seule colonne locale ne toucherait alors AUCUNE ligne. Les deux
     /// espaces d'identifiants ne se recouvrent jamais.
     public func deleteTranslations(messageLocalId: String) throws {
-        try dbWriter.write { db in
-            _ = try TranslationRecord
-                .filter(Column("messageLocalId") == messageLocalId
-                        || Column("messageServerId") == messageLocalId)
-                .deleteAll(db)
-        }
+        try dbWriter.write { db in try MessageContentErasure.eraseTranslations(messageLocalId, in: db) }
     }
 
     // MARK: - Edit / Delete / Reactions / ViewOnce

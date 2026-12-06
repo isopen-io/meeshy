@@ -2188,6 +2188,39 @@ final class MessagePersistenceActorTests: XCTestCase {
             "an optimistic delete pending in the outbox must survive a stale REST snapshot")
     }
 
+    /// Une suppression lancée d'ici et pas encore acceptée garde les traductions (#13001) : une page REST qui
+    /// arrive entre-temps ne les efface pas, sans quoi le refus du serveur — qui annule la suppression — laissait la
+    /// ligne sans elles jusqu'au REST suivant.
+    func test_upsertFromAPIMessages_keepsTranslations_whenDeletePendingInOutbox() async throws {
+        let conv = "c_s2dt"
+        let msgId = "m_s2dt"
+        try await actor.upsertFromAPIMessages([makeAPIMessage(id: msgId, conversationId: conv)])
+        try await actor.saveTranslation(TranslationRecord(
+            id: "tr_s2dt", messageLocalId: msgId, messageServerId: msgId,
+            targetLanguage: "en", translatedContent: "Hi",
+            translationModel: "nllb-200", confidenceScore: 0.9,
+            sourceLanguage: "fr", receivedAt: Date()
+        ))
+        try await actor.markDeleted(
+            localId: msgId, deletedAt: Date(), sparingOpenedViewOnce: false, expired: false,
+            awaitingConfirmation: true, origin: .announced)
+        let payload = try JSONEncoder().encode(OfflineDeletePayload(
+            messageId: msgId, clientMessageId: "cid_d2", conversationId: conv))
+        let now = Date()
+        try await dbQueue.write { db in
+            try OutboxRecord(
+                id: "ofqr_s2dt", kind: .deleteMessage, conversationId: conv,
+                clientMessageId: "cid_d2", payload: payload, status: .pending,
+                attempts: 0, lastError: nil, createdAt: now, updatedAt: now, nextAttemptAt: now
+            ).insert(db)
+        }
+
+        try await actor.upsertFromAPIMessages([makeAPIMessage(id: msgId, conversationId: conv)])
+
+        let kept = try await dbQueue.read { try TranslationRecord.fetchCount($0) }
+        XCTAssertEqual(kept, 1, "la suppression n'est pas confirmée : ses traductions restent pour le retour arrière")
+    }
+
     /// Scoping guard: with NO pending edit mutation the server snapshot is
     /// authoritative — a refresh must clobber a stale local content (normal SWR).
     func test_upsertFromAPIMessages_takesServerContent_whenNoEditPending() async throws {

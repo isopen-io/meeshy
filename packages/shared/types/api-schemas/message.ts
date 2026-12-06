@@ -428,6 +428,7 @@ export const messageSchema = {
     viewOnceCount: { type: 'number', description: 'Vue unique (#7578) : destinataires ACTIFS (auteur exclu) qui l\'ont ouverte' },
     consumedByMe: { type: 'boolean', description: 'Vue unique (#7578) : CE lecteur l\'a déjà ouverte (auteur compris). Vrai ⇒ ni texte, ni traduction, ni pièce jointe ne sont servis ; la bulle reste « ouverte »' },
     isFullyConsumed: { type: 'boolean', description: 'Vue unique (#7578) : tous les destinataires actifs l\'ont ouverte — la purge du contenu est programmée ou faite. Ne retire JAMAIS la bulle' },
+    purged: { type: 'boolean', description: 'Vue unique : le contenu est PURGÉ pour tous (rétention ou fin de grâce). Servi seulement quand il est vrai ; un appareil qui a manqué l\'annonce message:view-once-purged scelle sa ligne et efface ses copies locales. isFullyConsumed ne le dit pas' },
     isBlurred: { type: 'boolean', description: 'Content blurred until tap to reveal' },
     // Bitfield des effets, recomposé serveur (`MessageProcessor.saveMessage`)
     // depuis isBlurred / expiresAt / isViewOnce. La route l'émet déjà au
