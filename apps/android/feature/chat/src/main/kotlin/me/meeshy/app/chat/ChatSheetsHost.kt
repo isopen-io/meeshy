@@ -98,6 +98,14 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         val galleryContext = LocalContext.current
         val savedMessage = stringResource(R.string.image_saved_to_gallery)
         val saveFailedMessage = stringResource(R.string.image_save_failed)
+        val galleryActions = rememberChatGalleryActions(
+            gallery = gallery,
+            actions = actions,
+            state = state,
+            clearance = LocalChatSignalClearance.current,
+            closure = host.composerClosure,
+            openCard = sheets.openExportCard,
+        )
         MeeshyImageViewer(
             imageUrls = gallery.imageUrls,
             initialIndex = gallery.startIndex,
@@ -110,6 +118,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             altTexts = gallery.altTexts,
             exportable = gallery.exportable,
             secure = gallery.shieldsCapture,
+            actions = galleryActions,
             onImageSaved = { result ->
                 val message = if (result.isSuccess) savedMessage else saveFailedMessage
                 Toast.makeText(galleryContext, message, Toast.LENGTH_SHORT).show()
