@@ -39,9 +39,7 @@ extension FeedViewModel {
         // type. La phrase énonçait plus étroit que le code, et un vocal enfilé
         // en `"REEL"` en dépend directement.
         let hasMedia = !(mediaIds?.isEmpty ?? true)
-        // Task 17 — `CreatePostPayload` porte désormais `location` : un post
-        // texte + position peut passer par la file durable comme n'importe
-        // quel autre post texte, sa position survivant au flush.
+        // `CreatePostPayload` porte `location` et la ville : un post texte part par la file durable.
         let isDurableTextOnly = type == "POST"
             && !hasMedia
             && audioUrl == nil
@@ -73,7 +71,7 @@ extension FeedViewModel {
                 // média — il n'a pas d'inspecteur média (#4045). `nil` dit
                 // « je n'en parle pas », jamais « efface ».
                 mediaCaption: nil,
-                discoverabilityPrecision: discoverabilityPrecision
+                discoverabilityPrecision: discoverabilityPrecision, originPosition: await originLocator.origin()
             )
             let feedPost = apiPost.toFeedPost(preferredLanguages: preferredLanguages)
             insertPublished(feedPost)
@@ -111,7 +109,7 @@ extension FeedViewModel {
                 type: type,
                 visibility: visibility,
                 storyEffects: storyEffects.sanitizedForServerPublish(),
-                mentions: mentions
+                mentions: mentions, originPosition: await originLocator.origin()
             )
             let response: APIResponse<APIPost> = try await api.request(
                 PostsEndpoint.root,
@@ -184,7 +182,7 @@ extension FeedViewModel {
             // proximité » sur un post TEXTE — le cas nominal, qui n'emprunte
             // que cette file — n'aurait aucun effet, et rien ne le dirait.
             discoverabilityPrecision: discoverabilityPrecision,
-            storyEffects: storyEffects
+            storyEffects: storyEffects, originPosition: originLocator.cachedOrigin()
         )
         do {
             try await offlineQueue.enqueue(.createPost, payload: payload, conversationId: nil)

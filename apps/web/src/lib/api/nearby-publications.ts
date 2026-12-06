@@ -2,7 +2,7 @@ import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 import * as socialEndpoints from '@meeshy/shared/api/endpoints/social';
 import { NEARBY_DENSITY_TYPES, type NearbyDensityCell, type NearbyDensityType } from '@meeshy/shared/types/nearby-density';
 
-import { densityCellSize, type MapPublication } from '@/lib/map/publications';
+import { densityCellSize, GEO_SOURCES, type MapPublication } from '@/lib/map/publications';
 import type { GeoPoint } from '@/lib/map/slippy';
 
 import { unwrap } from './client';
@@ -20,6 +20,8 @@ import type { ApiResult, HttpTransport } from './http';
  * - Le cadre demandé est QUANTIFIÉ (rayon en puissance de deux, centre sur la maille) : un
  *   glisser de quelques pixels garde la même clé de cache, et les deux routes ont un plafond
  *   de débit par lecteur (30 par minute).
+ * - `geoSource` dit d'où vient ce point (spec 2026-12-06) : `PLACE` (le lieu donné, absent = PLACE) ou `ORIGIN`
+ *   (la ville d'origine, ~10 km, libellée par `originCity`) — la couche peint une zone pour l'origine.
  * - Tolérant et fermé : une ligne illisible se saute, une cellule sans types se lit sous le seuil.
  */
 
@@ -53,7 +55,9 @@ export function decodeNearbyPublication(raw: unknown): MapPublication | null {
   const point = pointOf(wire?.geoPoint);
   if (wire === null || id === null || kind === undefined || point === null) return null;
   const distanceMeters = finiteWithin(wire.distanceMeters, 0, Number.MAX_SAFE_INTEGER);
-  return { id, kind, point, distanceMeters, post: wire as unknown as FeedPost };
+  const geoSource = GEO_SOURCES.find((candidate) => candidate === wire.geoSource) ?? 'PLACE';
+  const originCity = typeof wire.originCity === 'string' && wire.originCity.trim() !== '' ? wire.originCity.trim() : null;
+  return { id, kind, point, distanceMeters, post: wire as unknown as FeedPost, geoSource, originCity };
 }
 
 export function decodeNearbyDensityCell(raw: unknown): NearbyDensityCell | null {

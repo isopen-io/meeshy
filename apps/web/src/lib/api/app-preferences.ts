@@ -58,6 +58,11 @@ import { APP_PREFERENCES_QUERY_KEY } from './me-keys';
  *  - `privacy.notifyContactsOnReturn` — l'ÉMISSION de « X était sur Meeshy
  *    récemment » vers les amis et les porteurs du numéro ou de l'e-mail
  *    (#8285), jamais quand la présence est masquée ;
+ *  - `privacy.attachCityToPublications` — « Joindre ma ville à mes publications »
+ *    (spec 2026-12-06), la porte de la ville d'origine jointe à une publication
+ *    (`lib/location/publication-origin.ts`) ; ABSENTE à la lecture (ancien
+ *    serveur) : activée, comme son défaut serveur — le serveur l'ignore de
+ *    toute façon quand elle est coupée ;
  *  - `privacy.saveMediaToGallery` — « Sauvegarder média » (#14641), la porte
  *    de l'enregistrement automatique des médias reçus dans la galerie de la
  *    coque Android (`gallery/auto-save-runtime.ts`), synchronisée avec iOS ;
@@ -164,6 +169,7 @@ const Privacy = z.object({
   hideProfileFromSearch: z.boolean(),
   acceptCallsFromNonContacts: z.boolean(),
   notifyContactsOnReturn: z.boolean(),
+  attachCityToPublications: z.optional(z.boolean()),
   saveMediaToGallery: z.optional(z.boolean()),
   allowAnalytics: z.optional(z.boolean()),
 });
@@ -180,8 +186,8 @@ export type ThemeMode = z.infer<typeof ThemeMode>;
 export type AppPreferences = Readonly<
   z.infer<typeof Application> &
     Omit<z.infer<typeof Notification>, ReceivedByDefault> &
-    Omit<z.infer<typeof Privacy>, 'saveMediaToGallery'> &
-    Record<ReceivedByDefault, boolean> & { readonly saveMediaToGallery: boolean }
+    Omit<z.infer<typeof Privacy>, 'saveMediaToGallery' | 'attachCityToPublications'> &
+    Record<ReceivedByDefault, boolean> & { readonly saveMediaToGallery: boolean; readonly attachCityToPublications: boolean }
 >;
 
 export type PreferencesPatch = Partial<AppPreferences>;
@@ -227,6 +233,7 @@ export const APP_PREFERENCE_FIELDS = {
   hideProfileFromSearch: 'privacy',
   acceptCallsFromNonContacts: 'privacy',
   notifyContactsOnReturn: 'privacy',
+  attachCityToPublications: 'privacy',
   saveMediaToGallery: 'privacy',
   allowAnalytics: 'privacy',
 } as const satisfies Readonly<Record<keyof AppPreferences, PreferenceCategory>>;
@@ -256,7 +263,7 @@ const alwaysServed = ({ pushEnabled, soundEnabled, contactActivityEnabled }: z.i
 export function decodeAppPreferences(raw: unknown): AppPreferences | null {
   const parsed = Complete.safeParse(raw);
   if (!parsed.success) return null;
-  const { allowAnalytics, ...privacy } = parsed.data.privacy;
+  const { allowAnalytics, attachCityToPublications, ...privacy } = parsed.data.privacy;
   return {
     ...parsed.data.application,
     ...alwaysServed(parsed.data.notification),
@@ -264,6 +271,7 @@ export function decodeAppPreferences(raw: unknown): AppPreferences | null {
     ...privacy,
     ...(allowAnalytics === undefined ? {} : { allowAnalytics }),
     saveMediaToGallery: parsed.data.privacy.saveMediaToGallery ?? false,
+    attachCityToPublications: attachCityToPublications ?? true,
   };
 }
 
@@ -271,13 +279,14 @@ export function decodeServedPreferences(raw: unknown): PreferencesPatch | null {
   const parsed = Served.safeParse(raw);
   if (!parsed.success) return null;
   const notification = parsed.data.notification;
-  const { allowAnalytics, saveMediaToGallery, ...privacy } = parsed.data.privacy ?? {};
+  const { allowAnalytics, saveMediaToGallery, attachCityToPublications, ...privacy } = parsed.data.privacy ?? {};
   return {
     ...parsed.data.application,
     ...(notification === undefined ? {} : { ...alwaysServed(notification), ...servedOnly(notification) }),
     ...privacy,
     ...(allowAnalytics === undefined ? {} : { allowAnalytics }),
     ...(saveMediaToGallery === undefined ? {} : { saveMediaToGallery }),
+    ...(attachCityToPublications === undefined ? {} : { attachCityToPublications }),
   };
 }
 

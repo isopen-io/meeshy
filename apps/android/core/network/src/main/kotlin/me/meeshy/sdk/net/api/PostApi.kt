@@ -15,6 +15,7 @@ import me.meeshy.sdk.model.PostShareResult
 import me.meeshy.sdk.model.PublicationModerationReceipt
 import me.meeshy.sdk.model.PostViewersResponse
 import me.meeshy.sdk.model.SharedPlace
+import me.meeshy.sdk.model.location.PostOriginPosition
 import me.meeshy.sdk.model.StoryEffects
 import me.meeshy.sdk.model.PostStoryEffectsWireSerializer
 import me.meeshy.sdk.model.StoryEditEffectsWireSerializer
@@ -73,6 +74,12 @@ data class CreatePostRequest(
     val commentsDisabled: Boolean? = null,
     /** La communauté où la publication est posée (#21456) ; absente hors d'une communauté, la clé ne part pas. */
     val communityId: String? = null,
+    /**
+     * La VILLE d'où part la publication (arrondie à 0,1° sur l'appareil), jointe sans geste de l'auteur quand
+     * l'autorisation de localisation existe déjà et que « Joindre ma ville à mes publications » est actif ; absente,
+     * la clé ne part pas. Distincte de [location], le lieu que l'auteur nomme.
+     */
+    val originPosition: PostOriginPosition? = null,
 )
 
 /** Le modèle vit dans :core:model ; ces alias gardent les imports historiques valides. */
@@ -107,6 +114,8 @@ data class CreateStoryRequest(
     val mobileTranscription: MobileTranscriptionPayload? = null,
     /** `true` : la story naît commentaires fermés (#16541) ; absent = ouverts. */
     val commentsDisabled: Boolean? = null,
+    /** La VILLE d'où part la story (voir [CreatePostRequest.originPosition]) ; absente, la clé ne part pas. */
+    val originPosition: PostOriginPosition? = null,
 )
 
 /** Update a post — port of UpdatePostRequest (ServiceModels.swift). */

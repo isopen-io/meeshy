@@ -138,7 +138,7 @@ extension NotificationToastManager {
         // La batterie d'un proche ne se dit jamais en carte : app ouverte, c'est la SyncPill qui
         // l'annonce (`battery:changed`, #14147) — une carte en plus la dirait deux fois. Même règle pour le
         // téléphone injoignable (`phone:unreachable`, #18737).
-        if !arrivesDuringPeek(event), ![MeeshyNotificationType.deviceBattery, .deviceUnreachable].contains(event.notificationType), prefs.allowsInAppBanner(type: event.notificationType) {
+        if !arrivesDuringPeek(event), ![MeeshyNotificationType.deviceBattery, .deviceBatteryAsk, .deviceUnreachable].contains(event.notificationType), prefs.allowsInAppBanner(type: event.notificationType) {
             showToast(event)
         }
     }
