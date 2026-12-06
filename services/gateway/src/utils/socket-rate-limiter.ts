@@ -593,6 +593,12 @@ export class SocketRateLimiter {
    */
   async reset(userId: string, config: RateLimitConfig): Promise<void> {
     const windowStart = socketRateWindowStart(Date.now(), config.windowMs);
+    // L'EFFACEMENT LOCAL PRÉCÈDE LE PREMIER `await`, et c'est une propriété,
+    // pas un ordre d'écriture : une dizaine de sites (tous des témoins)
+    // appellent `reset(...)` sans l'attendre, et comptaient sur son effet
+    // synchrone quand elle en avait un. Déplacer cette ligne APRÈS l'`await`
+    // les laisserait compter dans un seau qu'ils croient vide — sans
+    // qu'aucun d'eux ne rougisse, puisque la promesse finit par se résoudre.
     this.limits.delete(this.localKey(config, userId, windowStart));
     await resetClusterWindow(config, userId, windowStart);
   }
