@@ -87,6 +87,25 @@ export function isSharePreviewBot(userAgent: string): boolean {
   return new RegExp(`(${SHARE_PREVIEW_BOT_AGENTS})`, 'i').test(userAgent);
 }
 
+/**
+ * LES MOTEURS DE RECHERCHE (#22422, directive #21168) — une SECONDE liste, qui ne vaut
+ * que pour l'adresse d'un CONTENU (`/post|reel|story|mood|feeds/post/<id>`) : la page
+ * que la passerelle y sert s'indexe quand le contenu est lisible sans compte. Partout
+ * ailleurs un moteur reçoit l'application, comme un navigateur — jamais la page d'une
+ * invitation, d'un lien suivi `/l/<jeton>`, d'une affiliation ou d'une fiche. Miroir du
+ * routeur Traefik `*-content-unfurl` et de `map … $meeshy_search_bot` (nginx), confronté
+ * à eux par le témoin. Des noms de ROBOTS, jamais ceux d'un navigateur (`yandexbot`, pas
+ * `yandex` : le navigateur et l'application Yandex restent des humains).
+ */
+export const SEARCH_ENGINE_BOT_AGENTS = 'googlebot|google-inspectiontool|bingbot|applebot|duckduckbot|yandexbot|baiduspider';
+
+/** Les agents que le routeur des CONTENUS prend : les robots d'aperçu, puis les moteurs. */
+export const CONTENT_UNFURL_BOT_AGENTS = `${SHARE_PREVIEW_BOT_AGENTS}|${SEARCH_ENGINE_BOT_AGENTS}`;
+
+export function isSearchEngineBot(userAgent: string): boolean {
+  return new RegExp(`(${SEARCH_ENGINE_BOT_AGENTS})`, 'i').test(userAgent);
+}
+
 /** L'image de marque, 1200 × 630, la même pour toutes les langues — celle de l'invitation (#9712). */
 export const BRAND_OG_IMAGE_PATH = '/og/invitation-v1.png';
 
