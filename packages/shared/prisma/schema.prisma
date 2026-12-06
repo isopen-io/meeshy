@@ -6700,6 +6700,9 @@ model DailyMission {
   completedAt DateTime?
   /// Points réellement crédités à l'achèvement.
   paidPoints  Int?
+  /// Le SCEAU du crédit (#22171) : posé dans la transaction qui crédite `paidPoints`, donc présent si et seulement si
+  /// les points sont versés. Absent d'une mission achevée avant lui. Une mission scellée ne se rend jamais.
+  creditedAt  DateTime?
   rerolledAt  DateTime?
   /// La mission PERSONNELLE (#9539, slot 3) seule porte une plage : `startsAt` inclus, `endsAt` exclu. Passé
   /// `endsAt`, plus aucun geste ne la fait avancer. Absents des trois missions du jour (champs optionnels, aucun backfill).

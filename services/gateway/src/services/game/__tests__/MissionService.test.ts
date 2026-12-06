@@ -249,7 +249,7 @@ describe('MissionService.onSignal — la progression au geste', () => {
     for (let i = 0; i < 4; i += 1) await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
 
     expect(creditPoints).toHaveBeenCalledTimes(1);
-    expect(creditPoints).toHaveBeenCalledWith(USER, 40, 'content.text_message');
+    expect(creditPoints).toHaveBeenCalledWith(USER, 40, 'content.text_message', { seal: expect.any(Function) });
     expect(db.dailyMission.rows[0]).toMatchObject({ completedAt: NOW, paidPoints: 40 });
   });
 
@@ -262,7 +262,7 @@ describe('MissionService.onSignal — la progression au geste', () => {
 
     await service.onSignal(USER, 'axis:content.text_message', { now: inside });
 
-    expect(creditPoints).toHaveBeenCalledWith(USER, 80, 'content.text_message');
+    expect(creditPoints).toHaveBeenCalledWith(USER, 80, 'content.text_message', { seal: expect.any(Function) });
     expect(db.dailyMission.rows[0]?.paidPoints).toBe(80);
   });
 
@@ -275,7 +275,7 @@ describe('MissionService.onSignal — la progression au geste', () => {
 
     await service.onSignal(USER, 'axis:content.text_message', { now: outside });
 
-    expect(creditPoints).toHaveBeenCalledWith(USER, 40, 'content.text_message');
+    expect(creditPoints).toHaveBeenCalledWith(USER, 40, 'content.text_message', { seal: expect.any(Function) });
   });
 
   it('un signal que la mission n’attend pas ne la touche pas', async () => {
@@ -336,6 +336,35 @@ describe('MissionService.onSignal — la progression au geste', () => {
 
     await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
     expect(db.dailyMission.rows[0]?.completedAt).not.toBeNull();
+  });
+
+  it('un crédit ÉCRIT dont la confirmation se perd ne se repaie pas : la mission reste faite (#22171)', async () => {
+    const { db, service, creditPoints } = setup();
+    insertMission(db, { target: 1, reward: 40 });
+    creditPoints.mockImplementationOnce(async (_userId, _points, _axis, options) => {
+      await db.prisma.$transaction(async (tx) => {
+        if (options?.seal && !(await options.seal(tx))) throw new Error('scellé deux fois');
+      });
+      throw new Error('issue de commit incertaine');
+    });
+
+    await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
+    await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
+
+    expect(creditPoints).toHaveBeenCalledTimes(1);
+    expect(db.dailyMission.rows[0]).toMatchObject({ completedAt: NOW, paidPoints: 40, creditedAt: NOW });
+  });
+
+  it('le sceau d’une mission ne passe qu’une fois : un crédit rejoué ne trouve plus rien à sceller (#22171)', async () => {
+    const { db, service, creditPoints } = setup();
+    insertMission(db, { target: 1, reward: 40 });
+    await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
+    const seal = creditPoints.mock.calls[0]?.[3]?.seal;
+
+    expect(seal).toEqual(expect.any(Function));
+    expect(await db.prisma.$transaction((tx) => seal!(tx))).toBe(true);
+    expect(await db.prisma.$transaction((tx) => seal!(tx))).toBe(false);
+    expect(db.dailyMission.rows[0]?.creditedAt).toEqual(NOW);
   });
 
   it('une mission dont `completedAt` est ABSENT (ligne écrite sans lui) avance, se termine et paie', async () => {
