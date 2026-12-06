@@ -1,8 +1,7 @@
 import Foundation
 
 // « TU AS LA CHARGE ? » — la lecture Swift de la demande VISIBLE de `packages/shared/types/battery.ts` (bas du fichier,
-// `batteryAsk*`) et de `battery-constants.ts` (`BATTERY_ASK_*`). Spec :
-// `docs/superpowers/specs/2026-12-06-ville-des-publications-et-tu-as-la-charge-design.md` § 2.
+// `batteryAsk*`) et de `battery-constants.ts` (`BATTERY_ASK_*`). Spec : « ville des publications et Tu as la charge ? », § 2.
 //
 // Le demandeur est NOMMÉ et joint son propre niveau (`own`) ; le destinataire répond OUI ou NON, et les deux réponses
 // envoient son niveau UNE fois. Fermer la notification ou la modale n'envoie rien. Les charges DESCENDANTES tolèrent un

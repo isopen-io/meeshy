@@ -19,7 +19,7 @@ public struct PrivacyPreferences: Codable, Equatable, Sendable {
     /// Meeshy (« X était sur Meeshy récemment », #8285). Activé par défaut ; la
     /// passerelle ne l'émet jamais si `showOnlineStatus` est coupé.
     public var notifyContactsOnReturn: Bool
-    /// Joindre la VILLE d'origine à mes publications (spec du 2026-12-06 § 1, `privacy.attachCityToPublications`).
+    /// Joindre la VILLE d'origine à mes publications (spec « ville des publications » § 1, `privacy.attachCityToPublications`).
     /// Activé par défaut, annoncé par les CGU ; coupé, le client n'envoie rien et la passerelle ignore toute origine.
     public var attachCityToPublications: Bool
     public var encryptionPreference: EncryptionPreference

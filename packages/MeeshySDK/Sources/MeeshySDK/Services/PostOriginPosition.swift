@@ -1,7 +1,7 @@
 import Foundation
 
 /// LA VILLE D'ORIGINE D'UNE PUBLICATION — le champ `originPosition` de `POST /posts`
-/// (`services/gateway/src/services/location/postOriginPosition.ts`, spec du 2026-12-06 § 1).
+/// (`services/gateway/src/services/location/postOriginPosition.ts`, spec « ville des publications » § 1).
 ///
 /// À la différence de `DiscoverabilityPrecision`, qui laisse le serveur seul arrondir une coordonnée que l'auteur a
 /// choisi de montrer, l'ORIGINE est arrondie ICI, avant l'envoi : c'est la position de l'appareil, jointe sans geste de

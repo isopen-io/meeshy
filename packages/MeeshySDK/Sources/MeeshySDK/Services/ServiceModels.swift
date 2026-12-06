@@ -162,7 +162,7 @@ public struct CreatePostRequest: Encodable {
     /// actifs et son créateur (`mayPublishInCommunity`). `nil` OMET la clé :
     /// une publication hors communauté, ce que tout client antérieur publie.
     public let communityId: String?
-    /// La VILLE d'où part la publication (spec du 2026-12-06 § 1), déjà ramenée à la grille CITY par
+    /// La VILLE d'où part la publication (spec « ville des publications » § 1), déjà ramenée à la grille CITY par
     /// `PostOriginPosition`. `nil` OMET la clé : pas d'autorisation de position, réglage coupé, ou position lente.
     public let originPosition: PostOriginPosition?
 

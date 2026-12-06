@@ -179,7 +179,7 @@ public struct NearbyPost: Decodable, Sendable, Identifiable {
     /// quantifié à 1° dessiné sans son cercle se lit comme une adresse.
     public let geoPrecision: DiscoverabilityPrecision?
 
-    /// D'où vient `geoPoint` (spec du 2026-12-06 § 1) : le LIEU donné par l'auteur (une épingle), ou la VILLE
+    /// D'où vient `geoPoint` (spec « ville des publications » § 1) : le LIEU donné par l'auteur (une épingle), ou la VILLE
     /// d'origine (une zone, jamais une épingle). Absent ou inconnu vaut `place`, ce que tout serveur d'avant servait.
     public let geoSource: PostGeoSource
     /// Le nom de la ville d'origine, quand l'appareil de l'auteur l'a géocodée ; sert de libellé à la zone.
