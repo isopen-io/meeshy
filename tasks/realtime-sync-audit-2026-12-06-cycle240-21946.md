@@ -287,6 +287,29 @@ l'isolation par compte, l'isolation par budget, le rendu qui traverse, la lectur
 commune, et **le redémarrage qui ne remet rien à zéro** — la seconde moitié du
 défaut, celle qu'un témoin d'instances seul ne voit pas.
 
+### Ce que la couche de grappe COÛTE, mesuré
+
+Chaque événement socket fait désormais un aller-retour Redis. Mesuré sur 2 000
+débits, après chauffe, contre un `redis-server` en loopback — qui est la
+topologie de production (#9232 : staging et production partagent un serveur
+physique) :
+
+| magasin | p50 | p95 | p99 |
+|---|---|---|---|
+| LOCAL seul (avant le lot) | 0,005 ms | 0,009 ms | 0,035 ms |
+| LOCAL + GRAPPE | 0,056 ms | 0,115 ms | 0,641 ms |
+
+**+51 µs au p50, +106 µs au p95**, pour un `pipeline` de deux commandes. À
+comparer à ce que fait le handler derrière : une lecture Prisma et une
+diffusion. Le budget le plus bavard du dépôt est `LOCATION_LIVE_UPDATE`
+(120/min par compte, soit 2 Hz) : 0,1 ms par geste n'y est pas mesurable.
+
+Le banc n'est pas committé, et c'est délibéré : une assertion de DURÉE en CI est
+instable, et un témoin qui tombe pour une raison qu'on ne contrôle pas apprend à
+ignorer les rouges. La mesure est ici, avec sa méthode
+(`checkLimit` en boucle, `process.hrtime.bigint`, quantiles sur l'échantillon
+trié) — reproductible, pas gardée.
+
 ### Budget de taille : quatrième cycle de suite, et cette fois la règle a tenu
 
 `MessageHandler.ts` est à 2 110 lignes, très au-delà du plafond, et mes deux
@@ -300,6 +323,24 @@ d'où est venue l'alerte : pas d'une relecture, mais d'un `wc -l` passé sur les
 fichiers touchés en même temps que les tailles des fichiers NEUFS. **La question
 « ai-je grossi un fichier déjà hors budget ? » se pose à `git diff --numstat`, et
 elle se pose à chaque lot, pas aux lots qui semblent gros.**
+
+## `dev` fusionnée, et pourquoi la mesure tient
+
+Directive 2026-11-15 : la branche doit CONTENIR la tête de `dev` avant la PR, et
+les gardes se rejouent sur l'arbre FUSIONNÉ.
+
+`dev` a avancé de **5 commits, 7 fichiers**, et les sept sont du Kotlin
+d'`apps/android` — **zéro fichier de la passerelle ou de `packages/shared`**.
+La fusion est donc sans conflit, et la suite entière de la passerelle, lancée
+avant elle, reste valide : aucun de ces fichiers n'est lu par un témoin de la
+passerelle.
+
+Ce n'est pas une dispense, c'est une mesure : `git diff --name-only
+$(git merge-base HEAD origin/dev)..origin/dev`. Et la plage est à **trois
+points de vue près** celle que le cycle 239 a dû corriger — `HEAD..origin/dev`
+mélange les deux apports et le fait dans le sens qui accuse l'autre.
+
+SHA de `dev` contenu : `4a4ca7fe9`.
 
 ## Suivis ouverts
 
