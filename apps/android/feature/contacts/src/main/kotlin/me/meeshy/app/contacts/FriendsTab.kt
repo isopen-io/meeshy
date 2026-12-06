@@ -53,8 +53,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,9 +64,9 @@ import me.meeshy.ui.component.people.ConnectControl
 import me.meeshy.ui.component.people.PeopleListSkeleton
 import me.meeshy.ui.component.people.PeopleSearchField
 import me.meeshy.ui.component.people.friendSuggestionReasonText
-import me.meeshy.ui.component.kit.MeeshyBadgeCount
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshySectionHeader
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
@@ -253,7 +251,7 @@ private fun friendsSectionTitle(key: String): String = when (key) {
 private fun LazyListScope.friendsSections(sections: FriendsSections, rail: SectionRailState<String>, actions: FriendsTabActions) {
     if (sections.toAnswer.isNotEmpty() && rail.shows(FriendsSections.TO_ANSWER)) {
         item(key = "friends-title-to-answer", contentType = "title") {
-            SectionTitle(friendsSectionTitle(FriendsSections.TO_ANSWER))
+            SectionTitle(friendsSectionTitle(FriendsSections.TO_ANSWER), sections.toAnswer.size)
         }
         items(sections.toAnswer, key = { "to-answer-${it.id}" }, contentType = { "received" }) { request ->
             ReceivedRequestRow(
@@ -268,7 +266,7 @@ private fun LazyListScope.friendsSections(sections: FriendsSections, rail: Secti
     if (sections.hasFriendsSection && rail.shows(FriendsSections.FRIENDS)) friendsSection(sections, actions)
     if (sections.suggestions.isNotEmpty() && rail.shows(FriendsSections.SUGGESTIONS)) {
         item(key = "friends-title-suggestions", contentType = "title") {
-            SectionTitle(friendsSectionTitle(FriendsSections.SUGGESTIONS))
+            SectionTitle(friendsSectionTitle(FriendsSections.SUGGESTIONS), sections.suggestions.size)
         }
         items(sections.suggestions, key = { "suggestion-${it.user.id}" }, contentType = { "suggestion" }) { row ->
             SuggestionRow(row = row, actions = actions, modifier = Modifier.animateItem())
@@ -278,11 +276,11 @@ private fun LazyListScope.friendsSections(sections: FriendsSections, rail: Secti
 
 /**
  * La section « Amis » (#22022) : mes amis, chacun avec ses boutons « écrire » et « caméra », puis les demandes que
- * j'ai envoyées sous le sous-titre « En attente · n », avec leurs lignes et leur « annuler » d'avant.
+ * j'ai envoyées sous le sous-titre « En attente » et son compte (`MeeshySectionHeader`), en lignes plates (#22117).
  */
 private fun LazyListScope.friendsSection(sections: FriendsSections, actions: FriendsTabActions) {
     item(key = "friends-title-friends", contentType = "title") {
-        SectionTitle(friendsSectionTitle(FriendsSections.FRIENDS))
+        SectionTitle(friendsSectionTitle(FriendsSections.FRIENDS), sections.friends.size)
     }
     items(sections.friends, key = { "friend-${it.id}" }, contentType = { "friend" }) { friend ->
         FriendRow(
@@ -301,13 +299,7 @@ private fun LazyListScope.friendsSection(sections: FriendsSections, actions: Fri
     }
     if (sections.pending.isEmpty()) return
     item(key = "friends-title-pending", contentType = "subtitle") {
-        SectionTitle(
-            stringResource(
-                R.string.contacts_rail_chip_count,
-                stringResource(R.string.contacts_discover_pending),
-                MeeshyBadgeCount.text(sections.pending.size).orEmpty(),
-            ),
-        )
+        SectionTitle(stringResource(R.string.contacts_discover_pending), sections.pending.size)
     }
     items(sections.pending, key = { "pending-${it.id}" }, contentType = { "sent" }) { request ->
         SentRequestRow(
@@ -342,14 +334,13 @@ private fun SearchAndInviteRow(query: String, onQueryChanged: (String) -> Unit, 
     }
 }
 
+/** L'en-tête d'une section de la vue Amis, avec son compte (iso `FriendsSectionList.header` iOS : `MeeshySectionHeader`). */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        fontSize = MeeshyFontSize.label,
-        fontWeight = FontWeight.SemiBold,
-        color = MeeshyTheme.tokens.textSecondary,
-        modifier = Modifier.padding(horizontal = MeeshySpacing.lg).semantics { heading() },
+private fun SectionTitle(text: String, count: Int) {
+    MeeshySectionHeader(
+        title = text,
+        count = count,
+        modifier = Modifier.padding(start = MeeshySpacing.lg, end = MeeshySpacing.lg, top = MeeshySpacing.md),
     )
 }
 
