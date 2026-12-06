@@ -380,3 +380,17 @@ extension View {
         modifier(MenuRungAnimation(isOpen: showMenu, delay: delay))
     }
 }
+
+/// Les disques cèdent la place à une liste défilée sous eux (#22115) : ils s'effacent, ne captent plus
+/// aucun toucher, et reviennent quand la liste revient en haut, où sa réserve la fait commencer sous eux.
+struct YieldsToScrolledList: ViewModifier {
+    @ObservedObject var signal: FloatingDiscsYield
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(signal.isYielding ? 0 : 1)
+            .allowsHitTesting(!signal.isYielding)
+            .accessibilityHidden(signal.isYielding)
+            .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: signal.isYielding)
+    }
+}
