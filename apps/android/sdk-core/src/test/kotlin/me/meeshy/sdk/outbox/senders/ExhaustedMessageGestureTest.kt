@@ -16,7 +16,6 @@ import me.meeshy.core.database.entity.OutboxEntity
 import me.meeshy.sdk.conversation.ChatMutationAdmission
 import me.meeshy.sdk.conversation.EndToEndRegimeKeeper
 import me.meeshy.sdk.conversation.MessageCollaboratorHarness
-import me.meeshy.sdk.conversation.MessageIngestPipeline
 import me.meeshy.sdk.conversation.MessageMutationsRepository
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.conversation.runHarnessTest
@@ -27,10 +26,13 @@ import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.CursorPagination
 import me.meeshy.sdk.model.MessagesApiResponse
+import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.api.MessageChatRestApi
 import me.meeshy.sdk.outbox.OutboxChatLanes
 import me.meeshy.sdk.outbox.OutboxLanes
+import me.meeshy.sdk.outbox.OutboxPlaintextAdmission
+import me.meeshy.sdk.outbox.SendFailureClassifier
 import me.meeshy.sdk.outbox.SendResult
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -231,8 +233,8 @@ class ExhaustedMessageGestureTest {
             api.readTheMessageAlone("m1")
         }
 
-    // — #19047: a deletion refused for good (404, 410) of a message the server no longer serves; the tombstone stays until the
-    //   server proves the message alive —
+    // — #19047, #22341: a refused deletion keeps its tombstone and its plaintext until the server proves something — a copy
+    //   served alive, the gateway's word that the message is gone, or a refusal it served once it found the message alive —
 
     private fun sealed(id: String, at: String) =
         message(id, at, content = "[Encrypted]").copy(isEncrypted = true, encryptionMode = "e2ee")
@@ -276,12 +278,13 @@ class ExhaustedMessageGestureTest {
         }
 
     /**
-     * Audit D1 (#22316) — a demoted moderator's deletion of another's message is refused (403), and the page the gateway
-     * serves under the history floor does not carry it: « absent » is no proof, the live message comes back and its
-     * plaintext stays in the vault — an erasure is irreversible.
+     * Audit D1 (#22316) — a moderator's deletion of another's message is refused for want of a reason (`400
+     * MODERATION_REASON_REQUIRED`, served once the gateway FOUND the message alive), and the page the gateway serves under the
+     * history floor does not carry it: « absent » is no proof of deletion, the refusal that just proved the message alive gives it
+     * back, and its plaintext stays in the vault — an erasure is irreversible.
      */
     @Test
-    fun `a deletion refused 403 whose read back is a page without the message gives it back, and erases nothing`() =
+    fun `a deletion refused once the gateway found the message alive, whose read back is a page without it, gives it back and erases nothing`() =
         runHarnessTest { harness ->
             harness.seedSynced(sealed("m1", T1))
             harness.seedSynced(sealed("m9", T9))
@@ -289,16 +292,76 @@ class ExhaustedMessageGestureTest {
             val repo = harness.repository(gatewayAnswering("m1", sealed("m9", T9)), erasures)
             repo.deleteOptimistic("m1")
 
-            DeleteMessageHandler(mockk(relaxed = true), repo)
-                .onExhausted(harness.exhausted(OutboxLanes.forMessage(CONVERSATION), reason = "Refused: HTTP 403 FORBIDDEN"))
+            DeleteMessageHandler(mockk(relaxed = true), repo).onExhausted(
+                harness.exhausted(OutboxLanes.forMessage(CONVERSATION), reason = "Refused: HTTP 400 MODERATION_REASON_REQUIRED"),
+            )
 
             assertThat(harness.cachedMessage("m1").deletedAt).isNull()
             assertThat(erasures.keys()).isEmpty()
         }
 
-    /** Audit A6 — the word « gone » is the gateway's CODE: a 410 coded for another reason erases nothing. */
+    /** #13790 — the signal channel an end-to-end conversation requires is refused once the message was found: it exists. */
     @Test
-    fun `a deletion refused in 410 coded for another reason, whose read back fails, gives the message back and erases nothing`() =
+    fun `a deletion refused for the signal channel, whose read back is a page without the message, gives it back and erases nothing`() =
+        runHarnessTest { harness ->
+            harness.seedSynced(sealed("m1", T1))
+            harness.seedSynced(sealed("m9", T9))
+            val erasures = harness.erasures()
+            val repo = harness.repository(gatewayAnswering("m1", sealed("m9", T9)), erasures)
+            repo.deleteOptimistic("m1")
+
+            DeleteMessageHandler(mockk(relaxed = true), repo).onExhausted(
+                harness.exhausted(OutboxLanes.forMessage(CONVERSATION), reason = OutboxPlaintextAdmission.REASON_SIGNAL_CHANNEL_REQUIRED),
+            )
+
+            assertThat(harness.cachedMessage("m1").deletedAt).isNull()
+            assertThat(erasures.keys()).isEmpty()
+        }
+
+    /**
+     * #22423 — even a refusal that proved the message alive gives nothing back on a read that never answered: the read of the next
+     * session may still serve it WHOLE, where a give-back now would leave it empty (the optimistic deletion emptied it).
+     */
+    @Test
+    fun `a deletion refused for the signal channel whose read back fails stays deleted, and erases nothing`() = runHarnessTest { harness ->
+        harness.seedSynced(sealed("m1", T1))
+        val erasures = harness.erasures()
+        val api = mockk<MessageApi> { coEvery { listAround(CONVERSATION, "m1", any()) } throws IOException("offline") }
+        val repo = harness.repository(api, erasures)
+        repo.deleteOptimistic("m1")
+
+        DeleteMessageHandler(mockk(relaxed = true), repo).onExhausted(
+            harness.exhausted(OutboxLanes.forMessage(CONVERSATION), reason = OutboxPlaintextAdmission.REASON_SIGNAL_CHANNEL_REQUIRED),
+        )
+
+        assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+        assertThat(erasures.keys()).isEmpty()
+    }
+
+    /**
+     * A 403 the auth middleware codes (`REGISTERED_USER_REQUIRED`) is answered BEFORE the route reads the message: it proves
+     * nothing of it, and a page without the message may as well mean it is gone — the tombstone and the plaintext stay.
+     */
+    @Test
+    fun `a deletion refused by a code answered before the message was read, whose read back is a page without it, stays deleted`() =
+        runHarnessTest { harness ->
+            harness.seedSynced(sealed("m1", T1))
+            harness.seedSynced(sealed("m9", T9))
+            val erasures = harness.erasures()
+            val repo = harness.repository(gatewayAnswering("m1", sealed("m9", T9)), erasures)
+            repo.deleteOptimistic("m1")
+
+            DeleteMessageHandler(mockk(relaxed = true), repo).onExhausted(
+                harness.exhausted(OutboxLanes.forMessage(CONVERSATION), reason = "Refused: HTTP 403 REGISTERED_USER_REQUIRED"),
+            )
+
+            assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+            assertThat(erasures.keys()).isEmpty()
+        }
+
+    /** Audit A6 — the word « gone » is the gateway's CODE: a 410 coded for another reason erases nothing, and proves nothing. */
+    @Test
+    fun `a deletion refused in 410 coded for another reason, whose read back fails, stays deleted and erases nothing`() =
         runHarnessTest { harness ->
             harness.seedSynced(sealed("m1", T1))
             val erasures = harness.erasures()
@@ -309,8 +372,84 @@ class ExhaustedMessageGestureTest {
             DeleteMessageHandler(mockk(relaxed = true), repo)
                 .onExhausted(harness.exhausted(OutboxLanes.forMessage(CONVERSATION), reason = "Refused: HTTP 410 CONVERSATION_CLOSED"))
 
-            assertThat(harness.cachedMessage("m1").deletedAt).isNull()
+            assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
             assertThat(erasures.keys()).isEmpty()
+        }
+
+    /**
+     * Audit 3, constat 1 — the gateway of `dev` and of production answers the DELETE of a message it already deleted with a 404
+     * WITHOUT a code (`services/gateway/src/routes/messages-writes.ts`, `findFirst({ id, deletedAt: null })` then
+     * `sendNotFound(reply, 'Message non trouvé')`): `ApiCall` codes it `HTTP_404`, the classifier retries it, and the row exhausts
+     * on « Transient delivery failure ». The read back does not serve the message (the list filters `deletedAt: null`). An answer
+     * lost after the server applied the deletion, a deletion made from another device, a moderator who deleted first: the
+     * message stays deleted — given back, its sealed plaintext would come back in clear from the vault.
+     */
+    @Test
+    fun `a deletion the current gateway already applied, whose answer was lost, stays deleted`() = runHarnessTest { harness ->
+        harness.seedSynced(sealed("m1", T1))
+        harness.seedSynced(sealed("m9", T9))
+        val erasures = harness.erasures()
+        val repo = harness.repository(gatewayAnswering("m1", sealed("m9", T9)), erasures)
+        repo.deleteOptimistic("m1")
+
+        DeleteMessageHandler(mockk(relaxed = true), repo)
+            .onExhausted(harness.exhausted(OutboxLanes.forMessage(CONVERSATION), reason = "Transient delivery failure"))
+
+        assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+    }
+
+    /** The link that makes the case above possible: the current gateway's 404 on a deletion never reads as « gone ». */
+    @Test
+    fun `the current gateway's codeless 404 on a deletion is transient, and its exhaustion never reads as gone`() {
+        val refusal = ApiError(message = "Message non trouvé", code = "HTTP_404", httpStatus = 404)
+
+        assertThat(SendFailureClassifier.classify(refusal)).isEqualTo(SendResult.TransientFailure)
+        assertThat(SendFailureClassifier.refusedAsGone("Transient delivery failure")).isFalse()
+    }
+
+    /**
+     * The witness of `dev` « a deletion refused in 410 of a message the server no longer serves stays deleted, and its plaintext
+     * erasure is recorded », replayed with its ORIGINAL reason (« refused for good »: no word of the gateway). It fell on the lot
+     * (audit 3, constat 1): the bubble came back alive. Its « erasure recorded » half falls with #22341 and ADR-038 — a page
+     * without the message is no proof of deletion, and an erasure is irreversible: the plaintext waits in the vault for a proof.
+     */
+    @Test
+    fun `a deletion refused for good of a message the server no longer serves stays deleted, its plaintext kept until a proof`() =
+        runHarnessTest { harness ->
+            harness.seedSynced(sealed("m1", T1))
+            harness.seedSynced(sealed("m9", T9))
+            val erasures = harness.erasures()
+            val repo = harness.repository(gatewayAnswering("m1", sealed("m9", T9)), erasures)
+            repo.deleteOptimistic("m1")
+
+            DeleteMessageHandler(mockk(relaxed = true), repo).onExhausted(harness.exhausted(OutboxLanes.forMessage(CONVERSATION)))
+
+            assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+            assertThat(harness.cachedMessage("m1").content).isEmpty()
+            assertThat(erasures.keys()).isEmpty()
+        }
+
+    /**
+     * Audit 3, constat 6 — a newer deletion of the same message still waits in the queue: the tombstone the message carries is
+     * its own. The drainer's settlement of the older row neither reads nor lifts it, and marks the old row settled.
+     */
+    @Test
+    fun `an exhausted deletion leaves the tombstone of another deletion of the same message still in the queue`() =
+        runHarnessTest { harness ->
+            harness.seedSynced(message("m1", T1, content = "bonjour"))
+            val api = gateway(served = message("m1", T1, content = "bonjour"))
+            val repo = harness.repository(api)
+            repo.deleteOptimistic("m1")
+            repo.deleteOptimistic("m1")
+            val older = harness.outbox.deliverable(OutboxLanes.forMessage(CONVERSATION)).first()
+            harness.outbox.markExhausted(older.cmid, "Transient delivery failure")
+            val marks = SyncMetaRefusedDeletionMarks(harness.database.syncMetaDao(), harness.clock)
+
+            DeleteMessageHandler(api, repo, settledMarks = marks).onExhausted(checkNotNull(harness.outbox.row(older.cmid)))
+
+            assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+            coVerify(exactly = 0) { api.listAround(any(), any(), any()) }
+            assertThat(marks.isSettled(older.cmid)).isTrue()
         }
 
     @Test
@@ -374,44 +513,73 @@ class ExhaustedMessageGestureTest {
     /**
      * Audit A1 — the settlement starts once the row is EXHAUSTED, and nothing replayed it: interrupted (the worker stopped)
      * while the server was asked, it left a LIVE message « deleted » for good, since no served copy lifts a local tombstone
-     * once its deletion left the queue. It now runs out of reach of cancellation, its read bounded in time.
+     * once its deletion left the queue. It runs out of reach of cancellation, its read bounded in time; a read that never
+     * answered proves nothing (#22423), so the row is left for the replay, whose read gives the live message back WHOLE.
      */
     @Test
-    fun `a refused deletion interrupted while the server is asked still gives the live message back`() = runHarnessTest { harness ->
-        harness.seedSynced(sealed("m1", T1))
-        val asked = CompletableDeferred<Unit>()
-        val api = mockk<MessageApi> {
-            coEvery { listAround(CONVERSATION, "m1", any()) } coAnswers {
-                asked.complete(Unit)
-                awaitCancellation()
+    fun `a refused deletion interrupted while the server is asked is left for the replay, which gives the live message back`() =
+        runHarnessTest { harness ->
+            harness.seedSynced(sealed("m1", T1))
+            val asked = CompletableDeferred<Unit>()
+            val api = mockk<MessageApi> {
+                coEvery { listAround(CONVERSATION, "m1", any()) } coAnswers {
+                    asked.complete(Unit)
+                    awaitCancellation()
+                }
             }
+            val repo = harness.repository(api, harness.erasures())
+            repo.deleteOptimistic("m1")
+            val row = harness.exhausted(OutboxLanes.forMessage(CONVERSATION))
+
+            coroutineScope {
+                val settling = launch(Dispatchers.Default) { repo.settleRefusedDeletion(CONVERSATION, "m1", readBackBudgetMillis = 100) }
+                asked.await()
+                settling.cancelAndJoin()
+            }
+            assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+
+            coEvery { api.listAround(CONVERSATION, "m1", any()) } returns ApiResponse(success = true, data = listOf(sealed("m1", T1)))
+            val marks = SyncMetaRefusedDeletionMarks(harness.database.syncMetaDao(), harness.clock)
+            DeleteMessageHandler(mockk(relaxed = true), repo, settledMarks = marks).replaySettlement(row)
+
+            assertThat(harness.cachedMessage("m1").deletedAt).isNull()
         }
-        val repo = harness.repository(api, harness.erasures())
+
+    /**
+     * #22423 — a read that never answered proves nothing: the drainer gives nothing back blindly (it came back alive and EMPTY,
+     * the optimistic deletion having emptied it), erases nothing, and leaves the row unmarked for the replay of the next session.
+     */
+    @Test
+    fun `a deletion refused whose read back fails proves nothing: it stays deleted, erases nothing, and waits for the replay`() =
+        runHarnessTest { harness ->
+            harness.seedSynced(sealed("m1", T1))
+            val erasures = harness.erasures()
+            val api = mockk<MessageApi> { coEvery { listAround(CONVERSATION, "m1", any()) } throws IOException("offline") }
+            val repo = harness.repository(api, erasures)
+            repo.deleteOptimistic("m1")
+            val row = harness.exhausted(OutboxLanes.forMessage(CONVERSATION))
+            val marks = SyncMetaRefusedDeletionMarks(harness.database.syncMetaDao(), harness.clock)
+
+            DeleteMessageHandler(mockk(relaxed = true), repo, settledMarks = marks).onExhausted(row)
+
+            assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+            assertThat(erasures.keys()).isEmpty()
+            assertThat(marks.isSettled(row.cmid)).isFalse()
+        }
+
+    /** #22423 — the read back answers later than its budget: the message is never handed back as a live empty bubble. */
+    @Test
+    fun `a refused deletion whose read back outlasts its budget is never given back empty`() = runHarnessTest { harness ->
+        harness.seedSynced(message("m1", T1, content = "bonjour"))
+        val api = mockk<MessageApi> { coEvery { listAround(CONVERSATION, "m1", any()) } coAnswers { awaitCancellation() } }
+        val repo = harness.repository(api)
         repo.deleteOptimistic("m1")
         harness.exhausted(OutboxLanes.forMessage(CONVERSATION))
 
-        coroutineScope {
-            val settling = launch(Dispatchers.Default) { repo.settleRefusedDeletion(CONVERSATION, "m1", readBackBudgetMillis = 100) }
-            asked.await()
-            settling.cancelAndJoin()
-        }
-        MessageIngestPipeline(harness.database).ingest(listOf(sealed("m1", T1)), harness.clock.now)
+        val decided = repo.settleRefusedDeletion(CONVERSATION, "m1", readBackBudgetMillis = 100)
 
-        assertThat(harness.cachedMessage("m1").deletedAt).isNull()
-    }
-
-    @Test
-    fun `a deletion refused whose read back fails proves nothing, and erases nothing`() = runHarnessTest { harness ->
-        harness.seedSynced(sealed("m1", T1))
-        val erasures = harness.erasures()
-        val api = mockk<MessageApi> { coEvery { listAround(CONVERSATION, "m1", any()) } throws IOException("offline") }
-        val repo = harness.repository(api, erasures)
-        repo.deleteOptimistic("m1")
-
-        DeleteMessageHandler(mockk(relaxed = true), repo).onExhausted(harness.exhausted(OutboxLanes.forMessage(CONVERSATION)))
-
-        assertThat(harness.cachedMessage("m1").deletedAt).isNull()
-        assertThat(erasures.keys()).isEmpty()
+        assertThat(decided).isFalse()
+        assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
     }
 
     private companion object {

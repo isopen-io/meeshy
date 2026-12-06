@@ -75,7 +75,7 @@ class RefusedDeletionReplayAttackTest {
     /**
      * Audit D1 — the drainer's own settlement, a message already given back alive: the read served a page without it (a
      * history floor, #22313), and the gateway's refusal said « gone ». Neither is a proof for a message that is not marked
-     * deleted: its plaintext is not erased.
+     * deleted: its plaintext is not erased. The page alone decides nothing at all (#22341).
      */
     @Test
     fun `an absent read never erases the plaintext of a message that is not marked deleted`() = runHarnessTest { harness ->
@@ -96,7 +96,7 @@ class RefusedDeletionReplayAttackTest {
             erasures = erasures,
         )
 
-        assertThat(repo.settleRefusedDeletion(CONVERSATION, "m1")).isTrue()
+        assertThat(repo.settleRefusedDeletion(CONVERSATION, "m1")).isFalse()
         coEvery { api.listAround(CONVERSATION, "m1", any()) } returns ApiResponse(success = false)
         assertThat(repo.settleRefusedDeletion(CONVERSATION, "m1", refusedAsGone = true)).isTrue()
 
