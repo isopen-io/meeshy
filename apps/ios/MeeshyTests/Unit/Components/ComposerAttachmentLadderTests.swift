@@ -216,10 +216,11 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     private var conversationOffer: ComposerAttachmentOffer { makeOffer(recentMediaStrip: true) }
 
     /// Fil de commentaires (`FeedCommentsSheet`) : photothèque avec récents,
-    /// fichier, position et vocal — ni sticker, ni emoji, ni contact, ni sondage.
+    /// fichier, position, vocal et la porte Sticker de l'environnement — ni
+    /// emoji, ni contact, ni sondage (relevé en recette le 2026-12-06).
     private var commentsOffer: ComposerAttachmentOffer {
         makeOffer(recentMediaStrip: true, camera: false, sources: false, contact: false,
-                  poll: false, emoji: false, sticker: false)
+                  poll: false, emoji: false)
     }
 
     /// Story (`StoryViewerView+CanvasComposerBar`) : photothèque sans bande,
@@ -245,8 +246,8 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         XCTAssertEqual(plus(conversationOffer), [.file, .sources, .contact, .poll, .location])
     }
 
-    func test_tabs_comments_servesRecentsAndPlusOnly() {
-        XCTAssertEqual(tabs(commentsOffer), [.recents, .plus])
+    func test_tabs_comments_servesRecentsStickersAndPlus() {
+        XCTAssertEqual(tabs(commentsOffer), [.recents, .stickers, .plus])
         XCTAssertEqual(plus(commentsOffer), [.file, .location])
     }
 
