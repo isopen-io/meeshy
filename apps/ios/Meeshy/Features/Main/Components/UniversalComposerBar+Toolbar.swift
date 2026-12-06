@@ -65,14 +65,13 @@ extension UniversalComposerBar {
             // sous les portes de droite dès que la rangée débordait.
             languageSelectorPill
         } trailing: {
-            if let maxLen = maxLength {
-                let count = text.count
-                if count > Int(Double(maxLen) * 0.8) {
-                    Text("\(count)/\(maxLen)")
-                        .font(.system(.caption2, design: .monospaced)).fontWeight(.semibold)
-                        .foregroundColor(count >= maxLen ? MeeshyColors.error : mutedColor)
-                        .transition(.opacity)
-                }
+            // Loi 13 (#22490) : visible à 50 restants, négatif et rouge au-delà.
+            let budget = characterBudget
+            if let compte = budget.label {
+                Text(compte).font(.system(.caption2, design: .monospaced)).fontWeight(.semibold)
+                    .foregroundColor(budget.blocksSend ? MeeshyColors.error : mutedColor)
+                    .accessibilityLabel(budget.spoken() ?? compte)
+                    .transition(.opacity)
             }
 
             // **La caméra à l'angle droit du verre** (#9082), juste avant le ⌄ ;

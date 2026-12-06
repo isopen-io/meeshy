@@ -74,7 +74,7 @@ extension UniversalComposerBar {
 
     @ViewBuilder
     var actionButton: some View {
-        let isReady = (effectiveIsRecording || hasContent) && !externalIsSending
+        let isReady = (effectiveIsRecording || hasContent) && !externalIsSending && !characterBudget.blocksSend
         let slot = actionSlot
         // `slot == .quickEmoji` implique déjà « rien à envoyer » — donc
         // `isReady == false`. Le redoubler ici ferait croire à deux conditions
@@ -383,6 +383,7 @@ extension UniversalComposerBar {
     // ========================================================================
 
     func handleSend() {
+        guard !characterBudget.blocksSend else { return HapticFeedback.error() } // #22490 : la frappe continue, rien ne part
         onAnyInteraction?()
         RecentEmojiStore.record(RecentEmojiHistory.emojis(in: text))
 

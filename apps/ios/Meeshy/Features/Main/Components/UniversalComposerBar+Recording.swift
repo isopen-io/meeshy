@@ -125,9 +125,6 @@ extension UniversalComposerBar {
                                                                   sender: .init(hasCustomSend: onCustomSend != nil))
                             return
                         }
-                        if let maxLen = resolvedMaxLength, newValue.count > maxLen {
-                            text = String(newValue.prefix(maxLen))
-                        }
                     }
             }
         }

@@ -509,6 +509,9 @@ struct UniversalComposerBar: View {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Même limite que le collage : celle du mode, sinon d'un message (#22490).
+    var characterBudget: ComposerCharacterBudget { .resolve(text: text, limit: pasteLimit) }
+
     var hasContent: Bool {
         hasText || !allAttachments.isEmpty || externalHasContent
     }
