@@ -18,9 +18,13 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.battery.DeviceBatteryReader
 import me.meeshy.sdk.location.awaitFreshLocationFix
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.StatusEntry
 import me.meeshy.sdk.model.battery.BatteryReading
 import me.meeshy.sdk.model.location.GeoPoint
+import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.status.StatusFeedMode
+import me.meeshy.sdk.status.StatusRepository
 
 /** Une bannière de la carte unifiée, iso `UnifiedMapNotice` (iOS). */
 enum class UnifiedMapNotice { LOCATION_REFUSED }
@@ -28,8 +32,8 @@ enum class UnifiedMapNotice { LOCATION_REFUSED }
 /** Ce que « ma position » répond : demander l'accès (l'hôte lance la demande système), ou relever. */
 enum class OwnMapLocate { ASK_ACCESS, LOCATING }
 
-/** Mon visage sur la carte : l'avatar complet ; l'humeur se lit par [userId] dans le chrome social, comme partout. */
-data class OwnMapFace(val userId: String, val name: String, val avatarUrl: String?)
+/** Mon visage sur la carte : l'avatar complet et mon humeur (celle de mon statut vivant ; `null`, aucune). */
+data class OwnMapFace(val userId: String, val name: String, val avatarUrl: String?, val moodEmoji: String?)
 
 /** Moi sur la carte : où l'appareil me place, si l'accès est refusé, mon visage, et le jeton du vol vers moi. */
 data class OwnMapPositionState(
@@ -38,7 +42,12 @@ data class OwnMapPositionState(
     val face: OwnMapFace? = null,
     val flight: Int = 0,
     val battery: BatteryReading? = null,
+    val isGranted: Boolean = false,
+    val moodEmoji: String? = null,
 ) {
+    /** L'un des quatre états d'iOS (#22230), pour ma carte de configuration. */
+    val access: OwnMapAccess get() = OwnMapAccess.of(granted = isGranted, refused = isRefused, hasPosition = point != null)
+
     val notices: List<UnifiedMapNotice> get() = if (isRefused) listOf(UnifiedMapNotice.LOCATION_REFUSED) else emptyList()
 }
 
@@ -53,32 +62,48 @@ class OwnMapPositionViewModel internal constructor(
     private val freshFix: suspend () -> GeoPoint?,
     currentUser: StateFlow<MeeshyUser?>,
     private val readBattery: () -> BatteryReading?,
+    private val readStatuses: suspend () -> List<StatusEntry>,
+    private val clock: () -> Long,
 ) : ViewModel() {
 
     @Inject
-    constructor(@ApplicationContext context: Context, session: SessionRepository, battery: DeviceBatteryReader) : this(
+    constructor(
+        @ApplicationContext context: Context,
+        session: SessionRepository,
+        battery: DeviceBatteryReader,
+        statuses: StatusRepository,
+    ) : this(
         isGranted = { context.hasLocationAccess() },
         freshFix = { context.awaitFreshLocationFix()?.let { GeoPoint(it.latitude, it.longitude) } },
         currentUser = session.currentUser,
         readBattery = battery::read,
+        readStatuses = { (statuses.list(StatusFeedMode.FRIENDS) as? NetworkResult.Success)?.data?.statuses.orEmpty() },
+        clock = System::currentTimeMillis,
     )
 
     private val located = MutableStateFlow(OwnMapPositionState())
 
-    val state: StateFlow<OwnMapPositionState> = combine(located, currentUser) { position, user ->
-        position.copy(face = user?.let { OwnMapFace(it.id, it.displayName?.takeIf(String::isNotBlank) ?: it.username, it.avatar) })
+    private val statuses = MutableStateFlow<List<StatusEntry>>(emptyList())
+
+    val state: StateFlow<OwnMapPositionState> = combine(located, currentUser, statuses) { position, user, served ->
+        val mood = user?.let { OwnMood.of(served, it.id, clock()) }
+        position.copy(
+            moodEmoji = mood,
+            face = user?.let { OwnMapFace(it.id, it.displayName?.takeIf(String::isNotBlank) ?: it.username, it.avatar, mood) },
+        )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, OwnMapPositionState())
 
     /** À l'ouverture : relève ma position si l'accès est déjà accordé ; ne demande jamais rien. */
     fun appeared() {
         rereadBattery()
-        if (isGranted()) relocate(flies = false)
+        viewModelScope.launch { statuses.value = readStatuses() }
+        if (rereadAccess()) relocate(flies = false)
     }
 
     /** « Ma position » : sans accès, l'hôte le demande ; avec, on relève et la carte vole vers moi. */
     fun locate(): OwnMapLocate {
         rereadBattery()
-        if (!isGranted()) return OwnMapLocate.ASK_ACCESS
+        if (!rereadAccess()) return OwnMapLocate.ASK_ACCESS
         relocate(flies = true)
         return OwnMapLocate.LOCATING
     }
@@ -86,14 +111,20 @@ class OwnMapPositionViewModel internal constructor(
     /** La réponse de la demande système. */
     fun accessResolved(granted: Boolean) {
         if (!granted) {
-            located.value = located.value.copy(isRefused = true)
+            located.value = located.value.copy(isRefused = true, isGranted = false)
             return
         }
-        located.value = located.value.copy(isRefused = false)
+        located.value = located.value.copy(isRefused = false, isGranted = true)
         relocate(flies = true)
     }
 
     /** Ma batterie, lue sur l'APPAREIL : elle ne dépend ni de l'accès à la position ni de ce que le serveur sert. */
+    private fun rereadAccess(): Boolean {
+        val granted = isGranted()
+        located.value = located.value.copy(isGranted = granted)
+        return granted
+    }
+
     private fun rereadBattery() {
         located.value = located.value.copy(battery = readBattery() ?: located.value.battery)
     }

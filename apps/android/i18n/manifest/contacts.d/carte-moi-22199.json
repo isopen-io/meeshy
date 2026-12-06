@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.notice.location",
+          "androidName": "map_notice_location_refused",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.button.locate",
+          "androidName": "map_locate",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.button.locateRefused",
+          "androidName": "map_locate_refused",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.self.stopAll",
+          "androidName": "map_self_stop_all",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.nearby.nobody",
+          "androidName": "map_self_status_nobody",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.self.locating",
+          "androidName": "map_self_locating",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.self.askable",
+          "androidName": "map_self_askable",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.self.refused",
+          "androidName": "map_self_refused",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.self.enableLocation",
+          "androidName": "map_self_enable",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.self.fold",
+          "androidName": "map_self_fold",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.self.open",
+          "androidName": "map_self_open",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.self.batteryLevel",
+          "androidName": "map_self_battery_level",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.self.settings",
+          "androidName": "map_self_settings_action",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.self.manage",
+          "androidName": "map_self_manage",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.nearby.seenBy",
+          "androidName": "map_self_status_seen_by",
+          "status": "candidate"
+        }
+      ]
+    }
+  }
+}
