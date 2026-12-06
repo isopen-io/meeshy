@@ -13,6 +13,7 @@ export const PRESS_MARKS = [
   'data-press-host',
   'call-button-press',
   'call-press',
+  'content-press',
 ];
 
 const TAGS = ['button', 'Link'];

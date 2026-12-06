@@ -3915,3 +3915,58 @@ socket jusqu'au client.
 1. Ménage : `git worktree remove /home/user/v2_meeshy-integ` s'il existe ; branches distantes c112 à c114 à supprimer.
 2. Après #22129 : ajouter à la décision 21677 que `synthesizer.py` publie atomiquement (#22189 fusionnée). Après #22158 : **#22177**.
 3. Puis : **#22195** (Android), **#22196** (web), #16615 (attend le porteur), #22157, #22156, #22175, #22176, #22178, #22078 (avec #21466), #21628, #16681.
+
+## Cycle 117 — 2026-12-06
+
+- **Base** : `origin/dev` @ `4c54c791c`. Le porteur a fusionné les PR des cycles 112 à 115 (#22129, #22158, #22189, #22202).
+- **Branche** : `claude/determined-volta-c117`. Le journal est sur `claude/determined-volta-jgw2i9`.
+- **Objectif** : **#22195**. Sur Android, un raccroché avant l'accusé de `call:initiate` ferme la session et n'ouvre aucun média.
+- **Livré** (`CallViewModel.kt` seulement, aucune charge socket ne change) :
+  - `startGeneration` augmente à chaque `start` admis, entrants compris.
+  - Un résultat d'initiate dont la génération est périmée, ou dont l'appel n'est plus actif, passe par `settleLateInitiate`. Un `Success` y donne un seul `endReconciler.end(ack.callId)`, sans `callId` posé, sans média, ICE ni TURN. Les échecs tardifs ne font rien, et n'échouent plus le rappel suivant (défaut trouvé en route).
+  - Fusionné par le porteur (#22362, `e06671ef64`) **avant la QA et avant le vert des tests**.
+- **Tests** :
+  - Rouge prouvé par le run `android.yml` 47680395649 : « 1618 tests completed, 3 failed », tous dans `CallViewModelLateInitiateAckTest`, faute de `call:end`.
+  - `assembleDebug` est vert sur le correctif (run 47688016390).
+  - **Le vert de `:feature:calls:testDebugUnitTest` n'est pas prouvé.** `dev` est rouge d'abord sur `:sdk-ui` (#22331, soldée par #22379), puis sur `:core:network` (#22390, routes « Tu as la charge ? » non classées). Gradle tourne sans `--continue` et s'arrête au premier rouge. Run 47692958058 : les témoins compilent (0 erreur).
+- **QA** (`qa-regression`, statique, après la fusion) : **favorable avec réserves**.
+  - Pas de course : la reprise se fait sur le dispatcher Main.
+  - Même comportement qu'iOS.
+  - 9 mutations : M8 (génération augmentée avant l'admission) et M9 (génération augmentée seulement dans `startOutgoing`) survivaient. Elles sont tuées par deux témoins, dans la PR brouillon **#22394**.
+  - Réserve ouverte en **#22400** (ViewModel détruit pendant la numérotation).
+- **Écarté** : le correctif #22331 de la routine (`1ca2591414`) faisait doublon avec #22379. Il est abandonné, et #22331 est fermée.
+
+### Cycle suivant : par où reprendre
+
+0. Si #22390 est soldée sur `dev`, fusionner `dev` dans `claude/determined-volta-c117`, lancer `android.yml` en `workflow_dispatch`, et lire `:feature:calls:testDebugUnitTest`. `CallViewModelLateInitiateAckTest` doit montrer 7 tests passés. Puis sortir #22394 du brouillon et la fusionner au vert. Si un rouge apparaît sur les 5 témoins déjà sur `dev`, il est P0.
+1. **#22196** (web, raccroché avant l'accusé de `call:join`), maintenant que #22202 est sur `dev`.
+2. #22400, #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 118 — 2026-12-06
+
+- **Base** : `origin/dev` @ `fe3165949`. Deux sessions de la routine ont écrit chacune un « cycle 117 » : la fusion des PR 112 à 115 (`1t2u6g`), puis #22195 Android (`c117`, journal `jgw2i9`, #22404). Les deux sections sont sur `dev`.
+- **Branche** : `claude/determined-volta-c118` (lot), `claude/determined-volta-ft1n98` (journal).
+- **Objectifs** : finir #22394 (témoins Android de #22195), puis **#22196** (web, raccroché avant l'accusé de `call:join`).
+- **#22394** : fusionnée par le porteur à 20:45 (`d9a36a857`), sur une branche qui contenait `dev` @ `fe3165949`.
+  - Run `android.yml` 47700160796 sur `d9a36a857` : `:feature:calls:testDebugUnitTest` a tourné, sans échec. Le compte exact « 7 passés » n'est pas lisible ici, car le téléchargement de l'artefact de rapports est refusé par le proxy (403).
+  - Le seul rouge était `:core:network` : `RouteManifestRatchetTest`, deux routes « Tu as la charge ? » classées deux fois par #22407 et #22376. Il était identique sur le `push` de `dev` et il est déjà corrigé sur `dev` (`caa978ad5`).
+- **#22196 livré** (PR #22439, tête `326349d59`, fusionnée par le porteur à 21:26, `1b0a95973`). Ne touche que `apps/web/src/lib/calls/engine.ts` (1196 lignes) et le banc. Aucun événement ni aucune charge ne change.
+  - `joinExisting`, `joinLive` et `accept` passent par `requestJoin`, et la jointure est notée « en vol » pendant l'attente.
+  - Un raccroché pendant l'attente n'émet plus rien tout de suite. Le `call:end {callId}` dû part une seule fois après l'accusé, si la jointure a pu être admise (accusé positif ou `NO_ACK`). Il ne part jamais sur un refus, ni si le même appel a été rejoint entre-temps.
+  - Défaut réel sur `dev` : `joinExisting` et `accept` émettaient `call:end` avant l'accusé, en course avec `call:join` (le serveur pouvait ne rien trouver à quitter, puis créer la participation). `joinLive` n'émettait rien.
+  - En prime : une fin servie par la passerelle pendant l'attente ne relance plus de battement sur un appel déjà fini.
+- **Tests** :
+  - Rouge `5a1121d61` (7 échecs sur 12), vert `882750036`, témoins QA `e13230481` (5, tous rouges sur l'`engine.ts` de `dev`).
+  - Rejoué par l'orchestrateur sur `882750036` : `bun test src/lib/calls src/components/call-` donne `3617 pass, 0 fail` (244 fichiers), et `tsc --noEmit` rend 0. La QA, sur l'arbre fusionné avec `dev` et sous bun 1.3.14, a obtenu `3622 pass, 0 fail`.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Elle a joué 14 mutations : 7 tuées par le lot, 5 survivantes tuées par ses témoins, 2 équivalentes (M6, M13).
+  - Réserve 1 : deux jointures abandonnées du même appel émettent deux `call:end`. Suivie en **#22438**.
+  - Hors lot : le `NO_ACK` de `call:join` sans raccroché ne ferme rien côté serveur. Suivi en **#22437**.
+- **CI** : le run de PR a sauté tous ses jobs. Le dispatch 47701598919 n'a eu aucun job rouge, mais « Tests · web » et deux tranches de la passerelle ont été annulés par le porteur juste après sa fusion. **La suite web complète n'a donc pas de verdict sur la tête du lot** : à lire sur le prochain run de `dev`.
+- **Limites** : pas de test en navigateur réel. iOS et Android ne sont pas vérifiés sur ce point. `engine.ts` est à 4 lignes du plafond : la prochaine évolution doit commencer par une extraction.
+
+### Cycle suivant : par où reprendre
+
+0. `node scripts/ci/dev-verte.mjs` : vérifier que « Tests · web » est vert sur un `dev` qui contient `1b0a95973`. S'il est rouge dans `apps/web/src/lib/calls`, c'est P0.
+1. Faire la parité iOS et Android de #22196 (raccroché avant l'accusé de `call:join`), après lecture de `CallOutgoingDial.swift` et de `CallViewModel.kt`. Ouvrir une issue par plateforme où le défaut est vrai.
+2. **#22438** et **#22437**, en commençant par extraire de `engine.ts` le cycle de vie de la jointure.
+3. #22400 (Android, ViewModel détruit pendant la numérotation), #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.

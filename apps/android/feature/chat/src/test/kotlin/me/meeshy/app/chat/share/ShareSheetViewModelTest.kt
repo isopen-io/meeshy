@@ -108,7 +108,7 @@ class ShareSheetViewModelTest {
     ): Harness {
         val links = mockk<PostShareLinkService>()
         coEvery { links.resolve(any(), any()) } returns
-            if (trackedLink != null) PostShareTarget(trackedLink, tracked = true) else PostShareTarget("https://meeshy.me/feeds/post/x", tracked = false)
+            if (trackedLink != null) PostShareTarget(trackedLink, tracked = true) else PostShareTarget("https://meeshy.me/post/x", tracked = false)
         val conversationRepo = mockk<ConversationRepository>(relaxed = true)
         every { conversationRepo.conversationsStream(any(), any()) } returns stream
         if (resolution != null) coEvery { conversationRepo.directConversationWith(any(), any()) } returns resolution

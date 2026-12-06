@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // MARK: - Une liste commence sous les disques flottants (#22115)
@@ -49,6 +50,34 @@ public nonisolated enum FloatingDiscsClearance {
     public static func isAtRest(scrollOffset: CGFloat) -> Bool {
         abs(scrollOffset) < 0.5
     }
+
+    /// Hors du repos, les lignes défilent SOUS les disques : aucune réserve ne les évite plus. Les disques
+    /// cèdent alors la place, et reviennent quand la liste revient en haut, où la réserve la dégage.
+    public static func discsYield(listIsAtRest: Bool, discs: [CGRect]) -> Bool {
+        !listIsAtRest && !discs.isEmpty
+    }
+}
+
+// MARK: - Les disques cèdent la place à une liste défilée
+
+/// Ce que la racine lit pour effacer ses disques : vrai tant qu'au moins une liste active est défilée
+/// sous eux (`FloatingDiscsClearance.discsYield`). Chaque liste parle sous son identifiant, et se retire
+/// en quittant l'écran, pour qu'une liste fermée en cours de défilement ne garde pas les disques cachés.
+@MainActor
+public final class FloatingDiscsYield: ObservableObject {
+    @Published public private(set) var isYielding = false
+    private var awayLists: Set<UUID> = []
+
+    public init() {}
+
+    /// Une deinit isolée au MainActor tue xctest au démontage (Swift #85663).
+    nonisolated deinit {}
+
+    public func list(_ id: UUID, yields: Bool) {
+        if yields { awayLists.insert(id) } else { awayLists.remove(id) }
+        let next = !awayLists.isEmpty
+        if next != isYielding { isYielding = next }
+    }
 }
 
 // MARK: - Les disques au repos, publiés par la racine
@@ -61,6 +90,10 @@ private struct FloatingDiscsReserveKey: EnvironmentKey {
     static let defaultValue: CGFloat = 0
 }
 
+private struct FloatingDiscsYieldKey: EnvironmentKey {
+    static let defaultValue: FloatingDiscsYield? = nil
+}
+
 public extension EnvironmentValues {
     /// Les disques flottants au repos, en coordonnées globales. La racine iPhone les publie dès qu'elle
     /// connaît sa géométrie, y compris sous un écran profond, un réel ou l'onboarding (au retour, la
@@ -69,6 +102,12 @@ public extension EnvironmentValues {
     var floatingDiscFrames: [CGRect] {
         get { self[FloatingDiscFramesKey.self] }
         set { self[FloatingDiscFramesKey.self] = newValue }
+    }
+
+    /// Le signal par lequel une liste défilée efface les disques de la racine ; `nil` hors de la racine iPhone.
+    var floatingDiscsYield: FloatingDiscsYield? {
+        get { self[FloatingDiscsYieldKey.self] }
+        set { self[FloatingDiscsYieldKey.self] = newValue }
     }
 
     /// La réserve que `clearsFloatingDiscs(isAtRest:)` calcule pour son contenu ; lue par
@@ -112,7 +151,10 @@ private final class FloatingDiscsListTopProbe {
 
 private struct FloatingDiscsClearanceModifier: ViewModifier {
     let isAtRest: Bool
+    let isActive: Bool
     @Environment(\.floatingDiscFrames) private var discs
+    @Environment(\.floatingDiscsYield) private var yieldSignal
+    @State private var listId = UUID()
     @ScaledMetric(relativeTo: .body) private var leadZone = FloatingDiscsClearance.leadZone
     @State private var listTop: CGFloat?
     @State private var probe = FloatingDiscsListTopProbe()
@@ -130,7 +172,15 @@ private struct FloatingDiscsClearanceModifier: ViewModifier {
                 probe.measured = measured
                 settle()
             }
-            .adaptiveOnChange(of: isAtRest) { _, _ in settle() }
+            .adaptiveOnChange(of: isAtRest) { _, _ in settle(); reportYield() }
+            .adaptiveOnChange(of: isActive) { _, _ in reportYield() }
+            .adaptiveOnChange(of: discs.isEmpty) { _, _ in reportYield() }
+            .onAppear { reportYield() }
+            .onDisappear { yieldSignal?.list(listId, yields: false) }
+    }
+
+    private func reportYield() {
+        yieldSignal?.list(listId, yields: isActive && FloatingDiscsClearance.discsYield(listIsAtRest: isAtRest, discs: discs))
     }
 
     private func settle() {
@@ -141,6 +191,12 @@ private struct FloatingDiscsClearanceModifier: ViewModifier {
 }
 
 public extension View {
+    /// La racine publie ses disques au repos et le signal par lequel une liste défilée les efface.
+    func publishesFloatingDiscs(_ frames: [CGRect], yield: FloatingDiscsYield) -> some View {
+        environment(\.floatingDiscFrames, frames)
+            .environment(\.floatingDiscsYield, yield)
+    }
+
     /// Une feuille (ou tout ce qui recouvre la racine) cache les disques : ses listes ne réservent rien.
     func coversFloatingDiscs() -> some View {
         environment(\.floatingDiscFrames, [])
@@ -150,7 +206,8 @@ public extension View {
     /// (`FloatingDiscsClearance`). À poser sur le `ScrollView` d'un écran de premier niveau dont le contenu
     /// commence par `FloatingDiscsReserve()`. `isAtRest` : la liste n'est ni défilée ni tirée — le haut de
     /// liste ne se relit qu'à ce moment, pour que l'en-tête qui se replie ne déplace pas le contenu.
-    func clearsFloatingDiscs(isAtRest: Bool) -> some View {
-        modifier(FloatingDiscsClearanceModifier(isAtRest: isAtRest))
+    /// Hors du repos, la liste ACTIVE efface les disques (`floatingDiscsYield`) jusqu'à son retour en haut.
+    func clearsFloatingDiscs(isAtRest: Bool, isActive: Bool = true) -> some View {
+        modifier(FloatingDiscsClearanceModifier(isAtRest: isAtRest, isActive: isActive))
     }
 }
