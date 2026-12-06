@@ -35,7 +35,10 @@ import me.meeshy.sdk.battery.BatteryPullOutcome
 import me.meeshy.sdk.battery.BatterySettingsGateway
 import me.meeshy.sdk.model.battery.BatteryPersonRules
 import me.meeshy.sdk.model.phonereachability.BatteryPullOffer
+import me.meeshy.sdk.model.relation.RelationSettingsScope
+import me.meeshy.sdk.model.relation.rereadOnChange
 import me.meeshy.ui.R
+import me.meeshy.ui.component.circles.LocalRelationSettingsChanges
 import me.meeshy.ui.component.phonereachability.rememberPhoneUnreachableLasting
 
 /** Les réglages de batterie de la session, fournis à la racine (`MainActivity`) ; absents, aucune section ne s'affiche. */
@@ -74,6 +77,10 @@ fun BatteryPersonSection(userId: String, name: String, surface: BatteryPersonSur
     LaunchedEffect(gateway, userId) {
         settings = gateway.personSettings(userId)
         if (gateway.sharingEnabled.value == null) gateway.loadSharing()
+    }
+    val changes = LocalRelationSettingsChanges.current
+    LaunchedEffect(gateway, userId, changes) {
+        changes?.rereadOnChange(userId, RelationSettingsScope.BATTERY) { gateway.personSettings(userId)?.let { settings = it } }
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
