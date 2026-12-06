@@ -3,8 +3,6 @@ package me.meeshy.app.calls
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.defaultMinSize
@@ -98,7 +96,7 @@ internal fun CallVoicemailOfferRow(onLeave: () -> Unit, onHangUp: () -> Unit) {
         )
         CallEndedGlassCapsule(
             label = stringResource(R.string.call_action_hang_up),
-            icon = Icons.Filled.CallEnd,
+            icon = MeeshyIcons.CallEnd,
             tint = CallPalette.Decline,
             onClick = onHangUp,
         )
