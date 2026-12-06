@@ -3915,3 +3915,29 @@ socket jusqu'au client.
 1. Ménage : `git worktree remove /home/user/v2_meeshy-integ` s'il existe ; branches distantes c112 à c114 à supprimer.
 2. Après #22129 : ajouter à la décision 21677 que `synthesizer.py` publie atomiquement (#22189 fusionnée). Après #22158 : **#22177**.
 3. Puis : **#22195** (Android), **#22196** (web), #16615 (attend le porteur), #22157, #22156, #22175, #22176, #22178, #22078 (avec #21466), #21628, #16681.
+
+## Cycle 117 — 2026-12-06
+
+- **Base** : `origin/dev` @ `4c54c791c`. Le porteur a fusionné les PR des cycles 112 à 115 (#22129, #22158, #22189, #22202).
+- **Branche** : `claude/determined-volta-c117`. Le journal est sur `claude/determined-volta-jgw2i9`.
+- **Objectif** : **#22195**. Sur Android, un raccroché avant l'accusé de `call:initiate` ferme la session et n'ouvre aucun média.
+- **Livré** (`CallViewModel.kt` seulement, aucune charge socket ne change) :
+  - `startGeneration` augmente à chaque `start` admis, entrants compris.
+  - Un résultat d'initiate dont la génération est périmée, ou dont l'appel n'est plus actif, passe par `settleLateInitiate`. Un `Success` y donne un seul `endReconciler.end(ack.callId)`, sans `callId` posé, sans média, ICE ni TURN. Les échecs tardifs ne font rien, et n'échouent plus le rappel suivant (défaut trouvé en route).
+  - Fusionné par le porteur (#22362, `e06671ef64`) **avant la QA et avant le vert des tests**.
+- **Tests** :
+  - Rouge prouvé par le run `android.yml` 47680395649 : « 1618 tests completed, 3 failed », tous dans `CallViewModelLateInitiateAckTest`, faute de `call:end`.
+  - `assembleDebug` est vert sur le correctif (run 47688016390).
+  - **Le vert de `:feature:calls:testDebugUnitTest` n'est pas prouvé.** `dev` est rouge d'abord sur `:sdk-ui` (#22331, soldée par #22379), puis sur `:core:network` (#22390, routes « Tu as la charge ? » non classées). Gradle tourne sans `--continue` et s'arrête au premier rouge. Run 47692958058 : les témoins compilent (0 erreur).
+- **QA** (`qa-regression`, statique, après la fusion) : **favorable avec réserves**.
+  - Pas de course : la reprise se fait sur le dispatcher Main.
+  - Même comportement qu'iOS.
+  - 9 mutations : M8 (génération augmentée avant l'admission) et M9 (génération augmentée seulement dans `startOutgoing`) survivaient. Elles sont tuées par deux témoins, dans la PR brouillon **#22394**.
+  - Réserve ouverte en **#22400** (ViewModel détruit pendant la numérotation).
+- **Écarté** : le correctif #22331 de la routine (`1ca2591414`) faisait doublon avec #22379. Il est abandonné, et #22331 est fermée.
+
+### Cycle suivant : par où reprendre
+
+0. Si #22390 est soldée sur `dev`, fusionner `dev` dans `claude/determined-volta-c117`, lancer `android.yml` en `workflow_dispatch`, et lire `:feature:calls:testDebugUnitTest`. `CallViewModelLateInitiateAckTest` doit montrer 7 tests passés. Puis sortir #22394 du brouillon et la fusionner au vert. Si un rouge apparaît sur les 5 témoins déjà sur `dev`, il est P0.
+1. **#22196** (web, raccroché avant l'accusé de `call:join`), maintenant que #22202 est sur `dev`.
+2. #22400, #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
