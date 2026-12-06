@@ -61,7 +61,7 @@ function apply(row: Row, data: Row): Row {
 
 function pick(row: Row, select?: Row): Row {
   if (!select) return { ...row };
-  return Object.fromEntries(Object.keys(select).map((k) => [k, row[k]]));
+  return Object.fromEntries(Object.keys(select).map((k) => [k, row[k] ?? null]));
 }
 
 function table(defaults: Row = {}, unique: string[][] = []) {
@@ -94,6 +94,7 @@ function table(defaults: Row = {}, unique: string[][] = []) {
     },
     async updateMany({ where, data }: any) {
       const hit = rows.filter((x) => matches(x, where));
+      await new Promise((resolve) => setImmediate(resolve));
       hit.forEach((r) => apply(r, data));
       return { count: hit.length };
     },
@@ -118,7 +119,7 @@ function table(defaults: Row = {}, unique: string[][] = []) {
 }
 
 export function fakeKernelPrisma() {
-  return {
+  const tables = {
     kernelVault: table({ state: 'ACTIVE', epoch: 1 }, [['userId']]),
     kernelCategoryKey: table({ mode: 'INHERITED', epoch: 1 }),
     kernelItem: table({ state: 'PENDING', partCount: 0 }, [['vaultId', 'clientItemId']]),
@@ -126,4 +127,14 @@ export function fakeKernelPrisma() {
     kernelDestroyToken: table({}),
     kernelSession: table({ openedCategories: [] }),
   };
+  let queue: Promise<unknown> = Promise.resolve();
+  const client = {
+    ...tables,
+    async $transaction<T>(run: (tx: typeof tables) => Promise<T>): Promise<T> {
+      const turn = queue.then(() => run(tables));
+      queue = turn.catch(() => undefined);
+      return turn;
+    },
+  };
+  return client;
 }
