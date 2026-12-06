@@ -6,4 +6,5 @@
     <string name="contacts_discover_suggestions_empty">No suggestions right now</string>
     <string name="contacts_discover_error">Couldn\'t search users</string>
     <string name="contacts_blocked_error">Couldn\'t load blocked users</string>
+    <string name="contacts_discover_pending">Pending</string>
 </resources>
