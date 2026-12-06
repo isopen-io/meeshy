@@ -451,3 +451,36 @@ dont la correction est vérifiable depuis un conteneur (le bridage CPU de #21625
 en est le patron). #22168 ne l'est pas, pour la raison qui fait l'objet de
 #22180.
 
+### CORRECTION 4 — ma CORRECTION 1 surestimait sa portée, et #22241 le dit
+
+J'ai écrit que le cliquet des mots visibles « n'est pas vérifiable localement
+aujourd'hui », en donnant mon écart **45 local / 47 CI** comme point de mesure
+pour #22180.
+
+`dev` a corrigé #22168 entre-temps (#22241), et le motif de son relèvement
+tranche autrement :
+
+> « Le budget 188/45 inscrit par #21807 **n'a jamais été la mesure de son propre
+> arbre** : ce commit mesure **188/47, en local comme en CI**, et le gate est
+> rouge sur chaque run de `dev` depuis 63461a9ab6. Aucun mot n'est ajouté (le
+> total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. »
+
+Donc le défaut n'était pas un écart entre les environnements : **le budget 45
+n'avait jamais été mesuré**, et 47 est la valeur des DEUX côtés. Mon 45 local est
+alors une anomalie de CE conteneur, pas la preuve d'une divergence
+local ↔ CI — et c'est exactement ce que j'ai présenté comme un point de mesure
+pour une décision produit.
+
+> **Une mesure isolée qui contredit la CI est une anomalie à expliquer, pas un
+> argument à verser.** J'avais raison de ne pas croire mon vert (CORRECTION 1) et
+> tort d'en faire une thèse sur l'instrument : la première conclusion tenait à
+> une mesure, la seconde à une généralisation d'un seul point. Le `CLAUDE.md`
+> racine le dit du côté des comptes — *un compte est une AFFIRMATION, et sa
+> PORTÉE en est une aussi* — et la portée est précisément ce que j'ai
+> sur-déclaré.
+
+Ce que ma mesure soutient encore : mon conteneur rend 45 là où la CI rend 47,
+donc **cet environnement** ne reproduit pas le gate. Ce qu'elle ne soutient pas :
+que le gate soit invérifiable en général. #22180 reste ouverte sur son propre
+fond, sans mon point.
+
