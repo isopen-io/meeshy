@@ -6,7 +6,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.MessageDao
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
@@ -409,6 +408,11 @@ class MessageRepository internal constructor(
      * in REAL time ([readBackBudgetMillis], on an IO thread: a virtual clock never ends it early) — an answer that never
      * comes proves nothing ([MessageReadBack.Unknown]).
      *
+     * Audit D1 — « absent » is not a proof of deletion: the gateway looks the message up under the reader's history floor and
+     * serves the newest page when it finds nothing (a live message hidden from this reader, #22313). An erasure is
+     * irreversible, so nothing confirms one — neither an absent read nor a refusal that said the target gone — for a message
+     * that is not marked deleted in the cache: it was given back alive, and it stays so.
+     *
      * Returns whether the settlement was DECIDED: `false` when it was refused (another account queued it, the account
      * changed during the read) — the row then still waits for its own account ([me.meeshy.sdk.outbox.senders.RefusedDeletionReplay]).
      *
@@ -429,10 +433,12 @@ class MessageRepository internal constructor(
         val read = conversationId?.let { readBackWithin(it, messageId, readBackBudgetMillis) } ?: MessageReadBack.Unknown
         if (!mutations.isCurrent(ticket)) return@withContext false
         if (read == MessageReadBack.Unknown && !refusedAsGone && !givesBackUnproven) return@withContext false
+        val mayErase = mutations.isTombstoned(messageId) != false
         when (read) {
             is MessageReadBack.Served -> if (read.message.deletedAt == null) mutations.markUndeleted(ticket, messageId, read.message)
-            MessageReadBack.Absent -> confirmUnder(ticket, messageId)
-            MessageReadBack.Unknown -> if (refusedAsGone) confirmUnder(ticket, messageId) else mutations.markUndeleted(ticket, messageId, null)
+            MessageReadBack.Absent -> if (mayErase) confirmUnder(ticket, messageId)
+            MessageReadBack.Unknown ->
+                if (!refusedAsGone) mutations.markUndeleted(ticket, messageId, null) else if (mayErase) confirmUnder(ticket, messageId)
         }
         true
     }
@@ -441,9 +447,12 @@ class MessageRepository internal constructor(
         mutations.commitUnder(ticket) { withAccountTicket(ticket) { confirmDeletion(messageId) } }
     }
 
+    /** Only the request is bounded (audit D2): the ingestion of a page already served is never cut by the deadline. */
     private suspend fun readBackWithin(conversationId: String, messageId: String, budgetMillis: Long): MessageReadBack =
-        withContext(Dispatchers.IO) { withTimeoutOrNull(budgetMillis) { history.readBack(conversationId, messageId) } }
-            ?: MessageReadBack.Unknown
+        withContext(Dispatchers.IO) { history.readBack(conversationId, messageId, networkBudgetMillis = budgetMillis) }
+
+    /** Whether [messageId] is marked deleted in the cache; `null` when no row carries it (audit D1). */
+    suspend fun isMarkedDeleted(messageId: String): Boolean? = mutations.isTombstoned(messageId)
 
     /** Removes the named rows (either of their two ids) and their edit history. */
     suspend fun purgeMessages(messageIds: Collection<String>) = mutations.purgeMessages(messageIds)

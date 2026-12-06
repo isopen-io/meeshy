@@ -1043,3 +1043,29 @@ référence iOS. Elle supplante la couverture du viewport en plein écran (#6806
   `FREE` (coins droits) ; seule `CARDED` réduit et arrondit.
 - **Les cotes de la carte sont des dp** : `StoryReaderCanvasLayout.framing` reçoit la densité de l'hôte. Avant ce lot
   les 72 / 64 / 8 / 22 s'ajoutaient à un viewport en pixels : sur un écran dense la carte mordait sous l'en-tête.
+
+## ADR-039 — Une suppression refusée n'efface le clair que d'un message marqué supprimé ; « absent » ne prouve rien, le 404 de la passerelle n'agit qu'avec son code (#18909, reprise de #19352)
+
+Audit du 2026-12-06 sur le report Android de #19352 (rejeu A1, A6). L'effacement du clair E2EE est irréversible
+(`PlaintextErasureLedger`, concierge, `wasErased`) : ce qui l'inscrit se décide sur une preuve, pas sur un silence.
+
+- **Une lecture « absente » n'est pas une preuve** (D1). Sous le plancher d'historique d'un lecteur, la passerelle ne trouve
+  pas le message et sert la page la plus récente : `MessageReadBack.Absent` peut désigner un message VIVANT que ce lecteur
+  ne voit plus (ADR-038 de #22313 : « ne plus servir n'est pas supprimer »). `settleRefusedDeletion` n'inscrit donc un
+  effacement — sur `Absent` comme sur un refus « disparu » — que si le message est encore marqué supprimé en base (ou
+  qu'aucune ligne ne le porte) ; un message rendu vivant le reste, et le règlement est décidé sans rien effacer.
+- **Le rejeu ne relit que ce qui est encore suspendu** (D1, D3). `RefusedDeletionReplay` marque réglée, SANS lecture, une
+  ligne épuisée dont le message n'est plus marqué supprimé (un règlement antérieur l'a rendu vivant : dev n'écrivait aucune
+  marque) ou dont une suppression PLUS RÉCENTE du même message attend en file (la pierre tombale est la sienne). Une mort
+  entre `markUndeleted` et `markSettled` retombe dans le premier cas.
+- **Le budget de 15 s ne borne que la requête** (D2) : `readBack(networkBudgetMillis)` pose le délai autour de l'appel
+  réseau, jamais autour de l'ingestion d'une page déjà servie — sinon un délai expirant pendant l'écriture Room rendait
+  `Unknown` APRÈS ses effets, et `markUndeleted(null)` retirait la marque qu'une copie servie supprimée venait de poser.
+- **A6 est INERTE contre la passerelle de dev et de production** (D5). `DELETE /messages/:id` y répond `404` sans `code`
+  (`sendNotFound(reply, 'Message non trouvé')`) : le client le lit `HTTP_404`, donc transitoire, jamais « Refused: HTTP 404 »
+  — `refusedAsGone` ne s'active qu'avec le code `MESSAGE_NOT_FOUND` du lot passerelle (branche `claude/reprise-passerelle`,
+  hors de dev). Le client l'attend sans le supposer ; avec le code, le 404 de `findFirst({id, deletedAt: null})` est une preuve
+  positive défendable, et seulement alors. Témoin : `DeleteMessageGoneRefusalTest` pose le 404 sans code (transitoire) et
+  celui avec code (définitif).
+- **Reste, par issues** : la marque positive de purge d'un fil, au lieu de deux absences, pour A2 (D4) ; la preuve positive de
+  #22316 avant que `Absent` décide quoi que ce soit, y compris pour une ligne encore marquée supprimée.

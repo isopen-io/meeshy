@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.core.common.IoDispatcher
 import me.meeshy.core.database.dao.OutboxDao
 import me.meeshy.core.database.dao.SyncMetaDao
+import me.meeshy.core.database.entity.OutboxEntity
 import me.meeshy.core.database.entity.SyncMetaEntity
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.outbox.OutboxKind
@@ -71,7 +72,8 @@ internal class SyncMetaRefusedDeletionMarks @Inject constructor(
 
 /**
  * Audit A1 — at each session start, every exhausted deletion of the signed-in account whose settlement never finished
- * (no mark) is settled again ([DeleteMessageHandler.replaySettlement]): the message read back by its id gives the live one
+ * (no mark) is settled again ([DeleteMessageHandler.replaySettlement]) — but only while its message is still marked deleted
+ * and no newer deletion of it waits in the queue (audit D1/D3): the message read back by its id gives the live one
  * back, or confirms the one the server no longer knows — a read that proves nothing decides nothing (the row may have been
  * settled before the marks existed). Each decided settlement marks its row, so it replays once;
  * a row of another account waits for that account, and a row without an author (queued before authorship) is never
@@ -112,9 +114,15 @@ public class RefusedDeletionReplay @Inject constructor(
         marks.keepOnly(exhausted.mapTo(HashSet()) { it.cmid })
         val signedIn = owner.currentOwnerId() ?: return 0
         val due = exhausted.filter { it.ownerId == signedIn && !marks.isSettled(it.cmid) }
-        return due.count { handler.replaySettlement(it) }
+        if (due.isEmpty()) return 0
+        val queued = outboxDao.byKind(OutboxKind.DELETE_MESSAGE.name)
+        return due.count { row -> handler.replaySettlement(row, newerDeletionPending = queued.any { it.supersedes(row) }) }
     }
 }
+
+/** A deletion of the same message, queued after [row] and still waiting: the tombstone the message carries is its own. */
+private fun OutboxEntity.supersedes(row: OutboxEntity): Boolean =
+    cmid != row.cmid && targetId == row.targetId && state != OutboxState.EXHAUSTED.name && createdAt >= row.createdAt
 
 @Module
 @InstallIn(SingletonComponent::class)

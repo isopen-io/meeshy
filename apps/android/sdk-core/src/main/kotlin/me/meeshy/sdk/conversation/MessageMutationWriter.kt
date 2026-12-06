@@ -119,6 +119,9 @@ internal class MessageMutationWriter(
     suspend fun markUndeleted(messageId: String, snapshot: ApiMessage? = null): Boolean =
         tombstones.markUndeleted(messageId, snapshot)
 
+    /** Le message est-il marqué supprimé EN BASE ? `null` quand aucune ligne ne le porte (purgée, jamais reçue). */
+    suspend fun isTombstoned(messageId: String): Boolean? = updater.find(messageId)?.let { it.deletedAt != null }
+
     /** Le compte du geste qui commence MAINTENANT ; voir [settleRefusedDeletion][MessageRepository.settleRefusedDeletion]. */
     suspend fun ticket(): AccountTicket? = updater.ticket()
 

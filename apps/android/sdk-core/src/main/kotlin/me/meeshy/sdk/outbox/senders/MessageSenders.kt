@@ -213,8 +213,20 @@ public class DeleteMessageHandler @Inject constructor(
     /**
      * Audit A1 — [RefusedDeletionReplay]'s settlement: decided only on a read that proves something (or a refusal that
      * said the target gone), never a blind give-back of a row the drainer may already have settled. `true` once decided.
+     *
+     * Audit D1/D3 — a row whose message is no longer marked deleted (an earlier settlement gave it back alive, and nothing
+     * marked the row: marks did not exist yet, or the process died between) or whose message has a NEWER deletion waiting
+     * in the queue (the tombstone it carries is that deletion's) is marked settled WITHOUT reading: nothing is left to
+     * decide, and a read that served nothing (a history floor, #22313) must not erase a live message's plaintext nor lift
+     * the newer deletion's tombstone. Not a decided settlement: `false`.
      */
-    internal suspend fun replaySettlement(row: OutboxEntity): Boolean = settle(row, givesBackUnproven = false)
+    internal suspend fun replaySettlement(row: OutboxEntity, newerDeletionPending: Boolean = false): Boolean {
+        if (newerDeletionPending || messageRepository.isMarkedDeleted(row.targetId) == false) {
+            settledMarks.markSettled(row.cmid)
+            return false
+        }
+        return settle(row, givesBackUnproven = false)
+    }
 
     private suspend fun settle(row: OutboxEntity, givesBackUnproven: Boolean): Boolean = withContext(NonCancellable) {
         val settled = messageRepository.settleRefusedDeletion(
