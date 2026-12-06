@@ -128,9 +128,13 @@ export function limiterModuleDouble(input: {
 }): Record<string, unknown> {
   const instance = {
     checkLimit: async (...args: unknown[]): Promise<boolean> => input.probes.allowed(...args),
-    getRateLimitInfo: (...args: unknown[]): { resetIn: number } =>
+    // ASYNCHRONES depuis #21946, comme la vraie classe : elles lisent le
+    // magasin PARTAGÉ. Un double qui les rendrait encore synchrones serait de
+    // nouveau un double divergent — le défaut même que ce helper ferme, une
+    // SIGNATURE plus bas que le niveau où #22029 l'avait trouvé.
+    getRateLimitInfo: async (...args: unknown[]): Promise<{ resetIn: number }> =>
       input.probes.resetIn ? input.probes.resetIn(...args) : { resetIn: DOUBLE_RESET_IN_MS },
-    reset: (): void => undefined,
+    reset: async (): Promise<void> => undefined,
     destroy: (): void => undefined,
     getTrackedCount: (): number => 0,
     ...limiterSpendPortFrom(input.probes),

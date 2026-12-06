@@ -1,0 +1,298 @@
+# Cycle 240 — Le plafond d'un budget socket était celui d'un processus, et trois commentaires annonçaient le Redis qui n'existait pas (#21946)
+
+**Date** : 2026-12-06 · **Branche** : `claude/exciting-planck-hsesii` ·
+**Issue** : #21946 · **Instruit par** : #21078 (le budget jumeau), #21945 et
+#22029 (cycle 239)
+
+## Comment ce cycle a choisi son lot
+
+Quatrième fois de suite que la routine n'a pas eu à chercher, et la première où
+le cycle précédent avait **désigné** le lot nommément. Le cycle 239 a pris #22029
+plutôt que #21946 en disant pourquoi : *« un lot dont la preuve dépend d'un
+instrument cassé répare l'instrument d'abord »* — porter la fenêtre dans Redis
+sous 90 fabriques qui réénuméraient la surface du limiteur aurait rendu un VERT
+dont la valeur est inconnue.
+
+L'instrument est réparé depuis hier. Ce cycle prend donc la dette, et le premier
+constat de terrain est que l'instrument n'était pas le seul obstacle imaginaire.
+
+### Deux avertissements de l'issue, mesurés : un soldé, l'autre à retourner
+
+L'issue portait un bandeau « ⚠️ ce qui rend ce lot plus gros qu'il n'en a l'air ».
+Ses deux clauses ont été vérifiées avant d'écrire une ligne, et **aucune des deux
+ne tenait**.
+
+| ce que l'issue annonçait | mesuré sur la tête |
+|---|---|
+| « `checkLimit` est SYNCHRONE et il est appelé depuis une douzaine de handlers » | **FAUX depuis #21945**, qui l'a rendu `async` (il projette `spend`) ; les douze sites l'attendent déjà |
+| « Redis absent ou en panne : FAIL-OPEN » | juste pour le budget jumeau, **à retourner ici** (§ suivant) |
+
+Et la surface réelle à toucher, mesurée plutôt que supposée : `getRateLimitInfo`
+avait **2** appelants de production, `reset` et `getTrackedCount` **zéro**.
+
+> **Un avertissement de périmètre est une AFFIRMATION, et il se périme comme un
+> compte ou un tri.** Celui-ci datait du cycle 236 ; deux lots l'ont invalidé
+> entre-temps, et il aurait suffi à faire reporter le lot une fois de plus — il
+> l'avait déjà fait une fois, légitimement. La question à poser à un « c'est plus
+> gros qu'il n'en a l'air » n'est pas « combien de temps ça prend ? » mais
+> **« cette phrase est-elle encore vraie ? »**.
+
+### Le terrain
+
+Six PR ouvertes, **aucune** ne touche `services/gateway/src/{utils,socketio,handlers}`
+(mesuré fichier par fichier) : le corollaire d'asymétrie (#5243) n'avait rien à
+trancher.
+
+`dev-verte.mjs` ouvrait sur un ROUGE à quatre jobs, verdict vieux de 108 minutes,
+15 commits depuis. Épuisé job par job (règle du cycle 238) :
+
+| job rouge | ce que c'était |
+|---|---|
+| `Tests · gateway · couverture fusionnée` | un ARTEFACT — la tranche 2/3 a été **annulée**, et le job le dit : « 2 tranche(s) de couverture sur 3 attendues — une tranche perdue ne juge rien ». Les tranches 1/3 et 3/3 sont vertes. Aucune régression de couverture. |
+| `Verdict CI` | la projection du précédent |
+| `Tests · web` | **vivant** : un témoin d'avatar d'en-tête de fil (#10300), que le cycle 239 avait déclaré « VERT, 45/45 » après l'avoir rejoué localement. Aucun des 15 commits ne touche ce fichier. Confié à un diagnostic séparé — c'est la forme exacte du piège « un VERT local que la CI contredit » du `CLAUDE.md` racine, et il mérite d'être tranché plutôt que recopié. |
+| `Web · gardes navigateur · tranche 2` | hors du terrain de ce lot |
+
+> **Une ANNULATION n'est pas un verdict** (#21661), et le cycle 232 l'avait écrit
+> des runs ÉVINCÉS. Celui-ci en rend la forme interne : une TRANCHE annulée fait
+> rougir le job d'AGRÉGATION, qui est honnête — il refuse de juger sur deux tiers
+> — mais son rouge se lit comme une régression de couverture. Le discriminant est
+> la conclusion des tranches, jamais celle du job qui les fusionne.
+
+## Le défaut
+
+```
+services/gateway/src/utils/socket-rate-limiter.ts:344
+  private limits: Map<string, RateLimitEntry> = new Map();
+```
+
+Un `Map` d'INSTANCE pour les 48 budgets. « 20 envois par minute » valait 20·N
+avec N passerelles — et l'adaptateur Redis de Socket.IO est câblé
+(`socketio/redis-adapter.ts`), donc la topologie que le défaut suppose est celle
+que le dépôt déploie. Un redéploiement remettait tous les seaux à zéro.
+
+**Et le fichier affirmait l'inverse, trois fois, de deux façons :**
+
+```
+:5    * CVE-002 Fix: … using in-memory or Redis-backed token bucket    ← FAUX
+:262  * Seule la clé Redis reste ici.                                  ← FAUX
+:342  * In-memory rate limiter for Socket.IO events                    ← vrai
+```
+
+`grep -in redis` sur le fichier ne rendait que les deux commentaires. C'est la
+règle du dépôt sur elle-même — *un commentaire qui ÉNONCE une contrainte est une
+AFFIRMATION* — avec la variante la plus coûteuse : ici l'affirmation se relit
+comme **une garde de grappe déjà posée**, donc comme une raison de ne pas
+regarder.
+
+## La décision du lot : Redis muet DÉGRADE, il n'ouvre pas la porte
+
+C'est la seule prescription de l'issue qui a été retournée, et elle vaut d'être
+dite avant le reste.
+
+#21078 est FAIL-OPEN : `consume` rend `null`, le geste passe. **Son arbitrage
+est juste pour lui et faux ici**, et le discriminant est la nature du seau :
+
+| seau | ce que coûte « laisser passer » |
+|---|---|
+| notification d'une paire (#21078) | une bannière de trop |
+| débit Socket.IO (CVE-002) | un PROCESSUS |
+
+Un fail-open pur échangerait donc « le plafond est celui du processus » contre
+**« il n'y a plus aucun plafond »**, au moment précis où la passerelle est déjà
+fragile. C'est strictement PIRE que le défaut qu'on corrige, et il n'y a pas de
+façon honnête d'appeler cela une correction de sécurité.
+
+Les deux couches comptent donc TOUJOURS, et un geste est refusé dès que l'une est
+pleine. La composition se démontre en une ligne : **le compte de grappe majore
+toujours le compte local** (il compte ce processus plus les autres), donc quand
+Redis répond c'est lui qui décide, et quand il se tait le seau du processus tient
+la garde d'avant le lot. Jamais plus faible qu'aujourd'hui, strictement plus fort
+quand Redis répond.
+
+Trois conséquences, toutes mesurées :
+
+- **La dégradation n'ouvre aucune fenêtre de grâce.** La couche locale compte à
+  chaque geste, Redis répondant ou non, donc son compteur est déjà chaud à
+  l'instant de la panne. Une version qui n'aurait compté localement QUE pendant
+  la panne aurait offert un budget neuf à chaque clignement.
+- **`RATE_LIMIT_DISABLED=true` ne crée AUCUNE surface** — l'issue l'annonçait
+  comme un coût du portage. Le drapeau fait taire `RateLimiter.consume`, donc il
+  ne retire que le plafond de grappe ; le limiteur socket y est immune
+  aujourd'hui et le reste.
+- **Le port est INTÉGRAL, et c'est le plus sûr des deux périmètres.** L'issue
+  autorisait de ne porter que les deux budgets d'envoi. Avec la dégradation
+  ci-dessus, aucune régression de comportement n'est possible — seulement un
+  plafond de grappe ajouté — alors qu'un port partiel exigerait un prédicat
+  « ce budget est-il de grappe ? » sans frontière principielle, et un en-tête
+  qui dirait « certains budgets sont de grappe, d'autres non ». Accessoirement
+  `SOCKET_AUTH` (10/min, « prevents credential stuffing via WS ») est une garde
+  d'AUTHENTIFICATION, et 10·N tentatives par minute n'est pas moins grave que
+  20·N envois.
+
+## La fenêtre s'aligne sur l'époque, et ce n'est PAS la relaxation de #21078
+
+Deux processus ne peuvent pas s'accorder sur une fenêtre qui démarre au PREMIER
+geste : chacun en ouvrirait une à la sienne, soit N clés Redis pour une seule
+fenêtre logique. Le début de fenêtre ne peut donc dépendre que de l'horloge —
+`floor(now / windowMs) · windowMs`.
+
+#21078 avait dû assumer une relaxation réelle (fenêtre GLISSANTE → FIXE, donc
+2·plafond sur un intervalle court). **Ici la fenêtre était déjà fixe** : seule
+son ORIGINE change. La propriété de bordure existait dans les deux régimes, et
+pour l'abuseur l'écart est NUL — une fenêtre qui démarre à son propre premier
+geste lui est parfaitement connue. L'alignement ne la rend prévisible que pour
+les autres.
+
+> **Avant d'inscrire « relaxation assumée » au journal, vérifier de quel RÉGIME
+> on part.** Recopier la clause de #21078 aurait annoncé une concession que ce
+> lot ne fait pas — et une concession annoncée est une concession qu'on
+> n'instruit plus.
+
+**Et l'alignement rend GRATUITE l'identité de fenêtre que `giveBack` exige**
+(#21945) : la clé PORTE le début de fenêtre, donc une fenêtre qui a roulé n'a
+plus de clé à créditer, et `RedisStore.decrement` ne touche jamais une clé
+absente. Le verrou que #21945 avait dû écrire à la main (`entry.resetTime !==
+spentWindow`) devient une propriété de la clé.
+
+## Le gain qui n'était pas dans l'issue : trois sites faisaient DEUX lectures
+
+`checkSocketRateLimit` et les deux refus de `MessageHandler` composaient leur
+délai ainsi :
+
+```ts
+const allowed = await rateLimiter.checkLimit(userId, config);
+if (!allowed) {
+  const info = rateLimiter.getRateLimitInfo(userId, config);   // ← SECONDE lecture
+```
+
+C'est exactement le défaut que #21945 a énoncé en créant `RateLimitSpend` : *une
+seconde lecture ne peut pas DIRE si elle regarde la même fenêtre*. Sur une
+frontière, elle annonce un délai pris dans la fenêtre SUIVANTE — « réessayez dans
+60 secondes » pour un seau qui se vide dans 200 ms.
+
+Le plus net est que **le dépôt le savait déjà, et sur ce fichier** :
+`ReactionHandler:105` porte le commentaire « `getRateLimitInfo` qui composait ce
+refus a disparu : une SECONDE lecture… ». Le motif avait été retiré d'UN site,
+par le lot qui en a écrit la règle, et laissé sur les trois autres — dont un qui
+le porte pour ses **sept** appelants.
+
+> **Un lot qui retire un motif le retire là où il travaillait.** La question à
+> poser au moment où l'on écrit la règle est **« ce motif, qui d'autre
+> l'écrit ? »** — une commande, pas une intuition. C'est la forme outillée du
+> § « compter les appelants du helper », appliquée non à un helper mais à un
+> IDIOME.
+
+Conséquence de structure : **il ne reste AUCUN appelant de production de
+`getRateLimitInfo`.** Elle est gardée quand même, et la raison est écrite sur
+place : c'est la seule lecture NON consommante de la fenêtre, et la preuve
+inter-instances en a besoin — sonder un seau plein par un `checkLimit` consomme
+un jeton et falsifie l'arithmétique d'un rendu (c'est le témoin de ce lot qui
+l'a appris, voir plus bas).
+
+## Trois pièges payés en chemin
+
+### 1. Mon propre témoin a mesuré une fenêtre qui avait roulé
+
+Le témoin de dégradation est tombé sur son troisième geste : fenêtre de 10 s,
+horloge réelle, et le début de fenêtre aligné peut ROULER PENDANT le témoin.
+
+La réparation n'est pas de FIGER l'horloge (ioredis et les minuteries en
+dépendent) mais de la **décaler** d'une constante qui place l'instant courant au
+milieu de sa fenêtre : le temps continue de couler, avec une demi-fenêtre de
+marge garantie. Trois suites portent ce recentrage, et son doc-comment dit que
+c'est la propriété assumée du lot vue depuis le banc.
+
+### 2. Mon témoin de rendu comptait faux, et le code avait raison
+
+« Le jeton rendu par une passerelle est rendu POUR LA GRAPPE » échouait. La cause
+n'était pas le rendu : c'était ma sonde. **Un geste REFUSÉ consomme son jeton
+quand même** — le limiteur incrémente puis refuse, comportement d'avant ce lot —
+donc sonder un seau plein par un `checkLimit` le remplit d'un cran de plus et le
+rendu suivant ne libère rien. Remplacé par la lecture non consommante.
+
+> Devant un témoin de budget qui échoue, la première question est **« ma sonde
+> dépense-t-elle ? »**. Une sonde qui mute est le défaut que #17073 a fermé dans
+> la production ; elle se réécrit aussi facilement dans un témoin.
+
+### 3. Un `head` dans la commande a masqué 21 rouges, et l'exit code a confirmé le masque
+
+Le premier passage du périmètre socket a rendu « exit code 0, zéro `✕` ». Les
+deux étaient vrais **du dernier maillon du tube** : `… | grep … | head -40`
+rend le statut de `head`, et les lignes `Tests:` étaient au-delà de la
+quarantième. 21 témoins échouaient.
+
+> **Un filtre de sortie est un instrument de mesure, et un tube rend le statut
+> de son DERNIER maillon.** Le `CLAUDE.md` racine dit qu'un artefact périmé rend
+> un rouge qui ressemble à un défaut du dépôt ; ceci en est le symétrique le plus
+> bête — **une commande mal composée rend un VERT qui ne ressemble à rien**, et
+> « un vert ne pose aucune question ». La règle de méthode : écrire le verdict
+> complet dans un fichier, et le GREP ensuite.
+
+## Le double a dû suivre la SIGNATURE, pas seulement les noms
+
+`getRateLimitInfo` et `reset` devenant `async`, le double de #22029 les rendait
+encore synchrones. Le cliquet restait VERT : il DÉRIVE la surface attendue de la
+source de la classe, mais il la dérive par NOMS.
+
+> **Un double peut diverger d'un cran plus bas que le niveau où un cliquet le
+> garde.** #22029 avait trouvé la perte au MODULE (la table) puis à l'INSTANCE
+> (une méthode) ; voici le troisième cran — la SIGNATURE d'une méthode présente.
+> La leçon de #22029 (« une règle qui garde un niveau ne garde pas le niveau d'en
+> dessous ») s'applique au cliquet qu'elle a produit.
+
+Le double est aligné ; le cliquet n'a pas été étendu à la signature, et c'est
+dit : vérifier qu'un double `async` double une méthode `async` demande d'exécuter
+le double, ce qu'un balayage statique ne fait pas. **→ suivi ci-dessous.**
+
+## Preuve
+
+| porte | mesure |
+|---|---|
+| `socket-rate-limiter-cross-instance-21946.test.ts` (neuf, `redis-server` RÉEL) | **6 / 6** |
+| `socket-rate-limiter-degradation-21946.test.ts` (neuf) | **4 / 4** |
+| `socket-rate-limit-cluster.test.ts` (neuf) | **7 / 7** |
+| `socket-rate-limiter.test.ts` (existant, portée async) | **26 / 26** |
+| `tsc --noEmit` (passerelle) | **0** |
+| `socket-limiter-partial-double-ratchet` + `detached-promise-catch-sweep` + budgets de taille + `claude-md-paths-exist-guard` | verts |
+| suite ENTIÈRE de la passerelle | § ci-dessous |
+
+Les six témoins inter-instances, un par propriété : le partage de fenêtre (le
+4e geste est refusé chez la voisine, qui n'a jamais vu les trois premiers),
+l'isolation par compte, l'isolation par budget, le rendu qui traverse, la lecture
+commune, et **le redémarrage qui ne remet rien à zéro** — la seconde moitié du
+défaut, celle qu'un témoin d'instances seul ne voit pas.
+
+### Budget de taille : quatrième cycle de suite, et cette fois la règle a tenu
+
+`MessageHandler.ts` est à 2 110 lignes, très au-delà du plafond, et mes deux
+correctifs y ajoutaient d'abord **+4** par un commentaire de trois lignes répété
+deux fois. Le diff est aujourd'hui **8 ajoutées / 8 retirées** : la justification
+vit dans le doc-comment du limiteur et dans la décision, qui sont les seuls
+endroits où elle a un lecteur.
+
+C'est la leçon du cycle 239 appliquée avant de se faire prendre, et il faut dire
+d'où est venue l'alerte : pas d'une relecture, mais d'un `wc -l` passé sur les
+fichiers touchés en même temps que les tailles des fichiers NEUFS. **La question
+« ai-je grossi un fichier déjà hors budget ? » se pose à `git diff --numstat`, et
+elle se pose à chaque lot, pas aux lots qui semblent gros.**
+
+## Suivis ouverts
+
+- **Le cliquet du double ne juge pas les SIGNATURES** (neuf, écrit sans issue) :
+  il dérive les NOMS de la surface de la classe. Une méthode rendue `async` dans
+  la production et restée synchrone dans le double le laisse vert. L'étendre
+  demande d'exécuter le double, pas de le lire.
+- **#22130** — les 118 doubles partiels des quatre autres modules de constantes
+  pures (hérité du cycle 239, intact).
+- **#10300 / `Tests · web`** — le rouge hérité de `dev`, déclaré vert par le
+  cycle 239 et contredit par la CI ; diagnostic lancé dans ce cycle, à trancher.
+- **Le délai annoncé sur un refus est en SECONDES ENTIÈRES, plancher 1.** Un
+  seau de 10 s refusé à 200 ms de sa fin annonce « 1 seconde » ; c'était « 0 »
+  avant le plancher. Pas une issue : un `Retry-After` de zéro n'est pas une
+  réponse.
+- **La divergence de clé** entre `ReactionHandler` (`userId` résolu) et
+  `AttachmentReactionHandler` (`userIdOrToken`) : antérieure, intacte.
+- **`LOCATION_LIVE_STOP` est idempotent sans le savoir** (cycle 238) : inchangé.
+- **#22060**, **#21993**, **#21661**, **#21721**, **#21625 point 2**, **#21683** —
+  hérités des cycles 232-239, intacts.

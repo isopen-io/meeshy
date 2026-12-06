@@ -21,7 +21,7 @@
  * à chaque geste, Redis répondant ou non. Son compteur est donc déjà chaud à
  * l'instant de la panne.
  */
-import { describe, it, expect, afterEach, jest } from '@jest/globals';
+import { describe, it, expect, afterEach, beforeEach, jest } from '@jest/globals';
 import { SocketRateLimiter, type RateLimitConfig } from '../socket-rate-limiter';
 import {
   setSocketRateLimitRedis,
@@ -56,10 +56,41 @@ function redisEnPanne() {
   } as never;
 }
 
+/**
+ * Un début de fenêtre ALIGNÉ sur l'époque peut rouler PENDANT le témoin : si
+ * le premier geste tombe à 9,9 s d'une fenêtre de 10 s, le troisième compte
+ * dans la fenêtre suivante et le témoin devient instable.
+ *
+ * On ne FIGE pas l'horloge (ioredis et les minuteries en dépendent) : on la
+ * DÉCALE d'une constante qui place l'instant courant au MILIEU de sa fenêtre.
+ * Le temps continue de couler, avec une demi-fenêtre de marge garantie.
+ *
+ * Et c'est la propriété assumée du lot vue depuis le banc : la frontière d'une
+ * fenêtre fixe donne 2·plafond sur un intervalle court. Elle existait déjà —
+ * une fenêtre qui démarre au premier geste est parfaitement prévisible pour
+ * celui qui le fait — l'alignement ne la rend prévisible que pour les AUTRES.
+ */
+const vraiNow = Date.now.bind(Date);
+
+function recentrerLHorloge(windowMs: number): () => void {
+  const maintenant = vraiNow();
+  const milieu = Math.floor(maintenant / windowMs) * windowMs + Math.floor(windowMs / 2);
+  const decalage = milieu - maintenant;
+  const espion = jest.spyOn(Date, 'now').mockImplementation(() => vraiNow() + decalage);
+  return () => espion.mockRestore();
+}
+
 describe('Redis muet ⇒ la fenêtre LOCALE tient la garde', () => {
   let limiteur: SocketRateLimiter | null = null;
+  let rendreLHorloge: (() => void) | null = null;
+
+  beforeEach(() => {
+    rendreLHorloge = recentrerLHorloge(CONFIG.windowMs);
+  });
 
   afterEach(() => {
+    rendreLHorloge?.();
+    rendreLHorloge = null;
     limiteur?.destroy();
     limiteur = null;
     resetSocketRateLimitCluster();

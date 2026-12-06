@@ -187,9 +187,9 @@ describe('#22036 — les quatre handlers de réaction rendent le jeton d\'un ges
    * Le nettoyage ci-dessus est la MOITIÉ du témoin : sans lui, un témoin passe
    * sur les restes du précédent. Celui-ci le prouve plutôt que de l'espérer.
    */
-  it('le magasin partagé repart VIDE à chaque témoin — sans quoi les suivants ne mesurent rien', () => {
-    expect(shared().getRateLimitInfo(USER, SOCKET_RATE_LIMITS.REACTION_ADD).count).toBe(0);
-    expect(shared().getRateLimitInfo(USER, SOCKET_RATE_LIMITS.REACTION_ADD_REPLAY).count).toBe(0);
+  it('le magasin partagé repart VIDE à chaque témoin — sans quoi les suivants ne mesurent rien', async () => {
+    expect((await shared().getRateLimitInfo(USER, SOCKET_RATE_LIMITS.REACTION_ADD)).count).toBe(0);
+    expect((await shared().getRateLimitInfo(USER, SOCKET_RATE_LIMITS.REACTION_ADD_REPLAY)).count).toBe(0);
   });
 
   afterAll(() => {

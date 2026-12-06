@@ -1,8 +1,28 @@
 /**
- * Socket.IO Rate Limiter - Prevents DoS attacks via excessive Socket.IO events
+ * Socket.IO Rate Limiter — borne les événements Socket.IO (correctif CVE-002).
  *
- * CVE-002 Fix: Custom rate limiting for Socket.IO events using in-memory
- * or Redis-backed token bucket algorithm
+ * ## Où vit la fenêtre, et depuis quand (#21946)
+ *
+ * Elle vit dans REDIS quand un hôte est posé (`setSocketRateLimitRedis`, au
+ * démarrage), donc le plafond est celui de la GRAPPE : les mêmes clés pour
+ * toutes les passerelles, et un redéploiement ne remet aucun seau à zéro.
+ *
+ * Elle vit AUSSI, toujours, dans une `Map` de cette instance — et un geste est
+ * refusé dès que l'une des deux couches est pleine. Ce n'est pas une
+ * redondance : c'est la DÉGRADATION du seau. Quand Redis répond, son compte
+ * majore toujours le local (il compte ce processus plus les autres), donc c'est
+ * lui qui décide ; quand il se tait, le plafond du PROCESSUS tient la garde au
+ * lieu de disparaître. Un seau qui borne l'épuisement de ressource ne peut pas
+ * être fail-open comme celui qui borne le spam d'une notification (#21078) :
+ * là-bas laisser passer coûte une bannière, ici un processus. Détail et
+ * arbitrage : `socket-rate-limit-cluster.ts`.
+ *
+ * Jusqu'à ce lot, la `Map` d'instance était le SEUL magasin — « 20 envois par
+ * minute » valait 20·N avec N passerelles — et l'en-tête de ce fichier
+ * annonçait pourtant un Redis qu'aucun chemin n'empruntait. Deux autres
+ * commentaires le redisaient. Un commentaire qui ÉNONCE une contrainte est une
+ * affirmation, et celle-ci se relisait comme une garde de grappe déjà posée,
+ * donc comme une raison de ne pas regarder.
  */
 
 import type { MeeshySocket as Socket } from '../socketio/typed-socket';
@@ -11,6 +31,14 @@ import { CALL_ERROR_CODES } from '@meeshy/shared/types/call-error-codes';
 import type { CallError } from '@meeshy/shared/types/video-call';
 import { logger } from './logger.js';
 import { guardedInterval } from './guarded-timer.js';
+import {
+  peekClusterWindow,
+  releaseClusterWindow,
+  resetClusterWindow,
+  socketRateWindowKey,
+  socketRateWindowStart,
+  spendClusterWindow,
+} from './socket-rate-limit-cluster.js';
 
 export interface RateLimitConfig {
   maxRequests: number;
@@ -333,7 +361,7 @@ export const SOCKET_RATE_LIMITS = {
    *
    * Le budget lui-même vit dans `@meeshy/shared` : le client web s'en sert pour
    * CADENCER sa réconciliation sous ce plafond, et deux copies du même nombre
-   * divergeraient au premier ajustement. Seule la clé Redis reste ici.
+   * divergeraient au premier ajustement. Seul le PRÉFIXE de clé reste ici.
    */
   REACTION_SYNC: {
     ...REACTION_SYNC_BUDGET,
@@ -414,7 +442,9 @@ export const SOCKET_RATE_LIMITS = {
 };
 
 /**
- * In-memory rate limiter for Socket.IO events
+ * Le limiteur de débit des événements Socket.IO — fenêtre de GRAPPE quand un
+ * hôte Redis est posé, fenêtre de PROCESSUS en dégradation. Cf. l'en-tête du
+ * fichier.
  */
 export class SocketRateLimiter {
   private limits: Map<string, RateLimitEntry> = new Map();
@@ -450,38 +480,47 @@ export class SocketRateLimiter {
    * chose qu'une seconde lecture ne peut pas reconstituer honnêtement.
    */
   async spend(userId: string, config: RateLimitConfig): Promise<RateLimitSpend> {
-    const key = `${config.keyPrefix || 'socket'}:${userId}`;
     const now = Date.now();
+    const windowStart = socketRateWindowStart(now, config.windowMs);
+    const resetTime = windowStart + config.windowMs;
+    const resetInMs = Math.max(0, resetTime - now);
+    const key = this.localKey(config, userId, windowStart);
 
-    let entry = this.limits.get(key);
-
-    // If no entry or expired, create new entry
-    if (!entry || now >= entry.resetTime) {
-      entry = {
-        count: 1,
-        resetTime: now + config.windowMs
-      };
-      this.limits.set(key, entry);
-      return { allowed: true, window: entry.resetTime, resetInMs: config.windowMs };
-    }
-
-    // Increment counter
+    // La couche LOCALE compte d'abord, et compte TOUJOURS : c'est elle qui
+    // tient le plafond quand le magasin partagé se tait, et son compteur est
+    // alors déjà chaud — la dégradation n'ouvre aucune fenêtre de grâce.
+    const entry = this.limits.get(key) ?? { count: 0, resetTime };
     entry.count++;
-    const resetInMs = Math.max(0, entry.resetTime - now);
+    this.limits.set(key, entry);
+    const localAllowed = entry.count <= config.maxRequests;
 
-    // Check if limit exceeded
-    if (entry.count > config.maxRequests) {
+    const cluster = await spendClusterWindow(config, userId, windowStart);
+    const allowed = localAllowed && (cluster?.allowed ?? true);
+
+    if (!allowed) {
       logger.warn('Socket.IO rate limit exceeded', {
         userId,
         key,
         count: entry.count,
         max: config.maxRequests,
-        resetIn: Math.ceil(resetInMs / 1000)
+        resetIn: Math.ceil(resetInMs / 1000),
+        // Lequel des deux plafonds a refusé : sans cela, un refus de grappe et
+        // un refus de processus se lisent pareil dans le journal, et on ne peut
+        // pas savoir si Redis répondait.
+        portee: cluster ? (cluster.allowed ? 'processus' : 'grappe') : 'processus (magasin muet)'
       });
-      return { allowed: false, window: entry.resetTime, resetInMs };
     }
 
-    return { allowed: true, window: entry.resetTime, resetInMs };
+    return { allowed, window: windowStart, resetInMs };
+  }
+
+  /**
+   * La clé LOCALE porte la fenêtre, comme celle du magasin partagé : les deux
+   * couches doivent nommer la même fenêtre, sans quoi `giveBack` créditerait
+   * l'une et pas l'autre.
+   */
+  private localKey(config: RateLimitConfig, userId: string, windowStart: number): string {
+    return `${config.keyPrefix || 'socket'}:${socketRateWindowKey(userId, windowStart)}`;
   }
 
   /**
@@ -500,12 +539,14 @@ export class SocketRateLimiter {
    * `spend` ne doit pas changer de forme ce jour-là.
    */
   async giveBack(userId: string, config: RateLimitConfig, spentWindow: number): Promise<void> {
-    const key = `${config.keyPrefix || 'socket'}:${userId}`;
-    const entry = this.limits.get(key);
+    // Une fenêtre qui a roulé n'a plus de jeton à rendre : la créditer
+    // mordrait sur la fenêtre SUIVANTE, qui n'a jamais compté ce geste.
+    if (socketRateWindowStart(Date.now(), config.windowMs) !== spentWindow) return;
 
-    if (!entry || entry.resetTime !== spentWindow || entry.count <= 0) return;
+    const entry = this.limits.get(this.localKey(config, userId, spentWindow));
+    if (entry && entry.count > 0) entry.count--;
 
-    entry.count--;
+    await releaseClusterWindow(config, userId, spentWindow);
   }
 
   /**
@@ -515,30 +556,32 @@ export class SocketRateLimiter {
    * @param config - Rate limit configuration
    * @returns Rate limit status
    */
-  getRateLimitInfo(userId: string, config: RateLimitConfig): {
+  async getRateLimitInfo(userId: string, config: RateLimitConfig): Promise<{
     count: number;
     remaining: number;
     resetTime: number;
     resetIn: number;
-  } {
-    const key = `${config.keyPrefix || 'socket'}:${userId}`;
+  }> {
     const now = Date.now();
-    const entry = this.limits.get(key);
+    const windowStart = socketRateWindowStart(now, config.windowMs);
+    const resetTime = windowStart + config.windowMs;
 
-    if (!entry || now >= entry.resetTime) {
-      return {
-        count: 0,
-        remaining: config.maxRequests,
-        resetTime: now + config.windowMs,
-        resetIn: config.windowMs
-      };
-    }
+    const local = this.limits.get(this.localKey(config, userId, windowStart));
+    const localCount = local?.count ?? 0;
+
+    // On sert le plus CONTRAINT des deux comptes — celui qui décide. Le compte
+    // de grappe se dérive de `remaining`, borné à zéro par le magasin : il ne
+    // peut donc pas dépasser le plafond, là où le local le peut.
+    const cluster = await peekClusterWindow(config, userId, windowStart);
+    const count = cluster
+      ? Math.max(localCount, config.maxRequests - cluster.remaining)
+      : localCount;
 
     return {
-      count: entry.count,
-      remaining: Math.max(0, config.maxRequests - entry.count),
-      resetTime: entry.resetTime,
-      resetIn: Math.max(0, entry.resetTime - now)
+      count,
+      remaining: Math.max(0, config.maxRequests - count),
+      resetTime,
+      resetIn: Math.max(0, resetTime - now)
     };
   }
 
@@ -548,9 +591,10 @@ export class SocketRateLimiter {
    * @param userId - User ID
    * @param config - Rate limit configuration
    */
-  reset(userId: string, config: RateLimitConfig): void {
-    const key = `${config.keyPrefix || 'socket'}:${userId}`;
-    this.limits.delete(key);
+  async reset(userId: string, config: RateLimitConfig): Promise<void> {
+    const windowStart = socketRateWindowStart(Date.now(), config.windowMs);
+    this.limits.delete(this.localKey(config, userId, windowStart));
+    await resetClusterWindow(config, userId, windowStart);
   }
 
   /**
@@ -632,11 +676,15 @@ export async function checkSocketRateLimit(
   rateLimiter: SocketRateLimiter,
   errorEvent: typeof SERVER_EVENTS.CALL_ERROR = SERVER_EVENTS.CALL_ERROR
 ): Promise<boolean> {
-  const allowed = await rateLimiter.checkLimit(userId, config);
+  // `spend` plutôt que `checkLimit` + `getRateLimitInfo` : la SECONDE lecture
+  // ne pouvait pas dire si elle regardait la même fenêtre que le refus
+  // (#21945), et sur une frontière de fenêtre elle annonçait un délai pris
+  // dans la fenêtre SUIVANTE. `ReactionHandler` avait déjà retiré ce motif
+  // pour cette raison ; ce site-là le portait encore pour sept appelants.
+  const { allowed, resetInMs } = await rateLimiter.spend(userId, config);
 
   if (!allowed) {
-    const info = rateLimiter.getRateLimitInfo(userId, config);
-    const retryAfterSeconds = Math.ceil(info.resetIn / 1000);
+    const retryAfterSeconds = Math.max(1, Math.ceil(resetInMs / 1000));
     const refusal: CallError = {
       code: CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED,
       message: `Too many requests. Please try again in ${retryAfterSeconds} seconds`,

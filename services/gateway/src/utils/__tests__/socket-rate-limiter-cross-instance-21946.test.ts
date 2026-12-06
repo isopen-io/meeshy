@@ -15,7 +15,7 @@
  *
  * @jest-environment node
  */
-import { it, expect, beforeAll, afterAll, afterEach } from '@jest/globals';
+import { it, expect, beforeAll, afterAll, afterEach, beforeEach, jest } from '@jest/globals';
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import Redis from 'ioredis';
 import { describeWithRedisServer } from '../../__tests__/helpers/redis-server-suite';
@@ -24,6 +24,30 @@ import {
   setSocketRateLimitRedis,
   resetSocketRateLimitCluster,
 } from '../socket-rate-limit-cluster';
+
+/**
+ * Un début de fenêtre ALIGNÉ sur l'époque peut rouler PENDANT le témoin : si
+ * le premier geste tombe à 9,9 s d'une fenêtre de 10 s, le troisième compte
+ * dans la fenêtre suivante et le témoin devient instable.
+ *
+ * On ne FIGE pas l'horloge (ioredis et les minuteries en dépendent) : on la
+ * DÉCALE d'une constante qui place l'instant courant au MILIEU de sa fenêtre.
+ * Le temps continue de couler, avec une demi-fenêtre de marge garantie.
+ *
+ * Et c'est la propriété assumée du lot vue depuis le banc : la frontière d'une
+ * fenêtre fixe donne 2·plafond sur un intervalle court. Elle existait déjà —
+ * une fenêtre qui démarre au premier geste est parfaitement prévisible pour
+ * celui qui le fait — l'alignement ne la rend prévisible que pour les AUTRES.
+ */
+const vraiNow = Date.now.bind(Date);
+
+function recentrerLHorloge(windowMs: number): () => void {
+  const maintenant = vraiNow();
+  const milieu = Math.floor(maintenant / windowMs) * windowMs + Math.floor(windowMs / 2);
+  const decalage = milieu - maintenant;
+  const espion = jest.spyOn(Date, 'now').mockImplementation(() => vraiNow() + decalage);
+  return () => espion.mockRestore();
+}
 
 const CONFIG: RateLimitConfig = {
   maxRequests: 3,
@@ -78,7 +102,15 @@ describeWithRedisServer('SocketRateLimiter — la fenêtre vit dans Redis (#2194
     redisProcess?.kill('SIGKILL');
   });
 
+  let rendreLHorloge: (() => void) | null = null;
+
+  beforeEach(() => {
+    rendreLHorloge = recentrerLHorloge(CONFIG.windowMs);
+  });
+
   afterEach(() => {
+    rendreLHorloge?.();
+    rendreLHorloge = null;
     instanceA?.destroy();
     instanceB?.destroy();
     resetSocketRateLimitCluster();
@@ -132,12 +164,17 @@ describeWithRedisServer('SocketRateLimiter — la fenêtre vit dans Redis (#2194
     const premier = await a.spend(userId, CONFIG);
     await a.checkLimit(userId, CONFIG);
     await a.checkLimit(userId, CONFIG);
-    expect(await b.checkLimit(userId, CONFIG)).toBe(false);
+
+    // Lecture NON consommante : un geste refusé compte son jeton quand même
+    // (il incrémente puis refuse, comportement d'avant ce lot), donc sonder le
+    // seau plein avec un `checkLimit` falsifierait l'arithmétique du rendu.
+    expect((await b.getRateLimitInfo(userId, CONFIG)).remaining).toBe(0);
 
     // Le rendu du jeton de A doit libérer le geste chez B — sans quoi un rejeu
     // dispensé sur une passerelle resterait payé sur toutes les autres.
     await a.giveBack(userId, CONFIG, premier.window);
     expect(await b.checkLimit(userId, CONFIG)).toBe(true);
+    expect(await b.checkLimit(userId, CONFIG)).toBe(false);
   });
 
   it('les deux passerelles LISENT le même compte', async () => {

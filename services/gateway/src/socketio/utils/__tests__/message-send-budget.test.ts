@@ -37,9 +37,9 @@ describe('spendMessageSendBudget — le débit d\'envoi et son rendu (#21945)', 
     const budget = await spend(limiter);
 
     expect(budget.refusal).toBeNull();
-    expect(limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND).count).toBe(1);
+    expect((await limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND)).count).toBe(1);
     expect(
-      limiter.getRateLimitInfo(`${ACTOR}:${CONVERSATION}`, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION).count
+      (await limiter.getRateLimitInfo(`${ACTOR}:${CONVERSATION}`, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION)).count
     ).toBe(1);
   });
 
@@ -74,14 +74,14 @@ describe('spendMessageSendBudget — le débit d\'envoi et son rendu (#21945)', 
     // SOUS l'allocation, les `allowance` rejeux ont TOUS été rendus : le seau
     // d'envoi est revenu à zéro. L'assertion est ABSOLUE — la même, écrite en
     // relatif (`countAfterAllowance + 1`), passait aussi bien sans aucun rendu.
-    expect(limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND).count).toBe(0);
+    expect((await limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND)).count).toBe(0);
 
     const beyond = await spend(limiter, 'conv_beyond');
     await beyond.rendre();
 
     // Le jeton de CE rejeu-là n'est pas rendu : un rejeu au-delà de
     // l'allocation paie comme tout envoi.
-    expect(limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND).count).toBe(1);
+    expect((await limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND)).count).toBe(1);
   });
 
   it('un rendu appelé DEUX fois ne rend qu\'une fois', async () => {
@@ -92,7 +92,7 @@ describe('spendMessageSendBudget — le débit d\'envoi et son rendu (#21945)', 
     await replay.rendre();
     await replay.rendre();
 
-    expect(limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND).count).toBe(1);
+    expect((await limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND)).count).toBe(1);
   });
 
   it('une fenêtre ROULÉE ne reçoit pas le jeton d\'une fenêtre précédente', async () => {
@@ -106,14 +106,14 @@ describe('spendMessageSendBudget — le débit d\'envoi et son rendu (#21945)', 
     clock.mockReturnValue(now + SOCKET_RATE_LIMITS.MESSAGE_SEND.windowMs + 1);
     const afterRollover = await spend(limiter);
     expect(afterRollover.refusal).toBeNull();
-    expect(limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND).count).toBe(1);
+    expect((await limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND)).count).toBe(1);
 
     await replay.rendre();
 
     // Le jeton de la fenêtre d'avant n'existe plus : le rendre créditerait
     // gratuitement une fenêtre qui n'a jamais été chargée (#20795 — un débit
     // que le magasin n'a pas compté ne se rend jamais).
-    expect(limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND).count).toBe(1);
+    expect((await limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND)).count).toBe(1);
 
     clock.mockRestore();
   });
@@ -128,9 +128,9 @@ describe('spendMessageSendBudget — le débit d\'envoi et son rendu (#21945)', 
     expect(refused.refusal).toEqual({ scope: 'account', resetInMs: expect.any(Number) });
     expect(refused.refusal?.resetInMs).toBeGreaterThan(0);
 
-    const before = limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND).count;
+    const before = (await limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND)).count;
     await refused.rendre();
-    expect(limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND).count).toBe(before);
+    expect((await limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND)).count).toBe(before);
   });
 
   it('un refus de CONVERSATION nomme son scope — et le jeton de COMPTE reste dépensé', async () => {
@@ -144,7 +144,7 @@ describe('spendMessageSendBudget — le débit d\'envoi et son rendu (#21945)', 
     // DÉCISION : une rafale refusée par le seau de conversation paie quand même
     // son jeton de compte — comme tout geste refusé (#20795). Ce lot ne rend
     // que ce qu'un REJEU a payé, jamais ce qu'un refus a coûté.
-    expect(limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND).count).toBe(
+    expect((await limiter.getRateLimitInfo(ACTOR, SOCKET_RATE_LIMITS.MESSAGE_SEND)).count).toBe(
       SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION.maxRequests + 1
     );
   });
@@ -153,8 +153,8 @@ describe('spendMessageSendBudget — le débit d\'envoi et son rendu (#21945)', 
     const replay = await spend(limiter, 'conv_x');
     await replay.rendre();
 
-    expect(limiter.getRateLimitInfo(`${ACTOR}:conv_x`, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION).count).toBe(0);
-    expect(limiter.getRateLimitInfo(`${ACTOR}:conv_y`, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION).count).toBe(0);
+    expect((await limiter.getRateLimitInfo(`${ACTOR}:conv_x`, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION)).count).toBe(0);
+    expect((await limiter.getRateLimitInfo(`${ACTOR}:conv_y`, SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION)).count).toBe(0);
   });
 });
 
