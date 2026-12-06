@@ -36,6 +36,9 @@ afterEach(() => unmountAll());
 
 const ADA = 'b'.repeat(24);
 
+/** Aucune socket vivante : la demande prend le chemin REST, que le faux transport sert. */
+const NO_SOCKET = () => () => undefined;
+
 type Route = (request: HttpRequest) => ApiResult<unknown> | undefined;
 
 function gateway({ level, settings = { shared: false, receive: 'all' }, sharingEnabled = true, extra }: { readonly level: string; readonly settings?: Readonly<Record<string, unknown>>; readonly sharingEnabled?: boolean; readonly extra?: Route }) {
@@ -65,7 +68,7 @@ const critical = (client: QueryClient) =>
   receiveBatteryState(client, { userId: ADA, phase: 'critical', level: 4, charging: false, lowPower: true, estimatedMinutes: 25, measuredAt: new Date().toISOString() }, Date.now());
 
 describe('la fiche d’un direct', () => {
-  test('un Sang en épisode : le détail et ce que je reçois ; le relevé à la demande vit dans son profil, comme sur iOS', async () => {
+  test('un Sang en épisode : le détail et ce que je reçois ; « Tu as la charge ? » vit dans son profil, comme sur iOS', async () => {
     const client = new QueryClient();
     critical(client);
     const { deps } = gateway({ level: 'BLOOD' });
@@ -73,7 +76,7 @@ describe('la fiche d’un direct', () => {
     await settle();
     expect(host.querySelector('[data-battery-detail="critical"]')?.textContent).toContain('Batterie critique');
     expect(host.textContent).toContain('Mode économie d’énergie activé');
-    expect(host.querySelector('[data-battery-pull]')).toBeNull();
+    expect(host.querySelector('[data-battery-ask]')).toBeNull();
     expect(host.querySelector('[data-battery-receive="all"]')).not.toBeNull();
     expect(host.textContent).toContain('Sa batterie');
   });
@@ -94,7 +97,7 @@ describe('la fiche d’un direct', () => {
     const { deps } = gateway({ level: 'CLOSE' });
     const host = await mount(<ConversationBatterySection userId={ADA} name="Ada" language="fr" deps={deps} client={client} />);
     await settle();
-    expect(host.querySelector('[data-battery-pull]')).toBeNull();
+    expect(host.querySelector('[data-battery-ask]')).toBeNull();
     expect(host.querySelector('[data-battery-detail]')).toBeNull();
     expect(host.querySelector('[data-battery-receive]')).not.toBeNull();
   });
@@ -127,75 +130,90 @@ describe('le profil d’une personne', () => {
   test('un Proche : le partage est proposé sans être coché, et le web dit qu’il n’envoie rien', async () => {
     const client = new QueryClient();
     const { deps } = gateway({ level: 'CLOSE' });
-    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} />);
+    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} watch={NO_SOCKET} />);
     await settle();
     const share = host.querySelector('[data-battery-share]');
     expect(share?.getAttribute('aria-checked')).toBe('false');
     expect(host.textContent).toContain('Rien n’est partagé tant que vous ne l’activez pas.');
     expect(host.querySelector('[data-battery-web-note]')).not.toBeNull();
-    expect(host.querySelector('[data-battery-pull]')).toBeNull();
+    expect(host.querySelector('[data-battery-ask]')).toBeNull();
   });
 
   test('un Sang : partagé par défaut (servi), retirable, et le partage global coupé se dit', async () => {
     const client = new QueryClient();
     const { deps, calls } = gateway({ level: 'BLOOD', settings: { shared: true, receive: 'all' }, sharingEnabled: false, extra: (request) => (request.method === 'PUT' ? { ok: true, data: { shared: false, receive: 'all' } } : undefined) });
-    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} />);
+    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} watch={NO_SOCKET} />);
     await settle();
     expect(host.querySelector('[data-battery-share]')?.getAttribute('aria-checked')).toBe('true');
     expect(host.querySelector('[data-battery-global-off]')).not.toBeNull();
-    expect(host.querySelector('[data-battery-pull]')).not.toBeNull();
+    expect(host.querySelector('[data-battery-ask]')).not.toBeNull();
     await act(async () => host.querySelector<HTMLButtonElement>('[data-battery-share]')?.click());
     await settle();
     expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({ shared: false });
     expect(host.querySelector('[data-battery-share]')?.getAttribute('aria-checked')).toBe('false');
   });
-  test('le relevé demandé trop tôt le dit par son nom', async () => {
+  test('« Tu as la charge ? » demandé trop tôt le dit par son nom', async () => {
     const client = new QueryClient();
     const { deps } = gateway({
       level: 'BLOOD',
-      extra: (request) => (request.path.endsWith('/battery/pull') ? { ok: false, status: 429, code: 'BATTERY_PULL_TOO_SOON', error: 'trop tôt' } : undefined),
+      extra: (request) => (request.path.endsWith('/battery/ask') ? { ok: false, status: 429, code: 'BATTERY_PULL_TOO_SOON', error: 'trop tôt' } : undefined),
     });
-    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} />);
+    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} watch={NO_SOCKET} />);
     await settle();
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-battery-pull]')?.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-battery-ask]')?.click());
     await settle();
-    expect(host.querySelector('[data-battery-pull-notice]')?.getAttribute('data-battery-pull-notice')).toBe('too-soon');
+    expect(host.querySelector('[data-battery-ask-notice]')?.getAttribute('data-battery-ask-notice')).toBe('too-soon');
     expect(host.textContent).toContain('moins de 5 minutes');
   });
 
-  test('un Sang hors épisode : « Charge de la batterie » est là, sans détail', async () => {
+  test('« Tu as la charge ? » part avec MON niveau quand ce navigateur sait le lire, et le dit', async () => {
     const client = new QueryClient();
-    const { deps } = gateway({ level: 'BLOOD', settings: { shared: true, receive: 'all' } });
-    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} />);
+    const { deps, calls } = gateway({ level: 'BLOOD', extra: (request) => (request.path.endsWith('/battery/ask') ? { ok: true, data: { askId: 'a'.repeat(32), askedAt: new Date().toISOString() } } : undefined) });
+    const batteryNav = { getBattery: async () => ({ level: 0.42, charging: false }) };
+    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} batteryNav={batteryNav} watch={NO_SOCKET} />);
     await settle();
-    expect(host.querySelector('[data-battery-detail]')).toBeNull();
-    expect(host.querySelector('[data-battery-pull]')?.textContent).toBe('Charge de la batterie');
+    expect(host.querySelector('[data-battery-ask]')?.textContent).toBe('Tu as la charge ?');
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-battery-ask]')?.click());
+    await settle();
+    const ask = calls.find((call) => call.path.endsWith('/battery/ask'));
+    expect(ask?.body).toMatchObject({ own: { level: 42, charging: false, lowPower: false } });
+    expect(host.querySelector('[data-battery-ask-notice]')?.getAttribute('data-battery-ask-notice')).toBe('sent');
+    expect(host.textContent).toContain('Demande envoyée à Ada');
   });
 
-  test('un Sang dont le téléphone est injoignable depuis cinq minutes (#20241) : « Charge de la batterie » disparaît', async () => {
+  test('un Sang hors épisode : « Tu as la charge ? » est là, sans détail', async () => {
+    const client = new QueryClient();
+    const { deps } = gateway({ level: 'BLOOD', settings: { shared: true, receive: 'all' } });
+    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} watch={NO_SOCKET} />);
+    await settle();
+    expect(host.querySelector('[data-battery-detail]')).toBeNull();
+    expect(host.querySelector('[data-battery-ask]')).not.toBeNull();
+  });
+
+  test('un Sang dont le téléphone est injoignable depuis cinq minutes (#20241) : « Tu as la charge ? » disparaît', async () => {
     const client = new QueryClient();
     receivePhoneReachabilityState(client, { userId: ADA, unreachableSince: new Date(Date.now() - 5 * 60_000).toISOString(), cause: 'network' }, Date.now());
     const { deps } = gateway({ level: 'BLOOD', settings: { shared: true, receive: 'all' } });
-    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} />);
+    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} watch={NO_SOCKET} />);
     await settle();
     expect(host.querySelector('[data-profile-battery]')).not.toBeNull();
-    expect(host.querySelector('[data-battery-pull]')).toBeNull();
+    expect(host.querySelector('[data-battery-ask]')).toBeNull();
   });
 
-  test('un silence tout juste ouvert laisse « Charge de la batterie »', async () => {
+  test('un silence tout juste ouvert laisse « Tu as la charge ? »', async () => {
     const client = new QueryClient();
     receivePhoneReachabilityState(client, { userId: ADA, unreachableSince: new Date(Date.now() - 60_000).toISOString(), cause: 'network' }, Date.now());
     const { deps } = gateway({ level: 'BLOOD', settings: { shared: true, receive: 'all' } });
-    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} />);
+    const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} watch={NO_SOCKET} />);
     await settle();
-    expect(host.querySelector('[data-battery-pull]')).not.toBeNull();
+    expect(host.querySelector('[data-battery-ask]')).not.toBeNull();
   });
 
   test('un Proche non partagé : la proposition arrive UNE fois, case non cochée, à la place de l’interrupteur', async () => {
     const storage = memoryStorage();
     const client = new QueryClient();
     const { deps, calls } = gateway({ level: 'CLOSE', extra: (request) => (request.method === 'PUT' ? { ok: true, data: { shared: true, receive: 'all' } } : undefined) });
-    const host = await mount(<ProfileBatteryRow language="fr" viewerId="me" storage={storage} person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} />);
+    const host = await mount(<ProfileBatteryRow language="fr" viewerId="me" storage={storage} person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} watch={NO_SOCKET} />);
     await settle();
     expect(host.textContent).toContain('Ada est maintenant un Proche');
     expect(host.querySelector('[data-battery-share]')).toBeNull();

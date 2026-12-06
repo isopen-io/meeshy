@@ -14,11 +14,16 @@ public struct ProfileBatterySignal: Equatable, Sendable {
     public let systemImage: String
     public let tint: Color
     public let spoken: String
+    /// Le niveau à écrire DANS l'icône (spec « Tu as la charge ? » § 3) ; `nil` peint le symbole seul (téléphone éteint).
+    public let level: Int?
+    public let charging: Bool
 
-    public init(systemImage: String, tint: Color, spoken: String) {
+    public init(systemImage: String, tint: Color, spoken: String, level: Int? = nil, charging: Bool = false) {
         self.systemImage = systemImage
         self.tint = tint
         self.spoken = spoken
+        self.level = level
+        self.charging = charging
     }
 }
 
@@ -110,15 +115,21 @@ private struct ProfileBatteryLive: View {
     }
 
     private func glyph(_ signal: ProfileBatterySignal) -> some View {
-        Image(systemName: signal.systemImage)
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(signal.tint, Color.white.opacity(0.9))
-            .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-            .padding(.horizontal, MeeshySpacing.sm)
-            .padding(.vertical, MeeshySpacing.xsPlus)
-            .meeshyGlass(in: Capsule(), tone: .theme, tint: signal.tint)
-            .accessibilityElement()
-            .accessibilityLabel(signal.spoken)
-            .accessibilityIdentifier("profile.battery")
+        Group {
+            if let level = signal.level {
+                MeeshyBatteryLevelIcon(level: level, charging: signal.charging, tint: signal.tint, height: 16).equatable()
+            } else {
+                Image(systemName: signal.systemImage)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(signal.tint, Color.white.opacity(0.9))
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+            }
+        }
+        .padding(.horizontal, MeeshySpacing.sm)
+        .padding(.vertical, MeeshySpacing.xsPlus)
+        .meeshyGlass(in: Capsule(), tone: .theme, tint: signal.tint)
+        .accessibilityElement()
+        .accessibilityLabel(signal.spoken)
+        .accessibilityIdentifier("profile.battery")
     }
 }

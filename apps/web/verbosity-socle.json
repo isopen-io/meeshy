@@ -317,7 +317,7 @@
       "firstScreen": 92
     },
     "settings-confidentialite": {
-      "total": 139,
+      "total": 145,
       "firstScreen": 99
     },
     "settings-securite": {
@@ -568,15 +568,15 @@
     },
     "settings-confidentialite": {
       "de": {
-        "total": 0,
-        "firstScreen": 0
-      },
-      "a": {
         "total": 139,
         "firstScreen": 99
       },
-      "motif": "Vue née après l'épure, d'une partie de l'accueil des réglages (387/106 avant l'épure). Son plafond est celui de la parité avec PrivacySettingsView d'iOS : la section « Données » et sa bascule « Analytique », et le résumé d'une ligne du chiffrement dont le détail vit derrière un (i)",
-      "issue": 21807
+      "a": {
+        "total": 145,
+        "firstScreen": 99
+      },
+      "motif": "Le réglage « Joindre ma ville à mes publications » rejoint la confidentialité (parité avec PrivacySettingsView d'iOS, section « Publications ») : un interrupteur nommé, son explication rangée derrière un (i) ; le premier écran ne bouge pas. Relèvement précédent (#21807, 0 → 139) : Vue née après l'épure, d'une partie de l'accueil des réglages (387/106 avant l'épure). Son plafond est celui de la parité avec PrivacySettingsView d'iOS : la section « Données » et sa bascule « Analytique », et le résumé d'une ligne du chiffrement dont le détail vit derrière un (i)",
+      "issue": 22373
     },
     "me-progression-succes": {
       "de": {
