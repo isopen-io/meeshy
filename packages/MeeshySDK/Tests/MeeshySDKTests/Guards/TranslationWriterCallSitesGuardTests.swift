@@ -11,6 +11,11 @@ import XCTest
 /// la loi sans que rien ne rougisse — une traduction en clair sous une vue unique
 /// ouverte ou un message chiffré de bout en bout. Ce cliquet l'interdit, et
 /// l'autre moitié du cliquet retire de la table un site qui n'écrit plus.
+///
+/// **Il surveille AUSSI le cache de 24 h** (`TranslationCacheRecord`, table `translation_cache`) : un second disque
+/// de traductions, que `CacheCoordinator.cacheTranslation` écrit pour chaque `message:translation` sans consulter la
+/// loi (#20948, ouverte). Il y est inscrit NOMMÉMENT comme dette connue : la garde ne prétend plus que la loi tient
+/// tous les écrivains, elle dit lesquels ne la tiennent pas — et rougit à l'apparition d'un autre.
 final class TranslationWriterCallSitesGuardTests: XCTestCase {
 
     /// L'appel → les seuls fichiers qui ont le droit de le faire.
@@ -21,6 +26,11 @@ final class TranslationWriterCallSitesGuardTests: XCTestCase {
         ],
         ".saveTranslation(": [
             "packages/MeeshySDK/Sources/MeeshySDK/Persistence/MessageEnrichmentWriter.swift",
+        ],
+        // Dette nominative (#20948) : écrit hors de la loi, message protégé compris. À retirer d'ici quand le cache
+        // de 24 h consultera `MessageEnrichmentLaw`.
+        "TranslationCacheRecord(": [
+            "packages/MeeshySDK/Sources/MeeshySDK/Cache/CacheCoordinator+Translations.swift",
         ],
     ]
 

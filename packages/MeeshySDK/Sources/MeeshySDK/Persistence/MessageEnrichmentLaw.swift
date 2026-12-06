@@ -16,8 +16,11 @@ import GRDB
 ///
 /// Écrivains : `MessageEnrichmentWriter` (le socket, conversation ouverte ou fermée), `APIMessageUpsert`
 /// (`persistTranslations`, le REST) et le cache de fil (`ConversationSyncEngine.handleAttachmentUpdated`). Effaceurs :
-/// `MessageContentErasure` (suppression, échéance, vue unique ouverte). La garde `TranslationWriterCallSitesGuardTests`
-/// tient la liste des sites qui écrivent une traduction : un nouveau site doit d'abord passer par cette loi.
+/// `MessageContentErasure` (suppression, échéance, vue unique ouverte), appelé aussi par le REST dès que la ligne
+/// qu'il vient d'écrire ne garde plus (`persistTranslations`) : la loi se tient dans les deux sens.
+/// La garde `TranslationWriterCallSitesGuardTests` tient la liste des sites qui écrivent une traduction : un nouveau
+/// site doit d'abord passer par cette loi. **Un écrivain lui échappe encore** : le cache de 24 h
+/// (`CacheCoordinator.cacheTranslation`, table `translation_cache`), inscrit nommément dans la garde (#20948).
 public enum MessageEnrichmentLaw {
 
     /// Le contenu se garde-t-il encore en clair dans la base ?

@@ -562,7 +562,7 @@ public final class AuthManager: ObservableObject, AuthManaging {
         // U3 — the session response doesn't port voicePublic (self-only /auth/me shape): re-apply the
         // locally-held value before persisting so a background token refresh can't flip it back off.
         let confirmable = OwnProfileSync.confirmableFields(of: user, holding: currentUser)
-        let user = OwnProfileSync.reconciled(user, holding: currentUser).carryingDeclaredCity(from: currentUser).withProfileChanges(voicePublic: currentUser?.voicePublic)
+        let user = OwnProfileSync.settled(user, holding: currentUser).withProfileChanges(voicePublic: currentUser?.voicePublic)
         saveUserToKeychain(user, userId: userId)
         let now = String(Date().timeIntervalSince1970)
         do {
@@ -647,7 +647,7 @@ public final class AuthManager: ObservableObject, AuthManaging {
         // U3 — /auth/me doesn't port voicePublic: re-apply the locally-held value before persisting so the
         // throttled background revalidation can't silently flip it back off.
         let confirmable = OwnProfileSync.confirmableFields(of: user, holding: currentUser)
-        let user = OwnProfileSync.reconciled(user, holding: currentUser).carryingDeclaredCity(from: currentUser).withProfileChanges(voicePublic: currentUser?.voicePublic)
+        let user = OwnProfileSync.settled(user, holding: currentUser).withProfileChanges(voicePublic: currentUser?.voicePublic)
         saveUserToKeychain(user, userId: userId)
         // U3 — don't clobber an in-flight optimistic profile edit with the
         // revalidated server user; re-apply it (and drop the guard once the

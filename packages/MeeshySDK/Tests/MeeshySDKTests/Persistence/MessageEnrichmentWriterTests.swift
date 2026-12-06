@@ -188,4 +188,44 @@ final class MessageEnrichmentWriterTests: XCTestCase {
 
         XCTAssertTrue(try actor.translations(for: Self.messageId).isEmpty)
     }
+
+    // MARK: - La ligne arrive par le REST, pas par le flux d'écriture
+
+    private func restMessage() throws -> APIMessage {
+        let json = """
+        {"id":"\(Self.messageId)","conversationId":"\(Self.conversationId)","senderId":"6a9e11d7c2b84f0193ac55e1",
+         "content":"On se retrouve à la gare","messageType":"text","messageSource":"user",
+         "createdAt":"2026-09-23T14:43:24.000Z","updatedAt":"2026-09-23T14:43:24.000Z"}
+        """
+        return try MeeshyCoders.decoder(.api).decode(APIMessage.self, from: Data(json.utf8))
+    }
+
+    /// Les sept écritures REST directes (historique, fenêtre, recherche, préchargement, NSE, vitrine) passent par
+    /// `upsertFromAPIMessages` : la traduction qui attendait sa ligne s'y rejoue, au lieu d'expirer au bout de 300 s.
+    func test_save_beforeItsRow_isReplayedWhenTheRowArrivesThroughTheRest() async throws {
+        let actor = try makeActor()
+
+        try await MessageEnrichmentWriter.save([Self.translation], into: actor)
+        try await actor.upsertFromAPIMessages([try restMessage()])
+
+        XCTAssertEqual(try actor.translations(for: Self.messageId).map(\.translatedContent), ["Meet you at the station"])
+    }
+
+    /// Un afflux de traductions en attente n'évince pas la suppression d'un message qui attend elle aussi sa ligne.
+    func test_pendingTranslations_neverEvictAPendingDeletion() async throws {
+        let actor = try makeActor()
+        try await actor.markDeleted(localId: "msg_condamne", deletedAt: Date())
+
+        for index in 0...PendingRowEventBuffer.cap {
+            try await MessageEnrichmentWriter.save([
+                TranslationData(id: "tr-\(index)", messageId: "msg_\(index)", sourceLanguage: "fr", targetLanguage: "en",
+                                translatedContent: "x", translationModel: "nllb")
+            ], into: actor)
+        }
+
+        let kept = await actor.pendingRowEvents["msg_condamne"]
+        let count = await actor.pendingRowEvents.count
+        XCTAssertNotNil(kept?.tombstone, "la suppression attend toujours sa ligne")
+        XCTAssertEqual(count, PendingRowEventBuffer.cap)
+    }
 }

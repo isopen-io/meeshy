@@ -56,7 +56,7 @@ extension MessagePersistenceActor {
     }
 
     /// Une modification servie, sous la garde d'ordre.
-    private func applyServerEdit(
+    func applyServerEdit(
         localId: String, newContent: String, editedAt: Date, marksEdited: Bool, noticeJson: Data?,
         authorship: EditAuthorship = .untouched
     ) throws {
@@ -225,23 +225,7 @@ extension MessagePersistenceActor {
         pendingRowEvents.dropExpired(now: now)
         for id in ids {
             guard let events = pendingRowEvents.take(id) else { continue }
-            do {
-                if let edit = events.edit {
-                    try applyServerEdit(localId: id, newContent: edit.newContent, editedAt: edit.editedAt,
-                                        marksEdited: edit.marksEdited, noticeJson: edit.noticeJson,
-                                        authorship: edit.authorship)
-                }
-                for change in events.reactions { try mutateReactions(localId: id, change: change) }
-                for removal in events.attachmentRemovals { try MessageAttachmentRemovalStore.apply(removal, toMessage: id, on: self) }
-                if let tombstone = events.tombstone {
-                    try markDeleted(localId: id, deletedAt: tombstone.deletedAt,
-                                    sparingOpenedViewOnce: tombstone.sparingOpenedViewOnce, expired: tombstone.expired,
-                                    awaitingConfirmation: tombstone.awaitingConfirmation, origin: tombstone.origin)
-                }
-                try MessageEnrichmentWriter.replay(events.translations, on: self)
-            } catch {
-                Logger.messages.error("replayPendingRowEvents failed for \(id, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            }
+            events.replay(onto: id, on: self)
         }
     }
 

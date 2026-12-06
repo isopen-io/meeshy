@@ -36,6 +36,14 @@ public enum OwnProfileSync {
         return incoming.keepingOwnProfile(of: held)
     }
 
+    /// Une relecture de MOI, prête à s'appliquer : la ville tenue se reporte AVANT la réconciliation, jamais après.
+    /// `reconciled` reconstruit le compte par son init, et `@ServedOptionalString` y redevient « servie » seulement si
+    /// elle porte une valeur : une relecture qui servait `city: null` (la ville effacée ailleurs) se lisait ensuite
+    /// « non servie », et `carryingDeclaredCity` ressuscitait la ville tenue jusqu'à la relecture suivante.
+    public static func settled(_ incoming: MeeshyUser, holding held: MeeshyUser?) -> MeeshyUser {
+        reconciled(incoming.carryingDeclaredCity(from: held), holding: held)
+    }
+
     /// Ce qu'une relecture peut CONFIRMER d'une modification encore en vol (`ProfileGuardFields`). Plus ancienne que le
     /// compte tenu, son nom et sa photo sont ceux que `reconciled` a gardés du compte tenu — qui porte la modification
     /// optimiste elle-même — : les comparer à cette modification la confirmerait sans que le serveur l'ait vue.

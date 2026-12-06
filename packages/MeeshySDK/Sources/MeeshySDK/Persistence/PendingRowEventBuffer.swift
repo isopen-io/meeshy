@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 struct PendingTombstone: Sendable {
     let deletedAt: Date
@@ -42,9 +43,43 @@ struct PendingRowEvents: Sendable {
     /// Une modification rend caduques les traductions tamponnées : elles
     /// traduisaient l'ancien texte, et rejouées elles doubleraient le nouveau
     /// d'un faux (audit #19352).
+    var holdsOnlyTranslations: Bool {
+        edit == nil && reactions.isEmpty && attachmentRemovals.isEmpty && tombstone == nil
+    }
+
     mutating func keep(_ edit: PendingEdit) {
         self.edit = edit
         translations = []
+    }
+}
+
+extension PendingRowEvents {
+
+    /// Chaque étape se rejoue SEULE : une édition ou une réaction qui lève ne prive pas la traduction de son tour.
+    func replay(onto id: String, on persistence: isolated MessagePersistenceActor) {
+        attempt("edit", id) {
+            guard let edit else { return }
+            try persistence.applyServerEdit(localId: id, newContent: edit.newContent, editedAt: edit.editedAt,
+                                            marksEdited: edit.marksEdited, noticeJson: edit.noticeJson,
+                                            authorship: edit.authorship)
+        }
+        attempt("reactions", id) { for change in reactions { try persistence.mutateReactions(localId: id, change: change) } }
+        attempt("attachmentRemovals", id) {
+            for removal in attachmentRemovals { try MessageAttachmentRemovalStore.apply(removal, toMessage: id, on: persistence) }
+        }
+        attempt("tombstone", id) {
+            guard let tombstone else { return }
+            try persistence.markDeleted(localId: id, deletedAt: tombstone.deletedAt,
+                                        sparingOpenedViewOnce: tombstone.sparingOpenedViewOnce, expired: tombstone.expired,
+                                        awaitingConfirmation: tombstone.awaitingConfirmation, origin: tombstone.origin)
+        }
+        attempt("translations", id) { try MessageEnrichmentWriter.replay(translations, on: persistence) }
+    }
+
+    private func attempt(_ step: String, _ id: String, _ body: () throws -> Void) {
+        do { try body() } catch {
+            Logger.messages.error("replayPendingRowEvents \(step, privacy: .public) failed for \(id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 }
 
@@ -73,9 +108,15 @@ struct PendingRowEventBuffer: Sendable {
             current.reactions.removeFirst(current.reactions.count - Self.reactionCapPerRow)
         }
         events[id] = current
-        while order.count > Self.cap {
-            events.removeValue(forKey: order.removeFirst())
-        }
+        while order.count > Self.cap { evictOne(sparing: id) }
+    }
+
+    /// Une traduction attend sa ligne et se retrouve au REST ; une suppression, une modification ou une réaction
+    /// ne se retrouvent nulle part. Au plafond, ce qui ne tient que des traductions part d'abord : un afflux de
+    /// traductions n'évince pas une pierre tombale en attente. Sans cela, le plus ancien part, comme avant.
+    private mutating func evictOne(sparing id: String) {
+        let victim = order.firstIndex { $0 != id && events[$0]?.holdsOnlyTranslations == true } ?? 0
+        events.removeValue(forKey: order.remove(at: victim))
     }
 
     /// L'ordre de mémoire est celui des dates : les échus sont en tête.

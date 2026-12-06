@@ -6,7 +6,8 @@ import GRDB
 /// L'écriture est BRUTE : elle ne regarde pas la ligne du message. Ce qui décide qu'une traduction peut se garder
 /// est `MessageEnrichmentLaw`, que ses deux seuls appelants consultent d'abord — `MessageEnrichmentWriter` (socket,
 /// via `saveTranslation`) et `APIMessageUpsert.persistTranslations` (REST). `TranslationWriterCallSitesGuardTests`
-/// rougit à l'apparition d'un troisième.
+/// rougit à l'apparition d'un troisième. Le cache de 24 h (`TranslationCacheRecord`) est un AUTRE disque, hors de
+/// cette loi : la garde le nomme comme dette (#20948).
 enum TranslationRecordWriter {
     /// grdb-06 — deux schémas d'id coexistent pour la même (message, langue) :
     /// le fallback socket horodaté (`m1_en_1700…`) et l'id serveur stable

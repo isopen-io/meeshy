@@ -177,6 +177,38 @@ final class OwnProfileSyncTests: XCTestCase {
         XCTAssertEqual(kept.cityCircle, "FRIEND")
     }
 
+    /// Course (#22061) : la ville effacée ailleurs, un instantané de nom, puis la relecture qui l'a vue effacée. Elle
+    /// SERT `city: null` : la ville tenue ne revient pas — reconstruit par `reconciled`, ce « null servi » se lisait
+    /// « non servi » et `carryingDeclaredCity` la ressuscitait.
+    func test_settled_aReadThatServedANullCity_isNotRevivedByTheReconciliation() throws {
+        let held = try XCTUnwrap(OwnProfileSync.projected(
+            MeeshyUser(id: Self.me, username: "alice", systemLanguage: "fr", updatedAt: Self.held, city: "Dakar", cityCircle: "FRIEND"),
+            applying: event()
+        ))
+        let readBefore = try JSONDecoder().decode(MeeshyUser.self, from: Data(
+            #"{"id":"\#(Self.me)","username":"alice","updatedAt":"2026-11-17T10:01:00.000Z","city":null,"cityCircle":null}"#.utf8
+        ))
+
+        let settled = OwnProfileSync.settled(readBefore, holding: held)
+
+        XCTAssertNil(settled.city, "la relecture a servi l'effacement : il fait foi")
+        XCTAssertNil(settled.cityCircle)
+        XCTAssertEqual(settled.updatedAt, Self.later, "et la relecture plus ancienne garde l'instantané")
+    }
+
+    func test_settled_aReadThatOmitsTheCity_keepsTheHeldOne() throws {
+        let held = try XCTUnwrap(OwnProfileSync.projected(
+            MeeshyUser(id: Self.me, username: "alice", systemLanguage: "fr", updatedAt: Self.held, city: "Dakar", cityCircle: "FRIEND"),
+            applying: event()
+        ))
+        let readBefore = MeeshyUser(id: Self.me, username: "alice", systemLanguage: "fr", updatedAt: "2026-11-17T10:01:00.000Z")
+
+        let settled = OwnProfileSync.settled(readBefore, holding: held)
+
+        XCTAssertEqual(settled.city, "Dakar")
+        XCTAssertEqual(settled.cityCircle, "FRIEND")
+    }
+
     func test_reconciled_readOlderThanTheHeldSnapshot_stillCarriesWhatTheSnapshotDoesNot() throws {
         let held = try XCTUnwrap(OwnProfileSync.projected(user(), applying: event()))
         let activation = UserActivation(phase: .invite, deadline: "2026-11-30T00:00:00.000Z", missing: [.email])
