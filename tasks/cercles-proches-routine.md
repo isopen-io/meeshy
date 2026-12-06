@@ -3093,3 +3093,19 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   atteint la fiche), Android (`:core:model`, `RelationSocketEventsManagerTest`, `CircleReceptionBlockViewModelTest`).
   Swift et l'Android hors `:core:model` se prouvent par la CI de la PR.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
+
+## 2026-12-06 — réveil de 05 h 13 UTC : « Recevoir le talkie » arrive sur iOS et Android (#20707)
+
+- Reprise : aucune PR de la routine ouverte (#22143 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #20707, qu'aucune branche n'écrivait.
+- Lot : l'interrupteur global `notification.talkieEnabled` (obéi par `talkieGate` depuis #14407, proposé par le web
+  depuis #20700) a ses rangées natives. SDK : `talkieEnabled` (`nil` = jamais appris, jamais renvoyé) et
+  `receivesTalkie` (absent = reçu). iOS : rangée « Recevoir le talkie » après Bring, légende « Coupé, vos Proches ne
+  peuvent plus vous parler. ». Android : champ, corps de synchro, fusion d'une réponse muette, `NotificationType.TALKIE`
+  parmi les appels après les appels entrants, libellé « Talkie de mes Proches ».
+- Écart assumé : Android n'a pas de sous-titre, car le cliquet de verbosité de `:feature:settings` (59 explications
+  pour 58) le refuse ; le libellé nomme les Proches à la place.
+- Témoins : SDK `TalkieReceptionPreferenceTests` ; Android `TalkieReceptionPreferenceTest` + ordre des appels de
+  `NotificationTypeCatalogTest`. Swift se prouve par la CI de la PR.
+- Prochain lot : #18834 (Android, coupure globale du Bring, même écran) ou #17988/#17989 (« ensemble »), sinon le
+  jalon 2 dès que #19682 / #18351 sont tranchées.
