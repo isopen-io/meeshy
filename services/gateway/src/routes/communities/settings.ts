@@ -19,7 +19,7 @@ import { identityImagesAreCallers, IDENTITY_IMAGE_NOT_OWNED } from '../../servic
 import { COMMUNITY_ACTIVE_COUNTS, flattenCommunityCounts } from './serialization';
 import { admitSalonOccupantsUnderBudget, closeSalonsAfterSwitch, isBecomingPrivate } from '../../services/conversations/communitySalonAdoption';
 import { spendCommunityEntrantsSparingSaturated } from '../../services/conversations/communitySalonAdmissionBudget';
-import { refuseCommunityAddition } from '../../utils/community-addition-budget';
+import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
 import { scheduleCommunityUpdatedBroadcastFrom } from '../../services/community-updated-broadcast';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
 import { readCommunityDeletedAudience, scheduleCommunityDeletedBroadcastFrom } from '../../services/community-deleted-broadcast';
@@ -71,8 +71,8 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
           ...errorResponseSchema
         },
         409: {
-          description: 'New identifier already exists',
-          ...errorResponseSchema
+          description: 'New identifier already exists, or more salon occupants than one gesture may add (COMMUNITY_ADDITION_TOO_MANY_ENTRANTS, #20704)',
+          ...communityAdditionTooManySchema
         },
         429: {
           description: 'Too many people added to communities without their consent (becoming private admits the salon occupants)',
@@ -169,7 +169,7 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
             spend,
           )
         : null;
-      if (occupants?.kind === 'refused') return refuseCommunityAddition(reply, occupants.verdict.retryAfter);
+      if (occupants?.kind === 'refused') return refuseCommunityAddition(reply, occupants.verdict);
       const outsiders = occupants?.outsiders ?? [];
 
       const updatedCommunity = await fastify.prisma.community.update({
