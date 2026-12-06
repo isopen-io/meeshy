@@ -3,6 +3,7 @@ import * as communitiesEndpoints from '@meeshy/shared/api/endpoints/communities'
 import { isProfileImageReference } from '@meeshy/shared/utils/profile-image-reference';
 
 import { uploadProfileImage, type ProfileImageUploadDeps, type ProfileImageUploadOutcome } from '@/lib/profile/image-upload';
+import { communityAdditionRefusalOf, type CommunityAdditionRefusal } from '@/lib/communities/addition-refusal';
 
 import {
   COMMUNITIES_QUERY_PREFIX,
@@ -71,7 +72,8 @@ export type SettingsChanges =
 
 export type UpdateSettingsOutcome =
   | { readonly status: 'saved' | 'unchanged' | 'refused' | 'gone' | 'offline' | 'error' }
-  | { readonly status: 'invalid'; readonly field: CommunitySettingsField };
+  | { readonly status: 'invalid'; readonly field: CommunitySettingsField }
+  | CommunityAdditionRefusal;
 
 export type DeleteCommunityOutcome = { readonly status: 'deleted' | 'refused' | 'offline' | 'error' };
 
@@ -248,7 +250,7 @@ export async function performUpdateCommunitySettings({
   }
   if (!result.ok) {
     restore(queryClient, snapshot);
-    return refusalOf(result.status);
+    return communityAdditionRefusalOf(result) ?? refusalOf(result.status);
   }
   if (result.data !== null) patchEverywhere(queryClient, community.id, served(result.data));
   if (changes.body.isPrivate !== undefined) void queryClient.invalidateQueries({ queryKey: communityConversationsQueryKey(community.id) });

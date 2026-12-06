@@ -60,11 +60,14 @@
     <string name="profile_report_quick_reason_violence">عنف</string>
     <string name="profile_save">حفظ</string>
     <string name="profile_save_error">خطأ أثناء الحفظ</string>
+    <string name="profile_saved_content_bookmarks">المنشورات المحفوظة</string>
+    <string name="profile_saved_content_starred">الرسائل المفضّلة</string>
     <string name="profile_section_actions">إجراءات</string>
     <string name="profile_section_contact">الاتصال</string>
     <string name="profile_section_identity">الهوية</string>
     <string name="profile_section_member_since">عضو منذ</string>
     <string name="profile_section_requests">الطلبات</string>
+    <string name="profile_section_saved_content">محتوياتي</string>
     <string name="profile_section_stats">الإحصائيات</string>
     <string name="profile_share_send">مشاركة</string>
     <string name="profile_stat_conversations">المحادثات</string>

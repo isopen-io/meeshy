@@ -196,4 +196,17 @@ final class ComposerRecordingGestureTests: XCTestCase {
         }
         XCTAssertTrue(plate.contains("MeeshyButton("), "Annuler et Garder sont des boutons libellés du kit")
     }
+
+    func test_micDoor_neverTellsVoiceOverToHold_itStartsAHandsFreeTake() throws {
+        let hold = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.holdPath))
+        XCTAssertTrue(hold.contains("composer.a11y.startRecording\""), "la porte se nomme au lecteur d'écran")
+        XCTAssertFalse(hold.contains("composer.a11y.startRecording.hint"),
+                       "VoiceOver active la porte comme un bouton : lui dire « maintenez, relâchez » décrit un geste qu'il ne fait pas")
+    }
+
+    func test_plate_offsetsAreTypedCGFloat_soXcode26ResolvesTheirOperators() throws {
+        let plate = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.platePath))
+        XCTAssertFalse(plate.contains("? 0 : -"), "un moins unaire dans un ternaire à littéral est ambigu sous Xcode 26")
+        XCTAssertFalse(plate.contains("? 0 : (1 -"), "même forme : le décalage du cadenas se type avant le ternaire")
+    }
 }

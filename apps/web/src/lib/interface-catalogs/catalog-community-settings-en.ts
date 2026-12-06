@@ -33,6 +33,8 @@ const enCommunitySettings = {
   'community.settings.error.gone': "This community no longer exists.",
   'community.settings.error.offline': "Offline: nothing was sent.",
   'community.settings.error.default': "Failed. Try again.",
+  'community.settings.error.tooMany': "At most {limit} people can join a community in one go.",
+  'community.settings.error.throttled': "Too many additions for now. Try again later.",
   'community.settings.delete.label': "Delete community",
   'community.settings.delete.confirm.title': "Delete “{name}”?",
   'community.settings.delete.confirm.body': "Its members leave and it disappears. Its conversations remain, outside the community. This cannot be undone.",

@@ -70,6 +70,7 @@ const esCommunityMembership = {
   'community.conversations.add.empty': 'No hay ninguna conversación que añadir.',
   'community.conversations.add.done': 'Conversación añadida.',
   'community.conversations.add.failed': 'No se pudo añadir. Inténtalo de nuevo.',
+  'community.conversations.add.tooMany': 'Como máximo {limit} personas pueden entrar a la vez en una comunidad.',
   'community.conversations.add.refused': 'No puedes añadir esta conversación.',
   'community.conversations.add.search': 'Buscar una conversación',
   'community.conversations.add.otherCommunity': 'Otra comunidad',
