@@ -239,7 +239,6 @@
     <string name="settings_data_export_hint_exporting">Exporting</string>
     <string name="settings_data_export_hint_start">Starts exporting your data</string>
     <string name="settings_delete_account">Delete account</string>
-    <string name="settings_delete_account_hint">Permanently delete your account</string>
     <string name="settings_dnd">Do not disturb</string>
     <string name="settings_dnd_time_picker_dismiss">Cancel</string>
     <string name="settings_email_notifications">Email</string>
@@ -285,7 +284,6 @@
     <string name="settings_notif_type_reply">Replies</string>
     <string name="settings_notif_type_story_reaction">Story reactions</string>
     <string name="settings_notif_vibrations">Vibrations</string>
-    <string name="settings_notifications_open_hint">Sounds, vibrations and what you\'re notified about</string>
     <string name="settings_notifications_title">Notifications</string>
     <string name="settings_open_source_licenses">Open source licenses</string>
     <string name="settings_packs_domain">Pack type</string>

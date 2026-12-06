@@ -306,3 +306,7 @@ Depuis #21479 (fusionnée dans `dev` le 2026-12-04), les composants **rebondisse
 Le pavé K57 garde sa **secousse d'échec** (distincte du rebond) ; sous « Réduire les animations », la secousse est remplacée par la couleur, l'haptique et l'annonce VoiceOver. Aucun nouveau jeton de mouvement n'est créé.
 
 Sources externes : [RFC 9807, OPAQUE](https://www.rfc-editor.org/rfc/rfc9807.html) (juillet 2025) ; [opaque-ke](https://github.com/facebook/opaque-ke) ; [serenity-kit/opaque](https://github.com/serenity-kit/opaque) ; [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) (Argon2id).
+
+## 16. Le panneau d'ajout (directive du 2026-12-06)
+
+Cette conception est prolongée par [`../panneau-d-ajout-vue-finale.md`](../panneau-d-ajout-vue-finale.md) (#22411, milestone #322). La feuille Sources devient l'onglet **Meeshy** du panneau que déplie le (+), et le même panneau s'ouvre en feuille sur une scène. Trois amendements : N7 n'affiche plus de cadenas ; N12 ne règle plus le délai de verrouillage (on sort du Kernel, il se verrouille ; un dossier à code reste ouvert 1 min après qu'on en est sorti, tant qu'on est dans le Kernel) ; K56 `MeeshySourceSheet` devient `MeeshyAddPanel`. Tout le reste de ce document tient ; l'écran F de la nouvelle planche dit le sort de chaque idée.

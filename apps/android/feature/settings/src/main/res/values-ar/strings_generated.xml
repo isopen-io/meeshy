@@ -239,7 +239,6 @@
     <string name="settings_data_export_hint_exporting">جارٍ التصدير</string>
     <string name="settings_data_export_hint_start">يبدأ تصدير بياناتك</string>
     <string name="settings_delete_account">حذف الحساب</string>
-    <string name="settings_delete_account_hint">احذف حسابك نهائيًا</string>
     <string name="settings_dnd">عدم الإزعاج</string>
     <string name="settings_dnd_time_picker_dismiss">إلغاء</string>
     <string name="settings_email_notifications">البريد الإلكتروني</string>
@@ -285,7 +284,6 @@
     <string name="settings_notif_type_reply">الردود</string>
     <string name="settings_notif_type_story_reaction">تفاعلات القصص</string>
     <string name="settings_notif_vibrations">الاهتزاز</string>
-    <string name="settings_notifications_open_hint">الأصوات والاهتزازات وما تتلقّى إشعارات بشأنه</string>
     <string name="settings_notifications_title">الإشعارات</string>
     <string name="settings_open_source_licenses">تراخيص المصدر المفتوح</string>
     <string name="settings_packs_domain">نوع الحزمة</string>
