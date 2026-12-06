@@ -27,7 +27,7 @@ body{margin:0}
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1560}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1680}}'>
 class Component extends DCLogic {
   renderVals() {
     const T = { g: ['Gardé', '#064E3B', '#A7F3D0'], d: ['Devient', '#1E1B4B', '#C7D2FE'], r: ['Remplacé', '#7C2D12', '#FED7AA'], n: ['Nouveau', '#4A1D5E', '#F5D0FE'] };
@@ -63,6 +63,9 @@ class Component extends DCLogic {
       ['Le composer de publication gagne Scènes, Conversations, Kernel (§ 13)', K, 'g', 'Par le même panneau (C1, C2).'],
       ['Kit : K56 MeeshySourceSheet', K, 'd', 'K56 MeeshyAddPanel : deux présentations, intégré sous la barre et feuille ; l’hôte passe onglets, genres, plafond, verbe.'],
       ['Kit : K57 PinPad, K58 LockoutCard, K59 SealedTile, K60 OriginBadge, K61 DestructiveConfirm', K, 'g', 'Inchangés.'],
+      ['Poignée de défilement rapide à droite de toute liste longue (date en Galerie, lettre en Contact…)', P, 'n', 'Partie de K56 : chaque onglet fournit ses repères (P1–P4, autres onglets).'],
+      ['Récents liste tout ce qui se partage : conversations, contacts, amis, scènes, publications, réels', P, 'n', 'P1, et l\u2019onglet Contact couvre amis, contacts et conversations.'],
+      ['La première tuile d\u2019une section de Récents ouvre tout le contenu de ce type', P, 'n', 'Tuile « Tout » en tête de chaque section (P1).'],
       ['Ma proposition : filtre Audio et recherche « Partout »', 'Session 12-06', 'd', 'Chips Sons (Récents, Fichiers) et Audios (Meeshy) ; la recherche vit dans Meeshy.']
     ];
     const rows = raw.map(([i, s, k, d]) => ({ i, s, d, f: T[k][0], bg: T[k][1], fg: T[k][2] }));

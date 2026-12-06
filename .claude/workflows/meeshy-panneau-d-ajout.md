@@ -42,9 +42,9 @@ iOS, Android et web jouent les mêmes dix lots, préfixés par la plateforme (`i
 
 | Clé | Ce que le lot livre | Écrans |
 |---|---|---|
-| `panneau-socle` | K56 `MeeshyAddPanel` : le (+) déplie le panneau, avec les neuf onglets en bas et les filtres en haut. Les onglets existants y passent sans rien perdre. | P, P5 |
+| `panneau-socle` | K56 `MeeshyAddPanel` : le (+) déplie le panneau, avec les neuf onglets en bas, les filtres en haut et la poignée de défilement rapide à droite. Les onglets existants y passent sans rien perdre. | P, P5 |
 | `galerie` | Récents, Favoris, Vidéos, Images, et les collections fusionnées par nom | P2 |
-| `recents-usage` | Récents mixtes, rangés selon l'usage (journal local) | P1 |
+| `recents-usage` | Récents : tout ce qui se partage (conversations, amis, contacts, scènes, réels compris), rangé selon l'usage, la tuile « Tout » en tête de chaque section | P1 |
 | `fichiers` | les fichiers déjà passés par Meeshy, puis « Parcourir » | P3 |
 | `meeshy-espace` | scènes, stories, réels, publications, conversations, médias, audios, documents ; recherche par publication ; référence d'origine ; destinations | P4, K4 |
 | `kernel-panneau` ⚠ | le Kernel dans le panneau, sans cadenas, verrouillé dès qu'on en sort, avec la minute d'un dossier | K1–K3 |
