@@ -4,13 +4,19 @@ import android.Manifest
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -23,30 +29,41 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Date
 import me.meeshy.feature.contacts.R
+import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.relation.OwnLocationCandidate
 import me.meeshy.sdk.model.relation.OwnLocationViewer
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.SharedLocationShareDuration
 import me.meeshy.sdk.relation.SharedLocationShareProblem
+import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.battery.BatteryGlyph
+import me.meeshy.ui.component.battery.BatteryGlyphModel
+import me.meeshy.ui.component.battery.color
 import me.meeshy.ui.component.circles.levelIcon
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheet
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheetOutside
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheetSurface
 import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
 import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyMapPin
 import me.meeshy.ui.component.kit.MeeshyMapPinKind
+import me.meeshy.ui.component.kit.MeeshyMapPinRecipe
 import me.meeshy.ui.component.kit.MeeshyPersonRow
 import me.meeshy.ui.component.kit.MeeshyPersonRowSelection
 import me.meeshy.ui.component.kit.MeeshySegmented
@@ -55,26 +72,31 @@ import me.meeshy.ui.component.people.PersonAvatar
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.sharing.OwnSharingSettings
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.hexColor
 
 /** Ce que la carte ouvre pour MA position : ma fiche, la feuille de partage, la feuille des réglages. */
-internal enum class OwnLocationPanel { CARD, SHARE, SETTINGS }
+internal enum class OwnLocationPanel {
+    CARD,
+    SHARE,
+    SETTINGS,
+    ;
 
-/** MON épingle : toujours dessinée quand l'appareil connaît ma position ; la toucher ouvre ma fiche (#21573). */
-@Composable
-internal fun OwnPin(onOpen: () -> Unit) {
-    MeeshyMapPin(
-        label = stringResource(R.string.map_self_pin),
-        kind = MeeshyMapPinKind.Own,
-        onPress = onOpen,
-    ) {
-        Icon(MeeshyIcons.PersonFilled, null, Modifier.size(18.dp), tint = Color.White)
+    companion object {
+        /**
+         * Ce qui s'ouvre avec la carte (directive porteur du 2026-12-06, #22199) : la carte de tous pose ma fiche d'office ;
+         * l'entrée « partager ma position » ouvre le partage ; la carte d'UNE personne laisse le bas à sa feuille.
+         */
+        fun atOpening(focusUserId: String?, opensSharing: Boolean): OwnLocationPanel? = when {
+            opensSharing -> SHARE
+            focusUserId == null -> CARD
+            else -> null
+        }
     }
 }
 
 /**
- * MA POSITION, PAR-DESSUS LA CARTE (#21572, #21573, #21574) — iso `UnifiedMapSelfCard`, `ShareMyLocationSheet` et
- * `UnifiedMapLocationSettingsSheet` (iOS). Une seule feuille basse, dont le contenu change : ma fiche (qui me voit, la
- * roue des réglages, « Partager ma position »), la feuille de partage à plusieurs, et les réglages de ce qui part.
+ * LE PARTAGE ET LES RÉGLAGES DE MA POSITION (#21572, #21574) — iso `ShareMyLocationSheet` et `UnifiedMapLocationSettingsSheet`
+ * (iOS). Ma carte de configuration, elle, est posée sur la carte (`OwnLocationCard`) ; la fermer ici y revient.
  */
 @Composable
 internal fun OwnLocationSheet(
@@ -94,25 +116,17 @@ internal fun OwnLocationSheet(
     )
     MeeshyAnchoredSheet(
         onDismissRequest = { if (panel == OwnLocationPanel.CARD) onClose() else onPanel(OwnLocationPanel.CARD) },
+
         title = title,
         surface = MeeshyAnchoredSheetSurface.Dark,
         outside = MeeshyAnchoredSheetOutside.PassesThrough,
-        trailing = if (panel == OwnLocationPanel.CARD) {
-            {
-                MeeshyGlassButton(label = stringResource(R.string.map_self_settings), onClick = { onPanel(OwnLocationPanel.SETTINGS) }) { size ->
-                    Icon(MeeshyIcons.SettingsFilled, null, Modifier.size(size))
-                }
-            }
-        } else {
-            null
-        },
     ) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (panel) {
-                OwnLocationPanel.CARD -> OwnCard(state, onShare = { onPanel(OwnLocationPanel.SHARE) }, onPerson = { onPanel(OwnLocationPanel.SHARE) })
+                OwnLocationPanel.CARD -> Unit
                 OwnLocationPanel.SHARE -> ShareMine(state, onShare, onStop)
                 OwnLocationPanel.SETTINGS -> OwnSharingSettings()
             }
@@ -120,26 +134,9 @@ internal fun OwnLocationSheet(
     }
 }
 
-@Composable
-private fun OwnCard(state: OwnLocationSharingState, onShare: () -> Unit, onPerson: (String) -> Unit) {
-    Text(stringResource(R.string.map_self_viewers_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-    if (state.viewers.isEmpty()) {
-        Text(stringResource(R.string.map_self_viewers_empty), style = MaterialTheme.typography.bodyMedium)
-    }
-    state.viewers.forEachIndexed { index, viewer ->
-        ViewerRow(viewer, showsDivider = index < state.viewers.lastIndex, onPress = { onPerson(viewer.userId) })
-    }
-    MeeshyButton(
-        title = stringResource(R.string.map_self_share),
-        onClick = onShare,
-        icon = MeeshyIcons.Share,
-        width = MeeshyButtonWidth.Fill,
-    )
-}
-
 /** Une personne qui me voit : son avatar décoré, son nom, ce qu'elle voit, jusqu'à quand, et son cercle. */
 @Composable
-private fun ViewerRow(viewer: OwnLocationViewer, showsDivider: Boolean, onPress: () -> Unit) {
+internal fun ViewerRow(viewer: OwnLocationViewer, showsDivider: Boolean, onPress: () -> Unit) {
     val name = viewer.name ?: stringResource(R.string.circles_locations_someone)
     val context = LocalContext.current
     val until = remember(viewer.untilMillis) { DateFormat.getTimeFormat(context).format(Date(viewer.untilMillis)) }

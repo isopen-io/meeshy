@@ -15,6 +15,8 @@ const arPublicEntry = {
   'login.error.rateLimited': 'محاولات تسجيل دخول كثيرة جدًا. أعد المحاولة بعد بضع دقائق.',
   'login.error.invalidCredentials': 'بيانات اعتماد غير صالحة.',
   'login.error.generic': 'فشل تسجيل الدخول — أعد المحاولة بعد لحظة. ({code})',
+  'forgotPassword.error.rateLimited': 'طلبات كثيرة جدًا. أعد المحاولة بعد بضع دقائق.',
+  'forgotPassword.error.generic': 'تعذّر إرسال البريد الإلكتروني — أعد المحاولة بعد لحظة. ({code})',
   'login.twoFactor.title': 'المصادقة الثنائية',
   'login.twoFactor.lead': 'أدخل الرمز من تطبيق المصادقة لديك.',
   'login.twoFactor.code': 'رمز من 6 أرقام',
