@@ -83,4 +83,39 @@ class BatterySocketEventsManagerTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    /** La charge exacte que `requestBatteryAsk` émet (`batteryAsk.ts`), à travers le vrai décodeur de la route. */
+    @Test
+    fun `battery asked atteint la modale depuis la charge reelle de la passerelle`() = runTest {
+        val (manager, handlers) = wired()
+        manager.asked.test {
+            handlers.deliver(
+                SocketEventNames.BATTERY_ASKED,
+                """{"askId":"0123456789abcdef0123456789abcdef","askedAt":"2026-12-06T10:00:00.000Z",
+                "asker":{"id":"$alice","username":"alice","displayName":"Alice","avatar":null},
+                "askerBattery":{"level":42,"charging":false,"measuredAt":"2026-12-06T09:59:00.000Z"}}""",
+            )
+            val ask = awaitItem()
+            assertThat(ask.asker.name).isEqualTo("Alice")
+            assertThat(ask.askerBattery?.level).isEqualTo(42)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `battery ask answered atteint le demandeur, une charge hors contrat non`() = runTest {
+        val (manager, handlers) = wired()
+        manager.askAnswered.test {
+            handlers.deliver(SocketEventNames.BATTERY_ASK_ANSWERED, """{"askId":"0123456789abcdef0123456789abcdef","answer":"yes"}""")
+            handlers.deliver(
+                SocketEventNames.BATTERY_ASK_ANSWERED,
+                """{"askId":"0123456789abcdef0123456789abcdef","userId":"$alice","answer":"yes",
+                "battery":{"level":64,"charging":true,"measuredAt":"2026-12-06T10:00:00.000Z"},"answeredAt":"2026-12-06T10:00:02.000Z"}""",
+            )
+            val answered = awaitItem()
+            assertThat(answered.userId).isEqualTo(alice)
+            assertThat(answered.battery.level).isEqualTo(64)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

@@ -10,12 +10,20 @@ nonisolated struct UnifiedMapPublicationPin: Identifiable, Equatable, Sendable {
     /// Le rayon du grain que l'auteur a choisi ; `nil` pour un point exact ou un grain non servi. Un point arrondi se
     /// cerne : sans son cercle, il se lirait comme une adresse.
     let haloRadiusMeters: Double?
+    /// Le point vient de la VILLE d'origine (`geoSource == ORIGIN`, spec « ville des publications » § 1) : il se dessine
+    /// comme une ZONE diffuse avec le nom de la ville, jamais comme une épingle précise.
+    let isOrigin: Bool
+    /// Le libellé de la zone d'origine ; `nil` pour un lieu, ou une ville que l'appareil de l'auteur n'a pas nommée.
+    let cityLabel: String?
 
-    init(id: String, kind: PublicationKind, point: UnifiedMapPoint, haloRadiusMeters: Double? = nil) {
+    init(id: String, kind: PublicationKind, point: UnifiedMapPoint, haloRadiusMeters: Double? = nil,
+         isOrigin: Bool = false, cityLabel: String? = nil) {
         self.id = id
         self.kind = kind
         self.point = point
         self.haloRadiusMeters = haloRadiusMeters
+        self.isOrigin = isOrigin
+        self.cityLabel = isOrigin ? cityLabel : nil
     }
 
     /// `nil` sans point consenti servi (jamais de repli sur le badge de lieu, qui n'est pas ce que l'auteur a rendu
@@ -23,9 +31,11 @@ nonisolated struct UnifiedMapPublicationPin: Identifiable, Equatable, Sendable {
     init?(_ served: NearbyPost) {
         guard let consented = served.geoPoint,
               let kind = Self.kind(of: served) else { return nil }
+        let isOrigin = served.geoSource == .origin
         self.init(id: served.id, kind: kind,
                   point: UnifiedMapPoint(latitude: consented.latitude, longitude: consented.longitude),
-                  haloRadiusMeters: served.geoPrecision?.haloRadiusMeters)
+                  haloRadiusMeters: (isOrigin ? DiscoverabilityPrecision.city : served.geoPrecision)?.haloRadiusMeters,
+                  isOrigin: isOrigin, cityLabel: served.originCity)
     }
 
     static func kind(of served: NearbyPost) -> PublicationKind? {

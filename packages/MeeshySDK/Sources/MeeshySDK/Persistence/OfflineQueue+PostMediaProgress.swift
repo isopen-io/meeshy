@@ -102,7 +102,8 @@ extension CreatePostPayload {
             allowSoundExtraction: allowSoundExtraction,
             commentsDisabled: commentsDisabled,
             communityId: communityId,
-            uploadedMedia: acquis
+            uploadedMedia: acquis,
+            originPosition: originPosition
         )
     }
 }

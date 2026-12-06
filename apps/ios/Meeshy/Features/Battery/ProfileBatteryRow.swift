@@ -4,7 +4,7 @@ import MeeshyUI
 
 /// La batterie sur la fiche d'une personne (#14147), dès Proche :
 /// 1. le détail de SA batterie pendant un épisode (rien hors épisode) ;
-/// 2. au Sang, « Demander un relevé » — limité par la passerelle ;
+/// 2. au Sang, « Tu as la charge ? » — mon niveau joint, limité par la passerelle ;
 /// 3. MON partage avec elle : à Proche, offert UNE fois, case non cochée ; entre Sangs, actif d'office et coupable.
 struct ProfileBatteryRow: View {
     @StateObject private var viewModel: ProfileBatteryViewModel
@@ -52,24 +52,24 @@ struct ProfileBatteryRow: View {
 
     private var pullRow: some View {
         HStack(spacing: MeeshySpacing.md) {
-            Text(viewModel.pullState == .requested ? BatteryProfileWording.pullRequested : BatteryProfileWording.pullExplain)
+            Text(viewModel.askState == .requested ? BatteryAskWording.requested : BatteryAskWording.explain)
                 .font(.footnote)
                 .foregroundStyle(theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
                 HapticFeedback.light()
-                Task { await viewModel.requestReading() }
+                Task { await viewModel.askCharge() }
             } label: {
-                Label(BatteryProfileWording.pullAction, systemImage: "battery.50")
+                Label(BatteryAskWording.action, systemImage: "battery.100.bolt")
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, MeeshySpacing.md)
                     .frame(minHeight: MeeshyControlSize.tapTarget)
             }
             .buttonStyle(.bordered)
-            .disabled(viewModel.pullState != .idle)
-            .accessibilityHint(BatteryProfileWording.pullHint(name: displayName))
-            .accessibilityIdentifier("battery.pull")
+            .disabled(viewModel.askState != .idle)
+            .accessibilityHint(BatteryAskWording.hint(name: displayName))
+            .accessibilityIdentifier("battery.ask")
         }
     }
 
@@ -158,18 +158,6 @@ final class UserDefaultsBatteryConsentMemory: BatteryConsentRemembering {
 
 /// Les mots de la batterie sur une fiche.
 enum BatteryProfileWording {
-    static var pullAction: String {
-        String(localized: "battery.pull.action", defaultValue: "Demander un relevé", bundle: .main)
-    }
-    static var pullExplain: String {
-        String(localized: "battery.pull.explain", defaultValue: "Son téléphone relèvera sa batterie maintenant", bundle: .main)
-    }
-    static var pullRequested: String {
-        String(localized: "battery.pull.requested", defaultValue: "Relevé demandé : il s'affiche s'il est bas", bundle: .main)
-    }
-    static func pullHint(name: String) -> String {
-        String(format: String(localized: "battery.pull.hint", defaultValue: "Demande au téléphone de %@ de relever sa batterie", bundle: .main), name)
-    }
     static func shareWith(name: String) -> String {
         String(format: String(localized: "battery.share.with", defaultValue: "Partager ma batterie avec %@", bundle: .main), name)
     }

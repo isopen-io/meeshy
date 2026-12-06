@@ -242,7 +242,8 @@ describe('la FORME des charges socket — ce qu\'iOS EXIGE, ce que le contrat D�
     // 52 le 2026-12-04 : les deux charges de « dispo pour un appel » (#18743), décodeurs TOLÉRANTS.
     // 50 le 2026-12-04 : les deux charges des pas du jour (#18750), décodeurs TOLÉRANTS (état illisible ⇒ état retiré).
     // 53 le 2026-12-06 : RelationSettingsChangedEvent (#22123), décodeur TOLÉRANT (famille inconnue : ne concerne aucune fiche).
-    expect(manual.length, `types à init(from:) manuel : ${manual.join(', ')}`).toBe(53);
+    // 55 le 2026-12-06 : BatteryAsked et BatteryAskAnswered (« Tu as la charge ? »), décodeurs TOLÉRANTS sur le modèle de BatteryChanged.
+    expect(manual.length, `types à init(from:) manuel : ${manual.join(', ')}`).toBe(55);
   });
   /**
    * Le SECOND niveau (#18116). Trois événements de commentaire y rendent la MÊME divergence —

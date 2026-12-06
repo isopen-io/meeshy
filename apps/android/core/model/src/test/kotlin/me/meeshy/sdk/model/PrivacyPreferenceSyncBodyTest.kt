@@ -21,10 +21,10 @@ class PrivacyPreferenceSyncBodyTest {
 
     private val json = Json { encodeDefaults = true }
 
-    /** The exact editable field set the gateway privacy schema accepts from Android (13 fields). */
+    /** The exact editable field set the gateway privacy schema accepts from Android (14 fields). */
     private val editableFields = setOf(
         "showOnlineStatus", "showLastSeen", "showReadReceipts", "showTypingIndicator",
-        "hideProfileFromSearch", "notifyContactsOnReturn", "allowContactRequests", "allowGroupInvites",
+        "hideProfileFromSearch", "notifyContactsOnReturn", "attachCityToPublications", "allowContactRequests", "allowGroupInvites",
         "acceptCallsFromNonContacts", "saveMediaToGallery", "allowAnalytics",
         "shareUsageData", "blockScreenshots",
     )
@@ -166,6 +166,7 @@ class PrivacyPreferenceSyncBodyTest {
         assertThat(replayed.showOnlineStatus).isFalse()
         assertThat(obj.keys).doesNotContain("acceptCallsFromNonContacts")
         assertThat(obj.keys).doesNotContain("notifyContactsOnReturn")
+        assertThat(obj.keys).doesNotContain("attachCityToPublications")
         assertThat(obj.keys).doesNotContain("allowCallsFromNonContacts")
     }
 
@@ -195,5 +196,32 @@ class PrivacyPreferenceSyncBodyTest {
         assertThat(PrivacyPreferenceSyncBody.from(merged)).isEqualTo(
             PrivacyPreferenceSyncBody.from(PrivacyPreferences(notifyContactsOnReturn = false, blockScreenshots = true, showLastSeen = false)),
         )
+    }
+
+    /** « Joindre ma ville à mes publications » est OPT-OUT : réactivé, il doit quand même partir (`encodeDefaults = false`). */
+    @Test
+    fun `the attach city switch rides the wire open or closed and reads back`() {
+        val open = wire.encodeToString(PrivacyPreferenceSyncBody.from(PrivacyPreferences())).let {
+            Json.parseToJsonElement(it).jsonObject
+        }
+        val closed = PrivacyPreferenceSyncBody.from(PrivacyPreferences(attachCityToPublications = false))
+
+        assertThat(open["attachCityToPublications"]!!.jsonPrimitive.content).isEqualTo("true")
+        assertThat(closed.attachCityToPublications).isFalse()
+        assertThat(closed.toPreferences(PrivacyPreferences()).attachCityToPublications).isFalse()
+    }
+
+    /** Une réponse de passerelle qui ne porte pas encore la clé ne rouvre pas ce que l'appareil a fermé. */
+    @Test
+    fun `a response without the attach city key keeps the local value`() {
+        val response = wire.decodeFromString<PrivacyPreferenceSyncBody>(
+            """{"showOnlineStatus":true,"showLastSeen":true,"showReadReceipts":true,"showTypingIndicator":true,
+               "hideProfileFromSearch":false,"allowContactRequests":true,"allowGroupInvites":true,
+               "saveMediaToGallery":false,"allowAnalytics":false,"shareUsageData":false,"blockScreenshots":false}""",
+        )
+
+        val merged = response.toPreferences(PrivacyPreferences(attachCityToPublications = false))
+
+        assertThat(merged.attachCityToPublications).isFalse()
     }
 }

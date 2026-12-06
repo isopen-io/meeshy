@@ -42,7 +42,39 @@ export type MapPublication = {
   readonly point: GeoPoint;
   readonly distanceMeters: number | null;
   readonly post: FeedPost;
+  /**
+   * D'où vient le point (spec 2026-12-06 § 1) : `PLACE`, le lieu que l'auteur a donné (une épingle précise) ;
+   * `ORIGIN`, la VILLE d'où la publication est partie (une zone diffuse, jamais une épingle). Absent sur une
+   * ancienne publication : `PLACE`.
+   */
+  readonly geoSource: GeoSource;
+  /** La ville d'origine, quand le serveur la connaît : le libellé de la zone. */
+  readonly originCity: string | null;
 };
+
+export const GEO_SOURCES = ['PLACE', 'ORIGIN'] as const;
+export type GeoSource = (typeof GEO_SOURCES)[number];
+
+/** La maille d'une ville d'origine (grille CITY) : la zone qu'elle couvre sur la carte. */
+export const ORIGIN_ZONE_DEGREES = 0.1;
+
+/** Une zone d'origine : la ville d'une ou plusieurs publications, posées au même point de grille. */
+export type OriginZone = { readonly key: string; readonly point: GeoPoint; readonly city: string | null; readonly publications: readonly MapPublication[] };
+
+/** Les épingles précises : les publications plantées à leur LIEU. */
+export const placePublications = (publications: readonly MapPublication[]): readonly MapPublication[] => publications.filter((item) => item.geoSource === 'PLACE');
+
+/** Les publications plantées à leur VILLE d'origine, regroupées par point de grille, dans l'ordre servi. */
+export function originZones(publications: readonly MapPublication[]): readonly OriginZone[] {
+  return publications
+    .filter((item) => item.geoSource === 'ORIGIN')
+    .reduce<readonly OriginZone[]>((zones, item) => {
+      const key = `${item.point.latitude},${item.point.longitude}`;
+      const found = zones.find((zone) => zone.key === key);
+      if (found === undefined) return [...zones, { key, point: item.point, city: item.originCity, publications: [item] }];
+      return zones.map((zone) => (zone === found ? { ...zone, city: zone.city ?? item.originCity, publications: [...zone.publications, item] } : zone));
+    }, []);
+}
 
 /** Les publications du cadre se demandent en mode liste à toute échelle, ailleurs sur une vue assez serrée. */
 export const loadsPublications = (mode: PublicationMode, radiusKm: number): boolean => mode === 'list' || radiusKm <= PUBLICATION_PINS_MAX_RADIUS_KM;

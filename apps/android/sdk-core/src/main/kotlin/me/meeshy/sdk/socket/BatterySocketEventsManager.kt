@@ -10,6 +10,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.serialization.json.Json
+import me.meeshy.sdk.model.battery.BatteryAsk
+import me.meeshy.sdk.model.battery.BatteryAskAnswered
+import me.meeshy.sdk.model.battery.BatteryAskAnsweredWire
+import me.meeshy.sdk.model.battery.BatteryAskedWire
 import me.meeshy.sdk.model.battery.BatteryChangedWire
 import me.meeshy.sdk.model.battery.BatteryClearedWire
 import me.meeshy.sdk.model.battery.BatteryEvent
@@ -34,12 +38,20 @@ class BatterySocketEventsManager @Inject constructor(
     private val installed = AtomicBoolean(false)
     private val _events = SocketInboundRoute.subject<BatteryEvent>()
     private val _pullRequested = SocketInboundRoute.subject<BatteryPullRequestedWire>()
+    private val _asked = SocketInboundRoute.subject<BatteryAsk>()
+    private val _askAnswered = SocketInboundRoute.subject<BatteryAskAnswered>()
 
     /** L'état et les annonces des personnes qui me partagent leur batterie, dans l'ordre du fil. */
     val events: SharedFlow<BatteryEvent> = _events.exposed()
 
     /** « Relève maintenant » : un Sang l'a demandé (qui, la passerelle ne le dit pas). */
     val pullRequested: SharedFlow<BatteryPullRequestedWire> = _pullRequested.exposed()
+
+    /** `battery:asked` — « X demande si tu as la charge » ; une charge hors contrat n'y arrive jamais. */
+    val asked: SharedFlow<BatteryAsk> = _asked.exposed()
+
+    /** `battery:ask-answered` — la réponse à MA demande, avec le niveau de l'autre. */
+    val askAnswered: SharedFlow<BatteryAskAnswered> = _askAnswered.exposed()
 
     override fun attach() {
         if (installed.compareAndSet(false, true)) router.install(routes())
@@ -57,6 +69,12 @@ class BatterySocketEventsManager @Inject constructor(
             wire.served()?.let { publish(SocketEventNames.BATTERY_CLEARED, it) }
         },
         SocketInboundRoute.decoding(SocketEventNames.BATTERY_PULL_REQUESTED, json, _pullRequested),
+        SocketInboundRoute.decoding(SocketEventNames.BATTERY_ASKED, json, BatteryAskedWire.serializer()) { wire ->
+            wire.served()?.let { SocketInboundRoute.run { _asked.emitOrLog(SocketEventNames.BATTERY_ASKED, it) } }
+        },
+        SocketInboundRoute.decoding(SocketEventNames.BATTERY_ASK_ANSWERED, json, BatteryAskAnsweredWire.serializer()) { wire ->
+            wire.served()?.let { SocketInboundRoute.run { _askAnswered.emitOrLog(SocketEventNames.BATTERY_ASK_ANSWERED, it) } }
+        },
     )
 
     private fun publish(event: String, value: BatteryEvent) {

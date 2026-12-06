@@ -14,6 +14,8 @@ object PushTapExtras {
         "type", "conversationId", "messageId", "postId", "postType",
         "commentId", "parentCommentId", "senderId", "route", "notificationId", "recipientUserId",
         "communityId", "userId",
+        // « Tu as la charge ? » : la demande et le niveau du demandeur, pour ouvrir la modale au toucher.
+        "askId", "askerLevel", "askerCharging", "senderUsername", "senderDisplayName", "senderAvatar",
     )
 
     fun put(intent: Intent, data: Map<String, String>) {
