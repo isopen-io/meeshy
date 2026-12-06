@@ -132,14 +132,18 @@ final class ComposerGlassDoorsTests: XCTestCase {
 
     /// #21998 revient sur #9173 : Caméra et Sticker sont de nouveau des tuiles
     /// du (+), branchées sur les MÊMES portes que la barre du haut, qui reste.
+    /// #22110 : elles gardent le tiroir ouvert, la feuille du système monte par-dessus.
     func test_attachCarousel_servesCameraAndStickerThroughTheGlassDoors() throws {
         let attachments = try source("UniversalComposerBar+Attachments.swift")
         let toolbar = try source("UniversalComposerBar+Toolbar.swift")
         XCTAssertTrue(attachments.contains("ComposerAttachmentLadder.tiles("), "Le (+) lit la loi des tuiles.")
         XCTAssertTrue(attachments.contains("camera: resolvedOnCamera != nil"), "La tuile Caméra suit la porte de la barre.")
         XCTAssertTrue(attachments.contains("sticker: resolvedOnStickerPicker != nil"), "La tuile Sticker suit la porte de la barre.")
-        XCTAssertTrue(attachments.contains("case .camera: return { fire { resolvedOnCamera?() } }"), "La tuile Caméra passe par fire.")
-        XCTAssertTrue(attachments.contains("case .sticker: return { fire { resolvedOnStickerPicker?() } }"), "La tuile Sticker passe par fire.")
+        XCTAssertTrue(attachments.contains("case .camera: return { resolvedOnCamera?() }"), "La tuile Caméra ouvre la porte de la barre.")
+        XCTAssertTrue(attachments.contains("case .sticker: return { resolvedOnStickerPicker?() }"), "La tuile Sticker ouvre la porte de la barre.")
+        XCTAssertTrue(attachments.contains("ComposerDrawerAfterPick.keepsOpen(tile: kind) ? open : { fire(open) }"), "Le (+) lit la loi du tiroir après le choix (#22110).")
+        XCTAssertTrue(ComposerDrawerAfterPick.keepsOpen(tile: .camera), "Caméra garde le tiroir ouvert (#22110).")
+        XCTAssertTrue(ComposerDrawerAfterPick.keepsOpen(tile: .sticker), "Sticker garde le tiroir ouvert (#22110).")
         XCTAssertTrue(toolbar.contains("if let openCamera = resolvedOnCamera"), "La porte Caméra de la barre reste.")
         XCTAssertTrue(toolbar.contains("if let openStickers = resolvedOnStickerPicker"), "La porte Sticker de la barre reste.")
     }
