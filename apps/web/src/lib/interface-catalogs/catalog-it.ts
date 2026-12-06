@@ -32,6 +32,7 @@ import itShellLabels from './catalog-it-shell-labels';
 import itStudioChrome from './catalog-it-studio-chrome';
 import itEphemeral from './catalog-it-ephemeral';
 import itWriteRestriction from './catalog-it-write-restriction';
+import itDailyLimit from './catalog-it-daily-limit';
 import itConversationCard from './catalog-it-conversation-card';
 import itContentCard from './catalog-it-content-card';
 import itContentOrigin from './catalog-it-content-origin';
@@ -1073,6 +1074,7 @@ const it = {
   ...itStudioChrome,
   ...itEphemeral,
   ...itWriteRestriction,
+  ...itDailyLimit,
   ...itGallery,
   ...itMessageCard,
   ...itConversationCard,

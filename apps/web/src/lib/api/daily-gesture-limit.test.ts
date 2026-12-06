@@ -12,14 +12,20 @@ beforeAll(async () => {
   await Promise.all(LANGUAGES.map((language) => loadInterfaceCatalog(language)));
 });
 
-const refusal = (overrides: Partial<ApiFailure> = {}): ApiFailure => ({
+const BASE: ApiFailure = {
   ok: false,
   status: 429,
   error: 'Vous avez fait tous les commentaires permis aujourd’hui.',
   code: 'DAILY_COMMENT_LIMIT',
   resetAt: '2026-12-07T23:00:00.000Z',
-  ...overrides,
-});
+};
+
+const refusal = (overrides: Partial<ApiFailure> = {}): ApiFailure => ({ ...BASE, ...overrides });
+
+const without = (key: 'code' | 'resetAt'): ApiFailure => {
+  const { [key]: _dropped, ...rest } = BASE;
+  return rest;
+};
 
 describe('dailyGestureLimitOf — le refus d’un geste au-delà de sa limite du jour (#9670)', () => {
   test('DAILY_COMMENT_LIMIT ⇒ le commentaire, avec son heure de remise à zéro', () => {
@@ -34,13 +40,13 @@ describe('dailyGestureLimitOf — le refus d’un geste au-delà de sa limite du
   });
 
   test('une passerelle qui ne sert pas resetAt ⇒ la limite sans heure, jamais une heure inventée', () => {
-    expect(dailyGestureLimitOf(refusal({ resetAt: undefined }))).toEqual({ gesture: 'comment', resetAt: null });
+    expect(dailyGestureLimitOf(without('resetAt'))).toEqual({ gesture: 'comment', resetAt: null });
     expect(dailyGestureLimitOf(refusal({ resetAt: 'pas une date' }))).toEqual({ gesture: 'comment', resetAt: null });
   });
 
   test('un 429 du limiteur global n’est PAS une limite du jour : il reste une panne passagère', () => {
     expect(dailyGestureLimitOf(refusal({ code: 'RATE_LIMITED' }))).toBeNull();
-    expect(dailyGestureLimitOf(refusal({ code: undefined }))).toBeNull();
+    expect(dailyGestureLimitOf(without('code'))).toBeNull();
   });
 });
 
