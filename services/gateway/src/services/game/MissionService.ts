@@ -66,6 +66,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { GameMissionsUpdatedEventData } from '@meeshy/shared/types/game-sync';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import type { CreditGamePoints } from './GameCredit';
 
 const log = enhancedLogger.child({ module: 'MissionService' });
 
@@ -105,7 +106,7 @@ export const READ_ONLY_CREDIT: MissionServiceDeps['creditPoints'] = async () => 
 
 export type MissionServiceDeps = {
   /** Crédite des points de jeu au score et à un axe — `EngagementService.creditGamePoints`. */
-  readonly creditPoints: (userId: string, points: number, axisKey: EngagementAxisKey) => Promise<void>;
+  readonly creditPoints: CreditGamePoints;
   /** Le coffre du jour — la loi partagée par défaut ; `effort` est celui des trois missions du jour (#10011). */
   readonly chest?: (params: {
     readonly userId: string;
@@ -202,6 +203,8 @@ const CHEST_CLEARED = {
  */
 const NOT_COMPLETED = { OR: [{ completedAt: null }, { completedAt: { isSet: false } }] };
 const CHEST_UNCLAIMED = { OR: [{ chestClaimedAt: null }, { chestClaimedAt: { isSet: false } }] };
+/** Un coffre dont les points ne sont pas scellés (#13375) : sceau absent du document, ou `null`. */
+const CHEST_NOT_CREDITED = { OR: [{ chestCreditedAt: null }, { chestCreditedAt: { isSet: false } }] };
 /** Un cours de prime pas encore gravé (#10219) : absent du document, ou `null`. */
 const MINT_BASE_UNSET = { OR: [{ chestMintBase: null }, { chestMintBase: { isSet: false } }] };
 
@@ -734,10 +737,17 @@ export class MissionService {
           meta: { dayKey, points: chest.points, earlyGlory: chest.earlyGlory },
         });
       }
-      await this.deps.creditPoints(userId, chest.points, GAME_BONUS_AXIS);
+      await this.deps.creditPoints(userId, chest.points, GAME_BONUS_AXIS, {
+        seal: async (tx) =>
+          (await tx.gameDay.updateMany({ where: { userId, dayKey, chestClaimedAt: now, ...CHEST_NOT_CREDITED }, data: { chestCreditedAt: now } }))
+            .count === 1,
+      });
     } catch (error) {
-      await this.prisma.gameDay.updateMany({ where: { userId, dayKey, chestClaimedAt: now }, data: CHEST_CLEARED });
-      throw error;
+      // Seul un coffre NON scellé se rend (#13375) : un commit réussi mais rendu en erreur a posé le sceau avec les
+      // points, et rendre ce coffre-là le ferait payer une seconde fois.
+      const handedBack = await this.prisma.gameDay.updateMany({ where: { userId, dayKey, chestClaimedAt: now, ...CHEST_NOT_CREDITED }, data: CHEST_CLEARED });
+      if (handedBack.count === 1) throw error;
+      log.warn('chest credit reported an error but its seal is written: the chest stays paid', { userId, dayKey });
     }
     // Les points sont PAYÉS : rendre le coffre maintenant les ferait payer deux
     // fois. Le gel offert est un appoint — son échec se journalise, sans plus.
