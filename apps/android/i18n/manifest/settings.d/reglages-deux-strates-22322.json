@@ -39,18 +39,6 @@
           "iosKey": "settings.annex.unfolded",
           "androidName": "settings_annex_unfolded",
           "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "settings.notifications.open.hint",
-          "androidName": "settings_notifications_open_hint",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "settings.delete_account.hint",
-          "androidName": "settings_delete_account_hint",
-          "status": "adopted"
         }
       ]
     }
