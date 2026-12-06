@@ -2,6 +2,7 @@ package me.meeshy.sdk.profile
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -18,6 +19,9 @@ import me.meeshy.sdk.model.profile.MyAddressWire
 import me.meeshy.sdk.model.profile.MyAddressesPayload
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.api.MyAddressesApi
+import me.meeshy.sdk.outbox.OutboxOwnerSource
+import me.meeshy.sdk.session.AccountClosedException
+import me.meeshy.sdk.session.AccountFence
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
 import retrofit2.HttpException
@@ -69,18 +73,25 @@ class MyAddressesWriterTest {
 
     private class Queued(val method: String, val endpoint: String, val body: JsonObject, val key: String)
 
-    private class Queue : MyAddressWriteQueue {
+    private class Owner(var id: String? = "A") : OutboxOwnerSource {
+        override fun currentOwnerId(): String? = id
+    }
+
+    /** La file comme l'outbox l'écrit : sous le compte du ticket ambiant, refusée ([AccountClosedException]) s'il est fermé. */
+    private class Queue(private val fence: AccountFence) : MyAddressWriteQueue {
         val rows = mutableListOf<Queued>()
         override suspend fun enqueue(method: String, endpoint: String, body: JsonObject, key: String) {
-            rows += Queued(method, endpoint, body, key)
+            fence.commit(fence.currentTicket()) { rows += Queued(method, endpoint, body, key) } ?: throw AccountClosedException()
         }
     }
 
     private class Fixture {
         val server = Server()
-        val queue = Queue()
+        val owner = Owner()
+        val fence = AccountFence(owner)
+        val queue = Queue(fence)
         val repository = MyAddressesRepository(server)
-        val writer = MyAddressesWriter(server, repository, queue)
+        val writer = MyAddressesWriter(server, repository, queue, fence)
     }
 
     private suspend fun fixture(): Fixture = Fixture().also { it.repository.refresh() }
@@ -293,6 +304,54 @@ class MyAddressesWriterTest {
         f.server.gate!!.complete(Unit)
         advanceUntilIdle()
 
+        assertThat(f.repository.cached()).isNull()
+    }
+
+    @Test
+    fun `quitter l'ecran pendant l'envoi n'abandonne pas le geste a mi-chemin`() = runTest {
+        val f = fixture()
+        f.server.gate = CompletableDeferred()
+        f.server.failure = { IOException("offline") }
+        val screen = launch { f.writer.remove("a") }
+        runCurrent()
+
+        screen.cancel()
+        f.server.gate!!.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(ids(f)).containsExactly("b")
+        assertThat(f.queue.rows.single().method).isEqualTo("DELETE")
+    }
+
+    @Test
+    fun `un ajout dont l'ecran est quitte recoit quand meme son identifiant du serveur`() = runTest {
+        val f = fixture()
+        f.server.gate = CompletableDeferred()
+        val screen = launch { f.writer.add(draft()) }
+        runCurrent()
+
+        screen.cancel()
+        f.server.gate!!.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(ids(f)).containsExactly("a", "b", "new").inOrder()
+    }
+
+    @Test
+    fun `une ecriture commencee sous un compte ne part jamais en file sous le suivant`() = runTest {
+        val f = fixture()
+        f.server.gate = CompletableDeferred()
+        f.server.failure = { IOException("offline") }
+        val outcome = async { f.writer.add(draft()) }
+        runCurrent()
+
+        f.fence.close { f.repository.clear(); f.owner.id = null }
+        f.owner.id = "B"
+        f.server.gate!!.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(f.queue.rows).isEmpty()
+        assertThat(outcome.await()).isEqualTo(MyAddressWrite.Refused(MyAddressRefusal.REJECTED))
         assertThat(f.repository.cached()).isNull()
     }
 }

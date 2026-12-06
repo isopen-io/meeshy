@@ -54,6 +54,9 @@ import me.meeshy.sdk.profile.MyAddressesWriter
 import me.meeshy.sdk.model.profile.MyAddressDraft
 import io.mockk.coEvery
 import io.mockk.coVerify
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.session.SessionRepository
@@ -122,12 +125,17 @@ class LinksHubViewModelTest {
         every { currentUser } returns current
     }
 
+    /** Le rédacteur, sans file qui se solde sauf si le témoin en donne une. */
+    private fun writer(settled: Flow<Unit> = emptyFlow()) = mockk<MyAddressesWriter>(relaxed = true) {
+        every { this@mockk.settled } returns settled
+    }
+
     private fun hub(
         sources: Sources = Sources(),
         cache: LinksCache = LinksCache(),
         addresses: MyAddressesRepository = addresses(),
         session: SessionRepository = session(),
-        writer: MyAddressesWriter = mockk(relaxed = true),
+        writer: MyAddressesWriter = writer(),
     ) = LinksHubViewModel(repository(sources), cache, addresses, writer, session)
 
     @Test
@@ -236,7 +244,7 @@ class LinksHubViewModelTest {
 
     @Test
     fun `un ajout accepte part au redacteur et n'ouvre aucun message`() = runTest {
-        val writer = mockk<MyAddressesWriter>()
+        val writer = writer()
         coEvery { writer.add(draft) } returns MyAddressWrite.Applied
         val vm = hub(writer = writer)
         advanceUntilIdle()
@@ -249,7 +257,7 @@ class LinksHubViewModelTest {
 
     @Test
     fun `un refus est dit une fois a l'ecran avec sa raison`() = runTest {
-        val writer = mockk<MyAddressesWriter>()
+        val writer = writer()
         coEvery { writer.add(draft) } returns MyAddressWrite.Refused(MyAddressRefusal.LIMIT_REACHED)
         val vm = hub(writer = writer)
         advanceUntilIdle()
@@ -262,7 +270,7 @@ class LinksHubViewModelTest {
 
     @Test
     fun `une ecriture en file n'est pas un echec et ne dit rien`() = runTest {
-        val writer = mockk<MyAddressesWriter>()
+        val writer = writer()
         coEvery { writer.remove("a") } returns MyAddressWrite.Queued
         val vm = hub(writer = writer)
         advanceUntilIdle()
@@ -288,5 +296,23 @@ class LinksHubViewModelTest {
         advanceUntilIdle()
 
         assertThat(vm.state.value.addresses).isEmpty()
+    }
+
+    @Test
+    fun `quand la file a rendu ses ecritures d'adresses, la liste du serveur remplace l'optimisme`() = runTest {
+        var served = listOf(site)
+        val repository = MyAddressesRepository(Addresses { ApiResponse(success = true, data = MyAddressesPayload(served)) })
+        val settled = MutableSharedFlow<Unit>()
+        val vm = hub(addresses = repository, writer = writer(settled))
+        advanceUntilIdle()
+        repository.put(repository.cached().orEmpty() + repository.cached()!!.first().copy(id = "pending_1"), repository.epoch())
+        advanceUntilIdle()
+        assertThat(vm.state.value.addresses.map { it.id }).containsExactly("a", "pending_1").inOrder()
+
+        served = listOf(site, site.copy(id = "b", position = 1))
+        settled.emit(Unit)
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.addresses.map { it.id }).containsExactly("a", "b").inOrder()
     }
 }
