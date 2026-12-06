@@ -57,28 +57,6 @@ import me.meeshy.sdk.model.profile.ProfileLayout
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 import me.meeshy.sdk.model.profile.ProfileTab
 import me.meeshy.ui.accessibility.LocalReduceMotion
-import me.meeshy.ui.component.battery.BatteryPersonSection
-import me.meeshy.ui.component.battery.BatteryPersonSurface
-import me.meeshy.ui.component.fall.FallPersonSection
-import me.meeshy.ui.component.fall.FallPersonSurface
-import me.meeshy.ui.component.inactivity.InactivityPersonSection
-import me.meeshy.ui.component.inactivity.InactivityPersonSurface
-import me.meeshy.ui.component.localtime.LocalTimePersonLine
-import me.meeshy.ui.component.phonecall.PhoneCallPersonSection
-import me.meeshy.ui.component.phonecall.PhoneCallPersonSurface
-import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
-import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
-import me.meeshy.ui.component.sleep.SleepPersonSection
-import me.meeshy.ui.component.sleep.SleepPersonSurface
-import me.meeshy.ui.component.motion.MotionPersonSection
-import me.meeshy.ui.component.motion.MotionPersonSurface
-import me.meeshy.ui.component.blooddistance.BloodDistancePersonLine
-import me.meeshy.ui.component.unwell.UnwellPersonSection
-import me.meeshy.ui.component.callavailability.CallAvailabilityPersonSection
-import me.meeshy.ui.component.callavailability.CallAvailabilityPersonSurface
-import me.meeshy.ui.component.unwell.UnwellPersonSurface
-import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSection
-import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSurface
 import me.meeshy.ui.profile.ProfileFullscreenImage
 import me.meeshy.ui.profile.ProfileFullscreenImageViewer
 import me.meeshy.ui.theme.MeeshyMotion
@@ -223,72 +201,12 @@ internal fun ProfileSheetLoadedContent(
                             .padding(top = MeeshySpacing.lg),
                         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
                     ) {
-                        // L'épisode de la personne se lit aussi sur la Vitrine (planche « Avec Léo ») : la batterie (#14147)
-                        // et le téléphone injoignable (#18737), chacun muet hors épisode et hors lien qui l'ouvre.
+                        // La Vitrine ne lit que les épisodes en direct de la personne (batterie, injoignable) ; ses
+                        // interrupteurs de partage vivent sur la face Actions, comme sur iOS (#21930).
                         if (!state.isSelf) {
-                            BatteryPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = BatteryPersonSurface.PROFILE,
-                            )
-                            PhoneReachabilityPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = PhoneReachabilityPersonSurface.PROFILE,
-                            )
-                            // La chute détectée (#18748) : son épisode, et le partage avec un Sang.
-                            FallPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = FallPersonSurface.PROFILE,
-                            )
-                            // La vérification d'inactivité (#18738) : son alerte, et le partage avec un Sang.
-                            InactivityPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = InactivityPersonSurface.PROFILE,
-                            )
-                            // En appel (#18753) : son état, et le partage avec un Sang.
-                            PhoneCallPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = PhoneCallPersonSurface.PROFILE,
-                            )
-                            // Son heure locale (#18739) : seulement quand nos heures diffèrent maintenant.
-                            LocalTimePersonLine(userId = profile.id)
-                            // Son sommeil (#18740) : « Dort depuis 23:40 », et « Partager mon sommeil avec X » dès Proche.
-                            SleepPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = SleepPersonSurface.PROFILE,
-                            )
-                            // Son malaise (#18749) : son état, et « Prévenir X si je ne me sens pas bien » au Sang.
-                            UnwellPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = UnwellPersonSurface.PROFILE,
-                            )
-                            // Dispo pour un appel (#18743) : « Dispo pour un appel jusqu'à 18:30 », et « Lui montrer quand je
-                            // suis dispo pour un appel » dès Ami, coché par défaut.
-                            CallAvailabilityPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = CallAvailabilityPersonSurface.PROFILE,
-                            )
-                            // Ses pas du jour (#18750) : son état, et « Partager mes pas du jour avec X » au Sang.
-                            DailyActivityPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = DailyActivityPersonSurface.PROFILE,
-                            )
-                            // Son mode de déplacement (#18742) : son état, et le partage au Sang, jamais pré-coché.
-                            MotionPersonSection(
-                                userId = profile.id,
-                                name = header.displayName,
-                                surface = MotionPersonSurface.PROFILE,
-                            )
-                            // Sa distance (#18752) : « à 3,2 km », rien sans état ou une fois expiré.
-                            BloodDistancePersonLine(userId = profile.id, name = header.displayName)
+                            ProfilePersonTools.VITRINE.forEach { tool ->
+                                ProfilePersonToolSection(tool = tool, userId = profile.id, name = header.displayName)
+                            }
                         }
                         AnimatedContent(
                             targetState = tabs.selected,

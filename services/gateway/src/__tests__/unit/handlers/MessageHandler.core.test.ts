@@ -20,13 +20,13 @@ import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals
 const mockCheckLimit: any = jest.fn(async () => true);
 const mockGetRateLimitInfo: any = jest.fn(() => ({ resetIn: 5000 }));
 
-jest.mock('../../../utils/socket-rate-limiter.js', () => ({
-  ...(jest.requireActual('../../../utils/socket-rate-limiter.js') as Record<string, unknown>), // sinon tout budget NEUF reste `undefined` (#21945)
-  getSocketRateLimiter: () => ({
-    checkLimit: (...a: any[]) => mockCheckLimit(...a), getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
-    spend: async (...a: any[]) => { const i = mockGetRateLimitInfo(...a) ?? {}; return { allowed: Boolean(await mockCheckLimit(...a)), window: i.resetTime ?? 1, resetInMs: i.resetIn ?? 0 }; }, giveBack: async () => undefined,
-  }),
-}));
+jest.mock('../../../utils/socket-rate-limiter.js', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter.js'),
+    probes: { allowed: (...a: any[]) => mockCheckLimit(...a), resetIn: (...a: any[]) => mockGetRateLimitInfo(...a) },
+  });
+});
 
 const mockValidateSocketEvent: any = jest.fn(() => ({ success: true, data: {} }));
 jest.mock('../../../middleware/validation.js', () => ({

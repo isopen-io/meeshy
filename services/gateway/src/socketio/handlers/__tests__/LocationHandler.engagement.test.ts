@@ -19,10 +19,13 @@ jest.mock('../../../utils/logger-enhanced', () => ({
   },
 }));
 
-jest.mock('../../../utils/socket-rate-limiter.js', () => ({
-  getSocketRateLimiter: () => ({ checkLimit: async () => true }),
-  SOCKET_RATE_LIMITS: { LOCATION_LIVE_START: {}, LOCATION_LIVE_UPDATE: {}, LOCATION_LIVE_STOP: {} },
-}));
+jest.mock('../../../utils/socket-rate-limiter.js', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter.js'),
+    probes: { allowed: async () => true },
+  });
+});
 
 import { LocationHandler } from '../LocationHandler';
 import type { Socket } from 'socket.io';
