@@ -196,6 +196,7 @@ struct ConversationAnimatedBackground: View {
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
+    @Environment(\.conversationDecorProbe) private var decorProbe
     /// Honour both the OS Reduce Motion switch and the in-app override, exactly
     /// as `SkeletonView` does. When set, the four continuous `repeatForever`
     /// background animations never start — the conversation keeps a calm static
@@ -213,7 +214,8 @@ struct ConversationAnimatedBackground: View {
                 animate: animate,
                 wavePhase: wavePhase,
                 orbitPhase: orbitPhase,
-                groupColorPhase: groupColorPhase
+                groupColorPhase: groupColorPhase,
+                probe: decorProbe
             )
             .equatable()
         }
@@ -267,7 +269,10 @@ struct ConversationAnimatedBackground: View {
 
 /// Les calques du fond, figés à des phases données. `Equatable` par clé — configuration, taille
 /// arrondie au point, phases — pour que SwiftUI ne réévalue pas la quarantaine de calques à chaque
-/// rendu de l'écran qui les porte (#22107). La sonde d'évaluation n'entre pas dans la clé.
+/// rendu de l'écran qui les porte (#22107). La sonde arrive en valeur, jamais par `@Environment` :
+/// une lecture d'environnement réévalue la vue à chaque écriture d'environnement en amont, et
+/// mesuré sur simulateur, le décor repassait 24 à 28 fois à l'ouverture malgré `.equatable()`.
+/// Elle n'entre pas dans la clé.
 struct ConversationBackgroundDecor: View, Equatable {
     let config: ConversationBackgroundConfig
     let size: CGSize
@@ -275,8 +280,7 @@ struct ConversationBackgroundDecor: View, Equatable {
     let wavePhase: CGFloat
     let orbitPhase: CGFloat
     let groupColorPhase: Bool
-
-    @Environment(\.conversationDecorProbe) private var probe
+    let probe: ConversationDecorEvaluationProbe
 
     static func restingSize(_ size: CGSize) -> CGSize {
         CGSize(width: size.width.rounded(), height: size.height.rounded())

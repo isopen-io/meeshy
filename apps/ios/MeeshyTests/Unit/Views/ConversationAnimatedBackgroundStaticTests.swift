@@ -18,13 +18,15 @@ final class ConversationAnimatedBackgroundStaticTests: XCTestCase {
         @Published var accentHex = "6366F1"
     }
 
-    /// L'écran qui porte le fond : il se redessine (`tick`) pour une raison étrangère au décor.
+    /// L'écran qui porte le fond : il se redessine (`tick`) pour une raison étrangère au décor, et
+    /// réécrit en passant une valeur d'environnement neuve, comme le fait l'écran de conversation.
     struct Harness: View {
         @ObservedObject var driver: Driver
 
         var body: some View {
             let _ = driver.tick
             ConversationAnimatedBackground(config: ConversationAnimatedBackgroundStaticTests.makeConfig(accentHex: driver.accentHex))
+                .environment(\.openURL, OpenURLAction { _ in .handled })
         }
     }
 
