@@ -35,7 +35,7 @@ export function decodeReceptionSettings(raw: unknown): ReceptionSettings {
   return Object.fromEntries(RECEPTION_BLOCKS.map((field) => [field, wire?.[field] === true])) as ReceptionSettings;
 }
 
-export const personSettingsQueryKey = (userId: string) => ['relations', 'settings', userId] as const;
+export { personSettingsQueryKey } from '@/lib/api/realtime-catch-up-keys';
 
 export async function loadReceptionSettings(deps: PersonSettingsDeps, userId: string, signal?: AbortSignal): Promise<ApiResult<ReceptionSettings>> {
   if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: OPEN };

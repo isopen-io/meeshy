@@ -51,6 +51,9 @@ import {
   ATTACHMENT_STATUS_DETAILS_QUERY_ROOT,
   COMMUNITIES_QUERY_ROOT,
   CONVERSATION_MEMBERS_QUERY_ROOT,
+  RELATION_BATTERY_SETTINGS_QUERY_ROOT,
+  RELATION_PERSON_SETTINGS_QUERY_ROOT,
+  RELATION_PHONE_REACHABILITY_SETTINGS_QUERY_ROOT,
   STICKERS_QUERY_KEY,
 } from './realtime-catch-up-keys';
 import { profileRepaintOfUserUpdated, repaintProfile } from './my-portrait';
@@ -268,6 +271,13 @@ const CATCH_UP_FAMILIES: readonly CatchUpFamily[] = [
      fiche, les membres et les demandes d'adhésion vivent sous cette racine, et
      les quatre événements en touchent plusieurs à la fois. */
   { queryKey: COMMUNITIES_QUERY_ROOT, exact: false },
+  /* CE QUE J'ACCORDE À UNE PERSONNE (#19397) — `settings-changed-live.ts`
+     (`relation:settings-changed`) : un réglage changé sur un autre appareil
+     pendant la coupure. Par PRÉFIXE : une entrée par personne, et seule la fiche
+     OBSERVÉE sera relue. */
+  { queryKey: RELATION_PERSON_SETTINGS_QUERY_ROOT, exact: false },
+  { queryKey: RELATION_BATTERY_SETTINGS_QUERY_ROOT, exact: false },
+  { queryKey: RELATION_PHONE_REACHABILITY_SETTINGS_QUERY_ROOT, exact: false },
   /* LA PROGRESSION DU JEU — `game-state-live.ts` (`game:updated`,
      `game:missions-updated`). `exact` : `['me','engagement']` n'a pas de
      descendant, et sa racine `['me']` porte tout le reste de ce bloc. */
