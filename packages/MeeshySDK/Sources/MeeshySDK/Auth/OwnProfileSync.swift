@@ -32,9 +32,21 @@ public enum OwnProfileSync {
     /// passe — activation, désactivation, vérifications — : l'instantané ne le porte pas, et un compte désactivé doit
     /// se savoir. Rien de connu, un autre compte ou une relecture sans instant : elle s'applique telle quelle.
     public static func reconciled(_ incoming: MeeshyUser, holding held: MeeshyUser?) -> MeeshyUser {
-        guard let held, held.id == incoming.id, let incomingUpdatedAt = incoming.updatedAt,
-              isStale(knownUpdatedAt: held.updatedAt, incomingUpdatedAt: incomingUpdatedAt) else { return incoming }
+        guard let held, rereadsAnOlderProfile(incoming, holding: held) else { return incoming }
         return incoming.keepingOwnProfile(of: held)
+    }
+
+    /// Ce qu'une relecture peut CONFIRMER d'une modification encore en vol (`ProfileGuardFields`). Plus ancienne que le
+    /// compte tenu, son nom et sa photo sont ceux que `reconciled` a gardés du compte tenu — qui porte la modification
+    /// optimiste elle-même — : les comparer à cette modification la confirmerait sans que le serveur l'ait vue.
+    static func confirmableFields(of incoming: MeeshyUser, holding held: MeeshyUser?) -> ProfileGuardFields {
+        guard let held, rereadsAnOlderProfile(incoming, holding: held) else { return .all }
+        return .bio
+    }
+
+    private static func rereadsAnOlderProfile(_ incoming: MeeshyUser, holding held: MeeshyUser) -> Bool {
+        guard held.id == incoming.id, let incomingUpdatedAt = incoming.updatedAt else { return false }
+        return isStale(knownUpdatedAt: held.updatedAt, incomingUpdatedAt: incomingUpdatedAt)
     }
 
     /// Appliqué au compte connecté, avec la règle de la revalidation (`updateUserAfterRevalidation`) : la session
