@@ -13,7 +13,7 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
     var sources: Bool
     var contact: Bool
     /// Fermée en conversation chiffrée de bout en bout et pour un invité
-    /// restreint (`PollComposeDoor`).
+    /// (`PollComposeDoor`, planche loi 3).
     var poll: Bool
     var location: Bool
     /// L'onglet Emoji : la grille du kit, qui écrit dans le champ.
@@ -34,7 +34,7 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
             file: allowance.offersFiles,
             sources: ConversationFileDoor.offersSources(allowance: allowance, isGuest: isGuest),
             contact: allowance.offersContactsAndPlaces,
-            poll: PollComposeDoor.isOffered(allowance: allowance, endToEndRefusal: endToEndRefusal),
+            poll: PollComposeDoor.isOffered(allowance: allowance, endToEndRefusal: endToEndRefusal, isGuest: isGuest),
             location: allowance.offersContactsAndPlaces,
             emoji: true,
             sticker: allowance.offersVisualMedia
@@ -88,8 +88,8 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
 
     /// Le verbe d'un onglet-PORTE, qui ouvre la feuille ou le sélecteur
     /// d'aujourd'hui ; `nil` pour un onglet qui porte son contenu (la bande des
-    /// récents, la feuille des stickers, la grille d'emojis). La Galerie
-    /// montre la bande quand l'hôte la sert, la porte de la photothèque sinon.
+    /// récents, la feuille des stickers, la grille d'emojis). La Galerie est la
+    /// porte de la photothèque : la bande ne se monte qu'une fois, dans Récents.
     var doorAction: String? {
         switch self {
         case .recents, .stickers, .emoji:
@@ -110,16 +110,15 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
     }
 
     /// L'onglet tel que K56 le pose : une puce du kit. Les pages lourdes — une
-    /// feuille entière (Stickers, Emoji), une seconde bande (Galerie) — attendent
-    /// leur première visite.
+    /// feuille entière (Stickers, Emoji) — attendent leur première visite.
     var panelTab: MeeshyAddPanelTab<ComposerDrawerTab> {
         MeeshyAddPanelTab(id: self, title: label, systemImage: systemImage, defersMount: defersMount)
     }
 
     private var defersMount: Bool {
         switch self {
-        case .gallery, .stickers, .emoji: return true
-        case .recents, .files, .poll, .location, .contact, .meeshy: return false
+        case .stickers, .emoji: return true
+        case .recents, .gallery, .files, .poll, .location, .contact, .meeshy: return false
         }
     }
 }

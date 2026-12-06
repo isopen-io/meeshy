@@ -50,4 +50,12 @@ public nonisolated enum MeeshyAddPanelScrollRule {
         let next = forward ? index + 1 : index - 1
         return (0..<count).contains(next) ? next : nil
     }
+
+    /// Le repère que la poignée montre : celui sous le doigt tant qu'il existe
+    /// encore (les repères changent pendant le geste quand la liste change),
+    /// sinon celui de la liste.
+    public static func shown(dragged: Int?, current: Int?, count: Int) -> Int? {
+        guard let dragged, (0..<count).contains(dragged) else { return current }
+        return dragged
+    }
 }

@@ -66,7 +66,9 @@ public struct MeeshyAddPanelScroller: View {
         marks.current.flatMap { id in marks.marks.firstIndex { $0.id == id } }
     }
 
-    private var shownIndex: Int? { dragged ?? currentIndex }
+    private var shownIndex: Int? {
+        MeeshyAddPanelScrollRule.shown(dragged: dragged, current: currentIndex, count: marks.marks.count)
+    }
 
     private func track(height: CGFloat) -> some View {
         let fraction = shownIndex.map { MeeshyAddPanelScrollRule.fraction(ofIndex: $0, count: marks.marks.count) } ?? 0

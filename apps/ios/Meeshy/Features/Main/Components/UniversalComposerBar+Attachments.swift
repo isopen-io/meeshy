@@ -65,14 +65,12 @@ extension UniversalComposerBar {
         .background(style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
     }
 
-    /// Récents, Stickers et Emoji portent leur contenu ; la Galerie montre la
-    /// bande quand l'hôte la sert ; les autres onglets sont des portes.
+    /// Récents, Stickers et Emoji portent leur contenu ; les autres onglets,
+    /// la Galerie comprise, sont des portes. La bande n'est montée qu'une fois.
     @ViewBuilder
     private func drawerPage(_ tab: ComposerDrawerTab) -> some View {
         switch tab {
         case .recents:
-            recentMediaPage
-        case .gallery where onRecentMediaSelected != nil:
             recentMediaPage
         case .stickers:
             if let destination = resolvedStickerDrawer {
@@ -176,10 +174,11 @@ extension UniversalComposerBar {
         )
     }
 
-    /// La porte d'un onglet laisse le panneau ouvert : la feuille du système
-    /// monte par-dessus et, à son retour, le panneau est là (#22110).
+    /// La porte d'un onglet laisse le panneau ouvert, la feuille montant par-dessus (#22110). Avec la bande des
+    /// récents, la Galerie passe par le point unique : sa sélection suit, comme par la poignée et la tuile « + ».
     private func carouselDoor(for tab: ComposerDrawerTab) -> () -> Void {
         switch tab {
+        case .gallery where onRecentMediaSelected != nil: return { openFullPhotoLibrary(preselecting: recentStripSelectionIds) }
         case .gallery: return { onPhotoLibrary?() }
         case .files: return { onFilePicker?() }
         case .meeshy: return { onSourcesRequest?() }
