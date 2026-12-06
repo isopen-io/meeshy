@@ -223,8 +223,13 @@ class SessionRepository @Inject constructor(
         if (_currentUser.value != null) return
         val userId = tokenStore.userId?.takeIf { it.isNotBlank() } ?: return
         val remembered = identities.recall(userId) ?: return
-        if (generation != transition.generation || _currentUser.value != null || remembered.id != userId) return
-        _currentUser.value = remembered
+        if (generation != transition.generation || remembered.id != userId) return
+        if (!_currentUser.compareAndSet(null, remembered)) return
+        // Publiée hors du fil principal : une sortie de session passée entre la vérification et la publication la retire.
+        if (generation != transition.generation) {
+            _currentUser.compareAndSet(remembered, null)
+            return
+        }
         _hasResolvedStoredSession.value = true
     }
 

@@ -389,6 +389,28 @@ class SessionRepositoryTest {
     }
 
     @Test
+    fun `a logout while the vault answers off the main thread never brings the left identity back (#22174)`() = runTest {
+        val vaultAnswer = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val identities = object : SignedInIdentityStore {
+            override suspend fun recall(userId: String): MeeshyUser? = user("u1").takeIf { vaultAnswer.await() == Unit }
+            override fun remember(user: MeeshyUser) = Unit
+        }
+        val repo = sessionWith(
+            FakeAuthApi(ApiResponse(success = false)),
+            InMemoryTokenStore(jwt = "jwt", userId = "u1"),
+            identities,
+        ).apply { restoreOn = kotlinx.coroutines.Dispatchers.Unconfined }
+        val busyMainThread = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
+        val restoring = busyMainThread.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { repo.refresh() }
+
+        repo.clear()
+        vaultAnswer.complete(Unit)
+
+        assertThat(repo.currentUser.value).isNull()
+        restoring.cancel()
+    }
+
+    @Test
     fun `the identity remembered for another account is never served`() = runTest {
         val repo = sessionWith(
             FakeAuthApi(ApiResponse(success = false)),
