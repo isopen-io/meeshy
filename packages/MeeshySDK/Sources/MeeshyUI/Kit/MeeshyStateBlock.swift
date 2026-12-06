@@ -1,4 +1,6 @@
 import SwiftUI
+import os
+import MeeshySDK
 
 /// **Le bloc d'état (K38)** : vide, erreur, refus, hors ligne et succès ont une
 /// seule forme : une image fantôme, un titre, une phrase, une sortie. Il dessine
@@ -6,7 +8,9 @@ import SwiftUI
 /// les mots et les actions. Pendant l'attente, c'est `MeeshySkeleton` qui tient la place.
 ///
 /// Une erreur a toujours une sortie, un vide plein écran aussi : `MeeshyStateBlockRecipe`
-/// refuse le bloc sinon (rien n'est dessiné et, en DEBUG, l'oubli se dit).
+/// refuse le bloc sinon. Rien n'est dessiné, et l'oubli se JOURNALISE en défaut
+/// (`me.meeshy.sdk` / `ui`) — jamais un plantage : en Debug, il faisait tomber l'app du porteur à l'ajout d'un
+/// fichier (#22101). C'est la garde de source `MeeshyStateBlockExitGuardTests` qui le refuse avant la fusion.
 public struct MeeshyStateBlock<Glyph: View>: View {
     private let kind: MeeshyStateBlockKind
     private let title: String
@@ -82,7 +86,7 @@ public struct MeeshyStateBlock<Glyph: View>: View {
                 announceIfNeeded(recipe)
             }
         } else {
-            Color.clear.frame(width: 0, height: 0).onAppear { assertMissingExit() }
+            Color.clear.frame(width: 0, height: 0).onAppear { reportMissingExit() }
         }
     }
 
@@ -280,11 +284,14 @@ public struct MeeshyStateBlock<Glyph: View>: View {
         AdaptiveAccessibility.announce(label ?? title, priority: recipe.kind == .error ? .high : .normal)
     }
 
-    private func assertMissingExit() {
-        #if DEBUG
-        assertionFailure("MeeshyStateBlock : un genre \(kind) plein écran exige une sortie principale")
-        #endif
+    private func reportMissingExit() {
+        guard let diagnostic = MeeshyStateBlockRecipe.missingExitDiagnostic(kind: kind, size: size) else { return }
+        MeeshyStateBlockLog.kit.fault("\(diagnostic, privacy: .public) — titre : \(title, privacy: .private)")
     }
+}
+
+private enum MeeshyStateBlockLog {
+    static let kit = MeeshyLog.logger(.ui, subsystem: .sdk)
 }
 
 extension MeeshyStateBlock where Glyph == EmptyView {

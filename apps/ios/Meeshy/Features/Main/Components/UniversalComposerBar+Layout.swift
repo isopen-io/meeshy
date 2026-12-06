@@ -33,39 +33,8 @@ extension UniversalComposerBar {
                     .offset(y: dragOffsetY)
                     .gesture(
                         DragGesture()
-                            .onChanged { value in
-                                if value.translation.height > 0 {
-                                    dragOffsetY = value.translation.height * 0.5
-                                }
-                            }
-                            .onEnded { value in
-                                if value.translation.height > 80 {
-                                    // Swipe down: dismiss whichever input surface
-                                    // is up — the keyboard or the attachment
-                                    // carousel — and optionally minimize.
-                                    isFocused = false
-                                    if showAttachOptions {
-                                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                                            showAttachOptions = false
-                                        }
-                                    }
-                                    if startMinimized {
-                                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                                            isMinimized = true
-                                            dragOffsetY = 0
-                                        }
-                                        onCollapse?()
-                                    } else {
-                                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                                            dragOffsetY = 0
-                                        }
-                                    }
-                                } else {
-                                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                                        dragOffsetY = 0
-                                    }
-                                }
-                            }
+                            .onChanged { swipeDownChanged($0.translation) }
+                            .onEnded { swipeDownEnded($0.translation) }
                     )
             }
         }
@@ -82,6 +51,28 @@ extension UniversalComposerBar {
         // La prise vocale appartient au parent, qui possède son `AVAudioRecorder` (#4560).
     }
 
+    /// Le glissé vers le bas (`ComposerSwipeDownLaw`), du verre comme de la rangée.
+    func swipeDownChanged(_ translation: CGSize) {
+        dragOffsetY = ComposerSwipeDownLaw.offset(for: translation)
+    }
+
+    /// Au-delà du seuil : ferme le clavier ou le panneau du (+), réduit la barre.
+    func swipeDownEnded(_ translation: CGSize) {
+        guard ComposerSwipeDownLaw.dismisses(translation) else {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { dragOffsetY = 0 }
+            return
+        }
+        isFocused = false
+        if showAttachOptions {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showAttachOptions = false }
+        }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+            if startMinimized { isMinimized = true }
+            dragOffsetY = 0
+        }
+        if startMinimized { onCollapse?() }
+    }
+
     private func recordQuickEmojiFieldWidth(_ width: CGFloat) {
         guard actionSlot == .quickEmoji, quickEmojiDrag == 0, quickEmojiHeld == 0 else { return }
         quickEmojiFieldWidth = width
@@ -95,6 +86,55 @@ extension UniversalComposerBar {
     }
 
     // MARK: - Expanded Composer
+
+    /// La plaque d'enregistrement (#21961) ou [ (+) ] [ champ ] [ micro / envoi ] ;
+    /// la zone de maintien survit à la plaque qui remplace la rangée.
+    private var composerRow: some View {
+        ZStack(alignment: .bottom) {
+            if effectiveIsRecording {
+                recordingPlate
+            } else {
+                // Gras, italique, souligné, barré (#7849, iOS 18+) : la colonne
+                // pose la barre de format AU-DESSUS de la rangée.
+                VStack(spacing: 0) {
+                    if showsFormatBar {
+                        ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
+                            .padding(.horizontal, MeeshySpacing.md)
+                            .padding(.top, MeeshySpacing.xsPlus)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+                    HStack(alignment: .bottom, spacing: MeeshySpacing.md) {
+                        if resolvedShowAttachment {
+                            attachButton
+                        }
+
+                        // Center: text field. While the carousel is up, an overlay intercepts taps to bring
+                        // the keyboard back (the field isn't focused then). When the keyboard is already up
+                        // there is no overlay, so the TextField keeps its native tap-to-place-cursor behaviour.
+                        textInputField
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { recordQuickEmojiFieldWidth($0) }
+                            .simultaneousGesture(TapGesture().onEnded { collapseQuickEmojiBand(after: .textTouched) })
+                            .overlay {
+                                if showAttachOptions {
+                                    Color.clear
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { focusTextField() }
+                                }
+                            }
+
+                        actionButton
+                    }
+                    .meeshyMotion(.rise, value: hasContent)
+                    .padding(.horizontal, MeeshySpacing.md)
+                    .padding(.vertical, MeeshySpacing.smPlus)
+                }
+                .transition(.opacity)
+            }
+        }
+        .modifier(ComposerRecordingHoldArea(isRecording: effectiveIsRecording, recordedDuration: effectiveDuration,
+                                            onStart: startRecording, onCancel: cancelRecording, onSend: sendRecording,
+                                            onSwipeChanged: swipeDownChanged, onSwipeEnded: swipeDownEnded))
+    }
 
     private var expandedComposer: some View {
         VStack(spacing: 0) {
@@ -157,55 +197,7 @@ extension UniversalComposerBar {
                 .transition(.opacity)
             }
 
-            // Composer row — either the recording plate (#21961)
-            // or the regular layout: [ (+) attach ]  [ text field ]  [ mic / send ]
-            if effectiveIsRecording {
-                recordingPlate
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.vertical, MeeshySpacing.smPlus)
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .asymmetric(
-                                insertion: .opacity.combined(with: .scale(scale: 0.96)),
-                                removal: .opacity
-                            )
-                    )
-            } else {
-                // Gras, italique, souligné, barré — dès qu'un mot est
-                // sélectionné (#7849, iOS 18+).
-                if showsFormatBar {
-                    ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
-                        .padding(.horizontal, MeeshySpacing.md)
-                        .padding(.top, MeeshySpacing.xsPlus)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
-                HStack(alignment: .bottom, spacing: MeeshySpacing.md) {
-                    if resolvedShowAttachment {
-                        attachButton
-                    }
-
-                    // Center: text field. While the carousel is up, an overlay intercepts taps to bring
-                    // the keyboard back (the field isn't focused then). When the keyboard is already up
-                    // there is no overlay, so the TextField keeps its native tap-to-place-cursor behaviour.
-                    textInputField
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { recordQuickEmojiFieldWidth($0) }
-                        .simultaneousGesture(TapGesture().onEnded { collapseQuickEmojiBand(after: .textTouched) })
-                        .overlay {
-                            if showAttachOptions {
-                                Color.clear
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { focusTextField() }
-                            }
-                        }
-
-                    actionButton
-                }
-                .meeshyMotion(.rise, value: hasContent)
-                .padding(.horizontal, MeeshySpacing.md)
-                .padding(.vertical, MeeshySpacing.smPlus)
-                .transition(.opacity)
-            }
+            composerRow
 
             // Attachment carousel — slides up in the keyboard's place when
             // the (+) toggle is active. Sized to the last known keyboard
@@ -322,11 +314,6 @@ extension UniversalComposerBar {
                 typeWave = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                     typeWave = false
-                }
-            }
-            if !newValue.isEmpty && showAttachOptions {
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                    showAttachOptions = false
                 }
             }
             // Collage : fichier `file://` → pièce jointe ; au-delà de la limite → `.txt` (#9037)

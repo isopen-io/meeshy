@@ -182,6 +182,40 @@ describe('KernelVaultService — un essai à la fois, aucun essai gratuit', () =
     await expect(h.service.startUnlock(USER, 'VAULT', b.startLoginRequest, null, null)).rejects.toMatchObject({ code: 'ATTEMPT_IN_PROGRESS' });
   });
 
+  it('une rafale d’essais simultanés n’en réserve qu’UN : les autres sont refusés, aucun essai n’échappe au compteur', async () => {
+    const h = harness();
+    await h.create('483920');
+
+    const burst = await Promise.allSettled(
+      Array.from({ length: 8 }, () => h.service.startUnlock(USER, 'VAULT', opaque.client.startLogin({ password: 'x' }).startLoginRequest, null, null)),
+    );
+
+    expect(burst.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(burst.filter((r) => r.status === 'rejected').map((r) => (r as PromiseRejectedResult).reason.code)).toEqual(
+      Array(7).fill('ATTEMPT_IN_PROGRESS'),
+    );
+  });
+
+  it('deux appareils qui finissent la création ensemble : un seul coffre gagne', async () => {
+    const h = harness();
+    const start = opaque.client.startRegistration({ password: '483920' });
+    const { registrationResponse } = await h.service.startSetup(USER, start.registrationRequest);
+    const finish = opaque.client.finishRegistration({
+      password: '483920', registrationResponse, clientRegistrationState: start.clientRegistrationState, identifiers, keyStretching: 'memory-constrained',
+    });
+    const input = (mk: string) => ({
+      registrationRecord: finish.registrationRecord,
+      wrappedMasterKey: mk,
+      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: `${mk}-${category}` })),
+    });
+
+    const both = await Promise.allSettled([h.service.finishSetup(USER, input('mk-A')), h.service.finishSetup(USER, input('mk-B'))]);
+
+    expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const winner = h.prisma.kernelVault.rows[0].wrappedMasterKey;
+    expect(h.prisma.kernelCategoryKey.rows.map((k) => k.wrappedKey).every((key: string) => key.startsWith(winner))).toBe(true);
+  });
+
   it('un essai abandonné sans réponse compte comme un échec après son délai', async () => {
     const h = harness();
     await h.create('483920');
