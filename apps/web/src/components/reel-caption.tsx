@@ -4,10 +4,9 @@ import type { FeedCardText } from '@/lib/feed/card-model';
 import { collapseCaption } from '@/lib/feed/text';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { mayCarryLink } from '@/lib/links/may-carry-link';
 
 import { PrismPastille } from './message-blocks';
-import { ViewerCaption } from './viewer-caption';
+import { mayCarryLink, ViewerCaption } from './viewer-caption';
 
 /**
  * La carte d'un contenu cité dans la légende (#19363) — chargée à la demande,

@@ -12,14 +12,13 @@ import { STORY_READER_GLYPHS } from '@/components/glyphs-story-reader';
 import type { SoundCreditControl } from '@/components/background-sound-credit';
 import { prismToggleLabel } from '@/components/message-blocks';
 import { VIEWER_GLASS, ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from '@/components/viewer-chrome';
-import { ViewerCaption } from '@/components/viewer-caption';
+import { mayCarryLink, ViewerCaption } from '@/components/viewer-caption';
 import { ViewerMenu } from '@/components/viewer-chrome-menu';
 import { usePopsOn } from '@/lib/view/use-pops';
 import type { CanvasDocument } from '@/lib/canvas/document';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { languageColor } from '@/lib/languages';
-import { mayCarryLink } from '@/lib/links/may-carry-link';
 import { impact } from '@/lib/view/haptics';
 
 import type { StoryCaption } from './story-parts';
