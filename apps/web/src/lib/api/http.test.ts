@@ -333,6 +333,18 @@ describe('createHttpTransport — le champ d’un refus (#5555, T1)', () => {
     if (result.ok) throw new Error('unreachable');
     expect('retryAfter' in result).toBe(false);
   });
+
+  test('un 429 de limite du jour rend `resetAt` — forme daily-gesture-refusal.ts (#9670)', async () => {
+    const { impl } = fakeFetch({
+      status: 429,
+      body: { success: false, error: 'Limite du jour', code: 'DAILY_COMMENT_LIMIT', retryAfter: 3600, resetAt: '2026-12-07T23:00:00.000Z', limit: 50 },
+    });
+    const transport = createHttpTransport({ base: '', fetchImpl: impl });
+    const result = await transport.request({ method: 'POST', path: '/api/v1/posts/p1/comments' });
+    if (result.ok) throw new Error('unreachable');
+    expect(result.code).toBe('DAILY_COMMENT_LIMIT');
+    expect(result.resetAt).toBe('2026-12-07T23:00:00.000Z');
+  });
 });
 
 describe('createHttpTransport — l’annulation', () => {

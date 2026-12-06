@@ -135,19 +135,20 @@ extension ConversationView {
             externalIsRecording: isRecording,
             externalRecordingDuration: recordingDuration,
             externalAudioLevels: audioLevels, recordingLimit: CaptureLimits.voiceRecordingMax,
-            externalHasContent: !composerState.pendingAttachments.isEmpty || isRecording || composerState.pendingPlace != nil,
+            externalHasContent: !composerState.pendingAttachments.isEmpty || !composerState.pendingStickers.isEmpty
+                || isRecording || composerState.pendingPlace != nil,
             onPhotoLibrary: guestDoor(allowance.offersVisualMedia) { openPhotoLibraryPreselecting([]) },
             onCamera: guestDoor(allowance.offersVisualMedia) { composerState.showCamera = true },
             onFilePicker: guestDoor(allowance.offersFiles) { openFileDoor() },
             onSourcesRequest: guestDoor(ConversationFileDoor.offersSources(allowance: allowance, isGuest: anonymousSession != nil)) { composerState.showSourcesSheet = true },
             onContactPicker: guestDoor(allowance.offersContactsAndPlaces) { composerState.showContactPicker = true },
             onRequestStickerPicker: guestDoor(allowance.offersVisualMedia) { composerState.showStickerPicker = true },
-            stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { sendStickerChoice($0) },
+            stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { stageStickerChoice($0) },
             onSendTextSticker: textStickerDoor(allowance),
             onRecentMediaSelected: recentMediaPickDoor(allowance),
             onRecentMediaEdit: recentMediaEditDoor(allowance),
             onRecentLibraryAssetSelected: recentLibraryAssetDoor(allowance),
-            recentAttachedAssetIds: Set(composerState.attachedLibraryAssetIds),
+            recentAttachedAssetIds: composerState.attachedLibraryAssetIds,
             onPhotoLibraryPreselecting: photoLibraryPreselectingDoor(allowance),
             ephemeralChoice: $viewModel.composerEphemeralChoice,
             hideEphemeral: isEditing,
@@ -157,13 +158,14 @@ extension ConversationView {
             hideViewOnce: isEditing,
             imposedProtection: isEditing ? .none : viewModel.replyImposedProtection,
             pendingEffects: $viewModel.pendingEffects,
-            hideEffects: isEditing, hostAttachmentCount: composerState.liveAttachmentIds.count,
+            hideEffects: isEditing, hostAttachmentCount: composerState.zonePieceCount,
             focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested
         )
     }
 
     private var showsPendingAttachmentsRow: Bool {
         !composerState.pendingAttachments.isEmpty
+            || !composerState.pendingStickers.isEmpty
             || !composerState.preparingAttachments.isEmpty
             || composerState.isLoadingMedia
             || composerState.pendingPlace != nil

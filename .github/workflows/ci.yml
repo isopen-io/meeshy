@@ -567,6 +567,15 @@ jobs:
       - name: Live-branch contention survey self-test
         run: node scripts/releve-branches-vivantes.mjs --self-test
 
+      # Son jumeau par ISSUE (#22200), et la même raison de placement : deux PR
+      # ouvertes sur une même issue est pourtant TOUJOURS un défaut, donc un gate
+      # serait défendable — mais il rendrait rouge une PR dont l'auteur n'a rien
+      # fait de mal le temps de l'arbitrage. Seul l'instrument est gardé ici. Il
+      # existe parce que la collision a été MESURÉE : #22162 et #22179 ont livré
+      # #21946 en parallèle, à trois heures d'écart, pour neuf conflits.
+      - name: Lot-already-claimed survey self-test
+        run: node scripts/ci/lot-libre.mjs --self-test
+
       # Même raison de placement que les gardes ci-dessus : l'invariant porte sur
       # `ci.yml`, sur `turbo.json` et sur les manifestes des workspaces — la
       # surface est le DÉPÔT. Il ferme #4761.

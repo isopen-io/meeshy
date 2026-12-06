@@ -85,6 +85,26 @@ public enum CommunityInviteNotice: Equatable, Sendable {
     }
 }
 
+/// Ce que disent les gestes qui font entrer des personnes dans une communauté
+/// (passer en privée, rattacher un salon) quand le budget d'ajouts les refuse
+/// (#20704, #22208, miroir de `communityAdditionRefusalOf` web) : le plafond
+/// SERVI, sans proposer de réessayer, ou « réessayez plus tard ».
+public extension CommunityAdditionBudget.Refusal {
+    var text: String {
+        switch self {
+        case .tooMany(let limit):
+            String(format: String(localized: "community.addition.tooMany", defaultValue: "Au plus %lld personnes peuvent entrer d’un coup dans une communauté.", bundle: .module), limit)
+        case .throttled:
+            CommunityInviteNotice.throttled.text
+        }
+    }
+
+    /// Le texte d'un refus du budget, ou celui que l'erreur porte déjà.
+    static func text(of error: Error) -> String {
+        CommunityAdditionBudget.refusal(of: error)?.text ?? error.localizedDescription
+    }
+}
+
 @MainActor
 public protocol CommunityInviteModeling: ObservableObject {
     var searchText: String { get set }

@@ -49,6 +49,7 @@
     <string name="achievement_video_send_count_one">%1$s vidéo envoyée</string>
     <string name="achievement_voice_send_count">%1$s vocaux envoyés</string>
     <string name="achievement_voice_send_count_one">%1$s vocal envoyé</string>
+    <string name="game2_atlas_empty">Pas encore de tampon : écris dans une autre langue.</string>
     <string name="game2_atlas_intro">Un tampon par langue vraiment échangée : un message envoyé, un reçu.</string>
     <string name="game2_atlas_pending">Échanges à moitié faits</string>
     <string name="game2_atlas_pending_received">reçu — il manque un message envoyé</string>
@@ -257,6 +258,7 @@
     <string name="game2_season_to_next">%1$s jusqu’à la halte suivante</string>
     <string name="game2_season_upcoming">Le voyage %1$s part le %2$s.</string>
     <string name="game2_settings_celebrations_body">Les cartes de Mee et Meo s’affichent sur Progression</string>
+    <string name="game2_settings_celebrations_switch">Signes des aïeux</string>
     <string name="game2_settings_celebrations_title">Mee et Meo</string>
     <string name="game2_settings_friends_league_switch">Me retirer</string>
     <string name="game2_settings_friends_league_title">Joute des amis</string>
@@ -275,6 +277,7 @@
     <string name="game2_showcase_move_up">Monter : %1$s</string>
     <string name="game2_showcase_title">Tes trophées</string>
     <string name="game2_showcase_visibility">Qui voit tes trophées</string>
+    <string name="game2_showcase_visibility_hint">Un visiteur ne voit que le mois d’obtention, jamais la date exacte.</string>
     <string name="game2_trophy_flame">Trophée de Flamme, %1$s</string>
     <string name="game2_trophy_league_cup">%1$s — joute %2$s, semaine du %3$s</string>
     <string name="game2_trophy_league_cup_month">%1$s — joute %2$s, %3$s</string>
@@ -445,6 +448,7 @@
     <string name="game_concept_level_tip_1">Réalise le rêve de chaque nuit : ses actes font jaillir beaucoup d’étincelles.</string>
     <string name="game_concept_level_tip_2">Garde ta Flamme allumée : elle nourrit tes rêves.</string>
     <string name="game_concept_level_use">Ta lumière ouvre le rêve au niveau 5, la joute au 10, l’alliance au 20 et la renaissance au 100.</string>
+    <string name="game_concept_level_what">Ton niveau est le chiffre au centre de ton anneau : il se lit sur ta lumière.</string>
     <string name="game_concept_link_atlas">Voir mes tampons</string>
     <string name="game_concept_link_badges">Toutes les médailles</string>
     <string name="game_concept_link_defis">Tous les défis</string>
@@ -1060,6 +1064,7 @@
         <item quantity="many">%1$d étincelles</item>
         <item quantity="other">%1$d étincelles</item>
     </plurals>
+    <string name="game_sparks_cumul_record">%1$s cet Âge · %2$s en tout</string>
     <string name="game_sparks_debt">Une ombre sur %1$s étincelles</string>
     <string name="game_sparks_level_label">Niveau actuel</string>
     <string name="game_sparks_level_max_label">Au plus haut</string>

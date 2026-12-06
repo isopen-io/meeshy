@@ -239,7 +239,7 @@ struct UniversalComposerBar: View {
 
     /// Les assets déjà dans la zone d'attachement, dérivés d'elle par l'hôte :
     /// la grille les marque et refuse de les reprendre (#9683).
-    var recentAttachedAssetIds: Set<String> = []
+    var recentAttachedAssetIds: [String] = []
 
     /// Called when the user opens the full photo library from the recent-media
     /// strip, carrying the asset identifiers already multi-selected there so

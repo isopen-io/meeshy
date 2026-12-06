@@ -13,10 +13,76 @@
 import SwiftUI
 import MeeshySDK
 import MeeshyUI
+import os
+
+// MARK: - Mesure (#22107)
+
+/// Ce que le fond coûte à l'ouverture du fil, lisible dans Instruments (Points of Interest) :
+/// un événement par évaluation du décor, un intervalle de la création de l'écran à son apparition.
+nonisolated enum ConversationBackgroundSignposts {
+    static let signposter = OSSignposter(subsystem: "me.meeshy.app", category: .pointsOfInterest)
+    static let body: StaticString = "ConversationBackground.body"
+    static let firstRender: StaticString = "Conversation.firstRender"
+}
+
+/// Qui entend chaque évaluation du décor : le signpost en production, un compteur sous test.
+/// Une CLASSE : l'environnement la compare par identité, une fermeture nue y paraîtrait neuve
+/// à chaque rendu et réévaluerait le décor qu'elle observe.
+final class ConversationDecorEvaluationProbe {
+    let record: () -> Void
+
+    init(record: @escaping () -> Void) {
+        self.record = record
+    }
+
+    nonisolated deinit {}
+
+    static let signpost = ConversationDecorEvaluationProbe {
+        ConversationBackgroundSignposts.signposter.emitEvent(ConversationBackgroundSignposts.body)
+        Logger.ui.debug("perf:ios.background.decor")
+    }
+}
+
+private struct ConversationDecorEvaluationProbeKey: EnvironmentKey {
+    static let defaultValue = ConversationDecorEvaluationProbe.signpost
+}
+
+extension EnvironmentValues {
+    var conversationDecorProbe: ConversationDecorEvaluationProbe {
+        get { self[ConversationDecorEvaluationProbeKey.self] }
+        set { self[ConversationDecorEvaluationProbeKey.self] = newValue }
+    }
+}
+
+/// L'intervalle `Conversation.firstRender` : ouvert à la première évaluation du fond, fermé à son
+/// apparition, une seule fois par écran.
+@MainActor
+final class ConversationFirstRenderMark {
+    private var interval: OSSignpostIntervalState?
+    private var startedAt: CFTimeInterval = 0
+    private var settled = false
+
+    nonisolated deinit {}
+
+    func begin() {
+        guard interval == nil, !settled else { return }
+        startedAt = CACurrentMediaTime()
+        interval = ConversationBackgroundSignposts.signposter.beginInterval(ConversationBackgroundSignposts.firstRender)
+    }
+
+    func end() {
+        guard let interval else { return }
+        ConversationBackgroundSignposts.signposter.endInterval(ConversationBackgroundSignposts.firstRender, interval)
+        let ms = Int(((CACurrentMediaTime() - startedAt) * 1000).rounded())
+        Logger.ui.info("perf:ios.conversation.firstRender durationMs=\(ms, privacy: .public)")
+        self.interval = nil
+        settled = true
+    }
+}
 
 // MARK: - Configuration
 
-struct ConversationBackgroundConfig {
+struct ConversationBackgroundConfig: nonisolated Equatable {
     let conversationType: Conversation.ConversationType
     let isEncrypted: Bool
     let isE2EEncrypted: Bool
@@ -119,7 +185,7 @@ struct ConversationBackgroundConfig {
 
 // MARK: - Main View
 
-struct ConversationAnimatedBackground: View {
+struct ConversationAnimatedBackground: View, nonisolated Equatable {
     @State private var delayed = DelayedActions()
     let config: ConversationBackgroundConfig
 
@@ -130,99 +196,39 @@ struct ConversationAnimatedBackground: View {
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
+    @Environment(\.conversationDecorProbe) private var decorProbe
     /// Honour both the OS Reduce Motion switch and the in-app override, exactly
     /// as `SkeletonView` does. When set, the four continuous `repeatForever`
     /// background animations never start — the conversation keeps a calm static
     /// gradient, saving GPU/CPU/battery the whole time it is on screen.
     private var reduceMotion: Bool { systemReduceMotion || userForcedReduceMotion }
 
-    private var currentGroupColor: Color {
-        groupColorPhase ? config.groupEndColor : config.groupStartColor
+    /// L'hôte le monte `.equatable()` : un écran qui se redessine sans changer la configuration
+    /// ne réévalue même pas le lecteur de géométrie (#22107).
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.config == rhs.config
     }
 
-    // Décor animé de la conversation (rendu à 0.12 d'opacité derrière le contenu).
-    // Doctrine : tous les glyphes de ce fichier (cœurs, `person.fill`, globe,
-    // cadenas/boucliers/enveloppes, emojis drapeaux…) sont **purement décoratifs** et
-    // gardent des tailles `.system(size:)` **fixes on purpose** (ils composent des
-    // animations en couches à positions absolues ; les faire scaler avec le Dynamic Type
-    // déformerait le décor). Tout le fond est `.accessibilityHidden(true)` pour que
-    // VoiceOver ne lise jamais les symboles/drapeaux ambiants.
+    /// Le décor se peint par `ConversationBackgroundDecor`, comparé par clé (#22107) : un écran
+    /// qui se redessine pour autre chose (en-tête, messages, clavier) ne réévalue pas ses calques
+    /// tant que la configuration, la taille au point près et les phases n'ont pas changé.
     var body: some View {
         GeometryReader { geo in
-            ZStack {
-                // Plancher opaque, sous le dégradé lui-même : les cinq calques
-                // de décor empilés au-dessus sont tous en `opacity(0.12)`, et
-                // il suffirait qu'un futur calque de BASE reprenne un alpha
-                // pour re-trouer le fond. Cette couche rend la translucidité
-                // impossible par construction, quel que soit ce qu'on empile.
-                MeeshyColors.backgroundPrimary(isDark: config.isDarkMode)
-
-                baseGradient
-
-                baseAnimation(in: geo.size)
-                    .opacity(0.12)
-
-                if config.showEncryptionOverlay {
-                    encryptionOverlay(in: geo.size)
-                        .opacity(0.12)
-                }
-
-                if config.showMultilingualOverlay {
-                    multilingualOverlay(in: geo.size)
-                        .opacity(0.12)
-                }
-
-                floatingParticles(in: geo.size)
-                    .opacity(0.12)
-
-                wavesOverlay(in: geo.size)
-                    .opacity(0.12)
-            }
-            .drawingGroup()
+            ConversationBackgroundDecor(
+                config: config,
+                size: ConversationBackgroundDecor.restingSize(geo.size),
+                animate: animate,
+                wavePhase: wavePhase,
+                orbitPhase: orbitPhase,
+                groupColorPhase: groupColorPhase,
+                probe: decorProbe
+            )
+            .equatable()
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
         .onAppear { startAnimations() }
         .onDisappear { stopAnimations() }
-    }
-
-    // MARK: - Base Gradient
-
-    /// Substrat OPAQUE du fil — foncé en sombre, clair en clair.
-    ///
-    /// Le dégradé teintait l'accent par ALPHA (`accent.opacity(0.08)`,
-    /// `Color.white.opacity(0.92)`) : en clair, huit pour cent du fond de la vue
-    /// parente traversaient le fil, et la même teinte alpha trouait le milieu du
-    /// dégradé sombre. Un fond de conversation doit être un fond — les bulles s'y
-    /// posent, les médias s'y découpent, et rien de ce qui vit derrière l'écran ne
-    /// doit s'y deviner.
-    ///
-    /// Les mêmes teintes sont donc COMPOSÉES en amont, à poids égal, sur la
-    /// couleur de base : la lecture visuelle est inchangée, l'alpha disparaît.
-    /// `DynamicColorGenerator.blendTwo` est le mélangeur du dépôt — n'en écrire
-    /// aucun autre.
-    private static func tinted(_ base: String, with accentHex: String, amount: Double) -> Color {
-        Color(hex: DynamicColorGenerator.blendTwo(
-            accentHex, weight1: amount,
-            base, weight2: 1 - amount
-        ))
-    }
-
-    private var baseGradient: some View {
-        let accent = config.accentHex
-        return LinearGradient(
-            colors: config.isDarkMode ? [
-                Color(hex: "0F0C29"),
-                Self.tinted("0F0C29", with: accent, amount: 0.12),
-                Color(hex: "24243E")
-            ] : [
-                Self.tinted("FFFFFF", with: accent, amount: 0.08),
-                Color(hex: "FFFFFF"),
-                Self.tinted("FFFFFF", with: accent, amount: 0.05)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
     }
 
     // MARK: - Animation Control
@@ -262,6 +268,121 @@ struct ConversationAnimatedBackground: View {
             orbitPhase = 0
             groupColorPhase = false
         }
+    }
+}
+
+// MARK: - Decor
+
+/// Les calques du fond, figés à des phases données. `Equatable` par clé — configuration, taille
+/// arrondie au point, phases — pour que SwiftUI ne réévalue pas la quarantaine de calques à chaque
+/// rendu de l'écran qui les porte (#22107). La conformité est `nonisolated` : isolée au fil principal
+/// (l'isolement par défaut du module), SwiftUI ne s'en servait pas, et le décor repassait 24 à 28 fois
+/// sur une même clé à l'ouverture d'une conversation, mesuré au simulateur. La sonde arrive en valeur
+/// et n'entre pas dans la clé.
+struct ConversationBackgroundDecor: View, nonisolated Equatable {
+    let config: ConversationBackgroundConfig
+    let size: CGSize
+    let animate: Bool
+    let wavePhase: CGFloat
+    let orbitPhase: CGFloat
+    let groupColorPhase: Bool
+    let probe: ConversationDecorEvaluationProbe
+
+    static func restingSize(_ size: CGSize) -> CGSize {
+        CGSize(width: size.width.rounded(), height: size.height.rounded())
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.config == rhs.config
+            && lhs.size == rhs.size
+            && lhs.animate == rhs.animate
+            && lhs.wavePhase == rhs.wavePhase
+            && lhs.orbitPhase == rhs.orbitPhase
+            && lhs.groupColorPhase == rhs.groupColorPhase
+    }
+
+    private var currentGroupColor: Color {
+        groupColorPhase ? config.groupEndColor : config.groupStartColor
+    }
+
+    // Décor animé de la conversation (rendu à 0.12 d'opacité derrière le contenu).
+    // Doctrine : tous les glyphes de ce fichier (cœurs, `person.fill`, globe,
+    // cadenas/boucliers/enveloppes, emojis drapeaux…) sont **purement décoratifs** et
+    // gardent des tailles `.system(size:)` **fixes on purpose** (ils composent des
+    // animations en couches à positions absolues ; les faire scaler avec le Dynamic Type
+    // déformerait le décor). Tout le fond est `.accessibilityHidden(true)` pour que
+    // VoiceOver ne lise jamais les symboles/drapeaux ambiants.
+    var body: some View {
+        let _ = probe.record()
+        ZStack {
+            // Plancher opaque, sous le dégradé lui-même : les cinq calques
+            // de décor empilés au-dessus sont tous en `opacity(0.12)`, et
+            // il suffirait qu'un futur calque de BASE reprenne un alpha
+            // pour re-trouer le fond. Cette couche rend la translucidité
+            // impossible par construction, quel que soit ce qu'on empile.
+            MeeshyColors.backgroundPrimary(isDark: config.isDarkMode)
+
+            baseGradient
+
+            baseAnimation(in: size)
+                .opacity(0.12)
+
+            if config.showEncryptionOverlay {
+                encryptionOverlay(in: size)
+                    .opacity(0.12)
+            }
+
+            if config.showMultilingualOverlay {
+                multilingualOverlay(in: size)
+                    .opacity(0.12)
+            }
+
+            floatingParticles(in: size)
+                .opacity(0.12)
+
+            wavesOverlay(in: size)
+                .opacity(0.12)
+        }
+        .drawingGroup()
+    }
+
+    // MARK: - Base Gradient
+
+    /// Substrat OPAQUE du fil — foncé en sombre, clair en clair.
+    ///
+    /// Le dégradé teintait l'accent par ALPHA (`accent.opacity(0.08)`,
+    /// `Color.white.opacity(0.92)`) : en clair, huit pour cent du fond de la vue
+    /// parente traversaient le fil, et la même teinte alpha trouait le milieu du
+    /// dégradé sombre. Un fond de conversation doit être un fond — les bulles s'y
+    /// posent, les médias s'y découpent, et rien de ce qui vit derrière l'écran ne
+    /// doit s'y deviner.
+    ///
+    /// Les mêmes teintes sont donc COMPOSÉES en amont, à poids égal, sur la
+    /// couleur de base : la lecture visuelle est inchangée, l'alpha disparaît.
+    /// `DynamicColorGenerator.blendTwo` est le mélangeur du dépôt — n'en écrire
+    /// aucun autre.
+    private static func tinted(_ base: String, with accentHex: String, amount: Double) -> Color {
+        Color(hex: DynamicColorGenerator.blendTwo(
+            accentHex, weight1: amount,
+            base, weight2: 1 - amount
+        ))
+    }
+
+    private var baseGradient: some View {
+        let accent = config.accentHex
+        return LinearGradient(
+            colors: config.isDarkMode ? [
+                Color(hex: "0F0C29"),
+                Self.tinted("0F0C29", with: accent, amount: 0.12),
+                Color(hex: "24243E")
+            ] : [
+                Self.tinted("FFFFFF", with: accent, amount: 0.08),
+                Color(hex: "FFFFFF"),
+                Self.tinted("FFFFFF", with: accent, amount: 0.05)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
     }
 
     // MARK: - Base Animation (Layer 1)
@@ -345,6 +466,18 @@ struct ConversationAnimatedBackground: View {
             }
             .position(x: centerX, y: centerY)
 
+            intimatePair(circleSize: circleSize, spacing: circleSpacing)
+                .position(x: centerX, y: centerY)
+        }
+        .animation(.easeInOut(duration: 3).repeatForever(autoreverses: true), value: animate)
+    }
+
+    /// Les deux cercles, leur point d'union, les cœurs et les silhouettes, centrés sur l'origine du couple.
+    private func intimatePair(circleSize: CGFloat, spacing circleSpacing: CGFloat) -> some View {
+        let leftColor = config.accentColor
+        let rightColor = config.secondaryColor
+
+        return ZStack {
             // Two circles close together
             HStack(spacing: circleSpacing) {
                 Circle()
@@ -359,7 +492,6 @@ struct ConversationAnimatedBackground: View {
                     .overlay(Circle().stroke(rightColor.opacity(0.30), lineWidth: 3))
                     .scaleEffect(animate ? 0.94 : 1.10)
             }
-            .position(x: centerX, y: centerY)
 
             // Connection energy at union point
             Circle()
@@ -375,7 +507,6 @@ struct ConversationAnimatedBackground: View {
                     )
                 )
                 .frame(width: 80, height: 80)
-                .position(x: centerX, y: centerY)
 
             // Floating hearts
             ForEach(0..<6, id: \.self) { i in
@@ -389,7 +520,6 @@ struct ConversationAnimatedBackground: View {
                         y: sin(CGFloat(i) * .pi * 2 / 6 + (animate ? 0.5 : 0)) * (40 + CGFloat(i % 2) * 20)
                     )
             }
-            .position(x: centerX, y: centerY)
 
             // User icons inside circles
             HStack(spacing: circleSpacing) {
@@ -401,9 +531,7 @@ struct ConversationAnimatedBackground: View {
                     .font(.system(size: 36))
                     .foregroundColor(rightColor.opacity(0.35))
             }
-            .position(x: centerX, y: centerY)
         }
-        .animation(.easeInOut(duration: 3).repeatForever(autoreverses: true), value: animate)
     }
 
     // MARK: - Group Animation

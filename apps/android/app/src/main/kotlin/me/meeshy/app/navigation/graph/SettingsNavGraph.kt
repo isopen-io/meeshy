@@ -129,8 +129,11 @@ internal fun NavGraphBuilder.settingsNavGraph(
         ) ?: LegalDocumentKind.TERMS_OF_SERVICE
         LegalDocumentScreen(kind = kind, onBack = dismiss)
     }
-    sheetComposable(Routes.PRIVACY, navController) { _, dismiss ->
-        PrivacySettingsScreen(onBack = dismiss)
+    sheetComposable(Routes.PRIVACY, navController) { entry, dismiss ->
+        PrivacySettingsScreen(
+            onBack = dismiss,
+            onOpenEncryptedDevices = { navController.pushFrom(entry, Routes.ENCRYPTED_DEVICES) },
+        )
     }
     sheetComposable(Routes.ACTIVE_SESSIONS, navController) { _, dismiss ->
         ActiveSessionsScreen(onBack = dismiss)
@@ -180,11 +183,6 @@ private fun SettingsHub(
         // SignOutViewModel n'émet qu'après le retour de logout().
         onSignedOut = { authViewModel.onSignedOutExternally() },
         onOpenProfile = { userId -> ProfileRoutes.own(userId)?.let { navController.pushFrom(entry, it) } },
-        onOpenStarred = { navController.pushFrom(entry, Routes.STARRED) },
-        onOpenSaved = { navController.pushFrom(entry, Routes.SAVED_POSTS) },
-        onOpenShareLinks = { navController.pushFrom(entry, Routes.MY_SHARE_LINKS) },
-        onOpenProgression = { navController.pushFrom(entry, GameRoutes.PROGRESSION) },
-        onOpenStats = { navController.pushFrom(entry, ProfileRoutes.STATS) },
         onOpenSecurity = { navController.pushFrom(entry, Routes.SECURITY) },
         onOpenNotificationSettings = { navController.pushFrom(entry, Routes.NOTIFICATION_SETTINGS) },
         onOpenAutoDownload = { navController.pushFrom(entry, Routes.MEDIA_DOWNLOAD) },
