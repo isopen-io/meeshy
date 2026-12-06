@@ -91,6 +91,36 @@ Corollaires :
 2. **Corollaire d'asymétrie — la règle de tranchage, pas un conseil : quand deux lots se disputent un fichier, celui qui n'a rien écrit cède.** Un lot arrêté avant sa première écriture ne coûte que de la lecture ; l'autre a déjà payé. Aucune négociation n'est nécessaire — la décision se lit depuis ce que git montre.
 3. Une session qui découvre, au relevé, qu'une branche vivante écrit déjà ses chemins cède ce travail et en prend un autre — elle ne négocie pas, ne fusionne pas en avance, ne double pas.
 
+**ET « CE LOT EST-IL DÉJÀ PRIS ? » SE LIT PAR UNE COMMANDE, jamais par une enquête à la main** (#22200) :
+
+```bash
+node scripts/ci/lot-libre.mjs <issue> --moi <ta-branche>   # 0 tu écris · 1 tu cèdes · 2 lecture impossible
+node scripts/ci/lot-libre.mjs <issue> --chemins <a> <b>    # + le CONTENU, délégué au relevé par chemins
+```
+
+La raison d'être de cette commande est une collision MESURÉE : le 2026-12-06,
+**deux sessions ont livré #21946 en parallèle** (PR #22162 poussée à 02:54, PR
+#22179 à 05:52 — avec, à cet instant, une PR ouverte depuis 2 h 32 portant
+`Closes #21946`), et leurs deux branches rendent **neuf conflits**, dont le
+fichier au cœur du lot. Un cycle entier à jeter.
+
+La cause n'était pas l'absence d'outil — `scripts/releve-branches-vivantes.mjs`
+(#5242) existe et aurait vu le conflit. C'était une **asymétrie de forme** entre
+deux étapes du même relevé de terrain : « `dev` est-elle verte ? » est une
+commande à code de sortie, citée ici, donc les deux sessions l'ont jouée ; « ce
+lot est-il pris ? » était une enquête en prose citée nulle part, donc **une sur
+deux l'a jouée**.
+
+> **Une étape sautée est indiscernable d'une étape propre.** C'est la leçon
+> #21126 ci-dessus — *une suite sautée est VERTE* — portée au protocole de
+> réservation : un relevé non joué ne rougit pas, il rend le silence, et le
+> silence a la forme d'une autorisation. D'où une commande, et d'où sa place
+> ici : ce qui est écrit comme commande se joue.
+
+La question se pose **par ISSUE** avant de se poser par chemin : au moment où le
+corollaire d'asymétrie exige la décision — avant la première ligne — on connaît
+son numéro d'issue, pas encore ses chemins.
+
 Cette doctrine réduit la FENÊTRE de collision (le seul facteur à forte dynamique — sessions actives et surface de travail ne baissent pas) ; elle ne prétend pas supprimer la collision. Les collisions d'**espace de noms partagé** (numéros de leçon, cliquets mesurés, registres générés) relèvent d'une règle différente : un identifiant qui ne s'alloue pas ne collisionne pas (#5102).
 
 ### Avant de proposer une PR : fusionner `dev` dans sa branche, en gardant les corrections de `dev` (directive porteur 2026-11-15, #18654)
