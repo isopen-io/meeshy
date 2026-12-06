@@ -15,6 +15,9 @@ private data class CardReaderPrefs(
     override val customDestinationLanguage: String? = null,
 ) : LanguageResolver.ContentLanguagePreferences
 
+/** L'auteur cité tel que la passerelle le sert : le TYPE du participant prouve son compte. */
+private val member = ApiMessageSender(userId = "u-amani", type = "user")
+
 private fun replyingTo(quoted: ApiMessageReplyPreview) =
     BubbleContentBuilder.build(
         ApiMessage(id = "m1", conversationId = "c1", senderId = "me", content = "Trop bien !", replyTo = quoted),
@@ -27,7 +30,7 @@ class BubbleQuotedContentCardTest {
 
     @Test
     fun `a quoted tracked link becomes the citation card and leaves the quoted text`() {
-        val content = replyingTo(ApiMessageReplyPreview(id = "q", content = "Regarde ça\nhttps://meeshy.me/l/Ab3xYz"))
+        val content = replyingTo(ApiMessageReplyPreview(id = "q", content = "Regarde ça\nhttps://meeshy.me/l/Ab3xYz", sender = member))
 
         assertThat(content.replyToContentLink).isEqualTo(ContentLinkTarget.Tracked("Ab3xYz"))
         assertThat(content.replyToText).isEqualTo("Regarde ça")
@@ -36,7 +39,11 @@ class BubbleQuotedContentCardTest {
     @Test
     fun `a bare shared reel quotes as its card alone`() {
         val content = replyingTo(
-            ApiMessageReplyPreview(id = "q", content = "🔗 Réel de Amani : https://meeshy.me/reel/0123456789abcdef01234567"),
+            ApiMessageReplyPreview(
+                id = "q",
+                content = "🔗 Réel de Amani : https://meeshy.me/reel/0123456789abcdef01234567",
+                sender = member,
+            ),
         )
 
         assertThat(content.replyToContentLink).isInstanceOf(ContentLinkTarget.Content::class.java)
@@ -56,8 +63,8 @@ class BubbleQuotedContentCardTest {
         val link = "https://meeshy.me/l/Ab3xYz"
         val photo = ApiMessageAttachment(id = "p1", mimeType = "image/jpeg", fileUrl = "https://cdn.example/full.jpg")
 
-        assertThat(replyingTo(ApiMessageReplyPreview(id = "q", content = link, isViewOnce = true)).replyToContentLink).isNull()
-        assertThat(replyingTo(ApiMessageReplyPreview(id = "q", content = link, attachments = listOf(photo))).replyToContentLink).isNull()
+        assertThat(replyingTo(ApiMessageReplyPreview(id = "q", content = link, sender = member, isViewOnce = true)).replyToContentLink).isNull()
+        assertThat(replyingTo(ApiMessageReplyPreview(id = "q", content = link, sender = member, attachments = listOf(photo))).replyToContentLink).isNull()
         assertThat(
             replyingTo(ApiMessageReplyPreview(id = "q", content = link, sender = ApiMessageSender(type = "anonymous"))).replyToContentLink,
         ).isNull()
@@ -67,7 +74,7 @@ class BubbleQuotedContentCardTest {
     fun `quoting an end-to-end message asks the server for no card and keeps the address as text`() {
         val link = "https://meeshy.me/l/Ab3xYz"
 
-        val content = replyingTo(ApiMessageReplyPreview(id = "q", content = link, encryptionMode = "e2ee"))
+        val content = replyingTo(ApiMessageReplyPreview(id = "q", content = link, sender = member, encryptionMode = "e2ee"))
 
         assertThat(content.replyToContentLink).isNull()
         assertThat(content.replyToText).isEqualTo(link)
@@ -78,7 +85,30 @@ class BubbleQuotedContentCardTest {
         val link = "https://meeshy.me/l/Ab3xYz"
 
         listOf(null, "server", "hybrid").forEach { mode ->
-            val content = replyingTo(ApiMessageReplyPreview(id = "q", content = link, encryptionMode = mode))
+            val content = replyingTo(ApiMessageReplyPreview(id = "q", content = link, sender = member, encryptionMode = mode))
+
+            assertThat(content.replyToContentLink).isEqualTo(ContentLinkTarget.Tracked("Ab3xYz"))
+        }
+    }
+
+    @Test
+    fun `a quoted author whose account is not proven never shows a card and keeps the address as text`() {
+        val link = "https://meeshy.me/l/Ab3xYz"
+
+        listOf(null, ApiMessageSender(userId = "u-x"), ApiMessageSender(type = "system")).forEach { sender ->
+            val content = replyingTo(ApiMessageReplyPreview(id = "q", content = link, sender = sender))
+
+            assertThat(content.replyToContentLink).isNull()
+            assertThat(content.replyToText).isEqualTo(link)
+        }
+    }
+
+    @Test
+    fun `a quoted user or bot still shows its card`() {
+        val link = "https://meeshy.me/l/Ab3xYz"
+
+        listOf("user", "bot").forEach { type ->
+            val content = replyingTo(ApiMessageReplyPreview(id = "q", content = link, sender = ApiMessageSender(type = type)))
 
             assertThat(content.replyToContentLink).isEqualTo(ContentLinkTarget.Tracked("Ab3xYz"))
         }
