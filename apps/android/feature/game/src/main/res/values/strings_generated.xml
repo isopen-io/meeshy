@@ -49,6 +49,7 @@
     <string name="achievement_video_send_count_one">%1$s video sent</string>
     <string name="achievement_voice_send_count">%1$s voice notes sent</string>
     <string name="achievement_voice_send_count_one">%1$s voice note sent</string>
+    <string name="game2_atlas_empty">No stamp yet: write in another language.</string>
     <string name="game2_atlas_intro">One stamp per language really exchanged: one message sent, one received.</string>
     <string name="game2_atlas_pending">Half-finished exchanges</string>
     <string name="game2_atlas_pending_received">received — a sent message is missing</string>
@@ -257,6 +258,7 @@
     <string name="game2_season_to_next">%1$s to the next stop</string>
     <string name="game2_season_upcoming">Journey %1$s sets off on %2$s.</string>
     <string name="game2_settings_celebrations_body">Mee and Meo’s cards show on Progress</string>
+    <string name="game2_settings_celebrations_switch">Ancestors’ signs</string>
     <string name="game2_settings_celebrations_title">Mee and Meo</string>
     <string name="game2_settings_friends_league_switch">Opt out</string>
     <string name="game2_settings_friends_league_title">Friends’ Joust</string>
@@ -275,6 +277,7 @@
     <string name="game2_showcase_move_up">Move up: %1$s</string>
     <string name="game2_showcase_title">Your trophies</string>
     <string name="game2_showcase_visibility">Who sees your trophies</string>
+    <string name="game2_showcase_visibility_hint">A visitor only sees the month you won a trophy, never the exact date.</string>
     <string name="game2_trophy_flame">Flame trophy, %1$s</string>
     <string name="game2_trophy_league_cup">%1$s — %2$s joust, week of %3$s</string>
     <string name="game2_trophy_league_cup_month">%1$s — %2$s joust, %3$s</string>
@@ -445,6 +448,7 @@
     <string name="game_concept_level_tip_1">Fulfill each night’s dream: its acts make lots of sparks fly.</string>
     <string name="game_concept_level_tip_2">Keep your Flame lit: it feeds your dreams.</string>
     <string name="game_concept_level_use">Your light opens the dream at level 5, the joust at 10, the alliance at 20 and rebirth at 100.</string>
+    <string name="game_concept_level_what">Your level is the number at the centre of your ring: it is read from your light.</string>
     <string name="game_concept_link_atlas">See my stamps</string>
     <string name="game_concept_link_badges">All medals</string>
     <string name="game_concept_link_defis">All challenges</string>
@@ -1058,6 +1062,7 @@
         <item quantity="one">%1$d spark</item>
         <item quantity="other">%1$d sparks</item>
     </plurals>
+    <string name="game_sparks_cumul_record">%1$s this Age · %2$s in all</string>
     <string name="game_sparks_debt">A shadow on %1$s sparks</string>
     <string name="game_sparks_level_label">Current level</string>
     <string name="game_sparks_level_max_label">At your highest</string>

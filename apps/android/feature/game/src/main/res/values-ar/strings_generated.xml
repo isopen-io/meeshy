@@ -49,6 +49,7 @@
     <string name="achievement_video_send_count_one">إرسال %1$s مقطع فيديو</string>
     <string name="achievement_voice_send_count">إرسال %1$s رسالة صوتية</string>
     <string name="achievement_voice_send_count_one">إرسال %1$s رسالة صوتية</string>
+    <string name="game2_atlas_empty">لا أختام بعد: اكتب بلغة أخرى.</string>
     <string name="game2_atlas_intro">ختم لكل لغة تبادلت بها الرسائل فعلًا: رسالة مرسلة ورسالة مستلمة.</string>
     <string name="game2_atlas_pending">تبادلات غير مكتملة</string>
     <string name="game2_atlas_pending_received">مستلم — تنقص رسالة مرسلة</string>
@@ -257,6 +258,7 @@
     <string name="game2_season_to_next">%1$s حتى المحطة التالية</string>
     <string name="game2_season_upcoming">تنطلق الرحلة ⁦%1$s⁩ في ⁦%2$s⁩.</string>
     <string name="game2_settings_celebrations_body">تظهر بطاقات مي وميو في التقدّم</string>
+    <string name="game2_settings_celebrations_switch">علامات الأسلاف</string>
     <string name="game2_settings_celebrations_title">مي وميو</string>
     <string name="game2_settings_friends_league_switch">الانسحاب</string>
     <string name="game2_settings_friends_league_title">مبارزة الأصدقاء</string>
@@ -275,6 +277,7 @@
     <string name="game2_showcase_move_up">رفع: %1$s</string>
     <string name="game2_showcase_title">كؤوسك</string>
     <string name="game2_showcase_visibility">من يرى كؤوسك</string>
+    <string name="game2_showcase_visibility_hint">يرى الزائر شهر الحصول فقط، لا التاريخ الدقيق أبدًا.</string>
     <string name="game2_trophy_flame">كأس اللهب، %1$s</string>
     <string name="game2_trophy_league_cup">%1$s — مبارزة %2$s، أسبوع %3$s</string>
     <string name="game2_trophy_league_cup_month">%1$s — مبارزة %2$s، %3$s</string>
@@ -445,6 +448,7 @@
     <string name="game_concept_level_tip_1">حقّق حلم كل ليلة: فصوله تُطلق شرارات كثيرة.</string>
     <string name="game_concept_level_tip_2">أبقِ لهبك مشتعلًا: فهو يغذّي أحلامك.</string>
     <string name="game_concept_level_use">نورك يفتح الحلم عند المستوى 5، والمبارزة عند 10، والتحالف عند 20، والانبعاث عند 100.</string>
+    <string name="game_concept_level_what">مستواك هو الرقم في وسط حلقتك: يُقرأ من نورك.</string>
     <string name="game_concept_link_atlas">عرض أختامي</string>
     <string name="game_concept_link_badges">كل الأوسمة</string>
     <string name="game_concept_link_defis">كل التحديات</string>
@@ -1066,6 +1070,7 @@
         <item quantity="many">%1$d شرارةً</item>
         <item quantity="other">%1$d شرارة</item>
     </plurals>
+    <string name="game_sparks_cumul_record">⁦%1$s⁩ في هذا العصر · ⁦%2$s⁩ في المجموع</string>
     <string name="game_sparks_debt">ظلّ على ⁦%1$s⁩ شرارة</string>
     <string name="game_sparks_level_label">المستوى الحالي</string>
     <string name="game_sparks_level_max_label">الذروة</string>
