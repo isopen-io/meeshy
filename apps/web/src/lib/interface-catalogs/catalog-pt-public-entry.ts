@@ -15,6 +15,8 @@ const ptPublicEntry = {
   'login.error.rateLimited': 'Muitas tentativas de login. Tente novamente em alguns minutos.',
   'login.error.invalidCredentials': 'Credenciais inválidas.',
   'login.error.generic': 'Falha ao entrar — tente novamente em instantes. ({code})',
+  'forgotPassword.error.rateLimited': 'Muitas solicitações. Tente novamente em alguns minutos.',
+  'forgotPassword.error.generic': 'Falha ao enviar o e-mail — tente novamente em instantes. ({code})',
   'login.twoFactor.title': 'Autenticação em dois fatores',
   'login.twoFactor.lead': 'Digite o código do seu aplicativo de autenticação.',
   'login.twoFactor.code': 'Código de 6 dígitos',

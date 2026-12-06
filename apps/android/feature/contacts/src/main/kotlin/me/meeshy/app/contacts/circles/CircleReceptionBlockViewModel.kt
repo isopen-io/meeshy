@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,7 +13,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.relation.RelationPersonSettings
 import me.meeshy.sdk.model.relation.RelationPersonSwitch
+import me.meeshy.sdk.model.relation.RelationSettingsChangedEvent
+import me.meeshy.sdk.model.relation.RelationSettingsScope
 import me.meeshy.sdk.relation.BringGateway
+import me.meeshy.sdk.socket.RelationSocketEventsManager
 
 @Immutable
 data class CircleReceptionBlockState(
@@ -31,19 +35,41 @@ data class CircleReceptionBlockState(
  * - un PARTAGE de mon activité, refusé par défaut, dont l'interrupteur allumé est un ACCORD — « Ce que j'écoute » (#16836,
  *   dès Proche).
  * L'autre n'en est pas prévenu. Optimiste : basculé au geste, rendu à l'état d'avant sur un refus, qui se dit.
+ * Changé sur un autre de MES appareils (`relation:settings-changed`, #22123), il se relit sur la fiche ouverte.
  */
 @HiltViewModel
-class CircleReceptionBlockViewModel @Inject constructor(
+class CircleReceptionBlockViewModel internal constructor(
     private val gateway: BringGateway,
+    settingsChanges: Flow<RelationSettingsChangedEvent>,
 ) : ViewModel() {
+
+    @Inject
+    constructor(gateway: BringGateway, sockets: RelationSocketEventsManager) : this(gateway, sockets.settingsChanged)
 
     private val _state = MutableStateFlow(CircleReceptionBlockState())
     val state: StateFlow<CircleReceptionBlockState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch { settingsChanges.collect(::receive) }
+    }
 
     fun load(userId: String, personSwitch: RelationPersonSwitch) {
         val current = _state.value
         if (userId.isBlank() || (current.userId == userId && current.personSwitch == personSwitch)) return
         _state.value = CircleReceptionBlockState(userId = userId, personSwitch = personSwitch)
+        reread(userId, personSwitch)
+    }
+
+    /** Pendant une écriture d'ici, la réponse de l'écriture fait foi. */
+    private fun receive(change: RelationSettingsChangedEvent) {
+        val current = _state.value
+        val userId = current.userId ?: return
+        val personSwitch = current.personSwitch ?: return
+        if (current.isSaving || !change.concerns(userId, RelationSettingsScope.PERSON)) return
+        reread(userId, personSwitch)
+    }
+
+    private fun reread(userId: String, personSwitch: RelationPersonSwitch) {
         viewModelScope.launch {
             val served = gateway.personSettings(userId) ?: return@launch
             _state.update {

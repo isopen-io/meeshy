@@ -138,6 +138,8 @@ struct StoryPrivateReplyBanner: View {
 /// comment le message part. Le lecteur lui-même n'en sait rien.
 @MainActor
 final class StoryPrivateReplyDesk: ObservableObject {
+    nonisolated deinit {}
+
     @Published var reply: StoryPrivateReply?
     var delivery = StoryPrivateReplyDelivery()
 
