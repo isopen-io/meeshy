@@ -126,7 +126,12 @@ const deferred = () => {
 };
 
 /** Une base en mémoire : une seule ligne `User`, un journal de mutation à index unique. */
-function memoryStore(params: { readonly parkUpdateWhen?: (data: Record<string, unknown>) => boolean; readonly failLogConclusionOnce?: boolean }) {
+function memoryStore(params: {
+  readonly parkUpdateWhen?: (data: Record<string, unknown>) => boolean;
+  readonly failLogConclusionOnce?: boolean;
+  readonly throwAfterApplyOnce?: boolean;
+}) {
+  let throwAfterApply = params.throwAfterApplyOnce === true;
   let row: Record<string, unknown> = aliceRow();
   let tick = 0;
   const parked = deferred();
@@ -153,6 +158,10 @@ function memoryStore(params: { readonly parkUpdateWhen?: (data: Record<string, u
         }
         tick += 1;
         row = { ...row, ...data, updatedAt: new Date(T0.getTime() + tick * 1000) };
+        if (throwAfterApply) {
+          throwAfterApply = false;
+          throw Object.assign(new Error('write acknowledged, read-back lost'), { code: 'P1017' });
+        }
         return { ...row };
       }),
     },
@@ -248,6 +257,44 @@ describe('ATTAQUE — profile:updated ne converge plus vers la base', () => {
     expect(store.current().systemLanguage).toBe('en');
 
     store.ageReservations();
+    const retry = await app.inject({ method: 'PATCH', url: '/users/me', payload: { systemLanguage: 'en' } });
+    expect(retry.statusCode).toBe(200);
+    await settle(200);
+
+    expect(displayedBy(observer())?.systemLanguage).toBe('en');
+    await app.close();
+  });
+
+  it('écriture appliquée dont la réponse se perd (500), avec X-Client-Mutation-Id : l’autre appareil reçoit la nouvelle langue avant même la reprise', async () => {
+    const { io, clients } = await liveSockets([ALICE]);
+    const observer = recordProfileUpdates(clients[0]!);
+    const store = memoryStore({ throwAfterApplyOnce: true });
+    const app = await appOver(store, io, 'cmid_8d0f2b8e-5d1c-4b55-9a52-6a1ad0c0b003');
+
+    const first = await app.inject({ method: 'PATCH', url: '/users/me', payload: { systemLanguage: 'en' } });
+    expect(first.statusCode).toBe(500);
+    expect(store.current().systemLanguage).toBe('en');
+    await settle(200);
+    expect(displayedBy(observer())?.systemLanguage).toBe('en');
+
+    const retry = await app.inject({ method: 'PATCH', url: '/users/me', payload: { systemLanguage: 'en' } });
+    expect(retry.statusCode).toBe(200);
+    await settle(200);
+
+    expect(displayedBy(observer())?.systemLanguage).toBe('en');
+    await app.close();
+  });
+
+  it('écriture appliquée dont la réponse se perd (500), sans X-Client-Mutation-Id (web) : l’autre appareil reçoit la nouvelle langue', async () => {
+    const { io, clients } = await liveSockets([ALICE]);
+    const observer = recordProfileUpdates(clients[0]!);
+    const store = memoryStore({ throwAfterApplyOnce: true });
+    const app = await appOver(store, io);
+
+    const first = await app.inject({ method: 'PATCH', url: '/users/me', payload: { systemLanguage: 'en' } });
+    expect(first.statusCode).toBe(500);
+    expect(store.current().systemLanguage).toBe('en');
+
     const retry = await app.inject({ method: 'PATCH', url: '/users/me', payload: { systemLanguage: 'en' } });
     expect(retry.statusCode).toBe(200);
     await settle(200);

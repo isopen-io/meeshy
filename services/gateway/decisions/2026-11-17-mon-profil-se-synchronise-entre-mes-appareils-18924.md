@@ -75,6 +75,14 @@ l'écriture et l'annonce se ferme par `reclaimed` (`withMutationVerdict`) : quan
 l'op est rejouée sur une réservation ABANDONNÉE, la route annonce sans comparer —
 l'instantané est absolu et arbitré par `updatedAt`, le refaire ne coûte qu'un
 message.
+Une écriture APPLIQUÉE dont la réponse se perd (`user.update` écrit puis lève)
+supprime la réservation, et sa reprise ne voit plus aucun changement : avant que
+l'erreur remonte, la route relit la ligne au mieux et annonce si l'instantané a
+changé (`announceIfWrittenDespiteFailure`, F1 de l'audit du lot). **Résidu
+assumé** : un processus mort entre l'écriture et l'annonce d'un geste SANS
+`X-Client-Mutation-Id` (le web) n'a aucune réservation à reprendre ; mes autres
+appareils restent sur l'ancien instantané jusqu'au prochain `GET /me` ou au
+prochain vrai changement.
 Une voisine qui lève répond 500 sur une ligne DÉJÀ écrite : diffusée après
 elles, l'annonce était perdue, et la reprise du client — qui ne change plus rien
 (§ 4) — ne la rattrapait jamais. Le reste de la suite (écritures voisines,

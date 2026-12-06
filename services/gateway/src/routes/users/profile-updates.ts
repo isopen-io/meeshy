@@ -45,7 +45,13 @@ import { refreshParticipantNameSnapshots } from '../../services/participantNameS
 import { EngagementService } from '../../services/engagement/EngagementService';
 import type { EngagementOperationKey } from '@meeshy/shared/types/engagement-operations';
 import { announceConversationLanguageChange } from '../../services/message-translation/conversationLanguageChanges';
-import { announceOwnProfileUpdated, omitUnchangedSnapshotFields, OWN_PROFILE_SELECT, ownProfileSnapshotChanged } from './own-profile-sync';
+import {
+  announceIfWrittenDespiteFailure,
+  announceOwnProfileUpdated,
+  omitUnchangedSnapshotFields,
+  OWN_PROFILE_SELECT,
+  ownProfileSnapshotChanged,
+} from './own-profile-sync';
 
 /**
  * Le seuil d'une bio qui « compte » (#8959) : le MÊME que l'anneau de
@@ -288,13 +294,20 @@ export async function updateUserProfile(fastify: FastifyInstance) {
         // L'annonce #18924 part DANS l'op, juste après l'écriture (#19352) :
         // un rejeu ne rejoue pas l'op, donc « jamais d'annonce sur un rejeu »
         // tient sans test de verdict, et une conclusion du journal qui lève
-        // après une écriture faite (500) ne fait plus perdre l'annonce.
+        // après une écriture faite (500) ne fait plus perdre l'annonce. Une
+        // écriture appliquée dont la RÉPONSE se perd non plus : la ligne se
+        // relit, et l'instantané part s'il a changé, avant que l'erreur remonte.
         op: async () => {
-          const written = await fastify.prisma.user.update({
-            where: { id: userId },
-            data: writtenUpdate,
-            include: AUTO_TRANSLATE_PREFERENCE_SELECT,
-          });
+          const written = await fastify.prisma.user
+            .update({
+              where: { id: userId },
+              data: writtenUpdate,
+              include: AUTO_TRANSLATE_PREFERENCE_SELECT,
+            })
+            .catch(async (error: unknown) => {
+              await announceIfWrittenDespiteFailure(fastify, { userId: userId!, before: current });
+              throw error;
+            });
           try { await getCacheStore().del(authUserCacheKey(userId!)); } catch { /* best-effort */ }
           if (ownProfileSnapshotChanged(current, written)) {
             announcedInOp = true;

@@ -137,3 +137,26 @@ export function announceOwnProfileUpdated(fastify: FastifyInstance, row: OwnProf
     return false;
   }
 }
+
+/**
+ * Une écriture qui a pris effet alors que sa réponse s'est perdue (#19352) : `user.update` applique puis lève
+ * (relecture perdue, réponse Mongo perdue). Le geste répond 500 et sa réservation est supprimée, si bien que sa
+ * reprise lit une ligne qui porte déjà la valeur : `omitUnchangedSnapshotFields` vide l'écriture et la comparaison
+ * ne voit plus rien. La ligne se relit donc au mieux, et l'instantané part s'il a changé. Canal latéral, comme
+ * l'annonce : rien ici ne lève.
+ */
+export async function announceIfWrittenDespiteFailure(
+  fastify: FastifyInstance,
+  params: { readonly userId: string; readonly before: OwnProfileColumns | null | undefined },
+): Promise<boolean> {
+  if (!params.before) return false;
+  try {
+    const reread = await fastify.prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { ...OWN_PROFILE_SELECT, id: true, updatedAt: true },
+    });
+    return reread !== null && ownProfileSnapshotChanged(params.before, reread) && announceOwnProfileUpdated(fastify, reread);
+  } catch {
+    return false;
+  }
+}
