@@ -33,7 +33,7 @@ const pt = {
   'battery.detail.measuredNow': 'Leitura de agora há pouco',
   'battery.detail.measured': 'Leitura {ago}',
   'battery.detail.device': 'No {device}',
-  'battery.pull.action': 'Pedir uma leitura',
+  'battery.pull.action': 'Carga da bateria',
   'battery.pull.sent': 'Leitura pedida. Ela só aparecerá se a bateria de {name} estiver fraca.',
   'battery.pull.tooSoon': 'Uma leitura já foi pedida há menos de 5 minutos.',
   'battery.pull.forbidden': 'A leitura sob demanda não está disponível para esta pessoa.',

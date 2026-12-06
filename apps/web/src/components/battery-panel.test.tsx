@@ -163,16 +163,16 @@ describe('le profil d’une personne', () => {
     expect(host.textContent).toContain('moins de 5 minutes');
   });
 
-  test('un Sang hors épisode : « Demander un relevé » est là, sans détail', async () => {
+  test('un Sang hors épisode : « Charge de la batterie » est là, sans détail', async () => {
     const client = new QueryClient();
     const { deps } = gateway({ level: 'BLOOD', settings: { shared: true, receive: 'all' } });
     const host = await mount(<ProfileBatteryRow language="fr" person={{ id: ADA, username: 'ada', displayName: 'Ada' }} deps={deps} client={client} />);
     await settle();
     expect(host.querySelector('[data-battery-detail]')).toBeNull();
-    expect(host.querySelector('[data-battery-pull]')).not.toBeNull();
+    expect(host.querySelector('[data-battery-pull]')?.textContent).toBe('Charge de la batterie');
   });
 
-  test('un Sang dont le téléphone est injoignable depuis cinq minutes (#20241) : « Demander un relevé » disparaît', async () => {
+  test('un Sang dont le téléphone est injoignable depuis cinq minutes (#20241) : « Charge de la batterie » disparaît', async () => {
     const client = new QueryClient();
     receivePhoneReachabilityState(client, { userId: ADA, unreachableSince: new Date(Date.now() - 5 * 60_000).toISOString(), cause: 'network' }, Date.now());
     const { deps } = gateway({ level: 'BLOOD', settings: { shared: true, receive: 'all' } });
@@ -182,7 +182,7 @@ describe('le profil d’une personne', () => {
     expect(host.querySelector('[data-battery-pull]')).toBeNull();
   });
 
-  test('un silence tout juste ouvert laisse « Demander un relevé »', async () => {
+  test('un silence tout juste ouvert laisse « Charge de la batterie »', async () => {
     const client = new QueryClient();
     receivePhoneReachabilityState(client, { userId: ADA, unreachableSince: new Date(Date.now() - 60_000).toISOString(), cause: 'network' }, Date.now());
     const { deps } = gateway({ level: 'BLOOD', settings: { shared: true, receive: 'all' } });

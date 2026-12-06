@@ -42,7 +42,7 @@ import { GroupedSection, SECTION_INK, SECTION_INK_2 } from './grouped-section';
  * - **Ce que je reçois** (fiche d'un direct) : tout · notification si critique · pastille seulement · rien.
  * - **Ce que je partage** (profil de la personne) : proposé à un Proche, jamais pré-coché ; chez un Sang, partagé
  *   par défaut et retirable. Le serveur décide de l'état servi ; l'interface ne le présume pas.
- * - **« Demander un relevé »** n'existe que pour un Sang, dans son PROFIL — comme sur iOS, la fiche d'un direct
+ * - **« Charge de la batterie »** n'existe que pour un Sang, dans son PROFIL — comme sur iOS, la fiche d'un direct
  *   porte le détail et ce que je reçois, pas le relevé ; le serveur borne la cadence et le dit. Un téléphone qu'on
  *   SAIT injoignable depuis cinq minutes (#20241) ne répondra pas : la rangée ne se propose pas.
  * - **La proposition au Proche** arrive UNE fois par compte et par personne, case non cochée, à la place de

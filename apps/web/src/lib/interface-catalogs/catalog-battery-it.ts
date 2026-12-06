@@ -33,7 +33,7 @@ const it = {
   'battery.detail.measuredNow': 'Rilevata proprio ora',
   'battery.detail.measured': 'Rilevata {ago}',
   'battery.detail.device': 'Su {device}',
-  'battery.pull.action': 'Chiedi una rilevazione',
+  'battery.pull.action': 'Carica della batteria',
   'battery.pull.sent': 'Rilevazione richiesta. Apparirà solo se la batteria di {name} è scarica.',
   'battery.pull.tooSoon': 'Una rilevazione è già stata richiesta meno di 5 minuti fa.',
   'battery.pull.forbidden': 'La rilevazione su richiesta non è disponibile per questa persona.',

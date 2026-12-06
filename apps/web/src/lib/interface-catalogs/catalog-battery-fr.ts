@@ -33,7 +33,7 @@ const fr = {
   'battery.detail.measuredNow': 'Relevé à l’instant',
   'battery.detail.measured': 'Relevé {ago}',
   'battery.detail.device': 'Sur {device}',
-  'battery.pull.action': 'Demander un relevé',
+  'battery.pull.action': 'Charge de la batterie',
   'battery.pull.sent': 'Relevé demandé. Il ne s’affichera que si la batterie de {name} est faible.',
   'battery.pull.tooSoon': 'Un relevé a déjà été demandé il y a moins de 5 minutes.',
   'battery.pull.forbidden': 'Le relevé à la demande n’est pas disponible pour cette personne.',

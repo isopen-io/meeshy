@@ -33,7 +33,7 @@ const ar = {
   'battery.detail.measuredNow': 'قراءة منذ لحظات',
   'battery.detail.measured': 'قراءة {ago}',
   'battery.detail.device': 'على {device}',
-  'battery.pull.action': 'طلب قراءة',
+  'battery.pull.action': 'شحن البطارية',
   'battery.pull.sent': 'طُلبت القراءة. لن تظهر إلا إذا كانت بطارية {name} ضعيفة.',
   'battery.pull.tooSoon': 'طُلبت قراءة قبل أقل من 5 دقائق.',
   'battery.pull.forbidden': 'القراءة عند الطلب غير متاحة لهذا الشخص.',

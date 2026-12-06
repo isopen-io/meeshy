@@ -33,7 +33,7 @@ const en = {
   'battery.detail.measuredNow': 'Read just now',
   'battery.detail.measured': 'Read {ago}',
   'battery.detail.device': 'On {device}',
-  'battery.pull.action': 'Request a reading',
+  'battery.pull.action': 'Battery charge',
   'battery.pull.sent': 'Reading requested. It will only show if {name}’s battery is low.',
   'battery.pull.tooSoon': 'A reading was already requested less than 5 minutes ago.',
   'battery.pull.forbidden': 'On-demand readings are not available for this person.',

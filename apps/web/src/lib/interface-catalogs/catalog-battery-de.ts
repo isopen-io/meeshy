@@ -33,7 +33,7 @@ const de = {
   'battery.detail.measuredNow': 'Gerade eben gemessen',
   'battery.detail.measured': 'Gemessen {ago}',
   'battery.detail.device': 'Auf {device}',
-  'battery.pull.action': 'Messung anfordern',
+  'battery.pull.action': 'Akkustand',
   'battery.pull.sent': 'Messung angefordert. Sie erscheint nur, wenn der Akku von {name} schwach ist.',
   'battery.pull.tooSoon': 'Vor weniger als 5 Minuten wurde bereits eine Messung angefordert.',
   'battery.pull.forbidden': 'Messungen auf Anfrage sind für diese Person nicht verfügbar.',

@@ -8,7 +8,7 @@ import { isPhoneUnreachableLasting, PHONE_UNREACHABLE_MINIMUM_SILENCE_MS, phoneU
 /**
  * UN TÉLÉPHONE INJOIGNABLE QUI DURE (#20241, iso `PhoneUnreachableLasting.swift`) — l'état SERVI compte quand son
  * dernier signe de vie date de cinq minutes au moins et qu'il n'a pas dépassé sa durée de vie. Alors le talkie devient
- * un message vocal et « Demander un relevé » disparaît (`battery-panel.test.tsx`). Sans état servi : rien ne change.
+ * un message vocal et « Charge de la batterie » disparaît (`battery-panel.test.tsx`). Sans état servi : rien ne change.
  */
 
 const SINCE = Date.parse('2026-11-21T10:00:00.000Z');
