@@ -97,11 +97,11 @@ extension UniversalComposerBar {
                 // Gras, italique, souligné, barré (#7849, iOS 18+) : la colonne
                 // pose la barre de format AU-DESSUS de la rangée.
                 VStack(spacing: 0) {
-                    // Loi 12 (#22489) : le détail d'une protection armée, quelques secondes.
-                    ComposerProtectionNoticeBand(armed: .init(ephemeral: ephemeralChoice.wrappedValue,
-                                                              blurred: isBlurEnabled.wrappedValue,
-                                                              viewOnce: isViewOnceEnabled.wrappedValue),
-                                                 reduceMotion: reduceMotion)
+                    // La bande au-dessus du champ : emojis du texte (#22483), détail d'une protection (#22489).
+                    ComposerFieldBand(text: text, fallbackEmojis: quickSendEmojis,
+                                      armed: .init(ephemeral: ephemeralChoice.wrappedValue, blurred: isBlurEnabled.wrappedValue,
+                                                   viewOnce: isViewOnceEnabled.wrappedValue),
+                                      reduceMotion: reduceMotion, onInsertEmoji: insertAtCaret)
                     if showsFormatBar {
                         ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
                             .padding(.horizontal, MeeshySpacing.md)

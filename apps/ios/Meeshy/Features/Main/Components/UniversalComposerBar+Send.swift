@@ -182,7 +182,7 @@ extension UniversalComposerBar {
     /// source unique du « plus utilisé », jamais une seconde liste divergente.
     private static let quickSendDefaultEmojis = ["😂", "❤️", "👍", "😮", "😢", "🔥"]
 
-    private var quickSendEmojis: [String] {
+    var quickSendEmojis: [String] {
         RecentEmojiHistory.row(history: RecentEmojiStore.load(), defaults: Self.quickSendDefaultEmojis)
     }
 

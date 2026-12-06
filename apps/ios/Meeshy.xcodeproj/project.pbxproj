@@ -4220,6 +4220,7 @@
 		CD37BC966F8A99DAF17CF4A3 /* StoryActiveBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FBDF960D29007B609363E73 /* StoryActiveBridgeTests.swift */; };
 		CD3984E44F813A20102499B7 /* ContactsHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA594D742BE173DB72C9E7C3 /* ContactsHubView.swift */; };
 		CD39A28A179AD79B11E2A98E /* ComposerSendAlignmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40FD7E112C916725C12C1985 /* ComposerSendAlignmentTests.swift */; };
+		62387CB7365160ABCD04C7E7 /* ComposerTextEmojisTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FC9FBA0CB7FB809A205FCA3 /* ComposerTextEmojisTests.swift */; };
 		6F7B5D5C1D3CF9E40FE15BE5 /* ComposerProtectionNoticeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D8401C316EBAD63C0D8123 /* ComposerProtectionNoticeTests.swift */; };
 		06BF8EEF1A9838FC2E15D285 /* ComposerCharacterBudgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE497038E610DB0F28BFB56 /* ComposerCharacterBudgetTests.swift */; };
 		CD49443F1695EB5C7747288A /* CallBackRequestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52432CCBB9E092679AF97BB3 /* CallBackRequestTests.swift */; };
@@ -4442,6 +4443,10 @@
 		D79B42E91E5629D3CFE171A6 /* PostGalleryLotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C77314CDB49BF581D5571F43 /* PostGalleryLotTests.swift */; };
 		D79EEB52400E7682372DD1CC /* ComposerLiveLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9890BCD27029BEA604B6FBE8 /* ComposerLiveLook.swift */; };
 		D7A0DA208428AD523DD15987 /* ComposerSendAlignment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 436ED8F83430097FA67D9873 /* ComposerSendAlignment.swift */; };
+		E481A1309FC1AFC1BC49CCFE /* ComposerLanguageMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3FE8CF806E00565C840BE27 /* ComposerLanguageMenu.swift */; };
+		C1EAC01079D091CC853C4D4B /* ComposerFieldBand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01374E98E275035C11B846CA /* ComposerFieldBand.swift */; };
+		9A433442B5D75DBF5F199202 /* ComposerEmojiKeywords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DA213BBB85B07B65FA4BD46 /* ComposerEmojiKeywords.swift */; };
+		EC95F3E4BE146FB6C8A0A868 /* ComposerTextEmojis.swift in Sources */ = {isa = PBXBuildFile; fileRef = 722F1BF44EE14028153C86C1 /* ComposerTextEmojis.swift */; };
 		46B302A28AE2E1631CD4881D /* ComposerProtectionNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A09EFF5E4C9602CBA10724 /* ComposerProtectionNotice.swift */; };
 		938303189DAFC9E835D34D16 /* ComposerCharacterBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14201E018871A0D60A3B93E1 /* ComposerCharacterBudget.swift */; };
 		D7A14F918F8B52AA47509DCA /* MeeshyComposerHost+Frame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DAFD5FDB54C2DB618F823B3 /* MeeshyComposerHost+Frame.swift */; };
@@ -6701,6 +6706,7 @@
 		40C7EAC238BE772055D09709 /* StoryCitationAcrossSkinsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryCitationAcrossSkinsTests.swift; sourceTree = "<group>"; };
 		40F708E133662D0D501EF4FF /* OnboardingAboveGlobalChromeGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingAboveGlobalChromeGuardTests.swift; sourceTree = "<group>"; };
 		40FD7E112C916725C12C1985 /* ComposerSendAlignmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerSendAlignmentTests.swift; sourceTree = "<group>"; };
+		2FC9FBA0CB7FB809A205FCA3 /* ComposerTextEmojisTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerTextEmojisTests.swift; sourceTree = "<group>"; };
 		70D8401C316EBAD63C0D8123 /* ComposerProtectionNoticeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerProtectionNoticeTests.swift; sourceTree = "<group>"; };
 		5CE497038E610DB0F28BFB56 /* ComposerCharacterBudgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerCharacterBudgetTests.swift; sourceTree = "<group>"; };
 		40FDFC69FB8835C859E1B310 /* StoryVerticalGestureFeatureGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryVerticalGestureFeatureGuardTests.swift; sourceTree = "<group>"; };
@@ -6754,6 +6760,10 @@
 		43581B7E2EE9A8709F9AA0BA /* ComposerEditedObject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerEditedObject.swift; sourceTree = "<group>"; };
 		436A11C0781968474398CA9A /* CallTypeBadgeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallTypeBadgeView.swift; sourceTree = "<group>"; };
 		436ED8F83430097FA67D9873 /* ComposerSendAlignment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerSendAlignment.swift; sourceTree = "<group>"; };
+		F3FE8CF806E00565C840BE27 /* ComposerLanguageMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerLanguageMenu.swift; sourceTree = "<group>"; };
+		01374E98E275035C11B846CA /* ComposerFieldBand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerFieldBand.swift; sourceTree = "<group>"; };
+		2DA213BBB85B07B65FA4BD46 /* ComposerEmojiKeywords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerEmojiKeywords.swift; sourceTree = "<group>"; };
+		722F1BF44EE14028153C86C1 /* ComposerTextEmojis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerTextEmojis.swift; sourceTree = "<group>"; };
 		F3A09EFF5E4C9602CBA10724 /* ComposerProtectionNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerProtectionNotice.swift; sourceTree = "<group>"; };
 		14201E018871A0D60A3B93E1 /* ComposerCharacterBudget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerCharacterBudget.swift; sourceTree = "<group>"; };
 		437020DCC83E030F99541AD6 /* ReelTransferPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelTransferPolicy.swift; sourceTree = "<group>"; };
@@ -11866,6 +11876,10 @@
 				EF56C1DF7B26479A1725E29F /* ComposerReturnKey.swift */,
 				04AA30A666C426852E355E05 /* ComposerRowDragRoute.swift */,
 				436ED8F83430097FA67D9873 /* ComposerSendAlignment.swift */,
+				F3FE8CF806E00565C840BE27 /* ComposerLanguageMenu.swift */,
+				01374E98E275035C11B846CA /* ComposerFieldBand.swift */,
+				2DA213BBB85B07B65FA4BD46 /* ComposerEmojiKeywords.swift */,
+				722F1BF44EE14028153C86C1 /* ComposerTextEmojis.swift */,
 				F3A09EFF5E4C9602CBA10724 /* ComposerProtectionNotice.swift */,
 				14201E018871A0D60A3B93E1 /* ComposerCharacterBudget.swift */,
 				E1E99077FBA398EEB94EC40D /* ComposerShutterClock.swift */,
@@ -13235,6 +13249,7 @@
 				47D160B21E030532E6C42FA2 /* ComposerSelectionChromeTests.swift */,
 				0627AB2485B81706C948F56B /* ComposerSelectionMarkerWiringGuardTests.swift */,
 				40FD7E112C916725C12C1985 /* ComposerSendAlignmentTests.swift */,
+				2FC9FBA0CB7FB809A205FCA3 /* ComposerTextEmojisTests.swift */,
 				70D8401C316EBAD63C0D8123 /* ComposerProtectionNoticeTests.swift */,
 				5CE497038E610DB0F28BFB56 /* ComposerCharacterBudgetTests.swift */,
 				57BDBD579BD8EEE288EDD9A8 /* ComposerSendButtonAccentSourceGuardTests.swift */,
@@ -18853,6 +18868,10 @@
 				8C5E8FAE3095E3D0F90161C7 /* ComposerSelectionEdits.swift in Sources */,
 				68C443136CA49FB403337A39 /* ComposerSelectionRail.swift in Sources */,
 				D7A0DA208428AD523DD15987 /* ComposerSendAlignment.swift in Sources */,
+				E481A1309FC1AFC1BC49CCFE /* ComposerLanguageMenu.swift in Sources */,
+				C1EAC01079D091CC853C4D4B /* ComposerFieldBand.swift in Sources */,
+				9A433442B5D75DBF5F199202 /* ComposerEmojiKeywords.swift in Sources */,
+				EC95F3E4BE146FB6C8A0A868 /* ComposerTextEmojis.swift in Sources */,
 				46B302A28AE2E1631CD4881D /* ComposerProtectionNotice.swift in Sources */,
 				938303189DAFC9E835D34D16 /* ComposerCharacterBudget.swift in Sources */,
 				56E30C0156A22694D1D3009A /* ComposerSendRelation.swift in Sources */,
@@ -21506,6 +21525,7 @@
 				6AFA4BE572F872414E546124 /* ComposerSelectionChromeTests.swift in Sources */,
 				1D91084A0B252A1D90324A01 /* ComposerSelectionMarkerWiringGuardTests.swift in Sources */,
 				CD39A28A179AD79B11E2A98E /* ComposerSendAlignmentTests.swift in Sources */,
+				62387CB7365160ABCD04C7E7 /* ComposerTextEmojisTests.swift in Sources */,
 				6F7B5D5C1D3CF9E40FE15BE5 /* ComposerProtectionNoticeTests.swift in Sources */,
 				06BF8EEF1A9838FC2E15D285 /* ComposerCharacterBudgetTests.swift in Sources */,
 				F65255C57A3EF0AE1BB9190A /* ComposerSendButtonAccentSourceGuardTests.swift in Sources */,

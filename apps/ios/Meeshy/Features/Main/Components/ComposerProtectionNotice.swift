@@ -66,12 +66,15 @@ struct ComposerProtectionNotice: Equatable {
 struct ComposerProtectionNoticeBand: View {
     let armed: ComposerArmedProtections
     let reduceMotion: Bool
+    /// La bande sert d'abord les mentions et les emojis du texte : le détail
+    /// leur cède la place sans perdre sa minuterie.
+    var yields = false
 
     @State private var notice: ComposerProtectionNotice?
 
     var body: some View {
         VStack(spacing: 0) {
-            if let notice {
+            if let notice, !yields {
                 chip(notice)
                     .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .bottom)))
             }

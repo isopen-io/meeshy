@@ -1,0 +1,99 @@
+import XCTest
+@testable import Meeshy
+
+/// **Loi 9 de la barre de saisie** (#22483) : pendant la saisie, la bande
+/// au-dessus du champ propose une dizaine d'emojis tirés du texte, sinon les
+/// plus récents ; toucher un emoji l'insère au curseur.
+final class ComposerTextEmojisTests: XCTestCase {
+
+    private let recents = ["😂", "❤️", "👍"]
+
+    func test_champVide_aucuneSuggestion() {
+        XCTAssertEqual(ComposerTextEmojis.suggestions(for: "   ", recents: recents, defaults: []), [])
+    }
+
+    func test_unMotFrancais_trouveSonEmoji() {
+        let emojis = ComposerTextEmojis.suggestions(for: "Joyeux anniversaire", recents: recents, defaults: [])
+        XCTAssertEqual(emojis.first, "🎂")
+    }
+
+    /// Le Prisme s'applique à tout : la table parle les sept langues.
+    func test_lesSeptLangues_trouventLeGateau() {
+        ["gâteau", "cake", "pastel", "Kuchen", "torta", "bolo", "كعكة"].forEach { word in
+            XCTAssertTrue(ComposerTextEmojis.suggestions(for: word, recents: [], defaults: []).contains("🍰"), word)
+        }
+    }
+
+    func test_accentsEtMajuscules_indifferents() {
+        XCTAssertEqual(ComposerTextEmojis.suggestions(for: "GÂTEAU", recents: [], defaults: []).first, "🍰")
+    }
+
+    func test_lePluriel_trouveLeSingulier() {
+        XCTAssertTrue(ComposerTextEmojis.suggestions(for: "des fleurs", recents: [], defaults: []).contains("🌹"))
+    }
+
+    /// Le dernier mot tapé ou dicté passe en premier.
+    func test_leDernierMot_passeEnPremier() {
+        let emojis = ComposerTextEmojis.suggestions(for: "pizza puis café", recents: [], defaults: [])
+        XCTAssertEqual(emojis.first, "☕")
+        XCTAssertTrue(emojis.contains("🍕"))
+    }
+
+    /// Les noms Unicode couvrent ce que la table ne nomme pas (anglais).
+    func test_lesNomsUnicode_completentLaTable() {
+        XCTAssertTrue(ComposerTextEmojis.suggestions(for: "a penguin", recents: [], defaults: []).contains("🐧"))
+    }
+
+    func test_sansCorrespondance_lesRecents() {
+        XCTAssertEqual(ComposerTextEmojis.suggestions(for: "xqzw", recents: recents, defaults: ["🔥"]), ["😂", "❤️", "👍", "🔥"])
+    }
+
+    func test_auPlusUneDizaine_sansDoublon() {
+        let text = "fête bravo anniversaire gâteau amour bisou merci photo plage soleil musique café pizza"
+        let emojis = ComposerTextEmojis.suggestions(for: text, recents: [], defaults: [])
+        XCTAssertEqual(emojis.count, ComposerTextEmojis.limit)
+        XCTAssertEqual(Set(emojis).count, emojis.count)
+    }
+
+    // MARK: - La bande : une seule chose à la fois
+
+    func test_priorite_mentionsAvantEmojisAvantDetail() {
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(mentionsOpen: true, textEmojis: ["🎂"]), .mentions)
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(mentionsOpen: false, textEmojis: ["🎂"]), .textEmojis(["🎂"]))
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(mentionsOpen: false, textEmojis: []), .protectionNotice)
+    }
+
+    // MARK: - L'insertion au curseur
+
+    func test_insertion_auCurseur() {
+        let result = ComposerCaretInsertion.insert("🎂", into: "Bon anniv", replacing: (start: 3, end: 3))
+        XCTAssertEqual(result.text, "Bon🎂 anniv")
+        XCTAssertEqual(result.caret, 4)
+    }
+
+    func test_insertion_remplaceLaSelection() {
+        let result = ComposerCaretInsertion.insert("❤️", into: "je t'aime fort", replacing: (start: 5, end: 9))
+        XCTAssertEqual(result.text, "je t'❤️ fort")
+    }
+
+    func test_insertion_sansCurseurConnu_aLaFin() {
+        let result = ComposerCaretInsertion.insert("🎉", into: "Bravo", replacing: nil)
+        XCTAssertEqual(result.text, "Bravo🎉")
+        XCTAssertEqual(result.caret, 6)
+    }
+
+    func test_insertion_bornesHorsTexte_restentDansLeTexte() {
+        XCTAssertEqual(ComposerCaretInsertion.insert("👍", into: "ok", replacing: (start: 9, end: 12)).text, "ok👍")
+    }
+
+    /// Économie d'énergie et « Réduire les animations » coupent l'entrée.
+    func test_laBande_nAnimeRienSousReductionOuEconomie() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: iosRoot.appendingPathComponent("Meeshy/Features/Main/Components/ComposerFieldBand.swift"),
+                                encoding: .utf8)
+        XCTAssertTrue(source.contains("reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled"))
+        XCTAssertTrue(source.contains("still ? .identity"))
+    }
+}
