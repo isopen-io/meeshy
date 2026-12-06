@@ -163,8 +163,9 @@ private struct SourcesStateBlock: View {
         MeeshyStateBlock(kind: block.kind, title: title,
                          primary: action(block.primary),
                          secondary: block.secondary.map(action),
-                         art: block.size == .compact ? .none : .ghost(.tile, count: 3),
+                         art: .none,
                          size: block.size)
+            .padding(.horizontal, block.size == .compact ? MeeshySpacing.lg : 0)
     }
 
     private var title: String {
@@ -369,7 +370,12 @@ struct ConversationSourceView: View {
     @State private var query = ""
     @State private var phase: SourcesPhase<Item> = .loaded([])
 
-    struct Item: Decodable, Identifiable {
+    /// La page que sert `GET /attachments/search` : `{ attachments: [...] }`, jamais un tableau nu.
+    nonisolated struct Page: Decodable, Sendable {
+        let attachments: [Item]
+    }
+
+    nonisolated struct Item: Decodable, Identifiable, Sendable {
         let id: String
         let originalName: String?
         let mimeType: String
@@ -408,9 +414,9 @@ struct ConversationSourceView: View {
         if phase.items.isEmpty { phase = .initial }
         if debounced { do { try await Task.sleep(for: .milliseconds(300)) } catch { return } }
         do {
-            let response: APIResponse<[Item]> = try await APIClient.shared.request(
+            let response: APIResponse<Page> = try await APIClient.shared.request(
                 AttachmentsEndpoint.search, queryItems: [URLQueryItem(name: "q", value: q), URLQueryItem(name: "limit", value: "50")])
-            phase = .loaded(response.data)
+            phase = .loaded(response.data.attachments)
         } catch is CancellationError {
             return
         } catch {

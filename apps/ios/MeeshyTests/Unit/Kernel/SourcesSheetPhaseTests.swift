@@ -1,5 +1,6 @@
 import XCTest
 @testable import Meeshy
+import MeeshySDK
 import MeeshyUI
 
 /// La feuille Sources (#22098) : un chargement, une erreur qui se rattrape, un vide qui mène aux Fichiers — et
@@ -90,5 +91,21 @@ final class SourcesSheetPhaseTests: XCTestCase {
                 XCTAssertNotNil(recipe(of: block), "\(phase) · \(String(describing: query))")
             }
         }
+    }
+}
+
+/// La recherche de fichiers des conversations décodait un TABLEAU alors que la passerelle sert `{ attachments: [...] }` :
+/// l'erreur était avalée et l'onglet restait vide quoi qu'on cherche (constaté sur staging le 2026-12-06).
+final class ConversationSourceSearchDecodingTests: XCTestCase {
+
+    func test_theGatewayPage_decodesItsAttachments() throws {
+        let json = Data("""
+        {"success":true,"data":{"attachments":[{"id":"6b142be8ac4c00d205805659","fileName":"0f97.m4a","mimeType":"audio/mp4",
+        "fileSize":15264,"fileUrl":"2026/12/x/0f97.m4a","thumbnailUrl":null,"originalName":"v.m4a"}]},
+        "pagination":{"limit":50,"hasMore":false,"nextCursor":null}}
+        """.utf8)
+        let response = try JSONDecoder().decode(APIResponse<ConversationSourceView.Page>.self, from: json)
+        XCTAssertEqual(response.data.attachments.map(\.id), ["6b142be8ac4c00d205805659"])
+        XCTAssertEqual(response.data.attachments.first?.originalName, "v.m4a")
     }
 }
