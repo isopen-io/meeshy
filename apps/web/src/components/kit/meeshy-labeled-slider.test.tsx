@@ -67,6 +67,9 @@ const base: MeeshyLabeledSliderProps = {
 };
 
 const render = (element: ReactElement): HTMLDivElement => {
+  // UN SECOND APPEL DÉMONTE LE PREMIER (#22147) — voir `use-media-playback.test.tsx`.
+  act(() => mounted?.root.unmount());
+  mounted?.container.remove();
   installHapticsDriver({
     cue: (name) => {
       cues = [...cues, name];
@@ -77,8 +80,11 @@ const render = (element: ReactElement): HTMLDivElement => {
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
-  act(() => root.render(element));
+  // LE CONTENEUR EST SUIVI AVANT LE RENDU (#22147) — voir `kit-mount.ts` :
+  // un composant qui refuse (`.toThrow()`) ferait sortir `act()` par une
+  // exception, laissant la racine sans aucune référence pour `afterEach`.
   mounted = { container, root };
+  act(() => root.render(element));
   return container;
 };
 
