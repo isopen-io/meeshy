@@ -71,6 +71,7 @@ class MediaCaptionContentCardTest {
     private class FakeCards(private val state: ContentLinkCardState) : ContentLinkCards {
         val requested = mutableListOf<ContentLinkTarget>()
         val opened = mutableListOf<String>()
+        val openedTargets = mutableListOf<ContentLinkTarget>()
 
         override fun initial(target: ContentLinkTarget): ContentLinkCardState {
             requested += target
@@ -81,6 +82,7 @@ class MediaCaptionContentCardTest {
 
         override fun open(card: ContentCard, target: ContentLinkTarget) {
             opened += card.postId
+            openedTargets += target
         }
     }
 
@@ -101,7 +103,12 @@ class MediaCaptionContentCardTest {
 
     private var readerTaps = 0
 
-    private fun show(caption: String, cards: ContentLinkCards?, uris: UriHandler = FakeUris()) {
+    private fun show(
+        caption: String,
+        cards: ContentLinkCards?,
+        uris: UriHandler = FakeUris(),
+        trackedLinks: Map<String, String>? = null,
+    ) {
         compose.setContent {
             MeeshyTheme {
                 CompositionLocalProvider(LocalContentLinkCards provides cards, LocalUriHandler provides uris) {
@@ -110,6 +117,7 @@ class MediaCaptionContentCardTest {
                             caption = caption,
                             expanded = false,
                             onToggle = {},
+                            trackedLinks = trackedLinks,
                             contentCard = CaptionContentCardScope(ownerPostId = story),
                         )
                     }
@@ -229,6 +237,47 @@ class MediaCaptionContentCardTest {
         compose.waitForIdle()
 
         assertThat(uris.opened).containsExactly(reelUrl)
+        assertThat(readerTaps).isEqualTo(0)
+    }
+
+    @Test
+    fun `a tracked address the card could not load comes back as the reader reads it, and opens its tracked link`() {
+        val uris = FakeUris()
+        show("Regardez $reelUrl", FakeCards(ContentLinkCardState.Failed), uris, trackedLinks = mapOf(reelUrl to "Ab3xYz"))
+
+        compose.onNodeWithText("m+Ab3xYz", substring = true).assertExists()
+        compose.onNodeWithText(reelUrl, substring = true).assertDoesNotExist()
+        compose.onNodeWithTag(CAPTION_CONTENT_CARD_TAG).performClick()
+        compose.waitForIdle()
+
+        assertThat(uris.opened).containsExactly("https://meeshy.me/l/Ab3xYz")
+    }
+
+    @Test
+    fun `touching the card of a tracked address opens it through its tracked link, so its click is counted`() {
+        val cards = FakeCards(served(reel))
+        show("Regardez $reelUrl", cards, trackedLinks = mapOf(reelUrl to "Ab3xYz"))
+
+        compose.onNodeWithTag(CAPTION_CONTENT_CARD_TAG).performClick()
+        compose.waitForIdle()
+
+        assertThat(cards.opened).containsExactly(reel)
+        assertThat(cards.openedTargets).containsExactly(ContentLinkTarget.Tracked("Ab3xYz"))
+    }
+
+    @Test
+    fun `a tracked link that leads back to the story itself keeps its address, in the same frame`() {
+        val tracked = "https://meeshy.me/l/Zz9Story"
+        val uris = FakeUris()
+        show("Ma story $tracked", FakeCards(served(story, "STORY")), uris)
+
+        compose.onNodeWithContentDescription("Story by Béa", substring = true).assertDoesNotExist()
+        compose.onNodeWithText(tracked, substring = true).assertExists()
+        compose.onNodeWithTag(CAPTION_CONTENT_CARD_TAG).assertHeightIsEqualTo(CaptionContentCardPhase.HEIGHT_DP.dp)
+        compose.onNodeWithTag(CAPTION_CONTENT_CARD_TAG).performClick()
+        compose.waitForIdle()
+
+        assertThat(uris.opened).containsExactly(tracked)
         assertThat(readerTaps).isEqualTo(0)
     }
 }

@@ -5,6 +5,7 @@ import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.deeplink.ContentLinkTarget
+import me.meeshy.sdk.model.text.LinkDisplay
 import org.junit.Test
 
 /**
@@ -86,9 +87,9 @@ class CaptionContentLinkTest {
     }
 
     @Test
-    fun `a tracked link that resolves to the content carrying the caption shows nothing`() {
+    fun `a tracked link that resolves to the content carrying the caption gives its address back, never its own card`() {
         assertThat(CaptionContentCardPhase.of(ContentLinkCardState.Card(cardOf(story, "STORY")), excludedPostId = story))
-            .isEqualTo(CaptionContentCardPhase.Hidden)
+            .isEqualTo(CaptionContentCardPhase.Link)
     }
 
     @Test
@@ -108,12 +109,46 @@ class CaptionContentLinkTest {
     fun `every visible phase sits in the same frame, a touch target of at least 48 dp`() {
         assertThat(CaptionContentCardPhase.HEIGHT_DP).isAtLeast(48)
         assertThat(CaptionContentCardPhase.THUMBNAIL_DP).isEqualTo(40)
-        assertThat(CaptionContentCardPhase.Hidden.occupiesFrame).isFalse()
-        listOf(
-            CaptionContentCardPhase.Loading,
-            CaptionContentCardPhase.Unavailable(null),
-            CaptionContentCardPhase.Link,
-            CaptionContentCardPhase.Card(cardOf(reel)),
-        ).forEach { phase -> assertThat(phase.occupiesFrame).isTrue() }
+    }
+
+    @Test
+    fun `an elected link never leaves the frame empty, whatever its card becomes`() {
+        val states = listOf(
+            ContentLinkCardState.Loading,
+            ContentLinkCardState.Unavailable(null),
+            ContentLinkCardState.Failed,
+            ContentLinkCardState.NotContent,
+            ContentLinkCardState.Card(cardOf(reel)),
+            ContentLinkCardState.Card(cardOf(story, "STORY")),
+        )
+
+        assertThat(states.map { CaptionContentCardPhase.of(it, excludedPostId = story)::class }.toSet()).containsExactly(
+            CaptionContentCardPhase.Loading::class,
+            CaptionContentCardPhase.Unavailable::class,
+            CaptionContentCardPhase.Link::class,
+            CaptionContentCardPhase.Card::class,
+        )
+    }
+
+    @Test
+    fun `an address the card cannot replace is read and opened through the link law`() {
+        val url = "https://meeshy.me/reel/$reel"
+        val link = ContentTextLink(url, ContentLinkTarget.Content(reel, PostType.REEL))
+
+        assertThat(link.display(mapOf(url to "Ab3xYz")))
+            .isEqualTo(LinkDisplay("m+Ab3xYz", "https://meeshy.me/l/Ab3xYz", isTracked = true))
+        assertThat(link.display(trackedLinks = null)).isEqualTo(LinkDisplay(url, url, isTracked = false))
+    }
+
+    @Test
+    fun `opening the card of a tracked address goes through its tracked link, so its click is counted`() {
+        val url = "https://meeshy.me/reel/$reel"
+        val content = ContentLinkTarget.Content(reel, PostType.REEL)
+        val link = ContentTextLink(url, content)
+
+        assertThat(link.openedTarget(mapOf(url to "Ab3xYz"))).isEqualTo(ContentLinkTarget.Tracked("Ab3xYz"))
+        assertThat(link.openedTarget(trackedLinks = null)).isEqualTo(content)
+        assertThat(link.openedTarget(mapOf("https://example.org" to "Ab3xYz"))).isEqualTo(content)
+        assertThat(link.openedTarget(mapOf(url to "not a token!"))).isEqualTo(content)
     }
 }
