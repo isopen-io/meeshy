@@ -110,8 +110,8 @@ object ContentCardProjection {
     private const val MAX_ASPECT = 16f / 9f
     private const val UNKNOWN_ASPECT = 4f / 3f
     private const val PORTRAIT_ASPECT = 9f / 16f
-    private const val MAX_HEIGHT_DP = 220
-    private const val PORTRAIT_MAX_HEIGHT_DP = 260
+    private const val MAX_HEIGHT_DP = 350
+    private const val PORTRAIT_MAX_HEIGHT_DP = 420
     private const val MILLIS_PER_SECOND = 1000
     private const val BACKGROUND_SOUND_SUFFIX = "-audio"
 
