@@ -6,6 +6,29 @@ import MeeshySDK
 import MeeshyUI
 
 // ============================================================================
+// MARK: - RecentMediaBadge
+// ============================================================================
+
+/// **Le cercle d'une tuile de la grille** (vue cible `Tiroir.png`) : toujours
+/// là. Vide, il invite à choisir ; plein, il porte le rang de la pièce DANS LA
+/// ZONE — une sélection en cours se numérote après les pièces déjà jointes,
+/// là où « Ajouter » la posera.
+nonisolated enum RecentMediaBadge: Equatable {
+    case open
+    case numbered(Int)
+
+    static func of(_ assetId: String, attached: [String], selection: [String]) -> RecentMediaBadge {
+        if let rank = attached.firstIndex(of: assetId) { return .numbered(rank + 1) }
+        if let rank = selection.firstIndex(of: assetId) { return .numbered(attached.count + rank + 1) }
+        return .open
+    }
+
+    var number: Int? {
+        if case .numbered(let number) = self { number } else { nil }
+    }
+}
+
+// ============================================================================
 // MARK: - RecentMediaCell
 // ============================================================================
 
@@ -16,8 +39,7 @@ struct RecentMediaCell: View {
     let accentColor: String
     let isResolving: Bool
     let isAttached: Bool
-    let isSelecting: Bool
-    let selectionIndex: Int?
+    let badge: RecentMediaBadge
     let canEdit: Bool
     let onTap: () -> Void
     let onAdd: () -> Void
@@ -60,11 +82,7 @@ struct RecentMediaCell: View {
                     }
                 }
 
-                if isAttached {
-                    attachedBadge
-                } else if isSelecting {
-                    selectionBadge
-                }
+                selectionBadge
 
                 if isResolving {
                     RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
@@ -73,11 +91,10 @@ struct RecentMediaCell: View {
                 }
             }
             .frame(width: cell, height: cell)
-            .opacity(isAttached ? 0.45 : 1)
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
             .overlay(
                 RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
-                    .stroke(Color(hex: accentColor), lineWidth: selectionIndex != nil ? 2 : 0)
+                    .stroke(Color(hex: accentColor), lineWidth: badge.number != nil ? 2 : 0)
             )
         }
         .buttonStyle(.plain)
@@ -113,25 +130,9 @@ struct RecentMediaCell: View {
         if isAttached {
             return String(localized: "composer.recent.alreadyAttached", defaultValue: "Déjà dans les pièces jointes", bundle: .main)
         }
-        return selectionIndex != nil
+        return badge.number != nil
             ? String(localized: "composer.a11y.selectedState", defaultValue: "Sélectionné", bundle: .main)
             : ""
-    }
-
-    /// Une coche pleine, en haut à droite, sur une vignette voilée : la pièce
-    /// est déjà dans la zone d'attachement.
-    private var attachedBadge: some View {
-        VStack {
-            HStack {
-                Spacer()
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white, Color(hex: accentColor))
-                    .padding(MeeshySpacing.xs)
-            }
-            Spacer()
-        }
-        .accessibilityHidden(true)
     }
 
     /// The three context-menu actions: Ajouter / Sélectionner / Éditer.
@@ -147,7 +148,7 @@ struct RecentMediaCell: View {
         Button(action: onToggleSelect) {
             Label(
                 String(localized: "composer.recent.select", defaultValue: "Sélectionner", bundle: .main),
-                systemImage: selectionIndex != nil ? "checkmark.circle.fill" : "checkmark.circle"
+                systemImage: badge.number != nil ? "checkmark.circle.fill" : "checkmark.circle"
             )
         }
         .disabled(isAttached)
@@ -161,19 +162,18 @@ struct RecentMediaCell: View {
         }
     }
 
-    /// Top-trailing selection indicator: hollow circle when unselected, an
-    /// accent-filled badge carrying the 1-based pick order when selected.
+    /// Le cercle, en haut à droite : vide, ou plein à l'accent avec son rang.
     private var selectionBadge: some View {
         VStack {
             HStack {
                 Spacer()
                 ZStack {
                     Circle()
-                        .fill(selectionIndex != nil ? Color(hex: accentColor) : Color.black.opacity(0.25))
+                        .fill(badge.number != nil ? Color(hex: accentColor) : Color.black.opacity(0.25))
                         .overlay(Circle().stroke(Color.white, lineWidth: MeeshyBorder.emphasis))
                         .frame(width: 22, height: 22)
-                    if let selectionIndex {
-                        Text("\(selectionIndex + 1)")
+                    if let number = badge.number {
+                        Text("\(number)")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(Color.white)
                     }
@@ -182,5 +182,6 @@ struct RecentMediaCell: View {
             }
             Spacer()
         }
+        .accessibilityHidden(true)
     }
 }

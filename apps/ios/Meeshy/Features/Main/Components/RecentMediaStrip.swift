@@ -585,10 +585,10 @@ struct RecentMediaStrip: View {
     /// Hôte à zone d'attachement LIÉE (#9683) : reçoit le média avec son
     /// `localIdentifier` (photo en octets d'origine) à la place d'`onSelect`.
     var onSelectAsset: ((RecentMediaAsset) -> Void)? = nil
-    /// Les assets déjà dans la zone d'attachement, DÉRIVÉS d'elle par l'hôte
-    /// (`RecentMediaAttachmentLink`) : leur tuile est marquée et refuse d'être
-    /// reprise ; retirer la pièce de la zone libère la tuile.
-    var attachedAssetIds: Set<String> = []
+    /// Les assets déjà dans la zone d'attachement, DANS SON ORDRE, dérivés
+    /// d'elle par l'hôte (`RecentMediaAttachmentLink`) : leur tuile porte son
+    /// rang et refuse d'être reprise ; retirer la pièce libère la tuile.
+    var attachedAssetIds: [String] = []
 
     @State private var resolvingId: String?
     @State private var selection = RecentMediaSelection()
@@ -638,7 +638,7 @@ struct RecentMediaStrip: View {
         .task { model.load() }
         .onDisappear { model.suspend() }
         .adaptiveOnChange(of: selection.ids) { _, ids in onSelectionChanged?(ids) }
-        .adaptiveOnChange(of: attachedAssetIds) { _, attached in selection.discard(attached) }
+        .adaptiveOnChange(of: attachedAssetIds) { _, attached in selection.discard(Set(attached)) }
     }
 
     /// La sélection multiple se voit (#9683) : un « Sélectionner » à droite,
@@ -793,8 +793,7 @@ struct RecentMediaStrip: View {
             accentColor: accentColor,
             isResolving: resolvingId == asset.localIdentifier,
             isAttached: attachedAssetIds.contains(asset.localIdentifier),
-            isSelecting: selection.isActive,
-            selectionIndex: selection.index(of: asset.localIdentifier),
+            badge: RecentMediaBadge.of(asset.localIdentifier, attached: attachedAssetIds, selection: selection.ids),
             canEdit: onEdit != nil,
             onTap: { tap(asset) },
             onAdd: { addSingle(asset) },
@@ -902,7 +901,7 @@ struct RecentMediaStrip: View {
         guard !selection.isEmpty, !isBatchResolving else { return }
         HapticFeedback.medium()
         isBatchResolving = true
-        let ids = RecentMediaAttachmentLink.fresh(selection.ids, excluding: attachedAssetIds)
+        let ids = RecentMediaAttachmentLink.fresh(selection.ids, excluding: Set(attachedAssetIds))
         Task {
             var failures = 0
             for id in ids {
