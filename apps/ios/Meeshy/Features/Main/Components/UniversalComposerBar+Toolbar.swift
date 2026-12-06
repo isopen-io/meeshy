@@ -48,11 +48,10 @@ extension UniversalComposerBar {
                 permanentEffectsToggleButton
             }
 
-            // **Le sticker à la place de l'humeur** (#9082) — seulement pour
-            // un hôte dont le tiroir du (+) n'a pas d'onglet Stickers (#22113,
-            // loi 1 : une feature, un chemin).
+            // **Le sticker à la place de l'humeur** (#9082) — sauf si le (+) visible a l'onglet
+            // Stickers (#22113, loi 1) : derrière un (+) caché (aperçu), l'onglet n'est pas un chemin.
             if ComposerGlassDoors.offersStickerDoor(opensSheet: resolvedOnStickerPicker != nil,
-                                                    drawerServesStickers: resolvedStickerDrawer != nil),
+                                                    drawerServesStickers: resolvedShowAttachment && resolvedStickerDrawer != nil),
                let openStickers = resolvedOnStickerPicker {
                 glassDoorButton(
                     symbol: "rectangle.portrait.on.rectangle.portrait.angled",
@@ -466,10 +465,6 @@ struct ComposerToolbarStrip<Leading: View, Pinned: View, Trailing: View>: View {
             refreshFade()
         }
         .trackScrollContentOffsetX { record(offset: $0) }
-        // Ni dessin ni toucher au-delà de la fenêtre : un outil qui défile ne
-        // passe jamais sous la pastille de langue (#22113).
-        .clipped()
-        .contentShape(Rectangle())
         .mask {
             HStack(spacing: 0) {
                 Rectangle()

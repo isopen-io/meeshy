@@ -113,30 +113,35 @@ final class ComposerGlassDoorsTests: XCTestCase {
         XCTAssertTrue(ComposerCameraPress.tapOpensCamera(longPressFired: false))
     }
 
-    /// Loi 1 : le sticker a son onglet dans le tiroir du (+) ; la rangée n'en
-    /// garde la porte que pour un hôte qui n'a pas d'onglet.
-    func test_stickerDoor_drawerServesStickers_rowHasNoDoor() {
-        XCTAssertFalse(ComposerGlassDoors.offersStickerDoor(opensSheet: true, drawerServesStickers: true))
-        XCTAssertTrue(ComposerGlassDoors.offersStickerDoor(opensSheet: true, drawerServesStickers: false))
-        XCTAssertFalse(ComposerGlassDoors.offersStickerDoor(opensSheet: false, drawerServesStickers: false))
-    }
-
-    /// Aucun outil qui défile ne passe sous la pastille de langue : la
-    /// fenêtre défilante coupe son dessin ET ses touchers à son bord.
-    func test_scrollingTools_clipTheirContentAndTouches() throws {
+    /// La loi ne protège que si le toucher la CONSULTE : sans ce garde, la
+    /// retirer de `tap()` rendrait la caméra au relâcher d'un appui long sans
+    /// qu'aucun témoin ne rougisse.
+    func test_cameraDoorTap_consultsTheReleaseLaw_beforeOpeningTheCamera() throws {
         let toolbar = AppSourceGuard.stripComments(try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift"),
             encoding: .utf8))
-        guard let start = toolbar.range(of: "private var scrollingTools: some View {"),
-              let end = toolbar.range(of: "private func record(offset:", range: start.upperBound..<toolbar.endIndex) else {
-            return XCTFail("scrollingTools introuvable")
+        guard let door = toolbar.range(of: "struct ComposerCameraDoorButton: View {"),
+              let start = toolbar.range(of: "private func tap() {", range: door.upperBound..<toolbar.endIndex),
+              let end = toolbar.range(of: "private func fireLongPress(", range: start.upperBound..<toolbar.endIndex) else {
+            return XCTFail("ComposerCameraDoorButton.tap() introuvable")
         }
-        let body = toolbar[start.upperBound..<end.lowerBound]
-        XCTAssertTrue(body.contains(".clipped()"), "Le dessin s'arrête au bord de la fenêtre défilante.")
-        XCTAssertTrue(body.contains(".contentShape(Rectangle())"), "Les touchers s'arrêtent au bord de la fenêtre défilante.")
+        let body = String(toolbar[start.upperBound..<end.lowerBound])
+        guard let law = body.range(of: "guard ComposerCameraPress.tapOpensCamera(longPressFired: longPressFired) else {"),
+              let open = body.range(of: "onCamera()") else {
+            return XCTFail("tap() doit garder l'ouverture de la caméra par ComposerCameraPress.tapOpensCamera — corps : \(body)")
+        }
+        XCTAssertLessThan(law.lowerBound, open.lowerBound, "La loi se consulte AVANT d'ouvrir la caméra.")
+    }
+
+    /// Loi 1 : le sticker a son onglet dans le tiroir du (+) ; la rangée n'en
+    /// garde la porte que pour un hôte qui n'a pas d'onglet.
+    func test_stickerDoor_drawerServesStickers_rowHasNoDoor() {
+        XCTAssertFalse(ComposerGlassDoors.offersStickerDoor(opensSheet: true, drawerServesStickers: true))
+        XCTAssertTrue(ComposerGlassDoors.offersStickerDoor(opensSheet: true, drawerServesStickers: false))
+        XCTAssertFalse(ComposerGlassDoors.offersStickerDoor(opensSheet: false, drawerServesStickers: false))
     }
 
     func test_toolbar_stickerReplacesTheMoodIndicator() throws {
@@ -244,6 +249,7 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         let width: CGFloat
         let protectionsActive: Bool
         var servesStickerTab = false
+        var hidesAttachment = false
 
         var body: some View {
             VStack {
@@ -251,6 +257,7 @@ final class ComposerLanguagePillReachTests: XCTestCase {
                 UniversalComposerBar(
                     style: .light,
                     mode: .message,
+                    forceHideAttachment: hidesAttachment,
                     selectedLanguage: "fr",
                     onStartRecording: {},
                     onStopRecordingToAttachment: {},
@@ -343,6 +350,20 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         XCTAssertNotNil(posed(Self.cameraLabel, in: screen), "La caméra reste à l'angle — libellés : \(screen.labels)")
         XCTAssertFalse(screen.labels.contains(Self.photosLabel), "Plus de porte Photos — libellés : \(screen.labels)")
         XCTAssertFalse(screen.labels.contains(Self.stickerLabel), "Plus de porte Sticker — libellés : \(screen.labels)")
+    }
+
+    /// #22113, revue du lot : une porte ne disparaît parce qu'un AUTRE chemin
+    /// existe que si cet autre chemin est atteignable sur l'hôte. L'aperçu de
+    /// conversation (appui long sur une notification) cache le (+) mais confie
+    /// une destination sticker : sans la porte de la rangée, le sticker n'y
+    /// aurait plus aucun chemin.
+    func test_rowWithoutTheDrawer_keepsTheStickerDoor_evenWhenAStickerTabIsServed() throws {
+        let screen = RenderedScreen(Harness(width: 402, protectionsActive: false,
+                                            servesStickerTab: true, hidesAttachment: true),
+                                    size: CGSize(width: 402, height: 874))
+        screens.append(screen)
+        XCTAssertNotNil(posed(Self.stickerLabel, in: screen),
+                        "Le (+) caché, la rangée garde la porte Sticker — libellés : \(screen.labels)")
     }
 }
 
@@ -535,5 +556,128 @@ final class ConversationComposerFoldTests: XCTestCase {
         XCTAssertTrue(fold.contains("\"conversation.composer.fold\""), "Le ⌄ a son libellé VoiceOver.")
         XCTAssertTrue(fold.contains("\"conversation.composer.unfold\""), "Le bouton replié a son libellé VoiceOver.")
         XCTAssertTrue(fold.contains("\"story.composer.fold\""), "Les commentaires gardent leurs libellés.")
+    }
+}
+
+/// #22113, revue du lot — **aucun outil qui défile ne passe sous la pastille
+/// de langue**, mesuré sur l'écran RENDU et non sur le texte du source.
+///
+/// La rangée déborde (900 pt d'outils dans 320 pt) : on peint, on lit les
+/// pixels du cadre de la pastille, et on lit la fenêtre défilante que UIKit
+/// pose sous la bande. Une `UIScrollView` dont le cadre s'arrête avant la
+/// pastille ne peut ni y peindre (elle rogne à ses bords) ni y recevoir un
+/// toucher (`hitTest` ne descend jamais hors des bornes d'une vue).
+@MainActor
+final class ComposerToolbarScrollClipTests: XCTestCase {
+
+    private static let width: CGFloat = 320
+    private static let pillLabel = "probe.composer.pill"
+    private var screens: [RenderedScreen] = []
+
+    override func tearDown() async throws {
+        screens.forEach { $0.dismount() }
+        screens = []
+        try await super.tearDown()
+    }
+
+    private struct OverflowingRow: View {
+        var body: some View {
+            VStack {
+                Spacer()
+                ComposerToolbarStrip {
+                    Color.red.frame(width: 900, height: 30)
+                } pinned: {
+                    Color.white.frame(width: 60, height: 30)
+                        .accessibilityElement()
+                        .accessibilityLabel(ComposerToolbarScrollClipTests.pillLabel)
+                } trailing: {
+                    Color.white.frame(width: 44, height: 30)
+                }
+            }
+            .frame(width: ComposerToolbarScrollClipTests.width, height: 200)
+            .background(Color.white)
+            .ignoresSafeArea()
+        }
+    }
+
+    private func render<V: View>(_ view: V) -> RenderedScreen {
+        let screen = RenderedScreen(view, size: CGSize(width: Self.width, height: 200), hostSafeArea: false)
+        screens.append(screen)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        return screen
+    }
+
+    private func posed(_ label: String, in screen: RenderedScreen) -> CGRect? {
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            if let frame = screen.frame(labeledPrefix: label) { return frame }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return screen.frame(labeledPrefix: label)
+    }
+
+    /// La part des pixels franchement rouges dans `rect` (en points d'écran).
+    private func redShare(in rect: CGRect, of screen: RenderedScreen) throws -> Double {
+        let format = UIGraphicsImageRendererFormat()
+        format.preferredRange = .standard
+        let root = screen.root
+        let image = try XCTUnwrap(UIGraphicsImageRenderer(bounds: root.bounds, format: format).image { _ in
+            root.drawHierarchy(in: root.bounds, afterScreenUpdates: true)
+        }.cgImage)
+        if let folder = ProcessInfo.processInfo.environment["MEESHY_CAPTURE_DIR"], !folder.isEmpty {
+            try? UIImage(cgImage: image).pngData()?.write(
+                to: URL(fileURLWithPath: folder).appendingPathComponent("composer-strip-overflow-320.png"))
+        }
+        let scale = CGFloat(image.width) / Self.width
+        let pixels = rect.insetBy(dx: 2, dy: 2).applying(CGAffineTransform(scaleX: scale, y: scale)).integral
+        let width = Int(pixels.width), height = Int(pixels.height)
+        guard width > 0, height > 0 else { return 0 }
+        var buffer = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn: Bool = buffer.withUnsafeMutableBytes { raw in
+            guard let context = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: -pixels.minX, y: pixels.maxY - CGFloat(image.height),
+                                          width: CGFloat(image.width), height: CGFloat(image.height)))
+            return true
+        }
+        XCTAssertTrue(drawn, "Contexte bitmap indisponible")
+        let red = stride(from: 0, to: buffer.count, by: 4).filter { i in
+            buffer[i] > 200 && buffer[i + 1] < 80 && buffer[i + 2] < 80
+        }.count
+        return Double(red) / Double(width * height)
+    }
+
+    /// Fusible : la sonde VOIT du rouge là où les outils sont peints. Sans
+    /// lui, une capture blanche passerait pour une preuve.
+    func test_probe_seesTheToolsPaintedLeftOfThePill() throws {
+        let screen = render(OverflowingRow())
+        let pill = try XCTUnwrap(posed(Self.pillLabel, in: screen), "libellés : \(screen.labels)")
+        let beforeTheFade = pill.minX - 6 - ComposerToolbarOverflow.fadeWidth - 8
+        let tools = CGRect(x: 4, y: pill.minY, width: max(beforeTheFade - 4, 1), height: pill.height)
+        XCTAssertGreaterThan(try redShare(in: tools, of: screen), 0.9)
+    }
+
+    func test_overflowingTools_neverPaintUnderThePill() throws {
+        let screen = render(OverflowingRow())
+        let pill = try XCTUnwrap(posed(Self.pillLabel, in: screen), "libellés : \(screen.labels)")
+        XCTAssertLessThanOrEqual(pill.maxX, Self.width, "La pastille reste dans l'écran — \(pill)")
+        XCTAssertEqual(try redShare(in: pill, of: screen), 0, accuracy: 0.001,
+                       "Un outil qui défile est peint sous la pastille — \(pill)")
+    }
+
+    func test_overflowingTools_scrollWindowEndsBeforeThePill_soNoTouchReachesItsTools() throws {
+        let screen = render(OverflowingRow())
+        let pill = try XCTUnwrap(posed(Self.pillLabel, in: screen), "libellés : \(screen.labels)")
+        let scrollViews = Self.descendants(of: screen.root).compactMap { $0 as? UIScrollView }
+        let window = try XCTUnwrap(scrollViews.first, "La bande qui déborde défile dans une UIScrollView")
+        let frame = window.convert(window.bounds, to: nil)
+        XCTAssertTrue(window.clipsToBounds, "La fenêtre défilante rogne à ses bords")
+        XCTAssertLessThanOrEqual(frame.maxX, pill.minX + 0.5,
+                                 "La fenêtre défilante (\(frame)) s'étend sous la pastille (\(pill))")
+    }
+
+    private static func descendants(of view: UIView) -> [UIView] {
+        view.subviews + view.subviews.flatMap(descendants(of:))
     }
 }
