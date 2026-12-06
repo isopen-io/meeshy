@@ -411,6 +411,10 @@ class MessageRepository internal constructor(
      *
      * Returns whether the settlement was DECIDED: `false` when it was refused (another account queued it, the account
      * changed during the read) — the row then still waits for its own account ([me.meeshy.sdk.outbox.senders.RefusedDeletionReplay]).
+     *
+     * [givesBackUnproven] — a read that proves nothing gives the message back (the drainer's first settlement). A REPLAY
+     * passes `false`: it may re-read a row already settled (queued before the replay existed), and a blind give-back would
+     * bring back, as an empty live bubble, a message the server already proved gone. Undecided, the row waits for a read.
      */
     suspend fun settleRefusedDeletion(
         conversationId: String?,
@@ -418,11 +422,13 @@ class MessageRepository internal constructor(
         refusedAsGone: Boolean = false,
         authorId: String? = null,
         readBackBudgetMillis: Long = READ_BACK_BUDGET_MS,
+        givesBackUnproven: Boolean = true,
     ): Boolean = withContext(NonCancellable) {
         val ticket = mutations.ticket()
         if (!authorId.isNullOrBlank() && ticket != null && ticket.ownerId != authorId) return@withContext false
         val read = conversationId?.let { readBackWithin(it, messageId, readBackBudgetMillis) } ?: MessageReadBack.Unknown
         if (!mutations.isCurrent(ticket)) return@withContext false
+        if (read == MessageReadBack.Unknown && !refusedAsGone && !givesBackUnproven) return@withContext false
         when (read) {
             is MessageReadBack.Served -> if (read.message.deletedAt == null) mutations.markUndeleted(ticket, messageId, read.message)
             MessageReadBack.Absent -> confirmUnder(ticket, messageId)

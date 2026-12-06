@@ -71,8 +71,9 @@ internal class SyncMetaRefusedDeletionMarks @Inject constructor(
 
 /**
  * Audit A1 — at each session start, every exhausted deletion of the signed-in account whose settlement never finished
- * (no mark) is settled again, through the same [DeleteMessageHandler.onExhausted]: the message read back by its id gives
- * the live one back, or confirms the one the server no longer knows. Each settlement marks its row, so it replays once;
+ * (no mark) is settled again ([DeleteMessageHandler.replaySettlement]): the message read back by its id gives the live one
+ * back, or confirms the one the server no longer knows — a read that proves nothing decides nothing (the row may have been
+ * settled before the marks existed). Each decided settlement marks its row, so it replays once;
  * a row of another account waits for that account, and a row without an author (queued before authorship) is never
  * attributed to the one signed in.
  */
@@ -105,14 +106,13 @@ public class RefusedDeletionReplay @Inject constructor(
         scope = null
     }
 
-    /** How many settlements were replayed. */
+    /** How many settlements the replay decided; a row whose read proved nothing waits, unmarked, for the next session. */
     internal suspend fun replay(): Int {
         val exhausted = outboxDao.byKind(OutboxKind.DELETE_MESSAGE.name).filter { it.state == OutboxState.EXHAUSTED.name }
         marks.keepOnly(exhausted.mapTo(HashSet()) { it.cmid })
         val signedIn = owner.currentOwnerId() ?: return 0
         val due = exhausted.filter { it.ownerId == signedIn && !marks.isSettled(it.cmid) }
-        due.forEach { handler.onExhausted(it) }
-        return due.size
+        return due.count { handler.replaySettlement(it) }
     }
 }
 

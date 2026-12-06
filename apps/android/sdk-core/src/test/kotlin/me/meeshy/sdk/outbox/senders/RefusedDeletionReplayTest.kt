@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import me.meeshy.sdk.conversation.EndToEndRegimeKeeper
 import me.meeshy.sdk.conversation.MessageCollaboratorHarness
@@ -97,6 +98,34 @@ class RefusedDeletionReplayTest {
         assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
         coVerify(exactly = 0) { api.listAround(any(), any(), any()) }
     }
+
+    /**
+     * The replay re-reads rows the drainer may already have settled — every exhausted deletion queued before the marks
+     * existed carries none. A read that proves nothing (offline at session start) must not give a message back blindly:
+     * the one the server already proved gone (tombstone kept, plaintext erased) would come back as an empty live bubble.
+     * The row waits, unmarked, for a read that proves something.
+     */
+    @Test
+    fun `a replay whose read proves nothing gives no message back and settles at the next session that reads`() =
+        runHarnessTest { harness ->
+            harness.seedSynced(message("m1"))
+            val api = mockk<MessageApi> {
+                coEvery { listAround(CONVERSATION, "m1", any()) } throws IOException("offline")
+            }
+            val queue = harness.queueOf("me")
+            val repo = harness.repository(api, queue)
+            repo.deleteOptimistic("m1")
+            diedWhileSettling(queue)
+            val replay = harness.replay(repo, signedIn = "me")
+
+            assertThat(replay.replay()).isEqualTo(0)
+            assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+
+            coEvery { api.listAround(CONVERSATION, "m1", any()) } returns ApiResponse(success = true, data = emptyList())
+            assertThat(replay.replay()).isEqualTo(1)
+            assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+            assertThat(replay.replay()).isEqualTo(0)
+        }
 
     private companion object {
         const val CONVERSATION = "c1"

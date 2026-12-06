@@ -206,14 +206,26 @@ public class DeleteMessageHandler @Inject constructor(
         return result
     }
 
-    override suspend fun onExhausted(row: OutboxEntity): Unit = withContext(NonCancellable) {
+    override suspend fun onExhausted(row: OutboxEntity) {
+        settle(row, givesBackUnproven = true)
+    }
+
+    /**
+     * Audit A1 — [RefusedDeletionReplay]'s settlement: decided only on a read that proves something (or a refusal that
+     * said the target gone), never a blind give-back of a row the drainer may already have settled. `true` once decided.
+     */
+    internal suspend fun replaySettlement(row: OutboxEntity): Boolean = settle(row, givesBackUnproven = false)
+
+    private suspend fun settle(row: OutboxEntity, givesBackUnproven: Boolean): Boolean = withContext(NonCancellable) {
         val settled = messageRepository.settleRefusedDeletion(
             PlaintextRefusal.laneConversation(row.lane),
             row.targetId,
             refusedAsGone = SendFailureClassifier.refusedAsGone(row.lastError),
             authorId = row.ownerId,
+            givesBackUnproven = givesBackUnproven,
         )
         if (settled) settledMarks.markSettled(row.cmid)
+        settled
     }
 }
 
