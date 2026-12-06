@@ -1,6 +1,7 @@
 import MapKit
 import MeeshySDK
 import MeeshyUI
+import SwiftUI
 import UIKit
 
 /// LA ZONE D'UNE VILLE D'ORIGINE sur la carte des publications (spec « ville des publications » § 1). Une publication
