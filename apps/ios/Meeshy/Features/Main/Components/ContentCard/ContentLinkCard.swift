@@ -131,13 +131,14 @@ struct ContentLinkCard: View {
 
 enum ContentLinkCardLayout {
     static let maxWidth: CGFloat = 280
-    static let mediaMaxHeight: CGFloat = 220
-    static let portraitMediaMaxHeight: CGFloat = 260
-    static let skeletonMediaHeight: CGFloat = 160
+    static let mediaMaxHeight: CGFloat = 350
+    static let portraitMediaMaxHeight: CGFloat = 420
+    static let skeletonMediaHeight: CGFloat = 210
     static let avatarSide: CGFloat = 20
 
-    /// La hauteur du bloc média pour la largeur maximale de la carte, bornée :
-    /// 260 pour le portrait d'un réel ou d'une story, 220 sinon.
+    /// La hauteur du bloc média pour la largeur maximale de la carte, bornée
+    /// (#22421, table commune aux trois clients) : 420 pour le portrait d'un
+    /// réel ou d'une story, 350 sinon — un 4:5 tient en entier.
     static func mediaHeight(aspectRatio: Double) -> CGFloat {
         let maxHeight = aspectRatio <= ContentCard.portraitAspectRatio ? portraitMediaMaxHeight : mediaMaxHeight
         guard aspectRatio > 0 else { return maxHeight }
