@@ -5,6 +5,7 @@ import { actAdvance } from '@meeshy/shared/utils/game/act-advance';
 import {
   ACT_ADVANCE_FLAG,
   actAdvanceArmed,
+  fixtureGameBlock,
   gameBlockAfterSends,
   missionsAfterSends,
   resetActAdvanceSendsForTests,
@@ -13,25 +14,35 @@ import {
 } from './game-fixture-act-advance';
 import { gameBlockWithExtrasFixture, gameFactsFixture } from './game-fixture';
 
-const arm = (): void => localStorage.setItem(ACT_ADVANCE_FLAG, '1');
+const storageWith = (entries: Readonly<Record<string, string>>) => ({ getItem: (key: string) => entries[key] ?? null });
 
-afterEach(() => {
-  localStorage.removeItem(ACT_ADVANCE_FLAG);
-  resetActAdvanceSendsForTests();
-});
+afterEach(() => resetActAdvanceSendsForTests());
 
 describe("l'acte qui avance en démonstration (#19761)", () => {
-  test('sans drapeau, un envoi ne fait avancer aucun acte : la démonstration ordinaire ne bouge pas', () => {
-    expect(actAdvanceArmed()).toBe(false);
-    stepActAdvanceOnSend();
-    expect(sendsCounted()).toBe(0);
+  test('le drapeau du gate arme la simulation, et lui seul', () => {
+    expect(actAdvanceArmed(storageWith({ [ACT_ADVANCE_FLAG]: '1' }))).toBe(true);
+    expect(actAdvanceArmed(storageWith({}))).toBe(false);
+    expect(actAdvanceArmed(undefined)).toBe(false);
+    expect(
+      actAdvanceArmed({
+        getItem: () => {
+          throw new Error('stockage refusé');
+        },
+      }),
+    ).toBe(false);
   });
 
-  test('drapeau posé, chaque envoi compte une fois', () => {
-    arm();
-    stepActAdvanceOnSend();
-    stepActAdvanceOnSend();
+  test('sans drapeau, un envoi ne compte pas : la démonstration ordinaire ne bouge pas', () => {
+    stepActAdvanceOnSend(false);
+    expect(sendsCounted()).toBe(0);
+    expect(fixtureGameBlock(false)).toEqual(gameBlockWithExtrasFixture());
+  });
+
+  test('drapeau posé, chaque envoi compte une fois et le bloc servi le porte', () => {
+    stepActAdvanceOnSend(true);
+    stepActAdvanceOnSend(true);
     expect(sendsCounted()).toBe(2);
+    expect(fixtureGameBlock(true)).toEqual(gameBlockAfterSends(2));
   });
 
   test("un envoi fait avancer le premier acte inachevé du jour, jamais un acte déjà fait", () => {
