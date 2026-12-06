@@ -64,7 +64,7 @@ type OwnProfileColumns = { readonly [Field in OwnProfileField]?: string | null }
 
 /**
  * L'écriture a-t-elle CHANGÉ l'instantané ? La ligne écrite comparée à la ligne
- * lue avant l'écriture, sur les neuf champs — un champ absent vaut `null`, comme
+ * lue avant l'écriture, sur les dix champs — un champ absent vaut `null`, comme
  * dans la charge. Un champ PRÉSENT dans le corps n'en est pas un : l'iOS publié
  * renvoie prénom, nom et nom affiché inchangés à chaque enregistrement (#13825),
  * et une langue se réécrit à l'identique. Sans ligne lue avant, rien ne prouve un

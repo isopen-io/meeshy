@@ -197,7 +197,7 @@ export async function updateUserProfile(fastify: FastifyInstance) {
       // taux de complétion (#3688 — displayName, bio ici ; avatar a sa propre
       // route) ou une LANGUE (#18924 — `profile:updated` ne part que si
       // l'écriture CHANGE l'instantané, comparé à cette ligne). Un corps qui ne
-      // touche ni nom, ni bio, ni langue n'ouvre aucune requête.
+      // touche ni nom, ni bio, ni langue, ni accent n'ouvre aucune requête.
       const touchesName = body.firstName !== undefined || body.lastName !== undefined || body.displayName !== undefined;
       const touchesLanguage =
         body.systemLanguage !== undefined ||
