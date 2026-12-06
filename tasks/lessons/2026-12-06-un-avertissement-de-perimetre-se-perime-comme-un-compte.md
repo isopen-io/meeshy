@@ -1,6 +1,6 @@
-# Un avertissement de périmètre est une affirmation, et il se périme comme un compte
+## Un avertissement de PÉRIMÈTRE est une affirmation, et il se périme comme un compte (cycle 240, #21946)
 
-**Cycle 240 (#21946), 2026-12-06.**
+**2026-12-06.**
 
 L'issue #21946 portait un bandeau « ⚠️ ce qui rend ce lot plus gros qu'il n'en a
 l'air », rédigé au cycle 236. Il annonçait deux choses :

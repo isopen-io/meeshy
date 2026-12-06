@@ -1,4 +1,4 @@
-# La fenêtre des 48 budgets Socket.IO vit dans Redis, et dégrade vers le processus (#21946)
+## 2026-12-06 : la fenêtre des 48 budgets Socket.IO vit dans Redis, et dégrade vers le PROCESSUS quand il se tait — jamais vers l'absence de plafond
 
 **Date** : 2026-12-06 · **Issue** : #21946 · **Instruit par** : #21078 (le budget
 jumeau), #21945 et #22029 (qui ont rendu la preuve possible)
