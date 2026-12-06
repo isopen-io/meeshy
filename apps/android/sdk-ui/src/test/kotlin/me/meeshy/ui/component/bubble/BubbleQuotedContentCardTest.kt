@@ -62,4 +62,25 @@ class BubbleQuotedContentCardTest {
             replyingTo(ApiMessageReplyPreview(id = "q", content = link, sender = ApiMessageSender(type = "anonymous"))).replyToContentLink,
         ).isNull()
     }
+
+    @Test
+    fun `quoting an end-to-end message asks the server for no card and keeps the address as text`() {
+        val link = "https://meeshy.me/l/Ab3xYz"
+
+        val content = replyingTo(ApiMessageReplyPreview(id = "q", content = link, encryptionMode = "e2ee"))
+
+        assertThat(content.replyToContentLink).isNull()
+        assertThat(content.replyToText).isEqualTo(link)
+    }
+
+    @Test
+    fun `quoting the same message outside end-to-end still shows its card`() {
+        val link = "https://meeshy.me/l/Ab3xYz"
+
+        listOf(null, "server", "hybrid").forEach { mode ->
+            val content = replyingTo(ApiMessageReplyPreview(id = "q", content = link, encryptionMode = mode))
+
+            assertThat(content.replyToContentLink).isEqualTo(ContentLinkTarget.Tracked("Ab3xYz"))
+        }
+    }
 }

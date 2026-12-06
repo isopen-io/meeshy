@@ -1,0 +1,77 @@
+package me.meeshy.app
+
+import com.google.common.truth.Truth.assertThat
+import java.io.File
+import me.meeshy.app.i18n.ResourceTree
+import org.junit.Test
+
+/**
+ * Le cache des aperçus de lien ne quitte jamais l'appareil (#19120, miroir Android d'IOS-05 #12768) : le titre, la
+ * description et l'image qu'un site a rendus pour une adresse lue dans un message ne vivent qu'en MÉMOIRE
+ * ([me.meeshy.app.chat.LinkPreviewStore]), et l'image de l'aperçu dans le cache disque par défaut de Coil, sous
+ * `cacheDir`, qu'Android ne sauvegarde ni ne transfère jamais. Les règles d'extraction et `allowBackup` sont épinglées
+ * par [NetworkSecurityGuardTest].
+ *
+ * Ce garde rougit le jour où la chaîne de l'aperçu prend un stockage durable (fichier, Room, DataStore, préférences,
+ * cache disque d'OkHttp) ou où le chargeur d'images déplace son cache disque : ce jour-là, le stockage se pose dans
+ * `noBackupFilesDir` ou `cacheDir`, l'ancien emplacement s'efface au lancement, et ce garde s'adapte avec lui.
+ */
+class LinkPreviewStorageGuardTest {
+
+    private val root get() = ResourceTree.androidRoot()
+
+    private val previewChain = listOf(
+        "feature/chat/src/main/kotlin/me/meeshy/app/chat/LinkPreviewStore.kt",
+        "sdk-core/src/main/kotlin/me/meeshy/sdk/link/LinkPreviewCache.kt",
+        "sdk-core/src/main/kotlin/me/meeshy/sdk/link/LinkPreviewFetcher.kt",
+        "sdk-core/src/main/kotlin/me/meeshy/sdk/link/LinkPreviewParser.kt",
+        "sdk-core/src/main/kotlin/me/meeshy/sdk/link/LinkPreviewState.kt",
+        "sdk-core/src/main/kotlin/me/meeshy/sdk/link/LinkMetadata.kt",
+    )
+
+    private val durableImports = listOf(
+        "java.io.",
+        "java.nio.file.",
+        "android.content.",
+        "androidx.room.",
+        "androidx.datastore.",
+        "me.meeshy.core.database.",
+        "me.meeshy.core.datastore.",
+        "me.meeshy.sdk.cache.",
+        "okhttp3.Cache",
+    )
+
+    private val imageLoaderSources = listOf(
+        "sdk-ui/src/main/kotlin/me/meeshy/ui/component/media/MeeshyImageLoader.kt",
+        "app/src/main/kotlin/me/meeshy/app/MeeshyApplication.kt",
+    )
+
+    private fun source(path: String): String = File(root, path).readText()
+
+    private fun imports(text: String): List<String> =
+        Regex("""^import\s+(\S+)""", RegexOption.MULTILINE).findAll(text).map { it.groupValues[1] }.toList()
+
+    @Test
+    fun `the preview chain imports no durable storage`() {
+        val offending = previewChain.flatMap { path ->
+            imports(source(path)).filter { imported -> durableImports.any(imported::startsWith) }.map { "$path → $it" }
+        }
+
+        assertThat(offending).isEmpty()
+    }
+
+    @Test
+    fun `the preview fetcher gives its http client no disk cache`() {
+        val fetcher = source("sdk-core/src/main/kotlin/me/meeshy/sdk/link/LinkPreviewFetcher.kt")
+
+        assertThat(fetcher).contains("OkHttpClient.Builder()")
+        assertThat(fetcher).doesNotContainMatch("""\.cache\s*\(""")
+    }
+
+    @Test
+    fun `the image loader keeps the preview images in coil's default cache directory`() {
+        val redirected = imageLoaderSources.filter { path -> Regex("""\.diskCache\s*[({]""").containsMatchIn(source(path)) }
+
+        assertThat(redirected).isEmpty()
+    }
+}
