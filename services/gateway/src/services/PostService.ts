@@ -59,8 +59,9 @@ import { videoSoundExtractionAllowed } from './posts/soundEligibility';
 import { orchestrateSoundCapture, type SoundCaptureVerdict } from './posts/soundCaptureVerdict';
 import { normalizeLanguageCode, normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
 import { parseSharedPlace, type SharedPlace } from './location/sharedPlace';
-import { editedPlaceGeo, placedPostPrecision, quantizeCoordinate, type DiscoverabilityPrecision } from './location/geoDiscoverability';
-import { isAdult } from '@meeshy/shared/utils/age';
+import { editedPlaceGeo } from './location/geoDiscoverability';
+import { resolveCreatedPostGeo, geoColumnsWritten } from './location/createdPostGeo';
+import { geoAfterPlaceEdit } from './location/postOriginPosition';
 import { attachmentTranscriptionFromMobile } from './posts/mobile-transcription';
 import { parseAttachmentTranscription } from '@meeshy/shared/utils/attachment-validators';
 import { detectContentLanguage } from '../utils/content-language';
@@ -179,6 +180,8 @@ export class PostService {
      * `NEIGHBORHOOD` : voir `placedPostPrecision`.
      */
     discoverabilityPrecisionConfirmed?: unknown;
+    /** Position de l'APPAREIL — ramenée à la ville, voir `postOriginPosition.ts`. */
+    originPosition?: unknown;
   }, userId: string) {
     const now = new Date();
     const expiresAt = ephemeralExpiresAt(data.type, now);
@@ -196,35 +199,9 @@ export class PostService {
     // CLAIR dans `metadata.location`, décision assumée — cf. sharedPlace.ts.
     const sharedPlace = parseSharedPlace(data.location);
 
-    // Position sur la carte — champ SÉPARÉ de `metadata.location` (badge
-    // d'affichage, inchangé ci-dessus). Le client n'envoie JAMAIS geoPoint/
-    // geoPrecision bruts : ils sont TOUJOURS calculés ici, à partir de la
-    // même coordonnée exacte que `sharedPlace`. Une publication qui porte un
-    // lieu valide est placée sur la carte ; `discoverabilityPrecision` ne
-    // choisit que la taille de la cellule, le quartier à défaut (#21576).
-    // Sans lieu (ou coordonnée invalide) => les deux champs restent `null`.
-    //
-    // EXACT est réservé à un opt-in explicite et à un auteur majeur VÉRIFIÉ
-    // (#3637) — la vérification d'âge ne coûte une requête que sur ce chemin
-    // rare (une demande explicite d'EXACT), jamais sur le cas nominal.
-    let discoverabilityAuthorIsAdult = false;
-    if (sharedPlace && data.discoverabilityPrecision === 'EXACT') {
-      const author = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: { birthDate: true },
-      });
-      discoverabilityAuthorIsAdult = isAdult(author?.birthDate ?? null);
-    }
-    const resolvedPrecision = sharedPlace
-      ? placedPostPrecision(data.discoverabilityPrecision, {
-          confirmed: data.discoverabilityPrecisionConfirmed === true,
-          isAdult: discoverabilityAuthorIsAdult,
-        })
-      : undefined;
-    const geoPoint = sharedPlace && resolvedPrecision !== undefined
-      ? quantizeCoordinate(sharedPlace.latitude, sharedPlace.longitude, resolvedPrecision)
-      : null;
-    const geoPrecision = geoPoint ? (resolvedPrecision as DiscoverabilityPrecision) : null;
+    // Position sur la carte : le LIEU nommé s'il existe, sinon la VILLE
+    // d'origine jointe par l'appareil — `location/createdPostGeo.ts`.
+    const geo = await resolveCreatedPostGeo(this.prisma, { ...data, sharedPlace }, userId);
 
     let repostOfId: string | undefined;
     let originalRepostOfId: string | undefined;
@@ -352,7 +329,7 @@ export class PostService {
         audioDuration: data.audioDuration,
         expiresAt,
         ...(sharedPlace ? { metadata: { location: sharedPlace } as unknown as Prisma.InputJsonValue } : {}),
-        ...(geoPoint ? { geoPoint: geoPoint as unknown as Prisma.InputJsonValue, geoPrecision } : {}),
+        ...geoColumnsWritten(geo),
         ...(repostOfId !== undefined ? { repostOfId, originalRepostOfId } : {}),
       },
       select: postInclude,
@@ -948,7 +925,8 @@ export class PostService {
         baseMetadata['location'] = locationUpdate as unknown as Record<string, unknown>;
       }
       updateData.metadata = baseMetadata;
-      Object.assign(updateData, editedPlaceGeo(locationUpdate === null ? null : parseSharedPlace(locationUpdate), post.geoPrecision));
+      const placed = editedPlaceGeo(locationUpdate === null ? null : parseSharedPlace(locationUpdate), post.geoPrecision);
+      Object.assign(updateData, geoAfterPlaceEdit(placed, post.originGeoPoint));
     }
 
     // Only remove media that actually belongs to this post — an id pointing at

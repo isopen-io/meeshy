@@ -13,6 +13,10 @@ export const BATTERY_CLIENT_EVENTS = {
   BATTERY_REPORT: 'battery:report',
   /** Un Sang demande un relevé maintenant (1 toutes les 5 min par paire). */
   BATTERY_PULL: 'battery:pull',
+  /** « Tu as la charge ? » : demande visible, accompagnée du niveau du demandeur. */
+  BATTERY_ASK: 'battery:ask',
+  /** La réponse (oui / non) du destinataire, qui envoie son niveau une fois. */
+  BATTERY_ASK_ANSWER: 'battery:ask-answer',
 } as const;
 
 export const BATTERY_SERVER_EVENTS = {
@@ -22,4 +26,8 @@ export const BATTERY_SERVER_EVENTS = {
   BATTERY_CLEARED: 'battery:cleared',
   /** À l'émetteur : relever maintenant. */
   BATTERY_PULL_REQUESTED: 'battery:pull-requested',
+  /** Au destinataire : X demande si tu as la charge (avec le niveau de X). */
+  BATTERY_ASKED: 'battery:asked',
+  /** Au demandeur : la réponse et le niveau, une seule fois. */
+  BATTERY_ASK_ANSWERED: 'battery:ask-answered',
 } as const;

@@ -24,8 +24,10 @@ import { z } from 'zod';
 
 import {
   BATTERY_ANNOUNCEMENT_KINDS,
+  BATTERY_ASK_ANSWERS,
   BATTERY_DEVICE_LABEL_MAX,
   BATTERY_RECEIVE_MODES,
+  type BatteryAskAnswer,
   type BatteryErrorCode,
   type BatteryReceiveMode,
 } from './battery-constants.js';
@@ -140,3 +142,64 @@ export type BatteryPersonSettings = {
   readonly shared: boolean;
   readonly receive: BatteryReceiveMode;
 };
+
+/**
+ * « TU AS LA CHARGE ? » — la demande VISIBLE qui remplace le relevé silencieux dans les
+ * interfaces. Le demandeur est NOMMÉ et joint son propre niveau (`own`) ; le destinataire voit
+ * ce niveau sur l'avatar du demandeur dans la modale, et répond OUI ou NON : les deux réponses
+ * envoient son niveau UNE fois. Fermer la notification n'envoie rien.
+ */
+const askerBattery = z.object({ level: percent, charging: z.boolean(), measuredAt: instant });
+export type BatteryAskBattery = z.infer<typeof askerBattery>;
+
+export const batteryAskPayloadSchema = z.object({ userId: objectId, own: batteryReportSchema.optional() }).strict();
+export type BatteryAskPayload = z.infer<typeof batteryAskPayloadSchema>;
+
+const askId = z.string().regex(/^[0-9a-f]{32}$/i);
+
+export const batteryAskAnswerPayloadSchema = z
+  .object({ askId, answer: z.enum(BATTERY_ASK_ANSWERS), report: batteryReportSchema })
+  .strict();
+export type BatteryAskAnswerPayload = z.infer<typeof batteryAskAnswerPayloadSchema>;
+
+export const batteryAskerSchema = z.object({
+  id: objectId,
+  username: z.string(),
+  displayName: z.string().nullable(),
+  avatar: z.string().nullable(),
+});
+export type BatteryAsker = z.infer<typeof batteryAskerSchema>;
+
+/** Au destinataire : X demande si tu as la charge. `askerBattery` est nul quand X n'a rien joint. */
+export const batteryAskedEventDataSchema = z.object({
+  askId,
+  askedAt: instant,
+  asker: batteryAskerSchema,
+  askerBattery: askerBattery.nullable(),
+});
+export type BatteryAskedEventData = z.infer<typeof batteryAskedEventDataSchema>;
+
+/** Au demandeur : la réponse, et le niveau du destinataire — une seule fois. */
+export const batteryAskAnsweredEventDataSchema = z.object({
+  askId,
+  userId: objectId,
+  answer: z.enum(BATTERY_ASK_ANSWERS),
+  battery: askerBattery,
+  answeredAt: instant,
+});
+export type BatteryAskAnsweredEventData = {
+  readonly askId: string;
+  readonly userId: string;
+  readonly answer: BatteryAskAnswer;
+  readonly battery: BatteryAskBattery;
+  readonly answeredAt: string;
+};
+
+/** L'accusé de la demande. La même réponse part quand le destinataire a exclu le demandeur. */
+export type BatteryAskAck =
+  | { readonly success: true; readonly data: { readonly askId: string; readonly askedAt: string } }
+  | { readonly success: false; readonly error: string; readonly code: BatteryErrorCode };
+
+export type BatteryAskAnswerAck =
+  | { readonly success: true; readonly data: { readonly answeredAt: string } }
+  | { readonly success: false; readonly error: string; readonly code: BatteryErrorCode };

@@ -23,7 +23,7 @@ export function bloodProximityPushFields(params: { readonly type: string; readon
 
 /** Les clés `data` que le TYPE tire de ses métadonnées : une seule entrée pour `NotificationService`. */
 export function metadataPushFields(params: { readonly type: string; readonly metadata: unknown; readonly showPreview: boolean }): Record<string, string> {
-  return { ...contentRemovedPushFields(params), ...bloodProximityPushFields(params) };
+  return { ...contentRemovedPushFields(params), ...bloodProximityPushFields(params), ...batteryAskPushFields(params) };
 }
 
 /**
@@ -37,6 +37,23 @@ export function contentRemovedPushFields(params: { readonly type: string; readon
     contentType: pickMetadataString(params.metadata, 'contentType'),
     contentId: pickMetadataString(params.metadata, 'contentId'),
     reason: params.showPreview ? pickMetadataString(params.metadata, 'reason') : '',
+  };
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ''));
+}
+
+/**
+ * « Tu as la charge ? » (`device_battery_ask`) : les actions Oui / Non de la notification
+ * répondent à `askId`, et la modale pose le niveau du DEMANDEUR (`userId`) sur son avatar.
+ * Ni l'un ni l'autre n'est du contenu de message : ils voyagent hors de `showPreview`, sans
+ * quoi une notification en mode privé n'aurait plus d'actions.
+ */
+export function batteryAskPushFields(params: { readonly type: string; readonly metadata: unknown }): Record<string, string> {
+  if (params.type !== 'device_battery_ask') return {};
+  const fields = {
+    askId: pickMetadataString(params.metadata, 'askId'),
+    userId: pickMetadataString(params.metadata, 'userId'),
+    askerLevel: pickMetadataString(params.metadata, 'level'),
+    askerCharging: pickMetadataString(params.metadata, 'charging'),
   };
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ''));
 }

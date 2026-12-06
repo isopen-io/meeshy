@@ -64,6 +64,7 @@ export const notificationTypeEnum = z.enum([
   'contact_recently_active', // Un ami ou contact du carnet est revenu sur Meeshy (#8285)
   'relation_acquaintance', // La Connaissance est née toute seule entre deux personnes qui échangent (#13932)
   'device_battery',       // La batterie d'un Proche ou d'un Sang l'empêchera bientôt de répondre (#14147)
+  'device_battery_ask',   // « Tu as la charge ? » : Oui / Non envoie mon niveau une fois
   'device_unreachable',   // Le téléphone d'un Proche ou d'un Sang est injoignable, ou répond de nouveau (#18737)
   'wellness_check',       // « Tout va bien ? » : mon téléphone est resté inactif au-delà de mon délai (#18738)
   'inactivity_alert',     // Un Sang n'a pas répondu à « Tout va bien ? », ou vient de répondre (#18738)
