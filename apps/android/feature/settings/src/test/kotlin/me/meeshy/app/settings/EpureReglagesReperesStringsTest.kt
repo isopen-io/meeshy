@@ -110,13 +110,12 @@ class EpureReglagesReperesStringsTest {
     }
 
     @Test
-    fun `the encryption section still shows it is not available yet beside its irreversibility sentence`() {
-        assertThat(fr("privacy_encryption_status_soon")).isEqualTo("Bientôt disponible")
+    fun `the encryption section keeps its irreversibility sentence and no longer announces a coming-soon status (#22322)`() {
         assertThat(fr("privacy_encryption_summary"))
             .isEqualTo("Le chiffrement de bout en bout se choisit par conversation et ne se défait pas.")
-        Tree.locales.filter { it != "fr" }.forEach { locale ->
-            assertWithMessage("privacy_encryption_status_soon copié du français en $locale")
-                .that(Tree.entriesOf(locale).getValue("privacy_encryption_status_soon").text).isNotEqualTo("Bientôt disponible")
+        Tree.locales.forEach { locale ->
+            assertWithMessage("privacy_encryption_status_soon en $locale")
+                .that(Tree.entriesOf(locale).keys).doesNotContain("privacy_encryption_status_soon")
         }
     }
 
