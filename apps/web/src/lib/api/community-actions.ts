@@ -21,6 +21,7 @@ import {
 import * as communitiesEndpoints from '@meeshy/shared/api/endpoints/communities';
 import { patchConversation } from './conversations';
 import type { Conversation } from './types';
+import { communityAdditionRefusalOf, type CommunityAdditionRefusal } from '@/lib/communities/addition-refusal';
 
 /**
  * **CRÉER UNE COMMUNAUTÉ** (#6364) — miroir `CommunityCreateViewModel.createCommunity`.
@@ -228,7 +229,7 @@ export async function performLeaveCommunity({
  * (403, 404, 409) ou une panne rend exactement le cache d'avant. Hors ligne,
  * rien ne part.
  */
-export type AddConversationOutcome = { readonly status: 'added' | 'refused' | 'offline' | 'error' };
+export type AddConversationOutcome = { readonly status: 'added' | 'refused' | 'offline' | 'error' } | CommunityAdditionRefusal;
 
 const REFUSALS: ReadonlySet<number> = new Set([403, 404, 409]);
 
@@ -278,7 +279,7 @@ export async function performAddConversationToCommunity({
   const result = await addConversationToCommunity(deps, community.id, conversation.id);
   if (!result.ok) {
     restore(queryClient, snapshot);
-    return { status: REFUSALS.has(result.status) ? 'refused' : 'error' };
+    return communityAdditionRefusalOf(result) ?? { status: REFUSALS.has(result.status) ? 'refused' : 'error' };
   }
   const served = result.data === null ? null : decodeCommunityConversation(result.data);
   const now = queryClient.getQueryData<ConversationsData>(key);

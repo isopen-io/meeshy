@@ -44,6 +44,18 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-05 | Une publication posée dans une communauté entre en direct dans son onglet (Android) | voir réveil du 2026-12-05 05:37 | #20750 | voir réveil du 2026-12-05 05:37 |
 | 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (iOS) | voir réveil du 2026-12-05 07:37 | #21510 | voir réveil du 2026-12-05 07:37 |
 | 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (Android) | voir réveil du 2026-12-05 13:38 | #21891 | voir réveil du 2026-12-05 13:38 |
+| 2026-12-06 | Un geste de communauté plus gros que le plafond se dit avec le plafond servi, sans proposer de réessayer (web) | voir réveil du 2026-12-06 11:37 | #22208 (moitié web) | voir réveil du 2026-12-06 11:37 |
+
+## 2026-12-06 — réveil 11:37 UTC
+
+- Début du run : deux PR de la routine ouvertes, #22206 (#20704) et #22089 (#21975), toutes deux vertes hors du seul rouge étranger Playwright t2 (cliquet des mots #21879, rouge aussi sur `dev`) et en attente du feu vert écrit du porteur : non touchées.
+- Lot : #22208, moitié web. Les clients ne lisaient pas le 409 `COMMUNITY_ADDITION_TOO_MANY_ENTRANTS` de #22206 : le web disait « Vous ne pouvez pas ajouter cette conversation » (rattachement) ou « Échec. Réessayez. » (passage en privée), et le 429 du budget épuisé tombait aussi en « Échec ».
+- Le transport (`lib/api/http.ts`) lit `limit` à la racine d'un refus, entier positif seulement. `communityAdditionRefusalOf` (`lib/communities/addition-refusal.ts`) lit les deux refus du budget au même endroit : 409 + `limit` ⇒ `tooMany`, 429 `COMMUNITY_ADDITION_BUDGET_EXCEEDED` ⇒ `throttled` ; un 409 sans plafond lisible garde l'ancien verdict (aucun nombre inventé). Réglages et feuille « Ajouter une conversation » le consultent avant leur repli.
+- Textes : « Au plus {limit} personnes peuvent entrer d'un coup dans une communauté. », `{limit}` formaté par `Intl.NumberFormat` dans la langue, sept langues ; le budget épuisé reprend `community.invite.throttled`. Les avis des réglages quittent la route pour `lib/communities/settings-notice.ts`.
+- Le web n'a pas de création de salon dans une communauté : deux écrans sur trois portent ce refus, le troisième n'existe pas.
+- Témoins : `http.test.ts` (+6), `community-settings.test.ts` (+3), `community-add-conversation.test.ts` (+2), `community-add-conversation.test.tsx` (+2), `settings-notice.test.ts` (4) ; rouges prouvés avant le code.
+- Budgets (gzip -9, build local) : catalogues des réglages 5,83 Ko (plafond 6), de l'adhésion 10,54 Ko (plafond 11).
+- Reste de #22208 : iOS (SDK `CommunityAdditionBudget`) et Android (`CommunityAdditionBudget.kt`).
 
 ## 2026-12-05 — réveil 13:38 UTC
 

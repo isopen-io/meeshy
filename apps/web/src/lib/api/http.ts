@@ -73,6 +73,15 @@ export type ApiFailure = {
    * serveur, jamais une constante du client. */
   readonly retryAfter?: number;
   /**
+   * LE PLAFOND d'un geste groupé de communauté (#20704, #22208) : un `409
+   * COMMUNITY_ADDITION_TOO_MANY_ENTRANTS` le pose à la racine
+   * (`refuseCommunityAddition`, `communityAdditionTooManySchema`). C'est une
+   * donnée du serveur : le texte de refus le dit tel quel, sans le deviner.
+   * Le limiteur global (`rate-limiter.ts`) pose aussi un `limit` sur ses 429 ;
+   * seul le code dit ce que ce nombre compte.
+   */
+  readonly limit?: number;
+  /**
    * Les pseudos LIBRES servis avec un refus `USERNAME_TAKEN` (#6479).
    *
    * `suggestionsDePseudo` (`registration.service.ts`) en rend trois, en UNE
@@ -514,6 +523,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
       ...(code !== undefined ? { code } : {}),
       ...(field !== undefined ? { field } : {}),
       ...(typeof envelope.retryAfter === 'number' ? { retryAfter: envelope.retryAfter } : {}),
+      ...(Number.isInteger(envelope.limit) && (envelope.limit as number) > 0 ? { limit: envelope.limit as number } : {}),
       ...(suggestionsOf(envelope).length > 0 ? { suggestions: suggestionsOf(envelope) } : {}),
       ...(typeof envelope.suggestedNickname === 'string' && envelope.suggestedNickname.trim() !== ''
         ? { suggestedNickname: envelope.suggestedNickname }
