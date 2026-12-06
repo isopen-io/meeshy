@@ -76,6 +76,32 @@ final class ProfileBatteryViewModelTests: XCTestCase {
         XCTAssertNotNil(forbidden.notice)
         XCTAssertEqual(service.pullCallCount, 1)
     }
+
+    // MARK: - Un partage changé sur un autre de mes appareils (#22123)
+
+    func test_settingsChanged_forThisPersonsBattery_rereadsAndWithdrawsTheOffer() async {
+        let (sut, service, _) = makeSUT()
+        await sut.load(asksConsent: true)
+        XCTAssertTrue(sut.showsConsentOffer)
+        service.personSettingsResult = .success(BatteryPersonSettings(userId: "peer", isShared: true, receive: .all))
+
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .battery, at: nil))
+
+        XCTAssertEqual(sut.settings?.isShared, true)
+        XCTAssertFalse(sut.showsConsentOffer)
+    }
+
+    func test_settingsChanged_forAnotherPersonOrFamily_rereadsNothing() async {
+        let (sut, service, _) = makeSUT()
+        await sut.load(asksConsent: true)
+        service.personSettingsResult = .success(BatteryPersonSettings(userId: "peer", isShared: true, receive: .all))
+
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "other", scope: .battery, at: nil))
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .phoneReachability, at: nil))
+
+        XCTAssertEqual(sut.settings?.isShared, false)
+        XCTAssertTrue(sut.showsConsentOffer)
+    }
 }
 
 /// Ce que je reçois de la batterie d'une personne : posé tout de suite, rendu à l'échec.
@@ -138,31 +164,5 @@ final class BatterySharingSettingsViewModelTests: XCTestCase {
         await sut.load()
         await sut.setSharing(false)
         XCTAssertEqual(sut.sharingEnabled, true)
-    }
-
-    // MARK: - Un partage changé sur un autre de mes appareils (#22123)
-
-    func test_settingsChanged_forThisPersonsBattery_rereadsAndWithdrawsTheOffer() async {
-        let (sut, service, _) = makeSUT()
-        await sut.load(asksConsent: true)
-        XCTAssertTrue(sut.showsConsentOffer)
-        service.personSettingsResult = .success(BatteryPersonSettings(userId: "peer", isShared: true, receive: .all))
-
-        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .battery, at: nil))
-
-        XCTAssertEqual(sut.settings?.isShared, true)
-        XCTAssertFalse(sut.showsConsentOffer)
-    }
-
-    func test_settingsChanged_forAnotherPersonOrFamily_rereadsNothing() async {
-        let (sut, service, _) = makeSUT()
-        await sut.load(asksConsent: true)
-        service.personSettingsResult = .success(BatteryPersonSettings(userId: "peer", isShared: true, receive: .all))
-
-        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "other", scope: .battery, at: nil))
-        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .phoneReachability, at: nil))
-
-        XCTAssertEqual(sut.settings?.isShared, false)
-        XCTAssertTrue(sut.showsConsentOffer)
     }
 }
