@@ -147,6 +147,66 @@ describe('Redis muet ⇒ la fenêtre LOCALE tient la garde', () => {
   });
 
   /**
+   * L'AUDIT ADVERSARIAL DU LOT : la dégradation ne couvrait que les ERREURS.
+   *
+   * Un Redis MORT rejette tout de suite et le `catch` rend `null`. Un Redis
+   * VIVANT MAIS NON RÉACTIF — fsync d'AOF, réécriture, `KEYS` de voisin, swap —
+   * ne rejette RIEN : la connexion reste écrivable, la commande part, et rien
+   * ne la rappelle. Mesuré avant la correction : **2 852 ms sur un seul
+   * `spend`**, sur des chemins qui en font quinze à vingt-cinq d'affilée.
+   *
+   * C'est la régression la plus coûteuse que le lot ait introduite, et au pire
+   * moment : il argumente sa propre non-fail-open par « au moment précis où la
+   * passerelle est déjà fragile », et un Redis lent EST ce moment.
+   */
+  it('un magasin qui ne RÉPOND PAS est abandonné, il ne suspend pas le geste', async () => {
+    const jamais = () => new Promise(() => undefined);
+    setSocketRateLimitRedis({
+      pipeline: () => ({ incr: jamais, incrby: jamais, pttl: jamais, exec: jamais }),
+      get: jamais,
+      pttl: jamais,
+      exists: jamais,
+      decr: jamais,
+      decrby: jamais,
+      set: jamais,
+      del: jamais,
+      pexpire: jamais,
+    } as never);
+    limiteur = new SocketRateLimiter();
+
+    const depart = Date.now();
+    expect(await limiteur.checkLimit('u-lent', CONFIG)).toBe(true);
+    const ecoule = Date.now() - depart;
+
+    // Le plafond du processus tient (le local a compté), et le geste n'a pas
+    // attendu le magasin : l'échéance est à 50 ms, on laisse large pour un banc.
+    expect(ecoule).toBeLessThan(2_000);
+    expect(await limiteur.checkLimit('u-lent', CONFIG)).toBe(true);
+    expect(await limiteur.checkLimit('u-lent', CONFIG)).toBe(false);
+  }, 20_000);
+
+  /**
+   * Et un débit que la grappe n'a PAS compté ne se rend pas à la grappe
+   * (#20795, doctrine que ce fichier cite déjà) : `clusterCounted` le dit.
+   */
+  it('un débit non compté par la grappe se déclare tel, pour que le rendu la saute', async () => {
+    setSocketRateLimitRedis(redisEnPanne());
+    limiteur = new SocketRateLimiter();
+
+    const depense = await limiteur.spend('u-non-compte', CONFIG);
+    expect(depense.allowed).toBe(true);
+    expect(depense.clusterCounted).toBe(false);
+
+    resetSocketRateLimitCluster();
+    const sansHote = new SocketRateLimiter();
+    try {
+      expect((await sansHote.spend('u-sans-hote', CONFIG)).clusterCounted).toBe(false);
+    } finally {
+      sansHote.destroy();
+    }
+  });
+
+  /**
    * Une panne ne doit pas se transformer en promesse REJETÉE qui remonte
    * jusqu'au handler : c'est la leçon que `pair-notification-budget.ts` a
    * écrite pour sa propre construction (« une unité qui annonce une
@@ -159,7 +219,7 @@ describe('Redis muet ⇒ la fenêtre LOCALE tient la garde', () => {
     await expect(limiteur.checkLimit('u4', CONFIG)).resolves.toBe(true);
     await expect(limiteur.getRateLimitInfo('u4', CONFIG)).resolves.toMatchObject({ count: 1 });
     const depense = await limiteur.spend('u4', CONFIG);
-    await expect(limiteur.giveBack('u4', CONFIG, depense.window)).resolves.toBeUndefined();
+    await expect(limiteur.giveBack('u4', CONFIG, depense)).resolves.toBeUndefined();
     await expect(limiteur.reset('u4', CONFIG)).resolves.toBeUndefined();
   });
 });

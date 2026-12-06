@@ -87,6 +87,12 @@ export function limiterSpendPortFrom(probes: LimiterDoubleProbes): {
         allowed: await probes.allowed(...args),
         window: info?.resetTime ?? DOUBLE_SPEND_WINDOW,
         resetInMs: info ? info.resetIn : DOUBLE_RESET_IN_MS,
+        // Le double ne porte pas de magasin partagé : il déclare donc que la
+        // grappe N'A PAS compté (#21946). C'est le sens SÛR — un rendu saute
+        // alors la grappe, qu'aucun double ne simule, au lieu de relâcher une
+        // fenêtre inexistante. La propriété « un rendu ne relâche la grappe
+        // que si elle a compté » se garde contre le VRAI limiteur.
+        clusterCounted: false,
       };
     },
     giveBack: async (): Promise<void> => undefined,

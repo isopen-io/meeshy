@@ -15,17 +15,44 @@ donc celui d'un PROCESSUS, et le fichier affirmait trois fois le contraire :
 ```
 
 `grep -in redis` sur le fichier ne rendait que les deux commentaires : aucun
-chemin Redis n'existait. L'adaptateur Redis de Socket.IO est pourtant câblé
-(`socketio/redis-adapter.ts`), donc la topologie que le défaut suppose est celle
-que le dépôt déploie. Conséquences, les deux déterministes :
+chemin Redis n'existait.
 
-- **multi-instance** — « 20 envois par minute » valait 20·N ; aucune passerelle
-  ne voyait le débit de l'autre ;
-- **redéploiement** — chaque redémarrage remettait tous les seaux à zéro.
+Le défaut a DEUX moitiés, et **une seule est à l'œuvre aujourd'hui** — la
+première rédaction de cette décision affirmait le contraire, et c'est l'audit
+adversarial du lot qui l'a mesuré :
+
+| moitié | état mesuré |
+|---|---|
+| **redéploiement** — chaque redémarrage remet tous les seaux à zéro | **réelle dès maintenant**, à une passerelle comme à cent |
+| **multi-instance** — « 20 envois/minute » vaut 20·N | **latente** : le dépôt déploie UNE passerelle |
+
+`socketio/redis-adapter.ts` est bien câblé, mais
+`infrastructure/docker/compose/docker-compose.{prod,staging}.yml` déclarent la
+passerelle sous un `container_name` FIXE — ce qui interdit `--scale` — et aucun
+`replicas` n'existe dans le dépôt. **N = 1.** Le doc-comment de l'adaptateur le
+dit lui-même : « horizontal scaling is opt-in via REDIS_URL ».
+
+> **Un adaptateur câblé prouve que le code SUPPORTE une topologie, pas que le
+> dépôt la DÉPLOIE.** Déduire l'une de l'autre est exactement la faute que ce
+> lot corrige par ailleurs — une affirmation qu'on ne vérifie pas parce qu'elle
+> a l'air d'un constat. Elle a été écrite ICI, dans le document qui dénonce la
+> même faute trois paragraphes plus haut.
+
+Le portage reste juste : sa valeur immédiate est la moitié « redéploiement », et
+la seconde cesse d'être une dette le jour où l'on scale, sans lot à refaire.
 
 ### Les trois décisions
 
-#### 1. Les 48 budgets, pas les deux d'envoi
+#### 1. TOUS les budgets du limiteur — 56, pas 48, et pas les deux d'envoi
+
+**Le compte est 56, et « 48 » était faux** : `SOCKET_RATE_LIMITS` en porte 48,
+mais huit autres budgets sont déclarés HORS du tableau et passés au même
+limiteur — trois dans `PostReactionHandler`, trois dans
+`CommentReactionHandler`, plus `E2EE_SIGNAL_SOCKET_RATE_LIMIT` et
+`E2EE_VERIFICATION_SOCKET_RATE_LIMIT`. Le chiffre sous-estimait la surface
+changée, **et deux des huit sont des budgets E2EE** — ce qui n'est pas un détail
+pour un lot qu'on fait relire par un auditeur de contrôle d'accès. Compté en
+lisant la table ; la surface se lit aux APPELANTS du limiteur.
 
 L'issue autorisait de ne porter que `MESSAGE_SEND` et
 `MESSAGE_SEND_PER_CONVERSATION`. Deux raisons de ne pas s'y tenir :
@@ -93,8 +120,11 @@ plus de clé à créditer — `RedisStore.decrement` ne touche jamais une clé a
 | `reset` | synchrone | `async` — même raison |
 | `getTrackedCount` | synchrone | inchangée (la `Map` locale) |
 
-**Mesuré avant d'y toucher** : `getRateLimitInfo` avait 2 appelants de
-production, `reset` et `getTrackedCount` zéro. L'avertissement de l'issue (« le
+**Mesuré avant d'y toucher** : `getRateLimitInfo` avait **3** appelants de
+production — deux dans `MessageHandler`, un dans `checkSocketRateLimit` —,
+`reset` et `getTrackedCount` zéro. (Ce document a d'abord écrit « 2 » ici et
+« les trois appelants » deux paragraphes plus bas : un compte contradictoire
+avec lui-même, dans le même fichier. Le bon chiffre est 3.) L'avertissement de l'issue (« le
 portage rend `checkLimit` asynchrone, ce qui touche une douzaine de handlers »)
 était SOLDÉ par #21945, qui l'avait déjà rendu `async`.
 
@@ -123,11 +153,17 @@ C'est l'affirmation « mêmes clés pour toutes les passerelles » rendue
 vérifiable : le préfixe vient du budget, le sujet de l'appelant, la fenêtre de
 l'horloge — aucun des trois ne dépend du processus.
 
-**La durée de vie peut dépasser la fenêtre.** `RedisStore.increment` pose
-`pexpire(windowMs)` au premier débit d'une clé, donc une clé dont le premier
-débit arrive tard dans sa fenêtre vit jusqu'à 2·`windowMs`. Sans conséquence :
-une clé de fenêtre n'est adressée que pendant SA fenêtre, et personne ne la relit
-après. Le coût est une clé résiduelle par (sujet × budget) actif.
+**La durée de vie dépasse la fenêtre, et ce n'est pas « sans conséquence ».**
+`RedisStore.increment` pose `pexpire(windowMs)` au PREMIER débit d'une clé, donc
+une clé dont le premier débit arrive tard dans sa fenêtre vit jusqu'à
+2·`windowMs`. La première rédaction en concluait « sans conséquence : une clé de
+fenêtre n'est adressée que pendant SA fenêtre » — vrai seulement sous une horloge
+monotone ET synchronisée. **La sûreté du rendu vient donc de la garde d'horloge
+de `giveBack`, jamais de l'expiration de la clé** : mesuré, un
+`releaseClusterWindow` appelé après la frontière décrémente bel et bien la clé
+de la fenêtre écoulée. Aucun chemin de production n'y arrive, mais le module
+EXPORTE ce rendu, et son doc-comment porte désormais l'avertissement au lieu de
+la promesse inverse. Coût résiduel : une clé par (sujet × budget) actif.
 
 ### Preuve
 

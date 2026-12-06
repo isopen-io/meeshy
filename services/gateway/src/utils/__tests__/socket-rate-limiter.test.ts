@@ -321,13 +321,13 @@ describe('spend / giveBack — un débit dont l\'écriture n\'a pas eu lieu (#21
     }
     expect(await limiter.checkLimit('u3', CONFIG)).toBe(false);
 
-    await limiter.giveBack('u3', CONFIG, spends[0].window);
+    await limiter.giveBack('u3', CONFIG, spends[0]);
     await limiter.reset('u3', CONFIG);
     for (let i = 0; i < CONFIG.maxRequests - 1; i += 1) {
       await limiter.spend('u3', CONFIG);
     }
     const last = await limiter.spend('u3', CONFIG);
-    await limiter.giveBack('u3', CONFIG, last.window);
+    await limiter.giveBack('u3', CONFIG, last);
     expect((await limiter.getRateLimitInfo('u3', CONFIG)).remaining).toBe(1);
   });
 
@@ -340,19 +340,19 @@ describe('spend / giveBack — un débit dont l\'écriture n\'a pas eu lieu (#21
 
     clock.mockReturnValue(now + CONFIG.windowMs + 1);
     await limiter.spend('u4', CONFIG);
-    await limiter.giveBack('u4', CONFIG, stale.window);
+    await limiter.giveBack('u4', CONFIG, stale);
 
     expect((await limiter.getRateLimitInfo('u4', CONFIG)).count).toBe(1);
     clock.mockRestore();
   });
 
   it('un rendu sans entrée, ou sur un seau à zéro, ne descend jamais sous zéro', async () => {
-    await limiter.giveBack('u5-jamais-vu', CONFIG, 1);
+    await limiter.giveBack('u5-jamais-vu', CONFIG, { allowed: true, window: 1, resetInMs: 0, clusterCounted: false });
     expect((await limiter.getRateLimitInfo('u5-jamais-vu', CONFIG)).count).toBe(0);
 
     const spend = await limiter.spend('u5', CONFIG);
-    await limiter.giveBack('u5', CONFIG, spend.window);
-    await limiter.giveBack('u5', CONFIG, spend.window);
+    await limiter.giveBack('u5', CONFIG, spend);
+    await limiter.giveBack('u5', CONFIG, spend);
     expect((await limiter.getRateLimitInfo('u5', CONFIG)).count).toBe(0);
   });
 });

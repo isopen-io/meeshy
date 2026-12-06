@@ -172,7 +172,7 @@ describeWithRedisServer('SocketRateLimiter — la fenêtre vit dans Redis (#2194
 
     // Le rendu du jeton de A doit libérer le geste chez B — sans quoi un rejeu
     // dispensé sur une passerelle resterait payé sur toutes les autres.
-    await a.giveBack(userId, CONFIG, premier.window);
+    await a.giveBack(userId, CONFIG, premier);
     expect(await b.checkLimit(userId, CONFIG)).toBe(true);
     expect(await b.checkLimit(userId, CONFIG)).toBe(false);
   });

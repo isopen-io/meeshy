@@ -17,8 +17,10 @@
  * là-bas laisser passer coûte une bannière, ici un processus. Détail et
  * arbitrage : `socket-rate-limit-cluster.ts`.
  *
- * Jusqu'à ce lot, la `Map` d'instance était le SEUL magasin — « 20 envois par
- * minute » valait 20·N avec N passerelles — et l'en-tête de ce fichier
+ * Jusqu'à ce lot, la `Map` d'instance était le SEUL magasin — un redéploiement
+ * vidait tous les seaux, et « 20 envois par minute » vaudrait 20·N le jour où
+ * l'on déploie N passerelles (le dépôt en déploie UNE : cf.
+ * `socket-rate-limit-cluster.ts`) — et l'en-tête de ce fichier
  * annonçait pourtant un Redis qu'aucun chemin n'empruntait. Deux autres
  * commentaires le redisaient. Un commentaire qui ÉNONCE une contrainte est une
  * affirmation, et celle-ci se relisait comme une garde de grappe déjà posée,
@@ -67,6 +69,21 @@ export type RateLimitSpend = {
   readonly window: number;
   /** Ce qu'il reste de cette fenêtre, en MILLISECONDES (jamais en secondes). */
   readonly resetInMs: number;
+  /**
+   * Le magasin PARTAGÉ a-t-il compté ce jeton (#21946, audit adversarial) ?
+   *
+   * `false` quand la couche de grappe s'est tue — pas d'hôte, panne,
+   * `RATE_LIMIT_DISABLED`, ou échéance dépassée. Un rendu doit alors sauter la
+   * grappe : relâcher là où RIEN n'a été compté crédite le jeton d'une AUTRE
+   * passerelle, et le plafond de grappe dérape au-dessus de ce qu'il annonce.
+   *
+   * C'est la doctrine que ce fichier cite déjà pour `giveBack` — « un débit que
+   * le magasin n'a pas compté ne se rend jamais » (#20795) — appliquée à la
+   * couche que le portage vient d'ajouter. Sans ce bit, `giveBack` ne pouvait
+   * pas la respecter : rien dans le verdict ne disait ce que la grappe avait
+   * fait.
+   */
+  readonly clusterCounted: boolean;
 };
 
 /**
@@ -511,7 +528,7 @@ export class SocketRateLimiter {
       });
     }
 
-    return { allowed, window: windowStart, resetInMs };
+    return { allowed, window: windowStart, resetInMs, clusterCounted: cluster !== null };
   }
 
   /**
@@ -538,15 +555,18 @@ export class SocketRateLimiter {
    * aujourd'hui (#21946 le porte dans Redis), et un appelant qui attend déjà
    * `spend` ne doit pas changer de forme ce jour-là.
    */
-  async giveBack(userId: string, config: RateLimitConfig, spentWindow: number): Promise<void> {
+  async giveBack(userId: string, config: RateLimitConfig, spent: RateLimitSpend): Promise<void> {
     // Une fenêtre qui a roulé n'a plus de jeton à rendre : la créditer
     // mordrait sur la fenêtre SUIVANTE, qui n'a jamais compté ce geste.
-    if (socketRateWindowStart(Date.now(), config.windowMs) !== spentWindow) return;
+    if (socketRateWindowStart(Date.now(), config.windowMs) !== spent.window) return;
 
-    const entry = this.limits.get(this.localKey(config, userId, spentWindow));
+    const entry = this.limits.get(this.localKey(config, userId, spent.window));
     if (entry && entry.count > 0) entry.count--;
 
-    await releaseClusterWindow(config, userId, spentWindow);
+    // On ne relâche la GRAPPE que si elle a compté. Prendre le débit entier
+    // plutôt que sa seule fenêtre est ce qui rend cette garde possible : un
+    // numéro de fenêtre ne dit pas ce que le magasin partagé a fait.
+    if (spent.clusterCounted) await releaseClusterWindow(config, userId, spent.window);
   }
 
   /**

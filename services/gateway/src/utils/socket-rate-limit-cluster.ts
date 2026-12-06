@@ -3,12 +3,29 @@
  *
  * ## Ce que ce module ajoute, et à quoi
  *
- * `SocketRateLimiter` comptait dans une `Map` d'INSTANCE. « 20 envois par
- * minute » valait donc 20·N avec N passerelles derrière l'équilibreur — et
- * l'adaptateur Redis de Socket.IO (`socketio/redis-adapter.ts`) existe
- * précisément pour cette topologie, donc c'est celle que le dépôt déploie. Un
- * compte avec un téléphone et une tablette servis par deux processus obtenait
- * deux budgets ; un redéploiement remettait tous les seaux à zéro.
+ * `SocketRateLimiter` comptait dans une `Map` d'INSTANCE. Le plafond annoncé
+ * était donc celui d'un PROCESSUS, et le défaut a DEUX moitiés qu'il faut
+ * compter séparément, parce qu'une seule est à l'œuvre aujourd'hui :
+ *
+ * | moitié | état mesuré |
+ * |---|---|
+ * | **redéploiement** — chaque redémarrage remet tous les seaux à zéro | **réelle dès maintenant**, à une passerelle comme à cent |
+ * | **multi-instance** — « 20 envois/minute » vaut 20·N | **latente** : le dépôt déploie UNE passerelle |
+ *
+ * Et il faut le dire précisément, parce que la première rédaction de ce module
+ * affirmait le contraire : `socketio/redis-adapter.ts` est câblé, mais
+ * `docker-compose.{prod,staging}.yml` déclarent la passerelle sous un
+ * `container_name` FIXE, ce qui interdit `--scale`, et aucun `replicas`
+ * n'existe dans le dépôt. **N = 1.** Le doc-comment de l'adaptateur le dit
+ * lui-même — « horizontal scaling is opt-in via REDIS_URL ».
+ *
+ * > **Un adaptateur câblé prouve que le code SUPPORTE une topologie, pas que le
+ * > dépôt la DÉPLOIE.** Déduire l'une de l'autre est exactement la faute que ce
+ * > lot corrige par ailleurs : une affirmation d'en-tête qu'on ne vérifie pas
+ * > parce qu'elle a l'air d'un constat.
+ *
+ * Le portage reste juste, et sa valeur immédiate est la moitié « redéploiement » ;
+ * la seconde cesse d'être une dette le jour où l'on scale, sans lot à refaire.
  *
  * C'est le défaut que #21078 a fermé pour le budget de notification d'une
  * paire. Ce module en est le pendant pour les 48 budgets socket, et il
@@ -25,16 +42,30 @@
  *
  * Deux conséquences, assumées :
  *
+ * - **Le partage SUPPOSE des horloges synchronisées, et rien dans le code ne le
+ *   vérifie.** Deux passerelles décalées de δ calculent des clés DIFFÉRENTES
+ *   pendant δ ms autour de chaque frontière : le plafond de grappe y vaut 2× le
+ *   nominal, et pour **δ ≥ windowMs le partage ne se produit plus JAMAIS** — le
+ *   plafond redevient celui du processus, SILENCIEUSEMENT. Sur le budget le plus
+ *   court du tableau (`CALL_REACTION`, 1 s), un δ de 200 ms désaccorde un
+ *   cinquième du temps. C'est une prémisse d'EXPLOITATION (NTP sur les hôtes),
+ *   pas une propriété du code, et elle est écrite ici parce qu'une prémisse non
+ *   écrite est précisément ce que ce lot corrige par ailleurs.
  * - **La frontière devient prévisible.** C'est la propriété de toute fenêtre
  *   fixe (un jeton pris à la fin d'une fenêtre puis au début de la suivante
  *   donne 2·plafond sur un intervalle court — #21078 l'a déjà assumée pour son
  *   jumeau) ; l'alignement sur l'horloge la rend seulement plus facile à viser.
  *   Reproduire une fenêtre glissante exigerait un ensemble ordonné Redis pour
  *   ces seuls seaux, donc une seconde sémantique de débit dans le paquet.
- * - **La clé porte la fenêtre**, et c'est ce qui donne GRATUITEMENT l'identité
- *   que `giveBack` exige (#21945) : une fenêtre qui a roulé n'a plus de clé à
- *   créditer, donc le rendu ne peut pas partir en dette sur la fenêtre suivante.
- *   `RedisStore.decrement` ne touche d'ailleurs jamais une clé absente.
+ * - **La clé porte la fenêtre**, ce qui donne à chaque fenêtre son propre
+ *   compteur et rend le rendu ADRESSABLE. Mais la sûreté du rendu vient de la
+ *   garde d'horloge de `giveBack`, **pas** de l'expiration de la clé : mesuré,
+ *   `RedisStore.increment` pose la durée de vie au PREMIER débit, donc la clé
+ *   d'une fenêtre W survit jusqu'à `premierDébit + windowMs`, soit APRÈS la fin
+ *   de W. Un `releaseClusterWindow(config, id, W)` appelé après la frontière
+ *   DÉCRÉMENTE bel et bien la clé de W. Aucun chemin de production n'y arrive
+ *   (la garde d'horloge filtre), mais ce module EXPORTE ce rendu : un appelant
+ *   qui croirait à l'expiration se tromperait.
  *
  * ## Redis muet DÉGRADE vers la fenêtre locale — il n'ouvre pas la porte
  *
@@ -61,6 +92,60 @@
 import type { Redis } from 'ioredis';
 import type { RateLimitConfig } from './socket-rate-limiter';
 import type { RateLimiter } from './rate-limiter';
+
+/**
+ * LE TEMPS QU'ON ACCORDE AU MAGASIN PARTAGÉ, et pourquoi il en faut un (#21946,
+ * audit adversarial du lot).
+ *
+ * La dégradation décrite dans l'en-tête ne couvrait que les ERREURS : un Redis
+ * MORT rejette tout de suite (`enableOfflineQueue: false`,
+ * `maxRetriesPerRequest: 1` sur le client partagé) et le `catch` rend `null`.
+ * Un Redis VIVANT MAIS NON RÉACTIF — un fsync d'AOF, une réécriture, un `KEYS`
+ * de voisin, du swap — ne rejette rien : la connexion reste écrivable, la
+ * commande part, et rien ne la rappelle. Mesuré sous `DEBUG SLEEP 3` : **un
+ * seul `spend` a tenu 2 852 ms**, sur des chemins qui en font quinze à
+ * vingt-cinq d'affilée (`CALL_ICE_CANDIDATE`, 150/5 s).
+ *
+ * C'était une régression de DISPONIBILITÉ introduite par le lot, et au pire
+ * moment : le lot argumente sa propre non-fail-open par « au moment précis où
+ * la passerelle est déjà fragile », et un Redis lent EST ce moment.
+ *
+ * 50 ms est choisi sur une mesure, pas au doigt : le même banc rend
+ * **0,115 ms au p95** pour un débit contre un Redis en loopback — la topologie
+ * de production (#9232). Le délai est donc à plus de 400 fois le p95 : il ne
+ * peut pas se déclencher sur un magasin sain, et il borne un magasin malade au
+ * budget de latence d'un seul geste.
+ *
+ * Ce qu'une échéance NE fait pas : elle n'annule pas la commande. Redis peut
+ * compter le jeton APRÈS que nous ayons renoncé — le débit est alors réel et
+ * nous l'ignorons, ce qui est le sens SÛR (fail-closed sur le rendu, cf.
+ * `clusterCounted`), jamais l'inverse.
+ */
+const DELAI_MAGASIN_MS = 50;
+
+/**
+ * `promesse` bornée dans le temps — et la perdante est GARDÉE.
+ *
+ * `Promise.race` n'annule rien : la promesse qui perd continue et se règle
+ * plus tard, sans observateur. Un rejet sans écouteur termine le PROCESSUS
+ * sous le `--unhandled-rejections=throw` de Node 22 (§ « Critical Gotchas » du
+ * `CLAUDE.md` de la passerelle) — toute la passerelle tombée pour un seau de
+ * débit. Le `.catch` ci-dessous est donc la moitié obligatoire de l'échéance,
+ * pas une précaution.
+ */
+async function borne<T>(promesse: Promise<T>): Promise<T | null> {
+  promesse.catch(() => undefined);
+  let minuteur: NodeJS.Timeout | undefined;
+  const echeance = new Promise<null>((resolve) => {
+    minuteur = setTimeout(() => resolve(null), DELAI_MAGASIN_MS);
+    minuteur.unref?.();
+  });
+  try {
+    return await Promise.race([promesse, echeance]);
+  } finally {
+    if (minuteur) clearTimeout(minuteur);
+  }
+}
 
 export type ClusterWindowVerdict = {
   /** `false` quand la fenêtre partagée a dépassé son plafond. */
@@ -103,9 +188,10 @@ export function socketRateWindowKey(id: string, windowStart: number): string {
 }
 
 /**
- * Le Redis qui porte le plafond de la grappe. Posé une fois au démarrage
- * (`server.ts`) : le MÊME client que les autres budgets, donc les mêmes clés
- * pour toutes les passerelles.
+ * Le Redis qui porte le plafond de la grappe. Posé une fois au montage
+ * Socket.IO (`socketio/MeeshySocketIOHandler.ts`, à côté du seau des paires de
+ * #21078) : le MÊME client que les autres budgets, donc les mêmes clés pour
+ * toutes les passerelles.
  *
  * Poser un hôte JETTE les seaux déjà construits — un limiteur garde son
  * magasin à vie, et le réutiliser contre un nouvel hôte compterait dans
@@ -137,14 +223,21 @@ export function resetSocketRateLimitCluster(): void {
 function seau(config: RateLimitConfig): RateLimiter | null {
   if (!hostRedis) return null;
   const prefix = config.keyPrefix || 'socket';
-  const existant = seaux.get(prefix);
+  // L'IDENTITÉ d'un seau est (préfixe, plafond, fenêtre), pas son seul préfixe
+  // (#21946, audit adversarial). Mettre en cache sur le préfixe ferait partager
+  // au second budget le PLAFOND du premier construit — la couche de grappe
+  // refuserait sous un plafond que le budget n'a jamais déclaré, en silence,
+  // le local l'autorisant. Aucun doublon de préfixe aujourd'hui (55 mesurés,
+  // tous distincts) : piège armé, pas panne, et il coûte une interpolation.
+  const cle = `${prefix}|${config.maxRequests}|${config.windowMs}`;
+  const existant = seaux.get(cle);
   if (existant) return existant;
   try {
     const cree = fabrique()(
       { max: config.maxRequests, windowMs: config.windowMs, keyPrefix: prefix },
       hostRedis
     );
-    seaux.set(prefix, cree);
+    seaux.set(cle, cree);
     return cree;
   } catch {
     return null;
@@ -163,7 +256,7 @@ export async function spendClusterWindow(
   const limiteur = seau(config);
   if (!limiteur) return null;
   try {
-    const info = await limiteur.consume(socketRateWindowKey(id, windowStart), 1);
+    const info = await borne(limiteur.consume(socketRateWindowKey(id, windowStart), 1));
     if (!info) return null;
     // `retryAfter` est le SEUL discriminant juste du dépassement : `remaining`
     // est borné à zéro, donc un seau exactement plein et un seau débordé le
@@ -183,7 +276,7 @@ export async function peekClusterWindow(
   const limiteur = seau(config);
   if (!limiteur) return null;
   try {
-    const info = await limiteur.peek(socketRateWindowKey(id, windowStart));
+    const info = await borne(limiteur.peek(socketRateWindowKey(id, windowStart)));
     if (!info) return null;
     return { allowed: info.remaining > 0, remaining: info.remaining };
   } catch {
@@ -192,9 +285,14 @@ export async function peekClusterWindow(
 }
 
 /**
- * Rend un jeton à la fenêtre partagée (#21945). La clé portant la fenêtre, un
- * rendu vers une fenêtre expirée ne trouve plus de clé et ne fait rien —
- * `RedisStore.decrement` sort avant de toucher quoi que ce soit.
+ * Rend un jeton à la fenêtre partagée (#21945).
+ *
+ * ⚠️ **Ce rendu n'est PAS borné par la fenêtre.** La clé d'une fenêtre écoulée
+ * peut encore exister (durée de vie posée au premier débit, cf. l'en-tête), et
+ * ce rendu la décrémenterait. La garde appartient à l'appelant :
+ * `SocketRateLimiter.giveBack` vérifie que la fenêtre est la COURANTE et que la
+ * grappe a COMPTÉ (`clusterCounted`) avant d'arriver ici. Un autre appelant doit
+ * poser les deux lui-même.
  */
 export async function releaseClusterWindow(
   config: RateLimitConfig,
@@ -204,7 +302,7 @@ export async function releaseClusterWindow(
   const limiteur = seau(config);
   if (!limiteur) return;
   try {
-    await limiteur.release(socketRateWindowKey(id, windowStart), 1);
+    await borne(limiteur.release(socketRateWindowKey(id, windowStart), 1));
   } catch {
     // Best-effort, comme `RateLimiter.refund` : un rendu échoue en rendant
     // MOINS, jamais en faisant échouer le geste qui l'a demandé.
@@ -220,7 +318,7 @@ export async function resetClusterWindow(
   const limiteur = seau(config);
   if (!limiteur) return;
   try {
-    await limiteur.reset(socketRateWindowKey(id, windowStart));
+    await borne(limiteur.reset(socketRateWindowKey(id, windowStart)));
   } catch {
     // Idem : une panne d'effacement ne doit pas faire échouer l'appelant.
   }
