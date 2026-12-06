@@ -152,6 +152,13 @@ const PRIVACY_TOGGLES = [
     icon: { set: 'socle', name: 'users' },
     tint: 'var(--color-success)',
   },
+  {
+    key: 'attachCityToPublications',
+    label: 'settings.privacy.attach_city',
+    note: { question: 'settings.privacy.attach_city.question', text: 'settings.privacy.attach_city.info' },
+    icon: { set: 'ecran', name: 'globe' },
+    tint: 'var(--color-ios-brand)',
+  },
   { key: 'showLastSeen', label: 'settings.privacy.last_seen', icon: { set: 'socle', name: 'clock' }, tint: 'var(--ios-indigo-400)' },
   {
     key: 'showReadReceipts',

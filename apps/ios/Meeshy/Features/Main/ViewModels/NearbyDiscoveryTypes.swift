@@ -114,6 +114,9 @@ struct NearbyMapPin: Identifiable {
     let latitude: Double
     let longitude: Double
     let precision: DiscoverabilityPrecision?
+    /// La VILLE d'origine quand le point vient d'elle (`geoSource == ORIGIN`, spec « ville des publications » § 1) :
+    /// le pin se lit alors comme une zone nommée, son halo CITY disant « quelque part dans cette ville ».
+    var originCity: String? = nil
 
     var id: String { post.id }
 
@@ -127,5 +130,6 @@ struct NearbyMapPin: Identifiable {
         let latitude: Double
         let longitude: Double
         let precision: DiscoverabilityPrecision?
+        var originCity: String? = nil
     }
 }

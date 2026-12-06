@@ -300,6 +300,22 @@ class PrivacySettingsViewModelTest {
     }
 
     @Test
+    fun setToggle_attachCityToPublications_persistsAndSyncsItsKey() = runTest {
+        val store = RecordingStore()
+        val sync = mockk<PrivacyPreferencesSyncRepository>()
+        val captured = slot<PrivacyPreferences>()
+        coEvery { sync.enqueueSync(capture(captured)) } returns "cmid_1"
+        val vm = vm(store = store, sync = sync)
+        advanceUntilIdle()
+
+        vm.setToggle(PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS, false)
+        advanceUntilIdle()
+
+        assertThat(store.preferences.value.attachCityToPublications).isFalse()
+        assertThat(PrivacyPreferenceSyncBody.from(captured.captured).attachCityToPublications).isFalse()
+    }
+
+    @Test
     fun info_opensForARowAndClosesOnDismiss() = runTest {
         val vm = vm()
         advanceUntilIdle()

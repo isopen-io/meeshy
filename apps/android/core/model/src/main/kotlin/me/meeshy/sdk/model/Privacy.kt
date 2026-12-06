@@ -6,7 +6,7 @@ package me.meeshy.sdk.model
  * here is a stateless building block with opaque parameters: the durable store lives in `:sdk-core`
  * and the settings orchestration is in `:feature:settings`.
  *
- * Only the thirteen booleans a user can actually change are catalogued. The iOS encryption leg
+ * Only the fourteen booleans a user can actually change are catalogued. The iOS encryption leg
  * (`encryptionPreference` / `autoEncryptNewConversations` / …) is deliberately excluded: on iOS
  * that section is rendered greyed-out and non-interactive with a "coming soon / disabled" status
  * (product decision 2026-06-14), so the Android screen renders the same coming-soon section as pure
@@ -24,6 +24,8 @@ public enum class PrivacyToggle {
     SHOW_READ_RECEIPTS,
     SHOW_TYPING_INDICATOR,
     HIDE_PROFILE_FROM_SEARCH,
+    /** « Joindre ma ville à mes publications » — opt-OUT, la ville d'origine (grille ~10 km) de chaque publication. */
+    ATTACH_CITY_TO_PUBLICATIONS,
     ALLOW_CONTACT_REQUESTS,
     ALLOW_GROUP_INVITES,
     ALLOW_CALLS_FROM_NON_CONTACTS,
@@ -38,6 +40,7 @@ public enum class PrivacyInfoTopic {
     ONLINE_STATUS,
     NOTIFY_CONTACTS_ON_RETURN,
     HIDE_FROM_CONTACT_SEARCH,
+    ATTACH_CITY_TO_PUBLICATIONS,
     CALLS_NON_CONTACTS,
     ANALYTICS,
 }
@@ -96,6 +99,10 @@ public object PrivacyCatalog {
             { it.hideProfileFromSearch }, { p, e -> p.copy(hideProfileFromSearch = e) },
         ),
         PrivacyToggleDescriptor(
+            PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS, PrivacyCategory.VISIBILITY,
+            { it.attachCityToPublications }, { p, e -> p.copy(attachCityToPublications = e) },
+        ),
+        PrivacyToggleDescriptor(
             PrivacyToggle.ALLOW_CONTACT_REQUESTS, PrivacyCategory.CONTACTS_GROUPS,
             { it.allowContactRequests }, { p, e -> p.copy(allowContactRequests = e) },
         ),
@@ -152,6 +159,7 @@ public object PrivacyCatalog {
         PrivacyToggle.SHOW_ONLINE_STATUS -> PrivacyInfoTopic.ONLINE_STATUS
         PrivacyToggle.NOTIFY_CONTACTS_ON_RETURN -> PrivacyInfoTopic.NOTIFY_CONTACTS_ON_RETURN
         PrivacyToggle.HIDE_PROFILE_FROM_SEARCH -> PrivacyInfoTopic.HIDE_FROM_CONTACT_SEARCH
+        PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS -> PrivacyInfoTopic.ATTACH_CITY_TO_PUBLICATIONS
         PrivacyToggle.ALLOW_CALLS_FROM_NON_CONTACTS -> PrivacyInfoTopic.CALLS_NON_CONTACTS
         PrivacyToggle.ALLOW_ANALYTICS -> PrivacyInfoTopic.ANALYTICS
         else -> null
