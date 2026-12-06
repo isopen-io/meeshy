@@ -3731,31 +3731,3 @@ socket jusqu'au client.
 0. Si la PR du cycle 111 n'est pas fusionnée, lire son run `ci.yml`. Le job « Traducteur · tests Python » doit être vert et non sauté.
 1. #16615 attend toujours la validation du porteur. Ne pas ouvrir les issues de livraison avant.
 2. Sinon : #21677, #21536, #22078 (avec #21466, même nature), #21467, #21628, puis #16681.
-
-## Cycle 114 — 2026-12-06
-
-- **Base** : `origin/dev` @ `3e96d7116`, puis `e7c106bfda` fusionnée dans la branche avant la PR. Les PR des cycles 112 (#22129) et 113 (#22158) sont ouvertes. #22129 n'est rouge que sur « Web · gardes navigateur (Playwright) · tranche 2 », le cliquet de mots `settings-notifications-volet` (47 pour un budget de 45). Ce rouge est aussi celui de `dev` (run 47602006749), il est suivi par #22168 et il est étranger au traducteur. #22158 avait sa CI en file au démarrage.
-- **Branche** : `claude/determined-volta-c114`.
-- **Objectif** : **#22128**. Une resynthèse ne tronque jamais un audio traduit qu'un lecteur est en train d'envoyer.
-- **Livré** (traducteur seulement) :
-  - `src/utils/served_file_publication.py` contient trois fonctions :
-    - `private_twin` : un jumeau `.{stem}.{uuid}.{ext}` dans le même dossier, dont le point initial fait refuser le nom par la garde du fichier servi ;
-    - `publish` : un seul `os.replace` ;
-    - `discard` : supprime le fichier sans relever d'erreur.
-  - `Synthesizer.synthesize_with_voice` : backend, concaténation, `_adjust_speed` et `_convert_format` travaillent sur le jumeau. La publication sous le nom servi se fait à la fin, et un `finally` nettoie les fichiers de travail, y compris sur annulation.
-  - Le chemin, l'extension servie et le repli WAV ne changent pas.
-  - **Changement assumé (fail-closed)** : un backend qui « réussit » sans écrire de fichier fait maintenant échouer la synthèse. Avant, il rendait un chemin absent ou périmé.
-- **Tests** :
-  - Commits : rouge `4b5c86e28` (6 échecs sur 8), vert `f1ea7a2ea`, témoins de la QA `30ae1ba36` (M9 jumeau hors dossier et M10 jumeau sans uuid survivaient), doubles de `test_14`/`test_24` corrigés et témoin fail-closed `296618e69` (rouge sur `dev` : `DID NOT RAISE`, ×2).
-  - Rejoué par l'orchestrateur sur l'arbre fusionné : `114 passed, 1 skipped` (`test_synthesizer_atomic_publication`, `test_14`, `test_24`, `test_31`, `test_20`). Venv réduit, Python 3.13.
-  - Comparaison de 54 suites (synthèse, TTS, pipeline audio), branche contre `dev` : listes de rouges identiques (60 rouges des deux côtés, tous dus au venv réduit). La branche a 13 verts de plus : ce sont les témoins du lot.
-- **QA** (`qa-regression`, indépendante) : d'abord **défavorable**. Les doubles de `test_14` et `test_24` n'écrivaient pas de fichier : deux rouges en CI. Le spécialiste les a corrigés, et l'orchestrateur a vérifié ces deux suites ci-dessus. 13 mutations, dont 12 tuées. M13 (`unlink` puis `replace`, 404 transitoire) survit : elle n'est pas observable sans injecter une course.
-- **Réserves ouvertes en issues** : #22175 (repli VITS qui rend `temp_vits_path`), #22176 (fichiers de travail orphelins après un arrêt brutal, `segments/…_full.wav` partagé), #22177 (`multi_speaker_processor` publie en place, après #22158), #22178 (en repli WAV, `audio_url` et `format` ne désignent pas le fichier publié).
-- **Limites** : suite traducteur complète non rejouée en local, par manque de mémoire dans le conteneur. La décision `2026-12-05-…-21677.md` (sur #22129) dira, une fois les deux PR fusionnées, que `synthesizer.py` publie atomiquement.
-
-### Cycle suivant : par où reprendre
-
-0. Faire fusionner les PR ouvertes de la routine : #22129 (au vert une fois #22168 réglée), #22158, puis celle de ce cycle. Le job « Traducteur · tests Python » doit être vert, non sauté, et montrer `test_synthesizer_atomic_publication` en passed.
-1. Après #22129 : ajouter dans la décision 21677 que `synthesizer.py` publie atomiquement. Après #22158 : #22177.
-2. #16615 attend toujours la validation du porteur.
-3. Sinon : #22175, #22176, #22178, #22078 (avec #21466), #21628, puis #16681.
