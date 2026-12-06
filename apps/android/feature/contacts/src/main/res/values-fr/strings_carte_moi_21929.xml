@@ -4,4 +4,5 @@
     <string name="map_notice_location_refused">Position non autorisée · la carte marche sans elle</string>
     <string name="map_locate">Aller à ma position</string>
     <string name="map_locate_refused">Ma position, accès non autorisé</string>
+    <string name="map_self_stop_all">Tout arrêter</string>
 </resources>

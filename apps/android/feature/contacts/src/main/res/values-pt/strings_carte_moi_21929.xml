@@ -4,4 +4,5 @@
     <string name="map_notice_location_refused">Localização não autorizada · o mapa funciona sem ela</string>
     <string name="map_locate">Ir para a minha localização</string>
     <string name="map_locate_refused">A minha localização, acesso não autorizado</string>
+    <string name="map_self_stop_all">Parar tudo</string>
 </resources>

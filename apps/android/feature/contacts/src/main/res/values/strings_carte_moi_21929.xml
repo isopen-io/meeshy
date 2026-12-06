@@ -4,4 +4,5 @@
     <string name="map_notice_location_refused">Location not allowed · the map works without it</string>
     <string name="map_locate">Go to my location</string>
     <string name="map_locate_refused">My location, access not allowed</string>
+    <string name="map_self_stop_all">Stop all</string>
 </resources>
