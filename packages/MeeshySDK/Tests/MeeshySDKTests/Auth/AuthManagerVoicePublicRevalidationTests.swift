@@ -170,6 +170,47 @@ final class AuthManagerVoicePublicRevalidationTests: XCTestCase {
         XCTAssertEqual(auth.currentUser?.systemLanguage, "de")
         XCTAssertEqual(auth.currentUser?.displayName, "Ali")
     }
+
+    /// Le nom que la relecture plus ancienne garde est celui du compte TENU, qui
+    /// porte déjà la modification optimiste : il ne prouve pas que le serveur
+    /// l'a vue. La garde reste levée, et la relecture suivante — à jour, mais
+    /// d'avant la propagation — ne défait pas la modification en vol.
+    func test_applySession_userOlderThanTheHeldSnapshot_doesNotConfirmTheInFlightEdit() throws {
+        let auth = AuthManager.shared
+        defer { auth.pendingOptimisticProfile = nil }
+        auth.currentUser = makeProfile(systemLanguage: "en", displayName: "Alicia", updatedAt: "2026-11-17T10:05:00.000Z")
+        auth.applyLocalProfileChanges(displayName: "Lili", bio: nil, avatarUrl: nil)
+
+        try auth.applySession(
+            token: "tok-inflight", sessionToken: nil,
+            user: makeProfile(systemLanguage: "fr", displayName: "Alice", updatedAt: "2026-11-17T10:01:00.000Z")
+        )
+        let guardAfterTheOlderRead = auth.pendingOptimisticProfile
+        auth.updateUserAfterRevalidation(
+            makeProfile(systemLanguage: "en", displayName: "Alicia", updatedAt: "2026-11-17T10:05:00.000Z"),
+            userId: "user-vp", generation: 0
+        )
+
+        XCTAssertEqual(guardAfterTheOlderRead?.displayName, "Lili", "la relecture plus ancienne ne confirme pas la modification")
+        XCTAssertEqual(auth.currentUser?.displayName, "Lili", "la modification en vol survit à la relecture suivante")
+    }
+
+    /// Site 2 — la revalidation de `/auth/me`, même règle.
+    func test_revalidation_userOlderThanTheHeldSnapshot_doesNotConfirmTheInFlightEdit() {
+        let auth = AuthManager.shared
+        defer { auth.pendingOptimisticProfile = nil }
+        auth.currentUser = makeProfile(systemLanguage: "en", displayName: "Alicia", updatedAt: "2026-11-17T10:05:00.000Z")
+        auth.applyLocalProfileChanges(displayName: "Lili", bio: nil, avatarUrl: nil)
+
+        auth.updateUserAfterRevalidation(
+            makeProfile(systemLanguage: "fr", displayName: "Alice", updatedAt: "2026-11-17T10:01:00.000Z"),
+            userId: "user-vp", generation: 0
+        )
+
+        XCTAssertEqual(auth.pendingOptimisticProfile?.displayName, "Lili")
+        XCTAssertEqual(auth.currentUser?.displayName, "Lili")
+        XCTAssertEqual(auth.currentUser?.systemLanguage, "en", "l'instantané plus récent tient toujours")
+    }
 }
 
 // MARK: - Stub conforming to AuthServiceProviding
