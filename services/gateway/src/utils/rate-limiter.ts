@@ -218,7 +218,34 @@ class RedisStore {
       throw new Error('Redis pipeline returned no count');
     }
 
-    if (count === amount || ttl === -1) {
+    // LA DURÉE DE VIE SE POSE SUR UNE CLÉ QUI N'EN A PAS — ET SUR RIEN D'AUTRE (#22204).
+    //
+    // La condition portait `count === amount || ttl === -1`, et sa première
+    // moitié voulait dire « premier jeton, donc fenêtre neuve ». Elle est FAUSSE
+    // dès qu'un rendu existe : `decrement` ramène le compte à zéro en GARDANT la
+    // durée de vie (`KEEPTTL`, et c'est voulu), donc l'`INCR` suivant rend
+    // `count === 1` sur une clé dont la fenêtre COURT ENCORE. Les deux branches
+    // étaient alors vraies à la fois, et le défaut était double (mesuré sous un
+    // vrai `redis-server`) :
+    //
+    // 1. `pexpire` RALLONGEAIT la fenêtre (58 796 ms restants → 60 000), ce que
+    //    l'en-tête de ce fichier déclare impossible. Une fenêtre fixe qui se
+    //    repousse à chaque retour au montant du débit est une fenêtre GLISSANTE
+    //    par accident — et elle l'est dans le sens le plus coûteux : le quota se
+    //    régénère PLUS TARD qu'annoncé. Sur `POST /auth/register`, dont un 400
+    //    rend la tentative (#5216), chaque correction de saisie repoussait donc
+    //    la fenêtre de cinq minutes : la punition de l'hésitation que #5216 a
+    //    retirée, réintroduite une couche plus bas.
+    // 2. `resetAt` restait calculé sur l'ANCIEN `ttl`, donc l'identité rendue à
+    //    l'appelant ne décrivait pas la fenêtre qui venait d'être armée. Tout
+    //    appelant qui la compare pour décider d'un rendu concluait « la fenêtre a
+    //    roulé » et se taisait, perdant le jeton.
+    //
+    // `ttl < 0` est le seul discriminant honnête : `-1` dit « la clé existe sans
+    // durée de vie » (ce que l'`INCR` d'une clé neuve vient de produire) et `-2`
+    // « elle n'existe pas » — impossible après l'`INCR` du même pipeline, mais
+    // l'armer plutôt que laisser une clé éternelle est le repli sûr.
+    if (ttl < 0) {
       await this.redis.pexpire(windowKey, windowMs);
     }
 

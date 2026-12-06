@@ -76,7 +76,8 @@ class MockPipeline {
 }
 
 class MockRedis {
-  private counters = new Map<string, { count: number; expiresAt: number }>();
+  // `INCR` ne pose aucune durée de vie ⇒ `PTTL` rend `-1`, et `RedisStore` lit ce `-1` pour reconnaître une fenêtre neuve (#22204).
+  private counters = new Map<string, { count: number; expiresAt: number | null }>();
   public shouldFailPipeline = false;
   public shouldFailPexpire = false;
   public shouldFailDel = false;
@@ -90,23 +91,22 @@ class MockRedis {
   incrementAndGetCount(key: string): number {
     const now = Date.now();
     const existing = this.counters.get(key);
-
-    if (existing && existing.expiresAt > now) {
+    if (existing && (existing.expiresAt === null || existing.expiresAt > now)) {
       existing.count++;
       return existing.count;
     }
 
     // New key or expired
-    this.counters.set(key, { count: 1, expiresAt: now + 60000 });
+    this.counters.set(key, { count: 1, expiresAt: null });
     return 1;
   }
 
   getPttl(key: string): number {
-    const existing = this.counters.get(key);
-    if (!existing) return -2; // Key doesn't exist
-    const ttl = existing.expiresAt - Date.now();
-    if (ttl <= 0) return -2;
-    return ttl;
+    const e = this.counters.get(key);
+    if (!e) return -2; // absente
+    if (e.expiresAt === null) return -1; // présente, sans durée de vie
+    const ttl = e.expiresAt - Date.now();
+    return ttl <= 0 ? -2 : ttl;
   }
 
   async pexpire(key: string, milliseconds: number): Promise<number> {
