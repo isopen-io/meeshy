@@ -53,10 +53,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "data_export_info_body",
-          "status": "android-only"
-        },
-        {
           "androidName": "data_storage_cache_question",
           "status": "android-only"
         },
@@ -318,6 +314,14 @@
         },
         {
           "androidName": "settings_privacy_analytics_question",
+          "status": "android-only"
+        },
+        {
+          "androidName": "settings_privacy_attach_city_to_publications",
+          "status": "android-only"
+        },
+        {
+          "androidName": "settings_privacy_attach_city_to_publications_subtitle",
           "status": "android-only"
         },
         {

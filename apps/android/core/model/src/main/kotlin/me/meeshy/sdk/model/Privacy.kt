@@ -40,7 +40,6 @@ public enum class PrivacyInfoTopic {
     ONLINE_STATUS,
     NOTIFY_CONTACTS_ON_RETURN,
     HIDE_FROM_CONTACT_SEARCH,
-    ATTACH_CITY_TO_PUBLICATIONS,
     CALLS_NON_CONTACTS,
     ANALYTICS,
 }
@@ -159,7 +158,6 @@ public object PrivacyCatalog {
         PrivacyToggle.SHOW_ONLINE_STATUS -> PrivacyInfoTopic.ONLINE_STATUS
         PrivacyToggle.NOTIFY_CONTACTS_ON_RETURN -> PrivacyInfoTopic.NOTIFY_CONTACTS_ON_RETURN
         PrivacyToggle.HIDE_PROFILE_FROM_SEARCH -> PrivacyInfoTopic.HIDE_FROM_CONTACT_SEARCH
-        PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS -> PrivacyInfoTopic.ATTACH_CITY_TO_PUBLICATIONS
         PrivacyToggle.ALLOW_CALLS_FROM_NON_CONTACTS -> PrivacyInfoTopic.CALLS_NON_CONTACTS
         PrivacyToggle.ALLOW_ANALYTICS -> PrivacyInfoTopic.ANALYTICS
         else -> null
