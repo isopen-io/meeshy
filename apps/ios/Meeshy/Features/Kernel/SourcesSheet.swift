@@ -258,22 +258,25 @@ enum SourceFiles {
         }
     }
 
-    /// Retire un fichier remis par cette feuille, une fois l'hôte en a fait sa copie. Tout autre fichier est laissé.
+    /// Retire un fichier remis par cette feuille (et son dossier), une fois l'hôte en a fait sa copie.
+    /// Tout autre fichier est laissé.
     static func discard(_ url: URL) {
+        let folder = url.resolvingSymlinksInPath().deletingLastPathComponent()
         guard url.isFileURL,
-              url.resolvingSymlinksInPath().deletingLastPathComponent().path == directory.resolvingSymlinksInPath().path
+              folder.deletingLastPathComponent().path == directory.resolvingSymlinksInPath().path
         else { return }
-        try? FileManager.default.removeItem(at: url)
+        try? FileManager.default.removeItem(at: folder)
     }
 
     private static var directory: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("sources", isDirectory: true)
     }
 
+    /// Un dossier par fichier : le nom d'origine reste intact, et c'est lui que l'envoi déclare.
     private static func destination(for name: String) -> URL {
-        let dir = directory
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("\(UUID().uuidString.prefix(6))-\(name.replacingOccurrences(of: "/", with: "_"))")
+        let folder = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "_"))
     }
 
     static func download(_ urlString: String, name: String) async -> URL? {

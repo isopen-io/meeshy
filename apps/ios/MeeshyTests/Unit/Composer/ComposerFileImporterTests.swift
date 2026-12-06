@@ -41,6 +41,15 @@ final class ComposerFileImporterTests: XCTestCase {
         XCTAssertTrue(result.importedAny)
         XCTAssertEqual(result.copies.count, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.deletingLastPathComponent().path))
+    }
+
+    func test_importFiles_sourcesSheetFile_keepsItsOriginalName() throws {
+        let source = try XCTUnwrap(SourceFiles.write(Data("scène".utf8), name: "vacances.jpg"))
+
+        let result = importCopies([source])
+
+        XCTAssertEqual(result.copies.first?.fileName, "vacances.jpg")
     }
 
     func test_importFiles_fileOutsideSourcesSheet_isKept() throws {
