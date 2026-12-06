@@ -26,6 +26,10 @@ const ContentLinkCards = lazy(() => import('@/components/content-link-cards').th
  *   `children`, qui n'est pas appelé si plus rien ne reste à lire ;
  * - `excludePostId` : le contenu qui porte la légende ne se cite pas lui-même ;
  * - `cardProbe` : la prise de l'hôte, posée sur le cadre de la carte.
+ *
+ * Le cadre se pose au DÉBUT de la colonne, à la largeur de la carte : étiré,
+ * il prendrait le geste sur toute la largeur du pied, et le tap à côté de la
+ * carte n'avancerait plus la story ni ne mettrait le réel en pause.
  */
 export function CaptionWithContentCard({
   linkSource,
@@ -53,7 +57,7 @@ export function CaptionWithContentCard({
         {children}
       </EmbeddedLinkText>
       {candidates.length === 0 ? null : (
-        <div {...cardProbe} {...{ [CLAIMS_GESTURE_ATTRIBUTE]: '' }} className="pointer-events-auto">
+        <div {...cardProbe} {...{ [CLAIMS_GESTURE_ATTRIBUTE]: '' }} className="pointer-events-auto self-start">
           <Suspense fallback={null}>
             <ContentLinkCards candidates={candidates} {...exclusion} />
           </Suspense>

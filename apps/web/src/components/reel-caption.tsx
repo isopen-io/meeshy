@@ -33,7 +33,9 @@ type CaptionLook = {
  * LA LÉGENDE D'UN RÉEL — dans le lecteur comme sur la carte du fil. `contentCard`
  * (le lecteur seul) : le lien d'un contenu Meeshy écrit dans la légende devient
  * sa carte sous elle, et son adresse quitte le texte lu (décision #21305) ; le
- * réel ne se cite pas lui-même.
+ * réel ne se cite pas lui-même. La légende et la carte se posent dans la
+ * colonne du chrome, sans cadre de plus : une légende qui porte une adresse se
+ * dispose comme une autre.
  */
 export function ReelCaption({
   text,
@@ -62,19 +64,17 @@ export function ReelCaption({
   );
   if (contentCard === undefined || !mayCarryLink(text.original)) return body(read.full);
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1">
-      <Suspense fallback={body(read.full)}>
-        <CaptionWithContentCard
-          linkSource={text.original}
-          served={read.full}
-          trackingLinks={text.trackingLinks}
-          excludePostId={contentCard.excludePostId}
-          cardProbe={{ 'data-reel-content-card': '' }}
-        >
-          {body}
-        </CaptionWithContentCard>
-      </Suspense>
-    </div>
+    <Suspense fallback={body(read.full)}>
+      <CaptionWithContentCard
+        linkSource={text.original}
+        served={read.full}
+        trackingLinks={text.trackingLinks}
+        excludePostId={contentCard.excludePostId}
+        cardProbe={{ 'data-reel-content-card': '' }}
+      >
+        {body}
+      </CaptionWithContentCard>
+    </Suspense>
   );
 }
 
