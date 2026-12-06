@@ -57,6 +57,7 @@ import me.meeshy.sdk.model.call.CallSelfTileLaw
 import me.meeshy.sdk.model.call.CallSelfTileScale
 import me.meeshy.sdk.model.call.CallTileSize
 import me.meeshy.sdk.model.call.IncomingAcceptGlyph
+import me.meeshy.sdk.model.call.IncomingAcceptCaption
 import me.meeshy.sdk.model.call.IncomingCallAction
 import me.meeshy.sdk.model.call.IncomingCallChoices
 import me.meeshy.sdk.model.call.IncomingCallLayout
@@ -478,7 +479,14 @@ private fun IncomingChoice(action: IncomingCallAction, acceptsVideo: Boolean, la
             R.string.call_incoming_answer_no_video_label,
             R.string.call_incoming_answer_no_video_hint,
         )
-        IncomingCallAction.Accept -> Triple(R.string.call_incoming_accept, R.string.call_action_accept, R.string.call_incoming_accept_hint)
+        IncomingCallAction.Accept -> Triple(
+            when (layout.acceptCaption) {
+                IncomingAcceptCaption.Accept -> R.string.call_action_accept
+                IncomingAcceptCaption.Answer -> R.string.call_incoming_accept
+            },
+            R.string.call_action_accept,
+            R.string.call_incoming_accept_hint,
+        )
     }
     IncomingAction(
         look = look,
