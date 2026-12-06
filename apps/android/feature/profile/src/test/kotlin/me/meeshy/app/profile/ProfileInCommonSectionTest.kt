@@ -72,7 +72,7 @@ class ProfileInCommonSectionTest {
                 ProfileInCommonParts(
                     digest = digest,
                     shownFilter = filter ?: digest.defaultFilter,
-                    shownMedia = shownMedia ?: (filter ?: digest.defaultFilter)?.let(digest::media).orEmpty(),
+                    shownMedia = shownMedia ?: (filter ?: digest.defaultFilter)?.let { digest.media(it) }.orEmpty(),
                     accentHex = "6366F1",
                     onSelectFilter = {},
                     onOpenImage = onOpenImage,

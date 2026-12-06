@@ -170,8 +170,10 @@ class RouteManifestRatchetTest {
          * on vote dans le fil et « Voir les résultats » ouvre ses résultats en direct).
          * 181 : moins `GET /users/:id/in-common`, que porte `UserInCommonApi` (#19414 : la Vitrine d'un autre dit ses
          * conversations, communautés, amis et médias en commun).
+         * 183 : plus les deux routes de « Tu as la charge ? » (`POST /relations/:userId/battery/ask` et
+         * `/relations/battery/asks/:askId/answer`, commit 1a3f8eeeb6), servies par la passerelle avant leur écran Android.
          */
-        const val TO_PORT_CEILING = 181
+        const val TO_PORT_CEILING = 183
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 
