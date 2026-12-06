@@ -136,6 +136,9 @@ public extension RelationsEndpoint {
     var rejectionPolicy: MeeshyEndpointRejectionPolicy {
         switch self {
         case .byUserIdRitual, .byUserIdLevel, .byUserIdBatteryPull: return .structured
+        // « Tu as la charge ? » : `BATTERY_PULL_TOO_SOON`, `BATTERY_PULL_FORBIDDEN`, `BATTERY_ASK_GONE` changent ce que
+        // l'écran dit (« déjà demandé », bouton retiré, « la demande a expiré »).
+        case .byUserIdBatteryAsk, .batteryAsksByAskIdAnswer: return .structured
         // `RELATION_BLOOD_LOCKED` (409, #20361) : une coupure envers un Sang verrouillé ; l'écran lit le code, jamais la phrase.
         case .byUserIdSettings, .byUserIdBatterySettings, .byUserIdFallSettings, .byUserIdInactivitySettings,
              .byUserIdPhoneCallSettings, .byUserIdPhoneReachabilitySettings, .byUserIdBloodBundle: return .structured

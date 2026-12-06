@@ -113,10 +113,12 @@ internal fun ConversationRowAvatar(
                 modifier = gestures?.let { avatarSpeech(it, name, moodEmoji, here, storyRing) } ?: Modifier,
             )
             LastSeenTooltip(lastSeen.tip)
-            // La batterie du pair (#14147) : rien hors épisode, lue au plus bas niveau.
-            BatteryAvatarBadge(userId = peerUserId, name = name, modifier = Modifier.align(Alignment.BottomStart))
-            // Son téléphone injoignable (#18737) : rien quand il répond.
-            PhoneReachabilityAvatarBadge(userId = peerUserId, name = name, modifier = Modifier.align(Alignment.TopStart))
+            // La batterie du pair (#14147) : EN HAUT À GAUCHE, par-dessus l'avatar, le niveau écrit dans l'icône
+            // (spec 2026-12-06 § 3) ; rien hors épisode ni sans réponse à « Tu as la charge ? ». Le bas à gauche reste au
+            // niveau de cercle, le bas à droite à la présence.
+            BatteryAvatarBadge(userId = peerUserId, name = name, modifier = Modifier.align(Alignment.TopStart))
+            // Son téléphone injoignable (#18737) : rien quand il répond — en haut à droite, le haut gauche est à la batterie.
+            PhoneReachabilityAvatarBadge(userId = peerUserId, name = name, modifier = Modifier.align(Alignment.TopEnd))
         }
     }
 }

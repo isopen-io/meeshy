@@ -68,8 +68,6 @@ const SANS_LECTEUR: ReadonlyMap<string, string> = new Map([
   ['affiliate:referral-joined', "ÉMIS — `announceAffiliateReferral` vers la SEULE room du parrain à une relation neuve (#19446). Lecteurs : le billet Parrainage (#18857)."],
   ['friend-request:updated', "ÉMIS — `FriendRequestMessageTranslationService` (via `friend-requests-core.ts`) vers la SEULE room du destinataire quand le mot d'une demande vient d'être traduit (#19361), sans contenu. Lecteurs : la liste des demandes reçues (#18857), qui relit la demande ; d'ici là la relecture manuelle suffit."],
   ['e2ee:own-device-retired', 'ÉMIS — `own-device-announcements.ts` au retrait d\'une génération (#19156). Lecteurs : lots clients 4, 5 et 6.'],
-  ['battery:asked', "ÉMIS — `batteryAsk.ts` (`emitTo(deps, targetId, SERVER_EVENTS.BATTERY_ASKED, …)`) au destinataire d'une demande « Tu as la charge ? », doublé d'une notification à deux actions (#19566). Lecteurs : le lot client (web d'abord) qui affichera la demande en direct ; la notification suffit d'ici là."],
-  ['battery:ask-answered', "ÉMIS — `batteryAsk.ts` (`emitTo(deps, stored.askerId, SERVER_EVENTS.BATTERY_ASK_ANSWERED, …)`) au demandeur quand la cible répond Oui ou Non (#19566). Lecteurs : le même lot client ; `POST /relations/battery/asks/:askId/answer` reste le seul chemin servi en attendant."],
 ]);
 
 const contract = readContractPayloads();

@@ -109,6 +109,7 @@ const FAMILY_TYPES: Readonly<Record<FamilyCategory, readonly string[]>> = {
     'contact_recently_active',
     'blood_proximity',
     'device_battery',
+    'device_battery_ask',
     'device_unreachable',
     'inactivity_alert',
     'STATUS_UPDATE',

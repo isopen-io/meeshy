@@ -73,6 +73,8 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
         switch notificationType {
         case .deviceBattery:
             return String(format: String(localized: "notification.deviceBattery.fallbackTitle", defaultValue: "Batterie de %@", bundle: .main), actorName)
+        case .deviceBatteryAsk:
+            return String(format: String(localized: "notification.deviceBatteryAsk.fallbackTitle", defaultValue: "%@ demande si tu as la charge", bundle: .main), actorName)
         case .wellnessCheck:
             return String(localized: "notification.wellnessCheck.fallbackTitle", defaultValue: "Tout va bien ?", bundle: .main)
         case .inactivityAlert:
@@ -120,7 +122,7 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
             return String(format: String(localized: "notification.contactRecentlyActive.fallbackTitle", defaultValue: "%@ était sur Meeshy récemment", bundle: .main), actorName)
         case .relationAcquaintance:
             return String(format: String(localized: "notification.relationAcquaintance.fallbackTitle", defaultValue: "%@ est maintenant une Connaissance", bundle: .main), actorName)
-        case .deviceBattery, .deviceUnreachable, .wellnessCheck, .inactivityAlert, .bloodProximity:
+        case .deviceBattery, .deviceBatteryAsk, .deviceUnreachable, .wellnessCheck, .inactivityAlert, .bloodProximity:
             return phoneStateFallbackTitle(actorName: actorName)
         case .gameDuoInvited:
             return String(
