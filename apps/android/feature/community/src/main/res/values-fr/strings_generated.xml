@@ -7,6 +7,7 @@
     <string name="community_add_channel_move_confirm_title">Déplacer cette conversation ?</string>
     <string name="community_add_channel_other_community">Autre communauté</string>
     <string name="community_add_channel_search_prompt">Rechercher une conversation...</string>
+    <string name="community_addition_too_many">Au plus %1$d personnes peuvent entrer d’un coup dans une communauté.</string>
     <string name="community_back">Retour</string>
     <string name="community_common_cancel">Annuler</string>
     <string name="community_common_close">Fermer</string>
