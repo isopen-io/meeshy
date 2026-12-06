@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderToReadableStream } from 'react-dom/server';
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { REEL_STUDIO } from '@/lib/api/fixtures-reels';
@@ -19,14 +20,37 @@ import { ReelPage } from './reel-page';
  * restent touchables, chacun à sa place (dans l'app, ou dans un nouvel onglet).
  */
 
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
 beforeAll(async () => {
   ensureHappyDomRegistered();
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
 });
 
 afterAll(async () => {
+  await act(async () => {});
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });
+
+const mounted: { readonly root: Root; readonly container: HTMLElement }[] = [];
+
+afterEach(() => {
+  mounted.splice(0).forEach(({ root, container }) => {
+    act(() => root.unmount());
+    container.remove();
+  });
+});
+
+/** Les modules chargés à la demande (légende à carte, carte) se résolvent sur quelques tours de boucle. */
+const settle = async (rounds = 8): Promise<void> => {
+  if (rounds === 0) return;
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  await settle(rounds - 1);
+};
 
 const NOW = new Date('2026-09-14T09:00:00.000Z');
 const SHARED_ID = '66f0c0ffee0000000000c0de';
@@ -46,26 +70,30 @@ async function reelWithCaption(content: string): Promise<HTMLElement> {
   const client = new QueryClient();
   client.setQueryData(postQueryKey(SHARED_ID), SHARED);
   const model = resolveFeedCardModel({ ...REEL_STUDIO, id: REEL_ID, content }, { preferredLanguages: ['fr'], now: NOW });
-  const stream = await renderToReadableStream(
-    <QueryClientProvider client={client}>
-      <ReelPage
-        model={model}
-        index={0}
-        count={1}
-        mode="warm"
-        soundOn={false}
-        language="fr"
-        preferredLanguages={['fr']}
-        onToggleSound={() => undefined}
-        onGesture={() => undefined}
-        onShare={() => undefined}
-        onSoundBlocked={() => undefined}
-      />
-    </QueryClientProvider>,
-  );
-  await stream.allReady;
   const container = document.createElement('div');
-  container.innerHTML = await new Response(stream).text();
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  mounted.push({ root, container });
+  await act(async () => {
+    root.render(
+      <QueryClientProvider client={client}>
+        <ReelPage
+          model={model}
+          index={0}
+          count={1}
+          mode="warm"
+          soundOn={false}
+          language="fr"
+          preferredLanguages={['fr']}
+          onToggleSound={() => undefined}
+          onGesture={() => undefined}
+          onShare={() => undefined}
+          onSoundBlocked={() => undefined}
+        />
+      </QueryClientProvider>,
+    );
+  });
+  await settle();
   return container;
 }
 

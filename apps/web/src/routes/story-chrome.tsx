@@ -19,6 +19,7 @@ import type { CanvasDocument } from '@/lib/canvas/document';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { languageColor } from '@/lib/languages';
+import { mayCarryLink } from '@/lib/links/may-carry-link';
 import { impact } from '@/lib/view/haptics';
 
 import type { StoryCaption } from './story-parts';
@@ -375,7 +376,6 @@ export function StoryBottomBar({
  * lecteur de stories garde son plafond de première peinture.
  */
 const StoryCaptionWithCard = lazy(() => import('@/components/caption-content-card'));
-const MAY_CARRY_LINK = /https?:\/\//i;
 
 function StoryContentCaption({
   caption,
@@ -389,7 +389,7 @@ function StoryContentCaption({
   readonly style: CSSProperties;
 }) {
   const plain = <ViewerCaption text={caption.text} trackingLinks={trackingLinks} className="text-body" style={style} lang={caption.language} />;
-  if (!MAY_CARRY_LINK.test(caption.text)) return plain;
+  if (!mayCarryLink(caption.text)) return plain;
   return (
     <Suspense fallback={plain}>
       <StoryCaptionWithCard caption={caption} trackingLinks={trackingLinks} style={style} {...(storyId === undefined ? {} : { storyId })} />
