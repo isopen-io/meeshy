@@ -84,6 +84,10 @@
     <string name="settings_packs_title">Negozio</string>
     <string name="settings_privacy_analytics_info">Metriche d\'uso anonime: schermate aperte, funzioni usate, arresti anomali. Mai il contenuto dei messaggi né i contatti.</string>
     <string name="settings_privacy_analytics_question">Cosa misura l\'analisi?</string>
+    <string name="settings_privacy_attach_city_to_publications">Aggiungi la mia città ai miei post</string>
+    <string name="settings_privacy_attach_city_to_publications_info">Solo la città, mai la tua posizione esatta. Colloca i tuoi post sulla mappa quando non indichi alcun luogo.</string>
+    <string name="settings_privacy_attach_city_to_publications_question">Cosa accompagna i miei post?</string>
+    <string name="settings_privacy_attach_city_to_publications_subtitle">I tuoi post mostrano la città da cui sono stati pubblicati.</string>
     <string name="settings_privacy_calls_non_contacts_info">Gli altri vedono che accetti solo chiamate dai tuoi amici.</string>
     <string name="settings_privacy_calls_non_contacts_question">Gli altri sanno che rifiuto le chiamate?</string>
     <string name="settings_privacy_calls_non_contacts_subtitle">Se disattivato, solo i tuoi amici possono far squillare il tuo telefono.</string>
