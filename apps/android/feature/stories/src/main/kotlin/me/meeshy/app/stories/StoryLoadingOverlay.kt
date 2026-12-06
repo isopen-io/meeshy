@@ -50,6 +50,7 @@ internal fun StoryLoadingOverlay(
     coverUrl: String?,
     progress: Float,
     modifier: Modifier = Modifier,
+    spinner: Boolean = true,
 ) {
     val progressNow by rememberUpdatedState(progress)
     var spinnerArmed by remember(slideKey) { mutableStateOf(false) }
@@ -84,7 +85,7 @@ internal fun StoryLoadingOverlay(
             if (!coverUrl.isNullOrEmpty()) {
                 AsyncImage(model = coverUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
-            if (StoryLoadingOverlayPolicy.showsSpinner(spinnerArmed, progress.toDouble())) {
+            if (spinner && StoryLoadingOverlayPolicy.showsSpinner(spinnerArmed, progress.toDouble())) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.align(Alignment.Center).size(80.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)),
