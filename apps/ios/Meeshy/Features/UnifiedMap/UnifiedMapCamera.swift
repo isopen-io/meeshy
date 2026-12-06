@@ -12,6 +12,9 @@ struct UnifiedMapCamera: Equatable {
     /// Le rayon montré autour d'un lieu ou de moi, à l'ouverture et au bouton.
     static let aroundRadiusMeters: Double = 1_500
     static let peopleMargin = 1.6
+    /// La part du bas de la carte que ma carte de configuration ouverte peut couvrir (#22199) : le cadrage se pose
+    /// au-dessus, pour que la carte ne masque jamais mon épingle.
+    static let selfCardClearance = 0.4
 
     private(set) var focus: LocationMapFocus?
     private var hasFramedOpening = false
@@ -19,12 +22,12 @@ struct UnifiedMapCamera: Equatable {
 
     /// Le cadrage d'ouverture, rejoué à chaque donnée qui arrive tant qu'il n'a pas eu lieu.
     mutating func settle(opening: UnifiedMapOpening, me: UnifiedMapPoint?, people: [UnifiedMapPoint],
-                         peopleAreSettled: Bool) {
+                         peopleAreSettled: Bool, bottomClearance: Double = 0) {
         guard !hasFramedOpening,
               let region = Self.openingRegion(opening, me: me, people: people, peopleAreSettled: peopleAreSettled)
         else { return }
         hasFramedOpening = true
-        play(region)
+        play(Self.clearing(region, bottom: bottomClearance))
     }
 
     /// Le vol du modèle vers la personne choisie. Un vol déjà joué ne rejoue pas ; un nouveau jeton rejoue toujours.
@@ -36,10 +39,20 @@ struct UnifiedMapCamera: Equatable {
     }
 
     /// Le bouton « ma position ».
-    mutating func located(_ me: UnifiedMapPoint) {
+    mutating func located(_ me: UnifiedMapPoint, bottomClearance: Double = 0) {
         guard let region = Self.around(me) else { return }
         hasFramedOpening = true
-        play(region)
+        play(Self.clearing(region, bottom: bottomClearance))
+    }
+
+    /// La même région, montrée dans la part HAUTE de la carte : son bord haut ne bouge pas, l'étendue grandit d'autant
+    /// que le bas est couvert.
+    static func clearing(_ region: LocationMapRegion, bottom share: Double) -> LocationMapRegion {
+        guard share > 0, share < 1 else { return region }
+        let delta = region.latitudeDelta / (1 - share)
+        let top = region.centerLatitude + region.latitudeDelta / 2
+        return LocationMapRegion(centerLatitude: top - delta / 2, centerLongitude: region.centerLongitude,
+                                 latitudeDelta: delta, longitudeDelta: region.longitudeDelta)
     }
 
     private mutating func play(_ region: LocationMapRegion) {
