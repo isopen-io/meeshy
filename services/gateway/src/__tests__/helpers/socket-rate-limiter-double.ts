@@ -63,8 +63,13 @@ export type LimiterDoubleProbes = {
    * Le reste de fenêtre, quand la suite le pilote (son `mockGetRateLimitInfo`).
    * En SECONDES-vers-millisecondes comme `getRateLimitInfo` : la clé lue est
    * `resetIn`, en millisecondes, exactement comme le vrai limiteur la rend.
+   *
+   * Si la suite y joint un `resetTime`, c'est lui que `spend` rend comme
+   * IDENTITÉ de fenêtre (#22029) : une suite qui pin « la fenêtre chargée
+   * voyage avec le rendu » a besoin de la voir, et la lui imposer depuis une
+   * constante rendrait son témoin inerte.
    */
-  readonly resetIn?: (...args: unknown[]) => { resetIn: number };
+  readonly resetIn?: (...args: unknown[]) => { resetIn: number; resetTime?: number };
 };
 
 /**
@@ -76,11 +81,14 @@ export function limiterSpendPortFrom(probes: LimiterDoubleProbes): {
   giveBack: (...args: unknown[]) => Promise<void>;
 } {
   return {
-    spend: async (...args: unknown[]): Promise<RateLimitSpend> => ({
-      allowed: await probes.allowed(...args),
-      window: DOUBLE_SPEND_WINDOW,
-      resetInMs: probes.resetIn ? probes.resetIn(...args).resetIn : DOUBLE_RESET_IN_MS,
-    }),
+    spend: async (...args: unknown[]): Promise<RateLimitSpend> => {
+      const info = probes.resetIn?.(...args);
+      return {
+        allowed: await probes.allowed(...args),
+        window: info?.resetTime ?? DOUBLE_SPEND_WINDOW,
+        resetInMs: info ? info.resetIn : DOUBLE_RESET_IN_MS,
+      };
+    },
     giveBack: async (): Promise<void> => undefined,
   };
 }
@@ -107,6 +115,16 @@ export function limiterModuleDouble(input: {
   readonly probes: LimiterDoubleProbes;
   /** Ce que la suite veut exposer en plus ou à la place (son propre `checkLimit` espionné). */
   readonly instance?: Record<string, unknown>;
+  /**
+   * Ce que la suite surcharge au niveau du MODULE, pas de l'instance —
+   * `checkSocketRateLimit` pour l'essentiel, que 49 harnais pilotent.
+   *
+   * Il est distinct d'`instance` parce que les deux niveaux ont perdu des
+   * choses différentes (#22029) : la TABLE au module, une MÉTHODE à l'instance.
+   * Les fondre en un seul paramètre rendrait indécidable, au site d'appel,
+   * lequel des deux on prolonge.
+   */
+  readonly module?: Record<string, unknown>;
 }): Record<string, unknown> {
   const instance = {
     checkLimit: async (...args: unknown[]): Promise<boolean> => input.probes.allowed(...args),
@@ -114,6 +132,7 @@ export function limiterModuleDouble(input: {
       input.probes.resetIn ? input.probes.resetIn(...args) : { resetIn: DOUBLE_RESET_IN_MS },
     reset: (): void => undefined,
     destroy: (): void => undefined,
+    getTrackedCount: (): number => 0,
     ...limiterSpendPortFrom(input.probes),
     ...(input.instance ?? {}),
   };
@@ -123,5 +142,6 @@ export function limiterModuleDouble(input: {
       return instance;
     } as unknown as new () => typeof instance,
     getSocketRateLimiter: () => instance,
+    ...(input.module ?? {}),
   };
 }
