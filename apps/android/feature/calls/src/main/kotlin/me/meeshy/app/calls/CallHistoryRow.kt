@@ -19,6 +19,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SwipeToDismissBox
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -104,13 +106,19 @@ internal fun CallHistoryRow(
             }
         },
     ) {
-        CallHistoryRowContent(
-            record = record,
-            onOpen = onOpen,
-            onRedial = onRedial,
-            modifier = Modifier
-                .semantics { customActions = listOf(CustomAccessibilityAction(hideLabel) { onHide(); true }) },
-        )
+        Column {
+            CallHistoryRowContent(
+                record = record,
+                onOpen = onOpen,
+                onRedial = onRedial,
+                modifier = Modifier
+                    .semantics { customActions = listOf(CustomAccessibilityAction(hideLabel) { onHide(); true }) },
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = SEPARATOR_INSET).testTag(CALL_JOURNAL_SEPARATOR_TAG),
+                color = MeeshyTheme.tokens.textMuted.copy(alpha = MeeshyOpacity.light),
+            )
+        }
     }
 }
 
@@ -126,7 +134,7 @@ private fun CallHistoryRowContent(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = MeeshySpacing.lg, end = MeeshySpacing.xs, top = MeeshySpacing.sm, bottom = MeeshySpacing.sm),
+            .padding(horizontal = MeeshySpacing.xl, vertical = MeeshySpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val spokenLabel = spokenLabel(record, name)
@@ -305,3 +313,8 @@ private fun spokenLabel(record: CallRecord, name: String): String {
     val duration = record.durationLabel.ifBlank { null }?.let { "${stringResource(R.string.call_detail_duration)} $it" }
     return CallJournalLabels.accessibility(name, record.participantsLabel, direction, type, age, duration)
 }
+
+/** Le filet sous une rangée du journal (iOS `Divider().padding(.leading, 70)`). */
+internal const val CALL_JOURNAL_SEPARATOR_TAG = "call-journal-separator"
+
+private val SEPARATOR_INSET = 70.dp
