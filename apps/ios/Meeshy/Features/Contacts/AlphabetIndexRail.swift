@@ -116,6 +116,11 @@ struct AlphabetLetterHeader: View, Equatable {
 
     @Environment(\.colorScheme) private var colorScheme
 
+    /// Feuille : seule la lettre compte, le thème passe par l'environnement.
+    static func == (lhs: AlphabetLetterHeader, rhs: AlphabetLetterHeader) -> Bool {
+        lhs.letter == rhs.letter
+    }
+
     var body: some View {
         Text(verbatim: letter)
             .font(.footnote.weight(.bold))
