@@ -4,8 +4,9 @@ import MeeshyUI
 
 // MARK: - Le verre d'une personne
 
-/// Le verre des cartes et des lignes de la vue Amis (#21354) : le verre du kit, lavé d'une teinte — celle de la
-/// personne. Sous « réduire la transparence », le kit le rend plein. À poser en dernier, après la taille.
+/// Le verre des cartes de suggestion de la vue Amis (#21354) : le verre du kit, lavé d'une teinte — celle de la
+/// personne. Les amis et les demandes, eux, sont des lignes plates (#22108). Sous « réduire la transparence », le kit
+/// le rend plein. À poser en dernier, après la taille.
 struct FriendsGlass: ViewModifier {
     let tint: Color
     var cornerRadius: CGFloat = MeeshyRadius.lg

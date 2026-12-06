@@ -12,6 +12,8 @@ import MeeshyUI
 /// La règle est pure : elle croise les listes chargées avec l'état VIVANT des relations (`FriendshipCache`),
 /// que les événements `friend-request:*` tiennent à jour. Une demande retirée, refusée ou acceptée ailleurs
 /// quitte donc sa section sans relecture réseau.
+///
+/// Les demandes se rangent par `PeopleOrder.requests` : l'ordre ne dépend pas de celui des pages.
 nonisolated struct FriendsSections: Equatable {
     let toAnswer: [FriendRequest]
     let friends: [FriendRequestUser]
@@ -55,12 +57,12 @@ nonisolated struct FriendsSections: Equatable {
         isHydrated: Bool,
         status: (String) -> FriendshipStatus
     ) -> FriendsSections {
-        let toAnswer = received.filter { request in
+        let toAnswer = PeopleOrder.requests(received).filter { request in
             guard isHydrated else { return true }
             if case .pendingReceived = status(request.senderId) { return true }
             return false
         }
-        let pending = sent.filter { request in
+        let pending = PeopleOrder.requests(sent).filter { request in
             guard isHydrated else { return true }
             if case .pendingSent = status(request.receiverId) { return true }
             return false

@@ -224,9 +224,11 @@ final class RequestsViewModel: ObservableObject {
         // hitting the gateway. If we persisted first and invalidated after,
         // the invalidation would mark our optimistic write as expired —
         // defeating the whole point of the persist.
+        let friendsStore = await CacheCoordinator.shared.friends
+        let knownFriends = await friendsStore.loadIgnoringExpiry(for: FriendshipCache.PersistenceKeys.friendsList)?.items ?? []
         await FriendshipCache.shared.invalidatePersistedFriendCaches()
         if let acceptedSender {
-            await Self.persistAcceptedFriend(acceptedSender)
+            await Self.persistAcceptedFriend(acceptedSender, joining: knownFriends, into: friendsStore)
         }
         HapticFeedback.success()
         observeOutcome(
@@ -378,15 +380,17 @@ final class RequestsViewModel: ObservableObject {
     /// Merge the accepted sender into the persistent `friends_list` GRDB
     /// cache so Contacts can show the new contact on its next cold load,
     /// without having to wait for `ContactsListViewModel` to observe the
-    /// mutation and trigger a network refetch. Read-merge-write under the
-    /// store's actor isolation.
-    private static func persistAcceptedFriend(_ user: FriendRequestUser) async {
-        let store = await CacheCoordinator.shared.friends
+    /// mutation and trigger a network refetch. `known` est lu AVANT
+    /// l'invalidation, qui efface la ligne : sans lui, le nouvel ami la
+    /// remplacerait seul. Il prend sa place dans `PeopleOrder`, pas la
+    /// queue (#22109).
+    private static func persistAcceptedFriend(
+        _ user: FriendRequestUser,
+        joining known: [FriendRequestUser],
+        into store: GRDBCacheStore<String, FriendRequestUser>
+    ) async {
         let key = FriendshipCache.PersistenceKeys.friendsList
-        let existing = await store.load(for: key).snapshot() ?? []
-        guard !existing.contains(where: { $0.id == user.id }) else { return }
-        var merged = existing
-        merged.append(user)
+        let merged = PeopleOrder.friends(known.filter { $0.id != user.id } + [user])
         await bestEffort("requestsViewModel.store.save", category: .cache) { try await store.save(merged, for: key) }
     }
 }

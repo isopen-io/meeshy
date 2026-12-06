@@ -71,7 +71,7 @@ struct ComposerPanelFrame: ViewModifier {
 
     /// Une rangée de vignettes reste atteignable ; en dessous, la feuille
     /// grandit (`keepsComposerBelowSheetHeader`).
-    static let floor: CGFloat = 96
+    static let floor: CGFloat = ComposerPanelHandleLaw.minimumHeight
 
     func body(content: Content) -> some View {
         if yields {

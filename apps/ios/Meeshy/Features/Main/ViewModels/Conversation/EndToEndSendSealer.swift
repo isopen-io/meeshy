@@ -305,7 +305,7 @@ extension EndToEndSendSealer {
             for: viewModel.conversationId,
             opening: viewModel.encryptionModeAtOpening,
             cached: viewModel.currentConversation?.encryptionMode,
-            trail: viewModel.messages,
+            trail: viewModel.derived.endToEndTrailSummary(of: viewModel.messages),
             isDirect: viewModel.isDirect
         )
         self.init(
@@ -360,54 +360,89 @@ enum EncryptionSwitchNoticeTrail {
     /// La première trace du bout en bout dans le fil : un avis d'activation ou
     /// un message chiffré de bout en bout.
     static func endToEndShownAt(in messages: [Message]) -> Date? {
-        [activationShownAt(in: messages), endToEndMessageShownAt(in: messages)].compactMap { $0 }.min()
+        EndToEndTrailSummary(trail: messages).endToEndShownAt
     }
 
+    static func ambiguousEncryptedMessageShown(in messages: [Message]) -> Bool {
+        EndToEndTrailSummary(trail: messages).ambiguousEncryptedMessageShown
+    }
+
+    static func endToEndMessageShownAt(in messages: [Message]) -> Date? {
+        EndToEndTrailSummary(trail: messages).endToEndMessageShownAt
+    }
+
+    static func acknowledgedEndToEndMessageShownAt(in messages: [Message]) -> Date? {
+        EndToEndTrailSummary(trail: messages).acknowledgedEndToEndMessageShownAt
+    }
+
+    static func activationShownAt(in messages: [Message]) -> Date? {
+        EndToEndTrailSummary(trail: messages).activationShownAt
+    }
+}
+
+/// Ce que le FIL affiche du bout en bout, lu en UNE passe (#22105). Le
+/// composeur relit le refus de pièce une quinzaine de fois par rendu : quatre
+/// parcours du fil par lecture gelaient la frappe sur un long fil. Le résumé
+/// ne dépend que des messages ; `ConversationDerivedCache` le garde jusqu'à
+/// la révision suivante de `messages`, et la mémoire du compte se relit à
+/// chaque lecture (fail-closed, #12949).
+struct EndToEndTrailSummary: Equatable {
+    /// Le premier avis d'activation du bout en bout affiché.
+    var activationShownAt: Date?
     /// Le premier message chiffré DE BOUT EN BOUT affiché : déchiffré sur cet
     /// appareil, ou annoncé `e2ee`. Ni un message chiffré au repos par le
     /// serveur (`server`, `hybrid`), ni un message chiffré sans mode : la
     /// mémoire ne recule pas, et une trace ambiguë verrouillerait la
-    /// conversation pour toujours (audit #12985, B2 ; mesuré en staging et
-    /// en production : aucune occurrence).
+    /// conversation pour toujours (audit #12985, B2).
+    var endToEndMessageShownAt: Date?
+    /// Le même, parmi ceux que le SERVEUR a servis ou acquittés. Ma ligne
+    /// scellée en cours ou en échec porte le régime que cet envoi a choisi,
+    /// pas une preuve : elle scelle, elle ne s'apprend pas (#12999).
+    var acknowledgedEndToEndMessageShownAt: Date?
     /// Un message chiffré dont le mode ne PROUVE rien — chiffré sans mode, ou
     /// d'un mode inconnu — est affiché. Fail-closed : il scelle l'envoi en
-    /// cours, sans jamais s'écrire dans la mémoire du compte (revue de
-    /// sécurité #12985) : une vieille ligne ne scelle pas la conversation à
-    /// vie. Seuls `server` et `hybrid`, lisibles par le serveur, en sortent.
-    static func ambiguousEncryptedMessageShown(in messages: [Message]) -> Bool {
-        messages.contains { message in
-            message.messageSource != .system
-                && !message.isContentDecryptedOnDevice
-                && !EndToEndWireMode.isEndToEnd(message.encryptionMode)
-                && !DeviceTranslationEligibility.serverReadsMessage(
+    /// cours sans s'écrire dans la mémoire du compte (revue #12985). Seuls
+    /// `server` et `hybrid`, lisibles par le serveur, en sortent.
+    var ambiguousEncryptedMessageShown: Bool
+
+    static let empty = EndToEndTrailSummary(
+        activationShownAt: nil, endToEndMessageShownAt: nil,
+        acknowledgedEndToEndMessageShownAt: nil, ambiguousEncryptedMessageShown: false
+    )
+
+    var endToEndShownAt: Date? {
+        [activationShownAt, endToEndMessageShownAt].compactMap { $0 }.min()
+    }
+}
+
+extension EndToEndTrailSummary {
+    init(trail: [Message]) {
+        self = trail.reduce(into: .empty) { $0.note($1) }
+    }
+
+    private mutating func note(_ message: Message) {
+        guard message.messageSource != .system else {
+            if message.encryptionSwitchNotice?.enablesEndToEnd == true {
+                activationShownAt = Self.earliest(activationShownAt, message.createdAt)
+            }
+            return
+        }
+        let decrypted = message.isContentDecryptedOnDevice
+        let announcedEndToEnd = EndToEndWireMode.isEndToEnd(message.encryptionMode)
+        guard decrypted || announcedEndToEnd else {
+            ambiguousEncryptedMessageShown = ambiguousEncryptedMessageShown
+                || !DeviceTranslationEligibility.serverReadsMessage(
                     conversationEncryptionMode: nil, isEncrypted: message.isEncrypted, encryptionMode: message.encryptionMode
                 )
+            return
         }
+        endToEndMessageShownAt = Self.earliest(endToEndMessageShownAt, message.createdAt)
+        guard message.deliveryStatus.isAcknowledgedByServer else { return }
+        acknowledgedEndToEndMessageShownAt = Self.earliest(acknowledgedEndToEndMessageShownAt, message.createdAt)
     }
 
-    static func endToEndMessageShownAt(in messages: [Message]) -> Date? {
-        messages
-            .filter { $0.messageSource != .system && ($0.isContentDecryptedOnDevice || EndToEndWireMode.isEndToEnd($0.encryptionMode)) }
-            .map(\.createdAt)
-            .min()
-    }
-
-    /// Le premier message chiffré de bout en bout affiché que le SERVEUR a
-    /// servi ou acquitté. Ma ligne scellée en cours ou en échec porte le
-    /// régime que cet envoi a choisi, pas une preuve : elle scelle, elle ne
-    /// s'apprend pas — sans quoi une trace qui ne s'apprend jamais (chiffré
-    /// sans mode) s'apprendrait par la ligne qu'elle a fait sceller (#12999).
-    /// Le filtre lit l'état d'envoi, pas l'auteur : seule une ligne optimiste
-    /// n'est pas acquittée, et l'auteur dépend d'un compte qui peut manquer.
-    static func acknowledgedEndToEndMessageShownAt(in messages: [Message]) -> Date? {
-        endToEndMessageShownAt(in: messages.filter(\.deliveryStatus.isAcknowledgedByServer))
-    }
-
-    static func activationShownAt(in messages: [Message]) -> Date? {
-        messages
-            .filter { $0.messageSource == .system && $0.encryptionSwitchNotice?.enablesEndToEnd == true }
-            .map(\.createdAt)
-            .min()
+    private static func earliest(_ known: Date?, _ candidate: Date) -> Date {
+        known.map { min($0, candidate) } ?? candidate
     }
 }
 
@@ -436,12 +471,15 @@ extension EndToEndRegimeLedger {
     /// dans la mémoire, qui ne recule jamais (audit #12985, B2) : un groupe
     /// ne se verrouille pas pour toujours sur une trace.
     func seals(for conversationId: String, opening: String?, cached: String?, trail: [Message], isDirect: Bool) -> Bool {
-        let activation = EncryptionSwitchNoticeTrail.activationShownAt(in: trail)
-        let sealedMessage = EncryptionSwitchNoticeTrail.endToEndMessageShownAt(in: trail)
-        let provenMessage = EncryptionSwitchNoticeTrail.acknowledgedEndToEndMessageShownAt(in: trail)
-        let learned = isDirect ? [activation, provenMessage].compactMap { $0 }.min() : activation
+        seals(for: conversationId, opening: opening, cached: cached, trail: EndToEndTrailSummary(trail: trail), isDirect: isDirect)
+    }
+
+    func seals(for conversationId: String, opening: String?, cached: String?, trail: EndToEndTrailSummary, isDirect: Bool) -> Bool {
+        let learned = isDirect
+            ? [trail.activationShownAt, trail.acknowledgedEndToEndMessageShownAt].compactMap { $0 }.min()
+            : trail.activationShownAt
         let seals = self.seals(for: conversationId, opening: opening, cached: cached, activationShownAt: learned)
-        return seals || sealedMessage != nil || EncryptionSwitchNoticeTrail.ambiguousEncryptedMessageShown(in: trail)
+        return seals || trail.endToEndMessageShownAt != nil || trail.ambiguousEncryptedMessageShown
     }
 }
 

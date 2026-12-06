@@ -29,6 +29,21 @@ struct StickerSheetDestination {
     let onChoice: (StickerSheetChoice) -> Void
 }
 
+/// **Où la feuille est montée.** Présentée, elle pose ses crans et sa poignée ;
+/// posée dans le tiroir d'une barre (#22112), elle n'en pose aucun — sinon elle
+/// les imposerait à la feuille qui héberge la barre (les commentaires).
+enum StickerSheetPresentation {
+    case sheet
+    case embedded
+
+    var detents: Set<PresentationDetent>? {
+        switch self {
+        case .sheet: return [.medium, .large]
+        case .embedded: return nil
+        }
+    }
+}
+
 /// **UNE feuille de stickers pour toutes les portes** (#9189, porteur
 /// 2026-10-02 : « afficher la même feuille de sticker lors de l'appel des
 /// stickers de composition de scène réel, story, post etc. ! On doit avoir un
@@ -45,12 +60,14 @@ struct StickerSheetDestination {
 struct MeeshyStickerSheet: View {
     let destination: StickerSheetDestination
     var accentColor: String
+    var presentation: StickerSheetPresentation
     @ObservedObject var packs: StickerPackStore
 
     init(destination: StickerSheetDestination, accentColor: String = MeeshyColors.brandPrimaryHex,
-         packs: StickerPackStore = .shared) {
+         presentation: StickerSheetPresentation = .sheet, packs: StickerPackStore = .shared) {
         self.destination = destination
         self.accentColor = accentColor
+        self.presentation = presentation
         self.packs = packs
     }
 
@@ -76,9 +93,21 @@ struct MeeshyStickerSheet: View {
             // « Ma position… » ouvre la carte (#7922) ; sans ce fournisseur, la
             // puce n'est pas rendue.
             .storyLocationPickerProvided(accentColor: accentColor)
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+            .modifier(StickerSheetDetents(detents: presentation.detents))
             .task { await packs.loadInstalled() }
+    }
+}
+
+private struct StickerSheetDetents: ViewModifier {
+    let detents: Set<PresentationDetent>?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let detents {
+            content.presentationDetents(detents).presentationDragIndicator(.visible)
+        } else {
+            content
+        }
     }
 }
 

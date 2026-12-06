@@ -85,7 +85,7 @@ extension StoryViewerView {
             entering: isTransitioning || showGroupIntro,
             coveredByScreen: isPaused,
             interrupted: isCallInterrupting || isGameMomentShown,
-            engaged: isComposerEngaged || hasComposerContent || showTextEmojiPicker
+            engaged: isComposerEngaged || hasComposerContent
                 || showCommentsOverlay || showLanguageOptions || showFullLanguagePicker
                 || isCaptionExpanded || showAudioTranscript
                 || showViewersSheet || showExportShareSheet || sharedContentWrapper != nil
