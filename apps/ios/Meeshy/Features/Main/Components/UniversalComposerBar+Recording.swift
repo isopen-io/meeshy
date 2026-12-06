@@ -28,21 +28,10 @@ extension UniversalComposerBar {
             ?? [accent.opacity(0.55), MeeshyColors.indigo600.opacity(0.45)]
 
         return HStack(spacing: 0) {
-            // Mic button inside field (left) — hidden when focused
+            // Le micro se maintient (#21961) — hidden when focused
             if resolvedShowVoice && !isFocused {
-                Button {
-                    onAnyInteraction?()
-                    HapticFeedback.light()
-                    startRecording()
-                } label: {
-                    Image(systemName: "mic.fill")
-                        .font(.callout.weight(.medium))
-                        .foregroundColor(iconTint)
-                        .frame(width: QuickEmojiExpansion.micFloor, height: QuickEmojiExpansion.micFloor)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(String(localized: "composer.a11y.startRecording", defaultValue: "Enregistrer un message vocal", bundle: .main))
-                .meeshyPopTransition()
+                ComposerMicHoldDoor(tint: iconTint, onStart: startRecording)
+                    .meeshyPopTransition()
             }
 
             ZStack(alignment: .leading) {
@@ -178,8 +167,18 @@ extension UniversalComposerBar {
             textColor: style == .dark ? Color.white : theme.textPrimary,
             reduceMotion: reduceMotion,
             onCancel: cancelRecording,
-            onKeep: stopRecordingToAttachment,
+            onKeep: keepRecordingFromPlate,
             onSend: sendRecording
+        )
+        .padding(.horizontal, MeeshySpacing.md)
+        .padding(.vertical, MeeshySpacing.smPlus)
+        .transition(
+            reduceMotion
+                ? .opacity
+                : .asymmetric(
+                    insertion: .opacity.combined(with: .scale(scale: 0.96)),
+                    removal: .opacity
+                )
         )
     }
 
@@ -204,6 +203,12 @@ extension UniversalComposerBar {
         onAnyInteraction?()
         onStopRecordingToAttachment()
         HapticFeedback.light()
+    }
+
+    /// « Garder » sur la plaque : le bouton du kit a déjà joué son retour.
+    func keepRecordingFromPlate() {
+        onAnyInteraction?()
+        onStopRecordingToAttachment()
     }
 
     /// Arrêter et envoyer tout de suite — le contrôle `[↑]`. Ni aperçu, ni

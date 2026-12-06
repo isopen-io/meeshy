@@ -131,7 +131,6 @@ struct StoryCardView: View {
     @Binding var showViewersSheet: Bool
     @Binding var showExportShareSheet: Bool
     @Binding var isGlobalMutedBinding: Bool
-    @Binding var showTextEmojiPicker: Bool
     @Binding var isComposerEngaged: Bool
     @Binding var hasComposerContent: Bool
     @Binding var sharedContentWrapper: SharedContentWrapper?

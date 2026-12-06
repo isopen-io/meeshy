@@ -60,6 +60,63 @@ final class FriendsSectionsTests: XCTestCase {
         XCTAssertFalse(sections.isEmpty)
     }
 
+    // MARK: - Un ordre qui ne change pas d'une ouverture à l'autre (#22109)
+
+    private func named(_ id: String, _ name: String, online: Bool? = nil, lastActiveAt: Date? = nil) -> FriendRequestUser {
+        FriendRequestUser(id: id, username: id, displayName: name, isOnline: online, lastActiveAt: lastActiveAt)
+    }
+
+    private func accepted(_ id: String, with friend: FriendRequestUser) -> FriendRequest {
+        FriendRequest(id: id, senderId: friend.id, receiverId: "me", status: "accepted", sender: friend, createdAt: Date(timeIntervalSince1970: 0))
+    }
+
+    private func dated(_ id: String, from sender: String, to receiver: String, at seconds: TimeInterval) -> FriendRequest {
+        FriendRequest(id: id, senderId: sender, receiverId: receiver, status: "pending", createdAt: Date(timeIntervalSince1970: seconds))
+    }
+
+    /// Hors ligne et sans `lastActiveAt` (le cas de tout Ami, dont la présence est binaire), l'ordre
+    /// suivait celui d'un dictionnaire, tiré au sort à chaque lancement de l'app.
+    func test_aggregate_offlineFriendsWithoutActivity_keepTheSameOrder_whateverTheServedOrder() {
+        let served = [
+            accepted("q1", with: named("z", "Zoé")),
+            accepted("q2", with: named("b", "bruno")),
+            accepted("q3", with: named("l2", "Léa")),
+            accepted("q4", with: named("l1", "Léa")),
+            accepted("q5", with: named("a10", "alice 10")),
+            accepted("q6", with: named("a9", "alice 9"))
+        ]
+        let permutations = [served, Array(served.reversed()), Array(served[3...] + served[..<3]), [served[2], served[5], served[0], served[4], served[1], served[3]]]
+
+        for permutation in permutations {
+            XCTAssertEqual(
+                FriendListAggregator.aggregate(received: permutation, currentUserId: "me").map(\.id),
+                ["a9", "a10", "b", "l1", "l2", "z"]
+            )
+        }
+    }
+
+    func test_aggregate_onlineThenRecentActivity_comeBeforeTheName() {
+        let served = [
+            accepted("q1", with: named("a", "alice")),
+            accepted("q2", with: named("b", "bruno", lastActiveAt: Date(timeIntervalSince1970: 100))),
+            accepted("q3", with: named("c", "chloé", lastActiveAt: Date(timeIntervalSince1970: 200))),
+            accepted("q4", with: named("z", "Zoé", online: true))
+        ]
+
+        XCTAssertEqual(FriendListAggregator.aggregate(received: served, currentUserId: "me").map(\.id), ["z", "c", "b", "a"])
+    }
+
+    func test_resolve_ordersRequestsByNewestFirst_thenById_whateverThePageOrder() {
+        let received = [dated("r1", from: "alice", to: "me", at: 100), dated("r3", from: "bob", to: "me", at: 200), dated("r2", from: "chloe", to: "me", at: 200)]
+        let sent = [dated("s1", from: "me", to: "dan", at: 10), dated("s2", from: "me", to: "eve", at: 30), dated("s0", from: "me", to: "fay", at: 30)]
+
+        for (pageOfReceived, pageOfSent) in [(received, sent), (Array(received.reversed()), Array(sent.reversed()))] {
+            let sections = resolve(received: pageOfReceived, sent: pageOfSent, isHydrated: false)
+            XCTAssertEqual(sections.toAnswer.map(\.id), ["r2", "r3", "r1"])
+            XCTAssertEqual(sections.pending.map(\.id), ["s0", "s2", "s1"])
+        }
+    }
+
     // MARK: - « En attente », dans la section Amis
 
     /// Les demandes envoyées ne sont plus une section : seules, elles suffisent à dessiner « Amis ».
@@ -270,5 +327,109 @@ final class FriendsSectionsTests: XCTestCase {
         XCTAssertEqual(selection, .section(.friends))
         settle([.toAnswer, .friends, .suggestions], loaded: true)
         XCTAssertEqual(selection, .section(.friends), "la fin du chargement ne défait pas la puce d'ouverture")
+    }
+
+    // MARK: - La ligne d'une demande, unique dans la vue Amis et dans Mes cercles (#22108)
+
+    private func person(_ id: String, name: String) -> FriendRequestUser {
+        FriendRequestUser(id: id, username: id, displayName: name)
+    }
+
+    private func levelRequest(_ level: String?, sender: FriendRequestUser? = nil, receiver: FriendRequestUser? = nil) -> FriendRequest {
+        FriendRequest(
+            id: "q1", senderId: "alice", receiverId: "bob", status: "pending",
+            sender: sender, receiver: receiver, createdAt: Date(timeIntervalSince1970: 0), targetLevel: level
+        )
+    }
+
+    func test_requestRow_received_offersDeclineThenAccept_andNamesTheSender() {
+        let content = FriendRequestRowContent.make(
+            request: levelRequest(nil, sender: person("alice", name: "Alice"), receiver: person("bob", name: "Bob")),
+            direction: .received
+        )
+
+        XCTAssertEqual(content.actions, [.decline, .accept])
+        XCTAssertEqual(content.personId, "alice")
+        XCTAssertEqual(content.name, "Alice")
+        XCTAssertEqual(content.username, "@alice")
+    }
+
+    func test_requestRow_receivedBlood_offersDeclineThenTheRitual_neverAccept() {
+        let content = FriendRequestRowContent.make(request: levelRequest("BLOOD"), direction: .received)
+
+        XCTAssertEqual(content.actions, [.decline, .ritual])
+    }
+
+    func test_requestRow_sent_offersCancelOnly_andNamesTheReceiver() {
+        let content = FriendRequestRowContent.make(
+            request: levelRequest(nil, sender: person("alice", name: "Alice"), receiver: person("bob", name: "Bob")),
+            direction: .sent
+        )
+
+        XCTAssertEqual(content.actions, [.cancel])
+        XCTAssertEqual(content.personId, "bob")
+        XCTAssertEqual(content.name, "Bob")
+    }
+
+    /// Le rituel reste offert à qui a demandé le Sang : c'est le seul chemin vers ce niveau.
+    func test_requestRow_sentBlood_keepsTheRitualBeforeCancel() {
+        XCTAssertEqual(FriendRequestRowContent.make(request: levelRequest("BLOOD"), direction: .sent).actions, [.ritual, .cancel])
+    }
+
+    /// Aucune pastille « En attente » : le sous-titre de la section le dit, la ligne ne le redit pas.
+    func test_requestRow_neverSaysPending_theSectionSaysIt() {
+        for direction in [FriendRequestRowContent.Direction.received, .sent] {
+            for level in [nil, "CLOSE", "BLOOD"] {
+                let lines = FriendRequestRowContent.make(request: levelRequest(level), direction: direction).lines
+                XCTAssertFalse(lines.contains(FriendsSections.pendingTitle), "\(direction) \(level ?? "ami")")
+            }
+        }
+    }
+
+    /// Une demande d'Ami n'ajoute aucune ligne de niveau ; une montée dit le cran visé.
+    func test_requestRow_levelCaption_onlyForARaise() {
+        XCTAssertNil(FriendRequestRowContent.make(request: levelRequest(nil), direction: .received).levelCaption)
+        XCTAssertNil(FriendRequestRowContent.make(request: levelRequest(nil), direction: .sent).levelCaption)
+        XCTAssertNotNil(FriendRequestRowContent.make(request: levelRequest("CLOSE"), direction: .received).levelCaption)
+        XCTAssertNotNil(FriendRequestRowContent.make(request: levelRequest("CLOSE"), direction: .sent).levelCaption)
+    }
+
+    /// Le nom que je donne à la personne (carnet, renommage) passe avant son nom de profil, comme sur la ligne d'un ami.
+    func test_requestRow_knownName_winsOverTheServedName() {
+        let content = FriendRequestRowContent.make(
+            request: levelRequest(nil, sender: person("alice", name: "Alice")), direction: .received, knownName: "Maman"
+        )
+        XCTAssertEqual(content.name, "Maman")
+    }
+
+    // MARK: - Une seule ligne de demande, plate, dans les deux écrans (#22108)
+
+    private func source(_ path: String) throws -> String {
+        let repo = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return AppSourceGuard.stripComments(try String(contentsOf: repo.appendingPathComponent(path), encoding: .utf8))
+    }
+
+    func test_requestRows_areFlat_withoutTheGlassNorThePendingPill() throws {
+        let tab = try source("Meeshy/Features/Contacts/RequestsTab.swift")
+        XCTAssertFalse(tab.contains("FriendsGlass"), "une demande est une ligne plate, comme un ami")
+        XCTAssertFalse(tab.contains("contacts.requests.pending"), "la pastille « En attente » redisait le sous-titre")
+        XCTAssertTrue(tab.contains("struct FriendRequestRow: View, Equatable"))
+        XCTAssertTrue(tab.contains("circleUserId:"))
+    }
+
+    func test_friendsViewAndMyCircles_mountTheSameRequestRow() throws {
+        let friends = try source("Meeshy/Features/Contacts/FriendsSectionList.swift")
+        let circles = try source("Meeshy/Features/Contacts/CirclesTab.swift")
+        let rows = try source("Meeshy/Features/Contacts/CircleRows.swift")
+        let tab = try source("Meeshy/Features/Contacts/RequestsTab.swift")
+        XCTAssertTrue(friends.contains("RequestsTab("), "la vue Amis monte ses demandes par `RequestsTab`")
+        XCTAssertTrue(tab.contains("FriendRequestRow("), "… qui monte la ligne unique")
+        XCTAssertTrue(circles.contains("FriendRequestRow("), "Mes cercles monte la même ligne")
+        XCTAssertFalse(circles.contains("CircleRequestRow("))
+        XCTAssertFalse(rows.contains("struct CircleRequestRow"), "plus de jumelle")
+        XCTAssertTrue(friends.contains("LazyVStack(alignment: .leading, spacing: 0)"))
+        XCTAssertFalse(friends.contains("form: .overline"), "« En attente » est un titre de section du kit")
     }
 }

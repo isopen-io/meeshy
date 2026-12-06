@@ -3109,3 +3109,31 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   `NotificationTypeCatalogTest`. Swift se prouve par la CI de la PR.
 - Prochain lot : #18834 (Android, coupure globale du Bring, même écran) ou #17988/#17989 (« ensemble »), sinon le
   jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-06 — réveil de 09 h 13 UTC : on coupe tous les Bring depuis les réglages Android (#18834)
+
+- Reprise : aucune PR de la routine ouverte (#22173 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #18834, qu'aucune branche n'écrivait.
+- Lot : `notification.bringEnabled` (obéi par `BringService.recipientPreferences` depuis #14407, proposé par iOS depuis
+  #16609 et le web depuis #16588) a sa rangée Android. `:core:model` : champ `bringEnabled` (absent = reçu), corps de
+  synchro, fusion d'une réponse muette (garde la valeur locale), `NotificationType.BRING` parmi les appels, entre les
+  appels entrants et le talkie (ordre d'iOS). Libellé « Bring de mes Proches », sept langues.
+- Écart assumé, même raison que #20707 : pas de sous-titre (cliquet de verbosité de `:feature:settings` plein) ; le
+  libellé nomme les Proches à la place de la phrase « Un son forcé pour l'urgence extrême » d'iOS.
+- Témoins : `BringReceptionPreferenceTest` (5), ordre des appels de `NotificationTypeCatalogTest` et de
+  `TalkieReceptionPreferenceTest`, clé de fil dans `NotificationPreferenceSyncBodyTest`.
+- Gates locaux : jvm-check `:core:model` 43/43 ; verbosité native ok ; i18n `--check` ok ; budget de fichiers ok.
+  `assembleDebug` + `testDebugUnitTest` se prouvent par la CI `android.yml` de la PR.
+- Prochain lot : #17988 / #17989 (couper les invitations « ensemble »), sinon le jalon 2 dès que #19682 / #18351 sont
+  tranchées.
+
+## 2026-12-06 — réveil de 13 h 13 UTC : la PR du Bring Android (#18834) menée à la fusion
+
+- Reprise : PR #22203 ouverte, `Android natif` vert sur 22c871bf9 (run 47645341877, seconde tentative ; la première
+  tombait sur `:feature:auth` `AuthViewModelTest`, module non touché). `dev` avait avancé de 12 commits.
+- Fusion de `dev` 6f0226572 dans la branche : `dev` déclare désormais lui-même les quatre chaînes de
+  `:feature:contacts` (`contacts.d/carte-moi-22199.json`, adoptées depuis iOS) ; l'entrée android-only
+  `carte-moi-21929.json`, posée par cette branche en attendant, devenait un doublon et sort. La correction de `dev` se garde.
+- Gates sur l'arbre fusionné : `i18n --check` à jour, verbosité native 252 familles sous budget. `Android natif`
+  relancé sur 859c04fc4 (run 47653986709) : vert. `dev` refusionnée avant la fusion (41 commits, aucun sous `apps/android`).
+- Prochain lot : #17988 / #17989 (« ensemble »), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.

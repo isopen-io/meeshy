@@ -732,16 +732,25 @@ public struct CategorizedEmojiPickerSheet: View {
     }
 }
 
+/// La grille d'emojis du clavier. `showsBackground: false` la pose sur la
+/// surface d'un hôte qui a déjà son fond (le tiroir du (+), #22112). Ses
+/// mouvements lisent les deux interrupteurs de mouvement réduit, et la taille
+/// de ses emojis suit Dynamic Type.
 public struct EmojiKeyboardPanel: View {
     public enum Style { case dark, light }
     public var style: Style
+    public var showsBackground: Bool
     public var onSelect: ((String) -> Void)?
 
     @State private var selectedCategory = 0
     @State private var tappedEmoji: String?
+    @ScaledMetric(relativeTo: .largeTitle) private var emojiSize: CGFloat = MeeshyFont.displaySize
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
-    public init(style: Style = .dark, onSelect: ((String) -> Void)? = nil) {
-        self.style = style; self.onSelect = onSelect
+    public init(style: Style = .dark, showsBackground: Bool = true, onSelect: ((String) -> Void)? = nil) {
+        self.style = style; self.showsBackground = showsBackground; self.onSelect = onSelect
     }
 
     public var body: some View {
@@ -751,7 +760,7 @@ public struct EmojiKeyboardPanel: View {
                 HStack(spacing: MeeshySpacing.xxs) {
                     ForEach(Array(EmojiCategory.all.enumerated()), id: \.element.id) { index, category in
                         Button {
-                            withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { selectedCategory = index }
+                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { selectedCategory = index }
                         } label: {
                             VStack(spacing: MeeshySpacing.xxs) {
                                 Text(category.icon).font(MeeshyFont.relative(MeeshyFont.title3Size))
@@ -777,19 +786,21 @@ public struct EmojiKeyboardPanel: View {
                     ForEach(EmojiCategory.all[selectedCategory].emojis, id: \.self) { emoji in
                         Button {
                             HapticFeedback.light()
-                            withAnimation(.spring(response: 0.2, dampingFraction: 0.5)) { tappedEmoji = emoji }
+                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { tappedEmoji = emoji }
                             onSelect?(emoji)
                         } label: {
-                            Text(emoji).font(.system(size: MeeshyFont.displaySize)).frame(maxWidth: .infinity)
+                            Text(emoji).font(.system(size: emojiSize)).frame(maxWidth: .infinity)
                                 .scaleEffect(tappedEmoji == emoji ? 1.3 : 1.0)
-                                .animation(.spring(response: 0.2, dampingFraction: 0.5), value: tappedEmoji)
+                                .meeshyMotion(.morph, value: tappedEmoji)
                         }
                     }
                 }.padding(.horizontal, MeeshySpacing.smPlus).padding(.vertical, MeeshySpacing.xs)
             }
         }
         .background(Group {
-            if style == .dark {
+            if !showsBackground {
+                Color.clear
+            } else if style == .dark {
                 Rectangle().fill(.ultraThinMaterial).overlay(Rectangle().fill(Color.black.opacity(MeeshyOpacity.strong)))
             } else {
                 Rectangle().fill(.regularMaterial)
