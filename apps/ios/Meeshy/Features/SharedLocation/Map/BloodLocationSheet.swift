@@ -286,7 +286,7 @@ struct BloodBatteryLine: Equatable {
 }
 
 /// Sa batterie sur la carte d'un Sang (planche Carte-Sang) : le relevé servi (cache d'abord, rien d'inventé), puis
-/// « Demander un relevé » — la même demande que sa fiche, limitée par la passerelle.
+/// « Charge de la batterie » — la même demande que sa fiche, limitée par la passerelle.
 struct BloodBatteryRow: View {
     @StateObject private var viewModel: ProfileBatteryViewModel
     let displayName: String

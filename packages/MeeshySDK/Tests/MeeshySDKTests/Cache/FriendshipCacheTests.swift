@@ -302,6 +302,25 @@ final class FriendshipCacheTests: XCTestCase {
         XCTAssertTrue(sut.isHydrated)
     }
 
+    /// La pastille rouge du bouton Amis (vue Amis v2, #22468) : les demandes reçues ET les montées de cercle en
+    /// attente. Une montée est une demande reçue `pending` qui vise un cran (`targetLevel`), même venant d'un ami.
+    func test_hydrate_pendingReceivedCount_countsRequestsAndCircleRaises() async {
+        let sut = makeSUT()
+        let service = ThrowingFriendService()
+        service.receivedResult = .success([
+            makeRequest(id: "req-ami", senderId: "ami", receiverId: "me", status: "accepted"),
+            FriendRequest(id: "raise-ami", senderId: "ami", receiverId: "me", status: "pending",
+                          createdAt: Date(), targetLevel: "CLOSE"),
+            makeRequest(id: "req-bob", senderId: "bob", receiverId: "me", status: "pending"),
+        ])
+        service.sentResult = .success([])
+
+        await sut.hydrate(friendService: service, seedSource: { @Sendable in nil })
+
+        XCTAssertTrue(sut.isFriend("ami"))
+        XCTAssertEqual(sut.pendingReceivedCount, 2, "la demande de Bob et la montée de cercle d'un ami")
+    }
+
 }
 
 

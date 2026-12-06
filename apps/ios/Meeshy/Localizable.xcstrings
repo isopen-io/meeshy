@@ -19493,6 +19493,100 @@
         }
       }
     },
+    "friends.header.flame.a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شعلة للحفاظ عليها اليوم"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "heute eine Flamme zu halten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a flame to keep today"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "una llama que mantener hoy"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "une flamme à tenir aujourd’hui"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "una fiamma da tenere oggi"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "uma chama para manter hoje"
+          }
+        }
+      }
+    },
+    "friends.row.flame.a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لهب %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flamme: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flame: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llama de %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flamme de %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fiamma di %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chama de %@"
+          }
+        }
+      }
+    },
     "game.error.flame_pause.already_paused": {
       "extractionState": "manual",
       "localizations": {
@@ -116994,53 +117088,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "offline"
-          }
-        }
-      }
-    },
-    "contacts.list.online": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "متصل"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Online"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Online"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En línea"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En ligne"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Online"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Online"
           }
         }
       }
@@ -365904,43 +365951,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "طلب قراءة"
+            "value": "شحن البطارية"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Messung anfordern"
+            "value": "Akkustand"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Request a reading"
+            "value": "Battery charge"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pedir una lectura"
+            "value": "Carga de la batería"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Demander un relevé"
+            "value": "Charge de la batterie"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chiedi una lettura"
+            "value": "Carica della batteria"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pedir uma leitura"
+            "value": "Carga da bateria"
           }
         }
       }

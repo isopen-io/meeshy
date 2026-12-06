@@ -97,6 +97,10 @@ struct HeaderActionButton: View {
 /// Il porte aussi le jeu entre amis (#21604, `FriendsAttention`) : l'invitation en duo qui attend ma réponse entre
 /// dans le chiffre, le duo en cours dont ma part reste à faire pose une flamme sans chiffre. Le duo se lit dans le
 /// cache du bloc `game` (`MenuActsRingStore`), sans requête ; « Jeu masqué » le retire.
+///
+/// Quand rien n'attend de réponse, la même flamme sans chiffre dit qu'une flamme d'amitié est à tenir aujourd'hui
+/// (vue Amis v2, #22468) : la série d'une conversation directe avec un ami court, et aucun geste ne l'a encore
+/// entretenue aujourd'hui. Les séries se lisent dans le cache de la liste et le magasin des points, sans requête.
 struct FriendsHeaderButton: View {
     static let accessibilityIdentifier = "header.friends"
     static let systemImage = "person.2.fill"
@@ -105,6 +109,7 @@ struct FriendsHeaderButton: View {
     @ObservedObject private var friendship: FriendshipCache
     @ObservedObject private var gamePrefs: GameDevicePrefsStore = .current()
     @StateObject private var game = MenuActsRingStore()
+    @StateObject private var flames = FriendFlameDirectory()
     @Environment(\.routerCommands) private var router
 
     init(chrome: HeaderActionButton.Chrome, friendship: FriendshipCache = .shared) {
@@ -118,12 +123,13 @@ struct FriendsHeaderButton: View {
             duo: game.duo,
             gameHidden: gamePrefs.prefs.hidden
         )
+        let flameToKeep = friendshipFlameToKeep(at: Date())
         HeaderActionButton(
             systemImage: Self.systemImage,
             label: String(localized: "friends.header.open", defaultValue: "Amis", bundle: .main),
-            value: Self.accessibilityValue(attention),
+            value: Self.accessibilityValue(attention, friendshipFlameToKeep: flameToKeep),
             badgeCount: attention.count,
-            showsPlay: attention.play,
+            showsPlay: FriendsHeaderFlame.shows(attention, friendshipFlameToKeep: flameToKeep),
             chrome: chrome,
             action: { router.push(.peopleDiscovery()) }
         )
@@ -131,14 +137,26 @@ struct FriendsHeaderButton: View {
         .task(id: gamePrefs.prefs.hidden) { @MainActor in
             await game.activate(hidden: gamePrefs.prefs.hidden)
         }
+        .task { await flames.load() }
     }
 
-    /// Ce que VoiceOver lit après « Amis » : les demandes, puis l'invitation en duo, puis le duo en cours.
-    static func accessibilityValue(_ attention: FriendsAttention) -> String? {
+    /// Une flamme d'amitié à tenir aujourd'hui, parmi mes amis.
+    private func friendshipFlameToKeep(at now: Date) -> Bool {
+        FriendFlameToKeep.any(
+            flames.snapshots(of: friendship.friendIds, at: now),
+            today: ConversationEngagementSnapshot.dayString(for: now)
+        )
+    }
+
+    /// Ce que VoiceOver lit après « Amis » : les demandes, puis l'invitation en duo, puis le duo en cours, puis la
+    /// flamme d'amitié à tenir quand rien n'attend de réponse.
+    static func accessibilityValue(_ attention: FriendsAttention, friendshipFlameToKeep: Bool = false) -> String? {
         let parts: [String?] = [
             pendingAccessibilityValue(attention.requests),
             attention.duoInvitation ? duoInvitationAccessibilityValue : nil,
             attention.play ? duoPlayAccessibilityValue : nil,
+            FriendsHeaderFlame.keepsFriendshipFlame(attention, friendshipFlameToKeep: friendshipFlameToKeep)
+                ? friendshipFlameAccessibilityValue : nil,
         ]
         let said = parts.compactMap { $0 }
         return said.isEmpty ? nil : said.joined(separator: ", ")
@@ -150,6 +168,10 @@ struct FriendsHeaderButton: View {
 
     static var duoPlayAccessibilityValue: String {
         String(localized: "friends.header.duo.play.a11y", defaultValue: "ton duo t’attend", bundle: .main)
+    }
+
+    static var friendshipFlameAccessibilityValue: String {
+        String(localized: "friends.header.flame.a11y", defaultValue: "une flamme à tenir aujourd’hui", bundle: .main)
     }
 
     /// Ce que VoiceOver lit après « Amis » : rien sans demande, le compte sinon (pluriel au catalogue).

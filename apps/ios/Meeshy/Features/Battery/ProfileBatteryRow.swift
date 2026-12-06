@@ -4,7 +4,7 @@ import MeeshyUI
 
 /// La batterie sur la fiche d'une personne (#14147), dès Proche :
 /// 1. le détail de SA batterie pendant un épisode (rien hors épisode) ;
-/// 2. au Sang, « Demander un relevé » — limité par la passerelle ;
+/// 2. au Sang, « Charge de la batterie » — limité par la passerelle ;
 /// 3. MON partage avec elle : à Proche, offert UNE fois, case non cochée ; entre Sangs, actif d'office et coupable.
 struct ProfileBatteryRow: View {
     @StateObject private var viewModel: ProfileBatteryViewModel
@@ -159,7 +159,7 @@ final class UserDefaultsBatteryConsentMemory: BatteryConsentRemembering {
 /// Les mots de la batterie sur une fiche.
 enum BatteryProfileWording {
     static var pullAction: String {
-        String(localized: "battery.pull.action", defaultValue: "Demander un relevé", bundle: .main)
+        String(localized: "battery.pull.action", defaultValue: "Charge de la batterie", bundle: .main)
     }
     static var pullExplain: String {
         String(localized: "battery.pull.explain", defaultValue: "Son téléphone relèvera sa batterie maintenant", bundle: .main)

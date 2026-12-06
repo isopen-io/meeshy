@@ -104,6 +104,8 @@ struct ContactsListTab: View {
     @State private var invitationTarget: PhonebookInvitation?
     /// La puce gardée : « Tout » à chaque ouverture, gardée au retour d'un profil ou d'une conversation.
     @State private var railSelection: MeeshySectionRailItem<MyFriendsSection> = .all
+    /// La conversation directe de chaque ami, lue une fois dans le cache : sa flamme, sans requête par ligne.
+    @StateObject private var flames = FriendFlameDirectory()
 
     var body: some View {
         let sections = MyFriendsSections.resolve(
@@ -130,6 +132,7 @@ struct ContactsListTab: View {
         }
         .task { await viewModel.loadFriends() }
         .task { await phonebookViewModel.load() }
+        .task { await flames.load() }
         .adaptiveOnChange(of: RailInputs(filled: sections.filled, isSearching: isSearching)) { _, inputs in
             railSelection = MeeshySectionRail<MyFriendsSection>.kept(requested: railSelection, filled: inputs.filled, isSearching: inputs.isSearching)
         }
@@ -206,6 +209,7 @@ struct ContactsListTab: View {
         async let friends: Void = viewModel.loadFriends(forceNetwork: true)
         async let phonebook: Void = phonebookViewModel.load(forceNetwork: true)
         _ = await (friends, phonebook)
+        await flames.load()
     }
 
     private func header(_ section: MyFriendsSection, count: Int) -> some View {
@@ -218,17 +222,14 @@ struct ContactsListTab: View {
 
     private func friendRows(_ friends: [FriendRequestUser]) -> some View {
         ForEach(friends, id: \.id) { friend in
-            LivePresence { FriendRow(
-                user: friend,
-                moodEmoji: statusViewModel.statusForUser(userId: friend.id)?.moodEmoji,
-                presence: PresenceManager.shared.resolvedState(userId: friend.id, isOnline: friend.isOnline, lastActiveAt: friend.lastActiveAt),
+            LiveFriendRow(
+                friend: friend,
+                flameDays: FriendRowFlame.days(flames.snapshot(for: friend.id)),
                 isDark: colorScheme == .dark,
                 onOpen: { router.openProfileSheet(ProfileSheetUser(username: friend.username)) },
                 onRename: { beginRename(friend) },
-                onMoodTap: statusViewModel.moodTapHandler(for: friend.id),
                 onReach: { reach(friend, opening: $0) }
             )
-            .equatable() }
             .countsImpression(of: statusViewModel.statusForUser(userId: friend.id)?.id) {
                 statusViewModel.trackImpression($0)
             }
@@ -297,17 +298,27 @@ struct ContactsListTab: View {
 
 // MARK: - La ligne d'un ami
 
-/// La ligne d'un ami — dans « Mes amis » et dans la section Amis de la vue Amis. Toucher l'identité ouvre
-/// le profil ; à droite, les deux gestes de `FriendReachButtons`. « Renommer » (menu contextuel) n'est
-/// offert que si l'hôte le sait faire.
+/// La ligne d'un ami — dans « Mes amis » et dans la section Amis de la vue Amis (vue Amis v2, #22468). L'avatar entier
+/// du kit (anneau, humeur, présence, pastille de cercle) ; la batterie pendant un épisode, en haut à gauche ; ce qu'il
+/// écoute, en orbite autour de l'avatar ; la flamme d'amitié à côté du nom tant qu'elle court ; sous le `@pseudo`, la
+/// ligne de détail. Un élément ne paraît que si sa donnée est servie ; « En ligne » ne s'écrit plus, le point vert le
+/// dit et VoiceOver le lit. Toucher l'identité ouvre le profil ; à droite, les deux gestes de `FriendReachButtons`.
+/// « Renommer » (menu contextuel) n'est offert que si l'hôte le sait faire.
 ///
-/// Cellule feuille : `==` sur ses seules entrées de VALEUR (closures exclues) — une ligne ne se réévalue
-/// que si la personne, son humeur, sa présence ou le thème change, plus à chaque publication de
-/// `StatusViewModel`.
+/// Cellule feuille : `==` sur ses seules entrées de VALEUR (closures exclues) — une ligne ne se réévalue que si la
+/// personne, son humeur, sa présence, son cercle, sa flamme, ce qu'elle vit ou le thème change, plus à chaque
+/// publication de `StatusViewModel`.
 struct FriendRow: View, Equatable {
     let user: FriendRequestUser
     let moodEmoji: String?
+    /// La présence résolue (`PresenceManager.resolvedState`), la même que le point de l'avatar.
     let presence: PresenceState
+    /// Mon cercle avec lui, tel que servi ; `nil` : aucun lien, la ligne de détail ne le dit pas.
+    var circle: RelationLevel? = nil
+    /// Les jours de la flamme d'amitié, tant que la série de notre conversation directe court.
+    var flameDays: Int? = nil
+    /// Ce qu'il vit en direct : son écoute, sa batterie, la distance d'un Sang.
+    var live: FriendLiveSignals = FriendLiveSignals()
     let isDark: Bool
     let onOpen: () -> Void
     var onRename: (() -> Void)?
@@ -318,8 +329,21 @@ struct FriendRow: View, Equatable {
     private var theme: ThemeManager { ThemeManager.shared }
 
     static func == (lhs: FriendRow, rhs: FriendRow) -> Bool {
-        lhs.user == rhs.user && lhs.moodEmoji == rhs.moodEmoji
-            && lhs.presence == rhs.presence && lhs.isDark == rhs.isDark
+        lhs.user == rhs.user && lhs.moodEmoji == rhs.moodEmoji && lhs.presence == rhs.presence
+            && lhs.circle == rhs.circle && lhs.flameDays == rhs.flameDays && lhs.live == rhs.live
+            && lhs.isDark == rhs.isDark
+    }
+
+    /// L'écoute peinte en orbite : servie, et sur un avatar assez grand pour qu'elle se lise.
+    private var orbit: AvatarListening? {
+        guard let listening = live.listening,
+              AvatarListeningOverlay.paints(userId: user.id, avatarSize: FriendRowLayout.avatarSize) else { return nil }
+        return listening
+    }
+
+    private var detail: [FriendRowDetail.Part] {
+        FriendRowDetail.parts(circle: circle, distance: live.distance, presence: presence,
+                              lastActiveAt: user.lastActiveAt, at: Date())
     }
 
     var body: some View {
@@ -327,46 +351,29 @@ struct FriendRow: View, Equatable {
             identity
             FriendReachButtons(userId: user.id, name: user.shownName, onReach: onReach)
         }
-        .padding(.horizontal, MeeshySpacing.xl)
-        .padding(.vertical, MeeshySpacing.md)
+        .padding(.horizontal, FriendRowLayout.leadingInset)
+        .padding(.vertical, FriendRowLayout.verticalPadding(isListening: orbit != nil, avatarSize: FriendRowLayout.avatarSize))
+        .meeshyMotion(.rise, value: orbit)
         .accessibilityElement(children: .contain)
     }
 
     private var identity: some View {
         let name = user.shownName
-        let color = DynamicColorGenerator.colorForName(name)
+        let parts = detail
         return Button(action: onOpen) {
-            HStack(spacing: MeeshySpacing.mdPlus) {
-                MeeshyAvatar(
-                    name: name,
-                    context: .userListItem,
-                    accentColor: color,
-                    avatarURL: user.avatar,
-                    moodEmoji: moodEmoji,
-                    presenceState: presence,
-                    ring: user.avatarRing,
-                    circleUserId: user.id,
-                    onMoodTap: onMoodTap
-                )
+            HStack(spacing: FriendRowLayout.identityGap(avatarSize: FriendRowLayout.avatarSize)) {
+                avatar(name: name)
 
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                    Text(name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(theme.textPrimary)
-                        .lineLimit(1)
+                    nameLine(name)
 
                     Text("@\(user.username)")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(theme.textMuted)
+                        .lineLimit(1)
 
-                    if presence == .online {
-                        Text(String(localized: "contacts.list.online", defaultValue: "En ligne", bundle: .main))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(MeeshyColors.success)
-                    } else if let lastActive = user.lastActiveAt {
-                        Text(String(format: String(localized: "contacts.list.last-seen", defaultValue: "Vu %@", bundle: .main), lastActive.relativeTimeString.lowercased()))
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(theme.textMuted)
+                    if !parts.isEmpty {
+                        FriendRowDetailLine(parts: parts, isDark: isDark).equatable()
                     }
                 }
 
@@ -377,19 +384,58 @@ struct FriendRow: View, Equatable {
         .buttonStyle(.plain)
         .modifier(FriendRenameMenu(onRename: onRename))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(contactRowAccessibilityLabel(user, presence: presence))
+        .accessibilityLabel(FriendRowSpeech.label(
+            name: name,
+            username: user.username,
+            presence: presence,
+            detail: parts,
+            flameDays: flameDays,
+            battery: live.battery,
+            listening: orbit
+        ))
     }
 
-    private func contactRowAccessibilityLabel(_ user: FriendRequestUser, presence: PresenceState) -> String {
-        var parts = [user.shownName, "@\(user.username)"]
-        if presence == .online {
-            parts.append(String(localized: "contacts.list.online.lower", defaultValue: "en ligne", bundle: .main))
-        } else if let lastActive = user.lastActiveAt {
-            parts.append(String(format: String(localized: "contacts.list.last-seen", defaultValue: "Vu %@", bundle: .main), lastActive.relativeTimeString.lowercased()))
-        } else {
-            parts.append(String(localized: "contacts.list.offline.lower", defaultValue: "hors ligne", bundle: .main))
+    private func avatar(name: String) -> some View {
+        MeeshyAvatar(
+            name: name,
+            context: FriendRowLayout.avatarContext,
+            accentColor: DynamicColorGenerator.colorForName(name),
+            avatarURL: user.avatar,
+            moodEmoji: moodEmoji,
+            presenceState: presence,
+            ring: user.avatarRing,
+            circleUserId: user.id,
+            onMoodTap: onMoodTap
+        )
+        // Ce qu'il écoute (#19854), en orbite : décoratif, le libellé de la ligne dit « En ce moment : … ».
+        .overlay {
+            if let orbit {
+                AvatarListeningOrbit(listening: orbit, avatarSize: FriendRowLayout.avatarSize)
+                    .accessibilityHidden(true)
+            }
         }
-        return parts.joined(separator: ", ")
+        // Sa batterie pendant un épisode (#14147) : la capsule en haut à gauche, rien hors épisode.
+        .overlay(alignment: .topLeading) {
+            if let battery = live.battery {
+                BatteryGlyph(state: battery, size: BatteryLiveGlyph.glyphSize(avatarSize: FriendRowLayout.avatarSize))
+                    .equatable()
+                    .modifier(AvatarBatteryPlacement(avatarSize: FriendRowLayout.avatarSize))
+            }
+        }
+    }
+
+    /// Le nom, et à côté la flamme d'amitié quand une série court.
+    private func nameLine(_ name: String) -> some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            Text(name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.textPrimary)
+                .lineLimit(1)
+
+            if let flameDays {
+                FriendFlamePill(days: flameDays).equatable()
+            }
+        }
     }
 }
 
