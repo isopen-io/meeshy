@@ -302,7 +302,7 @@
     "Meeshy::StoryViewModel": 3481,
     "Meeshy::StoryViewerView": 2027,
     "Meeshy::UniversalComposerBar": 2869,
-    "Meeshy::View": 1640,
+    "Meeshy::View": 1630,
     "MeeshySDK::AuthManager": 1880,
     "MeeshySDK::ConversationSyncEngine": 2855,
     "MeeshySDK::MessagePersistenceActor": 2296,

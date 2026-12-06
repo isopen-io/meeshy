@@ -136,15 +136,20 @@ struct ContactsScrollOffsetKey: PreferenceKey {
 /// Zero-height marker placed as the FIRST child inside a `ScrollView`'s content.
 /// Reports the content top within the scroll viewport: `0` at rest, negative once
 /// scrolled up.
+/// It also carries the room left under the resting floating discs (#22115), BELOW the marker: the reserve is
+/// content, so the reported offset stays `0` at rest and the collapsing header reacts from the first point.
 struct ContactsScrollSentinel: View {
     var body: some View {
-        GeometryReader { proxy in
-            Color.clear.preference(
-                key: ContactsScrollOffsetKey.self,
-                value: proxy.frame(in: .named(ContactsScrollOffset.space)).minY
-            )
+        VStack(spacing: 0) {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: ContactsScrollOffsetKey.self,
+                    value: proxy.frame(in: .named(ContactsScrollOffset.space)).minY
+                )
+            }
+            .frame(height: 0)
+            FloatingDiscsReserve()
         }
-        .frame(height: 0)
     }
 }
 
@@ -152,16 +157,31 @@ extension View {
     /// Apply to a `ScrollView` whose first child is a `ContactsScrollSentinel`: forwards the offset (only while
     /// `active`) to the hub's collapsing header, and starts the list under the resting floating discs (#22115).
     func reportsContactsScroll(active: Bool, onChange: @escaping (CGFloat) -> Void) -> some View {
-        coordinateSpace(name: ContactsScrollOffset.space)
+        modifier(ContactsScrollReporting(active: active, onChange: onChange))
+    }
+}
+
+/// Holds whether the list rests, written only when that flips, so the floating-disc reserve re-reads the list
+/// top at rest and never while the collapsing header follows the finger.
+private struct ContactsScrollReporting: ViewModifier {
+    let active: Bool
+    let onChange: (CGFloat) -> Void
+    @State private var isAtRest = true
+
+    func body(content: Content) -> some View {
+        content
+            .coordinateSpace(name: ContactsScrollOffset.space)
             // iOS 16–17: the sentinel preference drives the offset.
-            .onPreferenceChange(ContactsScrollOffsetKey.self) { value in
-                if active { onChange(value) }
-            }
+            .onPreferenceChange(ContactsScrollOffsetKey.self) { report($0) }
             // iOS 18+: no re-fire on scroll there, so read `contentOffset.y` natively (negated, sentinel's sign).
-            .trackScrollContentOffset { value in
-                if active { onChange(-value) }
-            }
-            .clearsFloatingDiscs()
+            .trackScrollContentOffset { report(-$0) }
+            .clearsFloatingDiscs(isAtRest: isAtRest)
+    }
+
+    private func report(_ offset: CGFloat) {
+        let rests = FloatingDiscsClearance.isAtRest(scrollOffset: offset)
+        if rests != isAtRest { isAtRest = rests }
+        if active { onChange(offset) }
     }
 }
 

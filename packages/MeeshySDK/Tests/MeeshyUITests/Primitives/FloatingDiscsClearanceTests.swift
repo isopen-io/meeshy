@@ -57,4 +57,37 @@ final class FloatingDiscsClearanceTests: XCTestCase {
     func test_noDiscs_noReserve() {
         XCTAssertEqual(FloatingDiscsClearance.topInset(listTop: 220, discs: []), 0)
     }
+
+    // MARK: - Le haut de liste se lit AU REPOS (revue du lot, #22115)
+
+    func test_restingListTop_firstMeasure_isKept_evenScrolled() {
+        XCTAssertEqual(FloatingDiscsClearance.restingListTop(kept: nil, measured: 220.3, isAtRest: false), 220)
+    }
+
+    func test_restingListTop_ignoresTheHeaderCollapsing_whileTheListScrolls() {
+        XCTAssertEqual(FloatingDiscsClearance.restingListTop(kept: 220, measured: 200, isAtRest: false), 220,
+                       "l'en-tête qui se replie au défilement ne doit pas faire grossir la réserve")
+    }
+
+    func test_restingListTop_followsTheTopAtRest() {
+        XCTAssertEqual(FloatingDiscsClearance.restingListTop(kept: 220, measured: 160.2, isAtRest: true), 160)
+    }
+
+    func test_restingListTop_ignoresSubPointJitter() {
+        XCTAssertEqual(FloatingDiscsClearance.restingListTop(kept: 220, measured: 220.4, isAtRest: true), 220)
+    }
+
+    func test_isAtRest_onlyNearZero() {
+        XCTAssertTrue(FloatingDiscsClearance.isAtRest(scrollOffset: 0))
+        XCTAssertTrue(FloatingDiscsClearance.isAtRest(scrollOffset: -0.3))
+        XCTAssertFalse(FloatingDiscsClearance.isAtRest(scrollOffset: -4))
+        XCTAssertFalse(FloatingDiscsClearance.isAtRest(scrollOffset: 12), "tirer pour rafraîchir n'est pas le repos")
+    }
+
+    func test_aLargerLeadZone_reservesForADiscFurtherDown() {
+        let disc = CGRect(x: 20, y: 380, width: 52, height: 52)
+        XCTAssertEqual(FloatingDiscsClearance.topInset(listTop: 220, discs: [disc]), 0)
+        XCTAssertGreaterThan(FloatingDiscsClearance.topInset(listTop: 220, discs: [disc], leadZone: 200), 0,
+                             "en grand texte, la première ligne descend : un disque plus bas la recouvre")
+    }
 }

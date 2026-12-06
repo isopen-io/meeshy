@@ -193,9 +193,8 @@ struct RootView: View {
                 ) }
                 .equatable()
                 .navigationBarHidden(true)
-                // Les 27 écrans vivent dans `RootRouteDestination` (#5837) : le
-                // `switch` entrait sinon, avec la chaîne de chaque cas, dans le
-                // type concret de ce `body`.
+                // Les 27 écrans vivent dans `RootRouteDestination` (#5837) : le `switch` entrait
+                // sinon, avec la chaîne de chaque cas, dans le type concret de ce `body`.
                 .navigationDestination(for: Route.self) { route in
                     RootRouteDestination(
                         route: route,
@@ -207,9 +206,6 @@ struct RootView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.clear)
-            // Les listes des écrans de premier niveau commencent sous les disques
-            // au repos (#22115) ; publiés même sous un écran profond, pour qu'au
-            // retour la liste ne saute pas pendant la transition.
             .environment(\.floatingDiscFrames, floatingDiscFrames)
             .opacity(reelsCoverScreen ? 0 : 1)
 
@@ -764,6 +760,9 @@ struct RootView: View {
             .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: floatingChromeIsShown)
     }
 
+    /// Les listes des écrans de premier niveau commencent sous les disques au repos (#22115) ; publiés même
+    /// sous un écran profond, pour qu'au retour la liste ne saute pas pendant la transition. Une feuille
+    /// qui recouvre les disques les retire (`coversFloatingDiscs()`).
     private var floatingDiscFrames: [CGRect] {
         floatingGeometry?.discFrames(feedStorage: feedButtonPosition, menuStorage: menuButtonPosition) ?? []
     }
