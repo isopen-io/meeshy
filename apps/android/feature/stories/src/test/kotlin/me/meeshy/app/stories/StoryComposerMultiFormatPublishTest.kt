@@ -142,7 +142,7 @@ class StoryComposerMultiFormatPublishTest {
         vm.publish()
 
         val state = vm.state.value
-        assertThat(state.errorMessage).isEqualTo(StoryComposerViewModel.PUBLISH_FAILED)
+        assertThat(state.errorMessage).isEqualTo(StoryPublishFailures.PUBLISH_FAILED)
         assertThat(state.publishFailedFormats).containsExactly(STORY, POST).inOrder()
         assertThat(state.isPublishing).isFalse()
         assertThat(state.deck.hasStickers).isTrue()

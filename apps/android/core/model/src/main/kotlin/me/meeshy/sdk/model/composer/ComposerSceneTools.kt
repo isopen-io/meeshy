@@ -6,7 +6,9 @@ import me.meeshy.sdk.model.composer.scene.ComposerSceneEffect
 /**
  * Les boutons ronds posés sur la scène de la story au repos (#13834), le « ⋯ » en dernier : Fond, Mention et Lieu sont des
  * entrées directes du rail, jamais rangées dans le « ⋯ » (directive porteur du 2026-10-31, #14049). [POST_TEXT], « Texte du
- * post », n'existe qu'en post et en réel ([ComposerSceneTools.column]), juste avant le « ⋯ » (#14457).
+ * post », n'existe qu'en post et en réel ([ComposerSceneTools.column]), juste avant le « ⋯ » (#14457). [CAMERA] arme le
+ * viseur de la scène, juste après le dessin comme sur iOS (`ComposerRestChrome.sceneTools`, #17111), et n'existe que si le
+ * format sert un viseur qui n'est pas déjà armé (#22290).
  */
 enum class ComposerSceneTool { TEXT, MEDIA, STICKER, SOUND, DRAWING, CAMERA, BACKGROUND, MENTION, PLACE, POST_TEXT, MORE }
 
@@ -54,7 +56,13 @@ object ComposerSceneTools {
      * colonne. Le socle, lui, ne change pas : la scène garde son cadre quand on coche Post.
      */
     fun column(writesPostText: Boolean, cameraServed: Boolean = false): List<ComposerSceneTool> =
-        if (writesPostText) ComposerSceneTool.entries - ComposerSceneTool.CAMERA else column
+        ComposerSceneTool.entries.filter { tool ->
+            when (tool) {
+                ComposerSceneTool.POST_TEXT -> writesPostText
+                ComposerSceneTool.CAMERA -> cameraServed
+                else -> true
+            }
+        }
 
     /**
      * [editsSlides] : faux pendant la modification d'une story publiée, qui ne gagne pas de diapo. [sceneEffects] et

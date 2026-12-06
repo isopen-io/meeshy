@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -204,6 +207,8 @@ internal fun SceneToolColumn(
 /**
  * Le socle posé au bas de la scène : la pastille d'audience, puis Publier qui prend le reste de la largeur. Le corps
  * publie ; le [chevron] — le menu « Publier comme » de l'hôte — ferme le bouton, et n'existe pas en route autonome.
+ * [showsPublish] faux : rien à publier, Publier et son chevron sont absents, l'audience reste (iOS #17111). [isPublishing] :
+ * Publier dit « Publication en cours » au lecteur d'écran et le chevron ne répond plus, comme iOS.
  */
 @Composable
 internal fun ScenePublishSocle(
@@ -222,33 +227,63 @@ internal fun ScenePublishSocle(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AudiencePastille(audience, onAudience)
-        Row(
+        if (showsPublish) PublishCapsule(publishLabel, canPublish, onPublish, chevron, isPublishing)
+    }
+}
+
+@Composable
+private fun RowScope.PublishCapsule(
+    publishLabel: String,
+    canPublish: Boolean,
+    onPublish: () -> Unit,
+    chevron: (@Composable () -> Unit)?,
+    isPublishing: Boolean,
+) {
+    val sending = stringResource(R.string.composer_socle_publish_in_progress)
+    Row(
+        modifier = Modifier
+            .weight(1f)
+            .heightIn(min = SCENE_TARGET)
+            .clip(RoundedCornerShape(MeeshyRadius.pill))
+            .background(if (canPublish) Brush.linearGradient(MeeshyPalette.BrandGradient) else SolidColor(SOCLE_VEIL)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = SCENE_TARGET)
-                .clip(RoundedCornerShape(MeeshyRadius.pill))
-                .background(if (canPublish) Brush.linearGradient(MeeshyPalette.BrandGradient) else SolidColor(SOCLE_VEIL)),
-            verticalAlignment = Alignment.CenterVertically,
+                .clickable(enabled = canPublish, role = Role.Button, onClick = onPublish)
+                .semantics {
+                    contentDescription = publishLabel
+                    if (isPublishing) stateDescription = sending
+                }
+                .padding(start = MeeshySpacing.lg, end = MeeshySpacing.xs),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = SCENE_TARGET)
-                    .clickable(enabled = canPublish, role = Role.Button, onClick = onPublish)
-                    .semantics { contentDescription = publishLabel }
-                    .padding(start = MeeshySpacing.lg, end = MeeshySpacing.xs),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                PublishOneLineLabel(
-                    full = publishLabel,
-                    short = stringResource(R.string.composer_socle_publish),
-                    color = Color.White.copy(alpha = if (canPublish) 1f else 0.6f),
-                )
-            }
-            chevron?.invoke()
+            PublishOneLineLabel(
+                full = publishLabel,
+                short = stringResource(R.string.composer_socle_publish),
+                color = Color.White.copy(alpha = if (canPublish) 1f else 0.6f),
+            )
         }
+        chevron?.let { PublishChevron(isPublishing, it) }
     }
 }
+
+/** Le chevron du type de publication ; pendant l'envoi il s'estompe et ne prend plus aucun toucher (iOS `chevronIsEnabled`). */
+@Composable
+private fun PublishChevron(isPublishing: Boolean, chevron: @Composable () -> Unit) {
+    Box(Modifier.alpha(if (isPublishing) SENDING_ALPHA else 1f)) {
+        chevron()
+        if (isPublishing) Box(Modifier.matchParentSize().pointerInput(Unit) { swallowEveryTouch() })
+    }
+}
+
+private suspend fun PointerInputScope.swallowEveryTouch() = awaitPointerEventScope {
+    while (true) awaitPointerEvent().changes.forEach { it.consume() }
+}
+
+private const val SENDING_ALPHA = 0.45f
 
 /**
  * Le libellé de Publier tient sur UNE ligne (#14826) : le nom entier s'il tient, puis le nom entier en plus petit, puis

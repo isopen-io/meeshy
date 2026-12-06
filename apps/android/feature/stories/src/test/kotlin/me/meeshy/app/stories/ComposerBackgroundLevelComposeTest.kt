@@ -219,7 +219,8 @@ class ComposerBackgroundLevelComposeTest {
 
         assertThat(vm.state.value.deck.selectedSlide.mediaIds).isEmpty()
         compose.onNodeWithText("Remove the background?").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Publish story").assertExists()
+        compose.onNodeWithContentDescription("Audience").assertExists()
+        compose.onNodeWithContentDescription("Publish story").assertDoesNotExist()
     }
 
     @Test

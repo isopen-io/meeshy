@@ -188,7 +188,7 @@ data class StoryComposerUiState(
      * off-screen slide, or media/elements on an off-screen slide, all count.
      */
     val canPublish: Boolean
-        get() = (writesPostText && postText.isNotBlank() || deck.hasText && captionsSlides || deck.hasPublishMatter) &&
+        get() = hasPublishMatter &&
             publishBlock == null &&
             ComposerAudienceSelection.isPublishable(draft.visibility, draft.visibilityUserIds) &&
             !isPublishing &&
@@ -197,7 +197,19 @@ data class StoryComposerUiState(
             !awaitsSoundUpload &&
             !(editing && uploadProgress.isNotEmpty())
 
-    val showsPublish: Boolean get() = true
+    /**
+     * Publier est ABSENT d'une scène vide, comme sur iOS (#17111, `MeeshyComposerHost+Socle.socleHasNothingToPublish`) :
+     * ni gris, ni toast, il paraît dès qu'il y a de quoi publier. Il reste pendant l'envoi, pendant un ajout ou un envoi de
+     * pièce qui le retient, et quand une audience nominative vide est la raison du refus — elle seule ne se voit pas.
+     */
+    val showsPublish: Boolean
+        get() = hasPublishMatter || isPublishing || intakeBlocks || deck.awaitsStickerImage || awaitsSoundUpload ||
+            !ComposerAudienceSelection.isPublishable(draft.visibility, draft.visibilityUserIds)
+
+
+    /** Une slide porte de quoi être publiée : du texte, un média, un objet, ou le texte du post. */
+    private val hasPublishMatter: Boolean
+        get() = writesPostText && postText.isNotBlank() || deck.hasText && captionsSlides || deck.hasPublishMatter
 
     /** Le plafond qui bloque la publication, ou `null` : l'écran en dit la raison, il ne grise pas le bouton en silence. */
     internal val publishBlock: StoryPublishBlock?
