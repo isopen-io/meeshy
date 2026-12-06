@@ -7,6 +7,7 @@ import { DETAIL_PREFIX, patchMembers, shiftDetailCount } from './community-membe
 import { communityMembersQueryKey, decodeCommunityMember, type CommunityMember, type CommunityMemberPage } from './community-members';
 import type { PersonSummary } from './friend-requests';
 import type { ApiResult } from './http';
+import { COMMUNITY_ADDITION_BUDGET_CODE } from '@/lib/communities/addition-refusal';
 
 /**
  * **INVITER DANS UNE COMMUNAUTÉ** (#6376) — miroir `CommunityService.invite`
@@ -47,7 +48,7 @@ export type InviteOutcome =
       readonly throttled: number;
     };
 
-export const COMMUNITY_ADDITION_BUDGET_CODE = 'COMMUNITY_ADDITION_BUDGET_EXCEEDED';
+export { COMMUNITY_ADDITION_BUDGET_CODE };
 
 export async function inviteToCommunity(
   deps: CommunityActionDeps,
