@@ -42,36 +42,37 @@ extension UniversalComposerBar {
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) { attachments.removeAll { $0.id == id } }
     }
 
-    // MARK: - Attachment Carousel Panel
-    //
-    // (+) resigns the keyboard and this carousel slides up in its place (sized to
-    // the last keyboard height by the parent); the keyboard icon swaps it back.
-    // See `attachButton` and the panel host in `UniversalComposerBar.swift`.
+    // MARK: - Le panneau d'ajout du (+)
 
+    /// **Le panneau d'ajout du (+)** (K56, #22444) : il prend la place du
+    /// clavier (hauteur posée par l'hôte de la barre), les onglets servis en
+    /// bas, la poignée en tête. Ce qu'on choisit rejoint la zone ; il reste ouvert.
     var attachmentCarouselPanel: some View {
         let offer = drawerOffer
-        return VStack(spacing: 0) {
+        return MeeshyAddPanel(
+            label: String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main),
+            tabsLabel: String(localized: "composer.a11y.drawerTabs", defaultValue: "Onglets du tiroir", bundle: .main),
+            tabs: ComposerDrawerTabs.tabs(offer: offer).map(\.panelTab),
+            surface: style == .dark ? .onMedia : .theme,
+            tint: servedAccent
+        ) {
             mediaPanelGrabHandle
-            ComposerDrawerPager(tabs: ComposerDrawerTabs.tabs(offer: offer)) { tab in
-                drawerPage(tab, offer: offer)
-            }
+        } page: { tab in
+            drawerPage(tab)
         }
-        // Top-aligned and filling the height its host gives it: centred, the
-        // content floated mid-panel with a void above and below (#8869).
+        // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(
-            (style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
-        )
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main))
+        .background(style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
     }
 
-    /// La page d'un onglet du tiroir (#22111). Stickers et Emoji portent leur
-    /// contenu (#22112) : on y choisit sans quitter le tiroir.
+    /// Récents, Stickers et Emoji portent leur contenu ; la Galerie montre la
+    /// bande quand l'hôte la sert ; les autres onglets sont des portes.
     @ViewBuilder
-    private func drawerPage(_ tab: ComposerDrawerTab, offer: ComposerAttachmentOffer) -> some View {
+    private func drawerPage(_ tab: ComposerDrawerTab) -> some View {
         switch tab {
         case .recents:
+            recentMediaPage
+        case .gallery where onRecentMediaSelected != nil:
             recentMediaPage
         case .stickers:
             if let destination = resolvedStickerDrawer {
@@ -81,8 +82,13 @@ extension UniversalComposerBar {
             }
         case .emoji:
             ComposerDrawerEmojiPage(isDark: style == .dark) { onAnyInteraction?(); text += $0 }
-        case .plus:
-            drawerTileGrid(ComposerDrawerTabs.plusTiles(offer: offer))
+        case .gallery, .files, .poll, .location, .contact, .meeshy:
+            if let verb = tab.doorAction {
+                ComposerDrawerDoorPage(tab: tab, verb: verb, tint: servedAccent) {
+                    onAnyInteraction?()
+                    carouselDoor(for: tab)()
+                }
+            }
         }
     }
 
@@ -102,15 +108,6 @@ extension UniversalComposerBar {
                 attachedAssetIds: recentAttachedAssetIds
             )
         }
-    }
-
-    private func drawerTileGrid(_ kinds: [ComposerAttachmentTileKind]) -> some View {
-        ComposerDrawerTileGrid(
-            tiles: kinds.map(drawerTile(for:)),
-            labelColor: style == .dark ? Color.white.opacity(0.85) : theme.textSecondary,
-            isShown: showAttachOptions,
-            onInteraction: onAnyInteraction
-        )
     }
 
     // MARK: - Grab Handle
@@ -164,8 +161,7 @@ extension UniversalComposerBar {
     }
 
     /// Les portes que l'hôte a câblées : `ComposerDrawerTabs` (pure, testée) en
-    /// tire les onglets et les tuiles de Plus ; une porte non câblée n'a ni
-    /// onglet ni tuile (loi 8).
+    /// tire les onglets ; une porte non câblée n'a pas d'onglet (loi 3).
     private var drawerOffer: ComposerAttachmentOffer {
         ComposerAttachmentOffer(
             photoLibrary: onPhotoLibrary != nil,
@@ -180,20 +176,17 @@ extension UniversalComposerBar {
         )
     }
 
-    /// Une tuile laisse le tiroir ouvert : la feuille du système monte par-dessus et, à son retour, le tiroir
-    /// est là (#22110).
-    private func drawerTile(for kind: ComposerAttachmentTileKind) -> ComposerDrawerTile {
-        ComposerDrawerTile(kind: kind, action: carouselDoor(for: kind))
-    }
-
-    private func carouselDoor(for kind: ComposerAttachmentTileKind) -> () -> Void {
-        switch kind {
-        case .photo: return { onPhotoLibrary?() }
-        case .file: return { onFilePicker?() }
-        case .sources: return { onSourcesRequest?() }
+    /// La porte d'un onglet laisse le panneau ouvert : la feuille du système
+    /// monte par-dessus et, à son retour, le panneau est là (#22110).
+    private func carouselDoor(for tab: ComposerDrawerTab) -> () -> Void {
+        switch tab {
+        case .gallery: return { onPhotoLibrary?() }
+        case .files: return { onFilePicker?() }
+        case .meeshy: return { onSourcesRequest?() }
         case .contact: return { onContactPicker?() }
         case .poll: return { onPollRequest?() }
         case .location: return { onLocationRequest?() }
+        case .recents, .stickers, .emoji: return {}
         }
     }
 
@@ -319,128 +312,3 @@ struct ComposerPanelGrabCapsule: View {
             .padding(.bottom, MeeshySpacing.xs)
     }
 }
-
-/// **Le tiroir du (+) à onglets** (#22111) : les onglets du kit en tête
-/// (`MeeshySegmented`, rôle onglets), les pages en dessous, balayables — le
-/// glissement horizontal suit le doigt et change d'onglet (loi 6). Un seul
-/// onglet servi : pas d'en-tête, la page seule.
-struct ComposerDrawerPager<Page: View>: View {
-    let tabs: [ComposerDrawerTab]
-    @ViewBuilder let page: (ComposerDrawerTab) -> Page
-
-    @State private var chosen: ComposerDrawerTab?
-    @State private var visited: Set<ComposerDrawerTab> = []
-    @State private var settled = false
-
-    private var current: ComposerDrawerTab {
-        chosen.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs.first ?? .plus
-    }
-
-    private var selection: Binding<ComposerDrawerTab> {
-        Binding(get: { current }, set: { chosen = $0; visited.insert($0) })
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            MeeshySegmented(
-                String(localized: "composer.a11y.drawerTabs", defaultValue: "Onglets du tiroir", bundle: .main),
-                selection: selection,
-                options: tabs.map { MeeshySegmentedOption(id: $0, title: $0.label) },
-                role: .tabs,
-                tone: .theme
-            )
-            .padding(.horizontal, MeeshySpacing.md)
-            .padding(.bottom, MeeshySpacing.xs)
-
-            TabView(selection: selection) {
-                ForEach(tabs, id: \.self) { tab in
-                    mountedPage(tab)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .tag(tab)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-        }
-        // Le tiroir a peint sa première image : la page voisine se construit.
-        .task {
-            await Task.yield()
-            settled = true
-        }
-    }
-
-    @ViewBuilder
-    private func mountedPage(_ tab: ComposerDrawerTab) -> some View {
-        if ComposerDrawerPageMount.isMounted(tab, current: current, visited: visited, neighboursReady: settled, tabs: tabs) {
-            page(tab)
-        } else {
-            Color.clear
-        }
-    }
-}
-
-/// Une tuile du tiroir : ce qu'elle ouvre et l'action déjà branchée par la barre.
-struct ComposerDrawerTile: Identifiable {
-    let kind: ComposerAttachmentTileKind
-    let action: () -> Void
-
-    var id: ComposerAttachmentTileKind { kind }
-}
-
-/// La grille des tuiles de l'onglet Plus : quatre colonnes, disques du (+).
-struct ComposerDrawerTileGrid: View {
-    let tiles: [ComposerDrawerTile]
-    let labelColor: Color
-    let isShown: Bool
-    let onInteraction: (() -> Void)?
-
-    static let columnCount = 4
-    /// Le disque d'une tuile d'action du (+) : 58 pt réduits de 20 %
-    /// la gouttière dans la même proportion.
-    /// Avec son libellé, la tuile garde une cible tactile au-dessus de 44 pt.
-    static let tileDiameter: CGFloat = 46
-    static let tileSpacing: CGFloat = 11
-
-    var body: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: Self.tileSpacing),
-                            count: Self.columnCount)
-        ScrollView(.vertical, showsIndicators: false) {
-            LazyVGrid(columns: columns, alignment: .center, spacing: MeeshySpacing.lg) {
-                ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
-                    tileButton(tile, index: index)
-                }
-            }
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.vertical, MeeshySpacing.md)
-        }
-    }
-
-    private func tileButton(_ tile: ComposerDrawerTile, index: Int) -> some View {
-        let tint = Color(hex: tile.kind.colorHex)
-        let diameter = Self.tileDiameter
-        return Button {
-            onInteraction?()
-            HapticFeedback.light()
-            tile.action()
-        } label: {
-            VStack(spacing: MeeshySpacing.xsPlus) {
-                ZStack {
-                    Circle()
-                        .fill(LinearGradient(colors: [tint, tint.opacity(0.7)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: diameter, height: diameter)
-                        .shadow(color: tint.opacity(0.4), radius: 6, y: 2)
-                    Image(systemName: tile.kind.symbol)
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                }
-                Text(tile.kind.label)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(labelColor)
-                    .lineLimit(1)
-            }
-        }
-        .menuAnimation(showMenu: isShown, delay: Double(index) * 0.04)
-        .accessibilityLabel(tile.kind.label)
-    }
-}
-
