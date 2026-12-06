@@ -368,6 +368,10 @@ struct UniversalComposerBar: View {
     /// raccourci photothèque de la poignée préselectionne les mêmes assets.
     /// Non-`private` : muté depuis `UniversalComposerBar+Attachments.swift`.
     @State var recentStripSelectionIds: [String] = []
+    /// La tête de photothèque du panneau (+), tenue AU-DESSUS de lui (#22104) :
+    /// le rouvrir sert la dernière tête aussitôt, puis la revalide une fois,
+    /// hors du fil principal. Non-`private` : lue depuis `+Attachments`.
+    @StateObject var recentMediaModel = RecentMediaStripModel()
     /// `true` pendant l'étirement qui précède la présentation de la photothèque
     /// complète — cf. `ComposerLibraryHandoff`. Non-`private` : muté depuis
     /// `UniversalComposerBar+Attachments.swift`.

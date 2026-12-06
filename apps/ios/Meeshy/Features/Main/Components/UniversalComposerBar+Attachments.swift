@@ -71,6 +71,7 @@ extension UniversalComposerBar {
             if let onRecentMediaSelected {
                 Divider().opacity(0.4).padding(.horizontal, MeeshySpacing.mdPlus)
                 RecentMediaStrip(
+                    model: recentMediaModel,
                     accentColor: servedAccentHex,
                     onOpenLibrary: { openFullPhotoLibrary(preselecting: $0) },
                     onSelect: onRecentMediaSelected,
@@ -115,7 +116,7 @@ extension UniversalComposerBar {
         // surcharge qui accepte un geste `nil` n'existe qu'à partir d'iOS 18 et
         // l'app plancher à 16.
         if onRecentMediaSelected != nil {
-            grabHandleCapsule(emphasis: 0.55)
+            ComposerPanelGrabCapsule(color: mutedColor, emphasis: 0.55)
                 // Bande tactile confortable : 4 pt de haut ne s'attrapent pas.
                 .contentShape(Rectangle().inset(by: -12))
                 // `highPriority` : sans ça, le `DragGesture` global de
@@ -131,17 +132,9 @@ extension UniversalComposerBar {
                     openFullPhotoLibrary(preselecting: recentStripSelectionIds)
                 }
         } else {
-            grabHandleCapsule(emphasis: 0.4)
+            ComposerPanelGrabCapsule(color: mutedColor, emphasis: 0.4)
                 .accessibilityHidden(true)
         }
-    }
-
-    private func grabHandleCapsule(emphasis: Double) -> some View {
-        Capsule()
-            .fill(mutedColor.opacity(emphasis))
-            .frame(width: 36, height: 4)
-            .padding(.top, MeeshySpacing.sm)
-            .padding(.bottom, MeeshySpacing.xs)
     }
 
     /// La décision vit dans `ComposerPanelHandleLaw` (pure, testée) ; ce geste
@@ -403,4 +396,19 @@ extension UniversalComposerBar {
 
     /// En deçà, une écriture est une frappe, une dictée ou une correction.
     static var pasteInsertionFloor: Int { 500 }
+}
+
+/// La capsule de la poignée du panneau (+) : 36 × 4, plus ou moins appuyée
+/// selon que la poignée porte un geste ou reste décorative.
+struct ComposerPanelGrabCapsule: View {
+    let color: Color
+    let emphasis: Double
+
+    var body: some View {
+        Capsule()
+            .fill(color.opacity(emphasis))
+            .frame(width: 36, height: 4)
+            .padding(.top, MeeshySpacing.sm)
+            .padding(.bottom, MeeshySpacing.xs)
+    }
 }
