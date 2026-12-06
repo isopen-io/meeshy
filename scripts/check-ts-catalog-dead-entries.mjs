@@ -101,6 +101,10 @@ const KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE = new Set([
   // `GET /api/v1/relations/:userId/battery` — l'état d'UN Proche, lu par la fiche iOS (`RelationsEndpoint.byUserIdBattery`,
   // #14147) ; le web tient l'état de tous par l'instantané (`relations.battery`) et la socket, sans relecture unitaire.
   'relations.byUserIdBattery',
+  // `POST /api/v1/relations/:userId/battery/pull` — l'ancien relevé silencieux, remplacé dans les trois clients par
+  // « Tu as la charge ? » (#19566). La route reste SERVIE pour les applications déjà installées (production
+  // rétrocompatible, #9223) et se retire à zéro usage mesuré ; plus aucun client à jour ne l'appelle.
+  'relations.byUserIdBatteryPull',
   // `POST /api/v1/me/device/motion` — le mode de déplacement ne part que d'un TÉLÉPHONE (#18742) : le SDK iOS
   // (`MeEndpoint.deviceMotion`, CoreMotion) et Android le lisent ; le web REÇOIT et n'émet aucun relevé (aucune API
   // de navigateur ne lit l'activité de façon fiable).
@@ -573,10 +577,6 @@ const PENDING_CLIENT_ENTRIES = {
   // « Mes cercles » compté par la passerelle, Communauté comprise (#19375, chantier #18857) : iOS le lira
   // d'abord (rangée « Mes cercles » de la fiche) ; le web et Android le liront avec leur profil.
   'relations.byUserIdBloodBundle': { issue: 20408, reason: 'PUT /relations/:userId/blood-bundle — l\'accord au palier d\'un Sang déjà scellé (carte B, #20362), que les clients appelleront' },
-  // « Tu as la charge ? » (#19566) : la passerelle sert avant le client web (branche
-  // claude/publications-position-ville-web, lib/api/battery-ask.ts) ; ces deux entrées se retirent d'ici quand il fusionne.
-  'relations.byUserIdBatteryAsk': { issue: 19566, reason: 'POST /relations/:userId/battery/ask — demander à un proche s\'il a la charge' },
-  'relations.batteryAsksByAskIdAnswer': { issue: 19566, reason: 'POST /relations/battery/asks/:askId/answer — répondre Oui ou Non à une demande de charge' },
   'relations.summary': { issue: 19375, reason: 'GET /relations/summary — le compte de chaque cercle et des demandes en attente, rangée « Mes cercles »' },
   // Le profil de la planche (#18857, PR serveur #19316) : le serveur sert avant le tour client web.
   'contactExchange.byTokenAccept': { issue: 19205, reason: 'POST /contact-exchange/:token/accept — accepter un partage sans contact (web)' },

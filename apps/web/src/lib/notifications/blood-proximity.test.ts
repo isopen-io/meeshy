@@ -108,6 +108,7 @@ describe('la préférence « Quand un de mes Sangs s’approche »', () => {
       hideProfileFromSearch: false,
       acceptCallsFromNonContacts: true,
       notifyContactsOnReturn: true,
+      attachCityToPublications: true,
     },
   });
 

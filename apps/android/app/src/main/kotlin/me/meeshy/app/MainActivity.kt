@@ -41,6 +41,7 @@ import me.meeshy.app.navigation.DeepLinkDispatcher
 import me.meeshy.app.navigation.LaunchLinkAdoption
 import me.meeshy.app.navigation.VisitorContentPresenter
 import me.meeshy.app.navigation.VisitorLinkGate
+import me.meeshy.sdk.battery.BatteryAskGateway
 import me.meeshy.sdk.auth.AuthRepository
 import me.meeshy.sdk.auth.LoginHandoffs
 import me.meeshy.sdk.model.auth.LoginAccountIntent
@@ -60,6 +61,7 @@ import me.meeshy.sdk.battery.BatteryConsentLedger
 import me.meeshy.sdk.battery.BatterySettingsGateway
 import me.meeshy.sdk.battery.BatteryStore
 import me.meeshy.app.inactivity.WellnessTapAnswer
+import me.meeshy.app.battery.BatteryAskTapRoute
 import me.meeshy.sdk.fall.FallSettingsGateway
 import me.meeshy.sdk.fall.FallStore
 import me.meeshy.sdk.inactivity.InactivitySettingsGateway
@@ -100,6 +102,8 @@ import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.LocalConversationViewers
 import me.meeshy.ui.component.LocalPresenceStore
 import me.meeshy.ui.component.battery.LocalBatteryConsentLedger
+import me.meeshy.ui.component.battery.BatteryAskHost
+import me.meeshy.ui.component.battery.LocalBatteryAsk
 import me.meeshy.ui.component.battery.LocalBatterySettings
 import me.meeshy.ui.component.battery.LocalBatteryStore
 import me.meeshy.ui.component.circles.LocalRelationSettingsChanges
@@ -172,6 +176,10 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var batterySettings: BatterySettingsGateway
+
+    /** « Tu as la charge ? » : le bouton de la fiche, la modale du destinataire, le snackbar de la réponse. */
+    @Inject
+    lateinit var batteryAsk: BatteryAskGateway
 
     @Inject
     lateinit var batteryConsent: BatteryConsentLedger
@@ -281,6 +289,10 @@ class MainActivity : ComponentActivity() {
     /** Le toucher de « Tout va bien ? » répond « Je vais bien » (#18738). */
     @Inject
     lateinit var wellnessTapAnswer: WellnessTapAnswer
+
+    /** Le toucher de « Tu as la charge ? » ouvre la modale de la demande. */
+    @Inject
+    lateinit var batteryAskTap: BatteryAskTapRoute
 
     /** Qui a l'écran de quelle conversation ouvert : [LocalConversationViewers] le fournit aux avatars. */
     @Inject
@@ -406,6 +418,7 @@ class MainActivity : ComponentActivity() {
                         LocalPresenceStore provides presenceStore,
                         LocalBatteryStore provides batteryStore,
                         LocalBatterySettings provides batterySettings,
+                        LocalBatteryAsk provides batteryAsk,
                         LocalBatteryConsentLedger provides batteryConsent,
                         LocalRelationSettingsChanges provides relationSockets.settingsChanged,
                         LocalPhoneReachabilityStore provides phoneReachabilityStore,
@@ -459,6 +472,8 @@ class MainActivity : ComponentActivity() {
                                     onCallLinkHandled = { callLink = null },
                                 )
                             }
+                            // La modale « X demande si tu as la charge » et le snackbar de la réponse : des fenêtres seules.
+                            BatteryAskHost()
                         }
                     }
                 }
@@ -490,6 +505,7 @@ class MainActivity : ComponentActivity() {
             return null
         }
         wellnessTapAnswer.onTap(extras.tap)
+        if (acts) batteryAskTap.onTap(PushTapExtras.data(intent))
         circleSignalTap.userOf(extras.tap)?.let { userId ->
             if (acts) {
                 val notificationId = extras.tap.notificationId
