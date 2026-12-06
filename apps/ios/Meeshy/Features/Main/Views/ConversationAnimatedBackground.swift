@@ -82,7 +82,7 @@ final class ConversationFirstRenderMark {
 
 // MARK: - Configuration
 
-struct ConversationBackgroundConfig: Equatable {
+struct ConversationBackgroundConfig: nonisolated Equatable {
     let conversationType: Conversation.ConversationType
     let isEncrypted: Bool
     let isE2EEncrypted: Bool
@@ -185,7 +185,7 @@ struct ConversationBackgroundConfig: Equatable {
 
 // MARK: - Main View
 
-struct ConversationAnimatedBackground: View {
+struct ConversationAnimatedBackground: View, nonisolated Equatable {
     @State private var delayed = DelayedActions()
     let config: ConversationBackgroundConfig
 
@@ -202,6 +202,12 @@ struct ConversationAnimatedBackground: View {
     /// background animations never start — the conversation keeps a calm static
     /// gradient, saving GPU/CPU/battery the whole time it is on screen.
     private var reduceMotion: Bool { systemReduceMotion || userForcedReduceMotion }
+
+    /// L'hôte le monte `.equatable()` : un écran qui se redessine sans changer la configuration
+    /// ne réévalue même pas le lecteur de géométrie (#22107).
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.config == rhs.config
+    }
 
     /// Le décor se peint par `ConversationBackgroundDecor`, comparé par clé (#22107) : un écran
     /// qui se redessine pour autre chose (en-tête, messages, clavier) ne réévalue pas ses calques
@@ -269,11 +275,11 @@ struct ConversationAnimatedBackground: View {
 
 /// Les calques du fond, figés à des phases données. `Equatable` par clé — configuration, taille
 /// arrondie au point, phases — pour que SwiftUI ne réévalue pas la quarantaine de calques à chaque
-/// rendu de l'écran qui les porte (#22107). La sonde arrive en valeur, jamais par `@Environment` :
-/// une lecture d'environnement réévalue la vue à chaque écriture d'environnement en amont, et
-/// mesuré sur simulateur, le décor repassait 24 à 28 fois à l'ouverture malgré `.equatable()`.
-/// Elle n'entre pas dans la clé.
-struct ConversationBackgroundDecor: View, Equatable {
+/// rendu de l'écran qui les porte (#22107). La conformité est `nonisolated` : isolée au fil principal
+/// (l'isolement par défaut du module), SwiftUI ne s'en servait pas, et le décor repassait 24 à 28 fois
+/// sur une même clé à l'ouverture d'une conversation, mesuré au simulateur. La sonde arrive en valeur
+/// et n'entre pas dans la clé.
+struct ConversationBackgroundDecor: View, nonisolated Equatable {
     let config: ConversationBackgroundConfig
     let size: CGSize
     let animate: Bool
@@ -286,7 +292,7 @@ struct ConversationBackgroundDecor: View, Equatable {
         CGSize(width: size.width.rounded(), height: size.height.rounded())
     }
 
-    static func == (lhs: Self, rhs: Self) -> Bool {
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.config == rhs.config
             && lhs.size == rhs.size
             && lhs.animate == rhs.animate

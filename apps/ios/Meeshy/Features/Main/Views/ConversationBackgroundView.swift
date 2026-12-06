@@ -73,6 +73,7 @@ struct ConversationBackgroundView: View {
         switch resolution {
         case .signature:
             ConversationAnimatedBackground(config: signature)
+                .equatable()
         case .design(let design):
             AppearanceDesignView(
                 design: design,

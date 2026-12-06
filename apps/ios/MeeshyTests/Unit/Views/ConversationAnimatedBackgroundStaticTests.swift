@@ -102,6 +102,38 @@ final class ConversationAnimatedBackgroundStaticTests: XCTestCase {
         XCTAssertGreaterThan(counter.evaluations, settled)
     }
 
+    /// Ne compile que si les conformités sont `nonisolated` : une conformité isolée au fil
+    /// principal n'est pas consultée par SwiftUI, et le décor se réévaluait à clé égale.
+    nonisolated private static func sameKey(_ lhs: ConversationAnimatedBackground, _ rhs: ConversationAnimatedBackground) -> Bool {
+        lhs == rhs
+    }
+
+    nonisolated private static func sameDecor(_ lhs: ConversationBackgroundDecor, _ rhs: ConversationBackgroundDecor) -> Bool {
+        lhs == rhs
+    }
+
+    func test_decorKey_comparesOutsideTheMainActor() {
+        let probe = ConversationDecorEvaluationProbe {}
+        func decor(_ accentHex: String) -> ConversationBackgroundDecor {
+            ConversationBackgroundDecor(
+                config: Self.makeConfig(accentHex: accentHex),
+                size: CGSize(width: 402, height: 874),
+                animate: false,
+                wavePhase: 0,
+                orbitPhase: 0,
+                groupColorPhase: false,
+                probe: probe
+            )
+        }
+
+        XCTAssertTrue(Self.sameKey(
+            ConversationAnimatedBackground(config: Self.makeConfig(accentHex: "6366F1")),
+            ConversationAnimatedBackground(config: Self.makeConfig(accentHex: "6366F1"))
+        ))
+        XCTAssertTrue(Self.sameDecor(decor("6366F1"), decor("6366F1")))
+        XCTAssertFalse(Self.sameDecor(decor("6366F1"), decor("F59E0B")))
+    }
+
     func test_decorKey_roundsTheGeometryToThePoint() {
         XCTAssertEqual(
             ConversationBackgroundDecor.restingSize(CGSize(width: 402.3, height: 873.6)),
