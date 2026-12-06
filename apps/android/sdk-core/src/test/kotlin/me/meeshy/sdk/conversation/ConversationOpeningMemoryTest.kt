@@ -72,6 +72,36 @@ class ConversationOpeningMemoryTest {
     }
 
     @Test
+    fun `the warmed list is kept whole and in cache order for the list's first frame, and forgotten at logout (#22174)`() = runTest {
+        val memory = ConversationOpeningMemory()
+        db.conversationDao().upsertAll(
+            listOf(1L to "c1", 2L to "c2").map { (at, id) ->
+                ConversationEntity(
+                    id = id,
+                    payload = MeeshyApi.json.encodeToString(ApiConversation.serializer(), conversation(id)),
+                    updatedAt = at,
+                    cachedAt = at,
+                    unreadCount = 2,
+                )
+            },
+        )
+        val repository = ConversationRepository(
+            mockk(relaxed = true),
+            db,
+            db.conversationDao(),
+            db.syncMetaDao(),
+            OutboxRepository(db, db.outboxDao()),
+            openingMemory = memory,
+        )
+
+        repository.warmListMemory()
+
+        assertThat(memory.list().map { it.id }).containsExactly("c2", "c1").inOrder()
+        memory.clear()
+        assertThat(memory.list()).isEmpty()
+    }
+
+    @Test
     fun `the row a thread reads is remembered for its next opening`() = runTest {
         val memory = ConversationOpeningMemory()
         db.conversationDao().upsertAll(
