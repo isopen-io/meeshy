@@ -1313,6 +1313,17 @@ jobs:
           cd apps/web
           node scripts/check-thread-states.mjs
 
+      # #19761 — la pastille de l'acte qui avance (#17367) paraît PENDANT la
+      # frappe, processeur ralenti ×4 : aucune longue image à son entrée, la
+      # frappe ne la re-peint pas, elle ne vole pas la saisie et ne s'annonce
+      # qu'une fois. `--self-test` prouve d'abord que le gate voit un défaut.
+      - name: Gate pastille de l'acte (aucune image perdue à la frappe, saisie gardée)
+        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        run: |
+          cd apps/web
+          node scripts/check-act-pill-frames.mjs --self-test
+          node scripts/check-act-pill-frames.mjs
+
       # #5910 — CINQ MAILLONS DU COMPOSITE QUI NE S'EXÉCUTAIENT NULLE PART.
       # Tous ouvrent un chromium sur le `dist` déjà construit : ils ont leur
       # place dans CE travail, qui a payé l'installation du navigateur, et pas
