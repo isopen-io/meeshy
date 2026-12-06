@@ -27,7 +27,6 @@
     <string name="contacts_discover_email_title">Inviter par email</string>
     <string name="contacts_discover_invite_sent">Invitation envoyée à %1$s</string>
     <string name="contacts_discover_no_results">Aucun utilisateur trouvé</string>
-    <string name="contacts_discover_pending">En attente</string>
     <string name="contacts_discover_search_hint">Rechercher un utilisateur Meeshy</string>
     <string name="contacts_discover_sms_placeholder">Numéro de téléphone</string>
     <string name="contacts_discover_sms_send">Envoyer</string>
