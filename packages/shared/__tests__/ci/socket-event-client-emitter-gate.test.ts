@@ -133,8 +133,8 @@ import { isNamedByGateway } from './socket-payload-shape/gateway-event-names';
  * Les canaux montants qu'aucun client ne cite, par FAMILLE — et chaque famille
  * dit si la passerelle les ÉCOUTE, parce que c'est cela qui décide du coût.
  *
- * **Dix des quinze ont un écouteur VIVANT**, et c'est la mesure qui justifie ce
- * fichier : `socket-event-handler-gate` les voit tous les dix VERTS, par
+ * **Douze des dix-sept ont un écouteur VIVANT**, et c'est la mesure qui justifie ce
+ * fichier : `socket-event-handler-gate` les voit tous les douze VERTS, par
  * construction, puisque c'est exactement ce qu'il demande.
  */
 const SANS_EMETTEUR: readonly {
@@ -194,6 +194,17 @@ const SANS_EMETTEUR: readonly {
       + "lot de cryptographie, l'écart entre ce que le contrat déclare et ce que les clients empruntent "
       + "est à instruire avant tout autre, et ce n'est pas à un cliquet de le trancher.",
     events: ['e2ee:send-signal', 'e2ee:send-verification'],
+  },
+  {
+    raison:
+      "ÉCOUTEUR VIVANT, aucun appelant — « Tu as la charge ? » (#19566). `BatteryHandler.ts` branche "
+      + "`socket.on(CLIENT_EVENTS.BATTERY_ASK)` et `socket.on(CLIENT_EVENTS.BATTERY_ASK_ANSWER)`, tous "
+      + "deux validés et débités, mais le client qui les appellera n'existe pas encore : le REST "
+      + "équivalent (`POST /relations/:userId/battery/ask`, `POST /relations/battery/asks/:askId/answer`) "
+      + "est déjà inventorié sous la même issue dans `scripts/check-ts-catalog-dead-entries.mjs` "
+      + "(`PENDING_CLIENT_ENTRIES`). Sort de l'inventaire quand le lot client (web d'abord, #19566) "
+      + "appelle l'un des deux chemins.",
+    events: ['battery:ask', 'battery:ask-answer'],
   },
   {
     raison:
@@ -322,9 +333,9 @@ describe('every declared client→server channel has a client that names it', ()
   });
 });
 
-describe('the ten served-without-caller channels are what makes this gate distinct', () => {
+describe('the twelve served-without-caller channels are what makes this gate distinct', () => {
   /**
-   * La mesure qui justifie ce fichier : DIX des quinze noms sans émetteur ont
+   * La mesure qui justifie ce fichier : DOUZE des dix-sept noms sans émetteur ont
    * un écouteur VIVANT côté passerelle, donc `socket-event-handler-gate` les
    * voit VERTS — par construction, puisque c'est exactement ce qu'il demande.
    *
@@ -338,6 +349,8 @@ describe('the ten served-without-caller channels are what makes this gate distin
     'admin:agent-subscribe',
     'admin:agent-unsubscribe',
     'authenticate',
+    'battery:ask',
+    'battery:ask-answer',
     'e2ee:send-signal',
     'e2ee:send-verification',
     'message:delete',

@@ -3156,3 +3156,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates locaux : `check_house_rules` 42 règles, `check_cohesion_budget`, `check_test_registration`, `check_localization`,
   couleurs d'accent : verts. Verbosité native : seul `ios:Meeshy/composer` échoue, déjà sur `dev`.
 - Prochain lot : #17989 (Android, même lot), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-06 — réveil de 19 h 13 UTC : on coupe toutes les invitations « ensemble » depuis les réglages Android (#17989)
+
+- Reprise : PR #22284 (#17988, iOS) fusionnée par le porteur. #19682, #18351 et #19419 attendent toujours une décision
+  du porteur : lot pris, #17989, qu'aucune branche n'écrivait.
+- Constat : la moitié « par personne » de #17989 était déjà sur `dev` (`RelationReceptionSetting.TOGETHER`,
+  `togetherBlocked`, `setTogetherBlocked`, interrupteur de la fiche après le talkie, témoins). Manquait l'interrupteur
+  GLOBAL `notification.togetherEnabled` (obéi par `togetherReception` depuis #17023).
+- Lot : `:core:model` — champ `togetherEnabled` (absent = reçu), corps de synchro, fusion d'une réponse muette (garde
+  la valeur locale), `NotificationType.TOGETHER` parmi les appels juste après le talkie (ordre d'iOS). Libellé
+  « Invitations « ensemble » de mes Proches », sept langues, même forme que le Bring et le talkie (pas de sous-titre :
+  le cliquet de verbosité de `:feature:settings` est plein).
+- Rouge hérité : ce cliquet est déjà rouge sur `dev` (60 explications pour 58, depuis #22339) — #22375 ouverte. Ce lot
+  n'ajoute aucune explication.
+- Témoins : `TogetherReceptionPreferenceTest` (5), ordre des appels de `NotificationTypeCatalogTest`, clé de fil de
+  `NotificationPreferenceSyncBodyTest`. jvm-check `:core:model` : 48/48 verts sur les cinq suites touchées.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
