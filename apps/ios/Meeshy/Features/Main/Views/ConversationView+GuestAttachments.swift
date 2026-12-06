@@ -14,8 +14,11 @@ import MeeshyUI
 extension ConversationView {
 
     /// Ce que CET écrivain peut joindre — sans restriction pour un compte, rien en E2EE (#11379).
-    var guestAttachmentAllowance: GuestAttachmentAllowance {
-        (anonymousSession?.attachmentAllowance ?? .unrestricted).sealing(viewModel.endToEndPieceRefusal)
+    var guestAttachmentAllowance: GuestAttachmentAllowance { guestAttachmentAllowance(sealing: viewModel.endToEndPieceRefusal) }
+
+    /// La même loi pour un hôte qui a déjà lu le refus : le composeur le lit une fois par rendu (#22105).
+    func guestAttachmentAllowance(sealing refusal: EndToEndSendRefusal?) -> GuestAttachmentAllowance {
+        (anonymousSession?.attachmentAllowance ?? .unrestricted).sealing(refusal)
     }
 
     /// Une porte du composeur n'existe que si la famille qu'elle produit est
@@ -28,32 +31,25 @@ extension ConversationView {
     // produisent une image : nommées et typées ici, pour que l'appel du
     // composeur reste une liste d'identifiants que le compilateur résout vite.
 
-    var recentMediaPickDoor: ((RecentMediaPick) -> Void)? {
-        guard guestAttachmentAllowance.offersVisualMedia else { return nil }
-        return { pick in ingestRecentMediaPick(pick) }
+    func recentMediaPickDoor(_ allowance: GuestAttachmentAllowance) -> ((RecentMediaPick) -> Void)? {
+        allowance.offersVisualMedia ? { ingestRecentMediaPick($0) } : nil
     }
 
-    var recentMediaEditDoor: ((RecentMediaPick) -> Void)? {
-        guard guestAttachmentAllowance.offersVisualMedia else { return nil }
-        return { pick in editRecentMediaPick(pick) }
+    func recentMediaEditDoor(_ allowance: GuestAttachmentAllowance) -> ((RecentMediaPick) -> Void)? {
+        allowance.offersVisualMedia ? { editRecentMediaPick($0) } : nil
     }
 
-    var recentLibraryAssetDoor: ((RecentMediaAsset) -> Void)? {
-        guard guestAttachmentAllowance.offersVisualMedia else { return nil }
-        return { asset in ingestRecentLibraryAsset(asset) }
+    func recentLibraryAssetDoor(_ allowance: GuestAttachmentAllowance) -> ((RecentMediaAsset) -> Void)? {
+        allowance.offersVisualMedia ? { ingestRecentLibraryAsset($0) } : nil
     }
 
-    var photoLibraryPreselectingDoor: (([String]) -> Void)? {
-        guard guestAttachmentAllowance.offersVisualMedia else { return nil }
-        return { ids in openPhotoLibraryPreselecting(ids) }
+    func photoLibraryPreselectingDoor(_ allowance: GuestAttachmentAllowance) -> (([String]) -> Void)? {
+        allowance.offersVisualMedia ? { openPhotoLibraryPreselecting($0) } : nil
     }
 
     /// Cadre à mots (#5326) : il part comme une image de sticker.
-    var textStickerDoor: ((StickerTemplate, String) -> Void)? {
-        guard guestAttachmentAllowance.offersVisualMedia else { return nil }
-        return { gabarit, mots in
-            sendTemplateSticker(gabarit, slots: [StickerSlotFiller.textSlot: mots])
-        }
+    func textStickerDoor(_ allowance: GuestAttachmentAllowance) -> ((StickerTemplate, String) -> Void)? {
+        allowance.offersVisualMedia ? { sendTemplateSticker($0, slots: [StickerSlotFiller.textSlot: $1]) } : nil
     }
 
     /// La porte « Fichier » : le sélecteur du système en UN geste, ou la feuille de l'invité (#22001).
