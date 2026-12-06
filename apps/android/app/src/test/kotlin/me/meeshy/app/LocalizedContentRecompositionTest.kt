@@ -2,6 +2,7 @@ package me.meeshy.app
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Rect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
@@ -16,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 /** Ce que le contenu localisé a vu à chacune de ses compositions. */
 private class SeenContexts {
@@ -51,23 +53,40 @@ class LocalizedContentRecompositionTest {
         return window
     }
 
+    /** La fenêtre change ses bornes (rideau levé, barres posées) : rien que les ressources lisent. */
+    private fun Configuration.withWindowBounds(right: Int): Configuration = Configuration(this).also { copy ->
+        val window = Configuration::class.java.getField("windowConfiguration").get(copy)
+        window.javaClass.getMethod("setAppBounds", Rect::class.java).invoke(window, Rect(0, 0, right, 1_000))
+    }
+
     @Test
-    fun `une configuration reeditee a l identique ne recompose pas le contenu localise`() {
+    fun `une configuration dont seule la fenetre change ne recompose pas le contenu localise`() {
         val seen = SeenContexts()
         val window = mount("fr", seen)
 
-        compose.runOnIdle { window.value = Configuration(window.value) }
+        compose.runOnIdle { window.value = window.value.withWindowBounds(right = 1_080) }
         compose.waitForIdle()
 
         assertThat(seen.contexts).hasSize(1)
     }
 
     @Test
-    fun `sans langue choisie une configuration reeditee a l identique ne recompose pas le contenu`() {
+    fun `sans langue choisie une configuration dont seule la fenetre change ne recompose pas le contenu`() {
         val seen = SeenContexts()
         val window = mount(null, seen)
 
-        compose.runOnIdle { window.value = Configuration(window.value) }
+        compose.runOnIdle { window.value = window.value.withWindowBounds(right = 1_080) }
+        compose.waitForIdle()
+
+        assertThat(seen.contexts).hasSize(1)
+    }
+
+    @Test
+    fun `une langue forcee ne recompose pas le contenu quand la fenetre s aligne sur elle`() {
+        val seen = SeenContexts()
+        val window = mount("fr", seen)
+
+        compose.runOnIdle { window.value = Configuration(window.value).apply { setLocale(Locale.GERMAN) } }
         compose.waitForIdle()
 
         assertThat(seen.contexts).hasSize(1)
