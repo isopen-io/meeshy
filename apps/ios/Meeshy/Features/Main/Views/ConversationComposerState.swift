@@ -148,8 +148,6 @@ struct ConversationComposerState {
     var showPollComposer = false
     /// Feuille « Sources » : Scènes, Conversations et Kernel, ouverte par sa tuile du (+) (#22001).
     var showSourcesSheet = false
-    var showTextEmojiPicker = false
-    var emojiToInject = ""
     /// Palette de stickers (#4823) — présentée en feuille depuis la tuile
     /// « Sticker » du carrousel ; ce qu'elle rend part comme un MESSAGE (voir
     /// `ConversationView+Sticker.swift`), jamais dans le champ de texte.

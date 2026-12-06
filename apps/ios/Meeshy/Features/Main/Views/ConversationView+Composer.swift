@@ -30,7 +30,6 @@ extension ConversationView {
             animationKeys: composerAnimationKeys,
             bar: { composerBar(textBinding: $0, isRecording: $1, recordingDuration: $2, audioLevels: $3) },
             onReplyRoute: { viewModel.armReplyContagion(quoting: $0) },
-            onFold: { closeComposerEmojiPanel() },
             foldMemoryKey: viewModel.conversationId
         )
         .modifier(ConversationComposerPickers(
@@ -142,16 +141,14 @@ extension ConversationView {
             onFilePicker: guestDoor(allowance.offersFiles) { openFileDoor() },
             onSourcesRequest: guestDoor(ConversationFileDoor.offersSources(allowance: allowance, isGuest: anonymousSession != nil)) { composerState.showSourcesSheet = true },
             onContactPicker: guestDoor(allowance.offersContactsAndPlaces) { composerState.showContactPicker = true },
-            onShowAttachments: { closeComposerEmojiPanel() },
             onRequestStickerPicker: guestDoor(allowance.offersVisualMedia) { composerState.showStickerPicker = true },
-            onStickerChoice: allowance.offersVisualMedia ? { stageDrawerSticker($0) } : nil,
+            stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { sendStickerChoice($0) },
             onSendTextSticker: textStickerDoor(allowance),
             onRecentMediaSelected: recentMediaPickDoor(allowance),
             onRecentMediaEdit: recentMediaEditDoor(allowance),
             onRecentLibraryAssetSelected: recentLibraryAssetDoor(allowance),
             recentAttachedAssetIds: Set(composerState.attachedLibraryAssetIds),
             onPhotoLibraryPreselecting: photoLibraryPreselectingDoor(allowance),
-            injectedEmoji: $composerState.emojiToInject,
             ephemeralChoice: $viewModel.composerEphemeralChoice,
             hideEphemeral: isEditing,
             isBlurEnabled: $viewModel.composerBlurEnabled,
@@ -188,16 +185,6 @@ extension ConversationView {
             stopAndSendRecording()
         } else {
             sendMessageWithAttachments()
-        }
-    }
-
-    /// Le carrousel de pièces jointes, le repli de la barre et le recul du fil
-    /// referment le panneau emoji : jamais deux surfaces d'entrée empilées sous
-    /// la barre.
-    func closeComposerEmojiPanel() {
-        guard composerState.showTextEmojiPicker else { return }
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            composerState.showTextEmojiPicker = false
         }
     }
 

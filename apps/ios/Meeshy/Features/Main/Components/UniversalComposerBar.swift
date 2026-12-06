@@ -208,10 +208,10 @@ struct UniversalComposerBar: View {
     /// de tuile (loi 4 : une porte sans effet n'est pas rendue).
     var onRequestStickerPicker: (() -> Void)? = nil
 
-    /// **L'onglet Stickers du tiroir** (#22112) : ce que l'auteur y choisit
-    /// part vers l'hôte, qui le pose dans SA zone d'attachement — le tiroir
-    /// reste ouvert. `nil` = pas d'onglet (loi 8).
-    var onStickerChoice: ((StickerSheetChoice) -> Void)? = nil
+    /// **L'onglet Stickers du tiroir** (#22112) : la destination de l'hôte —
+    /// ce que devient un choix et le lien vers la boutique, comme sa feuille.
+    /// Le tiroir reste ouvert. `nil` = pas d'onglet (loi 8).
+    var stickerDrawer: StickerSheetDestination? = nil
 
     /// **L'emplacement d'envoi devient un CADRE À MOTS** (#5326). L'hôte reçoit le gabarit choisi et le texte tapé,
     /// et les envoie comme un message-sticker (`ConversationView.sendTemplateSticker`).
@@ -422,7 +422,7 @@ struct UniversalComposerBar: View {
     @Environment(\.composerStickerDoor) var environmentStickerDoor
     var resolvedOnCamera: (() -> Void)? { onCamera ?? environmentCameraDoor?.open }
     var resolvedOnStickerPicker: (() -> Void)? { onRequestStickerPicker ?? environmentStickerDoor?.open }
-    var resolvedOnStickerChoice: ((StickerSheetChoice) -> Void)? { onStickerChoice ?? environmentStickerDoor?.choose }
+    var resolvedStickerDrawer: StickerSheetDestination? { stickerDrawer ?? environmentStickerDoor?.drawer }
 
     /// L'hôte a une hauteur comptée (une feuille) : le panneau cède plutôt
     /// que de pousser la zone d'aperçu sous l'en-tête (`ComposerPanelFrame`).

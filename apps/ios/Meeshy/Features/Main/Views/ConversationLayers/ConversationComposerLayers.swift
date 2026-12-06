@@ -20,7 +20,6 @@ struct ConversationComposerCore: View {
     let animationKeys: ComposerBarAnimationKeys
     let bar: (Binding<String>, Bool, TimeInterval, [CGFloat]) -> UniversalComposerBar
     let onReplyRoute: (String?) -> Void
-    let onFold: () -> Void
     /// L'id de la conversation : son repli se retient (#16341).
     var foldMemoryKey: String? = nil
 
@@ -37,8 +36,7 @@ struct ConversationComposerCore: View {
                 isComposing: ConversationComposerFold.isComposing(
                     isFocused: isFocusedOrRequested,
                     isRecording: isRecording),
-                memoryKey: foldMemoryKey,
-                onFold: onFold)
+                memoryKey: foldMemoryKey)
         }
     }
 }
@@ -157,7 +155,7 @@ struct ConversationComposerStickerSheet: ViewModifier {
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: $composerState.showStickerPicker) {
-            MeeshyStickerSheet(destination: StickerSheetDestination(diesCut: true, leadsToVitrine: true) { choice in
+            MeeshyStickerSheet(destination: ConversationStickerDestination.make { choice in
                 composerState.showStickerPicker = false
                 onChoice(choice)
             }, accentColor: accentColor)

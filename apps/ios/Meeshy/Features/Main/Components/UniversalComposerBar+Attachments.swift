@@ -74,9 +74,13 @@ extension UniversalComposerBar {
         case .recents:
             recentMediaPage
         case .stickers:
-            stickerPage
+            if let destination = resolvedStickerDrawer {
+                ComposerDrawerStickerPage(destination: destination, accentColor: servedAccentHex,
+                                          onPicked: { onAnyInteraction?(); HapticFeedback.light() },
+                                          onClose: { closeAttachMenu() })
+            }
         case .emoji:
-            emojiPage
+            ComposerDrawerEmojiPage(isDark: style == .dark) { onAnyInteraction?(); text += $0 }
         case .plus:
             drawerTileGrid(ComposerDrawerTabs.plusTiles(offer: offer))
         }
@@ -98,36 +102,6 @@ extension UniversalComposerBar {
                 attachedAssetIds: recentAttachedAssetIds
             )
         }
-    }
-
-    /// La feuille unique des stickers (#9189), posée dans l'onglet : son
-    /// en-tête cède au tiroir, et le choix part vers l'hôte, qui le pose dans
-    /// la zone d'attachement. Le tiroir reste ouvert pour le suivant.
-    @ViewBuilder
-    private var stickerPage: some View {
-        if let choose = resolvedOnStickerChoice {
-            MeeshyStickerSheet(destination: StickerSheetDestination(diesCut: true) { choice in
-                onAnyInteraction?()
-                HapticFeedback.light()
-                choose(choice)
-            }, accentColor: servedAccentHex)
-            .environment(\.meeshySheetClose, { closeAttachMenu() })
-        }
-    }
-
-    /// La grille d'emojis du kit : l'emoji choisi s'écrit dans le champ, le
-    /// tiroir reste ouvert pour le suivant.
-    private var emojiPage: some View {
-        EmojiKeyboardPanel(style: style == .dark ? .dark : .light) { emoji in
-            onAnyInteraction?()
-            appendEmoji(emoji)
-        }
-    }
-
-    /// Le seul site qui écrit un emoji choisi dans le champ : l'onglet Emoji et
-    /// l'emoji injecté par l'hôte.
-    func appendEmoji(_ emoji: String) {
-        text += emoji
     }
 
     private func drawerTileGrid(_ kinds: [ComposerAttachmentTileKind]) -> some View {
@@ -253,7 +227,7 @@ extension UniversalComposerBar {
             location: showLocation && onLocationRequest != nil,
             voice: resolvedShowVoice,
             emoji: showEmoji,
-            sticker: resolvedOnStickerChoice != nil
+            sticker: resolvedStickerDrawer != nil
         )
     }
 
@@ -287,12 +261,6 @@ extension UniversalComposerBar {
         closeAttachMenu()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { action() }
     }
-
-    /// Le disque d'une tuile d'action du (+) : 58 pt réduits de 20 %
-    /// la gouttière dans la même proportion.
-    /// Avec son libellé, la tuile garde une cible tactile au-dessus de 44 pt.
-    static let carouselTileDiameter: CGFloat = 46
-    static let carouselTileSpacing: CGFloat = 11
 
     // MARK: - Attach / Keyboard Toggle Button
 
@@ -426,13 +394,14 @@ struct ComposerDrawerPager<Page: View>: View {
     @ViewBuilder let page: (ComposerDrawerTab) -> Page
 
     @State private var chosen: ComposerDrawerTab?
+    @State private var visited: Set<ComposerDrawerTab> = []
 
     private var current: ComposerDrawerTab {
         chosen.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs.first ?? .plus
     }
 
     private var selection: Binding<ComposerDrawerTab> {
-        Binding(get: { current }, set: { chosen = $0 })
+        Binding(get: { current }, set: { chosen = $0; visited.insert($0) })
     }
 
     var body: some View {
@@ -449,12 +418,21 @@ struct ComposerDrawerPager<Page: View>: View {
 
             TabView(selection: selection) {
                 ForEach(tabs, id: \.self) { tab in
-                    page(tab)
+                    mountedPage(tab)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .tag(tab)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+        }
+    }
+
+    @ViewBuilder
+    private func mountedPage(_ tab: ComposerDrawerTab) -> some View {
+        if ComposerDrawerPageMount.isMounted(tab, current: current, visited: visited) {
+            page(tab)
+        } else {
+            Color.clear
         }
     }
 }
@@ -475,9 +453,14 @@ struct ComposerDrawerTileGrid: View {
     let onInteraction: (() -> Void)?
 
     static let columnCount = 4
+    /// Le disque d'une tuile d'action du (+) : 58 pt réduits de 20 %
+    /// la gouttière dans la même proportion.
+    /// Avec son libellé, la tuile garde une cible tactile au-dessus de 44 pt.
+    static let tileDiameter: CGFloat = 46
+    static let tileSpacing: CGFloat = 11
 
     var body: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: UniversalComposerBar.carouselTileSpacing),
+        let columns = Array(repeating: GridItem(.flexible(), spacing: Self.tileSpacing),
                             count: Self.columnCount)
         ScrollView(.vertical, showsIndicators: false) {
             LazyVGrid(columns: columns, alignment: .center, spacing: MeeshySpacing.lg) {
@@ -492,7 +475,7 @@ struct ComposerDrawerTileGrid: View {
 
     private func tileButton(_ tile: ComposerDrawerTile, index: Int) -> some View {
         let tint = Color(hex: tile.kind.colorHex)
-        let diameter = UniversalComposerBar.carouselTileDiameter
+        let diameter = Self.tileDiameter
         return Button {
             onInteraction?()
             HapticFeedback.light()
