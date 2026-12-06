@@ -26,7 +26,13 @@ struct ConversationComposerState {
     static let maxMediaSelection = 199
 
     var showOptions = false
-    var actionAlert: String? = nil
+    /// Le refus d'un fichier choisi (#22103) : l'alerte le nomme et rouvre le sélecteur.
+    var fileImportIssue: FileImportIssue? = nil
+    /// Les imports de fichiers en file, copiés un à un hors du fil principal (#22103).
+    var pendingFileImports: [FileImportRequest] = []
+    /// Vrai de l'apparition d'une feuille d'attachement (Sources, invité) à la
+    /// FIN de sa fermeture : l'alerte d'un refus ne se présente pas dessous.
+    var attachmentSheetOnScreen = false
     @Indirect var forwardMessage: Message? = nil
     /// **Transfert groupé (#4005).** Vide pour les DEUX sites d'ouverture
     /// historiques (longpress simple, swipe) — `forwardMessage` seul porte
@@ -140,10 +146,8 @@ struct ConversationComposerState {
     var showContactPicker = false
     /// La feuille « Nouveau sondage » (#12640), ouverte par la tuile du (+).
     var showPollComposer = false
-    /// Feuille « Sources » : Scènes, Pellicule, Conversations et My Kernel.
+    /// Feuille « Sources » : Scènes, Conversations et Kernel, ouverte par sa tuile du (+) (#22001).
     var showSourcesSheet = false
-    var showTextEmojiPicker = false
-    var emojiToInject = ""
     /// Palette de stickers (#4823) — présentée en feuille depuis la tuile
     /// « Sticker » du carrousel ; ce qu'elle rend part comme un MESSAGE (voir
     /// `ConversationView+Sticker.swift`), jamais dans le champ de texte.

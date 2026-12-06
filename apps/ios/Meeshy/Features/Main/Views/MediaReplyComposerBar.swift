@@ -127,7 +127,6 @@ struct MediaReplyComposerBar: View {
             onCancelRecording: {},
             externalIsRecording: false,
             externalRecordingDuration: 0,
-            onRequestTextEmoji: nil,
             injectedEmoji: $emojiToInject,
             isBlurEnabled: $composerBlurEnabled,
             pendingEffects: $composerEffects,

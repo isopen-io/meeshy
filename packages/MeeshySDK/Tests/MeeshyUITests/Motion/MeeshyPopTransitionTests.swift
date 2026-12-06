@@ -20,6 +20,7 @@ final class MeeshyPopTransitionTests: XCTestCase {
         XCTAssertLessThanOrEqual(entry.durationMilliseconds, MeeshyMotionRecipe.nonLoopCeilingMilliseconds)
     }
 
+    @MainActor
     func test_theDefaultScale_isCloseEnoughForSmallComponents() {
         XCTAssertEqual(AnyTransition.meeshyPopDefaultScale, 0.86, accuracy: 0.0001)
     }

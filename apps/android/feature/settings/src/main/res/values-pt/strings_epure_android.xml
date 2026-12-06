@@ -80,6 +80,7 @@
     <string name="settings_notif_type_device_battery">Bateria dos meus Próximos</string>
     <string name="settings_notif_type_device_unreachable">Telefone inacessível dos meus Próximos</string>
     <string name="settings_notif_type_blood_proximity">Quando um Sangue se aproxima</string>
+    <string name="settings_notif_type_bring">Bring dos meus Próximos</string>
     <string name="settings_notif_type_talkie">Talkie dos meus Próximos</string>
     <string name="settings_packs_orientation">Os Meeshes compram pacotes: fundos de conversa, anéis de avatar, banners.</string>
     <string name="settings_packs_title">Loja</string>
