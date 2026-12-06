@@ -188,7 +188,13 @@ internal fun FriendPreviewHost(
                         FriendPreviewAction.WRITE -> gestures.onWrite?.invoke(person.id)
                         FriendPreviewAction.CALL -> gestures.onCall?.invoke(person.id)
                         FriendPreviewAction.CIRCLE -> link?.let {
-                            circle = it to CirclePerson(person.id, person.shownName, person.username.ifBlank { null }, person.avatar)
+                            circle = it to CirclePerson(
+                                person.id,
+                                person.shownName,
+                                person.username.ifBlank { null },
+                                person.avatar,
+                                ServedProfileDecor.of(person.profileDecor).avatarRing,
+                            )
                         }
                         FriendPreviewAction.DIRECTIONS -> position?.let { openDirections(context, it.latitude, it.longitude) }
                         FriendPreviewAction.BATTERY -> batteryAsk?.let { gateway ->
