@@ -91,9 +91,35 @@ views with budget ABOVE socle: 3
 
 `login` n'a rien à voir avec le texte légal du jour. C'est un glissement
 arithmétique de **#17584** : pour un seul et même relèvement, l'entrée
-`releves` du BUDGET annonce `50/48` et celle du PLAFOND `50/47`. La mesure du
-gate est « 50 mots · 48 au premier écran » — le plafond porte le chiffre
-fautif. Il dort sur `dev` depuis #17584, dans aucun rapport.
+`releves` du BUDGET annonce `50/48` et celle du PLAFOND `50/47`. Il dort sur
+`dev` depuis #17584, dans aucun rapport.
+
+**CORRECTION, apportée par le gate RÉEL joué en fin de lot.** Ce journal a
+d'abord écrit « la mesure du gate est 50/48, le plafond porte le chiffre
+fautif », en citant la capture de la CI. La capture jouée localement sur le
+`dist` de ce lot rend **50/47**. Mesuré deux fois, deux runners, même vue :
+
+| runner | `login`, premier écran |
+|---|---|
+| CI (run 47692528698, `b2f8222f`) | **48** |
+| conteneur de session, `dist` de ce lot | **47** |
+
+La résolution ne change pas — **relever le plafond à 48 est la seule issue
+sûre**, parce que l'autre (abaisser le budget à 47, ce que la mesure locale
+suggère) rendrait la CI ROUGE à 48. Mais la RAISON change : ce n'est pas « le
+plafond porte le chiffre fautif », c'est **« la mesure straddle 47/48 selon le
+runner, et le plafond était calé sur le bord bas »**. Un plafond doit couvrir
+le bord HAUT de ce que la mesure peut rendre.
+
+> **Et cela ouvre un piège que le gate TEND lui-même.** Il imprime, pour
+> chaque vue sous son budget, `note  login : 50/47 sous le budget 50/48 —
+> abaisse-le (capture-verbosity.mjs --write-budgets)`. Un contributeur qui
+> suit ce conseil **sur son poste** cale le budget de `login` à 47 et remet à
+> la CI, qui mesure 48, un rouge franc. Vingt vues portent cette note dans
+> mon relevé. `--write-budgets` est donc sûr depuis la CI et dangereux depuis
+> un poste, et rien ne le dit. C'est la cinquième espèce de rouge du
+> CLAUDE.md (« LE RUNNER N'EST PAS LE MÊME ») sur un cliquet qui invite à
+> écrire sa propre référence.
 
 **C'est la violation la plus ancienne qui est la plus invisible**, et c'est
 l'argument décisif contre la forme « prédicat de transition » : les deux vues
@@ -212,6 +238,19 @@ La preuve finale reste le run de CI.
   > appliquée à un suivi plutôt qu'à une liste de sites : j'avais déduit la
   > règle d'UN cas, et le cas était le seul de sa forme. Six entrées de
   > l'inventaire disaient le contraire, à deux commandes de distance.
+- **LA MESURE DE L'ÉPURE N'EST PAS STABLE ENTRE RUNNERS, et le gate invite à
+  écrire sa référence depuis le poste.** Mesuré dans ce cycle sur `login` : 48
+  en CI, 47 en conteneur, même vue. Deux conséquences, aucune couverte
+  aujourd'hui — (a) un `--write-budgets` joué hors CI peut caler un budget SOUS
+  ce que la CI mesure et rendre un rouge franc, et **vingt vues portent la note
+  qui le suggère** ; (b) une vue dont le budget est calé AU RAS de la mesure
+  rougira par intermittence selon le runner. Le remède n'est pas un chiffre :
+  c'est soit une marge déclarée, soit un refus de `--write-budgets` hors CI,
+  soit la cause de l'écart d'un mot (police, viewport, horloge) élucidée. À
+  ouvrir en lot propre — je ne l'ai mesuré que sur `login`, et une énumération
+  non mesurée n'a pas sa place dans un suivi (travers déjà payé une fois dans
+  ce cycle, § ci-dessus).
+
 - **Quatrième cycle de suite où le premier travail utile a été de vérifier ce
   que le rouge AFFIRMAIT** (240 : un bandeau périmé ; 241 : la prémisse, deux
   fois ; 242 : la porte désignée ; 243 : trois rouges sur quatre déjà morts, et
