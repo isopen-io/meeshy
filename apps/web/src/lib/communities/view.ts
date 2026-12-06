@@ -104,6 +104,15 @@ export function canPublishIn(community: CommunitySummary, viewerId: string | nul
   return community.viewerRole !== null && community.viewerRole !== undefined;
 }
 
+/**
+ * Qui SIGNALE une communauté (#21975) — la règle de `verifierCible` (#21973) :
+ * tout lecteur inscrit, sauf son créateur. La passerelle reste juge de la
+ * portée d'une communauté privée (404 si le lecteur ne l'a jamais atteinte).
+ */
+export function canReportCommunity(community: CommunitySummary, viewerId: string | null): boolean {
+  return viewerId !== null && community.createdBy !== viewerId;
+}
+
 /** Une arrivée par l'adresse PARTAGÉE de la communauté (`?via=link`, #20330) — toute autre ouverture est directe. */
 export function arrivesThroughLink(search: URLSearchParams): boolean {
   return search.get('via') === 'link';

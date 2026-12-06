@@ -9,7 +9,7 @@ import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.status.statusForUser
 
 /** Les sections de MA page, dans l'ordre d'iOS `ProfileView.scrollContent`. */
-enum class OwnProfileSection { IDENTITY, CONTACT, LANGUAGES, STATS, FRIEND_REQUESTS, MEMBER_SINCE }
+enum class OwnProfileSection { IDENTITY, CONTACT, LANGUAGES, STATS, SAVED_CONTENT, FRIEND_REQUESTS, MEMBER_SINCE }
 
 /** Le badge d'un moyen de contact : vert « Vérifié » ou orange « Non vérifié ». */
 enum class ContactVerification { VERIFIED, NOT_VERIFIED }
@@ -74,6 +74,7 @@ data class OwnProfileSectionsInput(
     val canOpenStats: Boolean,
     val canOpenProgression: Boolean,
     val canOpenDecor: Boolean,
+    val canOpenSavedContent: Boolean = false,
 )
 
 /** MA page projetée pour le rendu : l'écran n'a plus aucune décision à prendre. */
@@ -103,6 +104,7 @@ object OwnProfileSectionsPresenter {
         OwnProfileSection.CONTACT,
         OwnProfileSection.LANGUAGES,
         OwnProfileSection.STATS,
+        OwnProfileSection.SAVED_CONTENT,
         OwnProfileSection.FRIEND_REQUESTS,
         OwnProfileSection.MEMBER_SINCE,
     )
@@ -110,7 +112,14 @@ object OwnProfileSectionsPresenter {
     fun present(input: OwnProfileSectionsInput): OwnProfileSectionsPresentation {
         val user = input.user
         return OwnProfileSectionsPresentation(
-            sections = if (input.isEditing) ORDER else ORDER - OwnProfileSection.CONTACT,
+            sections = ORDER.filter { section ->
+                when (section) {
+                    OwnProfileSection.CONTACT -> input.isEditing
+                    // « Mes contenus » (iOS `ProfileSavedContentRows`, #18590) : ce qui m'appartient, hors édition.
+                    OwnProfileSection.SAVED_CONTENT -> input.canOpenSavedContent && !input.isEditing
+                    else -> true
+                }
+            },
             email = contactLine(user.email, flag = null, verifiedAt = user.emailVerifiedAt),
             phone = user.phoneNumber.let { contactLine(it, CountryCatalog.flagForPhoneNumber(it), user.phoneVerifiedAt) },
             languages = listOf(

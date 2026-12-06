@@ -1,6 +1,8 @@
 package me.meeshy.app.game.progression
 
 import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -18,6 +20,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.game.R
+import me.meeshy.sdk.model.game.rules.AtlasFamily
+import me.meeshy.sdk.model.game.rules.GameRulesAtlas
 import me.meeshy.sdk.model.game.rules.GameRulesBook
 import me.meeshy.sdk.model.game.rules.GlossaryKey
 import me.meeshy.ui.theme.MeeshyTheme
@@ -128,6 +132,74 @@ class GameRulesScreenComposeTest {
         val entry = compose.onNodeWithTag(rulesConceptTag(last))
         compose.waitUntil(timeoutMillis = 5_000) { entry.isDisplayed() }
         compose.onNodeWithText(context.getString(R.string.game_rules_intro)).assertIsNotDisplayed()
+    }
+
+    private fun SemanticsNodeInteraction.focused(): Boolean =
+        fetchSemanticsNode().config.getOrElse(SemanticsProperties.Focused) { false }
+
+    private fun awaitFocus(node: SemanticsNodeInteraction) {
+        compose.waitUntil(timeoutMillis = 5_000) { node.focused() }
+    }
+
+    private fun titleIn(@StringRes text: Int, sectionTag: String): SemanticsNodeInteraction =
+        compose.onNode(hasText(context.getString(text)) and hasAnyAncestor(hasTestTag(sectionTag)))
+
+    @Test
+    fun `opened at a rule, TalkBack lands on that rule`() {
+        show(focused = null, focusedRule = 8)
+        awaitFocus(titleIn(R.string.game_rules_8_title, RULES_RULES_TAG))
+        assertThat(titleIn(R.string.game_rules_1_title, RULES_RULES_TAG).focused()).isFalse()
+    }
+
+    @Test
+    fun `opened at a concept, TalkBack lands on its glossary entry`() {
+        val last = GameRulesBook.glossary.last()
+        show(focused = null, focusedConcept = last)
+        awaitFocus(compose.onNodeWithTag(rulesConceptTag(last)))
+    }
+
+    @Test
+    fun `opened at a section, TalkBack lands on the section title`() {
+        show(focused = GameRulesSection.Etapes)
+        awaitFocus(titleIn(R.string.game_rules_section_steps, RULES_STEPS_TAG))
+    }
+
+    @Test
+    fun `opened at the medals, TalkBack lands on the medals title`() {
+        show(focused = GameRulesSection.Badges)
+        awaitFocus(titleIn(R.string.game_rules_badges_title, RULES_BADGES_TAG))
+    }
+
+    @Test
+    fun `opened at the atlas, TalkBack lands on the title of its first family, as on iOS`() {
+        val first: AtlasFamily = GameRulesAtlas.families.first()
+        show(focused = GameRulesSection.Atlas)
+        awaitFocus(titleIn(AtlasCopy.family(first).title, atlasFamilyTag(first)))
+    }
+
+    @Test
+    fun `a concept outranks a section and a rule, in the order the book scrolls`() {
+        val last = GameRulesBook.glossary.last()
+        show(focused = GameRulesSection.Badges, focusedRule = 2, focusedConcept = last)
+        awaitFocus(compose.onNodeWithTag(rulesConceptTag(last)))
+        assertThat(titleIn(R.string.game_rules_badges_title, RULES_BADGES_TAG).focused()).isFalse()
+    }
+
+    @Test
+    fun `opened at the top, TalkBack is not moved`() {
+        show(focused = null)
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
+        assertThat(titleIn(R.string.game_rules_section_rules, RULES_RULES_TAG).focused()).isFalse()
+        assertThat(titleIn(R.string.game_rules_1_title, RULES_RULES_TAG).focused()).isFalse()
+    }
+
+    @Test
+    fun `touching a table of contents entry lands TalkBack on its section title`() {
+        show(focused = null)
+        compose.onNode(hasText(context.getString(R.string.game_rules_toc_etapes)) and hasAnyAncestor(hasTestTag(RULES_TOC_TAG)), useUnmergedTree = true)
+            .performClick()
+        awaitFocus(titleIn(R.string.game_rules_section_steps, RULES_STEPS_TAG))
     }
 
     @Test

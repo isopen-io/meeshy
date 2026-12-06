@@ -2,11 +2,15 @@ import type { CSSProperties, ReactNode } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { COMMUNITIES_GLYPHS } from '@/components/glyphs-communities';
+import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
+import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
+import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 import { PopOn } from '@/components/toggle-pop';
 import { SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import type { CommunitySummary } from '@/lib/api/communities';
 import type { MembershipAction } from '@/lib/communities/view';
 import { translateMembership } from '@/lib/i18n-community-membership-catalog';
+import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 import { CommunityOnline } from '@/routes/communities-parts';
@@ -194,5 +198,27 @@ export function CommunityStats({ language, community }: { readonly language: Int
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * **« PLUS », EN HAUT À DROITE DU DÉTAIL** (#21975) — le pendant du chevron
+ * de retour, sur le verre de la bannière, comme le menu « … » d'Android
+ * (#21976) et d'iOS. Il n'est monté que s'il mène quelque part : aujourd'hui
+ * « Signaler la communauté », offert à tout lecteur sauf le créateur (loi 4).
+ */
+export function CommunityMoreButton({ language, onOpen }: { readonly language: InterfaceLanguage; readonly onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={translate(language, 'action.more')}
+      aria-haspopup="dialog"
+      data-community-more
+      className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
+      style={{ outlineColor: BRAND }}
+    >
+      <MeeshyGlassButtonFace glyph={<GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={18} />} size={44} tone="deep" />
+    </button>
   );
 }

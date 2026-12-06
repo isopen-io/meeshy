@@ -90,6 +90,7 @@ final class MockCommunityService: CommunityServiceProviding, @unchecked Sendable
     private(set) var updateCallCount = 0
     private(set) var inviteCallCount = 0
     private(set) var addConversationCallCount = 0
+    var addConversationError: Error = MeeshyError.server(statusCode: 501, message: "unused")
     private(set) var removeMemberCallCount = 0
     private(set) var leaveCallCount = 0
     private(set) var getMembersCallCount = 0
@@ -192,6 +193,6 @@ final class MockCommunityService: CommunityServiceProviding, @unchecked Sendable
 
     func addConversation(communityId: String, conversationId: String) async throws -> APIConversation {
         addConversationCallCount += 1
-        throw MeeshyError.server(statusCode: 501, message: "unused")
+        throw addConversationError
     }
 }

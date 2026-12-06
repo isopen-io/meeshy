@@ -101,6 +101,9 @@ const arCommunityMembership = {
   'community.members.requests.gone': "تمت معالجة هذا الطلب بالفعل.",
   'community.members.requests.accepted': "أصبح {name} عضوًا في المجتمع.",
   'community.members.requests.more': "عرض المزيد من الطلبات",
+  'community.report.open': "الإبلاغ عن المجتمع",
+  'community.report.title': "لماذا تبلغ عن هذا المجتمع؟",
+  'community.report.notFound': "تعذّر العثور على هذا المجتمع.",
 } as const satisfies CommunityMembershipCatalog;
 
 export default arCommunityMembership;

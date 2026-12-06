@@ -24,6 +24,7 @@ import type { FeedAuthor, FeedMedia } from './feed-pages';
 import type { ApiFailure, ApiResult, Credential, HttpTransport } from './http';
 import type { OwnerCredential } from './owner-session';
 import type { PostMediaUploadResult } from './post-media-upload';
+import { dailyGestureLimitOf, type DailyGestureLimit } from './daily-gesture-limit';
 import { outcomeOf } from './outcome';
 import { postQueryKey } from './publication-detail';
 import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
@@ -296,7 +297,13 @@ export function shiftCommentCount(queryClient: QueryClient, postId: string, delt
 
 /** Une CLÉ de catalogue, jamais un texte déjà traduit — seule la surface qui
  * annonce connaît la langue d'interface (même patron que `feed-gestures.ts`). */
-type CommentMessageKey = 'comment.send.error' | 'comment.send.pending' | 'comment.send.empty' | 'comment.gesture.unconfirmed' | 'comments.closed';
+type CommentMessageKey =
+  | 'comment.send.error'
+  | 'comment.send.pending'
+  | 'comment.send.empty'
+  | 'comment.gesture.unconfirmed'
+  | 'comments.closed'
+  | 'post.daily_limit.comment.untimed';
 
 export const COMMENT_FAILED_MESSAGE: CommentMessageKey = 'comment.send.error';
 export const COMMENT_PENDING_MESSAGE: CommentMessageKey = 'comment.send.pending';
@@ -308,12 +315,14 @@ export const COMMENT_CLOSED_MESSAGE: CommentMessageKey = 'comments.closed';
  * se sert que sur une absence de réponse alors que le lecteur est hors ligne.
  * Un 5xx annoncé « hors ligne » envoie l'utilisateur vérifier son wifi. */
 export const COMMENT_UNCONFIRMED_MESSAGE: CommentMessageKey = 'comment.gesture.unconfirmed';
+/** LA LIMITE DU JOUR (#9670) — la phrase SANS heure, que tout hôte sait dire ; celui qui lit `dailyLimit` dit l'heure (`commentResultText`). */
+export const COMMENT_DAILY_LIMIT_MESSAGE: CommentMessageKey = 'post.daily_limit.comment.untimed';
 
 const readerIsOffline = (): boolean => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 export type CommentResult =
   | { readonly ok: true; readonly notice?: CommentMessageKey }
-  | { readonly ok: false; readonly message: CommentMessageKey };
+  | { readonly ok: false; readonly message: CommentMessageKey; readonly dailyLimit?: DailyGestureLimit };
 
 /**
  * LA BORNE D'UN CONTENU DE COMMENTAIRE, SITE UNIQUE — `2000`, parce que la
@@ -404,14 +413,25 @@ export const commentStillInFlight = (failure: ApiFailure): boolean => failure.st
 /** LE REFUS « COMMENTAIRES FERMÉS » (#16541, #16930) — sa SIGNATURE, une seule fois : l'envoi et la modification la lisent ici. */
 export const commentsClosedBy = (failure: ApiFailure): boolean => failure.status === 403 && failure.code === 'COMMENTS_DISABLED';
 
+/**
+ * **UN REFUS QU'AUCUN REJEU NE LÈVERA** — la règle de l'envoi ET du rejeu (`comment-replay.ts`), écrite une fois.
+ * `outcomeOf` lit le statut : un `429` y est passager, à raison pour le limiteur global. La LIMITE DU JOUR (#9670)
+ * partage ce statut et pas son sens — rejouer avant `resetAt` rend le même refus —, elle est donc définitive. Un
+ * `409 MUTATION_IN_FLIGHT` ne l'est jamais : la première tentative se crée encore.
+ */
+export const commentFailureIsFinal = (failure: ApiFailure): boolean =>
+  dailyGestureLimitOf(failure) !== null || (outcomeOf(failure) === 'permanent' && !commentStillInFlight(failure));
+
 /** Un refus PERMANENT : le message à dire — et, fermés, la publication passe fermée dans chaque caisse. */
 const refusalOf = (deps: CommentSendDeps, postId: string, failure: ApiFailure): CommentResult => {
+  const dailyLimit = dailyGestureLimitOf(failure);
+  if (dailyLimit !== null) return { ok: false, message: COMMENT_DAILY_LIMIT_MESSAGE, dailyLimit };
   if (!commentsClosedBy(failure)) return { ok: false, message: COMMENT_FAILED_MESSAGE };
   writeCommentsDisabled(deps.queryClient, postId, true);
   return { ok: false, message: COMMENT_CLOSED_MESSAGE };
 };
 
-const passing = (failure: ApiFailure): boolean => outcomeOf(failure) !== 'permanent' || commentStillInFlight(failure);
+const passing = (failure: ApiFailure): boolean => !commentFailureIsFinal(failure);
 
 /** L'auteur n'est plus le lecteur connecté au retour : on rend l'issue sans rien écrire. */
 const afterOwnerLeft = (result: ApiResult<PostComment> | null): CommentResult =>

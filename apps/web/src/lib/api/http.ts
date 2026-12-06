@@ -82,6 +82,14 @@ export type ApiFailure = {
    */
   readonly limit?: number;
   /**
+   * L'INSTANT où une limite du JOUR se renouvelle (#9670) — `resetAt` d'un
+   * `429 DAILY_COMMENT_LIMIT` / `DAILY_REACTION_LIMIT`, minuit du jour civil du
+   * compte dans son fuseau (`utils/daily-gesture-refusal.ts`), étalé à la
+   * racine. BRUT ici : `dailyGestureLimitOf` (`daily-gesture-limit.ts`) le
+   * valide là où il sert.
+   */
+  readonly resetAt?: string;
+  /**
    * Les pseudos LIBRES servis avec un refus `USERNAME_TAKEN` (#6479).
    *
    * `suggestionsDePseudo` (`registration.service.ts`) en rend trois, en UNE
@@ -524,6 +532,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
       ...(field !== undefined ? { field } : {}),
       ...(typeof envelope.retryAfter === 'number' ? { retryAfter: envelope.retryAfter } : {}),
       ...(Number.isInteger(envelope.limit) && (envelope.limit as number) > 0 ? { limit: envelope.limit as number } : {}),
+      ...(typeof envelope.resetAt === 'string' && envelope.resetAt !== '' ? { resetAt: envelope.resetAt } : {}),
       ...(suggestionsOf(envelope).length > 0 ? { suggestions: suggestionsOf(envelope) } : {}),
       ...(typeof envelope.suggestedNickname === 'string' && envelope.suggestedNickname.trim() !== ''
         ? { suggestedNickname: envelope.suggestedNickname }

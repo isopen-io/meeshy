@@ -116,13 +116,40 @@ export function reportMessage(params: {
   return sendReport({ ...rest, reportedType: 'message', entityId: messageId });
 }
 
-async function sendReport(params: {
-  readonly reportedType: 'user' | 'post' | 'comment' | 'message';
+/**
+ * L'issue d'un signalement de COMMUNAUTÉ (#21975) : `unreachable` en plus.
+ * La passerelle rend le MÊME 404 pour une communauté privée que le lecteur n'a
+ * jamais atteinte et pour un identifiant inventé (#21973) : le client le dit
+ * « introuvable », sans rien en déduire — et ne le confond pas avec un échec
+ * qu'il faudrait retenter.
+ */
+export type CommunityReportOutcome = ReportOutcome | 'unreachable';
+
+/** Signale une COMMUNAUTÉ (#21975) — le « Signaler la communauté » du menu « Plus » de son détail. */
+export async function reportCommunity(params: {
+  readonly communityId: string;
+  readonly reason: ReportReason;
+  readonly details?: string;
+  readonly deps: ReportDeps;
+}): Promise<CommunityReportOutcome> {
+  const { communityId, ...rest } = params;
+  return postReport({ ...rest, reportedType: 'community', entityId: communityId });
+}
+
+async function sendReport(params: Omit<ReportPost, 'reportedType'> & { readonly reportedType: 'user' | 'post' | 'comment' | 'message' }): Promise<ReportOutcome> {
+  const outcome = await postReport(params);
+  return outcome === 'unreachable' ? 'failed' : outcome;
+}
+
+type ReportPost = {
+  readonly reportedType: 'user' | 'post' | 'comment' | 'message' | 'community';
   readonly entityId: string;
   readonly reason: ReportReason;
   readonly details?: string;
   readonly deps: ReportDeps;
-}): Promise<ReportOutcome> {
+};
+
+async function postReport(params: ReportPost): Promise<CommunityReportOutcome> {
   const { reportedType, entityId, reason, details, deps } = params;
 
   if (__FIXTURES__ && deps.source === 'fixtures') return 'done';
@@ -146,5 +173,6 @@ async function sendReport(params: {
   if (result === null) return 'offline';
   if (result.ok) return 'done';
   if (result.status === 429) return 'throttled';
+  if (result.status === 404) return 'unreachable';
   return outcomeOf(result) === 'permanent' ? 'failed' : 'offline';
 }

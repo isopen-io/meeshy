@@ -327,6 +327,26 @@ class GameEpureResourcesTest {
         assertThat(text(R.string.game2_prestige_confirm_keeps)).startsWith("Ce qui reste")
     }
 
+    /**
+     * #17695 : une clé dont iOS dit les mêmes mots revient au catalogue partagé. Elle est générée depuis
+     * `Localizable.xcstrings` (`strings_generated.xml`) et ne s'écrit plus à la main dans `strings_epure_jeu.xml`.
+     */
+    @Test
+    fun `les cles que iOS dit deja revivent dans le catalogue partage, plus dans l epure`() {
+        val shared = listOf(
+            "game2_atlas_empty", "game2_settings_celebrations_switch", "game2_showcase_visibility_hint",
+            "game_concept_level_what", "game_sparks_cumul_record",
+        )
+        retiredLanguages.forEach { folder ->
+            val epure = resDir().resolve(folder).resolve("strings_epure_jeu.xml").readText()
+            val generated = resDir().resolve(folder).resolve("strings_generated.xml").readText()
+            shared.forEach { name ->
+                assertThat(epure).doesNotContain("name=\"$name\"")
+                assertThat(generated).contains("name=\"$name\"")
+            }
+        }
+    }
+
     private fun valueIn(folder: String, name: String): String =
         resDir().resolve(folder).listFiles { f -> f.extension == "xml" }.orEmpty()
             .firstNotNullOf { Regex("""<string\s+name="$name"[^>]*>([^<]*)</string>""").find(it.readText())?.groupValues?.get(1) }

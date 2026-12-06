@@ -26,7 +26,6 @@
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { DuoInviteResponse, DuoAbandonResponse, DuoAcceptResponse } from '@meeshy/shared/types/game';
-import type { EngagementAxisKey } from '@meeshy/shared/types/engagement';
 import {
   DUO_BASE_POINTS,
   canInviteToDuo,
@@ -49,6 +48,7 @@ import { dayKeyOf, minuteOfDayInTimezone } from './gameClock';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import type { GameNotifier, GameNotificationEvent } from './GameNotifier';
 import type { SeasonService } from './SeasonService';
+import type { CreditGamePoints } from './GameCredit';
 
 const log = enhancedLogger.child({ module: 'DuoService' });
 
@@ -80,6 +80,8 @@ type DuoRow = {
   readonly inviteeSeen: readonly string[];
   readonly inviterPaidAt: Date | null;
   readonly inviteePaidAt: Date | null;
+  readonly inviterCreditedAt?: Date | null;
+  readonly inviteeCreditedAt?: Date | null;
 };
 
 const ACCOUNT_SELECT = { ...FLAME_USER_SELECT, isActive: true, deletedAt: true, ...SPARKS_USER_SELECT, displayName: true, firstName: true, lastName: true, username: true } as const;
@@ -89,8 +91,11 @@ const recordOf = (row: Parameters<typeof unlockLevelOf>[0]): number => unlockLev
 
 const NOT_PAID = (field: 'inviterPaidAt' | 'inviteePaidAt') => ({ OR: [{ [field]: null }, { [field]: { isSet: false } }] });
 
+/** Une part dont le crédit n'est pas SCELLÉ (#22237) : absente (part d'avant le sceau) ou nulle. */
+const NOT_CREDITED = (field: 'inviterCreditedAt' | 'inviteeCreditedAt') => ({ OR: [{ [field]: null }, { [field]: { isSet: false } }] });
+
 export type DuoServiceDeps = {
-  readonly creditPoints: (userId: string, points: number, axisKey: EngagementAxisKey) => Promise<void>;
+  readonly creditPoints: CreditGamePoints;
   readonly seasons?: Pick<SeasonService, 'addStars'>;
   /** Prévient l'invité d'une invitation et l'invitant d'une acceptation (#9490) — jamais bloquant. */
   readonly notifier?: Pick<GameNotifier, 'notify'>;
@@ -375,9 +380,14 @@ export class DuoService {
     }
   }
 
-  /** Paie la part d'un côté — une fois : la réclamation est conditionnelle, rendue si le crédit échoue. */
+  /**
+   * Paie la part d'un côté — une fois : la réclamation est conditionnelle, et se rend si le crédit échoue SANS avoir
+   * été scellé (#22237). Le sceau s'écrit dans la transaction du crédit : un commit réussi mais rendu en erreur l'a
+   * posé avec les points, et rendre cette part-là la ferait payer une seconde fois au passage suivant.
+   */
   private async pay(duo: DuoRow, role: 'inviter' | 'invitee', partnerDone: boolean, now: Date): Promise<void> {
     const field = role === 'inviter' ? 'inviterPaidAt' : 'inviteePaidAt';
+    const sealField = role === 'inviter' ? 'inviterCreditedAt' : 'inviteeCreditedAt';
     const userId = role === 'inviter' ? duo.inviterId : duo.inviteeId;
     const claimed = await this.prisma.gameDuo.updateMany({ where: { id: duo.id, ...NOT_PAID(field) }, data: { [field]: now } });
     if (claimed.count === 0) return;
@@ -385,10 +395,20 @@ export class DuoService {
       const account = await this.account(userId);
       const flame = flameFactsOf(account ?? {}, now);
       const reward = duoReward({ level: currentLevelOf(account), flameDays: flame.streak, mineDone: true, partnerDone });
-      if (reward.points > 0) await this.deps.creditPoints(userId, reward.points, GAME_BONUS_AXIS);
+      if (reward.points > 0) {
+        await this.deps.creditPoints(userId, reward.points, GAME_BONUS_AXIS, {
+          seal: async (tx) =>
+            (await tx.gameDuo.updateMany({ where: { id: duo.id, [field]: now, ...NOT_CREDITED(sealField) }, data: { [sealField]: now } }))
+              .count === 1,
+        });
+      }
     } catch (error) {
-      await this.prisma.gameDuo.updateMany({ where: { id: duo.id, [field]: now }, data: { [field]: null } });
-      throw error;
+      const handedBack = await this.prisma.gameDuo.updateMany({
+        where: { id: duo.id, [field]: now, ...NOT_CREDITED(sealField) },
+        data: { [field]: null },
+      });
+      if (handedBack.count === 1) throw error;
+      log.warn('duo credit reported an error but its seal is written: the part stays paid', { duoId: duo.id, role });
     }
   }
 
