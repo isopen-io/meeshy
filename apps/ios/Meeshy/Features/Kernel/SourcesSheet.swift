@@ -258,8 +258,20 @@ enum SourceFiles {
         }
     }
 
+    /// Retire un fichier remis par cette feuille, une fois l'hôte en a fait sa copie. Tout autre fichier est laissé.
+    static func discard(_ url: URL) {
+        guard url.isFileURL,
+              url.resolvingSymlinksInPath().deletingLastPathComponent().path == directory.resolvingSymlinksInPath().path
+        else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    private static var directory: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("sources", isDirectory: true)
+    }
+
     private static func destination(for name: String) -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sources", isDirectory: true)
+        let dir = directory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("\(UUID().uuidString.prefix(6))-\(name.replacingOccurrences(of: "/", with: "_"))")
     }

@@ -19,14 +19,17 @@ struct ImportedFileCopy {
 
 enum ComposerFileImporter {
 
-    /// Copie chaque fichier sélectionné (portée de sécurité ouverte le temps de
-    /// la copie) et remet la copie à `append`, dans l'ordre. Rend `true` si au
-    /// moins un fichier a été importé.
+    /// Copie chaque fichier sélectionné et remet la copie à `append`, dans l'ordre.
+    /// Rend `true` si au moins un fichier a été importé. La portée de sécurité
+    /// n'est ouverte que si l'URL en porte une : un fichier de la feuille Sources
+    /// vit dans notre bac à sable et n'en a pas (#22102) ; sa source temporaire
+    /// est retirée une fois copiée.
     static func importFiles(_ urls: [URL], append: (ImportedFileCopy) -> Void) -> Bool {
         var importedAny = false
         for url in urls {
-            guard url.startAccessingSecurityScopedResource() else { continue }
-            defer { url.stopAccessingSecurityScopedResource() }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            defer { SourceFiles.discard(url) }
 
             let fileName = url.lastPathComponent
             let size = fileSize(of: url)
