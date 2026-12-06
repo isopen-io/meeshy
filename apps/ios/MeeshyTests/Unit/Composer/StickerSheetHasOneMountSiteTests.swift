@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import Meeshy
 
 /// **Une seule feuille de stickers sert la conversation et la scène d'un post,
@@ -85,13 +86,18 @@ final class StickerSheetHasOneMountSiteTests: XCTestCase {
 
     /// Tous les injecteurs et les deux détentes, posés UNE fois : chaque
     /// destination reçoit les mêmes onglets.
+    @MainActor
     func test_leComposant_porteTousLesInjecteursEtLesDeuxDetentes() throws {
         let feuille = try source("MeeshyStickerSheet.swift")
         for injecteur in [".storyPasteProvided()", ".storyStickerLibraryProvided()", ".stickerNearbyPlacesProvided()",
                           ".stickerSheetDieCut(", ".meeStickersProvided", ".meeInstantsProvided",
                           ".stickerPackShelfProvided(", ".storyLocationPickerProvided(",
-                          ".presentationDetents([.medium, .large])"] {
+                          ".modifier(StickerSheetDetents(detents: presentation.detents))"] {
             XCTAssertTrue(feuille.contains(injecteur), "sans `\(injecteur)`, une destination perd un onglet")
         }
+        // Présentée, elle a ses deux détentes ; posée dans le tiroir d'une
+        // barre (#22112), elle n'en impose aucune à la feuille hôte.
+        XCTAssertEqual(StickerSheetPresentation.sheet.detents, [.medium, .large])
+        XCTAssertNil(StickerSheetPresentation.embedded.detents)
     }
 }

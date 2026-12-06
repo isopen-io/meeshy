@@ -44,6 +44,7 @@ import { scheduleCommunityAddedAnnouncement } from '../../../../services/notific
 import {
   COMMUNITY_ADDITION_BUDGET,
   COMMUNITY_ADDITION_BUDGET_CODE,
+  COMMUNITY_ADDITION_TOO_MANY_CODE,
   spendCommunityAdditionOfTarget,
 } from '../../../../utils/community-addition-budget';
 
@@ -134,17 +135,31 @@ async function saturate(app: FastifyInstance, target: string) {
 }
 
 describe('PUT /communities/:id — passer en privée paie le budget des ajouts (#20694)', () => {
-  it('au-delà du plafond horaire : 429 nommé, ni membre écrit ni bascule', async () => {
+  it('#20704 — plus d’entrants que le plafond horaire : 409 nommé avec le plafond, sans Retry-After, ni membre écrit ni bascule', async () => {
     const prisma = prismaDouble(range(0, COMMUNITY_ADDITION_BUDGET.actorPerHour + 1));
     const app = await build(prisma);
 
     const res = await goPrivate(app);
 
-    expect(res.statusCode).toBe(429);
-    expect(res.json()).toMatchObject({ success: false, code: COMMUNITY_ADDITION_BUDGET_CODE });
-    expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({
+      success: false,
+      code: COMMUNITY_ADDITION_TOO_MANY_CODE,
+      limit: COMMUNITY_ADDITION_BUDGET.actorPerHour,
+    });
+    expect(res.headers['retry-after']).toBeUndefined();
     expect(prisma.communityMember.createMany).not.toHaveBeenCalled();
     expect(prisma.community.update).not.toHaveBeenCalled();
+  });
+
+  it('#20704 — le geste trop gros ne coûte qu’une unité : une bascule au plafond moins un passe ensuite', async () => {
+    const prisma = prismaDouble(range(0, COMMUNITY_ADDITION_BUDGET.actorPerHour + 1));
+    const app = await build(prisma);
+    expect((await goPrivate(app)).statusCode).toBe(409);
+
+    app.prisma.participant.findMany = prismaDouble(range(100, COMMUNITY_ADDITION_BUDGET.actorPerHour - 1))
+      .participant.findMany as never;
+    expect((await goPrivate(app)).statusCode).toBe(200);
   });
 
   it('au plafond, la bascule passe et fait entrer les occupants ; un geste de plus est refusé', async () => {
@@ -156,7 +171,10 @@ describe('PUT /communities/:id — passer en privée paie le budget des ajouts (
     expect(prisma.community.update).toHaveBeenCalledTimes(1);
 
     prisma.participant.findMany.mockResolvedValueOnce([{ userId: personne(999), isActive: true, bannedAt: null }]);
-    expect((await goPrivate(app)).statusCode).toBe(429);
+    const refus = await goPrivate(app);
+    expect(refus.statusCode).toBe(429);
+    expect(refus.json()).toMatchObject({ success: false, code: COMMUNITY_ADDITION_BUDGET_CODE });
+    expect(Number(refus.headers['retry-after'])).toBeGreaterThan(0);
   });
 
   it('un ancien membre (qui ne revient pas) et un compte non ajoutable (qui sort) ne coûtent rien', async () => {

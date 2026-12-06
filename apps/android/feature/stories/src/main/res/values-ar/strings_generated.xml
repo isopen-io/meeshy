@@ -342,6 +342,7 @@
     <string name="stories_viewer_close">إغلاق</string>
     <string name="stories_viewer_fullscreen_enter">ملء الشاشة</string>
     <string name="stories_viewer_fullscreen_exit">الخروج من ملء الشاشة</string>
+    <string name="stories_viewer_loading">جارٍ التحميل…</string>
     <string name="stories_viewer_mute">كتم صوت الخلفية</string>
     <string name="stories_viewer_next">القصة التالية</string>
     <string name="stories_viewer_not_found_title">القصة غير موجودة</string>

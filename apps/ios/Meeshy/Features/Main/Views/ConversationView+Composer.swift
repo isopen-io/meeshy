@@ -30,7 +30,6 @@ extension ConversationView {
             animationKeys: composerAnimationKeys,
             bar: { composerBar(textBinding: $0, isRecording: $1, recordingDuration: $2, audioLevels: $3) },
             onReplyRoute: { viewModel.armReplyContagion(quoting: $0) },
-            onFold: { closeComposerEmojiPanel() },
             foldMemoryKey: viewModel.conversationId
         )
         .modifier(ConversationComposerPickers(
@@ -42,6 +41,7 @@ extension ConversationView {
         .modifier(ConversationComposerGuestSheet(
             composerState: $composerState, conversationTitle: liveConversation?.name ?? "",
             allowance: guestAttachmentAllowance, onAccepted: { handleFileImport(.success($0)) }))
+        .modifier(ConversationFileImportPipeline(composerState: $composerState, onReport: { admitFileImportReport($0) }))
         .modifier(ConversationComposerStickerSheet(
             composerState: $composerState, accentColor: accentColor, onChoice: { sendStickerChoice($0) }))
         .modifier(ConversationComposerEditingCovers(
@@ -105,6 +105,8 @@ extension ConversationView {
         audioLevels: [CGFloat]
     ) -> UniversalComposerBar {
         let isEditing = composerState.editingMessageId != nil
+        let pieceRefusal = viewModel.endToEndPieceRefusal
+        let allowance = guestAttachmentAllowance(sealing: pieceRefusal)
         return UniversalComposerBar(
             style: .light,
             mode: .message,
@@ -113,12 +115,12 @@ extension ConversationView {
             accentColor: composerAccent,
             secondaryColor: composerSecondaryColor,
             forceHideAttachment: previewMode,
-            voiceDoor: guestAttachmentAllowance.offersVoiceRecording ? .byMode : .closed,
+            voiceDoor: allowance.offersVoiceRecording ? .byMode : .closed,
             selectedLanguage: composerState.selectedLanguage,
             onLanguageChange: { composerState.selectedLanguage = $0 },
             onFocusChange: { composerFocusChanged($0) },
-            onLocationRequest: guestDoor(guestAttachmentAllowance.offersContactsAndPlaces) { composerState.showLocationPicker = true },
-            onPollRequest: guestDoor(PollComposeDoor.isOffered(allowance: guestAttachmentAllowance, endToEndRefusal: viewModel.endToEndPieceRefusal)) { composerState.showPollComposer = true },
+            onLocationRequest: guestDoor(allowance.offersContactsAndPlaces) { composerState.showLocationPicker = true },
+            onPollRequest: guestDoor(PollComposeDoor.isOffered(allowance: allowance, endToEndRefusal: pieceRefusal)) { composerState.showPollComposer = true },
             textBinding: textBinding,
             editBanner: isEditing ? ComposerBarSlot.erase(composerEditBanner) : nil,
             replyBanner: isEditing ? nil : composerState.pendingReplyReference.map { ComposerBarSlot.erase(composerReplyBanner($0)) },
@@ -134,20 +136,19 @@ extension ConversationView {
             externalRecordingDuration: recordingDuration,
             externalAudioLevels: audioLevels, recordingLimit: CaptureLimits.voiceRecordingMax,
             externalHasContent: !composerState.pendingAttachments.isEmpty || isRecording || composerState.pendingPlace != nil,
-            onPhotoLibrary: guestDoor(guestAttachmentAllowance.offersVisualMedia) { openPhotoLibraryPreselecting([]) },
-            onCamera: guestDoor(guestAttachmentAllowance.offersVisualMedia) { composerState.showCamera = true },
-            onFilePicker: guestDoor(guestAttachmentAllowance.offersFiles) { openFileDoor() },
-            onContactPicker: guestDoor(guestAttachmentAllowance.offersContactsAndPlaces) { composerState.showContactPicker = true },
-            onShowAttachments: { closeComposerEmojiPanel() },
-            onRequestTextEmoji: { toggleComposerEmojiPanel() },
-            onRequestStickerPicker: guestDoor(guestAttachmentAllowance.offersVisualMedia) { composerState.showStickerPicker = true },
-            onSendTextSticker: textStickerDoor,
-            onRecentMediaSelected: recentMediaPickDoor,
-            onRecentMediaEdit: recentMediaEditDoor,
-            onRecentLibraryAssetSelected: recentLibraryAssetDoor,
+            onPhotoLibrary: guestDoor(allowance.offersVisualMedia) { openPhotoLibraryPreselecting([]) },
+            onCamera: guestDoor(allowance.offersVisualMedia) { composerState.showCamera = true },
+            onFilePicker: guestDoor(allowance.offersFiles) { openFileDoor() },
+            onSourcesRequest: guestDoor(ConversationFileDoor.offersSources(allowance: allowance, isGuest: anonymousSession != nil)) { composerState.showSourcesSheet = true },
+            onContactPicker: guestDoor(allowance.offersContactsAndPlaces) { composerState.showContactPicker = true },
+            onRequestStickerPicker: guestDoor(allowance.offersVisualMedia) { composerState.showStickerPicker = true },
+            stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { sendStickerChoice($0) },
+            onSendTextSticker: textStickerDoor(allowance),
+            onRecentMediaSelected: recentMediaPickDoor(allowance),
+            onRecentMediaEdit: recentMediaEditDoor(allowance),
+            onRecentLibraryAssetSelected: recentLibraryAssetDoor(allowance),
             recentAttachedAssetIds: Set(composerState.attachedLibraryAssetIds),
-            onPhotoLibraryPreselecting: photoLibraryPreselectingDoor,
-            injectedEmoji: $composerState.emojiToInject,
+            onPhotoLibraryPreselecting: photoLibraryPreselectingDoor(allowance),
             ephemeralChoice: $viewModel.composerEphemeralChoice,
             hideEphemeral: isEditing,
             isBlurEnabled: $viewModel.composerBlurEnabled,
@@ -156,7 +157,7 @@ extension ConversationView {
             hideViewOnce: isEditing,
             imposedProtection: isEditing ? .none : viewModel.replyImposedProtection,
             pendingEffects: $viewModel.pendingEffects,
-            hideEffects: isEditing,
+            hideEffects: isEditing, hostAttachmentCount: composerState.liveAttachmentIds.count,
             focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested
         )
     }
@@ -184,22 +185,6 @@ extension ConversationView {
             stopAndSendRecording()
         } else {
             sendMessageWithAttachments()
-        }
-    }
-
-    /// Le carrousel de pièces jointes, le repli de la barre et le recul du fil
-    /// referment le panneau emoji : jamais deux surfaces d'entrée empilées sous
-    /// la barre.
-    func closeComposerEmojiPanel() {
-        guard composerState.showTextEmojiPicker else { return }
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            composerState.showTextEmojiPicker = false
-        }
-    }
-
-    private func toggleComposerEmojiPanel() {
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            composerState.showTextEmojiPicker.toggle()
         }
     }
 

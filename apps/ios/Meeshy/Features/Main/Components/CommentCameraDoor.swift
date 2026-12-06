@@ -78,6 +78,19 @@ private struct CommentCameraModifier: ViewModifier {
 /// le fournit (la conversation), l'emporte.
 struct ComposerStickerDoor {
     let open: () -> Void
+    /// L'onglet Stickers du tiroir (#22112) : la même destination que la
+    /// feuille de l'hôte, sans passer par elle.
+    let drawer: StickerSheetDestination
+}
+
+/// **La destination des commentaires, une pour la feuille et l'onglet** : le
+/// sticker rejoint la zone d'aperçu comme une image du commentaire, et ni
+/// l'une ni l'autre ne mène à la vitrine (partir vers Réglages laisserait le
+/// commentaire derrière).
+enum CommentStickerDestination {
+    static func make(_ onChoice: @escaping (StickerSheetChoice) -> Void) -> StickerSheetDestination {
+        StickerSheetDestination(diesCut: true, onChoice: onChoice)
+    }
 }
 
 private struct ComposerStickerDoorKey: EnvironmentKey {
@@ -104,13 +117,17 @@ private struct CommentStickerModifier: ViewModifier {
             .environment(\.composerStickerDoor, ComposerStickerDoor(open: {
                 onOpen()
                 isPresented = true
-            }))
+            }, drawer: CommentStickerDestination.make { stage($0) }))
             .sheet(isPresented: $isPresented) {
-                MeeshyStickerSheet(destination: StickerSheetDestination(diesCut: true) { choice in
+                MeeshyStickerSheet(destination: CommentStickerDestination.make { choice in
                     isPresented = false
-                    if case .emoji(let emoji) = choice { RecentEmojiStore.record([emoji]) }
-                    CommentAttachmentIntake.stage(sticker: choice, into: $attachments, limit: limit)
+                    stage(choice)
                 }, accentColor: accentColor)
             }
+    }
+
+    private func stage(_ choice: StickerSheetChoice) {
+        if case .emoji(let emoji) = choice { RecentEmojiStore.record([emoji]) }
+        CommentAttachmentIntake.stage(sticker: choice, into: $attachments, limit: limit)
     }
 }

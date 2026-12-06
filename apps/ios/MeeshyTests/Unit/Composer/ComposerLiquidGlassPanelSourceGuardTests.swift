@@ -44,15 +44,15 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
     }
 
     /// #21691, #21961 — la plaque d'enregistrement est du verre du KIT, et ses
-    /// boutons secondaires aussi : un `MeeshyGlassButton` posé dans un
-    /// `meeshyGlass` n'empile pas un second verre (`meeshyGlassIsNested`).
-    func test_recordingPlate_isKitGlass_andItsSecondaryButtonsAreKitGlassButtons() throws {
+    /// deux issues secondaires sont des boutons LIBELLÉS du kit (K40),
+    /// « Annuler » et « Garder », comme la vue finale `vues/Enregistrement.png`.
+    func test_recordingPlate_isKitGlass_andItsSecondaryButtonsAreKitLabeledButtons() throws {
         let plate = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.recordingPlatePath))
         let block = try Self.block(named: "struct ComposerRecordingPlate: View {", in: plate)
         XCTAssertTrue(block.contains("meeshyGlass(in: UniversalComposerBar.fieldShape"),
                       "la plaque d'enregistrement porte le verre du kit, à la forme du champ (#7884)")
-        XCTAssertEqual(block.components(separatedBy: "MeeshyGlassButton(").count - 1, 2, "Annuler et Arrêter")
-        XCTAssertTrue(block.contains("kind: .destructive"), "Annuler est destructif")
+        XCTAssertEqual(block.components(separatedBy: "MeeshyButton(").count - 1, 2, "Annuler et Garder")
+        XCTAssertTrue(block.contains("kind: .danger"), "Annuler est destructif")
         XCTAssertFalse(block.contains(".disabled("), "sous la durée minimale, l'haptique d'erreur dit pourquoi rien ne part")
         XCTAssertTrue(block.contains("composer.recording.send.hint.too_short"),
                       "l'indice VoiceOver de la durée minimale vient du catalogue")

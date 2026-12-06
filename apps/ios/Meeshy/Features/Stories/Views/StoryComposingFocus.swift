@@ -210,11 +210,11 @@ extension View {
 /// **Ce qui soulève le composeur d'une story — la règle, sans vue.**
 nonisolated enum StoryKeyboardLift {
 
-    /// La hauteur qui soulève la plaque depuis le bas de l'écran : le panneau
-    /// d'émojis (plus le retrait sous lui), sinon le clavier. 0 quand rien ne
-    /// la soulève — clavier matériel compris.
-    static func lift(keyboardHeight: CGFloat, emojiPanelHeight: CGFloat, restingPadding: CGFloat) -> CGFloat {
-        emojiPanelHeight > 0 ? restingPadding + emojiPanelHeight : max(0, keyboardHeight)
+    /// La hauteur qui soulève la plaque depuis le bas de l'écran : le clavier.
+    /// 0 quand rien ne la soulève — clavier matériel compris. Les emojis
+    /// vivent dans le tiroir du (+), dans la plaque (#22112, #22193).
+    static func lift(keyboardHeight: CGFloat) -> CGFloat {
+        max(0, keyboardHeight)
     }
 
     /// Ce que la scène réserve en bas pour tenir entière au-dessus de la

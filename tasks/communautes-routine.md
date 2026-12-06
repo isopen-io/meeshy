@@ -1467,3 +1467,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 
 - Début du run : une PR de la routine ouverte, #22089 (#21975, web), inactive depuis 04:42 UTC. Son dispatch 47609497270 (tête `2f2b2534d`) : tout vert sauf Playwright tranche 2, le même rouge que le verdict de `dev` (`2aae104f`, run 47609413747) — dépassements du cliquet des mots, #21879, aucun fichier de ce lot.
 - `dev` (`47a75da82`) fusionnée dans la branche sans conflit ; sur l'arbre fusionné, suites communautés et signalement du web 187/187, `tsc --noEmit` 0. Nouveau dispatch `ci.yml` sur la tête fusionnée.
+
+## 2026-12-06 — réveil 09:37 UTC
+
+- Début du run : une PR de la routine ouverte, #22089 (#21975, web), qui n'attend plus que le feu vert du porteur (rouges étrangers) : non touchée. #21974 (iOS) cédé : la branche vivante `claude/ios-ui-feed` retire le menu du détail que ce lot devait étendre.
+- Lot : #20704, passerelle seule — un geste groupé plus gros que le plafond horaire ou journalier de l'acteur n'est plus refusé par un 429 qui promet un réessai impossible.
+- Constat : le seau horaire de l'acteur plafonne à 30. Créer un salon dans une communauté, y rattacher un salon ou passer une communauté en privée avec plus de 30 entrants était refusé pour toujours, mais par un 429 dont le `Retry-After` promettait le contraire.
+- Mise en œuvre (la recommandation (2) de l'issue, en attendant la réponse du porteur à la question (1)) : `debiterActeur` pose `ceiling` sur le verdict quand le geste refusé dépasse le plafond horaire ; `refuseCommunityAddition` rend alors **409 `COMMUNITY_ADDITION_TOO_MANY_ENTRANTS`**, avec `limit` et sans `Retry-After`. Le reste est inchangé : mêmes gestes refusés, une seule unité payée, Redis en panne laisse passer (fail-open écrit). Le 409 est déclaré sur les trois routes (`communityAdditionTooManySchema`, sans quoi `limit` sortait du fil).
+- Témoins : `private-switch-addition-budget-20694` (+1, 2 réécrits), `attach-salon-addition-budget-20694` (2 réécrits), `community-salon-addition-budget-20464` (2 réécrits) ; 5 rouges sur l'arbre d'avant. Les 429 qui disent vrai gardent leur témoin de `Retry-After`.
+- Clients : aucun ne lit ce refus sur les gestes groupés (seule l'invitation d'une personne lit le 429, et elle n'atteint jamais le plafond) ; ils montrent leur erreur générique, comme avant.
