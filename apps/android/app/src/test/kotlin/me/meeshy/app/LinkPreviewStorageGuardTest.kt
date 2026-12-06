@@ -46,6 +46,12 @@ class LinkPreviewStorageGuardTest {
         "app/src/main/kotlin/me/meeshy/app/MeeshyApplication.kt",
     )
 
+    /** Ce qu'un import ne montre pas : une classe du même paquet, un nom pleinement qualifié, un dossier de l'app. */
+    private val durableTokens = Regex(
+        """\bFile\(|\bPaths\.|SharedPreferences|DataStore|\bRoom\b|KeyedJsonCache|LinksCache|LinkCacheRepository|""" +
+            """okhttp3\.Cache|\bCache\(|filesDir|cacheDir|getExternal""",
+    )
+
     private fun source(path: String): String = File(root, path).readText()
 
     private fun imports(text: String): List<String> =
@@ -58,6 +64,22 @@ class LinkPreviewStorageGuardTest {
         }
 
         assertThat(offending).isEmpty()
+    }
+
+    @Test
+    fun `the preview chain names no durable storage in its code either`() {
+        val offending = previewChain.flatMap { path ->
+            durableTokens.findAll(source(path)).map { "$path → ${it.value}" }.toList()
+        }
+
+        assertThat(offending).isEmpty()
+    }
+
+    @Test
+    fun `the preview card loads its image through the app's shared loader`() {
+        val card = source("feature/chat/src/main/kotlin/me/meeshy/app/chat/LinkPreviewCard.kt")
+
+        assertThat(card).doesNotContainMatch("""imageLoader\s*=""")
     }
 
     @Test
