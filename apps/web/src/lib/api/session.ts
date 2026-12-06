@@ -581,16 +581,6 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
   };
 
   /**
-   * L'ENTRÉE DE L'APPAREIL EST-ELLE ENCORE CETTE SESSION ? (#18914 C3, #19132)
-   * Deux onglets partagent `meeshy.session`. Celui d'Ada qui persistait une
-   * édition — ou la projection de `GET /me`, qui tourne en fond — écrivait sa
-   * session par-dessus celle de Bob, ouverte dans l'autre onglet ; Ada
-   * reconnectée dans un onglet y voyait son jeton RÉCENT remplacé par l'ancien
-   * de l'autre onglet, et un 401 de cet onglet ancien effaçait l'entrée
-   * récente. Une session ne réécrit ni n'efface l'entrée que si c'est la MÊME
-   * session : mêmes jetons — et donc le même compte, qu'un jeton désigne.
-   */
-  /**
    * LA SESSION QUE L'APPAREIL A REFUSÉ D'ÉCRIRE (audit #19352, Q1) — stockage
    * plein ou interdit : elle tient pour l'onglet, sans se souvenir. Tant que
    * l'entrée reste absente, c'est elle que l'appareil « tient » pour cet
@@ -602,6 +592,16 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
     unwritten = persist(storage, session) ? null : heldSessionKey(sessionOf(session));
   };
 
+  /**
+   * L'ENTRÉE DE L'APPAREIL EST-ELLE ENCORE CETTE SESSION ? (#18914 C3, #19132)
+   * Deux onglets partagent `meeshy.session`. Celui d'Ada qui persistait une
+   * édition — ou la projection de `GET /me`, qui tourne en fond — écrivait sa
+   * session par-dessus celle de Bob, ouverte dans l'autre onglet ; Ada
+   * reconnectée dans un onglet y voyait son jeton RÉCENT remplacé par l'ancien
+   * de l'autre onglet, et un 401 de cet onglet ancien effaçait l'entrée
+   * récente. Une session ne réécrit ni n'efface l'entrée que si c'est la MÊME
+   * session : mêmes jetons — et donc le même compte, qu'un jeton désigne.
+   */
   const holdsDevice = (session: SessionState): boolean => {
     const persisted = readPersisted(storage);
     const key = heldSessionKey(session);
