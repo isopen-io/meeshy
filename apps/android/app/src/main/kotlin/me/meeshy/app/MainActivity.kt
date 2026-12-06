@@ -60,6 +60,7 @@ import me.meeshy.sdk.battery.BatteryConsentLedger
 import me.meeshy.sdk.battery.BatterySettingsGateway
 import me.meeshy.sdk.battery.BatteryStore
 import me.meeshy.app.inactivity.WellnessTapAnswer
+import me.meeshy.app.battery.BatteryAskTapRoute
 import me.meeshy.sdk.fall.FallSettingsGateway
 import me.meeshy.sdk.fall.FallStore
 import me.meeshy.sdk.inactivity.InactivitySettingsGateway
@@ -282,6 +283,10 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var wellnessTapAnswer: WellnessTapAnswer
 
+    /** Le toucher de « Tu as la charge ? » ouvre la modale de la demande. */
+    @Inject
+    lateinit var batteryAskTap: BatteryAskTapRoute
+
     /** Qui a l'écran de quelle conversation ouvert : [LocalConversationViewers] le fournit aux avatars. */
     @Inject
     lateinit var conversationViewing: ConversationViewingBinding
@@ -490,6 +495,7 @@ class MainActivity : ComponentActivity() {
             return null
         }
         wellnessTapAnswer.onTap(extras.tap)
+        if (acts) batteryAskTap.onTap(PushTapExtras.data(intent))
         circleSignalTap.userOf(extras.tap)?.let { userId ->
             if (acts) {
                 val notificationId = extras.tap.notificationId

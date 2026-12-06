@@ -40,4 +40,44 @@ class BatteryPushHandlerTest {
     fun `un autre push n'est pas le sien`() {
         assertThat(BatteryPushHandler(BatteryForegroundNotices(), { true }, {}).handle(push("type" to "new_message"))).isFalse()
     }
+
+    private class RecordingAsks : me.meeshy.sdk.battery.BatteryAskGateway {
+        val offered = mutableListOf<me.meeshy.sdk.model.battery.BatteryAsk>()
+        override val pending = kotlinx.coroutines.flow.MutableStateFlow<me.meeshy.sdk.model.battery.BatteryAsk?>(null)
+        override val answers = kotlinx.coroutines.flow.MutableSharedFlow<me.meeshy.sdk.model.battery.BatteryAskAnswered>()
+        override suspend fun ask(userId: String) = me.meeshy.sdk.model.battery.BatteryAskOutcome.SENT
+        override suspend fun answer(askId: String, answer: me.meeshy.sdk.model.battery.BatteryAskAnswer) =
+            me.meeshy.sdk.model.battery.BatteryAskAnswerOutcome.DONE
+        override suspend fun answerFromNotification(askId: String, answer: me.meeshy.sdk.model.battery.BatteryAskAnswer) =
+            me.meeshy.sdk.model.battery.BatteryAskAnswerOutcome.DONE
+        override fun offer(ask: me.meeshy.sdk.model.battery.BatteryAsk) {
+            offered += ask
+        }
+        override fun dismiss(askId: String) = Unit
+    }
+
+    private val ask = push(
+        "type" to "device_battery_ask", "notificationId" to "n2", "askId" to "0123456789abcdef0123456789abcdef",
+        "userId" to "u1", "senderUsername" to "alice", "senderDisplayName" to "Alice", "askerLevel" to "40", "askerCharging" to "true",
+    )
+
+    @Test
+    fun `tu as la charge app ouverte ouvre la modale a la place de la banniere`() {
+        val asks = RecordingAsks()
+
+        assertThat(BatteryPushHandler(BatteryForegroundNotices(), { true }, {}, asks).handle(ask)).isTrue()
+        assertThat(asks.offered.single().asker.name).isEqualTo("Alice")
+        assertThat(asks.offered.single().askerBattery?.level).isEqualTo(40)
+    }
+
+    @Test
+    fun `tu as la charge app fermee laisse partir la banniere a actions`() {
+        val asks = RecordingAsks()
+
+        assertThat(BatteryPushHandler(BatteryForegroundNotices(), { false }, {}, asks).handle(ask)).isFalse()
+        assertThat(asks.offered).isEmpty()
+        assertThat(BatteryAskActionPlan.askIdOf(ask)).isEqualTo("0123456789abcdef0123456789abcdef")
+        assertThat(BatteryAskActionPlan.askIdOf(announcement)).isNull()
+        assertThat(BatteryAskActionPlan.askIdOf(push("type" to "device_battery_ask", "askId" to "nope"))).isNull()
+    }
 }
