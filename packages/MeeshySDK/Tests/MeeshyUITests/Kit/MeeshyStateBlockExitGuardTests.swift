@@ -6,12 +6,6 @@ import XCTest
 /// `MeeshyStateBlock(` du SDK et de l'app, et demande à la recette UNIQUE s'il peut rester sans sortie.
 final class MeeshyStateBlockExitGuardTests: XCTestCase {
 
-    /// Les sites hérités, nommés un par un ; un site corrigé doit en sortir, un site nouveau n'y entre jamais.
-    private let tolerated: Set<String> = [
-        "UserProfileSheet+States:161",
-        "ProfileInCommonSection:77",
-    ]
-
     func test_aucunSiteDuDepot_nePeutRendreUnBlocSansSortie() throws {
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -29,11 +23,8 @@ final class MeeshyStateBlockExitGuardTests: XCTestCase {
                     return StateBlockExitScanner.offenders(in: text, name: url.deletingPathExtension().lastPathComponent)
                 }
         }
-        let offenders = Set(found)
-        XCTAssertEqual(offenders.subtracting(tolerated).sorted(), [],
+        XCTAssertEqual(Set(found).sorted(), [],
                        "Bloc d'état sans sortie (erreur sans « Réessayer » ou vide plein écran sans action)")
-        XCTAssertEqual(tolerated.subtracting(offenders).sorted(), [],
-                       "Site toléré corrigé ou déplacé : le retirer de la liste")
     }
 
     func test_contreTemoin_uneErreurSansPrimary_estRefusee() {
