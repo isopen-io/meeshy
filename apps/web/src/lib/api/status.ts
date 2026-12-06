@@ -1,5 +1,7 @@
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 
+import { publicationOrigin, type OriginResolver } from '@/lib/location/publication-origin';
+
 import type { DataSource } from './config';
 import { VIEWER_ID as FIXTURE_VIEWER_ID } from './fixtures-base';
 import type { ApiResult, HttpTransport } from './http';
@@ -78,6 +80,8 @@ export async function publishStatusMood(
     readonly moodEmoji: string;
     readonly note?: string;
     readonly signal?: AbortSignal;
+    /** La ville d'origine (spec 2026-12-06 § 1), arrondie, ou rien. */
+    readonly origin?: OriginResolver;
   },
 ): Promise<ApiResult<PublishedStatus>> {
   const note = params.note?.trim() ?? '';
@@ -92,10 +96,11 @@ export async function publishStatusMood(
     return { ok: true, data: { id: `st-local-${params.moodEmoji}` } };
   }
 
+  const origin = await (params.origin ?? publicationOrigin)();
   return params.transport.request<PublishedStatus>({
     method: 'POST',
     path: postsEndpoints.root,
-    body,
+    body: { ...body, ...origin },
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
 }

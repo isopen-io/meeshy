@@ -118,7 +118,38 @@ export type LinkUnfurl = {
   readonly ogType?: 'website' | 'article' | 'video.other';
   /** La vidéo qu'un robot sait jouer (#3673) : un fichier H.264, jamais un original qu'il ne lirait pas. */
   readonly video?: UnfurlVideo | null;
+  /**
+   * LA DÉCISION D'INDEXATION (#22422), fail-closed : seul `true` ouvre la page aux moteurs.
+   * Absent ou `false` : `noindex, nofollow`. La balise et l'en-tête HTTP la lisent au même
+   * endroit (`unfurlRobotsDirective`).
+   */
+  readonly indexable?: boolean;
+  /** L'adresse canonique du contenu que la page décrit — celle de sa nature, même dépliée par `/l/<jeton>`. */
+  readonly canonicalUrl?: string;
+  /** La seconde image, carrée, annoncée après la large. */
+  readonly squareImage?: UnfurlImage;
+  /** Ce qu'un `og:type=article` dit de plus : sa date de publication et l'adresse de son auteur. */
+  readonly article?: { readonly publishedTime: string | null; readonly authorUrl: string | null };
+  /** Les données structurées (schema.org) de la page, posées en `application/ld+json`. */
+  readonly structuredData?: Readonly<Record<string, unknown>>;
 };
+
+export type UnfurlImage = UnfurlImageMeta & { readonly url: string };
+
+export const UNFURL_ROBOTS_INDEX = 'index, follow, max-image-preview:large';
+export const UNFURL_ROBOTS_NOINDEX = 'noindex, nofollow';
+
+/** Ce que la page dit aux moteurs, dans sa balise comme dans son en-tête `X-Robots-Tag`. */
+export function unfurlRobotsDirective(unfurl: Pick<LinkUnfurl, 'indexable'>): string {
+  return unfurl.indexable === true ? UNFURL_ROBOTS_INDEX : UNFURL_ROBOTS_NOINDEX;
+}
+
+const JSON_LD_UNSAFE = /[<>&\u2028\u2029]/g;
+
+/** Un JSON posé dans un `<script>` : rien n'y referme la balise ni n'ouvre un commentaire. */
+export function inlineJsonLd(value: unknown): string {
+  return JSON.stringify(value).replace(JSON_LD_UNSAFE, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
 
 export type UnfurlImageMeta = { readonly type: string; readonly width: number; readonly height: number };
 
@@ -259,9 +290,24 @@ export function renderLinkUnfurlPage(unfurl: LinkUnfurl): string {
           ? [['property', 'og:video:width', String(video.width)], ['property', 'og:video:height', String(video.height)]] as const
           : [])
       ];
+  const square = unfurl.squareImage;
+  const squareTags: readonly MetaTag[] = square === undefined
+    ? []
+    : [
+        ['property', 'og:image', square.url],
+        ['property', 'og:image:type', square.type],
+        ['property', 'og:image:width', String(square.width)],
+        ['property', 'og:image:height', String(square.height)],
+        ['property', 'og:image:alt', unfurl.imageAlt]
+      ];
+  const article = (unfurl.ogType ?? 'website') === 'article' ? unfurl.article : undefined;
+  const articleTags: readonly MetaTag[] = [
+    ...(article?.publishedTime ? [['property', 'article:published_time', article.publishedTime] as const] : []),
+    ...(article?.authorUrl ? [['property', 'article:author', article.authorUrl] as const] : [])
+  ];
   const tags: readonly MetaTag[] = [
     ['name', 'description', unfurl.description],
-    ['name', 'robots', 'noindex, nofollow'],
+    ['name', 'robots', unfurlRobotsDirective(unfurl)],
     ['property', 'og:type', unfurl.ogType ?? 'website'],
     ['property', 'og:site_name', 'Meeshy'],
     ['property', 'og:locale', unfurl.locale],
@@ -271,6 +317,8 @@ export function renderLinkUnfurlPage(unfurl: LinkUnfurl): string {
     ['property', 'og:image', unfurl.imageUrl],
     ...imageTags,
     ['property', 'og:image:alt', unfurl.imageAlt],
+    ...squareTags,
+    ...articleTags,
     ...videoTags,
     ['name', 'twitter:card', unfurl.card ?? 'summary_large_image'],
     ['name', 'twitter:title', unfurl.title],
@@ -286,7 +334,9 @@ export function renderLinkUnfurlPage(unfurl: LinkUnfurl): string {
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${escapeHtml(unfurl.title)}</title>`,
+    ...(unfurl.canonicalUrl === undefined ? [] : [`<link rel="canonical" href="${escapeHtml(unfurl.canonicalUrl)}">`]),
     ...head,
+    ...(unfurl.structuredData === undefined ? [] : [`<script type="application/ld+json">${inlineJsonLd(unfurl.structuredData)}</script>`]),
     '</head>',
     '<body style="font-family:system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;line-height:1.5">',
     `<h1>${escapeHtml(unfurl.title)}</h1>`,

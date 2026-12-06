@@ -87,12 +87,13 @@ describe('les volets des réglages', () => {
     expect(host.querySelector('header a')?.getAttribute('href')).toBe('/settings');
   });
 
-  test('`?volet=confidentialite` porte les huit bascules de confidentialité, Analytique comprise', async () => {
+  test('`?volet=confidentialite` porte les neuf bascules de confidentialité, Analytique et la ville des publications comprises', async () => {
     at('/settings?volet=confidentialite');
     const host = await mounter.mount(screen());
     await until(() => host.querySelector('[data-setting="showOnlineStatus"]') !== null);
     expect(host.querySelector('h1')?.textContent).toBe('Confidentialité');
-    expect(switches(host)).toHaveLength(8);
+    expect(switches(host)).toHaveLength(9);
+    expect(host.querySelector('[data-setting="attachCityToPublications"]')).not.toBeNull();
     expect(host.querySelector('#settings-privacy')?.textContent).toBe('VISIBILITÉ');
   });
 
