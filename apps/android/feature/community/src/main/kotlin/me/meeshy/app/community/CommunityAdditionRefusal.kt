@@ -2,6 +2,7 @@ package me.meeshy.app.community
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import me.meeshy.feature.community.R
 import me.meeshy.sdk.model.CommunityAdditionBudget
 import me.meeshy.sdk.net.ApiError
 
