@@ -194,13 +194,35 @@ enum FriendListAggregator {
             }
         }
 
-        return friendMap.values.sorted { a, b in
+        return PeopleOrder.friends(Array(friendMap.values))
+    }
+}
+
+/// L'ordre des personnes et des demandes de l'annuaire (#22109), en un site. C'est un ordre TOTAL :
+/// deux listes égales au contenu près sortent dans le même ordre, quel que soit celui du serveur ou d'un
+/// dictionnaire — dont l'ordre d'itération change à chaque lancement de l'app.
+nonisolated enum PeopleOrder {
+    /// En ligne d'abord, puis l'activité la plus récente, puis le nom affiché (ordre du Finder :
+    /// « alice 9 » avant « alice 10 »), puis l'identifiant.
+    static func friends(_ friends: [FriendRequestUser]) -> [FriendRequestUser] {
+        friends.sorted { a, b in
             let aOnline = a.isOnline ?? false
             let bOnline = b.isOnline ?? false
             if aOnline != bOnline { return aOnline }
             let aDate = a.lastActiveAt ?? .distantPast
             let bDate = b.lastActiveAt ?? .distantPast
-            return aDate > bDate
+            if aDate != bDate { return aDate > bDate }
+            let byName = a.shownName.localizedStandardCompare(b.shownName)
+            if byName != .orderedSame { return byName == .orderedAscending }
+            return a.id < b.id
+        }
+    }
+
+    /// La plus récente d'abord, puis l'identifiant.
+    static func requests(_ requests: [FriendRequest]) -> [FriendRequest] {
+        requests.sorted { a, b in
+            if a.createdAt != b.createdAt { return a.createdAt > b.createdAt }
+            return a.id < b.id
         }
     }
 }

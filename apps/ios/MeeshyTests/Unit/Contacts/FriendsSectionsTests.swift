@@ -60,6 +60,63 @@ final class FriendsSectionsTests: XCTestCase {
         XCTAssertFalse(sections.isEmpty)
     }
 
+    // MARK: - Un ordre qui ne change pas d'une ouverture à l'autre (#22109)
+
+    private func named(_ id: String, _ name: String, online: Bool? = nil, lastActiveAt: Date? = nil) -> FriendRequestUser {
+        FriendRequestUser(id: id, username: id, displayName: name, isOnline: online, lastActiveAt: lastActiveAt)
+    }
+
+    private func accepted(_ id: String, with friend: FriendRequestUser) -> FriendRequest {
+        FriendRequest(id: id, senderId: friend.id, receiverId: "me", status: "accepted", sender: friend, createdAt: Date(timeIntervalSince1970: 0))
+    }
+
+    private func dated(_ id: String, from sender: String, to receiver: String, at seconds: TimeInterval) -> FriendRequest {
+        FriendRequest(id: id, senderId: sender, receiverId: receiver, status: "pending", createdAt: Date(timeIntervalSince1970: seconds))
+    }
+
+    /// Hors ligne et sans `lastActiveAt` (le cas de tout Ami, dont la présence est binaire), l'ordre
+    /// suivait celui d'un dictionnaire, tiré au sort à chaque lancement de l'app.
+    func test_aggregate_offlineFriendsWithoutActivity_keepTheSameOrder_whateverTheServedOrder() {
+        let served = [
+            accepted("q1", with: named("z", "Zoé")),
+            accepted("q2", with: named("b", "bruno")),
+            accepted("q3", with: named("l2", "Léa")),
+            accepted("q4", with: named("l1", "Léa")),
+            accepted("q5", with: named("a10", "alice 10")),
+            accepted("q6", with: named("a9", "alice 9"))
+        ]
+        let permutations = [served, Array(served.reversed()), Array(served[3...] + served[..<3]), [served[2], served[5], served[0], served[4], served[1], served[3]]]
+
+        for permutation in permutations {
+            XCTAssertEqual(
+                FriendListAggregator.aggregate(received: permutation, currentUserId: "me").map(\.id),
+                ["a9", "a10", "b", "l1", "l2", "z"]
+            )
+        }
+    }
+
+    func test_aggregate_onlineThenRecentActivity_comeBeforeTheName() {
+        let served = [
+            accepted("q1", with: named("a", "alice")),
+            accepted("q2", with: named("b", "bruno", lastActiveAt: Date(timeIntervalSince1970: 100))),
+            accepted("q3", with: named("c", "chloé", lastActiveAt: Date(timeIntervalSince1970: 200))),
+            accepted("q4", with: named("z", "Zoé", online: true))
+        ]
+
+        XCTAssertEqual(FriendListAggregator.aggregate(received: served, currentUserId: "me").map(\.id), ["z", "c", "b", "a"])
+    }
+
+    func test_resolve_ordersRequestsByNewestFirst_thenById_whateverThePageOrder() {
+        let received = [dated("r1", from: "alice", to: "me", at: 100), dated("r3", from: "bob", to: "me", at: 200), dated("r2", from: "chloe", to: "me", at: 200)]
+        let sent = [dated("s1", from: "me", to: "dan", at: 10), dated("s2", from: "me", to: "eve", at: 30), dated("s0", from: "me", to: "fay", at: 30)]
+
+        for (pageOfReceived, pageOfSent) in [(received, sent), (Array(received.reversed()), Array(sent.reversed()))] {
+            let sections = resolve(received: pageOfReceived, sent: pageOfSent, isHydrated: false)
+            XCTAssertEqual(sections.toAnswer.map(\.id), ["r2", "r3", "r1"])
+            XCTAssertEqual(sections.pending.map(\.id), ["s0", "s2", "s1"])
+        }
+    }
+
     // MARK: - « En attente », dans la section Amis
 
     /// Les demandes envoyées ne sont plus une section : seules, elles suffisent à dessiner « Amis ».
