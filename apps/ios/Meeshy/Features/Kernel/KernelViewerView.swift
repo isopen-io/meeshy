@@ -13,13 +13,19 @@ struct KernelViewerView: View {
     let entry: KernelEntry
     @State private var data: Data?
     @State private var failed = false
+    @State private var attempt = 0
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Group {
                 if let data { KernelContentView(data: data, manifest: entry.manifest) }
-                else if failed { MeeshyStateBlock(kind: .error, title: String(localized: "kernel.viewer.error", defaultValue: "Impossible d'ouvrir ce fichier")) }
+                else if failed {
+                    MeeshyStateBlock(kind: .error, title: String(localized: "kernel.viewer.error", defaultValue: "Impossible d'ouvrir ce fichier"),
+                                     primary: MeeshyStateBlockAction(title: String(localized: "kernel.retry", defaultValue: "Réessayer"),
+                                                                     systemImage: "arrow.clockwise") { attempt += 1 },
+                                     art: .none)
+                }
                 else { ProgressView() }
             }
             .navigationTitle(entry.manifest.name)
@@ -30,8 +36,13 @@ struct KernelViewerView: View {
                 }
             }
         }
-        .task {
-            do { data = try await model.content(of: entry) } catch { failed = true; model.handle(error) }
+        .task(id: attempt) {
+            failed = false
+            do { data = try await model.content(of: entry) } catch {
+                guard !Task.isCancelled else { return }
+                failed = true
+                model.handle(error)
+            }
         }
         .onDisappear { data = nil }
         .modifier(KernelPrivacyShield())
@@ -41,6 +52,7 @@ struct KernelViewerView: View {
 private struct KernelContentView: View {
     let data: Data
     let manifest: KernelManifest
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let mime = manifest.mimeType
@@ -53,7 +65,10 @@ private struct KernelContentView: View {
         } else if mime.hasPrefix("text/"), let text = String(data: data, encoding: .utf8) {
             ScrollView { Text(text).font(.body.monospaced()).padding() }
         } else {
-            MeeshyStateBlock(kind: .empty, title: String(localized: "kernel.viewer.noPreview", defaultValue: "Aperçu indisponible pour ce type de fichier"))
+            MeeshyStateBlock(kind: .empty, title: String(localized: "kernel.viewer.noPreview", defaultValue: "Aperçu indisponible pour ce type de fichier"),
+                             primary: MeeshyStateBlockAction(title: String(localized: "kernel.close", defaultValue: "Fermer"),
+                                                             systemImage: "xmark") { dismiss() },
+                             art: .none)
         }
     }
 }

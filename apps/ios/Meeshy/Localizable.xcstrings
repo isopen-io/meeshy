@@ -208632,43 +208632,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "ابحث عن ملف من محادثاتك باسمه"
+            "value": "ابحث بالاسم"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suche eine Datei aus deinen Unterhaltungen nach ihrem Namen"
+            "value": "Nach Namen suchen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search a file from your conversations by name"
+            "value": "Search by name"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Busca un archivo de tus conversaciones por su nombre"
+            "value": "Busca por nombre"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cherche un fichier de tes conversations par son nom"
+            "value": "Cherche par nom"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cerca un file delle tue conversazioni per nome"
+            "value": "Cerca per nome"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Procure um arquivo das suas conversas pelo nome"
+            "value": "Busque pelo nome"
           }
         }
       }
@@ -208716,6 +208716,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "Arquivos"
+          }
+        }
+      }
+    },
+    "sources.join.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر إرفاق هذا الملف"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei konnte nicht angehängt werden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't attach this file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo adjuntar este archivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de joindre ce fichier"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile allegare questo file"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível anexar este arquivo"
+          }
+        }
+      }
+    },
+    "sources.join.failed.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحقّق من اتصالك وأعد المحاولة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe deine Verbindung und versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check your connection and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba tu conexión y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifie ta connexion et réessaie."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controlla la connessione e riprova."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifique sua conexão e tente novamente."
           }
         }
       }

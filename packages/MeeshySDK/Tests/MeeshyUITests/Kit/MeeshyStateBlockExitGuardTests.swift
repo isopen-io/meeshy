@@ -8,9 +8,6 @@ final class MeeshyStateBlockExitGuardTests: XCTestCase {
 
     /// Les sites hérités, nommés un par un ; un site corrigé doit en sortir, un site nouveau n'y entre jamais.
     private let tolerated: Set<String> = [
-        "KernelHomeView:71",
-        "KernelViewerView:22",
-        "KernelViewerView:56",
         "UserProfileSheet+States:161",
         "ProfileInCommonSection:77",
     ]
@@ -62,14 +59,45 @@ final class MeeshyStateBlockExitGuardTests: XCTestCase {
         }
     }
 
+    /// Un genre calculé peut valoir `.error` : sans primary sûr, il est refusé — c'est le motif exact du crash.
+    func test_unGenreCalcule_sansPrimarySur_estRefuse() {
+        let sources = [
+            "MeeshyStateBlock(kind: phase.kind, title: t)",
+            "MeeshyStateBlock(kind: block.kind, title: t, primary: nil, size: block.size)",
+            "MeeshyStateBlock(kind: offline ? .offline : .error, title: t)",
+        ]
+        for source in sources {
+            XCTAssertEqual(StateBlockExitScanner.offenders(in: source, name: "K"), ["K:1"], source)
+        }
+    }
+
+    /// Un primary passé par un nom n'est sûr que si sa déclaration, dans le même fichier, le dit non optionnel.
+    func test_unPrimaryNomme_nestSurQueSiSaDeclarationEstNonOptionnelle() {
+        let optional = """
+        var retryAction: MeeshyStateBlockAction? { nil }
+        var body: some View { MeeshyStateBlock(kind: .error, title: t, primary: retryAction) }
+        """
+        XCTAssertEqual(StateBlockExitScanner.offenders(in: optional, name: "O"), ["O:2"])
+        let undeclared = "MeeshyStateBlock(kind: .error, title: t, primary: retryAction)"
+        XCTAssertEqual(StateBlockExitScanner.offenders(in: undeclared, name: "U"), ["U:1"])
+        let fallbackOptional = """
+        var again: MeeshyStateBlockAction? { nil }
+        var other: MeeshyStateBlockAction? { nil }
+        var body: some View { MeeshyStateBlock(kind: .empty, title: t, primary: again ?? other) }
+        """
+        XCTAssertEqual(StateBlockExitScanner.offenders(in: fallbackOptional, name: "F"), ["F:3"])
+    }
+
     func test_lesSitesAvecSortie_ouCompacts_sontAcceptes() {
         let sources = [
             "MeeshyStateBlock(kind: .error, title: t, primary: MeeshyStateBlockAction(title: r) { load() })",
             "MeeshyStateBlock(kind: .empty, title: t, primary: genre == .all ? nil : action, size: .compact)",
             "MeeshyStateBlock(kind: .denied, title: t, primary: nil, art: .none)",
-            "MeeshyStateBlock(kind: .empty, title: t, primary: again ?? mine, size: .regular) { Image(systemName: \"x\") }",
+            "let mine = MeeshyStateBlockAction(title: m) { share() }\nMeeshyStateBlock(kind: .empty, title: t, primary: again ?? mine, size: .regular) { Image(systemName: \"x\") }",
             "// MeeshyStateBlock(kind: .error, title: t)",
-            "MeeshyStateBlock(kind: phase.kind, title: t)",
+            "func action(_ exit: Exit) -> MeeshyStateBlockAction { a }\nMeeshyStateBlock(kind: block.kind, title: t, primary: action(block.primary), size: block.size)",
+            "private var retry: MeeshyStateBlockAction { a }\nMeeshyStateBlock(kind: offline ? .offline : .error, title: t, primary: retry)",
+            "MeeshyStateBlock(kind: failed ? .error : .empty, title: t, primary: ok ? MeeshyStateBlockAction(title: a) { x() } : MeeshyStateBlockAction(title: b) { y() })",
         ]
         for source in sources {
             XCTAssertEqual(StateBlockExitScanner.offenders(in: source, name: "S"), [], source)
@@ -93,7 +121,7 @@ private enum StateBlockExitScanner {
                index == 0 || !isIdentifier(chars[index - 1]),
                !String(chars[lineStart..<index]).contains("//"),
                let arguments = arguments(chars, openAt: index + token.count - 1),
-               refused(arguments) {
+               refused(arguments, in: text) {
                 result.append("\(name):\(line)")
             }
             index += 1
@@ -149,9 +177,10 @@ private enum StateBlockExitScanner {
         all.filter { expression.range(of: "\\.\($0.rawValue)\\b", options: .regularExpression) != nil }
     }
 
-    /// Un primary « sûr » : présent, et dont aucune forme ne peut rendre nil.
-    private static func surelyHasPrimary(_ expression: String?) -> Bool {
-        guard let expression else { return false }
+    /// Un primary « sûr » : présent, et dont aucune forme ne peut rendre nil. Un nom n'est sûr que si sa déclaration,
+    /// dans le même fichier, le dit non optionnel ; un nom inconnu ne l'est pas.
+    private static func surelyHasPrimary(_ expression: String?, in text: String) -> Bool {
+        guard let expression = expression?.trimmingCharacters(in: .whitespacesAndNewlines), !expression.isEmpty else { return false }
         let mayBeNil = [
             "^nil$",
             "\\.map\\s*\\{",
@@ -159,12 +188,35 @@ private enum StateBlockExitScanner {
             "\\?[^?]*:\\s*nil\\s*$",
             "\\?\\?\\s*nil\\b",
         ]
-        return !mayBeNil.contains { expression.range(of: $0, options: .regularExpression) != nil }
+        if mayBeNil.contains(where: { expression.range(of: $0, options: .regularExpression) != nil }) { return false }
+        if expression.hasPrefix("MeeshyStateBlockAction(") { return true }
+        if let ternary = firstMatch("^[^?]*?\\s\\?\\s(.+?)\\s:\\s(.+)$", in: expression), ternary.count == 2 {
+            return ternary.allSatisfy { surelyHasPrimary($0, in: text) }
+        }
+        if let fallback = firstMatch("^.+?\\?\\?\\s*(.+)$", in: expression), let last = fallback.first {
+            return surelyHasPrimary(last, in: text)
+        }
+        guard let name = firstMatch("^([A-Za-z_][A-Za-z0-9_]*)(\\(.*\\))?$", in: expression)?.first else { return false }
+        let declarations = [
+            "\\b(let|var)\\s+\(name)\\s*:\\s*MeeshyStateBlockAction\\b(?!\\s*[?!])",
+            "\\blet\\s+\(name)\\s*=\\s*MeeshyStateBlockAction\\(",
+            "\\bfunc\\s+\(name)\\s*\\([^)]*\\)\\s*->\\s*MeeshyStateBlockAction\\b(?!\\s*[?!])",
+        ]
+        return declarations.contains { text.range(of: $0, options: .regularExpression) != nil }
     }
 
-    private static func refused(_ arguments: [String]) -> Bool {
+    /// Les groupes capturés de la première correspondance, ou nil.
+    private static func firstMatch(_ pattern: String, in string: String) -> [String]? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
+              let match = regex.firstMatch(in: string, range: NSRange(string.startIndex..., in: string)) else { return nil }
+        return (1..<match.numberOfRanges).compactMap { Range(match.range(at: $0), in: string).map { String(string[$0]) } }
+    }
+
+    /// Un genre littéral se lit ; un genre calculé (`phase.kind`) peut valoir chacun des genres.
+    private static func refused(_ arguments: [String], in text: String) -> Bool {
         guard let kindExpression = value(of: "kind", in: arguments) else { return false }
-        let kinds = cases(MeeshyStateBlockKind.allCases, in: kindExpression)
+        let named = cases(MeeshyStateBlockKind.allCases, in: kindExpression)
+        let kinds = named.isEmpty ? MeeshyStateBlockKind.allCases : named
         let sizes: [MeeshyStateBlockSize] = {
             guard let sizeExpression = value(of: "size", in: arguments) else { return [.regular] }
             let named = [(MeeshyStateBlockSize.regular, "regular"), (.compact, "compact")]
@@ -172,7 +224,7 @@ private enum StateBlockExitScanner {
                 .map(\.0)
             return named.isEmpty ? [.regular, .compact] : named
         }()
-        let hasPrimary = surelyHasPrimary(value(of: "primary", in: arguments))
+        let hasPrimary = surelyHasPrimary(value(of: "primary", in: arguments), in: text)
         return kinds.contains { kind in
             sizes.contains { size in
                 MeeshyStateBlockRecipe.resolve(

@@ -82,6 +82,11 @@ final class SourcesSheetPhaseTests: XCTestCase {
         XCTAssertEqual(SourcesPhase<Int>.loading.failing(isOffline: false), .failed(isOffline: false))
     }
 
+    func test_aFailedNewSearch_neverShowsThePreviousSearchResults() {
+        XCTAssertEqual(SourcesPhase.loaded([1, 2]).failing(isOffline: false, keepsServed: false), .failed(isOffline: false))
+        XCTAssertEqual(SourcesPhase.loaded([1, 2]).failing(isOffline: false, keepsServed: true), .loaded([1, 2]))
+    }
+
     func test_everyBlockTheLawCanRender_isAcceptedByTheRecipe() {
         let phases: [SourcesPhase<Int>] = [.loading, .loaded([]), .loaded([1]), .failed(isOffline: true), .failed(isOffline: false)]
         let queries: [String?] = [nil, "", "facture"]
@@ -107,5 +112,82 @@ final class ConversationSourceSearchDecodingTests: XCTestCase {
         let response = try JSONDecoder().decode(APIResponse<ConversationSourceView.Page>.self, from: json)
         XCTAssertEqual(response.data.attachments.map(\.id), ["6b142be8ac4c00d205805659"])
         XCTAssertEqual(response.data.attachments.first?.originalName, "v.m4a")
+    }
+}
+
+/// Une requête annulée (frappe suivante, changement d'onglet) n'est pas une panne : APIClient la rend en
+/// `MeeshyError.network(.noConnection)`, et « Pas de connexion » clignotait ou remplaçait un vide légitime (#22098).
+@MainActor
+final class SourcesFetchOutcomeTests: XCTestCase {
+
+    func test_aCancelledRequest_writesNothing_evenWhenTheTransportCallsItOffline() async {
+        let started = expectation(description: "requête en vol")
+        let task = Task { () -> SourcesPhase<Int>? in
+            await SourcesFetch.outcome(previous: .loading, keepsServed: true) { () async throws -> [Int] in
+                started.fulfill()
+                while !Task.isCancelled { await Task.yield() }
+                throw MeeshyError.network(.noConnection)
+            }
+        }
+        await fulfillment(of: [started], timeout: 2)
+        task.cancel()
+        let written = await task.value
+        XCTAssertNil(written)
+    }
+
+    func test_aCancelledRequest_thatStillSucceeds_writesNothing() async {
+        let started = expectation(description: "requête en vol")
+        let task = Task { () -> SourcesPhase<Int>? in
+            await SourcesFetch.outcome(previous: .loading, keepsServed: true) { () async throws -> [Int] in
+                started.fulfill()
+                while !Task.isCancelled { await Task.yield() }
+                return [7]
+            }
+        }
+        await fulfillment(of: [started], timeout: 2)
+        task.cancel()
+        let written = await task.value
+        XCTAssertNil(written)
+    }
+
+    func test_aLiveFailure_isOfflineOnlyWhenTheNetworkIsGone() async {
+        let offline = await SourcesFetch.outcome(previous: SourcesPhase<Int>.loading, keepsServed: true) { () async throws -> [Int] in
+            throw URLError(.notConnectedToInternet)
+        }
+        XCTAssertEqual(offline, .failed(isOffline: true))
+        let down = await SourcesFetch.outcome(previous: SourcesPhase<Int>.loading, keepsServed: true) { () async throws -> [Int] in
+            throw MeeshyError.network(.serverUnreachable)
+        }
+        XCTAssertEqual(down, .failed(isOffline: false))
+    }
+
+    func test_aLiveSuccess_isServed_evenEmpty() async {
+        let empty = await SourcesFetch.outcome(previous: SourcesPhase<Int>.loading, keepsServed: true) { () async throws -> [Int] in [] }
+        XCTAssertEqual(empty, .loaded([]))
+    }
+
+    func test_aFailureOfAnotherRequest_dropsTheServedItems() async {
+        let next = await SourcesFetch.outcome(previous: SourcesPhase.loaded([1]), keepsServed: false) { () async throws -> [Int] in
+            throw URLError(.badServerResponse)
+        }
+        XCTAssertEqual(next, .failed(isOffline: false))
+    }
+}
+
+/// Joindre un résultat téléchargé : une page d'erreur du serveur n'est jamais remise comme le fichier choisi.
+final class SourceFilesDownloadTests: XCTestCase {
+
+    private func response(_ status: Int) -> URLResponse {
+        HTTPURLResponse(url: URL(string: "https://example.invalid/f")!, statusCode: status, httpVersion: nil, headerFields: nil)!
+    }
+
+    func test_onlyASuccessfulAnswer_isAFile() {
+        XCTAssertTrue(SourceFiles.isServed(response(200)))
+        XCTAssertTrue(SourceFiles.isServed(response(206)))
+        XCTAssertFalse(SourceFiles.isServed(response(404)))
+        XCTAssertFalse(SourceFiles.isServed(response(401)))
+        XCTAssertFalse(SourceFiles.isServed(response(500)))
+        XCTAssertFalse(SourceFiles.isServed(URLResponse(url: URL(string: "https://example.invalid/f")!, mimeType: nil,
+                                                        expectedContentLength: 0, textEncodingName: nil)))
     }
 }

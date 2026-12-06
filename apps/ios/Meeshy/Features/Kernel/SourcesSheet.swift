@@ -101,11 +101,33 @@ nonisolated enum SourcesPhase<Item> {
 
     /// Un échec ne retire jamais ce qui est déjà servi : il ne s'affiche que sur un écran sans contenu.
     func failing(isOffline: Bool) -> SourcesPhase {
-        items.isEmpty ? .failed(isOffline: isOffline) : self
+        failing(isOffline: isOffline, keepsServed: true)
+    }
+
+    /// `keepsServed` : les médias servis répondaient à la MÊME requête. Ceux d'une autre recherche ne restent jamais
+    /// sous une requête qui a échoué — on croirait qu'ils lui répondent.
+    func failing(isOffline: Bool, keepsServed: Bool) -> SourcesPhase {
+        keepsServed && !items.isEmpty ? self : .failed(isOffline: isOffline)
+    }
+}
+
+/// Une requête d'origine et ce qu'elle écrit. Une tâche annulée (frappe suivante, onglet changé) n'écrit RIEN :
+/// APIClient rend l'annulation en `MeeshyError.network(.noConnection)`, que l'on prendrait pour un réseau absent.
+nonisolated enum SourcesFetch {
+    static func outcome<Item>(previous: SourcesPhase<Item>, keepsServed: Bool,
+                              _ fetch: () async throws -> [Item]) async -> SourcesPhase<Item>? {
+        do {
+            let items = try await fetch()
+            return Task.isCancelled ? nil : .loaded(items)
+        } catch {
+            guard !Task.isCancelled, !(error is CancellationError) else { return nil }
+            return previous.failing(isOffline: ProfileLoadFailure.classify(error) == .offline, keepsServed: keepsServed)
+        }
     }
 }
 
 nonisolated extension SourcesPhase: Equatable where Item: Equatable {}
+nonisolated extension SourcesPhase: Sendable where Item: Sendable {}
 
 /// Les sorties d'un bloc : relancer, ouvrir les Fichiers du système, passer à la pellicule.
 nonisolated enum SourcesExit: Equatable, Sendable {
@@ -254,8 +276,31 @@ enum SourceFiles {
         var request = URLRequest(url: remote)
         if let token = APIClient.shared.currentTokens().auth { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         // Téléchargé vers un fichier, jamais rapatrié entier en mémoire (#9863).
-        guard let (temporary, _) = try? await URLSession.shared.download(for: request) else { return nil }
+        guard let (temporary, response) = try? await URLSession.shared.download(for: request) else { return nil }
+        guard isServed(response) else {
+            try? FileManager.default.removeItem(at: temporary)
+            return nil
+        }
         return move(temporary, name: name)
+    }
+
+    /// Seule une réponse HTTP 2xx est le fichier : une page d'erreur (401, 404, 500) n'est jamais jointe.
+    nonisolated static func isServed(_ response: URLResponse) -> Bool {
+        guard let http = response as? HTTPURLResponse else { return false }
+        return (200..<300).contains(http.statusCode)
+    }
+}
+
+/// Joindre un média distant : un seul à la fois, son chargement visible, son échec dit.
+private struct SourcesJoining: ViewModifier {
+    @Binding var failed: Bool
+
+    func body(content: Content) -> some View {
+        content.alert(String(localized: "sources.join.failed", defaultValue: "Impossible de joindre ce fichier"), isPresented: $failed) {
+            Button(String(localized: "common.ok", defaultValue: "OK"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "sources.join.failed.message", defaultValue: "Vérifie ta connexion et réessaie."))
+        }
     }
 }
 
@@ -265,6 +310,8 @@ struct SceneSourceView: View {
     let exits: SourcesExits
     @State private var kind: KernelService.SceneKind = .story
     @State private var phase: SourcesPhase<KernelService.SceneMedia> = .initial
+    @State private var joining: String?
+    @State private var joinFailed = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -285,7 +332,11 @@ struct SceneSourceView: View {
                 ScrollView {
                     LazyVGrid(columns: SourcesSkeletonGrid.columns, spacing: 2) {
                         ForEach(phase.items) { media in
-                            Button { Task { await pick(media) } } label: { SceneTile(media: media) }.buttonStyle(.plain)
+                            Button { Task { await pick(media) } } label: {
+                                SceneTile(media: media).overlay { if joining == media.id { ProgressView().controlSize(.large) } }
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(joining != nil)
                         }
                     }
                 }
@@ -295,23 +346,28 @@ struct SceneSourceView: View {
             phase = .initial
             await load()
         }
+        .modifier(SourcesJoining(failed: $joinFailed))
     }
 
+    /// La réponse ne s'écrit que pour l'onglet qui l'a demandée : un « Réessayer » en vol ne peint pas l'onglet voisin.
     private func load() async {
+        let requested = kind
         if case .failed = phase { phase = .initial }
-        do {
-            phase = .loaded(try await KernelService.shared.sceneMedia(kind: kind, cursor: nil).items)
-        } catch is CancellationError {
-            return
-        } catch {
-            phase = phase.failing(isOffline: ProfileLoadFailure.classify(error) == .offline)
-        }
+        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: true, {
+            try await KernelService.shared.sceneMedia(kind: requested, cursor: nil).items
+        }), requested == kind else { return }
+        phase = next
     }
 
     private func pick(_ media: KernelService.SceneMedia) async {
+        guard joining == nil else { return }
         let ext = UTType(mimeType: media.mimeType)?.preferredFilenameExtension ?? "bin"
         let name = media.originalName ?? "\(media.origin.type.lowercased())-\(media.id).\(ext)"
-        if let url = await SourceFiles.download(media.fileUrl, name: name) { onPick([url]) }
+        joining = media.id
+        let url = await SourceFiles.download(media.fileUrl, name: name)
+        joining = nil
+        guard let url else { joinFailed = true; return }
+        onPick([url])
     }
 }
 
@@ -369,6 +425,10 @@ struct ConversationSourceView: View {
     let exits: SourcesExits
     @State private var query = ""
     @State private var phase: SourcesPhase<Item> = .loaded([])
+    /// La requête à laquelle répondent les médias servis.
+    @State private var servedQuery: String?
+    @State private var joining: String?
+    @State private var joinFailed = false
 
     /// La page que sert `GET /attachments/search` : `{ attachments: [...] }`, jamais un tableau nu.
     nonisolated struct Page: Decodable, Sendable {
@@ -390,37 +450,50 @@ struct ConversationSourceView: View {
                 SourcesSkeletonRows()
             case .block(let block):
                 SourcesStateBlock(block: block, emptyTitle: block.size == .compact
-                                    ? String(localized: "sources.conversations.hint", defaultValue: "Cherche un fichier de tes conversations par son nom")
+                                    ? String(localized: "sources.conversations.hint", defaultValue: "Cherche par nom")
                                     : String(localized: "sources.conversations.noResult", defaultValue: "Aucun fichier à ce nom"),
                                   exits: exits, retry: { Task { await search(debounced: false) } })
                     .frame(maxHeight: .infinity, alignment: block.size == .compact ? .top : .center)
                     .padding(.top, block.size == .compact ? MeeshySpacing.lg : 0)
             case .content:
                 List(phase.items) { item in
-                    Button { Task { if let url = await SourceFiles.download(item.fileUrl, name: item.originalName ?? item.id) { onPick([url]) } } } label: {
-                        Label(item.originalName ?? item.id, systemImage: item.mimeType.hasPrefix("image/") ? "photo" : item.mimeType.hasPrefix("video/") ? "video" : "doc")
+                    Button { Task { await pick(item) } } label: {
+                        HStack {
+                            Label(item.originalName ?? item.id, systemImage: item.mimeType.hasPrefix("image/") ? "photo" : item.mimeType.hasPrefix("video/") ? "video" : "doc")
+                            Spacer(minLength: MeeshySpacing.sm)
+                            if joining == item.id { ProgressView() }
+                        }
                     }
+                    .disabled(joining != nil)
                 }
             }
         }
         .searchable(text: $query)
         .task(id: query) { await search(debounced: true) }
+        .modifier(SourcesJoining(failed: $joinFailed))
     }
 
+    private func pick(_ item: Item) async {
+        guard joining == nil else { return }
+        joining = item.id
+        let url = await SourceFiles.download(item.fileUrl, name: item.originalName ?? item.id)
+        joining = nil
+        guard let url else { joinFailed = true; return }
+        onPick([url])
+    }
+
+    /// La réponse ne s'écrit que pour la requête encore affichée ; une frappe suivante annule celle-ci sans rien peindre.
     private func search(debounced: Bool) async {
         let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { phase = .loaded([]); return }
-        // Anti-rebond : la frappe suivante annule cette tâche.
+        guard !q.isEmpty else { phase = .loaded([]); servedQuery = nil; return }
         if phase.items.isEmpty { phase = .initial }
         if debounced { do { try await Task.sleep(for: .milliseconds(300)) } catch { return } }
-        do {
+        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: servedQuery == q, {
             let response: APIResponse<Page> = try await APIClient.shared.request(
                 AttachmentsEndpoint.search, queryItems: [URLQueryItem(name: "q", value: q), URLQueryItem(name: "limit", value: "50")])
-            phase = .loaded(response.data.attachments)
-        } catch is CancellationError {
-            return
-        } catch {
-            phase = phase.failing(isOffline: ProfileLoadFailure.classify(error) == .offline)
-        }
+            return response.data.attachments
+        }), q == query.trimmingCharacters(in: .whitespaces) else { return }
+        phase = next
+        if case .loaded = next { servedQuery = q }
     }
 }
