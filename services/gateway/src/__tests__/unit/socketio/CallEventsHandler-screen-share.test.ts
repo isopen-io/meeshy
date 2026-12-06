@@ -32,14 +32,14 @@ jest.mock('../../../middleware/validation', () => ({
   isValidationFailure: jest.fn((r: { success: boolean }) => !r.success),
 }));
 
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  SocketRateLimiter: jest.fn().mockImplementation(() => ({ checkLimit: jest.fn(), destroy: jest.fn() })),
-  getSocketRateLimiter: jest.fn().mockReturnValue({ checkLimit: jest.fn(), destroy: jest.fn() }),
-  checkSocketRateLimit: jest.fn<() => Promise<boolean>>().mockResolvedValue(true),
-  SOCKET_RATE_LIMITS: {
-    MEDIA_TOGGLE: { maxRequests: 50, windowMs: 60000, keyPrefix: 'socket:call:media' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: jest.fn() },
+    module: { checkSocketRateLimit: jest.fn<() => Promise<boolean>>().mockResolvedValue(true) },
+  });
+});
 
 jest.mock('../../../utils/logger', () => ({
   logger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() },

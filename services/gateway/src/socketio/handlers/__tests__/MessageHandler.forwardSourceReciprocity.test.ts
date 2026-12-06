@@ -43,13 +43,13 @@ jest.mock('../../../config/message-limits', () => ({
   validateMessageLength: jest.fn(() => ({ isValid: true })),
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 5000 },
 }));
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  getSocketRateLimiter: () => ({ checkLimit: jest.fn(), getRateLimitInfo: jest.fn() }),
-  SOCKET_RATE_LIMITS: {
-    MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'a' },
-    MESSAGE_SEND_PER_CONVERSATION: { maxRequests: 10, windowMs: 10000, keyPrefix: 'b' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: jest.fn(), resetIn: (...a: unknown[]) => (jest.fn())(...a) as { resetIn: number } },
+  });
+});
 jest.mock('../../../utils/blocking', () => ({ isBlockedBetween: jest.fn() }));
 jest.mock('../../utils/participant-resolver', () => ({ resolveParticipant: jest.fn() }));
 jest.mock('../../utils/message-payload-filter', () => ({

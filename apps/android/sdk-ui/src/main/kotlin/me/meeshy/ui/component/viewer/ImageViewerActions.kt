@@ -83,7 +83,7 @@ internal fun ImageViewerActionRail(
                 MediaGalleryAction.REPLY -> FullscreenReplyAction(
                     onClick = { onAction(action) },
                     label = stringResource(R.string.media_reply_title),
-                    hint = stringResource(R.string.media_reply_hint_thread),
+                    hint = stringResource(R.string.media_reply_a11y_thread),
                     style = style,
                 )
 
