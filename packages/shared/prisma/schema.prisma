@@ -6065,6 +6065,9 @@ model ConversationMessageStats {
   videoCount      Int      @default(0)
   fileCount       Int      @default(0)
   locationCount   Int      @default(0)
+  /// Messages qui contiennent un lien (URL ou lien court de suivi), localisations exclues (#19574).
+  /// OPTIONNEL : une ligne antérieure au compteur ne le porte pas (`null`), et se recalcule à la première lecture.
+  linkCount       Int?
 
   participantStats Json    @default("{}")
   dailyActivity   Json     @default("{}")

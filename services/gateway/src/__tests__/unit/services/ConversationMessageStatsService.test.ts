@@ -35,6 +35,7 @@ function makeExistingStats(overrides: Record<string, unknown> = {}): Record<stri
     videoCount: 0,
     fileCount: 0,
     locationCount: 0,
+    linkCount: 0,
     participantStats: JSON.stringify({ [USER_A]: makePStat() }),
     dailyActivity: JSON.stringify({ '2026-06-01': 5, '2026-06-02': 5 }),
     hourlyDistribution: JSON.stringify({ '10': 5, '14': 5 }),

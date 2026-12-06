@@ -15,6 +15,20 @@
  */
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import Fastify, { type FastifyRequest } from 'fastify';
+
+const mockResolveConversationId = jest.fn<any>();
+jest.mock('../../../utils/conversation-id-cache', () => ({
+  resolveConversationId: (...args: unknown[]) => mockResolveConversationId(...args),
+}));
+
+const mockCanAccessConversation = jest.fn<any>();
+jest.mock('../../../routes/conversations/utils/access-control', () => ({
+  ...(jest.requireActual('../../../routes/conversations/utils/access-control') as Record<string, unknown>),
+  canAccessConversation: (...args: unknown[]) => mockCanAccessConversation(...args),
+}));
+
+import { registerStatsRoutes } from '../../../routes/conversations/stats';
 import { ConversationMessageStatsService } from '../../../services/ConversationMessageStatsService';
 import {
   foldMessageStats,
@@ -165,12 +179,13 @@ describe('les chemins incrémentaux tiennent le compteur de liens (#19574)', () 
     expect(update.mock.calls[0][0].data.locationCount).toEqual({ increment: 1 });
   });
 
-  it('une ligne ANTÉRIEURE au compteur est recalculée, pas incrémentée sur du vide', async () => {
+  it('une ligne ANTÉRIEURE au compteur n’est pas incrémentée sur du vide : le reste de l’envoi se fait, sans recalcul', async () => {
     const { prisma, update, upsert } = makePrisma(baseRow({ linkCount: null }));
     await service.onNewMessage(prisma as never, CONV_ID, SENDER, 'https://exemple.org', [], 'fr');
-    expect(update).not.toHaveBeenCalled();
-    expect(upsert).toHaveBeenCalledTimes(1);
-    expect(upsert.mock.calls[0][0].update.linkCount).toBe(1);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0][0].data.linkCount).toBeUndefined();
+    expect(update.mock.calls[0][0].data.totalMessages).toEqual({ increment: 1 });
+    expect(upsert).not.toHaveBeenCalled();
   });
 
   it('supprimer un message avec URL décrémente linkCount', async () => {
@@ -188,7 +203,7 @@ describe('les chemins incrémentaux tiennent le compteur de liens (#19574)', () 
   it('éditer un texte pour y ajouter une URL incrémente, pour la retirer décrémente, pour la garder ne bouge pas', async () => {
     const cases: Array<[string, string, unknown]> = [
       ['sans lien', 'https://exemple.org', { increment: 1 }],
-      ['https://exemple.org', 'sans lien', { decrement: 1 }],
+      ['https://exemple.org', 'sans lien', { increment: -1 }],
       ['https://a.example.org', 'https://b.example.org', undefined],
     ];
     for (const [oldContent, newContent, expected] of cases) {
@@ -203,5 +218,40 @@ describe('les chemins incrémentaux tiennent le compteur de liens (#19574)', () 
     const stats = (await service.getStats(prisma as never, CONV_ID)) as { contentTypes: { link: number } };
     expect(upsert).toHaveBeenCalledTimes(1);
     expect(stats.contentTypes.link).toBe(1);
+  });
+});
+
+describe('GET /conversations/:id/stats sert contentTypes.link (#19574)', () => {
+  it('le compteur de liens sort sur le fil, à côté de location — sans retirer aucun champ', async () => {
+    mockResolveConversationId.mockResolvedValue(CONV_ID);
+    mockCanAccessConversation.mockResolvedValue(true);
+    const { prisma } = makePrisma(baseRow({ locationCount: 3, linkCount: 7 }));
+    Object.assign(prisma, {
+      participant: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+      conversationShareLink: { findUnique: jest.fn<any>(), findMany: jest.fn<any>().mockResolvedValue([]) },
+      userConversationPreferences: { findFirst: jest.fn<any>().mockResolvedValue(null) },
+      userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
+      user: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    });
+    const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+    registerStatsRoutes(app, prisma as never, (async (req: FastifyRequest) => {
+      (req as any).authContext = { type: 'user', isAuthenticated: true, isAnonymous: false, userId: SENDER };
+    }) as never);
+    await app.ready();
+    try {
+      const res = await app.inject({ method: 'GET', url: `/conversations/${CONV_ID}/stats` });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().data.contentTypes).toEqual({
+        text: 5,
+        image: 0,
+        audio: 0,
+        video: 0,
+        file: 0,
+        location: 3,
+        link: 7,
+      });
+    } finally {
+      await app.close();
+    }
   });
 });

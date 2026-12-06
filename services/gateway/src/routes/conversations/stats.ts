@@ -49,7 +49,8 @@ const conversationStatsDataSchema = {
         audio: { type: 'number' },
         video: { type: 'number' },
         file: { type: 'number' },
-        location: { type: 'number' }
+        location: { type: 'number' },
+        link: { type: 'number' }
       }
     },
     participantStats: {

@@ -140,6 +140,7 @@ function makePrisma(floorRow: FloorRow) {
           videoCount: 0,
           fileCount: 0,
           locationCount: 0,
+          linkCount: 0,
           participantStats: {
             [OTHER_USER]: {
               messageCount: 2,
@@ -538,7 +539,7 @@ describe('l’agrégat de statistiques est borné par le plancher du lecteur (#1
       expect(data.totalMessages).toBe(0);
       expect(data.participantStats).toEqual([]);
       expect(data.dailyActivity).toEqual([]);
-      expect(data.contentTypes).toEqual({ text: 0, image: 0, audio: 0, video: 0, file: 0, location: 0 });
+      expect(data.contentTypes).toEqual({ text: 0, image: 0, audio: 0, video: 0, file: 0, location: 0, link: 0 });
     } finally {
       await app.close();
     }

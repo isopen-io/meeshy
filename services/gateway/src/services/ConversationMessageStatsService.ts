@@ -19,6 +19,7 @@ import {
   type FoldableMessage,
   type ParticipantStatEntry,
 } from './conversations/messageStatsAggregate';
+import { isLinkMessageStat, messageHasLink } from './conversations/messageLinkDetection';
 
 interface CacheEntry {
   data: Record<string, unknown>;
@@ -58,6 +59,15 @@ function isTextMessageStat(
 // silently stays frozen at its seed value forever (no periodic recompute).
 function isLocationMessageStat(messageType?: string): boolean {
   return messageType === 'location';
+}
+
+// Le compteur de liens (#19574) n'existe que sur les lignes qui le PORTENT : une
+// ligne antérieure au compteur a `linkCount: null`, et un `{ increment }` posé
+// sur un champ nul échoue côté MongoDB. Les chemins incrémentaux ne le touchent
+// donc que s'il est un nombre ; `getStats` recalcule la ligne ancienne à la
+// première lecture, ce qui l'écrit.
+function tracksLinkCount(row: { linkCount?: number | null }): boolean {
+  return typeof row.linkCount === 'number';
 }
 
 function todayKey(): string {
@@ -155,6 +165,7 @@ export class ConversationMessageStatsService {
 
     const isTextMessage = isTextMessageStat(attachmentTypes, messageType);
     const isLocationMessage = isLocationMessageStat(messageType);
+    const isLinkMessage = tracksLinkCount(existing) && isLinkMessageStat(content, messageType);
 
     const participantStats = (typeof existing.participantStats === 'string'
       ? JSON.parse(existing.participantStats)
@@ -209,6 +220,7 @@ export class ConversationMessageStatsService {
         totalCharacters: { increment: chars },
         textMessages: isTextMessage ? { increment: 1 } : undefined,
         locationCount: isLocationMessage ? { increment: 1 } : undefined,
+        linkCount: isLinkMessage ? { increment: 1 } : undefined,
         ...Object.fromEntries(
           Object.entries(attachmentIncrements).map(([field, count]) => [field, { increment: count }]),
         ),
@@ -267,11 +279,18 @@ export class ConversationMessageStatsService {
       participantStats[senderId] = entry;
     }
 
+    // Une édition peut AJOUTER ou RETIRER le lien d'un message : le compteur
+    // bouge d'un cran dans ce cas, et seulement dans ce cas.
+    const linkDiff = tracksLinkCount(existing)
+      ? Number(messageHasLink(newContent)) - Number(messageHasLink(oldContent))
+      : 0;
+
     await prisma.conversationMessageStats.update({
       where: { conversationId },
       data: {
         totalWords: { increment: wordDiff },
         totalCharacters: { increment: charDiff },
+        ...(linkDiff === 0 ? {} : { linkCount: { increment: linkDiff } }),
         participantStats: participantStats as unknown as Prisma.InputJsonValue,
       },
     });
@@ -338,6 +357,10 @@ export class ConversationMessageStatsService {
       updateData.locationCount = { decrement: 1 };
     }
 
+    if (tracksLinkCount(existing) && isLinkMessageStat(content, messageType)) {
+      updateData.linkCount = { decrement: 1 };
+    }
+
     for (const [field, count] of Object.entries(decrements)) {
       updateData[field] = { decrement: count };
     }
@@ -360,9 +383,13 @@ export class ConversationMessageStatsService {
       where: { conversationId },
     });
 
-    if (!row) {
+    // Une ligne ANTÉRIEURE au compteur de liens (#19574) se recalcule : servie
+    // telle quelle, elle dirait « 0 lien » d'une conversation pleine d'URL, et
+    // les chemins incrémentaux ne peuvent pas l'amorcer (rien à incrémenter).
+    // Le recalcul l'écrit : une seule fois par conversation.
+    if (!row || !tracksLinkCount(row)) {
       const recomputed = await this.recompute(prisma, conversationId);
-      return this.shapeResponse(recomputed);
+      return recomputed;
     }
 
     const shaped = this.shapeResponse(row);
@@ -529,6 +556,7 @@ export class ConversationMessageStatsService {
       videoCount: folded.videoCount,
       fileCount: folded.fileCount,
       locationCount: folded.locationCount,
+      linkCount: folded.linkCount,
       participantStats: folded.participantStats as unknown as Prisma.InputJsonValue,
       dailyActivity: folded.dailyActivity as unknown as Prisma.InputJsonValue,
       hourlyDistribution: folded.hourlyDistribution as unknown as Prisma.InputJsonValue,

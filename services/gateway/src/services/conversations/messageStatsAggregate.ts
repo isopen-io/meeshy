@@ -30,6 +30,8 @@
  */
 
 
+import { isLinkMessageStat } from './messageLinkDetection';
+
 export interface ParticipantStatEntry {
   messageCount: number;
   wordCount: number;
@@ -78,6 +80,7 @@ export type FoldedMessageStats = {
   videoCount: number;
   fileCount: number;
   locationCount: number;
+  linkCount: number;
   participantStats: Record<string, ParticipantStatEntry>;
   dailyActivity: Record<string, number>;
   hourlyDistribution: Record<string, number>;
@@ -138,6 +141,7 @@ export function foldMessageStats(messages: readonly FoldableMessage[]): FoldedMe
   let videoCount = 0;
   let fileCount = 0;
   let locationCount = 0;
+  let linkCount = 0;
 
   const participantStats: Record<string, ParticipantStatEntry> = {};
   const dailyActivity: Record<string, number> = {};
@@ -195,6 +199,10 @@ export function foldMessageStats(messages: readonly FoldableMessage[]): FoldedMe
       locationCount += 1;
     }
 
+    if (isLinkMessageStat(msg.content, msgType)) {
+      linkCount += 1;
+    }
+
     const day = msg.createdAt.toISOString().slice(0, 10);
     dailyActivity[day] = (dailyActivity[day] || 0) + 1;
 
@@ -216,6 +224,7 @@ export function foldMessageStats(messages: readonly FoldableMessage[]): FoldedMe
     videoCount,
     fileCount,
     locationCount,
+    linkCount,
     participantStats,
     dailyActivity: pruneDailyActivity(dailyActivity),
     hourlyDistribution,
@@ -244,6 +253,7 @@ export function shapeMessageStats(row: Record<string, unknown>): Record<string, 
       video: row.videoCount,
       file: row.fileCount,
       location: row.locationCount,
+      link: row.linkCount ?? 0,
     },
     participantStats: parse(row.participantStats),
     dailyActivity: parse(row.dailyActivity),
@@ -307,6 +317,7 @@ export function mergeFoldedStats(pages: readonly FoldedMessageStats[]): FoldedMe
     videoCount: 0,
     fileCount: 0,
     locationCount: 0,
+    linkCount: 0,
     participantStats: {},
     dailyActivity: {},
     hourlyDistribution: {},
@@ -323,6 +334,7 @@ export function mergeFoldedStats(pages: readonly FoldedMessageStats[]): FoldedMe
     merged.videoCount += page.videoCount;
     merged.fileCount += page.fileCount;
     merged.locationCount += page.locationCount;
+    merged.linkCount += page.linkCount;
     sumInto(merged.dailyActivity, page.dailyActivity);
     sumInto(merged.hourlyDistribution, page.hourlyDistribution);
     sumInto(merged.languageDistribution, page.languageDistribution);
