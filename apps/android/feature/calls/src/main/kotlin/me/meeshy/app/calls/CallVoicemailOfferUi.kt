@@ -1,9 +1,12 @@
 package me.meeshy.app.calls
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -18,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -75,26 +77,52 @@ internal fun rememberShownVoicemailOffer(offer: CallVoicemailOffer?): CallVoicem
     return offer?.takeIf { shown }
 }
 
-/** « 🎙 Laisser un message » : capsule libellée de 48 dp, lue comme un bouton par TalkBack. */
+/** « Laisser un message » et « Raccrocher », côte à côte (iOS `CallVoicemailPanel.offerRow`). */
 @Composable
-internal fun CallVoicemailCapsule(onClick: () -> Unit) {
-    val label = stringResource(R.string.call_action_leave_voicemail)
-    Row(
+internal fun CallVoicemailOfferRow(onLeave: () -> Unit, onHangUp: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md), verticalAlignment = Alignment.CenterVertically) {
+        CallEndedGlassCapsule(
+            label = stringResource(R.string.call_action_leave_voicemail),
+            icon = MeeshyIcons.Mic,
+            tint = CallPalette.Accept,
+            onClick = onLeave,
+        )
+        CallEndedGlassCapsule(
+            label = stringResource(R.string.call_action_hang_up),
+            icon = Icons.Filled.CallEnd,
+            tint = CallPalette.Decline,
+            onClick = onHangUp,
+        )
+    }
+}
+
+/**
+ * Une capsule de la fin d'appel (iOS `meeshyGlass(in: Capsule(), tint:, isInteractive: true)`) : le verre de l'appel
+ * teinté, icône et libellé blancs, 48 dp de haut, lue comme un bouton par TalkBack.
+ */
+@Composable
+internal fun CallEndedGlassCapsule(label: String, icon: ImageVector, tint: Color, onClick: () -> Unit) {
+    CallGlassPlate(
+        shape = CircleShape,
+        tint = tint,
+        liquid = true,
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clip(CircleShape)
-            .background(CallPalette.BrandDeep)
-            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
-            .padding(horizontal = MeeshySpacing.xxl, vertical = MeeshySpacing.md),
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
     ) {
-        Icon(MeeshyIcons.Mic, contentDescription = null, tint = CallPalette.Ink)
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = CallPalette.Ink,
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = CallPalette.Ink)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = CallPalette.Ink,
+                maxLines = 1,
+            )
+        }
     }
 }
