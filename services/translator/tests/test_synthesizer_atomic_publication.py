@@ -13,6 +13,7 @@ Les doubles imitent ce que font les vrais producteurs : le backend ouvre sa sort
 sonde relève, entre deux blocs, tout ce qu'un lecteur pourrait admettre.
 """
 
+import asyncio
 import os
 import sys
 from types import SimpleNamespace
@@ -249,3 +250,70 @@ async def test_a_failing_conversion_falls_back_to_the_wav_and_leaves_no_work_fil
 def test_the_served_file_guard_refuses_a_hidden_work_name():
     assert AUDIO_FILE_NAME_PATTERN.fullmatch(".msg123_en.0123456789abcdef0123456789abcdef.wav") is None
     assert AUDIO_FILE_NAME_PATTERN.fullmatch("msg123_en.wav") is not None
+
+
+class RecordingBackend(ChunkedBackend):
+    def __init__(self, payload, probe):
+        super().__init__(payload, probe)
+        self.output_paths = []
+
+    async def synthesize(self, text, language, output_path, **kwargs):
+        self.output_paths.append(output_path)
+        return await super().synthesize(text, language, output_path, **kwargs)
+
+
+@pytest.mark.asyncio
+async def test_the_work_file_lives_next_to_the_served_file_under_a_name_the_guard_refuses(synth):
+    backend = RecordingBackend(NEW_WAV, Probe(_translated(synth)))
+
+    await _resynthesize(synth, backend, "wav")
+
+    [work_path] = backend.output_paths
+    assert os.path.dirname(work_path) == str(_translated(synth))
+    assert AUDIO_FILE_NAME_PATTERN.fullmatch(os.path.basename(work_path)) is None
+
+
+class InterleavingBackend:
+    def __init__(self, payload):
+        self.payload = payload
+
+    async def synthesize(self, text, language, output_path, **kwargs):
+        with open(output_path, "wb") as f:
+            for start in range(0, len(self.payload), CHUNK):
+                f.write(self.payload[start:start + CHUNK])
+                f.flush()
+                await asyncio.sleep(0)
+        return output_path
+
+
+@pytest.mark.asyncio
+async def test_two_concurrent_resyntheses_of_one_message_both_publish_a_whole_file(synth):
+    first, second = b"RIFF-one-" + b"1" * 90_000, b"RIFF-two-" + b"2" * 90_000
+
+    results = await asyncio.gather(
+        _resynthesize(synth, InterleavingBackend(first), "wav"),
+        _resynthesize(synth, InterleavingBackend(second), "wav"),
+    )
+
+    assert [r.audio_path for r in results] == [str(_translated(synth) / "msg123_en.wav")] * 2
+    assert (_translated(synth) / "msg123_en.wav").read_bytes() in (first, second)
+    assert os.listdir(_translated(synth)) == ["msg123_en.wav"]
+
+
+class CancelledBackend:
+    async def synthesize(self, text, language, output_path, **kwargs):
+        with open(output_path, "wb") as f:
+            f.write(NEW_WAV[:CHUNK])
+        raise asyncio.CancelledError()
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_resynthesis_leaves_the_served_file_intact_and_no_work_file(synth):
+    served = _translated(synth) / "msg123_en.wav"
+    served.write_bytes(OLD_WAV)
+
+    with pytest.raises(asyncio.CancelledError):
+        await _resynthesize(synth, CancelledBackend(), "wav")
+
+    assert os.listdir(_translated(synth)) == ["msg123_en.wav"]
+    assert served.read_bytes() == OLD_WAV
