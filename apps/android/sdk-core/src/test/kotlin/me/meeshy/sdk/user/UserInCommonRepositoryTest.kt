@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.profile.InCommonAccess
+import me.meeshy.sdk.model.profile.InCommonMediaKind
 import me.meeshy.sdk.model.profile.InCommonWire
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.UserInCommonApi
@@ -35,7 +36,7 @@ class UserInCommonRepositoryTest {
 
     @Test
     fun `une lecture reussie se range et se relit sans reseau`() = runTest {
-        coEvery { api.inCommon("u2", any()) } returns served(twoCommunities)
+        coEvery { api.inCommon("u2", any(), any()) } returns served(twoCommunities)
         val repository = repository()
 
         val result = repository.fetch("u2")
@@ -48,7 +49,7 @@ class UserInCommonRepositoryTest {
 
     @Test
     fun `un echec reseau laisse la lecture rangee en place`() = runTest {
-        coEvery { api.inCommon("u2", any()) } returnsMany listOf(served(twoCommunities)) andThenThrows IOException("offline")
+        coEvery { api.inCommon("u2", any(), any()) } returnsMany listOf(served(twoCommunities)) andThenThrows IOException("offline")
         val repository = repository()
         repository.fetch("u2")
 
@@ -60,7 +61,7 @@ class UserInCommonRepositoryTest {
 
     @Test
     fun `la lecture d'une personne n'est jamais rendue pour une autre`() = runTest {
-        coEvery { api.inCommon("u2", any()) } returns served(twoCommunities)
+        coEvery { api.inCommon("u2", any(), any()) } returns served(twoCommunities)
         val repository = repository()
         repository.fetch("u2")
 
@@ -69,7 +70,7 @@ class UserInCommonRepositoryTest {
 
     @Test
     fun `le rangement est borne la plus ancienne sort`() = runTest {
-        coEvery { api.inCommon(any(), any()) } returns served(twoCommunities)
+        coEvery { api.inCommon(any(), any(), any()) } returns served(twoCommunities)
         val repository = repository(capacity = 2)
 
         listOf("a", "b", "c").forEach { repository.fetch(it) }
@@ -80,7 +81,7 @@ class UserInCommonRepositoryTest {
 
     @Test
     fun `la fin de session vide tout`() = runTest {
-        coEvery { api.inCommon("u2", any()) } returns served(twoCommunities)
+        coEvery { api.inCommon("u2", any(), any()) } returns served(twoCommunities)
         val repository = repository()
         repository.fetch("u2")
 
@@ -91,10 +92,35 @@ class UserInCommonRepositoryTest {
 
     @Test
     fun `une enveloppe en echec est un echec et ne range rien`() = runTest {
-        coEvery { api.inCommon("u2", any()) } returns ApiResponse(success = false, data = null, error = "boom")
+        coEvery { api.inCommon("u2", any(), any()) } returns ApiResponse(success = false, data = null, error = "boom")
         val repository = repository()
 
         assertThat(repository.fetch("u2")).isInstanceOf(NetworkResult.Failure::class.java)
         assertThat(repository.cached("u2")).isNull()
+    }
+
+    @Test
+    fun `la page d'un type se lit pour ce type seul et ne remplace pas la lecture rangee`() = runTest {
+        coEvery { api.inCommon("u2", UserInCommonApi.ALL_PARTS, null) } returns served(twoCommunities)
+        coEvery { api.inCommon("u2", "media", "video") } returns served(
+            """{"media":{"state":"open","counts":{"video":2},"items":[""" +
+                """{"id":"v1","kind":"video"},{"id":"i1","kind":"image"},{"id":"v2","kind":"video"}]}}""",
+        )
+        val repository = repository()
+        repository.fetch("u2")
+
+        val page = repository.fetchMediaPage("u2", InCommonMediaKind.VIDEO)
+
+        assertThat((page as NetworkResult.Success).data.map { it.id }).containsExactly("v1", "v2").inOrder()
+        assertThat(repository.cached("u2")?.communities?.shownTotal).isEqualTo(2)
+    }
+
+    @Test
+    fun `la page d'un type verrouille est vide`() = runTest {
+        coEvery { api.inCommon("u2", "media", "image") } returns served("""{"media":{"state":"locked","circle":"FRIEND"}}""")
+
+        val page = repository().fetchMediaPage("u2", InCommonMediaKind.IMAGE)
+
+        assertThat((page as NetworkResult.Success).data).isEmpty()
     }
 }

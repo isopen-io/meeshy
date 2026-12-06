@@ -61,6 +61,7 @@ class ProfileInCommonSectionTest {
         inCommon: UserInCommon,
         conversations: Int = 2,
         filter: InCommonMediaKind? = null,
+        shownMedia: List<InCommonMedia>? = null,
         onOpenImage: (String) -> Unit = {},
         onOpenConversation: (String) -> Unit = {},
     ) = compose.setContent {
@@ -71,6 +72,7 @@ class ProfileInCommonSectionTest {
                 ProfileInCommonParts(
                     digest = digest,
                     shownFilter = filter ?: digest.defaultFilter,
+                    shownMedia = shownMedia ?: (filter ?: digest.defaultFilter)?.let(digest::media).orEmpty(),
                     accentHex = "6366F1",
                     onSelectFilter = {},
                     onOpenImage = onOpenImage,
@@ -132,5 +134,14 @@ class ProfileInCommonSectionTest {
         compose.onNodeWithTag(PROFILE_IN_COMMON_MEDIA_TILE_TAG_PREFIX + "m2").performClick()
 
         assertThat(opened).containsExactly("g2")
+    }
+
+    @Test
+    fun `la grille montre la page servie pour le type choisi`() {
+        val page = listOf(InCommonMedia(id = "m9", kind = InCommonMediaKind.FILE, originalName = "devis.pdf", conversationId = "g3"))
+        show(served, filter = InCommonMediaKind.FILE, shownMedia = page)
+
+        compose.onNodeWithTag(PROFILE_IN_COMMON_MEDIA_TILE_TAG_PREFIX + "m9").assertIsDisplayed()
+        compose.onNodeWithTag(PROFILE_IN_COMMON_MEDIA_TILE_TAG_PREFIX + "m2").assertDoesNotExist()
     }
 }

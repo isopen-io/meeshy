@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.profile.InCommonAccess
 import me.meeshy.sdk.model.profile.InCommonDigest
 import me.meeshy.sdk.model.profile.InCommonList
+import me.meeshy.sdk.model.profile.InCommonMedia
 import me.meeshy.sdk.model.profile.InCommonMediaKind
 import me.meeshy.sdk.model.profile.InCommonMediaPart
 import me.meeshy.sdk.model.profile.UserInCommon
@@ -150,5 +151,89 @@ class ProfileInCommonViewModelTest {
         assertThat(ProfileInCommonState(filter = null).shownFilter(digest)).isEqualTo(InCommonMediaKind.IMAGE)
         assertThat(ProfileInCommonState(filter = InCommonMediaKind.VIDEO).shownFilter(digest)).isEqualTo(InCommonMediaKind.VIDEO)
         assertThat(ProfileInCommonState(filter = InCommonMediaKind.AUDIO).shownFilter(digest)).isEqualTo(InCommonMediaKind.IMAGE)
+    }
+
+    private fun withMedia(id: String, counts: Map<InCommonMediaKind, Int>, items: List<InCommonMedia>) =
+        UserInCommon(id = id, media = InCommonMediaPart(InCommonAccess.Open, counts, items))
+
+    private val image = InCommonMedia(id = "i1", kind = InCommonMediaKind.IMAGE)
+    private val video = InCommonMedia(id = "v1", kind = InCommonMediaKind.VIDEO)
+
+    @Test
+    fun `choisir un type que la premiere page ne couvre pas demande sa page au serveur`() = runTest {
+        every { repository.cached("u2") } returns null
+        coEvery { repository.fetch("u2") } returns NetworkResult.Success(
+            withMedia("u2", mapOf(InCommonMediaKind.IMAGE to 1, InCommonMediaKind.VIDEO to 4), listOf(image)),
+        )
+        coEvery { repository.fetchMediaPage("u2", InCommonMediaKind.VIDEO) } returns NetworkResult.Success(listOf(video))
+        val vm = viewModel()
+        vm.load("u2")
+
+        vm.select(InCommonMediaKind.VIDEO)
+
+        val state = vm.state.value
+        val digest = checkNotNull(InCommonDigest.resolve(0, state.inCommon))
+        assertThat(state.shownFilter(digest)).isEqualTo(InCommonMediaKind.VIDEO)
+        assertThat(state.media(InCommonMediaKind.VIDEO, digest)).containsExactly(video)
+    }
+
+    @Test
+    fun `un type que la premiere page couvre deja ne relit pas le reseau`() = runTest {
+        every { repository.cached("u2") } returns null
+        coEvery { repository.fetch("u2") } returns NetworkResult.Success(
+            withMedia("u2", mapOf(InCommonMediaKind.IMAGE to 1, InCommonMediaKind.VIDEO to 1), listOf(image, video)),
+        )
+        val vm = viewModel()
+        vm.load("u2")
+
+        vm.select(InCommonMediaKind.VIDEO)
+        vm.select(InCommonMediaKind.IMAGE)
+
+        coVerify(exactly = 0) { repository.fetchMediaPage(any(), any()) }
+        val digest = checkNotNull(InCommonDigest.resolve(0, vm.state.value.inCommon))
+        assertThat(vm.state.value.media(InCommonMediaKind.VIDEO, digest)).containsExactly(video)
+    }
+
+    @Test
+    fun `une page en route ne se redemande pas et un echec garde la premiere page`() = runTest {
+        val gate = CompletableDeferred<NetworkResult<List<InCommonMedia>>>()
+        every { repository.cached("u2") } returns null
+        coEvery { repository.fetch("u2") } returns NetworkResult.Success(
+            withMedia("u2", mapOf(InCommonMediaKind.IMAGE to 1, InCommonMediaKind.VIDEO to 4), listOf(image, video)),
+        )
+        coEvery { repository.fetchMediaPage("u2", InCommonMediaKind.VIDEO) } coAnswers { gate.await() }
+        val vm = viewModel()
+        vm.load("u2")
+
+        vm.select(InCommonMediaKind.VIDEO)
+        vm.select(InCommonMediaKind.VIDEO)
+        gate.complete(NetworkResult.Failure(ApiError(message = "offline")))
+
+        coVerify(exactly = 1) { repository.fetchMediaPage("u2", InCommonMediaKind.VIDEO) }
+        val digest = checkNotNull(InCommonDigest.resolve(0, vm.state.value.inCommon))
+        assertThat(vm.state.value.media(InCommonMediaKind.VIDEO, digest)).containsExactly(video)
+    }
+
+    @Test
+    fun `la page d'une autre personne n'est jamais montree`() = runTest {
+        val gate = CompletableDeferred<NetworkResult<List<InCommonMedia>>>()
+        every { repository.cached(any()) } returns null
+        coEvery { repository.fetch("u2") } returns NetworkResult.Success(
+            withMedia("u2", mapOf(InCommonMediaKind.VIDEO to 4), emptyList()),
+        )
+        coEvery { repository.fetch("u3") } returns NetworkResult.Success(
+            withMedia("u3", mapOf(InCommonMediaKind.VIDEO to 4), emptyList()),
+        )
+        coEvery { repository.fetchMediaPage("u2", InCommonMediaKind.VIDEO) } coAnswers { gate.await() }
+        val vm = viewModel()
+        vm.load("u2")
+        vm.select(InCommonMediaKind.VIDEO)
+
+        vm.load("u3")
+        gate.complete(NetworkResult.Success(listOf(video)))
+
+        val digest = checkNotNull(InCommonDigest.resolve(0, vm.state.value.inCommon))
+        assertThat(vm.state.value.userId).isEqualTo("u3")
+        assertThat(vm.state.value.media(InCommonMediaKind.VIDEO, digest)).isEmpty()
     }
 }
