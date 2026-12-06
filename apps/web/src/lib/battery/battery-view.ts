@@ -65,11 +65,12 @@ export function batteryBadgeOf(state: BatteryReaderState, language: InterfaceLan
 }
 
 const HEADLINE = {
+  ok: 'battery.phase.ok',
   low: 'battery.phase.low',
   critical: 'battery.phase.critical',
   off: 'battery.phase.off',
   charging: 'battery.phase.charging',
-} as const satisfies Readonly<Record<BatteryReaderState['phase'], BatteryCatalogKey>>;
+} as const satisfies Readonly<Record<BatteryTone, BatteryCatalogKey>>;
 
 /** « 45 min », « 1 h 35 min », « 2 h » — les unités de la langue, par `Intl`. */
 export function batteryDurationText(language: InterfaceLanguage, minutes: number): string {
@@ -117,7 +118,7 @@ export function batteryDetailOf(state: BatteryReaderState, language: InterfaceLa
   ];
   return {
     tone,
-    headline: translateBattery(language, HEADLINE[state.phase]),
+    headline: translateBattery(language, HEADLINE[tone]),
     level: tone === 'off' ? translateBattery(language, 'battery.detail.lastLevel', { level }) : translateBattery(language, 'battery.detail.level', { level }),
     lines,
   };
