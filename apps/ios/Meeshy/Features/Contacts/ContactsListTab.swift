@@ -151,8 +151,7 @@ struct ContactsListTab: View {
     }
 
     private func rename(_ friend: FriendRequestUser, to name: String) async {
-        guard await !viewModel.renameFriend(userId: friend.id, to: name) else { return }
-        FeedbackToastManager.shared.showError(String(localized: "contacts.list.rename.error", defaultValue: "Impossible de renommer ce contact", bundle: .main))
+        await FriendRename.apply(friend, to: name, in: viewModel)
     }
 
     private func beginRename(_ friend: FriendRequestUser) {
@@ -509,9 +508,18 @@ struct FriendReachButtons: View {
 
 // MARK: - Renommer un ami
 
+/// Renommer un ami (#21418) : le nom part, et un échec se dit. Partagé par « Mes amis » et la vue Amis, où « Renommer »
+/// vit au menu de l'aperçu de la ligne.
+enum FriendRename {
+    static func apply(_ friend: FriendRequestUser, to name: String, in viewModel: ContactsListViewModel) async {
+        guard await !viewModel.renameFriend(userId: friend.id, to: name) else { return }
+        FeedbackToastManager.shared.showError(String(localized: "contacts.list.rename.error", defaultValue: "Impossible de renommer ce contact", bundle: .main))
+    }
+}
+
 /// L'alerte « Renommer » d'un ami (#21418) : le champ part du nom affiché ; valider un texte le
 /// change, valider un champ vide rend à la personne son nom de profil.
-private struct FriendRenameAlert: ViewModifier {
+struct FriendRenameAlert: ViewModifier {
     @Binding var target: FriendRequestUser?
     @Binding var text: String
     let onSubmit: (FriendRequestUser, String) -> Void

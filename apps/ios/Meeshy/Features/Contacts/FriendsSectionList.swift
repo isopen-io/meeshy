@@ -20,6 +20,12 @@ struct FriendsSectionList: View {
     var onOpenFriend: (FriendRequestUser) -> Void = { _ in }
     /// Écrire à un ami (`nil`), ou ouvrir la caméra ou le plateau des pièces jointes de la conversation.
     var onReachFriend: (FriendRequestUser, ConversationComposerDoor?) -> Void = { _, _ in }
+    /// « Renommer » au menu de l'aperçu d'un ami ; `nil` : l'hôte ne le sait pas faire, l'action n'y paraît pas.
+    var onRenameFriend: ((FriendRequestUser) -> Void)?
+    /// Les amis rangés par lettre (C3), quand l'hôte les range ; `nil` : l'ordre servi, sans en-tête de lettre.
+    var friendGroups: [AlphabetGroup<FriendRequestUser>]?
+    /// Ce qui distingue les ancres de lettre de cette liste (`AlphabetIndex.anchor`).
+    var indexScope = FriendsSectionList.indexScope
     /// La conversation directe de chaque ami, lue une fois dans le cache : sa flamme, sans requête par ligne.
     @StateObject private var flames = FriendFlameDirectory()
     /// La personne dont une demande de Sang attend le rituel : c'est le seul chemin vers ce niveau.
@@ -63,16 +69,35 @@ struct FriendsSectionList: View {
         shown.contains(section) && !sections.isEmpty(of: section)
     }
 
+    /// Les ancres de lettre de la section Amis de la vue Amis.
+    static let indexScope = "friends"
+
+    /// Mes amis : rangés par lettre sous leurs en-têtes quand l'hôte les range (chaque groupe porte l'ancre où l'index
+    /// mène), dans l'ordre servi sinon.
+    @ViewBuilder
     private var friendRows: some View {
-        ForEach(sections.friends, id: \.id) { friend in
-            LiveFriendRow(
-                friend: friend,
-                flameDays: FriendRowFlame.days(flames.snapshot(for: friend.id)),
-                isDark: isDark,
-                onOpen: { onOpenFriend(friend) },
-                onReach: { onReachFriend(friend, $0) }
-            )
+        if let friendGroups {
+            ForEach(friendGroups, id: \.letter) { group in
+                VStack(alignment: .leading, spacing: 0) {
+                    AlphabetLetterHeader(letter: group.letter).equatable()
+                    ForEach(group.items, id: \.id) { friendRow($0) }
+                }
+                .id(AlphabetIndex.anchor(group.letter, in: indexScope))
+            }
+        } else {
+            ForEach(sections.friends, id: \.id) { friendRow($0) }
         }
+    }
+
+    private func friendRow(_ friend: FriendRequestUser) -> some View {
+        LiveFriendRow(
+            friend: friend,
+            flameDays: FriendRowFlame.days(flames.snapshot(for: friend.id)),
+            isDark: isDark,
+            onOpen: { onOpenFriend(friend) },
+            onRename: onRenameFriend.map { rename -> () -> Void in { rename(friend) } },
+            onReach: { onReachFriend(friend, $0) }
+        )
     }
 
     /// Les demandes envoyées, sous leur sous-titre et leur compte, après les amis.

@@ -88,6 +88,12 @@ nonisolated struct FriendsSections: Equatable {
         return isLoaded ? .all : nil
     }
 
+    /// Les amis se rangent par lettre, sous leurs en-têtes de lettre (C3), quand la section Amis est seule à l'écran
+    /// — sa puce est active, ou c'est la seule section —, hors recherche. Sous « Tout », l'ordre servi reste.
+    static func alphabetizesFriends(visible: [FriendsSection], isSearching: Bool) -> Bool {
+        !isSearching && visible == [.friends]
+    }
+
     /// Une demande vient d'arriver (le compte vivant dépasse ce qui est affiché) : la liste se relit.
     static func shouldReloadReceived(livePendingCount: Int, shownCount: Int) -> Bool {
         livePendingCount > shownCount

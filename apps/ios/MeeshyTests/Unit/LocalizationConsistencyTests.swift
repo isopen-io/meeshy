@@ -613,6 +613,8 @@ final class LocalizationConsistencyTests: XCTestCase {
         // Vue Amis v2 (#22468) — la parole et la ligne de détail de la ligne d'ami ont quitté `ContactsListTab.swift`
         // avec leurs clés (dernière vue, présence) : le cliquet suit le code.
         "apps/ios/Meeshy/Features/Contacts/FriendRowContent.swift",
+        // Vue Amis v2 (#22468), lot 2 — l'index alphabétique naît épinglé avec ses deux clés.
+        "apps/ios/Meeshy/Features/Contacts/AlphabetIndexRail.swift",
         "apps/ios/Meeshy/Features/Main/Components/MessageDetail/MessageReportDetailView.swift",  // 9
         "apps/ios/Meeshy/Features/Main/Views/BookmarksView.swift",  // 9
         "apps/ios/Meeshy/Features/Settings/Views/PrivacyPolicyView.swift",  // 9
