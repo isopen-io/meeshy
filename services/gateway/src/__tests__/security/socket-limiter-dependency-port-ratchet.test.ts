@@ -1,44 +1,57 @@
 /**
- * LE CLIQUET DES PORTS DE DÉPENDANCE DU LIMITEUR SOCKET (#22161).
+ * LE CLIQUET DES DÉPENDANCES DE LIMITEUR SOCKET (#22161).
  *
- * ## Pourquoi ce cliquet existe, et pourquoi il ne convertit AUCUN double
+ * ## Deux prémisses fausses, et c'est la seconde qui a coûté le plus
  *
- * #22161 annonçait onze suites réénumérant la surface du limiteur dans un objet
- * de dépendances, et prescrivait leur conversion à `limiterInstanceDouble`.
- * **La prémisse est mesurée fausse** : onze des douze doublent un PORT ÉTROIT
- * que la production déclare (`Pick<SocketRateLimiter, 'checkLimit'>`,
- * `CaptureRateLimiter`), contre lequel `{ checkLimit }` est COMPLET — et aucun
- * ne porte de cast, donc `tsc` le prouve déjà.
+ * **#22161** annonçait onze suites réénumérant la surface de
+ * `SocketRateLimiter` dans un objet de dépendances, et prescrivait leur
+ * conversion à `limiterInstanceDouble`. **Faux** : onze des douze doublent un
+ * port STRUCTUREL que la production déclare
+ * (`Pick<SocketRateLimiter, 'checkLimit'>`, `CaptureRateLimiter`), contre
+ * lequel `{ checkLimit }` est COMPLET. Les convertir aurait élargi onze doubles
+ * au-delà de ce que leur production peut toucher, et rendu INERTES leurs
+ * témoins de refus, qui pilotent `checkLimit`.
  *
- * Les convertir aurait élargi onze doubles au-delà de ce que leur chemin de
- * production peut toucher, ce que #22029 interdit par ailleurs : « un double
- * complet n'est pas neutre : il REMPLACE ce que la suite observait ».
+ * **La première rédaction de ce cliquet** en a déduit la règle inverse — « aucun
+ * champ ne déclare la surface complète » — et a narrowé les trois sites qui la
+ * déclaraient. **Faux aussi, et dans le sens qui ouvre une porte :**
  *
- * > **Un double se juge contre le TYPE que la production déclare, jamais contre
- * > la classe qui l'implémente.** L'issue a cherché la perte dans les doubles ;
- * > elle est dans la DÉCLARATION, et un port étroit la rend non compilable.
+ * `SocketRateLimiter` porte quatre membres PRIVÉS, donc son type est NOMINAL :
+ * aucun littéral ne le satisfait, même complet sur les sept méthodes publiques
+ * (`TS2739`). Le narrowing a échangé cette interdiction contre un
+ * `Pick<…,'spend'>` STRUCTUREL, qu'un limiteur MUET d'une seule méthode habite
+ * sans aucun cast — donc sans rien à refuser pour la seconde moitié de ce
+ * cliquet, qui existe pour attraper ce cast.
  *
- * ## Les deux moitiés, dont aucune ne subsume l'autre
+ * > **Un port étroit n'est pas toujours plus fort qu'une surface large**, et une
+ * > règle qui prescrit une FORME finit par interdire mieux que ce qu'elle
+ * > prescrit. La question n'est pas « ce champ déclare-t-il plus que ce qu'il
+ * > emploie ? » mais **« qu'est-ce que ce type INTERDIT, et à qui ? »**.
  *
- * 1. **Aucun champ de dépendance n'est déclaré plus large que ce qu'il
- *    emploie.** Tant que le port nomme ses méthodes, un double incomplet ne
- *    compile pas. Trois champs déclaraient la surface ENTIÈRE sans employer
- *    qu'une méthode — `checkSocketRateLimit` (qui n'appelle que `spend`) et ses
- *    deux relais de passage — et ils sont narrowés par ce lot : l'inventaire est
- *    **VIDE**, et c'est un état à défendre.
- * 2. **Aucun cast sur un champ de limiteur.** C'est la seule façon de faire
- *    passer un double partiel contre un port qui le refuse, et les suites
- *    d'appel en posent déjà librement sur leurs autres dépendances
- *    (`io: {} as never`). Zéro aujourd'hui : **ce témoin garde une PORTE, pas
- *    un bug** — il obligera la prochaine personne qui pose ce cast à voir ce
- *    qu'elle ouvre (doctrine du cycle 84).
+ * ## Les trois règles, et ce que chacune garde seule
+ *
+ * | règle | ce qu'elle refuse | pourquoi les autres ne la couvrent pas |
+ * |---|---|---|
+ * | **1 · le gel des NOMINAUX** | affaiblir un site nominal en port structurel | c'est le défaut que la première rédaction a commis ; rien d'autre ne le voit, le narrowing compilant parfaitement |
+ * | **2 · aucun `indécidable`** | les sept formes d'élargissement que le balayage ne sait pas résoudre (`& {…}`, `interface … extends`, union, intersection, alias ambigu, `Pick` à `keyof`) | sans elle, un `indécidable` silencieux est indistinguable d'un vert pour la règle 1 |
+ * | **3 · un double non TYPÉ vient d'un helper dérivé** | un littéral de limiteur dont un cast — du champ, ou de l'objet de deps ENTIER — annule la vérification | le cast est le seul moyen de contourner la règle 1, et le cas DOMINANT de ces suites le pose six lignes plus bas que le champ |
+ *
+ * ## Les deux régimes coexistent PAR DÉCISION
+ *
+ * Le dépôt porte les deux, et ce cliquet ne les arbitre pas — il gèle lequel
+ * s'applique où :
+ *
+ * - **NOMINAL** (la classe) sur `checkSocketRateLimit` et ses deux relais de
+ *   passage : ils ne pilotent aucun refus, donc exiger la vraie instance ne
+ *   coûte rien et interdit tout double écrit à la main ;
+ * - **STRUCTUREL** (`Pick<…,'checkLimit'>`, `CaptureRateLimiter`) sur les dix
+ *   surfaces d'appel et la capture : leurs suites PILOTENT le refus
+ *   (`mockResolvedValueOnce(false)`), ce que la classe nominale interdirait.
  *
  * ## La borne de non-vacuité passe AVANT les règles
  *
  * Une garde négative dont le balayage rend `[]` reste verte, et pour la pire des
- * raisons. Les deux premiers témoins prouvent donc que le balayage VOIT les
- * ports du dépôt et sait les DISTINGUER — sans quoi les deux règles ne diraient
- * rien.
+ * raisons.
  *
  * @jest-environment node
  */
@@ -48,54 +61,87 @@ import { resolve as resolvePath } from 'node:path';
 
 import {
   balayerPortsDeDependance,
-  castsSurUnChampDeLimiteur,
   classerType,
   collecterAliasDePort,
+  doublesNonTypés,
   membresDuCorps,
-  portsSurLaSurfaceComplete,
+  portsIndecidables,
+  portsNominaux,
 } from '../helpers/socket-limiter-dependency-port-sweep';
 
 const RACINE = resolvePath(__dirname, '../..');
 
 /**
- * Les ports déclarés sur la surface COMPLÈTE, avec la raison écrite de chacun.
+ * LES SITES NOMINAUX, GELÉS. Chacun déclare `SocketRateLimiter` et doit le
+ * garder : son type est nominal, donc il EXIGE la vraie instance.
  *
- * **Il doit rester VIDE.** Quand ce cliquet tombe avec une entrée en trop, la
- * réparation est de NOMMER le port (`Pick<SocketRateLimiter, …>` sur ce que le
- * site emploie), jamais d'ajouter une ligne ici : un champ déclaré complet rend
- * tout double partiel compilable, et c'est exactement le piège que #22161
- * cherchait ailleurs. Une entrée ne se gèle que si une raison ÉCRITE justifie
- * qu'un site ait besoin des sept méthodes.
+ * Quand une entrée DISPARAÎT, quelqu'un vient de narrower un de ces sites — et
+ * d'ouvrir le limiteur muet. La réparation est de rendre le type, pas de
+ * retirer la ligne. Une entrée ne s'ajoute que pour un site qui n'a aucun refus
+ * à piloter.
  */
-const PORTS_COMPLETS_GELES: readonly { readonly fichier: string; readonly raison: string }[] = [];
+const NOMINAUX_GELES: readonly { readonly fichier: string; readonly raison: string }[] = [
+  {
+    fichier: 'utils/socket-rate-limiter.ts',
+    raison: "le paramètre de checkSocketRateLimit : il PASSE le limiteur et ne pilote aucun refus",
+  },
+  {
+    fichier: 'socketio/call-media-toggle.ts',
+    raison: 'relais de passage vers checkSocketRateLimit',
+  },
+  {
+    fichier: 'socketio/call-client-reports.ts',
+    raison: 'relais de passage vers checkSocketRateLimit, cinq gestionnaires',
+  },
+];
 
-describe('#22161 — un port de dépendance du limiteur nomme ce qu’il emploie, et aucun cast ne le contourne', () => {
-  it('le balayage VOIT les ports du dépôt — sans quoi les règles ci-dessous ne disent rien', () => {
+describe('#22161 — ce que le type d’une dépendance de limiteur INTERDIT, et à qui', () => {
+  it('le balayage VOIT les dépendances du dépôt — sans quoi les règles ne disent rien', () => {
     const sites = balayerPortsDeDependance(RACINE);
     expect(sites.length).toBeGreaterThanOrEqual(10);
     expect(sites.map((s) => s.fichier)).toContain('socketio/call-recording-events.ts');
   });
 
-  it('il DISTINGUE un port étroit d’une surface complète, et publie ce qu’il ne sait pas classer', () => {
+  it('il DISTINGUE le nominal du structurel, et publie `indécidable` sur tout élargissement', () => {
     const alias = collecterAliasDePort([
       resolvePath(RACINE, 'services/messaging/contentCaptureNotices.ts'),
       resolvePath(RACINE, 'socketio/utils/reaction-budget.ts'),
     ]);
 
+    expect(classerType('SocketRateLimiter', alias)).toEqual({ verdict: 'nominal' });
+    expect(classerType('ReturnType<typeof getSocketRateLimiter>', alias)).toEqual({ verdict: 'nominal' });
+    expect(classerType('InstanceType<typeof SocketRateLimiter>', alias)).toEqual({ verdict: 'nominal' });
+
     expect(classerType("Pick<SocketRateLimiter, 'checkLimit'>", alias)).toEqual({
-      verdict: 'étroit',
+      verdict: 'structurel',
       methodes: ['checkLimit'],
     });
-    expect(classerType('SocketRateLimiter', alias)).toEqual({ verdict: 'complet' });
-    expect(classerType('ReturnType<typeof getSocketRateLimiter>', alias)).toEqual({ verdict: 'complet' });
-    expect(classerType('CaptureRateLimiter', alias)).toEqual({ verdict: 'étroit', methodes: ['checkLimit'] });
+    expect(classerType('CaptureRateLimiter', alias)).toEqual({ verdict: 'structurel', methodes: ['checkLimit'] });
     expect(classerType('ReactionBudgetLimiter', alias)).toEqual({
-      verdict: 'étroit',
+      verdict: 'structurel',
       methodes: ['spend', 'giveBack'],
     });
-    // Un type que l'arbre ne déclare pas n'est JAMAIS rendu `complet` : deviner
-    // y fabriquerait un verdict, et un faux `étroit` serait pire encore.
-    expect(classerType('UnPortQueRienNeDeclare', alias)).toEqual({ verdict: 'indécidable' });
+
+    // Les élargissements : AUCUN ne doit sortir `structurel`, qui CERTIFIE.
+    // Le premier était certifié `étroit ["spend"]` par la rédaction d'avant —
+    // elle extrayait les littéraux et ignorait le `keyof` à côté.
+    expect(classerType("Pick<SocketRateLimiter, 'spend' | keyof SocketRateLimiter>", alias).verdict).toBe('indécidable');
+    expect(classerType('Pick<SocketRateLimiter, keyof SocketRateLimiter>', alias).verdict).toBe('indécidable');
+    expect(classerType('UnPortQueRienNeDeclare', alias).verdict).toBe('indécidable');
+  });
+
+  it('un alias dont le corps EXPOSE la classe n’est jamais `structurel`', () => {
+    // `{ readonly inner: SocketRateLimiter }` est un port d'UN membre qui donne
+    // la classe entière derrière `.inner` — motif déjà présent dans le dépôt.
+    const alias = new Map<string, string | null>([['GateRateLimiter', '{ readonly inner: SocketRateLimiter }']]);
+    expect(classerType('GateRateLimiter', alias).verdict).toBe('indécidable');
+  });
+
+  it('un nom d’alias vu DEUX FOIS avec des corps différents est AMBIGU, donc indécidable', () => {
+    // Sans cela, le verdict dépendait de l'ordre de `readdirSync` : deux
+    // machines, deux verdicts sur le même contenu.
+    const alias = new Map<string, string | null>([['SharedRateLimiter', null]]);
+    expect(classerType('SharedRateLimiter', alias).verdict).toBe('indécidable');
   });
 
   it('les membres d’un corps de type se lisent au PREMIER niveau d’accolade', () => {
@@ -104,18 +150,22 @@ describe('#22161 — un port de dépendance du limiteur nomme ce qu’il emploie
     ).toEqual(['spend', 'destroy']);
   });
 
-  it('AUCUN champ de dépendance ne déclare la surface complète du limiteur', () => {
-    const complets = portsSurLaSurfaceComplete(RACINE);
-    const horsInventaire = complets
-      .filter((s) => !PORTS_COMPLETS_GELES.some((gele) => gele.fichier === s.fichier))
-      .map((s) => `${s.fichier}:${s.ligne} ${s.champ}: ${s.type}`);
-    expect(horsInventaire).toEqual([]);
-    // L'inventaire est VIDE et doit le rester : une entrée qui n'a plus de site
-    // est une ligne morte, et une ligne morte se relit comme une autorisation.
-    expect(PORTS_COMPLETS_GELES.filter((g) => !complets.some((s) => s.fichier === g.fichier))).toEqual([]);
+  it('RÈGLE 1 — les trois sites NOMINAUX le restent', () => {
+    const nominaux = portsNominaux(RACINE).map((s) => s.fichier);
+    for (const gele of NOMINAUX_GELES) {
+      expect(nominaux).toContain(gele.fichier);
+      expect(gele.raison.length).toBeGreaterThan(20);
+    }
   });
 
-  it('AUCUN cast ne contourne un port de limiteur', () => {
-    expect(castsSurUnChampDeLimiteur(RACINE)).toEqual([]);
+  it('RÈGLE 2 — aucune dépendance de limiteur n’est indécidable', () => {
+    expect(portsIndecidables(RACINE).map((s) => `${s.fichier}:${s.ligne} ${s.champ}: ${s.type}`)).toEqual([]);
+  });
+
+  it('RÈGLE 3 — un double de limiteur dont un cast annule le type vient d’un helper DÉRIVÉ', () => {
+    const nonDerivés = doublesNonTypés(RACINE)
+      .filter((s) => !s.derivé)
+      .map((s) => `${s.fichier}:${s.ligne} (${s.raison})`);
+    expect(nonDerivés).toEqual([]);
   });
 });

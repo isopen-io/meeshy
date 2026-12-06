@@ -65,12 +65,13 @@ export type CallClientReportDeps = {
   readonly prisma: PrismaClient;
   readonly callService: CallService;
   /**
-   * Le PORT, pas la classe (#22161) : ces cinq gestionnaires ne touchent le
-   * limiteur que pour le remettre à `checkSocketRateLimit`, qui n'appelle que
-   * `spend`. Déclarer la surface entière rendait un double partiel compilable
-   * dès qu'un cast l'accompagnait.
+   * La CLASSE, pas un port (#22161), et c'est la forme FORTE : son type est
+   * NOMINAL (quatre membres privés), donc seule la vraie instance l'habite —
+   * aucun littéral, même complet. Un `Pick<…,'spend'>` serait structurel et
+   * accepterait un limiteur MUET sans cast. Mesuré ; détail en tête de
+   * `checkSocketRateLimit`.
    */
-  readonly rateLimiter: Pick<SocketRateLimiter, 'spend'>;
+  readonly rateLimiter: SocketRateLimiter;
   readonly resolveActiveCallParticipant: (
     userId: string,
     callId: string

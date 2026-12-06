@@ -19,10 +19,12 @@ import { logger } from '../utils/logger';
 export type MediaToggleDeps = {
   readonly callService: CallService;
   /**
-   * Le PORT, pas la classe (#22161) : le basculement ne touche le limiteur que
-   * pour le remettre à `checkSocketRateLimit`, qui n'appelle que `spend`.
+   * La CLASSE, pas un port (#22161) : son type est NOMINAL (quatre membres
+   * privés), donc seule la vraie instance l'habite. Un `Pick<…,'spend'>`
+   * accepterait un limiteur MUET sans cast. Détail en tête de
+   * `checkSocketRateLimit`.
    */
-  readonly rateLimiter: Pick<SocketRateLimiter, 'spend'>;
+  readonly rateLimiter: SocketRateLimiter;
   readonly mapMediaToggleError: (error: unknown, fallbackMessage: string) => CallError;
   readonly resolveActiveCallParticipant: (userId: string, callId: string) => Promise<any>;
 };

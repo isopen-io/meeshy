@@ -1,214 +1,213 @@
-# Cycle 241 — Un double se juge contre le PORT que son appelant déclare, et la prescription de l'issue aurait dégradé onze harnais justes (#22161)
+# Cycle 241 — Deux prémisses fausses sur le même lot, et la seconde était la mienne (#22161)
 
 **Date** : 2026-12-06 · **Branche** : `claude/limiteur-port-etroit-22161` ·
-**Issue** : #22161 · **Instruit par** : #22029 (le cliquet aîné), #21946 et
-#21945 (les deux lots qui ont fait tomber sa limite), cycle 240
+**PR** : #22255 · **Issue** : #22161 · **Instruit par** : #22029 (le cliquet
+aîné), #21946 et #21945, cycle 240
 
 ## Comment ce cycle a choisi son lot
 
 Cinquième fois de suite que la routine n'a pas eu à chercher : le cycle 240 avait
-OUVERT #22161 en livrant #21946, et l'avait nommément désignée dans ses suivis.
-La règle de reprise a donc fonctionné comme prévu.
+OUVERT #22161 en livrant #21946 et l'avait nommément désignée dans ses suivis.
 
-**Et pour la deuxième fois de suite, le premier travail du cycle a été de
-vérifier ce que l'issue AFFIRMAIT.** Le cycle 240 avait trouvé un bandeau
-« ⚠️ plus gros qu'il n'en a l'air » dont les deux clauses étaient périmées ; ici
-c'est la PRÉMISSE entière qui est tombée.
+Et pour la deuxième fois de suite, le premier travail a été de vérifier ce que
+l'issue AFFIRMAIT. Le cycle 240 avait trouvé un bandeau de périmètre périmé ;
+ici c'est la PRÉMISSE entière qui est tombée — **puis celle du lot, qui l'a
+remplacée.**
 
 ### Le terrain
 
 | relevé | mesuré |
 |---|---|
-| PR ouvertes touchant `gateway/src/{utils,socketio}` | **une** — #22209 (`utils/rate-limiter.ts`, le limiteur REST, pas le socket) ; #22179 est le doublon DIRTY de #21946, superseded par la fusion du cycle 240 |
-| branche existante pour #22161 ou #22130 | **aucune** (`git ls-remote`) |
-| corollaire d'asymétrie (#5243) | rien à trancher : aucun des trois fichiers de production touchés n'est écrit par une branche vivante |
-| `dev-verte.mjs` | ROUGE, verdict vieux de 134 min, 33 commits depuis — **les quatre mêmes jobs que le cycle 240 a épuisés job par job** (tranche de couverture annulée, sa projection, `Tests · web` confié à un diagnostic séparé, tranche 2 Playwright hors terrain) |
-| binaires de la CI absents du conteneur | `heif-convert`, `avifenc`, `jpegtran` — les six suites documentées rougiront, et ce n'est pas ce lot |
+| PR ouvertes touchant `gateway/src/{utils,socketio}` | une — #22209 (limiteur REST) ; #22179 est le doublon DIRTY de #21946 |
+| branche existante pour #22161 | aucune |
+| corollaire d'asymétrie (#5243) | rien à trancher |
+| `dev-verte.mjs` | ROUGE, quatre jobs, tous épuisés par le cycle 240 (tranche de couverture annulée, sa projection, `Tests · web` chez #21984/#22024, tranche 2 Playwright) |
+| binaires de la CI absents du conteneur | `heif-convert`, `avifenc`, `jpegtran` |
+| **CI des PR** | **GELÉE** — voir § dédié |
 
-## Ce que l'issue affirmait, et ce que la mesure a rendu
+## Prémisse 1 (celle de l'issue) : FAUSSE
 
-#22161 relevait douze suites passant, dans un objet de dépendances :
+#22161 relevait douze suites passant `rateLimiter: { checkLimit: async () => true }`
+dans un objet de dépendances, concluait « deux méthodes sur sept, les cinq
+autres `undefined` », et prescrivait leur conversion à `limiterInstanceDouble`.
 
-```ts
-rateLimiter: { checkLimit: async () => true },
+**Onze des douze doublent un port STRUCTUREL que la production DÉCLARE** :
+
+| production | port déclaré | sites |
+|---|---|---|
+| les dix surfaces d'appel | `Pick<SocketRateLimiter, 'checkLimit'>` | `call-preview-events` ×2, `call-recording-events`, `call-controls`, `call-control-gate`, `call-invite-events` ×2, `call-live-frame-events`, `call-reaction-events`, `call-moderation-events` |
+| la capture | `CaptureRateLimiter` — UNE méthode | `contentCaptureNotices`, `ContentCaptureHandler` |
+| `call-client-reports` | la classe | converti par #21946 |
+
+Contre ce contrat, `{ checkLimit }` est COMPLET. Les convertir aurait élargi
+onze doubles au-delà de ce que leur production peut toucher, ET rendu INERTES
+leurs témoins de refus, qui pilotent `checkLimit` par
+`mockResolvedValueOnce(false)`. **Confirmé par mesure indépendante de l'audit
+adversarial**, qui a suivi chaque chemin d'aval et n'a trouvé aucun
+contre-exemple.
+
+Pourquoi l'issue s'est trompée : elle a cherché la perte **là où elle avait été
+trouvée la fois précédente** (#22029, dans les doubles). Sa phrase
+d'explication le dit sans le savoir — « leur chemin de production appelle
+`checkLimit` EN DIRECT **au lieu de** passer par `checkSocketRateLimit` » — ce
+qui range un fait de TYPE sous un accident d'implémentation.
+
+## Prémisse 2 (la mienne) : FAUSSE AUSSI, et dans le sens qui ouvre une porte
+
+J'en ai déduit la règle inverse — « aucun champ ne déclare la surface
+complète » — et narrowé les trois sites qui la déclaraient
+(`checkSocketRateLimit` et ses deux relais de passage) en
+`Pick<SocketRateLimiter, 'spend'>`.
+
+`SocketRateLimiter` porte **quatre membres PRIVÉS** (`limits`,
+`cleanupInterval`, `localKey`, `cleanup`). Son type est NOMINAL :
+
+```
+TS2739: Type '{ checkLimit; spend; giveBack; getRateLimitInfo; reset; destroy;
+  getTrackedCount; }' is missing the following properties from type
+  'SocketRateLimiter': limits, cleanupInterval, localKey, cleanup
 ```
 
-et concluait : « **deux méthodes sur sept, les cinq autres `undefined`** ». Son
-plan : convertir les onze sites restants à `limiterInstanceDouble`.
+Déclarer la classe n'exigeait pas « sept méthodes » : **elle exigeait la vraie
+instance.** Après mon narrowing, ceci compilait sans cast :
 
-**Onze des douze ne doublent pas `SocketRateLimiter`.** Ils doublent un port que
-la production DÉCLARE, et contre ce contrat le double est COMPLET :
+```ts
+const muet: Pick<SocketRateLimiter, 'spend'> = {
+  spend: async () => ({ allowed: true, window: 0, resetInMs: 0, clusterCounted: false }),
+};            // un limiteur qui autorise TOUT SEAU
+```
 
-| production | port déclaré | sites | verdict du double |
+> **Un port étroit n'est pas toujours plus fort qu'une surface large.** Quand le
+> type large est NOMINAL, le déclarer INTERDIT tout double écrit à la main ; le
+> narrower échange cette interdiction contre une liste de méthodes. **Le
+> narrowing est un resserrement de CONTRAT et un relâchement de GARDE**, et sur
+> un seau de débit seul le second compte.
+
+Et le pire : la seconde moitié de mon cliquet refusait un CAST. En narrowant,
+**j'ai supprimé le fil de déclenchement qu'elle existait pour être** — sans cast
+à poser, elle passait trivialement aux trois sites qu'elle devait garder. Les
+deux moitiés, ensemble, autorisaient la forme qu'elles déclaraient impossible.
+
+**Les trois narrowings sont REVERTIS.** Les deux régimes coexistent par
+décision, et le cliquet gèle lequel s'applique où :
+
+| régime | qui | ce qu'il permet | pourquoi |
 |---|---|---|---|
-| les dix surfaces d'appel | `Pick<SocketRateLimiter, 'checkLimit'>` | `call-preview-events` ×2, `call-recording-events`, `call-controls`, `call-control-gate`, `call-invite-events` ×2, `call-live-frame-events`, `call-reaction-events`, `call-moderation-events` | **complet** |
-| la capture | `CaptureRateLimiter` — UNE méthode | `contentCaptureNotices`, `ContentCaptureHandler` | **complet** |
-| les deux budgets | `MessageSendBudgetLimiter` / `ReactionBudgetLimiter` — `spend` + `giveBack` | `message-send-budget`, `reaction-budget` | **complet** |
-| `call-client-reports` | la classe ENTIÈRE | converti par #21946 | partiel, à raison |
+| **NOMINAL** | `checkSocketRateLimit` + ses deux relais | la vraie instance SEULE | ces sites PASSENT le limiteur, ils ne pilotent aucun refus |
+| **STRUCTUREL** | les dix surfaces d'appel, la capture | un double écrit à la main | leurs suites PILOTENT le refus |
 
-Et `tsc` le prouvait déjà : **aucun de ces onze sites ne porte de cast**, donc le
-compilateur les a tous acceptés contre leur contrat réel (mesuré : zéro
-occurrence de `(rateLimiter|limiter):.*as (never|any|unknown)` dans tout
-`gateway/src`).
+## Et « `tsc` le prouve » était faux sur le MÉCANISME
 
-> **Un port étroit n'est pas une occasion de perdre ce que le module gagne :
-> c'est ce qui rend la perte IMPOSSIBLE.** Le chemin de production ne peut rien
-> appeler d'autre, donc le double n'a rien d'autre à fournir. La question à poser
-> à un double n'est pas « couvre-t-il la classe ? » mais **« couvre-t-il le port
-> que son appelant DÉCLARE ? »**.
+J'ai écrit cinq fois que `tsc` prouvait la prémisse 1. Mesuré :
+`tsconfig.json` **exclut** `src/**/__tests__/**/*` et `src/**/*.test.ts`, et
+`tsconfig.jest.json` pose `isolatedModules: true`, donc ts-jest ne typecheque
+plus rien depuis #10203. Le seul typecheck des tests est le cliquet #6160, qui
+**musèle `TS2322`, `TS2339`, `TS2345`, `TS2740`**.
 
-**Exécuter le plan de l'issue aurait élargi onze doubles au-delà de ce que leur
-production peut toucher** — soit l'interdit que #22029 avait lui-même écrit,
-appliqué à l'envers : « un double complet n'est pas neutre : il REMPLACE ce que
-la suite observait ». Onze harnais justes auraient été dégradés par la
-prescription d'une issue instruite, dans un lot dont le titre promettait de les
-réparer.
-
-### Pourquoi l'issue s'est trompée, et c'est la partie réutilisable
-
-Elle a cherché la perte **là où elle avait été trouvée la fois précédente**. Sa
-propre phrase d'explication le dit sans le savoir — « leur chemin de production
-appelle `rateLimiter.checkLimit` EN DIRECT **au lieu de** passer par
-`checkSocketRateLimit` » — ce qui range un fait de TYPE sous un accident
-d'implémentation. Ce n'est pas un accident : c'est un contrat, et il tient seul.
-
-Les deux questions (« couvre-t-il la classe ? » / « couvre-t-il le port ? »)
-rendent le MÊME verdict quand la production déclare la classe — c'est-à-dire
-exactement dans le cas où le relevé de #22029 avait été fait. Un témoin de
-discrimination ne peut donc pas se poser là où les deux coïncident, et c'est la
-forme exacte de la règle du dépôt : *un témoin de RANG s'écrit sur un rang AUTRE
-que le premier*.
-
-## Le défaut qui subsiste, et sa racine n'était pas un champ
-
-Le piège que l'issue décrit est réel. Il vit dans la DÉCLARATION :
-
-- tant qu'un champ nomme le port qu'il emploie, un double incomplet **ne compile
-  pas** ;
-- dès qu'un champ déclare la surface COMPLÈTE, `tsc` exige sept méthodes et la
-  seule façon d'y passer un double partiel est un **CAST** — que les suites
-  d'appel posent déjà librement sur leurs autres dépendances (`io: {} as never`,
-  `prisma … as unknown as PrismaClient`).
-
-Trois sites du dépôt étaient dans ce cas, et **le plus large n'était pas un
-champ** : c'était le PARAMÈTRE de `checkSocketRateLimit`
-(`utils/socket-rate-limiter.ts:702`), qui déclarait `SocketRateLimiter` entier
-pour n'appeler que `rateLimiter.spend` (une ligne, depuis #21945) — et qui
-forçait ses deux relais de PASSAGE à la déclarer aussi :
-
-| site | ce qu'il fait du limiteur | déclarait |
+| mutation d'un double | code | muet ? |
 |---|---|---|
-| `utils/socket-rate-limiter.ts:702` | `rateLimiter.spend(userId, config)`, rien d'autre | `SocketRateLimiter` |
-| `socketio/call-media-toggle.ts:21` | le remet à `checkSocketRateLimit`, rien d'autre | `SocketRateLimiter` |
-| `socketio/call-client-reports.ts:67` | idem, sur cinq gestionnaires | `ReturnType<typeof getSocketRateLimiter>` |
+| `rateLimiter: {}` | `TS2741` | non |
+| `{ checkLimit }` contre un port `spend` | `TS2353` | non |
+| `checkLimit: () => true` (synchrone) | `TS2322` | **OUI** |
+| le limiteur muet | *aucun diagnostic* | — |
 
-Les trois sont narrowés à `Pick<SocketRateLimiter, 'spend'>`. **Aucun champ de
-dépendance du dépôt ne déclare plus que ce qu'il emploie**, donc un double
-partiel ne compile plus, et le seul contournement restant est refusé par le
-cliquet.
+La prémisse était vraie *par accident de code* ; le mécanisme invoqué n'existait
+pas. **Avant d'écrire « `tsc` le prouve » d'un fichier de test, vérifier que le
+`tsconfig` invoqué le LIT** — c'est le reproche même que je faisais à #22161.
 
-Note de dégradation : `CallEventsHandler` passe `this.rateLimiter` (l'instance
-COMPLÈTE) aux seize sites du helper — assignable au port, inchangé. Et
-`call-client-reports` garde son `limiterInstanceDouble` de #21946 : un double
-complet reste valide contre un port étroit, c'est l'inverse qui ne l'est pas.
+## Le vert que je n'ai pas interrogé
 
-## Le cliquet : deux moitiés, dont aucune ne subsume l'autre
+À 12:08 j'ai lancé `tsc` avec, dans l'arbre, une sonde de l'auditeur assignant
+un littéral complet à `SocketRateLimiter`, et j'ai lu **exit 0** — puis je m'en
+suis servi pour annoncer une réfutation de l'audit avant de l'avoir lu. Rejoué
+isolément : `TS2739`, exit 2. Le run d'origine était probablement abîmé par
+l'OOM du conteneur, qui s'était signalé dans la même sortie.
 
-`__tests__/security/socket-limiter-dependency-port-ratchet.test.ts`, adossé à
-`__tests__/helpers/socket-limiter-dependency-port-sweep.ts` :
+> **Un vert qui contredit une attente ne pose aucune question**, et c'est ce qui
+> le rend coûteux. Le `CLAUDE.md` racine le dit des artefacts périmés : « un
+> rouge pose une question, un vert n'en pose aucune ». Quand un vert m'arrange,
+> le rejouer isolément est le minimum — surtout dans un conteneur qui vient de
+> tuer un processus pour manque de mémoire.
 
-| moitié | ce qu'elle refuse | pourquoi l'autre ne la couvre pas |
+## Le cliquet : TROIS règles, dont aucune ne subsume les autres
+
+`__tests__/security/socket-limiter-dependency-port-ratchet.test.ts` +
+`__tests__/helpers/socket-limiter-dependency-port-sweep.ts`
+
+| règle | ce qu'elle refuse | pourquoi les autres ne la couvrent pas |
 |---|---|---|
-| **aucun champ sur la surface complète** (inventaire VIDE) | un champ redéclaré `SocketRateLimiter` | sans elle, le double partiel redevient compilable, et aucun cast n'est nécessaire |
-| **aucun cast sur un champ de limiteur** | `rateLimiter: { … } as never` | sans elle, la première se contourne en une ligne |
+| **1 · gel des NOMINAUX** | affaiblir un site nominal en port structurel | le défaut que ma 1re rédaction a commis ; rien d'autre ne le voit, le narrowing compilant parfaitement |
+| **2 · aucun `indécidable`** | les sept formes d'élargissement non résolubles (`& {…}`, `interface … extends`, union, intersection, alias ambigu, `Pick` à `keyof`) | un `indécidable` silencieux est indistinguable d'un vert pour la règle 1 |
+| **3 · un double non TYPÉ vient d'un helper dérivé** | un littéral dont un cast — du champ OU de l'objet de deps ENTIER — annule la vérification | le cast est le seul contournement de la règle 1, et le cas DOMINANT de ces suites le pose six lignes sous le champ |
 
-La seconde est à ZÉRO aujourd'hui : **elle garde une PORTE, pas un bug**, et son
-doc-comment l'écrit — doctrine du cycle 84, « poser le témoin qui forcera la
-prochaine personne à voir ce qu'elle ouvre ».
+Les trois sont prouvées ROUGES sous la mutation qu'elles nomment ; la règle 3
+nomme le fichier et la ligne exacte. Cinq témoins de non-vacuité et de
+discrimination passent AVANT.
 
-Le balayage **PUBLIE** en `indécidable` tout type qu'il ne sait pas résoudre
-(un alias hors de l'arbre, un `Pick` sans littéral) — jamais `complet` :
-deviner vers le verdict grave fabriquerait des faux rouges, et deviner dans
-l'autre sens des faux verts.
+## Trois pièges du balayage, payés en le corrigeant
 
-### Les deux ROUGES sont prouvés, et la borne de non-vacuité passe avant
+- **Un discriminant qui COUPE son entrée juge une autre entrée que la sienne.**
+  Lire le type par `[^;,}]+` tronquait `Pick<SocketRateLimiter, 'checkLimit'>` à
+  sa virgule, donc publiait `indécidable` les dix sites les plus conformes du
+  dépôt. Le type se lit par ÉQUILIBRAGE des chevrons.
+- **Une PORTÉE est une affirmation.** Le dépôt porte DEUX classes de limiteur ;
+  cinq handlers déclarent `limiter: RateLimiter` (le REST). Les publier
+  `indécidable` les faisait rougir une règle qui ne les concerne pas.
+- **Une carte d'alias PLATE rend un verdict non déterministe.** Clé = nom nu,
+  dernier fichier gagnant, tests compris : un `export type …RateLimiter` dans un
+  harnais certifiait `structurel` une déclaration de production, et le verdict
+  dépendait de l'ordre de `readdirSync`.
 
-- inventaire : sur la tête, les trois sites nommés sortent — c'est l'état RED du
-  lot, mesuré avant la première correction ;
-- cast : un `as never` posé sur `call-controls-wiring.test.ts` fait tomber la
-  seconde moitié, qui nomme le fichier ; restauré, elle repasse ;
-- trois témoins de non-vacuité passent AVANT les deux règles : le balayage VOIT
-  les ports (≥ 10, dont `call-recording-events`), les DISTINGUE (cinq classements
-  épinglés, dont `indécidable`), et lit les membres d'un corps au premier niveau
-  d'accolade.
+Et, du premier relevé : **la racine d'une largeur de surface n'est pas forcément
+un champ** — le site le plus large du dépôt finissait par une VIRGULE, dans une
+liste de paramètres.
 
-## Le piège payé en chemin : mon balayage a reproduit l'angle mort qu'il corrigeait
+## La CI des PR est GELÉE, et un `check_suite.completed` ne le dit pas
 
-La première rédaction du balayage cherchait des champs `readonly x: T;` — un
-terminateur point-virgule. **Le site le plus large du dépôt finit par une
-virgule**, dans une liste de paramètres : il était absent de mon relevé comme il
-était absent de celui de l'issue, pour la même raison de FORME. Le discriminant
-juste est la VALEUR — un type commence par une majuscule ou par un constructeur
-de type, une valeur relayée est camelCase ou pointée — jamais la ponctuation.
+Le premier run de la PR a rendu **18 check-runs tous `skipped`**, noms encore
+porteurs de `${{ matrix… }}` (signature d'un job sauté avant expansion) :
+`ci.yml` ne se déclenche sur `push` que pour `main` et `dev`, et ses jobs
+portent une garde `PR_CI_GEL`. `mergeable_state` lisait `clean` **précisément
+parce que rien n'était ni en attente ni rouge**, et un événement
+`check_suite.completed` est arrivé là-dessus.
 
-> **Écrire une règle ne l'applique pas au lot qui l'écrit**, et ici c'est
-> l'INSTRUMENT qui a hérité du défaut de l'affirmation qu'il venait mesurer. Un
-> balayage neuf se relit contre « quelle FORME de mon discriminant exclut ce que
-> je cherche ? » avant d'être cru.
-
-Second piège, plus petit : `membresDuCorps` rendait `['spend']` au lieu de
-`['spend', 'destroy']` sur un membre préfixé `readonly`, parce que le drapeau de
-début de membre tombait en consommant le mot-clé. Trouvé par mon propre témoin de
-non-vacuité, qui l'épinglait — c'est ce que ces témoins servent à attraper.
-
-## Une affirmation vérifiée qui n'a PAS donné d'issue
-
-En relevant les ports, `call-media-toggle.ts` paraissait n'avoir **aucun témoin
-de comportement** : seul `gateway-file-size-budget.test.ts` nomme le module. Le
-relevé était faux — `__tests__/unit/socketio/CallEventsHandler-media-toggle.test.ts`
-l'exerce par son hôte, et il passe (258 témoins avec `CallEventsHandler.test.ts`).
-**Un module se cherche aussi par son HÔTE** : une recherche sur le nom du fichier
-ne voit pas les suites qui l'atteignent par la classe qui l'appelle, et conclure
-« non testé » depuis cette recherche aurait ouvert une issue fausse.
+> **Une suite SAUTÉE est verte, donc son silence ne prouve rien** (#21126) —
+> ici à l'échelle d'un WORKFLOW ENTIER. Le discriminant n'est pas la conclusion
+> du `check_suite` mais le compte des check-runs réellement JUGÉS. La pratique
+> du dépôt est `workflow_dispatch` sur la branche, et une PR voisine (#22209) le
+> montre : un run `workflow_dispatch` à côté d'un run `pull_request` sauté.
 
 ## Preuve
 
 | gate | verdict |
 |---|---|
 | `tsc --noEmit` (gateway) | **vert** |
-| `socketio/__tests__/` + `utils/__tests__/socket-rate-limiter*` | **158 suites / 2050 témoins verts** |
-| les deux cliquets du limiteur (#22029 + ce lot) | **2 suites / 15 témoins verts** |
-| `CallEventsHandler` + `-media-toggle` | **2 suites / 258 témoins verts** |
-| `gateway-file-size-budget` | **vert** (les trois règles, dette inchangée) |
-| cliquet de dette `any` | **vert** — 481/481, inchangé |
-| `claude-md-paths-exist-guard` | **vert** après l'ajout au `CLAUDE.md` |
-| `journal-one-file-per-entry` + `lessons-numbering-single-key` | **verts** |
-| suite ENTIÈRE du gateway | voir § ci-dessous |
+| `socketio/__tests__/` + `utils/__tests__/socket-rate-limiter*` + les deux cliquets | **160 suites / 2068 témoins verts** |
+| les trois règles du cliquet | **rouges sous mutation, vertes sur l'arbre** |
+| suite ENTIÈRE du gateway | **3339/3346 suites, 48242/48261 témoins** — les 7 rouges attribués : 6 aux binaires absents (17 témoins, reconfirmés à part), 1 au typecheck tué par l'OOM (vert au rejeu) |
+| `gateway-file-size-budget`, dette `any`, `claude-md-paths`, journaux | **verts** |
+| `apps/web` · `capture-ledger` (garde inter-paquets lisant `socket-rate-limiter.ts`) | **7/7 verts** |
+| CI `workflow_dispatch` | à relancer sur le commit corrigé |
 
 ## Suivis ouverts
 
-- **#22161 est fermée par CORRECTION de sa prémisse, pas par exécution de son
-  plan.** Les onze conversions qu'elle prescrivait ne doivent PAS être faites, et
-  son commentaire de clôture le dit — sans quoi un cycle ultérieur relira son
-  corps et les fera.
-- **Le cliquet du double ne juge toujours pas les SIGNATURES** (hérité de #22161,
-  écrit sur place dans #22029) : il dérive les NOMS, donc une méthode rendue
-  `async` en production et restée synchrone dans un double le laisse vert.
-  L'étendre demande d'EXÉCUTER le double. Inchangé par ce lot, et le port étroit
-  n'y change rien — un port ne contraint la signature que si le double n'est pas
-  casté.
-- **#22130** — les 118 doubles partiels des quatre autres modules de constantes
-  pures (hérité des cycles 239-240). **À relire sous la règle de ce cycle avant
-  d'être exécuté** : si l'un de ces quatre modules est consommé par un port
-  étroit, le même renversement s'y applique.
-- **Suivi S6 du cycle 240** (sans issue) : l'alignement de fenêtre sur l'époque
-  corrèle la frontière de tous les sujets de la flotte — à instruire le jour où
-  l'on déploie N > 1.
-- **La divergence de clé** entre `ReactionHandler` (`userId` résolu) et
-  `AttachmentReactionHandler` (`userIdOrToken`) : antérieure, intacte, et son
-  commentaire sur place l'assume explicitement.
-- **`LOCATION_LIVE_STOP` est idempotent sans le savoir** (cycle 238) : inchangé.
-- **`Tests · web`** — vit chez #21984 / #22024 (fuite d'état ENTRE témoins, donc
-  invisible à l'exécution d'un sous-ensemble). Hors terrain.
-- **#22060**, **#21993**, **#21661**, **#21721**, **#21625 point 2**, **#21683** —
-  hérités des cycles 232-240, intacts.
+- **#22161 est fermée par CORRECTION de sa prémisse**, pas par exécution de son
+  plan : les onze conversions ne doivent PAS être faites.
+- **La divergence de SIGNATURE reste muette** (`TS2322` musclé par #6160) :
+  aucun gate ne voit un double dont une méthode est restée synchrone. Hérité de
+  #22029, inchangé, et désormais ÉCRIT avec son mécanisme.
+- **Les deux cliquets du limiteur ne sont pas dans la voie de parité** (124
+  entrées, aucune ne nomme « limiter ») : ils ne rougissent pas au premier job.
+  Dette antérieure.
+- **#22130** — les 118 doubles partiels de quatre modules de constantes pures.
+  **À relire sous la règle de ce cycle avant d'être exécuté** : si l'un de ces
+  modules est consommé par un port structurel, le même renversement s'applique ;
+  et si l'un est une classe à membres privés, le narrowing y serait le même
+  piège.
+- **C5–C7 de l'audit** (cosmétiques, non traités) : le balayage peut rougir sur
+  un champ écrit dans un commentaire de bloc sans préfixe `*` ;
+  `NOMINAUX_GELES` apparie par FICHIER et non `fichier:ligne` ; le témoin de
+  non-vacuité s'adosse à un nom de fichier.
+- **Suivi S6 du cycle 240**, **divergence de clé `ReactionHandler` /
+  `AttachmentReactionHandler`**, **`LOCATION_LIVE_STOP` idempotent**, **#22060**,
+  **#21993**, **#21661**, **#21721**, **#21625 pt 2**, **#21683** — intacts.
