@@ -183,6 +183,7 @@ struct UniversalComposerBar: View {
     var onPhotoLibrary: (() -> Void)? = nil
     var onCamera: (() -> Void)? = nil
     var onFilePicker: (() -> Void)? = nil
+    var onSourcesRequest: (() -> Void)? = nil
     /// Tuile « Contact » (#8101) : l'hôte ouvre le sélecteur du carnet, et le
     /// contact choisi part en pièce jointe vCard. Absente si l'hôte ne câble
     /// rien — une tuile sans effet n'est jamais rendue (loi 4).
@@ -201,14 +202,16 @@ struct UniversalComposerBar: View {
     /// ici ; `onShowAttachments` ne dit que l'ouverture.
     var onAttachmentsVisibilityChange: ((Bool) -> Void)? = nil
 
-    /// Called when user taps emoji icon in ladder — parent should show EmojiFullPickerSheet
-    var onRequestTextEmoji: (() -> Void)? = nil
-
     /// Tuile « Sticker » du carrousel (#4823) : l'hôte présente la palette de
     /// constructions (`StickerPickerView`) et ENVOIE ce qu'elle rend comme un
     /// message à part entière. Câblée par la conversation seule ; `nil` = pas
     /// de tuile (loi 4 : une porte sans effet n'est pas rendue).
     var onRequestStickerPicker: (() -> Void)? = nil
+
+    /// **L'onglet Stickers du tiroir** (#22112) : la destination de l'hôte —
+    /// ce que devient un choix et le lien vers la boutique, comme sa feuille.
+    /// Le tiroir reste ouvert. `nil` = pas d'onglet (loi 8).
+    var stickerDrawer: StickerSheetDestination? = nil
 
     /// **L'emplacement d'envoi devient un CADRE À MOTS** (#5326). L'hôte reçoit le gabarit choisi et le texte tapé,
     /// et les envoie comme un message-sticker (`ConversationView.sendTemplateSticker`).
@@ -306,6 +309,8 @@ struct UniversalComposerBar: View {
     var externalAttachments: [ComposerAttachment] = []
     /// Le retrait d'une pièce de `externalAttachments` : l'hôte la tient, l'hôte la retire (#21921).
     var onRemoveExternalAttachment: ((String) -> Void)? = nil
+    /// Les pièces que l'hôte garde dans SA zone (la conversation) : le (+) les compte (#22110).
+    var hostAttachmentCount: Int = 0
 
     // MARK: - Story-aware draft management
 
@@ -367,10 +372,19 @@ struct UniversalComposerBar: View {
     /// raccourci photothèque de la poignée préselectionne les mêmes assets.
     /// Non-`private` : muté depuis `UniversalComposerBar+Attachments.swift`.
     @State var recentStripSelectionIds: [String] = []
+    /// La tête de photothèque du panneau (+), tenue AU-DESSUS de lui (#22104) :
+    /// le rouvrir sert la dernière tête aussitôt, puis la revalide une fois,
+    /// hors du fil principal. Tenue dans une boîte qui ne publie rien : la
+    /// barre ne se réévalue pas quand la tête change, seul le strip l'observe.
+    /// Non-`private` : lue depuis `+Attachments`.
+    @StateObject var recentMediaHolder = RecentMediaStripModelHolder()
     /// `true` pendant l'étirement qui précède la présentation de la photothèque
     /// complète — cf. `ComposerLibraryHandoff`. Non-`private` : muté depuis
     /// `UniversalComposerBar+Attachments.swift`.
     @State var isExpandingToLibrary = false
+    /// Le doigt sur la poignée du tiroir (#21963) : le tiroir le suit, la loi
+    /// décide au relâcher. Non-`private` : lié depuis `+Attachments`.
+    @State var panelHandle = ComposerPanelHandleTrack()
     @State var currentLanguage: String = "fr"
 
     @State var attachments: [ComposerAttachment] = []
@@ -411,6 +425,7 @@ struct UniversalComposerBar: View {
     @Environment(\.composerStickerDoor) var environmentStickerDoor
     var resolvedOnCamera: (() -> Void)? { onCamera ?? environmentCameraDoor?.open }
     var resolvedOnStickerPicker: (() -> Void)? { onRequestStickerPicker ?? environmentStickerDoor?.open }
+    var resolvedStickerDrawer: StickerSheetDestination? { stickerDrawer ?? environmentStickerDoor?.drawer }
 
     /// L'hôte a une hauteur comptée (une feuille) : le panneau cède plutôt
     /// que de pousser la zone d'aperçu sous l'en-tête (`ComposerPanelFrame`).
@@ -445,18 +460,18 @@ struct UniversalComposerBar: View {
             safeAreaTop: hostInsets.top,
             safeAreaBottom: hostInsets.bottom
         )
-        guard isExpandingToLibrary else { return resting }
-        return ComposerLibraryHandoff.expandedHeight(
-            resting: resting,
-            windowHeight: hostWindowHeight
-        )
+        let expanded = ComposerLibraryHandoff.expandedHeight(resting: resting, windowHeight: hostWindowHeight)
+        guard isExpandingToLibrary else {
+            return resting + panelHandle.heightDelta(resting: resting, expanded: expanded)
+        }
+        return expanded
     }
 
     // MARK: - Recording constants
 
     /// Minimum duration below which the send button is disabled to prevent
     /// accidental taps that would produce an unusably short voice message.
-    static let minimumSendableDuration: TimeInterval = 0.5
+    static let minimumSendableDuration: TimeInterval = RecordingGestureTrack.minimumHold
 
     // MARK: - Mode-resolved properties
 

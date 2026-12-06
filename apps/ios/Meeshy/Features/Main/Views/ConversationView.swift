@@ -366,10 +366,7 @@ struct ConversationView: View {
                 applyReplyContext: { applyPendingReplyContext() }))
             .modifier(ConversationDraftPersistenceWatch(
                 keys: draftKeys,
-                isNearBottom: scrollState.isNearBottom,
-                isTyping: isTyping,
-                persist: { persistDraft(text: composerText.text) },
-                closeEmojiPanel: { closeComposerEmojiPanel() }))
+                persist: { persistDraft(text: composerText.text) }))
             .modifier(ConversationBodyCovers(
                 viewModel: viewModel, composerState: $composerState, scrollState: $scrollState,
                 overlayState: $overlayState, conversation: conversation, accentColor: accentColor,
@@ -379,7 +376,7 @@ struct ConversationView: View {
             .modifier(ConversationBodySheets(
                 headerState: $headerState, overlayState: $overlayState, composerState: $composerState,
                 scrollState: $scrollState, conversation: liveConversation, accentColor: accentColor,
-                messages: viewModel.messages, router: router,
+                messages: viewModel.messages, router: router, fileDoorAllowance: guestAttachmentAllowance,
                 onConversationUpdated: { admitRepainted($0) },
                 onVoiceConsentAccept: {
                     viewModel.grantVoiceAutoTranslationConsent()
@@ -520,7 +517,6 @@ struct ConversationView: View {
             showOptions: composerState.showOptions,
             headerBand: headerState.bandHeight,
             hidesComposerChrome: hidesComposerChromeForScroll,
-            showTextEmojiPicker: composerState.showTextEmojiPicker,
             hasMentionQuery: viewModel.activeMentionQuery != nil,
             onDismissError: { viewModel.error = nil },
             onLeaveSummary: { viewModel.markCaughtUpFromSummaryOrRiver() },
@@ -585,7 +581,7 @@ struct ConversationView: View {
     private var composerDock: some View {
         ConversationComposerDock(
             viewModel: viewModel, composerText: composerText, composerState: $composerState,
-            accentColor: accentColor, isDark: isDark, onHeightChange: updateComposerHeight
+            accentColor: accentColor, onHeightChange: updateComposerHeight
         ) {
             if overlayState.isSelectionModeActive {
                 selectionToolbar
@@ -664,7 +660,6 @@ struct ConversationView: View {
             usesFlatRow: readingModeController.mode.usesFlatRow,
             isScrollingList: scrollState.isScrollingActiveList,
             isSearchOpen: headerState.showSearch,
-            isEmojiPanelOpen: composerState.showTextEmojiPicker,
             hasMentionSuggestions: viewModel.activeMentionQuery != nil
         )
     }

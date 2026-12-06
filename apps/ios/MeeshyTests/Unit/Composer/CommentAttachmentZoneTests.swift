@@ -652,7 +652,7 @@ final class CommentStickerDoorMountingGuardTests: XCTestCase {
         XCTAssertTrue(try source("Components/UniversalComposerBar.swift")
             .contains("onRequestStickerPicker ?? environmentStickerDoor?.open"))
         XCTAssertTrue(try source("Components/UniversalComposerBar+Toolbar.swift")
-            .contains("if let openStickers = resolvedOnStickerPicker {"))
+            .contains("let openStickers = resolvedOnStickerPicker {"))
     }
 
     func test_theDoors_poseTheCameraAndTheSticker_andTheStickerLandsInTheZone() throws {

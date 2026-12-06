@@ -250,17 +250,11 @@ final class StoryKeyboardLiftTests: XCTestCase {
     // MARK: - Ce qui soulève
 
     func test_leClavier_souleveDeSaHauteur() {
-        XCTAssertEqual(StoryKeyboardLift.lift(keyboardHeight: 336, emojiPanelHeight: 0, restingPadding: 336), 336)
-    }
-
-    /// Le panneau d'émojis prend la place du clavier : il soulève de sa hauteur
-    /// plus le retrait sous lui.
-    func test_lePanneauDEmojis_souleveCommeLeClavier() {
-        XCTAssertEqual(StoryKeyboardLift.lift(keyboardHeight: 0, emojiPanelHeight: 302, restingPadding: 34), 336)
+        XCTAssertEqual(StoryKeyboardLift.lift(keyboardHeight: 336), 336)
     }
 
     func test_sansClavierNiPanneau_rienNeSouleve() {
-        XCTAssertEqual(StoryKeyboardLift.lift(keyboardHeight: 0, emojiPanelHeight: 0, restingPadding: repos), 0)
+        XCTAssertEqual(StoryKeyboardLift.lift(keyboardHeight: 0), 0)
     }
 
     // MARK: - La réserve de la scène

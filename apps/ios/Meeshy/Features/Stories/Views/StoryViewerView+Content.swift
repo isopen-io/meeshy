@@ -223,7 +223,6 @@ extension StoryViewerView {
             to: nil, from: nil, for: nil
         )
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            showTextEmojiPicker = false
             showFullEmojiPicker = false
         }
         isComposerEngaged = false
