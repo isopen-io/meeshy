@@ -132,6 +132,10 @@ final class ComposerPanelHandleLawTests: XCTestCase {
             "Le geste montre au doigt puis délègue la décision à la loi pure, sans réimplémenter de seuil"
         )
         XCTAssertTrue(
+            handle.contains("DragGesture(minimumDistance: 10, coordinateSpace: .global)"),
+            "La poignée monte avec le tiroir : lu dans son espace local, le doigt perd la moitié de sa course (mesuré au simulateur, 11 pt pour 34)"
+        )
+        XCTAssertTrue(
             handle.contains(".highPriorityGesture(drag)"),
             "Sans highPriority, le DragGesture global d'expandedComposer gagne l'arbitrage et le swipe-up n'arrive jamais"
         )

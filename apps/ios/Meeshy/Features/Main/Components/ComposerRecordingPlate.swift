@@ -58,19 +58,25 @@ struct ComposerRecordingPlate: View {
 
     // MARK: - Maintien et verrou
 
-    /// Le cadenas se montre à mesure que le doigt monte vers le verrou
-    /// (#21963) et se ferme quand la prise est mains libres ; relâcher avant
-    /// le seuil le rend invisible par le ressort du kit.
+    /// Le cadenas OUVERT se montre à mesure que le doigt monte vers le verrou
+    /// (#21963) ; le mot « Verrouillé » n'apparaît qu'une fois la prise mains
+    /// libres. Relâcher avant le seuil l'efface par le ressort du kit.
+    @ViewBuilder
     private var lockedBadge: some View {
-        let isHolding = gesture == .holding
-        let reveal = isHolding ? hold.lockProgress : 1
-        return Label(String(localized: "composer.recording.locked", defaultValue: "Verrouillé", bundle: .main),
-                     systemImage: isHolding ? "lock.open" : "lock")
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(textColor.opacity(0.7))
-            .opacity(reveal)
-            .offset(y: reduceMotion ? 0 : (1 - reveal) * MeeshySpacing.sm)
-            .accessibilityHidden(isHolding)
+        if gesture == .holding {
+            Image(systemName: "lock.open")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(textColor.opacity(0.7))
+                .opacity(hold.lockProgress)
+                .offset(y: reduceMotion ? 0 : (1 - hold.lockProgress) * MeeshySpacing.sm)
+                .accessibilityHidden(true)
+        } else {
+            Label(String(localized: "composer.recording.locked", defaultValue: "Verrouillé", bundle: .main),
+                  systemImage: "lock")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(textColor.opacity(0.7))
+                .transition(.opacity)
+        }
     }
 
     /// La ligne d'aide glisse avec le doigt et s'efface à mesure qu'il

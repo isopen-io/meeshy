@@ -53,7 +53,7 @@ struct ComposerPanelGrabHandle: View {
     }
 
     private var drag: some Gesture {
-        DragGesture(minimumDistance: 10)
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .updating($isTouching) { _, touching, _ in touching = true }
             .onChanged { track.drag($0.translation.height) }
             .onEnded { value in
