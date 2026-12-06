@@ -5,31 +5,89 @@ import org.junit.Test
 
 class SettingsHubCatalogTest {
 
+    private fun ids(stratum: SettingsHubStratum) = SettingsHubCatalog.sections(stratum).map { it.id }
+
+    private fun rows(section: SettingsHubSectionId) =
+        SettingsHubCatalog.sections().first { it.id == section }.rows.map { it.id }
+
     @Test
-    fun `sections follow the iOS order with voice then transcription slotted after appearance`() {
-        assertThat(SettingsHubCatalog.sections().map { it.id }).containsExactly(
+    fun `the life stratum follows iOS SettingsLayout - account notifications appearance voice transcription media`() {
+        assertThat(ids(SettingsHubStratum.LIFE)).containsExactly(
             SettingsHubSectionId.ACCOUNT,
+            SettingsHubSectionId.NOTIFICATIONS,
             SettingsHubSectionId.APPEARANCE,
             SettingsHubSectionId.VOICE,
             SettingsHubSectionId.TRANSCRIPTION,
-            SettingsHubSectionId.NOTIFICATIONS,
-            SettingsHubSectionId.DATA,
-            SettingsHubSectionId.TOOLS,
-            SettingsHubSectionId.HELP,
-            SettingsHubSectionId.ABOUT,
-            SettingsHubSectionId.SIGN_OUT,
+            SettingsHubSectionId.MEDIA,
         ).inOrder()
     }
 
     @Test
-    fun `account is privacy security blocked users and delete with no split security entries`() {
-        val account = SettingsHubCatalog.sections().first { it.id == SettingsHubSectionId.ACCOUNT }
+    fun `the annex fold holds interface features data and storage help and about`() {
+        assertThat(ids(SettingsHubStratum.ANNEX)).containsExactly(
+            SettingsHubSectionId.INTERFACE_FEATURES,
+            SettingsHubSectionId.DATA,
+            SettingsHubSectionId.HELP,
+            SettingsHubSectionId.ABOUT,
+        ).inOrder()
+    }
 
-        assertThat(account.rows.map { it.id }).containsExactly(
+    @Test
+    fun `the footer is the session then delete account alone and last`() {
+        assertThat(ids(SettingsHubStratum.FOOTER)).containsExactly(
+            SettingsHubSectionId.SIGN_OUT,
+            SettingsHubSectionId.DELETE_ACCOUNT,
+        ).inOrder()
+        assertThat(SettingsHubCatalog.sections().last().rows.map { it.id }).containsExactly(SettingsHubRowId.DELETE_ACCOUNT)
+    }
+
+    @Test
+    fun `the whole screen reads life then annex then footer`() {
+        assertThat(SettingsHubCatalog.sections().map { it.id }).containsExactlyElementsIn(
+            ids(SettingsHubStratum.LIFE) + ids(SettingsHubStratum.ANNEX) + ids(SettingsHubStratum.FOOTER),
+        ).inOrder()
+    }
+
+    @Test
+    fun `account no longer carries delete account among everyday rows`() {
+        assertThat(rows(SettingsHubSectionId.ACCOUNT)).containsExactly(
             SettingsHubRowId.PRIVACY,
             SettingsHubRowId.SECURITY,
             SettingsHubRowId.BLOCKED_USERS,
-            SettingsHubRowId.DELETE_ACCOUNT,
+        ).inOrder()
+    }
+
+    @Test
+    fun `notifications is one row that opens the sheet - no greyed sound or vibration switch on the hub`() {
+        assertThat(rows(SettingsHubSectionId.NOTIFICATIONS)).containsExactly(SettingsHubRowId.NOTIFICATIONS)
+    }
+
+    @Test
+    fun `appearance is theme interface language and the shop like iOS`() {
+        assertThat(rows(SettingsHubSectionId.APPEARANCE)).containsExactly(
+            SettingsHubRowId.THEME,
+            SettingsHubRowId.INTERFACE_LANGUAGE,
+            SettingsHubRowId.PACKS,
+        ).inOrder()
+    }
+
+    @Test
+    fun `media is the download policy and data keeps storage and export`() {
+        assertThat(rows(SettingsHubSectionId.MEDIA)).containsExactly(SettingsHubRowId.MEDIA_DOWNLOAD)
+        assertThat(rows(SettingsHubSectionId.DATA)).containsExactly(
+            SettingsHubRowId.STORAGE,
+            SettingsHubRowId.EXPORT_DATA,
+        ).inOrder()
+    }
+
+    @Test
+    fun `about carries no version row - the version lives in the About screen`() {
+        assertThat(rows(SettingsHubSectionId.ABOUT)).containsExactly(
+            SettingsHubRowId.ABOUT_MEESHY,
+            SettingsHubRowId.TERMS,
+            SettingsHubRowId.PRIVACY_POLICY,
+            SettingsHubRowId.LICENSES,
+            SettingsHubRowId.DIAGNOSTICS,
         ).inOrder()
     }
 
@@ -37,16 +95,7 @@ class SettingsHubCatalogTest {
     fun `a section whose rows are all hidden disappears`() {
         val hidden = setOf(SettingsHubRowId.HELP_CENTER)
 
-        assertThat(SettingsHubCatalog.sections(hidden).map { it.id }).doesNotContain(SettingsHubSectionId.HELP)
-    }
-
-    @Test
-    fun `hiding some rows keeps the section with the others`() {
-        val tools = SettingsHubCatalog.sections(setOf(SettingsHubRowId.STATS))
-            .first { it.id == SettingsHubSectionId.TOOLS }
-
-        assertThat(tools.rows.map { it.id }).doesNotContain(SettingsHubRowId.STATS)
-        assertThat(tools.rows).isNotEmpty()
+        assertThat(SettingsHubCatalog.sections(hidden = hidden).map { it.id }).doesNotContain(SettingsHubSectionId.HELP)
     }
 
     @Test
@@ -54,9 +103,9 @@ class SettingsHubCatalogTest {
         val rows = SettingsHubCatalog.sections().flatMap { it.rows }
 
         assertThat(rows.filter { it.destructive }.map { it.id })
-            .containsExactly(SettingsHubRowId.DELETE_ACCOUNT, SettingsHubRowId.SIGN_OUT)
+            .containsExactly(SettingsHubRowId.SIGN_OUT, SettingsHubRowId.DELETE_ACCOUNT)
         assertThat(rows.filter { it.haptic == SettingsHubHaptic.HEAVY }.map { it.id })
-            .containsExactly(SettingsHubRowId.DELETE_ACCOUNT, SettingsHubRowId.SIGN_OUT)
+            .containsExactly(SettingsHubRowId.SIGN_OUT, SettingsHubRowId.DELETE_ACCOUNT)
     }
 
     @Test
@@ -65,6 +114,14 @@ class SettingsHubCatalogTest {
 
         assertThat(ids).containsNoDuplicates()
         assertThat(ids).containsExactlyElementsIn(SettingsHubRowId.entries)
-        assertThat(SettingsHubCatalog.sections(SettingsHubRowId.entries.toSet())).isEmpty()
+        assertThat(SettingsHubCatalog.sections(hidden = SettingsHubRowId.entries.toSet())).isEmpty()
+    }
+
+    @Test
+    fun `reaching an annex section unfolds the fold and never folds it back`() {
+        assertThat(SettingsHubCatalog.annexUnfolded(current = false, reaching = SettingsHubSectionId.ABOUT)).isTrue()
+        assertThat(SettingsHubCatalog.annexUnfolded(current = false, reaching = SettingsHubSectionId.VOICE)).isFalse()
+        assertThat(SettingsHubCatalog.annexUnfolded(current = true, reaching = SettingsHubSectionId.VOICE)).isTrue()
+        assertThat(SettingsHubCatalog.annexUnfolded(current = false, reaching = null)).isFalse()
     }
 }

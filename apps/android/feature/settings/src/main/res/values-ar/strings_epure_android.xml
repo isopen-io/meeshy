@@ -26,7 +26,6 @@
     <string name="location_precision_footnote">الحي والمدينة: تتم مشاركة المنطقة فقط، وليس العنوان الدقيق.</string>
     <string name="pack_shop_state_embedded">مضمّنة</string>
     <string name="privacy_encryption_summary">يُختار التشفير من طرف إلى طرف لكل محادثة ولا يمكن التراجع عنه.</string>
-    <string name="privacy_encryption_status_soon">قريبًا</string>
     <string name="privacy_read_receipts_subtitle">متبادل: بدون إيصال مُرسل لا يصلك إيصال.</string>
     <string name="purge_limitation_question">لماذا لا يمكنني تفريغ %1$s؟</string>
     <string name="purge_unattributed_note">ملفات ما زالت على الجهاز ولم يعد المنشور أو القصة أو المحادثة الأصلية في ذاكرة التخزين المؤقت. لا يمكن ربطها بأي مجال.</string>
@@ -71,7 +70,6 @@
     <string name="settings_media_capture_rendered_note">تلقائيًا عند تأكيد التعديل. وإلا فإن سهم التعديل يحفظها عند الطلب.</string>
     <string name="settings_media_capture_rendered_question">متى تُحفظ؟</string>
     <string name="settings_media_capture_rendered_title">حفظ النسخة المعدّلة</string>
-    <string name="settings_notif_more_options">المزيد</string>
     <string name="privacy_save_media">الحفظ في الصور</string>
     <string name="sessions_revoke_error">تعذّر تسجيل الخروج</string>
     <string name="sessions_revoke_all_error">تعذّر تسجيل خروج الأجهزة الأخرى.</string>
@@ -101,8 +99,6 @@
     <string name="settings_privacy_online_status_question">من يرى أنني متصل؟</string>
     <string name="settings_privacy_online_status_subtitle">يرى أصدقاؤك نقطة خضراء عندما تكون نشطًا.</string>
     <string name="settings_security_orientation">كلمة المرور، المصادقة الثنائية، الجلسات، الأجهزة المشفّرة.</string>
-    <string name="settings_share_links_orientation">ادعُ الآخرين برابط: حدّد ما يمكنهم فعله، ولكم من الوقت، وكم شخصًا يمكنه الانضمام.</string>
-    <string name="settings_tools_progression_orientation">اللعبة والمواسم والدوريات.</string>
     <string name="settings_transcription_orientation">تُنسخ الرسائل الصوتية الواردة إلى نص ثم تُترجم إلى لغتك.</string>
     <string name="settings_voice_orientation">صوتك المستنسخ يترجم رسائلك الصوتية. ويتطلب موافقتك.</string>
     <string name="support_link_email">البريد الإلكتروني</string>

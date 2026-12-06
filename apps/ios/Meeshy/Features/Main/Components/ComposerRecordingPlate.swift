@@ -90,7 +90,7 @@ struct ComposerRecordingPlate: View {
             .foregroundStyle(textColor.opacity(0.65))
             .frame(maxWidth: .infinity, alignment: .leading)
             .offset(x: holdHintShift)
-            .opacity(1 - Double(cancelProgress) * 0.6)
+            .opacity(holdHintOpacity)
             .transition(.opacity)
     }
 
@@ -98,6 +98,11 @@ struct ComposerRecordingPlate: View {
         guard !reduceMotion else { return 0 }
         let remaining: CGFloat = 1 - hold.lockProgress
         return remaining * MeeshySpacing.sm
+    }
+
+    private var holdHintOpacity: Double {
+        let fade: CGFloat = 1 - cancelProgress * 0.6
+        return Double(fade)
     }
 
     private var holdHintShift: CGFloat {
