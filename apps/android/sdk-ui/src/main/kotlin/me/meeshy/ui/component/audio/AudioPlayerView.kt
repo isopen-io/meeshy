@@ -232,8 +232,8 @@ private fun PlayerBody(
 }
 
 /**
- * Les horloges de la note talkie (#21856) : le décompte du temps restant au bord de départ, la durée totale au bout ;
- * le centre reste au spectre, dont la barre centrale est l'instant.
+ * Les horloges de la note talkie (#21856) : le décompte du temps restant au bord de départ, une fois la lecture partie
+ * seulement (#21934), la durée totale au bout ; le centre reste au spectre, dont la barre centrale est l'instant.
  */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.TalkieClocks(state: AudioPlayerState, compact: Boolean, isDark: Boolean) {
@@ -241,7 +241,7 @@ private fun androidx.compose.foundation.layout.BoxScope.TalkieClocks(state: Audi
     val ink = if (isDark) Color.White else Color.Black
     val outline = if (isDark) Color.Black else Color.White
     val fontSize = AudioCounterPlacement.fontSp(compact).sp.boundedScale()
-    AudioOutlinedText(clocks.remaining, ink, outline, fontSize, Modifier.align(Alignment.CenterStart))
+    clocks.remaining?.let { AudioOutlinedText(it, ink, outline, fontSize, Modifier.align(Alignment.CenterStart)) }
     AudioOutlinedText(clocks.total, ink, outline, fontSize, Modifier.align(Alignment.CenterEnd))
 }
 
