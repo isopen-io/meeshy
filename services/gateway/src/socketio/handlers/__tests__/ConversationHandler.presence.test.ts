@@ -31,12 +31,13 @@ jest.mock('../../utils/socket-helpers', () => ({
   normalizeConversationId: (...args: unknown[]) => mockNormalizeConversationId(...args),
 }));
 
-jest.mock('../../../utils/socket-rate-limiter.js', () => ({
-  getSocketRateLimiter: () => ({ checkLimit: (...a: unknown[]) => mockCheckLimit(...a) }),
-  SOCKET_RATE_LIMITS: {
-    CONVERSATION_JOIN: { maxRequests: 5, windowMs: 60000, keyPrefix: 'socket:conv:join' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter.js', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter.js'),
+    probes: { allowed: (...a: unknown[]) => mockCheckLimit(...a) },
+  });
+});
 
 jest.mock('../../../middleware/validation.js', () => ({
   validateSocketEvent: (...args: unknown[]) => mockValidateSocketEvent(...args),
