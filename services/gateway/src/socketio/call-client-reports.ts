@@ -47,7 +47,7 @@ import {
   socketCallAnalyticsSchema,
   socketCallQualityFeedbackSchema
 } from '../validation/call-schemas';
-import { checkSocketRateLimit, SOCKET_RATE_LIMITS, getSocketRateLimiter } from '../utils/socket-rate-limiter';
+import { checkSocketRateLimit, SOCKET_RATE_LIMITS, type SocketRateLimiter } from '../utils/socket-rate-limiter';
 import { logger } from '../utils/logger';
 import type { CallError, CallScreenCaptureEvent, CallAnalyticsEvent, CallQualityFeedbackEvent } from '@meeshy/shared/types/video-call';
 import { screenCaptureKindOf } from '@meeshy/shared/types/call-capture';
@@ -64,7 +64,13 @@ import { screenshotEndRelay, type ScreenshotEndRelay } from './call-screenshot-e
 export type CallClientReportDeps = {
   readonly prisma: PrismaClient;
   readonly callService: CallService;
-  readonly rateLimiter: ReturnType<typeof getSocketRateLimiter>;
+  /**
+   * Le PORT, pas la classe (#22161) : ces cinq gestionnaires ne touchent le
+   * limiteur que pour le remettre à `checkSocketRateLimit`, qui n'appelle que
+   * `spend`. Déclarer la surface entière rendait un double partiel compilable
+   * dès qu'un cast l'accompagnait.
+   */
+  readonly rateLimiter: Pick<SocketRateLimiter, 'spend'>;
   readonly resolveActiveCallParticipant: (
     userId: string,
     callId: string

@@ -694,12 +694,31 @@ export function callSignalBudgetId(userId: string, socketId: string): string {
  *
  * Les sept appelants passent tous `CALL_EVENTS.ERROR` : le paramètre nomme donc
  * ce seul canal plutôt qu'une union, et le couple est vérifié au site d'appel.
+ *
+ * ## Le limiteur entre par un PORT qui nomme la seule méthode employée (#22161)
+ *
+ * Le paramètre déclarait la classe ENTIÈRE pour n'appeler que `spend`, et c'est
+ * ce qui forçait ses deux relais de passage (`call-media-toggle`,
+ * `call-client-reports`) à la déclarer aussi — les seuls champs de dépendance
+ * du dépôt sur la surface complète, quand ses dix voisins nomment
+ * `Pick<SocketRateLimiter, 'checkLimit'>`.
+ *
+ * La largeur n'est pas cosmétique : contre un champ déclaré complet, `tsc`
+ * exige les sept méthodes, et un double partiel ne passe que par un CAST — que
+ * les suites d'appel posent déjà librement sur leurs autres dépendances
+ * (`io: {} as never`). Contre un port qui nomme sa méthode, le double partiel
+ * ne compile pas du tout. **C'est le port, pas la conversion d'un double, qui
+ * rend la perte impossible** — ce que #22161 cherchait dans ses onze suites,
+ * déjà complètes contre leur propre port.
+ *
+ * Cliquet : `__tests__/security/socket-limiter-dependency-port-ratchet.test.ts`,
+ * inventaire VIDE.
  */
 export async function checkSocketRateLimit(
   socket: Socket,
   userId: string,
   config: RateLimitConfig,
-  rateLimiter: SocketRateLimiter,
+  rateLimiter: Pick<SocketRateLimiter, 'spend'>,
   errorEvent: typeof SERVER_EVENTS.CALL_ERROR = SERVER_EVENTS.CALL_ERROR
 ): Promise<boolean> {
   // `spend` plutôt que `checkLimit` + `getRateLimitInfo` : la SECONDE lecture
