@@ -243,7 +243,31 @@ source de la classe, mais il la dérive par NOMS.
 
 Le double est aligné ; le cliquet n'a pas été étendu à la signature, et c'est
 dit : vérifier qu'un double `async` double une méthode `async` demande d'exécuter
-le double, ce qu'un balayage statique ne fait pas. **→ suivi ci-dessous.**
+le double, ce qu'un balayage statique ne fait pas.
+
+### Et la limite ÉCRITE du cliquet est tombée dans le même lot
+
+Le passage de `checkSocketRateLimit` à `spend` a cassé **une** suite, et c'est
+celle-là qu'il fallait pour mesurer l'angle mort que #22029 avait eu la rigueur
+d'écrire — *« il juge la FABRIQUE, pas le fichier »* :
+
+```ts
+rateLimiter: { checkLimit: async () => true, getRateLimitInfo: () => ({ resetIn: 0 }) },
+```
+
+Pas un `jest.mock` : un objet de **dépendances INJECTÉ**. Aucune fabrique à
+reconnaître, et pourtant la même perte — deux méthodes sur sept.
+
+> **Un double se reconnaît à ce qu'il DOUBLE, pas au mécanisme par lequel il
+> arrive.** `jest.mock` et l'injection de dépendance produisent le même objet
+> partiel ; seul le premier a une fabrique qu'un balayage peut nommer.
+
+`limiterInstanceDouble` est extrait de `limiterModuleDouble` pour cet usage, et
+le site fautif est converti. **Les onze autres sites de cette forme sont VERTS,
+et il faut dire pourquoi** : leur chemin de production appelle `checkLimit` EN
+DIRECT au lieu de passer par `checkSocketRateLimit`. Piège armé, pas panne —
+le prochain de ces chemins qui adoptera `spend` les fera tomber, et le cliquet
+restera vert. Relevé et chiffré : **→ #22161.**
 
 ## Preuve
 
@@ -279,10 +303,13 @@ elle se pose à chaque lot, pas aux lots qui semblent gros.**
 
 ## Suivis ouverts
 
-- **Le cliquet du double ne juge pas les SIGNATURES** (neuf, écrit sans issue) :
-  il dérive les NOMS de la surface de la classe. Une méthode rendue `async` dans
-  la production et restée synchrone dans le double le laisse vert. L'étendre
-  demande d'exécuter le double, pas de le lire.
+- **#22161** (neuf) — les onze doubles INJECTÉS du limiteur, qui échappent au
+  cliquet de #22029 par sa limite écrite, avec le helper qui les convertit.
+- **Le cliquet du double ne juge pas les SIGNATURES** (écrit sur place, dans
+  #22161) : il dérive les NOMS de la surface de la classe, donc une méthode
+  rendue `async` en production et restée synchrone dans un double le laisse
+  vert — mesuré dans ce lot. L'étendre demande d'EXÉCUTER le double, pas de le
+  lire.
 - **#22130** — les 118 doubles partiels des quatre autres modules de constantes
   pures (hérité du cycle 239, intact).
 - **#10300 / `Tests · web`** — le rouge hérité de `dev`, déclaré vert par le
