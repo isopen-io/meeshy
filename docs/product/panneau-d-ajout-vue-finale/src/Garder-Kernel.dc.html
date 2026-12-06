@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Ajouter au Kernel</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ph{width:390px;height:844px;box-sizing:border-box;border-radius:44px;background:#0E0E1A;border:1px solid #2A2A40;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.lbl{font-size:13px;color:#A1A1B5;margin:0;line-height:1.45}
+.dim{position:absolute;inset:0;background:rgba(7,7,15,.62);backdrop-filter:blur(6px)}
+.menu{position:absolute;left:64px;right:24px;background:rgba(36,36,58,.97);border-radius:16px;overflow:hidden;font-size:15px}
+.mi{display:flex;justify-content:space-between;align-items:center;padding:11px 16px;border-bottom:1px solid rgba(255,255,255,.07)}
+.mi.k{background:rgba(79,70,229,.28);font-weight:600}
+.mi.k i{color:#A5B4FC}
+.mi.red{color:#F87171}
+.mi i{font-style:normal;font-size:15px;color:#C8C8DA;width:22px;text-align:center}
+.react{position:absolute;left:64px;display:flex;gap:10px;background:rgba(36,36,58,.97);border-radius:999px;padding:8px 14px;font-size:20px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#14142A;border-radius:24px 24px 0 0;padding:6px 16px 26px;display:flex;flex-direction:column;gap:12px}
+.cat{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;border-radius:12px;background:#1A1A2E;font-size:12px}
+.cat.on{background:#E0E7FF;color:#1E1B4B;font-weight:700}
+.btn{background:#4F46E5;border-radius:14px;padding:13px;text-align:center;font-weight:700;font-size:15px}
+.row{display:flex;gap:40px}
+.col{display:flex;flex-direction:column;gap:10px;width:390px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-bottom:1px solid #22223A;padding:8px 10px;text-align:left;vertical-align:top;line-height:1.4}
+th{color:#A1A1B5;font-weight:600}
+.ok{color:#34D399;font-weight:700}.mid{color:#FBBF24;font-weight:700}.no{color:#F87171;font-weight:700}
+</style>
+</helmet>
+<div style="width:1760px;box-sizing:border-box;padding:40px;background:#07070F;font-family:Inter,sans-serif;color:#F5F5FA;display:flex;flex-direction:column;gap:28px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<h1 style="margin:0;font-size:32px;font-weight:700">G · « Ajouter au Kernel » depuis chaque appui long</h1>
+<p class="lbl" style="font-size:15px;max-width:1560px">Tout média, document, son ou publication qui peut sortir de son support offre « Ajouter au Kernel » dans son menu d'appui long et dans son menu « ⋯ », à côté d'« Enregistrer ». Le verbe est UN : une ligne de <code>MessageActionVerb</code>, une destination de <code>MediaSaveDestination</code>, offerte par la même loi que « Enregistrer » (<code>MessageExitOffer .save</code>). Le contenu protégé (vue unique, éphémère, flouté, flamme) ne l'offre jamais. L'original reste où il est : le Kernel en garde une copie chiffrée sur l'appareil avant l'envoi.</p>
+</div>
+
+<div class="row">
+<div class="col">
+<p class="lbl"><b style="color:#fff">G1 · Une image reçue</b> — appui long sur la bulle</p>
+<div class="ph" style="background:#0E0E1A">
+<div class="dim"></div>
+<div class="react" style="top:150px">❤️ 😂 😮 😢 🙏 ＋</div>
+<div style="position:absolute;left:64px;top:206px;width:230px;height:250px;border-radius:18px;background:linear-gradient(160deg,#5E3A2E,#2F4F6F);box-shadow:0 10px 40px rgba(0,0,0,.5)"></div>
+<div class="menu" style="top:472px">
+<sc-for list="{{mImage}}" as="m" hint-placeholder-count="7"><div class="mi {{m.c}}"><span>{{m.l}}</span><i>{{m.i}}</i></div></sc-for>
+</div>
+</div>
+<p class="lbl">La bulle se soulève avec son aperçu, comme aujourd'hui. « Ajouter au Kernel » se range juste sous « Enregistrer » : même famille, celle des sorties vers soi. Sur une image d'un message à plusieurs pièces, le menu de la pièce l'offre aussi.</p>
+</div>
+
+<div class="col">
+<p class="lbl"><b style="color:#fff">G2 · Un document reçu</b> — appui long sur un PDF</p>
+<div class="ph">
+<div class="dim"></div>
+<div class="react" style="top:190px">❤️ 😂 😮 😢 🙏 ＋</div>
+<div style="position:absolute;left:64px;top:246px;width:260px;display:flex;align-items:center;gap:12px;background:#1F1F36;border-radius:16px;padding:12px;box-shadow:0 10px 40px rgba(0,0,0,.5)">
+<span style="font-size:11px;font-weight:700;background:#F87171;color:#0E0E1A;border-radius:6px;padding:10px 6px">PDF</span>
+<span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">Contrat-bail-2027.pdf</b><span style="font-size:12px;color:#A1A1B5">4 pages · 1,2 Mo</span></span></div>
+<div class="menu" style="top:330px">
+<sc-for list="{{mDoc}}" as="m" hint-placeholder-count="7"><div class="mi {{m.c}}"><span>{{m.l}}</span><i>{{m.i}}</i></div></sc-for>
+</div>
+</div>
+<p class="lbl">Un document n'offre pas « Composer », mais il offre « Ajouter au Kernel » : c'est même le cas d'usage premier (papiers, contrats, ordonnances). Le visualiseur de document l'offre aussi dans son « ⋯ », sous la même porte de sortie.</p>
+</div>
+
+<div class="col">
+<p class="lbl"><b style="color:#fff">G3 · Un vocal ou un son</b> — appui long, puis plein écran</p>
+<div class="ph">
+<div class="dim"></div>
+<div class="react" style="top:170px">❤️ 😂 😮 😢 🙏 ＋</div>
+<div style="position:absolute;left:64px;top:226px;width:250px;display:flex;align-items:center;gap:10px;background:#1F1F36;border-radius:22px;padding:10px 14px;box-shadow:0 10px 40px rgba(0,0,0,.5)">
+<span style="width:34px;height:34px;border-radius:17px;background:#34D399;display:flex;align-items:center;justify-content:center;color:#0E0E1A">▶</span>
+<span style="flex:1;height:18px;background:repeating-linear-gradient(90deg,#A1A1B5 0 2px,transparent 2px 5px);opacity:.7"></span><span style="font-size:12px;color:#A1A1B5">0:42</span></div>
+<div class="menu" style="top:300px">
+<sc-for list="{{mAudio}}" as="m" hint-placeholder-count="7"><div class="mi {{m.c}}"><span>{{m.l}}</span><i>{{m.i}}</i></div></sc-for>
+</div>
+<div style="position:absolute;left:24px;right:24px;bottom:26px;display:flex;gap:8px;justify-content:center">
+<span style="font-size:12px;background:#1A1A2E;border-radius:999px;padding:8px 12px">Plein écran : Réagir · Répondre · Créer · <b style="color:#A5B4FC">Kernel</b> · Télécharger</span></div>
+</div>
+<p class="lbl">Le son se garde dans « Audio ». La page plein écran du vocal ajoute le même verbe à sa rangée d'actions ; sa transcription n'est pas gardée (elle reste sur le serveur, qui ne voit pas le Kernel).</p>
+</div>
+
+<div class="col">
+<p class="lbl"><b style="color:#fff">G4 · Une publication, une story, un réel</b> — menu « ⋯ »</p>
+<div class="ph">
+<div style="position:absolute;inset:0;background:linear-gradient(180deg,#27435E,#0E0E1A 70%)"></div>
+<div class="dim"></div>
+<div class="menu" style="top:120px;left:96px;right:16px">
+<sc-for list="{{mPost}}" as="m" hint-placeholder-count="9"><div class="mi {{m.c}}"><span>{{m.l}}</span><i>{{m.i}}</i></div></sc-for>
+</div>
+<div class="sheet" style="top:560px">
+<span style="align-self:center;width:36px;height:4px;border-radius:2px;background:#4B4B63"></span>
+<b style="font-size:15px">Ajouter quoi au Kernel ?</b>
+<div style="display:flex;gap:8px"><span class="cat on">La publication<br><span style="font-weight:400;font-size:11px">ses 3 médias</span></span><span class="cat">Ce média<br><span style="font-size:11px">2 sur 3</span></span></div>
+<span style="font-size:12px;color:#A1A1B5">Les médias se rangent par type ; le texte n'est pas gardé.</span>
+</div>
+</div>
+<p class="lbl">« Ajouter au Kernel » se range à côté de « Sauvegarder ». Une publication à plusieurs médias demande d'abord : tout, ou le média affiché. Sur une story ou un réel d'un autre, même règle que « Enregistrer » : offert seulement si l'auteur permet la sortie.</p>
+</div>
+</div>
+
+<div class="row">
+<div class="col">
+<p class="lbl"><b style="color:#fff">G5 · Une image de la Galerie</b> — appui long dans le panneau</p>
+<div class="ph">
+<div style="position:absolute;left:0;right:0;top:0;height:330px;background:#0E0E1A"></div>
+<div class="dim"></div>
+<div style="position:absolute;left:55px;top:110px;width:280px;height:330px;border-radius:16px;background:linear-gradient(200deg,#46325A,#2E5243);box-shadow:0 10px 40px rgba(0,0,0,.5)"></div>
+<div class="menu" style="top:456px;left:55px;right:55px">
+<div style="display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid rgba(255,255,255,.1)">
+<sc-for list="{{ctl}}" as="c" hint-placeholder-count="3"><span style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;font-size:12px"><i style="font-style:normal;font-size:17px">{{c.i}}</i>{{c.l}}</span></sc-for></div>
+<sc-for list="{{mGal}}" as="m" hint-placeholder-count="3"><div class="mi {{m.c}}"><span>{{m.l}}</span><i>{{m.i}}</i></div></sc-for>
+</div>
+</div>
+<p class="lbl">L'aperçu et la rangée compacte Ajouter · Sélectionner · Éditer existent déjà (bande des médias récents). Dessous, « Ajouter au Kernel ». En sélection multiple, la barre de sélection porte « Envoyer » et « Kernel ». Option à la fin : « Supprimer de Photos » (N11).</p>
+</div>
+
+<div class="col">
+<p class="lbl"><b style="color:#fff">G6 · La feuille « Ajouter au Kernel »</b> — Kernel fermé</p>
+<div class="ph">
+<div class="dim"></div>
+<div class="sheet" style="top:250px">
+<span style="align-self:center;width:36px;height:4px;border-radius:2px;background:#4B4B63"></span>
+<div style="display:flex;align-items:center;gap:12px"><span style="width:52px;height:52px;border-radius:10px;background:linear-gradient(160deg,#5E3A2E,#2F4F6F)"></span><span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">Ajouter au Kernel</b><span style="font-size:12px;color:#A1A1B5">1 image · de Awa, aujourd'hui</span></span></div>
+<span style="font-size:12px;color:#A1A1B5">Ranger dans</span>
+<div style="display:flex;gap:6px"><sc-for list="{{cats}}" as="c" hint-placeholder-count="4"><span class="cat {{c.on}}"><i style="font-style:normal;font-size:18px">{{c.i}}</i>{{c.l}}</span></sc-for></div>
+<span style="font-size:12px;color:#A1A1B5">Ton code Kernel</span>
+<div style="display:flex;gap:10px;justify-content:center"><sc-for list="{{dots}}" as="d" hint-placeholder-count="6"><span style="width:14px;height:14px;border-radius:7px;background:{{d}}"></span></sc-for></div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;font-size:22px">
+<sc-for list="{{keys}}" as="k" hint-placeholder-count="12"><span style="padding:8px 0;border-radius:12px;background:{{k.b}}">{{k.k}}</span></sc-for></div>
+<span style="font-size:11px;color:#A1A1B5;text-align:center">Chiffré sur ton téléphone avant l'envoi. L'original reste dans la conversation.</span>
+</div>
+</div>
+<p class="lbl">La catégorie est déduite du type et modifiable. Kernel fermé : le pavé du code s'insère dans la feuille (N3, mêmes essais restants, même échelle 3/5/7/10). Kernel déjà ouvert dans les 60 s d'un dossier : un seul bouton « Chiffrer et garder ». Une catégorie à son propre code demande ce code.</p>
+</div>
+
+<div class="col">
+<p class="lbl"><b style="color:#fff">G7 · Gardé</b> — le retour</p>
+<div class="ph">
+<div style="position:absolute;left:0;right:0;top:0;padding:60px 16px;display:flex;flex-direction:column;gap:10px">
+<span style="align-self:flex-start;width:230px;height:250px;border-radius:18px;background:linear-gradient(160deg,#5E3A2E,#2F4F6F)"></span>
+<span style="align-self:flex-end;background:#4F46E5;border-radius:18px;padding:10px 14px;font-size:14px">Merci pour la photo !</span>
+</div>
+<div style="position:absolute;left:16px;right:16px;bottom:110px;display:flex;align-items:center;gap:10px;background:rgba(36,36,58,.97);border-radius:14px;padding:12px 14px;font-size:14px">
+<span style="width:26px;height:26px;border-radius:13px;background:#34D399;color:#0E0E1A;display:flex;align-items:center;justify-content:center;font-weight:700">✓</span>
+<span style="flex:1">Gardé dans <b>Images</b></span><span style="color:#A5B4FC;font-weight:600">Ouvrir</span></div>
+<div style="position:absolute;left:12px;right:12px;bottom:26px;height:52px;border-radius:26px;background:#1A1A2E"></div>
+</div>
+<p class="lbl">Le toast dit où c'est rangé ; « Ouvrir » mène au Kernel (code demandé si fermé). Le Kernel se reverrouille dès la feuille fermée. L'envoi chiffré continue en arrière-plan ; un échec garde l'élément en file et le dit, jamais en silence.</p>
+</div>
+
+<div class="col">
+<p class="lbl"><b style="color:#fff">G8 · Contenu protégé</b> — l'action n'existe pas</p>
+<div class="ph">
+<div class="dim"></div>
+<div style="position:absolute;left:64px;top:226px;width:230px;height:150px;border-radius:18px;background:#1F1F36;display:flex;align-items:center;justify-content:center;font-size:30px">👁️</div>
+<div class="menu" style="top:392px">
+<sc-for list="{{mVo}}" as="m" hint-placeholder-count="2"><div class="mi {{m.c}}"><span>{{m.l}}</span><i>{{m.i}}</i></div></sc-for>
+</div>
+<div style="position:absolute;left:24px;right:24px;top:520px;display:flex;flex-direction:column;gap:6px;font-size:12px;color:#A1A1B5">
+<sc-for list="{{prot}}" as="p" hint-placeholder-count="5"><span>· {{p}}</span></sc-for></div>
+</div>
+<p class="lbl">Ce qui ne peut pas sortir ne se garde pas : même loi que « Enregistrer », sans exception. Une conversation chiffrée de bout en bout l'offre (le média est déjà en clair sur l'appareil, il est rechiffré pour le Kernel sans passer par le serveur).</p>
+</div>
+</div>
+
+<div style="display:flex;gap:40px">
+<div style="flex:1;display:flex;flex-direction:column;gap:10px">
+<h2 style="margin:0;font-size:22px">Où le verbe s'ajoute dans le code iOS — un site, tous les menus</h2>
+<table><tr><th>Couche</th><th>Fichier</th><th>Changement</th></tr>
+<sc-for list="{{sites}}" as="s" hint-placeholder-count="9"><tr><td>{{s.a}}</td><td style="font-family:monospace;font-size:12px;color:#C8C8DA">{{s.f}}</td><td>{{s.c}}</td></tr></sc-for></table>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:10px">
+<h2 style="margin:0;font-size:22px">Le Kernel iOS aujourd'hui (relevé sur dev, 2026-12-06)</h2>
+<p class="lbl"><b class="no">Inaccessible en production</b> : <code>KernelOpaqueProvider.current</code> rend <code>nil</code> tant que le XCFramework OPAQUE n'est pas publié. Tout ce qui suit existe en code mais ne s'ouvre pas.</p>
+<table><tr><th>Vue</th><th>État</th><th>Ce qui manque ou casse</th></tr>
+<sc-for list="{{audit}}" as="a" hint-placeholder-count="12"><tr><td>{{a.v}}</td><td class="{{a.k}}">{{a.e}}</td><td>{{a.m}}</td></tr></sc-for></table>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":2640}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const m = (l, i, c = '') => ({ l, i, c });
+    const K = m('Ajouter au Kernel', '⌾', 'k');
+    const mImage = [m('Répondre', '↩'), m('Sélectionner', '◎'), m('Imager', '✦'), m('Enregistrer', '⤓'), K, m('Composer', '✎'), m('Supprimer', '🗑', 'red'), m('Plus…', '⋯')];
+    const mDoc = [m('Répondre', '↩'), m('Sélectionner', '◎'), m('Enregistrer', '⤓'), K, m('Transférer', '↪'), m('Supprimer', '🗑', 'red'), m('Plus…', '⋯')];
+    const mAudio = [m('Répondre', '↩'), m('Sélectionner', '◎'), m('Enregistrer', '⤓'), K, m('Composer', '✎'), m('Supprimer', '🗑', 'red'), m('Plus…', '⋯')];
+    const mPost = [m('Ouvrir', '↗'), m('Copier le texte', '⧉'), m('Envoyer', '➤'), m('Sauvegarder', '⤓'), K, m('Imager', '✦'), m('Vues', '◉'), m('Signaler', '⚑', 'red')];
+    const ctl = [{ i: '＋', l: 'Ajouter' }, { i: '◎', l: 'Sélectionner' }, { i: '✎', l: 'Éditer' }];
+    const mGal = [K, m('Favori', '♡'), m('Supprimer de Photos', '🗑', 'red')];
+    const cats = [{ i: '🖼', l: 'Images', on: 'on' }, { i: '🎬', l: 'Vidéos', on: '' }, { i: '📄', l: 'Docs', on: '' }, { i: '🎵', l: 'Audio', on: '' }];
+    const dots = ['#A5B4FC', '#A5B4FC', '#A5B4FC', '#3A3A55', '#3A3A55', '#3A3A55'];
+    const keys = ['1','2','3','4','5','6','7','8','9','',  '0','⌫'].map(k => ({ k, b: k ? '#1A1A2E' : 'transparent' }));
+    const mVo = [m('Supprimer', '🗑', 'red'), m('Plus…', '⋯')];
+    const prot = ['Vue unique : jamais', 'Éphémère, flamme : jamais', 'Floutée (non dévoilée) : jamais', 'Story d\'un autre sans sortie permise : jamais', 'Chiffrée de bout en bout : oui, rechiffrée sur l\'appareil'];
+    const sites = [
+      { a: 'Verbe', f: 'Main/Components/MessageActionVocabulary.swift', c: 'keepInKernel : « Ajouter au Kernel », symbole lock.square.stack' },
+      { a: 'Offre (bulle)', f: 'MessageActionResolver.swift · candidates', c: 'après .saveMedia, si exits.offers(.save) et le Kernel est disponible' },
+      { a: 'Offre (pièce)', f: 'MessagePieceTarget.swift · MessagePieceMenu.actions', c: 'même garde, pièce non protégée' },
+      { a: 'Destinations', f: 'MeeshySDK/Cache/MediaSaveDestination.swift', c: 'case kernel : apparaît dans chaque feuille « Enregistrer » (galerie, audio, posts, réels, stories)' },
+      { a: 'Coordination', f: 'Main/Services/MediaSaveCoordinator.swift · pick', c: 'branche .kernel → feuille G6, jamais d\'écriture en clair' },
+      { a: 'Posts, réels, stories', f: 'FeedPostCard+Header · ReelFeedCard · ReelsPlayerView+ActionRail · StoryOptionsMenuPlan', c: 'entrée à côté de Sauvegarder / Enregistrer' },
+      { a: 'Panneau d\'ajout', f: 'RecentMediaCell.swift · contextMenu', c: 'ligne sous Ajouter · Sélectionner · Éditer' },
+      { a: 'Plein écran', f: 'ConversationMediaGalleryView+Menu · AudioFullscreenPage · DocumentViewerView', c: 'dans « ⋯ » et la rangée d\'actions, sous exitGate' },
+      { a: 'Feuille G6', f: 'Features/Kernel/KernelKeepSheet.swift (nouveau)', c: 'consomme KernelIncoming (déjà prévu pour N15/N16)' }
+    ];
+    const A = (v, k, e, m) => ({ v, k, e, m });
+    const audit = [
+      A('N1 Créer le code', 'mid', 'partiel', 'pas de refus de date de naissance ; alphanumérique pas marqué recommandé'),
+      A('N2 Code créé', 'mid', 'partiel', 'ne dit pas la destruction au 10e échec'),
+      A('N4 Pause forcée', 'no', 'bug', 'le décompte ne repasse jamais en « verrouillé » à la fin de la pause'),
+      A('N5 Dernier avertissement', 'no', 'bug', '« Annuler » ferme toute la feuille hôte'),
+      A('N7 Accueil', 'mid', 'partiel', 'pas de Récents ; cadenas encore affiché (retiré par §16)'),
+      A('N8 Catégorie', 'mid', 'partiel', 'ni sélection multiple, ni Envoyer, ni Exporter'),
+      A('N9 Code de catégorie', 'no', 'bug', 'compteur factice : ni essais restants, ni N5'),
+      A('N10 Visionneuse', 'mid', 'partiel', 'aucune action ; pas de liste des zip'),
+      A('N11 Ajouter', 'no', 'bug', 'échecs avalés, noms en UUID, ForEach id: name, pas de caméra ni « supprimer l\'original »'),
+      A('N12 Réglages', 'mid', 'à retirer', 'délai de verrouillage encore présent (§16) ; pas de GPS dans les alertes'),
+      A('N15, N16 Garder', 'no', 'absent', 'c\'est l\'objet de cette planche'),
+      A('Verrouillage', 'no', 'bug', 'sortir ne verrouille pas le serveur ; la source « Kernel » écrit les fichiers en clair dans tmp/ ; reRegister ignore le client injecté ; delete() vide toutes les vignettes ; aucun test de KernelVaultModel')
+    ];
+    return { mImage, mDoc, mAudio, mPost, ctl, mGal, cats, dots, keys, mVo, prot, sites, audit };
+  }
+}
+</script>
+</body>
+</html>

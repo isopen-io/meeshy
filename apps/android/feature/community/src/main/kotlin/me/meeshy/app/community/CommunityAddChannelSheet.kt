@@ -122,6 +122,13 @@ fun CommunityAddChannelSheet(
             dismissButton = { TextButton(onClick = viewModel::cancelMove) { Text(stringResource(R.string.community_common_cancel)) } },
         )
     }
+    state.additionRefusal?.let { refusal ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissError,
+            text = { Text(communityAdditionRefusalText(refusal)) },
+            confirmButton = { TextButton(onClick = viewModel::dismissError) { Text(stringResource(R.string.community_common_ok)) } },
+        )
+    }
     state.errorMessage?.let { message ->
         AlertDialog(
             onDismissRequest = viewModel::dismissError,

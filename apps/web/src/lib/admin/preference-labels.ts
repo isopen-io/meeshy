@@ -107,6 +107,7 @@ const PRIVACY: Kinds<PrivacyPreference> = {
   blockScreenshots: 'flag',
   hideProfileFromSearch: 'flag',
   notifyContactsOnReturn: 'flag',
+  attachCityToPublications: 'flag',
   autoAcquaintance: 'flag',
   encryptionPreference: { choice: 'encryption' },
   autoEncryptNewConversations: 'flag',

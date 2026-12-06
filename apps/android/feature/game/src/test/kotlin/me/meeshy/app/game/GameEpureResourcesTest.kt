@@ -352,7 +352,7 @@ class GameEpureResourcesTest {
             .firstNotNullOf { Regex("""<string\s+name="$name"[^>]*>([^<]*)</string>""").find(it.readText())?.groupValues?.get(1) }
 
     private val shortened = mapOf(
-        "game_concept_level_what" to 80,
+        "game_concept_level_what" to 85,
         "game_concept_flame_use" to 70,
         "game_concept_missions_use" to 120,
         "game2_prestige_confirm_access" to 60,

@@ -233,13 +233,13 @@ final class QuoteCascadeTests: XCTestCase {
                                 translatedContent: "traduit", translationModel: "nllb")
             ], into: actor)
         }
-        let before: Int = try await queue.read { try TranslationRecord.fetchCount($0) }
-        XCTAssertEqual(before, 2, "précondition : le vivant les garde")
+        let countBefore = try await queue.read { try TranslationRecord.fetchCount($0) }
+        XCTAssertEqual(countBefore, 2, "précondition : le vivant les garde")
 
         try await actor.purgeQuoteCascade(fromDead: ["m-eph"], ledger: FixedLedger(), now: Self.t0)
 
-        let kept: [String] = try await queue.read { try TranslationRecord.fetchAll($0).map(\.messageLocalId) }
-        XCTAssertEqual(kept, ["m-autre"],
+        let survivors = try await queue.read { try TranslationRecord.fetchAll($0).map(\.messageLocalId) }
+        XCTAssertEqual(survivors, ["m-autre"],
                        "la mort constatée emporte la traduction du mort, jamais celle d'un autre")
     }
 

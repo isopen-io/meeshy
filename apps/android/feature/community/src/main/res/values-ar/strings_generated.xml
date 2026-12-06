@@ -7,6 +7,7 @@
     <string name="community_add_channel_move_confirm_title">نقل هذه المحادثة؟</string>
     <string name="community_add_channel_other_community">مجتمع آخر</string>
     <string name="community_add_channel_search_prompt">ابحث عن محادثة...</string>
+    <string name="community_addition_too_many">يمكن أن ينضم %1$d شخصًا على الأكثر إلى مجتمع دفعة واحدة.</string>
     <string name="community_back">رجوع</string>
     <string name="community_common_cancel">إلغاء</string>
     <string name="community_common_close">إغلاق</string>
