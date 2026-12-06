@@ -70,6 +70,7 @@ const ptCommunityMembership = {
   'community.conversations.add.empty': 'Nenhuma conversa para adicionar.',
   'community.conversations.add.done': 'Conversa adicionada.',
   'community.conversations.add.failed': 'Não foi possível adicionar. Tente novamente.',
+  'community.conversations.add.tooMany': 'No máximo {limit} pessoas podem entrar de uma só vez numa comunidade.',
   'community.conversations.add.refused': 'Não pode adicionar esta conversa.',
   'community.conversations.add.search': 'Pesquisar uma conversa',
   'community.conversations.add.otherCommunity': 'Outra comunidade',

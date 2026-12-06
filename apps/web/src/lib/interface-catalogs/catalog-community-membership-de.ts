@@ -70,6 +70,7 @@ const deCommunityMembership = {
   'community.conversations.add.empty': 'Keine Unterhaltung zum Hinzufügen.',
   'community.conversations.add.done': 'Unterhaltung hinzugefügt.',
   'community.conversations.add.failed': 'Hinzufügen fehlgeschlagen. Versuche es erneut.',
+  'community.conversations.add.tooMany': 'Höchstens {limit} Personen können einer Community auf einmal beitreten.',
   'community.conversations.add.refused': 'Du kannst diese Unterhaltung nicht hinzufügen.',
   'community.conversations.add.search': 'Unterhaltung suchen',
   'community.conversations.add.otherCommunity': 'Andere Community',
