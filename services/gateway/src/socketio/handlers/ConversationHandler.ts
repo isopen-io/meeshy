@@ -529,7 +529,7 @@ export class ConversationHandler {
    * Le lecteur que la porte des statistiques interroge : l'inscrit par son
    * `User.id`, l'invité de lien par son `Participant.id` — jamais la clé de
    * `connectedUsers`, qui est un jeton de session. `null` quand le socket n'est
-   * plus connu : la porte n'a alors rien à relire.
+   * plus connu : la porte, ne sachant pas qui lit, reste alors fermée.
    */
   private _historyReaderOf(socket: Socket): HistoryReader | null {
     const key = this.socketToUser.get(socket.id);

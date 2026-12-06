@@ -49,7 +49,11 @@ export async function resolveLiveStatsWindow(
   params: { readonly conversationId: string; readonly reader: HistoryReader | null },
 ): Promise<LiveStatsWindow> {
   const { conversationId, reader } = params;
-  if (conversationId === GLOBAL_CONVERSATION || !reader) return WHOLE;
+  if (conversationId === GLOBAL_CONVERSATION) return WHOLE;
+  // Une porte qui ne sait pas QUI lit n'ouvre pas : sans lecteur, aucune des
+  // deux questions (lien échu, plancher) n'a de réponse, et « tout » est
+  // précisément ce qu'elle refuse à un lecteur à plancher.
+  if (!reader) return CLOSED;
 
   if (await readerShareLinkHasExpired(prisma, { conversationId, reader })) return CLOSED;
 

@@ -95,14 +95,16 @@ function makePrisma({ link, shareLinkId }: { link: LinkRow; shareLinkId: string 
   };
 }
 
-function makeHandler(prisma: unknown) {
-  const connectedUsers = new Map([
-    [USER_ID, { id: USER_ID, socketId: SOCKET_ID, isAnonymous: false, language: 'fr', resolvedLanguages: [], userId: USER_ID }],
-  ]);
+function makeHandler(prisma: unknown, { registered = true }: { registered?: boolean } = {}) {
+  const connectedUsers = new Map(
+    registered
+      ? [[USER_ID, { id: USER_ID, socketId: SOCKET_ID, isAnonymous: false, language: 'fr', resolvedLanguages: [], userId: USER_ID }]]
+      : [],
+  );
   return new ConversationHandler({
     prisma: prisma as never,
     connectedUsers: connectedUsers as never,
-    socketToUser: new Map([[SOCKET_ID, USER_ID]]),
+    socketToUser: new Map(registered ? [[SOCKET_ID, USER_ID]] : []),
     readStatusService: { measureUnreadCount: jest.fn() } as never,
     presenceViewer: jest.fn<any>().mockResolvedValue({ userId: USER_ID, role: 'USER' }),
     presenceVisibility: { resolveForPresenceEvent: jest.fn<any>().mockResolvedValue(new Map()) } as never,
@@ -169,6 +171,24 @@ describe('conversation:stats passe la porte de GET /conversations/:id/stats (#19
     const socket = makeSocket();
 
     await expect(makeHandler(prisma).sendConversationStatsToSocket(socket, CONV_ID)).resolves.toBeUndefined();
+
+    expect(emittedStats(socket)).toHaveLength(0);
+  });
+
+  /**
+   * Une porte qui ne sait pas QUI lit n'ouvre pas : un socket que les tables de
+   * connexion ne connaissent plus (déconnexion pendant la jonction) ne reçoit
+   * jamais l'agrégat de toute la conversation — le défaut d'avant aurait servi
+   * précisément ce que la porte refuse au lecteur à plancher.
+   */
+  it('un socket dont le lecteur est INCONNU ne reçoit rien — fail-closed', async () => {
+    const { prisma } = makePrisma({
+      link: { id: 'lien', allowViewHistory: false, expiresAt: null },
+      shareLinkId: 'lien',
+    });
+    const socket = makeSocket();
+
+    await makeHandler(prisma, { registered: false }).sendConversationStatsToSocket(socket, CONV_ID);
 
     expect(emittedStats(socket)).toHaveLength(0);
   });
