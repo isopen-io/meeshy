@@ -230,12 +230,16 @@
     <string name="settings_account_row_signed_in">Sesión iniciada</string>
     <string name="settings_accounts_add">Añadir una cuenta</string>
     <string name="settings_active_sessions">Sesiones activas</string>
+    <string name="settings_annex_folded">Plegados</string>
+    <string name="settings_annex_title">Más ajustes</string>
+    <string name="settings_annex_unfolded">Desplegados</string>
     <string name="settings_back">Atrás</string>
     <string name="settings_blocked_users">Usuarios bloqueados</string>
     <string name="settings_data_export_button_done">Exportación completada</string>
     <string name="settings_data_export_hint_exporting">Exportando</string>
     <string name="settings_data_export_hint_start">Inicia la exportación de tus datos</string>
     <string name="settings_delete_account">Eliminar cuenta</string>
+    <string name="settings_delete_account_hint">Elimina tu cuenta de forma permanente</string>
     <string name="settings_dnd">No molestar</string>
     <string name="settings_dnd_time_picker_dismiss">Cancelar</string>
     <string name="settings_email_notifications">Correo</string>
@@ -281,6 +285,7 @@
     <string name="settings_notif_type_reply">Respuestas</string>
     <string name="settings_notif_type_story_reaction">Reacciones de historias</string>
     <string name="settings_notif_vibrations">Vibraciones</string>
+    <string name="settings_notifications_open_hint">Sonidos, vibraciones y lo que se te notifica</string>
     <string name="settings_notifications_title">Notificaciones</string>
     <string name="settings_open_source_licenses">Licencias de código abierto</string>
     <string name="settings_packs_domain">Tipo de paquete</string>
@@ -294,7 +299,10 @@
     <string name="settings_section_account">Cuenta</string>
     <string name="settings_section_appearance">Apariencia</string>
     <string name="settings_section_data">Datos</string>
+    <string name="settings_section_data_storage">Datos y almacenamiento</string>
     <string name="settings_section_help">Ayuda</string>
+    <string name="settings_section_interface_features">Funciones de la interfaz</string>
+    <string name="settings_section_media">Multimedia</string>
     <string name="settings_section_notifications">Notificaciones</string>
     <string name="settings_section_tools">Herramientas</string>
     <string name="settings_section_transcription">Transcripción</string>

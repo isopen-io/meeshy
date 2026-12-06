@@ -230,12 +230,16 @@
     <string name="settings_account_row_signed_in">Conectado</string>
     <string name="settings_accounts_add">Adicionar uma conta</string>
     <string name="settings_active_sessions">Sessões ativas</string>
+    <string name="settings_annex_folded">Recolhidas</string>
+    <string name="settings_annex_title">Mais configurações</string>
+    <string name="settings_annex_unfolded">Expandidas</string>
     <string name="settings_back">Voltar</string>
     <string name="settings_blocked_users">Usuários bloqueados</string>
     <string name="settings_data_export_button_done">Exportação concluída</string>
     <string name="settings_data_export_hint_exporting">Exportando</string>
     <string name="settings_data_export_hint_start">Inicia a exportação dos seus dados</string>
     <string name="settings_delete_account">Excluir conta</string>
+    <string name="settings_delete_account_hint">Exclua sua conta permanentemente</string>
     <string name="settings_dnd">Não perturbe</string>
     <string name="settings_dnd_time_picker_dismiss">Cancelar</string>
     <string name="settings_email_notifications">E-mail</string>
@@ -281,6 +285,7 @@
     <string name="settings_notif_type_reply">Respostas</string>
     <string name="settings_notif_type_story_reaction">Reações dos stories</string>
     <string name="settings_notif_vibrations">Vibrações</string>
+    <string name="settings_notifications_open_hint">Sons, vibrações e o que é notificado para você</string>
     <string name="settings_notifications_title">Notificações</string>
     <string name="settings_open_source_licenses">Licenças de código aberto</string>
     <string name="settings_packs_domain">Tipo de pacote</string>
@@ -294,7 +299,10 @@
     <string name="settings_section_account">Conta</string>
     <string name="settings_section_appearance">Aparência</string>
     <string name="settings_section_data">Dados</string>
+    <string name="settings_section_data_storage">Dados e armazenamento</string>
     <string name="settings_section_help">Ajuda</string>
+    <string name="settings_section_interface_features">Recursos da interface</string>
+    <string name="settings_section_media">Mídia</string>
     <string name="settings_section_notifications">Notificações</string>
     <string name="settings_section_tools">Ferramentas</string>
     <string name="settings_section_transcription">Transcrição</string>

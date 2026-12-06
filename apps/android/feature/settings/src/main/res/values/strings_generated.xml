@@ -230,12 +230,16 @@
     <string name="settings_account_row_signed_in">Signed in</string>
     <string name="settings_accounts_add">Add an account</string>
     <string name="settings_active_sessions">Active sessions</string>
+    <string name="settings_annex_folded">Collapsed</string>
+    <string name="settings_annex_title">More settings</string>
+    <string name="settings_annex_unfolded">Expanded</string>
     <string name="settings_back">Back</string>
     <string name="settings_blocked_users">Blocked users</string>
     <string name="settings_data_export_button_done">Export complete</string>
     <string name="settings_data_export_hint_exporting">Exporting</string>
     <string name="settings_data_export_hint_start">Starts exporting your data</string>
     <string name="settings_delete_account">Delete account</string>
+    <string name="settings_delete_account_hint">Permanently delete your account</string>
     <string name="settings_dnd">Do not disturb</string>
     <string name="settings_dnd_time_picker_dismiss">Cancel</string>
     <string name="settings_email_notifications">Email</string>
@@ -281,6 +285,7 @@
     <string name="settings_notif_type_reply">Replies</string>
     <string name="settings_notif_type_story_reaction">Story reactions</string>
     <string name="settings_notif_vibrations">Vibrations</string>
+    <string name="settings_notifications_open_hint">Sounds, vibrations and what you\'re notified about</string>
     <string name="settings_notifications_title">Notifications</string>
     <string name="settings_open_source_licenses">Open source licenses</string>
     <string name="settings_packs_domain">Pack type</string>
@@ -294,7 +299,10 @@
     <string name="settings_section_account">Account</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_section_data">Data</string>
+    <string name="settings_section_data_storage">Data and storage</string>
     <string name="settings_section_help">Help</string>
+    <string name="settings_section_interface_features">Interface features</string>
+    <string name="settings_section_media">Media</string>
     <string name="settings_section_notifications">Notifications</string>
     <string name="settings_section_tools">Tools</string>
     <string name="settings_section_transcription">Transcription</string>

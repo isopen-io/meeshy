@@ -74,7 +74,6 @@ internal fun NotificationTypesEditor(
                 label = labels.getValue(item.type),
                 subtitle = notificationTypeSubtitleRes(item.type)?.let { stringResource(it) },
                 checked = item.enabled,
-                enabled = notifications.pushEnabled,
                 onCheckedChange = { onToggleType(item.type, it) },
             )
         }
