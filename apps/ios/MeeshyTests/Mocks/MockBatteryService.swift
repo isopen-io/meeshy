@@ -17,6 +17,10 @@ final class MockBatteryService: BatteryServiceProviding, @unchecked Sendable {
     var emitterSettingsResult: Result<BatteryEmitterSettings, Error> = .success(BatteryEmitterSettings(sharingEnabled: true))
     var updateEmitterSettingsResult: Result<BatteryEmitterSettings, Error>?
     var reportResult: BatteryReportOutcome = .tracked
+    var askResult: BatteryAskOutcome = .asked(askId: "a1", at: Date(timeIntervalSince1970: 0))
+    var answerAskResult: BatteryAskAnswerOutcome = .answered(at: Date(timeIntervalSince1970: 0))
+    private(set) var askCalls: [(userId: String, own: BatteryReport?)] = []
+    private(set) var answerAskCalls: [(askId: String, answer: BatteryAskAnswer, report: BatteryReport)] = []
 
     private(set) var pullCallCount = 0
     private(set) var updatePersonSettingsCalls: [BatteryPersonSettingsUpdate] = []
@@ -49,6 +53,16 @@ final class MockBatteryService: BatteryServiceProviding, @unchecked Sendable {
     }
 
     func report(_ report: BatteryReport) async -> BatteryReportOutcome { reportResult }
+
+    func ask(userId: String, own: BatteryReport?) async -> BatteryAskOutcome {
+        lock.withLock { askCalls.append((userId, own)) }
+        return askResult
+    }
+
+    func answerAsk(askId: String, answer: BatteryAskAnswer, report: BatteryReport) async -> BatteryAskAnswerOutcome {
+        lock.withLock { answerAskCalls.append((askId, answer, report)) }
+        return answerAskResult
+    }
 }
 
 /// `BatteryReportingProviding` qui ne lit aucun appareil.
