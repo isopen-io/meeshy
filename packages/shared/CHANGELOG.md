@@ -1,5 +1,993 @@
 # @meeshy/shared
 
+## 1.51.0
+
+### Minor Changes
+
+- Changements automatiques détectés :
+
+  - une liste recouverte par un écran poussé ne parle plus aux disques flottants — ouvrir une conversation depuis Amis gelait l'app
+  - « Choisir un autre fichier » rouvre vraiment le sélecteur — le setter de l'alerte réécrivait l'état du composeur depuis sa copie et effaçait la porte retenue
+  - les routes « Tu as la charge ? » ne sont plus classées deux fois
+  - la porte d'émission de battery:ask ne caste plus vers never
+  - les trois budgets au-dessus de leur plafond reçoivent la moitié manquante de leur relèvement
+  - la carte d'un contenu repartagé s'allonge et rebondit au toucher, et son lien de partage suit sa nature
+  - une liste de Contacts défilée sous les disques flottants les efface jusqu'à son retour en haut — plus aucune ligne recouverte après le défilement
+  - « Choisir un autre fichier » attend que l'alerte soit PARTIE avant de rouvrir le sélecteur — elle n'avait pas encore commencé sa fermeture quand la porte partait
+  - les tests du SDK compilent sous Xcode 26, et le niveau du Jeu garde la phrase d'iOS en allemand
+  - un raccroché avant l'accusé de call:join quitte l'appel une fois la jointure acquittée (#22196)
+  - les deux gates d'événements socket laissent dev vert — « Tu as la charge ? » inventoriée
+  - Notifications et Supprimer le compte se lisent sans phrase d'aide, comme iOS
+  - la ville des publications laisse dev vert — libellé de console, routes « Tu as la charge ? » en attente de leur client web, pages juridiques à leur nouvelle longueur
+  - importer R du module dans le texte du refus d'ajouts (#22208)
+  - la pastille de cercle se pose en bas à gauche de l'avatar
+  - le refus « au plus N personnes d'un coup » se dit dans la langue de l'utilisateur (#22208)
+  - la zone de ville importe SwiftUI pour ses couleurs
+  - dev repasse au vert — deinit non isolée du tiroir, icône de la messagerie par MeeshyIcons, budget des Réglages Android relevé
+  - « Tu as la charge ? » remplace « Demander un relevé »
+  - glyphe batterie au chiffre intérieur et relevé courant pour « Tu as la charge ? »
+  - une publication plantée sur sa ville d'origine se dessine en zone nommée
+  - « Invitations « ensemble » de mes Proches » se coupent depuis les réglages de notification (#17989)
+  - la publication emporte sa ville d'origine, arrondie à la grille CITY
+  - une publication plantée à sa ville d'origine se dessine en zone libellée
+  - chaque publication part avec sa ville d'origine
+  - réglage « Joindre ma ville à mes publications »
+  - « Tu as la charge ? » remplace « Demander un relevé », modale, snackbar et glyphe d'avatar
+  - modale « X demande si tu as la charge » et réponse reçue sur l'avatar
+  - notification « Tu as la charge ? » à actions Oui / Non
+  - aimer au-delà de la limite du jour défait le cœur et dit l'heure de reprise (#22300)
+  - contrats et dépôt de « Tu as la charge ? »
+  - ville d'origine des publications — originPosition, réglage et geoSource
+  - « Tu as la charge ? » — modèles, socket, REST et type de notification
+  - plus de bande vide sous la barre d'état (cloche, bandeau du joueur)
+  - une publication placée par sa ville se dessine en zone
+  - la ville d'origine part avec chaque publication
+  - le chiffre du niveau s'écrit dans l'icône, posée en haut à gauche de l'avatar
+  - le push des épisodes ignore les genres ask/answer, servis par batteryAskPush
+  - ville d'origine des publications et « Tu as la charge ? » — passerelle et contrats
+  - un balayage depuis Récents s'arrête sur Stickers, plus sur Emoji
+  - un accusé de call:initiate arrivé après le raccroché ferme l'appel et n'ouvre rien (#22195)
+  - un sticker choisi dans le tiroir rejoint la zone d'attachement et part à l'envoi comme message-sticker
+  - la grille du tiroir montre toujours ses cercles, et une pièce jointe porte son rang dans la zone
+  - dans un fil de commentaires, la porte Fichier ne propose que ce qu'un commentaire porte, et le tiroir a son onglet Récents
+  - les onglets du kit se disent au lecteur d'écran à la hauteur dessinée — sous le tiroir ils s'étiraient à 150 pt et chevauchaient la grille
+  - la réserve sous les disques flottants ne pousse plus la première ligne sous le disque suivant
+  - « Choisir un autre fichier » rouvre le sélecteur une fois l'alerte partie — UIKit retirait la feuille demandée pendant sa fermeture
+  - l'opacité de l'aide de la plaque d'enregistrement est typée, Xcode 26 ne la juge plus ambiguë
+  - emoji et accent du détail, rôle sous le nom des membres, Quitter distinct de Supprimer
+  - un drapeau de montage se RÉARME — sinon StrictMode le laisse à `false` pour la session (#22343)
+  - les chaînes des rangées retirées quittent le module, leurs gardes disent leur absence
+  - une annonce tardive n'existe pas — l'entrée de l'annonceur devient inerte au démontage
+  - le refus d'un geste plus gros que le plafond se dit avec le plafond servi (#22208)
+  - les Réglages en deux strates d'iOS, Mes contenus au Profil, plus rien de grisé
+  - cinq clés du jeu que iOS dit déjà reviennent au catalogue partagé (#17695)
+  - une page de la fenêtre récente n'efface plus rien sous sa coupe, ni une page vide — ne plus servir n'est pas supprimer
+  - contacts_discover_pending et feed_pending_chip restent écrits, pas juste android-only
+  - à 360 dp, « Laisser un message » et « Raccrocher » tiennent entiers côte à côte
+  - l'opacité de l'indice du micro maintenu se calcule en Double
+  - dev recompile sous Xcode 26 et repasse le cliquet du texte natif
+  - journal, fin d'appel et appel entrant comme iOS
+  - l'avatar d'une rangée de la cloche porte la présence vivante de l'acteur, comme iOS
+  - le fond de conversation se compare hors du fil principal — SwiftUI ignorait sa conformité isolée et réévaluait le décor à clé égale
+  - le socle et la colonne de la scène suivent iOS
+  - la sonde du haut de liste des disques flottants a une deinit non isolée
+  - contacts_discover_pending et feed_pending_chip passent android-only
+  - la sonde du décor arrive en valeur — une lecture d'environnement le réévaluait malgré .equatable()
+  - la limite du jour d'un commentaire se dit dans la langue du lecteur, et le commentaire ne se rejoue plus jusqu'à minuit (#9670)
+  - le décor figé du fond de conversation ne se réévalue plus quand l'écran se redessine pour autre chose
+  - la section « En attente » des contacts et la puce d'une publication en file suivent les clés iOS vivantes, contacts.requests.pending a quitté le catalogue
+  - le bouton garder de la plaque prend l'encre du thème, lisible sur la plaque claire
+  - l'ouverture d'une conversation se mesure — signposts ConversationBackground.body et Conversation.firstRender
+  - la racine ne se recompose plus quand la fenêtre réédite sa configuration, le catalogue d'apparence ne recompose plus tout l'arbre
+  - sur iOS, on coupe les invitations « ensemble » d'une personne ou de tous (#17988)
+  - un réel vidéo ne montre jamais de noir ni de flash gris, et TalkBack le met en pause
+  - la feuille Sources montre la progression d'un téléchargement sur sa tuile, et un échec se dit par un toast traduit sans jamais remettre de pièce
+  - une rafale d'essais n'en réserve qu'un, deux créations simultanées un seul coffre (#22272)
+  - le premier coffre se crée et le lien de destruction sert, sur MongoDB réel (#22267)
+  - le lecteur monte du bas, son attente ne clignote plus, une story vidéo ne montre plus de noir avant sa première image
+  - les index des huit collections de My Kernel, ContactAlias et FriendSuggestion, uniques compris (#22266)
+  - la croix de la caméra ouverte depuis une conversation dit « Fermer la caméra », le composeur de story garde « Revenir à la scène »
+  - une relecture plus ancienne que mon compte ne lève plus la garde d'une modification encore en vol
+  - un éphémère échu balayé emporte ses traductions, sous l'id local comme serveur
+  - la poignée du tiroir lit le doigt dans l'espace de l'écran — le tiroir suit 1 pour 1 au lieu d'une demi-course, et le cadenas du micro reste muet tant que la prise n'est pas verrouillée
+  - le témoin de la fiche profil ne se dit plus témoin de #18937, qu'il ne pouvait pas faire échouer
+  - la documentation du cache de traductions ne décrit plus des caches de transcription retirés
+  - une relecture de mon compte plus ancienne qu'un changement reçu d'un autre appareil ne le défait plus
+  - sans filigrane de contiguïté, le rattrapage repart du plus ancien message serveur détenu et ne laisse plus de trou invisible
+  - la garde de cohésion de MessagePersistenceActor ne grossit pas pour le tamponnage d'une modification
+  - une modification tamponnée avant sa ligne emporte les traductions de l'ancien texte
+  - la garde de cohésion se verrouille sur le gain des commentaires resserrés
+  - une traduction arrivée avant la ligne de son message attend cette ligne et se juge sur elle, au lieu d'être gravée orpheline
+  - un enrichissement se garde tant que le contenu qu'il double se garde en clair, une seule loi pour le socket, le REST et le cache de fil
+  - une revalidation qui sert la même bande ne la repeint plus
+  - la bande « mes communautés » d'un compte ne s'affiche plus sous un autre
+  - le tiroir du (+) suit le doigt sur sa poignée et le cadenas du micro se montre à mesure qu'on monte ; relâcher sous le seuil revient par le ressort du kit
+  - la plaque passe par MeeshyIcons, le rôle Sticker entre dans la table des symboles
+  - le micro maintenu n'éteint plus le glissé vers le bas, n'envoie que ce qui est enregistré, et la barre de format reste au-dessus de la rangée
+  - la prise vocale occupe toute la plaque, les portes de la bande ont une cible de 44 dp, comme sur iOS
+  - glisser le micro vers le haut verrouille vraiment la prise — le doigt se lit dans l'espace de l'écran
+  - le micro se maintient — relâcher envoie le vocal, glisser à gauche annule, vers le haut verrouille
+  - un geste plus gros que le plafond se dit avec le plafond servi, sans proposer de réessayer (#22208)
+  - le premier écran du volet Notifications passe à 50 mots, décision du porteur
+  - les quatre chaînes de « moi sur la carte » entrent au manifeste
+  - le budget du volet Notifications dit ce que l'écran mesure, 188/47 au lieu des 188/45 que son lot n'a jamais tenus
+  - la barre de la fiche d'un membre câble onIngest, un dépôt ou un collage devient une pièce ou du texte
+  - le paiement d'une mission en duo se scelle dans sa transaction et ne se verse qu'une fois
+  - « Visible par N personnes » positionnel et avec les quantités CLDR de chaque langue
+  - la barre de la fiche d'un membre accepte le dépôt et le collage d'une pièce, et l'aperçu Debug de la barre les câble aussi
+  - en aperçu de conversation, le sticker garde sa porte dans la rangée — l'onglet d'un (+) caché n'est pas un chemin
+  - les chaînes de « moi sur la carte » entrent au manifeste, map_locate n'est plus orpheline
+  - moi sur la carte comme iOS #22230 — batterie sous l'épingle, humeur de mon statut, carte de configuration en verre clair, quatre états d'accès et poignée
+  - ma batterie sous mon épingle, seuils du contrat partagé comme Android
+  - mon épingle porte ma batterie et ma carte de configuration est ouverte d'office, même sur une carte vide
+  - sur la carte, ma batterie se lit sur mon épingle et ma fiche s'ouvre d'office, avec « Tout arrêter »
+  - un geste plus gros que le plafond est refusé en 409 nommé, sans promettre de réessai (#20704)
+  - la rangée d'outils au repos n'a qu'une porte par feature — l'appui long sur la caméra ouvre la photothèque, rien ne passe sous la pastille de langue
+  - mon épingle ne cède plus la place à la nappe quand la carte vole sur moi
+  - « Bring de mes Proches » se coupe depuis les réglages de notification (#18834)
+  - ce qui est CITÉ dans du code n'est pas une réclamation, et le module s'importe
+  - le micro tardif d'un appel abandonné n'écrase plus ni ne termine l'appel suivant (#3575)
+  - « ce lot est-il déjà pris ? » devient une commande à code de sortie
+  - le sticker du tiroir repart comme un message-sticker, ses pages se montent à la première visite, et les panneaux emoji orphelins disparaissent
+  - la carte unifiée montre MOI comme iOS — épingle à mon avatar et mon humeur, position relevée à l'ouverture si l'accès est accordé, « ma position » demande l'accès, refus dit par la bannière
+  - le préchauffage de la base passe par EntryPoints.get, pas par le contexte d'application
+  - un raccroché avant l'accusé de call:initiate ferme la session par un seul call:end (#3575)
+  - la base chiffrée s'ouvre sur son propre fil dès attachBaseContext
+  - le démontage de session et la base chiffrée sortent de l'injection de l'Application
+  - stickers et emojis se choisissent dans les onglets du tiroir du (+) sans le quitter, leurs tuiles en double disparaissent
+  - le tiroir du (+) a ses onglets balayables Récents · Stickers · Emoji · Plus
+  - changer de génération et publier l'identité gardée ne s'entrelacent plus
+  - une sortie de session pendant la relecture hors du fil principal ne ramène jamais l'identité quittée
+  - première rangée de la liste Chats au démarrage à froid sur le S8, avant et après
+  - le tiroir du (+) reste ouvert pendant qu'on choisit, et le (+) porte le nombre de pièces jointes
+  - l'identité gardée se publie dès que le coffre répond, sans attendre le fil principal
+  - les rangées en mémoire attendent le lecteur et arrivent avec lui
+  - la réserve sous les disques flottants vit dans le contenu — l'en-tête repliable se replie dès le premier point, les feuilles ne réservent plus rien
+  - la première image connaît déjà le lecteur — un direct se titre par son pair, jamais « Conversation »
+  - la prose d'échec de MOT DE PASSE OUBLIÉ suit la langue d'interface (104w) (#22181)
+  - le crédit d'une mission du jour se scelle dans sa transaction et ne se verse qu'une fois (#22171)
+  - la première image de Chats peint les rangées que le cache a déjà décodées
+  - move onIngest before placeholder in ProfileQuickComposer
+  - le sceau d'une halte relit puis écrit la liste dans la transaction du crédit
+  - « Recevoir le talkie » dans les réglages de notification iOS et Android (#20707)
+  - le crédit du coffre et d'une halte du Voyage se scelle dans sa transaction et ne se verse qu'une fois
+  - les disques flottants ne recouvrent plus l'en-tête ni la première ligne de la vue Amis
+  - wire onIngest on ProfileQuickComposer's UniversalComposerBar
+  - mes amis et mes demandes gardent le même ordre d'une ouverture à l'autre
+  - les demandes « En attente » et « À répondre » ont la ligne plate d'un ami, la même dans Mes cercles
+  - un bloc d'état sans sortie se journalise en défaut au lieu de planter l'app Debug
+  - ouvrir un rapport de crash ne gèle plus l'app — la feuille montre un extrait borné et partage le rapport complet à la demande
+  - à 195 px, le titre d'une page d'administration se coupe et la liste ne l'élargit plus (#20633)
+  - le composeur lit le fil une fois par révision pour savoir quelles portes de pièce jointe ouvrir
+  - porte la deinit non isolée de #22093 (StoryPrivateReplyDesk, ConversationPollStores), rouge de dev qui empêche les tests iOS de tourner
+  - la puce de mode change dans l'image du toucher, la bascule du fil part l'image suivante
+  - démonter chaque racine React créée dans un témoin, jamais seulement la dernière
+  - la tête de la photothèque ne réévalue plus toute la barre, et le panneau fermé n'observe plus rien
+  - la rangée Script ne réserve plus de ligne basse vide sous chaque message, et le mode « Bulles par défaut » mort quitte le fil
+  - appuyer sur (+) ne gèle plus — la tête de la photothèque se lit hors du fil principal, reste en cache au-dessus du panneau et se revalide une fois
+  - « Choisir un autre fichier » repasse par la porte Fichier, le refus attend la fermeture de la feuille, et une copie abandonnée ne reste pas dans tmp
+  - un fichier se range dans la famille que la passerelle lui donne — un TIFF ou un PSD de 101 Mo passe, un MKV de 501 Mo est refusé
+  - les témoins #22123 vivent dans la classe de la fiche, pas dans celle des réglages globaux
+  - le carnet pose TalkBack sur la section, la règle ou le concept qu'il ouvre
+  - un fichier trop lourd est refusé dès l'ajout, avec un message traduit et « Choisir un autre fichier », et sa copie ne gèle plus l'app
+  - un fichier joint depuis la feuille Sources garde son nom d'origine
+  - les chaînes de la carte unifiée et de la réponse média entrent au manifeste
+  - le point d'appui d'une réponse à un média sort du motif d'explication
+  - Amis, fiche et ma page suivent iOS — aucune « aucun ami » avant le cache, suggestion sur une ligne, fiche ouverte en entier, interrupteurs de partage sur la face Actions, contact lu en édition seulement
+  - un fichier de la feuille Sources arrive dans la zone d'attachement et sa copie temporaire est retirée
+  - la tuile Fichier du (+) ouvre le sélecteur du système en un geste, la feuille Sources a sa propre tuile
+  - la fiche ouverte relit un réglage accordé à une personne depuis un autre de mes appareils (#22123)
+  - iOS route relation:settings-changed vers RelationEvents.settingsChanged (#22123)
+  - « Personne ici » et « Rien en commun » s'affichent sur la fiche d'un autre au lieu de planter en Debug
+  - la visionneuse du Kernel en échec propose aussi « Fermer », et l'aperçu indisponible ferme par une sortie explicite
+  - la carte s'ouvre sur le pays de l'appareil, et ses puces prennent l'encre du verre
+  - joindre un fichier trouvé dans les conversations le joint vraiment — il se lit par son identifiant
+  - le témoin « Tout rouvre chaque section » lit la bonne sémantique
+  - l'onglet Kernel de la feuille Sources ne plante plus, une annulation n'est plus une panne, et joindre un résultat se voit
+  - sous Android 9, l'activité se voile entièrement de noir sous la visionneuse, et la rangée d'émojis s'ouvre au-dessus du chrome voilé
+  - la recherche de fichiers des conversations trouve enfin ses fichiers — elle décode la page { attachments } de la passerelle
+  - la carte unifiée s'ouvre sur le monde, pas en (0, 0), et pose puces et rail comme iOS
+  - le plein écran d'une image porte les actions d'iOS, son menu ⋯ reste dans l'écran et le noir couvre les barres d'Android 9
+  - ajouter un fichier depuis le (+) ne plante plus — la feuille Sources charge, se rattrape et mène aux Fichiers
+  - ce que j'accorde à une personne se relit aussi à la reconnexion du socket (#19397)
+  - un réglage accordé à une personne se met à jour sur mes autres appareils (#19397)
+  - la réaction de la bulle chevauche son coin sous l'heure, plus de ligne vide au-dessus d'une carte, carte de contenu et aperçu de lien posés comme sur iOS
+  - la réponse privée à une story et les sondages d'une conversation ont une deinit non isolée (#22092)
+  - un décor Lottie se lit type d'abord — un dégradé dont « g » précède « ty » ne fait plus tomber l'app
+  - le carnet des règles pose VoiceOver sur ce qu'il ouvre (#22021)
+  - on signale une communauté depuis son détail (#21975)
+  - un effacement de ma ville servi par la revalidation s'applique (#22061)
+  - la feuille « Nouveau sondage » a une deinit non isolée, xctest ne meurt plus au démontage (#22080)
+  - le signalement d'une communauté compile et tient le cliquet du bavardage (#21976)
+  - la feuille des résultats isole loadVoterNames sur le MainActor
+  - trois fermetures async stockées prennent le MainActor, la pellicule du profil charge son image par PickedMedia, une clé sans lecteur quitte le catalogue
+  - chaque page dédiée du Jeu mène, par « Comment ça marche », à son entrée du carnet (#22070)
+  - ProfileAcquaintanceSection retrouve ses imports SwiftUI et MeeshySDK
+  - sous l'API 31, ni le fond ni le verre n'allouent de GraphicsLayer
+  - ma fiche de la carte unifiée repeint la présence de ses destinataires en direct (LivePresence)
+  - « Dispo pour un appel » et « je ne me sens pas bien » ouvrent la fiche par le routeur, qui referme d'abord la surface présentée
+  - le Kernel tient les gardes du kit — durées et tailles par MediaFormat, marges par MeeshySpacing, barre sémantique, pellicule par fichier sans transcodage, fermeture du code isolée sur le MainActor
+  - on signale une communauté depuis son détail (#21976)
+  - la Ligue, la Saison, la Vitrine, l'Atlas, le Prestige, les Défis, les Succès et les Réglages mènent chacun à leur entrée du carnet (#22056)
+  - sans :has(), la section transcription de la fiche reste visible (#21935)
+  - le filet de la fiche prend la teinte de séparateur, et la transcription s'aligne sur son titre (#21935)
+  - les annonces d'un proche passent par un toast qui ouvre sa fiche, sa carte ou notre conversation
+  - relecture t3 — gate check-links remis au vert, « Tout voir » dans l'en-tête, pas de « expiré » dit deux fois (#21955)
+  - la recherche du journal se peint sur le fond déclaré (#{"message":"Validation Failed","errors":[{"value":"","resource":"Issue","field":"milestone","code":"invalid"}],"documentation_url":"https://docs.github.com/rest/issues/issues#create-an-issue","status":"422"})
+  - les feuilles de sondage recompilent sur dev (opt-in Material et fermeture par la portée de la feuille)
+  - le témoin de la plaque d'enregistrement rejoint le groupe où le projet l'inscrit (#21961)
+  - la fiche d'un concept montre l'instant d'abord, et « Comment ça marche » ouvre le carnet à son entrée (#22031)
+  - « Voir les résultats » ouvre les résultats du sondage en direct (#12640)
+  - créer un lien le copie et la fiche annonce « Lien créé et copié » (#21955)
+  - les glyphes et libellés des tuiles du détail sur une même ligne, et la cascade des cartes n'est qu'un fondu sous mouvement réduit (#21932)
+  - la fiche d'une communauté perd sa carte « Informations » à une ligne, la date rejoint la rangée rôle · membres (#21955)
+  - « Réessayer » montre qu'il relit, sur la panne d'une liste, d'une fiche et des mesures (#21955)
+  - un message de sondage montre sa carte et se vote dans le fil (#12640)
+  - la page d'adhésion d'un visiteur ne dit « Se connecter » qu'une fois (#21955)
+  - le parrainage met « Inviter quelqu'un » avant ses liens paginés, dit l'échec d'une invitation dans sa feuille, et limite ses filleuls à cinq comme iOS (#21955)
+  - la configuration n'attend plus le lien qu'elle ne lit plus, et un lien créé garde sa conversation (#21955)
+  - la fiche d'un lien de partage se titre par son nom, mène à sa conversation, dit ses entrées et ses échecs une fois, et vibre comme iOS (#21955)
+  - le rebond vit dans le kit, la section de transcription se cache en CSS, jetons et registre justes (#21935)
+  - la courbe d'un lien de suivi lit cinquante clics comme iOS, se dit au singulier, et un échec de mesures se dit une seule fois (#21955)
+  - section « Amis » active à l'ouverture, « En attente » dedans, et deux gestes par ami
+  - la vue Amis s'ouvre sur ses amis, Cercles et Carnet passent dans l'en-tête
+  - le fil ouvre son appareil photo ou ses pièces jointes à la demande de la surface qui l'ouvre
+  - l'entrée de la surcouche d'appui long prend le ressort partagé d'iOS
+  - une courbe de clics qui n'a pas pu se lire ne dit plus « aucun clic » (#21955)
+  - au repos les disques flottants laissent libres la tête et la première conversation, et la rangée tient ses trois lignes dans 84 dp
+  - pendant une prise vocale, toute la plaque de la barre de saisie est l'enregistreur (#21961)
+  - un message de sondage se reconnaît dans le modèle servi à l'app (#12640, #22014)
+  - les tuiles du détail se partagent la rangée au poids de leur libellé, la taille suit la tuile, et le gate mesure le libellé contre sa tuile (#21932)
+  - la ligne rôle-membres s'enfonce sous le doigt comme les écrans de communauté, et check-links attend l'interrupteur au lieu d'un délai fixe (#21955)
+  - le voile et le menu de l'appui long ne laissent plus lire le fil
+  - aucun pourcentage au repos ni à la fin, et le pied d'une bulle audio suit sa rangée
+  - « Voir les résultats » ouvre les résultats en direct d'un sondage (#21277)
+  - la tête au repos se fournit sans grossir MeeshyApp (budget de 400 lignes tenu)
+  - le (+) du composeur propose Sondage et sa feuille de création (#12640)
+  - une carte de communauté s'enfonce sur le ressort Meeshy en faisant pivoter son médaillon, et les cartes qui arrivent montent en cascade (#21932)
+  - le second appel, la feuille de refus, la note et « Reprendre » arrivent et répondent au doigt (#21935)
+  - Créer, Enregistrer et Supprimer montrent l'anneau du kit pendant l'envoi, et l'image envoyée remplace l'aperçu une fois décodée (#21932)
+  - un sondage se lit et se vote dans le fil (#21277)
+  - l'écran Membres enchaîne les décisions, fait glisser chaque ligne d'une section à l'autre, rebondit ses comptes et distingue chaque rôle par son glyphe (#21932)
+  - la liste des communautés et ses membres se rechargent en tirant vers le bas, comme iOS (#21932)
+  - la carte d'une communauté dit sa description sous son nom, comme iOS (#21932)
+  - chaque page dédiée du Jeu mène à sa place dans le carnet des règles
+  - la feuille d'ajout propose aussi une conversation d'une autre communauté, en ambre avec son effectif, et confirme son déplacement ; son échec de chargement se dit (#21932)
+  - le (+) du composeur ouvre la création d'un sondage (#21277)
+  - le parrainage offre « Inviter quelqu'un », une feuille qui envoie l'invitation par e-mail comme ReferralInviteSheet (#21955)
+  - la feuille Inviter garde les personnes choisies en pastilles retirables, son focus à l'encre de marque (#21932)
+  - le journal, la fiche et le pavé se manient comme CallsTab et CallDetailSheet
+  - les tuiles du détail tiennent leur libellé sur une ligne, l'ajout de conversation porte une bulle marquée d'un plus, un refus porte une croix (#21932)
+  - le socle « sondage » du Swift SDK — modèles, bornes, service, temps réel, vote optimiste (#12640)
+  - la bannière in-app entre, revient et sort sur les ressorts du kit, et le seuil de l'aperçu se sent (#21983)
+  - sur les fiches, copier et basculer « Actif » se confirment sur place, au toucher et à l'oreille, sans seconde pastille (#21955)
+  - la cloche replie une notification supprimée et rend le focus à la suivante ; « Supprimer » du menu part comme le glissé (#21983)
+  - une ligne retirée de la vue Amis se replie et rend le focus à sa voisine ; une page suivante monte sans attendre (#21983)
+  - les attentes du hub, des fiches, des arrivées et de l'invitation se peignent avec le squelette du kit (#21955)
+  - les sections de la vue Amis sont l'en-tête du kit, comptées comme iOS, et une suggestion range « Écrire » puis « Ajouter » au bord de fin (#21983)
+  - les cinq routes du sondage, son dépôt et ses décomptes en direct (#21277)
+  - « Personnes bloquées » se range derrière ⋯ de l'en-tête de la vue Amis, comme le menu d'iOS (#21983)
+  - un bouton d'envoi qui attend la passerelle tourne un anneau au lieu de pâlir comme un bouton désactivé (#21955)
+  - le lien d'une communauté tient à 320 et le détail n'ouvre plus d'espace vide (#21932)
+  - le rebond d'une bascule anime scale sur la courbe du kit, plus le transform de la pilule
+  - tout bouton de l'appel s'enfonce sur le ressort de la pilule et répond au doigt
+  - « Écrire » d'un ami montre l'attente pendant l'ouverture de sa conversation (#21983)
+  - un disque du kit occupé montre l'anneau d'attente et ignore le second toucher ; les gestes rapides de la cloche sont des boutons du kit (#21983)
+  - le (+) du composeur propose Caméra et Sticker (#21998)
+  - la page d'adhésion entre en scène en fondu, et « Plus » des chiffres déplie sa ventilation en glissé avec un chevron qui suit son état (#21955)
+  - la recherche générale glisse à l'ouverture et à la fermeture, ses onglets sont le segmenté du kit, son champ actif se voit (#21983)
+  - « Réessayer » et « Charger plus » de la recherche se pressent et montrent leur focus (#21983)
+  - les rangées du hub et des listes s'enfoncent sous le doigt, et « Voir les N arrivées » répond au toucher avant la liste (#21955)
+  - les recherches récentes appartiennent au compte qui les a faites et partent avec sa déconnexion (#21983)
+  - la fiche d'un lien de communauté pose Modifier dans le billet, ouvre la communauté par sa ligne rôle-membres, range « Copier l'identifiant » sous ⋯ et ferme ou rouvre les entrées en pied (#21955)
+  - resserrer l'espacement de la rangée d'actions d'une publication à 320px
+  - tenir fige et masque les actions, glisser vers le haut ouvre un plein écran qui boucle (Refs #21966)
+  - la fiche de suivi pose trois chiffres et la courbe des clics par période ; ses mesures et celles d'un lien de partage ont un squelette, un échec avec Réessayer et un fondu d'entrée (#21955)
+  - le (+) du composeur propose Sticker (#21998)
+  - la liste Chats avance de 92 dp par conversation et les disques flottants se garent sous le rail et les filtres
+  - un second toucher pendant la sortie d'une notification ne la fige plus (#21983)
+  - la fiche d'un lien de partage montre ses arrivées par pays, dans l'ordre d'iOS (#21955)
+  - un lien qui a compté des entrées remet son compteur à zéro depuis sa fiche, confirmé puis optimiste (#21955)
+  - poids du socle et cliquet d'appui remesurés sur l'arbre fusionné (#21932)
+  - un lien plafonné montre sa jauge d'entrées sous l'interrupteur, et la configuration ne la redit pas (#21955)
+  - inactif, l'interrupteur « Actif » dit ce que l'arrêt coupe, sur les trois fiches et en sept langues (#21955)
+  - les actions d'une fiche sont du verre de la page à la teinte de leur famille, l'état ne se dit qu'une fois et « Copié » ne devient plus un interrupteur (#21955)
+  - le bouton d'appel du pavé se nomme « Appeler », pas « Appel vocal »
+  - types de l'arbre fusionné — description des lignes de témoin, colonnes fixes de la grille, imports morts (#21932)
+  - la tuile d'ajout dit « Conversation », son nom complet reste à l'oreille, et les libellés des tuiles se coupent par césure (#21932)
+  - les états vides des communautés ne redoublent plus la tuile ni l'action d'en-tête (#21932)
+  - la liste des membres s'ouvre sur le créateur, dans sa section « Créateur » (#21932)
+  - une conversation de communauté dit sa description, son effectif discret en fin de ligne (#21932)
+  - l'annonce des liens passe par la pastille du kit, la fiche d'un lien de communauté s'appelle « Lien de communauté » (#21932)
+  - copier devient une coche qui rebondit, et les compteurs du détail rebondissent quand un geste les bouge (#21932)
+  - la barre d'une fiche de lien est la grille d'actions du kit, et chaque contrôle des liens répond au toucher (#21932)
+  - « Actif » se lit en clair, la feuille de suivi n'enregistre que du changé et n'échoit pas dans le passé (#21955)
+  - hors ligne, un écran de communauté le dit une fois, sans parler d'un geste absent (#21932)
+  - une demande d'adhésion tient sur une ligne, refuser et accepter en boutons ronds de 44 px (#21932)
+  - le geste d'adhésion d'un non-membre est une tuile de la rangée, à droite de « Membres » (#21932)
+  - sous l'API 31, les orbes du fond et les halos du Flux se peignent en dégradé radial, plus en disques nets
+  - le détail d'une communauté dit ses bilans dans la pastille du kit, et la feuille d'ajout a ses états (#21932)
+  - l'écran Membres annonce chaque geste par l'annonceur partagé, puis se tait (#21932)
+  - un fil déjà vu s'ouvre plein depuis la mémoire d'ouverture, jamais sur « Aucun message »
+  - la surcouche d'appui long se pose dans la fenêtre et mesure la bulle par sonde
+  - quitter une communauté garde la bande « Quitter » occupée jusqu'à la réponse, jamais un « Rejoindre » (#21932)
+  - les lignes de la vue Amis entrent en montée décalée, comme iOS (#21983)
+  - un ami se renomme depuis Mes amis, comme le menu « Renommer » d'iOS (#21983)
+  - « Écrire » d'une notification montre que le tap est pris (#21983)
+  - la vue Amis se manie comme iOS : identité qui ouvre le profil, recherche collante, Écrire du kit, bascules qui rebondissent (#21983)
+  - la recherche générale se ferme par un ✕ du kit, n'a qu'une croix et propose les recherches récentes (#21983)
+  - la rangée « Actif » du lien de communauté s'écrit à l'encre du thème (#21932)
+  - le rail et les gestes de la cloche confirment leur bascule, ses états viennent du kit (#21983)
+  - le glissé d'une notification emporte la rangée hors champ, sur les jetons du kit (#21983)
+  - l'échec d'un geste de la cloche se voit, et un geste rapide marque la notification lue (#21983)
+  - l'appui long sur un message ouvre la surcouche d'iOS
+  - « Répondre » à une story envoie sur place, le toast ouvre la conversation
+  - le fil s'ouvre sur son squelette, jamais vide, et ses halos ne recomposent plus à chaque image
+  - un proche injoignable ou joignable s'annonce par un toast bref qui ouvre son profil
+  - TalkBack sort du plein écran par une action nommée (Refs #21966)
+  - tenir fige et masque les actions, le plein écran boucle et la scène tient entière (Refs #21966)
+  - la fiche d'un lien de partage porte Copier · QR · Partager · Modifier, l'interrupteur Actif et un ⋯ pour Supprimer ; les fiches se titrent par leur famille (#21955)
+  - un contenu partagé se dit « Réel », « 3 réels », jamais par son lien
+  - le minuteur du squelette sort par l'annulation, et toMessage garde sa longueur
+  - les fiches de suivi et de communauté portent Copier · QR · Partager · Modifier, l'interrupteur Actif et Supprimer en bas (#21955)
+  - « Tout déverrouiller » et le code maître sortent de l'en-tête Chats et restent dans les Réglages, comme sur iOS
+  - les boutons pleins et outline des liens et de l'adhésion s'enfoncent sous le doigt (#21955)
+  - le QR agrandi est la feuille centrée du kit, avec un nom de lien possible (#21955)
+  - l'annonce d'un refus se lit comme un refus, par la pastille commune (#21955)
+  - la pièce jointe garde sa date servie, et le squelette de transcription tombe à 90 s
+  - une voix réveillée se rejuge sans relire les jetons du destinataire (#18034)
+  - la fiche du lien d'une communauté suit iOS — Copier · QR · Partager, la communauté par sa ligne, la pause en rangée Actif
+  - la visée d'une section vit dans son propre module, hors de la table des volets (#21807)
+  - « Enregistrer » des réglages d'une communauté passe dans l'en-tête, son résultat dessous
+  - écran Membres, Inviter dans l'en-tête et l'état vide, refus sous la ligne touchée
+  - les réglages, la Sécurité et « Mes appareils chiffrés » disent l'issue d'un geste par l'annonce partagée de l'application, un refus en rouge (#21807)
+  - la Vitrine d'un inconnu écrit avec la barre de composition de l'app
+  - changer de thème passe en fondu par une transition de vue, sous le jeton réduit des mouvements, et d'un coup sous « Réduire les animations » (#21807)
+  - la tuile et l'état vide ouvrent la feuille « Ajouter une conversation » à qui administre la communauté
+  - au repos, aucun pourcentage sous l'anneau ; sa place reste réservée
+  - les écrans My Kernel et la feuille des sources sont traduits dans les sept langues
+  - les boutons de l'appel s'enfoncent comme sur iOS et les bascules rebondissent (#21935)
+  - la garde de navigateur TROUVE Chromium au lieu de l'épingler (#21936)
+  - les champs dévoilés par « Plus » sont des rangées de la liste, marquées chacune, et le témoin d'entrée lit les animations gardées par prefers-reduced-motion (#21807)
+  - rappeler au choix vocal / vidéo, pavé et fiche qui répondent au geste (#21935)
+  - ajouter une de ses conversations à une communauté, optimiste avec retour arrière
+  - écrire et joindre sur la fiche d'un membre, sous les icônes d'appel
+  - un refus de fermeture ne remet que la ligne retirée, à sa place, sur la relecture arrivée entre-temps, et la fait rentrer en fondu (#21807)
+  - le détail d'une communauté porte ses gestes en une rangée de tuiles et ses comptes en une carte
+  - les onglets d'une communauté sont le segmenté et les pages du kit
+  - un mot de passe refusé marque le champ, le relie à l'alerte et y rend le focus ; l'alerte entre en fondu (#21807)
+  - le journal d'appels range filtres et recherche comme iOS (#21935)
+  - les attentes des communautés passent par le squelette du kit
+  - la feuille Inviter se ferme au geste, le bilan arrive ensuite
+  - l'adhésion optimiste laisse « Quitter la communauté » actif
+  - réglages d'une communauté, capsule Modifier en verre du kit et anneau pendant l'envoi
+  - le retour posé sur la bannière d'une communauté prend le verre du kit
+  - les demandes d'adhésion répondent au toucher par PRESS_FEEDBACK
+  - le pourcentage hote par hote comme iOS, le son d'un commentaire dans le lecteur, le fichier en tete, le transfert en pourcentage ; Retranscrire retire
+  - encadrées par les réglages, l'export et la suppression ne redisent pas le titre de l'en-tête (#21807)
+  - « Langues de traduction » ouvre le profil sur la section des langues, focus compris (#21807)
+  - les points d'attente des sous-titres tombent seuls à l'échéance
+  - la ligne sous l'anneau compte ses glyphes contourés
+  - « Envoyer un fichier » ouvre le sélecteur de la directe, sans présentation empilée — #21910 [xcodegen]
+  - Médias tient en une rangée « Téléchargement auto » qui ouvre son volet, et la galerie dit ce qu'elle n'enregistre jamais (#21807)
+  - l'onde du talkie bouge à chaque syllabe ; la note sans transcription réserve sa marge
+  - Partager sur la Vitrine, Parler et Envoyer un fichier sur les Actions (SDK) — #21910
+  - le volet Notifications porte les réceptions d'iOS — messages, conversations, contacts et groupes, fil social (#21807)
+  - le catalogue de l'app ne garde plus media.skipBack5s ni media.skipForward5s
+  - la Confidentialité dit que le chiffrement ne se défait pas et bascule l'analytique ; ensemble et talkie passent leur conséquence derrière un (i) (#21807)
+  - chaque rangée qui pousse un écran enfonce et vibre, et la phrase d'un cercle entre et sort en fondu (#21807)
+  - Supprimer le compte est un trait rouge sans fond, et le bouton d'une page de lien s'arme en fondu (#21807)
+  - la voix se nomme une fois, dit ce qu'elle garde, et son Réessayer répond au toucher (#21807)
+  - l'état bloqué montre son seul glyphe, pas des rangées fantômes (#21806)
+  - un chiffre du kit compte pour un mot, un remplissage translucide se mesure au pire fond (#21806)
+  - sans cadre dans un message, vide resserre sous l'anneau, onde du talkie en direct
+  - la pilule de jour suit le jeton rise du kit iOS, et check-curve le lit dans MeeshyMotionRecipe.swift
+  - la leçon du 2026-12-05 sur le focus d'une couche montée ouvre sur son titre `## `
+  - le bandeau hors ligne et la page éditeur entrent en fondu, sans rebond
+  - rangée compacte sous l'anneau, lecteur sans cadre en bulle, onde vive du talkie
+  - une transcription affichée n'offre plus « Retranscrire » ; la note d'avancement dans le SDK
+  - une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (#21891)
+  - sans Retranscrire et note talkie à trois lectures ; le disque se centre sans alignBy, qui effaçait les lecteurs du fil sur le S8
+  - ses sous-titres descendent en `### ` — une entrée, un seul titre `## ` (garde #7711)
+  - la leçon du 2026-12-05 sur le focus non posé ouvre sur son titre `## ` (garde #7711, rouge sur dev depuis #21834)
+  - « Tout » rouvre la liste en tête, et le témoin lit « Hors ligne » écrit à la main (#21881)
+  - l'état bloqué est le bloc d'état du kit, avec « Ce qui reste » (#21806)
+  - deux témoins de story restaurent scrollHeight/clientHeight par le helper partagé
+  - l'en-tête Chats est celui d'iOS — carte, Amis, « + » en disques de 40 dp, titre « Chats » à 28 sp, et le lien de partage dans l'appui long du « + »
+  - le gate du rail « soi » lit l'inertie de Publier par aria-disabled, celle du bouton du kit (#21765)
+  - sans compte, « Se connecter » est le bouton de verre de la barre des faces, à la place de « Parler » ; la carte de la face Actions s'en va (#21806)
+  - les index de la position du Sang se posent sur une base où personne n'a écrit de position (#18462)
+  - la barre des stories lit usePopsOn depuis lib/view/use-pops, où le lot du fil l'a déplacé (#21765)
+  - la fiche d'un concept montre l'instant d'abord, et « Comment ça marche » ouvre le carnet à son entrée (#18424)
+  - l'aperçu de profil calcule « Parler » sur le verdict du cercle, comme la page (#21806)
+  - « Mon activité » est la bande de chiffres du kit, et un échec rend « Réessayer » au lieu d'un squelette éternel (#21806)
+  - l'envoi d'un avatar ou d'une bannière tourne un anneau sous la croix d'annulation (#21806)
+  - l'onglet Publications vide de /me mène au studio par « Publier quelque chose » (#21806)
+  - « Ma fiche » parle à la première personne sur sa propre fiche ; « Son QR » attend sous un anneau et dit son échec (#21806)
+  - la carte choisie de « Envoyer un contenu » porte une coche qui rebondit et un liseré en fondu (#21806)
+  - « Notre cercle » ne rebondit plus à l'ouverture de la fiche ; le rebond reste au geste de promotion (#21806)
+  - le lecteur audio de bulle reprend la forme iOS — pourcentage contouré sous l'anneau, compteur unique qui décompte, dépli par chevron seul, glyphes de messagerie et de talkie
+  - « Faire sonner » tourne un anneau pendant l'envoi, et « Ça sonne chez X » entre et sort par le mouvement de couche (#21806)
+  - « Ensemble » ouvert attend sous deux squelettes pendant la lecture ; le vide ne se dit qu'une lecture réglée (#21806)
+  - « En commun » attend sous les squelettes du kit, qui scintillent et respectent le mouvement réduit (#21806)
+  - « Pour aller plus loin » se titre par l'en-tête de section du kit, comme ses voisines (#21806)
+  - « En chiffres » se retire quand aucun chiffre n'est servi, comme iOS (#21806)
+  - Talkie, Ensemble et Envoyer un contenu se posent sur la teinte douce de marque ; l'indigo plein reste aux boutons pleins (#21806)
+  - la pastille d'issue d'un geste se pose au-dessus de la barre des faces, devant son verre (#21806)
+  - les (i) du retour et des Bring vivent dans le catalogue paresseux des volets
+  - créer un lien et inviter des amis passent au bouton et au compteur du kit
+  - ouvrir les commentaires ne fait plus remonter le fil de 25 px sous une feuille décollée du bas (#21765)
+  - l'export hors session n'emprunte pas l'en-tête des réglages ; le gate des réglages mesure la piste du choix segmenté et son fond peint
+  - annoncer mon retour et recevoir des Bring gardent leur phrase, la condition passe derrière un (i)
+  - rangées, tuiles, onglets et petits disques du profil s'enfoncent à l'appui ; plafond des boutons muets à 791 (#21806)
+  - fil d'actualité — gates et témoins rejoués sur l'arbre fusionné (#21765)
+  - la rangée de la Voix répond à l'appui, le cliquet des boutons muets repasse à 822 (#21844)
+  - la mention du cercle porte sa couleur par le mouvement de couche (#21806)
+  - « Soyons proches » s'efface en fondu et la mention entre en mouvement, sur-le-champ en mouvement réduit (#21806)
+  - publier une story remplace le studio dans l'historique, le chevron de /stories ne rouvre plus un studio purgé (#21764)
+  - la pièce invitée à « regarder ensemble » montre son attente sans pâlir la liste (#21806)
+  - les trois « Réessayer » du profil sont des boutons du kit qui attendent pendant la relecture (#21806)
+  - les actions de l'en-tête de /me sont des boutons du kit, Enregistrer montre son attente (#21806)
+  - /me fait glisser ses onglets, ses sections et les rangées de « Voir comme… » montent (#21806)
+  - le carnet des règles a un sommaire et une adresse par section (#21841)
+  - la visionneuse d'image et « Voir comme… » se préparent sous le doigt (#21806)
+  - « Lui envoyer un contenu » est une feuille du dépôt — montée, Échap, focus retenu (#21806)
+  - le retour de /me et de /u se nomme « Retour » et porte le disque de tête commun (#21806)
+  - le pli des réglages prépare aussi les licences, la page éditeur arrive en fondu
+  - l'aperçu se manie comme la page — « Parler », la sécurité en dernier, l'attente dite (#21806)
+  - « Plus » et le texte AGPL se déplient sous un chevron qui tourne
+  - la rangée de permission de l'appareil répond à l'appui et sort en fondu une fois accordée
+  - choisir ou ajouter un compte répond à l'appui et au toucher
+  - Échap dans un sous-menu remonte d'un cran, un seul site le décide (#21834)
+  - les cartes hors ligne des réglages sortent en fondu au retour du réseau
+  - changer la langue de l'interface rend le focus au sélecteur
+  - les outils de relation sortent de « Connexion », se préchargent et montent en cascade (#21806)
+  - le volet des packs porte le titre de sa rangée, « Boutique »
+  - un commentaire montre le lieu qu'il porte et le média du post auquel il répond (#21765)
+  - l'export et la demande de suppression, ouverts depuis les réglages, portent leur retour en tête ; l'export terminé ne se relance plus
+  - « En chiffres » est la bande de chiffres du kit (#21806)
+  - le héros dit le cercle commun — une pilule du kit qui mène à Actions (#21806)
+  - un réel ouvert depuis les Enregistrements se poursuit par les autres réels enregistrés, pas par ceux du fil (#21765)
+  - « Sa fiche » en rangées d'un seul verre — envoyer, partager, copier (le lien dit), son QR (#21806)
+  - sa propre Vitrine rend « Sa fiche » — envoyer, copier, partager (#21806)
+  - « En commun » ne dit plus « rien » sur une panne, une seule attente, le singulier à 1 (#21806)
+  - la Voix tient en une rangée sur l'accueil et ouvre son volet ; un volet qui se charge porte déjà son titre
+  - importer CoreLocation dans PhotoLocationMetadataTests
+  - un réel se lit comme sur iOS — l'auteur mène à son profil avec son @pseudo et sa portée, la légende se déplie et ouvre son original (#21765)
+  - le thème tient en une rangée, son choix porté par le segmenté du kit
+  - « N commentaires » s'accorde en arabe — deux, quelques-uns, beaucoup, cent — par les catégories plurielles de la langue (#21765)
+  - les sessions se rangent comme iOS, « Déconnecter » se pose au titre et une révocation sort en fondu
+  - la feuille des commentaires monte du bas et y redescend ; au-dessus d'une liste elle porte poignée, ombre, voile et colonne bornée (#21765)
+  - Copier et Signaler un commentaire montrent leur issue en pastille, redite à chaque geste, au-dessus de la saisie épinglée du détail (#21765)
+  - la légende dépliée défile dans une zone bornée au lieu de passer sous l'en-tête (#21764)
+  - basculer original et traduction fond le texte, sur un commentaire comme sur une publication (#21765)
+  - les gestes du fil montrent leur résultat — compteur des réels qui roule, menu ⋯ d'un commentaire en mouvement, segmenté du kit aux Enregistrements, envoi d'humeur qui rebondit, Fermer reste dans Meeshy (#21765)
+  - hors ligne, la carte des réglages ne redit plus la pastille, elle ne dit que la conséquence
+  - les attentes des réglages portent le squelette du kit
+  - finitions du fil — flèches de 36 dans 44, fondus sur jetons, réel reflété en RTL, champ d'humeur dit une fois (#21765)
+  - les volets Notifications et Confidentialité rangent leurs bascules comme iOS, l'e-mail bascule en place et la galerie rejoint les médias
+  - deux gardes de dev rouges — menu du Kernel nommé, piste vidéo paresseuse relue
+  - les bascules des volets et les atomes de rangée quittent settings-sections
+  - « Pour aller plus loin » charge son catalogue avec la fiche (#21806)
+  - « Enregistrer » au menu « … » de la carte de « Mes stories », le même export que le rail (#21764)
+  - les cartes d'invitation prennent leurs icônes au kit et leurs libellés sont déclarés au manifeste (#21782)
+  - les appels de la fiche sont des actions libellées du kit (#21806)
+  - le pourcentage du vocal s'écrit en petit sous l'anneau, et plus aucun trait ne sépare l'onde de la transcription
+  - la carte de « Mes stories » montre l'anneau d'un export en cours et sait l'annuler (#21764)
+  - l'anneau d'export du rail sort dans story-save-ring.tsx pour être partagé (#21764)
+  - « Notre cercle » se dit une fois, sous la ligne de cercle d'un ami
+  - la pastille du Prisme de la barre haute devient un disque de verre de 44 qui rebondit à la bascule (#21764)
+  - « Pour aller plus loin » remplace les rangées verrouillées de la face Actions
+  - la rangée d'actions d'une publication se termine par la baguette « Imager », comme iOS ; l'entrée du ⋯ reste (#21765)
+  - la légende tronquée ne met plus ses liens dans un bouton ; le clavier la déplie par un bouton frère (#21764)
+  - la barre de défilement de scène garde sa capsule ronde au repos, une couche de 10 révélée à la saisie (#21764)
+  - la feuille des commentaires titre « N commentaires » au centre et pose la croix en tête de ligne, comme iOS ; le compte vient de la carte ouverte, dans les sept langues (#21765)
+  - le carrousel de médias du fil glisse au doigt sur une piste aimantée, et sa boîte garde la hauteur du premier média d'une page à l'autre, comme iOS (#21765)
+  - déclarer les 6 routes SOS en attente de client iOS/Android
+  - l'attente en lecture revient au disque de 52 sur le fond translucide du kit, comme iOS (#21764)
+  - la visionneuse d'un média du fil nomme l'auteur de la publication, sa date et son texte servi, et Imager signe par l'auteur (#21765)
+  - l'anneau « déjà fait » du rail et l'avatar sans photo de l'en-tête prennent la couleur de l'auteur (#21764)
+  - le ⋯ d'une publication passe dans l'en-tête du détail, une seule fois, et reste à portée pendant la lecture des commentaires, comme iOS (#21765)
+  - sur le détail, la pastille d'issue d'un geste se pose au-dessus de la saisie épinglée au lieu de la couvrir (#21765)
+  - la réponse à une humeur dit son issue dans une région vivante, en alerte quand elle échoue, et le disque d'envoi reste plein et occupé pendant l'envoi (#21765)
+  - choisir une humeur grandit sa cellule sur le ressort du kit, fait rebondir l'aperçu et répond au doigt ; Publier garde la marque et se dit occupé pendant l'envoi (#21765)
+  - la capsule « Répondre… » de la story s'enfonce à l'appui, sur les jetons de btn-press (#21764)
+  - tuiles du rail, cellule « soi », lignes et (+) de /stories, vignette et bande de « Mes stories » répondent à l'appui (#21764)
+  - le bandeau « En réponse à X » monte du bas en fondu et sort en gardant son texte (#21765)
+  - les réponses d'un commentaire entrent et sortent en fondu glissé, inertes pendant leur sortie, comme iOS (#21765)
+  - le geste relationnel touché dit qu'il attend, et s'enfonce sous le doigt
+  - les squelettes du fil, des enregistrements et des commentaires sont ceux du kit, qui reflètent avec le plateau des stories (#21765)
+  - la ligne « Votre story » se nomme par son texte visible et porte les initiales de son auteur (#21764)
+  - la rangée Boutique désigne la Boutique, et le volet des packs garde les stickers par défaut
+  - l'erreur à cache vide du fil, du détail, d'un hashtag et des enregistrements passe au bloc d'état du kit, et « Réessayer » montre qu'il travaille (#21765)
+  - « Réagir » s'allume sur la réaction réelle du lecteur, quel que soit l'émoji (#21764)
+  - « Signaler » du menu « … » se peint en destructive comme sur iOS ; les sections du menu partent en #21820 (#21764)
+  - le chevron de « Mes stories » et de /stories revient à l'écran d'origine (#21764)
+  - l'état vide de /stories et « Mes stories » ne répète plus « Créer une story », le (+) d'en-tête reste la seule porte (#21764)
+  - les enregistrements se rafraîchissent en tirant la liste, comme le Fil et iOS (#21765)
+  - un contenu refusé garde « Retour » pour seule sortie, dessiné par MeeshyButton du kit (#21764)
+  - une scène enregistrée ou sous un hashtag joue et s'ouvre en plein écran comme dans le Fil (#21765)
+  - en plein écran, Échap et le glissé vers le bas quittent le plein écran avant de fermer le lecteur (#21764)
+  - Commenter ouvre la feuille des commentaires au-dessus du fil, des enregistrements et d'un hashtag, sans quitter l'écran, comme iOS (#21765)
+  - fermer le lecteur rend l'écran qui l'a ouvert, « Mes stories » compris (#21764)
+  - toucher un commentaire visible sous une carte ouvre ses commentaires, comme iOS (#21765)
+  - « voir plus » d'une publication dit son état, désigne son texte et répond au doigt comme au clavier (#21765)
+  - les flèches d'un carrousel du fil passent au verre du kit et le chiffre de page roule (#21765)
+  - la face glisse dans le sens du geste, ses sections montent en cascade
+  - le commentaire relâché revient sur le ressort du kit, celui du glissé d'un message (#21765)
+  - les chevrons de l'humeur et des enregistrements annoncent « Retour », la destination qu'ils servent vraiment (#21765)
+  - la Vitrine sans onglets imbriqués, conversations en tête d'« En commun »
+  - les volets nomment leurs sections comme iOS, et check-settings mesure les bascules dans les volets
+  - « Réessayer » montre qu'il relit, l'ancienneté vit sous le pseudo
+  - Confidentialité et Notifications deviennent des volets, comme les feuilles d'iOS
+  - quitter le plein écran d'une story par le menu ramène le chrome au lieu de le laisser masqué (#21764)
+  - le chevron rend l'écran d'origine, les appuis passent par btn-press
+  - le détail d'une publication garde la marge du bas de l'appareil quand aucune saisie n'est épinglée (#21765)
+  - la phrase de suppression juste se coche, et le résultat d'une page de lien entre en mouvement
+  - le pli « Annexes » et les familles de « Qui est prévenu » s'ouvrent en mouvement Meeshy
+  - deux faces en bas, en verre, « Parler » sur la Vitrine, « Sa fiche » et la sécurité dans Actions
+  - l'annonce flottante des réglages entre et sort en fondu
+  - le bouton d'une page de lien enfonce, montre l'anneau du kit en attente, et le résultat vibre
+  - entrer les 58 clés de My Kernel au catalogue, dans les 7 langues
+  - les gestes de session et de reprise des réglages enfoncent et vibrent
+  - une seule bascule des réglages, qui enfonce et vibre au toucher
+  - l'interrupteur glisse en transform au ressort Meeshy, sa teinte paraît en opacité
+  - hors ligne, la coupure ne se dit qu'une fois sur la Sécurité, les appareils chiffrés et les pages de lien
+  - « Mes stories » garde la sonde du (+) que lit check-story-self-rail, et sa bande ne porte plus de chiffres que le budget de mots refuse (#21764)
+  - l'échec de l'export et du désabonnement ramène aux réglages, pas à l'accueil
+  - « Compte » mène aux utilisateurs bloqués, juste après la Sécurité, comme iOS
+  - la rangée Boutique des réglages ouvre sur la Boutique, comme iOS
+  - « Mes amis » s'ouvre depuis la tuile « Mon réseau » de la vue Amis : les amis acceptés, cache d'abord, avec leur cercle, leur présence et « Écrire » (#21589)
+  - « Mes stories » charge le fil de commentaires à la demande ; plein écran, réactions et titre de « Rendre privée » reprennent des clés existantes (#21764)
+  - les libellés neufs de la carte du fil quittent les catalogues d'interface pour un fragment du fil (#21765)
+  - le ⋯ des favoris dit « Plus » par la clé d'action commune, pour tenir le plafond du catalogue d'interface après la fusion de dev ; la porte du Résumé relit la puce une fois le composeur quitté (#21705)
+  - « Réessayer » de la story introuvable prend le ton teinté du kit et tient le cliquet du verre hors kit (#21764)
+  - la légende tronquée se déplie au tap, tient la lecture et efface la scène (#21764)
+  - sortir les hints de validation email du cliquet d'explication
+  - Composer au rail de la story d'autrui, retour haptique du rail et du cube, cube au tap de bord, entrée de scène de l'auteur jouée à la lecture
+  - le menu ⋯ du lecteur offre Plein écran et Rendre privée comme iOS, et ne répète plus Envoyer ni Imager du rail
+  - Mes stories porte réactions, commentaires et Envoyer comme iOS ; la vignette se nomme « Ouvrir » ; tampon et chargement du lecteur prennent l'anneau du kit
+  - le ⋯ posé sur un média prend le verre profond du kit, le gate des réels lit l'annonce visible du fil (#21765)
+  - Toutes les stories garde son cache, porte le (+) et ouvre « Mes stories » sur ma ligne ; Réessayer montre son attente ; le menu ⋯ tient dans la largeur
+  - PagerDragModel déclare une deinit non isolée
+  - le bouton d'envoi se peint de nouveau à l'accent de la conversation — son jeton est déclaré sur le bouton, plus sur :root où --accent n'existe pas (#21705) — fil-conversation-relecture-t3
+  - ma propre story porte mon nom et mes initiales au lecteur, plus « Votre story » écrit en dur
+  - toucher le nom d'une rangée magnifiée ouvre la conversation, et la pastille de catégorie se lit « Travail, Déplacer vers… » (#21704)
+  - « Mes amis » envoie le SMS d'invitation avec le lien de parrainage, comme le carnet (#21780)
+  - le reflet traverse l'anneau au niveau franchi, et la bannière de profil passe sous le bandeau (#21585)
+  - les contrôles neufs de la carte du fil répondent à l'appui, l'aperçu porte le contour servi (#21765)
+  - le visiteur sans compte ne se voit plus offrir « Signaler » au menu du lecteur
+  - six libellés deviennent propres à Android, leurs clés iOS ayant été retirées (#21786)
+  - inviter un contact dit pourquoi l'invitation échoue et vérifie l'adresse et le numéro (#21782)
+  - les libellés des messages épinglés vivent dans le catalogue de gestion de conversation, chargé avec les détails, pour tenir le plafond du catalogue d'interface (#21705)
+  - la carte du fil montre ses premiers commentaires et « Voir les N commentaires » (#21765)
+  - la vue Amis ouvre mes amis, mes cercles et le carnet, et ses vues complexes se filtrent par le rail du kit
+  - l'auteur lit les impressions et les vues de sa publication sur la ligne de méta (#21765)
+  - les fondus et appuis du lot passent sur les durées nommées du mouvement, et le cliquet des boutons muets descend à 837 (#21705)
+  - la vue Amis ouvre mon réseau par trois tuiles et porte le rail de sections ; le hub téléphone ne garde qu'Appels et Clavier
+  - la saisie d'un commentaire est épinglée sous le détail d'une publication (#21765)
+  - les gestes de signalement, suppression et republication vivent dans leur feuille chargée à la demande
+  - toucher une vidéo ou une image du fil ouvre la visionneuse partagée (#21765)
+  - le libellé du bouton Transcrire lit Bundle.module sur le MainActor
+  - les bascules du fil rebondissent et le compteur roule, l'envoi d'un commentaire aussi (#21765)
+  - les détails d'une conversation montrent ses messages épinglés (deux rangées, « Voir les N » en feuille, saut au message) (#21705) — fil-conversation-placement-t3-2
+  - les feuilles de signalement, suppression et republication se chargent à la demande
+  - « Republier » au rail de la story d'autrui, derrière la confirmation de D-125
+  - l'issue d'un geste de publication se voit, à l'encre d'erreur quand il échoue (#21765)
+  - la carte de Mes stories ouvre par sa vignette, range Modifier et Supprimer derrière son « … », et compte réactions et commentaires
+  - la piste saisie au doigt s'épaissit par une échelle, jamais une hauteur animée
+  - hashtag et enregistrements dans la colonne de lecture, hashtag paginé au défilement (#21765)
+  - la barre rapide des langues est le verre des disques voisins et surgit par un ressort
+  - l'issue d'un geste se voit dans une capsule de verre sous la barre haute
+  - l'indicateur de tampon entre et sort en fondu, comme iOS
+  - l'en-tête déplié porte le favori après le titre et une rangée de puces (catégorie, étiquettes) (#21705) — fil-conversation-placement-t3-3
+  - le nom accessible d'une tuile du rail parle les sept langues
+  - l'erreur de chargement de /stories et /stories/mine offre Réessayer
+  - « Story introuvable » n'offre que Réessayer, la croix reste la seule sortie
+  - signaler et supprimer depuis le lecteur ; le retrait de modération attend son issue avant de fermer
+  - le lecteur de réels ne double plus « Commenter » par une capsule (#21765)
+  - menu + animé à l'entrée et à la sortie, ⋯ en verre sur un média (#21765)
+  - l'en-tête déplié fait descendre son contenu et la pilule de jour s'y efface en fondu au lieu de disparaître (#21705) — fil-conversation-mouvement-t3-14
+  - pilule des nouvelles publications animée, défilement réduit, croix du jeu, ⋯ au bout (#21765)
+  - le menu ⋯ signale la story d'autrui, supprime la sienne, et n'y répète pas Enregistrer
+  - le ⋯ d'une publication n'offre qu'une entrée de garde (#21765)
+  - le Fil ne double plus le disque des Conversations par un retour (#21765)
+  - les retours d'en-tête du fil reviennent à l'origine (#21765)
+  - « Envoyer » du rail porte l'avion en papier du menu et d'iOS
+  - le double tap central rend un retour haptique moyen, comme iOS
+  - pendant la saisie, l'en-tête du fil se réduit au retour et à l'avatar ; toucher l'avatar le redéplie (#21705) — fil-conversation-placement-t3-1
+  - le ressort du plein écran est le pagerSettle d'iOS et respecte « Réduire les animations »
+  - le menu de ligne se range en sections comme iOS, la tête en trois tuiles, Archiver, Bloquer et Inviter sous « Plus d'options » (#21704)
+  - la grille du hub média ancre la capsule vidéo au bord de début avec sa durée, et la tuile vibre et s'enfonce à l'appui (#21705) — fil-conversation-mouvement-t3-13
+  - la carte du moment montre ma Flamme à côté du lien, et je peux la retirer
+  - sous mouvement réduit, l'arrivée et le retour d'une rangée gardent un fondu seul (#21705) — fil-conversation-mouvement-t3-16
+  - les annonces de l'en-tête (talkie, Bring, « Lien copié ») sont le verre du kit et descendent ; la copie vibre son succès (#21705) — fil-conversation-mouvement-t3-11
+  - l'import de Glyph retiré par dev ne survit pas à la fusion (#21693)
+  - le talkie vibre à l'appui ; son dégradé est une couche qui fond en opacité, son disque ne transitionne que son échelle (#21705) — fil-conversation-mouvement-t3-15
+  - le Bring de l'en-tête vibre, naît en pop et son disque rebondit quand ça sonne (#21705) — fil-conversation-mouvement-t3-10
+  - la pastille de catégorie lit son nom accessible au catalogue du menu de ligne (#21704)
+  - en plein écran, le glissement entre médias ne bascule qu'à 60 % et la page active attend d'être posée
+  - le pied de bulle vibre au choix d'une langue, à la pastille 🌐 et aux coches ; le drapeau actif grandit par transform, son trait par opacité (#21705) — fil-conversation-mouvement-t3-8
+  - la bulle qui rouvre le composeur replié est un verre du kit teinté par l'accent, entre en rebond, et le repli vibre (#21705) — fil-conversation-mouvement-t3-2
+  - la rangée magnifiée porte sa catégorie, actionnable : l'appui ouvre « Déplacer vers… » comme la pastille d'iOS (#21704)
+  - les rails du composeur entrent, la mise en forme s'enfonce, les sources du « + » vibrent et arrivent en cascade (#21705) — fil-conversation-mouvement-t3-6, fil-conversation-mouvement-t3-9
+  - les bascules de protection vibrent, leur glyphe rebondit à l'armement et leur lavis fond sur une couche (#21705) — fil-conversation-mouvement-t3-5
+  - la rangée magnifiée ne dit sa date qu'une fois, à droite avec l'heure, visible au repos comme iOS (#21704)
+  - les pièces en attente entrent, se retirent en vibrant, et leur montée glisse en transform (#21705) — fil-conversation-mouvement-t3-4
+  - les disques flottants s'enfoncent par le kit, le menu rebondit à l'ouverture et l'échelle se ferme sans rebond (#21704)
+  - l'enregistrement vocal se sent à chaque geste — départ, annulation, arrêt, envoi rebondi, avertissement sous le seuil — et sa bande entre (#21705) — fil-conversation-mouvement-t3-1
+  - le focus du composeur et du composeur d'édition se dessine sur leur capsule arrondie ; le ✓ d'édition entre, vibre et rebondit comme l'envoi (#21705) — fil-conversation-relecture-t2-4, fil-conversation-mouvement-t3-7
+  - chaque puce de filtre de la liste porte sa teinte, comme MeeshyConversationFilter.color d'iOS (#21704)
+  - « Réessayer » repasse au squelette pendant la nouvelle tentative, et les boutons d'état de la liste s'enfoncent à l'appui (#21704)
+  - « Tout retirer » derrière le ⋯ en verre de l'en-tête des favoris, absent sur liste vide, comme iOS (#21705) — fil-conversation-placement-t3-5
+  - en plein écran, le média suit le doigt et ne passe qu'au-delà de 60 %
+  - dans les favoris, l'auteur et la conversation portent l'accent de leur rangée, comme iOS (#21705) — fil-conversation-placement-t3-4
+  - les positions partagées prennent l'en-tête poussé des favoris — chevron 20 px dans 44 px, titre d'écran (#21705) — fil-conversation-placement-t3-6
+  - un accès rapide qui attend garde le focus clavier, inerte par aria-disabled (#21704)
+  - déplié, le bloc Chiffrement ne redit plus la phrase du mode retenu (#21704)
+  - le vocal non lu de la pastille de retour en bas se montre au micro, sans ▶ inerte ni « 0 % » (#21705) — fil-conversation-relecture-t2-1
+  - le nom du groupe et les pastilles choisies restent au-dessus de la liste, sur une rangée défilante sans compte (#21704)
+  - le rail de réactions rend la réaction dans le tick du toucher, le rebond suit (#21705) — fil-conversation-relecture-t2-3
+  - retirer une pastille retire la personne aussitôt, la sortie ne recoche plus et ne survit pas à la feuille (#21704)
+  - deux personnes choisies gardent « Nouveau groupe » allumé, comme iOS (#21704)
+  - le temps posé après le spectre perd le contour couleur de carte qui le cernait sur la bulle (#21693)
+  - « Créer » d'un groupe attend son nom, comme iOS (#21704)
+  - « Transcrire » / « Retranscrire » en bas à droite du lecteur vocal, en gras, sans icône ; plus de « Voir plus »
+  - la miniature de la pastille passe par attachmentSrc, un double toucher du rail ne réagit qu'une fois (#21705)
+  - une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne
+  - le spectre du talkie se pose sans remonter, suit le temps réel et n'appelle l'analyseur qu'une fois par lecture ; plein écran et mini-lecteur gardent leur titre (#21693)
+  - sous mouvement réduit, la barre de recherche de la liste ne rebondit plus, elle fond (#21704)
+  - la capsule d'un son envoyé reste immobile au premier tap, pâlit au repos et lit son sens comme son geste (#21693)
+  - l'emoji rapide et « Copier » du détail répondent à l'appui ; le cliquet des boutons muets descend à 839 (#21705)
+  - le temps du spectre se pose après les barres, et la capsule comme le spectre gardent une largeur propre (#21693)
+  - « Retranscrire » reprend les libellés espagnol et portugais du catalogue iOS
+  - « Nouveau groupe » s'encre du thème et se lit sur la feuille claire, le budget de mots suit le @pseudo d'iOS (#21704)
+  - en RTL, la capsule ne repart plus de la gauche à chaque avancement servi (#21693)
+  - le lecteur audio n'a plus de « Voir plus » et « Transcrire » se pose en bas à droite, en gras, sans icône
+  - « Retranscrire » ne s'offre que dans le fil
+  - en RTL, le nom d'un son envoyé garde sa tête avant son extension (#21693)
+  - le retour d'invitation reprend les libellés du partage de conversation, le poids des catalogues tient son plafond (#21704)
+  - la vignette de la bande « Répondre à… » ouvre le média cité, et un vocal cité s'y écoute, comme iOS (#21705) — fil-conversation-placement-t2-5
+  - le ⌄ de repli vit dans le verre, à l'angle de la rangée d'outils, et se retire pendant qu'on compose, comme iOS (#21705) — fil-conversation-placement-t2-4
+  - le menu du message se plafonne comme iOS — six gestes, Supprimer, puis « Plus… » qui ferme la liste ; l'épingle et la copie rabattue vivent dans « Plus… » (#21705) — fil-conversation-placement-t2-1, fil-conversation-placement-t2-2, fil-conversation-placement-t2-3
+  - « Nouveau groupe » est la rangée à bascule du kit, le composeur monte et les pastilles choisies rebondissent puis partent en fondu (#21704)
+  - chaque fin nomme son épisode ; aucune fin silencieuse pendant le délai d'expiration ; ajouter un Proche pendant un SOS exige le code (#14148, #21115)
+  - les accès rapides montrent leur attente, parlent les sept langues, effacent leur retour éphémère et déplient « Plus » en montée (#21704)
+  - les fantômes du fil alternent gauche et droite comme iOS et ceux des favoris sont les squelettes à reflet du kit (#21705) — fil-conversation-mouvement-t2-8
+  - les puces de filtre rebondissent à l'allumage, montent en décalé sous « Plus » et offrent 44 px (#21704)
+  - les flèches d'une pièce jointe posées sur le média sont la face de verre du kit, qui s'enfonce et répond à l'appui (#21705) — fil-conversation-mouvement-t2-6
+  - les quatre portes de l'en-tête prennent le ton carte du verre du kit, lisibles sur le fond uni (#21704)
+  - la recherche du fil s'ouvre sur le ressort des couches et sort en fondu, comme iOS (#21705) — fil-conversation-mouvement-t2-7
+  - le bout du rail de stories reste hors du couloir des disques flottants, et le gate mesure le visage de chaque tuile (#21704)
+  - les rangées d'attente de la liste sont faites du squelette du kit (#21704)
+  - les lignes de menu se voilent sous le doigt et le menu d'appel entre et sort comme le chip de lecture (#21705) — fil-conversation-mouvement-t2-2, fil-conversation-mouvement-t2-3
+  - « Transcrire » / « Retranscrire » en bas à droite du lecteur audio, en gras, sans icône
+  - l'emoji rapide confirme son envoi par l'haptique et le rebond d'Envoyer, dans le verre du kit (#21705) — fil-conversation-mouvement-t2-4
+  - le lien d'une bulle reçue et de la rangée plate est peint à l'accent de la conversation (#21705) — fil-conversation-consigne-accent-liens
+  - les actions balayées d'une rangée grandissent et s'opacifient au fil de la révélation (#21704)
+  - la barre rapide de réactions est le verre du kit (#21705) — fil-conversation-mouvement-t2-9
+  - la pastille d'issue d'un geste entre en rebond et part en fondu (#21704)
+  - corrections de l'audit adversarial — code d'annulation, fin perdue, expiration, SOS discret, accusés retirés (#14148, #21115)
+  - l'avis et la pilule d'historique entrent en montant partout — feuille propre à la pilule, verre du kit pour le chargement et « Réessayer » (#21705) — fil-conversation-relecture-t1-2, fil-conversation-mouvement-t2-5
+  - le tirer-pour-rafraîchir tourne, dépasse au seuil, montre son travail et vibre au seuil comme iOS (#21704)
+  - en mode Focal, la réaction qui arrive atterrit en comète comme en mode Bulles (#21705) — fil-conversation-relecture-t1-1
+  - une recherche sans résultat ne dit plus deux fois « rien », et le vide ne contredit plus les messages trouvés (#21704)
+  - la rangée de Nouvelle conversation lit nom et pseudo, neutralise une personne bloquée, attend à froid en squelettes (#21704)
+  - « Créer » garde sa largeur pendant l'envoi du groupe, l'attente se pose par-dessus (#21704)
+  - « Non lu » se dessine en enveloppe fermée à pastille, au menu comme au balayage (#21704)
+  - l'entrée du Monde s'enfonce à l'appui, son fondu d'attente lit les jetons (#21704)
+  - le volet vide du grand écran ne garde que son titre (#21704)
+  - l'éditeur audio écrit à l'encre lisible de l'accent (#21705)
+  - le « + » du composeur suit le schéma clair ou sombre au lieu du verre profond (#21705) — fil-conversation-mouvement-t1-3
+  - la section Messages de la recherche ne double plus « Recherche globale » de la barre (#21704)
+  - le lecteur compact porte son titre, le spectre ne s'éteint plus au tampon, le nom garde son extension (#21693)
+  - relecture — zoom de la création réel, une seule « Chercher partout », « Créer » tient dans la barre (#21692)
+  - le spectre écoute un son de la page sans attendre la preuve CORS (#21693)
+  - la capsule glisse sans s'aplatir et reste lisible sur ma bulle et sur le plein écran (#21693)
+  - client web des proches — bannière, « Je l'ai vu » / « J'arrive » ; gardes de parité (#14148, #21115)
+  - tient les gardes de la liste sur l'arbre fusionné (#21704)
+  - l'avancement ne remet plus la houle du spectre à zéro en lecture (#21693)
+  - la puce « Flux » du volet iPad passe au verre du kit, cible de 44 pt (#21692)
+  - jetons MeeshyMotion, cibles de toucher et pastille du kit (#21692)
+  - temps restant aligné sur la piste, plafond du mini-lecteur remesuré (#21693)
+  - seule la capsule de réaction nouvelle atterrit en comète, et toucher une capsule joue une haptique (#21705) — fil-conversation-mouvement-t1-2
+  - l'Offrande prête s'ouvre sur le bandeau, et tirer la liste le rappelle (#21717)
+  - tient le poids des catalogues et le cliquet du verre hors kit (#21704)
+  - l'encre du spectre suit le schéma peint, pas la requête système (#21693)
+  - la barre de sélection est une capsule de verre du kit au-dessus de la zone sûre, ordonnée comme iOS (#21705)
+  - la recherche ouverte garde l'en-tête, sa loupe et son panneau pendant le défilement, comme iOS (#21705)
+  - la pastille de retour en bas compose comme iOS — pièce jointe, visages de qui écrit, chevron gardé — en verre du kit qui glisse ; la pilule d'annonce aussi, et les favoris l'affichent (#21705)
+  - la feuille Nouvelle conversation se manie comme celle d'iOS (#21704)
+  - une publication posée dans une communauté entre en direct dans son onglet (#20750)
+  - le rail de stories de la liste n'a plus ni plafond ni (+) en double, « Voir tout » est sa dernière cellule (#21704)
+  - « Sauvegarder » et « Partager » de l'export sont les boutons du kit, avec l'état d'attente lisible (#21705)
+  - les accès rapides de la liste suivent ceux d'iOS (#21704)
+  - routes, push qui sonne comme le Bring, réglages et balayage du SOS (#14148, #21115)
+  - le zoom de la carte des positions est une paire de disques de verre du kit, au bord de fin (#21705)
+  - un segment du hub média répond à l'appui (haptique, enfoncement) et écrit à l'encre de l'accent (#21705)
+  - l'anneau d'un saut de citation est un calque en opacité, plus une ombre animée (#21705)
+  - la barre de recherche de la liste se manie comme celle d'iOS (#21704)
+  - composeur — « + » en verre du kit qui pivote, champ à l'accent sans relayout, envoi qui rebondit, bande de réponse qui monte (#21705)
+  - contrat partagé et relais du SOS acquitté et escaladé (#14148, #21115)
+  - le point de présence sans action ne prend plus le toucher de l'avatar (#21707)
+  - la tuile de réaction choisie rebondit avec une haptique, et le rail entre en vague sur les jetons Meeshy (#21705)
+  - l'accent de la conversation gouverne composeur et glissé, et le glyphe armé entre sur le ressort Meeshy (#21705)
+  - lecteur compact et mini-lecteur prennent la forme du type de son (#21693)
+  - l'épingle précède le nom de la conversation, le favori suit la sourdine, comme iOS (#21704)
+  - la puce du mode de lecture ferme la grappe de l'en-tête, comme iOS (#21705)
+  - le téléphone lit son mode de déplacement, et l'appel depuis la liste passe par « peut-être au volant »
+  - le chevron des favoris et des positions revient à l'origine sous « Retour » (#21705)
+  - l'en-tête de la liste porte les quatre portes d'iOS, en verre du kit, et le lien de partage montre son issue (#21704)
+  - le plein écran audio prend la forme du type de son (#21693)
+  - la bulle audio prend la forme de son type (#21693)
+  - route Web Audio partagée, capsule et temps restant au kit (#21693)
+  - loi des trois formes audio et spectre du talkie au kit (#21693)
+  - les écrans du Kernel tiennent les gardes du kit
+  - le premier rendu repasse sous 103 Ko — client.ts ne tire plus le jeu de fixtures pour une constante
+  - le témoin du bandeau importe getOrNull (#21581)
+  - les témoins de « Dispo pour un appel » lisent ses phrases sur l'acteur principal
+  - les deux rouges de `dev` rencontrés par ce lot — un témoin intermittent et le plafond de première peinture
+  - la tuile vidéo d'un commentaire peint son disque de lecture, et le badge de réactions ne charge plus le chunk d'actions pour rien
+  - un vocal qui ne se lit pas n'offre qu'un bouton « Réessayer » au clavier et au lecteur d'écran (#21529)
+  - la pastille de cercle ne prend plus le toucher de l'avatar
+  - pastille Amis unifiée — demandes, invitation de Duo, flamme de jeu (#21604)
+  - l'anneau d'un son dit ce qu'il montre, tient dans sa carte et se touche (#21526)
+  - la pastille de réaction voyage avec le rail, la pastille de la piste est un vrai nœud, le plafond de la visionneuse suit sa mesure (#21530)
+  - le carnet des règles a un sommaire, et ses cinq sections une adresse (#21639)
+  - l'appui des boutons de la carte passe par btn-press, sans utilitaire neuf dans la feuille de premier rendu
+  - les boutons de la carte répondent à l'appui (épingles, épingles de zone, roue, fermer, modes)
+  - une zone touchée s'ouvre toujours, le mode épingles pose une épingle par zone, la liste lit le cadre à toute échelle
+  - toucher une zone ouvre ses publications, les épingles portent leur nombre, la liste suit le cadre à toute échelle
+  - un son qui ne se lit pas le dit sur l'anneau, partout, et propose de réessayer (#21529)
+  - dans le fil, la carte d'un son prend la mesure de son lecteur (#21529)
+  - l'aperçu d'un son joint se lit sur fond média, la vitesse du plein écran passe au verre, l'onde de la bulle répond au repos (#21529)
+  - la visionneuse entre, sort et change de cadre en mouvement, et une réaction posée se lit sur le plateau (#21530)
+  - relecture des lecteurs audio — plus de silhouette fantôme, plus de demande vouée au refus, pourcentage dans la capsule (#21529)
+  - la prise au démarrage d'un partage de position sort du relais (budget de taille) ; journal (#19288)
+  - toucher une zone ouvre ses publications, le mode Épingles pose une épingle par zone, la liste lit le cadre à toute échelle
+  - une liste seule ne tait que qui a reçu un point de la session remplacée, et un éventail en vol réconcilie ses lecteurs (#19288, audit)
+  - une liste seule de partage de position ne ressert rien d'inchangé et ne fait plus reculer le point (#19288)
+  - la vidéo d'un commentaire est la tuile du fil, et son plein écran dit l'auteur, les cotes, le poids et le texte servi (#21530)
+  - la pastille de la piste vidéo avance sans saut, le bouton central cède à la traînée d'émojis, une tuile en échec ne garde qu'un geste (#21530)
+  - la colonne de la visionneuse suit l'ordre d'iOS, le menu d'un plateau court tient sans défiler, la piste se parcourt au clavier à plusieurs pièces (#21530)
+  - les avatars de la feuille de partage portent contour, présence et humeur, mon épingle dit sa présence
+  - les chaînes de la carte et de « Ma position » sont classées dans leur manifeste
+  - la demande de plein écran s'efface avec la piste sans entrer dans le socle (#21529)
+  - le bandeau tient dans les cliquets de l'app (#21581)
+  - le premier Tab d'une visionneuse ouverte sur une vidéo mène à la croix (#21530)
+  - l'admin lit ses sons par le lecteur partagé, l'anneau et le compteur à contour entrent au catalogue du kit (#21529)
+  - la bannière vocale passe à l'onde, la vitesse a sa place gardée, le plein écran audio parle le verre du kit (#21529)
+  - la pastille du bouton Amis compte l'invitation en duo et signale le duo en cours d'une flamme (#21586)
+  - Échap appartient au menu dès son ouverture, et le gate de la vidéo attend ce que le lecteur voit (#21530)
+  - « Ce soir » ne se propose que s'il finit à minuit local (#21597)
+  - « ce soir » ne finit jamais avant la pose, et le rattrapage ne bloque plus les poses (#18743)
+  - le ViewModel du composeur reste sous 800 lignes ; plafond « à porter » repris de #21579 (#21456)
+  - le pourcentage d'un son de commentaire ou de fil ouvre le plein écran, l'onde se parcourt dans le sens de lecture, le mini-lecteur sort figé (#21529)
+  - la carte peint la densité et les publications proches, ma fiche dit qui me voit et partage ma position à plusieurs
+  - les gates de la vidéo attendent des faits, le menu de la vidéo ne casse plus le découpage à la demande (#21530)
+  - le bandeau du joueur paraît en haut des écrans principaux (#21581)
+  - la carte montre ses publications proches, ma position ouvre ma fiche, et « Ma position » de mon profil ouvre le partage
+  - la disposition du bandeau du joueur en loi pure (#21581)
+  - le compteur à contour reste lisible sur fond sombre et dans ma bulle, la cible du pourcentage ne déborde plus sur la rangée du dessus (#21529)
+  - la carte charge les publications du cadre et règle le partage de ma position à plusieurs
+  - « Dispo pour un appel » sur iOS, Android et web (#18743)
+  - deinit non isolées pour KernelVaultModel et KernelThumbnailCache
+  - les règles de la couche des publications et du partage de ma position, testées
+  - règles pures de la couche publications et du partage de ma position sur la carte
+  - un seul « ⋯ » sur une vidéo en plateau court, un menu qui tient dans la fenêtre et dit qu'il travaille (#21530)
+  - la pellicule tient le RTL, la traînée d'émojis entre et sort en mouvement, les menus et la piste répondent au doigt (#21530)
+  - la carte montre ses publications, et le partage de position se règle d'où on l'ouvre
+  - la vidéo plein écran garde Espace pour la lecture, saute au clavier, et le muet suit la session (#21530)
+  - un membre publie dans sa communauté depuis l'onglet Publications (Closes #21456, Closes #20751)
+  - l'accord des pas du jour s'applique sur l'acteur principal, la file sérialisée ne touche plus son état (#18750)
+  - la vitesse ne vient qu'avec l'écoute, gates du fil accordés à l'anneau, relèvements de verbosité motivés (#21529)
+  - la bulle de position se centre sur la pastille, un second appui long relance la lecture et un troisième tap saute encore (#21530)
+  - la carte montre une goutte inversée Meeshy, plus l'aiguille de SF Symbols (Closes #21528)
+  - relecture du lot plein écran — gardes existantes tenues, fermeture sans « Rejouer »
+  - la feuille du créneau audio voyage avec le mini-lecteur, plafonds redéclarés et D-166 amendée (#21529)
+  - le témoin du rebond importe SwiftUI pour AnyTransition, rouge hérité de dev
+  - le menu de la vidéo coche sa vitesse, les cliquets suivent le compte et la décision D-244 est écrite (#21530)
+  - le mini-lecteur perd ses classes mortes et l'anneau une classe sans règle (#21529)
+  - le plein écran audio passe au verre et au mouvement du kit, ses temps sont contourés (#21526)
+  - mini-lecteur, humeur audio, vocal cité et vocal en attente dessinent leur avancement en anneau (#21526)
+  - les libellés de /kernel/destroy quittent les catalogues d'interface
+  - deux noms de témoins sans deux-points, refusés par le compilateur JVM (#18750)
+  - K35 entoure son disque d'un anneau d'avancement et contoure sa durée au centre de l'onde (#21526)
+  - un seul menu (...) dans la galerie, mêmes commandes de lecture dans les deux plein écrans
+  - l'avancement d'un vocal est un anneau autour de lecture, son pourcentage à midi ouvre le plein écran (#21526)
+  - la tuile vidéo du fil dit « plein écran » une fois, tient le RTL et montre son tampon (#21530)
+  - la page de la visionneuse suit le doigt et glisse à sa place (#21530)
+  - le chrome de la visionneuse répond au toucher et cite les courbes du kit (#21530)
+  - une vidéo en plein écran tourne avec l'appareil
+  - le lecteur plein écran se rejoue, garde sa sortie sous VoiceOver et adopte le kit
+  - bannière, citation, commentaire, fil, composeur et écoute à plusieurs lisent par l'anneau partagé (#21529)
+  - une action de la visionneuse n'est dite qu'une fois, et montre son résultat (#21530)
+  - une bulle ne coupe plus le plein écran ni le PiP, et la galerie se ferme par un seul site
+  - la vidéo plein écran répond à l'appui long, au double tap et au tampon (#21530)
+  - « Partager le profil » sans ligne d'explication, sous le budget de verbosité de MeeshyUI/profile
+  - le mini-lecteur porte l'anneau, son pourcentage rouvre le plein écran, et il entre et sort du bandeau (#21529)
+  - le plein écran audio n'a plus qu'une piste, l'onde, et son bouton lecture porte l'anneau (#21529)
+  - l'anneau de lecture partagé du kit, et la bulle vocale qui le porte (#21529)
+  - mes Sangs voient mes pas du jour sur iOS, Android et le web, sous un accord propre (#18750)
+  - page web /kernel/destroy du courriel d'alerte, jeton dans le fragment
+  - un membre publie dans sa communauté depuis l'onglet Publications
+  - « Partager hors de Meeshy » se nomme au lieu de s'expliquer, la fiche revient dans son budget
+  - bun.lock porte @serenity-kit/opaque, ajouté par le coffre My Kernel (#21480)
+  - la suppression d'un compte emporte son coffre My Kernel
+  - les gardes de catalogue et de socket reconnaissent le coffre My Kernel (#21480)
+  - le pbxproj committé référence CameraCaptureFormat et son test
+  - « je ne me sens pas bien » sur iOS, le web et Android (SAN-02, #18749)
+  - rebond d'apparition sur les écrans du Kernel (#21479) [xcodegen]
+  - la pilule de cercle apparaît en rebond (meeshyPopTransition, #21479)
+  - l'effet de visage suit l'appareil couché au viseur (OPUS-14)
+  - les composants rebondissent en apparaissant et en disparaissant
+  - le réglage d'ambiance prend une place du bas au lieu de se poser par-dessus, son bouton rejoint les puces de tri, et son en-tête dit en direct l'ambiance et sa dose
+  - My Kernel et feuille Sources sur iOS [xcodegen]
+  - la liste des éléments rend clientItemId (AAD de la DEK)
+  - client OPAQUE natif (Rust opaque-ke + UniFFI) pour iOS, interopérabilité prouvée avec la passerelle
+  - coffre My Kernel côté passerelle — OPAQUE, échelle d'échecs 3/5/7/10, courriels, source Scènes
+  - le pin de carte remplace le plan replié dans les en-têtes Feed et Chats
+  - la carte ne plante plus au dézoom, le pin 📍 ouvre la carte, la pastille de cercle ouvre « Notre cercle », les fiches perdent leurs actions en double
+  - retire `ActorAddressedEventType`, un alias sans consommateur (Refs #20306)
+  - l'enfilage de l'ouvreur passe AVANT le refus sur `manager` (Refs #20306)
+  - la raison de la clé de dédup préfixée était un mécanisme NON VÉRIFIÉ — corrigée (Refs #20306)
+  - l'ouverture d'une vue unique rejoint les AUTRES appareils de l'ouvreur (Closes #20306)
+  - le verdict unitaire d'Amis et Sauf juge aussi l'état du compte (#20806)
+  - l'appel et la voix d'un talkie figent la story en UN seul gel (#21129)
+  - « En commun » tient les gardes de source — avatars sans présence ni contour inscrits avec leur raison, appui visible sur la rangée et le bouton (Refs #19343)
+  - la voix d'un talkie fige la story, puis la fait repartir (Closes #21129)
+  - l'onglet Publications d'une communauté admet en direct la publication qui y est posée (Closes #20683)
+  - le chevron d'un écran de communauté revient à l'écran d'origine (Refs #18318)
+  - l'audit de #21097 — un verrou mort met la sortie en file, l'oubli se rejoue après la réconciliation, la mise en file survit à une erreur, une passe à la fois et bornée à chaque passe
+  - l'onglet Publications d'une communauté insère en tête la publication reçue en direct (Refs #20683)
+  - les audiences Amis et Sauf jugent l'état du compte comme les cercles (#20806)
+  - une sortie de compte traitée pendant une panne Redis est rejouée au retour de Redis, et un verrou pris pendant le volet lecteur demande un rejeu (#21097)
+  - iOS — quitter ou supprimer depuis les réglages oublie les publications, sort de « mes communautés » et ne ferme qu'au succès ; un « rejoindre » ne s'écrit que chez le compte qui l'a fait (#19311)
+  - la fiche d'un autre montre nos communautés, nos amis et nos médias en commun (Closes #19343)
+  - la fiche d'une personne lit ses demandes de cercle par peerId, sans parcourir toute la liste (Closes #19450)
+  - le defaultValue de ContactsListTab suit mot pour mot le catalogue fr (Closes #21427)
+  - le budget d'attente du chunk de bannière passe de 3 s à 10 s (Closes #21425)
+  - un abonné de presenceStore laissé monté ne fait plus tomber le témoin suivant (#21424)
+  - releaseHappyDomIfRegistered devient un vrai compteur de réclamations (Closes #21424)
+  - le moteur de dessin de la nappe de densité n'est isolé à aucun acteur, comme MKOverlayRenderer
+  - le pbxproj committé référence les 14 fichiers Swift du découpage
+  - la leçon de la carte unifiée ne porte qu'un titre de niveau deux (#7711)
+  - la leçon de la carte unifiée ouvre sur son titre « ## » (#7711)
+  - le dialogue « Renommer » tient dans le budget de bavardage (#21418, #21419)
+  - la carte unifiée ne monte aucun état vide, diffuse sa densité en nappe et ouvre ma fiche sur ma position
+  - « Montrer » et « Liens créés » montent chacun à leur rang sur la face Liens
+  - trois témoins suivent la vague carte unifiée + liens créés + citation de carte (Closes #21405)
+  - les tests de la distance et de l'heure locale importent Combine
+  - la liste d'une zone sert la présence de ses personnes, et les gardes d'avatar connaissent la carte unifiée
+  - la première peinture suit la croissance mesurée des suggestions d'amis et de la citation de carte — 102→103 Ko, « thread » 54→55 Ko (Closes #21399)
+  - l'icône du transport est déclarée et les budgets de poids suivent l'intégration #21395
+  - chaque état vide dit quoi faire, et la feuille de zone montre l'avatar complet des proches
+  - « Liens créés » n'est plus qu'un aperçu sur ma fiche et mène à « Mes liens » ; « Montrer » passe avant
+  - systemNotice retrouve son @MainActor, perdu quand replyPreview s'est inséré entre l'attribut et la fonction
+  - le pbxproj committé référence les 40 fichiers Swift arrivés sur dev sans lui
+  - les gardes de chaines et d'icones passent pour les suggestions d'amis (#21354)
+  - le verre des cartes de suggestion passe par l'entree du kit (#21354)
+  - la reference des regles maison colle aux comptes du lot (#21354)
+  - le cliquet des boutons muets suit l'arbre fusionne, 894 (#21354)
+  - la référence des règles maison suit la fusion de dev — viewmodel-shared mesuré à 540, pas la valeur de conflit mal résolue
+  - K10 — relecture : la pilule rangée quitte le lecteur d'écran avec son groupe, une rangée tardive garde un seul arrêt, le moteur du morphisme est prêt avant le premier dessus
+  - K12 dessine la pastille « porte déjà » et témoigne du défilement d'un rail trop haut
+  - bun.lock revient au format 1 — le témoin rouge K10 l'avait réécrit en format 3 avec bun 1.4.4, et Docker (bun 1.3.14) ne le lisait plus (Unknown lockfile version)
+  - K12 — entrée au catalogue, 80 instantanés, fiche § 12
+  - MeeshyEdgeRails, les rails d'actions des bords (K12) — recette, contenu, présence, rangées, clavier
+  - MeeshyField web tient la grande police et le RTL, instantanés refaits (K08)
+  - MeeshyField web relu contre la fiche et le composant iOS (K08)
+  - MeeshyField web, la saisie de feuille à une seule forme (K08)
+  - le témoin des seaux de densité type son expression, que le compilateur ne résolvait pas
+  - cartes de suggestion et lignes d'amis en verre, teintees, avec langues, pays et decor ; la vue Amis tutoie (#21354)
+  - la raison de chaine de Proches tutoie (#21354)
+  - en mode liste retenu, la personne choisie garde sa fiche ; le bouton d'affichage passe côté publications ; la capsule ouvre le partage de ceux qui me voient
+  - l'écran de la carte unifiée et ses entrées — une porte par cas, caméra à cadrage unique, états E1 à E4, colonne libellée, feuille et liste de zone montées
+  - K05 web, anneau de focus, ton theme, remise par deux touchers et édition stable
+  - MeeshyColorDots web rejoint iOS — ton de K01, haptique par K02, « trailing » dans le flux, états en CSS
+  - cartes de suggestion et lignes d'amis en verre, avec langues, pays, decor, et Ecrire (#21354, #21346, #21341)
+  - catalogue K05 web, instantanés et livraison dans la fiche
+  - cartes de suggestion et lignes d'amis en verre, teintees, avec langues, pays et decor (#21354, #21346)
+  - MeeshyLabeledSlider web, la loi, la recette et le curseur (K05)
+  - MeeshyColorDots web — une couleur se choisit dans une rangée de pastilles, la courante cerclée
+  - la fiche d'un Sang offre « relever la batterie » derrière ⋯, et une fiche garde sa hauteur idéale en grande police
+  - la carte porte langues, pays, banniere, accent et decor (#21314)
+  - la couche Amis de la carte unifiée — rail d'avatars, avatar complet sur l'épingle, rangée de fiches qui défile par-dessus la carte
+  - la carte unifiée cerne une épingle au point arrondi, ouvre les épingles empilées, atteint les coins d'une zone et fait attendre une zone neuve
+  - la couche Publications de la carte unifiée — densité teintée par type, épingles au point consenti, puces, boutons flottants, feuille de zone
+  - la carte unifiée publie la maille de ses cellules, ouvre sans attendre le GPS et ne recharge que sur une vraie transition réseau
+  - la carte unifiée a ses données — densité par type, mémoire de session par compte, modèle de vue composé
+  - K25 — la sortie est un fondu seul qui garde le disque au lâcher, l'entrée s'annonce sous témoin, glyphes jumeaux d'iOS (Refs #18341)
+  - le quota suit la taille de la plateforme, et le hasard propose parfois une ou deux personnes (#21314, #21319)
+  - le carnet de l'autre et la chaine de Proches ouvrent la recommandation (#21314)
+  - en-tetes Chats et Feed, bande de suggestions, vue Amis en liste (#21315, #21316, #21317)
+  - K25 — les glyphes par défaut passent par MeeshyIcons, le cliquet des icônes Material le veut (Refs #18341)
+  - fiches de même taille, et la liste d'une zone range mes amis, mes proches, mon sang du plus près de la zone — retours porteur (#21318)
+  - K25 — les disques se posent en coordonnées absolues (aucun miroir en RTL), un inset ne compte jamais plus que la vue n'en recouvre, témoins corrigés (Refs #18341)
+  - focus au toucher sans interrupteur, boutons flottants (affichage, fond, position), teinte accentuée par la quantité — décisions porteur (#21318)
+  - titres Chats et Feed, boutons carte et Amis, bande de suggestions, vue Amis en une liste (#21315, #21316, #21317)
+  - titres Chats et Feed, boutons carte et Amis, bande de suggestions, vue Amis (#21315, #21316, #21317)
+  - K25 — l'import de union pour les encarts de la fenêtre (Refs #18341)
+  - K25 MeeshyDragTargets — entrée au catalogue (cinq états, un objet qu'on glisse vraiment), ressort par les jetons de MeeshyMotion (Refs #18341)
+  - K25 MeeshyDragTargets — l'état, la loi, la recette, les cibles et l'aide de l'objet glissé, témoins de valeurs et de rendu (Refs #18341)
+  - règles pures de la carte unifiée — focus, rail, balayage, distance, actions, densité par type (#21323)
+  - K25 MeeshyDragTargets — squelette et témoin rouge des cibles du glisser (Refs #18341)
+  - la distance d'un Sang sur iOS, le web et Android (PRX-01, #18752)
+  - la distance suivie se journalise par fenêtre et le rattrapage ne lit pas un Sang fermé (audit #18752)
+  - la distance d'un Sang, calculée par le serveur depuis les deux positions partagées (PRX-01, serveur)
+  - le témoin du sommeil compile (paramètre par défaut avant un positionnel)
+  - bloquer un Sang éteint aussi l'accord du mode de déplacement (audit #18742)
+  - le mode de déplacement d'un Sang et « peut-être au volant » sur iOS, le web et Android (#18742, #18754)
+  - le mode de déplacement se partage entre Sangs, sur accord par personne (TEL-06, ACT-02 côté serveur)
+  - le sommeil déduit d'un Proche sur iOS, le web et Android (#18740)
+  - l'accord se relit sous le verrou, un accord caduc efface chez tous, l'accord par personne s'éteint avec le lien (#18740)
+  - le sommeil déduit se partage aux Proches sous un accord propre — serveur (#18740)
+  - l'heure locale d'un Ami sur iOS, le web et Android (#18739)
+  - un contenu public s'indexe à son adresse, avec canonical, JSON-LD et image carrée
+  - le gel de type garde la ligne où le diagnostic ATTERRIT (refs #22274)
+  - les trois ports du limiteur socket déclarent ce qu'ils UTILISENT (Closes #22274, refs #22161)
+  - le narrowing du limiteur est REVERTI — la classe est NOMINALE, donc la forme FORTE
+  - un port de dépendance du limiteur socket nomme la seule méthode qu'il emploie
+  - la durée de vie d'une fenêtre de débit se pose sur une clé qui n'en a pas, et sur rien d'autre
+  - le plafond d'un budget Socket.IO est celui de la grappe, pas celui d'un processus
+  - le fixtur du cliquet ne porte plus d'appel littéral à requireActual
+  - les doubles de socket-rate-limiter DÉRIVENT leur complétude — 90 fabriques, cliquet à inventaire vide
+  - le cliquet des chemins cités juge le CLAUDE.md d'iOS avec SES racines
+  - un geste idempotent de réaction ne consomme pas son budget
+  - la ville du propriétaire se relit pendant que la session glisse, et une signature invalide n'en lit aucune (#19389)
+  - /me, /auth/me et le rafraîchissement de session rendent à leur propriétaire sa ville et son cercle (#19389)
+  - un rendu de budget ne remonte jamais a l'appelant
+  - le detail du budget vit dans son module, pas dans le handler
+  - un rejeu au meme clientMessageId ne consomme plus de budget d'envoi
+  - un refus de débit à l'envoi dit « attends N secondes » (#21944)
+  - une coupure de talkie que Redis n'a pas écrite rejette, et l'appelant le journalise (#18033)
+  - inviter par e-mail refuse en 503 quand aucun e-mail ne peut partir, et normalise l'adresse (#21778)
+  - une lecture stricte ne sert plus qu'un verrou vivant de la mémoire (#21504)
+  - la recopie au retour de Redis garde son rejet au site (#21670)
+  - au retour de Redis, les verrous et limiteurs pris en mémoire repassent dans Redis (#21670)
+  - le relais d'administration de l'agent se reconnecte de lui-même à Redis (#21503)
+  - les j'aime, commentaires et traductions d'une publication publique de communauté arrivent en direct à ses membres (#21487)
+  - la mémoire de la coupure ne contredit plus Redis au retour (#21502, audit)
+  - disjoncteur Redis ouvert, le store sert la mémoire du processus et se réarme au retour de Redis (#21502)
+  - la boîte aux mentions ne sort plus de sa boîte une demande de message en attente
+  - les sept types KERNEL\_\* entrent au registre des acteurs (#21619)
+  - les deux routes de /me décodent leur limit par le SSOT (#21606)
+  - la lecture des publications de l'auteur sur sa carte est bornée
+  - chaque zone de la carte dit son nombre et ses types, dès une publication
+  - une publication géolocalisée apparaît sur la carte, et l'auteur y retrouve toutes les siennes
+  - défaire ce qu'on n'a jamais posé n'est pas défaire, et deux bornes de page rejoignent leur SSOT
+  - répondre lit l'auteur du commentaire PARENT, et les sept événements de My Kernel sont classés
+  - « Dispo pour un appel » se pose à la main, s'éteint seul et prévient mes Amis (#18743)
+  - la porte d'un commentaire nommé n'a plus qu'un site
+  - la liste des réponses d'un commentaire interroge la loi des auteurs du fil
+  - les pas du jour ne se publient qu'une fois toutes les 2 h, et l'exclusion d'un Sang dit 503 quand l'effacement trouve le verrou pris (#18750)
+  - le coffre My Kernel type son accès Prisma, la dette any revient à 481 (#21480)
+  - mes pas du jour servis à mes Sangs sous un accord propre (SAN-04, serveur, #18750)
+  - un verrou pris en mémoire pendant la coupure reste pris au retour de Redis (#21442)
+  - après une longue coupure, la passerelle se reconnecte d'elle-même à Redis (#21442)
+  - une levée de santé ne réveille que qui a reçu la bannière (audit SAN-02, #18749)
+  - « je ne me sens pas bien » prévient mes Sangs sous un accord propre (SAN-02, #18749)
+  - une publication PUBLIC posée dans une communauté part en direct à ses membres et à son créateur (Refs #20683)
+  - la création de conversation reste sous le budget de 1000 lignes (#21416)
+  - le nom personnel de contact sans helper en double ni construction superflue (#21416)
+  - le nom personnel d'un contact vient du carnet à la réconciliation, suit dans la conversation et se vide vers le nom de profil (#21416)
+  - un nouvel ami présent dans mon carnet d'adresses porte le nom de mon carnet (#21414)
+  - les cellules masquées de la densité partent dans l'ordre de la grille, pas de leur compte caché
+  - la densité sert le compte par type au seuil d'effectif, la carte des proches ne se cache nulle part
+  - suggestions d'amis du jour, de 1 a 10 personnes avec ce qui nous relie (#21314)
+  - l'heure locale sert et retire sous le verrou de l'émetteur, purge et export du fuseau (#18739)
+  - relais de l'heure locale d'un Ami — rapport du fuseau, rattrapage, direct, effacement (#18739)
+  - le synthétiseur publie l'audio traduit par un seul os.replace (#22128)
+  - l'audio multi-locuteurs s'écrit sous la racine que /v1/audio sert (#21467)
+  - la garde de chemin refuse un nom porteur d'un octet nul (#21469)
+  - la garde de chemin refuse une boucle de liens sous toute version de Python (#21469)
+  - une erreur de lecture disque de l'audio servi se journalise comme E/S (#21715)
+  - le débordement de la voie rapide des sous-titres se lit sur /metrics (#16933)
+  - la fermeture du descripteur audio attend la lecture en vol
+  - la route audio envoie exactement les octets qu'elle annonce
+  - contrat des suggestions d'amis du jour (#21314)
+  - contrat de l'heure locale d'un Ami — device.localTime dès Ami (#18739)
+
 ## 1.50.0
 
 ### Minor Changes
