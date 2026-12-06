@@ -208,6 +208,7 @@ class OwnMapPositionViewModelTest {
 
         device.granted = true
         vm.accessResolved(granted = true)
+        advanceUntilIdle()
         assertThat(vm.state.value.access).isEqualTo(OwnMapAccess.LOCATING)
 
         device.fix = paris
