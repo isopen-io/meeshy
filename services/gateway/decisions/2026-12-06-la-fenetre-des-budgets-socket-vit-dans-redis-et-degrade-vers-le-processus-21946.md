@@ -109,6 +109,26 @@ consommante de la fenêtre, et c'est à ce titre qu'elle est gardée — la preu
 inter-instances en a besoin, et sonder un seau plein par un `checkLimit`
 falsifierait l'arithmétique d'un rendu.
 
+## La clé, MESURÉE contre un Redis réel
+
+Deux instances indépendantes, un débit chacune, et le magasin ne porte **qu'une
+clé** :
+
+```
+ratelimit:socket:message:send:65ab0000000000000000beef:1796527260000   valeur=2  pttl=59998
+                             └─ sujet ─┘                └─ fenêtre ─┘
+```
+
+C'est l'affirmation « mêmes clés pour toutes les passerelles » rendue
+vérifiable : le préfixe vient du budget, le sujet de l'appelant, la fenêtre de
+l'horloge — aucun des trois ne dépend du processus.
+
+**La durée de vie peut dépasser la fenêtre.** `RedisStore.increment` pose
+`pexpire(windowMs)` au premier débit d'une clé, donc une clé dont le premier
+débit arrive tard dans sa fenêtre vit jusqu'à 2·`windowMs`. Sans conséquence :
+une clé de fenêtre n'est adressée que pendant SA fenêtre, et personne ne la relit
+après. Le coût est une clé résiduelle par (sujet × budget) actif.
+
 ## Preuve
 
 - `socket-rate-limiter-cross-instance-21946.test.ts` — deux instances
