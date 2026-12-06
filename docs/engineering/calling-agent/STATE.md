@@ -3902,11 +3902,16 @@ socket jusqu'au client.
   - c112 et c113 : runs en cours, aucun job en échec.
   - c114 : attempt 1 rouge par coupure d'infrastructure (`The runner has received a shutdown signal` sur « Tests · gateway · tranche 2/3 », aucun test tombé), attempt 2 en cours.
   - c115 : attempt 1 rouge sur deux jobs hors périmètre, verts sur le dernier `push` de `dev` (47655223380), donc instables : « Web · gardes navigateur (Playwright) · tranche 4 » (`check-discover`, une seule combinaison clair 390×844 sur huit) et « Tests · web » (`39270 pass, 0 fail, 1 error` : `ReferenceError: window is not defined` à `use-live-announcer.ts:90`, minuteur qui survit à `stories-mine-screen.test.tsx`). Attempt 2 en cours.
-- **Limites** : le cycle n'a rien fusionné. Les deux instabilités web n'ont pas encore d'issue : à ouvrir si elles retombent à l'attempt 2.
+- **Fusions** (orchestrateur, 17:25 UTC, les quatre runs verts, jobs « Traducteur · » et « Tests · web » exécutés, `Verdict CI` vert, SHA de tête épinglé à la fusion) :
+  - #22129 → `a592d2e903` ; #22158 → `4c54c791c8` ; #22189 → `62fb2728bf`. Les trois sont dans `dev`.
+  - #21677 et #21536 fermées à la main : le format `**Closes**: #n` de la PR ne ferme pas l'issue. #22128, #21467 et #22144 étaient déjà fermées.
+  - Suppression des branches distantes c112 à c114 : refusée par le proxy (403). À faire par le porteur ou une session qui en a le droit.
+- **#22202 non fusionnée** : sa branche a reçu une nouvelle fusion de `dev` (`1a5007807b`, 16:53 UTC) après le run vert sur `96c6eb4bb7`. Les deux dispatchs sur la nouvelle tête (47675803861, 47679066807) ont été **annulés** sans qu'aucun job ne rende de verdict (le second à 18:51 UTC). La cause de l'annulation n'est pas lisible dans l'API. Le diff du lot n'a pas changé (seul `dev` est entré), mais la règle est de ne fusionner qu'au vert sur la tête.
+- **Instabilités vues sur l'attempt 1 de c115**, vertes à l'attempt 2 : `check-discover` (clair 390×844) et le minuteur de `use-live-announcer.ts:90` qui survit à `stories-mine-screen.test.tsx`. Aucune issue ouverte, puisqu'elles ne sont pas retombées.
 
 ### Cycle suivant : par où reprendre
 
-0. Lire les quatre runs ci-dessus. Chaque PR dont le run (dernier attempt) est vert, jobs de son périmètre exécutés et non sautés, se fusionne (`merge_method=merge`), puis sa branche distante se supprime. Une PR refusée « pas à jour » : refusionner `dev` une fois et redispatcher.
-1. Si `use-live-announcer` ou `check-discover` retombent : une issue chacun, hors lot.
-2. Ménage : `git worktree remove /home/user/v2_meeshy-integ` s'il existe encore.
-3. Puis : **#22195** (Android), **#22196** (web), #16615 (attend le porteur), #22175, #22176, #22178, #22078 (avec #21466), #21628, #16681.
+0. **#22202** : redispatcher `ci.yml` sur `claude/determined-volta-c115` (refusionner `dev` d'abord si elle a avancé) et fusionner au vert en épinglant le SHA de tête. Fermer #3575 à la main si le mot-clé ne la ferme pas.
+1. Ménage : `git worktree remove /home/user/v2_meeshy-integ` s'il existe ; branches distantes c112 à c114 à supprimer.
+2. Après #22129 : ajouter à la décision 21677 que `synthesizer.py` publie atomiquement (#22189 fusionnée). Après #22158 : **#22177**.
+3. Puis : **#22195** (Android), **#22196** (web), #16615 (attend le porteur), #22157, #22156, #22175, #22176, #22178, #22078 (avec #21466), #21628, #16681.
