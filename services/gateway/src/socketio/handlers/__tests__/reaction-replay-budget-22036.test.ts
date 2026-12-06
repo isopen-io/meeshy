@@ -170,7 +170,11 @@ describe('#22036 — les quatre handlers de réaction rendent le jeton d\'un ges
    */
   const shared = (): SocketRateLimiter => getSocketRateLimiter();
 
-  beforeEach(() => {
+  // `reset` est ASYNCHRONE depuis #21946 (le magasin est celui de la grappe) :
+  // le nettoyage doit être ATTENDU, sans quoi le corps du témoin court sur des
+  // seaux encore pleins — et, détaché, un rejet du magasin deviendrait une
+  // promesse non gardée (`void p` du CLAUDE.md).
+  beforeEach(async () => {
     const limiter = shared();
     for (const config of [
       SOCKET_RATE_LIMITS.REACTION_ADD,
@@ -179,7 +183,7 @@ describe('#22036 — les quatre handlers de réaction rendent le jeton d\'un ges
       SOCKET_RATE_LIMITS.REACTION_REMOVE_REPLAY,
       ...LOCAL_BUCKETS,
     ]) {
-      limiter.reset(USER, config);
+      await limiter.reset(USER, config);
     }
   });
 
@@ -187,9 +191,9 @@ describe('#22036 — les quatre handlers de réaction rendent le jeton d\'un ges
    * Le nettoyage ci-dessus est la MOITIÉ du témoin : sans lui, un témoin passe
    * sur les restes du précédent. Celui-ci le prouve plutôt que de l'espérer.
    */
-  it('le magasin partagé repart VIDE à chaque témoin — sans quoi les suivants ne mesurent rien', () => {
-    expect(shared().getRateLimitInfo(USER, SOCKET_RATE_LIMITS.REACTION_ADD).count).toBe(0);
-    expect(shared().getRateLimitInfo(USER, SOCKET_RATE_LIMITS.REACTION_ADD_REPLAY).count).toBe(0);
+  it('le magasin partagé repart VIDE à chaque témoin — sans quoi les suivants ne mesurent rien', async () => {
+    expect((await shared().getRateLimitInfo(USER, SOCKET_RATE_LIMITS.REACTION_ADD)).count).toBe(0);
+    expect((await shared().getRateLimitInfo(USER, SOCKET_RATE_LIMITS.REACTION_ADD_REPLAY)).count).toBe(0);
   });
 
   afterAll(() => {

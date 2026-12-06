@@ -197,6 +197,51 @@ describeWithRedisServer('Le plafond d’un budget socket est celui de la GRAPPE 
     expect((await limiteurA.getRateLimitInfo('compte-7', COURT)).remaining).toBe(2);
   });
 
+  /**
+   * LE CHEMIN NOMINAL DE #21945, ET IL N'ÉTAIT COUVERT PAR RIEN.
+   *
+   * Trouvé par l'audit adversarial du lot. Les deux suites unitaires tournent
+   * sur le magasin MÉMOIRE, qui n'effleure pas l'échéance d'une entrée vivante ;
+   * les témoins de ce fichier-ci ne descendaient jamais le compte à ZÉRO (ils
+   * dépensent trois jetons et en rendent un). **La seule combinaison non
+   * exercée était celle que les clients prescrivent** : un rejeu, son rendu, un
+   * second rejeu, son rendu.
+   *
+   * Le défaut qu'elle révèle vivait dans `RedisStore.increment` : sa condition
+   * de pose de durée de vie portait `count === amount`, vrai dès qu'un rendu
+   * avait ramené le compte à zéro — donc la fenêtre était RALLONGÉE (58 797 ms
+   * → 60 000) pendant que `resetAt` restait calculé sur l'ancien `ttl`.
+   * L'identité rendue ne décrivait pas la fenêtre armée, et `giveBack` se
+   * taisait : **le second rejeu perdait son jeton.**
+   *
+   * > Un invariant vérifié sur deux fenêtres VIVANTES ne dit rien d'une
+   * > identité qui ne décrit pas la fenêtre qu'on vient d'armer. Le cliquet du
+   * > lot gelait `windowMs >= 1000` — une précondition juste, et insuffisante.
+   */
+  it('deux rejeux de suite récupèrent CHACUN leur jeton, et la fenêtre ne se rallonge pas', async () => {
+    const limiteur = passerelleA.module.getSocketRateLimiter();
+    const cle = 'ratelimit:socket:test:grappe:compte-8';
+
+    const premier = await limiteur.spend('compte-8', BUDGET);
+    await limiteur.giveBack('compte-8', BUDGET, premier.window);
+    expect(await passerelleA.redis.get(cle)).toBe('0');
+
+    // La fenêtre doit avoir VIEILLI avant le second débit : c'est ce vieillissement
+    // que le re-armement effaçait, et sans lui le défaut est invisible.
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    const ttlAvant = await passerelleA.redis.pttl(cle);
+
+    const second = await limiteur.spend('compte-8', BUDGET);
+    const ttlApres = await passerelleA.redis.pttl(cle);
+
+    // La fenêtre est FIXE : elle ne se repousse pas au retour du compte à un.
+    expect(ttlApres).toBeLessThanOrEqual(ttlAvant);
+
+    // Et l'identité rendue décrit bien la fenêtre vivante, donc le rendu mord.
+    await limiteur.giveBack('compte-8', BUDGET, second.window);
+    expect(await passerelleA.redis.get(cle)).toBe('0');
+  });
+
   it('un compte distinct garde son propre seau — la clé porte l’identité', async () => {
     const limiteurA = passerelleA.module.getSocketRateLimiter();
     const limiteurB = passerelleB.module.getSocketRateLimiter();

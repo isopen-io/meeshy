@@ -13,7 +13,7 @@ services/gateway/src/utils/socket-rate-limiter.ts:344
   private limits: Map<string, RateLimitEntry> = new Map();
 ```
 
-Deux conséquences, les deux déterministes, sur les **48 budgets** du fichier :
+Deux conséquences, les deux déterministes, sur les **56 budgets** de débit socket — 48 dans la table de ce fichier, huit déclarés chez leur handler (`socket:comment:*`, `socket:post:*`, `socket:e2ee:*`), que le même `spend` sert :
 
 - **Multi-instance** — « 20 envois par minute » valait **20·N** avec N
   passerelles. Aucune clé partagée, donc aucune instance ne voyait le débit de
@@ -102,12 +102,73 @@ d'une fenêtre. Le même témoin gèle qu'aucun budget ne **partage** un `keyPre
 puisque deux budgets qui le partageraient partageraient leur fenêtre, le plus
 serré imposant son plafond à l'autre en silence.
 
+#### Le portage a RÉVÉLÉ un défaut du magasin partagé, et c'est l'audit qui l'a trouvé
+
+**`RedisStore.increment` posait sa durée de vie sur `count === amount || ttl === -1`.**
+La première moitié voulait dire « premier jeton, donc fenêtre neuve ». Elle est
+FAUSSE dès qu'un rendu existe : `decrement` ramène le compte à zéro **en gardant
+la durée de vie** (`KEEPTTL`), donc l'`INCR` suivant rend `count === 1` sur une
+clé dont la fenêtre COURT ENCORE. Les deux branches étaient vraies à la fois, et
+le défaut était double — mesuré sous un vrai `redis-server` :
+
+| effet | mesure |
+|---|---|
+| `pexpire` **RALLONGEAIT** la fenêtre | 58 797 ms restants → 60 000 |
+| `resetAt` restait calculé sur l'**ANCIEN** `ttl` | identité rendue `…342`, fenêtre réelle `…343` |
+
+La seconde ligne est celle qui coûte : `giveBack` compare cette identité, la
+trouvait périmée et **se taisait**. Le jeton d'un rejeu était perdu sur le chemin
+**NOMINAL** de #21945 — `spend → giveBack → spend → giveBack`, celui que le
+contrat des clients prescrit.
+
+La première contredisait l'en-tête de `rate-limiter.ts`, qui déclare « pose la
+durée de vie une SEULE fois […] et ne la repousse jamais » : **une fenêtre fixe
+qui se repousse à chaque retour à un est une fenêtre glissante par accident.**
+
+Le discriminant honnête est `ttl < 0` : `-1` dit « la clé existe sans durée de
+vie » — ce que l'`INCR` d'une clé neuve vient de produire — et `-2` « elle
+n'existe pas ». La fenêtre est désormais fixe pour les vingt limiteurs du dépôt,
+pas seulement pour ceux qui ne rendent jamais.
+
+> **Un invariant vérifié sur deux fenêtres VIVANTES ne dit rien d'une identité
+> qui ne décrit pas la fenêtre qu'on vient d'armer.** Le cliquet de ce lot gelait
+> `windowMs >= 1000` : une précondition juste, et insuffisante. Elle comparait
+> deux fenêtres entre elles quand le défaut était entre une fenêtre et son nom.
+
+**Pourquoi aucun témoin ne le voyait**, et c'est la leçon de couverture du lot :
+les deux suites unitaires tournent sur le magasin MÉMOIRE, qui n'effleure pas
+l'échéance d'une entrée vivante ; et les témoins inter-instances ne descendaient
+jamais le compte à ZÉRO. **La seule combinaison non exercée était le chemin
+nominal**, et elle l'est désormais, avec sa mutation.
+
+**Et le double de `rate-limiter.test.ts` entretenait la fiction** : son
+`incrementAndGetCount` créait une clé neuve DÉJÀ pourvue d'une échéance, si bien
+que `pttl` ne rendait jamais `-1` — l'état exact sur lequel le magasin reconnaît
+une fenêtre neuve. Soixante-douze témoins verts au-dessus d'un `INCR` qui, dans
+le vrai Redis, ne pose aucune durée de vie. *Un double se construit depuis la
+sortie RÉELLE du collaborateur, pas depuis celle qu'on lui prête.*
+
+#### Le même discriminant manquait dans l'ÉCRIVAIN
+
+`getRateLimitInfo` portait « aucune fenêtre vivante n'a un compte nul » ;
+`giveBack` ne l'avait pas. Sur une clé ABSENTE, `peek` rend
+`{ count: 0, resetAt: now }`, donc un `reset` fabriqué qui **égale**
+`spentWindow` pendant le reste de la seconde quand l'échéance morte tombait en
+milieu de seconde. Le discriminant était posé dans le lecteur COSMÉTIQUE et pas
+dans le seul des deux qui peut créer une dette.
+
 #### La course de frontière du rendu, assumée et écrite
 
 `peek` puis `release` sont deux allers-retours ; entre les deux la fenêtre peut
 rouler, et le rendu créditerait la fenêtre neuve d'un jeton qu'elle n'a pas
 chargé. La fenêtre venant d'être lue, l'intervalle est de l'ordre d'un aller-retour
-Redis, et le coût est un jeton sur vingt. La fermer demanderait un script Lua pour
+Redis. **Le coût n'est PAS « un jeton »**, et cette décision l'a d'abord écrit
+ainsi : le nombre de rendus simultanément dans l'intervalle n'est pas un, il est
+borné par les rejeux EN VOL, donc par l'allocation de rejeu (60/min) et par le
+budget lui-même. Un acteur qui groupe ses rejeux à la frontière peut faire
+créditer la fenêtre neuve jusqu'à ~20 fois, soit un DOUBLEMENT du plafond — du
+même ordre que la relaxation de fenêtre fixe déjà assumée, mais il faut l'écrire
+juste. La fermer demanderait un script Lua pour
 ce seul rendu, donc une **seconde sémantique de débit** dans le paquet — alors que
 le dépôt a déjà assumé, sur ce même magasin, une relaxation strictement plus large
 (la fenêtre fixe ci-dessus).

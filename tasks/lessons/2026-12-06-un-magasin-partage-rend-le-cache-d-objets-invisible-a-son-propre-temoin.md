@@ -121,3 +121,57 @@ C'est l'argument le plus concret pour la mutation systématique : **elle est le
 seul instrument qui interroge l'instrument.** Les deux défauts ci-dessus étaient
 invisibles à la relecture — ils rendaient des verts sur un code juste, ce qui est
 exactement ce qu'on espère voir.
+
+### Et l'audit adversarial a trouvé la couche que mes DEUX témoins laissaient passer
+
+La section ci-dessus dit « une unité à REPLI demande un témoin par repli ». Je
+l'ai écrite, j'ai posé les deux témoins — et il en manquait un **troisième**, que
+l'agent `auditeur-adversarial` a trouvé et que j'ai confirmé sous vrai Redis.
+
+`RedisStore.increment` posait sa durée de vie sur `count === amount || ttl === -1`.
+La première moitié voulait dire « premier jeton, donc fenêtre neuve » ; elle est
+FAUSSE dès qu'un rendu existe, `decrement` ramenant le compte à zéro **en
+gardant** la durée de vie. Mesuré : `pexpire` **rallongeait** la fenêtre
+(58 797 → 60 000 ms) pendant que `resetAt` restait calculé sur l'ancien `ttl`.
+L'identité rendue par `spend` ne décrivait donc pas la fenêtre armée, `giveBack`
+la trouvait périmée et **se taisait** : le jeton d'un rejeu était perdu sur le
+chemin **NOMINAL** de #21945.
+
+Trois raisons de l'avoir manqué, et aucune n'est de l'inattention :
+
+1. **mon cliquet gelait le mauvais invariant.** `windowMs >= 1000` est juste, et
+   insuffisant : il compare deux fenêtres VIVANTES entre elles, quand le défaut
+   était entre une fenêtre et **son propre nom** ;
+2. mes deux suites unitaires tournent sur le magasin **mémoire**, qui n'effleure
+   pas l'échéance d'une entrée vivante ;
+3. mes témoins à vrai Redis ne descendaient **jamais le compte à zéro** — ils
+   dépensent trois jetons et en rendent un.
+
+> **La combinaison non exercée était le chemin NOMINAL de la feature voisine.**
+> Un témoin de rendu qui ne rend qu'une fois sur un seau plein n'exerce pas le
+> rendu : il exerce la soustraction. Le cas qui compte est la SÉQUENCE que le
+> contrat prescrit — ici `spend → giveBack → spend → giveBack` — et il faut
+> l'écrire comme telle, pas en espérer la couverture d'un assemblage de cas.
+
+Et un quatrième acteur entretenait la fiction : le double Redis de
+`rate-limiter.test.ts` créait une clé neuve **déjà pourvue** d'une échéance, si
+bien que `pttl` ne rendait jamais `-1` — l'état exact sur lequel le magasin
+reconnaît une fenêtre neuve. **Soixante-douze témoins verts** au-dessus d'un
+`INCR` qui, dans le vrai Redis, ne pose aucune durée de vie.
+
+> **Un double se construit depuis la sortie RÉELLE du collaborateur, pas depuis
+> celle qu'on lui prête** (règle déjà écrite pour `MagicMock`, cycle 90). Ici la
+> fiction tenait en un champ, et c'est ce champ qui a rendu un défaut de
+> production inatteignable par une suite entière.
+
+**Enfin, le trou intra-fichier.** L'audit a prouvé que le cliquet élargi de la
+section précédente — dédoublonné par `fichier + préfixe` — fermait la collision
+ENTRE fichiers et laissait grande ouverte celle d'un MÊME fichier : un second
+`socket:post:room` dans `PostReactionHandler.ts`, donc un plafond de 1 imposé en
+silence, laissait **8 témoins sur 8 verts**. C'est le défaut de la section
+précédente, rejoué **un cran plus bas** par sa propre correction.
+
+> **Corriger un défaut à un niveau ne le corrige pas au niveau du dessous**, et
+> c'est la troisième fois dans ce seul cycle. Le dédoublonnage neutre est la
+> POSITION : elle ne sert qu'à ne pas compter deux fois le même littéral et ne
+> peut confondre aucun des deux.

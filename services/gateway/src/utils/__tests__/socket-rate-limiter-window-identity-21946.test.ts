@@ -110,9 +110,15 @@ describe('L’identité d’une fenêtre impose un plancher à tout budget (#219
  * vérifier sur l'UNION, jamais sur la table.
  *
  * Le balayage lit les LITTÉRAUX du source : c'est ce qui est décidable
- * statiquement, et un budget composé par un appel resterait invisible. La
- * limite est écrite plutôt que tue — un budget dont `keyPrefix` n'est pas un
- * littéral ne serait pas jugé ici.
+ * statiquement. Ses trois limites sont écrites plutôt que tues, parce qu'une
+ * limite non dite se relit comme une couverture :
+ *
+ * - un budget dont `keyPrefix` n'est pas un littéral n'est pas jugé ;
+ * - les motifs interdisent les accolades IMBRIQUÉES, donc un budget qui
+ *   porterait un objet en champ (`message: { … }`) échapperait au relevé ;
+ * - un budget composé par SPREAD (`REACTION_SYNC`, qui étale
+ *   `REACTION_SYNC_BUDGET`) n'est vu que par les témoins qui parcourent la
+ *   TABLE, jamais par ce balayage.
  */
 describe('l’invariant tient sur TOUS les budgets, pas sur la seule table (#21946)', () => {
   const racine = join(__dirname, '..', '..');
@@ -142,15 +148,26 @@ describe('l’invariant tient sur TOUS les budgets, pas sur la seule table (#219
       /\{[^{}]*maxRequests\s*:[^{}]*keyPrefix\s*:\s*'([^']+)'[^{}]*\}/g,
       /\{[^{}]*keyPrefix\s*:\s*'([^']+)'[^{}]*maxRequests\s*:[^{}]*\}/g,
     ];
-    // UNE LISTE, PAS UNE CARTE — et c'est le défaut que ce commentaire existe
-    // pour empêcher de rejouer.
+    // UNE LISTE DÉDOUBLONNÉE PAR POSITION — et ce commentaire porte DEUX
+    // versions du même défaut, parce qu'il a été commis deux fois.
     //
-    // Le premier jet de ce balayage dédoublonnait par `keyPrefix`, c'est-à-dire
-    // **par la clé dont il teste l'unicité** : un budget hors table qui
-    // reprenait le préfixe d'un budget de la table ÉCRASAIT l'autre entrée, et
-    // la collision disparaissait du relevé qui devait la voir. Mesuré par
-    // mutation — le témoin de collision restait VERT. Un instrument qui
-    // normalise la propriété qu'il mesure ne la mesure plus.
+    // 1. Le premier jet dédoublonnait par `keyPrefix` seul, c'est-à-dire **par
+    //    la clé dont ce balayage teste l'unicité** : une collision ÉCRASAIT
+    //    l'entrée qui devait la révéler.
+    // 2. Le second a dédoublonné par `fichier + keyPrefix` — ce qui a fermé la
+    //    collision ENTRE fichiers et laissé grande ouverte celle d'un MÊME
+    //    fichier. Mesuré par l'audit adversarial du lot : un second budget
+    //    `socket:post:room` ajouté dans `PostReactionHandler.ts`, donc un
+    //    plafond de 1 imposé en silence à la salle de post, laissait **8 témoins
+    //    sur 8 VERTS**.
+    //
+    // La propriété reste la même à chaque fois : *un instrument qui NORMALISE
+    // ce qu'il mesure ne le mesure plus* — et la corriger à un niveau ne la
+    // corrige pas au niveau du dessous.
+    //
+    // La POSITION est le seul dédoublonnage neutre : il ne sert qu'à ne pas
+    // compter deux fois le littéral qu'un second motif rattraperait, et il ne
+    // peut pas confondre deux littéraux distincts.
     const releves: BudgetReleve[] = [];
     const vus = new Set<string>();
     for (const fichier of sourcesDeProduction()) {
@@ -159,10 +176,7 @@ describe('l’invariant tient sur TOUS les budgets, pas sur la seule table (#219
         motif.lastIndex = 0;
         let trouve: RegExpExecArray | null;
         while ((trouve = motif.exec(source)) !== null) {
-          // Les deux motifs décrivent le même littéral dans les deux ordres de
-          // champs : on dédoublonne par SITE (fichier + préfixe), jamais par
-          // préfixe seul.
-          const site = `${fichier}::${trouve[1]}`;
+          const site = `${fichier}::${trouve.index}`;
           if (vus.has(site)) continue;
           vus.add(site);
           const fenetre = /windowMs\s*:\s*([0-9_]+)/.exec(trouve[0]);

@@ -421,7 +421,9 @@ export const SOCKET_RATE_LIMITS = {
 /**
  * LE MAGASIN DES BUDGETS SOCKET, PORTÉ PAR LA GRAPPE (#21946)
  *
- * Il vivait dans une `Map` d'INSTANCE, et l'en-tête de ce fichier annonçait
+ * Il vivait dans une `Map` d'INSTANCE pour les **56** budgets du dépôt (48 dans
+ * la table ci-dessus, huit déclarés chez leur handler), et l'en-tête de ce
+ * fichier annonçait
  * depuis l'origine un Redis qui n'existait pas — `grep -in redis` n'y rendait
  * que des commentaires. Conséquences, les deux déterministes :
  *
@@ -474,8 +476,16 @@ let seaux = new Map<string, RateLimiter>();
  * l'ancien.
  *
  * Sans hôte posé (tests unitaires, scripts, démarrage avant le montage), le
- * repli est le magasin MÉMOIRE de `createCustomRateLimiter` — borné, et
- * partagé par le PROCESSUS, donc au moins exempt du défaut d'instance.
+ * repli est le magasin MÉMOIRE de `createCustomRateLimiter` — partagé par le
+ * PROCESSUS, donc au moins exempt du défaut d'instance.
+ *
+ * **Il n'est PAS borné en taille**, contrairement à ce que cette phrase a
+ * affirmé : `MemoryStore` n'a aucun plafond d'entrées, et sa seule éviction est
+ * un balayage de la carte ENTIÈRE exécuté à chaque création de fenêtre. Retirer
+ * le minuteur d'hygiène de cette classe n'a donc pas supprimé ce coût, il l'a
+ * laissé là où il était — sur le chemin de la requête, en O(n) par fenêtre
+ * neuve. Sans portée en production, qui pose un hôte ; mesuré et suivi par
+ * #22180.
  */
 export function setSocketRateLimiterRedis(redis: Redis | null): void {
   hostRedis = redis;
@@ -498,6 +508,8 @@ export function resetSocketRateLimiterBuckets(): void {
  * l'être sur TOUS ses chemins d'échec, pas seulement sur celui que le magasin
  * signale proprement.
  */
+let constructionSignalee = false;
+
 function seau(config: RateLimitConfig): RateLimiter | null {
   const prefixe = config.keyPrefix || 'socket';
   const existant = seaux.get(prefixe);
@@ -510,7 +522,18 @@ function seau(config: RateLimitConfig): RateLimiter | null {
     );
     seaux.set(prefixe, cree);
     return cree;
-  } catch {
+  } catch (error) {
+    // UNE PANNE TOTALE ET SILENCIEUSE EST LA PIRE DES DEUX.
+    //
+    // C'était le seul chemin du lot sans une ligne de journal, et le plus grave
+    // à taire : un `require` qui lève retire le module du cache CJS, donc
+    // chaque événement socket suivant le recharge et relève — tous les budgets
+    // perdus, en permanence, sans une trace. Signalé UNE fois (un drapeau de
+    // module), parce qu'un journal par événement serait sa propre inondation.
+    if (!constructionSignalee) {
+      constructionSignalee = true;
+      logger.error('Socket rate limiter: seau introuvable, tous les budgets passent (fail-open)', error as Error);
+    }
     return null;
   }
 }
@@ -633,6 +656,22 @@ export class SocketRateLimiter {
 
     const vivante = await limiteur.peek(userId);
     if (!vivante) return;
+
+    // LE MÊME DISCRIMINANT QUE `getRateLimitInfo`, ET IL MANQUAIT ICI.
+    //
+    // Sur une clé ABSENTE, `peek` rend `{ count: 0, resetAt: now }`, donc un
+    // `reset` de `ceil(now / 1000)` qui ne décrit AUCUNE fenêtre. Quand
+    // l'échéance morte tombait en milieu de seconde, ce `reset` fabriqué
+    // ÉGALAIT `spentWindow` pendant le reste de la seconde, et la garde
+    // d'identité laissait passer le rendu.
+    //
+    // Le discriminant est le COMPTE : un débit crée toujours sa fenêtre avec au
+    // moins un jeton, donc `remaining === maxRequests` ne peut décrire qu'une
+    // absence — ou un seau entièrement rendu, où il n'y a précisément plus rien
+    // à rendre. Il était posé dans le LECTEUR cosmétique (`getRateLimitInfo`) et
+    // pas dans l'ÉCRIVAIN, le seul des deux qui peut créer une dette.
+    if (vivante.remaining >= config.maxRequests) return;
+
     if (vivante.reset !== spentWindow) return;
 
     await limiteur.release(userId, 1);
@@ -705,7 +744,17 @@ export class SocketRateLimiter {
   async reset(userId: string, config: RateLimitConfig): Promise<void> {
     const limiteur = seau(config);
     if (!limiteur) return;
-    await limiteur.reset(userId);
+
+    // `RateLimiter.reset` est le seul de ses chemins SANS `try/catch` : il
+    // propage une panne du magasin. Cette classe annonce fail-open sur tous ses
+    // chemins d'échec, et deux harnais appellent `reset` SANS l'attendre — un
+    // rejet y deviendrait une promesse détachée non gardée, donc un process
+    // terminé sous Node 22 (`void p` du CLAUDE.md). On avale en le disant.
+    try {
+      await limiteur.reset(userId);
+    } catch (error) {
+      logger.warn('Socket rate limiter reset error', { error: (error as Error).message });
+    }
   }
 
   /**

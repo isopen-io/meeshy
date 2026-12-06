@@ -65,7 +65,7 @@ services/gateway/src/utils/socket-rate-limiter.ts:344
   private limits: Map<string, RateLimitEntry> = new Map();
 ```
 
-Une `Map` d'**instance** pour **48 budgets**. Donc : « 20 envois par minute »
+Une `Map` d'**instance** pour **56 budgets** (48 dans la table, huit chez leur handler). Donc : « 20 envois par minute »
 valait **20·N** avec N passerelles ; un redémarrage remettait tout à **zéro** ; et
 dans un seul processus, tout `new SocketRateLimiter()` hors du singleton repartait
 d'un seau neuf.
@@ -82,7 +82,7 @@ La fenêtre vit dans Redis, un seau `RateLimiter` par budget (clé par
 montage de Socket.IO — même client, même endroit, même raison que le seau de paire
 de #21078, deux lignes au-dessus.
 
-**Les 48 budgets, et non les deux d'envoi que l'issue exigeait.** Le magasin se
+**Les 56 budgets, et non les deux d'envoi que l'issue exigeait.** Le magasin se
 choisit par seau : n'en porter que deux aurait demandé une **liste blanche de
 budgets** dans `spend` — plus de code que de tout porter, deux sémantiques de
 débit dans une classe, et une suite à qui il aurait fallu la défaire.
@@ -188,6 +188,47 @@ code — et les deux fois il se présentait en VERT. C'est l'argument le plus
 concret pour la mutation systématique : elle est le seul instrument qui interroge
 l'instrument.
 
+### 3 quater. L'AUDIT ADVERSARIAL a trouvé le défaut que tout le lot avait manqué
+
+Verdict **BLOQUANT**, confirmé par moi sous vrai `redis-server` avant toute
+correction. `RedisStore.increment` posait sa durée de vie sur
+`count === amount || ttl === -1` : la première moitié est FAUSSE dès qu'un rendu
+existe, puisque `decrement` ramène le compte à zéro en gardant la durée de vie.
+
+| effet | mesure |
+|---|---|
+| `pexpire` **RALLONGEAIT** la fenêtre | 58 797 → 60 000 ms |
+| `resetAt` calculé sur l'**ANCIEN** `ttl` | identité `…342`, réelle `…343` |
+
+Donc `giveBack` trouvait l'identité périmée et **se taisait** : le jeton d'un
+rejeu était perdu sur le chemin **NOMINAL** de #21945.
+
+**Trois raisons de l'avoir manqué, et aucune n'est de l'inattention :**
+
+1. mon cliquet gelait `windowMs >= 1000` — une précondition **juste et
+   insuffisante**. Elle compare deux fenêtres VIVANTES entre elles ; le défaut
+   était entre une fenêtre et **son propre nom** ;
+2. mes deux suites unitaires tournent sur le magasin **MÉMOIRE**, qui n'effleure
+   pas l'échéance d'une entrée vivante ;
+3. mes témoins inter-instances ne descendaient **jamais le compte à zéro** — la
+   seule combinaison non exercée était celle que les clients prescrivent.
+
+Et le double de `rate-limiter.test.ts` entretenait la fiction : il créait une clé
+neuve **déjà pourvue** d'une échéance, si bien que `pttl` ne rendait jamais `-1`.
+**Soixante-douze témoins verts** au-dessus d'un `INCR` qui, dans le vrai Redis,
+ne pose aucune durée de vie.
+
+> **Un invariant vérifié sur deux fenêtres VIVANTES ne dit rien d'une identité
+> qui ne décrit pas la fenêtre qu'on vient d'armer.** Et un double qui modélise
+> un collaborateur plus serviable qu'il n'est rend le défaut invisible à toute
+> une suite.
+
+L'audit a aussi prouvé le trou **intra-fichier** du cliquet élargi (§ 3 ter) :
+dédoublonner par `fichier + préfixe` fermait la collision ENTRE fichiers et
+laissait ouverte celle d'un MÊME fichier — 8 témoins sur 8 verts sous un second
+`socket:post:room`. *La corriger à un niveau ne la corrige pas au niveau du
+dessous.* Le dédoublonnage est désormais par POSITION.
+
 ### 4. Et un défaut de mon propre portage, trouvé par un témoin hérité
 
 Sur une clé absente, le magasin répond `{ count: 0, resetAt: now }` pour dire
@@ -213,6 +254,18 @@ témoin de contrat*.
 | mutations (5 écrites, 3 rougissent, 2 instructives) | § « ce que le cycle a appris » |
 
 ## Suivis ouverts
+
+**Six issues ouvertes par l'audit adversarial de ce lot** — aucune bloquante, les
+deux bloquantes ayant été corrigées dans le lot lui-même :
+
+| issue | ce qu'elle porte |
+|---|---|
+| **#22183** | un débit qui protège la BASE ne doit pas fail-open (corrélation de panne : un incident Redis devient un incident Mongo, et la forme juste existe déjà — `CacheStore.replayMemoryIntoRedis`) |
+| **#22184** | les clés `ratelimit:*` sont ÉVICTABLES en production (`volatile-lru`) : un budget peut repartir à zéro en silence |
+| **#22185** | `MemoryStore` n'est pas borné, et son éviction est un balayage O(n) **sur le chemin de la requête** |
+| **#22186** | les trois clés de débit composées par concaténation n'ont pas de préfixe de longueur (piège armé, forme déjà fermée par #21078) |
+| **#22187** | le coût par événement du portage n'est pas mesuré (dimension 2 : « une lenteur est un BUG ») |
+| **#22188** | un harnais construit un limiteur sans réarmer le magasin du processus — vert par l'ORDRE de sa suite |
 
 - **#22130** — les 118 doubles partiels des quatre autres modules de constantes.
 - **#22168** — le rouge de `Playwright tranche 2` sur `dev` (web, tracé, hors lot).
