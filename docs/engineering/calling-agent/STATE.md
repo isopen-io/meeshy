@@ -3888,3 +3888,25 @@ socket jusqu'au client.
 0. Lire la CI des quatre PR. Dès que #22168 est réglée et qu'une PR est verte, la fusionner (plus besoin d'ordre). Une PR qui reçoit une nouvelle fusion de `dev` n'a plus de conflit `STATE.md`.
 1. **Ce journal ne s'écrit plus dans les branches de lot** : une section de cycle s'ajoute à la branche du journal (celle de ce cycle tant que sa PR n'est pas fusionnée), jamais dans la PR d'un lot.
 2. Puis : **#22195** (Android, via `android.yml` en `workflow_dispatch`), **#22196** (web), #16615 (attend le porteur), #22175, #22176, #22178, #22078 (avec #21466), #21628, #16681.
+
+## Cycle 117 — 2026-12-06
+
+- **Base** : `origin/dev` @ `c298227ef`. `node scripts/ci/dev-verte.mjs` rend VERT (run 47649683505) : le rouge Playwright tranche 2 (#22168) qui bloquait les PR des cycles 112 à 115 n'est plus sur `dev`.
+- **Branche** : `claude/determined-volta-1t2u6g` (journal seulement).
+- **Objectif** : aucun nouveau lot (priorité 1 : finir les lots ouverts). Faire fusionner #22129, #22158, #22189 et #22202.
+- **Fait** (agent Intégration) :
+  - `dev` @ `c298227ef` fusionnée dans les quatre branches, sans conflit, sans rebase ni force-push. Têtes : c112 `788dfc3c37`, c113 `6bd0e5c8bc`, c114 `17c39174e3`, c115 `96c6eb4bb7`.
+  - Témoins rejoués sur l'arbre fusionné : c112 `27 passed` ; c113 `6 passed` ; c114 `92 passed, 14 skipped` ; c115 web `3605 pass, 0 fail` (bun 1.4.4) et passerelle `call-end-before-ack-e2e` `1 passed`.
+  - `ci.yml` dispatché à 14:34 UTC : runs 47661805216 (c112), 47661807406 (c113), 47661809666 (c114), 47661811810 (c115).
+- **État à 16:41 UTC** (runners GitHub très en file) : aucune PR fusionnée.
+  - c112 et c113 : runs en cours, aucun job en échec.
+  - c114 : attempt 1 rouge par coupure d'infrastructure (`The runner has received a shutdown signal` sur « Tests · gateway · tranche 2/3 », aucun test tombé), attempt 2 en cours.
+  - c115 : attempt 1 rouge sur deux jobs hors périmètre, verts sur le dernier `push` de `dev` (47655223380), donc instables : « Web · gardes navigateur (Playwright) · tranche 4 » (`check-discover`, une seule combinaison clair 390×844 sur huit) et « Tests · web » (`39270 pass, 0 fail, 1 error` : `ReferenceError: window is not defined` à `use-live-announcer.ts:90`, minuteur qui survit à `stories-mine-screen.test.tsx`). Attempt 2 en cours.
+- **Limites** : le cycle n'a rien fusionné. Les deux instabilités web n'ont pas encore d'issue : à ouvrir si elles retombent à l'attempt 2.
+
+### Cycle suivant : par où reprendre
+
+0. Lire les quatre runs ci-dessus. Chaque PR dont le run (dernier attempt) est vert, jobs de son périmètre exécutés et non sautés, se fusionne (`merge_method=merge`), puis sa branche distante se supprime. Une PR refusée « pas à jour » : refusionner `dev` une fois et redispatcher.
+1. Si `use-live-announcer` ou `check-discover` retombent : une issue chacun, hors lot.
+2. Ménage : `git worktree remove /home/user/v2_meeshy-integ` s'il existe encore.
+3. Puis : **#22195** (Android), **#22196** (web), #16615 (attend le porteur), #22175, #22176, #22178, #22078 (avec #21466), #21628, #16681.
