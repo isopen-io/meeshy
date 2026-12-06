@@ -3732,7 +3732,30 @@ socket jusqu'au client.
 1. #16615 attend toujours la validation du porteur. Ne pas ouvrir les issues de livraison avant.
 2. Sinon : #21677, #21536, #22078 (avec #21466, même nature), #21467, #21628, puis #16681.
 
-## Cycle 113 — 2026-12-06 (en cours)
+## Cycle 113 — 2026-12-06
 
-- **Base** : `origin/dev` @ `b556a82b7`. La PR #22129 du cycle 112 attend sa CI (`dev` fusionnée dans sa branche, `ci.yml` relancé ; les rouges web du run précédent, `StoryComposeScreen`, sont étrangers au lot).
-- **Branche** : `claude/determined-volta-c113`. **Objectif** : **#21467**, l'audio multi-locuteurs s'écrit sous la racine que la route audio sert.
+- **Base** : `origin/dev` @ `b556a82b7`.
+- **PR du cycle 112** : la PR #22129 (#21677, #21536, #22144) avait des rouges web sur son run `workflow_dispatch` 47594906749 (`StoryComposeScreen`, Playwright tranches 2 et 4). Ils sont étrangers au lot, et `dev` était rouge sur les mêmes jobs (run 47589056158). `dev` a été fusionnée dans sa branche (`77e60e302`) et `ci.yml` relancé (run 47598978736).
+- **Branche** : `claude/determined-volta-c113`.
+- **Objectif** : **#21467**, l'audio multi-locuteurs s'écrit sous la racine que sert `GET /v1/audio`.
+- **Livré** (traducteur seulement) :
+  - `src/utils/served_audio_root.py` est la seule source de la racine servie : `served_audio_root()` lit `OUTPUT_DIR` à chaque appel et garde le même défaut `<translator>/outputs/audio` ; `SERVED_AUDIO_SUBDIRS = ("translated",)`.
+  - La route (`audio_api.py`) et le producteur multi-locuteurs (`multi_speaker_processor.py`) consomment ce module. Le producteur écrit sous `<racine>/translated/` et crée le dossier, au lieu de `<CWD>/generated/audios/translated`.
+  - Le nom `{message_id}_{attachment_id}_{lang}_multi.mp3` et `audio_url=/audio/<nom>` ne changent pas.
+  - Le seul relais de l'`audio_url` est la passerelle (`AudioTranslateService.ts:855`), qui recopie la chaîne. `postAudioResult.ts` ne s'en sert que comme drapeau.
+- **Correction de la fiche** : le synthétiseur n'écrit pas sous `OUTPUT_DIR`, il écrit sous `TTS_OUTPUT_DIR`, et il annonce `/outputs/audio/translated/<nom>`, une adresse qu'aucune route ne sert. Ouvert en **#22156**.
+- **Tests** :
+  - Commits : rouge `8f99c8a5e` (2 échecs sur 3 : le fichier part sous le CWD, la route rend 404), vert `6dcdc48c7`, témoins de la QA `2a75e0557`.
+  - Rejoué par l'orchestrateur : `6 passed` sur `test_multi_speaker_served_audio.py` (venv réduit, Python 3.13, FastAPI 0.162.5).
+  - Image : `chown -R translator /workspace` précède `USER translator`, donc le dossier par défaut est créable.
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**.
+  - 11 mutations. M5 (défaut relatif au CWD) et M6 (la route garde un défaut divergent) survivaient aux témoins de l'auteur ; `2a75e0557` les tue.
+  - 18 fichiers voisins : les rouges sont identiques sur `dev` et sur la branche, à l'identifiant près (`langdetect` absent, FastAPI 0.162.5 contre APIRouter, tous deux dus au venv réduit).
+  - Réserve préexistante : les identifiants ZMQ ne sont pas validés avant de composer le chemin écrit. Ouvert en **#22157**.
+- **Limites** : rien vérifié en image Docker réelle. Le témoin de bout en bout sans `OUTPUT_DIR` écrit dans le dossier par défaut du dépôt et nettoie après lui, ce qui exclut une exécution parallèle.
+
+### Cycle suivant : par où reprendre
+
+0. Fusionner les PR #22129 (cycle 112) et celle du cycle 113 si leurs jobs « Traducteur · » sont verts et non sautés. Un rouge web hérité de `dev` ne bloque pas un lot traducteur, mais il se constate sur le run de `dev`.
+1. #16615 attend toujours la validation du porteur. Ne pas ouvrir les issues de livraison avant.
+2. Sinon : #22157 (sécurité, P1), #22156, #21628 (à rouvrir une fois les producteurs alignés), #22128, #22078 avec #21466, puis #16681.
