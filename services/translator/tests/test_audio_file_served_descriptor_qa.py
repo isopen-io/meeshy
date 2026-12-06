@@ -23,7 +23,7 @@ from test_audio_file_served_descriptor import (  # noqa: E402
     SECRET,
     _app,
     _client,
-    _open_fds,
+    _open_fds_under,
     _secret_outside,
 )
 
@@ -88,7 +88,7 @@ def test_no_descriptor_leaks_when_translated_is_absent_or_a_link(tmp_path, monke
     client, output_dir = _client(tmp_path, monkeypatch)
     (output_dir / "root_fr.mp3").write_bytes(LEGIT)
     client.get("/v1/audio/root_fr.mp3")
-    before = _open_fds()
+    before = _open_fds_under(tmp_path)
     for name in ("root_fr.mp3", "missing.mp3") * 5:
         client.get(f"/v1/audio/{name}")
     os.rmdir(output_dir / "translated")
@@ -99,16 +99,16 @@ def test_no_descriptor_leaks_when_translated_is_absent_or_a_link(tmp_path, monke
     (output_dir / "translated").symlink_to(output_dir / "private")
     for name in ("root_fr.mp3", "inner_fr.mp3", "missing.mp3") * 5:
         client.get(f"/v1/audio/{name}")
-    assert _open_fds() == before
+    assert _open_fds_under(tmp_path) == before
 
 
 async def test_the_descriptor_closes_when_the_server_reports_http_disconnect(tmp_path, monkeypatch):
     app, output_dir = _app(tmp_path, monkeypatch)
     (output_dir / "translated" / "cut_fr.mp3").write_bytes(os.urandom(5_000_000))
-    before = _open_fds()
+    before = _open_fds_under(tmp_path)
     for _ in range(5):
         await _get_then_disconnect_event(app, "/v1/audio/cut_fr.mp3")
-    assert _open_fds() == before
+    assert _open_fds_under(tmp_path) == before
 
 
 async def _get_then_disconnect_event(app, path):
