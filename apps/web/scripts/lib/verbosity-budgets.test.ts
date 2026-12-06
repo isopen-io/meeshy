@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { budgetsFromMeasure, socleProblems, verbosityProblems, type VerbosityBudgets, type VerbosityReleve } from './verbosity-budgets.mjs';
+import { budgetsFromMeasure, socleProblems, verbosityProblems, type VerbosityBudgets, type VerbosityMeasure, type VerbosityReleve } from './verbosity-budgets.mjs';
 
 const expectOne = (problems: readonly string[], fragment: string): void => {
   expect(problems).toHaveLength(1);
