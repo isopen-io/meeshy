@@ -184,6 +184,80 @@ final class AlphabetIndexTests: XCTestCase {
         XCTAssertFalse(FriendsSections.alphabetizesFriends(visible: [], isSearching: false))
     }
 
+    // MARK: - Le carnet rangé par lettre (E2)
+
+    private func contact(_ name: String, onMeeshy: Bool) -> DirectoryContact {
+        DirectoryContact(id: name, contactKey: "key-\(name)", displayName: name, phoneNumbers: ["+33600000000"],
+                         isOnMeeshy: onMeeshy)
+    }
+
+    func test_phonebook_splitsOnMeeshyThenToInvite_eachByLetter() {
+        let letters = PhonebookLetters([
+            contact("Zoé", onMeeshy: false), contact("Bruno", onMeeshy: true), contact("Émile", onMeeshy: false),
+            contact("anna", onMeeshy: true), contact("Ali", onMeeshy: false)
+        ], locale: french)
+        XCTAssertEqual(letters.onMeeshy.map(\.letter), ["A", "B"])
+        XCTAssertEqual(letters.onMeeshy.flatMap(\.items).map(\.resolvedName), ["anna", "Bruno"])
+        XCTAssertEqual(letters.toInvite.map(\.letter), ["A", "E", "Z"])
+        XCTAssertEqual(letters.count, 5)
+        XCTAssertTrue(letters.hasBoth)
+    }
+
+    func test_phonebook_railLetters_areTheUnionOfBothGroups_inRailOrder() {
+        let letters = PhonebookLetters([
+            contact("Zoé", onMeeshy: false), contact("Marc", onMeeshy: true), contact("42 Taxi", onMeeshy: false),
+            contact("Ali", onMeeshy: false)
+        ], locale: french)
+        XCTAssertEqual(letters.filled, ["A", "M", "Z", "#"])
+    }
+
+    func test_phonebook_aLetter_leadsToTheFirstGroupThatHoldsIt() {
+        let letters = PhonebookLetters([
+            contact("Ali", onMeeshy: true), contact("Anouk", onMeeshy: false), contact("Zoé", onMeeshy: false)
+        ], locale: french)
+        XCTAssertEqual(letters.anchor(for: "A"), AlphabetIndex.anchor("A", in: PhonebookLetters.onMeeshyScope))
+        XCTAssertEqual(letters.anchor(for: "Z"), AlphabetIndex.anchor("Z", in: PhonebookLetters.toInviteScope))
+        XCTAssertNil(letters.anchor(for: "M"))
+    }
+
+    func test_phonebook_oneGroupOnly_hasNoSectionTitle() {
+        let letters = PhonebookLetters([contact("Ali", onMeeshy: true), contact("Zoé", onMeeshy: true)], locale: french)
+        XCTAssertFalse(letters.hasBoth)
+        XCTAssertTrue(letters.toInvite.isEmpty)
+    }
+
+    func test_phonebook_searching_isAnyTypedQuery() {
+        let viewModel = PhonebookViewModel(
+            directoryService: MockContactDirectoryService(),
+            contactSync: MockContactSyncService(),
+            userService: MockUserService(),
+            conversationCreator: MockConversationCreator(),
+            currentUserId: "me",
+            searchDebounce: .zero
+        )
+        XCTAssertFalse(viewModel.isSearching)
+        viewModel.searchQuery = "   "
+        XCTAssertFalse(viewModel.isSearching, "des blancs ne cherchent rien")
+        XCTAssertNotNil(viewModel.letters)
+        viewModel.searchQuery = "a"
+        XCTAssertTrue(viewModel.isSearching)
+        XCTAssertNil(viewModel.letters, "dès la première lettre, la liste perd ses lettres et son index")
+        viewModel.searchQuery = ""
+        XCTAssertNotNil(viewModel.letters, "effacer la recherche rend les lettres")
+    }
+
+    func test_phonebook_syncLivesInTheSheetHeader_asAGlassButton_andTheListHasItsIndex() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/PhonebookListView.swift"))
+        XCTAssertTrue(source.contains("ToolbarItem(placement: .primaryAction) { syncButton }"), "E1 : dans l'en-tête de la feuille")
+        XCTAssertTrue(source.contains("MeeshyGlassButton("), "… un bouton de verre du kit")
+        XCTAssertTrue(source.contains("size: .s40"), "… de 40")
+        XCTAssertTrue(source.contains("\"arrow.triangle.2.circlepath\""), "… aux flèches circulaires")
+        XCTAssertEqual(source.components(separatedBy: "syncButton").count - 1, 2,
+                       "déclaré une fois, posé une fois : il a quitté la rangée de la recherche")
+        XCTAssertTrue(source.contains("offerPhoneThenSearch"), "il passe toujours par l'offre du numéro")
+        XCTAssertTrue(source.contains("AlphabetIndexRail("), "E2 : l'index du carnet")
+    }
+
     // MARK: - Les mots
 
     func test_spoken_saysOtherForHash_theLetterOtherwise() {

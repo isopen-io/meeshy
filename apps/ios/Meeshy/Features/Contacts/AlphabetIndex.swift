@@ -1,4 +1,5 @@
 import Foundation
+import MeeshySDK
 
 // MARK: - L'index alphabétique d'une liste de personnes (vue Amis v2, C1–C5, #22468)
 //
@@ -101,5 +102,43 @@ nonisolated enum AlphabetIndex {
     /// confondent pas.
     static func anchor(_ letter: String, in scope: String) -> String {
         "\(scope).letter.\(letter)"
+    }
+}
+
+// MARK: - Le carnet rangé par lettre (E2)
+
+/// Le carnet de la vue Amis rangé par lettre : « Sur Meeshy » puis « À inviter », chacun sous ses en-têtes de lettre,
+/// sous UN seul rail. Une lettre mène au premier des deux groupes, dans l'ordre de la liste, qui l'a.
+nonisolated struct PhonebookLetters {
+    static let onMeeshyScope = "phonebook.on-meeshy"
+    static let toInviteScope = "phonebook.to-invite"
+
+    let onMeeshy: [AlphabetGroup<DirectoryContact>]
+    let toInvite: [AlphabetGroup<DirectoryContact>]
+
+    init(_ contacts: [DirectoryContact], locale: Locale = .current) {
+        onMeeshy = AlphabetIndex.groups(contacts.filter(\.isOnMeeshy), locale: locale) { $0.resolvedName }
+        toInvite = AlphabetIndex.groups(contacts.filter { !$0.isOnMeeshy }, locale: locale) { $0.resolvedName }
+    }
+
+    /// Le nombre d'entrées des deux groupes : c'est lui que le seuil du rail mesure.
+    var count: Int {
+        (onMeeshy + toInvite).reduce(0) { $0 + $1.items.count }
+    }
+
+    /// Les deux groupes sont là : chacun porte alors son titre de section.
+    var hasBoth: Bool { !onMeeshy.isEmpty && !toInvite.isEmpty }
+
+    /// Les lettres du rail : celles d'au moins un des deux groupes, dans l'ordre du rail.
+    var filled: [String] {
+        let present = Set(AlphabetIndex.filled(onMeeshy) + AlphabetIndex.filled(toInvite))
+        return AlphabetIndex.letters.filter(present.contains)
+    }
+
+    /// L'ancre où mène une lettre remplie : dans « Sur Meeshy » si elle y est, sinon dans « À inviter ».
+    func anchor(for letter: String) -> String? {
+        if onMeeshy.contains(where: { $0.letter == letter }) { return AlphabetIndex.anchor(letter, in: Self.onMeeshyScope) }
+        if toInvite.contains(where: { $0.letter == letter }) { return AlphabetIndex.anchor(letter, in: Self.toInviteScope) }
+        return nil
     }
 }
