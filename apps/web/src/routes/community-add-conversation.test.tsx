@@ -165,6 +165,24 @@ describe('CommunityAddConversationSheet', () => {
     expect(rows()).toEqual([]);
   });
 
+  test('un salon trop peuplé pour un seul geste se dit avec le plafond servi, sans proposer de réessayer (#22208)', async () => {
+    const { events, rows, release } = await mountSheet({ answer: { ok: false, status: 409, error: 'x', code: 'COMMUNITY_ADDITION_TOO_MANY_ENTRANTS', limit: 1200 } });
+    await mounter.click(document.querySelector<HTMLElement>('[data-community-add-conversation-candidate="a"]'));
+    release();
+    await mounter.settle();
+    expect(events).toEqual(['fermée', `erreur : Au plus ${new Intl.NumberFormat('fr').format(1200)} personnes peuvent entrer d’un coup dans une communauté.`]);
+    expect(events.join(' ')).not.toContain('Réessayez');
+    expect(rows()).toEqual([]);
+  });
+
+  test('le budget d’ajouts épuisé se dit pour lui-même, pas comme une panne (#22208)', async () => {
+    const { events, release } = await mountSheet({ answer: { ok: false, status: 429, error: 'x', code: 'COMMUNITY_ADDITION_BUDGET_EXCEEDED' } });
+    await mounter.click(document.querySelector<HTMLElement>('[data-community-add-conversation-candidate="a"]'));
+    release();
+    await mounter.settle();
+    expect(events).toEqual(['fermée', 'erreur : Trop d’ajouts pour l’instant. Réessayez plus tard.']);
+  });
+
   test('chaque conversation proposée est une cible d’au moins 44 px', async () => {
     await mountSheet({ answer: { ok: true, data: null } });
     const row = document.querySelector<HTMLElement>('[data-community-add-conversation-candidate="a"]');

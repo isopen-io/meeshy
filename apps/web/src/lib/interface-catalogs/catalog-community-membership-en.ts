@@ -70,6 +70,7 @@ const enCommunityMembership = {
   'community.conversations.add.empty': 'No conversation to add.',
   'community.conversations.add.done': 'Conversation added.',
   'community.conversations.add.failed': 'Couldn’t add it. Try again.',
+  'community.conversations.add.tooMany': 'At most {limit} people can join a community in one go.',
   'community.conversations.add.refused': 'You can’t add this conversation.',
   'community.conversations.add.search': 'Search conversations',
   'community.conversations.add.otherCommunity': 'Other community',

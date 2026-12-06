@@ -45,7 +45,6 @@ struct ComposerMicHoldDoor: View {
             }
             .accessibilityElement()
             .accessibilityLabel(String(localized: "composer.a11y.startRecording", defaultValue: "Enregistrer un message vocal", bundle: .main))
-            .accessibilityHint(String(localized: "composer.a11y.startRecording.hint", defaultValue: "Maintenez pour enregistrer, relâchez pour envoyer", bundle: .main))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onStart() }
     }
