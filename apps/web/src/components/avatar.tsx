@@ -243,7 +243,7 @@ type AvatarProps = {
   listening?: ListeningBand;
   /**
    * **SA BATTERIE, PENDANT UN ÉPISODE** (#14147) — telle que le serveur l'a servie à ce lecteur
-   * (`useBatteryBadge`) : une icône en haut du cercle, que le lecteur d'écran entend avec le nom. Absent (hors
+   * (`useBatteryBadge`) : une icône en haut à gauche du cercle, le niveau écrit dedans, que le lecteur d'écran entend avec le nom. Absent (hors
    * épisode, non partagée) : rien.
    */
   battery?: BatteryBadge;
