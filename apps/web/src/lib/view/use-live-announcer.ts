@@ -118,10 +118,22 @@ export function useLiveAnnouncer(durationMs: number = ANNOUNCEMENT_DURATION_MS):
    * Une annonce est une parole adressée à une région `role="status"` qui
    * n'existe plus : la jeter est la seule issue juste, et la jeter ICI
    * dispense les quarante hôtes d'y penser (CLAUDE.md § 12 — la complexité se
-   * paie dans le code). */
-  useEffect(() => () => {
-    mountedRef.current = false;
-    if (timerRef.current !== null) clearTimeout(timerRef.current);
+   * paie dans le code).
+   *
+   * **LE DRAPEAU SE RÉARME DANS LE CORPS, et ce n'est pas une précaution** :
+   * `main.tsx` monte l'application sous `<StrictMode>`, qui joue délibérément
+   * MONTAGE → NETTOYAGE → REMONTAGE sur chaque effet. Un drapeau posé à
+   * `false` et jamais relevé resterait `false` pour le reste de la session —
+   * `announce` inerte sur un composant vivant, et plus un lecteur d'écran
+   * n'entendrait ni « Message envoyé », ni « Message copié », ni un seul refus,
+   * sur les quarante hôtes à la fois. Un défaut PIRE que l'erreur de CI qu'on
+   * vient de corriger. */
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+    };
   }, []);
 
   return { text: current.text, tone: current.tone, quiet: current.quiet, announce };

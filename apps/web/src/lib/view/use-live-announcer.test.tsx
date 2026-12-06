@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -301,5 +301,47 @@ describe('useLiveAnnouncer — une annonce TARDIVE, arrivée après le démontag
     } finally {
       (globalThis as { window?: unknown }).window = realWindow;
     }
+  });
+});
+
+/**
+ * LE DRAPEAU DE MONTAGE SE RÉARME — sinon le correctif de #22298 tue l'annonceur
+ * en développement.
+ *
+ * `apps/web/src/main.tsx:165` monte l'application sous `<StrictMode>`, qui
+ * joue délibérément MONTAGE → NETTOYAGE → REMONTAGE sur chaque effet pour
+ * débusquer les effets non idempotents. Un drapeau posé à `false` par le
+ * nettoyage et jamais relevé par le corps de l'effet reste `false` pour le
+ * RESTE DE LA SESSION : `announce` devient inerte sur un composant
+ * parfaitement vivant, et plus un lecteur d'écran n'entend « Message envoyé »,
+ * « Message copié » ni le moindre refus — sur les quarante hôtes à la fois.
+ *
+ * Le remède est une ligne (`mountedRef.current = true` dans le CORPS de
+ * l'effet), et c'est le témoin ci-dessous qui l'exige : sans lui, le correctif
+ * de #22298 échange une erreur de CI contre une panne d'accessibilité en
+ * développement — un défaut PIRE que celui qu'il corrige.
+ */
+describe('useLiveAnnouncer — le drapeau de montage se RÉARME : StrictMode remonte, l’annonce parle encore (#22298)', () => {
+  test('sous StrictMode (démontage puis remontage immédiat de l’effet), une annonce se lit toujours', () => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    let announce: (message: string) => void = () => {};
+    act(() => {
+      root.render(
+        <StrictMode>
+          <Harness
+            onReady={(fn) => {
+              announce = fn;
+            }}
+          />
+        </StrictMode>,
+      );
+    });
+
+    act(() => {
+      announce('Message envoyé');
+    });
+    expect(liveOf(container)).toBe('Message envoyé');
   });
 });
