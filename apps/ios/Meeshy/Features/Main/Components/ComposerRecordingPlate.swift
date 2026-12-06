@@ -3,7 +3,9 @@ import MeeshyUI
 
 /// **Pendant une prise vocale, toute la plaque est l'enregistreur** (#21961) :
 /// le grand minuteur, l'onde sur toute la largeur, puis les trois issues —
-/// annuler, garder (vers les pièces jointes), envoyer. Sortie de
+/// annuler, garder (vers les pièces jointes), envoyer. Le doigt posé sur le
+/// micro lit la ligne d'aide, qui le suit vers l'annulation ; une prise mains
+/// libres (verrouillée) le dit en haut à droite. Sortie de
 /// `UniversalComposerBar` : elle ne lit que des valeurs et rend ses trois
 /// gestes à la barre, qui les relaie à l'hôte (#4560).
 struct ComposerRecordingPlate: View {
@@ -21,23 +23,55 @@ struct ComposerRecordingPlate: View {
     let onKeep: () -> Void
     let onSend: () -> Void
 
+    @Environment(\.composerRecordingHold) private var hold
+
+    private var gesture: RecordingGesturePhase { hold.phase }
+    private var cancelProgress: CGFloat { hold.cancelProgress }
     private var canSend: Bool { duration >= UniversalComposerBar.minimumSendableDuration }
     private var waveColor: Color { isDark ? .white : accent }
 
     var body: some View {
         VStack(spacing: MeeshySpacing.sm) {
-            ComposerRecordingTimer(duration: duration, limit: limit, isRecording: isRecording,
-                                   timerColor: textColor, isProminent: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .firstTextBaseline) {
+                ComposerRecordingTimer(duration: duration, limit: limit, isRecording: isRecording,
+                                       timerColor: textColor, isProminent: true)
+                Spacer(minLength: MeeshySpacing.sm)
+                if gesture != .holding { lockedBadge }
+            }
             wave
                 .frame(maxWidth: .infinity)
                 .frame(height: ComposerRecordingWaveLaw.plateHeight)
                 .accessibilityHidden(true)
             controls
+            if gesture == .holding { holdHint }
         }
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)
         .meeshyGlass(in: UniversalComposerBar.fieldShape, tint: MeeshyColors.error.opacity(0.12))
+    }
+
+    // MARK: - Maintien et verrou
+
+    private var lockedBadge: some View {
+        Label(String(localized: "composer.recording.locked", defaultValue: "Verrouillé", bundle: .main),
+              systemImage: "lock")
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(textColor.opacity(0.7))
+            .transition(.opacity)
+    }
+
+    /// La ligne d'aide glisse avec le doigt et s'efface à mesure qu'il
+    /// approche du seuil d'annulation.
+    private var holdHint: some View {
+        Label(String(localized: "composer.recording.holdHint",
+                     defaultValue: "En maintenant : glisser à gauche annule, vers le haut verrouille", bundle: .main),
+              systemImage: "chevron.left")
+            .font(.footnote)
+            .foregroundStyle(textColor.opacity(0.65))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .offset(x: reduceMotion ? 0 : -cancelProgress * RecordingGestureTrack.cancelDistance / 2)
+            .opacity(1 - cancelProgress * 0.6)
+            .transition(.opacity)
     }
 
     // MARK: - Onde
@@ -72,32 +106,31 @@ struct ComposerRecordingPlate: View {
 
     private var controls: some View {
         HStack(spacing: MeeshySpacing.smPlus) {
-            MeeshyGlassButton(
+            MeeshyButton(
+                String(localized: "composer.recording.cancel.short", defaultValue: "Annuler", bundle: .main),
                 systemImage: "xmark",
-                label: String(localized: "composer.recording.cancel", defaultValue: "Annuler l'enregistrement", bundle: .main),
-                hint: String(localized: "composer.recording.cancel.hint", defaultValue: "Supprime le message vocal en cours", bundle: .main),
-                kind: .destructive,
+                kind: .danger,
                 size: .s44
             ) {
                 onCancel()
             }
+            .accessibilityHint(String(localized: "composer.recording.cancel.hint", defaultValue: "Supprime le message vocal en cours", bundle: .main))
 
             Spacer(minLength: 0)
 
-            MeeshyGlassButton(
+            MeeshyButton(
+                String(localized: "composer.recording.keep", defaultValue: "Garder", bundle: .main),
                 systemImage: "stop.fill",
-                label: String(localized: "composer.recording.stopAndAttach", defaultValue: "Arrêter et ajouter aux pièces jointes", bundle: .main),
-                hint: String(localized: "composer.recording.stopAndAttach.hint", defaultValue: "Place le message vocal dans les pièces jointes pour l'éditer avant l'envoi", bundle: .main),
-                size: .s44,
-                haptic: .none
+                kind: .outline,
+                size: .s44
             ) {
                 guard canSend else {
                     HapticFeedback.error()
                     return
                 }
-                HapticFeedback.medium()
                 onKeep()
             }
+            .accessibilityHint(String(localized: "composer.recording.stopAndAttach.hint", defaultValue: "Place le message vocal dans les pièces jointes pour l'éditer avant l'envoi", bundle: .main))
             .opacity(canSend ? 1 : 0.4)
             .meeshyMotion(.rise, value: canSend)
 

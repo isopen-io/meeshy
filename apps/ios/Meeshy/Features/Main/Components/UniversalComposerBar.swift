@@ -468,7 +468,7 @@ struct UniversalComposerBar: View {
 
     /// Minimum duration below which the send button is disabled to prevent
     /// accidental taps that would produce an unusably short voice message.
-    static let minimumSendableDuration: TimeInterval = 0.5
+    static let minimumSendableDuration: TimeInterval = RecordingGestureTrack.minimumHold
 
     // MARK: - Mode-resolved properties
 

@@ -159,18 +159,10 @@ extension UniversalComposerBar {
 
             // Composer row — either the recording plate (#21961)
             // or the regular layout: [ (+) attach ]  [ text field ]  [ mic / send ]
+            // La zone de maintien survit à la plaque qui remplace la rangée.
+            ZStack(alignment: .bottom) {
             if effectiveIsRecording {
                 recordingPlate
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.vertical, MeeshySpacing.smPlus)
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .asymmetric(
-                                insertion: .opacity.combined(with: .scale(scale: 0.96)),
-                                removal: .opacity
-                            )
-                    )
             } else {
                 // Gras, italique, souligné, barré — dès qu'un mot est
                 // sélectionné (#7849, iOS 18+).
@@ -206,6 +198,9 @@ extension UniversalComposerBar {
                 .padding(.vertical, MeeshySpacing.smPlus)
                 .transition(.opacity)
             }
+            }
+            .modifier(ComposerRecordingHoldArea(isRecording: effectiveIsRecording, onStart: startRecording,
+                                                onCancel: cancelRecording, onSend: sendRecording))
 
             // Attachment carousel — slides up in the keyboard's place when
             // the (+) toggle is active. Sized to the last known keyboard
