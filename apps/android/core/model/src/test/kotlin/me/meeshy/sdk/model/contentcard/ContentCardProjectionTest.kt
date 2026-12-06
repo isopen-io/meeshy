@@ -112,7 +112,7 @@ class ContentCardProjectionTest {
         assertThat(wide.thumbHash).isEqualTo("hash-m1")
         assertThat(wide.isVideo).isFalse()
         assertThat(wide.aspectRatio).isWithin(1e-4f).of(16f / 9f)
-        assertThat(wide.maxHeightDp).isEqualTo(220)
+        assertThat(wide.maxHeightDp).isEqualTo(350)
         assertThat(wide.extraCount).isEqualTo(2)
         assertThat(tall.aspectRatio).isWithin(1e-4f).of(4f / 5f)
         assertThat(tall.extraCount).isEqualTo(0)
@@ -136,7 +136,7 @@ class ContentCardProjectionTest {
         listOf("REEL", "STORY").forEach { type ->
             val media = mediaOf(post(type = type, media = listOf(image("m1", width = 4000, height = 1000))))
             assertThat(media.aspectRatio).isWithin(1e-4f).of(9f / 16f)
-            assertThat(media.maxHeightDp).isEqualTo(260)
+            assertThat(media.maxHeightDp).isEqualTo(420)
         }
     }
 
