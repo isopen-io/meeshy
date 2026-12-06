@@ -12,13 +12,10 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from fifo_bound import call_bounded_by_fifo  # noqa: E402
+from test_audio_file_served_descriptor import _open_fds_under  # noqa: E402
 from utils.audio_file_guard import find_served_audio_file  # noqa: E402
 
 LEGIT = b"legit-audio"
-
-
-def _open_fds():
-    return sorted(os.listdir("/proc/self/fd"))
 
 
 def test_a_translated_subdir_swapped_for_a_fifo_never_blocks_the_request(tmp_path):
@@ -38,7 +35,7 @@ def test_a_translated_subdir_swapped_for_a_fifo_never_blocks_the_request(tmp_pat
 def test_no_descriptor_leaks_when_fstat_fails(tmp_path, monkeypatch):
     (tmp_path / "translated").mkdir()
     (tmp_path / "translated" / "m_fr.mp3").write_bytes(LEGIT)
-    before = _open_fds()
+    before = _open_fds_under(tmp_path)
 
     def failing_fstat(fd):
         raise OSError("fstat refused")
@@ -47,7 +44,7 @@ def test_no_descriptor_leaks_when_fstat_fails(tmp_path, monkeypatch):
     served = find_served_audio_file(tmp_path, ("translated",), "m_fr.mp3")
     monkeypatch.undo()
     assert served is None
-    assert _open_fds() == before
+    assert _open_fds_under(tmp_path) == before
 
 
 def test_a_platform_whose_open_takes_no_dir_fd_serves_nothing(tmp_path, monkeypatch):

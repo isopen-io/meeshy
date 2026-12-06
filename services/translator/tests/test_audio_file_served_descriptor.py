@@ -46,8 +46,20 @@ def _secret_outside(tmp_path):
     return secret
 
 
-def _open_fds():
-    return len(os.listdir("/proc/self/fd"))
+def _open_fds_under(root):
+    base = os.path.realpath(root)
+    return sorted(
+        target
+        for target in (_fd_target(entry) for entry in os.listdir("/proc/self/fd"))
+        if target is not None and (target == base or target.startswith(base + os.sep))
+    )
+
+
+def _fd_target(entry):
+    try:
+        return os.readlink(f"/proc/self/fd/{entry}")
+    except OSError:
+        return None
 
 
 def _assert_not_found(response):
@@ -132,6 +144,27 @@ class TestWithoutNoFollowNothingIsServed:
         _assert_not_found(client.get("/v1/audio/m_fr.mp3"))
 
 
+class TestTheLeakCountWatchesOnlyTheTestRoot:
+    def test_a_descriptor_opened_and_closed_elsewhere_does_not_move_it(self, tmp_path, tmp_path_factory):
+        (tmp_path / "kept.mp3").write_bytes(LEGIT)
+        elsewhere = tmp_path_factory.mktemp("elsewhere") / "noise"
+        elsewhere.write_bytes(LEGIT)
+        noise = os.open(elsewhere, os.O_RDONLY)
+        before = _open_fds_under(tmp_path)
+        os.close(noise)
+        assert _open_fds_under(tmp_path) == before
+
+    def test_a_descriptor_left_open_under_the_root_moves_it(self, tmp_path):
+        leaked_file = tmp_path / "leaked.mp3"
+        leaked_file.write_bytes(LEGIT)
+        before = _open_fds_under(tmp_path)
+        leaked = os.open(leaked_file, os.O_RDONLY)
+        try:
+            assert _open_fds_under(tmp_path) == before + [os.path.realpath(leaked_file)]
+        finally:
+            os.close(leaked)
+
+
 class TestNoDescriptorLeaks:
     def test_after_serving_and_after_every_refusal(self, tmp_path, monkeypatch):
         client, output_dir = _client(tmp_path, monkeypatch)
@@ -140,18 +173,18 @@ class TestNoDescriptorLeaks:
         os.link(tmp_path / "secret.mp3", output_dir / "translated" / "hard_fr.mp3")
         (output_dir / "translated" / "dir_fr").mkdir()
         client.get("/v1/audio/ok_fr.mp3")
-        before = _open_fds()
+        before = _open_fds_under(tmp_path)
         for name in ("ok_fr.mp3", "sym_fr.mp3", "hard_fr.mp3", "dir_fr", "missing.mp3") * 5:
             client.get(f"/v1/audio/{name}")
-        assert _open_fds() == before
+        assert _open_fds_under(tmp_path) == before
 
     async def test_when_the_client_disconnects_mid_body(self, tmp_path, monkeypatch):
         app, output_dir = _app(tmp_path, monkeypatch)
         (output_dir / "translated" / "cut_fr.mp3").write_bytes(os.urandom(1_000_000))
-        before = _open_fds()
+        before = _open_fds_under(tmp_path)
         for _ in range(5):
             await _get_and_disconnect(app, "/v1/audio/cut_fr.mp3")
-        assert _open_fds() == before
+        assert _open_fds_under(tmp_path) == before
 
 
 async def _get_and_disconnect(app, path):
