@@ -294,6 +294,47 @@ légitime ; les classer demanderait de juger, module par module, ce que la
 production lit de chacun. **Une énumération porte deux affirmations**, et seule
 la première est vérifiée ici.
 
+## Prouver par `workflow_dispatch` ne lance pas la même chose qu'une poussée
+
+La CI des PR est gelée dans ce dépôt (`vars.PR_CI_GEL`, lu par le `if:` de chaque
+job) : le run de `pull_request` rend `skipped` de bout en bout, et la preuve se
+prend par `workflow_dispatch`. C'est la convention, et elle a deux conséquences
+que ce cycle a mesurées — aucune n'est écrite ailleurs.
+
+**1. Le dispatch lance PLUS qu'une poussée.** `Cadres de gloire · empiètement` a
+pris **11 minutes** sur la base (événement `push`) et **plus de 40** sur le
+dispatch. Ce n'est pas un blocage : une étape du job est conditionnée à
+l'événement, et elle ne tourne QUE là —
+
+```yaml
+- name: Cibles de fidélité — le jeu complet (workflow_dispatch)
+  if: github.event_name == 'workflow_dispatch'
+  timeout-minutes: 40
+```
+
+J'ai d'abord lu ce job comme « probablement bloqué » sur la seule foi d'un écart
+de durée × 3,5 avec la base. **Un écart de durée entre deux événements n'est pas
+un symptôme tant qu'on n'a pas comparé les ÉTAPES**, et la réponse était dans le
+`if:` de la seule étape en cours.
+
+**2. Le dispatch rend des rouges que la PR n'aurait pas eus.** Les trois rouges
+de ce lot vivent dans `apps/web` et `services/translator`, que son diff ne touche
+pas — l'étape de `Tests · web` est filtrée par zone
+(`needs.changes.outputs[matrix.package.zone]`), et elle a tourné quand même.
+
+> **La preuve par dispatch est donc plus STRICTE que ce que la PR aurait subi, et
+> c'est à la fois son intérêt et son coût** : elle fait voir l'état réel de la
+> base, et elle attache à un lot des rouges qui ne lui appartiennent pas. D'où
+> l'obligation de comparer job à job avec la base AVANT de conclure quoi que ce
+> soit — et de vérifier, pour chaque étape en échec, qu'elle n'est pas elle-même
+> conditionnée à l'événement, sans quoi la comparaison n'en est pas une.
+
+Vérifié pour les trois : `Gate des mots visibles (épure)`
+(`if: !cancelled() && matrix.tranche == 2`), `Run tests with coverage
+(80% minimum)` (aucune condition) et `Run tests with coverage (bun)` (filtre de
+ZONE, pas d'événement) tournent à l'identique sur une poussée. La comparaison
+tient.
+
 ## Suivis ouverts
 
 - **#21946** — le magasin est une `Map` d'INSTANCE : le plafond annoncé est
