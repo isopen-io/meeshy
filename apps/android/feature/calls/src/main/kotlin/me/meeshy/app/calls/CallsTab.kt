@@ -192,9 +192,11 @@ private fun CallHistorySkeleton() {
 @Composable
 private fun CallHistoryEmpty(state: CallHistoryUiState) {
     when (CallHistoryEmptyKind.of(state)) {
-        CallHistoryEmptyKind.NO_RESULTS -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CallHistorySearchEmpty(query = state.searchQuery)
-        }
+        CallHistoryEmptyKind.NO_RESULTS -> MeeshyEmptyState(
+            icon = MeeshyIcons.Search,
+            title = stringResource(R.string.call_journal_search_empty, state.searchQuery.trim()),
+            subtitle = "",
+        )
         CallHistoryEmptyKind.NO_MISSED_CALLS -> MeeshyEmptyState(
             icon = MeeshyIcons.CallEnd,
             title = stringResource(R.string.call_history_empty_missed),

@@ -76,6 +76,8 @@ private struct MyAffiliatesSheet: View {
                     }
                 }
         }
+        // La feuille recouvre les disques flottants : ses listes ne réservent rien (#22115).
+        .coversFloatingDiscs()
     }
 }
 

@@ -47,7 +47,7 @@ import {
   socketCallAnalyticsSchema,
   socketCallQualityFeedbackSchema
 } from '../validation/call-schemas';
-import { checkSocketRateLimit, SOCKET_RATE_LIMITS, getSocketRateLimiter } from '../utils/socket-rate-limiter';
+import { checkSocketRateLimit, SOCKET_RATE_LIMITS, type SocketRateLimiter } from '../utils/socket-rate-limiter';
 import { logger } from '../utils/logger';
 import type { CallError, CallScreenCaptureEvent, CallAnalyticsEvent, CallQualityFeedbackEvent } from '@meeshy/shared/types/video-call';
 import { screenCaptureKindOf } from '@meeshy/shared/types/call-capture';
@@ -64,7 +64,14 @@ import { screenshotEndRelay, type ScreenshotEndRelay } from './call-screenshot-e
 export type CallClientReportDeps = {
   readonly prisma: PrismaClient;
   readonly callService: CallService;
-  readonly rateLimiter: ReturnType<typeof getSocketRateLimiter>;
+  /**
+   * La CLASSE, pas un port (#22161), et c'est la forme FORTE : son type est
+   * NOMINAL (quatre membres privés), donc seule la vraie instance l'habite —
+   * aucun littéral, même complet. Un `Pick<…,'spend'>` serait structurel et
+   * accepterait un limiteur MUET sans cast. Mesuré ; détail en tête de
+   * `checkSocketRateLimit`.
+   */
+  readonly rateLimiter: SocketRateLimiter;
   readonly resolveActiveCallParticipant: (
     userId: string,
     callId: string

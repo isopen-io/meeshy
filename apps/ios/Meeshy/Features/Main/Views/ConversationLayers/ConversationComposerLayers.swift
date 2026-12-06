@@ -20,7 +20,6 @@ struct ConversationComposerCore: View {
     let animationKeys: ComposerBarAnimationKeys
     let bar: (Binding<String>, Bool, TimeInterval, [CGFloat]) -> UniversalComposerBar
     let onReplyRoute: (String?) -> Void
-    let onFold: () -> Void
     /// L'id de la conversation : son repli se retient (#16341).
     var foldMemoryKey: String? = nil
 
@@ -37,8 +36,7 @@ struct ConversationComposerCore: View {
                 isComposing: ConversationComposerFold.isComposing(
                     isFocused: isFocusedOrRequested,
                     isRecording: isRecording),
-                memoryKey: foldMemoryKey,
-                onFold: onFold)
+                memoryKey: foldMemoryKey)
         }
     }
 }
@@ -92,6 +90,7 @@ struct ConversationComposerPickers: ViewModifier {
                     onCapture(result)
                 }
                 .environment(\.captureCountsDown, true)
+                .environment(\.captureExit, .closeCamera)
             }
             .sheet(isPresented: $composerState.showLocationPicker) {
                 LocationPickerView(accentColor: accentColor) { place in
@@ -110,8 +109,10 @@ struct ConversationComposerPickers: ViewModifier {
             .sheet(isPresented: $composerState.showPollComposer) {
                 PollComposeSheet(context: poll, accentColor: accentColor)
             }
-            .sheet(isPresented: $composerState.showSourcesSheet) {
+            .sheet(isPresented: $composerState.showSourcesSheet,
+                   onDismiss: { composerState.attachmentSheetOnScreen = false }) {
                 SourcesSheet { urls in onFileImport(.success(urls)) }
+                    .onAppear { composerState.attachmentSheetOnScreen = true }
             }
             .adaptiveOnChange(of: composerState.selectedPhotoItems) { _, items in
                 onPhotos(items)
@@ -155,7 +156,7 @@ struct ConversationComposerStickerSheet: ViewModifier {
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: $composerState.showStickerPicker) {
-            MeeshyStickerSheet(destination: StickerSheetDestination(diesCut: true, leadsToVitrine: true) { choice in
+            MeeshyStickerSheet(destination: ConversationStickerDestination.make { choice in
                 composerState.showStickerPicker = false
                 onChoice(choice)
             }, accentColor: accentColor)

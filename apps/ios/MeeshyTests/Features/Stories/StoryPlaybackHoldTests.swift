@@ -142,7 +142,7 @@ final class StoryPlaybackHoldWiringTests: XCTestCase {
                      "drag.isInFlight", "isScrubbingRail", "isTransitioning", "isDismissing", "showGroupIntro",
                      "coveredByScreen: isPaused",
                      "interrupted: isCallInterrupting || isGameMomentShown",
-                     "isComposerEngaged", "hasComposerContent", "showTextEmojiPicker",
+                     "isComposerEngaged", "hasComposerContent",
                      "showCommentsOverlay", "showLanguageOptions", "showFullLanguagePicker",
                      "isCaptionExpanded", "showAudioTranscript",
                      "showViewersSheet", "showExportShareSheet", "sharedContentWrapper != nil",

@@ -143,6 +143,48 @@ final class ProfileUnavailableExitTests: XCTestCase {
         XCTAssertEqual(ProfileUnavailableExit.resolve(canSearch: false, canScan: false), [.back])
     }
 
+    /// #22100 — le bloc « Personne ici » ne se dessine qu'avec une sortie : le plan en rend toujours au moins une.
+    func test_resolve_rendToujoursAuMoinsUneSortie() {
+        for canSearch in [false, true] {
+            for canScan in [false, true] {
+                XCTAssertFalse(ProfileUnavailableExit.resolve(canSearch: canSearch, canScan: canScan).isEmpty)
+            }
+        }
+    }
+
+    /// #22100 — la première sortie est le bouton principal du bloc, la deuxième son second ; la colonne ne redit rien.
+    func test_plan_lesDeuxOfferts_chercherEnPrincipal_scannerEnSecond_retourEnColonne() {
+        let plan = ProfileUnavailableExitPlan(canSearch: true, canScan: true)
+        XCTAssertEqual(plan.primary, .search)
+        XCTAssertEqual(plan.secondary, .scan)
+        XCTAssertEqual(plan.column, [.back])
+    }
+
+    func test_plan_unSeulOffert_retourEnSecond_colonneVide() {
+        let plan = ProfileUnavailableExitPlan(canSearch: false, canScan: true)
+        XCTAssertEqual(plan.primary, .scan)
+        XCTAssertEqual(plan.secondary, .back)
+        XCTAssertEqual(plan.column, [])
+    }
+
+    func test_plan_rienDOffert_retourEnPrincipal_seul() {
+        let plan = ProfileUnavailableExitPlan(canSearch: false, canScan: false)
+        XCTAssertEqual(plan.primary, .back)
+        XCTAssertNil(plan.secondary)
+        XCTAssertEqual(plan.column, [])
+    }
+
+    /// Chaque sortie du plan est montrée une fois et une seule, dans l'ordre de la planche.
+    func test_plan_chaqueSortieUneFoisDansLOrdre() {
+        for canSearch in [false, true] {
+            for canScan in [false, true] {
+                let plan = ProfileUnavailableExitPlan(canSearch: canSearch, canScan: canScan)
+                let shown = [plan.primary] + (plan.secondary.map { [$0] } ?? []) + plan.column
+                XCTAssertEqual(shown, ProfileUnavailableExit.resolve(canSearch: canSearch, canScan: canScan))
+            }
+        }
+    }
+
     /// « Tu cherchais peut-être » : la fiche se ferme d'abord, la suggestion s'ouvre ensuite — sinon la fermeture
     /// efface la personne qu'on vient de poser sur la même liaison (lien profond).
     @MainActor

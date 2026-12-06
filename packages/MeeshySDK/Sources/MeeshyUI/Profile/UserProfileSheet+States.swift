@@ -143,9 +143,9 @@ struct ProfileCacheFallbackBanner: View {
 }
 
 /// Introuvable, privé, ou il m'a bloqué : le même écran pour les trois (loi 9), sans rien de lui — ni nom, ni photo,
-/// ni bannière. Rien ne dit qu'on est bloqué. Dans l'ordre de la planche `Etat-Introuvable` : le bloc d'état (K38) sans
-/// action, l'adresse demandée — celle que je connaissais déjà — barrée, « Tu cherchais peut-être », puis EN BAS la
-/// colonne des sorties : chercher, scanner quand l'app les offre, et toujours « Retour ».
+/// ni bannière. Rien ne dit qu'on est bloqué. Dans l'ordre de la planche `Etat-Introuvable` : le bloc d'état (K38)
+/// porteur des deux premières sorties (#22100 : un vide plein écran sans sortie ne se dessine pas), l'adresse demandée
+/// — celle que je connaissais déjà — barrée, « Tu cherchais peut-être », puis EN BAS la sortie qui reste, s'il y en a.
 struct ProfileUnavailableView: View {
     var requestedUsername: String?
     let onBack: () -> Void
@@ -162,7 +162,8 @@ struct ProfileUnavailableView: View {
                     kind: .empty,
                     title: ProfileStatesCopy.unavailableTitle,
                     message: ProfileStatesCopy.unavailableMessage,
-                    primary: nil,
+                    primary: exitAction(plan.primary),
+                    secondary: plan.secondary.map(exitAction),
                     art: .none,
                     tint: theme.textMuted,
                     systemImage: "person.crop.circle.badge.questionmark"
@@ -187,26 +188,42 @@ struct ProfileUnavailableView: View {
         }
     }
 
-    /// Les sorties, en bas : la première en bouton principal, la deuxième en contour, « Retour » en texte (K40).
+    private var plan: ProfileUnavailableExitPlan {
+        ProfileUnavailableExitPlan(canSearch: exits?.search != nil, canScan: exits?.scanner != nil)
+    }
+
+    /// Ce que le bloc n'a pas déjà dit, en bas : « Retour » en texte, toute autre sortie en contour (K40).
     private var exitColumn: some View {
-        let plan = ProfileUnavailableExit.resolve(canSearch: exits?.search != nil, canScan: exits?.scanner != nil)
-        return VStack(spacing: MeeshySpacing.sm) {
-            ForEach(Array(plan.enumerated()), id: \.offset) { rank, exit in
-                exitButton(exit, kind: exit == .back ? .text : (rank == 0 ? .primary : .outline))
+        VStack(spacing: MeeshySpacing.sm) {
+            ForEach(plan.column, id: \.self) { exit in
+                exitButton(exit, kind: exit == .back ? .text : .outline)
             }
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.bottom, MeeshySpacing.xxl)
     }
 
+    private func exitAction(_ exit: ProfileUnavailableExit) -> MeeshyStateBlockAction {
+        switch exit {
+        case .search:
+            return MeeshyStateBlockAction(title: ProfileStatesCopy.searchSomeone, systemImage: "magnifyingglass") { search() }
+        case .scan:
+            return MeeshyStateBlockAction(title: ProfileStatesCopy.scanQR, systemImage: "qrcode.viewfinder") { scannerShown = true }
+        case .back:
+            return MeeshyStateBlockAction(title: ProfileStatesCopy.back, perform: onBack)
+        }
+    }
+
+    private func search() {
+        exits?.search?()
+        onBack()
+    }
+
     private func exitButton(_ exit: ProfileUnavailableExit, kind: MeeshyButtonKind) -> some View {
         switch exit {
         case .search:
             return MeeshyButton(ProfileStatesCopy.searchSomeone, systemImage: "magnifyingglass", kind: kind, width: .fill,
-                                action: {
-                                    exits?.search?()
-                                    onBack()
-                                })
+                                action: search)
         case .scan:
             return MeeshyButton(ProfileStatesCopy.scanQR, systemImage: "qrcode.viewfinder", kind: kind, width: .fill,
                                 action: { scannerShown = true })

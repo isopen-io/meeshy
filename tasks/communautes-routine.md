@@ -44,6 +44,18 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-05 | Une publication posée dans une communauté entre en direct dans son onglet (Android) | voir réveil du 2026-12-05 05:37 | #20750 | voir réveil du 2026-12-05 05:37 |
 | 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (iOS) | voir réveil du 2026-12-05 07:37 | #21510 | voir réveil du 2026-12-05 07:37 |
 | 2026-12-05 | Une publication de communauté paraît dans son onglet dès l'envoi, même hors ligne (Android) | voir réveil du 2026-12-05 13:38 | #21891 | voir réveil du 2026-12-05 13:38 |
+| 2026-12-06 | Un geste de communauté plus gros que le plafond se dit avec le plafond servi, sans proposer de réessayer (web) | voir réveil du 2026-12-06 11:37 | #22208 (moitié web) | voir réveil du 2026-12-06 11:37 |
+
+## 2026-12-06 — réveil 11:37 UTC
+
+- Début du run : deux PR de la routine ouvertes, #22206 (#20704) et #22089 (#21975), toutes deux vertes hors du seul rouge étranger Playwright t2 (cliquet des mots #21879, rouge aussi sur `dev`) et en attente du feu vert écrit du porteur : non touchées.
+- Lot : #22208, moitié web. Les clients ne lisaient pas le 409 `COMMUNITY_ADDITION_TOO_MANY_ENTRANTS` de #22206 : le web disait « Vous ne pouvez pas ajouter cette conversation » (rattachement) ou « Échec. Réessayez. » (passage en privée), et le 429 du budget épuisé tombait aussi en « Échec ».
+- Le transport (`lib/api/http.ts`) lit `limit` à la racine d'un refus, entier positif seulement. `communityAdditionRefusalOf` (`lib/communities/addition-refusal.ts`) lit les deux refus du budget au même endroit : 409 + `limit` ⇒ `tooMany`, 429 `COMMUNITY_ADDITION_BUDGET_EXCEEDED` ⇒ `throttled` ; un 409 sans plafond lisible garde l'ancien verdict (aucun nombre inventé). Réglages et feuille « Ajouter une conversation » le consultent avant leur repli.
+- Textes : « Au plus {limit} personnes peuvent entrer d'un coup dans une communauté. », `{limit}` formaté par `Intl.NumberFormat` dans la langue, sept langues ; le budget épuisé reprend `community.invite.throttled`. Les avis des réglages quittent la route pour `lib/communities/settings-notice.ts`.
+- Le web n'a pas de création de salon dans une communauté : deux écrans sur trois portent ce refus, le troisième n'existe pas.
+- Témoins : `http.test.ts` (+6), `community-settings.test.ts` (+3), `community-add-conversation.test.ts` (+2), `community-add-conversation.test.tsx` (+2), `settings-notice.test.ts` (4) ; rouges prouvés avant le code.
+- Budgets (gzip -9, build local) : catalogues des réglages 5,83 Ko (plafond 6), de l'adhésion 10,54 Ko (plafond 11).
+- Reste de #22208 : iOS (SDK `CommunityAdditionBudget`) et Android (`CommunityAdditionBudget.kt`).
 
 ## 2026-12-05 — réveil 13:38 UTC
 
@@ -1447,3 +1459,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Chaînes : 12 clés iOS adoptées, 3 android-only (`community_report_menu`, `_title`, `_not_found`), sept langues ; `xcstrings_to_android.py --check` vert. Le jour où iOS (#21974) crée ses clés, ces trois-là passent en `adopted`.
 - Témoins : `CommunityAccessTest` (+2, 1 réécrit), `ReportRepositoryTest` (+2), `CommunityDetailViewModelTest` (+5), `CommunityFrenchLabelsTest` (+1). Preuve par `android.yml` seulement (`jvm-check` bloqué en conteneur par le proxy sur `build-artifacts.signal.org`).
 - PR #22063.
+
+## 2026-12-06 — réveil 09:37 UTC
+
+- Début du run : une PR de la routine ouverte, #22089 (#21975, web), qui n'attend plus que le feu vert du porteur (rouges étrangers) : non touchée. #21974 (iOS) cédé : la branche vivante `claude/ios-ui-feed` retire le menu du détail que ce lot devait étendre.
+- Lot : #20704, passerelle seule — un geste groupé plus gros que le plafond horaire ou journalier de l'acteur n'est plus refusé par un 429 qui promet un réessai impossible.
+- Constat : le seau horaire de l'acteur plafonne à 30. Créer un salon dans une communauté, y rattacher un salon ou passer une communauté en privée avec plus de 30 entrants était refusé pour toujours, mais par un 429 dont le `Retry-After` promettait le contraire.
+- Mise en œuvre (la recommandation (2) de l'issue, en attendant la réponse du porteur à la question (1)) : `debiterActeur` pose `ceiling` sur le verdict quand le geste refusé dépasse le plafond horaire ; `refuseCommunityAddition` rend alors **409 `COMMUNITY_ADDITION_TOO_MANY_ENTRANTS`**, avec `limit` et sans `Retry-After`. Le reste est inchangé : mêmes gestes refusés, une seule unité payée, Redis en panne laisse passer (fail-open écrit). Le 409 est déclaré sur les trois routes (`communityAdditionTooManySchema`, sans quoi `limit` sortait du fil).
+- Témoins : `private-switch-addition-budget-20694` (+1, 2 réécrits), `attach-salon-addition-budget-20694` (2 réécrits), `community-salon-addition-budget-20464` (2 réécrits) ; 5 rouges sur l'arbre d'avant. Les 429 qui disent vrai gardent leur témoin de `Retry-After`.
+- Clients : aucun ne lit ce refus sur les gestes groupés (seule l'invitation d'une personne lit le 429, et elle n'atteint jamais le plafond) ; ils montrent leur erreur générique, comme avant.
