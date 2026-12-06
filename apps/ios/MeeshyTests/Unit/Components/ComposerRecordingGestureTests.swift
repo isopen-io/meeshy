@@ -94,6 +94,32 @@ final class ComposerRecordingGestureTests: XCTestCase {
         XCTAssertEqual(track.phase, .cancelled)
     }
 
+    // MARK: - Le doigt se suit vers le verrou (#21963)
+
+    func test_lockProgress_followsTheFingerUp_asAFraction() {
+        var (track, _) = held()
+        _ = track.drag(CGSize(width: 0, height: -RecordingGestureTrack.lockDistance / 2))
+        XCTAssertEqual(track.lockProgress, 0.5, accuracy: 0.0001)
+        _ = track.drag(CGSize(width: 0, height: 30))
+        XCTAssertEqual(track.lockProgress, 0, "vers le bas, le verrou ne s'approche pas")
+    }
+
+    func test_release_shortOfEveryThreshold_returnsBothProgressesToZero() {
+        var (track, _) = held()
+        _ = track.drag(CGSize(width: -RecordingGestureTrack.cancelDistance / 2,
+                              height: -RecordingGestureTrack.lockDistance / 2))
+        _ = track.release(recorded: 0.1)
+        XCTAssertEqual(track.cancelProgress, 0)
+        XCTAssertEqual(track.lockProgress, 0)
+    }
+
+    func test_plate_followsTheFingerTowardTheLock_andSpringsBackOnRelease() throws {
+        let plate = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.platePath))
+        XCTAssertTrue(plate.contains("hold.lockProgress"), "le verrou se montre à mesure que le doigt monte")
+        XCTAssertTrue(plate.contains(".meeshyMotion(.rise, value: hold.isFingerDown)"),
+                      "relâcher rend la ligne d'aide et le verrou à leur place par le ressort du kit")
+    }
+
     // MARK: - Glisser vers le haut
 
     func test_drag_upPastTheThreshold_locks() {

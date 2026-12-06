@@ -46,6 +46,13 @@ nonisolated struct RecordingGestureTrack: Equatable, Sendable {
         return min(max(-translation.width / Self.cancelDistance, 0), 1)
     }
 
+    /// La part du chemin vers le verrou déjà parcourue, de 0 à 1 : le
+    /// cadenas se montre à mesure que le doigt monte.
+    var lockProgress: CGFloat {
+        guard phase == .holding else { return 0 }
+        return min(max(-translation.height / Self.lockDistance, 0), 1)
+    }
+
     mutating func press() -> RecordingGestureEffect? {
         self = RecordingGestureTrack(phase: .holding, translation: .zero, isFingerDown: true)
         return .start

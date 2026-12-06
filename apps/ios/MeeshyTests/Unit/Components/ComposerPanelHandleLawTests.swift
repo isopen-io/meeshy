@@ -61,6 +61,52 @@ final class ComposerPanelHandleLawTests: XCTestCase {
         XCTAssertEqual(outcome(0, 0), .ignore)
     }
 
+    // MARK: - Le tiroir suit le doigt (#21963)
+
+    private func dragged(_ translation: CGFloat) -> ComposerPanelHandleTrack {
+        var track = ComposerPanelHandleTrack()
+        track.drag(translation)
+        return track
+    }
+
+    func test_progress_isTheInterpolatedFractionOfTheThreshold() {
+        XCTAssertEqual(dragged(-22).progress, -0.5, accuracy: 0.0001)
+        XCTAssertEqual(dragged(22).progress, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(dragged(-400).progress, -1)
+        XCTAssertEqual(dragged(400).progress, 1)
+        XCTAssertEqual(ComposerPanelHandleTrack().progress, 0)
+    }
+
+    func test_heightDelta_followsTheFinger_withinTheEnvelope() {
+        XCTAssertEqual(dragged(-60).heightDelta(resting: 300, expanded: 440), 60, "vers le haut, le tiroir grandit sous le doigt")
+        XCTAssertEqual(dragged(-400).heightDelta(resting: 300, expanded: 440), 140, "jamais au-delà de la hauteur étirée")
+        XCTAssertEqual(dragged(50).heightDelta(resting: 300, expanded: 440), -50, "vers le bas, il se replie sous le doigt")
+        XCTAssertEqual(dragged(400).heightDelta(resting: 300, expanded: 440),
+                       -(300 - ComposerPanelHandleLaw.minimumHeight), "une rangée de vignettes reste visible")
+        XCTAssertEqual(dragged(40).heightDelta(resting: 80, expanded: 220), 0, "sous le plancher, il ne rétrécit pas")
+    }
+
+    func test_release_shortOfTheThreshold_isIgnored_andReturnsToZero() {
+        var track = dragged(-30)
+        XCTAssertEqual(track.release(translation: -30, predicted: -40), .ignore)
+        XCTAssertEqual(track.progress, 0)
+        XCTAssertEqual(track.heightDelta(resting: 300, expanded: 440), 0)
+    }
+
+    func test_release_pastTheThreshold_decidesAndHandsOver() {
+        var up = dragged(-60)
+        XCTAssertEqual(up.release(translation: -60, predicted: -80), .openFullLibrary)
+        XCTAssertEqual(up.progress, 0, "l'étirement vers la photothèque prend le relais du doigt")
+        var down = dragged(60)
+        XCTAssertEqual(down.release(translation: 60, predicted: 80), .closePanel)
+    }
+
+    func test_interrupt_returnsToZero() {
+        var track = dragged(-30)
+        track.interrupt()
+        XCTAssertEqual(track, ComposerPanelHandleTrack())
+    }
+
     // MARK: - Câblage
 
     /// Le raccourci n'a de sens que si la poignée route vers le MÊME point
@@ -70,20 +116,23 @@ final class ComposerPanelHandleLawTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let src = try String(
-            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Components/UniversalComposerBar+Attachments.swift"),
-            encoding: .utf8
+        let components = root.appendingPathComponent("Meeshy/Features/Main/Components")
+        let bar = try String(contentsOf: components.appendingPathComponent("UniversalComposerBar+Attachments.swift"), encoding: .utf8)
+        let handle = try String(contentsOf: components.appendingPathComponent("ComposerPanelGrabHandle.swift"), encoding: .utf8)
+        XCTAssertEqual(
+            bar.components(separatedBy: "openFullPhotoLibrary(preselecting:").count - 1, 2,
+            "La photothèque complète a exactement 2 appelants dans la barre : tuile « + » et poignée"
         )
         XCTAssertEqual(
-            src.components(separatedBy: "openFullPhotoLibrary(preselecting:").count - 1, 3,
-            "La photothèque complète doit avoir exactement 3 appelants : tuile « + », geste de la poignée, action VoiceOver"
+            handle.components(separatedBy: "onOpenLibrary()").count - 1, 2,
+            "La poignée ouvre la photothèque par un seul relais : son geste et son action VoiceOver"
         )
         XCTAssertTrue(
-            src.contains("ComposerPanelHandleLaw.outcome"),
-            "Le geste doit déléguer la décision à la loi pure, pas réimplémenter des seuils"
+            handle.contains(".onChanged { track.drag(") && handle.contains(".release(translation: value.translation.height"),
+            "Le geste montre au doigt puis délègue la décision à la loi pure, sans réimplémenter de seuil"
         )
         XCTAssertTrue(
-            src.contains(".highPriorityGesture(mediaPanelHandleDrag)"),
+            handle.contains(".highPriorityGesture(drag)"),
             "Sans highPriority, le DragGesture global d'expandedComposer gagne l'arbitrage et le swipe-up n'arrive jamais"
         )
     }

@@ -36,7 +36,7 @@ struct ComposerRecordingPlate: View {
                 ComposerRecordingTimer(duration: duration, limit: limit, isRecording: isRecording,
                                        timerColor: textColor, isProminent: true)
                 Spacer(minLength: MeeshySpacing.sm)
-                if gesture != .holding { lockedBadge }
+                lockedBadge
             }
             wave
                 .frame(maxWidth: .infinity)
@@ -50,6 +50,7 @@ struct ComposerRecordingPlate: View {
                 .opacity(gesture == .holding ? 1 : 0)
                 .accessibilityHidden(gesture != .holding)
         }
+        .meeshyMotion(.rise, value: hold.isFingerDown)
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)
         .meeshyGlass(in: UniversalComposerBar.fieldShape, tint: MeeshyColors.error.opacity(0.12))
@@ -57,12 +58,19 @@ struct ComposerRecordingPlate: View {
 
     // MARK: - Maintien et verrou
 
+    /// Le cadenas se montre à mesure que le doigt monte vers le verrou
+    /// (#21963) et se ferme quand la prise est mains libres ; relâcher avant
+    /// le seuil le rend invisible par le ressort du kit.
     private var lockedBadge: some View {
-        Label(String(localized: "composer.recording.locked", defaultValue: "Verrouillé", bundle: .main),
-              systemImage: "lock")
+        let isHolding = gesture == .holding
+        let reveal = isHolding ? hold.lockProgress : 1
+        return Label(String(localized: "composer.recording.locked", defaultValue: "Verrouillé", bundle: .main),
+                     systemImage: isHolding ? "lock.open" : "lock")
             .font(.footnote.weight(.medium))
             .foregroundStyle(textColor.opacity(0.7))
-            .transition(.opacity)
+            .opacity(reveal)
+            .offset(y: reduceMotion ? 0 : (1 - reveal) * MeeshySpacing.sm)
+            .accessibilityHidden(isHolding)
     }
 
     /// La ligne d'aide glisse avec le doigt et s'efface à mesure qu'il

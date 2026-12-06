@@ -382,6 +382,9 @@ struct UniversalComposerBar: View {
     /// complète — cf. `ComposerLibraryHandoff`. Non-`private` : muté depuis
     /// `UniversalComposerBar+Attachments.swift`.
     @State var isExpandingToLibrary = false
+    /// Le doigt sur la poignée du tiroir (#21963) : le tiroir le suit, la loi
+    /// décide au relâcher. Non-`private` : lié depuis `+Attachments`.
+    @State var panelHandle = ComposerPanelHandleTrack()
     @State var currentLanguage: String = "fr"
 
     @State var attachments: [ComposerAttachment] = []
@@ -457,11 +460,11 @@ struct UniversalComposerBar: View {
             safeAreaTop: hostInsets.top,
             safeAreaBottom: hostInsets.bottom
         )
-        guard isExpandingToLibrary else { return resting }
-        return ComposerLibraryHandoff.expandedHeight(
-            resting: resting,
-            windowHeight: hostWindowHeight
-        )
+        let expanded = ComposerLibraryHandoff.expandedHeight(resting: resting, windowHeight: hostWindowHeight)
+        guard isExpandingToLibrary else {
+            return resting + panelHandle.heightDelta(resting: resting, expanded: expanded)
+        }
+        return expanded
     }
 
     // MARK: - Recording constants
