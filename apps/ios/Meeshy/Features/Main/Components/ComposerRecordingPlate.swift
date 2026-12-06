@@ -68,7 +68,7 @@ struct ComposerRecordingPlate: View {
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(textColor.opacity(0.7))
                 .opacity(hold.lockProgress)
-                .offset(y: reduceMotion ? 0 : (1 - hold.lockProgress) * MeeshySpacing.sm)
+                .offset(y: lockRise)
                 .accessibilityHidden(true)
         } else {
             Label(String(localized: "composer.recording.locked", defaultValue: "Verrouillé", bundle: .main),
@@ -89,9 +89,21 @@ struct ComposerRecordingPlate: View {
             .font(.footnote)
             .foregroundStyle(textColor.opacity(0.65))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .offset(x: reduceMotion ? 0 : -cancelProgress * RecordingGestureTrack.cancelDistance / 2)
+            .offset(x: holdHintShift)
             .opacity(1 - cancelProgress * 0.6)
             .transition(.opacity)
+    }
+
+    private var lockRise: CGFloat {
+        guard !reduceMotion else { return 0 }
+        let remaining: CGFloat = 1 - hold.lockProgress
+        return remaining * MeeshySpacing.sm
+    }
+
+    private var holdHintShift: CGFloat {
+        guard !reduceMotion else { return 0 }
+        let travel: CGFloat = cancelProgress * RecordingGestureTrack.cancelDistance / 2
+        return -travel
     }
 
     // MARK: - Onde
