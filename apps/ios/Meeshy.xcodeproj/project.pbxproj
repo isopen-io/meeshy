@@ -4224,6 +4224,7 @@
 		CDBBB90D5FDC7D9971F2BCD5 /* LiveShareDispatcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEA2A833CAF4DECF3AD7C248 /* LiveShareDispatcherTests.swift */; };
 		CDC1F2F1E5B16559FE7244FA /* MockConversationSyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02664DA183825A5E44A28C71 /* MockConversationSyncEngine.swift */; };
 		CDC26B5028ABC31418D40EA9 /* UnifiedMapPublicationPin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5119DF238547BF008D71F096 /* UnifiedMapPublicationPin.swift */; };
+		95AEBE20508B02AD9D6BF555 /* UnifiedMapOriginZoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81CE924B508F22F13C910CFE /* UnifiedMapOriginZoneView.swift */; };
 		CDCF892A844A96EEAF369DF8 /* LocalizationDefaultValueCatalogGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7725B065C08523A8B4E8D63 /* LocalizationDefaultValueCatalogGuardTests.swift */; };
 		CDD71DAAEBD9562491343B90 /* ComposerSceneCaptureGesture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9255B988975177C200448DCA /* ComposerSceneCaptureGesture.swift */; };
 		CDDDB0CFC5F423E7313E6434 /* NSEAPIRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2A3D19CB4977884BCA48A5E /* NSEAPIRequest.swift */; };
@@ -7044,6 +7045,7 @@
 		50F74395F91B34D1E89E5F16 /* GameReferralLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameReferralLink.swift; sourceTree = "<group>"; };
 		510B4F35377A5D866B745A96 /* SectionFoldedUnreadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SectionFoldedUnreadTests.swift; sourceTree = "<group>"; };
 		5119DF238547BF008D71F096 /* UnifiedMapPublicationPin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapPublicationPin.swift; sourceTree = "<group>"; };
+		81CE924B508F22F13C910CFE /* UnifiedMapOriginZoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapOriginZoneView.swift; sourceTree = "<group>"; };
 		511A30E98D21C32056AC4420 /* StoryViewModel+TrayRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StoryViewModel+TrayRules.swift"; sourceTree = "<group>"; };
 		511FA48F8D0C002FD01EC165 /* MediaStageVeil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaStageVeil.swift; sourceTree = "<group>"; };
 		512491C053A3B083C4BC0FB0 /* ContactCardViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactCardViewModel.swift; sourceTree = "<group>"; };
@@ -16355,6 +16357,7 @@
 				3B3CD3C2D549068D1DA1E83B /* UnifiedMapPreferences.swift */,
 				1A1378AC68C3581BDD200A29 /* UnifiedMapPublicationCopy.swift */,
 				5119DF238547BF008D71F096 /* UnifiedMapPublicationPin.swift */,
+				81CE924B508F22F13C910CFE /* UnifiedMapOriginZoneView.swift */,
 				EBAE9CE1D815210E77BD92DF /* UnifiedMapPublicationsLoader.swift */,
 				34196D25318EC5B2E31D95DB /* UnifiedMapRailModel.swift */,
 				3A510CDA7E00E227813362C7 /* UnifiedMapScreen.swift */,
@@ -20728,6 +20731,7 @@
 				30BA22A9171D44AD07B6BFA5 /* UnifiedMapPreferences.swift in Sources */,
 				C5546E2202A1009CDE9E36FE /* UnifiedMapPublicationCopy.swift in Sources */,
 				CDC26B5028ABC31418D40EA9 /* UnifiedMapPublicationPin.swift in Sources */,
+				95AEBE20508B02AD9D6BF555 /* UnifiedMapOriginZoneView.swift in Sources */,
 				EEFAD88EF7191A08227D7E7F /* UnifiedMapPublicationsLoader.swift in Sources */,
 				C235743209C9A911BF4CC21C /* UnifiedMapRailModel.swift in Sources */,
 				2C29E9703C03ACE21970F096 /* UnifiedMapScreen.swift in Sources */,
