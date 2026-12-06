@@ -14805,6 +14805,53 @@
         }
       }
     },
+    "community.addition.tooMany": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن أن ينضم %lld شخصًا على الأكثر إلى مجتمع دفعة واحدة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Höchstens %lld Personen können einer Community auf einmal beitreten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At most %lld people can join a community in one go."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como máximo %lld personas pueden entrar a la vez en una comunidad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Au plus %lld personnes peuvent entrer d’un coup dans une communauté."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al massimo %lld persone possono entrare in una comunità in una volta sola."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No máximo %lld pessoas podem entrar de uma vez em uma comunidade."
+          }
+        }
+      }
+    },
     "community.invite.throttled": {
       "extractionState": "manual",
       "localizations": {

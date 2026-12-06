@@ -1,5 +1,6 @@
 import XCTest
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 @MainActor
@@ -70,5 +71,41 @@ final class CommunityAddChannelViewModelTests: XCTestCase {
 
         XCTAssertFalse(sut.showMoveConfirm)
         XCTAssertEqual(community.addConversationCallCount, 1)
+    }
+
+    // MARK: - Un rattachement plus gros que le plafond se dit avec le plafond servi (#22208)
+
+    private func tooMany(_ limit: Int) -> MeeshyError {
+        .rejected(APIRejection(statusCode: 409, code: CommunityAdditionBudget.tooManyCode, message: "Un même geste…", limit: limit))
+    }
+
+    func test_tap_refusTropDEntrants_ditLePlafondServi_etGardeLaConversation() async {
+        let free = conversation(id: "f", communityId: nil)
+        let community = MockCommunityService()
+        community.addConversationError = tooMany(30)
+        let sut = makeSUT([free], community: community)
+        await sut.load()
+
+        sut.handleTap(free)
+        for _ in 0..<50 where sut.errorMessage == nil { await Task.yield() }
+
+        XCTAssertEqual(sut.errorMessage, CommunityAdditionBudget.Refusal.tooMany(limit: 30).text)
+        XCTAssertTrue(sut.errorMessage?.contains("30") == true)
+        XCTAssertEqual(sut.conversations.map(\.id), ["f"])
+    }
+
+    func test_tap_budgetEpuise_ditReessayerPlusTard() async {
+        let free = conversation(id: "f", communityId: nil)
+        let community = MockCommunityService()
+        community.addConversationError = MeeshyError.rejected(APIRejection(
+            statusCode: 429, code: CommunityAdditionBudget.refusalCode, message: "Trop"
+        ))
+        let sut = makeSUT([free], community: community)
+        await sut.load()
+
+        sut.handleTap(free)
+        for _ in 0..<50 where sut.errorMessage == nil { await Task.yield() }
+
+        XCTAssertEqual(sut.errorMessage, CommunityAdditionBudget.Refusal.throttled.text)
     }
 }
