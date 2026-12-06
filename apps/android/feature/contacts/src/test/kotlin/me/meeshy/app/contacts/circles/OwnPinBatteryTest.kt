@@ -23,7 +23,7 @@ class OwnPinBatteryTest {
     }
 
     @Test
-    fun `sous le seuil bas, ambre ; au seuil critique, rouge`() {
+    fun `sous le seuil bas, ambre, au seuil critique rouge`() {
         assertThat(OwnPinBattery.of(BatteryReading(30, charging = false, lowPower = false))?.tone).isEqualTo(BatteryTone.LOW)
         assertThat(OwnPinBattery.of(BatteryReading(5, charging = false, lowPower = false))?.tone).isEqualTo(BatteryTone.CRITICAL)
     }
