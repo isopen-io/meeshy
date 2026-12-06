@@ -1,0 +1,134 @@
+/**
+ * #21946 — ce que le limiteur fait quand Redis NE RÉPOND PAS.
+ *
+ * L'issue prescrivait le fail-open du budget jumeau (#21078). Ce lot ne le
+ * suit pas, et le gèle ici pour que la divergence se relise comme une
+ * décision :
+ *
+ * | magasin partagé | ce que le geste rencontre |
+ * |---|---|
+ * | répond | le plafond de la GRAPPE (il majore toujours le local) |
+ * | muet (panne, pas d'hôte, `RATE_LIMIT_DISABLED`) | le plafond du PROCESSUS — l'état d'avant ce lot |
+ *
+ * La raison est la nature du seau. Un budget de notification borne du SPAM :
+ * laisser passer coûte une bannière de trop. Celui-ci borne l'ÉPUISEMENT DE
+ * RESSOURCE (CVE-002) : laisser passer coûte un processus. Un fail-open pur
+ * échangerait donc « 20·N par minute » contre « aucun plafond », ce qui est
+ * strictement PIRE que le défaut qu'on vient corriger — et il le ferait au
+ * moment précis où la passerelle est déjà fragile.
+ *
+ * Et la dégradation n'ouvre AUCUNE fenêtre de grâce : la couche locale compte
+ * à chaque geste, Redis répondant ou non. Son compteur est donc déjà chaud à
+ * l'instant de la panne.
+ */
+import { describe, it, expect, afterEach, jest } from '@jest/globals';
+import { SocketRateLimiter, type RateLimitConfig } from '../socket-rate-limiter';
+import {
+  setSocketRateLimitRedis,
+  resetSocketRateLimitCluster,
+} from '../socket-rate-limit-cluster';
+
+const CONFIG: RateLimitConfig = {
+  maxRequests: 2,
+  windowMs: 10_000,
+  keyPrefix: 'test:degradation',
+};
+
+/**
+ * Un Redis qui JETTE sur chaque commande — la panne telle que `RedisStore` la
+ * voit (`pipeline.exec()` qui lève, ou une erreur par commande : LOADING,
+ * READONLY, OOM).
+ */
+function redisEnPanne() {
+  const jette = () => {
+    throw new Error('redis indisponible');
+  };
+  return {
+    pipeline: () => ({ incr: jette, incrby: jette, pttl: jette, exec: jette }),
+    get: jette,
+    pttl: jette,
+    exists: jette,
+    decr: jette,
+    decrby: jette,
+    set: jette,
+    del: jette,
+    pexpire: jette,
+  } as never;
+}
+
+describe('Redis muet ⇒ la fenêtre LOCALE tient la garde', () => {
+  let limiteur: SocketRateLimiter | null = null;
+
+  afterEach(() => {
+    limiteur?.destroy();
+    limiteur = null;
+    resetSocketRateLimitCluster();
+    jest.restoreAllMocks();
+  });
+
+  it('sans hôte posé, le plafond du processus s’applique — comme avant ce lot', async () => {
+    resetSocketRateLimitCluster();
+    limiteur = new SocketRateLimiter();
+
+    expect(await limiteur.checkLimit('u1', CONFIG)).toBe(true);
+    expect(await limiteur.checkLimit('u1', CONFIG)).toBe(true);
+    expect(await limiteur.checkLimit('u1', CONFIG)).toBe(false);
+  });
+
+  /**
+   * Le témoin qui distingue ce lot d'un fail-open : sous un magasin qui JETTE,
+   * un fail-open rendrait `true` indéfiniment.
+   */
+  it('sous un magasin EN PANNE, le geste au-delà du plafond est refusé quand même', async () => {
+    setSocketRateLimitRedis(redisEnPanne());
+    limiteur = new SocketRateLimiter();
+
+    expect(await limiteur.checkLimit('u2', CONFIG)).toBe(true);
+    expect(await limiteur.checkLimit('u2', CONFIG)).toBe(true);
+    expect(await limiteur.checkLimit('u2', CONFIG)).toBe(false);
+    expect(await limiteur.checkLimit('u2', CONFIG)).toBe(false);
+  });
+
+  /**
+   * `RATE_LIMIT_DISABLED=true` fait taire `RateLimiter.consume` (il rend
+   * `null`). L'issue anticipait que le portage rendrait le limiteur socket
+   * sensible à ce drapeau, auquel il est immune aujourd'hui. La couche locale
+   * ferme cette surface : le drapeau ne retire que le plafond de GRAPPE.
+   */
+  it('`RATE_LIMIT_DISABLED` ne retire pas le plafond du processus', async () => {
+    const avant = process.env.RATE_LIMIT_DISABLED;
+    const avantEnv = process.env.NODE_ENV;
+    process.env.RATE_LIMIT_DISABLED = 'true';
+    process.env.NODE_ENV = 'test';
+    try {
+      setSocketRateLimitRedis(redisEnPanne());
+      limiteur = new SocketRateLimiter();
+
+      expect(await limiteur.checkLimit('u3', CONFIG)).toBe(true);
+      expect(await limiteur.checkLimit('u3', CONFIG)).toBe(true);
+      expect(await limiteur.checkLimit('u3', CONFIG)).toBe(false);
+    } finally {
+      if (avant === undefined) delete process.env.RATE_LIMIT_DISABLED;
+      else process.env.RATE_LIMIT_DISABLED = avant;
+      if (avantEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = avantEnv;
+    }
+  });
+
+  /**
+   * Une panne ne doit pas se transformer en promesse REJETÉE qui remonte
+   * jusqu'au handler : c'est la leçon que `pair-notification-budget.ts` a
+   * écrite pour sa propre construction (« une unité qui annonce une
+   * dégradation doit l'être sur TOUS ses chemins d'échec »).
+   */
+  it('une panne du magasin ne REJETTE jamais', async () => {
+    setSocketRateLimitRedis(redisEnPanne());
+    limiteur = new SocketRateLimiter();
+
+    await expect(limiteur.checkLimit('u4', CONFIG)).resolves.toBe(true);
+    await expect(limiteur.getRateLimitInfo('u4', CONFIG)).resolves.toMatchObject({ count: 1 });
+    const depense = await limiteur.spend('u4', CONFIG);
+    await expect(limiteur.giveBack('u4', CONFIG, depense.window)).resolves.toBeUndefined();
+    await expect(limiteur.reset('u4', CONFIG)).resolves.toBeUndefined();
+  });
+});
