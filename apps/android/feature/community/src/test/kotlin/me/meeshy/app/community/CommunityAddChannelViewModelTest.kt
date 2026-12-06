@@ -17,6 +17,7 @@ import me.meeshy.sdk.community.CommunityCacheRepository
 import me.meeshy.sdk.community.CommunityRepository
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.CommunityAdditionBudget
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.session.SessionRepository
@@ -108,6 +109,36 @@ class CommunityAddChannelViewModelTest {
         assertThat(vm.state.value.errorMessage).isEqualTo("Conversation not found")
         assertThat(vm.state.value.candidates.map { it.id }).contains("a")
         assertThat(vm.state.value.addingId).isNull()
+    }
+
+    @Test
+    fun `an attach above the ceiling says the served ceiling and keeps the row`() = runTest {
+        coEvery { repository.addConversation(any(), any()) } returns NetworkResult.Failure(
+            ApiError("Trop d'entrants", code = "COMMUNITY_ADDITION_TOO_MANY_ENTRANTS", httpStatus = 409, limit = 30),
+        )
+        val vm = started()
+        vm.onPick(vm.state.value.candidates.first { it.id == "a" })
+
+        assertThat(vm.state.value.additionRefusal).isEqualTo(CommunityAdditionBudget.Refusal.TooMany(limit = 30))
+        assertThat(vm.state.value.errorMessage).isNull()
+        assertThat(vm.state.value.candidates.map { it.id }).contains("a")
+        assertThat(vm.state.value.addingId).isNull()
+    }
+
+    @Test
+    fun `a new attach clears the previous budget refusal`() = runTest {
+        coEvery { repository.addConversation(any(), any()) } returnsMany listOf(
+            NetworkResult.Failure(ApiError("Too many", code = "COMMUNITY_ADDITION_BUDGET_EXCEEDED", httpStatus = 429)),
+            NetworkResult.Failure(ApiError("Conversation not found")),
+        )
+        val vm = started()
+        vm.onPick(vm.state.value.candidates.first { it.id == "a" })
+        assertThat(vm.state.value.additionRefusal).isEqualTo(CommunityAdditionBudget.Refusal.Throttled)
+
+        vm.onPick(vm.state.value.candidates.first { it.id == "a" })
+
+        assertThat(vm.state.value.additionRefusal).isNull()
+        assertThat(vm.state.value.errorMessage).isEqualTo("Conversation not found")
     }
 
     @Test
