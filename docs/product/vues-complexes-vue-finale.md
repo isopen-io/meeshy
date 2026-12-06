@@ -65,6 +65,10 @@
     - Moins de trois sections : pas de rail.
     - Des sections qui ne sont pas des parties d'une même liste : pas de rail. Exemples : des pages (les faces du profil), une navigation (les réglages), des filtres qui se composent (la liste des conversations).
 
+## La vue Amis v2
+
+Cahier des charges validé par la porteuse produit le 2026-12-06 (#22496). Le détail suit dans ce lot.
+
 ## Les vues
 
 ### Les trois vues de la maquette
