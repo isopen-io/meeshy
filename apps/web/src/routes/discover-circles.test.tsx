@@ -3,13 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { RelationRequestLevel } from '@meeshy/shared/types/relation';
 
+import type { FriendActionOutcome } from '@/lib/api/friend-actions';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { RELATION_LINKS_QUERY_KEY, type RelationLink } from '@/lib/api/relations';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { INITIAL_RITUAL, reduceRitual, type RitualEvent, type RitualState } from '@/lib/relations/blood-ritual';
-import { createActMounter } from '@/test-support/act-mount';
+import { createActMounter, typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { BloodRitualBody, BloodRitualDialog, ritualEventOf } from './blood-ritual-dialog';
@@ -28,7 +29,7 @@ import { CircleLinkRow, CircleLinkSheet, CircleRequestRow, CircleSectionHeader, 
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, rerender, unmountAll, click, settle } = createActMounter();
+const { mount, rerender, unmountAll, click, settle, submit } = createActMounter();
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
@@ -73,6 +74,7 @@ const request = (overrides: Partial<FriendRequestRecord> = {}): FriendRequestRec
 });
 
 const handlers: CircleRequestHandlers = { onAccept: noop, onDecline: noop, onCancel: noop, onRitual: noop };
+const noRename = (): Promise<FriendActionOutcome> => Promise.resolve('done');
 
 const row = (props: { readonly link?: RelationLink; readonly pendingLevel?: RelationRequestLevel | null }) =>
   renderToStaticMarkup(
@@ -144,7 +146,7 @@ describe('les demandes de montée', () => {
 
 describe('la fiche d’un lien', () => {
   test('« Bloquer ses Bring » est ACTIF ; les réglages encore à venir sont MONTRÉS, désactivés, et l’écran dit pourquoi', async () => {
-    await mount(<CircleLinkSheet language="fr" link={link()} person={ada} now={NOW} onClose={noop} />);
+    await mount(<CircleLinkSheet language="fr" link={link()} person={ada} now={NOW} onClose={noop} onRename={null} renameNotice={null} />);
     const switches = [...document.querySelectorAll<HTMLInputElement>('[data-circle-setting]')];
     expect(switches.map((s) => s.getAttribute('data-circle-setting'))).toEqual([
       'circles.settings.blockBring',
@@ -158,7 +160,7 @@ describe('la fiche d’un lien', () => {
   });
 
   test('dès Proche, « Couper son talkie » (#16638) et « Ce que j’écoute » (#16831) sont ACTIFS à côté du Bring', async () => {
-    await mount(<CircleLinkSheet language="fr" link={link({ effectiveLevel: 'CLOSE' })} person={ada} now={NOW} onClose={noop} />);
+    await mount(<CircleLinkSheet language="fr" link={link({ effectiveLevel: 'CLOSE' })} person={ada} now={NOW} onClose={noop} onRename={null} renameNotice={null} />);
     const active = [...document.querySelectorAll<HTMLInputElement>('[data-circle-setting]')].filter((s) => !s.disabled);
     expect(active.map((s) => s.getAttribute('data-circle-setting'))).toEqual(['circles.settings.blockBring', 'circles.settings.blockTalkie', 'circles.settings.blockTogether', 'circles.settings.listening']);
     const upcoming = [...document.querySelectorAll<HTMLInputElement>('[data-circle-setting]')].filter((s) => s.disabled);
@@ -181,6 +183,7 @@ describe('l’onglet « Cercles », câblé', () => {
       requestHandlers={handlers}
       onRaise={(person, target) => raised.push([person.id, target])}
       onFindContacts={() => found.push('find')}
+      onRename={noRename}
     />
   );
 
@@ -201,7 +204,7 @@ describe('l’onglet « Cercles », câblé', () => {
     const first = request({ id: 'r-1', targetLevel: 'CLOSE' });
     const second = request({ id: 'r-2', senderId: 'u-bob', sender: { ...ada, id: 'u-bob', displayName: 'Bob' }, targetLevel: 'CLOSE' });
     const withReceived = (received: FriendRequestRecord[]) => (
-      <CirclesPanel language="fr" enabled={false} online now={NOW} received={received} sent={[]} accepted={accepted} requestHandlers={handlers} onRaise={noop} onFindContacts={noop} />
+      <CirclesPanel language="fr" enabled={false} online now={NOW} received={received} sent={[]} accepted={accepted} requestHandlers={handlers} onRaise={noop} onFindContacts={noop} onRename={noRename} />
     );
     const realMatchMedia = window.matchMedia;
     const proto = HTMLElement.prototype;
@@ -292,6 +295,100 @@ describe('l’onglet « Cercles », câblé', () => {
     const host = await mount(panel([]));
     await click(host.querySelector<HTMLButtonElement>('[data-circle-open]'));
     expect(document.querySelector('[data-circle-sheet="u-ada"]')).not.toBeNull();
+  });
+});
+
+describe('le nom que mon carnet donne à un ami (#21417)', () => {
+  const named = (contactName: string | null, overrides: Partial<PersonSummary> = {}): PersonSummary => ({ ...ada, contactName, ...overrides });
+  const acceptedWith = (...people: PersonSummary[]): FriendRequestRecord[] =>
+    people.map((person) => request({ id: `a-${person.id}`, status: 'accepted', senderId: person.id, receiverId: 'u-me', sender: person }));
+  type Renames = Array<readonly [string, string | null]>;
+  const panel = (accepted: FriendRequestRecord[], renames: Renames, outcome: FriendActionOutcome = 'done') => (
+    <CirclesPanel
+      language="fr"
+      enabled={false}
+      online
+      now={NOW}
+      received={[]}
+      sent={[]}
+      accepted={accepted}
+      requestHandlers={handlers}
+      onRaise={noop}
+      onFindContacts={noop}
+      onRename={(userId, name) => {
+        renames.push([userId, name]);
+        return Promise.resolve(outcome);
+      }}
+    />
+  );
+  const openRename = async (host: HTMLElement) => {
+    await click(host.querySelector<HTMLButtonElement>('[data-circle-open]'));
+    await click(document.querySelector<HTMLButtonElement>('[data-circle-rename]'));
+    return document.querySelector<HTMLInputElement>('[data-contact-rename-dialog] input');
+  };
+
+  test('la ligne et la fiche portent le nom du carnet ; l’identifiant reste', async () => {
+    const row = renderToStaticMarkup(<CircleLinkRow language="fr" link={link()} person={named('Tata Ada')} pendingLevel={null} now={NOW} onOpen={noop} onRaise={noop} />);
+    expect(row).toContain('Tata Ada');
+    expect(row).not.toContain('Ada Lovelace');
+    expect(row).toContain('@ada');
+    await mount(<CircleLinkSheet language="fr" link={link()} person={named('Tata Ada')} now={NOW} onClose={noop} onRename={noop} renameNotice={null} />);
+    expect(document.querySelector('[data-circle-sheet="u-ada"]')?.textContent).toContain('Tata Ada');
+  });
+
+  test('« Renommer » n’est offert que là où le nom est servi', async () => {
+    await mount(<CircleLinkSheet language="fr" link={link()} person={named(null)} now={NOW} onClose={noop} onRename={noop} renameNotice={null} />);
+    expect(document.querySelector('[data-circle-rename]')?.textContent).toBe('Renommer');
+    unmountAll();
+    await mount(<CircleLinkSheet language="fr" link={link()} person={ada} now={NOW} onClose={noop} onRename={null} renameNotice={null} />);
+    expect(document.querySelector('[data-circle-rename]')).toBeNull();
+  });
+
+  test('les liens d’une section se rangent par le nom AFFICHÉ', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link(), link({ userId: 'u-bob' })]);
+    const bob = named('Aaron', { id: 'u-bob', username: 'bob', displayName: 'Zed' });
+    const host = await mount(panel(acceptedWith(named(null), bob), []));
+    expect([...host.querySelectorAll('[data-circle-link]')].map((row) => row.getAttribute('data-circle-link'))).toEqual(['u-bob', 'u-ada']);
+  });
+
+  test('le champ s’ouvre prérempli du nom affiché ; un texte le CHANGE', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link()]);
+    const renames: Renames = [];
+    const host = await mount(panel(acceptedWith(named(null)), renames));
+    const input = await openRename(host);
+    expect(input?.value).toBe('Ada Lovelace');
+    typeInto(input, '  Tata Ada ');
+    await submit(document.body);
+    expect(renames).toEqual([['u-ada', 'Tata Ada']]);
+    expect(document.querySelector('[data-contact-rename-dialog]')).toBeNull();
+  });
+
+  test('valider vide le VIDE ; valider sans rien changer n’écrit rien', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link()]);
+    const renames: Renames = [];
+    const host = await mount(panel(acceptedWith(named('Tata Ada')), renames));
+    const input = await openRename(host);
+    expect(input?.value).toBe('Tata Ada');
+    expect(input?.placeholder).toBe('Ada Lovelace');
+    await submit(document.body);
+    expect(renames).toEqual([]);
+    await click(document.querySelector<HTMLButtonElement>('[data-circle-rename]'));
+    typeInto(document.querySelector<HTMLInputElement>('[data-contact-rename-dialog] input'), '');
+    await submit(document.body);
+    expect(renames).toEqual([['u-ada', null]]);
+  });
+
+  test('un échec et un hors-ligne se disent dans la fiche', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link()]);
+    const failing = await mount(panel(acceptedWith(named(null)), [], 'failed'));
+    typeInto(await openRename(failing), 'Tata Ada');
+    await submit(document.body);
+    expect(document.querySelector('[data-circle-rename-notice]')?.textContent).toBe('Le nom n’a pas pu être changé. Réessaie.');
+    unmountAll();
+    const offline = await mount(panel(acceptedWith(named(null)), [], 'offline'));
+    typeInto(await openRename(offline), 'Tata Ada');
+    await submit(document.body);
+    expect(document.querySelector('[data-circle-rename-notice]')?.textContent).toBe('Tu es hors ligne. Le nom n’a pas changé.');
   });
 });
 

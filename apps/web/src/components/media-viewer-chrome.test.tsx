@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { viewerLeaves } from '@/test-support/viewer-leave';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { Attachment } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -359,6 +360,7 @@ describe('MediaViewer — le chrome commun des plein écrans (#8879)', () => {
     act(() => {
       dialog.querySelector<HTMLButtonElement>('[data-viewer-exit="close"]')!.click();
     });
+    await viewerLeaves();
     expect(closed).toEqual([1]);
   });
 
@@ -387,15 +389,11 @@ describe('MediaViewer — le chrome commun des plein écrans (#8879)', () => {
     expect(rail.getAttribute('aria-label')).toBe('Réagir');
   });
 
-  test('« Enregistrer » vit DANS le menu « … » de la barre haute', async () => {
+  test('« Enregistrer » n’est dit qu’une fois : dans le rail, sans menu « … » dans la barre haute (#21530)', async () => {
     const dialog = await mount({ offers: ALL, onReply: () => {} });
-    const top = dialog.querySelector('[data-viewer-top-bar]')!;
-    expect(top.querySelector('[data-viewer-menu-item="save"]')).toBeNull();
-    act(() => {
-      top.querySelector<HTMLButtonElement>('[data-viewer-menu-button]')!.click();
-    });
-    const item = top.querySelector('[data-viewer-menu-item="save"]')!;
-    expect(item.textContent).toContain('Enregistrer');
+    expect(dialog.querySelector('[data-viewer-top-bar] [data-viewer-menu-button]')).toBeNull();
+    expect(dialog.querySelectorAll('[data-viewer-action="save"]')).toHaveLength(1);
+    expect(dialog.querySelector('[data-viewer-action="save"]')!.getAttribute('aria-label')).toBe('Enregistrer');
   });
 
   test('une page qui n’offre rien n’a ni menu, ni rail, ni capsule', async () => {
@@ -428,6 +426,7 @@ describe('MediaViewer — le chrome commun des plein écrans (#8879)', () => {
       stage.dispatchEvent(pointer('pointermove', 280));
       stage.dispatchEvent(pointer('pointerup', 280));
     });
+    await viewerLeaves();
     expect(closed).toEqual([1]);
   });
 

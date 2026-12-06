@@ -755,8 +755,8 @@ async function afficher(payload) {
     await traiterAppel(data);
     return;
   }
-  if (texte(data.type) === TALKIE_PUSH_TYPE) {
-    await annoncerTalkie(data);
+  if (pushDedie(texte(data.type)) !== null) {
+    await pushDedie(texte(data.type))(data);
     return;
   }
 
@@ -1162,8 +1162,8 @@ self.addEventListener('notificationclick', (evenement) => {
 function agirAuToucher(data, action) {
   return Promise.all([
     noterNotification(data, ['opened']),
-    texte(data.type) === TALKIE_PUSH_TYPE
-      ? ouvrirTalkie(data, action)
+    estToucherDedie(data)
+      ? toucherDedie(data, action)
       : texte(data.type) === WELLNESS_PUSH_TYPE
       ? repondreBienEtre(data, action)
       : texte(data.type) === CALL_PUSH_TYPE

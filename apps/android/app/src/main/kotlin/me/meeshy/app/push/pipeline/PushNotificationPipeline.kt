@@ -24,6 +24,7 @@ import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.FocusFilterSnapshot
 import me.meeshy.sdk.model.UserNotificationPreferences
+import me.meeshy.sdk.model.callavailability.CallAvailabilityContract
 import me.meeshy.sdk.model.push.PushBadgePolicy
 import me.meeshy.sdk.model.push.PushConversationLockSeal
 import me.meeshy.sdk.model.push.PushDelivery
@@ -91,7 +92,7 @@ class PushNotificationPipeline @Inject constructor(
         if (displayGates.any { gate -> !runCatching { gate.allows(incoming) }.getOrDefault(true) }) return false
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ephemeral = (payload.ephemeralDuration ?: 0) > 0
-        val notificationId = MessageNotificationId.of(payload.type, payload.conversationId, payload.notificationId, ephemeral)
+        val notificationId = (CallAvailabilityContract.bannerKey(payload)?.hashCode() ?: MessageNotificationId.of(payload.type, payload.conversationId, payload.notificationId, ephemeral))
             .let { index -> addressee?.let { MessageNotificationId.forAccount(index, it.accountId) } ?: index }
         val correction = payload.isCorrection
         if (correction) {

@@ -99,7 +99,7 @@ struct MeeshyTileFace<ID: Hashable & Sendable, Preview: View>: View {
         if let symbol = spec.tile.placeholderSystemImage {
             ZStack {
                 Rectangle().fill(ink.opacity(MeeshyTileRecipe.placeholderVeil))
-                Image(systemName: symbol)
+                Image(meeshySymbol: symbol)
                     .font(Font.system(size: MeeshyIconSize.xl, weight: .semibold))
                     .foregroundStyle(recipe.fillInkColor(isDark: isDark) ?? ink)
             }

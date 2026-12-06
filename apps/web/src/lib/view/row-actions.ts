@@ -59,6 +59,7 @@ export type RowActionGlyph =
   | 'bell'
   | 'bellSlash'
   | 'envelopeOpen'
+  | 'envelopeBadge'
   | 'archive'
   | 'trash'
   | 'info'
@@ -72,7 +73,8 @@ export type RowActionGlyph =
   | 'shieldCheck'
   | 'signOut'
   | 'magnifyingGlass'
-  | 'eye';
+  | 'eye'
+  | 'dotsThree';
 
 /** Les entrées qui ouvrent un SOUS-MENU, comme les `Menu` d'iOS. */
 export type RowSubmenu = 'favorite' | 'moveTo' | 'readingMode';
@@ -227,7 +229,7 @@ export function rowMenuItems(params: {
   return [
     { id: 'pin', label: label(flags.isPinned ? 'rowActions.unpin' : 'rowActions.pin'), glyph: 'pushPin' },
     { id: 'mute', label: label(flags.isMuted ? 'rowActions.unmute' : 'rowActions.mute'), glyph: flags.isMuted ? 'bell' : 'bellSlash' },
-    { id: 'read', label: label(unread ? 'rowActions.read' : 'rowActions.unread'), glyph: 'envelopeOpen' },
+    { id: 'read', label: label(unread ? 'rowActions.read' : 'rowActions.unread'), glyph: unread ? 'envelopeOpen' : 'envelopeBadge' },
     ...(more?.details === true ? [{ id: 'details', label: rowMenuText(language, 'rowMenu.details'), glyph: 'info' } as const] : []),
     ...(doors?.readingMode === true
       ? [{ id: 'readingMode', label: rowMenuText(language, 'rowMenu.readingMode'), glyph: 'eye', submenu: 'readingMode' } as const]

@@ -1,6 +1,7 @@
 package me.meeshy.sdk.net.api
 
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.ContactNameResult
 import me.meeshy.sdk.model.EmailInvitationRequest
 import me.meeshy.sdk.model.EmailInvitationResponse
 import me.meeshy.sdk.model.FriendRequest
@@ -9,12 +10,15 @@ import me.meeshy.sdk.model.FriendRequestActionResult
 import me.meeshy.sdk.model.RespondFriendRequest
 import me.meeshy.sdk.model.SendFriendRequest
 import me.meeshy.sdk.model.friend.FriendSuggestionsPayload
+import me.meeshy.sdk.net.routes.ApiRoutesDirectory
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -68,6 +72,15 @@ interface FriendApi {
     // du succès n'est pas lue (`JsonElement`) : seul le succès de l'enveloppe compte.
     @POST("directory/suggestions/{userId}/dismiss")
     suspend fun dismissSuggestion(@Path("userId") userId: String): ApiResponse<JsonElement>
+
+    // #21419 — le nom personnel que le lecteur donne à une personne. Le corps est un objet JSON
+    // (`ContactName.body`) : `{"name":"…"}` change, `{"name":null}` vide, et la clé est
+    // obligatoire alors que le `Json` du projet omettrait le `null` d'une classe.
+    @PUT(ApiRoutesDirectory.PEOPLE_BY_USER_ID_CONTACT_NAME)
+    suspend fun setContactName(
+        @Path("userId") userId: String,
+        @Body body: JsonObject,
+    ): ApiResponse<ContactNameResult>
 
     // ── Alias historiques ──────────────────────────────────────────────────
     // Gardés COMPILABLES et SERVIS tant que des passerelles installées ne

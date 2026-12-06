@@ -572,7 +572,7 @@ struct ShareMyLocationPointCard: View {
                 }
             }
             .accessibilityIdentifier("sharedLocation.share.point")
-            MeeshyNote(ShareMyLocationCopy.pointNote, lead: .systemImage("mappin.and.ellipse"))
+            MeeshyNote(ShareMyLocationCopy.pointNote, lead: .systemImage(MeeshySymbol.pin))
         }
     }
 

@@ -137,14 +137,15 @@ describe('PostService — createPost geo discoverability (INDÉPENDANTE de metad
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
-  it('leaves geoPoint/geoPrecision null when discoverabilityPrecision is absent, even with a valid location', async () => {
+  it('places a post with a location on the map at NEIGHBORHOOD when no precision is requested', async () => {
     prisma.post.create.mockImplementation(async (args: any) => makePost({ id: 'geo-3', ...args.data }));
 
     await service.createPost({ ...basePostData, location: place }, 'user-1');
 
     const createCall = prisma.post.create.mock.calls[0][0];
-    expect(createCall.data.geoPoint).toBeUndefined();
-    expect(createCall.data.geoPrecision).toBeUndefined();
+    expect(createCall.data.geoPoint).toEqual({ type: 'Point', coordinates: [2.29, 48.86] });
+    expect(createCall.data.geoPrecision).toBe('NEIGHBORHOOD');
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
   it('leaves geoPoint/geoPrecision null when discoverabilityPrecision is provided but location is absent', async () => {
@@ -187,5 +188,60 @@ describe('PostService — createPost geo discoverability (INDÉPENDANTE de metad
     const createCall = prisma.post.create.mock.calls[0][0];
     expect(createCall.data.geoPoint).toBeUndefined();
     expect(createCall.data.geoPrecision).toBeUndefined();
+  });
+
+  describe('updatePost — le lieu édité gouverne aussi la position sur la carte', () => {
+    const authorId = '0a0a0a0a0a0a0a0a0a0a0a01';
+    const oldPlace = { latitude: 3.176, longitude: 10.766, name: null, address: null, category: null };
+
+    it('retire geoPoint et geoPrecision quand le lieu est retiré', async () => {
+      prisma.post.findFirst.mockResolvedValue(makePost({
+        authorId, type: 'POST', media: [], metadata: { location: oldPlace },
+        geoPoint: { type: 'Point', coordinates: [10.77, 3.18] }, geoPrecision: 'NEIGHBORHOOD',
+      }));
+      prisma.post.update.mockResolvedValue(makePost());
+
+      await service.updatePost('post-1', authorId, { location: null });
+
+      const updateArg = prisma.post.update.mock.calls[0][0];
+      expect(updateArg.data.geoPoint).toBeNull();
+      expect(updateArg.data.geoPrecision).toBeNull();
+    });
+
+    it('déplace le point au nouveau lieu en gardant la précision choisie', async () => {
+      prisma.post.findFirst.mockResolvedValue(makePost({
+        authorId, type: 'POST', media: [], metadata: { location: oldPlace },
+        geoPoint: { type: 'Point', coordinates: [10.8, 3.2] }, geoPrecision: 'CITY',
+      }));
+      prisma.post.update.mockResolvedValue(makePost());
+
+      await service.updatePost('post-1', authorId, { location: place });
+
+      const updateArg = prisma.post.update.mock.calls[0][0];
+      expect(updateArg.data.geoPoint).toEqual({ type: 'Point', coordinates: [2.3, 48.9] });
+      expect(updateArg.data.geoPrecision).toBe('CITY');
+    });
+
+    it('place au quartier une publication qui reçoit son premier lieu', async () => {
+      prisma.post.findFirst.mockResolvedValue(makePost({ authorId, type: 'POST', media: [], metadata: {} }));
+      prisma.post.update.mockResolvedValue(makePost());
+
+      await service.updatePost('post-1', authorId, { location: place });
+
+      const updateArg = prisma.post.update.mock.calls[0][0];
+      expect(updateArg.data.geoPoint).toEqual({ type: 'Point', coordinates: [2.29, 48.86] });
+      expect(updateArg.data.geoPrecision).toBe('NEIGHBORHOOD');
+    });
+
+    it('ne touche pas la position quand le lieu est absent de l\'édition', async () => {
+      prisma.post.findFirst.mockResolvedValue(makePost({ authorId, type: 'POST', media: [], metadata: { location: oldPlace } }));
+      prisma.post.update.mockResolvedValue(makePost());
+
+      await service.updatePost('post-1', authorId, { content: 'x' });
+
+      const updateArg = prisma.post.update.mock.calls[0][0];
+      expect(updateArg.data).not.toHaveProperty('geoPoint');
+      expect(updateArg.data).not.toHaveProperty('geoPrecision');
+    });
   });
 });

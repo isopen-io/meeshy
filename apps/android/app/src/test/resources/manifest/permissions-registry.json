@@ -183,6 +183,15 @@
       "rationaleKeys": [
         "media_permission_contacts_rationale_body"
       ]
+    },
+    {
+      "name": "android.permission.ACTIVITY_RECOGNITION",
+      "justification": "Compter mes pas du jour (Sensor.TYPE_STEP_COUNTER, #18750) et lire mon mode de déplacement (#18742) pour mes Sangs, seulement sous mon accord ; demandée à l'activation, jamais au démarrage.",
+      "usage": "sdk-core dailyactivity, sdk-ui motion",
+      "runtime": true,
+      "rationaleKeys": [
+        "media_permission_activity_rationale_body"
+      ]
     }
   ],
   "planned": [

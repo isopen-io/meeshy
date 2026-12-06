@@ -19,10 +19,21 @@ const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
  * Le focus part sur le champ ; Échap et le voile annulent (la feuille s'en
  * charge). `onConfirm` reçoit le motif NETTOYÉ.
  */
+const COPY = {
+  remove: { title: 'moderation.remove.title', label: 'moderation.remove.reason.label', action: 'moderation.remove.action' },
+  'make-private': { title: 'moderation.makePrivate.action', label: 'moderation.makePrivate.reason.label', action: 'moderation.makePrivate.action' },
+} as const;
+
+export type ContentModerationGesture = keyof typeof COPY;
+
 export function ContentRemovalSheet({
   onConfirm,
   onCancel,
+  busy = false,
+  gesture = 'remove',
 }: {
+  readonly busy?: boolean;
+  readonly gesture?: ContentModerationGesture;
   readonly onConfirm: (reason: string) => void;
   readonly onCancel: () => void;
 }) {
@@ -38,11 +49,11 @@ export function ContentRemovalSheet({
   }, []);
 
   return (
-    <Sheet title={translate(language, 'moderation.remove.title')} presentation="centered" bodyAs="div" dialogData={{ 'data-content-removal-sheet': '' }} onClose={onCancel}>
+    <Sheet title={translate(language, COPY[gesture].title)} presentation="centered" bodyAs="div" dialogData={{ 'data-content-removal-sheet': '' }} onClose={onCancel}>
       <div className="grid gap-4 px-5 pb-5 pt-2">
         <div className="grid gap-1">
           <label htmlFor={fieldId} className="text-caption font-medium" style={{ color: 'var(--color-ios-ink-2)' }}>
-            {translate(language, 'moderation.remove.reason.label')}
+            {translate(language, COPY[gesture].label)}
           </label>
           <textarea
             id={fieldId}
@@ -79,14 +90,15 @@ export function ContentRemovalSheet({
           <button
             type="button"
             data-content-removal="confirm"
-            disabled={reason === null}
+            disabled={reason === null || busy}
+            aria-busy={busy ? 'true' : undefined}
             onClick={() => {
-              if (reason !== null) onConfirm(reason);
+              if (reason !== null && !busy) onConfirm(reason);
             }}
             className={`btn-press rounded-card px-5 text-body font-semibold text-ios-on-brand disabled:opacity-40 ${FOCUS}`}
             style={{ minHeight: 48, backgroundColor: 'var(--color-error)', outlineColor: 'var(--color-ios-brand)' }}
           >
-            {translate(language, 'moderation.remove.action')}
+            {translate(language, COPY[gesture].action)}
           </button>
         </div>
       </div>

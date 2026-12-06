@@ -7,11 +7,14 @@ import MeeshySDK
 @MainActor
 final class ProfileBatteryViewModelTests: XCTestCase {
 
-    private func makeSUT(shared: Bool = false) -> (ProfileBatteryViewModel, MockBatteryService, MemoryBatteryConsent) {
+    private func makeSUT(
+        shared: Bool = false, asker: MockBatteryAsker? = nil
+    ) -> (ProfileBatteryViewModel, MockBatteryService, MemoryBatteryConsent) {
         let service = MockBatteryService()
         service.personSettingsResult = .success(BatteryPersonSettings(userId: "peer", isShared: shared, receive: .all))
         let consent = MemoryBatteryConsent()
-        let sut = ProfileBatteryViewModel(userId: "peer", service: service, consent: consent, viewerId: { "me" })
+        let sut = ProfileBatteryViewModel(userId: "peer", service: service, consent: consent, viewerId: { "me" },
+                                          asker: asker ?? MockBatteryAsker())
         return (sut, service, consent)
     }
 
@@ -64,17 +67,55 @@ final class ProfileBatteryViewModelTests: XCTestCase {
         XCTAssertNotNil(sut.notice)
     }
 
-    func test_requestReading_outcomes() async {
-        let (sut, service, _) = makeSUT()
-        await sut.requestReading()
-        XCTAssertEqual(sut.pullState, .requested)
+    func test_askCharge_asked_marksTheAskAsSent_andAsksThisPerson() async {
+        let asker = MockBatteryAsker()
+        let (sut, service, _) = makeSUT(asker: asker)
 
-        let (forbidden, forbiddenService, _) = makeSUT()
-        forbiddenService.pullResult = .forbidden
-        await forbidden.requestReading()
-        XCTAssertEqual(forbidden.pullState, .idle)
-        XCTAssertNotNil(forbidden.notice)
-        XCTAssertEqual(service.pullCallCount, 1)
+        await sut.askCharge()
+
+        XCTAssertEqual(sut.askState, .requested)
+        XCTAssertNil(sut.notice)
+        XCTAssertEqual(asker.askedUserIds, ["peer"])
+        XCTAssertEqual(service.pullCallCount, 0, "« Tu as la charge ? » remplace le relevé silencieux")
+    }
+
+    func test_askCharge_refusals_sayWhy() async {
+        for outcome: BatteryAskOutcome in [.forbidden, .failed, .tooSoon] {
+            let asker = MockBatteryAsker()
+            asker.result = outcome
+            let (sut, _, _) = makeSUT(asker: asker)
+
+            await sut.askCharge()
+
+            XCTAssertEqual(sut.notice, BatteryAskWording.notice(for: outcome))
+            XCTAssertEqual(sut.askState, outcome == .tooSoon ? .requested : .idle)
+        }
+    }
+
+    // MARK: - Un partage changé sur un autre de mes appareils (#22123)
+
+    func test_settingsChanged_forThisPersonsBattery_rereadsAndWithdrawsTheOffer() async {
+        let (sut, service, _) = makeSUT()
+        await sut.load(asksConsent: true)
+        XCTAssertTrue(sut.showsConsentOffer)
+        service.personSettingsResult = .success(BatteryPersonSettings(userId: "peer", isShared: true, receive: .all))
+
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .battery, at: nil))
+
+        XCTAssertEqual(sut.settings?.isShared, true)
+        XCTAssertFalse(sut.showsConsentOffer)
+    }
+
+    func test_settingsChanged_forAnotherPersonOrFamily_rereadsNothing() async {
+        let (sut, service, _) = makeSUT()
+        await sut.load(asksConsent: true)
+        service.personSettingsResult = .success(BatteryPersonSettings(userId: "peer", isShared: true, receive: .all))
+
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "other", scope: .battery, at: nil))
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .phoneReachability, at: nil))
+
+        XCTAssertEqual(sut.settings?.isShared, false)
+        XCTAssertTrue(sut.showsConsentOffer)
     }
 }
 

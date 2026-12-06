@@ -105,19 +105,19 @@
       "firstScreen": 29
     },
     "c-conversation": {
-      "total": 136,
+      "total": 137,
       "firstScreen": 104
     },
     "calls": {
-      "total": 47,
-      "firstScreen": 47
+      "total": 48,
+      "firstScreen": 48
     },
     "calls-keypad": {
       "total": 21,
       "firstScreen": 21
     },
     "chats": {
-      "total": 312,
+      "total": 318,
       "firstScreen": 100
     },
     "child-safety": {
@@ -125,8 +125,8 @@
       "firstScreen": 135
     },
     "communities": {
-      "total": 21,
-      "firstScreen": 21
+      "total": 33,
+      "firstScreen": 33
     },
     "communities-new": {
       "total": 15,
@@ -137,11 +137,11 @@
       "firstScreen": 63
     },
     "conversations-new": {
-      "total": 21,
-      "firstScreen": 21
+      "total": 22,
+      "firstScreen": 22
     },
     "discover": {
-      "total": 119,
+      "total": 122,
       "firstScreen": 56
     },
     "download": {
@@ -153,7 +153,7 @@
       "firstScreen": 91
     },
     "feed": {
-      "total": 357,
+      "total": 371,
       "firstScreen": 29
     },
     "forgot-password": {
@@ -173,8 +173,8 @@
       "firstScreen": 45
     },
     "links-affiliate": {
-      "total": 35,
-      "firstScreen": 35
+      "total": 41,
+      "firstScreen": 41
     },
     "links-affiliate-new": {
       "total": 27,
@@ -205,11 +205,11 @@
       "firstScreen": 48
     },
     "me": {
-      "total": 272,
+      "total": 548,
       "firstScreen": 56
     },
     "me-bookmarks": {
-      "total": 84,
+      "total": 86,
       "firstScreen": 35
     },
     "me-progression": {
@@ -217,7 +217,7 @@
       "firstScreen": 108
     },
     "me-progression-atlas": {
-      "total": 75,
+      "total": 78,
       "firstScreen": 73
     },
     "me-progression-badges": {
@@ -229,19 +229,19 @@
       "firstScreen": 43
     },
     "me-progression-defis": {
-      "total": 186,
+      "total": 189,
       "firstScreen": 82
     },
     "me-progression-ligue": {
-      "total": 190,
+      "total": 193,
       "firstScreen": 71
     },
     "me-progression-prestige": {
-      "total": 30,
-      "firstScreen": 30
+      "total": 33,
+      "firstScreen": 33
     },
     "me-progression-reglages": {
-      "total": 141,
+      "total": 144,
       "firstScreen": 62
     },
     "me-progression-regles": {
@@ -249,20 +249,20 @@
       "firstScreen": 129
     },
     "me-progression-saison": {
-      "total": 136,
+      "total": 139,
       "firstScreen": 98
     },
     "me-progression-succes": {
-      "total": 48,
-      "firstScreen": 48
+      "total": 51,
+      "firstScreen": 51
     },
     "me-progression-tableau-de-bord": {
       "total": 154,
       "firstScreen": 100
     },
     "me-progression-vitrine": {
-      "total": 76,
-      "firstScreen": 76
+      "total": 79,
+      "firstScreen": 79
     },
     "me-sounds": {
       "total": 4,
@@ -289,7 +289,7 @@
       "firstScreen": 70
     },
     "privacy": {
-      "total": 1743,
+      "total": 1796,
       "firstScreen": 70
     },
     "reels": {
@@ -301,12 +301,16 @@
       "firstScreen": 27
     },
     "settings": {
-      "total": 332,
-      "firstScreen": 70
+      "total": 51,
+      "firstScreen": 32
     },
     "settings-appareils-chiffres": {
       "total": 71,
       "firstScreen": 71
+    },
+    "settings-confidentialite": {
+      "total": 145,
+      "firstScreen": 99
     },
     "settings-data-export": {
       "total": 5,
@@ -316,9 +320,13 @@
       "total": 16,
       "firstScreen": 16
     },
+    "settings-notifications-volet": {
+      "total": 188,
+      "firstScreen": 50
+    },
     "settings-packs": {
-      "total": 36,
-      "firstScreen": 36
+      "total": 34,
+      "firstScreen": 34
     },
     "settings-securite": {
       "total": 52,
@@ -329,7 +337,7 @@
       "firstScreen": 20
     },
     "share": {
-      "total": 312,
+      "total": 318,
       "firstScreen": 105
     },
     "signup": {
@@ -349,7 +357,7 @@
       "firstScreen": 13
     },
     "terms": {
-      "total": 606,
+      "total": 734,
       "firstScreen": 97
     },
     "welcome": {
@@ -359,6 +367,10 @@
     "world": {
       "total": 25,
       "firstScreen": 25
+    },
+    "settings-medias": {
+      "total": 9,
+      "firstScreen": 9
     }
   },
   "uncovered": {
@@ -398,6 +410,42 @@
     "u-username": "route paramétrée sans identifiant de fixture désigné"
   },
   "releves": {
+    "communities": {
+      "de": {
+        "total": 21,
+        "firstScreen": 21
+      },
+      "a": {
+        "total": 33,
+        "firstScreen": 33
+      },
+      "motif": "Chaque carte dit la description de sa communauté sous son nom, comme VibrantCommunityCard de CommunityListScreen.swift:295-300 : c'est du contenu qui la fait reconnaître, coupé à sa dernière proposition (communityCardBlurb) et borné à deux lignes",
+      "issue": 21932
+    },
+    "calls": {
+      "de": {
+        "total": 47,
+        "firstScreen": 47
+      },
+      "a": {
+        "total": 48,
+        "firstScreen": 48
+      },
+      "motif": "Le filtre Vidéo se lit par son mot, comme CallsTab.swift:89 (calls.filter.video) : l'icône seule ne se distinguait pas de la caméra de rappel des lignes",
+      "issue": 21935
+    },
+    "conversations-new": {
+      "de": {
+        "total": 21,
+        "firstScreen": 21
+      },
+      "a": {
+        "total": 22,
+        "firstScreen": 22
+      },
+      "motif": "Chaque personne se lit par son nom puis son @pseudo, comme NewConversationView.swift:590-599 : la recherche compare aussi le pseudo, et deux homonymes se distinguent",
+      "issue": 21704
+    },
     "links": {
       "de": {
         "total": 38,
@@ -412,15 +460,15 @@
     },
     "links-affiliate": {
       "de": {
-        "total": 33,
-        "firstScreen": 33
+        "total": 37,
+        "firstScreen": 37
       },
       "a": {
-        "total": 35,
-        "firstScreen": 35
+        "total": 41,
+        "firstScreen": 41
       },
-      "motif": "Chaque lien de parrainage montre sa date de création",
-      "issue": 17641
+      "motif": "Les filleuls et les liens se rangent sous leur titre compté, « Mes filleuls 2 » puis « Mes liens 2 », comme les MeeshySectionHeader d’AffiliateView sur iOS ; « Inviter quelqu’un » envoie l’invitation par e-mail depuis le parrainage",
+      "issue": 21955
     },
     "links-affiliate-new": {
       "de": {
@@ -533,14 +581,14 @@
     "me-progression-atlas": {
       "de": {
         "total": 75,
-        "firstScreen": 72
-      },
-      "a": {
-        "total": 75,
         "firstScreen": 73
       },
-      "motif": "Le premier écran avait été capturé hors CI, plus bas que ce que la CI mesure ; le total ne bouge pas",
-      "issue": 18238
+      "a": {
+        "total": 78,
+        "firstScreen": 73
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
     },
     "me-progression-badges": {
       "de": {
@@ -557,38 +605,38 @@
     "c-conversation": {
       "de": {
         "total": 136,
-        "firstScreen": 103
-      },
-      "a": {
-        "total": 136,
         "firstScreen": 104
       },
-      "motif": "La citation d'un média coule nom et libellé sur une ligne au lieu de trois étages : un mot de plus du fil entre dans le premier écran, le total ne bouge pas",
-      "issue": 18392
+      "a": {
+        "total": 137,
+        "firstScreen": 104
+      },
+      "motif": "Le vocal dit son avancement par un pourcentage à 12 h de l'anneau du bouton lecture (« 0 % », deux signes que le relevé compte pour deux mots) et son temps sur l'onde ; la vitesse, elle, ne vient plus qu'avec l'écoute : un mot de plus, un repère et le geste qui ouvre le plein écran, pas de la prose. Relèvement précédent (#18392, 103 → 104 au premier écran) : la citation d'un média coule nom et libellé sur une ligne au lieu de trois étages",
+      "issue": 21529
     },
     "me-progression-ligue": {
       "de": {
-        "total": 199,
-        "firstScreen": 66
-      },
-      "a": {
         "total": 190,
         "firstScreen": 71
       },
-      "motif": "Une phrase dit ce qu'est la joute (groupe de 30, 7 qui montent, 5 qui descendent) ; la légende « étincelles » ne se répète plus sur chaque ligne du classement, seule la valeur reste vue",
-      "issue": 18148
+      "a": {
+        "total": 193,
+        "firstScreen": 71
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
     },
     "me-progression-reglages": {
       "de": {
         "total": 141,
-        "firstScreen": 59
-      },
-      "a": {
-        "total": 141,
         "firstScreen": 62
       },
-      "motif": "Le premier écran avait été capturé hors CI à 59 ; la CI en mesure 62 à total inchangé (141), toujours sous les 69 d'avant l'épure du jeu",
-      "issue": 18238
+      "a": {
+        "total": 144,
+        "firstScreen": 62
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
     },
     "login": {
       "de": {
@@ -628,27 +676,27 @@
     },
     "me": {
       "de": {
-        "total": 164,
+        "total": 524,
         "firstScreen": 56
       },
       "a": {
-        "total": 272,
+        "total": 548,
         "firstScreen": 56
       },
-      "motif": "La fiche se lit en blocs, comme iOS (#18593, iso #18590) : sous mon nom, l’ancienneté en une ligne ; « Mes cercles » (cinq niveaux et leurs comptes, les demandes à répondre, « Inviter quelqu'un ») ouvre l’onglet Détails ; « Mon activité » (trois nombres et Ma Légende) et « Mes contenus » (favoris, publications enregistrées, mes sons) y entrent depuis les Réglages. Les statistiques à part, « Membre depuis » et l’onglet Activité disparaissent ; puis la carte « Mon téléphone » de la branche TEL/ACT (#18739, #18740, #18742, +108) : La carte « Mon téléphone », hors du premier écran, accueille « Partager mon heure locale avec mes Amis » (#18739, +7), puis la section « Sommeil » (#18740, +51) qui porte un ACCORD explicite et versionné (art. 9 RGPD par inférence, analyse de conformité du 2026-11-30) : ce qui est partagé, à qui et comment le retirer se lisent AVANT l’interrupteur, puis la correction à la main. Replier ce texte sous un (i) ferait donner un consentement sans l’avoir lu. Puis la section « Déplacement » (#18742, +50) : la coupure globale « Partager mon mode de déplacement » dit ce qui part (à pied, à vélo, en voiture, en transport, immobile, et depuis quand, jamais où), à qui (les Sangs ouverts un par un) et comment l’arrêter AVANT l’interrupteur — le brief TEL-06 l’exige, et ces trois phrases sont la seule chose qui distingue ce partage d’une localisation",
-      "issue": 18593
+      "motif": "La section « Je ne me sens pas bien » (#18749, +122, hors du premier écran) : l’accord à une donnée de santé (art. 9 RGPD) dit, AVANT l’interrupteur jamais pré-coché, ce qui part (un état, jamais un symptôme), à qui (mes Sangs, présents et à venir), combien de temps, que le serveur le voit (pas de bout en bout), qu’en urgence on appelle le 112 et comment le retirer — puis le geste « Je ne me sens pas bien ». Replier ce texte sous un (i) ferait donner un consentement sans l’avoir lu ; puis la section « Partager mes pas du jour » (#18750, +130, hors du premier écran) : un accord PROPRE à une donnée de santé par inférence (art. 9 RGPD, analyse de conformité du 2026-11-30 § 2.3 et § 3.1) dit, AVANT l’interrupteur jamais pré-coché, ce qui part (pas et distance du jour, arrondis, jamais un trajet), à qui (tous mes Sangs, présents et à venir, chacun excluable), combien de temps (la journée), que le serveur les voit, que le téléphone les compte et non le navigateur, et comment l’arrêter. Le replier sous un (i) ferait donner un consentement sans l’avoir lu ; puis la section « Dispo pour un appel » (#18743, +24, hors du premier écran) : la phrase courte que la spécification exige à côté du geste — qui la voit (mes Amis), que chacun s’en exclut depuis sa fiche et qu’elle s’éteint seule — puis les deux choix d’un tap « 1 heure » et « Ce soir ». La replier sous un (i) ferait poser un statut visible sans savoir à qui",
+      "issue": 18743
     },
     "settings": {
       "de": {
-        "total": 365,
-        "firstScreen": 61
+        "total": 53,
+        "firstScreen": 36
       },
       "a": {
-        "total": 332,
-        "firstScreen": 70
+        "total": 57,
+        "firstScreen": 32
       },
-      "motif": "Les Réglages en deux strates (#18593, iso #18589) : « Supprimer le compte » quitte « Compte » pour le pied, seule et en dernier ; la place qu’elle libère en haut laisse monter au premier écran la légende de la Confidentialité voisine. Le total descend (les annexes se replient sous un pli, « Outils » quitte l’écran). Remesuré sur l’arbre fusionné avec dev, qui porte la rangée « Messagerie » (#21180) : 365 → 332 mots ; premier écran à 70 mots, mesuré par le Chromium de la CI (job « Web · gardes navigateur », tranche 2, run 46738836730), qui en loge quatre de plus que le poste (66)",
-      "issue": 18593
+      "motif": "« Enregistrer dans la galerie » quitte le volet Confidentialité pour la section Médias de l'accueil, là où MediaDownloadSettingsView.swift:84-96 la pose : quatre mots qui changent de place, aucun texte d'explication ajouté",
+      "issue": 21807
     },
     "home": {
       "de": {
@@ -700,30 +748,171 @@
     },
     "privacy": {
       "de": {
-        "total": 1725,
-        "firstScreen": 76
+        "total": 1743,
+        "firstScreen": 70
       },
       "a": {
-        "total": 1781,
-        "firstScreen": 98
+        "total": 1796,
+        "firstScreen": 70
       },
-      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 21170
+      "motif": "Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 1725 → 1781) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 22384
     },
     "terms": {
       "de": {
-        "total": 587,
+        "total": 606,
         "firstScreen": 97
       },
       "a": {
-        "total": 630,
-        "firstScreen": 120
+        "total": 734,
+        "firstScreen": 97
       },
-      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 21170
+      "motif": "Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 587 → 630) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 22384
     },
-    "chats": {"de": {"total": 274, "firstScreen": 100}, "a": {"total": 312, "firstScreen": 100}, "motif": "La bande des suggestions d'amis se pose en queue de liste, sous les actions de démarrage : trois personnes proposées, chacune avec son nom, sa raison et « Ajouter », puis « Voir tout » — des personnes et un geste, pas de prose ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21316},
-    "share": {"de": {"total": 297, "firstScreen": 105}, "a": {"total": 312, "firstScreen": 105}, "motif": "Le partage s'ouvre sur la liste, qui porte désormais la bande des suggestions d'amis en queue (même relèvement que « chats ») ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21316},
-    "discover": {"de": {"total": 38, "firstScreen": 38}, "a": {"total": 119, "firstScreen": 56}, "motif": "/discover n'ouvre plus sur un onglet à moitié vide mais sur UNE liste : les demandes à répondre, les suggestions du jour et les demandes en attente y sont visibles sans changer d'onglet — des personnes (nom, identifiant, message, raison) et leurs gestes, sous trois titres de section ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21317}
+    "chats": {
+      "de": {
+        "total": 312,
+        "firstScreen": 100
+      },
+      "a": {
+        "total": 318,
+        "firstScreen": 100
+      },
+      "motif": "Les accès rapides du démarrage suivent ceux d'iOS (ConversationListQuickActions, #21704) : « Chercher des membres à qui écrire », « Voir mes filleuls », « Nouveau message », « Publier un post » et « Lien raccourci » sont des portes nommées comme sur iOS, pas de la prose ; l'indice et le (i) d'« Inviter des amis » quittent l'écran ; le premier écran ne bouge pas. Relèvement précédent (#21316, 274 → 312) : La bande des suggestions d'amis se pose en queue de liste, sous les actions de démarrage : trois personnes proposées, chacune avec son nom, sa raison et « Ajouter », puis « Voir tout » — des personnes et un geste, pas de prose ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose",
+      "issue": 21704
+    },
+    "share": {
+      "de": {
+        "total": 312,
+        "firstScreen": 105
+      },
+      "a": {
+        "total": 318,
+        "firstScreen": 105
+      },
+      "motif": "Le partage s'ouvre sur la liste, qui porte les accès rapides d'iOS (même relèvement que « chats », #21704) ; le premier écran ne bouge pas. Relèvement précédent (#21316, 297 → 312) : Le partage s'ouvre sur la liste, qui porte désormais la bande des suggestions d'amis en queue (même relèvement que « chats ») ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose",
+      "issue": 21704
+    },
+    "discover": {
+      "de": {
+        "total": 119,
+        "firstScreen": 56
+      },
+      "a": {
+        "total": 122,
+        "firstScreen": 56
+      },
+      "motif": "#21589 : la vue Amis ouvre « Mes amis » et les cercles par les deux tuiles « Mon réseau » posées en tête, comme iOS — un titre de section et deux libellés d'un mot (« Amis », « Cercles »), pendant que le lien « Cercles » quitte l'en-tête : trois mots de repère de navigation, pas de prose ; Relèvement précédent (#21317, 38 → 119) : /discover n'ouvre plus sur un onglet à moitié vide mais sur UNE liste : les demandes à répondre, les suggestions du jour et les demandes en attente y sont visibles sans changer d'onglet — des personnes (nom, identifiant, message, raison) et leurs gestes, sous trois titres de section ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose",
+      "issue": 21589
+    },
+    "me-bookmarks": {
+      "de": {
+        "total": 84,
+        "firstScreen": 35
+      },
+      "a": {
+        "total": 86,
+        "firstScreen": 35
+      },
+      "motif": "Un réel enregistré nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose ; le premier écran ne bouge pas",
+      "issue": 21765
+    },
+    "feed": {
+      "de": {
+        "total": 360,
+        "firstScreen": 29
+      },
+      "a": {
+        "total": 371,
+        "firstScreen": 29
+      },
+      "motif": "La carte d'un réel nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose. Le carrousel d'une publication monte toutes ses pages, comme la pagination de PostMediaCarousel sur iOS : la page suivante glisse avec sa légende au lieu d'apparaître après le geste ; les neuf mots sont les légendes des pages 2 et 3, atteintes par le balayage, et le premier écran ne bouge pas. Relèvement précédent (#21529, 357 → 360) : Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas",
+      "issue": 21765
+    },
+    "settings-notifications-volet": {
+      "de": {
+        "total": 188,
+        "firstScreen": 47
+      },
+      "a": {
+        "total": 188,
+        "firstScreen": 50
+      },
+      "motif": "Décision du porteur du 2026-12-06 (#22180) : le premier écran du volet passe à 50 pour absorber l'écart de rendu entre la CI (Chromium épinglé par Playwright, polices installées) et les conteneurs de session (45 mesurés, 47 en CI). Aucun mot n'est ajouté : le total reste 188. Relèvement précédent (#22241, 45 → 47) : Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
+      "issue": 22180
+    },
+    "settings-confidentialite": {
+      "de": {
+        "total": 139,
+        "firstScreen": 99
+      },
+      "a": {
+        "total": 145,
+        "firstScreen": 99
+      },
+      "motif": "Le réglage « Joindre ma ville à mes publications » rejoint la confidentialité (parité avec PrivacySettingsView d'iOS, section « Publications ») : un interrupteur nommé, son explication rangée derrière un (i) ; le premier écran ne bouge pas. Relèvement précédent (#21807, 134 → 139) : Le volet gagne la section « Données » et sa bascule « Analytique » (PrivacySettingsView sur iOS), et le bloc « Chiffrement » se résume d'une ligne, son détail passé derrière un (i) : des libellés et un résumé, pas de prose ; le premier écran ne bouge pas",
+      "issue": 22373
+    },
+    "me-progression-defis": {
+      "de": {
+        "total": 186,
+        "firstScreen": 82
+      },
+      "a": {
+        "total": 189,
+        "firstScreen": 82
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-prestige": {
+      "de": {
+        "total": 30,
+        "firstScreen": 30
+      },
+      "a": {
+        "total": 33,
+        "firstScreen": 33
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-saison": {
+      "de": {
+        "total": 136,
+        "firstScreen": 98
+      },
+      "a": {
+        "total": 139,
+        "firstScreen": 98
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-succes": {
+      "de": {
+        "total": 48,
+        "firstScreen": 48
+      },
+      "a": {
+        "total": 51,
+        "firstScreen": 51
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-vitrine": {
+      "de": {
+        "total": 76,
+        "firstScreen": 76
+      },
+      "a": {
+        "total": 79,
+        "firstScreen": 79
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    }
   }
 }

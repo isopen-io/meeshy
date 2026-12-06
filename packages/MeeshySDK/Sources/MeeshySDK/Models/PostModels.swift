@@ -244,6 +244,12 @@ public struct APIPost: Sendable {
     /// lit toujours la clé via `decodeIfPresent` (le défaut ne sert qu'à
     /// l'init memberwise, pas au décodage).
     public var visibilityUserIds: [String]? = nil
+    /// La communauté où la publication est posée (`Post.communityId`), `nil`
+    /// hors communauté ou sur un payload antérieur au champ. Lu par l'onglet
+    /// Publications d'une communauté pour y admettre une arrivée en direct
+    /// (#20683). Même patron que `visibilityUserIds` : défaut memberwise,
+    /// décodage `decodeIfPresent`.
+    public var communityId: String? = nil
     public let content: String?
     public let originalLanguage: String?
     public let createdAt: Date
@@ -339,7 +345,7 @@ public struct APIPost: Sendable {
 
 extension APIPost: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case id, type, visibility, visibilityUserIds, content, originalLanguage, createdAt, updatedAt, contentEditedAt, expiresAt, location
+        case id, type, visibility, visibilityUserIds, communityId, content, originalLanguage, createdAt, updatedAt, contentEditedAt, expiresAt, location
         case author, likeCount, commentCount, repostCount, viewCount
         case postOpenCount, qualifiedViewCount, playCount, impressionCount
         case anonymousViewCount, anonymousImpressionCount
@@ -364,6 +370,7 @@ extension APIPost: Decodable {
         type = try c.decodeIfPresent(String.self, forKey: .type)
         visibility = try c.decodeIfPresent(String.self, forKey: .visibility)
         visibilityUserIds = try c.decodeIfPresent([String].self, forKey: .visibilityUserIds)
+        communityId = try? c.decodeIfPresent(String.self, forKey: .communityId)
         content = try c.decodeIfPresent(String.self, forKey: .content)
         originalLanguage = try c.decodeIfPresent(String.self, forKey: .originalLanguage)
         createdAt = try c.decode(Date.self, forKey: .createdAt)

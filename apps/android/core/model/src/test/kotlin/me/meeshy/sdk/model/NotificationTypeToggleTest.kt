@@ -293,6 +293,14 @@ class NotificationTypeToggleTest {
     }
 
     @Test
+    fun callAvailabilityHasNoToggleAndSurvivesSystemOff() {
+        listOf("call_availability", "call_availability_ended").forEach { type ->
+            assertThat(NotificationTypeToggle.isEnabled(type, allOn.copy(systemEnabled = false))).isTrue()
+            assertThat(NotificationTypeToggle.coveredTypes).contains(type)
+        }
+    }
+
+    @Test
     fun deviceUnreachableFollowsItsOwnToggle() {
         assertThat(NotificationTypeToggle.isEnabled("device_unreachable", allOn)).isTrue()
         assertThat(NotificationTypeToggle.isEnabled("device_unreachable", allOn.copy(deviceUnreachableEnabled = false))).isFalse()

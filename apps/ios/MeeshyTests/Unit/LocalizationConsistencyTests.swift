@@ -588,7 +588,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleSystemViews.swift",  // 14
         "apps/ios/Meeshy/Features/Settings/Views/DataExportView.swift",  // 14
         "apps/ios/Meeshy/Features/Links/Views/LinksHubView.swift",  // 14
-        "apps/ios/Meeshy/AppDelegate.swift",  // 13
+        "apps/ios/Meeshy/AppDelegate+NotificationCategories.swift",  // 13
         "apps/ios/Meeshy/Features/Contacts/CallDetailSheet.swift",  // 13
         "apps/ios/Meeshy/Features/Main/Components/AttachmentLoadingTile.swift",  // 13
         "apps/ios/Meeshy/Features/Main/Components/MessageActionsMenu.swift",  // 13

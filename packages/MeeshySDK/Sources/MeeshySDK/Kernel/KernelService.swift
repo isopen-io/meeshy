@@ -1,0 +1,403 @@
+import Foundation
+import MeeshyCore
+
+// MARK: - Contrat OPAQUE
+
+/// Le client OPAQUE (RFC 9807). L'implémentation native vit dans le paquet
+/// `KernelOpaque` (Rust opaque-ke via UniFFI) ; l'app la branche ici. Tant
+/// qu'aucune n'est branchée, le Kernel se déclare indisponible.
+public protocol KernelOpaqueClient: Sendable {
+    func startRegistration(code: String) async throws -> (state: String, request: String)
+    func finishRegistration(code: String, state: String, response: String) async throws -> (record: String, exportKey: String)
+    func startLogin(code: String) async throws -> (state: String, request: String)
+    /// `nil` quand le code est faux.
+    func finishLogin(code: String, state: String, response: String) async throws -> (finishRequest: String, exportKey: String)?
+}
+
+// MARK: - Modèles du fil
+
+public enum KernelCategory: String, Codable, Sendable, CaseIterable, Identifiable {
+    case image = "IMAGE"
+    case video = "VIDEO"
+    case document = "DOCUMENT"
+    case audio = "AUDIO"
+
+    public var id: String { rawValue }
+
+    /// La catégorie déduite d'un type MIME (modifiable par l'utilisateur, N11).
+    public static func inferred(fromMimeType mime: String) -> KernelCategory {
+        if mime.hasPrefix("image/") { return .image }
+        if mime.hasPrefix("video/") { return .video }
+        if mime.hasPrefix("audio/") { return .audio }
+        return .document
+    }
+}
+
+public enum KernelCategoryMode: String, Codable, Sendable {
+    case inherited = "INHERITED"
+    case ownCode = "OWN_CODE"
+}
+
+public struct KernelStatus: Decodable, Sendable, Equatable {
+    public enum State: String, Decodable, Sendable { case noVault = "NONE", active = "ACTIVE", destroyed = "DESTROYED" }
+
+    public struct Category: Decodable, Sendable, Equatable {
+        public let category: KernelCategory
+        public let mode: KernelCategoryMode
+        public let itemCount: Int
+    }
+
+    public let state: State
+    public let vaultId: String?
+    public let epoch: Int?
+    public let ready: Bool?
+    public let consecutiveFailures: Int?
+    public let lockedUntil: Date?
+    public let attemptInProgress: Bool?
+    public let attemptsBeforeNextConsequence: Int?
+    public let nextConsequence: String?
+    public let nextPauseMs: Double?
+    public let nextFailureDestroys: Bool?
+    public let destroyAt: Int?
+    public let categories: [Category]?
+    public let destroyedAt: Date?
+    public let reason: String?
+}
+
+public struct KernelSessionGrant: Decodable, Sendable {
+    public struct CategoryKey: Decodable, Sendable {
+        public let category: KernelCategory
+        public let mode: KernelCategoryMode
+        public let wrappedKey: String?
+    }
+
+    public let sessionToken: String
+    public let expiresAt: Date
+    public let epoch: Int
+    public let target: String?
+    public let wrappedMasterKey: String?
+    public let categories: [CategoryKey]?
+}
+
+public struct KernelUnlockFailure: Decodable, Sendable, Equatable {
+    public let consecutiveFailures: Int
+    public let lockedUntil: Date?
+    public let destroyed: Bool
+    public let attemptsBeforeNextConsequence: Int
+    public let nextFailureDestroys: Bool
+}
+
+public struct KernelItemRow: Decodable, Sendable, Identifiable, Equatable {
+    public let id: String
+    /// L'identifiant tiré par l'appareil : la DEK est scellée sous lui.
+    public let clientItemId: String
+    public let category: KernelCategory
+    public let cipherSize: Int
+    public let partCount: Int
+    public let encryptedManifest: String
+    public let wrappedDek: String
+    public let createdAt: Date
+}
+
+public struct KernelAttemptRow: Decodable, Sendable, Identifiable, Equatable {
+    public var id: String { "\(kind)-\(at.timeIntervalSince1970)" }
+    public let kind: String
+    public let success: Bool
+    public let at: Date
+    public let device: String?
+    public let location: String?
+    public let ip: String?
+}
+
+/// Les refus du Kernel, lus dans le corps de l'erreur (le pipeline commun les aplatirait).
+public enum KernelServiceError: Error, Equatable, Sendable {
+    case unavailable
+    case noVault
+    case alreadyExists
+    case destroyed
+    case locked(until: Date?, failures: Int)
+    case attemptInProgress
+    case wrongCode(KernelUnlockFailure)
+    case sessionRequired
+    case invalidPassword
+    case invalid(code: String?)
+    case server(status: Int)
+    case accountSessionExpired
+}
+
+// MARK: - Service
+
+/// Les appels `/me/kernel/*` et `/me/media-library`, sans décision produit.
+/// Le jeton de session du Kernel voyage dans `X-Kernel-Session` ; il ne
+/// remplace jamais la session du compte (Bearer).
+public final class KernelService: Sendable {
+    public static let shared = KernelService()
+
+    private let api: APIClient
+    // Construits à l'usage : JSONEncoder / JSONDecoder ne sont pas Sendable.
+    private var encoder: JSONEncoder { MeeshyCoders.encoder(.api) }
+    private var decoder: JSONDecoder { MeeshyCoders.decoder(.api) }
+
+    public init(api: APIClient = .shared) {
+        self.api = api
+    }
+
+    private struct Envelope<T: Decodable>: Decodable {
+        let success: Bool
+        let data: T
+    }
+
+    private struct ErrorBody: Decodable {
+        let error: String?
+        let code: String?
+        let lockedUntil: Date?
+        let consecutiveFailures: Int?
+        let destroyed: Bool?
+        let attemptsBeforeNextConsequence: Int?
+        let nextFailureDestroys: Bool?
+    }
+
+    // MARK: Transport
+
+    private func send(
+        _ endpoint: MeEndpoint,
+        method: String,
+        json: (any Encodable)? = nil,
+        raw: Data? = nil,
+        query: [URLQueryItem] = [],
+        session: String? = nil
+    ) async throws -> Data {
+        guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
+        guard var components = URLComponents(string: endpoint.absoluteURLString(apiBaseURL: MeeshyConfig.shared.apiBaseURL)) else {
+            throw KernelServiceError.invalid(code: "URL")
+        }
+        if !query.isEmpty { components.queryItems = query }
+        guard let url = components.url else { throw KernelServiceError.invalid(code: "URL") }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        for (key, value) in await ClientInfoProvider.shared.buildHeaders() {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+        if let json {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try encoder.encode(AnyEncodable(json))
+        } else if let raw {
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            request.httpBody = raw
+        }
+        if let session { request.setValue(session, forHTTPHeaderField: "X-Kernel-Session") }
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await api.urlSession.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else { throw mapError(status: status, body: data) }
+        return data
+    }
+
+    private func mapError(status: Int, body: Data) -> KernelServiceError {
+        let err = try? decoder.decode(ErrorBody.self, from: body)
+        switch (status, err?.code) {
+        case (401, _): return .accountSessionExpired
+        case (503, _): return .unavailable
+        case (_, "KERNEL_NO_VAULT"): return .noVault
+        case (_, "KERNEL_VAULT_EXISTS"): return .alreadyExists
+        case (_, "KERNEL_VAULT_DESTROYED"), (410, _): return .destroyed
+        case (_, "KERNEL_LOCKED"), (423, _): return .locked(until: err?.lockedUntil, failures: err?.consecutiveFailures ?? 0)
+        case (_, "KERNEL_ATTEMPT_IN_PROGRESS"): return .attemptInProgress
+        case (_, "KERNEL_SESSION_REQUIRED"): return .sessionRequired
+        case (_, "INVALID_PASSWORD"): return .invalidPassword
+        case (_, "KERNEL_WRONG_CODE"):
+            return .wrongCode(KernelUnlockFailure(
+                consecutiveFailures: err?.consecutiveFailures ?? 0,
+                lockedUntil: err?.lockedUntil,
+                destroyed: err?.destroyed ?? false,
+                attemptsBeforeNextConsequence: err?.attemptsBeforeNextConsequence ?? 0,
+                nextFailureDestroys: err?.nextFailureDestroys ?? false))
+        case (400, let code): return .invalid(code: code)
+        default: return .server(status: status)
+        }
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
+        try decoder.decode(Envelope<T>.self, from: data).data
+    }
+
+    // MARK: État, création
+
+    public func status() async throws -> KernelStatus {
+        try decode(KernelStatus.self, try await send(MeEndpoint.kernel, method: "GET"))
+    }
+
+    public func setupStart(registrationRequest: String) async throws -> String {
+        struct Out: Decodable { let registrationResponse: String }
+        let data = try await send(MeEndpoint.kernelSetupStart, method: "POST", json: ["registrationRequest": registrationRequest])
+        return try decode(Out.self, data).registrationResponse
+    }
+
+    public struct WrappedCategory: Encodable, Sendable {
+        public let category: KernelCategory
+        public let wrappedKey: String
+        public init(category: KernelCategory, wrappedKey: String) {
+            self.category = category
+            self.wrappedKey = wrappedKey
+        }
+    }
+
+    public func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [WrappedCategory]) async throws -> KernelSessionGrant {
+        struct In: Encodable { let registrationRecord: String; let wrappedMasterKey: String; let categories: [WrappedCategory] }
+        let data = try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: In(registrationRecord: registrationRecord, wrappedMasterKey: wrappedMasterKey, categories: categories))
+        return try decode(KernelSessionGrant.self, data)
+    }
+
+    // MARK: Ouverture
+
+    public struct UnlockStarted: Decodable, Sendable {
+        public let loginId: String
+        public let loginResponse: String
+        public let expiresAt: Date
+    }
+
+    public func unlockStart(target: String, startLoginRequest: String, session: String?) async throws -> UnlockStarted {
+        let data = try await send(MeEndpoint.kernelUnlockStart, method: "POST", json: ["target": target, "startLoginRequest": startLoginRequest], session: session)
+        return try decode(UnlockStarted.self, data)
+    }
+
+    public func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
+        let data = try await send(MeEndpoint.kernelUnlockFinish, method: "POST", json: ["loginId": loginId, "finishLoginRequest": finishLoginRequest], session: session)
+        return try decode(KernelSessionGrant.self, data)
+    }
+
+    /// Le code est faux (vu localement) : l'échec est compté tout de suite. Rend toujours une erreur typée.
+    public func unlockAbort(loginId: String) async -> KernelServiceError {
+        do {
+            _ = try await send(MeEndpoint.kernelUnlockAbort, method: "POST", json: ["loginId": loginId])
+            return .server(status: 200)
+        } catch let error as KernelServiceError {
+            return error
+        } catch {
+            return .server(status: 0)
+        }
+    }
+
+    public func lock(session: String) async {
+        _ = try? await send(MeEndpoint.kernelLock, method: "POST", json: [String: String](), session: session)
+    }
+
+    // MARK: Codes
+
+    public func codeStart(target: String, registrationRequest: String, session: String) async throws -> String {
+        struct Out: Decodable { let registrationResponse: String }
+        let data = try await send(MeEndpoint.kernelCodeStart, method: "POST", json: ["target": target, "registrationRequest": registrationRequest], session: session)
+        return try decode(Out.self, data).registrationResponse
+    }
+
+    public func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String) async throws -> KernelStatus {
+        struct In: Encodable { let target: String; let mode: String; let registrationRecord: String?; let wrappedKey: String }
+        let data = try await send(MeEndpoint.kernelCodeFinish, method: "POST", json: In(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey), session: session)
+        return try decode(KernelStatus.self, data)
+    }
+
+    // MARK: Éléments
+
+    public func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
+                           cipherSize: Int, partCount: Int, session: String) async throws -> String {
+        struct In: Encodable { let clientItemId: String; let category: KernelCategory; let encryptedManifest: String; let wrappedDek: String; let cipherSize: Int; let partCount: Int }
+        struct Out: Decodable { let id: String }
+        let data = try await send(MeEndpoint.kernelItems, method: "POST", json: In(clientItemId: clientItemId, category: category, encryptedManifest: encryptedManifest, wrappedDek: wrappedDek, cipherSize: cipherSize, partCount: partCount), session: session)
+        return try decode(Out.self, data).id
+    }
+
+    public func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws {
+        _ = try await send(MeEndpoint.kernelItemsByIdPartsByN(id: itemId, n: String(index)), method: "PUT", raw: bytes, session: session)
+    }
+
+    public func commitItem(itemId: String, session: String) async throws {
+        _ = try await send(MeEndpoint.kernelItemsByIdCommit(id: itemId), method: "POST", json: [String: String](), session: session)
+    }
+
+    public struct ItemPage: Sendable {
+        public let items: [KernelItemRow]
+        public let nextCursor: String?
+    }
+
+    public func items(category: KernelCategory, cursor: String?, session: String) async throws -> ItemPage {
+        struct Page: Decodable {
+            struct Pagination: Decodable { let nextCursor: String? }
+            let data: [KernelItemRow]
+            let pagination: Pagination?
+        }
+        var query = [URLQueryItem(name: "category", value: category.rawValue), URLQueryItem(name: "limit", value: "60")]
+        if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
+        let data = try await send(MeEndpoint.kernelItems, method: "GET", query: query, session: session)
+        let page = try decoder.decode(Page.self, from: data)
+        return ItemPage(items: page.data, nextCursor: page.pagination?.nextCursor)
+    }
+
+    public func downloadPart(itemId: String, index: Int, session: String) async throws -> Data {
+        try await send(MeEndpoint.kernelItemsByIdPartsByN(id: itemId, n: String(index)), method: "GET", session: session)
+    }
+
+    public func deleteItem(itemId: String, session: String) async throws {
+        _ = try await send(MeEndpoint.kernelItemsById(id: itemId), method: "DELETE", session: session)
+    }
+
+    public func attempts(session: String) async throws -> [KernelAttemptRow] {
+        try decode([KernelAttemptRow].self, try await send(MeEndpoint.kernelAttempts, method: "GET", session: session))
+    }
+
+    // MARK: Destruction
+
+    public func destroy(accountPassword: String) async throws {
+        _ = try await send(MeEndpoint.kernelDestroy, method: "POST", json: ["password": accountPassword])
+    }
+
+    public func confirmDestroy(emailToken: String) async throws {
+        _ = try await send(MeEndpoint.kernelDestroyConfirm, method: "POST", json: ["token": emailToken])
+    }
+
+    // MARK: Source « Scènes »
+
+    public enum SceneKind: String, Sendable, CaseIterable { case story, reel, post }
+
+    public struct SceneMedia: Decodable, Sendable, Identifiable, Equatable {
+        public struct Origin: Decodable, Sendable, Equatable {
+            public let postId: String
+            public let type: String
+            public let createdAt: Date
+            public let mediaIndex: Int
+            public let mediaCount: Int
+        }
+        public let id: String
+        public let mimeType: String
+        public let fileUrl: String
+        public let thumbnailUrl: String?
+        public let thumbHash: String?
+        public let width: Int?
+        public let height: Int?
+        public let duration: Int?
+        public let fileSize: Int?
+        public let originalName: String?
+        public let origin: Origin
+    }
+
+    public func sceneMedia(kind: SceneKind, cursor: String?) async throws -> (items: [SceneMedia], nextCursor: String?) {
+        struct Page: Decodable {
+            struct Pagination: Decodable { let nextCursor: String? }
+            let data: [SceneMedia]
+            let pagination: Pagination?
+        }
+        var query = [URLQueryItem(name: "kind", value: kind.rawValue)]
+        if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
+        let data = try await send(MeEndpoint.mediaLibrary, method: "GET", query: query)
+        let page = try decoder.decode(Page.self, from: data)
+        return (page.data, page.pagination?.nextCursor)
+    }
+}
+
+/// Efface le type d'un `Encodable` pour l'encodeur commun.
+private struct AnyEncodable: Encodable {
+    let value: any Encodable
+    init(_ value: any Encodable) { self.value = value }
+    func encode(to encoder: Encoder) throws { try value.encode(to: encoder) }
+}

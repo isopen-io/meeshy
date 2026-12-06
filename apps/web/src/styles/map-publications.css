@@ -1,0 +1,89 @@
+/*
+ * LES TEINTES DES PUBLICATIONS SUR LA CARTE (#21566) — une par type, iso
+ * `MeeshyColors.publicationPostHex` / `publicationReelHex` / `publicationStoryHex`
+ * et le neutre d'une zone sous le seuil (`publicationNeutralHex`). Le dérivé
+ * `ios.css` ne les porte pas : là où il a la même valeur, on pointe la sienne.
+ * Hors schéma : une zone garde sa teinte en clair comme en sombre.
+ */
+:root,
+:root.dark {
+  --map-publication-post: var(--ios-indigo-500);
+  --map-publication-reel: #ec4899;
+  --map-publication-story: #22d3ee;
+  --map-publication-neutral: var(--ios-neutral-400);
+}
+
+.map-density-halo {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 9999px;
+}
+
+.map-publication-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -100%);
+}
+
+.map-publication-pin__dot {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 2px solid var(--color-ios-surface);
+  box-shadow: 0 1px 3px var(--ios-scrim-soft);
+  color: var(--ios-on-media);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.map-zone-pin__dot {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  border: 2px solid var(--color-ios-surface);
+  box-shadow: 0 1px 3px var(--ios-scrim-soft);
+  color: var(--ios-on-media);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* LA VILLE D'ORIGINE (spec 2026-12-06) : une zone diffuse, jamais une épingle — la ville, pas un point. */
+.map-origin-zone {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+}
+
+.map-origin-zone__halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1.5px dashed color-mix(in srgb, var(--color-ios-ink-2) 35%, transparent);
+}
+
+.map-origin-zone__label {
+  position: relative;
+  max-width: 100%;
+  padding: 2px 8px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--color-ios-surface);
+  color: var(--color-ios-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px var(--ios-scrim-soft);
+}

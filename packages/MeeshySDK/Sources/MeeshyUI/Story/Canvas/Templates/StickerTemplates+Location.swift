@@ -62,7 +62,7 @@ enum LocationStickerTemplates: StickerTemplateFamilyDrawing {
                                     y: (taille.height - tailleIcône) / 2,
                                     width: tailleIcône, height: tailleIcône)
             let config = UIImage.SymbolConfiguration(pointSize: tailleIcône * 0.82, weight: .semibold)
-            UIImage(systemName: "mappin.circle.fill", withConfiguration: config)?
+            UIImage(meeshySymbol: MeeshySymbol.pin, configuration: config)?
                 .withTintColor(StickerTemplatePalette.pin, renderingMode: .alwaysOriginal)
                 .draw(in: cadreIcône)
 
@@ -132,7 +132,7 @@ enum LocationStickerTemplates: StickerTemplateFamilyDrawing {
                                       y: metrics.verticalPadding * 0.55,
                                       width: épingle, height: épingle)
             let config = UIImage.SymbolConfiguration(pointSize: épingle * 0.9, weight: .bold)
-            UIImage(systemName: "mappin", withConfiguration: config)?
+            UIImage(meeshySymbol: MeeshySymbol.pin, configuration: config)?
                 .withTintColor(StickerTemplatePalette.pin, renderingMode: .alwaysOriginal)
                 .draw(in: cadreÉpingle)
 
@@ -208,7 +208,7 @@ enum LocationStickerTemplates: StickerTemplateFamilyDrawing {
 
             let épingle = metrics.fontSize * 0.78
             let config = UIImage.SymbolConfiguration(pointSize: épingle, weight: .bold)
-            UIImage(systemName: "mappin.and.ellipse", withConfiguration: config)?
+            UIImage(meeshySymbol: MeeshySymbol.pin, configuration: config)?
                 .withTintColor(StickerTemplatePalette.pin, renderingMode: .alwaysOriginal)
                 .draw(in: CGRect(x: (l.souche - épingle) / 2,
                                  y: (l.taille.height - épingle) / 2,

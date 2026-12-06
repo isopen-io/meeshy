@@ -50,7 +50,7 @@ public struct EmptyStateView: View {
         VStack(spacing: compact ? MeeshySpacing.sm : MeeshySpacing.lg) {
             Spacer()
 
-            Image(systemName: icon)
+            Image(meeshySymbol: icon)
                 .font(MeeshyFont.relative(compact ? 36 : 52, weight: .light))
                 .foregroundStyle(Color(hex: accentColor).opacity(0.4))
                 .padding(.bottom, compact ? 0 : MeeshySpacing.xs)

@@ -111,10 +111,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "conversations_change_master_pin",
-          "status": "android-only"
-        },
-        {
           "catalog": "app",
           "iosKey": "conversation.list.create_share_link",
           "androidName": "conversations_create_share_link",
@@ -236,10 +232,6 @@
           "iosKey": "conversation.lock.error.pinMismatch",
           "androidName": "conversations_lock_error_pin_mismatch",
           "status": "adopted"
-        },
-        {
-          "androidName": "conversations_lock_security_menu",
-          "status": "android-only"
         },
         {
           "catalog": "app",
@@ -420,10 +412,6 @@
           "status": "adopted"
         },
         {
-          "androidName": "conversations_remove_master_pin",
-          "status": "android-only"
-        },
-        {
           "catalog": "ui",
           "iosKey": "story.sound.library.renameConfirm",
           "androidName": "conversations_rename_confirm_button",
@@ -477,10 +465,6 @@
         },
         {
           "androidName": "conversations_title",
-          "status": "android-only"
-        },
-        {
-          "androidName": "conversations_unlock_all",
           "status": "android-only"
         },
         {
@@ -590,12 +574,6 @@
           "catalog": "app",
           "iosKey": "a11y.back",
           "androidName": "my_share_links_back",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "shareLink.a11y.copied",
-          "androidName": "my_share_links_copied",
           "status": "adopted"
         },
         {
@@ -750,12 +728,6 @@
           "catalog": "app",
           "iosKey": "share.link.create.title",
           "androidName": "share_link_create_title",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "shareLink.a11y.copied",
-          "androidName": "share_link_created_copied",
           "status": "adopted"
         },
         {

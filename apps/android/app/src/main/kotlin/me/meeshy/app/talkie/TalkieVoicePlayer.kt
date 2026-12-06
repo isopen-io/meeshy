@@ -36,7 +36,9 @@ import timber.log.Timber
  *
  * - Le mode silencieux est RESPECTÉ : sonnerie coupée ou vibreur ⇒ rien ne sort (l'indicateur reste, « Couper » aussi).
  * - Pendant un appel, rien ne sort : la passerelle coupe déjà (`cut`), et le son reste à l'appel.
- * - La voix se mêle à ce qui joue déjà en le baissant (focus transitoire « may duck »), jamais en le coupant.
+ * - Ce qu'on écoutait se met en PAUSE pendant la voix, puis reprend (#18821, iso #18820) : focus transitoire SANS
+ *   baisse de volume. Les lecteurs Meeshy (ExoPlayer, `AudioFocusCoordinator`) s'interrompent et reprennent au retour du
+ *   focus, les autres apps aussi ; une pause de l'utilisateur entre-temps l'emporte sur la reprise.
  */
 @Singleton
 class TalkieVoicePlayer @Inject constructor(
@@ -51,7 +53,7 @@ class TalkieVoicePlayer @Inject constructor(
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(attributes)
         .build()
 

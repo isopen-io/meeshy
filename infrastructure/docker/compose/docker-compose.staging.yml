@@ -447,6 +447,11 @@ services:
       # elle la passerelle refuse de démarrer (fail-closed). La changer recompte
       # chaque lecteur anonyme : ne pas la faire tourner.
       - READER_KEY_HMAC_SECRET=${READER_KEY_HMAC_SECRET:?READER_KEY_HMAC_SECRET absente sur l hote. Generer avec openssl rand -hex 32}
+      # #22267 — My Kernel : la cle OPAQUE du serveur (`npx @serenity-kit/opaque@1.1.0
+      # create-server-setup`). PROPRE a cet environnement, generee une fois. Absente :
+      # les routes /me/kernel/* repondent 503 KERNEL_UNAVAILABLE (fail-closed). La
+      # perdre rend tous les coffres inouvrables : une copie HORS du serveur est exigee.
+      - KERNEL_OPAQUE_SERVER_SETUP=${KERNEL_OPAQUE_SERVER_SETUP:-}
       # #10499 — clé des EMPREINTES de recherche (searchId scellé AES-256-GCM, clés
       # dérivées par HKDF). PROPRE à cet environnement. Absente : la passerelle
       # démarre, la recherche répond, mais aucune empreinte n'est calculée — d'où
@@ -610,7 +615,12 @@ services:
       # /reel/<id>, /story/<id>, /mood/<id>, /feeds/post/<id> (et les formes anciennes /p/<id>, /s/<id>),
       # reçoivent sa carte (GET /api/v1/posts/<id>/og) : type et auteur, texte, média, si un lecteur
       # sans compte peut lire ce contenu ; sinon l'aperçu générique. Le motif n'admet qu'un ObjectId.
-      - "traefik.http.routers.frontend-staging-content-unfurl.rule=Host(`staging.${DOMAIN:-meeshy.me}`) && PathRegexp(`^/(post|reel|story|mood|feeds/post|p|s)/[0-9a-fA-F]{24}/?$$`) && !Query(`open`, `1`) && HeaderRegexp(`User-Agent`, `(?i)(facebookexternalhit|facebot|whatsapp|twitterbot|slackbot|telegrambot|discordbot|linkedinbot|skypeuripreview|embedly|iframely|redditbot|pinterestbot|vkshare|mastodon|bluesky|cardyb|google-pagerenderer|kakaotalk-scrap|bitlybot|mattermost|synapse)`)"
+      # #22422 (directive #21168) — ce routeur, ET LUI SEUL, prend aussi les MOTEURS de recherche
+      # (googlebot, google-inspectiontool, bingbot, applebot, duckduckbot, yandexbot, baiduspider) :
+      # la page de la passerelle dit elle-même si le contenu s'indexe (index pour un contenu lisible
+      # sans compte en production, noindex sinon et sur tout le staging). Invitation, lien suivi /l/,
+      # affiliation et fiche gardent la seule liste des robots d'aperçu.
+      - "traefik.http.routers.frontend-staging-content-unfurl.rule=Host(`staging.${DOMAIN:-meeshy.me}`) && PathRegexp(`^/(post|reel|story|mood|feeds/post|p|s)/[0-9a-fA-F]{24}/?$$`) && !Query(`open`, `1`) && HeaderRegexp(`User-Agent`, `(?i)(facebookexternalhit|facebot|whatsapp|twitterbot|slackbot|telegrambot|discordbot|linkedinbot|skypeuripreview|embedly|iframely|redditbot|pinterestbot|vkshare|mastodon|bluesky|cardyb|google-pagerenderer|kakaotalk-scrap|bitlybot|mattermost|synapse|googlebot|google-inspectiontool|bingbot|applebot|duckduckbot|yandexbot|baiduspider)`)"
       - "traefik.http.routers.frontend-staging-content-unfurl.priority=100"
       - "traefik.http.routers.frontend-staging-content-unfurl.entrypoints=websecure"
       - "traefik.http.routers.frontend-staging-content-unfurl.tls.certresolver=letsencrypt"

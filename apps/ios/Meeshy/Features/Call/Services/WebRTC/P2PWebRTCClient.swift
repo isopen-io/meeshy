@@ -67,7 +67,8 @@ final class P2PWebRTCClient: NSObject, WebRTCClientProviding, @unchecked Sendabl
 
     /// Paresseux (#7955) : une requête Vision de segmentation et un
     /// `CIContext(mtlDevice:)` naissent ici — au premier appel vidéo filtré.
-    private(set) lazy var videoFilterPipeline = VideoFilterPipeline()
+    /// OPUS-15 — avec le réglage de peau gardé, partagé avec le viseur.
+    private(set) lazy var videoFilterPipeline = SkinRetouchSettingStore.seeded(VideoFilterPipeline())
     var transcriptionDataChannel: RTCDataChannel?
     var dataChannelPingTask: Task<Void, Never>?
     var toggleVideoTask: Task<Void, Never>?

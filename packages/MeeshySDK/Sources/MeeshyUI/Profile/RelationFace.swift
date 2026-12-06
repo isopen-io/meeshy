@@ -50,12 +50,13 @@ public nonisolated enum RelationFace: String, CaseIterable, Hashable, Sendable {
         isCurrentUser ? .vitrine : face
     }
 
-    /// Le bouton rond à droite du sélecteur (#20177) : « Parler » sur la Vitrine tant qu'écrire est possible,
-    /// « Partager le profil » sur les Actions dès qu'il a une adresse. Rien qui ne réponde.
+    /// Le bouton rond à droite du sélecteur (#21910, qui retourne #20177) : sur la Vitrine, « Partager le profil » hors
+    /// de Meeshy dès que son lien existe ; sur les Actions, « Parler » tant qu'écrire est possible. Une action, une
+    /// place : « Sa fiche » ne porte plus de rangée de partage hors de Meeshy.
     public func accessory(isInteractionDisabled: Bool, canTalk: Bool, hasLink: Bool) -> RelationFaceAccessory? {
         switch self {
-        case .vitrine: return !isInteractionDisabled && canTalk ? .talk : nil
-        case .actions: return hasLink ? .share : nil
+        case .vitrine: return hasLink ? .share : nil
+        case .actions: return !isInteractionDisabled && canTalk ? .talk : nil
         }
     }
 
@@ -95,7 +96,8 @@ public nonisolated enum RelationFaceAccessory: Hashable, Sendable {
 }
 
 /// Le sélecteur de faces, en bas, dans la zone du pouce (loi 5) : le choix segmenté du kit (K03) dans un verre dense,
-/// et le bouton rond de la face (K02) — « Parler » avec les non-lus de notre conversation, ou « Partager le profil ».
+/// et le bouton rond de la face (K02) — « Partager le profil » sur la Vitrine, « Parler » avec les non-lus de notre
+/// conversation sur les Actions.
 struct RelationFaceSelector: View {
     @Binding var face: RelationFace
     let accessory: RelationFaceAccessory?

@@ -5,6 +5,7 @@ import { getBlockRelatedUserIds } from '../../utils/blocking';
 import { presenceMissingEntryPolicy, viewerFromRequest } from '../users/presence-gate';
 import { AVATAR_RING_COLUMN, servedPerson } from '../../services/appearance/authorProfileDecor';
 import { lecteurDuMot, relancerMotsPerdus, servirMot } from './friend-request-message';
+import { aliasesOf } from '../../services/friendship/contactAlias';
 
 
 /**
@@ -113,15 +114,20 @@ export async function servirParties<T extends Record<string, unknown>>(
 
   const carte = await getPresenceVisibilityService(fastify.prisma).resolveForTargets(viewer, identifiants);
   const surEntreeAbsente = presenceMissingEntryPolicy(viewer);
+  // #21416 — le nom que le LECTEUR donne à chacun ; servi à lui seul, et sans lui la ligne sort quand même.
+  const noms: ReadonlyMap<string, string> = acteurId
+    ? await aliasesOf(fastify.prisma, acteurId, identifiants).catch(() => new Map<string, string>())
+    : new Map<string, string>();
 
   return demandes.map((demande) => {
     const servie: Record<string, unknown> = servirMot(masquerRefus(demande, acteurId), acteurId, langues);
     for (const cle of CLES_PARTIES) {
       const partie = servie[cle] as (PartieAvecPresence & Record<string, unknown>) | null | undefined;
       if (!partie?.id) continue;
-      servie[cle] = servedPerson(applyPresenceVisibilityAsOffline(partie, carte.get(partie.id), {
-        onMissingEntry: surEntreeAbsente,
-      }));
+      servie[cle] = {
+        ...servedPerson(applyPresenceVisibilityAsOffline(partie, carte.get(partie.id), { onMissingEntry: surEntreeAbsente })),
+        contactName: noms.get(partie.id) ?? null,
+      };
     }
     return servie as T;
   });
@@ -164,8 +170,13 @@ export async function clauseHorsBlocage(
   fastify: FastifyInstance,
   acteurId: string
 ): Promise<ClauseHorsBlocage> {
-  const lies = [...(await getBlockRelatedUserIds(fastify.prisma, acteurId))];
-  return lies.length === 0 ? {} : { senderId: { notIn: lies }, receiverId: { notIn: lies } };
+  return clauseDepuisLiens(await getBlockRelatedUserIds(fastify.prisma, acteurId));
+}
+
+/** La même clause, depuis un ensemble de liens de blocage déjà lu. */
+export function clauseDepuisLiens(lies: ReadonlySet<string>): ClauseHorsBlocage {
+  const ids = [...lies];
+  return ids.length === 0 ? {} : { senderId: { notIn: ids }, receiverId: { notIn: ids } };
 }
 
 export type Refus = { code: number; message: string; codeMetier?: string };

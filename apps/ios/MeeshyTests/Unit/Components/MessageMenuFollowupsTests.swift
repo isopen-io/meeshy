@@ -73,8 +73,13 @@ final class MessageMenuFollowupsTests: XCTestCase {
         let sites = [
             "Features/Main/Views/ConversationView+OverlayMenu.swift",
             "Features/Main/Views/ConversationView+MessageSheets.swift",
-            "Features/Main/Views/ConversationView+MessageRow.swift",
         ]
+        // #21691 — la rangée d'actions de la barre de réaction rapide, jamais
+        // rendue, a quitté `ConversationView+MessageRow.swift` : la barre ne
+        // copie plus rien, elle ne garde que ses emojis.
+        let row = try source("Features/Main/Views/ConversationView+MessageRow.swift")
+        XCTAssertFalse(row.contains("?.translatedContent ?? msg.content, of: msg"))
+        XCTAssertFalse(row.contains("QuickReactionActionsRow"))
         for path in sites {
             let code = try source(path)
             XCTAssertFalse(
@@ -146,13 +151,17 @@ final class MessageMenuFollowupsTests: XCTestCase {
         }
     }
 
-    func test_quickBar_namesItsActionsFromTheTable() throws {
+    /// #21691 — la rangée d'actions de la barre rapide, jamais rendue, a
+    /// quitté le fil : la barre ne garde que ses emojis, et ne nomme donc
+    /// aucune action, ni hors de la table (#11234) ni depuis elle. Les quatre
+    /// actions restent au menu d'appui long, au glissé et à VoiceOver.
+    func test_quickBar_namesNoActionOfItsOwn() throws {
         let row = try source("Features/Main/Views/ConversationView+MessageRow.swift")
         for key in ["\"action.reply\"", "\"action.copy\"", "\"action.forward\"", "\"action.delete\""] {
             XCTAssertFalse(row.contains(key), "la barre rapide nomme \(key) hors de la table (#11234)")
         }
         for verb in ["reply", "copy", "forward", "delete"] {
-            XCTAssertTrue(row.contains("MessageActionVerb.\(verb).filledSymbol"), "la barre rapide dessine « \(verb) » depuis la table")
+            XCTAssertFalse(row.contains("MessageActionVerb.\(verb).filledSymbol"), "la barre rapide ne redouble pas « \(verb) »")
         }
         XCTAssertEqual(MessageActionVerb.forward.filledSymbol, "\(MessageActionVerb.forward.symbol).fill")
     }

@@ -23,6 +23,7 @@ import { getPresenceVisibilityService, type PresenceViewer } from './PresenceVis
 import { undiscoverableAmong } from './profile-discoverability.js';
 import type { PersonProfileDecor } from '@meeshy/shared/types/profile-decor';
 import { AVATAR_RING_COLUMN, authorProfileDecor } from './appearance/authorProfileDecor';
+import { seedAliasesAtReconciliation } from './friendship/contactAlias';
 
 const logger = enhancedLogger.child({ module: 'ContactDirectory' });
 
@@ -328,6 +329,14 @@ export class ContactDirectoryService {
         update: identity,
       });
     });
+
+    // #21416 — le nom du carnet AU MOMENT du rapprochement devient le nom personnel
+    // du contact ; une paire déjà nommée n'est pas réécrite.
+    await seedAliasesAtReconciliation(this.prisma, contacts.flatMap((contact) => {
+      const match = matches.get(contact.contactKey);
+      return match ? [{ ownerId, targetUserId: match.user.id, name: contact.displayName }] : [];
+    }))
+      .catch((error: unknown) => logger.warn('contact aliases not seeded at reconciliation', { ownerId, error: String(error) }));
 
     const batched = syncStartedAt !== undefined || isFinalBatch !== undefined;
     let removed = 0;

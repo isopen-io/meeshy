@@ -104,7 +104,7 @@
         },
         {
           "catalog": "app",
-          "iosKey": "contacts.requests.pending",
+          "iosKey": "friends.section.pending",
           "androidName": "contacts_discover_pending",
           "status": "adopted"
         },
@@ -151,22 +151,16 @@
           "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "contacts.list.filter.all",
           "androidName": "contacts_filter_all",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "contacts.list.filter.offline",
           "androidName": "contacts_filter_offline",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "contacts.list.filter.online",
           "androidName": "contacts_filter_online",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "catalog": "app",
@@ -227,10 +221,8 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "contacts.tab.contacts",
           "androidName": "contacts_tab_contacts",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "catalog": "app",

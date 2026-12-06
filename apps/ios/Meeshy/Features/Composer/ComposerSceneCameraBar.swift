@@ -92,6 +92,7 @@ struct ComposerSceneCameraBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.captureCountsDown) private var countsDown
+    @Environment(\.captureExit) private var captureExit
 
     @AppStorage(ComposerCaptureGrid.storageKey) private var gridEnabled = false
     @AppStorage(ComposerCaptureSelfTimerDelay.storageKey) private var selfTimerDelay = 0
@@ -214,7 +215,7 @@ struct ComposerSceneCameraBar: View {
         switch item {
         case .close:
             textControl(editing ? ComposerCaptureCopy.cancelEdit : ComposerCameraCopy.quit,
-                        spoken: editing ? ComposerCaptureCopy.cancelEdit : ComposerSceneCameraCopy.disarmLabel,
+                        spoken: editing ? ComposerCaptureCopy.cancelEdit : ComposerSceneCameraCopy.disarmLabel(captureExit),
                         action: onDisarm)
         case .chrono:
             chronoChip
@@ -236,6 +237,8 @@ struct ComposerSceneCameraBar: View {
             capsuleControl(symbol: "arrow.triangle.2.circlepath.camera", label: ComposerSceneCameraCopy.flipLabel,
                            tint: .white, action: onFlipCamera)
                 .disabled(flipping)
+                // La recette #9778 touche la bascule par cet identifiant, pas par son libellé traduit.
+                .accessibilityIdentifier("composer.camera.flip")
         case .save:
             if let onSave { saveButton(onSave) }
         case .done:

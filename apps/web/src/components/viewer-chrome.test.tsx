@@ -46,7 +46,10 @@ afterEach(async () => {
   container = undefined;
 });
 
+/** UN SECOND APPEL DÉMONTE LE PREMIER (#22147) — voir `use-media-playback.test.tsx`. */
 async function mount(node: ReactElement): Promise<HTMLDivElement> {
+  if (root !== undefined) await act(async () => root?.unmount());
+  container?.remove();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -358,5 +361,19 @@ describe('ViewerReactionTray', () => {
     expect(buttons[0]?.getAttribute('aria-label')).toBe('Réagir avec ❤️');
     await click(buttons[0] ?? null);
     expect(journal).toEqual(['❤️']);
+  });
+});
+
+describe('le compteur du rail roule comme celui de la carte', () => {
+  function Rail({ count }: { readonly count: number }) {
+    return <ViewerActionRail label="Actions" actions={[{ action: 'react', label: 'Réagir', glyph: <span />, count, pressed: count > 12, onPress: () => undefined }]} />;
+  }
+
+  test('aimer fait rouler le chiffre, la première peinture reste immobile', async () => {
+    const view = await mount(<Rail count={12} />);
+    expect(view.querySelector('[data-viewer-count] .kit-count-roll')).toBeNull();
+    expect(view.querySelector('[data-viewer-count]')?.textContent).toBe('12');
+    await act(async () => root?.render(<Rail count={13} />));
+    expect(view.querySelector('[data-viewer-count] .kit-count-roll')?.textContent).toBe('13');
   });
 });

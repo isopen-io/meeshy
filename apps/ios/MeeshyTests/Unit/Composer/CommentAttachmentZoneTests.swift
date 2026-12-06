@@ -1,5 +1,7 @@
 import XCTest
 import SwiftUI
+import ImageIO
+import UniformTypeIdentifiers
 import MeeshySDK
 @testable import Meeshy
 
@@ -140,6 +142,24 @@ final class CommentAttachmentIntakeTests: XCTestCase {
         XCTAssertNil(CommentAttachmentIntake.normalized(piece("lieu", .location, file: nil)))
     }
 
+    /// Recette du 2026-12-06 : dans un fil de commentaires, la tuile Fichier
+    /// laissait choisir un PDF, que la zone refusait ensuite — rien n'apparaissait.
+    /// La porte ne propose que ce qu'un commentaire porte.
+    func test_theFileDoor_offersOnlyWhatACommentCarries() {
+        let offered = CommentAttachmentIntake.pickableContentTypes
+        func isOffered(_ ext: String) -> Bool {
+            guard let type = UTType(filenameExtension: ext) else { return false }
+            return offered.contains { type.conforms(to: $0) }
+        }
+        for ext in ["jpg", "png", "heic", "gif", "mov", "mp4", "m4a", "mp3", "wav"] {
+            XCTAssertTrue(isOffered(ext), "\(ext) : un commentaire le porte, la porte doit le proposer")
+            XCTAssertNotNil(CommentAttachmentIntake.mediaType(of: url("x.\(ext)")), ext)
+        }
+        for ext in ["pdf", "zip", "txt", "docx", "pages"] {
+            XCTAssertFalse(isOffered(ext), "\(ext) : un commentaire ne le porte pas, la porte ne doit pas le proposer")
+        }
+    }
+
     func test_filling_givesThePieceItsFile_inPlace() throws {
         let zone = [piece("a", .image, file: "a.jpg"), piece("b", .image, file: nil)]
         let filled = try XCTUnwrap(CommentAttachmentIntake.filling(zone, id: "b", url: url("b.jpg"), size: 12))
@@ -269,6 +289,31 @@ final class CommentAttachmentZoneMountingGuardTests: XCTestCase {
         for shared in ["ComposerAttachmentZone(", "ComposerAttachmentTile(", "ComposerPlaceTile("] {
             XCTAssertTrue(message.contains(shared), "Le message ne monte plus \(shared)")
             XCTAssertTrue(tray.contains(shared), "La zone des commentaires ne monte pas \(shared) : c'est une copie.")
+        }
+    }
+
+    func test_everyCommentFileDoor_filtersWithTheIntakeTypes() throws {
+        let hosts = [
+            "Views/FeedCommentsSheet.swift",
+            "Views/PostDetailView+CommentComposer.swift",
+            "../Stories/Views/StoryViewerView+CanvasComposerBar.swift",
+        ]
+        for host in hosts {
+            let code = try source(host)
+            XCTAssertTrue(code.contains("allowedContentTypes: CommentAttachmentIntake.pickableContentTypes"),
+                          "\(host) : la porte Fichier propose ce que le commentaire refusera")
+        }
+    }
+
+    /// Recette du 2026-12-06 : le tiroir d'un fil de commentaires ouvert depuis
+    /// un lien (`PostDetailView`) n'avait pas d'onglet Récents — l'hôte ne
+    /// câblait pas la grille, et une porte non câblée n'a pas d'onglet.
+    func test_everyCommentHostShowingSeveralPieces_offersTheRecentsTab() throws {
+        for host in ["Views/FeedCommentsSheet.swift", "Views/PostDetailView+CommentComposer.swift"] {
+            let code = try source(host)
+            XCTAssertTrue(code.contains("onRecentMediaSelected:"), "\(host) : le tiroir n'a pas d'onglet Récents")
+            XCTAssertTrue(code.contains("onRecentLibraryAssetSelected:"), "\(host) : la grille ne pose pas l'asset lié")
+            XCTAssertTrue(code.contains("recentAttachedAssetIds:"), "\(host) : la grille ne marque pas ce qui est joint")
         }
     }
 
@@ -651,7 +696,7 @@ final class CommentStickerDoorMountingGuardTests: XCTestCase {
         XCTAssertTrue(try source("Components/UniversalComposerBar.swift")
             .contains("onRequestStickerPicker ?? environmentStickerDoor?.open"))
         XCTAssertTrue(try source("Components/UniversalComposerBar+Toolbar.swift")
-            .contains("if let openStickers = resolvedOnStickerPicker {"))
+            .contains("let openStickers = resolvedOnStickerPicker {"))
     }
 
     func test_theDoors_poseTheCameraAndTheSticker_andTheStickerLandsInTheZone() throws {
@@ -710,5 +755,114 @@ final class CommentSendGateTests: XCTestCase {
         let gate = try XCTUnwrap(sheet.range(of: "CommentSendGate.decide("))
         let clear = try XCTUnwrap(sheet.range(of: "commentAttachments = []"))
         XCTAssertLessThan(gate.lowerBound, clear.lowerBound, "La décision précède le vidage du composeur.")
+    }
+}
+
+// MARK: - La photo du viseur garde son EXIF dans un commentaire (OPUS-18)
+
+/// **Une photo prise pour un commentaire part avec les octets de la prise**
+/// (OPUS-18, #4080) : date et appareil gardés, extension lue dans les octets,
+/// repli JPEG seulement sans octets ; le lieu suit la loi d'envoi (OPUS-13).
+@MainActor
+final class CommentCapturePhotoTests: XCTestCase {
+
+    private final class Zone {
+        var pieces: [ComposerAttachment] = []
+        var binding: Binding<[ComposerAttachment]> {
+            Binding(get: { self.pieces }, set: { self.pieces = $0 })
+        }
+    }
+
+    private static let dateDePrise = "2026:10:04 09:30:00"
+
+    private static func pixels() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { contexte in
+            UIColor.red.setFill()
+            contexte.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+    }
+
+    private static func properties(_ data: Data) throws -> [CFString: Any] {
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        return try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+    }
+
+    private static func takenAt(_ data: Data) throws -> String? {
+        let exif = try properties(data)[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        return exif?[kCGImagePropertyExifDateTimeOriginal] as? String
+    }
+
+    private static func policy(keepsLocation: Bool) -> OutgoingImagePolicy {
+        MediaContext.feedPost.outgoingImagePolicy(compresses: false, qualityPercent: 80, keepsLocation: keepsLocation)
+    }
+
+    func test_takeBytes_withTheTakesBytes_areThoseBytes() throws {
+        let prise = try XCTUnwrap(ComposerPhotoEncodingTests.takeWithExif())
+        let image = Self.pixels()
+
+        XCTAssertEqual(CommentCapturePhoto.takeBytes(image: image, data: prise), prise,
+                       "aucun ré-encodage de l'UIImage : les octets de la prise, EXIF compris")
+    }
+
+    func test_takeBytes_withoutBytes_fallsBackToAJpeg() throws {
+        let image = Self.pixels()
+
+        let repli = try XCTUnwrap(CommentCapturePhoto.takeBytes(image: image, data: nil))
+        XCTAssertEqual(Array(repli.prefix(3)), [0xFF, 0xD8, 0xFF], "le repli est un JPEG")
+        let vide = try XCTUnwrap(CommentCapturePhoto.takeBytes(image: image, data: Data()))
+        XCTAssertEqual(Array(vide.prefix(3)), [0xFF, 0xD8, 0xFF], "des octets vides valent une absence d'octets")
+    }
+
+    func test_outgoing_keepsTheTakeExif_andRemovesTheLocation_byDefault() async throws {
+        let prise = try XCTUnwrap(ComposerPhotoEncodingTests.takeWithExif())
+
+        let sortie = await CommentCapturePhoto.outgoing(prise, policy: Self.policy(keepsLocation: false))
+        let part = try XCTUnwrap(sortie)
+        XCTAssertEqual(try Self.takenAt(part), Self.dateDePrise, "la date de prise part avec la photo")
+        XCTAssertNil(try Self.properties(part)[kCGImagePropertyGPSDictionary],
+                     "lieu retiré par défaut à l'envoi (décision OPUS-13)")
+    }
+
+    func test_outgoing_keepsTheLocation_whenTheUserSharesIt() async throws {
+        let prise = try XCTUnwrap(ComposerPhotoEncodingTests.takeWithExif())
+
+        let sortie = await CommentCapturePhoto.outgoing(prise, policy: Self.policy(keepsLocation: true))
+        let part = try XCTUnwrap(sortie)
+        XCTAssertEqual(try Self.takenAt(part), Self.dateDePrise)
+        XCTAssertNotNil(try Self.properties(part)[kCGImagePropertyGPSDictionary],
+                        "« Conserver le lieu des photos » allumé : le lieu part")
+    }
+
+    func test_stageCapture_writesTheTakesExif_underAnExtensionReadInTheBytes() async throws {
+        let prise = try XCTUnwrap(ComposerPhotoEncodingTests.takeWithExif())
+        let zone = Zone()
+
+        CommentAttachmentIntake.stage(capture: .photo(Self.pixels(), data: prise),
+                                      into: zone.binding)
+        XCTAssertEqual(zone.pieces.count, 1, "La pièce apparaît AVANT que son fichier soit écrit.")
+        for _ in 0..<300 where zone.pieces.first?.url == nil && !zone.pieces.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let url = try XCTUnwrap(zone.pieces.first?.url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let ecrit = try Data(contentsOf: url)
+        XCTAssertEqual(try Self.takenAt(ecrit), Self.dateDePrise, "l'EXIF de la prise est dans le fichier écrit")
+        XCTAssertEqual(url.pathExtension, ComposerCapturePayload.fileExtension(of: ecrit),
+                       "l'extension est lue dans les octets")
+    }
+
+    func test_stageCapture_neverReencodesTheUIImage() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let intake = AppSourceGuard.stripComments(try String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/CommentAttachmentIntake.swift"),
+            encoding: .utf8))
+        let debut = try XCTUnwrap(intake.range(of: "static func stage(capture:"))
+        let fin = try XCTUnwrap(intake.range(of: "static func stage(sticker", range: debut.upperBound..<intake.endIndex))
+        let corps = intake[debut.upperBound..<fin.lowerBound]
+        XCTAssertFalse(corps.contains("jpegData"), "une prise ne se ré-encode pas depuis son UIImage (OPUS-18)")
+        XCTAssertTrue(corps.contains("CommentCapturePhoto.takeBytes("))
+        XCTAssertTrue(corps.contains("CommentCapturePhoto.outgoing("), "ce qui part passe par la loi d'envoi (lieu, OPUS-13)")
     }
 }

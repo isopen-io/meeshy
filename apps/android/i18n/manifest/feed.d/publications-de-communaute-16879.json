@@ -27,6 +27,12 @@
           "iosKey": "common.retry",
           "androidName": "community_posts_retry",
           "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "community.posts.empty.action",
+          "androidName": "community_posts_create",
+          "status": "adopted"
         }
       ]
     }

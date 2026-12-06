@@ -16,6 +16,7 @@ import frShellLabels from './catalog-fr-shell-labels';
 import frStudioChrome from './catalog-fr-studio-chrome';
 import frEphemeral from './catalog-fr-ephemeral';
 import frWriteRestriction from './catalog-fr-write-restriction';
+import frDailyLimit from './catalog-fr-daily-limit';
 import frConversationCard from './catalog-fr-conversation-card';
 import frContentCard from './catalog-fr-content-card';
 import frContentOrigin from './catalog-fr-content-origin';
@@ -155,7 +156,6 @@ const fr = {
   'report.post.title': 'Signaler cette publication',
   /* LES PUBLICATIONS ENREGISTRÉES (#7286) — l'écran `/me/bookmarks` et sa rangée de Réglages › Outils. */
   'bookmarks.title': 'Enregistrés',
-  'bookmarks.back': 'Retour aux réglages',
   'bookmarks.loading': 'Chargement des publications enregistrées',
   'bookmarks.empty.title': 'Aucune publication enregistrée',
   'bookmarks.empty.subtitle': 'Touchez le signet sous une publication pour la garder ici et la relire quand vous voulez.',
@@ -180,7 +180,7 @@ const fr = {
   'starred.messages.notStarrable': 'Ce message ne peut pas être mis en favori',
   'settings.tools.starred': 'Messages favoris',
   'starred.messages.title': 'Messages favoris',
-  'starred.messages.back': 'Retour aux réglages',
+  'starred.messages.remove_all': 'Tout retirer',
   'starred.messages.loading': 'Chargement des messages favoris',
   'starred.messages.empty.title': 'Aucun message favori',
   'starred.messages.empty.subtitle': 'Appuyez longuement sur un message et choisissez « Ajouter aux favoris » pour le retrouver ici.',
@@ -495,11 +495,12 @@ const fr = {
   'settings.loading': 'Chargement des réglages',
   'settings.error.title': 'Impossible de charger vos réglages',
   'settings.retry': 'Réessayer',
-  'settings.offline.body': 'Hors ligne — vos réglages restent lisibles ; ils se modifieront avec le réseau.',
+  'settings.offline.body': 'Vos réglages restent lisibles ; ils se modifieront avec le réseau.',
   'settings.save.error': "Le réglage n'a pas été enregistré.",
   'settings.theme.sync_error': 'Thème non synchronisé',
   'common.cancel': 'Annuler',
   'common.close': 'Fermer',
+  'common.create': 'Créer',
 
   'media.video.play': 'Lire la vidéo',
   'media.video.pause': 'Pause',
@@ -916,6 +917,8 @@ const fr = {
   'story.action.views': 'Vues',
   'story.action.share': 'Envoyer',
   'story.action.save': 'Enregistrer',
+  'story.viewer.fullscreen.enter': 'Plein écran',
+  'story.viewer.fullscreen.exit': 'Quitter le plein écran',
   'story.action.comments': 'Commentaires',
   'story.action.translations': 'Traductions',
   'story.language.bar': 'Langues disponibles',
@@ -1054,6 +1057,7 @@ const fr = {
   ...frStudioChrome,
   ...frEphemeral,
   ...frWriteRestriction,
+  ...frDailyLimit,
   ...frGallery,
   ...frMessageCard,
   ...frConversationCard,

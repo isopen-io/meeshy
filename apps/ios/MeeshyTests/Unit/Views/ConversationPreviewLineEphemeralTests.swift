@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// #7614 — la ligne d'un éphémère REÇU décompte depuis sa réception et bascule
@@ -94,6 +95,7 @@ final class ConversationPreviewLineEphemeralTests: XCTestCase {
     /// 60, `effectFlags` 1. La ligne ne dit que « Message expiré », et son
     /// glyphe est un symbole qui EXISTE : un nom inconnu se peint en vignette
     /// vide, qui annonce un média que le message n'a jamais porté.
+    @MainActor
     func test_preview_expiredEphemeralText_saysOnlyExpiredWithADrawableGlyph() throws {
         var row = MeeshyConversation(
             id: "conv-1", identifier: "conv-1", type: .direct, lastMessageAt: t0,
@@ -112,14 +114,15 @@ final class ConversationPreviewLineEphemeralTests: XCTestCase {
             [ConversationPreviewCatalog.strings(language: "fr")(.protectionExpired)]
         )
         let symbol = try XCTUnwrap(ConversationPreviewLine.symbol(for: preview.icon))
-        XCTAssertNotNil(UIImage(systemName: symbol), "« \(symbol) » n'est pas un symbole : il se peint en vignette vide")
+        XCTAssertNotNil(UIImage(meeshySymbol: symbol), "« \(symbol) » n'est pas un symbole : il se peint en vignette vide")
     }
 
     /// Chaque icône du composeur se peint : aucun nom de symbole inventé.
+    @MainActor
     func test_symbol_everyPreviewIcon_isADrawableSystemSymbol() {
         for icon in ConversationPreviewIcon.allCases {
             guard let symbol = ConversationPreviewLine.symbol(for: icon) else { continue }
-            XCTAssertNotNil(UIImage(systemName: symbol), "\(icon) → « \(symbol) » n'existe pas")
+            XCTAssertNotNil(UIImage(meeshySymbol: symbol), "\(icon) → « \(symbol) » n'existe pas")
         }
     }
 }

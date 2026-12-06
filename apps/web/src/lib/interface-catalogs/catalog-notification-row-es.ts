@@ -31,6 +31,7 @@ const esNotificationRow = {
   'notifications.banner.play': 'Reproducir',
   'notifications.banner.pause': 'Pausar',
   'notifications.banner.speed': 'Velocidad de reproducción',
+  'notifications.banner.position': 'Posición de reproducción',
   'notifications.preview.label': 'Vista previa de la conversación',
   'notifications.preview.close': 'Cerrar la vista previa',
   'notifications.preview.open': 'Abrir la conversación',

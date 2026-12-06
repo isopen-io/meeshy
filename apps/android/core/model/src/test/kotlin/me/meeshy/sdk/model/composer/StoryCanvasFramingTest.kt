@@ -80,14 +80,36 @@ class StoryCanvasFramingTest {
     }
 
     @Test
-    fun `immersive covers a taller viewport without stretching`() {
+    fun `immersive tient entiere dans un viewport plus etroit que 9 16, sans couverture ni coins`() {
         val r = StoryCanvasFraming.resolve(
             input(StoryCanvasFraming.Presentation.IMMERSIVE, viewportWidth = 400f, viewportHeight = 900f),
         )
-        // intrinsic 400 x 711.1 ; cover = 900 / 711.11
-        assertThat(r.scale).isWithin(1e-3f).of(900f / (400f * 16f / 9f))
-        assertThat(r.cornerRadius).isEqualTo(0f)
-        assertThat(r.offsetY).isEqualTo(0f)
+        assertThat(r).isEqualTo(StoryCanvasFraming.Result.IDENTITY)
+        // cadre ajusté 400 x 711,1 : la hauteur du viewport n'est pas couverte, rien ne déborde en largeur
+        assertThat(400f * r.scale).isAtMost(400f)
+        assertThat(400f * 16f / 9f * r.scale).isAtMost(900f)
+    }
+
+    @Test
+    fun `immersive tient entiere dans un viewport plus large que 9 16, sans couverture ni coins`() {
+        val r = StoryCanvasFraming.resolve(
+            input(StoryCanvasFraming.Presentation.IMMERSIVE, viewportWidth = 800f, viewportHeight = 900f),
+        )
+        assertThat(r).isEqualTo(StoryCanvasFraming.Result.IDENTITY)
+        // cadre ajusté 506,25 x 900 : la largeur du viewport n'est pas couverte, rien ne déborde en hauteur
+        assertThat(900f * 9f / 16f * r.scale).isAtMost(800f)
+        assertThat(900f * r.scale).isAtMost(900f)
+    }
+
+    @Test
+    fun `immersive et free rendent le meme cadre, quels que soient les retraits`() {
+        val immersive = StoryCanvasFraming.resolve(
+            input(StoryCanvasFraming.Presentation.IMMERSIVE, bottomInset = 300f, headerInset = 96f, sideInset = 8f),
+        )
+        val free = StoryCanvasFraming.resolve(
+            input(StoryCanvasFraming.Presentation.FREE, bottomInset = 300f, headerInset = 96f, sideInset = 8f),
+        )
+        assertThat(immersive).isEqualTo(free)
     }
 
     @Test

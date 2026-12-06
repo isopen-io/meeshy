@@ -283,13 +283,17 @@ extension APIMessageUpsert {
         ).save(db)
     }
 
-    static func persistTranslations(for api: APIMessage, in db: Database) throws {
-        let viewOnceOpenedForReader = try api.consumedByMe == true
-            || MessageRecord
-                .filter(Column("localId") == api.id || Column("serverId") == api.id)
-                .filter(Column("viewOnceOpenedAt") != nil)
-                .fetchCount(db) > 0
-        guard !viewOnceOpenedForReader, let apiTranslations = api.translations, !apiTranslations.isEmpty else { return }
+    /// Les traductions servies se gardent selon la ligne que l'upsert vient d'écrire (`MessageEnrichmentLaw`) : une
+    /// vue unique déjà ouverte (`consumedByMe` l'a scellée), un message chiffré de bout en bout, supprimé ou échu n'en
+    /// garde aucune. **La loi se tient dans les deux sens** : ce qu'elle ne garde plus s'EFFACE ici, dans le même
+    /// lot que le scellement. Une traduction arrivée par le socket quand le message vivait encore ne part qu'avec
+    /// cet effacement (`MessageContentErasure`) — le REST est le seul chemin par lequel l'appareil apprend la mort.
+    static func persistTranslations(for api: APIMessage, row: MessageRecord, in db: Database) throws {
+        guard MessageEnrichmentLaw.keepsEnrichments(of: row) else {
+            try MessageContentErasure.eraseTranslations(row.localId, in: db)
+            return
+        }
+        guard let apiTranslations = api.translations, !apiTranslations.isEmpty else { return }
         let now = Date()
         for t in apiTranslations {
             let record = TranslationRecord(

@@ -227,7 +227,7 @@ struct LocationPickerView: View {
                 .blur(radius: 1)
                 .offset(y: 22)
 
-            Image(systemName: "mappin.circle.fill")
+            Image(meeshySymbol: MeeshySymbol.pin)
                 // Chrome de carte à taille d'écran fixe, pas du texte à lire :
                 // le mettre à l'échelle du Dynamic Type le décrocherait du
                 // point qu'il marque (doctrine 74i/86i).
@@ -414,7 +414,7 @@ struct LocationPickerView: View {
                         // Glyph constrained in a fixed 28×28 badge — a scalable
                         // font would overflow the frame. Kept fixed + hidden from
                         // VoiceOver (the result name carries the meaning; doctrine 86i).
-                        Image(systemName: "mappin")
+                        Image(meeshySymbol: MeeshySymbol.pin)
                             // Fixed: glyph centered in a fixed 28×28 circle badge;
                             // a scalable font would overflow the frame (doctrine 86i).
                             // Decorative — the place name carries the meaning.

@@ -12,6 +12,8 @@
  * laisse un contrôle invisible et vivant). La feuille et le média restent ;
  * à la fermeture, tout revient.
  */
+import '@/styles/kit-motion.css';
+
 export type ChromeYieldCauses = {
   /** Une feuille est ouverte par-dessus le média : commentaires, réponse,
    * spectateurs. */
@@ -24,7 +26,7 @@ export function chromeYields({ sheetOpen, held = false }: ChromeYieldCauses): bo
   return sheetOpen || held;
 }
 
-export const CHROME_YIELD_TRANSITION = 'opacity 180ms ease';
+export const CHROME_YIELD_TRANSITION = 'opacity var(--motion-reduced-duration) var(--motion-reduced)';
 
 export type YieldingChromeProps = {
   readonly inert: boolean;

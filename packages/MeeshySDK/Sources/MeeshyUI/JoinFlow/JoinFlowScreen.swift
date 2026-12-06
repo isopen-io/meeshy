@@ -64,7 +64,7 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 case .success:
                     successState
-                        .transition(.scale.combined(with: .opacity))
+                        .meeshyPopTransition()
                 case .gone:
                     goneState
                         .transition(.opacity)

@@ -12,6 +12,7 @@ struct OverlayHost: ViewModifier {
             .modifier(TogetherOverlay(center: .shared))
             .bringRingOverlay()
             .modifier(OwnFallBannerOverlay.live)
+            .modifier(BatteryAskOverlay(center: .live))
             .onAppear {
                 ListeningCenter.start()
                 ListeningBroadcaster.start()
@@ -24,6 +25,9 @@ struct OverlayHost: ViewModifier {
                 MotionCenter.start()
                 BloodDistanceCenter.start()
                 FallDetectionCenter.start()
+                UnwellCenter.start()
+                DailyActivityCenter.start()
+                CallAvailabilityCenter.start()
             }
             .sheet(isPresented: $isCrashSheetPresented) {
                 CrashReportSheet(reports: crashReports)

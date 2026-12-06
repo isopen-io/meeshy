@@ -74,6 +74,8 @@ jest.mock('../../../../utils/withMutationLog', () => ({
 }));
 
 import { registerInteractionRoutes } from '../../../../routes/posts/interactions';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
+import { usableAccountsFindMany } from '../../../helpers/usable-accounts';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -137,7 +139,10 @@ function makePrisma(opts: {
     },
     postComment: { findFirst: jest.fn<any>().mockResolvedValue(null) },
     // #14242 — le partage lit le blocage entre le partageur et l'auteur : aucun ici.
-    user: { findFirst: async () => null },
+    // #20717 — la porte de consommation le lit AUSSI, par `findMany` + `findUnique` sur le
+    // chemin de LOT. `usableAccountsFindMany` GARDE sa réponse (#20679) ; le délégué
+    // n'apporte que les deux autres méthodes.
+    user: { ...noBlockUserDelegate(), findMany: usableAccountsFindMany() },
     postImpression: { findFirst: async () => null, findMany: async () => [], deleteMany: async () => ({ count: 0 }),
       create: jest.fn<any>().mockResolvedValue({}),
       createMany: jest.fn<any>().mockResolvedValue({ count: 0 }),

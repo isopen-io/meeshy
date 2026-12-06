@@ -61,7 +61,7 @@ enum ConversationMediaHubCopy {
         case .link: return "link"
         case .contact: return "person.crop.rectangle"
         case .conversation: return "bubble.left.and.bubble.right.fill"
-        case .location: return "mappin.and.ellipse"
+        case .location: return MeeshySymbol.pin
         }
     }
 }

@@ -17,7 +17,11 @@ import type { TalkiePressMode } from '@/lib/talkie/talkie-sender';
 import { talkieOfferedAt } from '@/routes/user-profile-talkie';
 
 import { Avatar } from './avatar';
+import { GlyphSvg, type GlyphShape } from './glyph';
+import { CALL_VIEW_GLYPHS } from './glyphs-call-view';
 import { MeeshyAvatarMorph } from './kit/meeshy-avatar-morph';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
+import { MeeshyGlassGroup } from './kit/meeshy-glass-tone';
 import { MeeshyMapPin } from './kit/meeshy-map-pin';
 import { InactivityGlyph } from './inactivity-glyph';
 import { PhoneCallGlyph } from './phone-call-glyph';
@@ -87,7 +91,16 @@ export type SharedLocationsMapViewProps = {
   /** La liste rangée par l'hôte (#19888) ; sans `onToggleList`, elle reste ouverte et ne se range pas. */
   readonly listFolded?: boolean;
   readonly onToggleList?: () => void;
+  /** Ce qui se peint SOUS les personnes (#21566) : la densité et les épingles des publications. */
+  readonly layers?: ReactNode;
+  /** Ce qui se pose PAR-DESSUS les personnes (#21568) : ma position. */
+  readonly overlays?: ReactNode;
+  /** Un toucher BREF de la carte, sans glisser, hors épingle : le pixel touché, depuis le coin haut-gauche (#21598). */
+  readonly onTap?: (at: { readonly x: number; readonly y: number }) => void;
 };
+
+/** Au-delà de ce déplacement, le geste est un glisser, jamais un toucher. */
+const TAP_SLOP_PX = 8;
 
 /** Ce qu'une épingle demande au talkie de l'hôte : parler à quelqu'un, se taire. `schedule` : le minuteur du seuil. */
 export type SharedLocationsMapTalkie = {
@@ -100,7 +113,7 @@ export type SharedLocationsMapTalkie = {
 
 const TILE_URL = (z: number, x: number, y: number): string => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 /** Les libellés SANS paramètre : `translateCircles` exige les siens, et une union de clés ne les lui donne pas. */
-type PlainKey = 'positions.failed' | 'positions.retry' | 'positions.offline' | 'positions.map.a11y' | 'positions.zoomIn' | 'positions.zoomOut' | 'positions.attribution' | 'positions.empty' | 'positions.list.title' | 'positions.list.fold' | 'positions.list.show' | 'positions.cannotEmit';
+type PlainKey = 'positions.failed' | 'positions.retry' | 'positions.offline' | 'positions.map.a11y' | 'positions.zoomIn' | 'positions.zoomOut' | 'positions.attribution' | 'positions.empty' | 'positions.list.title' | 'positions.list.fold' | 'positions.list.show';
 const PIN_SIZE = 56;
 const PIN_AVATAR = 48;
 /** Sous ce diamètre le cercle ne se voit pas : l'épingle suffit (position exacte). */
@@ -312,11 +325,12 @@ function Row({ userId, text, language, client }: { readonly userId: string; read
   );
 }
 
-export function SharedLocationsMapView({ language, locations, view, personOf, formatTime, online, status, onRetry, onZoom, onPan, selectedUserId = null, onSelect, detail = null, client = appQueryClient, talkie, listFolded = false, onToggleList }: SharedLocationsMapViewProps) {
+export function SharedLocationsMapView({ language, locations, view, personOf, formatTime, online, status, onRetry, onZoom, onPan, selectedUserId = null, onSelect, detail = null, client = appQueryClient, talkie, listFolded = false, onToggleList, layers = null, overlays = null, onTap }: SharedLocationsMapViewProps) {
   const t = (key: PlainKey): string => translateCircles(language, key);
   const listId = useId();
   const folded = onToggleList !== undefined && listFolded;
   const drag = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const tap = useRef<{ readonly x: number; readonly y: number } | null>(null);
   const rows = locations.map((location) => ({ location, person: personOf(location.userId) })).map((row) => ({ ...row, text: rowText({ language, ...row, formatTime }) }));
   const placed = spreadPins(
     rows.map(({ location }) => ({ id: location.userId, ...screenPoint(location, view) })).filter((pin) => isOnMap(pin, view)),
@@ -338,16 +352,8 @@ export function SharedLocationsMapView({ language, locations, view, personOf, fo
     if (event.key === '+' || event.key === '=') onZoom(1);
     if (event.key === '-') onZoom(-1);
   };
-  const zoomButton = (delta: 1 | -1, label: PlainKey, glyph: string) => (
-    <button
-      type="button"
-      aria-label={t(label)}
-      onClick={() => onZoom(delta)}
-      className="grid min-h-[44px] min-w-[44px] place-items-center rounded-card text-title font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ backgroundColor: 'var(--color-panel)', color: 'var(--color-ink)', border: '1px solid var(--color-border)' }}
-    >
-      <span aria-hidden="true">{glyph}</span>
-    </button>
+  const zoomButton = (delta: 1 | -1, label: PlainKey, glyph: GlyphShape) => (
+    <MeeshyGlassButton size={44} tone="plain" label={t(label)} onPress={() => onZoom(delta)} glyph={<GlyphSvg glyph={glyph} size={18} />} />
   );
   return (
     <section className="grid gap-4" data-shared-locations>
@@ -363,16 +369,29 @@ export function SharedLocationsMapView({ language, locations, view, personOf, fo
         onKeyDown={onKeyDown}
         onPointerDown={(event) => {
           drag.current = { x: event.clientX, y: event.clientY };
+          tap.current = { x: event.clientX, y: event.clientY };
           event.currentTarget.setPointerCapture?.(event.pointerId);
         }}
         onPointerMove={(event) => {
           const from = drag.current;
           if (from === null) return;
           drag.current = { x: event.clientX, y: event.clientY };
+          const start = tap.current;
+          if (start !== null && Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX) tap.current = null;
           onPan(from.x - event.clientX, from.y - event.clientY);
         }}
-        onPointerUp={() => void (drag.current = null)}
-        onPointerCancel={() => void (drag.current = null)}
+        onPointerUp={(event) => {
+          const start = tap.current;
+          drag.current = null;
+          tap.current = null;
+          if (start === null || onTap === undefined || Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX) return;
+          const box = event.currentTarget.getBoundingClientRect();
+          onTap({ x: event.clientX - box.left, y: event.clientY - box.top });
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+          tap.current = null;
+        }}
         className="relative overflow-hidden rounded-card focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ width: view.width, height: view.height, maxWidth: '100%', backgroundColor: 'var(--color-bg-sunken)', touchAction: 'none' }}
       >
@@ -389,12 +408,16 @@ export function SharedLocationsMapView({ language, locations, view, personOf, fo
             style={{ left: tile.left, top: tile.top }}
           />
         ))}
+        {layers}
         {rows.map(({ location, person, text }) => (
           <Pin key={location.userId} location={location} text={text} person={person} view={view} pinAt={placed.get(location.userId) ?? screenPoint(location, view)} selected={selectedUserId === location.userId} onSelect={onSelect} language={language} client={client} talkie={talkie} />
         ))}
-        <div className="absolute right-2 top-2 grid gap-2" onPointerDown={keepsItsTouch}>
-          {zoomButton(1, 'positions.zoomIn', '+')}
-          {zoomButton(-1, 'positions.zoomOut', '−')}
+        {overlays}
+        <div className="absolute end-2 top-2" onPointerDown={keepsItsTouch}>
+          <MeeshyGlassGroup className="grid gap-2">
+            {zoomButton(1, 'positions.zoomIn', CALL_VIEW_GLYPHS.plus)}
+            {zoomButton(-1, 'positions.zoomOut', CALL_VIEW_GLYPHS.minus)}
+          </MeeshyGlassGroup>
         </div>
         <small className="absolute bottom-0 right-0 px-2 py-1 text-caption" style={{ backgroundColor: 'var(--color-panel)', color: 'var(--color-ink-muted)' }}>
           {t('positions.attribution')}
@@ -449,9 +472,6 @@ export function SharedLocationsMapView({ language, locations, view, personOf, fo
           </ul>
         </div>
       )}
-      <p className="text-caption" style={{ color: 'var(--color-ink-muted)' }}>
-        {t('positions.cannotEmit')}
-      </p>
     </section>
   );
 }

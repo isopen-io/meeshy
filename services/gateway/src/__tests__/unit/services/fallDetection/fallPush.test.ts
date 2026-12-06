@@ -16,7 +16,7 @@ const PERSONNE = '6700000000000000000000e1';
 const SANG = '6700000000000000000000b1';
 const AT = '2026-11-19T15:42:00.000Z';
 
-function monde(reader: Record<string, string | null> = { systemLanguage: 'fr', timezone: 'Europe/Paris' }) {
+function monde(reader: Record<string, string | null> = { systemLanguage: 'fr', timezone: 'Europe/Paris' }, delivered: Awaited<ReturnType<FallPushSend>> = [{ success: true }]) {
   const sent: Array<Parameters<FallPushSend>[0]> = [];
   const langs = { regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null, timezone: null };
   const prisma = {
@@ -25,11 +25,23 @@ function monde(reader: Record<string, string | null> = { systemLanguage: 'fr', t
       { id: SANG, username: 'sang', displayName: null, avatar: null, ...langs, ...reader },
     ]),
   };
-  const push = fallPusherOf({ prisma: prisma as never, send: async (options) => void sent.push(options) });
+  const push = fallPusherOf({ prisma: prisma as never, send: async (options) => {
+    sent.push(options);
+    return delivered;
+  } });
   return { push, sent };
 }
 
 describe('le push de la chute', () => {
+  it('une alerte que les préférences du destinataire retiennent (Ne pas déranger au-delà du plafond, push coupé) n\'est PAS livrée : la levée qui perce ne partira pas vers une bannière absente', async () => {
+    const retenue = monde(undefined, []);
+    expect(await retenue.push({ readerId: SANG, emitterId: PERSONNE, kind: 'detected', at: AT, urgent: false })).toBe(false);
+    const refusee = monde(undefined, [{ success: false }]);
+    expect(await refusee.push({ readerId: SANG, emitterId: PERSONNE, kind: 'detected', at: AT, urgent: false })).toBe(false);
+    const unAppareil = monde(undefined, [{ success: false }, { success: true }]);
+    expect(await unAppareil.push({ readerId: SANG, emitterId: PERSONNE, kind: 'detected', at: AT, urgent: false })).toBe(true);
+  });
+
   it('l\'alerte : titre et corps génériques, heure du lecteur, catégorie et type neutres, time-sensitive', async () => {
     const m = monde();
     expect(await m.push({ readerId: SANG, emitterId: PERSONNE, kind: 'detected', at: AT, urgent: true })).toBe(true);

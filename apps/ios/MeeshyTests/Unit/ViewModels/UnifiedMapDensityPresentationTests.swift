@@ -81,6 +81,48 @@ final class UnifiedMapDensityPresentationTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(faint.alpha, UnifiedMapDensity.vividness(intensity: 0))
     }
 
+    // MARK: - Le dégradé diffus (#21420)
+
+    func test_diffusion_fadesToNothingAtItsEdge() {
+        let stops = UnifiedMapDensityDiffusion.stops(alpha: 0.8)
+
+        XCTAssertEqual(stops.first?.location, 0)
+        XCTAssertEqual(stops.first?.alpha ?? 0, 0.8, accuracy: 0.0001)
+        XCTAssertEqual(stops.last?.location, 1)
+        XCTAssertEqual(stops.last?.alpha, 0, "un halo qui ne s'éteint pas à son bord dessine un disque net")
+    }
+
+    func test_diffusion_onlyEverFades_fromCentreToEdge() {
+        let alphas = UnifiedMapDensityDiffusion.stops(alpha: 0.6).map(\.alpha)
+
+        XCTAssertEqual(alphas, alphas.sorted(by: >))
+        XCTAssertGreaterThan(alphas.count, 2, "un seul palier ferait un cône, pas une nappe")
+    }
+
+    func test_diffusion_reachesPastTheCell_soNeighboursMerge() {
+        XCTAssertGreaterThan(UnifiedMapDensityDiffusion.reachInCells, 0.5,
+                             "à une demi-cellule, deux voisines se touchent sans se fondre : une mosaïque")
+        XCTAssertLessThanOrEqual(UnifiedMapDensityDiffusion.reachInCells, 1.5)
+    }
+
+    func test_diffusion_holdsItsTintAcrossTheCore_soTheZoneReadsAsAPlace() {
+        let stops = UnifiedMapDensityDiffusion.stops(alpha: 1)
+        let core = stops.filter { $0.location <= 0.4 }
+
+        XCTAssertTrue(core.allSatisfy { $0.alpha >= 0.9 },
+                      "un cœur qui pâlit dès le centre ne laisse qu'un voile sans contour (retour porteur 2026-12-04)")
+    }
+
+    func test_diffusion_reach_staysCloseToTheCell_soZonesStaySeparate() {
+        XCTAssertLessThanOrEqual(UnifiedMapDensityDiffusion.reachInCells, 0.8,
+                                 "à presque une cellule, toutes les zones se fondent en une seule nappe")
+    }
+
+    func test_diffusion_reach_scalesWithTheCell() {
+        XCTAssertEqual(UnifiedMapDensityDiffusion.reachDegrees(cellDegrees: 0.1),
+                       0.1 * UnifiedMapDensityDiffusion.reachInCells, accuracy: 0.000001)
+    }
+
     // MARK: - Les seaux
 
     func test_patches_manyCells_groupIntoABoundedNumberOfBuckets() {
@@ -151,12 +193,12 @@ final class UnifiedMapDensityPresentationTests: XCTestCase {
                      "un type éteint ne laisse pas de zone fantôme à toucher")
     }
 
-    func test_hit_maskedCell_returnsNil() {
+    func test_hit_countlessCell_opensItsZone() {
         let cells = [masked(0)]
 
-        XCTAssertNil(UnifiedMapDensityLayout.hit(UnifiedMapPoint(latitude: 0, longitude: 0), cells: cells,
-                                                 cellSize: .region, enabled: all),
-                     "sous le seuil, la zone se voit en neutre mais ne s'ouvre pas : ni type ni compte")
+        XCTAssertEqual(UnifiedMapDensityLayout.hit(UnifiedMapPoint(latitude: 0, longitude: 0), cells: cells,
+                                                   cellSize: .region, enabled: all)?.latitude, 0,
+                       "toucher une zone qui contient des publications l'ouvre, même servie sans compte (#21598)")
     }
 
     func test_corners_cell_spanOneMeshAroundItsCenter() {

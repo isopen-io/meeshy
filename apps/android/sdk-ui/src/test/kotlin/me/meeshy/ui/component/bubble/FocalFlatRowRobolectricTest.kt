@@ -1,7 +1,13 @@
 package me.meeshy.ui.component.bubble
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
@@ -93,5 +99,20 @@ class FocalFlatRowRobolectricTest {
     fun `a deleted message is a muted line`() {
         show(content(isDeleted = true))
         compose.onNodeWithText("Message deleted", substring = true, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `#21928 a row without flag nor reaction reserves no bottom line under its text`() {
+        compose.setContent {
+            MeeshyTheme {
+                Box(Modifier.testTag("row")) {
+                    FocalFlatRow(content = content(isFirstInGroup = false), accentColor = Color.Blue)
+                }
+            }
+        }
+        val row = compose.onNodeWithTag("row").getUnclippedBoundsInRoot()
+        val text = compose.onNodeWithText("Bonsoir à tous", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val gapUnderText = row.bottom - text.bottom
+        assertThat(gapUnderText.value).isWithin(0.5f).of(FlatRowMetrics.paddingVertical.value)
     }
 }

@@ -1,9 +1,15 @@
-import { useId, useState } from 'react';
+import '@/styles/kit-motion.css';
+import '@/styles/quick-actions.css';
+import { useId, useState, type CSSProperties } from 'react';
 
-import { Glyph } from './glyph';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
+
+
+import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
 import { InfoHintButton, InfoHintText, useInfoHint } from './info-hint';
 import { SETTINGS_GLYPHS } from './glyphs-settings';
 import type { GlyphName } from './glyphs';
+import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 
 /**
  * **Un accès rapide PORTE sa porte — le type l'exige.**
@@ -19,19 +25,24 @@ import type { GlyphName } from './glyphs';
  * `run` rend le message à ANNONCER, ou `null` quand il n'y a rien à dire. Un
  * geste dont l'effet est invisible (copier un lien) a besoin de son retour :
  * sans lui, on ne distingue pas « c'est fait » de « rien ne s'est passé » —
- * la même impasse qu'un bouton inerte, une couche plus loin.
+ * la même impasse qu'un bouton inerte, une couche plus loin. Le retour
+ * s'efface de lui-même, sauf `keep` : un lien à copier à la main reste là
+ * jusqu'au geste suivant.
  */
+export type QuickFeedback = { readonly text: string; readonly keep: boolean };
+
 export type QuickAction = {
   readonly key: string;
   readonly label: string;
-  /** L'explication, derrière un (i) : lue repliée, ouverte au toucher (épure #18361, règle 1). */
-  readonly hint: string;
+  /** L'explication, derrière un (i) : lue repliée, ouverte au toucher (épure #18361, règle 1). Une tuile sans indice n'a que son libellé. */
+  readonly hint?: string;
   /**
    * Le nom accessible du (i) : la QUESTION à laquelle `hint` répond. Seule l'action NOMINALE en porte un ; une porte
    * rangée derrière « Plus » garde son indice en `title`, sans (i) (règle « un (i) n'est pas un dépotoir »).
    */
   readonly hintQuestion?: string;
-  readonly glyph: GlyphName;
+  /** Un nom du socle, ou le tracé d'un jeu chargé avec l'écran hôte (`glyphs-list-chrome.ts`). */
+  readonly glyph: GlyphName | GlyphShape;
   /**
    * HÉROS au démarrage — miroir de `ConversationListQuickActions.Action.heroes`
    * (iOS : chercher des membres, ses contacts, ses affiliations). Un héros est
@@ -39,7 +50,7 @@ export type QuickAction = {
    * ordinaire passé le seuil. Les autres sont des tuiles à tout moment.
    */
   readonly hero?: boolean;
-  readonly run: () => Promise<string | null> | string | null;
+  readonly run: () => Promise<QuickFeedback | null> | QuickFeedback | null;
 };
 
 /**
@@ -84,9 +95,11 @@ type QuickActionsProps = {
  * aucune est la promesse non tenue que cette page a déjà dû corriger.
  */
 export function QuickActions({ moreLabel, actions, conversationCount }: QuickActionsProps) {
-  const [retour, setRetour] = useState<string | null>(null);
+  const [kept, setKept] = useState<string | null>(null);
+  const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
   const [opened, setOpened] = useState(false);
   const moreId = useId();
+  const announcer = useLiveAnnouncer();
 
   if (actions.length === 0) return null;
 
@@ -94,15 +107,25 @@ export function QuickActions({ moreLabel, actions, conversationCount }: QuickAct
   const principales = actions.filter((a) => a.hero);
   const rangees = actions.filter((a) => !a.hero);
 
+  const settle = (key: string) => setPending((current) => new Set([...current].filter((k) => k !== key)));
   const lancer = (action: QuickAction) => {
-    setRetour(null);
-    void Promise.resolve(action.run()).then(setRetour);
+    if (pending.has(action.key)) return;
+    setKept(null);
+    setPending((current) => new Set([...current, action.key]));
+    void Promise.resolve(action.run())
+      .then((feedback) => {
+        if (feedback === null) return;
+        if (feedback.keep) setKept(feedback.text);
+        else announcer.announce(feedback.text);
+      })
+      .finally(() => settle(action.key));
   };
+  const retour = kept ?? announcer.text;
 
   return (
     <section className="grid gap-3 px-2 pt-6">
       {principales.map((action) => (
-        <PrimaryAction key={action.key} action={action} quiet={!enDemarrage} onRun={lancer} />
+        <PrimaryAction key={action.key} action={action} quiet={!enDemarrage} busy={pending.has(action.key)} onRun={lancer} />
       ))}
 
       {rangees.length === 0 ? null : (
@@ -117,12 +140,14 @@ export function QuickActions({ moreLabel, actions, conversationCount }: QuickAct
           >
             {moreLabel}
           </button>
-          <ul id={moreId} hidden={!opened} className="grid w-full grid-cols-3 gap-2">
-              {rangees.map((action) => (
-                <li key={action.key}>
+          <ul id={moreId} hidden={!opened} data-quick-more={opened ? 'open' : 'closed'} className="grid w-full grid-cols-3 gap-2">
+              {rangees.map((action, rank) => (
+                <li key={action.key} className="quick-action-rise" style={{ '--quick-action-rank': String(rank) } as CSSProperties}>
                   <button
                     type="button"
                     onClick={() => lancer(action)}
+                    aria-disabled={pending.has(action.key) || undefined}
+                    aria-busy={pending.has(action.key) || undefined}
                     title={action.hint}
                     className="btn-press grid w-full place-items-center gap-1.5 rounded-hero px-1 py-3 focus-visible:outline-2 focus-visible:outline-offset-2"
                     style={{ minHeight: 88, backgroundColor: 'var(--color-ios-card)', border: '1px solid var(--color-edge)', outlineColor: 'var(--color-ios-brand)' }}
@@ -131,7 +156,7 @@ export function QuickActions({ moreLabel, actions, conversationCount }: QuickAct
                       className="grid size-11 place-items-center rounded-chip text-ios-on-brand"
                       style={{ background: 'linear-gradient(135deg, var(--color-ios-brand), var(--color-ios-brand-deep))' }}
                     >
-                      <Glyph name={action.glyph} size={20} />
+                      {pending.has(action.key) ? <ActionPending diameter={20} /> : <ActionGlyph glyph={action.glyph} size={20} />}
                     </span>
                     <span className="text-mini" style={{ color: 'var(--color-ios-ink)' }}>
                       {action.label}
@@ -152,15 +177,27 @@ export function QuickActions({ moreLabel, actions, conversationCount }: QuickAct
   );
 }
 
-function PrimaryAction({ action, quiet, onRun }: { readonly action: QuickAction; readonly quiet: boolean; readonly onRun: (action: QuickAction) => void }) {
+function PrimaryAction({
+  action,
+  quiet,
+  busy,
+  onRun,
+}: {
+  readonly action: QuickAction;
+  readonly quiet: boolean;
+  readonly busy: boolean;
+  readonly onRun: (action: QuickAction) => void;
+}) {
   const state = useInfoHint();
-  const hint = action.hintQuestion === undefined ? null : { text: action.hint, label: action.hintQuestion, glyph: SETTINGS_GLYPHS.info };
+  const hint = action.hintQuestion === undefined || action.hint === undefined ? null : { text: action.hint, label: action.hintQuestion, glyph: SETTINGS_GLYPHS.info };
   return (
     <div className="relative grid gap-1" data-quick-action-primary={quiet ? 'quiet' : 'hero'}>
       <div className="flex items-center gap-1">
         <button
           type="button"
           onClick={() => onRun(action)}
+          aria-disabled={busy || undefined}
+          aria-busy={busy || undefined}
           className="btn-press flex w-full min-w-0 flex-1 items-center gap-3 rounded-hero px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
           style={
             quiet
@@ -173,7 +210,7 @@ function PrimaryAction({ action, quiet, onRun }: { readonly action: QuickAction;
                 }
           }
         >
-          <Glyph name={action.glyph} size={22} />
+          {busy ? <ActionPending diameter={22} /> : <ActionGlyph glyph={action.glyph} size={22} />}
           <span className="flex-1 text-start">{action.label}</span>
         </button>
         {hint === null ? null : <InfoHintButton hint={hint} state={state} />}
@@ -181,4 +218,12 @@ function PrimaryAction({ action, quiet, onRun }: { readonly action: QuickAction;
       {hint === null ? null : <InfoHintText hint={hint} state={state} className="px-1" />}
     </div>
   );
+}
+
+function ActionPending({ diameter }: { readonly diameter: number }) {
+  return <MeeshyProgressRing progress={null} label={null} diameter={diameter} tint={{ solid: 'currentColor' }} />;
+}
+
+function ActionGlyph({ glyph, size }: { readonly glyph: QuickAction['glyph']; readonly size: number }) {
+  return typeof glyph === 'string' ? <Glyph name={glyph} size={size} /> : <GlyphSvg glyph={glyph} size={size} />;
 }

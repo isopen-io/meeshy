@@ -340,7 +340,7 @@ struct ThemedFeedOverlay: View {
             HapticFeedback.light()
             router.push(.nearbyDiscovery())
         } label: {
-            Image(systemName: "map.fill")
+            Image(meeshySymbol: MapPinGlyph.systemImage)
                 .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .semibold))
                 .foregroundStyle(MeeshyColors.indigo500)
                 .frame(width: MeeshyControlSize.large, height: MeeshyControlSize.large)

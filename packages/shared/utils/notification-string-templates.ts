@@ -11,6 +11,9 @@ import { BATTERY_TEMPLATES } from './notification-string-templates-battery.js';
 import { UNREACHABLE_TEMPLATES } from './notification-string-templates-unreachable.js';
 import { INACTIVITY_TEMPLATES } from './notification-string-templates-inactivity.js';
 import { FALL_TEMPLATES } from './notification-string-templates-fall.js';
+import { SOS_TEMPLATES } from './notification-string-templates-sos.js';
+import { UNWELL_TEMPLATES } from './notification-string-templates-unwell.js';
+import { CALL_AVAILABILITY_TEMPLATES } from './notification-string-templates-call-availability.js';
 import { LOCATION_SHARE_TEMPLATES } from './notification-string-templates-location.js';
 import { COMMUNITY_TEMPLATES } from './notification-string-templates-community.js';
 import { E2EE_DEVICE_TEMPLATES } from './notification-string-templates-e2ee-device.js';
@@ -83,7 +86,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'contact.recentlyActiveBody': 'C\'est le moment de lui écrire 👋',
     'contact.acquaintanceAction': 'est maintenant une Connaissance',
     'contact.acquaintanceBody': 'Vous échangez assez pour vous connaître : c\'est un début 👋',
-    ...BATTERY_TEMPLATES.fr, ...UNREACHABLE_TEMPLATES.fr, ...INACTIVITY_TEMPLATES.fr, ...FALL_TEMPLATES.fr, ...E2EE_DEVICE_TEMPLATES.fr, ...LOCATION_SHARE_TEMPLATES.fr, ...COMMUNITY_TEMPLATES.fr, ...GAME_TEMPLATES.fr,
+    ...BATTERY_TEMPLATES.fr, ...UNREACHABLE_TEMPLATES.fr, ...INACTIVITY_TEMPLATES.fr, ...FALL_TEMPLATES.fr, ...SOS_TEMPLATES.fr, ...UNWELL_TEMPLATES.fr, ...CALL_AVAILABILITY_TEMPLATES.fr, ...E2EE_DEVICE_TEMPLATES.fr, ...LOCATION_SHARE_TEMPLATES.fr, ...COMMUNITY_TEMPLATES.fr, ...GAME_TEMPLATES.fr,
     'repost': 'a republié {possObj}',
     'invitation.group': 'Invitation au groupe {title}',
     'invitation.direct': 'Nouvelle conversation avec {actor}',
@@ -191,7 +194,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'contact.recentlyActiveBody': 'A good moment to say hi 👋',
     'contact.acquaintanceAction': 'is now an Acquaintance',
     'contact.acquaintanceBody': 'You talk enough to know each other: a good start 👋',
-    ...BATTERY_TEMPLATES.en, ...UNREACHABLE_TEMPLATES.en, ...INACTIVITY_TEMPLATES.en, ...FALL_TEMPLATES.en, ...E2EE_DEVICE_TEMPLATES.en, ...LOCATION_SHARE_TEMPLATES.en, ...COMMUNITY_TEMPLATES.en, ...GAME_TEMPLATES.en,
+    ...BATTERY_TEMPLATES.en, ...UNREACHABLE_TEMPLATES.en, ...INACTIVITY_TEMPLATES.en, ...FALL_TEMPLATES.en, ...SOS_TEMPLATES.en, ...UNWELL_TEMPLATES.en, ...CALL_AVAILABILITY_TEMPLATES.en, ...E2EE_DEVICE_TEMPLATES.en, ...LOCATION_SHARE_TEMPLATES.en, ...COMMUNITY_TEMPLATES.en, ...GAME_TEMPLATES.en,
     'repost': 'reposted {possObj}',
     'invitation.group': 'Invitation to group {title}',
     'invitation.direct': 'New conversation with {actor}',
@@ -299,7 +302,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'contact.recentlyActiveBody': '¡Buen momento para saludar! 👋',
     'contact.acquaintanceAction': 'ahora es un Conocido',
     'contact.acquaintanceBody': 'Habláis lo bastante como para conoceros: buen comienzo 👋',
-    ...BATTERY_TEMPLATES.es, ...UNREACHABLE_TEMPLATES.es, ...INACTIVITY_TEMPLATES.es, ...FALL_TEMPLATES.es, ...E2EE_DEVICE_TEMPLATES.es, ...LOCATION_SHARE_TEMPLATES.es, ...COMMUNITY_TEMPLATES.es, ...GAME_TEMPLATES.es,
+    ...BATTERY_TEMPLATES.es, ...UNREACHABLE_TEMPLATES.es, ...INACTIVITY_TEMPLATES.es, ...FALL_TEMPLATES.es, ...SOS_TEMPLATES.es, ...UNWELL_TEMPLATES.es, ...CALL_AVAILABILITY_TEMPLATES.es, ...E2EE_DEVICE_TEMPLATES.es, ...LOCATION_SHARE_TEMPLATES.es, ...COMMUNITY_TEMPLATES.es, ...GAME_TEMPLATES.es,
     'repost': 'republicó {possObj}',
     'invitation.group': 'Invitación al grupo {title}',
     'invitation.direct': 'Nueva conversación con {actor}',
@@ -407,7 +410,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'contact.recentlyActiveBody': 'Bom momento para dizer oi 👋',
     'contact.acquaintanceAction': 'agora é um Conhecido',
     'contact.acquaintanceBody': 'Vocês conversam o bastante para se conhecer: um bom começo 👋',
-    ...BATTERY_TEMPLATES.pt, ...UNREACHABLE_TEMPLATES.pt, ...INACTIVITY_TEMPLATES.pt, ...FALL_TEMPLATES.pt, ...E2EE_DEVICE_TEMPLATES.pt, ...LOCATION_SHARE_TEMPLATES.pt, ...COMMUNITY_TEMPLATES.pt, ...GAME_TEMPLATES.pt,
+    ...BATTERY_TEMPLATES.pt, ...UNREACHABLE_TEMPLATES.pt, ...INACTIVITY_TEMPLATES.pt, ...FALL_TEMPLATES.pt, ...SOS_TEMPLATES.pt, ...UNWELL_TEMPLATES.pt, ...CALL_AVAILABILITY_TEMPLATES.pt, ...E2EE_DEVICE_TEMPLATES.pt, ...LOCATION_SHARE_TEMPLATES.pt, ...COMMUNITY_TEMPLATES.pt, ...GAME_TEMPLATES.pt,
     'repost': 'republicou {possObj}',
     'invitation.group': 'Convite para o grupo {title}',
     'invitation.direct': 'Nova conversa com {actor}',
@@ -515,7 +518,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'contact.recentlyActiveBody': 'Ein guter Moment, Hallo zu sagen 👋',
     'contact.acquaintanceAction': 'ist jetzt eine Bekanntschaft',
     'contact.acquaintanceBody': 'Ihr schreibt genug, um euch zu kennen: ein guter Anfang 👋',
-    ...BATTERY_TEMPLATES.de, ...UNREACHABLE_TEMPLATES.de, ...INACTIVITY_TEMPLATES.de, ...FALL_TEMPLATES.de, ...E2EE_DEVICE_TEMPLATES.de, ...LOCATION_SHARE_TEMPLATES.de, ...COMMUNITY_TEMPLATES.de, ...GAME_TEMPLATES.de,
+    ...BATTERY_TEMPLATES.de, ...UNREACHABLE_TEMPLATES.de, ...INACTIVITY_TEMPLATES.de, ...FALL_TEMPLATES.de, ...SOS_TEMPLATES.de, ...UNWELL_TEMPLATES.de, ...CALL_AVAILABILITY_TEMPLATES.de, ...E2EE_DEVICE_TEMPLATES.de, ...LOCATION_SHARE_TEMPLATES.de, ...COMMUNITY_TEMPLATES.de, ...GAME_TEMPLATES.de,
     'repost': 'hat {possObj} erneut geteilt',
     'invitation.group': 'Einladung zur Gruppe {title}',
     'invitation.direct': 'Neue Unterhaltung mit {actor}',
@@ -623,7 +626,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'contact.recentlyActiveBody': 'Il momento giusto per salutare 👋',
     'contact.acquaintanceAction': 'è ora un Conoscente',
     'contact.acquaintanceBody': 'Vi scrivete abbastanza da conoscervi: un buon inizio 👋',
-    ...BATTERY_TEMPLATES.it, ...UNREACHABLE_TEMPLATES.it, ...INACTIVITY_TEMPLATES.it, ...FALL_TEMPLATES.it, ...E2EE_DEVICE_TEMPLATES.it, ...LOCATION_SHARE_TEMPLATES.it, ...COMMUNITY_TEMPLATES.it, ...GAME_TEMPLATES.it,
+    ...BATTERY_TEMPLATES.it, ...UNREACHABLE_TEMPLATES.it, ...INACTIVITY_TEMPLATES.it, ...FALL_TEMPLATES.it, ...SOS_TEMPLATES.it, ...UNWELL_TEMPLATES.it, ...CALL_AVAILABILITY_TEMPLATES.it, ...E2EE_DEVICE_TEMPLATES.it, ...LOCATION_SHARE_TEMPLATES.it, ...COMMUNITY_TEMPLATES.it, ...GAME_TEMPLATES.it,
     'repost': 'ha ripubblicato {possObj}',
     'invitation.group': 'Invito al gruppo {title}',
     'invitation.direct': 'Nuova conversazione con {actor}',
@@ -731,7 +734,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'contact.recentlyActiveBody': 'إنها لحظة مناسبة لإلقاء التحية 👋',
     'contact.acquaintanceAction': 'أصبح الآن معرفة',
     'contact.acquaintanceBody': 'تتبادلان ما يكفي لتتعارفا: بداية جيدة 👋',
-    ...BATTERY_TEMPLATES.ar, ...UNREACHABLE_TEMPLATES.ar, ...INACTIVITY_TEMPLATES.ar, ...FALL_TEMPLATES.ar, ...E2EE_DEVICE_TEMPLATES.ar, ...LOCATION_SHARE_TEMPLATES.ar, ...COMMUNITY_TEMPLATES.ar, ...GAME_TEMPLATES.ar,
+    ...BATTERY_TEMPLATES.ar, ...UNREACHABLE_TEMPLATES.ar, ...INACTIVITY_TEMPLATES.ar, ...FALL_TEMPLATES.ar, ...SOS_TEMPLATES.ar, ...UNWELL_TEMPLATES.ar, ...CALL_AVAILABILITY_TEMPLATES.ar, ...E2EE_DEVICE_TEMPLATES.ar, ...LOCATION_SHARE_TEMPLATES.ar, ...COMMUNITY_TEMPLATES.ar, ...GAME_TEMPLATES.ar,
     'repost': 'أعاد نشر {possObj}',
     'invitation.group': 'دعوة إلى مجموعة {title}',
     'invitation.direct': 'محادثة جديدة مع {actor}',
@@ -839,7 +842,7 @@ export const TEMPLATES: Record<NotificationLanguage, Templates> = {
     'contact.recentlyActiveBody': '正是打个招呼的好时机 👋',
     'contact.acquaintanceAction': '现在是你的熟人了',
     'contact.acquaintanceBody': '你们交流得足够多，已经互相认识了：这是个好的开始 👋',
-    ...BATTERY_TEMPLATES['zh-Hans'], ...UNREACHABLE_TEMPLATES['zh-Hans'], ...INACTIVITY_TEMPLATES['zh-Hans'], ...FALL_TEMPLATES['zh-Hans'], ...E2EE_DEVICE_TEMPLATES['zh-Hans'], ...LOCATION_SHARE_TEMPLATES['zh-Hans'], ...COMMUNITY_TEMPLATES['zh-Hans'], ...GAME_TEMPLATES['zh-Hans'],
+    ...BATTERY_TEMPLATES['zh-Hans'], ...UNREACHABLE_TEMPLATES['zh-Hans'], ...INACTIVITY_TEMPLATES['zh-Hans'], ...FALL_TEMPLATES['zh-Hans'], ...SOS_TEMPLATES['zh-Hans'], ...UNWELL_TEMPLATES['zh-Hans'], ...CALL_AVAILABILITY_TEMPLATES['zh-Hans'], ...E2EE_DEVICE_TEMPLATES['zh-Hans'], ...LOCATION_SHARE_TEMPLATES['zh-Hans'], ...COMMUNITY_TEMPLATES['zh-Hans'], ...GAME_TEMPLATES['zh-Hans'],
     'repost': '转发了{possObj}',
     'invitation.group': '邀请你加入群组 {title}',
     'invitation.direct': '与 {actor} 的新对话',

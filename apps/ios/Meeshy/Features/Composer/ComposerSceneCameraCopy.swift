@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import MeeshyUI
 
 /// **Le vocabulaire du viseur** (#4080, vue `2b`).
@@ -136,11 +137,10 @@ enum ComposerSceneCameraCopy {
                defaultValue: "Changer d'objectif", bundle: .main)
     }
 
-    /// **La sortie du viseur.** « Annuler » serait faux — rien n'est annulé,
-    /// la scène revient telle qu'elle était. Le mot dit ce qu'on RETROUVE.
-    static var disarmLabel: String {
-        String(localized: "composer.camera.disarm",
-               defaultValue: "Revenir à la scène", bundle: .main)
+    /// **La sortie du viseur.** « Annuler » serait faux — rien n'est annulé.
+    /// Le mot dit ce qu'on RETROUVE, et c'est l'hôte qui le sait (#22114).
+    static func disarmLabel(_ exit: ComposerCaptureExit, bundle: Bundle = .main) -> String {
+        String(localized: String.LocalizationValue(exit.labelKey), bundle: bundle)
     }
 
     /// **La scène vide dit UNE ligne** (#13899, inventaire B13 du composer
@@ -217,6 +217,31 @@ enum ComposerSceneCameraCopy {
             return String(localized: "camera.record.start",
                           defaultValue: "Démarrer l'enregistrement", bundle: .main)
         }
+    }
+}
+
+/// **Ce que la croix du viseur rend** (#22114) : la scène du composeur, ou,
+/// ouvert depuis une conversation qui n'en a pas, rien — la caméra se ferme.
+nonisolated enum ComposerCaptureExit: Equatable, Sendable {
+    case backToScene
+    case closeCamera
+
+    var labelKey: String {
+        switch self {
+        case .backToScene: return "composer.camera.disarm"
+        case .closeCamera: return "composer.camera.close"
+        }
+    }
+}
+
+private struct CaptureExitKey: EnvironmentKey {
+    static let defaultValue = ComposerCaptureExit.backToScene
+}
+
+extension EnvironmentValues {
+    var captureExit: ComposerCaptureExit {
+        get { self[CaptureExitKey.self] }
+        set { self[CaptureExitKey.self] = newValue }
     }
 }
 

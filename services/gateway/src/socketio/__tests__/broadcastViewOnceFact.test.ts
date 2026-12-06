@@ -9,8 +9,10 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect, jest } from '@jest/globals';
+import { describe, it, expect, jest, afterEach } from '@jest/globals';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
+import { setSharedDeliveryQueue } from '../../services/delivery-queue-registry';
 import { broadcastViewOnceFact } from '../broadcastViewOnceFact';
 import { LIVE_AUDIENCE_SCAN_CAP } from '../conversationAudienceRooms';
 import { liveParticipantTable } from '../../__tests__/helpers/live-audience-double';
@@ -248,5 +250,183 @@ describe('l’audience nommée est TRONQUÉE, plus jamais jetée (#20007)', () =
     expect(rooms).toContain('user:u-000000');
     expect(rooms).toContain('user:u-002000');
     expect(table.lastArgs()).toMatchObject({ take: LIVE_AUDIENCE_SCAN_CAP + 1 });
+  });
+});
+
+/**
+ * #20306 — L'OUVREUR EST LE SEUL PARTICIPANT QUE LA FILE NE POUVAIT PAS
+ * SERVIR, et c'est le seul dont la rangée doit se sceller.
+ *
+ * `enqueueOfflineMessageMutation` décide de l'audience par
+ * `connectedUsers.has(queueKey)`, et la clé est le COMPTE : l'appareil qui
+ * vient d'ouvrir en fournit une, donc le prédicat répondait toujours
+ * « joignable » pour l'ouvreur — en mesurant la présence de l'ÉMETTEUR. Les
+ * autres appareils du même compte n'étaient donc jamais enfilés.
+ *
+ * La porte inconditionnelle (`enqueuePersonalMessageMark`) existe pour cette
+ * audience exacte depuis #16688 ; elle n'avait pas été appliquée ici.
+ */
+describe('l’ouverture rejoint les AUTRES appareils de l’ouvreur (#20306)', () => {
+  type Written = { readonly userId: string; readonly entry: QueuedMessagePayload };
+
+  const markQueueInto = (written: Written[]) =>
+    setSharedDeliveryQueue({
+      purgeMessage: async () => 0,
+      enqueue: async (userId: string, entry: QueuedMessagePayload) => {
+        written.push({ userId, entry });
+      },
+    });
+
+  afterEach(() => setSharedDeliveryQueue(undefined));
+
+  it('enfile le fait NOMINATIF sous la clé de l’ouvreur, en plus des entrées anonymes des absents', async () => {
+    const written: Written[] = [];
+    markQueueInto(written);
+    const { manager } = managerInto([]);
+
+    await broadcastViewOnceFact({
+      prisma: prismaOf(participants()) as never,
+      manager: manager as never,
+      conversationId: CONV,
+      messageId: 'm-1',
+      eventType: 'consumed',
+      payload: consumedPayload,
+    });
+    await flush();
+
+    expect(written).toHaveLength(1);
+    expect(written[0].userId).toBe('u-reader');
+    expect(written[0].entry.eventType).toBe('consumed');
+    expect(written[0].entry.payload).toMatchObject({ userId: 'u-reader', participantId: 'p-reader' });
+  });
+
+  /**
+   * La garde du cycle 213 reste entière : l'identité de l'ouvreur n'entre que
+   * dans SA file. Celle-ci est drainée par ses seules sockets — un compte ne
+   * lit pas la file d'un autre — donc rien n'apprend à un tiers qui a ouvert.
+   */
+  it('ATTAQUE — le fait nominatif n’est écrit sous AUCUNE autre clé que celle de l’ouvreur', async () => {
+    const written: Written[] = [];
+    markQueueInto(written);
+    const { manager, enqueue } = managerInto([]);
+
+    await broadcastViewOnceFact({
+      prisma: prismaOf(participants()) as never,
+      manager: manager as never,
+      conversationId: CONV,
+      messageId: 'm-1',
+      eventType: 'consumed',
+      payload: consumedPayload,
+    });
+    await flush();
+
+    expect(written.map((w) => w.userId)).toEqual(['u-reader']);
+    // L'éventail de CONVERSATION, lui, ne nomme toujours personne.
+    expect(JSON.stringify(enqueue.mock.calls)).not.toContain('u-reader');
+    expect(JSON.stringify(enqueue.mock.calls)).not.toContain('p-reader');
+  });
+
+  it('une purge de vue unique n’est pas une ouverture : rien n’est enfilé pour personne en particulier', async () => {
+    const written: Written[] = [];
+    markQueueInto(written);
+    const { manager } = managerInto([]);
+
+    await broadcastViewOnceFact({
+      prisma: prismaOf(participants()) as never,
+      manager: manager as never,
+      conversationId: CONV,
+      messageId: 'm-1',
+      eventType: 'view-once-purged',
+      payload: { messageId: 'm-1', conversationId: CONV },
+    });
+    await flush();
+
+    expect(written).toHaveLength(0);
+  });
+
+  it('ne lève jamais quand la porte des marques personnelles tombe', async () => {
+    setSharedDeliveryQueue({
+      purgeMessage: async () => 0,
+      enqueue: async () => {
+        throw new Error('redis down');
+      },
+    });
+    const { manager } = managerInto([]);
+
+    await expect(
+      broadcastViewOnceFact({
+        prisma: prismaOf(participants()) as never,
+        manager: manager as never,
+        conversationId: CONV,
+        messageId: 'm-1',
+        eventType: 'consumed',
+        payload: consumedPayload,
+      }),
+    ).resolves.toBeUndefined();
+  });
+});
+
+/**
+ * #20306 — LE RECOURS DURABLE NE DÉPEND PAS DU TRANSPORT VIVANT.
+ *
+ * `broadcastViewOnceFact` refuse tôt sur un `manager` absent (démarrage,
+ * arrêt, Socket.IO non monté) : rien à émettre, rien à enfiler par la porte de
+ * conversation, qui passe PAR ce manager. La porte des marques personnelles, au
+ * contraire, résout sa file par le REGISTRE — elle n'a aucun besoin du
+ * transport.
+ *
+ * Posée APRÈS ce refus, elle aurait privé l'appareil éteint de l'entrée qui
+ * existe précisément pour lui, au moment où il en a le plus besoin, et pour une
+ * raison sans rapport. C'est l'inverse de l'arbitrage que ce chemin tient
+ * partout ailleurs : « l'échéance est durable, l'annonce ne l'est pas ».
+ */
+describe('la file de l’ouvreur ne dépend pas du transport vivant (#20306)', () => {
+  type Written = { readonly userId: string; readonly entry: QueuedMessagePayload };
+
+  afterEach(() => setSharedDeliveryQueue(undefined));
+
+  it('sans manager Socket.IO, le fait nominatif est enfilé quand même', async () => {
+    const written: Written[] = [];
+    setSharedDeliveryQueue({
+      purgeMessage: async () => 0,
+      enqueue: async (userId: string, entry: QueuedMessagePayload) => {
+        written.push({ userId, entry });
+      },
+    });
+
+    await broadcastViewOnceFact({
+      prisma: prismaOf(participants()) as never,
+      manager: null,
+      conversationId: CONV,
+      messageId: 'm-1',
+      eventType: 'consumed',
+      payload: consumedPayload,
+    });
+    await flush();
+
+    expect(written.map((w) => w.userId)).toEqual(['u-reader']);
+    expect(written[0].entry.payload).toMatchObject({ userId: 'u-reader' });
+  });
+
+  it('sans manager, une PURGE n’enfile toujours rien — elle ne nomme personne', async () => {
+    const written: Written[] = [];
+    setSharedDeliveryQueue({
+      purgeMessage: async () => 0,
+      enqueue: async (userId: string, entry: QueuedMessagePayload) => {
+        written.push({ userId, entry });
+      },
+    });
+
+    await broadcastViewOnceFact({
+      prisma: prismaOf(participants()) as never,
+      manager: undefined,
+      conversationId: CONV,
+      messageId: 'm-1',
+      eventType: 'view-once-purged',
+      payload: { messageId: 'm-1', conversationId: CONV },
+    });
+    await flush();
+
+    expect(written).toHaveLength(0);
   });
 });

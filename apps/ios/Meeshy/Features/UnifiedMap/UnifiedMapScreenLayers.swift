@@ -25,12 +25,19 @@ struct UnifiedMapPeoplePins: View {
     let selectedId: String?
     let me: SharedLocationFix?
     let meShare: LocationMapOwnShare
+    let meFace: UnifiedMapPersonFace?
+    let meId: String?
+    let meIsSelected: Bool
+    let meBattery: UnifiedMapSelfBattery?
     let isOffline: Bool
     let dress: LocationMapPinDress
     let onSelect: (String) -> Void
+    let onSelectMe: () -> Void
 
     var body: some View {
         LocationMapPinsLayer(viewport: holder.viewport, pins: pins, selectedId: selectedId, me: me, meShare: meShare,
+                             meFace: meFace, meId: meId, meIsSelected: meIsSelected, meBattery: meBattery,
+                             onSelectMe: onSelectMe,
                              isOffline: isOffline, onSelect: onSelect, dress: dress)
     }
 }
@@ -85,25 +92,6 @@ struct UnifiedMapViewersCapsule: View {
     }
 }
 
-/// Le rail sur un cache vide (planche E4) : trois pastilles d'attente, jamais un indicateur plein écran.
-struct UnifiedMapRailSkeleton: View {
-    static let count = 3
-
-    var body: some View {
-        VStack(spacing: MeeshySpacing.xsPlus) {
-            ForEach(0..<Self.count, id: \.self) { _ in
-                MeeshySkeleton(shape: .circle(diameter: Double(UnifiedMapPeopleRail.avatarSize)))
-                    .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-            }
-        }
-        .padding(MeeshySpacing.sm)
-        .meeshyGlass(in: Capsule(), tone: .theme)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(UnifiedMapScreenCopy.railLoading)
-        .accessibilityIdentifier("unifiedMap.rail.skeleton")
-    }
-}
-
 /// Une ligne de la colonne des personnes (grand écran) : qui, et à quelle distance de moi.
 struct UnifiedMapColumnRow: Identifiable, Equatable {
     let id: String
@@ -134,8 +122,6 @@ struct UnifiedMapColumnRow: Identifiable, Equatable {
 struct UnifiedMapPeopleColumn: View {
     let rows: [UnifiedMapColumnRow]
     let faces: [String: UnifiedMapPersonFace]
-    /// Ce que la colonne dit quand personne ne me partage sa position ; `nil` tant qu'on ne le sait pas.
-    let emptyText: String?
     let onPerson: (String) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -150,13 +136,6 @@ struct UnifiedMapPeopleColumn: View {
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
                     .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
                     .accessibilityAddTraits(.isHeader)
-                if rows.isEmpty, let emptyText {
-                    Text(emptyText)
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                        .foregroundStyle(MeeshyColors.textMuted(isDark: isDark))
-                        .padding(.vertical, MeeshySpacing.sm)
-                        .accessibilityIdentifier("unifiedMap.column.empty")
-                }
                 ForEach(rows) { row in
                     Button(action: { onPerson(row.id) }) { label(row) }
                         .buttonStyle(.plain)
@@ -192,35 +171,5 @@ struct UnifiedMapPeopleColumn: View {
         .frame(minHeight: MeeshyControlSize.tapTarget)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// UN ÉTAT VIDE POSÉ SUR LA CARTE, jamais à sa place : « personne ne te partage sa position » (planche E1), ou la
-/// personne attendue qui ne partage pas. Deux sorties au plus ; la couche Publications reste vivante dessous.
-struct UnifiedMapEmptyCard: View {
-    let title: String
-    let message: String
-    let primary: MeeshyStateBlockAction?
-    let secondary: MeeshyStateBlockAction?
-    let glyph: String
-    /// `nil` : l'état ne se ferme pas (il part quand quelqu'un partage).
-    let onClose: (() -> Void)?
-
-    var body: some View {
-        MeeshyStateBlock(kind: .empty, title: title, message: message, primary: primary, secondary: secondary,
-                         art: .glyph, size: .compact) {
-            Image(systemName: glyph)
-        }
-        .padding(MeeshySpacing.lg)
-        .frame(maxWidth: CGFloat(UnifiedMapCardRow.maximumCardWidth))
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
-        .overlay(alignment: .topTrailing) {
-            if let onClose {
-                MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapPublicationCopy.zoneClose, size: .s36,
-                                  action: onClose)
-                    .padding(MeeshySpacing.sm)
-            }
-        }
-        .accessibilityIdentifier("unifiedMap.empty")
     }
 }

@@ -61,9 +61,8 @@ import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
 import me.meeshy.ui.component.chrome.CollapsibleHeaderPage
 import me.meeshy.ui.component.chrome.MeeshyBackground
-import me.meeshy.ui.component.sleep.SleepSharingSection
-import me.meeshy.ui.component.motion.MotionSharingSection
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.component.sharing.OwnSharingSettings
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.profile.ProfileFullscreenImage
 import me.meeshy.ui.profile.ProfileFullscreenImageViewer
@@ -73,12 +72,6 @@ import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.R as UiR
 import me.meeshy.sdk.model.composer.look.ComposerLookPerson
-import me.meeshy.ui.component.battery.BatterySharingSwitch
-import me.meeshy.ui.component.fall.FallSelfNotice
-import me.meeshy.ui.component.inactivity.InactivityDelaySetting
-import me.meeshy.ui.component.localtime.LocalTimeSharingSwitch
-import me.meeshy.ui.component.phonecall.PhoneCallSharingSwitch
-import me.meeshy.ui.component.phonereachability.PhoneReachabilitySharingSwitch
 import me.meeshy.ui.component.retouch.EntityImageRetouchHost
 import me.meeshy.ui.component.retouch.rememberEntityImageRetouch
 import me.meeshy.ui.component.retouch.rememberEntityImagePicker
@@ -103,6 +96,8 @@ fun OwnProfileScreen(
     onOpenStats: (() -> Unit)? = null,
     onOpenProgression: (() -> Unit)? = null,
     onOpenDecor: (() -> Unit)? = null,
+    onOpenStarred: (() -> Unit)? = null,
+    onOpenSaved: (() -> Unit)? = null,
     onMoodTap: (() -> Unit)? = null,
     viewModel: OwnProfileViewModel = hiltViewModel(),
     uploadViewModel: AvatarBannerUploadViewModel = hiltViewModel(),
@@ -159,6 +154,8 @@ fun OwnProfileScreen(
                     onOpenStats = onOpenStats,
                     onOpenProgression = onOpenProgression,
                     onOpenDecor = onOpenDecor,
+                    onOpenStarred = onOpenStarred,
+                    onOpenSaved = onOpenSaved,
                     onOpenFriendRequests = onOpenFriendRequests,
                     onViewPosts = onViewPosts,
                 ),
@@ -294,9 +291,11 @@ internal fun OwnProfileBody(
             val canOpenStats = destinations.onOpenStats != null
             val canOpenProgression = destinations.onOpenProgression != null
             val canOpenDecor = destinations.onOpenDecor != null
+            val canOpenSavedContent = destinations.onOpenStarred != null || destinations.onOpenSaved != null
             val presentation = remember(
                 user, state.isEditing, state.systemLanguage, state.regionalLanguage, state.customDestinationLanguage,
                 state.stats, state.pendingFriendRequests, canOpenStats, canOpenProgression, canOpenDecor,
+                canOpenSavedContent,
             ) {
                 OwnProfileSectionsPresenter.present(
                     OwnProfileSectionsInput(
@@ -310,6 +309,7 @@ internal fun OwnProfileBody(
                         canOpenStats = canOpenStats,
                         canOpenProgression = canOpenProgression,
                         canOpenDecor = canOpenDecor,
+                        canOpenSavedContent = canOpenSavedContent,
                     ),
                 )
             }
@@ -334,22 +334,8 @@ internal fun OwnProfileBody(
             )
             // Ma dernière position connue (#20242) : le bloc héros, seulement quand ma position part et que l'appareil la connaît.
             ownPosition()
-            // Partager ma batterie, pour tous (#14147) : la coupure globale, côté émetteur, dans MON profil.
-            BatterySharingSwitch()
-            // Prévenir mes Proches si mon téléphone est injoignable (#18737) : la coupure globale, dans MON profil.
-            PhoneReachabilitySharingSwitch()
-            // Vérification d'inactivité (#18738) : 6 h / 12 h / 24 h / Désactivée, pour tous, dans MON profil.
-            InactivityDelaySetting()
-            // Montrer à mes Sangs que je suis en appel (#18753) : la coupure globale, collecte comprise, dans MON profil.
-            PhoneCallSharingSwitch()
-            // Partager mon heure locale avec mes Amis (#18739) : la coupure globale, dans MON profil.
-            LocalTimeSharingSwitch()
-            // Partager mon sommeil (#18740) : l'accord global, jamais coché d'avance, et la correction à la main.
-            SleepSharingSection()
-            // Partager mon mode de déplacement (#18742) : la coupure globale, ce qui part, à qui, comment l'arrêter.
-            MotionSharingSection()
-            // Détection de chute (#18748) : elle n'existe pas sur Android, et la ligne le dit (Apple Watch + app iPhone).
-            FallSelfNotice()
+            // Ce qui part avec ma position (#21574) : la même source que la roue de ma fiche sur la carte.
+            OwnSharingSettings()
         }
         Spacer(Modifier.height(MeeshySpacing.xxxl + MeeshySpacing.sm))
     }

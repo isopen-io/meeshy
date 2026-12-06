@@ -11,7 +11,7 @@
 |---|---|
 | **Base de départ** de chaque itération web | `origin/dev` (resync à chaque tour) |
 | **Cible de la PR** | `dev` |
-| Branche de travail de la session courante | `claude/practical-fermat-hdx5za` |
+| Branche de travail de la session courante | `claude/practical-fermat-lk18rp` |
 
 **Pourquoi `dev` et non `main`.** La directive porteur (CLAUDE.md §🚦) tranche :
 `dev` **est le staging**, et Claude y est autonome sur tout — toute PR vers `dev`
@@ -64,7 +64,52 @@ normal.
 | **97w** | 2026-11-27 | `claude/practical-fermat-3gkfko` | [#20648](https://github.com/isopen-io/meeshy/pull/20648) → `dev` | ✅ mergé |
 | **98w** | 2026-11-28 | `claude/practical-fermat-6d9m0i` | [#20793](https://github.com/isopen-io/meeshy/pull/20793) → `dev` | ✅ mergé |
 | **99w** | 2026-11-29 | `claude/practical-fermat-gud0kh` | [#20938](https://github.com/isopen-io/meeshy/pull/20938) → `dev` | ✅ mergé |
-| **100w** | 2026-11-30 | `claude/practical-fermat-hdx5za` | [#21111](https://github.com/isopen-io/meeshy/pull/21111) → `dev` | ⏳ ouverte |
+| **100w** | 2026-11-30 | `claude/practical-fermat-hdx5za` | [#21111](https://github.com/isopen-io/meeshy/pull/21111) → `dev` | ✅ mergé |
+| **101w** | 2026-12-01 | `claude/practical-fermat-7ehxqt` | → `dev` | ✅ mergé |
+| **102w** | 2026-12-02 | `claude/practical-fermat-7ehxqt` | → `dev` | ✅ mergé |
+| **103w** | 2026-12-05 | `claude/practical-fermat-7ehxqt` | → `dev` | ✅ mergé |
+| **104w** | 2026-12-06 | `claude/practical-fermat-lk18rp` | → `dev` | ⏳ ouverte |
+
+**104w** — i18n (dim. 5) / cohérence des trois résolveurs 429 (dim. 6) / UX d'échec (dim. 8) /
+maintenabilité site-unique (dim. 11) / parité iOS : **la prose d'échec de l'écran MOT DE PASSE OUBLIÉ
+était en français brut** — suite directe de 101w→103w, item 1 de la liste d'épuration léguée par 103w.
+`resolveForgotPasswordOutcome` repliait DEUX cas dans un `{ kind: 'failed', message }` au littéral
+français : 429 → `FORGOT_PASSWORD_RATE_LIMITED_MESSAGE` (« Trop de demandes… »), générique →
+`AUTH_GENERIC_FAILURE_MESSAGE + code`. Correction architecturale alignée sur le motif propre du module
+(le résolveur rend des KINDS, l'écran traduit, comme `offline`/`invalid-email` déjà) : nouveau kind
+`rate-limited` (**cohérence** avec `resolveVerifyEmailOutcome`/`resolveResetPasswordOutcome` qui le
+distinguaient déjà — le 429 de forgot était la seule divergence), `failed` ne porte plus que `code`.
+Deux clés NEUVES ×7 locales — `forgotPassword.error.rateLimited`, `forgotPassword.error.generic`
+(`{code}`). **Réutilisation de `login.error.*`/`magicLink.error.generic` REFUSÉE** : leur texte nomme un
+autre contexte (« tentatives de connexion », « vérification du lien ») et mentirait ici. `FORGOT_PASSWORD_RATE_LIMITED_MESSAGE`
+retiré (orphelin) ; `AUTH_GENERIC_FAILURE_MESSAGE` gardé (verify/reset → 105w). Témoins NEUFS atteignant
+le pixel (`role="alert"`, fr≠en, jamais `error` brut). Gates : `auth-feedback`+`forgot-password` **93/93**
+(+6) · `i18n-catalog` **12/12** (51 626 assertions) · `tsc` 0 · `measure-weight` exit 0 (**104,68 Ko <
+105**, aucun cliquet) · harmonie exit 0. **Écarté, ne pas reproposer** : `placeLoginFailure` (101w),
+`placeSignupFailure` (102w), `placeMagicLinkValidationFailure` (103w), `resolveForgotPasswordOutcome`
+(104w). Suite 105w : `resolveVerifyEmailOutcome`, puis `resolveResetPasswordOutcome` (puis retrait de
+`AUTH_GENERIC_FAILURE_MESSAGE`), puis `conversation-new/group.ts`. Analyse :
+`docs/analyses/uiux/2026-12-06-iteration-104w.md`.
+
+**103w** — i18n (dim. 5) / UX de l'échec (dim. 8) / cohérence (dim. 6) / maintenabilité site-unique
+(dim. 11) / parité iOS : **la prose d'échec de la VALIDATION DU LIEN MAGIQUE était en français brut** sur
+un écran par ailleurs entièrement traduit (`magicLink.*`) — suite directe de 101w (connexion) et 102w
+(inscription), le plus petit des restants de la famille « erreurs auth en dur ».
+`placeMagicLinkValidationFailure(failure)` rendait trois littéraux FR (`NETWORK_UNAVAILABLE_MESSAGE`,
+`MAGIC_LINK_INVALID_MESSAGE`, `AUTH_GENERIC_FAILURE_MESSAGE + code`). Correction SURGICAL avec
+réutilisation maximale : la fonction reçoit `language` (déjà en portée au site d'appel), offline →
+`magicLink.offline` (clé **réutilisée**), 400 → `magicLink.invalid.title` (clé **réutilisée**, l'écran
+rendait déjà ce titre), générique → `magicLink.error.generic` (**UNE** clé neuve ×7, `{code}` en
+paramètre). Consts `NETWORK_UNAVAILABLE_MESSAGE` (orphelin) et `MAGIC_LINK_INVALID_MESSAGE` retirés ;
+`AUTH_GENERIC_FAILURE_MESSAGE` gardé (flux forgot/verify/reset non migrés → 104w). Parité iOS :
+`MagicLinkView.swift` / `auth.magiclink.error.generic`, lu sans dette nouvelle. Témoin NEUF discriminant
+(fr≠en, `== translate`, `{code}` en paramètre, jamais `error` brut). Gates : `auth-feedback` **77/77**
+(+3) · `i18n-catalog` **12/12** (51269 assertions) · `email-owner` 4/4 · `tsc` 0 · `measure-weight`
+exit 0 (**aucun cliquet** : 231,49 Ko < 232, réutilisation de 2 clés sur 3) · harmonie exit 0. **Écarté,
+ne pas reproposer** : `placeLoginFailure` (101w), `placeSignupFailure` (102w),
+`placeMagicLinkValidationFailure` (103w) — tous soldés i18n. Suite 104w :
+`resolveForgotPasswordOutcome`, puis verify/reset, puis `conversation-new/group.ts`. Analyse :
+`docs/analyses/uiux/2026-12-05-iteration-103w.md`.
 
 **100w** — i18n / typographie de la langue (dim. 5) / cohérence (dim. 6) / parité iOS : **le DERNIER
 pourcentage visible du produit non localisé.** `message-receipts-sheet.tsx` (`PlaybackRow`) peignait

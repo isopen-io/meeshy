@@ -42,6 +42,7 @@ import { JoinCommunitySchema } from './join-body';
 import { clickGeo } from '../tracking-links/click-geo';
 import { admitCommunityMember, requestCommunityEntry } from './admission';
 import { memberDeparture, memberReturn } from '../../services/community-activity-pair';
+import { activeMemberCountsOf, isCommunitySteward, memberPreviewsOf, MEMBER_PREVIEW_LIMIT } from './mine-faces';
 
 const logger = enhancedLogger.child({ module: 'CommunityMembershipRoutes' });
 
@@ -82,7 +83,23 @@ export async function registerMembershipRoutes(
                   avatar: { type: 'string', nullable: true },
                   isPrivate: { type: 'boolean' },
                   role: { type: 'string' },
-                  joinLinkPaused: { type: 'boolean', description: 'Whether a steward paused the community entry link (#19661, #20255). The pause instant is served by the detail to stewards only, never here' }
+                  joinLinkPaused: { type: 'boolean', description: 'Whether a steward paused the community entry link (#19661, #20255). The pause instant is served by the detail to stewards only, never here' },
+                  isActive: { type: 'boolean', description: 'Always true here: deactivated communities are not listed (#8876). Required by the iOS link card decoder (#19497)' },
+                  createdAt: { type: 'string', format: 'date-time' },
+                  memberCount: { type: 'integer', description: 'Active members of the community (#19497)' },
+                  memberPreviews: {
+                    type: 'array',
+                    maxItems: MEMBER_PREVIEW_LIMIT,
+                    description: 'Steward rows only (admin, moderator): up to three most recent active members, a face and nothing else — no presence, role or contact (#19497)',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        name: { type: 'string' },
+                        avatar: { type: 'string', nullable: true }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -122,17 +139,31 @@ export async function registerMembershipRoutes(
               identifier: true,
               avatar: true,
               isPrivate: true,
-              joinLinkPausedAt: true
+              joinLinkPausedAt: true,
+              isActive: true,
+              createdAt: true
             }
           }
         }
       });
 
-      const data = memberships.map(({ community: { joinLinkPausedAt, ...community }, role }) => ({
-        ...communityTextAsWritten(community),
-        role,
-        joinLinkPaused: joinLinkStateFor(joinLinkPausedAt, null).joinLinkPaused
-      }));
+      const communityIds = memberships.map(({ community }) => community.id);
+      const stewardedIds = memberships.filter(({ role }) => isCommunitySteward(role)).map(({ community }) => community.id);
+      const [counts, previews] = await Promise.all([
+        activeMemberCountsOf(fastify.prisma, communityIds),
+        memberPreviewsOf(fastify.prisma, stewardedIds)
+      ]);
+
+      const data = memberships.map(({ community: { joinLinkPausedAt, ...community }, role }) => {
+        const faces = previews.get(community.id);
+        return {
+          ...communityTextAsWritten(community),
+          role,
+          joinLinkPaused: joinLinkStateFor(joinLinkPausedAt, null).joinLinkPaused,
+          memberCount: counts.get(community.id) ?? 0,
+          ...(faces ? { memberPreviews: faces } : {})
+        };
+      });
 
       return sendSuccess(reply, data);
     } catch (error) {

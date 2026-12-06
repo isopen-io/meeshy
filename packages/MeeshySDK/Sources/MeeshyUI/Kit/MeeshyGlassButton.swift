@@ -11,7 +11,7 @@ public struct MeeshyGlassButtonSymbol: View, Equatable {
     }
 
     public var body: some View {
-        Image(systemName: name)
+        Image(meeshySymbol: name)
     }
 }
 

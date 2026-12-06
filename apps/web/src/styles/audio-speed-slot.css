@@ -1,0 +1,42 @@
+/* LA PLACE DE LA VITESSE (#21529) — largeur fixe (le plus long libellé, « 1,75× »), la
+   pastille y entre en `transform` + `opacity` sur le rebond du kit. */
+@layer components {
+  .audio-speed-slot {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 2.75rem;
+  }
+
+  .audio-speed-slot > * {
+    animation: audio-speed-slot-in var(--motion-morph-duration) var(--motion-morph) both;
+  }
+}
+
+@keyframes audio-speed-slot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes audio-speed-slot-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audio-speed-slot > * {
+    animation-name: audio-speed-slot-fade;
+  }
+}

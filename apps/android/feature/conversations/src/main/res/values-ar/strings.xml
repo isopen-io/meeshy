@@ -9,9 +9,6 @@
     <string name="conversations_lock_title_unlock">إلغاء قفل المحادثة</string>
     <string name="conversations_lock_title_unlock_all">إلغاء قفل الكل</string>
     <string name="conversations_lock_subtitle_open">أدخل رمز %1$s لفتحها</string>
-    <string name="conversations_change_master_pin">تغيير رمز PIN الرئيسي</string>
-    <string name="conversations_lock_security_menu">إعدادات القفل</string>
-    <string name="conversations_unlock_all">إلغاء قفل كل المحادثات</string>
     <string name="conversations_lock_dots_a11y">تم إدخال %1$d من %2$d أرقام</string>
     <string name="conversations_action_remove_favorite">إزالة المفضلة</string>
     <string name="conversations_favorite_set_content_description">تعيين التفاعل المفضل %1$s</string>
@@ -37,7 +34,6 @@
     <string name="global_search_hint">ابحث في كل مكان…</string>
     <string name="new_conversation_error_blocked">لا يمكنك بدء محادثة مع هذا المستخدم.</string>
     <string name="links_community_detail_created_at">أُنشئ في</string>
-    <string name="links_community_detail_full_link">الرابط الكامل</string>
     <string name="links_community_detail_identifier">المعرّف</string>
     <string name="links_community_detail_informations">معلومات</string>
     <string name="links_community_detail_members">الأعضاء</string>

@@ -132,7 +132,7 @@ struct MessageReportDetailView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.title3)
                         .foregroundColor(accent)
-                        .transition(.scale.combined(with: .opacity))
+                        .meeshyPopTransition()
                         // Selection affordance — its meaning is now carried by the
                         // .isSelected trait below, so hide the glyph from VoiceOver.
                         .accessibilityHidden(true)

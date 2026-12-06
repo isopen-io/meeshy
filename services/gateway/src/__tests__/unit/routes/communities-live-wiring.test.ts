@@ -74,6 +74,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
     communityMember: {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       findMany: jest.fn<any>().mockResolvedValue([]),
+      groupBy: jest.fn<any>().mockResolvedValue([]),
       count: jest.fn<any>().mockResolvedValue(0),
       create: jest.fn<any>().mockResolvedValue({}),
       update: jest.fn<any>().mockResolvedValue({}),

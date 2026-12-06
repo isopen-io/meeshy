@@ -3,10 +3,6 @@ package me.meeshy.ui.component.message
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,9 +39,9 @@ import me.meeshy.sdk.model.composer.ComposerFocusBorderPolicy
 import me.meeshy.sdk.model.composer.ComposerPlaceholderFit
 import me.meeshy.sdk.model.composer.ComposerLineBounds
 import me.meeshy.sdk.model.composer.ComposerReturnKey
-import me.meeshy.ui.motion.meeshyEnter
-import me.meeshy.ui.motion.meeshyExit
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyGradients
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyRadius
@@ -109,8 +105,8 @@ public fun MessageComposerCapsule(
     ) {
         AnimatedVisibility(
             visible = leadingVisible,
-            enter = meeshyEnter(reduceMotion, fadeIn() + scaleIn(initialScale = MIC_FROM_SCALE)),
-            exit = meeshyExit(reduceMotion, fadeOut() + scaleOut(targetScale = MIC_FROM_SCALE)),
+            enter = meeshyPopIn(reduceMotion, initialScale = MIC_FROM_SCALE),
+            exit = meeshyPopOut(reduceMotion, targetScale = MIC_FROM_SCALE),
         ) {
             leading?.invoke()
         }

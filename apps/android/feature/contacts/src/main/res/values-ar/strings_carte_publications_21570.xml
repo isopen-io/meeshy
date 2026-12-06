@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La carte montre les publications proches et règle le partage de ma position (#21570, #21572, #21573, #21574). -->
+<resources>
+    <string name="map_publications_mode_a11y">المنشورات: %1$s</string>
+    <string name="map_publications_mode_density">الكثافة</string>
+    <string name="map_publications_mode_pins">الدبابيس</string>
+    <string name="map_publications_mode_list">القائمة</string>
+    <string name="map_publication_kind_post">المنشورات</string>
+    <string name="map_publication_kind_reel">الريلز</string>
+    <string name="map_publication_kind_story">القصص</string>
+    <string name="map_publication_open_post">فتح المنشور</string>
+    <string name="map_publication_open_reel">فتح الريل</string>
+    <string name="map_publication_open_story">فتح القصة</string>
+    <string name="map_publications_list_title">منشورات قريبة</string>
+    <string name="map_publications_stacked">منشورات هنا: %1$d</string>
+    <string name="map_self_pin">موقعي</string>
+    <string name="map_self_title">موقعي</string>
+    <string name="map_self_viewers_title">من يراني</string>
+    <string name="map_self_viewers_empty">لا أحد يرى موقعك</string>
+    <string name="map_self_share">مشاركة موقعي</string>
+    <string name="map_self_settings">ما يُرسل مع موقعي</string>
+    <string name="map_self_viewer_until">%1$s · حتى %2$s</string>
+    <string name="map_share_title">مشاركة موقعي</string>
+    <string name="map_share_people">مع من</string>
+    <string name="map_share_precision">ما يرونه</string>
+    <string name="map_share_duration">لأي مدة</string>
+    <string name="map_share_one_hour">ساعة</string>
+    <string name="map_share_eight_hours">8 ساعات</string>
+    <string name="map_share_send">مشاركة</string>
+    <string name="map_share_stop">إيقاف المشاركة مع %1$s</string>
+    <string name="map_share_empty">لا أحد في دوائرك بعد</string>
+    <string name="map_share_denied">الوصول إلى الموقع متوقف</string>
+    <string name="map_share_unavailable">موقعك غير متاح</string>
+    <string name="map_share_refused">رُفضت المشاركة</string>
+    <string name="map_share_stop_pending">سيُرسل الإيقاف عند عودة الاتصال</string>
+    <string name="map_share_replace_title">إظهار موقعك الحقيقي؟</string>
+    <string name="map_share_replace_message">جهاز آخر يعرض نقطة مختارة. سيحل موقعك محلها.</string>
+    <string name="map_share_replace_confirm">إظهار موقعي الحقيقي</string>
+    <string name="map_share_replace_keep">الاحتفاظ بالنقطة المختارة</string>
+    <string name="map_zone_title">منشورات هذه المنطقة</string>
+    <string name="map_zone_open">فتح منشورات هذه المنطقة</string>
+</resources>

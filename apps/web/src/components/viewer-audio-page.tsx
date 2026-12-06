@@ -7,22 +7,31 @@ import type { Attachment } from '@/lib/api/types';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useLoudnessLevel } from '@/lib/media/loudness-level';
+import { spectrumRestLevel } from '@/lib/talkie/talkie-spectrum';
+import { useSpectrumReading } from '@/lib/talkie/use-spectrum-reading';
+import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 import { useRememberSeenAttachment } from '@/lib/media/recent-media-scope';
 import { flag } from '@/lib/languages';
 import type { CarryProvider } from '@/lib/view/audio-carry-on-close';
 import { spokenLanguageName } from '@/lib/view/language-name';
 import { electAudio } from '@/lib/view/media';
-import { formatMediaTime, keyboardSeekTarget, PLAYBACK_SPEEDS, SEEK_STEP_SECONDS, seekFraction, speedLabel } from '@/lib/view/media-transport';
+import { formatMediaTime, SEEK_STEP_SECONDS } from '@/lib/view/media-transport';
+import { speedLabel } from '@/lib/view/playback-speeds';
+import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
 import { waveformOf } from '@/lib/view/message';
-import { karaokeSegments, karaokeTone, rovingSegmentIndex, segmentSeekTarget, type KaraokeTone } from '@/lib/view/transcript-karaoke';
+import { KARAOKE_TONE_MS, karaokeSegments, karaokeTone, rovingSegmentIndex, segmentSeekTarget, type KaraokeTone } from '@/lib/view/transcript-karaoke';
 import { useKaraokeIndex } from '@/lib/view/use-karaoke';
 import { useAudioOnDemand } from '@/lib/view/use-audio-on-demand';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { takeVideoHandoff } from '@/lib/view/video-handoff';
 
-import { Glyph, GlyphSvg } from './glyph';
-import { MEDIA_GLYPHS } from './glyphs-media';
-import { OnDemandNotice, TranscribeAction, TranslateOffers } from './viewer-audio-tools';
+import { nextPlaybackSpeed } from './audio-speed-pill';
+import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
+import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
+import { VoiceKindHeading } from './voice-bubble-parts';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
+import { OnDemandNotice, TranscribeAction, TranslateOffers, ViewerAudioChip } from './viewer-audio-tools';
 
 /**
  * LA PAGE AUDIO DE LA VISIONNEUSE (#8333) — miroir d'`AudioFullscreenPage`
@@ -64,9 +73,12 @@ export type ViewerAudioPageProps = {
 };
 
 const WAVE_BARS = 48;
-const PLAY_DISC_PX = 64;
-const SKIP_DISC_PX = 48;
+const SKIP_DISC_PX = 44;
+const RING_PX = MEESHY_AUDIO_PLAY_RING.large.ring;
+const PLAY_DATA = { 'data-viewer-audio-play': '' } as const;
+const POSITION_DATA = { 'data-viewer-audio-position': '' } as const;
 const COLUMN_MAX_PX = 560;
+const TRANSPORT_COLUMNS = 'minmax(0,1fr) auto auto auto minmax(0,1fr)';
 const TRANSCRIPT_MAX_PX = 168;
 
 const KARAOKE_STYLE: Readonly<Record<KaraokeTone, CSSProperties>> = {
@@ -81,18 +93,6 @@ const contain = (event: SyntheticEvent): void => event.stopPropagation();
 const containKeys = (event: ReactKeyboardEvent): void => {
   if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
 };
-
-const discStyle = (size: number, filled: boolean): CSSProperties => ({
-  width: size,
-  height: size,
-  backgroundColor: filled ? 'color-mix(in srgb, var(--color-on-media) 20%, transparent)' : 'transparent',
-});
-
-const pillStyle = (selected: boolean): CSSProperties => ({
-  minHeight: 44,
-  backgroundColor: selected ? 'color-mix(in srgb, var(--accent, var(--color-ios-brand)) 70%, transparent)' : 'color-mix(in srgb, var(--color-on-media) 10%, transparent)',
-  opacity: selected ? 1 : 0.8,
-});
 
 export default function ViewerAudioPage({
   attachment: received,
@@ -133,7 +133,7 @@ export default function ViewerAudioPage({
       ...(deps !== undefined ? { deps } : {}),
     },
   });
-  const { status, progress, position, duration, toggle, bind, seek, rate, setRate } = playback;
+  const { status, progress, position, duration, toggle, bind, seek, rate, setRate, buffering: waiting } = playback;
   const isPlaying = status === 'playing';
 
   useEffect(() => {
@@ -182,7 +182,8 @@ export default function ViewerAudioPage({
   );
   const trackSrc = track.url === '' ? '' : attachmentSrc(track.url);
   useRememberSeenAttachment({ element: audioElement, attachmentId: attachment.id, src: trackSrc, active: isActive });
-  const loudness = useLoudnessLevel({ element: audioElement, lufs: attachment.loudnessLufs, playsOriginal: !track.translated, src: trackSrc });
+  const presentation = audioPresentationOf(attachment);
+  const loudness = useLoudnessLevel({ element: audioElement, lufs: attachment.loudnessLufs, playsOriginal: !track.translated, src: trackSrc, wantsAnalyser: presentation.track === 'spectrum' });
 
   /* La reprise se lit sur ce qui jouait au DERNIER rendu : la fermeture
      démonte la page sans la re-rendre, et l'élément peut déjà être arrêté. */
@@ -239,10 +240,14 @@ export default function ViewerAudioPage({
     words[next]?.focus();
   };
   const waves = useMemo(() => waveformOf(attachment, WAVE_BARS), [attachment]);
+  const spectrum = useSpectrumReading({ element: audioElement, samples: waves, active: presentation.track === 'spectrum' });
+  const playToggle = (): void => {
+    spectrum.prime();
+    toggle();
+  };
 
   const seekAt = (event: ReactPointerEvent<HTMLElement>): void => {
-    const box = event.currentTarget.getBoundingClientRect();
-    seek(seekFraction({ clientX: event.clientX, left: box.left, width: box.width }) * totalSeconds);
+    seek(seekFractionIn(event.currentTarget, event.clientX) * totalSeconds);
   };
 
   const listenIn = (code: string): void => {
@@ -293,79 +298,19 @@ export default function ViewerAudioPage({
       />
 
       <div className="flex w-full flex-1 flex-col justify-center gap-5" style={{ maxWidth: COLUMN_MAX_PX }}>
-        <div className="flex items-center justify-center gap-2 text-mini tabular-nums opacity-70">
-          {pageCount > 1 ? (
+        {pageCount > 1 ? (
+          <div className="flex items-center justify-center gap-2 text-mini tabular-nums opacity-70">
             <span data-viewer-audio-counter className="rounded-full bg-scrim px-3 py-1 font-semibold">
               {pageIndex + 1} / {pageCount}
             </span>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
 
-        <div
-          aria-hidden
-          data-viewer-audio-wave
-          className="flex w-full cursor-pointer items-center gap-px"
-          style={{ height: 72 }}
-          onClick={contain}
-          onPointerDown={(event) => {
-            contain(event);
-            event.currentTarget.setPointerCapture?.(event.pointerId);
-            seekAt(event);
-          }}
-          onPointerMove={(event) => {
-            contain(event);
-            if (event.currentTarget.hasPointerCapture?.(event.pointerId) === true) seekAt(event);
-          }}
-          onPointerUp={contain}
-        >
-          {waves.map((height, index) => (
-            <span
-              key={index}
-              className="flex-1 rounded-full"
-              style={{
-                height: `${Math.max(10, height * 4)}%`,
-                backgroundColor: index / waves.length < fraction ? 'var(--accent, var(--color-ios-brand))' : 'var(--color-on-media)',
-                opacity: index / waves.length < fraction ? 1 : 0.35,
-              }}
-            />
-          ))}
-        </div>
-
-        <div className="flex items-center justify-center gap-10" onClick={contain} onPointerDown={contain} onKeyDown={containKeys}>
-          <button
-            type="button"
-            data-viewer-audio-skip="back"
-            aria-label={translate(language, 'media.audio.skip_back')}
-            className="relative grid place-items-center rounded-full text-mini font-bold tabular-nums"
-            style={discStyle(SKIP_DISC_PX, false)}
-            onClick={() => seek(Math.max(0, position - SEEK_STEP_SECONDS))}
-          >
-            −{SEEK_STEP_SECONDS}
-          </button>
-          <button
-            type="button"
-            data-viewer-audio-play
-            aria-label={translate(language, isPlaying ? 'media.audio.pause' : 'media.audio.play')}
-            className="grid place-items-center rounded-full"
-            style={discStyle(PLAY_DISC_PX, true)}
-            onClick={toggle}
-          >
-            {isPlaying ? <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={28} /> : <Glyph name="fillPlay" size={28} />}
-          </button>
-          <button
-            type="button"
-            data-viewer-audio-skip="forward"
-            aria-label={translate(language, 'media.audio.skip_forward')}
-            className="relative grid place-items-center rounded-full text-mini font-bold tabular-nums"
-            style={discStyle(SKIP_DISC_PX, false)}
-            onClick={() => seek(Math.min(totalSeconds, position + SEEK_STEP_SECONDS))}
-          >
-            +{SEEK_STEP_SECONDS}
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-2" onClick={contain} onPointerDown={contain} onKeyDown={containKeys}>
-          <span
+        <div className="flex flex-col gap-1" onClick={contain} onKeyDown={containKeys}>
+          {presentation.heading === null ? null : (
+            <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={attachment.originalName ?? ''} language={language} />
+          )}
+          <div
             role="slider"
             tabIndex={0}
             aria-label={translate(language, 'media.audio.position')}
@@ -373,49 +318,95 @@ export default function ViewerAudioPage({
             aria-valuemax={Math.max(1, Math.round(totalSeconds))}
             aria-valuenow={Math.round(position)}
             aria-valuetext={`${formatMediaTime(position)} / ${formatMediaTime(totalSeconds)}`}
-            className="relative block w-full cursor-pointer"
-            style={{ height: 24 }}
+            data-viewer-audio-wave
+            className="relative flex w-full cursor-pointer items-center gap-px rounded-chip focus-visible:outline-2 focus-visible:outline-offset-4"
+            style={{ height: 72 }}
             onPointerDown={(event) => {
+              contain(event);
               event.currentTarget.setPointerCapture?.(event.pointerId);
               seekAt(event);
             }}
             onPointerMove={(event) => {
+              contain(event);
               if (event.currentTarget.hasPointerCapture?.(event.pointerId) === true) seekAt(event);
             }}
+            onPointerUp={contain}
             onKeyDown={(event) => {
-              const target = keyboardSeekTarget({ key: event.key, position, duration: totalSeconds });
+              const target = keyboardSeekTargetIn(event.currentTarget, { key: event.key, position, duration: totalSeconds });
               if (target === null) return;
               event.preventDefault();
               event.stopPropagation();
               seek(target);
             }}
           >
-            <span className="absolute inset-x-0 rounded-full" style={{ top: 10, height: 4, backgroundColor: 'color-mix(in srgb, var(--color-on-media) 25%, transparent)' }} />
-            <span className="absolute start-0 rounded-full" style={{ top: 10, height: 4, width: `${fraction * 100}%`, backgroundColor: 'var(--accent, var(--color-ios-brand))' }} />
-            <span
-              className="absolute rounded-full bg-on-media"
-              style={{ top: 4, width: 16, height: 16, insetInlineStart: `calc(${fraction * 100}% - 8px)` }}
+            {presentation.track === 'progress' ? (
+              <MeeshyAudioCapsule media={audioElement} isPlaying={isPlaying} progress={progress} restingFraction={0} fallbackDuration={totalSeconds} height={12} trackTint="var(--color-on-media)" />
+            ) : presentation.track === 'spectrum' ? (
+              <MeeshyTalkieSpectrum reading={spectrum} playing={isPlaying && !waiting} restLevel={spectrumRestLevel({ samples: waves, fraction })} data={{ 'data-viewer-audio-spectrum': '' }} />
+            ) : (
+              waves.map((height, index) => (
+                <span
+                  key={index}
+                  className="flex-1 rounded-full"
+                  style={{
+                    height: `${Math.max(10, height * 4)}%`,
+                    backgroundColor: index / waves.length < fraction ? 'var(--accent, var(--color-ios-brand))' : 'var(--color-on-media)',
+                    opacity: index / waves.length < fraction ? 1 : 0.35,
+                  }}
+                />
+              ))
+            )}
+            {presentation.track === 'progress' ? null : (
+              <AudioWaveCounter media={audioElement} isPlaying={isPlaying} restingSeconds={0} seconds={position} stroke="var(--color-media-backdrop)" data={POSITION_DATA} />
+            )}
+          </div>
+          {presentation.track === 'progress' ? (
+            <AudioRemainingCounter media={audioElement} isPlaying={isPlaying} restingSeconds={totalSeconds} restingFraction={0} size="text-mini" className="self-end font-semibold opacity-70" />
+          ) : (
+            <span data-viewer-audio-duration className="self-end text-mini font-semibold tabular-nums opacity-70">
+              {formatMediaTime(totalSeconds)}
+            </span>
+          )}
+        </div>
+
+        <div data-viewer-audio-transport="" className="grid items-end gap-2 sm:gap-6" style={{ gridTemplateColumns: TRANSPORT_COLUMNS }} onClick={contain} onPointerDown={contain} onKeyDown={containKeys}>
+          <span className="flex min-w-0 items-center justify-end" style={{ height: RING_PX }}>
+            <ViewerAudioChip data-viewer-audio-speed={String(rate)} selected={rate !== 1} aria-label={`${translate(language, 'media.audio.speed')}, ${speedLabel(rate, language)}`} onClick={() => setRate(nextPlaybackSpeed(rate))}>
+              <span className="tabular-nums">{speedLabel(rate, language)}</span>
+            </ViewerAudioChip>
+          </span>
+          <span className="grid place-items-center" style={{ height: RING_PX }}>
+            <MeeshyGlassButton
+              label={translate(language, 'media.audio.skip_back')}
+              glyph={<span className="text-mini font-bold tabular-nums">−{SEEK_STEP_SECONDS}</span>}
+              size={SKIP_DISC_PX}
+              onPress={() => seek(Math.max(0, position - SEEK_STEP_SECONDS))}
+              data={{ 'data-viewer-audio-skip': 'back' }}
             />
           </span>
-          <div className="flex justify-between text-mini font-semibold tabular-nums opacity-70">
-            <span data-viewer-audio-position>{formatMediaTime(position)}</span>
-            <span data-viewer-audio-duration>{formatMediaTime(totalSeconds)}</span>
-          </div>
-          <div className="flex flex-wrap justify-center gap-2" role="group" aria-label={translate(language, 'media.audio.speed')}>
-            {PLAYBACK_SPEEDS.map((speed) => (
-              <button
-                key={speed}
-                type="button"
-                data-viewer-audio-speed={speed}
-                aria-pressed={rate === speed}
-                className="rounded-full px-3 text-mini font-bold tabular-nums"
-                style={pillStyle(rate === speed)}
-                onClick={() => setRate(speed)}
-              >
-                {speedLabel(speed, language)}
-              </button>
-            ))}
-          </div>
+          <MeeshyAudioPlayRing
+            media={audioElement}
+            isPlaying={isPlaying}
+            progress={fraction}
+            fallbackDuration={totalSeconds}
+            phase={status === 'error' ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+            size="large"
+            surface="frosted"
+            toggleLabel={translate(language, status === 'error' ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
+            progressLabel={translate(language, 'media.audio.position')}
+            onToggle={playToggle}
+            toggleData={PLAY_DATA}
+          />
+          <span className="grid place-items-center" style={{ height: RING_PX }}>
+            <MeeshyGlassButton
+              label={translate(language, 'media.audio.skip_forward')}
+              glyph={<span className="text-mini font-bold tabular-nums">+{SEEK_STEP_SECONDS}</span>}
+              size={SKIP_DISC_PX}
+              onPress={() => seek(Math.min(totalSeconds, position + SEEK_STEP_SECONDS))}
+              data={{ 'data-viewer-audio-skip': 'forward' }}
+            />
+          </span>
+          <span aria-hidden="true" />
         </div>
 
         {hasTranscript ? (
@@ -435,8 +426,8 @@ export default function ViewerAudioPage({
                       data-karaoke={karaokeTone(index, activeSegment)}
                       tabIndex={index === tabStop ? 0 : -1}
                       onFocus={() => setRovingIndex(index)}
-                      className="cursor-pointer"
-                      style={KARAOKE_STYLE[karaokeTone(index, activeSegment)]}
+                      className="cursor-pointer transition-[color,opacity]"
+                      style={{ ...KARAOKE_STYLE[karaokeTone(index, activeSegment)], transitionDuration: `${KARAOKE_TONE_MS}ms` }}
                       onClick={() => {
                         const target = segmentSeekTarget(segments, index);
                         if (target !== null) seek(target);
@@ -467,19 +458,10 @@ export default function ViewerAudioPage({
             onKeyDown={containKeys}
           >
             {versions.map((code) => (
-              <button
-                key={code}
-                type="button"
-                lang={code}
-                data-viewer-audio-language={code}
-                aria-pressed={code === track.language}
-                className="flex items-center gap-1 rounded-full px-3 text-mini font-semibold"
-                style={pillStyle(code === track.language)}
-                onClick={() => listenIn(code)}
-              >
+              <ViewerAudioChip key={code} lang={code} data-viewer-audio-language={code} aria-pressed={code === track.language} selected={code === track.language} onClick={() => listenIn(code)}>
                 <span aria-hidden>{flag(code)}</span>
                 <span>{spokenLanguageName(code)}</span>
-              </button>
+              </ViewerAudioChip>
             ))}
           </div>
         ) : null}

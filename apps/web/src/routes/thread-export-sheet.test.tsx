@@ -343,7 +343,7 @@ describe('MessageExportSheet — voir la carte, choisir son template, l’enregi
   test('une carte qui ne se peint pas le dit, et n’offre rien à enregistrer', async () => {
     const { host } = await mountSheet({ paintFails: true });
     expect(host.querySelector('[data-export-failed]') !== null).toBe(true);
-    expect(host.querySelector<HTMLButtonElement>('[data-export-save]')?.disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('[data-export-save]')?.getAttribute('aria-disabled')).toBe('true');
   });
 
   test('les options montrent le titre de la conversation et la date, ou masquent les auteurs', async () => {
@@ -428,6 +428,16 @@ describe('MessageExportSheet — voir la carte, choisir son template, l’enregi
     const { host } = await mountSheet();
     expect(host.querySelector('[data-export-save]')?.textContent).toBe('Sauvegarder');
     expect(host.querySelector('[data-export-share]')?.textContent).toBe('Partager');
+  });
+
+  test('les deux boutons sont ceux du kit : Sauvegarder à l’accent, Partager en verre, pleine largeur', async () => {
+    const { host } = await mountSheet();
+    const save = host.querySelector('[data-export-save]');
+    const share = host.querySelector('[data-export-share]');
+    expect(save?.getAttribute('data-kit-button')).toBe('');
+    expect(save?.getAttribute('data-kind')).toBe('accent');
+    expect(share?.getAttribute('data-kind')).toBe('glass');
+    expect([save?.getAttribute('data-width'), share?.getAttribute('data-width')]).toEqual(['fill', 'fill']);
   });
 
   test('« Partager » ouvre la feuille du système, compte le template et referme', async () => {

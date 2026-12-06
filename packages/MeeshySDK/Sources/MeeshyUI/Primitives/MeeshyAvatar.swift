@@ -295,6 +295,8 @@ public struct MeeshyAvatar: View {
     @State private var tapScale: CGFloat = 1.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.avatarCircleLevels) private var circleLevels
+    /// Toucher la pastille de cercle ouvre le lien avec la personne (« Notre cercle »), quand l'app le sait.
+    @Environment(\.avatarCircleTap) private var circleTap
     /// Le point a changé depuis l'apparition de l'avatar : seul un VRAI
     /// changement fait onduler « ici » — une liste qui s'affiche ne pulse pas.
     @State private var presenceChanged = false
@@ -352,18 +354,48 @@ public struct MeeshyAvatar: View {
         return circleLevels.level(for: circleUserId)
     }
 
+    /// La pastille se touche quand l'app sait ouvrir le lien : sa zone touchable est un disque borné à son coin de
+    /// l'avatar (`AvatarCircleBadge.touchSide`), sans changer son dessin. Son geste passe avant celui de l'avatar DANS
+    /// ce disque seulement : la photo, la story ou la fiche restent au reste de l'avatar.
     @ViewBuilder
     private var circleBadge: some View {
         if let level = shownCircle {
             let diameter = AvatarCircleBadge.diameter(avatarSize: context.size)
-            AvatarCircleBadgeView(level: level, diameter: diameter, ringColor: theme.backgroundPrimary)
+            let offset = AvatarCircleBadge.centerOffset(
+                avatarSize: context.size,
+                frameSize: effectiveStoryState == .none ? context.size : context.ringSize,
+                diameter: diameter
+            )
+            let badge = AvatarCircleBadgeView(level: level, diameter: diameter, ringColor: theme.backgroundPrimary)
                 .equatable()
-                .offset(AvatarCircleBadge.centerOffset(
-                    avatarSize: context.size,
-                    frameSize: effectiveStoryState == .none ? context.size : context.ringSize,
-                    diameter: diameter
-                ))
-                .allowsHitTesting(false)
+            if let circleTap, let userId = circleUserId,
+               AvatarCircleBadge.isTappable(hasAction: true, userId: userId) {
+                let touchSide = AvatarCircleBadge.touchSide(avatarSize: context.size, diameter: diameter)
+                badge
+                    .frame(width: touchSide, height: touchSide)
+                    .contentShape(Circle())
+                    .padding(-(touchSide - diameter) / 2)
+                    .onTapGesture {
+                        HapticFeedback.light()
+                        circleTap.open(userId, level)
+                    }
+                    .offset(offset)
+                    .accessibilityHidden(true)
+                    .accessibilityIdentifier("avatar.circleBadge")
+            } else {
+                badge
+                    .offset(offset)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// L'action VoiceOver de la pastille : « Voir notre cercle », seulement quand elle s'ouvre.
+    @ViewBuilder
+    private var circleAction: some View {
+        if let circleTap, let level = shownCircle, let userId = circleUserId,
+           AvatarCircleBadge.isTappable(hasAction: true, userId: userId) {
+            Button(AvatarCircleBadge.openLabel) { circleTap.open(userId, level) }
         }
     }
 
@@ -498,11 +530,17 @@ public struct MeeshyAvatar: View {
                     }
                 }
                 .accessibilityLabel(accessibilityName)
-                .accessibilityActions { presenceAction }
+                .accessibilityActions {
+                    presenceAction
+                    circleAction
+                }
         } else {
             loaded
                 .accessibilityLabel(accessibilityName)
-                .accessibilityActions { presenceAction }
+                .accessibilityActions {
+                    presenceAction
+                    circleAction
+                }
         }
     }
 
@@ -661,6 +699,8 @@ public struct MeeshyAvatar: View {
                 HapticFeedback.light()
                 onOnlineTap?()
             }
+            // Sans action de présence, le point ne prend pas le doigt : le toucher revient à l'avatar (#21707).
+            .allowsHitTesting(onOnlineTap != nil)
             .accessibilityHidden(true)
 
         // Pulse actif uniquement quand en ligne ET story ring visible ET enablePulse

@@ -400,6 +400,84 @@ describe('Le listing fusionné', () => {
 });
 
 /**
+ * La fiche d'une personne lit la demande de CETTE personne (#19450).
+ *
+ * Sans filtre par l'autre partie, la fiche chargeait la première page de TOUTES
+ * les demandes reçues (50) pour y chercher un identifiant : au-delà, une
+ * proposition de cercle disparaissait de la fiche, et chaque ouverture
+ * transportait les demandes de tiers.
+ */
+describe("Le listing filtré par l'autre partie (`peerId`)", () => {
+  const TIERS = '507f1f77bcf86cd799439033';
+
+  it("ne rend que les demandes entre l'appelant et cette personne, dans le sens demandé", async () => {
+    const { app, prisma } = await monter();
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `${PREFIXE}/friend-requests?direction=received&status=pending&peerId=${AUTRE}`,
+    });
+
+    expect(res.statusCode).toBe(200);
+    const where = (prisma.friendRequest.findMany as any).mock.calls[0][0].where;
+    expect(where.AND).toEqual(expect.arrayContaining([
+      { receiverId: MOI },
+      { OR: [{ senderId: AUTRE }, { receiverId: AUTRE }] },
+    ]));
+    await app.close();
+  });
+
+  it('se combine avec `direction=any` sans jamais élargir à un tiers', async () => {
+    const { app, prisma } = await monter();
+
+    await app.inject({ method: 'GET', url: `${PREFIXE}/friend-requests?direction=any&peerId=${AUTRE}` });
+
+    const where = (prisma.friendRequest.findMany as any).mock.calls[0][0].where;
+    expect(where.AND).toEqual(expect.arrayContaining([
+      { OR: [{ receiverId: MOI }, { senderId: MOI }] },
+      { OR: [{ senderId: AUTRE }, { receiverId: AUTRE }] },
+    ]));
+    expect(JSON.stringify(where)).not.toContain(TIERS);
+    await app.close();
+  });
+
+  it('refuse un `peerId` qui n\'est pas un identifiant, avant toute requête', async () => {
+    const { app, prisma } = await monter();
+
+    const res = await app.inject({ method: 'GET', url: `${PREFIXE}/friend-requests?peerId=pas-un-id` });
+
+    expect(res.statusCode).toBe(400);
+    expect(prisma.friendRequest.findMany).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("rend une liste VIDE pour une personne bloquée, sans interroger les demandes — rien ne se révèle", async () => {
+    const { app, prisma } = await monter({ emetteurBloque: [AUTRE] });
+    prisma.friendRequest.findMany = jest.fn<any>(async () => [
+      { id: 'x', senderId: AUTRE, receiverId: MOI, status: 'pending', createdAt: new Date('2026-08-03'), sender: PARTIE, receiver: PARTIE },
+    ]);
+
+    const res = await app.inject({ method: 'GET', url: `${PREFIXE}/friend-requests?peerId=${AUTRE}` });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual([]);
+    expect(res.json().pagination.hasMore).toBe(false);
+    expect(prisma.friendRequest.findMany).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('sans `peerId`, la requête ne change pas — un ancien client lit la même liste', async () => {
+    const { app, prisma } = await monter();
+
+    await app.inject({ method: 'GET', url: `${PREFIXE}/friend-requests?direction=received` });
+
+    const where = (prisma.friendRequest.findMany as any).mock.calls[0][0].where;
+    expect(JSON.stringify(where)).not.toContain('"OR":[{"senderId"');
+    await app.close();
+  });
+});
+
+/**
  * La PRÉSENCE d'une partie de demande — chargée, et jamais servie brute (#4254).
  *
  * `PROJECTION_PARTIE` ne chargeait ni `isOnline` ni `lastActiveAt`, alors que

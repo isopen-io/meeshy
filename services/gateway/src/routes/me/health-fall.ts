@@ -8,7 +8,7 @@ import { readFallConsentSettings, writeFallConsent } from '../../services/fallDe
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendSuccess } from '../../utils/response';
-import { errorResponses, relationLimiter } from '../relations/shared';
+import { errorResponses, sealedRelationLimiter } from '../relations/shared';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 const consentSchema = {
@@ -30,8 +30,8 @@ const REFUSAL = {
  * Aucun journal ne porte l'instant d'une chute.
  */
 export default async function healthFallMeRoutes(fastify: FastifyInstance): Promise<void> {
-  const reports = relationLimiter(fastify, 'me:fall:r', 20);
-  const settingsLimiter = relationLimiter(fastify, 'me:fall:s', 30);
+  const reports = sealedRelationLimiter(fastify, 'me:hs1:r', 20);
+  const settingsLimiter = sealedRelationLimiter(fastify, 'me:hs1:s', 30);
   const relayOf = () => fallRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.post('/health/fall', {

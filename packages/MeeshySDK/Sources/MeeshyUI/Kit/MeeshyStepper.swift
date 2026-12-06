@@ -114,7 +114,7 @@ public struct MeeshyStepper: View {
     private func disc(systemImage: String, label: String, delta: Int, opacity: Double,
                       recipe: MeeshyStepperRecipe, isGlass: Bool) -> some View {
         let diameter = CGFloat(recipe.discDiameter)
-        let face = Image(systemName: systemImage)
+        let face = Image(meeshySymbol: systemImage)
             .meeshyScaledFont(diameter * 0.4, weight: .bold)
             .foregroundStyle(isGlass ? Color.primary : Color.secondary)
             .frame(width: diameter, height: diameter)

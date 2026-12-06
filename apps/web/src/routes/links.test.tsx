@@ -38,6 +38,7 @@ const link = (overrides: Partial<MyShareLink> = {}): MyShareLink => ({
   expiresAt: null,
   createdAt: '2026-09-10T09:00:00.000Z',
   conversationTitle: 'Équipe déploiement',
+  conversationId: null,
   inactiveReason: null,
   description: null,
   policy: null,
@@ -178,5 +179,17 @@ describe('la création', () => {
     );
     expect(refused).toContain('id="link-max-uses"');
     expect(refused).toContain('10 000');
+  });
+});
+
+describe('une rangée qui ouvre un écran répond au toucher avant lui', () => {
+  const PRESS = 'link-row-press';
+
+  test('la rangée d’un lien de partage s’enfonce quand son lien est pressé', () => {
+    expect(renderToStaticMarkup(<ShareLinkRow language="fr" link={link()} copied={false} onCopy={noop} />)).toMatch(new RegExp(`data-share-link=[^>]*class="[^"]*${PRESS}`, 'u'));
+  });
+
+  test('la carte d’une famille du hub aussi', () => {
+    expect(renderToStaticMarkup(<LinkFamilyCard language="fr" family="tracking" />)).toMatch(new RegExp(`data-links-family=[^>]*class="[^"]*${PRESS}`, 'u'));
   });
 });

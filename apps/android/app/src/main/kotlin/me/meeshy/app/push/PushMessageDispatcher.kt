@@ -2,12 +2,15 @@ package me.meeshy.app.push
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import me.meeshy.app.battery.BatteryAskActionProvider
 import me.meeshy.app.battery.BatteryPushHandler
 import me.meeshy.app.bring.BringPushHandler
+import me.meeshy.app.callavailability.CallAvailabilityPushHandler
 import me.meeshy.app.fall.FallPushHandler
 import me.meeshy.app.inactivity.InactivityPushHandler
 import me.meeshy.app.phonereachability.PhoneReachabilityPushHandler
 import me.meeshy.app.talkie.TalkieWakeHandler
+import me.meeshy.app.unwell.CircleSignalPushHandler
 import me.meeshy.sdk.call.CallFreshnessChecker
 import me.meeshy.sdk.model.call.CallFreshness
 import me.meeshy.sdk.model.call.IncomingCallPushRoute
@@ -32,15 +35,21 @@ import javax.inject.Singleton
  *  4. a **Bring** ring or stop (`bring` / `bring_stopped`, #13936) ([BringPushHandler]) — before the message path,
  *     which would render it as an ordinary banner ;
  *  5. a **talkie wake** (`talkie_incoming`, #17144) ([TalkieWakeHandler]) — a foreground service, never a banner ;
- *  6. a **battery** push (`battery_pull`, `device_battery` app open — #14147) ([BatteryPushHandler]) — a silent reading,
- *     or the SyncPill instead of the banner ;
+ *  6. a **battery** push (`battery_pull`, `device_battery` app open — #14147 ; `device_battery_ask` app open, « Tu as la
+ *     charge ? ») ([BatteryPushHandler]) — a silent reading, the SyncPill, or the in-app ask sheet instead of the banner ;
+ *     app closed, `device_battery_ask` reaches the pipeline, which adds « Oui » / « Non » ([BatteryAskActionProvider]) ;
  *  7. a **phone reachability** push (`device_probe`, `device_unreachable` app open — #18737)
  *     ([PhoneReachabilityPushHandler]) — a silent `POST /me/device/alive`, or the SyncPill instead of the banner ;
  *  8. an **inactivity alert** (`inactivity_alert` app open — #18738) ([InactivityPushHandler]) — the SyncPill instead of
  *     the banner ; `wellness_check` always reaches the pipeline, which adds « Je vais bien » ;
  *  9. a **safety alert** (`safety_alert`, `safety_alert_cleared` — the fall detected, #18748) ([FallPushHandler]) — the
  *     clearing always removes the state ; app open, neither makes a banner ;
- * 10. anything else : the message pipeline ([MessageNotificationPresenter]).
+ * 10. a **circle signal** (`circle_signal`, `circle_signal_cleared` — « je ne me sens pas bien », #18749)
+ *     ([CircleSignalPushHandler]) — the clearing always removes the state ; app open, neither makes a banner ;
+ * 11. a **call availability** push (`call_availability`, `call_availability_ended` — « dispo pour un appel », #18743)
+ *     ([CallAvailabilityPushHandler]) — the end always removes the state ; app open, neither makes a banner and the end
+ *     retires the delivered one ; app closed, the end's banner replaces it under the same per-person index ;
+ * 12. anything else : the message pipeline ([MessageNotificationPresenter]).
  *
  * A push naming ANOTHER account saved on the device (#21303) only becomes a banner addressed to it
  * ([MessageNotificationPresenter.presentForAccount]) ; a push naming an unknown account is dropped.
@@ -61,6 +70,8 @@ class PushMessageDispatcher @Inject constructor(
     private val phoneReachabilityHandler: PhoneReachabilityPushHandler,
     private val inactivityHandler: InactivityPushHandler,
     private val fallHandler: FallPushHandler,
+    private val circleSignalHandler: CircleSignalPushHandler,
+    private val callAvailabilityHandler: CallAvailabilityPushHandler,
     private val messagePresenter: MessageNotificationPresenter,
     private val freshness: CallFreshnessChecker,
     observers: Set<@JvmSuppressWildcards PushObserver>,
@@ -144,6 +155,8 @@ class PushMessageDispatcher @Inject constructor(
                 phoneReachabilityHandler.handle(push) -> Unit
                 inactivityHandler.handle(push) -> Unit
                 fallHandler.handle(push) -> Unit
+                circleSignalHandler.handle(push) -> Unit
+                callAvailabilityHandler.handle(push) -> Unit
                 else -> messagePresenter.present(push)
             }
         }

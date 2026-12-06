@@ -11,12 +11,15 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.GalleryAttribution
 import me.meeshy.sdk.model.GalleryPage
 import me.meeshy.sdk.model.GalleryPageKind
 import me.meeshy.sdk.model.SocialMediaGallery
+import me.meeshy.ui.component.video.VIDEO_SCRUB_TRACK_TAG
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -100,5 +103,28 @@ class MeeshyMediaViewerTest {
             MeeshyTheme { MediaViewerContent(gallery = gallery, initialIndex = 0, accent = MeeshyPalette.White, onDismiss = {}) }
         }
         compose.onNodeWithContentDescription("Reply").assertDoesNotExist()
+    }
+
+    @Test
+    fun `une page video porte sa piste, son bouton de son et un bouton central qui met en pause`() {
+        compose.setContent {
+            MeeshyTheme { MediaViewerContent(gallery = gallery, initialIndex = 2, accent = MeeshyPalette.White, onDismiss = {}) }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(VIDEO_SCRUB_TRACK_TAG).assertExists()
+        compose.onNodeWithContentDescription("Mute the video").assertExists()
+        compose.onNodeWithContentDescription("Pause").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Play").assertExists()
+    }
+
+    @Test
+    fun `une page image ne porte ni piste ni bouton de son`() {
+        compose.setContent {
+            MeeshyTheme { MediaViewerContent(gallery = gallery, initialIndex = 0, accent = MeeshyPalette.White, onDismiss = {}) }
+        }
+        compose.onNodeWithTag(VIDEO_SCRUB_TRACK_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Mute the video").assertDoesNotExist()
     }
 }

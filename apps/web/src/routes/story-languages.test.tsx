@@ -7,6 +7,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { callStore } from '@/lib/calls/call-store';
 import { baseCall } from '@/lib/calls/engine-session';
 import { navigate } from '@/lib/router';
+import { mediaCoordinator } from '@/lib/view/media-coordinator';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Router } from './route-table';
@@ -155,7 +156,7 @@ describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () 
     const legend = legendText(host);
     expect(legend?.text).toBe('Hello from the park!');
     expect(legend?.lang).toBe('en');
-    expect(host.querySelector('[data-story-language-bar]')).toBeNull();
+    expect(host.querySelector('[data-story-language-bar]:not([data-leaving][inert])')).toBeNull();
     expect(host.querySelector('[data-story-scene]')?.hasAttribute('data-story-paused')).toBe(false);
     expect(host.querySelector('[data-story-scene]')?.hasAttribute('data-story-hold')).toBe(false);
     expect(host.querySelector('[data-story-action="translations"] [data-viewer-badge]')?.textContent).toBe('EN');
@@ -174,6 +175,19 @@ describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () 
     expect(host.querySelector('[data-prism-toggle]')?.getAttribute('aria-pressed')).toBe('false');
   });
 
+  test('la pastille de la barre haute est un disque de verre de 44 comme ses voisins, et rebondit quand elle bascule', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    const pastille = host.querySelector<HTMLButtonElement>('[data-story-header] [data-prism-toggle]')!;
+    expect(pastille.className.split(' ')).toContain('chrome-action');
+    const disc = () => host.querySelector('[data-story-header] [data-prism-toggle] [data-viewer-disc]');
+    expect(disc()?.className.split(' ')).toContain('glass-call');
+    expect(disc()?.className.split(' ')).toContain('viewer-disc');
+    expect(disc()?.hasAttribute('data-viewer-pop')).toBe(false);
+    await act(async () => pastille.click());
+    expect(host.querySelector('[data-story-header] [data-prism-toggle]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(disc()?.hasAttribute('data-viewer-pop')).toBe(true);
+  });
+
   test('barre ouverte, un pointerdown sur le plateau (hors barre) ⇒ elle se ferme et la story N’AVANCE PAS', async () => {
     const host = await mountAt('/story/st-amie-1');
     await act(async () => host.querySelector<HTMLButtonElement>('[data-story-action="translations"]')!.click());
@@ -185,7 +199,7 @@ describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () 
       scene.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
       scene.dispatchEvent(new window.PointerEvent('pointerup', { bubbles: true, clientX: 10, clientY: 10 }));
     });
-    expect(host.querySelector('[data-story-language-bar]')).toBeNull();
+    expect(host.querySelector('[data-story-language-bar]:not([data-leaving][inert])')).toBeNull();
     expect(host.querySelector('[data-story-scene]')?.getAttribute('data-story-scene')).toBe(sceneIdBefore);
   });
 
@@ -196,7 +210,7 @@ describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () 
     await act(async () => {
       bar.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
-    expect(host.querySelector('[data-story-language-bar]')).toBeNull();
+    expect(host.querySelector('[data-story-language-bar]:not([data-leaving][inert])')).toBeNull();
     expect(host.querySelector('[data-story-scene]')).not.toBeNull();
   });
 
@@ -249,6 +263,25 @@ describe('/story/st-mienne — la feuille « Vues » sur une story FIGÉE', () =
       row.dispatchEvent(new window.PointerEvent('pointerup', { bubbles: true, clientX: 200, clientY: 400 }));
     });
     expect(host.querySelector('[data-story-scene]')?.getAttribute('data-story-paused')).toBe('true');
+  });
+});
+
+/* La voix d'un talkie reçu (#18822) interrompt le coordinateur de média : la story s'y FIGE au lieu de perdre sa
+   diapo sous la voix, puis repart à sa place (#21129, jumelle de `PlaybackInterruption` iOS). */
+describe('/story/st-amie-1 — la voix d’un talkie reçu', () => {
+  test('fige la story pendant la voix, puis la fait repartir', async () => {
+    const host = await mountAt('/story/st-amie-1');
+    const scene = () => host.querySelector('[data-story-scene]');
+    expect(scene()?.hasAttribute('data-story-paused')).toBe(false);
+
+    let end = (): void => undefined;
+    await act(async () => {
+      end = mediaCoordinator.interrupt();
+    });
+    expect(scene()?.getAttribute('data-story-paused')).toBe('true');
+
+    await act(async () => end());
+    expect(scene()?.hasAttribute('data-story-paused')).toBe(false);
   });
 });
 

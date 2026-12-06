@@ -53,9 +53,9 @@ const conversation = (partial: Partial<Conversation>): Conversation =>
 
 const deps: ConversationsDeps = { source: 'fixtures', transport: (async () => ({ ok: false, status: 0, error: 'jamais appelé' })) as unknown as HttpTransport };
 
-type Probe = { readonly closed: number; readonly feedback: readonly (string | null)[]; readonly shared: string[] };
+type Probe = { readonly closed: number; readonly feedback: readonly (string | null)[]; readonly tones: readonly string[]; readonly shared: string[] };
 
-function props(conversations: readonly Conversation[], portail: PortailPartage, probe: { closed: number; feedback: (string | null)[] }) {
+function props(conversations: readonly Conversation[], portail: PortailPartage, probe: { closed: number; feedback: (string | null)[]; tones: string[] }) {
   return {
     conversations,
     viewerId: 'u-me',
@@ -65,14 +65,15 @@ function props(conversations: readonly Conversation[], portail: PortailPartage, 
     onClose: () => {
       probe.closed += 1;
     },
-    onFeedback: (message: string | null) => {
+    onFeedback: (message: string | null, tone: 'neutral' | 'error') => {
       probe.feedback.push(message);
+      probe.tones.push(tone);
     },
   };
 }
 
 async function open(conversations: readonly Conversation[], portail: PortailPartage = {}): Promise<{ host: HTMLDivElement; probe: Probe }> {
-  const probe = { closed: 0, feedback: [] as (string | null)[], shared: [] as string[] };
+  const probe = { closed: 0, feedback: [] as (string | null)[], tones: [] as string[], shared: [] as string[] };
   const host = await mounter.mount(<ShareLinkSheet {...props(conversations, portail, probe)} />);
   return { host, probe };
 }
@@ -134,6 +135,7 @@ describe('ShareLinkSheet — sur le cadre commun des feuilles de partage', () =>
     await new Promise((resolve) => setTimeout(resolve, 200));
     await mounter.settle();
     expect(probe.feedback).toEqual(['Lien copié — il ne reste qu’à le coller.']);
+    expect(probe.tones).toEqual(['neutral']);
   });
 
   test('un lien qui ne se crée pas se dit, et la feuille reste ouverte pour réessayer', async () => {
@@ -141,10 +143,11 @@ describe('ShareLinkSheet — sur le cadre commun des feuilles de partage', () =>
       source: 'gateway',
       transport: { request: async () => ({ ok: false, status: 500, error: 'boom' }) } as unknown as HttpTransport,
     };
-    const probe = { closed: 0, feedback: [] as (string | null)[] };
+    const probe = { closed: 0, feedback: [] as (string | null)[], tones: [] as string[] };
     const host = await mounter.mount(<ShareLinkSheet {...props([conversation({ id: 'g', title: 'Équipe' })], {}, probe)} deps={failing} />);
     await mounter.click(buttonNamed(host, 'Équipe'));
     expect(probe.feedback).toEqual(['Impossible de créer le lien — réessayez dans un instant.']);
+    expect(probe.tones).toEqual(['error']);
     expect(probe.closed).toBe(0);
   });
 
@@ -154,5 +157,6 @@ describe('ShareLinkSheet — sur le cadre commun des feuilles de partage', () =>
     await new Promise((resolve) => setTimeout(resolve, 200));
     await mounter.settle();
     expect(probe.feedback).toEqual(['Impossible de partager ici. Copiez l’adresse de cette page.']);
+    expect(probe.tones).toEqual(['error']);
   });
 });

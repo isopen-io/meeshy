@@ -27,6 +27,8 @@ import { feedCirclesCacheKey, invalidateFeedFriends, loadFeedCircles } from '../
 import { relationStore } from '../../../helpers/user-relation-store';
 import { matchesMongoWhere } from '../../../helpers/mongo-where';
 import type { CacheStore } from '../../../../services/CacheStore';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
+import { USABLE_ACCOUNT_WHERE } from '../../../../services/relations/usableAccount';
 
 const usableAccountsOf = async ({ where }: any) =>
   where?.blockedUserIds ? [] : ((where?.id?.in ?? []) as string[]).map((id) => ({ id, birthDate: null, role: null, isActive: true, deletedAt: null, deactivatedAt: null }));
@@ -83,7 +85,10 @@ const world = (extra: { readonly dmContacts?: readonly string[]; readonly relati
     ...store.prisma,
     // Aucun compte de l'équipe dans ce monde : la loi lit rôle et âge (#16623) et ne trouve que des
     // adultes sans rôle, tous utilisables — un compte absent ou parti n'ouvre rien (#20679).
-    user: { findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => null) },
+    // `findMany` et `findUnique` GARDENT la réponse de #20679 ; le délégué n'apporte que
+    // `findFirst`, que le verdict unitaire de la porte de consommation interroge pour lire le
+    // blocage (#20717) — ce monde n'en porte aucun.
+    user: { ...noBlockUserDelegate(), findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => null) },
     communityMember: { findMany: jest.fn<any>(async () => []), findFirst: jest.fn<any>(async () => null) },
     participant: {
       findMany: participantFindMany,
@@ -156,6 +161,81 @@ describe('filterPostConsumers — l\'admission d\'un lot suit le niveau effectif
     expect(
       await filterPostConsumers({ prisma, authorId: AUTHOR, visibility: 'EXCEPT', visibilityUserIds: [CLS], candidateUserIds: [CLS, BLD, ACQ] }),
     ).toEqual([BLD]);
+  });
+
+  describe('Amis et Sauf jugent l\'état du compte comme les cercles (#20806)', () => {
+    // Deux lectures du même état : la loi d'accès charge les colonnes et juge en code,
+    // l'admission Amis/Sauf filtre en base sous `USABLE_ACCOUNT_WHERE` — le double
+    // évalue cette clause, il ne la suppose pas.
+    const accountsWhere = (gone: ReadonlySet<string>) => async ({ where }: any) => {
+      if (where?.blockedUserIds) return [];
+      const ids = (where?.id?.in ?? []) as string[];
+      if (where?.isActive === true) {
+        expect(where).toEqual(expect.objectContaining(USABLE_ACCOUNT_WHERE));
+        return ids.filter((id) => !gone.has(id)).map((id) => ({ id }));
+      }
+      return ids.map((id) => ({
+        id, birthDate: null, role: null,
+        isActive: !gone.has(id), deletedAt: null, deactivatedAt: gone.has(id) ? NOW : null,
+      }));
+    };
+
+    it.each(['FRIENDS', 'EXCEPT'])('%s refuse un lecteur au compte parti, ami comme contact direct', async (visibility) => {
+      const { prisma } = world();
+      prisma.user.findMany = jest.fn<any>(accountsWhere(new Set([FRI, DM])));
+      expect(await filterPostConsumers({ prisma, authorId: AUTHOR, visibility, candidateUserIds: [FRI, CLS, DM] })).toEqual([CLS]);
+    });
+
+    it.each(['FRIENDS', 'EXCEPT'])('%s n\'admet que l\'auteur quand son propre compte est parti', async (visibility) => {
+      const { prisma } = world();
+      prisma.user.findMany = jest.fn<any>(accountsWhere(new Set([AUTHOR])));
+      expect(await filterPostConsumers({ prisma, authorId: AUTHOR, visibility, candidateUserIds: [FRI, CLS, DM, AUTHOR] })).toEqual([AUTHOR]);
+    });
+
+    it('une lecture de l\'état des comptes en panne n\'admet personne hormis l\'auteur', async () => {
+      const { prisma } = world();
+      prisma.user.findMany = jest.fn<any>().mockRejectedValue(new Error('down'));
+      expect(await filterPostConsumers({ prisma, authorId: AUTHOR, visibility: 'FRIENDS', candidateUserIds: [FRI, DM, AUTHOR] })).toEqual([AUTHOR]);
+    });
+
+    it('un compte absent de la lecture vaut parti (fail-closed)', async () => {
+      const { prisma } = world();
+      prisma.user.findMany = jest.fn<any>(async ({ where }: any) =>
+        ((where?.id?.in ?? []) as string[]).filter((id) => id !== FRI).map((id) => ({ id })));
+      expect(await filterPostConsumers({ prisma, authorId: AUTHOR, visibility: 'FRIENDS', candidateUserIds: [FRI, CLS] })).toEqual([CLS]);
+    });
+
+    it.each(['FRIENDS', 'EXCEPT'])('%s : le lot et le verdict unitaire refusent ensemble un ami au compte parti', async (visibility) => {
+      const { prisma } = world();
+      prisma.user.findMany = jest.fn<any>(accountsWhere(new Set([FRI])));
+      expect(await filterPostConsumers({ prisma, authorId: AUTHOR, visibility, candidateUserIds: [FRI] })).toEqual([]);
+      expect(await canUserConsumePost(prisma, record(visibility), FRI)).toBe(false);
+      expect(await canUserViewPost(prisma, record(visibility), FRI)).toBe(false);
+    });
+
+    it.each(['FRIENDS', 'EXCEPT'])('%s : le lot et le verdict unitaire refusent ensemble les amis d\'un auteur parti', async (visibility) => {
+      const { prisma } = world();
+      prisma.user.findMany = jest.fn<any>(accountsWhere(new Set([AUTHOR])));
+      expect(await filterPostConsumers({ prisma, authorId: AUTHOR, visibility, candidateUserIds: [FRI, DM] })).toEqual([]);
+      expect(await canUserConsumePost(prisma, record(visibility), FRI)).toBe(false);
+      expect(await canUserConsumePost(prisma, record(visibility), DM)).toBe(false);
+    });
+
+    it('USABLE_ACCOUNT_WHERE admet un compte dont deletedAt et deactivatedAt sont ABSENTS du document', () => {
+      const where = { id: { in: [FRI] }, ...USABLE_ACCOUNT_WHERE };
+      expect(matchesMongoWhere({ id: FRI, isActive: true }, where as never)).toBe(true);
+      expect(matchesMongoWhere({ id: FRI, isActive: true, deletedAt: null, deactivatedAt: null }, where as never)).toBe(true);
+      expect(matchesMongoWhere({ id: FRI, isActive: true, deactivatedAt: NOW }, where as never)).toBe(false);
+      expect(matchesMongoWhere({ id: FRI, isActive: false }, where as never)).toBe(false);
+    });
+
+    it('les cercles et Amis rendent le même verdict pour un Proche au compte parti', async () => {
+      const { prisma } = world();
+      prisma.user.findMany = jest.fn<any>(accountsWhere(new Set([CLS])));
+      for (const visibility of ['FRIENDS', 'EXCEPT', 'ACQUAINTANCES', 'CLOSE']) {
+        expect(await filterPostConsumers({ prisma, authorId: AUTHOR, visibility, candidateUserIds: [CLS] })).toEqual([]);
+      }
+    });
   });
 });
 
@@ -243,7 +323,9 @@ describe('les cercles du lecteur — loadFeedCircles et les filtres qui les lise
     const store = relationStore({ relations: [l(ACQ, 'ACQUAINTANCE'), l(FRI, 'FRIEND'), l(CLS, 'CLOSE'), l(BLD, 'BLOOD')] });
     const prisma = {
       ...store.prisma,
-      user: { findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })) },
+      // Même monde côté LECTEUR : `usableAccountsOf` de #20679 est gardé, le délégué n'ajoute que
+      // le `findFirst` du verdict unitaire (#20717).
+      user: { ...noBlockUserDelegate(), findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })) },
       communityMember: { findMany: jest.fn<any>(async () => []), findFirst: jest.fn<any>(async () => null) },
       participant: { findMany: jest.fn<any>(async () => []), findFirst: jest.fn<any>(async () => null) },
     };

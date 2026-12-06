@@ -153,6 +153,7 @@ struct iPadSheetsLayer: ViewModifier {
     let storyViewerCoordinator: StoryViewerCoordinator
     @Binding var showSharePicker: Bool
     @Binding var showNewConversation: Bool
+    let storyZoomNamespace: Namespace.ID
     @Binding var notificationPreviewConversation: Conversation?
     let onOpenFullConversation: (Conversation) -> Void
 
@@ -213,7 +214,7 @@ struct iPadSheetsLayer: ViewModifier {
             // #10947 — un partage relayé par l'extension (sans session, ou vers
             // une conversation chiffrée) rouvre ICI l'écran de partage unique.
             .shareRelayPresenter(consumer: ShareRelayConsumer.shared, router: router)
-            .modifier(NewConversationSheetHost(isPresented: $showNewConversation, statusViewModel: statusViewModel))
+            .modifier(NewConversationSheetHost(isPresented: $showNewConversation, statusViewModel: statusViewModel, zoomNamespace: storyZoomNamespace))
             // Aperçu de conversation (appui long / tirage sur un toast). La
             // feuille crée un environnement neuf : réinjecter ce que la
             // `ConversationView` réutilisée lit.

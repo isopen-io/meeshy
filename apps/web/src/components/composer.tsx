@@ -8,7 +8,10 @@ import { ComposerEphemeralRail, ComposerTopRow } from './composer-top-row';
 import { ComposerContentCard } from './composer-content-card';
 import { ComposerReplyBand } from './composer-reply-band';
 import { QUICK_EMOJI_FRAME_WIDTH, QuickEmojiFrame } from './composer-quick-emoji';
+import { confirmSendGesture } from './composer-send-rebound';
+import { impact } from '@/lib/view/haptics';
 import { Glyph } from './glyph';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { MentionFieldPanel } from './mention-suggestions';
 import { ComposerEmojiSheet, ComposerStickerSheet } from './composer-sheets-lazy';
 import type { ComposerNotice } from './composer-tray';
@@ -576,6 +579,7 @@ export const Composer = memo(function Composer({
   /** Le bouton d'envoi et la touche Entrée envoient le brouillon TEL QU'IL
    * EST — jamais la valeur capturée par le rendu qui a posé le gestionnaire. */
   const sendDraft = () => send(draftNow.current.text, draftNow.current.pending);
+  const sendSlot = useRef<HTMLDivElement>(null);
 
   /** LA TUILE « PHOTOS »/« FICHIER » (`<input type="file">`, `composer-tray.tsx`)
    * AJOUTE À LA SÉLECTION, ne la remplace jamais — un second tap ajoute une
@@ -701,6 +705,11 @@ export const Composer = memo(function Composer({
     setPending((prev) => removePendingAttachment(prev, localId));
   };
 
+  const startRecording = () => {
+    impact('medium');
+    recorder.start();
+  };
+
   /** ARRÊTER → JOINDRE — place le vocal dans le tiroir, la composition
    * continue (miroir `stopRecordingToAttachment`, `+AttachmentHandlers.swift:107-114`). */
   const stopRecordingToTray = () => {
@@ -782,6 +791,7 @@ export const Composer = memo(function Composer({
           `targets/thread.composer-top-row.{light,dark}.png`, 25 nœuds). */}
       {!isRecording ? (
         <ComposerTopRow
+          composing={focused}
           {...(effective.ephemeralSeconds === undefined ? {} : { ephemeralSeconds: effective.ephemeralSeconds })}
           ephemeralPickerOpen={ephemeralPickerOpen && !locks.ephemeral}
           locks={locks}
@@ -891,36 +901,43 @@ export const Composer = memo(function Composer({
               qu'il garde. Le jour où « Emoji » se garde à son tour (un
               droit, un réglage), c'est ce commentaire qu'il faut relire — et
               la garde qu'il faut rendre. */}
-          <button
-            type="button"
-            onClick={() => setPanelOpen((v) => !v)}
-            className="grid size-11 shrink-0 place-items-center rounded-chip transition-transform"
-            style={{
-              backgroundColor: 'color-mix(in srgb, var(--accent) 10%, transparent)',
-              border: '1px solid color-mix(in srgb, var(--accent) 20%, transparent)',
-              color: 'var(--composer-icon)',
-            }}
-            aria-label={translate(uiLanguage, panelOpen ? 'composer.attach.close' : 'composer.attach.open')}
-          >
-            <Glyph name={panelOpen ? 'x' : 'plus'} size={20} />
-          </button>
+          <MeeshyGlassButton
+            size={44}
+            tone="theme"
+            tint="card"
+            glyphTint="var(--composer-icon)"
+            haptic="light"
+            activation={{ expanded: panelOpen }}
+            kind="normal"
+            label={translate(uiLanguage, panelOpen ? 'composer.attach.close' : 'composer.attach.open')}
+            onPress={() => setPanelOpen((v) => !v)}
+            glyph={
+              <span
+                data-composer-attach-glyph
+                {...(panelOpen ? { 'data-open': '' } : {})}
+                className="grid place-items-center transition-transform duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)] motion-reduce:transition-none"
+                style={{ transform: panelOpen ? 'rotate(45deg)' : 'none' }}
+              >
+                <Glyph name="plus" size={20} />
+              </span>
+            }
+          />
 
           <div
-            className="flex min-w-0 flex-1 items-end transition-all"
+            className="field-box composer-capsule flex min-w-0 flex-1 items-end"
             style={{
               minHeight: 44,
               borderRadius: 22,
               backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
-              border: focused
-                ? '1.5px solid color-mix(in srgb, var(--color-i400) 50%, transparent)'
-                : '1px solid color-mix(in srgb, var(--accent) 20%, transparent)',
-              boxShadow: focused ? '0 0 8px color-mix(in srgb, var(--color-i400) 20%, transparent)' : 'none',
+              borderWidth: 1.5,
+              borderStyle: 'solid',
+              borderColor: `color-mix(in srgb, var(--accent) ${focused ? 50 : 20}%, transparent)`,
             }}
           >
             {canRecord && !focused && !sendTarget ? (
               <button
                 type="button"
-                onClick={() => recorder.start()}
+                onClick={startRecording}
                 aria-busy={recorder.state.status === 'requesting'}
                 className="grid size-9 shrink-0 place-items-center self-end"
                 style={{ marginBottom: 4, marginLeft: 4, color: 'var(--composer-icon)' }}
@@ -1012,6 +1029,8 @@ export const Composer = memo(function Composer({
           </div>
 
           <div
+            ref={sendSlot}
+            data-composer-send-slot
             className="flex shrink-0 items-end justify-end"
             style={{ width: sendTarget ? 44 : QUICK_EMOJI_FRAME_WIDTH, height: 44 }}
           >
@@ -1024,8 +1043,11 @@ export const Composer = memo(function Composer({
                    avant que `send()` ne le lui rende, et cette image suffit à
                    voir le micro remonter et le champ rétrécir. */
                 onPointerDown={(e) => e.preventDefault()}
-                onClick={sendDraft}
-                className={`grid size-11 place-items-center rounded-chip${slotSettled.current ? ' composer-slot-in' : ''}`}
+                onClick={() => {
+                  confirmSendGesture(sendSlot.current);
+                  sendDraft();
+                }}
+                className={`send-accent-fill grid size-11 place-items-center rounded-chip transition-transform active:scale-[0.96] motion-reduce:transition-none${slotSettled.current ? ' composer-slot-in' : ''}`}
                 style={{
                   background: 'var(--send-accent-fill)',
                 }}
@@ -1074,7 +1096,7 @@ export const Composer = memo(function Composer({
             {...(poll.tile === undefined ? {} : { poll: poll.tile })}
             onStartVoice={() => {
               setPanelOpen(false);
-              recorder.start();
+              startRecording();
             }}
             canRecord={canRecord}
             canLocate={canLocate}

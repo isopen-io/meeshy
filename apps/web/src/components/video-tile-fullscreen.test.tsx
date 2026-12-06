@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import type { Attachment } from '@/lib/api/types';
+import { setVideoSoundMuted } from '@/lib/view/video-sound-preference';
 
 import { Attachments } from './attachment-blocks';
 import { VideoTile } from './video-tile';
@@ -55,6 +56,7 @@ afterEach(() => {
     root.unmount();
   });
   container.remove();
+  setVideoSoundMuted(false);
 });
 
 const video = (id: string): Attachment => ({
@@ -162,6 +164,37 @@ describe('VideoTile — la lecture dans le fil ne garde que trois contrôles (#8
     expect(host.querySelector('[data-video-control="expand"]')?.getAttribute('aria-label')).toBe('Ouvrir en plein écran');
   });
 
+  test('une fois la lecture partie, « Ouvrir en plein écran » n’est annoncé et tabulé qu’une fois (#21530)', async () => {
+    const host = mountTile(video('a-21'));
+    const named = (): readonly Element[] =>
+      [...host.querySelectorAll('button')].filter((button) => button.getAttribute('aria-label') === 'Ouvrir en plein écran' && button.getAttribute('aria-hidden') !== 'true' && button.tabIndex !== -1);
+    expect(named()).toHaveLength(1);
+    await click(host.querySelector('[data-video-control="play-pause"]'));
+    expect(named()).toHaveLength(1);
+    expect(named()[0]!.getAttribute('data-video-control')).toBe('expand');
+    const surface = host.querySelector<HTMLElement>('[data-video-surface]')!;
+    expect(surface.getAttribute('aria-hidden')).toBe('true');
+    expect(surface.tabIndex).toBe(-1);
+  });
+
+  test('une lecture qui attend ses données montre l’anneau du kit autour de ▶︎ (#21530)', async () => {
+    const host = mountTile(video('a-22'));
+    await click(host.querySelector('[data-video-control="play-pause"]'));
+    const element = host.querySelector('video')!;
+    Object.defineProperty(element, 'paused', { configurable: true, get: () => false });
+    await act(async () => void element.dispatchEvent(new Event('waiting')));
+    expect(host.querySelector('[data-video-buffering] [data-kit-progress-ring]')).not.toBeNull();
+    await act(async () => void element.dispatchEvent(new Event('playing')));
+    expect(host.querySelector('[data-video-buffering]')).toBeNull();
+  });
+
+  test('en RTL, la durée tient le coin de fin et les réactions le coin de début (#21530)', () => {
+    const host = mountTile(video('a-23'));
+    const duration = [...host.querySelectorAll('span')].find((span) => span.textContent === '0:12')!;
+    expect(duration.className).toContain('end-1.5');
+    expect(duration.className).not.toContain('right-');
+  });
+
   test('le son se coupe et se rétablit, sans ouvrir ni arrêter la vidéo', async () => {
     let expanded = 0;
     const host = mountTile(video('a-8'), () => {
@@ -197,6 +230,28 @@ describe('VideoTile — la lecture dans le fil ne garde que trois contrôles (#8
     await click(host.querySelector('[data-video-control="play-pause"]'));
     await click(host.querySelector('[data-video-control="expand"]'));
     expect(expanded).toBe(1);
+  });
+});
+
+describe('VideoTile — une lecture en échec ne garde qu’un geste (#21530)', () => {
+  test('en erreur, plus de ▶︎ au centre : le bandeau est le seul « réessayer », et il relance', async () => {
+    const host = mountTile(video('err'));
+    const element = host.querySelector('video')!;
+    let plays = 0;
+    element.load = () => {};
+    element.play = () => {
+      plays += 1;
+      return Promise.resolve();
+    };
+    await act(async () => {
+      element.dispatchEvent(new Event('error'));
+    });
+    expect(host.querySelector('[data-attachment]')!.getAttribute('data-video-status')).toBe('error');
+    expect(host.querySelector('[data-video-control="play-pause"]')).toBeNull();
+    const retries = host.querySelectorAll('[data-video-error-band] button');
+    expect(retries).toHaveLength(1);
+    await click(retries[0]!);
+    expect(plays).toBe(1);
   });
 });
 
@@ -264,5 +319,16 @@ describe('VideoTile — le plein écran reprend à la même position (#8234)', (
     const fullscreen = document.querySelector<HTMLVideoElement>('[role="dialog"] video');
     expect(fullscreen).not.toBeNull();
     expect(fullscreen?.currentTime).toBeCloseTo(4.2, 1);
+  });
+});
+
+describe('VideoTile — le muet est celui de la session (#21530)', () => {
+  test('couper le son de la tuile l’écrit dans la préférence partagée avec la visionneuse', async () => {
+    const { videoSoundMuted } = await import('@/lib/view/video-sound-preference');
+    const host = mountTile(video('partage'), () => {});
+    await click(host.querySelector('[data-video-control="play-pause"]'));
+    await click(host.querySelector('[data-video-control="mute"]'));
+    expect(host.querySelector('video')?.muted).toBe(true);
+    expect(videoSoundMuted()).toBe(true);
   });
 });

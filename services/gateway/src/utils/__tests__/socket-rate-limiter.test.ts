@@ -105,9 +105,9 @@ describe('SocketRateLimiter', () => {
   });
 
   describe('getRateLimitInfo', () => {
-    it('returns full remaining count for an unseen user', () => {
+    it('returns full remaining count for an unseen user', async () => {
       const config = makeConfig({ maxRequests: 5, windowMs: 10_000 });
-      const info = limiter.getRateLimitInfo('unknown-user', config);
+      const info = await limiter.getRateLimitInfo('unknown-user', config);
 
       expect(info.count).toBe(0);
       expect(info.remaining).toBe(5);
@@ -118,7 +118,7 @@ describe('SocketRateLimiter', () => {
       await limiter.checkLimit('user-info', config);
       await limiter.checkLimit('user-info', config);
 
-      const info = limiter.getRateLimitInfo('user-info', config);
+      const info = await limiter.getRateLimitInfo('user-info', config);
       expect(info.count).toBe(2);
       expect(info.remaining).toBe(3);
     });
@@ -129,7 +129,7 @@ describe('SocketRateLimiter', () => {
       await limiter.checkLimit('user-x', config);
       await limiter.checkLimit('user-x', config); // over limit
 
-      const info = limiter.getRateLimitInfo('user-x', config);
+      const info = await limiter.getRateLimitInfo('user-x', config);
       expect(info.remaining).toBe(0);
     });
   });
@@ -145,9 +145,9 @@ describe('SocketRateLimiter', () => {
       expect(await limiter.checkLimit('user-r', config)).toBe(true);
     });
 
-    it('is a no-op for unknown users', () => {
+    it('is a no-op for unknown users', async () => {
       const config = makeConfig();
-      expect(() => limiter.reset('unknown-user', config)).not.toThrow();
+      await expect(limiter.reset('unknown-user', config)).resolves.toBeUndefined();
     });
   });
 
@@ -267,5 +267,92 @@ describe('call:signal — un budget par appareil (#17952)', () => {
     expect(await limiter.checkLimit(callSignalBudgetId('jcnm', 'ipad'), config)).toBe(false);
     expect(await limiter.checkLimit(callSignalBudgetId('jcnm', 'iphone'), config)).toBe(true);
     limiter.destroy();
+  });
+});
+
+describe('spend / giveBack — un débit dont l\'écriture n\'a pas eu lieu (#21945)', () => {
+  const CONFIG = SOCKET_RATE_LIMITS.MESSAGE_SEND;
+  let limiter: SocketRateLimiter;
+  let rendreLHorloge: (() => void) | null = null;
+
+  beforeEach(() => {
+    // La fenêtre est alignée sur l'époque depuis #21946 : elle peut donc rouler
+    // PENDANT un témoin. On DÉCALE l'horloge pour placer l'instant courant au
+    // milieu de sa fenêtre (une demi-minute de marge) sans la FIGER — les
+    // témoins qui suivent prennent et rendent des jetons dans l'ordre, et deux
+    // d'entre eux posent leur propre horloge.
+    const vraiNow = Date.now.bind(Date);
+    const maintenant = vraiNow();
+    const milieu =
+      Math.floor(maintenant / CONFIG.windowMs) * CONFIG.windowMs + Math.floor(CONFIG.windowMs / 2);
+    const decalage = milieu - maintenant;
+    const espion = jest.spyOn(Date, 'now').mockImplementation(() => vraiNow() + decalage);
+    rendreLHorloge = () => espion.mockRestore();
+    limiter = new SocketRateLimiter();
+  });
+
+  afterEach(() => {
+    limiter.destroy();
+    rendreLHorloge?.();
+    rendreLHorloge = null;
+  });
+
+  it('`spend` nomme la FENÊTRE chargée, et deux débits de suite nomment la MÊME', async () => {
+    const first = await limiter.spend('u1', CONFIG);
+    const second = await limiter.spend('u1', CONFIG);
+
+    expect(first.allowed).toBe(true);
+    expect(second.window).toBe(first.window);
+    expect(first.resetInMs).toBeGreaterThan(0);
+  });
+
+  it('`checkLimit` est la PROJECTION booléenne de `spend` — même comptage', async () => {
+    for (let i = 0; i < CONFIG.maxRequests; i += 1) {
+      expect(await limiter.checkLimit('u2', CONFIG)).toBe(true);
+    }
+    expect(await limiter.checkLimit('u2', CONFIG)).toBe(false);
+    expect((await limiter.spend('u2', CONFIG)).allowed).toBe(false);
+  });
+
+  it('un jeton rendu LIBÈRE une place dans sa fenêtre', async () => {
+    const spends = [];
+    for (let i = 0; i < CONFIG.maxRequests; i += 1) {
+      spends.push(await limiter.spend('u3', CONFIG));
+    }
+    expect(await limiter.checkLimit('u3', CONFIG)).toBe(false);
+
+    await limiter.giveBack('u3', CONFIG, spends[0]);
+    await limiter.reset('u3', CONFIG);
+    for (let i = 0; i < CONFIG.maxRequests - 1; i += 1) {
+      await limiter.spend('u3', CONFIG);
+    }
+    const last = await limiter.spend('u3', CONFIG);
+    await limiter.giveBack('u3', CONFIG, last);
+    expect((await limiter.getRateLimitInfo('u3', CONFIG)).remaining).toBe(1);
+  });
+
+  it('un rendu dans une fenêtre ROULÉE est un NO-OP — jamais un crédit gratuit', async () => {
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now');
+    clock.mockReturnValue(now);
+
+    const stale = await limiter.spend('u4', CONFIG);
+
+    clock.mockReturnValue(now + CONFIG.windowMs + 1);
+    await limiter.spend('u4', CONFIG);
+    await limiter.giveBack('u4', CONFIG, stale);
+
+    expect((await limiter.getRateLimitInfo('u4', CONFIG)).count).toBe(1);
+    clock.mockRestore();
+  });
+
+  it('un rendu sans entrée, ou sur un seau à zéro, ne descend jamais sous zéro', async () => {
+    await limiter.giveBack('u5-jamais-vu', CONFIG, { allowed: true, window: 1, resetInMs: 0, clusterCounted: false });
+    expect((await limiter.getRateLimitInfo('u5-jamais-vu', CONFIG)).count).toBe(0);
+
+    const spend = await limiter.spend('u5', CONFIG);
+    await limiter.giveBack('u5', CONFIG, spend);
+    await limiter.giveBack('u5', CONFIG, spend);
+    expect((await limiter.getRateLimitInfo('u5', CONFIG)).count).toBe(0);
   });
 });

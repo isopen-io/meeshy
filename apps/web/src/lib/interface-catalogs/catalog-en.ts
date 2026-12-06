@@ -32,6 +32,7 @@ import enShellLabels from './catalog-en-shell-labels';
 import enStudioChrome from './catalog-en-studio-chrome';
 import enEphemeral from './catalog-en-ephemeral';
 import enWriteRestriction from './catalog-en-write-restriction';
+import enDailyLimit from './catalog-en-daily-limit';
 import enConversationCard from './catalog-en-conversation-card';
 import enContentCard from './catalog-en-content-card';
 import enContentOrigin from './catalog-en-content-origin';
@@ -167,7 +168,6 @@ const en = {
   'feed.post.original.open': 'Original post by {author}',
   /* LES PUBLICATIONS ENREGISTRÉES (#7286) — l'écran `/me/bookmarks` et sa rangée de Réglages › Outils. */
   'bookmarks.title': 'Saved',
-  'bookmarks.back': 'Back to settings',
   'bookmarks.loading': 'Loading your saved posts',
   'bookmarks.empty.title': 'No saved posts yet',
   'bookmarks.empty.subtitle': 'Tap the bookmark under a post to keep it here and read it again whenever you like.',
@@ -191,7 +191,7 @@ const en = {
   'starred.messages.notStarrable': 'This message can’t be added to favorites',
   'settings.tools.starred': 'Starred messages',
   'starred.messages.title': 'Starred messages',
-  'starred.messages.back': 'Back to settings',
+  'starred.messages.remove_all': 'Remove all',
   'starred.messages.loading': 'Loading your starred messages',
   'starred.messages.empty.title': 'No starred messages',
   'starred.messages.empty.subtitle': 'Press and hold a message and choose “Add to favourites” to find it here.',
@@ -498,11 +498,12 @@ const en = {
   'settings.loading': 'Loading settings',
   'settings.error.title': 'Unable to load your settings',
   'settings.retry': 'Try again',
-  'settings.offline.body': 'Offline — your settings stay readable; you can change them once the network is back.',
+  'settings.offline.body': 'Your settings stay readable; you can change them once the network is back.',
   'settings.save.error': 'The setting was not saved.',
   'settings.theme.sync_error': 'Theme not synced',
   'common.cancel': 'Cancel',
   'common.close': 'Close',
+  'common.create': 'Create',
 
   'media.video.play': 'Play video',
   'media.video.pause': 'Pause',
@@ -885,6 +886,8 @@ const en = {
   'story.action.views': 'Views',
   'story.action.share': 'Send',
   'story.action.save': 'Save',
+  'story.viewer.fullscreen.enter': 'Full screen',
+  'story.viewer.fullscreen.exit': 'Exit full screen',
   'story.action.comments': 'Comments',
   'story.action.translations': 'Translations',
   'story.language.bar': 'Available languages',
@@ -1071,6 +1074,7 @@ const en = {
   ...enStudioChrome,
   ...enEphemeral,
   ...enWriteRestriction,
+  ...enDailyLimit,
   ...enGallery,
   ...enMessageCard,
   ...enConversationCard,

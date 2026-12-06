@@ -477,11 +477,16 @@ struct FocalRow: View {
     /// premier lien — le MÊME `BubbleLinkEmbed` que la bulle, dans Focal,
     /// Script et Rivière. Même garde que le texte
     /// (le widget audio qui héberge la légende n'a pas de carte en bulle non
-    /// plus) ; un sticker ou un emoji seul ne porte aucun lien.
+    /// plus) ; un sticker ou un emoji seul ne porte aucun lien. La carte d'un
+    /// sondage (#12640) se pose au même retrait, sous sa question.
     @ViewBuilder
     private var linkEmbedBlock: some View {
         if content.sticker == nil, audioMode != .hostsCaption, let text = content.text, !text.isEmojiOnly {
             BubbleLinkEmbed(text: text, accentColor: input.accentHex, isDark: input.isDark)
+                .padding(.leading, indent)
+        }
+        if let poll = content.poll {
+            BubblePollCard(poll: poll, accentColor: input.accentHex, isDark: input.isDark, onSentBubble: false)
                 .padding(.leading, indent)
         }
     }

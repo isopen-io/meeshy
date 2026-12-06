@@ -175,9 +175,9 @@ class StoryComposerViewModel @Inject constructor(
      * Silent and pristine-only: it never clobbers work begun in the async gap, a corrupt blob is
      * inert, and audience, repost link and annotations are re-armed with the slides.
      */
-    fun onEnterComposer(seededByDoor: Boolean = false, initialVisibility: StoryVisibility? = null) {
+    fun onEnterComposer(seededByDoor: Boolean = false, initialVisibility: StoryVisibility? = null, communityId: String? = null) {
         this.seededByDoor = seededByDoor
-        initialVisibility?.let { audience -> _state.update { it.copy(draft = it.draft.withVisibility(audience)) } }
+        _state.update { it.copy(draft = initialVisibility?.let(it.draft::withVisibility) ?: it.draft, communityId = communityId ?: it.communityId) }
         restoring = viewModelScope.launch {
             draftConfirmation.settle()
             val stored = draftStore.load().let { if (seededByDoor) it else StoryPostDraftAdoption.adopted(it, postDrafts) { s -> underOpeningAccount { draftStore.save(s) } } }
@@ -704,7 +704,7 @@ class StoryComposerViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                _state.update { it.copy(isPublishing = false, errorMessage = e.message ?: "Publish failed") }
+                _state.update { it.copy(isPublishing = false, errorMessage = StoryPublishFailures.PUBLISH_FAILED, publishFailedFormats = current.publishedFormats) }
             }
         }
     }

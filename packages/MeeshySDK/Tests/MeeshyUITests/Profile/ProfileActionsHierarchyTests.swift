@@ -9,14 +9,27 @@ final class ProfileActionsHierarchyTests: XCTestCase {
 
     func test_sections_followThePlanche_fromTalkToSafety() {
         XCTAssertEqual(ProfileActionsSection.order, [
-            .talk, .part(.talkie), .part(.together), .whereTheyAre, .circle, .part(.phone), .part(.nextCircle), .card, .safety,
+            .talk, .part(.compose), .part(.talkie), .part(.together), .whereTheyAre, .circle, .part(.phone), .part(.nextCircle),
+            .card, .safety,
         ])
+    }
+
+    /// #21921 — écrire et joindre se fait sur place, juste sous les icônes pour appeler.
+    func test_compose_sitsRightUnderTheTalkGrid() {
+        let order = ProfileActionsSection.order
+        XCTAssertEqual(order.firstIndex(of: .part(.compose)), order.firstIndex(of: .talk).map { $0 + 1 })
     }
 
     func test_card_readsSendCopyQR_thenNews_thenOurCircle() {
         XCTAssertEqual(ProfileActionsCardRow.rows(hasLink: true, hasParts: true), [
             .sendProfile, .copyLink, .qr, .part(.newsNotify), .part(.circle),
         ])
+    }
+
+    /// Aucune rangée de « Sa fiche » ne se répète.
+    func test_card_rows_areUnique() {
+        let rows = ProfileActionsCardRow.rows(hasLink: true, hasParts: true)
+        XCTAssertEqual(Set(rows).count, rows.count)
     }
 
     func test_card_withoutAHandle_keepsOnlyWhatTheAppReads() {

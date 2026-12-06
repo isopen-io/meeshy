@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:community": {
+      "resDir": "feature/community/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "common.more",
+          "androidName": "community_menu_more",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "report.message.nav.title",
+          "androidName": "community_report_nav_title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "report.message.send",
+          "androidName": "community_report_send",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "report.user.reason.spam",
+          "androidName": "community_report_reason_spam",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "report.user.reason.harassment",
+          "androidName": "community_report_reason_harassment",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "report.user.reason.inappropriate",
+          "androidName": "community_report_reason_inappropriate",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "report.user.reason.impersonation",
+          "androidName": "community_report_reason_impersonation",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "report.user.reason.other",
+          "androidName": "community_report_reason_other",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "report.user.success",
+          "androidName": "community_report_success",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "report.user.error",
+          "androidName": "community_report_error",
+          "status": "adopted"
+        },
+        {
+          "androidName": "community_report_menu",
+          "status": "android-only"
+        },
+        {
+          "androidName": "community_report_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "community_report_not_found",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

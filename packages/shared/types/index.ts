@@ -902,6 +902,15 @@ export type {
   SleepStateValue,
   SleepUpdatedEventData,
 } from './sleep.js';
+export { CIRCLE_SIGNAL_CLEARED_PUSH_TYPE, CIRCLE_SIGNAL_PUSH_TYPE, UNWELL_CLEARED_REASONS, UNWELL_CONFIG, UNWELL_CONSENT_MINIMUM_AGE, UNWELL_CONSENT_VERSION } from './unwell.js';
+export type { UnwellAnnouncement, UnwellClearAck, UnwellClearedEventData, UnwellClearedReason, UnwellConfig, UnwellConsentSettings, UnwellConsentUpdate } from './unwell.js';
+export type { UnwellDeclare, UnwellDeclareAck, UnwellDeclaredEventData, UnwellPersonSettings, UnwellSnapshot, UnwellState } from './unwell.js';
+export { CALL_AVAILABILITY_CLEARED_REASONS, CALL_AVAILABILITY_CONFIG, CALL_AVAILABILITY_DURATIONS, CALL_AVAILABILITY_ENDED_PUSH_TYPE, CALL_AVAILABILITY_PUSH_TYPE } from './call-availability.js';
+export type { CallAvailabilityAnnouncement, CallAvailabilityClearAck, CallAvailabilityClearedEventData, CallAvailabilityClearedReason, CallAvailabilityConfig, CallAvailabilityDuration } from './call-availability.js';
+export type { CallAvailabilityMine, CallAvailabilityPersonSettings, CallAvailabilitySet, CallAvailabilitySetAck, CallAvailabilitySnapshot, CallAvailabilityState, CallAvailabilityUpdatedEventData } from './call-availability.js';
+export { ACTIVITY_CONFIG, ACTIVITY_CONSENT_MINIMUM_AGE, ACTIVITY_CONSENT_VERSION } from './activity.js';
+export type { ActivityClearedEventData, ActivityConfig, ActivityConsentSettings, ActivityConsentUpdate, ActivityPersonSettings, ActivityReport, ActivityReportAck } from './activity.js';
+export type { ActivitySnapshot, ActivityState, ActivityUpdatedEventData } from './activity.js';
 export { MOTION_CONFIG, MOTION_MODES } from './motion.js';
 export type {
   MotionClearedEventData,
@@ -948,6 +957,8 @@ export type {
   FallSnapshot,
   FallState,
 } from './fall-detection.js';
+export { SOS_ACK_KINDS, SOS_ALERT_PUSH_TYPE, SOS_CONFIG, SOS_ENDED_PUSH_TYPE, SOS_ENDED_REASONS, SOS_VIAS } from './sos.js';
+export type * from './sos.js';
 export * from './phone-reachability-constants.js';
 export type {
   PhoneReachabilityAnnouncement,

@@ -16,6 +16,7 @@ export const SECRET_RETURN_PATHS: readonly string[] = [
   '/auth/revoke-sessions?token=t',
   '/account/deletion?token=t',
   '/settings/verify-email-change?token=t',
+  '/kernel/destroy?token=t',
   '/auth/email-link/magic-link#token=t',
   '/AUTH//Magic-Link/',
   '/auth%2Fmagic-link',

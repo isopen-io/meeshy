@@ -33,6 +33,12 @@ const AUTHOR = 'u-author';
  * contacts DM — un harnais qui tairait le second prouverait moins qu'il n'en a
  * l'air. Les cas contacts DM vivent dans `postAudienceConsumption.test.ts`.
  */
+/** Tous les comptes lus sont utilisables : l'état du compte est jugé dans `circleAudiences.test.ts` (#20806). */
+const usableAccounts = {
+  findMany: jest.fn<any>(async ({ where }: any) =>
+    ((where?.id?.in ?? []) as string[]).map((id) => ({ id }))),
+};
+
 function makePrisma(friends: string[] = [], overrides: Record<string, any> = {}) {
   return {
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
@@ -47,6 +53,7 @@ function makePrisma(friends: string[] = [], overrides: Record<string, any> = {})
     participant: {
       findMany: jest.fn<any>().mockResolvedValue([]),
     },
+    user: usableAccounts,
     ...overrides,
   } as any;
 }

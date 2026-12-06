@@ -22,6 +22,7 @@ import me.meeshy.app.game.photo.GamePhotoCoordinator
 import me.meeshy.app.game.photo.GamePhotoFlowDialog
 import me.meeshy.sdk.model.game.photo.GamePhotoMoment
 import me.meeshy.sdk.model.game.photo.GamePhotoMoments
+import me.meeshy.sdk.model.game.photo.PhotoReferralFlame
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshyTheme
@@ -40,6 +41,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.app.game.pages.GameDoorRow
 import me.meeshy.app.game.pages.GameHiddenCard
+import me.meeshy.app.game.pages.GameRulesDoor
 import me.meeshy.app.game.pages.GameSettingsDoor
 import me.meeshy.app.game.pages.rememberGameHidden
 import me.meeshy.feature.game.R
@@ -148,7 +150,14 @@ fun ProgressionScreen(
             }
         }
     }
-    taking?.let { moment -> GamePhotoFlowDialog(moment, photos.notebook, onClose = photos::close) }
+    taking?.let { moment ->
+        GamePhotoFlowDialog(
+            moment,
+            photos.notebook,
+            flame = snapshot?.game?.flame?.let(PhotoReferralFlame::of),
+            onClose = photos::close,
+        )
+    }
 }
 
 /** Une proposition de photo (iOS `ProgressionConceptRow` « Immortaliser ce moment ») : le moment en sous-titre. */
@@ -245,7 +254,7 @@ internal fun ProgressionDoors(
                 onOpen = onOpenNotebook,
                 badge = if (chronicleNotice) stringResource(R.string.game_photo_alert_badge_a11y) else null,
             )
-            GameDoorRow(icon = MeeshyIcons.Info, title = stringResource(R.string.game_door_rules), onOpen = onOpenRules)
+            GameRulesDoor(onOpen = onOpenRules)
         }
         GameSettingsDoor(onOpenSettings)
     }

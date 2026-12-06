@@ -1,4 +1,4 @@
-import { memo, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { memo, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 
 import { attachmentSrc } from '@/lib/api/media-url';
 import { callActions } from '@/lib/calls/call-actions';
@@ -18,12 +18,16 @@ import {
   type RowFooter,
 } from '@/lib/notifications/row-presentation';
 import { answerWellnessCheck } from '@/lib/inactivity/wellness-answer';
+import { openBatteryAskNotification } from '@/lib/notifications/in-app-banner';
 import { notificationTarget, type NotificationTarget } from '@/lib/notifications/target';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
+import { useExitMotion } from '@/lib/view/exit-presence';
 import { Link } from '@/routes/route-table';
 
+import { MeeshyButton } from './kit/meeshy-button';
 import { PeerAvatar } from './peer-avatar';
+import { PopOn } from './toggle-pop';
 import { Signature } from './game/signature';
 import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
 import { GLYPHS } from './glyphs';
@@ -75,6 +79,8 @@ export type NotificationRowProps = {
   readonly isFriend?: boolean;
   /** Une demande est déjà partie vers l'acteur : le bouton le dit. */
   readonly connectRequested?: boolean;
+  /** La conversation avec l'acteur est en train de s'ouvrir : « Écrire » est occupé. */
+  readonly writing?: boolean;
 };
 
 export type SurfaceProps = {
@@ -153,7 +159,7 @@ function CallBackButton({ language, callBack }: { readonly language: InterfaceLa
       data-notification-call-back={callBack.media}
       aria-label={translate(language, 'call.callBack.named', { name: callBack.title })}
       onClick={() => callActions.start(callBack)}
-      className="absolute top-1/2 end-12 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="btn-press absolute top-1/2 end-12 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
     >
       {callBack.media === 'video' ? <GlyphSvg glyph={CALLS_GLYPHS.videoCamera} size={20} /> : <Glyph name="phone" size={20} />}
@@ -244,11 +250,13 @@ function QuickActions({
   actions,
   language,
   connectRequested,
+  writing,
   onQuickAction,
 }: {
   readonly actions: readonly NotificationQuickAction[];
   readonly language: InterfaceLanguage;
   readonly connectRequested: boolean;
+  readonly writing: boolean;
   readonly onQuickAction: (action: NotificationQuickAction) => void;
 }) {
   return (
@@ -262,23 +270,26 @@ function QuickActions({
         );
         const glyph = action.kind === 'write' ? NOTIFICATIONS_GLYPHS.chatCircle : sent ? GLYPHS.check : NOTIFICATIONS_GLYPHS.userPlus;
         return (
-          <button
+          <MeeshyButton
             key={action.kind}
-            type="button"
-            data-quick-action={action.kind}
+            title={label}
+            kind={primary ? 'primary' : 'tinted'}
+            shape="capsule"
+            size={44}
+            glyph={
+              action.kind === 'connect' ? (
+                <PopOn value={sent} className="grid place-items-center">
+                  <GlyphSvg glyph={glyph} size={14} />
+                </PopOn>
+              ) : (
+                <GlyphSvg glyph={glyph} size={14} />
+              )
+            }
+            isPending={action.kind === 'write' && writing}
             disabled={sent}
-            onClick={() => onQuickAction(action)}
-            className="flex items-center gap-1.5 rounded-full px-3.5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default"
-            style={{
-              minHeight: 44,
-              outlineColor: 'var(--color-ios-brand)',
-              color: primary ? 'var(--color-ios-on-brand)' : 'var(--color-ios-brand)',
-              backgroundColor: primary ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-brand) 14%, transparent)',
-            }}
-          >
-            <GlyphSvg glyph={glyph} size={14} />
-            {label}
-          </button>
+            onPress={() => onQuickAction(action)}
+            data={{ 'data-quick-action': action.kind }}
+          />
         );
       })}
     </div>
@@ -329,8 +340,11 @@ function NotificationRowView({
   onQuickAction,
   isFriend = false,
   connectRequested = false,
+  writing = false,
 }: NotificationRowProps) {
   const { id, metadata, state } = notification;
+  const row = useRef<HTMLLIElement | null>(null);
+  useExitMotion(row);
   const accent = notificationAccent(notification.type);
   const unread = !state.isRead;
   const presentation = notificationRowPresentation(notification, { language, now });
@@ -345,6 +359,8 @@ function NotificationRowView({
     onClick: () => {
       /* « Tout va bien ? » (#18738) : la toucher, c'est répondre « Je vais bien ». */
       void answerWellnessCheck(notification);
+      /* « Tu as la charge ? » (spec 2026-12-06) : la toucher ouvre la modale Oui / Non. */
+      openBatteryAskNotification(notification);
       onOpen(id);
     },
     draggable: false,
@@ -373,7 +389,7 @@ function NotificationRowView({
             <span
               aria-hidden="true"
               className="absolute rounded-full"
-              style={{ top: -1, right: -1, width: 9, height: 9, backgroundColor: accent, boxShadow: '0 0 0 2px var(--color-ios-surface)' }}
+              style={{ top: -1, insetInlineEnd: -1, width: 9, height: 9, backgroundColor: accent, boxShadow: '0 0 0 2px var(--color-ios-surface)' }}
             />
           ) : null}
         </span>
@@ -404,6 +420,8 @@ function NotificationRowView({
 
   return (
     <li
+      ref={row}
+      data-row={id}
       data-notification={id}
       data-notification-type={notification.type}
       data-read={unread ? 'false' : 'true'}
@@ -419,21 +437,25 @@ function NotificationRowView({
         onDelete={() => onDelete(id)}
         background={unread ? `color-mix(in srgb, ${accent} 7%, var(--color-canvas))` : 'var(--color-canvas)'}
       >
-        <div className="relative">
-          {target === null ? (
-            <button type="button" className={surface.className} style={surface.style} onClick={surface.onClick}>
-              {surface.children}
-            </button>
-          ) : (
-            <TargetLink target={target} {...surface} />
-          )}
-          {callBack === null ? null : <CallBackButton language={language} callBack={callBack} />}
-          <NotificationRowMenu language={language} unread={unread} onMarkRead={() => onMarkRead(id)} onDelete={() => onDelete(id)} />
-        </div>
+        {(leave) => (
+          <>
+            <div className="relative">
+              {target === null ? (
+                <button type="button" className={surface.className} style={surface.style} onClick={surface.onClick}>
+                  {surface.children}
+                </button>
+              ) : (
+                <TargetLink target={target} {...surface} />
+              )}
+              {callBack === null ? null : <CallBackButton language={language} callBack={callBack} />}
+              <NotificationRowMenu language={language} unread={unread} onMarkRead={() => onMarkRead(id)} onDelete={leave} />
+            </div>
+            {actions.length === 0 || onQuickAction === undefined ? null : (
+              <QuickActions actions={actions} language={language} connectRequested={connectRequested} writing={writing} onQuickAction={(action) => onQuickAction(id, action)} />
+            )}
+          </>
+        )}
       </NotificationSwipe>
-      {actions.length === 0 || onQuickAction === undefined ? null : (
-        <QuickActions actions={actions} language={language} connectRequested={connectRequested} onQuickAction={(action) => onQuickAction(id, action)} />
-      )}
     </li>
   );
 }

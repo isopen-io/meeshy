@@ -39,6 +39,7 @@ describe('PrivacyPreferenceSchema', () => {
       blockScreenshots: false,
       hideProfileFromSearch: false,
       notifyContactsOnReturn: false,
+      attachCityToPublications: false,
       encryptionPreference: 'optional' as const,
       autoEncryptNewConversations: false,
       showEncryptionStatus: true,
@@ -62,6 +63,12 @@ describe('PrivacyPreferenceSchema', () => {
     expect(PrivacyPreferenceSchema.parse({}).notifyContactsOnReturn).toBe(true);
     expect(PRIVACY_PREFERENCE_DEFAULTS.notifyContactsOnReturn).toBe(true);
     expect(PrivacyPreferenceSchema.strict().parse({ notifyContactsOnReturn: false }).notifyContactsOnReturn).toBe(false);
+  });
+
+  test('joint la ville aux publications par défaut, et l’utilisateur peut la couper', () => {
+    expect(PrivacyPreferenceSchema.parse({}).attachCityToPublications).toBe(true);
+    expect(PRIVACY_PREFERENCE_DEFAULTS.attachCityToPublications).toBe(true);
+    expect(PrivacyPreferenceSchema.strict().parse({ attachCityToPublications: false }).attachCityToPublications).toBe(false);
   });
 
   test("l'ancienne clé allowCallsFromNonContacts est encore acceptée mais ne ferme plus rien (#8073)", () => {

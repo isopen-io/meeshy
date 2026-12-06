@@ -20,8 +20,8 @@ enum ProfileFaceAction: Hashable {
 /// section (K44), le bouton de sortie (K40). Le billet de mon lien de profil et mes liens créés se posent au-dessus
 /// d'elle (#20177), et « Montrer » (`ProfileShowSection`) entre le billet et mes liens créés (#21396). Une action n'a qu'une place : Partager est au bouton du
 /// sélecteur ; Mon QR et Sans contact au billet de mon lien ; Voir comme, Modifier et Réglages sur la bannière ; mon
-/// activité et ma Légende sur la Vitrine. « Montrer » garde Scanner (par les présentations des liens, #19469), Ma carte
-/// et Mon statut ; « Ma position » dit son état et mène à la carte de mes proches ; le mode fantôme global me masque à
+/// activité et ma Légende sur la Vitrine. « Montrer » garde Scanner (par les présentations des liens, #19469) et Mon
+/// statut ; « Ma position » dit son état et mène à la carte de mes proches ; le mode fantôme global me masque à
 /// tous, Sang compris. « Qui me voit » dit, depuis la loi
 /// d'accès, le cercle à partir duquel ma présence se voit (loi 10) ; chaque interrupteur s'applique aussitôt et se
 /// synchronise ensuite (`UserPreferencesManager`).
@@ -76,8 +76,11 @@ struct ProfileActionsFace: View {
             PhoneReachabilitySharingSettingsSection(accentColor: accentColor)
             InactivityCheckSettingsSection(accentColor: accentColor)
             PhoneCallSharingSettingsSection(accentColor: accentColor)
+            CallAvailabilitySettingsSection(accentColor: accentColor)
             LocalTimeSharingSettingsSection(accentColor: accentColor)
             FallConsentSettingsSection(accentColor: accentColor)
+            UnwellSettingsSection(accentColor: accentColor)
+            DailyActivitySettingsSection(accentColor: accentColor)
             SleepConsentSettingsSection(accentColor: accentColor)
             MotionSharingSettingsSection(accentColor: accentColor)
             privacyToggle(ProfileActionsCopy.notifyReturnTitle, systemImage: "bell",
@@ -113,14 +116,15 @@ struct ProfileActionsFace: View {
     }
 
     /// « Ma position » : son état en une ligne ; « Partager » tant qu'elle n'est ni partagée ni en pause. La rangée
-    /// mène à la carte de mes proches, d'où je la partage.
+    /// ouvre la carte centrée sur moi ET la feuille de partage d'entrée : qui me voit, à quelle précision, jusqu'à
+    /// quand, en un geste (#21559).
     private var positionRow: some View {
         let count = recipientCount
         let offersShare = ProfileActionsCopy.positionOffersShare(recipients: count, isGhost: ghost.isGhost)
-        return MeeshyToggleRow(ProfileActionsCopy.positionTitle, systemImage: "mappin.and.ellipse",
+        return MeeshyToggleRow(ProfileActionsCopy.positionTitle, systemImage: MeeshySymbol.pin,
                                subtitle: ProfileActionsCopy.positionSubtitle(recipients: count, isGhost: ghost.isGhost),
                                accessory: offersShare ? .value(ProfileActionsCopy.positionShare) : .chevron,
-                               showsDivider: true, tint: accent, action: { mapOpening = .people })
+                               showsDivider: true, tint: accent, action: { mapOpening = .sharing })
             .accessibilityIdentifier("profile.actions.position")
     }
 
@@ -199,9 +203,10 @@ struct ProfileActionsFace: View {
 
 // MARK: - Montrer
 
-/// « Montrer » (#19469) : Scanner, Ma carte et Mon statut. Posée entre le billet de mon lien et mes liens créés
+/// « Montrer » (#19469) : Scanner et Mon statut. « Ma carte » en est sortie : elle ouvrait la même carte
+/// de mes proches que la rangée « Ma position » de la même face — une action en double. Posée entre le billet de mon lien et mes liens créés
 /// (#21396) : ce que je montre vient avant la liste de ce que j'ai créé, qui peut compter des centaines de liens.
-/// Scanner rejoue les présentations des liens, jamais redessinées ; Ma carte ouvre la carte de mes proches.
+/// Scanner rejoue les présentations des liens, jamais redessinées ; la carte de mes proches s'ouvre par « Ma position ».
 struct ProfileShowSection: View {
     let user: MeeshyUser?
     let accentColor: String
@@ -209,7 +214,6 @@ struct ProfileShowSection: View {
     var canSetMood: Bool = false
     let onAction: (ProfileFaceAction) -> Void
 
-    @State private var mapOpening: UnifiedMapOpening?
     @State private var presented: ProfileLinksPresented?
     @State private var sent: SharedContentWrapper?
 
@@ -222,8 +226,6 @@ struct ProfileShowSection: View {
             MeeshyActionGrid(columns: .fixed(4)) {
                 MeeshyLabeledAction(title: ProfileActionsCopy.scan, systemImage: "qrcode.viewfinder",
                                     tint: accent, action: { presented = .scanner })
-                MeeshyLabeledAction(title: ProfileActionsCopy.myMap, systemImage: "map",
-                                    tint: accent, action: { mapOpening = .people })
                 if canSetMood {
                     MeeshyLabeledAction(title: ProfileActionsCopy.mood, systemImage: "face.smiling",
                                         tint: accent, action: { onAction(.mood) })
@@ -231,7 +233,6 @@ struct ProfileShowSection: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .fullScreenCover(item: $mapOpening) { UnifiedMapPeopleDoor(opening: $0) }
         .modifier(ProfileLinksPresentations(
             user: user, link: profileLink, accentColor: accentColor, presented: $presented, sent: $sent,
             onOpen: { onAction(.route($0)) }, onCreated: {}

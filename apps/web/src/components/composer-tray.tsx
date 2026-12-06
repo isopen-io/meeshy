@@ -23,6 +23,12 @@ import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { MIN_SENDABLE_DURATION_MS, type RecorderState } from '@/lib/view/use-recorder';
 import { interpolatedLevel, waveformBarCount } from '@/lib/view/waveform';
+import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
+
+import { CompactAudioPlayer } from './compact-audio-player';
+import { confirmSendGesture } from './composer-send-rebound';
+import { impact, warning } from '@/lib/view/haptics';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 
 /**
  * LE TIROIR DU COMPOSEUR (#5668) — CHARGÉ À LA DEMANDE (`composer.tsx` le
@@ -211,7 +217,7 @@ function RecordingBar({
   const remaining = captureCountdownSeconds(recorderState.durationMs, limitMs);
   const gaugeInk = remaining === null ? 'var(--recording-ink)' : 'var(--color-warning)';
   return (
-    <div className="px-3 py-2.5">
+    <div data-composer-recording className="px-3 py-2.5">
       <div
         className="flex min-h-11 items-center gap-2.5 rounded-[22px] px-1.5 py-1"
         style={{
@@ -221,7 +227,10 @@ function RecordingBar({
       >
         <button
           type="button"
-          onClick={onCancelRecording}
+          onClick={() => {
+            impact('light');
+            onCancelRecording();
+          }}
           className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full"
           style={{ backgroundColor: 'color-mix(in srgb, var(--ios-error-strong) 14%, transparent)' }}
           aria-label={translate(language, 'composer.recording.cancel')}
@@ -262,9 +271,16 @@ function RecordingBar({
 
         <button
           type="button"
-          onClick={canSend ? onStopToTray : undefined}
+          onClick={
+            canSend
+              ? () => {
+                  impact('medium');
+                  onStopToTray();
+                }
+              : () => warning()
+          }
           aria-disabled={canSend ? undefined : true}
-          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full"
+          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
           style={{ backgroundColor: 'var(--recording-fill)', opacity: canSend ? 1 : 0.4 }}
           aria-label={translate(language, 'composer.recording.stop')}
           title={canSend ? translate(language, 'composer.recording.stop.hint') : holdOn}
@@ -274,9 +290,16 @@ function RecordingBar({
 
         <button
           type="button"
-          onClick={canSend ? onSendRecording : undefined}
+          onClick={
+            canSend
+              ? (event) => {
+                  confirmSendGesture(event.currentTarget);
+                  onSendRecording();
+                }
+              : () => warning()
+          }
           aria-disabled={canSend ? undefined : true}
-          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full"
+          className="send-accent-fill tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
           style={{
             background: 'var(--send-accent-fill)',
             opacity: canSend ? 1 : 0.4,
@@ -367,7 +390,10 @@ function PreviewTile({
           className="absolute inset-0 flex items-end"
           style={{ backgroundColor: 'rgb(0 0 0 / 0.35)' }}
         >
-          <span className="block" style={{ height: 4, width: `${Math.round(progress * 100)}%`, backgroundColor: 'var(--accent)' }} />
+          <span
+            className="block origin-left transition-transform duration-[var(--motion-rise-duration)] ease-linear rtl:origin-right"
+            style={{ height: 4, width: '100%', transform: `scaleX(${progress})`, backgroundColor: 'var(--accent)' }}
+          />
         </span>
       ) : null}
       {glyph === 'edit' ? (
@@ -413,7 +439,10 @@ function PreviewTile({
       {mounting ? null : (
         <button
           type="button"
-          onClick={onRemove}
+          onClick={() => {
+            impact('light');
+            onRemove();
+          }}
           className="absolute -top-2 z-10 grid size-8 place-items-center"
           style={{ insetInlineEnd: -8 }}
           aria-label={translate(language, 'composer.attachment.remove', { name: attachment.name })}
@@ -453,18 +482,11 @@ function PendingMediaPreview({ attachment, onClose }: { readonly attachment: Pen
       {attachment.kind === 'video' ? (
         <video ref={coordinateNativeMedia} src={url} controls autoPlay playsInline className="max-h-full max-w-full" />
       ) : (
-        <audio ref={coordinateNativeMedia} src={url} controls autoPlay className="w-full max-w-md" />
+        <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={currentInterfaceLanguage()} presentation={audioPresentationOf({ audioKind: attachment.audioKind, originalName: attachment.name })} preload="auto" autoPlay tint="var(--ios-on-media)" surface="ink" counterStroke="var(--color-media-backdrop)" className="max-w-md" />
       )}
-      <button
-        type="button"
-        data-composer-media-preview-close
-        onClick={onClose}
-        className="absolute right-3 top-3 grid size-11 place-items-center rounded-full text-white"
-        style={{ top: 'max(12px, env(safe-area-inset-top))', backgroundColor: 'rgb(255 255 255 / 0.15)' }}
-        aria-label={translate(currentInterfaceLanguage(), 'common.close')}
-      >
-        <Glyph name="x" size={16} />
-      </button>
+      <span className="absolute end-3" style={{ top: 'max(12px, env(safe-area-inset-top))' }}>
+        <MeeshyGlassButton label={translate(currentInterfaceLanguage(), 'common.close')} glyph={<Glyph name="x" size={16} />} size={44} onPress={onClose} data={{ 'data-composer-media-preview-close': '' }} />
+      </span>
     </div>
   );
 }
@@ -638,7 +660,10 @@ function PlaceChip({ place, onRemove }: { readonly place: SharedPlace; readonly 
       </span>
       <button
         type="button"
-        onClick={onRemove}
+        onClick={() => {
+          impact('light');
+          onRemove();
+        }}
         className="grid size-11 shrink-0 place-items-center"
         aria-label={translate(language, 'composer.location.remove')}
       >

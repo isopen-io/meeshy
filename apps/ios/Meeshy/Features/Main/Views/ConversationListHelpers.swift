@@ -17,18 +17,21 @@ struct SectionHeaderView: View {
     let onToggle: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @State private var isTapped = false
     @State private var delayed = DelayedActions()
 
     private var isDark: Bool { colorScheme == .dark }
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
         Button(action: {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 isTapped = true
             }
             delayed.run(after: .milliseconds(150)) {
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     isTapped = false
                 }
             }
@@ -42,7 +45,7 @@ struct SectionHeaderView: View {
                         .fill(Color(hex: section.color).opacity(isExpanded ? 0.15 : 0))
                         .frame(width: MeeshyControlSize.large, height: MeeshyControlSize.large)
                         .blur(radius: 4)
-                        .animation(.easeInOut(duration: 0.4), value: isExpanded)
+                        .meeshyMotion(.morph, value: isExpanded)
 
                     Circle()
                         .fill(Color(hex: section.color).opacity(isDropTarget ? 0.5 : (isDark ? 0.25 : 0.18)))
@@ -79,7 +82,7 @@ struct SectionHeaderView: View {
                     Image(systemName: "plus.circle.fill")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Color(hex: section.color))
-                        .transition(.scale.combined(with: .opacity))
+                        .meeshyPopTransition()
                 }
 
                 // #8694 — repliée, la pastille de non-lus à côté du chevron.
@@ -95,7 +98,7 @@ struct SectionHeaderView: View {
                     .foregroundStyle(Color(hex: section.color))
                     .opacity(isDropTarget ? 0.5 : 1)
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .animation(.easeOut(duration: 0.2), value: isExpanded)
+                    .meeshyMotion(.rise, value: isExpanded)
             }
             .padding(.vertical, MeeshySpacing.smPlus)
             .padding(.horizontal, MeeshySpacing.md)
@@ -108,12 +111,12 @@ struct SectionHeaderView: View {
                                 isDropTarget ? Color(hex: section.color).opacity(MeeshyOpacity.strong) : Color.clear,
                                 lineWidth: 2
                             )
-                            .animation(.easeInOut(duration: 0.3), value: isDropTarget)
+                            .meeshyMotion(.rise, value: isDropTarget)
                     )
             )
             .contentShape(Rectangle())
-            .animation(.easeOut(duration: 0.2), value: isDropTarget)
-            .animation(.easeOut(duration: 0.2), value: isExpanded)
+            .meeshyMotion(.rise, value: isDropTarget)
+            .meeshyMotion(.rise, value: isExpanded)
         }
         .buttonStyle(PlainButtonStyle())
         .accessibilityValue(SectionFoldedUnread.accessibilityValue(isExpanded: isExpanded, foldedUnread: foldedUnread))
@@ -523,10 +526,8 @@ struct ConversationPreviewView: View {
 
 // MARK: - Themed Community Card
 struct ThemedCommunityCard: View, Equatable {
-    @State private var delayed = DelayedActions()
     let community: Community
     var action: (() -> Void)? = nil
-    @State private var isPressed = false
     @State private var displayColor: String
 
     init(community: Community, action: (() -> Void)? = nil) {
@@ -541,7 +542,26 @@ struct ThemedCommunityCard: View, Equatable {
         lhs.community == rhs.community
     }
 
+    /// Un vrai bouton (#21692) : l'appui répond par le style du kit, et l'action
+    /// part au toucher, sans les 150 ms d'attente d'avant.
     var body: some View {
+        Button {
+            HapticFeedback.light()
+            action?()
+        } label: {
+            card
+        }
+        .buttonStyle(PressableButtonStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            "\(community.name), "
+            + MembersCountLabel.text(community.memberCount) + ", "
+            + "\(community.conversationCount) " + String(localized: "tab.conversations", defaultValue: "Conversations")
+        )
+        .accessibilityAction { action?() }
+    }
+
+    private var card: some View {
         ZStack(alignment: .bottomLeading) {
             // Banner image — full-bleed. Falls back to the community's
             // derived accent colour gradient when no banner is set.
@@ -570,28 +590,7 @@ struct ThemedCommunityCard: View, Equatable {
         }
         .frame(width: CommunityCardMetrics.width, height: CommunityCardMetrics.height)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
-        .scaleEffect(isPressed ? 0.95 : 1)
         .contentShape(Rectangle())
-        .onTapGesture {
-            withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) {
-                isPressed = true
-            }
-            delayed.run(after: .milliseconds(150)) {
-                withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) {
-                    isPressed = false
-                }
-                action?()
-            }
-            HapticFeedback.light()
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            "\(community.name), "
-            + MembersCountLabel.text(community.memberCount) + ", "
-            + "\(community.conversationCount) " + String(localized: "tab.conversations", defaultValue: "Conversations")
-        )
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { action?() }
     }
 }
 
@@ -635,6 +634,10 @@ struct ThemedFilterChip: View {
                 .foregroundStyle(isSelected ? Color.white : Color(hex: color))
                 .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, verticalPadding)
+                // Puce compacte (~22 pt) : sa zone de toucher s'étend dans le retrait de la rangée et la moitié de
+                // l'écart aux voisines, jamais sur le rail de stories ni sur la première rangée (#21692).
+                .meeshyTouchMargin(horizontal: isCompact ? MeeshyFilterChipTouch.horizontal : 0,
+                                   vertical: isCompact ? MeeshyFilterChipTouch.vertical : 0)
                 .background(
                     Capsule()
                         .fill(
@@ -654,10 +657,17 @@ struct ThemedFilterChip: View {
         // Plus d'agrandissement : la composition peut poser plusieurs chips à
         // la fois, et autant de voisines gonflées feraient sauter la rangée.
         // Le mat et l'épaisseur portent seuls l'état.
-        .animation(.easeOut(duration: 0.2), value: isSelected)
+        .meeshyMotion(.rise, value: isSelected)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityHint(ConversationFilterComposition.accessibilityHint(isSelected: isSelected))
     }
+}
+
+/// La marge de toucher de la puce compacte : bornée par le retrait vertical de la rangée (`xsPlus`) et la moitié de
+/// son espacement (`sm`).
+nonisolated enum MeeshyFilterChipTouch {
+    static let vertical = MeeshyTapTarget.margin(forVisualSide: 22, room: MeeshySpacing.xsPlus)
+    static let horizontal = MeeshyTapTarget.margin(forVisualSide: 22, room: MeeshySpacing.sm / 2)
 }
 
 // MARK: - Tag Chip Component

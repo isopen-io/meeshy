@@ -2,6 +2,7 @@ import { memo, useCallback, useState } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALLS_GLYPHS } from '@/components/glyphs-calls';
+import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
 import { createDirectConversation } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { callActions } from '@/lib/calls/call-actions';
@@ -19,36 +20,34 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
  * jamais sur sa propre fiche ni sur un compte bloqué — l'hôte en décide.
  */
 
-const BRAND = 'var(--color-ios-brand)';
-
 export const ProfileCallButtons = memo(function ProfileCallButtons({
   language,
   name,
-  disabled,
+  pending,
+  online,
   onCall,
 }: {
   readonly language: InterfaceLanguage;
   readonly name: string;
-  readonly disabled: boolean;
+  readonly pending: CallMedia | null;
+  readonly online: boolean;
   readonly onCall: (media: CallMedia) => void;
 }) {
   return (
-    <div data-profile-call className="flex gap-2">
-      {(['audio', 'video'] as const).map((media) => (
-        <button
-          key={media}
-          type="button"
-          data-profile-call-media={media}
-          disabled={disabled}
-          aria-label={translate(language, media === 'video' ? 'keypad.call.video.named' : 'keypad.call.audio.named', { name })}
-          onClick={() => onCall(media)}
-          className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-card px-3 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
-          style={{ backgroundColor: 'var(--ios-indigo-600)', outlineColor: BRAND }}
-        >
-          {media === 'video' ? <GlyphSvg glyph={CALLS_GLYPHS.videoCamera} size={18} /> : <Glyph name="phone" size={18} />}
-          <span aria-hidden="true">{translate(language, media === 'video' ? 'call.action.video' : 'call.action.audio')}</span>
-        </button>
-      ))}
+    <div data-profile-call="">
+      <MeeshyActionGrid columns={{ fixed: 2 }}>
+        {(['audio', 'video'] as const).map((media) => (
+          <MeeshyLabeledAction
+            key={media}
+            title={translate(language, media === 'video' ? 'call.action.video' : 'call.action.audio')}
+            label={translate(language, media === 'video' ? 'keypad.call.video.named' : 'keypad.call.audio.named', { name })}
+            glyph={media === 'video' ? <GlyphSvg glyph={CALLS_GLYPHS.videoCamera} size={22} /> : <Glyph name="phone" size={22} />}
+            isPending={pending === media}
+            disabled={!online || (pending !== null && pending !== media)}
+            onPress={() => onCall(media)}
+          />
+        ))}
+      </MeeshyActionGrid>
     </div>
   );
 });
@@ -64,10 +63,10 @@ export function ProfileCall({
   readonly online: boolean;
   readonly onFailed: (message: string) => void;
 }) {
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<CallMedia | null>(null);
   const onCall = useCallback(
     (media: CallMedia) => {
-      setPending(true);
+      setPending(media);
       void startCallWithPerson({
         person,
         media,
@@ -78,11 +77,11 @@ export function ProfileCall({
         },
         start: callActions.start,
       }).then((outcome) => {
-        setPending(false);
+        setPending(null);
         if (!outcome.ok) onFailed(translate(language, 'keypad.call.failed'));
       });
     },
     [language, onFailed, person],
   );
-  return <ProfileCallButtons language={language} name={person.name} disabled={pending || !online} onCall={onCall} />;
+  return <ProfileCallButtons language={language} name={person.name} pending={pending} online={online} onCall={onCall} />;
 }

@@ -10,8 +10,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -25,7 +28,12 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import me.meeshy.sdk.model.media.AudioFileCapsule
+import me.meeshy.sdk.model.media.AudioTrackShape
+import me.meeshy.sdk.model.media.TalkieSpectrum
+import me.meeshy.sdk.talkie.TalkieLevelReading
 import me.meeshy.sdk.model.waveform.AudioProgressDisplay
+import me.meeshy.sdk.model.waveform.AudioProgressRing
 import me.meeshy.sdk.model.waveform.AudioScrubLaw
 import me.meeshy.sdk.model.waveform.ScrubEvent
 import me.meeshy.sdk.model.waveform.WaveformBarTint
@@ -36,7 +44,9 @@ import me.meeshy.ui.haptics.rememberMeeshyHaptics
 private const val ACCENT_RESTING_ALPHA = 0.4f
 
 /**
- * Onde de capsules scrubbable. Le glisser (et le simple tap : distance zéro) déplace la position
+ * La piste scrubbable d'un lecteur, dessinée selon sa forme ([AudioTrackShape], #21701) : l'onde de capsules d'un vocal,
+ * le spectre de l'instant d'un talkie, la capsule qui se remplit d'un fichier. Le geste et l'annonce sont les mêmes
+ * pour les trois. Le glisser (et le simple tap : distance zéro) déplace la position
  * par [onSeek], prioritaire sur le défilement de la liste et l'appui long de la bulle (les
  * changements sont consommés), haptique légère à la levée. [onScrubbingChange] publie le signal
  * « scrubbing en cours » du contact à la levée ou à l'annulation.
@@ -52,8 +62,10 @@ public fun AudioPlayerWaveform(
     onSeek: (Double) -> Unit,
     onScrubbingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    asBar: Boolean = false,
+    shape: AudioTrackShape = AudioTrackShape.WAVE,
+    liveLevel: TalkieLevelReading? = null,
 ) {
+    val liveSpectrum = rememberLiveSpectrum(liveLevel)
     val count = WaveformBarsLayout.barCount(isCompact)
     val heights = androidx.compose.runtime.remember(samples, count) { WaveformBarsLayout.heights(samples, count) }
     val unplayed = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.12f)
@@ -61,7 +73,7 @@ public fun AudioPlayerWaveform(
     val resting = accent.copy(alpha = ACCENT_RESTING_ALPHA)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val label = stringResource(R.string.audio_player_waveform)
-    val percent = (display.fraction * 100).toInt()
+    val percent = AudioProgressRing.percent(display.fraction)
     val value = stringResource(R.string.audio_fullscreen_dial_value, percent)
     val signal = LocalAudioScrubSignal.current
     val haptics = rememberMeeshyHaptics()
@@ -73,7 +85,7 @@ public fun AudioPlayerWaveform(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(WaveformBarsLayout.BAND_HEIGHT_DP.dp)
+            .height(trackHeightDp(shape, isCompact).dp)
             .semantics {
                 contentDescription = label
                 stateDescription = value
@@ -110,10 +122,17 @@ public fun AudioPlayerWaveform(
                 }
             },
     ) {
-        if (asBar) {
-            val played = if (display.isLive) live else resting
-            drawProgressBar(display.fraction.toFloat(), rtl, unplayed, played, BAR_THICKNESS_DP.dp.toPx())
-            return@Canvas
+        val played = if (display.isLive) live else resting
+        when (shape) {
+            AudioTrackShape.CAPSULE -> {
+                drawCapsule(display.fraction.toFloat(), rtl, unplayed, played.copy(alpha = played.alpha * CAPSULE_FILL_ALPHA))
+                return@Canvas
+            }
+            AudioTrackShape.SPECTRUM -> {
+                drawSpectrum(liveSpectrum?.value ?: TalkieSpectrum.heightsDp(samples, display.fraction), played)
+                return@Canvas
+            }
+            AudioTrackShape.WAVE -> Unit
         }
         val slot = size.width / count
         val barWidth = WaveformBarsLayout.barWidthDp(slot / density) * density
@@ -137,20 +156,64 @@ public fun AudioPlayerWaveform(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawProgressBar(
+internal fun trackHeightDp(shape: AudioTrackShape, isCompact: Boolean): Float =
+    if (shape == AudioTrackShape.CAPSULE) AudioFileCapsule.heightDp(isCompact) else WaveformBarsLayout.BAND_HEIGHT_DP
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCapsule(
     fraction: Float,
     rtl: Boolean,
     track: Color,
-    played: Color,
-    thickness: Float,
+    fill: Color,
 ) {
-    val top = (size.height - thickness) / 2f
-    val radius = CornerRadius(thickness / 2f, thickness / 2f)
-    drawRoundRect(color = track, topLeft = Offset(0f, top), size = Size(size.width, thickness), cornerRadius = radius)
+    val radius = CornerRadius(size.height / 2f, size.height / 2f)
+    drawRoundRect(color = track, size = size, cornerRadius = radius)
     val width = size.width * fraction.coerceIn(0f, 1f)
     if (width <= 0f) return
     val left = if (rtl) size.width - width else 0f
-    drawRoundRect(color = played, topLeft = Offset(left, top), size = Size(width, thickness), cornerRadius = radius)
+    clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, radius)) }) {
+        drawRect(color = fill, topLeft = Offset(left, 0f), size = Size(width, size.height))
+    }
 }
 
-private const val BAR_THICKNESS_DP = 4
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSpectrum(heightsDp: List<Float>, color: Color) {
+    val barWidth = TalkieSpectrum.BAR_WIDTH_DP.dp.toPx()
+    val gap = TalkieSpectrum.BAR_GAP_DP.dp.toPx()
+    val total = heightsDp.size * barWidth + (heightsDp.size - 1) * gap
+    val start = (size.width - total) / 2f
+    val centerY = size.height / 2f
+    heightsDp.forEachIndexed { index, heightDp ->
+        val h = heightDp.dp.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(start + index * (barWidth + gap), centerY - h / 2f),
+            size = Size(barWidth, h),
+            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+        )
+    }
+}
+
+private const val CAPSULE_FILL_ALPHA = 0.45f
+
+/**
+ * Les barres du spectre EN DIRECT (#21856) : le niveau du son émis, lu à chaque image et lissé comme l'onde du talkie
+ * direct, posé en miroir par [TalkieSpectrum.liveHeightsDp]. L'état n'est lu qu'au dessin : la rangée ne se recompose pas.
+ */
+@androidx.compose.runtime.Composable
+private fun rememberLiveSpectrum(level: TalkieLevelReading?): androidx.compose.runtime.State<List<Float>>? {
+    if (level == null) return null
+    val heights = androidx.compose.runtime.remember(level) {
+        androidx.compose.runtime.mutableStateOf(TalkieSpectrum.liveHeightsDp(0f, 0.0))
+    }
+    androidx.compose.runtime.LaunchedEffect(level) {
+        val start = androidx.compose.runtime.withFrameNanos { it }
+        var smoothed = 0f
+        while (true) {
+            val now = androidx.compose.runtime.withFrameNanos { it }
+            smoothed = me.meeshy.sdk.model.relation.TalkieWaveLaw.smoothed(smoothed, level.level())
+            heights.value = TalkieSpectrum.liveHeightsDp(smoothed, (now - start) / NANOS_PER_SECOND)
+        }
+    }
+    return heights
+}
+
+private const val NANOS_PER_SECOND = 1_000_000_000.0

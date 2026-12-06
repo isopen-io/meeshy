@@ -358,13 +358,14 @@ export const CreatePostSchema = z.object({
   // `PostService.createPost`.
   location: z.unknown().optional(),
   // Découvrabilité géographique — INDÉPENDANTE du badge d'affichage
-  // gouverné par `location` ci-dessus (deux opt-in séparés, voir
+  // gouverné par `location` ci-dessus (voir
   // docs/superpowers/specs/2026-08-02-post-geolocation-nearby-search-design.md
   // §2). Le client envoie toujours la coordonnée EXACTE via `location` ; ce
   // champ ne fait QUE choisir le niveau d'arrondi de grille que le serveur
   // seul applique avant d'écrire `Post.geoPoint`/`Post.geoPrecision`
   // (`services/location/geoDiscoverability.ts::quantizeCoordinate`).
-  // Absent => les deux champs restent `null`. Une valeur hors énumération
+  // Absent => le quartier (NEIGHBORHOOD) quand un lieu est posé, décision
+  // porteur du 2026-12-04 (#21576, #21582). Une valeur hors énumération
   // est rejetée ici (400 VALIDATION_ERROR), même garde que `visibility`
   // ci-dessus — jamais un `geoPoint`/`geoPrecision` brut, à aucun niveau.
   discoverabilityPrecision: z.enum(['EXACT', 'NEIGHBORHOOD', 'CITY', 'REGION']).optional(),
@@ -373,6 +374,13 @@ export const CreatePostSchema = z.object({
   // dont la majorité n'est pas vérifiée), `EXACT` retombe sur `NEIGHBORHOOD`
   // côté serveur (`PostService.createPost` via `resolveDiscoverabilityPrecision`).
   discoverabilityPrecisionConfirmed: z.boolean().optional(),
+  // Position de l'APPAREIL à la publication — distincte du LIEU (`location`).
+  // Les clients l'arrondissent déjà à la ville ; le serveur la ramène de
+  // nouveau à la grille CITY avant toute écriture et l'ignore si l'auteur a
+  // coupé `attachCityToPublications` (`location/postOriginPosition.ts`).
+  // `unknown` comme `location` : une origine invalide est IGNORÉE, elle ne
+  // fait jamais échouer la publication qu'elle accompagne.
+  originPosition: z.unknown().optional(),
   // « Publier AUSSI en réel » (#9476) — OPTIONNEL : un client qui n'envoie que
   // `type` publie exactement comme avant. Vrai, il n'est admis que sur une
   // STORY originale (`ALSO_AS_REEL_REQUIRES_STORY` sinon) ; le réel reçoit ses

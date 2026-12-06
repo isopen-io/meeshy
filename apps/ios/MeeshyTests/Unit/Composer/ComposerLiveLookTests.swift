@@ -1,6 +1,7 @@
 import XCTest
 import AVFoundation
 import CoreImage
+import UIKit
 import MeeshySDK
 @testable import Meeshy
 
@@ -70,6 +71,52 @@ final class ComposerLiveLookTests: XCTestCase {
         XCTAssertEqual(ComposerLiveLookRule.orientation(for: .back), .right)
         XCTAssertEqual(ComposerLiveLookRule.orientation(for: .front), .leftMirrored,
                        "l'objectif avant se voit en miroir, comme dans l'appareil photo")
+    }
+
+    // MARK: - OPUS-14 : le visage de l'aperçu suit la tenue de l'appareil
+
+    func test_laTenue_donneLeQuartDeTourQuiRedresseLeVisage() {
+        XCTAssertEqual(ComposerFaceUprightRule.rotation(for: .portrait), 0)
+        XCTAssertEqual(ComposerFaceUprightRule.rotation(for: .landscapeLeft), 270,
+                       "appareil tourné à gauche : le monde paraît tourné d'un quart à droite, on le ramène")
+        XCTAssertEqual(ComposerFaceUprightRule.rotation(for: .landscapeRight), 90)
+        XCTAssertEqual(ComposerFaceUprightRule.rotation(for: .portraitUpsideDown), 180)
+        XCTAssertNil(ComposerFaceUprightRule.rotation(for: .faceUp))
+        XCTAssertNil(ComposerFaceUprightRule.rotation(for: .unknown))
+    }
+
+    func test_aPlat_lAppareilResteTenuCommeIlLEtait() {
+        XCTAssertEqual(ComposerFaceUprightRule.heldRotation(.faceUp, last: 90), 90)
+        XCTAssertEqual(ComposerFaceUprightRule.heldRotation(.faceDown, last: 270), 270)
+        XCTAssertEqual(ComposerFaceUprightRule.heldRotation(.portrait, last: 90), 0)
+    }
+
+    func test_couche_leVisageSeChercheSurUneImageEnPaysage() {
+        let trame = CGSize(width: 1080, height: 1920)
+        for tenue in [UIDeviceOrientation.landscapeLeft, .landscapeRight] {
+            let quart = try? XCTUnwrap(ComposerFaceUprightRule.rotation(for: tenue))
+            XCTAssertEqual(CallFrameOrientation.uprightSize(of: trame, rotation: quart ?? 0),
+                           CGSize(width: 1920, height: 1080),
+                           "tenu couché, la scène redressée est en paysage")
+        }
+        XCTAssertEqual(CallFrameOrientation.orientation(forRotation: 270), .left)
+        XCTAssertEqual(CallFrameOrientation.orientation(forRotation: 90), .right)
+    }
+
+    func test_seulLeGuetteurDeLObjectif_porteLaTenue() {
+        let guetteur = ComposerCameraFeed()
+        XCTAssertEqual(guetteur.faceRotation, 0, "debout par défaut")
+        guetteur.hold(faceRotation: 270)
+        XCTAssertEqual(guetteur.faceRotation, 270)
+        let source: any ComposerFrameSourcing = guetteur
+        XCTAssertEqual(source.faceRotation, 270, "lue à travers le protocole, comme le font l'aperçu et la bande")
+
+        let rouge = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 4, height: 4))
+        let photo = try? XCTUnwrap(CIContext().createCGImage(rouge, from: rouge.extent))
+        if let photo {
+            let figee: any ComposerFrameSourcing = ComposerStillSource(photo)
+            XCTAssertEqual(figee.faceRotation, 0, "une photo figée est déjà debout à l'horizon")
+        }
     }
 
     func test_unCadre_seMontreEntier_dansLEcran() {

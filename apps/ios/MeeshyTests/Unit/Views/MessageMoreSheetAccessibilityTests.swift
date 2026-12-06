@@ -40,33 +40,26 @@ final class MessageMoreSheetAccessibilityTests: XCTestCase {
     /// Le bouton est repéré par ce qu'il FAIT (`selectedItem = nil`, replier le
     /// contenu inline) et non par le symbole qu'il affiche.
     ///
-    /// La version précédente cherchait `xmark.circle.fill`. Le glyphe est passé à
-    /// `xmark` posé dans un cercle de verre — le label d'accessibilité, lui,
-    /// n'avait pas bougé. Le test échouait donc sur un choix graphique, en
-    /// laissant croire à une régression VoiceOver qui n'existait pas.
+    /// Depuis la passe d'interface du fil (#21691), le ✕ est le
+    /// `MeeshyGlassButton` du kit : son `label:` EST son nom VoiceOver. Le
+    /// témoin lit donc l'appel du kit qui précède l'action, au lieu des
+    /// modificateurs posés après un `.buttonStyle(.plain)` qui n'existe plus.
     func test_inlineCloseButton_hasAccessibilityLabel() throws {
         let source = try messageMoreSheetSource()
-        guard let action = source.range(of: "selectedItem = nil") else {
+        guard let action = source.range(of: "selectedItem = nil }") else {
             XCTFail("MessageMoreSheet.swift must render the inline close button"); return
         }
-        // La fenêtre est la chaîne des modificateurs posés sur le BOUTON, après
-        // son `.buttonStyle(.plain)` : une longueur fixe en caractères rougissait
-        // dès qu'un modificateur s'ajoutait au label (cible de 44 pt, #17296).
-        let afterAction = source[action.upperBound...]
-        guard let style = afterAction.range(of: ".buttonStyle(.plain)") else {
-            XCTFail("The inline close button must keep its .buttonStyle(.plain)"); return
+        guard let button = source.range(of: "MeeshyGlassButton(", options: .backwards,
+                                         range: source.startIndex..<action.lowerBound) else {
+            XCTFail("The inline close button must be the kit's MeeshyGlassButton"); return
         }
-        let modifierLines = afterAction[style.upperBound...]
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .dropFirst()
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .prefix { $0.hasPrefix(".") || $0.hasPrefix("//") }
-        let vicinity = modifierLines.joined(separator: "\n")
+        let call = String(source[button.lowerBound..<action.lowerBound])
         XCTAssertTrue(
-            vicinity.contains(".accessibilityLabel(") && vicinity.contains("common.close"),
+            call.contains("label: String(localized: \"common.close\""),
             "The icon-only inline close button must carry an accessibility label " +
             "(reusing the SSOT common.close key) — otherwise VoiceOver reads the " +
             "raw SF Symbol name."
         )
+        XCTAssertTrue(call.contains("size: .s32"), "Small kit button, its hit target extended by the kit")
     }
 }

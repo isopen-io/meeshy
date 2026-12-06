@@ -148,10 +148,12 @@ struct APIRejectionEnvelope: Decodable {
     let e2eeMismatch: E2EEDevicesMismatch?
     let withoutDeviceUserIds: [String]?
     let reason: String?
+    /// Le plafond servi à la racine (`COMMUNITY_ADDITION_TOO_MANY_ENTRANTS`, #22208).
+    let limit: Int?
 
     private enum CodingKeys: String, CodingKey {
         case success, error, message, code, field, suggestions, violations, emailOwner, missing, extra, stale, withoutDeviceUserIds
-        case reason
+        case reason, limit
     }
 
     init(from decoder: Decoder) throws {
@@ -170,6 +172,7 @@ struct APIRejectionEnvelope: Decodable {
         e2eeMismatch = Self.mismatch(in: container)
         withoutDeviceUserIds = try? container.decodeIfPresent([String].self, forKey: .withoutDeviceUserIds)
         reason = (try? container.decodeIfPresent(String.self, forKey: .reason)) ?? nil
+        limit = (try? container.decodeIfPresent(Int.self, forKey: .limit)) ?? nil
     }
 
     /// L'écart Sesame est étalé à la RACINE par `sendError(..., { details })` :
@@ -191,6 +194,7 @@ struct APIRejectionEnvelope: Decodable {
             suggestions: suggestions ?? [],
             violations: violations ?? [],
             emailOwner: emailOwner,
+            limit: limit,
             e2eeMismatch: e2eeMismatch,
             withoutDeviceUserIds: withoutDeviceUserIds ?? [],
             reason: reason,

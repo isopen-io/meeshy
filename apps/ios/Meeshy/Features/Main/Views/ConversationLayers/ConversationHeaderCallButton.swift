@@ -72,6 +72,8 @@ struct ConversationHeaderCallButton: View {
     /// crash) alors que l'appel continue. La réconciliation (le REST) est un
     /// atome du SDK (`ActiveCallService`) ; décider QUAND l'appeler est ici.
     @State private var reconciledActiveCall: ActiveCallSession?
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     var body: some View {
         Group {
@@ -109,7 +111,7 @@ struct ConversationHeaderCallButton: View {
 
     private var returnToCallIndicator: some View {
         Button {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) {
+            meeshyWithMotion(.travel, reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)) {
                 CallManagerHost.shared.require().displayMode = .fullScreen
             }
             HapticFeedback.medium()
@@ -122,15 +124,9 @@ struct ConversationHeaderCallButton: View {
                     .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .semibold))
                 CallHeaderDurationLabel()
             }
-            .foregroundStyle(MeeshyColors.success)
-            .padding(.horizontal, MeeshySpacing.smPlus)
-            .padding(.vertical, MeeshySpacing.xs)
-            .background(
-                Capsule()
-                    .fill(MeeshyColors.success.opacity(MeeshyOpacity.light))
-                    .overlay(Capsule().stroke(MeeshyColors.success.opacity(MeeshyOpacity.medium), lineWidth: MeeshyBorder.hairline))
-            )
+            .modifier(CallHeaderPillGlass())
         }
+        .buttonStyle(MeeshyGlassPressStyle())
         .accessibilityLabel(String(localized: "call.header.return", defaultValue: "Appel en cours, toucher pour revenir", bundle: .main))
     }
 
@@ -162,15 +158,9 @@ struct ConversationHeaderCallButton: View {
                 Text(String(localized: "call.header.rejoin", defaultValue: "Rejoindre", bundle: .main))
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
             }
-            .foregroundStyle(MeeshyColors.success)
-            .padding(.horizontal, MeeshySpacing.smPlus)
-            .padding(.vertical, MeeshySpacing.xs)
-            .background(
-                Capsule()
-                    .fill(MeeshyColors.success.opacity(MeeshyOpacity.light))
-                    .overlay(Capsule().stroke(MeeshyColors.success.opacity(MeeshyOpacity.medium), lineWidth: MeeshyBorder.hairline))
-            )
+            .modifier(CallHeaderPillGlass())
         }
+        .buttonStyle(MeeshyGlassPressStyle())
         .accessibilityLabel(String(localized: "call.header.rejoin.a11y", defaultValue: "Appel en cours, toucher pour rejoindre", bundle: .main))
     }
 
@@ -232,5 +222,18 @@ struct CallHeaderDurationLabel: View {
             Text(CallManagerHost.shared.manager?.formattedDuration ?? "")
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold, design: .monospaced))
         }
+    }
+}
+
+/// La pastille verte d'un appel en cours (revenir, rejoindre) : le verre du kit
+/// en capsule, teinté du vert SÉMANTIQUE de l'appel — jamais l'accent.
+private struct CallHeaderPillGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(MeeshyColors.success)
+            .padding(.horizontal, MeeshySpacing.smPlus)
+            .padding(.vertical, MeeshySpacing.xs)
+            .overlay(Capsule().stroke(MeeshyColors.success.opacity(MeeshyOpacity.medium), lineWidth: MeeshyBorder.hairline))
+            .meeshyGlass(in: Capsule(), tint: MeeshyColors.success.opacity(MeeshyOpacity.light), isInteractive: true)
     }
 }

@@ -74,6 +74,9 @@ data class CommunitySettingsDraft(
      */
     val needsPrivacyConfirmation: Boolean get() = !original.isPrivate && current.isPrivate
 
+    /** Le départ se lit sur la communauté SERVIE, jamais sur le brouillon (#18139) : réglages réservés à une communauté active. */
+    val leavingKeepsConversations: Boolean get() = !original.isPrivate
+
     fun edit(transform: (CommunitySettingsFields) -> CommunitySettingsFields): CommunitySettingsDraft =
         copy(current = transform(current))
 

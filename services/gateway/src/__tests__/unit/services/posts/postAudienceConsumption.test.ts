@@ -31,6 +31,7 @@ import {
   canUserInteractWithPost,
   canUserViewPost,
 } from '../../../../services/posts/postVisibility';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
 const AUTHOR = 'u-author';
 
@@ -55,6 +56,12 @@ type Graph = {
  * C'est ce qui rend le test de conformité honnête : si les deux fonctions
  * lisaient des fixtures distinctes, leur accord ne prouverait rien.
  */
+/** Tous les comptes lus sont utilisables : l'état du compte est jugé dans `circleAudiences.test.ts` (#20806). */
+const usableAccounts = {
+  findMany: jest.fn<any>(async ({ where }: any) =>
+    ((where?.id?.in ?? []) as string[]).map((id) => ({ id }))),
+};
+
 function makeGraphPrisma(graph: Graph = {}) {
   const friends = new Set(graph.friends ?? []);
   const dmContacts = new Set(graph.dmContacts ?? []);
@@ -117,6 +124,10 @@ function makeGraphPrisma(graph: Graph = {}) {
     },
     post: { findFirst: jest.fn<any>(async () => null) },
     postComment: { findFirst: jest.fn<any>(async () => null) },
+    // Le graphe de ce monde dit l'amitié, le DM et la communauté ; il ne dit AUCUN blocage,
+    // et la porte de consommation en lit un (#20717) — par les trois méthodes, puisque ce
+    // fichier confronte le verdict unitaire au lot. `usableAccounts` (#20679) GARDE sa réponse.
+    user: { ...noBlockUserDelegate(), ...usableAccounts },
   } as any;
 }
 
@@ -385,6 +396,12 @@ describe('canUserViewPost — branche référence', () => {
       friendRequest: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       participant: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       postMention: { findUnique: jest.fn<any>().mockResolvedValue(reference) },
+      // Être NOMMÉ ouvre la consommation — encore faut-il que la lecture de
+      // blocage réponde, sans quoi la branche référence se ferme (#20717). Les
+      // deux lectures cohabitent sous UNE clé : écrites en deux clés `user`, la
+      // seconde écrase la première en silence et `usableAccounts` (#20679)
+      // perd sa réponse.
+      user: { ...noBlockUserDelegate(), ...usableAccounts },
     } as any;
   }
 

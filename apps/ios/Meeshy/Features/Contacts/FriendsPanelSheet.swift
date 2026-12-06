@@ -4,38 +4,59 @@ import MeeshyUI
 
 // MARK: - La barre d'outils de la vue Amis
 
-/// Le carnet, et un menu qui mène aux personnes bloquées (#21317).
+/// L'en-tête de la vue Amis, à droite : Cercles (« Mes cercles », dans la pile), Carnet (le carnet, en
+/// feuille), puis un menu qui mène aux personnes bloquées (#21317). Trois boutons de verre de même taille.
 struct FriendsToolbar: View {
+    let onOpenCircles: () -> Void
     let onOpen: (FriendsPanel) -> Void
 
     var body: some View {
         HStack(spacing: MeeshySpacing.sm) {
-            HeaderActionButton(
-                systemImage: "book.closed.fill",
-                label: String(localized: "friends.toolbar.contacts", defaultValue: "Mes contacts", bundle: .main),
-                chrome: .glass,
-                action: { onOpen(.contacts) }
-            )
-            .accessibilityIdentifier("friends.toolbar.contacts")
-
-            Menu {
-                Button {
-                    onOpen(.blocked)
-                } label: {
-                    Label(String(localized: "friends.toolbar.blocked", defaultValue: "Personnes bloquées", bundle: .main), systemImage: "hand.raised.fill")
-                }
-            } label: {
-                MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, glyphTint: MeeshyColors.indigo500)
+            Button(action: onOpenCircles) {
+                MeeshyGlassButtonFace(systemImage: "circle.circle.fill", size: .s40, glyphTint: MeeshyColors.indigo500)
             }
-            .accessibilityLabel(String(localized: "friends.toolbar.more", defaultValue: "Plus d'options", bundle: .main))
-            .accessibilityIdentifier("friends.toolbar.more")
+            .buttonStyle(.plain)
+            .accessibilityLabel(FriendsToolbarCopy.circles)
+            .accessibilityIdentifier("friends.toolbar.circles")
+            Button { onOpen(.contacts) } label: {
+                MeeshyGlassButtonFace(systemImage: "book.closed.fill", size: .s40, glyphTint: MeeshyColors.indigo500)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(FriendsToolbarCopy.phonebook)
+            .accessibilityIdentifier("friends.toolbar.phonebook")
+            moreMenu
         }
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button {
+                onOpen(.blocked)
+            } label: {
+                Label(String(localized: "friends.toolbar.blocked", defaultValue: "Personnes bloquées", bundle: .main), systemImage: "hand.raised.fill")
+            }
+        } label: {
+            MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, glyphTint: MeeshyColors.indigo500)
+        }
+        .accessibilityLabel(String(localized: "friends.toolbar.more", defaultValue: "Plus d'options", bundle: .main))
+        .accessibilityIdentifier("friends.toolbar.more")
+    }
+}
+
+/// Les mots des boutons de l'en-tête de la vue Amis.
+enum FriendsToolbarCopy {
+    static var circles: String {
+        String(localized: "friends.toolbar.circles", defaultValue: "Cercles", bundle: .main)
+    }
+
+    static var phonebook: String {
+        String(localized: "friends.toolbar.phonebook", defaultValue: "Carnet", bundle: .main)
     }
 }
 
 // MARK: - Les feuilles de la vue Amis
 
-/// Ce que la barre d'outils ouvre : le carnet ou les personnes bloquées, sous un titre et un bouton Fermer.
+/// Le carnet (bouton Carnet de l'en-tête) ou les personnes bloquées (menu), sous un titre et un bouton Fermer.
 struct FriendsPanelSheet: View {
     let panel: FriendsPanel
     @ObservedObject var discoverViewModel: DiscoverViewModel
@@ -45,7 +66,7 @@ struct FriendsPanelSheet: View {
     private var title: String {
         switch panel {
         case .contacts:
-            return String(localized: "friends.toolbar.contacts", defaultValue: "Mes contacts", bundle: .main)
+            return FriendsToolbarCopy.phonebook
         case .blocked:
             return String(localized: "friends.toolbar.blocked", defaultValue: "Personnes bloquées", bundle: .main)
         }
@@ -68,6 +89,8 @@ struct FriendsPanelSheet: View {
                 }
             }
         }
+        // La feuille recouvre les disques flottants : ses listes ne réservent rien (#22115).
+        .coversFloatingDiscs()
     }
 }
 

@@ -85,6 +85,26 @@ public enum CommunityInviteNotice: Equatable, Sendable {
     }
 }
 
+/// Ce que disent les gestes qui font entrer des personnes dans une communauté
+/// (passer en privée, rattacher un salon) quand le budget d'ajouts les refuse
+/// (#20704, #22208, miroir de `communityAdditionRefusalOf` web) : le plafond
+/// SERVI, sans proposer de réessayer, ou « réessayez plus tard ».
+public extension CommunityAdditionBudget.Refusal {
+    var text: String {
+        switch self {
+        case .tooMany(let limit):
+            String(format: String(localized: "community.addition.tooMany", defaultValue: "Au plus %lld personnes peuvent entrer d’un coup dans une communauté.", bundle: .module), limit)
+        case .throttled:
+            CommunityInviteNotice.throttled.text
+        }
+    }
+
+    /// Le texte d'un refus du budget, ou celui que l'erreur porte déjà.
+    static func text(of error: Error) -> String {
+        CommunityAdditionBudget.refusal(of: error)?.text ?? error.localizedDescription
+    }
+}
+
 @MainActor
 public protocol CommunityInviteModeling: ObservableObject {
     var searchText: String { get set }
@@ -150,6 +170,8 @@ public protocol CommunitySettingsModeling: ObservableObject {
     var errorMessage: String? { get }
     var showDeleteConfirm: Bool { get set }
     var showLeaveConfirm: Bool { get set }
+    /// Quitter garde les conversations rejointes d'une communauté publique vivante, telle qu'enregistrée (#18139).
+    var leavingKeepsConversations: Bool { get }
     /// Passer de publique à privée fait sortir de ses conversations les anciens membres et les comptes
     /// qui ne peuvent pas y entrer, sans retour (#16723) : l'écran le dit avant d'enregistrer (#16787).
     var needsPrivacyConfirmation: Bool { get }
@@ -160,8 +182,11 @@ public protocol CommunitySettingsModeling: ObservableObject {
     func save() async -> MeeshyCommunity?
     func uploadCompressedAvatar(_ data: Data) async
     func uploadCompressedBanner(_ data: Data) async
-    func deleteCommunity() async
-    func leaveCommunity() async
+    /// `true` quand la communauté est supprimée ; `false` sur un échec, que
+    /// l'écran dit sans se fermer (#19311).
+    func deleteCommunity() async -> Bool
+    /// `true` quand le lecteur l'a quittée ; `false` sur un échec (#19311).
+    func leaveCommunity() async -> Bool
 }
 
 @MainActor

@@ -1,10 +1,13 @@
 import { Glyph } from '@/components/glyph';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { GroupedSection, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import type { CommunityImageKind } from '@/lib/api/community-settings';
 import { communityAccent } from '@/lib/communities/view';
 import { translateCommunitySettings } from '@/lib/i18n-community-settings-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { CommunityBanner, EntityAvatar } from '@/routes/communities-parts';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * Les pièces dessinées de l'écran Réglages d'une communauté (#6377) — miroir
@@ -28,6 +31,7 @@ function UploadVeil({ language, round }: { readonly language: InterfaceLanguage;
       className="absolute inset-0 grid place-items-center"
       style={{ backgroundColor: 'var(--color-scrim)', borderRadius: round ? 18 : 16 }}
     >
+      <MeeshyProgressRing progress={null} label={null} busyText={translateCommunitySettings(language, 'community.settings.image.uploading')} tone="deep" diameter={28} />
       <span className="sr-only">{translateCommunitySettings(language, 'community.settings.image.uploading')}</span>
     </span>
   );
@@ -69,15 +73,15 @@ export function SettingsImages({
           disabled={disabled || bannerBusy}
           aria-disabled={disabled || bannerBusy}
           onClick={() => onPick('banner')}
-          className="absolute bottom-0 end-0 grid place-items-center focus-visible:outline-2 focus-visible:-outline-offset-4"
+          className={`${PRESS_FEEDBACK} absolute bottom-0 end-0 grid place-items-center focus-visible:outline-2 focus-visible:-outline-offset-4`}
           style={{ minWidth: 44, minHeight: 44, padding: 8, color: ON_MEDIA, outlineColor: ON_MEDIA, opacity: disabled || bannerBusy ? 0.55 : 1 }}
         >
-          <span className="flex items-center gap-1.5 rounded-chip px-2.5 py-1.5 text-chip font-semibold" style={{ backgroundColor: 'var(--color-scrim-strong)' }}>
+          <MeeshyGlass as="span" tone="deep" density="dense" className="flex items-center gap-1.5 rounded-chip px-2.5 py-1.5 text-chip font-semibold">
             <span aria-hidden="true">
               <Glyph name="image" size={12} />
             </span>
             {translateCommunitySettings(language, 'community.settings.banner.edit')}
-          </span>
+          </MeeshyGlass>
         </button>
       </div>
       <div className="relative" style={{ marginTop: -40 }} aria-busy={avatarBusy || undefined}>
@@ -90,7 +94,7 @@ export function SettingsImages({
           disabled={disabled || avatarBusy}
           aria-disabled={disabled || avatarBusy}
           onClick={() => onPick('avatar')}
-          className="absolute grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+          className={`${PRESS_FEEDBACK} absolute grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2`}
           style={{ insetInlineEnd: -14, bottom: -14, width: 44, height: 44, color: BRAND, outlineColor: BRAND, opacity: disabled || avatarBusy ? 0.55 : 1 }}
         >
           <span
@@ -109,6 +113,9 @@ export function SettingsImages({
   );
 }
 
+export const COMMUNITY_SETTINGS_FORM_ID = 'community-settings-form';
+
+/** Miroir du bouton « Enregistrer » de l'en-tête d'iOS : toujours visible, à l'extrémité, indigo quand il agit, gris sinon, qui dit son envoi. */
 export function SettingsSaveButton({
   language,
   saving,
@@ -121,31 +128,33 @@ export function SettingsSaveButton({
   return (
     <button
       type="submit"
+      form={COMMUNITY_SETTINGS_FORM_ID}
       data-community-settings-save
       disabled={disabled}
       aria-disabled={disabled}
       aria-busy={saving}
-      className="flex w-full items-center justify-center rounded-card text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{
-        minHeight: 50,
-        backgroundColor: 'var(--ios-indigo-600)',
-        color: 'var(--color-ios-on-brand)',
-        outlineColor: BRAND,
-        opacity: disabled ? 0.55 : 1,
-      }}
+      className={`${PRESS_FEEDBACK} ms-auto grid shrink-0 place-items-center rounded-chip px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+      style={{ minHeight: 44, minWidth: 44, color: disabled ? 'var(--color-ios-ink-3)' : BRAND, outlineColor: BRAND }}
     >
-      {translateCommunitySettings(language, saving ? 'community.settings.saving' : 'community.settings.save')}
+      <span className="flex items-center gap-1.5">
+        {saving ? <MeeshyProgressRing progress={null} label={null} diameter={16} tint={{ solid: BRAND }} /> : null}
+        {translateCommunitySettings(language, saving ? 'community.settings.saving' : 'community.settings.save')}
+      </span>
     </button>
   );
 }
 
+const DIMMABLE_TRANSITION = 'transform 100ms ease-out, opacity var(--motion-reduced-duration) var(--motion-reduced)';
+
 export function SettingsDangerZone({
   language,
   disabled,
+  deleting,
   onDelete,
 }: {
   readonly language: InterfaceLanguage;
   readonly disabled: boolean;
+  readonly deleting: boolean;
   readonly onDelete: () => void;
 }) {
   return (
@@ -155,12 +164,13 @@ export function SettingsDangerZone({
         data-community-settings-delete
         disabled={disabled}
         aria-disabled={disabled}
+        aria-busy={deleting}
         onClick={onDelete}
-        className="flex items-center gap-3 px-3.5 text-start text-body font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2"
-        style={{ minHeight: 52, color: ERROR_INK, outlineColor: ERROR_INK, opacity: disabled ? 0.55 : 1 }}
+        className={`${PRESS_FEEDBACK} flex items-center gap-3 px-3.5 text-start text-body font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2`}
+        style={{ minHeight: 52, color: ERROR_INK, outlineColor: ERROR_INK, opacity: disabled && !deleting ? 0.55 : 1, transition: DIMMABLE_TRANSITION }}
       >
-        <span aria-hidden="true">
-          <Glyph name="x" size={18} />
+        <span aria-hidden="true" className="grid place-items-center" style={{ width: 18, height: 18 }}>
+          {deleting ? <MeeshyProgressRing progress={null} label={null} diameter={18} tint={{ solid: ERROR_INK }} /> : <Glyph name="x" size={18} />}
         </span>
         <span className="flex-1">{translateCommunitySettings(language, 'community.settings.delete.label')}</span>
       </button>

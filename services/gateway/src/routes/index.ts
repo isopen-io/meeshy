@@ -162,6 +162,7 @@ import { relationsRoutes } from './relations';
 import contactExchangeRoutes from './contact-exchange';
 import { directoryContactsRoutes } from './directory/contacts';
 import { directorySuggestionsRoutes } from './directory/suggestions';
+import { directoryContactNameRoutes } from './directory/contact-name';
 import { relationsLevelRoutes } from './relations/level';
 import { bringRoutes } from './bring';
 import { talkieRoutes } from './talkie';
@@ -409,6 +410,7 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   { name: 'directory-contacts', prefix: `${API_PREFIX}/directory`, module: directoryContactsRoutes },
   // Les suggestions d'amis du jour (#21314) : de 1 à 10 personnes, avec ce qui les relie au lecteur.
   { name: 'directory-suggestions', prefix: `${API_PREFIX}/directory`, module: directorySuggestionsRoutes },
+  { name: 'directory-contact-name', prefix: `${API_PREFIX}/directory`, module: directoryContactNameRoutes },
   // Le niveau EFFECTIF du lien avec une personne (#13998) — lecture seule, niveauEffectif pour seule loi.
   { name: 'relations-level', prefix: `${API_PREFIX}/relations`, module: relationsLevelRoutes },
   // Le Bring (#13936, D-3) : faire sonner un Ami, un Proche ou un Sang pour l'urgence extrême.

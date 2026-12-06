@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
@@ -31,7 +32,17 @@ afterEach(async () => {
   container = undefined;
 });
 
+/**
+ * UN SECOND APPEL DÉMONTE LE PREMIER (#22147) — plusieurs témoins appellent
+ * `monter()` deux fois (une bascule de props, lue séquentiellement, jamais
+ * les deux en même temps) : `container`/`root`, réaffectés sans démonter
+ * l'ancien, laissaient le PREMIER rendu abonné pour le reste du process —
+ * jusqu'à ce qu'un store global notifie un abonné qui n'existe plus pour
+ * personne. `afterEach` ne voyait jamais que le DERNIER.
+ */
 async function monter(props: Partial<PublicationLanguageBarProps> = {}): Promise<HTMLDivElement> {
+  if (root !== undefined) await act(async () => root?.unmount());
+  container?.remove();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -146,5 +157,33 @@ describe('PublicationLanguageBar — un chip par langue prête, et rien d’iner
     expect(peu.querySelector('[data-story-language-bar]')?.hasAttribute('data-story-language-bar-scroll')).toBe(false);
     const beaucoup = await monter({ languages: ['fr', 'en', 'es', 'de', 'it', 'pt'] });
     expect(beaucoup.querySelector('[data-story-language-bar]')?.hasAttribute('data-story-language-bar-scroll')).toBe(true);
+  });
+});
+
+describe('PublicationLanguageBar — le verre et le ressort des disques voisins', () => {
+  test('la pilule est le verre des plein écrans, jamais un voile peint à la main', async () => {
+    const host = await monter();
+    const bar = host.querySelector<HTMLElement>('[data-story-language-bar]');
+    expect(bar?.className).toContain('glass-call');
+    expect(bar?.style.background).toBe('');
+    expect(bar?.style.border).toBe('');
+  });
+
+  test('elle surgit par un ressort depuis le bouton, et sort en fondu quand elle se ferme', async () => {
+    const host = await monter();
+    const bar = host.querySelector<HTMLElement>('[data-story-language-bar]');
+    expect(bar?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(bar?.hasAttribute('data-leaving')).toBe(false);
+    expect(bar?.style.getPropertyValue('--layer-scale')).toBe('0.85');
+    const leaving = await monter({ leaving: true });
+    expect(leaving.querySelector('[data-story-language-bar]')?.hasAttribute('data-leaving')).toBe(true);
+  });
+
+  test('l’entrée d’une couche lit le ressort du kit (`--motion-morph`), la sortie garde son élan court, et rien ne bouge sous « Réduire les animations »', () => {
+    const sheet = readFileSync(new URL('../styles/sheet-motion.css', import.meta.url), 'utf8');
+    expect(sheet).toMatch(/--layer-pop-in:\s*var\(--motion-morph\b/);
+    const motionBlock = /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/.exec(sheet)?.[1] ?? '';
+    expect(motionBlock).toMatch(/\[data-layer-motion\] \{\s*animation: layer-in [^;]*var\(--layer-pop-in\)/);
+    expect(motionBlock).toMatch(/\[data-layer-motion\]\[data-leaving\] \{[^}]*animation-timing-function: var\(--layer-pop-out\)/);
   });
 });

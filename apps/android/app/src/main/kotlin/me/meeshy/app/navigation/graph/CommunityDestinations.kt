@@ -117,7 +117,7 @@ class CommunityDestinations @Inject constructor() : NavGraphContributor {
                     onInvite = { navController.pushFrom(entry, CommunityRoutes.invite(it)) },
                     onOpenSettings = { navController.pushFrom(entry, CommunityRoutes.settings(it)) },
                     addChannelSheet = { id, onAdded, onDismiss -> CommunityAddChannelSheet(id, onAdded, onDismiss) },
-                    postsItems = { id, snackbar ->
+                    postsItems = { id, canPublish, snackbar ->
                         rememberCommunityPostsItems(
                             communityId = id,
                             snackbar = snackbar,
@@ -126,6 +126,9 @@ class CommunityDestinations @Inject constructor() : NavGraphContributor {
                                 onOpenReel = { postId -> navController.pushFrom(entry, Routes.reels(seed = postId)) },
                                 onOpenProfile = { userId -> navController.pushFrom(entry, Routes.profile(userId)) },
                                 onOpenHashtag = { tag -> navController.pushFrom(entry, Routes.hashtag(tag)) },
+                                onCreatePost = Routes.communityComposer(id)?.takeIf { canPublish }?.let { route ->
+                                    { navController.pushFrom(entry, route) }
+                                },
                             ),
                         )
                     },

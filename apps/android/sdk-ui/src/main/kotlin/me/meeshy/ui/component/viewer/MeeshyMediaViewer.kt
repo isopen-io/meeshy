@@ -1,5 +1,6 @@
 package me.meeshy.ui.component.viewer
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -26,7 +27,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -43,14 +43,22 @@ import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
 import me.meeshy.ui.component.fullscreen.icon
-import me.meeshy.ui.component.video.ReelVideoSurface
+import me.meeshy.ui.component.video.VideoStageChromeAutoHide
+import me.meeshy.ui.component.video.VideoStageSoundButton
+import me.meeshy.ui.component.video.VideoStageTrack
+import me.meeshy.ui.component.video.VideoViewerStage
+import me.meeshy.ui.component.video.rememberVideoStageState
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.meeshyReducedFadeIn
+import me.meeshy.ui.motion.meeshyReducedFadeOut
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
  * **LE plein écran des médias sociaux** — fil, détail, commentaire et reel l'ouvrent avec la MÊME composition
  * ([SocialMediaGallery], un site unique côté modèle). Fond noir, glisser horizontal entre les pages typées :
- * image (zoom, glisser vers le bas pour fermer), vidéo (lecteur du pool) ou scène ([scenePage], l'emplacement que le lot de
+ * image (zoom, glisser vers le bas pour fermer), vidéo (la scène de la vidéo plein écran : lecture/pause cerclée de
+ * l'avancement, piste, son en haut comme la vidéo d'un message, chrome qui s'efface après trois secondes de lecture,
+ * glisser vers le bas pour fermer, aucune boucle) ou scène ([scenePage], l'emplacement que le lot de
  * scène branche ; sans lui, la vignette). En pied : l'auteur de la page, sa légende servie par le Prisme (repliable,
  * « Développer »), puis la pellicule soulignée de l'[accent].
  *
@@ -110,6 +118,7 @@ internal fun MediaViewerContent(
     val scope = rememberCoroutineScope()
     val haptics = rememberMeeshyHaptics()
     val shareTitle = stringResource(R.string.viewer_share_outside)
+    val menu = rememberImageViewerMenu()
 
     SystemBarsForViewer(immersive = !chrome.showsChrome)
     LaunchedEffect(pagerState) {
@@ -120,9 +129,17 @@ internal fun MediaViewerContent(
         }
     }
 
-    val page = pages[pagerState.currentPage.coerceIn(0, pages.lastIndex)]
+    val page = pages[pagerState.settledPage.coerceIn(0, pages.lastIndex)]
+    val videoStage = rememberVideoStageState(key = page.id)
+    val showsVideoControls = page.kind == GalleryPageKind.VIDEO && page.url != null
+    VideoStageChromeAutoHide(
+        state = videoStage,
+        chrome = chrome,
+        onAutoHide = { chrome = chrome.autoHiding() },
+        isActive = showsVideoControls && dragProgress == 0f,
+    )
     val exits = ImageViewerExits.offered(
-        isExportable = page.kind == GalleryPageKind.IMAGE && page.url != null,
+        isExportable = page.isExportable,
         canSave = onImageSaved != null && GalleryImageSaver.isSupported,
         canShare = true,
     )
@@ -132,7 +149,7 @@ internal fun MediaViewerContent(
         busy = true
         scope.launch {
             when (exit) {
-                ImageViewerExit.Save -> GalleryImageSaver.save(context, url).also { busy = false; onImageSaved?.invoke(it) }
+                ImageViewerExit.Save -> GalleryImageSaver.save(context, url, mimeHint = page.saveMimeHint).also { busy = false; onImageSaved?.invoke(it) }
                 ImageViewerExit.Share -> GalleryMediaSharer.share(context, url, shareTitle).also { busy = false; if (it.isFailure) haptics.error() }
             }
         }
@@ -142,11 +159,12 @@ internal fun MediaViewerContent(
         HorizontalPager(
             state = pagerState,
             userScrollEnabled = !zoomed,
+            flingBehavior = rememberPagerSwipeCommitFling(pagerState),
             key = { pages[it].id },
             modifier = Modifier.fillMaxSize(),
         ) { index ->
             val item = pages[index]
-            val active = index == pagerState.currentPage
+            val active = index == pagerState.settledPage
             when (item.kind) {
                 GalleryPageKind.IMAGE -> ZoomableImagePage(
                     url = item.url.orEmpty(),
@@ -160,7 +178,14 @@ internal fun MediaViewerContent(
                 )
                 GalleryPageKind.VIDEO -> Box(Modifier.fillMaxSize()) {
                     if (active && item.url != null) {
-                        ReelVideoSurface(mediaUrl = item.url.orEmpty(), isActive = true, muted = false, fit = true, modifier = Modifier.fillMaxSize())
+                        VideoViewerStage(
+                            state = videoStage,
+                            mediaUrl = item.url.orEmpty(),
+                            onTapMedia = { chrome = chrome.tappingMedia() },
+                            onControlsWanted = { chrome = chrome.revealing() },
+                            onDismiss = onDismiss,
+                            onDragProgress = { dragProgress = it },
+                        )
                     } else {
                         PosterPage(item)
                     }
@@ -176,37 +201,53 @@ internal fun MediaViewerContent(
         FullscreenChromeVisibility(visible = chromeVisible, onReveal = { chrome = chrome.revealing() }, modifier = Modifier.fillMaxSize()) {
             ImageViewerTopBar(
                 onClose = onDismiss,
-                exits = exits,
+                menu = menu.takeIf { exits.isNotEmpty() },
                 isBusy = busy,
-                onExit = ::runExit,
                 modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+                trailing = { if (showsVideoControls) VideoStageSoundButton(videoStage) },
             )
-            Column(
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().graphicsLayer { alpha = if (zoomed) 0f else 1f },
+            AnimatedVisibility(
+                visible = !zoomed,
+                enter = meeshyReducedFadeIn(),
+                exit = meeshyReducedFadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
             ) {
-                if (onCommentMedia != null && canCommentMedia(page)) {
-                    FullscreenChromeButton(
-                        icon = FullscreenChromeSymbol.Reply.icon,
-                        label = stringResource(R.string.fullscreen_reply),
-                        onClick = { onCommentMedia(page) },
-                        modifier = Modifier.align(Alignment.End).padding(horizontal = MeeshySpacing.lg),
+                Column {
+                    if (onCommentMedia != null && canCommentMedia(page)) {
+                        FullscreenChromeButton(
+                            icon = FullscreenChromeSymbol.Reply.icon,
+                            label = stringResource(R.string.fullscreen_reply),
+                            onClick = { onCommentMedia(page) },
+                            modifier = Modifier.align(Alignment.End).padding(horizontal = MeeshySpacing.lg),
+                        )
+                    }
+                    if (showsVideoControls) {
+                        VideoStageTrack(
+                            state = videoStage,
+                            modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
+                        )
+                    }
+                    ImageViewerMetadataBlock(
+                        author = page.attribution.name?.takeIf { it.isNotBlank() },
+                        timestamp = timestampFor(page)?.takeIf { it.isNotBlank() },
+                        caption = page.caption,
+                        captionKey = page.id,
+                        identity = page.attribution.name?.let { ImageViewerAuthor(userId = page.attribution.userId, avatarUrl = page.attribution.avatarUrl) },
+                    )
+                    MediaFilmstrip(
+                        pages = pages,
+                        current = pagerState.settledPage,
+                        accent = accent,
+                        onSelect = { target -> scope.launch { pagerState.animateScrollToPage(target) } },
                     )
                 }
-                ImageViewerMetadataBlock(
-                    author = page.attribution.name?.takeIf { it.isNotBlank() },
-                    timestamp = timestampFor(page)?.takeIf { it.isNotBlank() },
-                    caption = page.caption,
-                    captionKey = page.id,
-                    identity = page.attribution.name?.let { ImageViewerAuthor(userId = page.attribution.userId, avatarUrl = page.attribution.avatarUrl) },
-                )
-                MediaFilmstrip(
-                    pages = pages,
-                    current = pagerState.currentPage,
-                    accent = accent,
-                    onSelect = { target -> scope.launch { pagerState.animateScrollToPage(target) } },
-                )
             }
         }
+        ImageViewerMenuHost(
+            menu = menu,
+            entries = exits.map { it.asMenuAction() },
+            onSelect = { action -> action.asExit()?.let(::runExit) },
+        )
     }
 }
 

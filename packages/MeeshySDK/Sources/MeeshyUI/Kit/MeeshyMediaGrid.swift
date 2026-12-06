@@ -179,7 +179,7 @@ public struct MeeshyMediaTile<Content: View>: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
                 if let overline = item.overline {
                     HStack(spacing: MeeshySpacing.xs) {
-                        if let badge = item.badge { Image(systemName: badge.systemImage) }
+                        if let badge = item.badge { Image(meeshySymbol: badge.systemImage) }
                         Text(verbatim: overline.uppercased()).meeshyScaledFont(MeeshyFont.footnoteSize, weight: .bold)
                     }
                 }
@@ -196,7 +196,7 @@ public struct MeeshyMediaTile<Content: View>: View {
         ZStack {
             Color.secondary.opacity(MeeshyOpacity.faint)
             VStack(spacing: MeeshySpacing.xs) {
-                if let badge = item.badge { Image(systemName: badge.systemImage).font(MeeshyFont.relative(28)) }
+                if let badge = item.badge { Image(meeshySymbol: badge.systemImage).font(MeeshyFont.relative(28)) }
                 Text(verbatim: item.label).meeshyScaledFont(MeeshyFont.footnoteSize)
             }
             .foregroundStyle(.secondary)
@@ -229,7 +229,7 @@ public struct MeeshyMediaTile<Content: View>: View {
 
     private func badgeView(_ badge: MeeshyMediaTileBadge) -> some View {
         HStack(spacing: MeeshySpacing.xs) {
-            Image(systemName: badge.systemImage)
+            Image(meeshySymbol: badge.systemImage)
             if let value = badge.value { Text(verbatim: value).monospacedDigit() }
         }
         .meeshyScaledFont(MeeshyFont.smallSize, weight: .semibold)

@@ -91,6 +91,36 @@ Corollaires :
 2. **Corollaire d'asymétrie — la règle de tranchage, pas un conseil : quand deux lots se disputent un fichier, celui qui n'a rien écrit cède.** Un lot arrêté avant sa première écriture ne coûte que de la lecture ; l'autre a déjà payé. Aucune négociation n'est nécessaire — la décision se lit depuis ce que git montre.
 3. Une session qui découvre, au relevé, qu'une branche vivante écrit déjà ses chemins cède ce travail et en prend un autre — elle ne négocie pas, ne fusionne pas en avance, ne double pas.
 
+**ET « CE LOT EST-IL DÉJÀ PRIS ? » SE LIT PAR UNE COMMANDE, jamais par une enquête à la main** (#22200) :
+
+```bash
+node scripts/ci/lot-libre.mjs <issue> --moi <ta-branche>   # 0 tu écris · 1 tu cèdes · 2 lecture impossible
+node scripts/ci/lot-libre.mjs <issue> --chemins <a> <b>    # + le CONTENU, délégué au relevé par chemins
+```
+
+La raison d'être de cette commande est une collision MESURÉE : le 2026-12-06,
+**deux sessions ont livré #21946 en parallèle** (PR #22162 poussée à 02:54, PR
+#22179 à 05:52 — avec, à cet instant, une PR ouverte depuis 2 h 32 portant
+`Closes #21946`), et leurs deux branches rendent **neuf conflits**, dont le
+fichier au cœur du lot. Un cycle entier à jeter.
+
+La cause n'était pas l'absence d'outil — `scripts/releve-branches-vivantes.mjs`
+(#5242) existe et aurait vu le conflit. C'était une **asymétrie de forme** entre
+deux étapes du même relevé de terrain : « `dev` est-elle verte ? » est une
+commande à code de sortie, citée ici, donc les deux sessions l'ont jouée ; « ce
+lot est-il pris ? » était une enquête en prose citée nulle part, donc **une sur
+deux l'a jouée**.
+
+> **Une étape sautée est indiscernable d'une étape propre.** C'est la leçon
+> #21126 ci-dessus — *une suite sautée est VERTE* — portée au protocole de
+> réservation : un relevé non joué ne rougit pas, il rend le silence, et le
+> silence a la forme d'une autorisation. D'où une commande, et d'où sa place
+> ici : ce qui est écrit comme commande se joue.
+
+La question se pose **par ISSUE** avant de se poser par chemin : au moment où le
+corollaire d'asymétrie exige la décision — avant la première ligne — on connaît
+son numéro d'issue, pas encore ses chemins.
+
 Cette doctrine réduit la FENÊTRE de collision (le seul facteur à forte dynamique — sessions actives et surface de travail ne baissent pas) ; elle ne prétend pas supprimer la collision. Les collisions d'**espace de noms partagé** (numéros de leçon, cliquets mesurés, registres générés) relèvent d'une règle différente : un identifiant qui ne s'alloue pas ne collisionne pas (#5102).
 
 ### Avant de proposer une PR : fusionner `dev` dans sa branche, en gardant les corrections de `dev` (directive porteur 2026-11-15, #18654)
@@ -282,7 +312,23 @@ cd services/gateway && bun run test:coverage                   # 740/740 suites 
 **`bun.lock` ne se committe que depuis le bun épinglé par la CI** (#20026). Un
 bun plus récent (1.4.x des conteneurs de session) réécrit `bun.lock` de
 `lockfileVersion` 1 en 3 sans changer une dépendance, et la CI comme les images
-Docker ne le relisent plus. D'où `--no-save` ci-dessus ; un `bun.lock` modifié
+Docker ne le relisent plus. **Mesuré deux fois le 2026-12-04** : une session l'a
+réécrit en format 3 et Docker a rendu « Unknown lockfile version » (`597086f606`).
+
+**Et quand un lot DOIT committer `bun.lock`, voici comment obtenir le bun épinglé**
+(#21512) : `bun.sh` est refusé par le proxy sortant des conteneurs, mais le
+binaire est sur npm —
+
+```bash
+npm pack @oven/bun-linux-x64@1.3.14          # la version de BUN_VERSION, jamais « latest »
+tar xzf oven-bun-linux-x64-1.3.14.tgz -C /tmp/bunpin
+/tmp/bunpin/package/bin/bun --version        # vérifier AVANT d'installer
+/tmp/bunpin/package/bin/bun install --ignore-scripts
+node scripts/check-bun-lockfile-parity.mjs   # le gate dit si le format a tenu
+```
+
+Sans cette voie, l'interdit ci-dessus n'est pas praticable, et c'est ainsi qu'on
+finit par committer un lockfile de format 3. D'où `--no-save` ci-dessus ; un `bun.lock` modifié
 que le hook de fin de session réclame de committer se restaure, il ne se pousse
 pas. `node scripts/check-bun-lockfile-parity.mjs` (job `quality`) le refuse, et
 exige le même `BUN_VERSION` dans tous les workflows et Dockerfiles ; monter bun
@@ -306,6 +352,18 @@ préparé » :
 > d'abord à l'ARBRE, pas au lot.** La CI construit `shared` et génère le client
 > elle-même, donc elle ne voit jamais ces trois-là : un rouge local que la CI
 > ne reproduit pas est un rouge d'arbre jusqu'à preuve du contraire.
+
+> **ET CE TABLEAU SE LIT DANS LES DEUX SENS : un VERT local que la CI contredit
+> est le même artefact périmé** (mesuré le 2026-12-04). Un témoin de `apps/web`
+> rendait 19 verts chez nous et tombait en CI, parce que l'ensemble qu'il
+> compare vient de `@meeshy/shared` et que `dist` précédait la fusion de `dev`
+> qui l'avait enrichi. Ce sens-là est le pire des deux : **un rouge pose une
+> question, un vert n'en pose aucune** — et un chiffre de suite mesuré sur un
+> `dist` périmé part dans un corps de PR sans que rien ne demande à être
+> vérifié. Les trois commandes ci-dessus ne sont donc pas un remède à un
+> symptôme : ce sont les **préconditions d'une mesure**, à rejouer après CHAQUE
+> fusion de `dev` et avant de citer un chiffre. L'ordre est : `fetch` → `merge`
+> → `bun run build` dans `packages/shared` → `prisma generate` → les suites.
 
 **Et la quatrième ligne n'est pas un ARTEFACT : c'est un BINAIRE SYSTÈME absent**
 (mesuré le 2026-11-28). **SIX suites** rendent **17 rouges** dans un conteneur
@@ -337,14 +395,28 @@ Les trois premières sont dans la **voie de parité**
 (`node scripts/ci/voie-parite.mjs --liste gateway`), donc elles rougissent au
 premier job de la CI — celui qu'on regarde en premier.
 
-La cause est que la CI installe `ffmpeg`, `jpegtran`, `avifenc` et **`heif-convert`**
-(étape « Install ffmpeg, jpegtran, avifenc and heif-convert (gateway) ») et que les
-conteneurs de session n'ont que `ffmpeg`. **Le discriminant est une commande, pas
-une lecture de code** :
+La cause est que la CI installe `ffmpeg`, `jpegtran`, `avifenc`, **`heif-convert`**
+et, depuis #21126, **`redis-server`** (étape « Install ffmpeg, jpegtran, avifenc,
+heif-convert and redis-server (gateway) ») et que les conteneurs de session n'ont
+que `ffmpeg` et `redis-server`. **Le discriminant est une commande, pas une
+lecture de code** :
 
 ```bash
-for b in heif-convert avifenc jpegtran ffmpeg; do printf '%-14s ' "$b"; command -v $b >/dev/null && echo présent || echo ABSENT; done
+for b in heif-convert avifenc jpegtran ffmpeg redis-server; do printf '%-14s ' "$b"; command -v $b >/dev/null && echo présent || echo ABSENT; done
 ```
+
+> **`redis-server` est entré dans cette liste par l'autre bout, et c'est la
+> leçon de #21126.** Les quatre premiers RENDENT un rouge quand ils manquent :
+> ils sont pénibles et honnêtes. Les deux suites qui exigent un Redis réel —
+> dont celle qui prouve que la frappe n'atteint pas, **depuis un autre nœud**, un
+> lecteur que la loi des cercles refuse (#21081, #16800) — se SAUTAIENT, et une
+> suite sautée est VERTE. Mesuré sur le run 47342959710 : les tranches 2/3 et
+> 3/3 du job passerelle rendaient chacune « Test Suites: 1 skipped », et la
+> propriété de sécurité n'était gardée par personne. **Le discriminant d'un saut
+> n'est donc pas la disponibilité du binaire mais l'ENVIRONNEMENT** : hors CI on
+> saute en le disant, sous CI on rougit (`services/gateway/src/__tests__/helpers/redis-server-suite.ts`,
+> site unique). Un conteneur de session reste donc silencieux sur ces deux
+> suites ; la CI ne peut plus l'être.
 
 Ce rouge se distingue des trois autres par ce qu'il demande : **rien.** Il n'y a
 pas de commande qui l'efface, il n'y a qu'un fait à connaître — d'où sa place
@@ -357,6 +429,42 @@ faite, et c'est la seule qui tranche.
 > artefacts ; quand ils sont tous à jour, la question suivante est
 > **« qu'est-ce que la CI INSTALLE que je n'ai pas ? »**, et elle se répond dans
 > le workflow, jamais dans le dépôt.
+
+**Et la cinquième espèce ne demande ni commande ni paquet : LE RUNNER N'EST PAS
+LE MÊME** (mesuré le 2026-12-04, #21472). La CI épingle `BUN_VERSION: 1.3.14` ;
+un conteneur de session tourne sous le bun courant (1.4.4 au 2026-12-04), et
+leurs runtimes ne se comportent pas pareil. Mesuré, même fichier, deux
+runners :
+
+| ce qui diverge | 1.3.14 (CI) | 1.4.4 (session) |
+|---|---|---|
+| `AsyncLocalStorage.enterWith()` dans un `beforeEach`, relu dans le corps du témoin | le store arrive | `undefined` (chaque hook et le corps sont des contextes frères) |
+
+Ce seul écart rendait `apps/web/src/test-support/act-leak-guard.test.ts` rouge
+en conteneur et VERT sur `dev` — et le cycle 229 en a conclu, à tort, que la
+garde anti-cascade du web était cassée dans le dépôt.
+
+> **Avant d'écrire « cassé sur `dev` », rejouer sous le bun que la CI ÉPINGLE**
+> (`curl` de la release `bun-v<BUN_VERSION>`, deux minutes) **ou lire le job de
+> `dev` lui-même.** Les quatre espèces précédentes s'effacent par une commande
+> dans le dépôt ; celle-ci ne s'efface pas — elle se CONSTATE, et le
+> discriminant est un numéro de version qui ne se lit nulle part dans le code.
+**ET « `dev` est-elle verte ? » SE LIT PAR UNE COMMANDE, jamais en remontant la
+liste des runs** (#21661) :
+
+```bash
+node scripts/ci/dev-verte.mjs     # 0 vert · 1 rouge · 3 aucun verdict · 2 lecture impossible
+```
+
+Deux pièges que cet outil existe pour éviter. **Une ANNULATION n'est pas un
+verdict rouge, c'est l'ABSENCE de verdict** : la cadence de fusion évince la
+plupart des runs de `dev` avant qu'ils démarrent — 43 des 50 derniers le
+2026-12-05 — et les compter comme des échecs fait paraître la branche rouge
+quand elle n'a pas été jugée. **Et un verdict porte sur un SHA, pas sur une
+branche** : l'outil dit de combien de commits `dev` a avancé depuis, parce qu'un
+vert à neuf commits de la tête ne dit rien des neuf. Un `schedule` de `ci.yml`
+rend un verdict complet toutes les deux heures hors du groupe des poussées —
+décision, coût et levier dans `infrastructure/verdict-planifie-de-dev.md`.
 
 **`bun install` échoue derrière un proxy sortant.** Le postinstall de `grpc-tools`
 télécharge un binaire préconstruit via une URL S3 que le proxy réécrit, et

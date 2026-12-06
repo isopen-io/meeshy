@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:conversations": {
+      "resDir": "feature/conversations/src/main/res",
+      "entries": [
+        {
+          "androidName": "conversations_header_friends_duo_invited",
+          "status": "android-only"
+        },
+        {
+          "androidName": "conversations_header_friends_duo_play",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

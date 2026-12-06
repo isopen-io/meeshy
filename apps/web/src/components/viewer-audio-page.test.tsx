@@ -11,6 +11,7 @@ import type { Attachment, Message } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { dropCarriedAudio } from '@/lib/view/audio-carry';
 import { ThreadMediaContext } from '@/lib/view/thread-media-context';
+import { viewerLeaves } from '@/test-support/viewer-leave';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Attachments } from './attachment-blocks';
@@ -171,6 +172,7 @@ describe('MediaViewer — la page audio (#8333)', () => {
     act(() => {
       dialog()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
+    await viewerLeaves();
     expect(closed).toBe(1);
   });
 
@@ -192,12 +194,176 @@ describe('MediaViewer — la page audio (#8333)', () => {
   });
 });
 
+describe('Le plein écran audio prend la forme du type de son (#21693)', () => {
+  test('un vocal garde ses barres, son temps à contour et sa durée', async () => {
+    await openViewer([voice({ audioKind: 'voice' })]);
+    expect(page()?.querySelector('[data-viewer-audio-wave] [data-viewer-audio-spectrum]')).toBeNull();
+    expect(page()?.querySelector('[data-audio-capsule]')).toBeNull();
+    expect(page()?.querySelectorAll('[data-viewer-audio-position]').length).toBe(1);
+  });
+
+  test('un talkie en lecture mais en tampon garde son spectre posé, puis l’anime quand le son arrive', async () => {
+    await openViewer([voice({ audioKind: 'talkie' })]);
+    const state = (): string | null | undefined => page()?.querySelector('[data-viewer-audio-spectrum]')?.getAttribute('data-spectrum');
+    const audio = page()?.querySelector('audio');
+    if (audio === null || audio === undefined) throw new Error('élément audio absent');
+    Object.defineProperty(audio, 'paused', { value: false, configurable: true });
+    act(() => {
+      audio.dispatchEvent(new Event('play'));
+      audio.dispatchEvent(new Event('waiting'));
+    });
+    expect(state()).toBe('rest');
+    act(() => {
+      audio.dispatchEvent(new Event('playing'));
+    });
+    expect(state()).toBe('live');
+  });
+
+  test('un talkie se lit en spectre dans le curseur, avec le temps et la durée', async () => {
+    await openViewer([voice({ audioKind: 'talkie' })]);
+    const spectrum = page()?.querySelector('[data-viewer-audio-wave] canvas[data-viewer-audio-spectrum]');
+    expect(spectrum).not.toBeNull();
+    expect(spectrum?.getAttribute('aria-hidden')).toBe('true');
+    expect(page()?.querySelectorAll('[data-viewer-audio-position]').length).toBe(1);
+    expect(page()?.querySelectorAll('[data-viewer-audio-duration]').length).toBe(1);
+  });
+
+  test('un talkie garde en plein écran le titre qu’il porte dans la bulle', async () => {
+    await openViewer([voice({ audioKind: 'talkie' })]);
+    expect(page()?.querySelector('[data-voice-kind="talkie"]')?.textContent).toContain('Talkie');
+  });
+
+  test('une messagerie garde en plein écran son titre', async () => {
+    await openViewer([voice({ audioKind: 'voicemail' })]);
+    expect(page()?.querySelector('[data-voice-kind="voicemail"]')?.textContent).toContain('Message après un appel manqué');
+  });
+
+  test('un vocal reste sans titre en plein écran', async () => {
+    await openViewer([voice({ audioKind: 'voice' })]);
+    expect(page()?.querySelector('[data-voice-kind]')).toBeNull();
+  });
+
+  test('un son envoyé montre son titre, une capsule dans le curseur et un seul temps, qui diminue', async () => {
+    await openViewer([voice({ audioKind: 'file', originalName: 'concert-salle-pleyel.mp3' })]);
+    expect(page()?.querySelector('[data-voice-kind="file"]')?.textContent).toContain('concert-salle-pleyel.mp3');
+    expect(page()?.querySelector('[data-viewer-audio-wave] [data-audio-capsule]')).not.toBeNull();
+    expect(page()?.querySelector('[data-viewer-audio-position]')).toBeNull();
+    expect(page()?.querySelector('[data-viewer-audio-duration]')).toBeNull();
+    expect(page()?.querySelectorAll('[data-audio-remaining]').length).toBe(1);
+    act(() => {
+      page()?.querySelector('audio')?.dispatchEvent(new Event('play'));
+    });
+    expect(page()?.querySelector('[data-audio-remaining]')?.textContent).toBe('\u22120:12');
+    act(() => {
+      page()?.querySelector('audio')?.dispatchEvent(new Event('pause'));
+    });
+    expect(page()?.querySelector('[data-audio-remaining]')?.textContent).toBe('0:12');
+  });
+
+  test('le temps restant a la taille de la durée des autres formes, au même endroit', async () => {
+    await openViewer([voice({ audioKind: 'file', originalName: 'concert-salle-pleyel.mp3' })]);
+    const remaining = page()?.querySelector('[data-audio-remaining]');
+    expect(remaining?.className).toContain('text-mini');
+    expect(remaining?.className).not.toContain('text-time');
+  });
+});
+
+describe('Le plein écran audio ne dit l’avancement qu’une fois (#21529)', () => {
+  test('une seule piste : l’onde est le curseur, nommé, au clavier ; plus de seconde barre', async () => {
+    await openViewer([voice()]);
+    const sliders = page()?.querySelectorAll('[role="slider"]');
+    expect(sliders?.length).toBe(1);
+    const wave = page()?.querySelector<HTMLElement>('[data-viewer-audio-wave]');
+    expect(wave?.getAttribute('role')).toBe('slider');
+    expect(wave?.hasAttribute('aria-hidden')).toBe(false);
+    expect(wave?.getAttribute('tabindex')).toBe('0');
+    expect(wave?.getAttribute('aria-valuetext')).toBe('0:00 / 0:12');
+  });
+
+  test('le temps écoulé se lit à contour sur l’onde, la durée une fois, le bouton lecture porte l’anneau', async () => {
+    await openViewer([voice()]);
+    const position = page()?.querySelectorAll('[data-viewer-audio-position]');
+    expect(position?.length).toBe(1);
+    expect(position?.[0]?.closest('[data-viewer-audio-wave]')).not.toBeNull();
+    expect(position?.[0]?.className).toContain('kit-wave-counter');
+    expect((position?.[0] as HTMLElement).style.getPropertyValue('--kit-wave-counter-stroke')).toBe('var(--color-media-backdrop)');
+    expect(page()?.querySelectorAll('[data-viewer-audio-duration]').length).toBe(1);
+    const ring = page()?.querySelector('[data-kit-play-ring]');
+    expect(ring?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuemax')).toBe('100');
+    expect(ring?.querySelector('button[data-viewer-audio-play]')).not.toBeNull();
+    expect(ring?.querySelector('[data-kit-play-ring-percent]')?.tagName).toBe('SPAN');
+  });
+
+  test('une pièce seule ne garde aucune place pour le compteur de pages (#21529)', async () => {
+    await openViewer([voice()]);
+    expect(page()?.querySelector('[data-viewer-audio-counter]')).toBeNull();
+    expect(page()?.querySelector('[data-viewer-audio-wave]')?.parentElement?.previousElementSibling).toBeNull();
+  });
+
+  test('les langues sont des puces du verre du kit : 44 px, pressées quand elles jouent, teintées à l’accent (#21529)', async () => {
+    await openViewer([voice()]);
+    const chips = [...(page()?.querySelectorAll<HTMLButtonElement>('[data-viewer-audio-language]') ?? [])];
+    expect(chips.length).toBeGreaterThan(1);
+    for (const chip of chips) {
+      expect(chip.tagName).toBe('BUTTON');
+      expect(chip.hasAttribute('data-glass-tone')).toBe(true);
+      expect(chip.className).toContain('glass-touch');
+      expect(chip.className).toContain('min-h-11');
+      expect(chip.style.backgroundColor).toBe('');
+    }
+    const playing = chips.find((chip) => chip.getAttribute('aria-pressed') === 'true');
+    expect(playing?.getAttribute('data-glass-tint')).toBe('accent');
+    expect(chips.find((chip) => chip.getAttribute('aria-pressed') === 'false')?.hasAttribute('data-glass-tint')).toBe(false);
+  });
+
+  test('la vitesse est une pastille qui avance d’un palier par toucher, dans la rangée de transport', async () => {
+    await openViewer([voice()]);
+    const pills = (): readonly HTMLButtonElement[] => [...(page()?.querySelectorAll<HTMLButtonElement>('[data-viewer-audio-speed]') ?? [])];
+    expect(pills().length).toBe(1);
+    expect(pills()[0]?.getAttribute('data-viewer-audio-speed')).toBe('1');
+    expect(pills()[0]?.getAttribute('aria-label')).toBe('Vitesse de lecture, 1×');
+    expect(pills()[0]?.hasAttribute('data-glass-tone')).toBe(true);
+    expect(pills()[0]?.className).toContain('min-h-11');
+    expect(pills()[0]?.hasAttribute('data-glass-tint')).toBe(false);
+    expect(page()?.querySelector('[data-audio-speed]')).toBeNull();
+    const back = page()?.querySelector('[data-viewer-audio-skip="back"]');
+    expect(pills()[0]!.compareDocumentPosition(back!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const audio = page()?.querySelector('audio') as HTMLAudioElement;
+    await act(async () => {
+      pills()[0]?.click();
+      audio.dispatchEvent(new Event('ratechange'));
+    });
+    expect(audio.playbackRate).toBeGreaterThan(1);
+    expect(pills()[0]?.getAttribute('data-viewer-audio-speed')).toBe(String(audio.playbackRate));
+    expect(pills()[0]?.getAttribute('data-glass-tint')).toBe('accent');
+  });
+
+  test('la rangée du transport tient sur écran étroit : une grille, lecture au centre, 44 px pour −10 et +10 (#21529)', async () => {
+    await openViewer([voice()]);
+    const row = page()?.querySelector<HTMLElement>('[data-viewer-audio-transport]');
+    expect(row?.style.gridTemplateColumns).toBe('minmax(0,1fr) auto auto auto minmax(0,1fr)');
+    expect(row?.className).toContain('gap-2');
+    expect(row?.children.length).toBe(5);
+    expect(row?.children[2]?.hasAttribute('data-kit-play-ring')).toBe(true);
+    expect(page()?.querySelector<HTMLElement>('[data-viewer-audio-skip="back"]')?.getAttribute('style')).toContain('--kit-btn-d: 44px');
+  });
+
+  test('−10 et +10 sont des boutons de verre du kit, nommés', async () => {
+    await openViewer([voice()]);
+    for (const side of ['back', 'forward']) {
+      const skip = page()?.querySelector<HTMLElement>(`[data-viewer-audio-skip="${side}"]`);
+      expect(skip?.className).toContain('kit-btn');
+      expect(skip?.getAttribute('aria-label')).not.toBe('');
+    }
+  });
+});
+
 describe('La bulle d’un vocal ouvre le lecteur plein écran (#8333)', () => {
   test('l’appui d’agrandissement ouvre la page audio de ce vocal', async () => {
     mount(<Attachments attachments={[voice()]} languages={['fr']} fallbackLanguage="en" mediaFrame="box" />);
 
     const expand = container.querySelector<HTMLButtonElement>('[data-voice-expand]');
-    expect(expand?.getAttribute('aria-label')).toBe('Ouvrir en plein écran');
+    expect(expand?.getAttribute('aria-label')).toContain('Ouvrir en plein écran');
     act(() => expand?.click());
     await until(() => page() !== null);
 

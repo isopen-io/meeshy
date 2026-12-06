@@ -672,6 +672,29 @@ nomme « deux acteurs peignent le hors-champ »
 couche de [#6806](https://github.com/isopen-io/meeshy/issues/6806) n'ont plus
 où se poser.
 
+### Les deux gestes du lecteur de stories (directive porteur du 2026-12-05, #21966)
+
+La règle « rien n'est rogné » ci-dessus n'avait pas atteint le lecteur de
+stories : sa session plein écran COUVRAIT encore le viewport (#6806, directive
+du 2026-09-16, supplantée ici). Le porteur l'a tranché, avec ce que chaque geste
+fait :
+
+| geste | lecture | chrome (icônes d'actions) | scène |
+|---|---|---|---|
+| **appui long** (0,45 s, tolérance 24) | **pause** ; le relâchement ne relance pas ; un second appui long ou un toucher de bord relance | masqué | 9:16 **ajustée**, entière |
+| **glisser vers le haut** | **boucle** tant qu'on ne passe pas à la story voisine et qu'on ne sort pas du plein écran | masqué | 9:16 **ajustée**, entière |
+
+- **Chrome visible ⇔ ni plein écran, ni pause d'appui long.** Aucun geste ne
+  révèle le chrome en plein écran ; le double tap et les pauses système ne le
+  touchent pas.
+- **Pause l'emporte sur boucle** : un appui long en plein écran fige.
+- On sort du plein écran par glisser vers le bas ou par le menu ; un toucher de
+  bord passe à la story voisine et la session plein écran reste.
+- La scène n'est **jamais** agrandie en couverture : `immersive` et `free`
+  rendent le même cadre ajusté, coins droits.
+- Données : `hold_pause` part à l'appui long, `swipe_next_author` au cube
+  (`STORY_ACTIONS`, `packages/shared/types/social-events-v2.ts`).
+
 ### Le composant : `SceneCard`
 
 `packages/MeeshySDK/Sources/MeeshyUI/Story/ScenePlayer/SceneCard.swift`. Il fait

@@ -23,6 +23,7 @@ const pt = {
   'rowMenu.peek.failed': 'Não foi possível carregar as mensagens',
   'rowMenu.peek.expand': 'Todas as ações',
   'rowMenu.back': 'Voltar',
+  'rowMenu.moreOptions': 'Mais opções',
   'rowMenu.block.title': 'Bloquear este usuário?',
   'rowMenu.block.message': 'Esta pessoa não poderá mais enviar mensagens para você. A conversa vai para os seus arquivos.',
   'rowMenu.rename.title': 'Renomear a conversa',

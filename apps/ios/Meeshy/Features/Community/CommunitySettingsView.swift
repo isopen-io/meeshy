@@ -17,7 +17,10 @@ struct CommunitySettingsView: View {
         onLeft: (() -> Void)? = nil,
         onCancel: (() -> Void)? = nil
     ) {
-        _viewModel = StateObject(wrappedValue: CommunitySettingsViewModel(community: community))
+        _viewModel = StateObject(wrappedValue: CommunitySettingsViewModel(
+            community: community,
+            postsCache: { await CacheCoordinator.shared.feed }
+        ))
         self.onUpdated = onUpdated
         self.onDeleted = onDeleted
         self.onLeft = onLeft

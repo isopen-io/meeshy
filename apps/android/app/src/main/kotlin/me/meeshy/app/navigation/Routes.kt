@@ -108,8 +108,8 @@ object Routes {
     const val POST_DETAIL = "feed/post/{${PostDetailViewModel.POST_ID_ARG}}?${PostDetailViewModel.SHOW_COMMENTS_ARG}={${PostDetailViewModel.SHOW_COMMENTS_ARG}}&${PostDetailViewModel.COMMENT_ID_ARG}={${PostDetailViewModel.COMMENT_ID_ARG}}&${PostDetailViewModel.PARENT_COMMENT_ID_ARG}={${PostDetailViewModel.PARENT_COMMENT_ID_ARG}}"
 
     /**
-     * The receiving half of [PostShareLink]: the canonical `/feeds/post/{id}` link every
-     * client shares, and the legacy `/post/{id}` the gateway's tracked links still mint —
+     * The receiving half of [PostShareLink]: the canonical `/post/{id}` link every client
+     * shares (#22422), and the former `/feeds/post/{id}` shape links already sent still carry —
      * on both hosts. Before these, a shared post link opened the browser, never the app.
      */
     val POST_SHARE_DEEP_LINKS: List<String> =
@@ -202,6 +202,9 @@ object Routes {
 
     /** Ouvre l'hôte unique par [origin] ; `null` pour une porte que l'ancien composeur sert encore. */
     fun composer(origin: ComposerOrigin, seedToken: String? = null): String? = ComposerHostRoute.route(origin, seedToken)
+
+    /** Le composeur du fil posé dans la communauté [communityId] (#21456) ; `null` pour un identifiant forgé. */
+    fun communityComposer(communityId: String): String? = ComposerHostRoute.community(communityId)
 
     fun reels(seed: String? = null): String = if (seed == null) "reels" else "reels?seed=$seed"
 

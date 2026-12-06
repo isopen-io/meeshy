@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { MeeshyCircleScale } from '../meeshy-circle-scale';
+import { AudioWaveCounter, MeeshyAudioPlayRing } from '../meeshy-audio-play-ring';
 import { kitCatalogEntry, kitCatalogState, type MeeshyKitCatalogEntry, type MeeshyKitCatalogState } from '../meeshy-kit-catalog';
 import { MeeshyLockedGroup, MeeshyLockedRow } from '../meeshy-locked-row';
 import { MeeshySkeleton } from '../meeshy-skeleton';
@@ -30,7 +31,7 @@ const states = (...ids: readonly (readonly [string, Partial<Parameters<typeof ki
   ids.map(([id, options]) => kitCatalogState({ id, ...options }));
 
 export const entryK33 = kitCatalogEntry({ key: 'K33', name: 'MeeshyCircleScale', states: states(['formes'], ['niveaux'], ['selection', { isTouchable: true }], ['theme', { backdrop: 'light' }]) });
-export const entryK35 = kitCatalogEntry({ key: 'K35', name: 'MeeshyWavePlayer', states: states(['repos', { isTouchable: true }], ['lecture', { isTouchable: true }], ['phases'], ['compact', { isTouchable: true }], ['theme', { backdrop: 'light' }]) });
+export const entryK35 = kitCatalogEntry({ key: 'K35', name: 'MeeshyWavePlayer', states: states(['repos', { isTouchable: true }], ['lecture', { isTouchable: true }], ['phases'], ['compact', { isTouchable: true }], ['theme', { backdrop: 'light' }], ['anneau'], ['anneau-surfaces', { backdrop: 'media' }], ['compteur']) });
 export const entryK37 = kitCatalogEntry({ key: 'K37', name: 'MeeshyLockedRow', states: states(['formes'], ['geste', { isTouchable: true }], ['ouvert'], ['groupe', { isTouchable: true }], ['theme', { backdrop: 'light' }]) });
 export const entryK38 = kitCatalogEntry({ key: 'K38', name: 'MeeshyStateBlock', states: states(['genres', { isTouchable: true }], ['compact', { isTouchable: true }], ['formes'], ['theme', { backdrop: 'light' }]) });
 export const entryK51 = kitCatalogEntry({ key: 'K51', name: 'MeeshyTranslationMark', states: states(['densites'], ['modes', { isTouchable: true }], ['sans-geste'], ['legende', { backdrop: 'media' }]) });
@@ -73,7 +74,45 @@ const contentK33 = (state: MeeshyKitCatalogState): ReactNode => {
   return <MeeshyCircleScale levels={LEVELS} current={3} counts={[128, 46, 31, 9, 3, 1]} />;
 };
 
+const RING_WORDS = { toggleLabel: 'Lire', progressLabel: 'Position' } as const;
+const RING_SIZES = ['compact', 'row', 'large'] as const;
+const ringRow = (children: ReactNode): ReactNode => <div style={{ display: 'flex', alignItems: 'flex-end', gap: 20 }}>{children}</div>;
+const counterBox = (background: string, color: string, stroke: string | undefined): ReactNode => (
+  <div style={{ position: 'relative', inlineSize: 120, blockSize: 44, borderRadius: 12, background, color }}>
+    <AudioWaveCounter media={null} isPlaying={false} restingSeconds={75} {...(stroke === undefined ? {} : { stroke })} />
+  </div>
+);
+
+const contentRing = (state: MeeshyKitCatalogState): ReactNode => {
+  if (state.id === 'anneau-surfaces') {
+    return ringRow(
+      <>
+        <MeeshyAudioPlayRing {...RING_WORDS} media={null} isPlaying={false} progress={0.42} onToggle={noop} />
+        <MeeshyAudioPlayRing {...RING_WORDS} media={null} isPlaying={false} progress={0.42} surface="ink" tint="var(--ios-on-brand)" onToggle={noop} />
+        <MeeshyAudioPlayRing {...RING_WORDS} media={null} isPlaying progress={0.42} size="large" surface="frosted" tint="var(--ios-on-brand)" onToggle={noop} />
+      </>,
+    );
+  }
+  if (state.id === 'compteur') {
+    return ringRow(
+      <>
+        {counterBox('var(--ios-surface-card)', 'var(--accent, var(--color-ios-brand))', undefined)}
+        {counterBox('var(--color-media-backdrop)', 'var(--color-on-media)', 'var(--color-media-backdrop)')}
+        {counterBox('var(--color-bubble-mine)', 'var(--ios-on-brand)', 'var(--color-bubble-mine)')}
+      </>,
+    );
+  }
+  return column(
+    <>
+      {ringRow(RING_SIZES.map((size) => <MeeshyAudioPlayRing key={size} {...RING_WORDS} media={null} isPlaying={false} progress={0} restingFraction={0.6} size={size} onToggle={noop} onExpand={noop} expandLabel="Ouvrir en plein écran" />))}
+      {ringRow(RING_SIZES.map((size) => <MeeshyAudioPlayRing key={size} {...RING_WORDS} toggleLabel="Mettre en pause" media={null} isPlaying progress={0.35} size={size} onToggle={noop} />))}
+      {ringRow(RING_SIZES.map((size) => <MeeshyAudioPlayRing key={size} {...RING_WORDS} toggleLabel="Mettre en pause" media={null} isPlaying progress={0.35} phase="buffering" size={size} onToggle={noop} />))}
+    </>,
+  );
+};
+
 const contentK35 = (state: MeeshyKitCatalogState): ReactNode => {
+  if (state.id === 'anneau' || state.id === 'anneau-surfaces' || state.id === 'compteur') return contentRing(state);
   const common = { label: 'Voix de Léo', words: WORDS_WAVE, samples: SAMPLES, duration: 9, onToggle: noop } as const;
   if (state.id === 'phases') {
     return column(
@@ -176,7 +215,7 @@ const contentK53 = (state: MeeshyKitCatalogState): ReactNode => {
 
 export const MEESHY_KIT_ATOMS_B: readonly MeeshyKitAtomB[] = [
   { entry: entryK33, file: 'meeshy-circle-scale.tsx' },
-  { entry: entryK35, file: 'meeshy-wave-player.tsx' },
+  { entry: entryK35, file: 'meeshy-wave-player.tsx', alsoFiles: ['meeshy-audio-play-ring.tsx', 'meeshy-audio-capsule.tsx', 'meeshy-talkie-spectrum.tsx'] },
   { entry: entryK37, file: 'meeshy-locked-row.tsx' },
   { entry: entryK38, file: 'meeshy-state-block.tsx', alsoFiles: ['meeshy-skeleton.tsx'] },
   { entry: entryK51, file: 'meeshy-translation-mark.tsx' },

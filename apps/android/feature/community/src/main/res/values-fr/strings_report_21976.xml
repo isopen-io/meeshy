@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="community_report_menu">Signaler la communauté</string>
+    <string name="community_report_title">Pourquoi signalez-vous cette communauté ?</string>
+    <string name="community_report_not_found">Cette communauté est introuvable.</string>
+</resources>

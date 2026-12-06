@@ -88,7 +88,7 @@ public struct MeeshyFigure<Accessory: View>: View {
         case .flat: color = MeeshyColors.textSecondary(isDark: isDark)
         }
         return HStack(spacing: 4) {
-            Image(systemName: trend.arrowName)
+            Image(meeshySymbol: trend.arrowName)
                 .font(MeeshyKitFont.exact(MeeshyFiguresRecipe.trendArrow, weight: .bold))
             Text(trend.text).font(MeeshyFont.relative(12, weight: .semibold))
         }

@@ -23,13 +23,21 @@ enum class ContactFilter {
 }
 
 /**
- * The best human-readable name for a friend: an explicit display name, else the
- * first/last name joined, else the username. Pure SSOT so every surface (list
- * cell, search matching, avatar seed) resolves the same label. Port of the iOS
- * `FriendRequestUser.name` computed property. Returns "" only when the record
- * genuinely carries no name at all — the UI decides any placeholder.
+ * The name a friend is SHOWN under: the personal name the reader gives them
+ * ([FriendRequestUser.contactName], #21419) when it is not blank once trimmed, else their
+ * [profileName]. Pure SSOT so every surface (list cell, search matching, avatar seed)
+ * resolves the same label. Returns "" only when the record genuinely carries no name at
+ * all — the UI decides any placeholder.
  */
 val FriendRequestUser.resolvedName: String
+    get() = ContactName.normalized(contactName) ?: profileName
+
+/**
+ * The name the person gave THEMSELVES: an explicit display name, else the first/last name
+ * joined, else the username. Port of the iOS `FriendRequestUser.name` computed property.
+ * It never reads the contact name: it is what a cleared contact name falls back to.
+ */
+val FriendRequestUser.profileName: String
     get() {
         displayName?.takeIf { it.isNotBlank() }?.let { return it }
         val full = listOfNotNull(firstName, lastName).joinToString(" ").trim()
@@ -161,7 +169,8 @@ object ContactList {
     /**
      * Apply a [ContactFilter] and a search query to an assembled friend list.
      * [Online]/[Offline] partition on presence; the query matches (case-insensitive,
-     * trimmed) against the username or the [resolvedName]; a blank query matches all.
+     * trimmed) against the username, the [resolvedName] or the [profileName] (a renamed
+     * friend is still found by the name of their profile); a blank query matches all.
      */
     fun visible(
         friends: List<FriendRequestUser>,
@@ -176,7 +185,9 @@ object ContactList {
         val needle = query.trim().lowercase()
         if (needle.isEmpty()) return byFilter
         return byFilter.filter {
-            it.username.lowercase().contains(needle) || it.resolvedName.lowercase().contains(needle)
+            it.username.lowercase().contains(needle) ||
+                it.resolvedName.lowercase().contains(needle) ||
+                it.profileName.lowercase().contains(needle)
         }
     }
 

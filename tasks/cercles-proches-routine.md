@@ -2754,3 +2754,422 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
   se fige pendant la voix du talkie sur le web).
 - Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
+
+## 2026-12-04 — réveil de 13 h 01 UTC : une story se fige pendant la voix d'un talkie reçu, sur le web (#21129)
+
+- Reprise : le réveil du 2026-12-01 a été coupé après un correctif de cliquet (#21208, déjà dans `dev`) ; aucune PR
+  de la routine ouverte ; aucune branche vivante sur `apps/web/src/lib/view/use-*-freeze*` ni `routes/story.tsx`.
+- Lot : #21129, suivi de #18822. `useCallFreezesStory` devient `useInterruptionsFreezeStory` : la story se fige tant
+  qu'un appel vit OU qu'un talkie reçu parle (`mediaCoordinator.interrupted()`, lu par `useSyncExternalStore`), et
+  reprend en place à la fin de la DERNIÈRE cause ; une pause voulue survit ; une story ouverte pendant la voix
+  s'ouvre figée. Une seule horloge de gel, pas deux hooks qui se reprendraient l'un l'autre.
+- Gates : 3 témoins rouges sur le code d'avant ; `tsc` web 0 ; `src/lib/view`, `src/routes`, `lib/calls`,
+  `lib/talkie` 12 445/12 445.
+- Prochain lot : #18821 (jumeau Android du bandeau du talkie, prouvé par `android.yml`).
+
+## 2026-12-04 — réveil de 13 h 02 UTC : une sortie de compte traitée pendant une panne Redis est rejouée (#21097)
+
+- Reprise : aucune PR de la routine ouverte ; #21129 réservée à 13 h 02 par deux branches vivantes
+  (`claude/cercles-story-gel-talkie`, `claude/cercles-story-talkie-gel`) : ce run cède et prend #21097.
+- Lot : #21097, passerelle. Pendant une vraie panne Redis, chaque passerelle lit et écrit SA mémoire de repli : la
+  réconciliation d'une sortie de compte n'effaçait rien de ce que Redis garde, et le compte parti restait au registre
+  partagé au retour de Redis. Une sonde stricte (`batteryCacheReachable`, `getStrict` sur une clé témoin) au début et à
+  la fin met la sortie dans une file LOCALE (`batteryExitReplay.ts`), rejouée toutes les 15 s dès que Redis répond, avec
+  les émetteurs lus au moment de la sortie (la purge des liens suit). L'oubli d'un départ définitif fait pendant la
+  panne se rejoue APRÈS la réconciliation. Le volet lecteur dont le verrou d'émetteur reste pris demande désormais un
+  rejeu sous verrou (`clearReaderFrom` rend `needsLock`), et un verrou encore pris après ce rejeu met la sortie en file.
+- Audit adversarial : un bloquant et trois majeurs sur le premier jet. Corrigés dans le lot : verrou mort au-delà du
+  rejeu immédiat, oubli non rejoué (l'épisode d'un compte supprimé revenait dans Redis pour 24 h), mise en file hors
+  `finally`, borne de durée contrôlée à chaque passe, passes concurrentes, file pleine qui jetait la plus récente.
+  Suivi ouvert : #21442 (après une coupure de plus de ~8 s, `CacheStore` abandonne Redis jusqu'au redémarrage ; la file
+  n'est alors rejouée qu'après redémarrage, qui la vide).
+- Gates : témoins rouges sur le code d'avant (4 sur 5 du premier jet, puis chaque correctif d'audit sous sa mutation) ;
+  15 témoins du lot verts ; suites batterie, sorties de compte et `CacheStore` (323 suites, 5 264 témoins) vertes avant
+  la fusion de `dev`, puis rejouées sur l'arbre fusionné (c9ac33229) : 323 suites, 5 270 témoins verts ; `tsc` passerelle 0.
+- Prochain lot : #21442, sinon reprise du jalon 2 (#18821 Android du bandeau du talkie, si personne ne l'a prise).
+
+## 2026-12-04 — réveil parallèle de 13 h 01 UTC : #18821 (bandeau du talkie sur Android)
+
+- Reprise : aucune PR de la routine ouverte. #21129 est déjà réservée par deux branches vivantes poussées à 13 h 02
+  (`claude/cercles-story-gel-talkie`, `claude/cercles-story-talkie-gel`) : la routine cède et prend #18821.
+- Lot : la loi pure `TalkieBannerLaw` (`:core:model`, iso iOS) ; le bandeau (`TalkieOverlay`) garde « Couper » tant
+  que la voix sonne et porte « Parler » à maintenir (`TalkieBannerTalk`, l'émetteur et la loi d'offre de l'en-tête,
+  `ChatHeaderTalkieViewModel`) ; répondre fait taire la voix de ce correspondant et le bandeau reste jusqu'à ce que la
+  réponse parte ; la voix prend le focus `AUDIOFOCUS_GAIN_TRANSIENT` (au lieu de « may duck ») : ExoPlayer,
+  `AudioFocusCoordinator` et les autres apps se mettent en pause puis reprennent.
+- Gates : `jvm-check` (modèle seul) rouge puis vert sur `TalkieBannerLawTest` ; Compose, Hilt et le focus se prouvent
+  par `android.yml` sur la PR.
+- Ce qui reste : la story en image fixe ne gèle pas pendant la voix (pas de lecteur qui perde le focus) ; Android
+  n'a pas de surface « Ensemble » à faire taire aujourd'hui.
+- PR #21453 : la CI des PR étant gelée, `android.yml` tourne en `workflow_dispatch`. Premier run (47343175068) rouge
+  sur `StringManifestIntegrityTest` : les six chaînes `contacts_rename_*` de #21419 (31a15901d2, sur `dev`) sans
+  entrée au manifeste ; corrigé dans le lot (`i18n/manifest/contacts.d/nom-contact-21419.json`). Second run
+  (47352123286) rouge sur `HeritageHoldComposeTest` (`:feature:game`, non touché, vert au run précédent sur le même
+  code) : un rejeu, vert ; témoin intermittent suivi dans #21464. `dev` (23019f832, web seul) fusionnée avant fusion.
+- Prochain lot : #21442 si personne ne l'a prise, sinon le jalon 2 (position temporaire #14109).
+
+## 2026-12-04 — réveil de 13 h 02 UTC : la fiche d'une personne lit ses demandes de cercle par `peerId` (#19450)
+
+- Reprise : aucune PR de la routine ouverte ; à 13 h 02–13 h 04, quatre autres sessions venaient de réserver #21129
+  (trois branches), #18821 et #21097 — cédés (règle « celui qui n'a rien écrit cède »).
+- Lot : #19450. `GET /directory/friend-requests?peerId=` ne rend que les demandes entre l'appelant et cette personne
+  (combinable avec `direction`, `status`, `q`, curseur) ; `peerId` illisible ⇒ 400 avant toute requête ; personne en
+  relation de blocage ⇒ page vide sans interroger les demandes. Sans `peerId`, rien ne change. iOS : la fiche
+  (`ProfileCircleViewModel`) et la réponse depuis une notification de demande passent le filtre, et bornent la page
+  localement (un ancien serveur qui ignore le filtre ne fait jamais passer la demande d'un tiers). Web : rien à faire,
+  la fiche lit la relation servie avec le profil (#7122) ; Android : aucune carte de proposition sur la fiche.
+- Gates : 4 témoins rouges sur le code d'avant (5e, « sans `peerId` », vert des deux côtés par construction) ; 62
+  suites qui touchent les demandes 1 041/1 041 ; route-manifest et cliquets de routes 120/120 ; `tsc` passerelle 0.
+  iOS par la CI de la PR.
+- Prochain lot : #21129, #18821 et #21097 sont pris ; suivant du jalon : #19434 ou #19389 (serveur).
+## 2026-12-04 — réveil de 13 h 01 UTC (troisième réveil parallèle) : deux témoins de relais pour #21129
+
+- Ce réveil avait poussé sa propre branche de #21129 (PR #21451) quand la version de 13 h 01 a fusionné dans `dev`
+  (0fb331d80) avec la même conception : un seul gel pour l'appel et la voix. La version de `dev` est gardée, la
+  mienne retirée ; la PR ne porte plus que deux témoins que `dev` n'avait pas : un appel qui se termine PENDANT la voix
+  ne relance pas la story, même un instant (harnais qui bascule vraiment `paused`, rouge sur la version à deux gels),
+  et deux voix chevauchées ne la relancent qu'à la fin de la dernière ; plus un témoin de comportement sur la route
+  entière (`story-languages.test.tsx` : la story se fige pendant `mediaCoordinator.interrupt()` et repart).
+
+## 2026-12-04 — réveil de 17 h 13 UTC : #21451 (témoins du gel de story pendant la voix d'un talkie) menée à la fusion
+
+- Reprise : trois PR de la routine ouvertes (#21451, #21443, #21434), aucune touchée depuis près d'une heure. #21434 a
+  déjà sa CI lancée par un autre réveil ; #21451 avait la sienne (`ci.yml` 47344324731 sur 57b34217d) verte sur tous
+  les jobs sauf « Cadres de gloire · empiètement », encore en file, sans lien avec le lot. Ce réveil prend #21451.
+- `dev` (57faa96c8, iOS des communautés seulement) fusionnée sans conflit. Gates rejoués sur l'arbre fusionné :
+  `src/lib/view` + `src/lib/talkie` + les deux fichiers du lot, 4 694/4 694 verts ; `tsc` web 0.
+- Prochain lot : mener #21434 et #21443 à la fusion quand leur CI répond, puis #21442, sinon le jalon 2 (position
+  temporaire #14109).
+
+## 2026-12-04 — réveil de 13 h 02 UTC : les audiences Amis et Sauf jugent l'état du compte (#20806)
+
+- Reprise : le run du 2026-12-02 s'était coupé sans rien pousser. Aucune PR de la routine ouverte. Plusieurs sessions
+  parallèles ont réservé, dans les deux minutes du réveil, #21129 (quatre branches), #18821 et #21097 : ce run cède
+  et prend #20806, qu'aucune branche n'écrit.
+- Lot : `filterPostConsumers` (`services/posts/postAudience.ts`) lit les comptes utilisables parmi l'auteur et les
+  candidats sous `USABLE_ACCOUNT_WHERE` avant le graphe ami et le graphe DM. Un auteur parti n'admet que lui-même, un
+  lecteur parti (ami comme contact direct) est refusé, une lecture en panne refuse. Même règle que les cercles
+  (`pairAccessAmong`, #20679), et un témoin le dit audience par audience.
+- Gates (arbre fusionné avec `dev` c9ac33229e) : 7 témoins rouges sur le code d'avant ; 736 suites posts, notifications, social,
+  mentions, stories, fil, commentaires, réactions, entourage, relations, 10 188/10 188 ; `tsc` passerelle 0.
+- Audit adversarial : un bloquant, corrigé dans le lot. Le verdict unitaire (`canUserViewPost` / `canUserConsumePost`,
+  `postVisibility.ts`) ne jugeait pas l'état du compte pour Amis et Sauf : le lot faisait diverger l'admission d'un lot
+  et le verdict d'un lecteur. `matchesPostAudience` lit désormais les deux comptes sous la même clause, et deux témoins
+  de parité le gardent (rouges sur le code d'avant). Un témoin évalue aussi `USABLE_ACCOUNT_WHERE` sur un document où
+  `deletedAt` et `deactivatedAt` sont absents. Douze doubles Prisma reçoivent `usableAccountsFindMany`
+  (`__tests__/helpers/usable-accounts.ts`). Reste noté par l'audit : ONLY et COMMUNITY ne jugent l'état du compte dans
+  aucune des deux formes (cohérent, antérieur au lot).
+- Suite passerelle entière : 3 274/3 282 suites ; les rouges sont les six suites des binaires absents du conteneur
+  (`heif-convert`, `avifenc`, `jpegtran`), le budget de taille (corrigé, deux doubles en ligne) et le cliquet `tsc` des
+  tests, qui tombe sous la charge de la suite entière et passe seul.
+- Prochain lot : ce qui reste libre du jalon 2 (#21129, #18821, #21097 sont pris par d'autres sessions).
+
+## 2026-12-04 — réveil de 19 h 13 UTC : la passerelle se reconnecte d'elle-même à Redis (#21442)
+
+- Reprise : #21443 fusionnée ; #21434 menée par une autre session (commentaire à 19 h 06, rejeu des jobs en échec) :
+  ce run cède et prend #21442.
+- Lot : `redisReconnectDelay` (`CacheStore.ts`) allonge l'attente de 250 ms en 250 ms jusqu'à 5 s et ne rend jamais
+  `null` : ioredis n'abandonne plus la connexion après ~8 s de coupure. Un verrou pris en MÉMOIRE pendant la coupure
+  reste pris au retour de Redis (`setnx` refuse tant que la mémoire le tient, `del` efface aussi la mémoire). Les
+  erreurs de résolution (`ENOTFOUND`, `EAI_AGAIN`, `EHOSTUNREACH`) rejoignent les erreurs tues, la boucle ne
+  journalisant plus sans fin.
+- Témoins sur un vrai `redis-server` (`CacheStore.reconnect-21442.test.ts`) : coupure au-delà de l'ancienne limite
+  puis retour sur le même port, relecture de Redis et sonde `batteryCacheReachable` rouverte sans redémarrage (rouge
+  sur le code d'avant) ; verrou pris en mémoire refusé au retour (rouge sur le premier jet). `redis-server` est en CI
+  depuis #21126.
+- Audit adversarial : aucun bloquant. Corrigés dans le lot : double détention d'un verrou au retour, journaux sans
+  fin, témoin qui affirmait un repli mémoire non exercé. Suivis : #21502 (disjoncteur OUVERT : écritures et verrous
+  perdus, antérieur), #21503 (`AgentAdminRelay` abandonne après 5 tentatives), #21504 (`getStrict` sert une valeur
+  mémoire périmée au retour).
+- Prochain lot : position temporaire #14109 (jalon 2), sinon #21502.
+
+- Fusion (réveil de 21 h 13 UTC) : la CI dispatchée sur 34a2b2233 (47412681712) n'avait que des rouges étrangers au
+  lot, tous nés du coffre My Kernel (d109a3316f) : « /kernel/destroy non servie » (voie de parité et Playwright
+  tranche 3, soldé sur `dev` par #21516/#21540/#21547) et `check-any-debt.sh` à 487 pour 481, que `dev` nu mesure
+  aussi (suivi #21513/#21555). `dev` (b9efb736cd) fusionnée sans conflit ; gates rejoués sur l'arbre fusionné : 96 suites
+  CacheStore, batterie, Redis et verrous, 998/998 ; `tsc` passerelle 0. #21442 fermée par la fusion.
+- Prochain lot : position temporaire #14109 (jalon 2), sinon #21502.
+
+## 2026-12-04 — réveil de 23 h 13 UTC : une liste seule ne ressert rien d'inchangé et ne fait pas reculer le point (#19288)
+
+- Reprise : aucune PR de la routine ouverte (#21505 fusionnée). Lot réservé : #19288 (jalon 2, position temporaire).
+- Lot : une liste seule (`location:share-start` sans position) ne ressert plus rien à qui voit la même chose. Un
+  restant qui avait VU la session remplacée, en avait REÇU un point, et y voyait exactement la même projection
+  (heure, échéance, précision) est noté servi par la nouvelle session sans rien recevoir ; une échéance rapprochée ou
+  une précision baissée part, à lui seul. La prise de la liste seule range l'état DÉFINITIF puis prend le pointeur à
+  condition que la session lue ET son état scellé n'aient pas bougé (script `CLAIM`, quatrième clé) : plus aucune
+  réécriture après la prise, donc un point posé par un autre appareil ne recule plus.
+- Audit adversarial : un bloquant, corrigé dans le lot. « Servi » est noté avant la relecture du pointeur : un point
+  rangé mais pas encore émis rendait un lecteur « à jour ». D'où l'ensemble « reçu » (noté après la relecture), et un
+  éventail qui perd la course réconcilie ceux que le partage courant sert déjà. Une liste seule relit jusqu'à six fois.
+  Restent notés : un cercle changé sans rejeu n'est pas renvoyé par la liste seule (comme la mise à jour, antérieur),
+  et un client qui lit `NOT_SHARING` après une mise à jour rangée.
+- Le relais passait le plafond de 1 000 lignes : la prise au démarrage vit dans `sharedLocationStartClaim.ts`, les
+  échéances des destinataires dans `sharedLocationRecipients.ts`.
+- Gates (arbre fusionné avec `dev` 766ca0db7b) : 8 témoins rouges sur le code d'avant ; témoin Lua sur un vrai
+  `redis-server` ; 192 suites position, relations et cliquets, 3 511/3 511 ; `tsc` passerelle 0. Serveur seul : aucun
+  contrat ni client ne change.
+- Prochain lot : #21502 (disjoncteur Redis), sinon l'issue suivante du jalon 2 (#19682 flouté à la minute, #18351).
+
+## 2026-12-05 — réveil de 01 h 13 UTC : disjoncteur Redis ouvert, la passerelle sert sa mémoire (#21502)
+
+- Reprise : aucune PR de la routine ouverte (#21627 fusionnée par Jacques). Lot : #21502, qu'aucune branche n'écrivait.
+- Lot : `viaRedis` (`CacheStore.ts`) lève quand le disjoncteur ouvert n'a pas envoyé la commande ; `get`, `set`,
+  `del`, `keys`, `setnx`, `expire`, `info` et `publish` replient donc sur la mémoire du processus pendant toute la
+  coupure (avant : écritures perdues, `get` à `null`, aucun verrou), `getStrict` lève toujours. L'événement `ready`
+  d'ioredis réarme le disjoncteur sans attendre ses 20 s.
+- Audit adversarial : aucun bloquant, trois points corrigés dans le lot. Un `set` réussi dans Redis efface la copie
+  mémoire (la coupure suivante ne ressert plus une valeur plus ancienne) ; `get` retombe sur la mémoire quand Redis
+  n'a pas la clé (`get` et `setnx` disent la même chose, un verrou pris en mémoire se libère par « get === jeton puis
+  del ») ; `expire` prolonge la copie mémoire. Suivi : #21670 (limiteurs pris en mémoire : un processus seulement,
+  non recopiés dans Redis au retour).
+- Gates (arbre fusionné avec `dev` 18688e2fa) : 8 témoins rouges sur le code d'avant ; 325 suites CacheStore,
+  disjoncteur, verrous et consommateurs de `setnx`, 5 571/5 571 ; `tsc` passerelle 0 ; dette `any` 481/481 ; cliquet
+  des tests jamais chargés vert.
+- Prochain lot : l'issue suivante du jalon 2 (#19682 flouté à la minute, #18351), sinon #21503.
+
+## 2026-12-05 — réveil de 03 h 13 UTC : le relais d'administration de l'agent se reconnecte de lui-même à Redis (#21503)
+
+- Reprise : aucune PR de la routine ouverte (#21671 fusionnée). #19682 attend toujours la décision du porteur, #18351
+  aussi : lot pris, #21503, qu'aucune branche n'écrivait.
+- Lot : `AgentAdminRelay` reprend `redisReconnectDelay` (`CacheStore.ts`) au lieu de `times > 5 ? null : 2000` : il
+  n'abandonne plus après ~10 s de coupure. Redis absent au démarrage, l'abonnement part au premier `ready` au lieu de
+  ne jamais partir ; ensuite `autoResubscribe` d'ioredis le rejoue. Les erreurs de connexion ne journalisent plus une
+  ligne par tentative (un avertissement à la 4e) : `isRedisConnectionError`, site unique partagé avec `CacheStore`.
+- Témoins sur un vrai `redis-server` (`AgentAdminRelay.reconnect-21503.test.ts`) : coupure de 14 s puis retour sur le
+  même port, événement publié après le retour relayé vers `admin:agent` (rouge sur le code d'avant) ; Redis absent au
+  démarrage puis lancé, événement relayé (rouge sur le premier jet).
+- Gates : 24 suites CacheStore, relais, Redis, séparation du cache et gestionnaire Socket.IO, 649/649 ; `tsc`
+  passerelle 0 ; dette `any` inchangée. Hors cryptographie, authentification et migration : pas d'audit adversarial.
+- Prochain lot : #21670 (limiteurs pris en mémoire), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 05 h 13 UTC : au retour de Redis, les verrous pris en mémoire repassent dans Redis (#21670)
+
+- Reprise : aucune PR de la routine ouverte (#21684 fusionnée). #19682, #18351 et #19385 (via #19419) attendent
+  toujours une décision du porteur : lot pris, #21670, qu'aucune branche n'écrivait.
+- Lot : à l'événement `ready` d'ioredis, `CacheStore` recopie dans Redis chaque clé de sa mémoire (prise par `setnx`
+  ou `set` pendant la coupure) avec son échéance RESTANTE, en `SET … PX … NX`. Une clé qu'une autre passerelle a
+  posée entre-temps n'est jamais remplacée et la copie mémoire reste (le verrou local reste pris) ; une clé recopiée
+  quitte la mémoire, Redis redevenant la seule source ; une clé expirée n'est pas recopiée.
+- Choix par consommateur (critère de fin de l'issue) : aucun `setnx` strict. Les 30 consommateurs relevés sont des
+  dédoublonnages d'envoi, des fenêtres d'annonce et des verrous de balayage courts : un envoi par processus pendant
+  la coupure est acceptable (une seule passerelle aujourd'hui), le doublon APRÈS le retour ne l'est pas, et c'est lui
+  que la recopie ferme pour tous à la fois, sans toucher aux appelants. Lever sous disjoncteur ouvert aurait tu les
+  envois de toute la coupure (le défaut d'avant #21502).
+- Reste : une valeur écrite par `set` pendant la coupure ne remplace pas une valeur PLUS ANCIENNE que Redis gardait
+  (le `NX` la retient) — `get` sert alors celle de Redis, comme avant ; c'est le terrain de #21504.
+- Gates (arbre fusionné avec `dev` e3296e5ef) : 2 témoins rouges sur le code d'avant (vrai `redis-server`, deux stores
+  sur la même URL comme deux passerelles) ; 149 suites CacheStore, Redis, verrous, batterie, position, limiteurs et
+  relais, 1 798/1 798 ; `tsc` passerelle 0. Un témoin de #21502 (mock sans stockage) précise que sa recopie a échoué.
+- Prochain lot : #21504 (lecture stricte au retour), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 07 h 13 UTC : une lecture stricte ne sert plus qu'un verrou vivant (#21504)
+
+- Reprise : aucune PR de la routine ouverte (#21703 fusionnée). #19682, #18351 et #19385 (via #19419) attendent
+  toujours une décision du porteur : lot pris, #21504, qu'aucune branche n'écrivait.
+- Décision : la mémoire du processus distingue un VERROU (pris par `setnx`) d'une VALEUR (posée par `set`).
+  `getStrict` ne lit la mémoire que pour un verrou encore vivant : c'est ce que `setnx` refuse aussi, et ce que
+  `batteryLockHeld` doit voir. Une valeur que Redis revenu ne connaît pas ne décide plus rien. Au retour de Redis,
+  une valeur que le `NX` de la recopie (#21670) refuse est oubliée : Redis en a une que toutes les passerelles
+  lisent, et la copie locale ressuscitait le jour où l'autre passerelle la retirait. Un verrou refusé reste pris,
+  comme avant. Sans Redis configuré, la mémoire fait toujours foi pour tout.
+- Témoins : 2 rouges sur le code d'avant (lecture stricte d'une valeur de la coupure ; valeur refusée qui
+  ressuscitait, vrai `redis-server`), 1 garde verte (verrou refusé toujours pris quand l'autre libère le sien).
+- Gates (arbre fusionné avec `dev` 90a9ea873) : 172 suites CacheStore, batterie, verrous et gardes racine,
+  1 767/1 767 ; `tsc` passerelle 0 ; dette `any` inchangée. Hors cryptographie, authentification et migration.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
+
+## 2026-12-05 — réveil de 11 h 13 UTC : une coupure de talkie que Redis n'a pas écrite le dit (#18033)
+
+- Reprise : aucune PR de la routine ouverte (#21752 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #18033 (constat m1 de l'audit de #14490), qu'aucune branche n'écrivait.
+- Lot : `CacheStore.setStrict` écrit dans Redis, ou REJETTE quand Redis est configuré et ne l'a pas prise (échec,
+  délai, disjoncteur ouvert sans commande envoyée). La copie mémoire est gardée malgré le rejet : l'instance qui a
+  reçu le blocage voit la coupure, et le retour de Redis la recopie (#21670). Sans Redis configuré, la mémoire fait
+  foi. `talkieCut` écrit la coupure par `setStrict` ; les quatre appelants (blocage, talkie coupé d'une personne,
+  bascule E2EE, tête-à-tête né chiffré) journalisaient déjà un rejet, qui n'arrivait jamais.
+- Témoins sur le VRAI `CacheStore` (`talkie-cut-strict-18033.test.ts`, ioredis simulé) : Redis injoignable ⇒ la
+  coupure rejette et l'instance la lit ; disjoncteur ouvert ⇒ rejet sans commande ; Redis qui répond ⇒ deux
+  écritures avec durée de vie ; sans Redis ⇒ mémoire. 2 rouges sur le code d'avant.
+- Gates : 57 suites talkie, blocages, chiffrement, création de conversation et CacheStore, 838/838 ; `tsc`
+  passerelle 0 ; dette `any` 481/481. Hors cryptographie, authentification et migration : pas d'audit adversarial.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #18034 (rejugement du talkie sous
+  charge) ou #18462 (script d'index sur base vide).
+
+## 2026-12-05 — réveil de 13 h 13 UTC : les index de la position du Sang se posent sur une base vide (#18462)
+
+- Reprise : aucune PR de la routine ouverte (#21828 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #18462, qu'aucune branche n'écrivait.
+- Lot : `2026-11-09-blood-location-indexes.mongodb.js` ne lit plus les index d'une collection absente de
+  `getCollectionNames()` (`NamespaceNotFound` à la bascule du 2026-11-14) ; `createIndex` crée la collection avec son
+  premier index. Le rapport nomme `collectionsCreated`, à blanc comme pour de bon. Sur le constat de l'audit
+  adversarial : un index `expiresAt` de même clé SANS durée de vie n'est plus compté présent (le point ne
+  s'effacerait jamais à 30 jours) ; il est nommé dans `mismatched`, ni remplacé ni doublé.
+- Témoins (`blood-location-indexes-migration.test.ts`, le fichier mongosh exécuté dans `vm`, base simulée où
+  `getIndexes()` lève sur une collection absente) : 4 rouges sur le script d'avant, 5/5 verts.
+- Gates (arbre fusionné avec `dev` 2754bb77f) : 27 suites de migrations, 183/183. Audit adversarial : aucun bloquant.
+- Reste (porteur) : le rejeu sur le staging puis en production, avec sauvegarde vérifiée et feu vert ; l'issue reste
+  ouverte jusque-là.
+- Prochain lot : #18034 (rejugement du talkie sous charge), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 15 h 13 UTC : une voix réveillée se rejuge sans relire ses jetons (#18034)
+
+- Reprise : aucune PR de la routine ouverte (#21873 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #18034 (constat m4 de l'audit de #14490), qu'aucune branche n'écrivait.
+- Lot : la porte du talkie reçoit `held`, le canal par lequel une voix réveillée (#17142) a déjà envoyé son push.
+  Son rejugement (toutes les 2 s) et le rejugement au `talkie:join` ne relisent plus les jetons du destinataire :
+  une lecture des jetons lente ou en panne ne coupe plus une voix légitime, et le rejugement perd sa vague de
+  lectures la plus exposée. Toutes les gardes restent rejugées (loi, coupure, chiffrement, présence, appel, Ne pas
+  déranger). Chaque rejugement trace `[TALKIE_REJUDGED]` (identifiants, `delivery`, `tookMs`, issue ; aucun octet de
+  voix) : c'est l'instrument du p99 que l'issue demande de mesurer sur le staging.
+- Témoins (`talkie-rejudge-waking-18034.test.ts`) : 6 rouges sur le code d'avant, 12/12 verts.
+- Reste (issue ouverte) : mesurer le p99 de `[TALKIE_REJUDGED]` sur le staging et ajuster `REJUDGE_TIMEOUT_MS`
+  (2 000 ms) sur la mesure.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
+
+## 2026-12-05 — réveil de 19 h 13 UTC : la revalidation du compte rend à son propriétaire sa ville et son cercle (#19389)
+
+- Reprise : aucune PR de la routine ouverte (#21957 fusionnée par Jacques). #19682, #18351 et #19419 attendent toujours
+  une décision du porteur ; #21977 / #22045 sont tenues par la PR #22049 : lot pris, #19389, qu'aucune branche n'écrivait.
+- Lot : `routes/me/own-city.ts` relit `city` (rognée) et `cityCircle` (`null` si inconnu) ; `GET /me` et l'alias
+  `/auth/me` les relisent dans la MÊME lecture que le décor de profil, seulement quand `?fields=` les laisse passer ;
+  `POST /auth/refresh` les relit pendant que la session glisse. Une panne n'affirme rien (aucune clé). Déclarées dans
+  les schémas de ces routes seulement : `userSchema`, partagé avec les portes qui servent un autre compte, ne bouge pas.
+- Témoins : 6 rouges sur le code d'avant ; une signature invalide ne lit aucune ville. Audit adversarial : aucun
+  bloquant ; ses deux mineurs serveur pris (lecture en parallèle, témoin de signature), le troisième ouvert en #22061.
+- Gates : 268 suites me / auth / schémas de réponse, 3 469/3 469 (1 saut hérité) ; `tsc` passerelle 0 ; dette `any`
+  481/481 ; catalogue TS 268/268.
+- Reste : #22061 — iOS reporte encore la ville locale sur un `null` servi (clé absente et `null` confondus au décodage).
+- Prochain lot : #22061 (iOS), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-05 — réveil de 21 h 13 UTC : un effacement de ma ville fait ailleurs arrive sur iOS (#22061)
+
+- Reprise : aucune PR de la routine ouverte (#22062 fusionnée par Jacques). #19682, #18351 et #19419 attendent toujours
+  une décision du porteur : lot pris, #22061, qu'aucune branche n'écrivait.
+- Lot : `ServedOptionalString` (SDK) se souvient si la réponse DÉCLARAIT sa clé, même à `null` ; `MeeshyUser.city` et
+  `cityCircle` le portent. `carryingDeclaredCity` ne reporte la ville locale que quand les deux clés sont ABSENTES
+  (connexion, ancien serveur, `?fields=` qui les exclut) ; un `null` servi par `/me`, `/auth/me` ou `/auth/refresh`
+  l'efface. Une copie construite en mémoire n'est « servie » que si elle porte une valeur : une copie ne fabrique
+  jamais d'effacement. `AuthManager` reporte la ville AVANT la voix, car la copie de `withProfileChanges` oublie la
+  clé. L'écriture rend la même forme (`null` servi ⇒ `null`, absente ⇒ absente).
+- Android : son modèle de compte ne porte ni `city` ni `cityCircle` ; aucun report à corriger.
+- Témoins (`ProfileCityTests`, Swift Testing) : clés absentes ⇒ report ; `null` ⇒ effacement, y compris après la copie
+  de la voix ; forme réécrite ; type faux toujours refusé. Prouvés par la CI `ios` (pas de Swift en conteneur).
+- Gates locaux sur l'arbre fusionné : `check_house_rules` 42/42, `check_cohesion_budget`, `check_test_registration`,
+  couleurs d'accent conformes.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
+
+## 2026-12-05 — réveil de 23 h 13 UTC : ce que j'accorde à une personne suit sur mes autres appareils (#19397)
+
+- Reprise : aucune PR de la routine ouverte (#22083 fusionnée par Jacques). Ses runs `ios` et `sdk-tests` sur le dernier
+  commit sont rouges pour des causes étrangères au lot (deinit isolée au MainActor de `StoryPrivateReplyDesk` /
+  `ConversationPollStores`, rouge aussi sur `dev` 2d73b695e, corrigée par la PR #22093 ; un test SDK de préchargement
+  réseau). #19682, #18351 et #19419 attendent toujours le porteur : lot pris, #19397, qu'aucune branche n'écrivait.
+- Lot : `relation:settings-changed { userId, scope, at }` (contrat partagé, `emitRelationSettingsChanged`) part vers la
+  SEULE room de l'acteur après chaque écriture ACCEPTÉE de `PUT /relations/:userId/settings` (`person`),
+  `…/battery/settings` (`battery`) et `…/phone-reachability/settings` (`phone-reachability`). Aucune valeur de réglage
+  dans la charge ; jamais vers l'autre ; rien sur un 400, un 404 ni un 409 de verrou du Sang. Le web le lit
+  (`lib/relations/settings-changed-live.ts`) : la fiche ouverte de CETTE personne relit la route de SA famille.
+- Témoins : passerelle 9 (4 rouges sur le code d'avant, 9/9 verts), web 5/5.
+- Gates : passerelle 439 suites relations / socketio / sécurité, 5 348/5 348 ; `tsc` passerelle et web 0 ; dette `any`
+  inchangée ; gardes partagées `__tests__/ci` 234/234 (parité de plateforme : iOS et Android inscrits en retard).
+- Reste : #22123 (lecteurs iOS et Android).
+- Prochain lot : #22123, sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-06 — réveil de 01 h 13 UTC : iOS et Android relisent un réglage changé sur un autre de mes appareils (#22123)
+
+- Reprise : aucune PR de la routine ouverte (#22124 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #22123, qu'aucune branche n'écrivait.
+- Lot : `relation:settings-changed` a ses lecteurs natifs. iOS — `SocketEvent.relationSettingsChanged`,
+  `RelationSettingsChangedEvent` (famille inconnue lue `nil`, `concerns(userId:scope:)`), `RelationEvents.settingsChanged` ;
+  `CircleReceptionBlockViewModel` (`person`, ignoré pendant une écriture d'ici), `ProfileBatteryViewModel` (`battery`) et
+  `ProfilePhoneReachabilityViewModel` (`phone-reachability`) relisent la route de leur famille pour CETTE personne ; un
+  partage devenu actif retire l'offre au Proche. Android — `RelationSettingsChanged.kt` (`:core:model`, `rereadOnChange`),
+  `RelationSocketEventsManager.settingsChanged`, le ViewModel de la fiche et les sections batterie / injoignabilité par
+  `LocalRelationSettingsChanges` (fourni par `MainActivity`).
+- Garde de parité : l'entrée `relation:settings-changed` quitte `ASYMETRIES` ; cliquets des formes de charge relevés
+  (Android 164, iOS 194, décodeurs manuels 53 et 17).
+- Témoins : SDK (fil, famille inconnue, `concerns`), app iOS (bonne personne + bonne famille relit, autre non, l'abonnement
+  atteint la fiche), Android (`:core:model`, `RelationSocketEventsManagerTest`, `CircleReceptionBlockViewModelTest`).
+  Swift et l'Android hors `:core:model` se prouvent par la CI de la PR.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
+
+## 2026-12-06 — réveil de 05 h 13 UTC : « Recevoir le talkie » arrive sur iOS et Android (#20707)
+
+- Reprise : aucune PR de la routine ouverte (#22143 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #20707, qu'aucune branche n'écrivait.
+- Lot : l'interrupteur global `notification.talkieEnabled` (obéi par `talkieGate` depuis #14407, proposé par le web
+  depuis #20700) a ses rangées natives. SDK : `talkieEnabled` (`nil` = jamais appris, jamais renvoyé) et
+  `receivesTalkie` (absent = reçu). iOS : rangée « Recevoir le talkie » après Bring, légende « Coupé, vos Proches ne
+  peuvent plus vous parler. ». Android : champ, corps de synchro, fusion d'une réponse muette, `NotificationType.TALKIE`
+  parmi les appels après les appels entrants, libellé « Talkie de mes Proches ».
+- Écart assumé : Android n'a pas de sous-titre, car le cliquet de verbosité de `:feature:settings` (59 explications
+  pour 58) le refuse ; le libellé nomme les Proches à la place.
+- Témoins : SDK `TalkieReceptionPreferenceTests` ; Android `TalkieReceptionPreferenceTest` + ordre des appels de
+  `NotificationTypeCatalogTest`. Swift se prouve par la CI de la PR.
+- Prochain lot : #18834 (Android, coupure globale du Bring, même écran) ou #17988/#17989 (« ensemble »), sinon le
+  jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-06 — réveil de 09 h 13 UTC : on coupe tous les Bring depuis les réglages Android (#18834)
+
+- Reprise : aucune PR de la routine ouverte (#22173 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #18834, qu'aucune branche n'écrivait.
+- Lot : `notification.bringEnabled` (obéi par `BringService.recipientPreferences` depuis #14407, proposé par iOS depuis
+  #16609 et le web depuis #16588) a sa rangée Android. `:core:model` : champ `bringEnabled` (absent = reçu), corps de
+  synchro, fusion d'une réponse muette (garde la valeur locale), `NotificationType.BRING` parmi les appels, entre les
+  appels entrants et le talkie (ordre d'iOS). Libellé « Bring de mes Proches », sept langues.
+- Écart assumé, même raison que #20707 : pas de sous-titre (cliquet de verbosité de `:feature:settings` plein) ; le
+  libellé nomme les Proches à la place de la phrase « Un son forcé pour l'urgence extrême » d'iOS.
+- Témoins : `BringReceptionPreferenceTest` (5), ordre des appels de `NotificationTypeCatalogTest` et de
+  `TalkieReceptionPreferenceTest`, clé de fil dans `NotificationPreferenceSyncBodyTest`.
+- Gates locaux : jvm-check `:core:model` 43/43 ; verbosité native ok ; i18n `--check` ok ; budget de fichiers ok.
+  `assembleDebug` + `testDebugUnitTest` se prouvent par la CI `android.yml` de la PR.
+- Prochain lot : #17988 / #17989 (couper les invitations « ensemble »), sinon le jalon 2 dès que #19682 / #18351 sont
+  tranchées.
+
+## 2026-12-06 — réveil de 13 h 13 UTC : la PR du Bring Android (#18834) menée à la fusion
+
+- Reprise : PR #22203 ouverte, `Android natif` vert sur 22c871bf9 (run 47645341877, seconde tentative ; la première
+  tombait sur `:feature:auth` `AuthViewModelTest`, module non touché). `dev` avait avancé de 12 commits.
+- Fusion de `dev` 6f0226572 dans la branche : `dev` déclare désormais lui-même les quatre chaînes de
+  `:feature:contacts` (`contacts.d/carte-moi-22199.json`, adoptées depuis iOS) ; l'entrée android-only
+  `carte-moi-21929.json`, posée par cette branche en attendant, devenait un doublon et sort. La correction de `dev` se garde.
+- Gates sur l'arbre fusionné : `i18n --check` à jour, verbosité native 252 familles sous budget. `Android natif`
+  relancé sur 859c04fc4 (run 47653986709) : vert. `dev` refusionnée avant la fusion (41 commits, aucun sous `apps/android`).
+- Prochain lot : #17988 / #17989 (« ensemble »), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-06 — réveil de 15 h 13 UTC : on coupe les invitations « ensemble » sur iOS (#17988)
+
+- Reprise : aucune PR de la routine ouverte (#22203 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #17988, qu'aucune branche n'écrivait.
+- Lot : le serveur sert `togetherBlocked` (fiche) et `notification.togetherEnabled` (global) depuis #17023 ; le web les
+  propose ; iOS ne les portait pas. SDK : `RelationReceptionSetting.together` (corps strict `togetherBlocked`),
+  `RelationPersonSettings.togetherBlocked` (absent = ouvert, toujours servi) ; `UserNotificationPreferences.togetherEnabled`
+  (`nil` = jamais appris, jamais renvoyé) et `receivesTogether`. App : « Couper ses invitations « ensemble » » sur la fiche
+  d'un Proche ou d'un Sang, juste après « Couper son talkie », optimiste et rendu sur refus (même modèle de vue) ; rangée
+  « Recevoir les invitations « ensemble » » après le talkie dans les réglages de notification, sept langues.
+- Écart assumé : la phrase longue du web (« Une séance en cours continue… ») passe derrière un (i) — le cliquet de
+  verbosité de `ios:Meeshy/circles` (12 longs, 8 explications) la refusait au repos.
+- Témoins : SDK `TogetherReceptionPreferenceTests` (4), `BringServiceTests` (PUT d'un seul champ, décodage et vieux
+  serveur) ; app `CircleReceptionBlockViewModelTests` (écriture, retour arrière, place après le talkie), listes de
+  `CirclePersonSettingsTests` / `EpureCerclesContactsTests`. Swift se prouve par la CI de la PR.
+- Gates locaux : `check_house_rules` 42 règles, `check_cohesion_budget`, `check_test_registration`, `check_localization`,
+  couleurs d'accent : verts. Verbosité native : seul `ios:Meeshy/composer` échoue, déjà sur `dev`.
+- Prochain lot : #17989 (Android, même lot), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-06 — réveil de 19 h 13 UTC : on coupe toutes les invitations « ensemble » depuis les réglages Android (#17989)
+
+- Reprise : PR #22284 (#17988, iOS) fusionnée par le porteur. #19682, #18351 et #19419 attendent toujours une décision
+  du porteur : lot pris, #17989, qu'aucune branche n'écrivait.
+- Constat : la moitié « par personne » de #17989 était déjà sur `dev` (`RelationReceptionSetting.TOGETHER`,
+  `togetherBlocked`, `setTogetherBlocked`, interrupteur de la fiche après le talkie, témoins). Manquait l'interrupteur
+  GLOBAL `notification.togetherEnabled` (obéi par `togetherReception` depuis #17023).
+- Lot : `:core:model` — champ `togetherEnabled` (absent = reçu), corps de synchro, fusion d'une réponse muette (garde
+  la valeur locale), `NotificationType.TOGETHER` parmi les appels juste après le talkie (ordre d'iOS). Libellé
+  « Invitations « ensemble » de mes Proches », sept langues, même forme que le Bring et le talkie (pas de sous-titre :
+  le cliquet de verbosité de `:feature:settings` est plein).
+- Rouge hérité : ce cliquet est déjà rouge sur `dev` (60 explications pour 58, depuis #22339) — #22375 ouverte. Ce lot
+  n'ajoute aucune explication.
+- Témoins : `TogetherReceptionPreferenceTest` (5), ordre des appels de `NotificationTypeCatalogTest`, clé de fil de
+  `NotificationPreferenceSyncBodyTest`. jvm-check `:core:model` : 48/48 verts sur les cinq suites touchées.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.

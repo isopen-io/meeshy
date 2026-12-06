@@ -1,0 +1,3 @@
+rust/target/
+*.xcframework
+*.xcframework.zip

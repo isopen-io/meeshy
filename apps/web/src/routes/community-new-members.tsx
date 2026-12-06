@@ -9,6 +9,7 @@ import { communityAccent } from '@/lib/communities/view';
 import { translateMembership as t } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **AJOUTER DES MEMBRES DÈS LA CRÉATION** (#6376) — miroir
@@ -24,6 +25,38 @@ import { initialsOf } from '@/lib/view/conversation';
  */
 
 const ROW_MIN_HEIGHT = 56;
+
+export function ChosenPeopleChips({
+  language,
+  chosen,
+  onToggle,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly chosen: ReadonlyMap<string, PersonSummary>;
+  readonly onToggle: (person: PersonSummary) => void;
+}) {
+  if (chosen.size === 0) return null;
+  const nameOf = (person: PersonSummary) => person.displayName ?? person.username;
+  return (
+    <ul className="flex flex-wrap gap-2" aria-live="polite">
+      {[...chosen.values()].map((person) => (
+        <li key={person.id}>
+          <button
+            type="button"
+            onClick={() => onToggle(person)}
+            aria-label={t(language, 'community.create.members.remove', { name: nameOf(person) })}
+            data-community-new-members-chosen={person.id}
+            className={`${PRESS_FEEDBACK} flex items-center gap-1 rounded-full px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+            style={{ minHeight: 44, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+          >
+            <span className="max-w-40 truncate">{nameOf(person)}</span>
+            <Glyph name="x" size={12} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function CommunityNewMembers({
   deps,
@@ -67,25 +100,7 @@ export function CommunityNewMembers({
           style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
         />
       </label>
-      {chosen.size === 0 ? null : (
-        <ul className="flex flex-wrap gap-2" aria-live="polite">
-          {[...chosen.values()].map((person) => (
-            <li key={person.id}>
-              <button
-                type="button"
-                onClick={() => onToggle(person)}
-                aria-label={t(language, 'community.create.members.remove', { name: nameOf(person) })}
-                data-community-new-members-chosen={person.id}
-                className="flex items-center gap-1 rounded-full px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-                style={{ minHeight: 44, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-              >
-                <span className="max-w-40 truncate">{nameOf(person)}</span>
-                <Glyph name="x" size={12} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ChosenPeopleChips language={language} chosen={chosen} onToggle={onToggle} />
       {typed ? (
         <ul className="overflow-hidden rounded-card" style={{ backgroundColor: 'var(--color-ios-fill)' }}>
           {people.map((person) => {
@@ -98,7 +113,7 @@ export function CommunityNewMembers({
                   aria-checked={selected}
                   onClick={() => onToggle(person)}
                   data-community-new-members-candidate={person.id}
-                  className="flex w-full items-center gap-3 px-3 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
+                  className={`${PRESS_FEEDBACK} flex w-full items-center gap-3 px-3 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2`}
                   style={{ minHeight: ROW_MIN_HEIGHT, outlineColor: 'var(--color-ios-brand)' }}
                 >
                   <PeerAvatar presenceKey={person.id} ringRef={person.ring ?? null} initials={initialsOf(nameOf(person))} color={communityAccent(nameOf(person))} size={40} {...(person.avatar === null ? {} : { src: person.avatar })} />

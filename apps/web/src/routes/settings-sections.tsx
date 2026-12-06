@@ -3,34 +3,32 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
 import { Avatar } from '@/components/avatar';
-import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
+import { SettingsHeaderBar } from '@/routes/settings-header-bar';
 import { Glyph, GlyphSvg } from '@/components/glyph';
-import type { GlyphName } from '@/components/glyphs';
 import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
-import { InfoHintScope, InfoNoted, type InfoHint } from '@/components/info-hint';
-import { IosSwitch } from '@/components/ios-switch';
-import {
-  GroupedSection,
-  RowIcon,
-  SECTION_BRAND_INK,
-  SECTION_CARD_STYLE,
-  SECTION_INK,
-  SECTION_INK_2,
-} from '@/components/grouped-section';
-import type { AppPreferences } from '@/lib/api/app-preferences';
+import { InfoHintScope, type InfoHint } from '@/components/info-hint';
+import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
+import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import type { DeviceTranslationSetting } from '@/lib/device-translation/use-device-translation-setting';
-import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import { translate } from '@/lib/i18n-catalog';
 import { isDeviceTranslationCatalogLoaded, loadDeviceTranslationCatalog, translateDeviceTranslation } from '@/lib/i18n-device-translation-catalog';
 import { isLicencesCatalogLoaded, loadLicencesCatalog, translateLicences } from '@/lib/i18n-licences-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 import { appInstitutionalHref } from '@/lib/institutional-href';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { ThemePreference } from '@/lib/scheme';
+import { PROFILE_LANGUAGES_SECTION, SECTION_FOCUS_PARAM } from '@/lib/view/use-section-focus';
+import { PROFILE_TAB_PARAM } from '@/lib/profile/tabs';
+import { MEDIA_PANEL, NOTIFICATIONS_PANEL, PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT, PANEL_PARAM, PRIVACY_PANEL, VOICE_PANEL } from '@/lib/settings/panels';
+import { isVoiceRightsCatalogLoaded, translateVoiceRights } from '@/lib/i18n-voice-rights-catalog';
 import { initialsOf } from '@/lib/view/conversation';
-import type { DevicePushRow } from '@/lib/push/use-device-push';
 import { Link } from '@/routes/route-table';
-import { MediaDownloadRows } from '@/routes/settings-media-download';
+import { loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
+import { Chevron, IconOf, OfflineFade, ROW_LINK, RowText, SECTION_ICON, upper, type IconSpec, type SettingsKey } from '@/routes/settings-row-parts';
+import { SettingsSwitch } from '@/routes/settings-switch';
 import { useMyRing } from '@/lib/profile-decor/my-ring';
+import { impact } from '@/lib/view/haptics';
 
 /**
  * **LES SECTIONS DES RÉGLAGES** (#5563) — miroir de `SettingsView.swift`. Leur
@@ -50,105 +48,22 @@ import { useMyRing } from '@/lib/profile-decor/my-ring';
  * données à la sienne (`routes/data-export.tsx`, #6725) : aucun contrôle des
  * réglages ne vise plus une autre origine.
  *
- * **Divergence assumée : la confidentialité est une SECTION, pas une feuille.**
- * iOS la range derrière une rangée de « Compte » (`PrivacySettingsView`) parce
- * que sa feuille porte cinq sections ; la v2.0 n'en porte que les quatre
- * bascules que la passerelle obéit, et une feuille pour quatre bascules
- * coûterait un geste de plus à chaque visite (dimension 7).
+ * **La confidentialité et les notifications sont des VOLETS** (#21807), comme
+ * les feuilles d'iOS (`PrivacySettingsView`, `NotificationSettingsView`) :
+ * huit bascules chacune, l'accueil n'en porte que la rangée.
  */
 
-export const SETTINGS_HEADER_HEIGHT = 64;
+export { SETTINGS_HEADER_HEIGHT, SettingsHeaderBar } from '@/routes/settings-header-bar';
 
 /** Le volet Sécurité des réglages (#6720) — `/settings?volet=securite`. */
 export const SECURITY_PANEL_PARAM = 'volet';
 export const SECURITY_PANEL = 'securite';
 /** « Mes appareils chiffrés » (#13013), poussé depuis la Sécurité — `/settings?volet=appareils-chiffres`. */
-export const E2EE_DEVICES_PANEL = 'appareils-chiffres';
+export { E2EE_DEVICES_PANEL } from '@/lib/settings/panels';
 /** Le volet des packs (#10149) — `/settings?volet=packs`, sans route neuve. */
 export const PACKS_PANEL = 'packs';
 /** Le volet des licences (#14628) — `/settings?volet=licences`, chargé à la demande. */
 export const LICENCES_PANEL = 'licences';
-
-type IconSpec = { readonly set: 'socle'; readonly name: GlyphName } | { readonly set: 'ecran'; readonly name: SettingsGlyphName };
-
-function IconOf({ icon, size }: { readonly icon: IconSpec; readonly size: number }) {
-  return icon.set === 'socle' ? <Glyph name={icon.name} size={size} /> : <GlyphSvg glyph={SETTINGS_GLYPHS[icon.name]} size={size} />;
-}
-
-const SECTION_ICON = (icon: IconSpec) => <IconOf icon={icon} size={12} />;
-
-/** Les clés de l'écran — aucune ne prend de paramètre, ce qui rend `translate` appelable sur leur union. */
-type SettingsKey = Extract<InterfaceCatalogKey, `settings.${string}`>;
-
-const upper = (language: InterfaceLanguage, key: SettingsKey): string => translate(language, key).toLocaleUpperCase(language);
-
-const ROW_CLASS = 'flex items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2';
-const ROW_STYLE = { minHeight: 52, outlineColor: 'var(--color-ios-brand)' } as const;
-
-/** La note d'une rangée (#17587) : la QUESTION que le (i) nomme et la réponse, deux clés du catalogue. */
-type RowNoteKeys = { readonly question: SettingsKey; readonly text: SettingsKey };
-
-const rowNote = (language: InterfaceLanguage, keys: RowNoteKeys | undefined): InfoHint | undefined =>
-  keys === undefined ? undefined : { label: translate(language, keys.question), text: translate(language, keys.text), glyph: SETTINGS_GLYPHS.info };
-
-/** `note` ne se pose que sur une rangée qui n'est PAS un lien : le (i) est un bouton (#17587). */
-function RowText({
-  label,
-  caption,
-  captionId,
-  note,
-  noteId,
-}: {
-  readonly label: string;
-  /** La phrase LUE AU REPOS (règle 7 de l'épure, #17594) : ce que fait un réglage propre à Meeshy. `note` ne porte alors que le détail secondaire. */
-  readonly caption?: string;
-  readonly captionId?: string;
-  readonly note?: InfoHint;
-  readonly noteId?: string;
-}) {
-  return (
-    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <InfoNoted note={note} inline {...(noteId === undefined ? {} : { noteId })}>
-        <span className="block break-words text-body font-medium" style={{ color: SECTION_INK }}>
-          {label}
-        </span>
-      </InfoNoted>
-      {caption === undefined ? null : (
-        <span id={captionId} data-row-caption className="text-caption" style={{ color: SECTION_INK_2 }}>
-          {caption}
-        </span>
-      )}
-    </span>
-  );
-}
-
-function Chevron() {
-  return (
-    <span aria-hidden="true" className="shrink-0" style={{ color: SECTION_INK_2 }}>
-      <GlyphSvg glyph={SETTINGS_GLYPHS.caretRight} size={12} className="rtl:-scale-x-100" />
-    </span>
-  );
-}
-
-export function SettingsHeaderBar({ language }: { readonly language: InterfaceLanguage }) {
-  return (
-    <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: SETTINGS_HEADER_HEIGHT }}>
-      <Link
-        to="list"
-        aria-label={translate(language, 'pending.back')}
-        className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
-        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        <ChromeActionDisc>
-          <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
-        </ChromeActionDisc>
-      </Link>
-      <h1 className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: SECTION_INK }}>
-        {translate(language, 'settings.title')}
-      </h1>
-    </header>
-  );
-}
 
 export type SettingsUser = { readonly username: string; readonly displayName: string | null; readonly avatar: string | null };
 
@@ -162,7 +77,8 @@ export function ProfileCard({ language, user }: { readonly language: InterfaceLa
       to="profile"
       data-settings-profile
       aria-label={title}
-      className="flex items-center gap-3.5 rounded-card p-4 focus-visible:outline-2"
+      onClick={() => impact('light')}
+      className="btn-press-fade flex items-center gap-3.5 rounded-card p-4 focus-visible:outline-2"
       style={{ ...SECTION_CARD_STYLE, minHeight: 72, outlineColor: 'var(--color-ios-brand)' }}
     >
       <Avatar initials={initialsOf(name)} color="var(--color-ios-brand)" size={48} {...(user?.avatar ? { src: user.avatar } : {})} {...(myRing === null ? {} : { ring: myRing })} />
@@ -191,11 +107,25 @@ export function ProfileCard({ language, user }: { readonly language: InterfaceLa
 export function AccountSection({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <GroupedSection id="settings-account" title={upper(language, 'settings.section.account')} icon={SECTION_ICON({ set: 'ecran', name: 'userCircle' })}>
-      <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: SECURITY_PANEL }} data-settings-security className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="settings" search={{ [PANEL_PARAM]: PRIVACY_PANEL }} data-settings-privacy onPointerDown={() => void loadVoletsPanel()} {...ROW_LINK}>
+        <RowIcon tint="var(--ios-indigo-500)">
+          <IconOf icon={{ set: 'socle', name: 'lock' }} size={15} />
+        </RowIcon>
+        <RowText label={translate(language, 'settings.privacy.title')} />
+        <Chevron />
+      </Link>
+      <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: SECURITY_PANEL }} data-settings-security onPointerDown={() => void loadSecurityPanel()} {...ROW_LINK}>
         <RowIcon>
           <IconOf icon={{ set: 'ecran', name: 'shieldCheck' }} size={15} />
         </RowIcon>
         <RowText label={translate(language, 'settings.security.title')} />
+        <Chevron />
+      </Link>
+      <Link to="discover" search={{ onglet: 'blocked' }} data-settings-blocked {...ROW_LINK}>
+        <RowIcon tint="var(--color-error)">
+          <IconOf icon={{ set: 'socle', name: 'prohibit' }} size={15} />
+        </RowIcon>
+        <RowText label={translate(language, 'discover.tab.blocked')} />
         <Chevron />
       </Link>
     </GroupedSection>
@@ -210,8 +140,15 @@ export function DeleteAccountButton({ language }: { readonly language: Interface
     <Link
       to="accountDeletion"
       data-settings-account-deletion
-      className="flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
-      style={{ minHeight: 52, color: 'var(--color-danger)', outlineColor: 'var(--color-danger)', ...SECTION_CARD_STYLE }}
+      onClick={() => impact('rigid')}
+      className="btn-press flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
+      style={{
+        minHeight: 52,
+        color: 'var(--color-danger)',
+        outlineColor: 'var(--color-danger)',
+        backgroundColor: 'transparent',
+        border: '1px solid color-mix(in srgb, var(--color-danger) 30%, transparent)',
+      }}
     >
       <span aria-hidden="true">
         <IconOf icon={{ set: 'ecran', name: 'userMinus' }} size={18} />
@@ -228,7 +165,7 @@ export function DeleteAccountButton({ language }: { readonly language: Interface
 export function DataSection({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <GroupedSection id="settings-data" title={upper(language, 'settings.section.data_storage')} icon={SECTION_ICON({ set: 'ecran', name: 'export' })}>
-      <Link to="dataExport" data-settings-export className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="dataExport" data-settings-export {...ROW_LINK}>
         <RowIcon tint="var(--color-warning)">
           <IconOf icon={{ set: 'ecran', name: 'export' }} size={15} />
         </RowIcon>
@@ -239,12 +176,19 @@ export function DataSection({ language }: { readonly language: InterfaceLanguage
   );
 }
 
-/* « MÉDIAS » (#18593, vie) — le téléchargement automatique (#6333), sorti de
-   « Données » : le fil l'entend à chaque image. */
+/* « MÉDIAS » (#18593, vie) — UNE rangée, « Téléchargement auto », comme le
+   bloc `.media` d'iOS (`SettingsLayout`) : les politiques et la galerie vivent
+   dans leur volet (`?volet=medias`, #21807). */
 export function MediaSection({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <GroupedSection id="settings-media" title={upper(language, 'settings.media')} icon={SECTION_ICON({ set: 'socle', name: 'image' })}>
-      <MediaDownloadRows language={language} />
+      <Link to="settings" search={{ [PANEL_PARAM]: MEDIA_PANEL }} data-settings-media onPointerDown={() => void loadVoletsPanel()} {...ROW_LINK}>
+        <RowIcon tint="var(--ios-indigo-400)">
+          <IconOf icon={{ set: 'socle', name: 'downloadSimple' }} size={15} />
+        </RowIcon>
+        <RowText label={translate(language, 'settings.media_download')} />
+        <Chevron />
+      </Link>
     </GroupedSection>
   );
 }
@@ -281,20 +225,7 @@ function LocalToggleRow({
         <IconOf icon={icon} size={15} />
       </RowIcon>
       <RowText label={name} caption={caption} captionId={captionId} note={note} noteId={noteId} />
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        aria-label={name}
-        aria-describedby={`${captionId} ${noteId}`}
-        data-setting={setting}
-        {...(disabled ? { disabled: true } : {})}
-        onClick={() => onToggle(!enabled)}
-        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2"
-        style={{ minWidth: 56, minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...(disabled ? { opacity: 0.5 } : {}) }}
-      >
-        <IosSwitch checked={enabled} />
-      </button>
+      <SettingsSwitch name={name} checked={enabled} disabled={disabled} describedBy={`${captionId} ${noteId}`} setting={setting} onToggle={onToggle} />
     </div>
   );
 }
@@ -305,7 +236,7 @@ function LocalToggleRow({
    Profil. */
 function ShopRow({ language }: { readonly language: InterfaceLanguage }) {
   return (
-    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: PACKS_PANEL }} data-settings-packs className={ROW_CLASS} style={ROW_STYLE}>
+    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: PACKS_PANEL, [PACKS_SEGMENT_PARAM]: PACKS_SHOP_SEGMENT }} data-settings-packs onPointerDown={() => void loadPacksPanel()} {...ROW_LINK}>
       <RowIcon tint="var(--ios-indigo-400)">
         <IconOf icon={{ set: 'ecran', name: 'sparkle' }} size={15} />
       </RowIcon>
@@ -351,244 +282,20 @@ function DeviceTranslationRow({ language, toggle }: { readonly language: Interfa
   );
 }
 
-export type PreferencesView =
-  | { readonly kind: 'ready'; readonly preferences: AppPreferences }
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'error' };
+export { NotificationsSection, PrivacySection, type BooleanPreference, type PreferencesView } from '@/routes/settings-preference-sections';
 
-/** `allowAnalytics` est LU (#10502), jamais basculé d'ici : le web n'a pas d'interrupteur « Analytique ». */
-export type BooleanPreference = Exclude<keyof AppPreferences, 'theme' | 'allowAnalytics'>;
-
-type ToggleSpec = {
-  readonly key: BooleanPreference;
-  readonly label: SettingsKey;
-  readonly caption?: SettingsKey;
-  readonly note?: RowNoteKeys;
-  readonly icon: IconSpec;
-  readonly tint: string;
-};
-
-
-function ToggleRow({
-  language,
-  spec,
-  checked,
-  disabled,
-  onToggle,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly spec: ToggleSpec;
-  readonly checked: boolean;
-  readonly disabled: boolean;
-  readonly onToggle: (key: BooleanPreference, value: boolean) => void;
-}) {
-  const captionId = useId();
-  const noteId = useId();
-  const label = translate(language, spec.label);
-  const note = rowNote(language, spec.note);
-  const describedBy = [spec.caption === undefined ? undefined : captionId, note === undefined ? undefined : noteId].filter((id) => id !== undefined).join(' ');
+/* LE BLOC « NOTIFICATIONS » DE L'ACCUEIL (#21807) — une rangée vers le volet,
+   comme la rangée qui pousse `NotificationSettingsView` sur iOS. */
+export function NotificationsEntrySection({ language }: { readonly language: InterfaceLanguage }) {
   return (
-    <div className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
-      <RowIcon tint={spec.tint}>
-        <IconOf icon={spec.icon} size={15} />
-      </RowIcon>
-      <RowText label={label} {...(spec.caption === undefined ? {} : { caption: translate(language, spec.caption), captionId })} {...(note === undefined ? {} : { note, noteId })} />
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        {...(describedBy === '' ? {} : { 'aria-describedby': describedBy })}
-        data-setting={spec.key}
-        disabled={disabled}
-        onClick={() => onToggle(spec.key, !checked)}
-        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2"
-        style={{ minWidth: 56, minHeight: 44, outlineColor: 'var(--color-ios-brand)', opacity: disabled ? 0.5 : 1 }}
-      >
-        <IosSwitch checked={checked} />
-      </button>
-    </div>
-  );
-}
-
-function Toggles({
-  language,
-  view,
-  specs,
-  disabled,
-  onToggle,
-  onRetry,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly view: PreferencesView;
-  readonly specs: readonly ToggleSpec[];
-  readonly disabled: boolean;
-  readonly onToggle: (key: BooleanPreference, value: boolean) => void;
-  readonly onRetry: () => void;
-}) {
-  if (view.kind === 'loading') {
-    return (
-      <div aria-busy="true" data-settings-loading className="grid">
-        <span className="sr-only">{translate(language, 'settings.loading')}</span>
-        {specs.map((spec) => (
-          <span key={spec.key} aria-hidden="true" className="mx-3.5 my-2.5 block rounded-chip" style={{ height: 32, ...SECTION_CARD_STYLE }} />
-        ))}
-      </div>
-    );
-  }
-  if (view.kind === 'error') {
-    return (
-      <div data-settings-error className="flex flex-wrap items-center gap-3 px-3.5 py-3">
-        <span aria-hidden="true" style={{ color: 'var(--color-error)' }}>
-          <Glyph name="warningCircle" size={18} />
-        </span>
-        <span className="min-w-0 flex-1 text-body font-medium" style={{ color: SECTION_INK }}>
-          {translate(language, 'settings.error.title')}
-        </span>
-        <button
-          type="button"
-          data-settings-retry
-          onClick={onRetry}
-          className={`grid place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
-          style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
-        >
-          {translate(language, 'settings.retry')}
-        </button>
-      </div>
-    );
-  }
-  return (
-    <>
-      {specs.map((spec) => (
-        <ToggleRow key={spec.key} language={language} spec={spec} checked={view.preferences[spec.key]} disabled={disabled} onToggle={onToggle} />
-      ))}
-    </>
-  );
-}
-
-const PRIVACY_TOGGLES = [
-  {
-    key: 'showOnlineStatus',
-    label: 'settings.privacy.online_status',
-    caption: 'settings.privacy.online_status.info',
-    note: { question: 'settings.privacy.online_status.question', text: 'settings.privacy.online_status.more' },
-    icon: { set: 'ecran', name: 'circle' },
-    tint: 'var(--color-success)',
-  },
-  { key: 'showLastSeen', label: 'settings.privacy.last_seen', icon: { set: 'socle', name: 'clock' }, tint: 'var(--ios-indigo-400)' },
-  {
-    key: 'showReadReceipts',
-    label: 'settings.privacy.read_receipts',
-    caption: 'settings.privacy.read_receipts.info',
-    icon: { set: 'socle', name: 'checks' },
-    tint: 'var(--color-ios-brand)',
-  },
-  { key: 'showTypingIndicator', label: 'settings.privacy.typing_indicator', icon: { set: 'ecran', name: 'keyboard' }, tint: 'var(--ios-indigo-300)' },
-  {
-    key: 'hideProfileFromSearch',
-    label: 'settings.privacy.hide_from_search',
-    caption: 'settings.privacy.hide_from_search.info',
-    icon: { set: 'ecran', name: 'shieldCheck' },
-    tint: 'var(--ios-indigo-500)',
-  },
-  {
-    key: 'acceptCallsFromNonContacts',
-    label: 'settings.privacy.calls_non_contacts',
-    caption: 'settings.privacy.calls_non_contacts.info',
-    icon: { set: 'socle', name: 'phone' },
-    tint: 'var(--color-error)',
-  },
-  {
-    key: 'notifyContactsOnReturn',
-    label: 'settings.privacy.notify_contacts_on_return',
-    caption: 'settings.privacy.notify_contacts_on_return.info',
-    icon: { set: 'socle', name: 'users' },
-    tint: 'var(--color-success)',
-  },
-  /* « Sauvegarder média » (#14641) — même place et même nom qu'iOS
-     (`PrivacySettingsView.mediaSection`), synchronisé par `/me/preferences` :
-     la porte de l'enregistrement des médias reçus dans la galerie. */
-  { key: 'saveMediaToGallery', label: 'settings.privacy.save_media', icon: { set: 'socle', name: 'image' }, tint: 'var(--color-success)' },
-] as const satisfies readonly ToggleSpec[];
-
-const NOTIFICATION_TOGGLES = [
-  { key: 'pushEnabled', label: 'settings.notifications.title', icon: { set: 'ecran', name: 'bellRinging' }, tint: 'var(--color-error)' },
-  { key: 'soundEnabled', label: 'settings.notif.sounds', icon: { set: 'ecran', name: 'speakerHigh' }, tint: 'var(--ios-indigo-300)' },
-  { key: 'contactActivityEnabled', label: 'settings.notif.contact_activity', caption: 'settings.notif.contact_activity.info', icon: { set: 'ecran', name: 'handPalm' }, tint: 'var(--color-ios-brand)' },
-  /* « Un Sang tout près » (#20540) — la porte du push `blood_proximity`, rangée avec les cercles. */
-  { key: 'bloodProximityEnabled', label: 'settings.notif.blood_proximity', caption: 'settings.notif.blood_proximity.info', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-error)' },
-  /* « Recevoir des Bring » (#16588) — l'interrupteur GLOBAL que la passerelle lit
-     avant de faire sonner ; le blocage par personne reste sur la fiche d'un lien. */
-  { key: 'bringEnabled', label: 'settings.notif.bring', caption: 'settings.notif.bring.info', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-error)' },
-  /* « Recevoir les invitations « ensemble » » (#17990) — l'interrupteur GLOBAL que la passerelle
-     lit avant d'inviter à regarder ou écouter ensemble ; la coupure par personne reste sur la fiche. */
-  { key: 'togetherEnabled', label: 'settings.notif.together', caption: 'settings.notif.together.info', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-ios-brand)' },
-  /* « Recevoir le talkie » (#20700) — l'interrupteur GLOBAL que la passerelle lit avant
-     d'ouvrir une prise de parole ; la coupure par personne reste sur la fiche. */
-  { key: 'talkieEnabled', label: 'settings.notif.talkie', caption: 'settings.notif.talkie.info', icon: { set: 'socle', name: 'microphone' }, tint: 'var(--color-ios-brand)' },
-  /* « Messagerie » (#21180) — la porte de la notification d'un message laissé après un appel manqué. */
-  { key: 'voicemailEnabled', label: 'settings.notif.voicemail', caption: 'settings.notif.voicemail.info', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-success)' },
-] as const satisfies readonly ToggleSpec[];
-
-type PreferenceSectionProps = {
-  readonly language: InterfaceLanguage;
-  readonly view: PreferencesView;
-  readonly disabled: boolean;
-  readonly onToggle: (key: BooleanPreference, value: boolean) => void;
-  readonly onRetry: () => void;
-};
-
-/* Les options FINES de confidentialité et de notification n'ont plus
-   d'adresse depuis le décommissionnement du legacy (#6702) : leur rangée
-   « Plus d'options » est MASQUÉE jusqu'à leur portage — jamais une rangée qui
-   ne mène nulle part (loi 4). */
-export function PrivacySection({ language, view, disabled, onToggle, onRetry }: PreferenceSectionProps) {
-  return (
-    <GroupedSection id="settings-privacy" title={upper(language, 'settings.privacy.title')} icon={SECTION_ICON({ set: 'socle', name: 'lock' })}>
-      <Toggles language={language} view={view} specs={PRIVACY_TOGGLES} disabled={disabled} onToggle={onToggle} onRetry={onRetry} />
-    </GroupedSection>
-  );
-}
-
-/**
- * LA PERMISSION DE L'APPAREIL (#7307) — la coque seule la porte. Refusée,
- * la bascule `pushEnabled` ne gouverne plus rien sur CET appareil : la rangée
- * le dit, et donne le seul chemin de retour qu'Android laisse.
- */
-function DevicePushRowView({ language, device }: { readonly language: InterfaceLanguage; readonly device: DevicePushRow }) {
-  const denied = device.permission === 'denied';
-  const label = translate(language, denied ? 'settings.notif.device.blocked' : 'settings.notif.device.prompt');
-  return (
-    <div data-device-push={device.permission} className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
-      <RowIcon tint={denied ? 'var(--color-error)' : 'var(--color-ios-brand)'}>
-        <IconOf icon={{ set: 'ecran', name: 'bellRinging' }} size={15} />
-      </RowIcon>
-      <RowText label={label} />
-      <button
-        type="button"
-        data-device-push-action
-        onClick={denied ? device.openSettings : device.enable}
-        className={`grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
-        style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
-      >
-        {translate(language, denied ? 'settings.notif.device.open_settings' : 'settings.notif.device.enable')}
-      </button>
-    </div>
-  );
-}
-
-export function NotificationsSection({
-  language,
-  view,
-  disabled,
-  onToggle,
-  onRetry,
-  device = null,
-}: PreferenceSectionProps & { readonly device?: DevicePushRow | null }) {
-  return (
-    <GroupedSection id="settings-notifications" title={upper(language, 'settings.section.notifications')} icon={SECTION_ICON({ set: 'socle', name: 'bell' })}>
-      {device !== null && device.permission !== 'granted' ? <DevicePushRowView language={language} device={device} /> : null}
-      <Toggles language={language} view={view} specs={NOTIFICATION_TOGGLES} disabled={disabled} onToggle={onToggle} onRetry={onRetry} />
+    <GroupedSection id="settings-notifications-entry" title={upper(language, 'settings.section.notifications')} icon={SECTION_ICON({ set: 'socle', name: 'bell' })}>
+      <Link to="settings" search={{ [PANEL_PARAM]: NOTIFICATIONS_PANEL }} data-settings-notifications onPointerDown={() => void loadVoletsPanel()} {...ROW_LINK}>
+        <RowIcon tint="var(--color-error)">
+          <IconOf icon={{ set: 'ecran', name: 'bellRinging' }} size={15} />
+        </RowIcon>
+        <RowText label={translate(language, 'settings.section.notifications')} />
+        <Chevron />
+      </Link>
     </GroupedSection>
   );
 }
@@ -626,39 +333,24 @@ export function AppearanceSection({
   const interfaceLabel = translate(language, 'settings.interface_language');
   return (
     <GroupedSection id="settings-appearance" title={upper(language, 'settings.section.appearance')} icon={SECTION_ICON({ set: 'ecran', name: 'paintBrush' })}>
-      <div className="grid gap-2.5 px-3.5 py-2.5">
-        <div className="flex items-center gap-3">
-          <RowIcon tint="var(--color-warning)">
-            <GlyphSvg glyph={SETTINGS_GLYPHS[current.glyph]} size={15} />
-          </RowIcon>
-          <RowText label={themeLabel} />
-        </div>
-        <div role="group" aria-label={themeLabel} className="grid grid-cols-3 gap-1.5">
-          {THEME_CHOICES.map(({ preference, label, glyph }) => {
-            const pressed = preference === theme;
-            return (
-              <button
-                key={preference}
-                type="button"
-                aria-pressed={pressed}
-                data-theme-choice={preference}
-                onClick={() => onTheme(preference)}
-                className="flex items-center justify-center gap-1.5 rounded-chip px-2 text-caption font-semibold focus-visible:outline-2"
-                style={{
-                  minHeight: 44,
-                  outlineColor: 'var(--color-ios-brand)',
-                  color: pressed ? 'var(--color-ios-on-brand)' : SECTION_INK,
-                  backgroundColor: pressed ? 'var(--ios-indigo-600)' : 'color-mix(in srgb, var(--color-ios-ink-3) 14%, transparent)',
-                }}
-              >
-                <span aria-hidden="true">
-                  <GlyphSvg glyph={SETTINGS_GLYPHS[glyph]} size={14} />
-                </span>
-                {translate(language, label)}
-              </button>
-            );
-          })}
-        </div>
+      <div data-settings-theme-row className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5" style={{ minHeight: 52 }}>
+        <RowIcon tint="var(--color-warning)">
+          <GlyphSvg glyph={SETTINGS_GLYPHS[current.glyph]} size={15} />
+        </RowIcon>
+        <RowText label={themeLabel} />
+        <MeeshySegmented
+          label={themeLabel}
+          value={theme}
+          onChange={onTheme}
+          tone="theme"
+          className="ms-auto"
+          options={THEME_CHOICES.map(({ preference, label, glyph }) => ({
+            id: preference,
+            title: translate(language, label),
+            icon: <GlyphSvg glyph={SETTINGS_GLYPHS[glyph]} size={14} />,
+            marker: { name: 'data-theme-choice', value: preference },
+          }))}
+        />
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5" style={{ minHeight: 52 }}>
         <RowIcon tint="var(--ios-indigo-600)">
@@ -668,6 +360,7 @@ export function AppearanceSection({
         <select
           aria-label={interfaceLabel}
           data-interface-language
+          data-setting="interfaceLanguage"
           value={interfaceChoice ?? ''}
           onChange={(event) => onInterfaceLanguage(interfaceChoiceOf(event.currentTarget.value))}
           className={`ms-auto rounded-chip px-3 text-input font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
@@ -685,7 +378,7 @@ export function AppearanceSection({
           ))}
         </select>
       </div>
-      <Link to="profile" data-settings-content-languages className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="profile" search={{ [PROFILE_TAB_PARAM]: 'details', [SECTION_FOCUS_PARAM]: PROFILE_LANGUAGES_SECTION }} data-settings-content-languages {...ROW_LINK}>
         <RowIcon tint="var(--ios-indigo-400)">
           <Glyph name="translate" size={15} />
         </RowIcon>
@@ -734,7 +427,7 @@ export function InterfaceFeaturesSection({
       {/* LES RÉGLAGES DU JEU (#9481) — célébrations, « Jeu masqué », qui voit
           quoi, ligue publique : un réglage qu'on ouvre rarement. Ma Légende
           elle-même renseigne, elle vit au Profil (#18593). */}
-      <Link to="progressionReglages" data-settings-game className={ROW_CLASS} style={ROW_STYLE}>
+      <Link to="progressionReglages" data-settings-game {...ROW_LINK}>
         <RowIcon tint="var(--ios-indigo-400)">
           <Glyph name="trophy" size={15} />
         </RowIcon>
@@ -742,7 +435,7 @@ export function InterfaceFeaturesSection({
         <Chevron />
       </Link>
       {showAdmin ? (
-        <Link to="admin" data-settings-admin className={ROW_CLASS} style={ROW_STYLE}>
+        <Link to="admin" data-settings-admin {...ROW_LINK}>
           <RowIcon tint="var(--color-ios-brand)">
             <Glyph name="key" size={15} />
           </RowIcon>
@@ -756,7 +449,7 @@ export function InterfaceFeaturesSection({
 
 function DocumentRow({ href, label, glyph }: { readonly href: string; readonly label: string; readonly glyph: SettingsGlyphName }) {
   return (
-    <a href={href} className={ROW_CLASS} style={ROW_STYLE}>
+    <a href={href} {...ROW_LINK}>
       <RowIcon tint="var(--ios-indigo-400)">
         <GlyphSvg glyph={SETTINGS_GLYPHS[glyph]} size={15} />
       </RowIcon>
@@ -787,7 +480,7 @@ function LicencesRow({ language }: { readonly language: InterfaceLanguage }) {
   }, [language]);
   if (!isLicencesCatalogLoaded(language)) return null;
   return (
-    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: LICENCES_PANEL }} data-settings-licences className={ROW_CLASS} style={ROW_STYLE}>
+    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: LICENCES_PANEL }} data-settings-licences onPointerDown={() => void loadLicencesPanel()} {...ROW_LINK}>
       <RowIcon tint="var(--ios-indigo-400)">
         <GlyphSvg glyph={SETTINGS_GLYPHS.fileText} size={15} />
       </RowIcon>
@@ -823,8 +516,11 @@ export function LogoutButton({ language, busy, onPress }: { readonly language: I
       data-settings-logout
       disabled={busy}
       aria-busy={busy}
-      onClick={onPress}
-      className="flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
+      onClick={() => {
+        impact('rigid');
+        onPress();
+      }}
+      className="btn-press flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
       style={{
         minHeight: 52,
         color: 'var(--color-danger)',
@@ -842,16 +538,18 @@ export function LogoutButton({ language, busy, onPress }: { readonly language: I
   );
 }
 
-export function SettingsOfflineNotice({ language }: { readonly language: InterfaceLanguage }) {
+export function SettingsOfflineNotice({ language, online }: { readonly language: InterfaceLanguage; readonly online: boolean }) {
   return (
-    <div role="status" data-settings-offline className="flex items-start gap-3 rounded-card px-3.5 py-3" style={SECTION_CARD_STYLE}>
-      <span aria-hidden="true" className="pt-0.5" style={{ color: 'var(--color-warning)' }}>
-        <Glyph name="warningCircle" size={18} />
-      </span>
-      <span className="text-caption" style={{ color: SECTION_INK }}>
-        {translate(language, 'settings.offline.body')}
-      </span>
-    </div>
+    <OfflineFade online={online}>
+      <div role="status" data-settings-offline className="flex items-start gap-3 rounded-card px-3.5 py-3" style={SECTION_CARD_STYLE}>
+        <span aria-hidden="true" className="pt-0.5" style={{ color: 'var(--color-warning)' }}>
+          <Glyph name="warningCircle" size={18} />
+        </span>
+        <span className="text-caption" style={{ color: SECTION_INK }}>
+          {translate(language, 'settings.offline.body')}
+        </span>
+      </div>
+    </OfflineFade>
   );
 }
 
@@ -870,5 +568,33 @@ export function SettingsContent({ children }: { readonly children: ReactNode }) 
         {children}
       </div>
     </InfoHintScope>
+  );
+}
+
+/**
+ * LE VOLET QUI SE CHARGE (#21807) — un volet est chargé à la demande ; tant que
+ * son morceau arrive, l'écran garde son en-tête et son retour, et dessine des
+ * cartes squelettes du kit au lieu d'un écran vide.
+ */
+const panelTitle = (language: InterfaceLanguage, panel: string | null): string | undefined => {
+  if (panel === NOTIFICATIONS_PANEL) return translate(language, 'settings.section.notifications');
+  if (panel === PRIVACY_PANEL) return translate(language, 'settings.privacy.title');
+  if (panel === VOICE_PANEL && isVoiceRightsCatalogLoaded(language)) return translateVoiceRights(language, 'voiceRights.title');
+  if (panel === MEDIA_PANEL) return translate(language, 'settings.media');
+  return undefined;
+};
+
+export function SettingsPanelFallback({ language, panel = null }: { readonly language: InterfaceLanguage; readonly panel?: string | null }) {
+  const title = panelTitle(language, panel);
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden pt-safe" data-settings-panel-fallback aria-busy="true">
+      <SettingsHeaderBar language={language} back="settings" {...(title === undefined ? {} : { title })} />
+      <div className="mx-auto grid w-full max-w-xl gap-4 px-4 pt-2">
+        <span className="sr-only">{translate(language, 'settings.loading')}</span>
+        {[0, 1, 2].map((index) => (
+          <MeeshySkeleton key={index} shape={{ kind: 'card', aspect: 3, radius: 20 }} />
+        ))}
+      </div>
+    </div>
   );
 }

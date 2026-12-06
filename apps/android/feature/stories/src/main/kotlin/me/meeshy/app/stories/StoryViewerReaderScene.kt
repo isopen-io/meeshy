@@ -6,6 +6,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
 import me.meeshy.sdk.model.story.StoryCaptionPlacement
 import androidx.compose.runtime.Composable
@@ -32,14 +35,15 @@ internal fun StoryViewerReaderScene(
     state: StoryViewerUiState,
     commentsOpen: Boolean,
     viewModel: StoryViewerViewModel,
-    chromeVisible: Boolean = !state.isPaused,
+    chromeVisible: Boolean,
     fullscreen: Boolean = false,
     captionExpanded: Boolean = false,
 ) {
     val uriHandler = LocalUriHandler.current
     val unpaintable = StorySentinelPolicy.currentStoryIsUnpaintable(item?.storyEffects)
-    val hasMedia = slide.imageUrl != null || slide.backgroundVideoUrl != null
-    val contentProgress = if (!hasMedia || state.canAutoAdvance) 1f else 0f
+    var videoFirstFrame by remember(slide.id) { mutableStateOf(false) }
+    val veilLifted = StoryContentVeil.lifted(slide, imageResolved = state.canAutoAdvance, videoFirstFrame = videoFirstFrame)
+    val contentProgress = if (veilLifted) 1f else 0f
     val floorHash = item?.let(StoryReaderFloor::backdropHash) ?: slide.backgroundThumbHash
     StoryReaderBackground(slide)
     StoryReaderSceneCard(
@@ -56,12 +60,16 @@ internal fun StoryViewerReaderScene(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                StoryViewerCanvas(slide, progress, slideDurationMs, playing, state.isMuted, lap, viewModel)
+                StoryViewerCanvas(
+                    slide, progress, slideDurationMs, playing, state.isMuted, lap, viewModel,
+                    onVideoFirstFrame = { videoFirstFrame = true },
+                )
                 StoryLoadingOverlay(
                     slideKey = slide.id,
                     thumbHash = slide.backgroundThumbHash,
                     coverUrl = slide.backgroundPosterUrl,
                     progress = contentProgress,
+                    spinner = StoryContentVeil.spins(slide),
                 )
             }
         }

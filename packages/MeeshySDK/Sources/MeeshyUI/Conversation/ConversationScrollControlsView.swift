@@ -132,7 +132,9 @@ public struct ConversationScrollControlsView: View {
     /// `isLoadingNewer` retardé de `loadingNewerSignalDelay` : une page servie
     /// vite ne fait rien clignoter ; servie, le signal s'éteint sur-le-champ.
     @State private var showsLoadingNewer: Bool = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     /// Phase d'animation des points "typing" (0 -> 1 -> 2), possedee par la vue.
     /// L'indicateur n'a de sens qu'ici : son timer 0.5s vit dans la feuille qui
     /// l'affiche, au lieu de remonter dans ConversationView (qui re-evaluait
@@ -217,6 +219,9 @@ public struct ConversationScrollControlsView: View {
             }
         }
         .accessibilityValue(showsLoadingNewer ? Self.loadingNewerLabel : "")
+        .modifier(UnreadAudioPlayAccessibility(
+            isOffered: hasUnreadContent && unreadAttachmentIsAudio, isPlaying: isAudioPlaying, onPlayAudio: onPlayAudio
+        ))
         .task(id: isLoadingNewer) {
             guard isLoadingNewer else {
                 showsLoadingNewer = false
@@ -227,7 +232,7 @@ public struct ConversationScrollControlsView: View {
         }
     }
 
-    /// `Circle()` et `Capsule()` sont deux `Shape` distincts : `adaptiveGlass(in:)`
+    /// `Circle()` et `Capsule()` sont deux `Shape` distincts : `meeshyGlass(in:)`
     /// est générique sur `S: Shape`, donc `isCompact ? Circle() : Capsule()` ne
     /// compile pas (branches de types incompatibles). Le branchement vit donc
     /// au niveau de `body` (deux appels concrets à cette même fonction
@@ -261,7 +266,7 @@ public struct ConversationScrollControlsView: View {
                     .padding(.vertical, MeeshySpacing.smPlus)
                 case .rest:
                     // Chevron-only pill au repos : frame CARRÉE explicite avant
-                    // .adaptiveGlass(in: Circle()) — sans elle le disque peint
+                    // .meeshyGlass(in: Circle()) — sans elle le disque peint
                     // (inscrit dans les bounds ~37×32 laissées par padding(12))
                     // est plus étroit que le glyphe et déborde horizontalement.
                     // 44×44 atteint au passage la cible tactile HIG.
@@ -271,14 +276,16 @@ public struct ConversationScrollControlsView: View {
                         .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                 }
             }
-            // Liquid Glass iOS 26 (fallback material teinté < 26). Teinte accent
+            // Verre du kit (Liquid Glass iOS 26, repli dessiné avant). Teinte accent
             // FORTE pour préserver le contraste du contenu blanc (badge non-lus,
             // aperçu pièce jointe) — toutes les infos restent visibles.
-            .adaptiveGlass(
+            .meeshyGlass(
                 in: shape,
-                tint: isOffline ? MeeshyColors.neutral500.opacity(0.9) : Color(hex: accentColor).opacity(0.85)
+                tint: isOffline ? MeeshyColors.neutral500.opacity(0.9) : Color(hex: accentColor).opacity(0.85),
+                isInteractive: true
             )
         }
+        .buttonStyle(MeeshyGlassPressStyle())
         .allowsHitTesting(Self.acceptsTaps(isSearchingQuotedMessage: isSearchingQuotedMessage))
     }
 
@@ -295,29 +302,16 @@ public struct ConversationScrollControlsView: View {
         .padding(.horizontal, MeeshySpacing.mdPlus)
         .padding(.vertical, MeeshySpacing.smPlus)
         .frame(maxWidth: 180)
-        .onAppear { searchPulse = !reduceMotion }
-        .onDisappear { searchPulse = false }
     }
 
     // MARK: - Quoted Message Search Indicator
 
     /// Trois points pulsés — partagés par la recherche de citation et le
-    /// chargement de la page plus récente.
+    /// chargement de la page plus récente. Ce sont ceux du kit
+    /// (`MeeshyTypingDots`, une seule implémentation), qui lisent les deux
+    /// interrupteurs de mouvement réduit.
     private var pulsingDots: some View {
-        HStack(spacing: MeeshySpacing.xxs) {
-            ForEach(0..<3, id: \.self) { i in
-                Circle()
-                    .fill(contentColor.opacity(searchPulse ? 1.0 : 0.4))
-                    .frame(width: 4, height: 4)
-                    .scaleEffect(searchPulse ? 1.2 : 0.7)
-                    .animation(
-                        .easeInOut(duration: 0.6)
-                            .repeatForever(autoreverses: true)
-                            .delay(Double(i) * 0.15),
-                        value: searchPulse
-                    )
-            }
-        }
+        MeeshyTypingDots(color: contentColor)
     }
 
     private var quotedMessageSearchContent: some View {
@@ -339,12 +333,9 @@ public struct ConversationScrollControlsView: View {
         .padding(.horizontal, MeeshySpacing.mdPlus)
         .padding(.vertical, MeeshySpacing.smPlus)
         .frame(maxWidth: 180)
-        .onAppear { searchPulse = true }
-        .onDisappear { searchPulse = false }
-        .animation(
-            .easeInOut(duration: 0.8).repeatForever(autoreverses: true),
-            value: searchPulse
-        )
+        .onAppear { searchPulse = !reduceMotion }
+        .onDisappear { withTransaction(Transaction(animation: nil)) { searchPulse = false } }
+        .animation(MeeshyMotion.loopAnimation(.pulse, isRunning: searchPulse, reduce: reduceMotion), value: searchPulse)
     }
     
     /// Whether the last unread message carries a renderable attachment preview
@@ -513,7 +504,7 @@ public struct ConversationScrollControlsView: View {
         } else if let label = unreadAttachmentTypeLabel {
             HStack(spacing: MeeshySpacing.xs) {
                 if let symbol = unreadAttachmentSymbol {
-                    Image(systemName: symbol)
+                    Image(meeshySymbol: symbol)
                         .meeshyScaledFont(MeeshyIconSize.xxs, weight: .semibold)
                 }
                 Text(label)
@@ -658,12 +649,8 @@ public struct ConversationScrollControlsView: View {
                 Circle()
                     .fill(contentColor)
                     .frame(width: 5, height: 5)
-                    .offset(y: typingDotPhase == i ? -3 : 0)
-                    .animation(
-                        .spring(response: 0.3, dampingFraction: 0.5)
-                            .delay(Double(i) * 0.1),
-                        value: typingDotPhase
-                    )
+                    .offset(y: !reduceMotion && typingDotPhase == i ? -3 : 0)
+                    .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: typingDotPhase)
             }
         }
         // L'abonnement vit sur la VUE DES POINTS, pas sur le bouton entier :
@@ -679,6 +666,27 @@ public struct ConversationScrollControlsView: View {
         }
         .onAppear {
             typingDotTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+        }
+    }
+}
+
+/// Le disque lecture / pause d'un vocal non lu vit DANS le bouton de la
+/// pastille : son toucher est un geste prioritaire, que le lecteur d'écran, le
+/// clavier et le Contrôle de sélection ne voient pas. La pastille l'offre donc
+/// en action nommée (#21526).
+private struct UnreadAudioPlayAccessibility: ViewModifier {
+    let isOffered: Bool
+    let isPlaying: Bool
+    let onPlayAudio: () -> Void
+
+    func body(content: Content) -> some View {
+        if isOffered {
+            content.accessibilityAction(named: Text(isPlaying
+                ? String(localized: "media.audio.pause", defaultValue: "Mettre l'audio en pause", bundle: .module)
+                : String(localized: "media.audio.play", defaultValue: "Lire l'audio", bundle: .module)
+            )) { onPlayAudio() }
+        } else {
+            content
         }
     }
 }

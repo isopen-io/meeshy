@@ -28,21 +28,10 @@ extension UniversalComposerBar {
             ?? [accent.opacity(0.55), MeeshyColors.indigo600.opacity(0.45)]
 
         return HStack(spacing: 0) {
-            // Mic button inside field (left) — hidden when focused
+            // Le micro se maintient (#21961) — hidden when focused
             if resolvedShowVoice && !isFocused {
-                Button {
-                    onAnyInteraction?()
-                    HapticFeedback.light()
-                    startRecording()
-                } label: {
-                    Image(systemName: "mic.fill")
-                        .font(.callout.weight(.medium))
-                        .foregroundColor(iconTint)
-                        .frame(width: QuickEmojiExpansion.micFloor, height: QuickEmojiExpansion.micFloor)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(String(localized: "composer.a11y.startRecording", defaultValue: "Enregistrer un message vocal", bundle: .main))
-                .transition(.scale.combined(with: .opacity))
+                ComposerMicHoldDoor(tint: iconTint, onStart: startRecording)
+                    .meeshyPopTransition()
             }
 
             ZStack(alignment: .leading) {
@@ -62,7 +51,7 @@ extension UniversalComposerBar {
                     .padding(.leading, (resolvedShowVoice && !isFocused) ? 2 : 16)
                     .padding(.trailing, MeeshySpacing.lg)
                     .padding(.vertical, MeeshySpacing.md)
-                    .lineLimit(1...5)
+                    .lineLimit(textLineRange)
                     .font(.callout)
                     // **La touche RETOUR ENVOIE, et elle porte l'accent**
                     //
@@ -142,7 +131,7 @@ extension UniversalComposerBar {
                     }
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isFocused)
+        .meeshyMotion(.rise, value: isFocused)
         .frame(minHeight: 44)
         .adaptiveLiquidGlass(in: Self.fieldShape, tint: fieldTint)
         .overlay(
@@ -160,173 +149,37 @@ extension UniversalComposerBar {
         .scaleEffect(focusBounce ? 1.02 : 1.0)
     }
 
-    // MARK: - Recording Bar (full-width iMessage-style pill)
+    // MARK: - La plaque d'enregistrement (#21961)
     //
-    // When recording starts, this thin unified pill replaces the entire composer row:
-    //   [ X ]  ░▅▂▇▃█▅▂▆▄▃▇▅▂▆▇▃▅▄  • 0:12  [ ↑ ]
-    //  cancel        live waveform       timer  send
-    //
-    // Reference: iOS 17+ iMessage voice message UI.
+    // Pendant la prise, toute la plaque est l'enregistreur : grand minuteur,
+    // onde pleine largeur, puis annuler · garder · envoyer.
 
-    var recordingBar: some View {
-        let isDark = style == .dark
-        let timerColor = isDark ? Color.white : theme.textPrimary
-        let waveformColor = isDark ? "FFFFFF" : servedAccentHex
-        let canSend = effectiveDuration >= Self.minimumSendableDuration
-
-        return HStack(spacing: MeeshySpacing.smPlus) {
-            // Cancel (X) button — discards the recording without sending.
-            // Hit area expanded to 44x44pt per Apple HIG while keeping the
-            // visible pill at 32pt.
-            Button {
-                HapticFeedback.light()
-                cancelRecording()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(MeeshyColors.errorStrong.opacity(0.14))
-                        .frame(width: 32, height: 32)
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(MeeshyColors.errorStrong)
-                }
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-            }
-            .accessibilityLabel(String(localized: "composer.recording.cancel", defaultValue: "Annuler l'enregistrement", bundle: .main))
-            .accessibilityHint(String(localized: "composer.recording.cancel.hint", defaultValue: "Supprime le message vocal en cours", bundle: .main))
-
-            // Live waveform — fills available horizontal space.
-            // Marked accessibilityHidden: purely decorative, timer conveys state.
-            waveformStrip(color: waveformColor)
-                .frame(maxWidth: .infinity)
-                .frame(height: 28)
-                .accessibilityHidden(true)
-
-            ComposerRecordingTimer(duration: effectiveDuration, limit: recordingLimit,
-                                   isRecording: effectiveIsRecording, timerColor: timerColor)
-
-            // Stop → attachments button — stops recording and drops the audio
-            // into the composer's attachment tray, editable before sending.
-            // Disabled below the minimum duration like the send button.
-            Button {
-                guard canSend else {
-                    HapticFeedback.error()
-                    return
-                }
-                HapticFeedback.medium()
-                stopRecordingToAttachment()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(isDark
-                            ? Color.white.opacity(0.14)
-                            : servedAccent.opacity(0.12))
-                        .frame(width: 32, height: 32)
-                    Image(systemName: "stop.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundColor(isDark ? .white : servedAccent)
-                }
-                .opacity(canSend ? 1 : 0.4)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-            }
-            .animation(.easeInOut(duration: 0.2), value: canSend)
-            .accessibilityLabel(String(localized: "composer.recording.stopAndAttach", defaultValue: "Arrêter et ajouter aux pièces jointes", bundle: .main))
-            .accessibilityHint(String(localized: "composer.recording.stopAndAttach.hint", defaultValue: "Place le message vocal dans les pièces jointes pour l'éditer avant l'envoi", bundle: .main))
-
-            // Send button — stops recording and sends the message immediately
-            // (raw, no preview). Disabled below the minimum duration to prevent
-            // accidental unusably-short voice messages.
-            Button {
-                guard canSend else {
-                    HapticFeedback.error()
-                    return
-                }
-                HapticFeedback.medium()
-                sendRecording()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [servedAccent, servedSecondary],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 32, height: 32)
-                        .shadow(
-                            color: servedAccent.opacity(canSend ? 0.4 : 0),
-                            radius: 6, y: 2
-                        )
-                    Image(systemName: "arrow.up")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.white)
-                }
-                .opacity(canSend ? 1 : 0.4)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-            }
-            .animation(.easeInOut(duration: 0.2), value: canSend)
-            .accessibilityLabel(String(localized: "composer.recording.send", defaultValue: "Envoyer le message vocal", bundle: .main))
-            .accessibilityHint(canSend
-                ? "Termine et envoie l'enregistrement"
-                : "Maintenez encore pour atteindre la duree minimum")
-        }
-        .padding(.horizontal, MeeshySpacing.xsPlus)
-        .padding(.vertical, MeeshySpacing.xs)
-        .frame(minHeight: 44)
-        .adaptiveLiquidGlass(in: Self.fieldShape, tint: MeeshyColors.error.opacity(0.12))
-    }
-
-    // MARK: - Waveform strip used inside the recording bar
-
-    private func waveformStrip(color colorHex: String) -> some View {
-        let barWidth: CGFloat = 2.5
-        let barSpacing: CGFloat = 2.5
-        let barGradient: [Color] = [
-            Color(hex: colorHex).opacity(0.95),
-            Color(hex: colorHex).opacity(0.55)
-        ]
-        let barAnimation: Animation? = reduceMotion
-            ? nil
-            : .spring(response: 0.08, dampingFraction: 0.6)
-
-        return GeometryReader { geo in
-            let availableWidth = geo.size.width
-            let barCount = max(1, Int(availableWidth / (barWidth + barSpacing)))
-            HStack(spacing: barSpacing) {
-                if let levels = externalAudioLevels, !levels.isEmpty {
-                    // Linearly interpolate the sampled levels across the full
-                    // bar count so the waveform reads as a single continuous
-                    // curve (no tiled repetition). Left = oldest, right = newest.
-                    ForEach(0..<barCount, id: \.self) { i in
-                        let level = interpolatedLevel(at: i, barCount: barCount, levels: levels)
-                        RoundedRectangle(cornerRadius: 1.25)
-                            .fill(LinearGradient(colors: barGradient, startPoint: .top, endPoint: .bottom))
-                            .frame(width: barWidth, height: effectiveIsRecording ? 3 + 22 * level : 3)
-                            .animation(barAnimation, value: level)
-                    }
-                } else {
-                    ForEach(0..<barCount, id: \.self) { i in
-                        ComposerWaveformBar(index: i, isRecording: effectiveIsRecording, accentColor: colorHex)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        }
-    }
-
-    /// Linear interpolation of audio `levels` onto `barCount` evenly-spaced points.
-    /// Returns a smooth curve with no tiling artifacts even when `barCount > levels.count`.
-    private func interpolatedLevel(at index: Int, barCount: Int, levels: [CGFloat]) -> CGFloat {
-        guard levels.count > 1, barCount > 1 else { return levels.first ?? 0 }
-        let position = CGFloat(index) * CGFloat(levels.count - 1) / CGFloat(barCount - 1)
-        let lowIndex = Int(position.rounded(.down))
-        let highIndex = min(lowIndex + 1, levels.count - 1)
-        let t = position - CGFloat(lowIndex)
-        return levels[lowIndex] * (1 - t) + levels[highIndex] * t
+    var recordingPlate: some View {
+        ComposerRecordingPlate(
+            duration: effectiveDuration,
+            limit: recordingLimit,
+            isRecording: effectiveIsRecording,
+            levels: externalAudioLevels,
+            isDark: style == .dark,
+            accent: servedAccent,
+            secondary: servedSecondary,
+            accentHex: servedAccentHex,
+            textColor: style == .dark ? Color.white : theme.textPrimary,
+            reduceMotion: reduceMotion,
+            onCancel: cancelRecording,
+            onKeep: keepRecordingFromPlate,
+            onSend: sendRecording
+        )
+        .padding(.horizontal, MeeshySpacing.md)
+        .padding(.vertical, MeeshySpacing.smPlus)
+        .transition(
+            reduceMotion
+                ? .opacity
+                : .asymmetric(
+                    insertion: .opacity.combined(with: .scale(scale: 0.96)),
+                    removal: .opacity
+                )
+        )
     }
 
     // MARK: - Recording Logic
@@ -350,6 +203,12 @@ extension UniversalComposerBar {
         onAnyInteraction?()
         onStopRecordingToAttachment()
         HapticFeedback.light()
+    }
+
+    /// « Garder » sur la plaque : le bouton du kit a déjà joué son retour.
+    func keepRecordingFromPlate() {
+        onAnyInteraction?()
+        onStopRecordingToAttachment()
     }
 
     /// Arrêter et envoyer tout de suite — le contrôle `[↑]`. Ni aperçu, ni
@@ -380,7 +239,7 @@ extension UniversalComposerBar {
     // MARK: - Déplier puis démarrer
 
     func expandAndStartRecording() {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             isMinimized = false
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -398,6 +257,8 @@ struct ComposerRecordingTimer: View {
     let limit: TimeInterval?
     let isRecording: Bool
     let timerColor: Color
+    /// Le grand minuteur de la plaque d'enregistrement (#21961).
+    var isProminent: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -411,16 +272,16 @@ struct ComposerRecordingTimer: View {
         HStack(spacing: MeeshySpacing.xs) {
             Circle()
                 .fill(MeeshyColors.error)
-                .frame(width: 6, height: 6)
+                .frame(width: isProminent ? 10 : 6, height: isProminent ? 10 : 6)
                 .opacity(dotOpacity)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).repeatForever(autoreverses: true),
                            value: isRecording)
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: isProminent ? .leading : .trailing, spacing: 2) {
                 Text(MediaFormat.duration(duration))
-                    .font(.system(.footnote, design: .monospaced).weight(.semibold))
+                    .font(.system(isProminent ? .title2 : .footnote, design: .monospaced).weight(isProminent ? .bold : .semibold))
                     .foregroundColor(timerColor)
                     .contentTransition(.numericText())
-                    .animation(.spring(response: 0.3), value: duration)
+                    .meeshyMotion(.rise, value: duration)
                 if let remaining = countdown.remainingSeconds {
                     Text(Self.remainingLabel(remaining))
                         .font(.system(.caption2, design: .monospaced).weight(.semibold))
@@ -429,7 +290,7 @@ struct ComposerRecordingTimer: View {
                 if limit != nil { gauge }
             }
         }
-        .frame(minWidth: 54, alignment: .trailing)
+        .frame(minWidth: 54, alignment: isProminent ? .leading : .trailing)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(String(localized: "composer.recording.inProgress", defaultValue: "Enregistrement en cours", bundle: .main))
         .accessibilityValue(spokenValue)

@@ -101,11 +101,21 @@ final class UnifiedMapRoutingTests: XCTestCase {
         XCTAssertTrue(circles.contains("UnifiedMapPeopleDoor("))
     }
 
+    /// La roue de ma fiche ouvre les réglages de ma position par-dessus la carte : jamais le haut des Réglages
+    /// généraux après avoir fermé la carte (retour porteur 2026-12-04, #21561).
+    func test_selfCardSettings_opensTheLocationSettingsOverTheMap() throws {
+        let screen = try source("Meeshy/Features/UnifiedMap/UnifiedMapScreen.swift")
+
+        XCTAssertTrue(screen.contains("onSettings: { actions.sheet = .settings }"))
+        XCTAssertTrue(screen.contains("UnifiedMapLocationSettingsSheet()"))
+        XCTAssertFalse(screen.contains("router.push(.settings)"), "la carte ne se ferme plus sur les Réglages généraux")
+    }
+
     func test_ownPositionPreview_opensTheMapCenteredOnMe() throws {
         let profile = try source("Meeshy/Features/Profile/Faces/ProfileActionsFace.swift")
 
         XCTAssertTrue(profile.contains("mapOpening = .me"))
-        XCTAssertTrue(profile.contains("mapOpening = .people"))
+        XCTAssertTrue(profile.contains("mapOpening = .sharing"), "« Ma position » ouvre le réglage du partage (#21559)")
     }
 
     func test_personHosts_openTheDoor() throws {

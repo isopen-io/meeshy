@@ -32,9 +32,13 @@ import { INACTIVITY_SERVER_EVENTS } from './inactivity-event-names.js';
 import { PHONE_CALL_SERVER_EVENTS } from './phone-call-event-names.js';
 import { LOCAL_TIME_SERVER_EVENTS } from './local-time-event-names.js';
 import { SLEEP_SERVER_EVENTS } from './sleep-event-names.js';
+import { UNWELL_SERVER_EVENTS } from './unwell-event-names.js';
+import { CALL_AVAILABILITY_SERVER_EVENTS } from './call-availability-event-names.js';
+import { ACTIVITY_SERVER_EVENTS } from './activity-event-names.js';
 import { MOTION_SERVER_EVENTS } from './motion-event-names.js';
 import { BLOOD_DISTANCE_SERVER_EVENTS } from './blood-distance-event-names.js';
 import { FALL_SERVER_EVENTS } from './fall-event-names.js';
+import { SOS_SERVER_EVENTS } from './sos-event-names.js';
 import { POLL_SERVER_EVENTS } from './poll-event-names.js';
 import { SHARED_LOCATION_CLIENT_EVENTS, SHARED_LOCATION_SERVER_EVENTS } from './shared-location-event-names.js';
 import { CONTACT_EXCHANGE_SERVER_EVENTS } from './contact-exchange-event-names.js';
@@ -215,9 +219,13 @@ export const SERVER_EVENTS = {
   ...PHONE_CALL_SERVER_EVENTS,
   ...LOCAL_TIME_SERVER_EVENTS,
   ...SLEEP_SERVER_EVENTS,
+  ...UNWELL_SERVER_EVENTS,
+  ...CALL_AVAILABILITY_SERVER_EVENTS,
+  ...ACTIVITY_SERVER_EVENTS,
   ...MOTION_SERVER_EVENTS,
   ...BLOOD_DISTANCE_SERVER_EVENTS,
   ...FALL_SERVER_EVENTS,
+  ...SOS_SERVER_EVENTS,
   ...POLL_SERVER_EVENTS,
   ...SHARED_LOCATION_SERVER_EVENTS,
   ...CONTACT_EXCHANGE_SERVER_EVENTS,
@@ -674,6 +682,10 @@ export const SERVER_EVENTS = {
 
   // --- Décor de profil (#10632) : contour d'avatar et bannière équipés, synchronisés entre mes appareils ---
   PROFILE_DECOR_UPDATED: 'profile:decor-updated',
+
+  // --- My Kernel : l'état du coffre (verrouillé, détruit, code changé), sur `user:<moi>` seulement ---
+  // Chaque appareil efface alors ses caches et ses clés en mémoire. `KernelStateEventData` (`kernel.ts`).
+  KERNEL_STATE: 'kernel:state',
 
   // --- Mon profil (#18924) : langues, nom, photo et bannière, synchronisés entre mes appareils ---
   // Sur `user:<moi>` seulement — jamais vers les partenaires, qui ont `user:updated` et sa charge publique.

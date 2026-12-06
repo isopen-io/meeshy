@@ -28,6 +28,8 @@ from typing import Dict, Any
 # Ajouter le repertoire src au path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
+from service_token import SERVICE_TOKEN_HEADERS  # noqa: E402
+
 # Configuration du logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -695,7 +697,7 @@ class TestDebugEndpoints:
         """Test recuperation des stats de cache"""
         logger.info("Test 23.28: Stats cache")
 
-        response = test_client.get("/debug/cache")
+        response = test_client.get("/debug/cache", headers=SERVICE_TOKEN_HEADERS)
 
         assert response.status_code == 200
         data = response.json()
@@ -722,7 +724,7 @@ class TestDebugEndpoints:
                     )
                     client = TestClient(api.app)
 
-                    response = client.get("/debug/cache")
+                    response = client.get("/debug/cache", headers=SERVICE_TOKEN_HEADERS)
 
                     assert response.status_code == 200
                     data = response.json()
@@ -734,7 +736,7 @@ class TestDebugEndpoints:
         """Test vidage du cache"""
         logger.info("Test 23.30: Vidage cache")
 
-        response = test_client.post("/debug/clear-cache")
+        response = test_client.post("/debug/clear-cache", headers=SERVICE_TOKEN_HEADERS)
 
         assert response.status_code == 200
         data = response.json()
@@ -763,7 +765,7 @@ class TestDebugEndpoints:
                     )
                     client = TestClient(api.app)
 
-                    response = client.post("/debug/clear-cache")
+                    response = client.post("/debug/clear-cache", headers=SERVICE_TOKEN_HEADERS)
 
                     assert response.status_code == 200
                     data = response.json()

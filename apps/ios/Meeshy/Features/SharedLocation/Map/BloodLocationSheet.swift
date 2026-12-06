@@ -131,7 +131,7 @@ struct BloodLocationSheet: View {
 
     private var mine: some View {
         VStack(spacing: 0) {
-            MeeshyToggleRow(LocationMapCopy.myPosition(ownShare, name: displayName), systemImage: "mappin.and.ellipse",
+            MeeshyToggleRow(LocationMapCopy.myPosition(ownShare, name: displayName), systemImage: MeeshySymbol.pin,
                             subtitle: seenByCount == 0 ? LocationMapCopy.nobodySeesMe : LocationMapCopy.seenBy(seenByCount), accessory: .chevron, showsDivider: true, tint: tint,
                             action: onShareMine)
             MeeshyToggleRow(BloodLocationCopy.ghostTitle, systemImage: "theatermasks",
@@ -286,7 +286,7 @@ struct BloodBatteryLine: Equatable {
 }
 
 /// Sa batterie sur la carte d'un Sang (planche Carte-Sang) : le relevé servi (cache d'abord, rien d'inventé), puis
-/// « Demander un relevé » — la même demande que sa fiche, limitée par la passerelle.
+/// « Tu as la charge ? » — la même demande que sa fiche, limitée par la passerelle.
 struct BloodBatteryRow: View {
     @StateObject private var viewModel: ProfileBatteryViewModel
     let displayName: String
@@ -338,13 +338,13 @@ struct BloodBatteryRow: View {
     }
 
     private var pullButton: some View {
-        let requested = viewModel.pullState == .requested
-        return MeeshyButton(requested ? BloodLocationCopy.batteryPulled : BatteryProfileWording.pullAction,
-                            systemImage: requested ? "checkmark" : "arrow.clockwise", kind: .glass, size: .s44,
-                            tint: tint, isPending: viewModel.pullState == .sending,
-                            action: { Task { await viewModel.requestReading() } })
-            .disabled(viewModel.pullState != .idle)
-            .accessibilityHint(BatteryProfileWording.pullHint(name: displayName))
-            .accessibilityIdentifier("battery.pull")
+        let requested = viewModel.askState == .requested
+        return MeeshyButton(requested ? BloodLocationCopy.batteryPulled : BatteryAskWording.action,
+                            systemImage: requested ? "checkmark" : "battery.100.bolt", kind: .glass, size: .s44,
+                            tint: tint, isPending: viewModel.askState == .sending,
+                            action: { Task { await viewModel.askCharge() } })
+            .disabled(viewModel.askState != .idle)
+            .accessibilityHint(BatteryAskWording.hint(name: displayName))
+            .accessibilityIdentifier("battery.ask")
     }
 }

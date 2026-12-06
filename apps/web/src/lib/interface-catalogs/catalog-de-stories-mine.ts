@@ -12,6 +12,7 @@ const deStoriesMine = {
   'storiesMine.delete.success': 'Story gelöscht',
   'storiesMine.delete.failure': 'Löschen fehlgeschlagen',
   'storiesMine.offline': 'Offline — Löschen ist wieder möglich, sobald das Netzwerk zurück ist.',
+  'storiesMine.action.openDated': 'Öffnen, {date}',
 };
 
 export default deStoriesMine;

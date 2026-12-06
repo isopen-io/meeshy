@@ -17,7 +17,7 @@ public struct MeeshyToggleRowSymbol: View, Equatable {
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.name == rhs.name }
 
     public var body: some View {
-        Image(systemName: name)
+        Image(meeshySymbol: name)
             .resizable()
             .fontWeight(.regular)
             .scaledToFit()
@@ -205,7 +205,7 @@ public struct MeeshyToggleRowFace<Leading: View, TitleAccessory: View, Trailing:
                     .foregroundStyle(recipe.accessoryColor)
             }
         case .checkbox(let isChecked):
-            Image(systemName: isChecked ? "checkmark.square.fill" : "square")
+            Image(meeshySymbol: isChecked ? "checkmark.square.fill" : "square")
                 .font(MeeshyToggleRowRecipe.checkboxFont)
                 .foregroundStyle(recipe.accessoryColor)
         case .chevron:

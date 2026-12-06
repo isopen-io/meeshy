@@ -134,7 +134,10 @@ public protocol OfflineQueueing: Sendable {
         allowSoundExtraction: Bool?,
         /// La publication naît fermée aux commentaires (#16541). Sans défaut,
         /// même discipline : `nil` s'écrit, et vaut « ouverte ».
-        commentsDisabled: Bool?
+        commentsDisabled: Bool?,
+        /// La communauté où la publication est posée (#21455). Sans défaut,
+        /// même discipline : un site hors communauté écrit `nil`.
+        communityId: String?
     ) async throws -> OfflineQueue.EnqueueMediaResult
 
     /// Draft recovery — returns the most recent unsent `.createPost` row whose

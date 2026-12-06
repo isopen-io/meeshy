@@ -250,7 +250,7 @@ public struct MeeshyContextSoundLine<Leading: View>: View {
         if let leading {
             leading.accessibilityHidden(true)
         } else {
-            Image(systemName: spec.systemImage)
+            Image(meeshySymbol: spec.systemImage)
                 .font(MeeshyFont.relative(MeeshyContextLinesRecipe.noteSize, weight: .semibold))
                 .accessibilityHidden(true)
         }

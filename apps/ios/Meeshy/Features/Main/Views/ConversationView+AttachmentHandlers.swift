@@ -85,15 +85,26 @@ extension ConversationView {
         let text = composerText.text.trimmingCharacters(in: .whitespacesAndNewlines)
         Logger.messages.info("SendTap composer tap convId=\(viewModel.conversationId, privacy: .public) isUploading=\(composerState.isUploading, privacy: .public) textLen=\(text.count, privacy: .private) pendingAttachments=\(composerState.pendingAttachments.count, privacy: .public) vmInFlightSends=\(viewModel.sendActivity.inFlight, privacy: .public)")
         let place = composerState.pendingPlace
-        guard SendEligibility.canSend(text: text, attachmentIds: composerState.pendingAttachments.map(\.id), location: place) else {
+        let carriesMessage = SendEligibility.canSend(text: text, attachmentIds: composerState.pendingAttachments.map(\.id), location: place)
+        guard carriesMessage || !composerState.pendingStickers.isEmpty else {
             Logger.messages.error("SendTap BLOCKED guard=emptyContent convId=\(viewModel.conversationId, privacy: .public)")
             return
         }
+        if carriesMessage {
+            guard dispatchComposedMessage(text: text, place: place) else { return }
+        }
+        // Les stickers de la zone partent APRÈS le message : chacun reste un
+        // message-sticker, et la réponse en cours suit le texte qu'elle cite.
+        composerState.takePendingStickers().forEach(sendPendingSticker)
+    }
 
+    /// Le texte, les pièces et le lieu de la zone. `false` quand le
+    /// consentement vocal interrompt l'envoi : rien n'a bougé.
+    private func dispatchComposedMessage(text: String, place: SharedPlace?) -> Bool {
         let route = outgoingReplyRoute
         let attachments = composerState.pendingAttachments
         let plan = MultiAttachmentSendPlanner.plan(attachments: attachments, text: text, hasReply: route.hasReply)
-        guard !promptsVoiceConsent(for: plan) else { return }
+        guard !promptsVoiceConsent(for: plan) else { return false }
 
         let intent = AttachmentSendIntent(
             plan: plan,
@@ -104,11 +115,12 @@ extension ConversationView {
             place: place,
             mediaFiles: composerState.pendingMediaFiles, textOrigin: composerText.origin
         )
-        guard !attachments.isEmpty else {
+        if attachments.isEmpty {
             dispatchTextOnly(text: text, intent: intent)
-            return
+        } else {
+            launchAttachmentSend(stageAttachmentBubbles(intent))
         }
-        launchAttachmentSend(stageAttachmentBubbles(intent))
+        return true
     }
 
     /// Un envoi contenant de l'audio sans consentement vocal validé propose UNE fois par
@@ -290,17 +302,9 @@ extension ConversationView {
     func handleFileImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
-            let importedAny = ComposerFileImporter.importFiles(urls) { copy in
-                appendPendingFileAttachment(
-                    tempURL: copy.tempURL,
-                    fileName: copy.fileName,
-                    mimeType: copy.mimeType,
-                    fileSize: copy.fileSize
-                )
-            }
-            if importedAny { HapticFeedback.light() }
+            composerState.pendingFileImports.append(FileImportRequest(urls: urls))
         case .failure:
-            composerState.actionAlert = "Erreur lors de l'import"
+            composerState.fileImportIssue = .unreadable(fileName: nil)
         }
     }
 
@@ -315,6 +319,15 @@ extension ConversationView {
     /// documents (`handleFileImport`) et l'ingestion par dépôt / collage
     /// (`handleComposerIngest`) : une seule voie vers `pendingAttachments` /
     /// `pendingMediaFiles`, pas de variante qui divergerait.
+    /// Le rapport d'un import terminé, remis par `ConversationFileImportPipeline`.
+    func admitFileImportReport(_ report: FileImportReport) {
+        report.copies.forEach { copy in
+            appendPendingFileAttachment(tempURL: copy.tempURL, fileName: copy.fileName, mimeType: copy.mimeType, fileSize: copy.fileSize)
+        }
+        if !report.copies.isEmpty { HapticFeedback.light() }
+        if let issue = report.issues.first { composerState.fileImportIssue = issue }
+    }
+
     func appendPendingFileAttachment(tempURL: URL, fileName: String, mimeType: String, fileSize: Int, origin: ContentOrigin = .imported) {
         let attachmentId = UUID().uuidString
         let attachment = MessageAttachment(

@@ -31,14 +31,26 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-let container: HTMLDivElement;
-let root: Root;
+/**
+ * PLUSIEURS MONTAGES VIVENT EN MÊME TEMPS ICI (#22147) — un témoin qui prouve
+ * qu'un second élément met le premier en pause a besoin des DEUX montés à la
+ * fois. Une paire `container`/`root` unique, réaffectée à chaque `mount()`,
+ * perdait la référence du PREMIER montage : lui seul restait démonté par
+ * `afterEach`, et les précédents restaient abonnés pour le reste du process —
+ * jusqu'à ce qu'un store global notifie un abonné qui n'existe plus pour
+ * personne. La liste ci-dessous démonte TOUS les montages du témoin, dans
+ * l'ordre inverse de leur création.
+ */
+const mounted: { readonly container: HTMLDivElement; readonly root: Root }[] = [];
 
 afterEach(() => {
-  act(() => {
-    root.unmount();
-  });
-  container.remove();
+  mounted
+    .splice(0)
+    .reverse()
+    .forEach(({ container: c, root: r }) => {
+      act(() => r.unmount());
+      c.remove();
+    });
 });
 
 type HarnessReport = {
@@ -100,13 +112,22 @@ function mount(params: {
   readonly report?: HarnessReport;
   readonly onSoundBlocked?: () => void;
 }): HTMLDivElement {
-  container = document.createElement('div');
+  const container = document.createElement('div');
   document.body.appendChild(container);
-  root = createRoot(container);
+  const root = createRoot(container);
+  mounted.push({ container, root });
   act(() => {
     root.render(<Harness {...params} />);
   });
   return container;
+}
+
+/** Démonte UN SEUL montage, avant la fin du témoin (un effet qui ne se voit qu'au démontage) — sans retirer les autres du suivi d'`afterEach`. */
+function unmountOnly(el: HTMLDivElement): void {
+  const index = mounted.findIndex((entry) => entry.container === el);
+  const removed = index === -1 ? undefined : mounted.splice(index, 1)[0];
+  if (removed === undefined) throw new Error('conteneur non suivi');
+  act(() => removed.root.unmount());
 }
 
 /** Bouchon de dépendances réseau — même patron que `fakeFetch` (`attachments.test.ts`). */
@@ -337,9 +358,7 @@ describe('useMediaPlayback — une même pièce ne joue qu’à un endroit (#957
     stubMedia(video);
     Object.defineProperty(pipDocument(), 'pictureInPictureElement', { value: video, configurable: true });
     try {
-      act(() => {
-        root.unmount();
-      });
+      unmountOnly(el);
       expect(exitCalls).toBe(1);
     } finally {
       Object.defineProperty(pipDocument(), 'pictureInPictureElement', { value: null, configurable: true });
@@ -357,9 +376,7 @@ describe('useMediaPlayback — une même pièce ne joue qu’à un endroit (#957
     stubMedia(mediaOf(el));
     Object.defineProperty(pipDocument(), 'pictureInPictureElement', { value: document.createElement('video'), configurable: true });
     try {
-      act(() => {
-        root.unmount();
-      });
+      unmountOnly(el);
       expect(exitCalls).toBe(0);
     } finally {
       Object.defineProperty(pipDocument(), 'pictureInPictureElement', { value: null, configurable: true });
@@ -776,9 +793,7 @@ describe('useMediaPlayback — démontage (#5805)', () => {
     });
     expect(coordinator.active()).not.toBeNull();
 
-    act(() => {
-      root.unmount();
-    });
+    unmountOnly(el);
 
     expect(coordinator.active()).toBeNull();
     expect(calls.pauseCalls).toBe(1);
@@ -1019,9 +1034,7 @@ describe('useMediaPlayback — rapport au serveur, throttlé (#7225)', () => {
     });
     setMediaTime(media, { currentTime: 2 });
 
-    act(() => {
-      root.unmount();
-    });
+    unmountOnly(el);
 
     expect(calls).toHaveLength(1);
     const body = bodyOf(calls[0]!);
@@ -1035,9 +1048,7 @@ describe('useMediaPlayback — rapport au serveur, throttlé (#7225)', () => {
     const el = mount({ onReady: () => {}, attachmentId: 'att-9', coordinator, report: { kind: 'listened', deps } });
     stubMedia(mediaOf(el));
 
-    act(() => {
-      root.unmount();
-    });
+    unmountOnly(el);
 
     expect(calls).toHaveLength(0);
   });
@@ -1200,5 +1211,58 @@ describe('useMediaPlayback — les frontières et les bornes du rapport (#7225)'
     });
 
     expect(mediaOf(el).currentTime).toBe(0);
+  });
+});
+
+describe('useMediaPlayback — l’attente réseau (#21529, #21530)', () => {
+  test('waiting et stalled, en lecture, disent l’attente ; playing, canplay, pause et error la lèvent, sans toucher à status', async () => {
+    const coordinator = createMediaCoordinator();
+    let latest: MediaPlayback | undefined;
+    const el = mount({ onReady: (p) => (latest = p), attachmentId: 'wait-1', coordinator });
+    const media = mediaOf(el);
+    stubMedia(media);
+    Object.defineProperty(media, 'paused', { value: false, configurable: true });
+    Object.defineProperty(media, 'readyState', { value: 1, configurable: true });
+    expect(latest?.buffering).toBe(false);
+    await act(async () => {
+      latest?.toggle();
+    });
+    act(() => {
+      media.dispatchEvent(new Event('waiting'));
+    });
+    expect(latest?.buffering).toBe(true);
+    expect(statusOf(el)).toBe('playing');
+    act(() => {
+      media.dispatchEvent(new Event('playing'));
+    });
+    expect(latest?.buffering).toBe(false);
+    for (const lift of ['canplay', 'pause', 'error']) {
+      act(() => {
+        media.dispatchEvent(new Event('stalled'));
+      });
+      expect(latest?.buffering).toBe(true);
+      act(() => {
+        media.dispatchEvent(new Event(lift));
+      });
+      expect(latest?.buffering).toBe(false);
+    }
+  });
+
+  test('le démontage de l’élément lève l’attente', async () => {
+    const coordinator = createMediaCoordinator();
+    let latest: MediaPlayback | undefined;
+    const el = mount({ onReady: (p) => (latest = p), attachmentId: 'wait-2', coordinator });
+    const media = mediaOf(el);
+    stubMedia(media);
+    Object.defineProperty(media, 'paused', { value: false, configurable: true });
+    Object.defineProperty(media, 'readyState', { value: 1, configurable: true });
+    act(() => {
+      media.dispatchEvent(new Event('waiting'));
+    });
+    expect(latest?.buffering).toBe(true);
+    act(() => {
+      latest?.bind(null);
+    });
+    expect(latest?.buffering).toBe(false);
   });
 });

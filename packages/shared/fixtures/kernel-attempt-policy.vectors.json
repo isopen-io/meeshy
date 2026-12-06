@@ -1,0 +1,247 @@
+{
+  "_doc": "L'échelle d'échecs du Kernel (conception § 4). Loi : packages/shared/utils/kernel-attempt-policy.ts (kernelAttemptPolicy, kernelAttemptsBeforeNextConsequence, kernelMinimumTimeToDestroyMs) ; miroirs Swift (KernelAttemptPolicy) et Kotlin rejouent ce fichier. Les attendus sont recopiés de la table de la demande, jamais calculés par la loi.",
+  "policy": [
+    {
+      "_label": "aucun échec",
+      "failures": 0,
+      "destroyAt": 10,
+      "expected": {
+        "lockForMs": 0,
+        "email": null,
+        "destroy": false
+      }
+    },
+    {
+      "_label": "1e échec (destruction au 10e)",
+      "failures": 1,
+      "destroyAt": 10,
+      "expected": {
+        "lockForMs": 0,
+        "email": null,
+        "destroy": false
+      }
+    },
+    {
+      "_label": "2e échec (destruction au 10e)",
+      "failures": 2,
+      "destroyAt": 10,
+      "expected": {
+        "lockForMs": 0,
+        "email": null,
+        "destroy": false
+      }
+    },
+    {
+      "_label": "3e échec (destruction au 10e)",
+      "failures": 3,
+      "destroyAt": 10,
+      "expected": {
+        "lockForMs": 3600000,
+        "email": "first-alert",
+        "destroy": false
+      }
+    },
+    {
+      "_label": "4e échec (destruction au 10e)",
+      "failures": 4,
+      "destroyAt": 10,
+      "expected": {
+        "lockForMs": 0,
+        "email": null,
+        "destroy": false
+      }
+    },
+    {
+      "_label": "5e échec (destruction au 10e)",
+      "failures": 5,
+      "destroyAt": 10,
+      "expected": {
+        "lockForMs": 43200000,
+        "email": "offer-destroy",
+        "destroy": false
+      }
+    },
+    {
+      "_label": "6e échec (destruction au 10e)",
+      "failures": 6,
+      "destroyAt": 10,
+      "expected": {
+        "lockForMs": 0,
+        "email": null,
+        "destroy": false
+      }
+    },
+    {
+      "_label": "7e échec (destruction au 10e)",
+      "failures": 7,
+      "destroyAt": 10,
+      "expected": {
+        "lockForMs": 172800000,
+        "email": "offer-destroy",
+        "destroy": false
+      }
+    },
+    {
+      "_label": "8e échec (destruction au 10e)",
+      "failures": 8,
+      "destroyAt": 10,
+      "expected": {
+        "lockForMs": 172800000,
+        "email": "offer-destroy",
+        "destroy": false
+      }
+    },
+    {
+      "_label": "9e échec (destruction au 10e)",
+      "failures": 9,
+      "destroyAt": 10,
+      "expected": {
+        "lockForMs": 172800000,
+        "email": "final-warning",
+        "destroy": false
+      }
+    },
+    {
+      "_label": "10e échec (destruction au 10e)",
+      "failures": 10,
+      "destroyAt": 10,
+      "expected": {
+        "lockForMs": 0,
+        "email": "destroyed",
+        "destroy": true
+      }
+    },
+    {
+      "_label": "11e échec (destruction au 10e)",
+      "failures": 11,
+      "destroyAt": 10,
+      "expected": {
+        "lockForMs": 0,
+        "email": "destroyed",
+        "destroy": true
+      }
+    },
+    {
+      "_label": "6e échec (destruction au 9e)",
+      "failures": 6,
+      "destroyAt": 9,
+      "expected": {
+        "lockForMs": 0,
+        "email": null,
+        "destroy": false
+      }
+    },
+    {
+      "_label": "7e échec (destruction au 9e)",
+      "failures": 7,
+      "destroyAt": 9,
+      "expected": {
+        "lockForMs": 172800000,
+        "email": "offer-destroy",
+        "destroy": false
+      }
+    },
+    {
+      "_label": "8e échec (destruction au 9e)",
+      "failures": 8,
+      "destroyAt": 9,
+      "expected": {
+        "lockForMs": 172800000,
+        "email": "final-warning",
+        "destroy": false
+      }
+    },
+    {
+      "_label": "9e échec (destruction au 9e)",
+      "failures": 9,
+      "destroyAt": 9,
+      "expected": {
+        "lockForMs": 0,
+        "email": "destroyed",
+        "destroy": true
+      }
+    }
+  ],
+  "before": [
+    {
+      "_label": "0 échec : 3 essais avant 1 h",
+      "failures": 0,
+      "destroyAt": 10,
+      "expected": {
+        "attempts": 3,
+        "consequence": "pause",
+        "lockForMs": 3600000
+      }
+    },
+    {
+      "_label": "2 échecs : 1 essai avant 1 h",
+      "failures": 2,
+      "destroyAt": 10,
+      "expected": {
+        "attempts": 1,
+        "consequence": "pause",
+        "lockForMs": 3600000
+      }
+    },
+    {
+      "_label": "3 échecs : 2 essais avant 12 h",
+      "failures": 3,
+      "destroyAt": 10,
+      "expected": {
+        "attempts": 2,
+        "consequence": "pause",
+        "lockForMs": 43200000
+      }
+    },
+    {
+      "_label": "5 échecs : 2 essais avant 48 h",
+      "failures": 5,
+      "destroyAt": 10,
+      "expected": {
+        "attempts": 2,
+        "consequence": "pause",
+        "lockForMs": 172800000
+      }
+    },
+    {
+      "_label": "8 échecs : 1 essai avant 48 h",
+      "failures": 8,
+      "destroyAt": 10,
+      "expected": {
+        "attempts": 1,
+        "consequence": "pause",
+        "lockForMs": 172800000
+      }
+    },
+    {
+      "_label": "9 échecs : le prochain détruit",
+      "failures": 9,
+      "destroyAt": 10,
+      "expected": {
+        "attempts": 1,
+        "consequence": "destroy",
+        "lockForMs": 0
+      }
+    },
+    {
+      "_label": "8 échecs, destruction au 9e",
+      "failures": 8,
+      "destroyAt": 9,
+      "expected": {
+        "attempts": 1,
+        "consequence": "destroy",
+        "lockForMs": 0
+      }
+    }
+  ],
+  "minimumTimeToDestroyMs": [
+    {
+      "destroyAt": 10,
+      "expected": 565200000
+    },
+    {
+      "destroyAt": 9,
+      "expected": 392400000
+    }
+  ]
+}

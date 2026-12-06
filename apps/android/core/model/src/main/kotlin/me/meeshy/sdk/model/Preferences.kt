@@ -171,7 +171,8 @@ enum class DndDay {
  * is OPT-OUT: every caller can ring unless the user turns the switch off, in which case only
  * accepted friends ring. The former Android alias `allowCallsFromNonContacts` is retired — the
  * gateway no longer reads it, and the tolerant decoder ([privacyPreferencesFromJson]) recognises
- * it only to leave it out. [notifyContactsOnReturn] (#8285) is opt-OUT too.
+ * it only to leave it out. [notifyContactsOnReturn] (#8285) is opt-OUT too, and so is
+ * [attachCityToPublications] (« Joindre ma ville à mes publications », announced by the CGU).
  */
 @Serializable
 data class PrivacyPreferences(
@@ -189,6 +190,7 @@ data class PrivacyPreferences(
     val blockScreenshots: Boolean = false,
     val hideProfileFromSearch: Boolean = false,
     val notifyContactsOnReturn: Boolean = true,
+    val attachCityToPublications: Boolean = true,
     val encryptionPreference: EncryptionPreference = EncryptionPreference.OPTIONAL,
     val autoEncryptNewConversations: Boolean = false,
     val showEncryptionStatus: Boolean = true,
@@ -270,6 +272,12 @@ data class UserNotificationPreferences(
     // #9490 — « Jeu » (`game_duo_invited`, `game_duo_accepted`, `game_league_result`, `game_season_step`,
     // `game_mission_window`, `game_flame_evening`).
     val gameEnabled: Boolean = true,
+    // #18834 — « Recevoir des Bring » (`notification.bringEnabled`, obéi par `BringService`), absente = reçu.
+    val bringEnabled: Boolean = true,
+    // #20707 — « Recevoir le talkie » (`notification.talkieEnabled`, obéi par `talkieGate`), absente = reçu.
+    val talkieEnabled: Boolean = true,
+    // #17989 — « Recevoir les invitations « ensemble » » (`notification.togetherEnabled`, obéi par `togetherReception`), absente = reçu.
+    val togetherEnabled: Boolean = true,
     // #14147 — « La batterie de mes Proches et de mes Sangs » (`device_battery`).
     val deviceBatteryEnabled: Boolean = true,
     // #18737 — « Téléphone injoignable de mes Proches » (`device_unreachable`).

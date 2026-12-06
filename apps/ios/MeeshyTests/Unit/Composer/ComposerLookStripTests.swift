@@ -217,9 +217,16 @@ final class ComposerLookStripTests: XCTestCase {
         let panneau = try Self.code("Meeshy/Features/Composer/ComposerLookTuningPanel.swift")
         XCTAssertTrue(panneau.contains(".fill(Color.black.opacity(Self.backdropOpacity))"))
         XCTAssertFalse(panneau.contains(".fill(Color.black.opacity(0.5))"))
-        let bande = try Self.code("Meeshy/Features/Composer/ComposerLookStrip.swift")
-        XCTAssertTrue(bande.contains(".padding(.leading, ComposerEditScene.railColumnWidth)"),
+        let bas = try Self.code("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
+        XCTAssertTrue(bas.contains(".padding(.leading, ComposerEditScene.railColumnWidth)"),
                       "le réglage s'ouvre à droite de la colonne, jamais par-dessus")
+        XCTAssertTrue(bas.contains("if tuningPlacement == .inPlaceOfZoom {"),
+                      "à la capture, il prend la place du zoom (#21475)")
+        XCTAssertTrue(bas.contains("if tuningPlacement == .inPlaceOfBand {"),
+                      "en retouche, il prend la place de la bande (#21475)")
+        let bande = try Self.code("Meeshy/Features/Composer/ComposerLookStrip.swift")
+        XCTAssertFalse(bande.contains("overlay(alignment: .top) { if !recording { tuning } }"),
+                       "plus rien ne flotte au-dessus de la bande")
     }
 
     func test_rail_sitsAtTheLevelOfTheBand_itsBottomOnTheCellsBottom() throws {
@@ -246,8 +253,8 @@ final class ComposerLookStripTests: XCTestCase {
     }
 
     func test_hint_isSilentWhileAFamilyIsOpen_theChosenNameTakesItsPlace() throws {
-        let bas = try Self.code("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
-        XCTAssertTrue(bas.contains("session.openFamily == nil"))
+        let etat = try Self.code("Meeshy/Features/Composer/ComposerCaptureStatusLine.swift")
+        XCTAssertTrue(etat.contains("session.openFamily == nil"))
     }
 
     func test_chosenLookName_saysBothHalvesOfTheLook() {

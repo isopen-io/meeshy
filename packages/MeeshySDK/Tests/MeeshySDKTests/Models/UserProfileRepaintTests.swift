@@ -156,6 +156,16 @@ final class UserProfileRepaintTests: XCTestCase {
         XCTAssertEqual(repainted.isOnline, true, "la présence n'appartient pas au delta")
     }
 
+    func test_repaintedFriend_withContactName_keepsTheReadersName() throws {
+        let friend = FriendRequestUser(id: "u-bob", username: "bob", displayName: "Bob", contactName: "Tonton Bob")
+
+        let repainted = try XCTUnwrap(try renamed().repainted(friend))
+
+        XCTAssertEqual(repainted.contactName, "Tonton Bob", "un renommage de PROFIL ne touche pas le nom personnel")
+        XCTAssertEqual(repainted.shownName, "Tonton Bob")
+        XCTAssertEqual(repainted.name, "Bobby")
+    }
+
     func test_repaintedFriendRequest_repaintsTheDesignatedParty() throws {
         let request = FriendRequest(
             id: "fr1", senderId: "u-bob", receiverId: "u-me", status: "pending",

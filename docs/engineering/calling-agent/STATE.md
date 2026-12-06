@@ -3412,3 +3412,561 @@ socket jusqu'au client.
 1. **#21138** (petit, sécurité, traducteur), puis #21141 et #21142.
 2. #21140 demande une mesure d'usage en production (journaux d'accès du port 8000) : la préparer pour le porteur, ne rien retirer avant.
 3. Puis la liste du cycle 99 : #21092, #20883, #20975 (à coordonner avec la routine iOS), #20843, #20335, #13775, #20958, #20185, #11932, #12236, #16933, #20789. #21075 reste en dernier.
+
+## Cycle 101 — 2026-12-04
+
+- **Base** : `origin/dev` @ `76ba07bb3`. La PR #21143 du cycle 100 était fusionnée, et aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-w8ub58`.
+- **Objectif** : trois suites de sécurité du cycle 100, sur le traducteur seulement :
+  - **#21138** : `/debug/cache` et `/debug/clear-cache` exigent le jeton de service. Aucun appelant dans le dépôt.
+  - **#21141** : un jeton serveur de moins de 32 caractères, ou entouré d'espaces, est refusé.
+  - **#21142** : `/v1/audio/stats` n'est plus masquée par `/v1/audio/{filename}`.
+- **Livré** :
+  - Les routes debug passent par un `APIRouter(prefix="/debug")` gardé au niveau du routeur. Une route debug ajoutée ne peut donc pas oublier la garde.
+  - `service_token_problem` rend la raison du refus : absent, entouré d'espaces, trop court. `_token_matches` refuse dès qu'une raison existe. `TranslationAPI` écrit au démarrage un WARNING avec la raison, jamais la valeur. Le 401 ne change pas.
+  - `/audio/stats` est déclarée avant `/audio/{filename}`, sans autre changement.
+  - Documentation : `services/translator/CLAUDE.md`, `.env.example` (`openssl rand -hex 32`) et `README.md`.
+- **Tests** :
+  - Commits : rouge `09edb9f27` (20 échecs, 193 succès), vert `de5213d0f` (213 succès), témoins de la QA `5126286e3`.
+  - Suites voisines : 1 échec, 400 succès sur la branche, contre 1 échec et 375 succès sur `origin/dev` nu. L'échec est le même des deux côtés (`test_12…::test_cache_behavior`, librosa absent).
+  - L'orchestrateur a rejoué `test_service_token_hardening.py` et `test_http_service_token.py` : 87 sur 87.
+  - La suite complète n'a pas pu tourner ici : le noyau a tué le processus faute de mémoire. Preuve attendue : `ci.yml` en `workflow_dispatch` sur la branche.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - Contournements essayés sur l'app montée : HEAD, OPTIONS, pré-vol CORS, slash final, double slash, casse. Aucun n'atteint le gestionnaire, et `clear_all` n'est jamais appelé.
+  - Les routes qui doivent rester ouvertes ne régressent pas.
+  - 13 mutations. Deux survivaient : `compare_digest` remplacé par `==`, et `strip(" \n\t")`, qui laisse passer `\r`. La QA les a tuées avec `5126286e3`.
+  - Réserves ouvertes : **#21459** (jeton non ASCII admis en silence, entropie, témoin à double raison), **#21460** (`/docs` et `/openapi.json` publient la carte des routes gardées), **#21461** (`..` dans `/v1/audio/{filename}`). La réserve sur le README est corrigée dans le lot.
+- **Découvert** : **#21458**. La CI teste fastapi 0.128.0 (`uv.lock`), alors que l'image Docker embarque 0.162.5 (`requirements.txt`). Sous 0.162.5, 44 témoins de `test_23` tombent déjà sur `dev` nu.
+- **Limites** : le comportement derrière un vrai uvicorn n'a pas été vérifié, ni en staging ni en production. Aucun compose ne pose `TRANSLATOR_SERVICE_TOKEN` : ces routes y répondent toutes 401, ce qui est voulu.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 101 n'est pas fusionnée : lire le run `ci.yml` le plus récent sur `claude/determined-volta-w8ub58`. S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #21138, #21141 et #21142.
+1. **#21461** (petit, sécurité), puis #21458 (écart de versions entre l'image et la CI), #21460 et #21459.
+2. #21140 demande une mesure d'usage en production : la préparer pour le porteur, ne rien retirer avant.
+3. Puis la liste du cycle 99 : #21092, #20883, #20975 (à coordonner avec la routine iOS), #20843, #20335, #13775, #20958, #20185, #11932, #12236, #16933, #20789. #21075 reste en dernier.
+
+## Cycle 102 — 2026-12-04
+
+- **Base** : `origin/dev` @ `1c28e91a5`. La PR #21462 du cycle 101 (#21138, #21141, #21142) était ouverte, non fusionnée.
+- **Reprise de #21462** :
+  - `dev` a été fusionnée dans sa branche (`34954c5b7`). La fusion ne change aucun fichier du traducteur.
+  - Le run `ci.yml` 47360087883 sur `629801e52` a les cinq jobs traducteur verts (« tests Python » : 3 147 passés). « Tests · web » est rouge, sur le témoin intermittent `top-band-hold.test.tsx` et sa cascade, sans rapport avec le lot : ouvert en **#21465**.
+  - La fusion directe a été refusée faute de CI entièrement verte. `ci.yml` a été relancé sur `34954c5b7` (run 47389246718).
+  - Constat : l'image installe `requirements.txt` (FastAPI 0.162.5), alors que la CI teste avec `uv.lock` (FastAPI 0.128.0). Sous 0.162.5, le témoin d'introspection `test_every_debug_route_declares_the_service_token_dependency` tombe ; les refus 401 tiennent. Ouvert en **#21466**.
+- **Branche du cycle** : `claude/determined-volta-fgx6fp`, empilée sur celle de #21462 (les deux touchent `audio_api.py`).
+- **Objectif** : **#21461**. `GET /v1/audio/{filename}` ne sert qu'un fichier ordinaire au nom de forme admise (`[A-Za-z0-9][A-Za-z0-9._-]{0,254}`), enfant direct de `OUTPUT_DIR/translated` ou de `OUTPUT_DIR`, liens symboliques résolus. Tout refus rend le 404 du fichier absent.
+- **Livré** (traducteur seulement) :
+  - `src/utils/audio_file_guard.py` (`find_served_audio_file`) et `src/utils/path_guard.py` (`resolves_as_direct_child`).
+  - `voice_cache_guard.py` partage ce contrôle de confinement.
+  - Au rouge, un lien symbolique posé dans la racine et pointant **hors** d'elle était réellement servi (200). Un nom de 256 caractères rendait 500 (`ENAMETOOLONG`), et `..` ou un dossier levaient `RuntimeError`.
+  - Producteurs de noms relus : `synthesizer.py:357` et `multi_speaker_processor.py:926`. Les deux passent la forme admise. Aucun appel à `/v1/audio/` côté passerelle.
+- **Tests** :
+  - Commits : rouge `f227e8a5e` (7 échecs sur 19), vert `9d9ff9cf9`, refactor `c1955fe71`, témoins de la QA `244138e35` (35 témoins dans le fichier du lot).
+  - Venv local aux versions de `requirements.txt`, avec `opentelemetry-api<1.46` : l'orchestrateur a rejoué les suites du lot et des gardes voisines, 210 passés et 1 échec, l'échec connu de #21466.
+  - La preuve sous FastAPI 0.128.0 et Python de la CI est attendue de `ci.yml` sur la PR.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 20 mutations. Avec les témoins d'origine, 7 survivaient : les noms hors forme n'existaient pas sur le disque. Avec les témoins ajoutés, il en reste 2, sur la branche `except` de la garde, que Python 3.13 n'atteint pas.
+  - Réserves ouvertes :
+    - **#21468** : course entre la vérification et l'ouverture (prouvée : `200 b'SECRET-OUTSIDE-ROOT'`), et lien dur. Les deux demandent un accès en écriture à `OUTPUT_DIR`.
+    - **#21469** : la boucle de liens est refusée selon la version de Python.
+  - La réserve mineure sur `%2F` (404 du routeur, dont le corps diffère) n'a pas d'issue : elle ne révèle rien.
+- **Autre constat** : **#21467**. L'audio multi-locuteurs s'écrit dans un chemin relatif au répertoire courant, et non sous `OUTPUT_DIR`.
+- **Limites** : la CI n'a pas encore rejoué le lot, et rien n'a été vérifié en déploiement.
+
+### Cycle suivant : par où reprendre
+
+0. **#21462** : lire le run 47389246718. S'il est vert (ou si seul « Tests · web » est rouge sur #21465, mais cela demande l'accord explicite du porteur), fusionner `dev` dans la branche, puis fusionner la PR et fermer #21138, #21141 et #21142.
+1. **PR de #21461** (empilée) : une fois #21462 fusionnée, fusionner `dev` dans la branche, lire son run `ci.yml`, puis fusionner la PR et fermer #21461.
+2. **#21468** (petit, sécurité), #21469, #21466 (versions de la CI, ce qui débloque des preuves honnêtes), #21467.
+3. Puis #21459 et #21460 (réserves du cycle 101), #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.
+
+## Cycle 103 — 2026-12-04
+
+- **Base** : `origin/dev` @ `b408c8d91`. Les PR #21462 et #21470 du cycle 102 étaient déjà fusionnées, et #21138, #21141, #21142 et #21461 fermées.
+- **Branche et PR** : `claude/determined-volta-bbvkxc`, PR **#21537** vers `dev`.
+- **Objectif** : **#21468**. `GET /v1/audio/{filename}` sert le fichier qu'il a vérifié, jamais un lien posé entre-temps.
+- **Livré** (traducteur seulement) :
+  - `audio_file_guard.find_served_audio_file` rend un `ServedAudioFile(fd, size)`. Le nom est ouvert une seule fois, relativement à un descripteur `O_DIRECTORY` de la racine, avec `O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC`.
+  - L'admission passe par `fstat` : fichier ordinaire (`S_ISREG`), `st_nlink == 1`. Une plateforme sans `O_NOFOLLOW`, `O_DIRECTORY` ou `dir_fd` ne sert rien.
+  - `served_audio_response.ServedAudioResponse` lit ce descripteur et le ferme dans le `finally` de `__call__`, y compris quand le client coupe.
+  - Perdus par rapport à `FileResponse` : `Range`, `ETag`, `Last-Modified`. Aucun appelant de `/v1/audio/` dans le dépôt.
+- **Tests** :
+  - Commits : rouge `61e8b7453` (4 échecs sur 9), vert `85bc4a313`, témoins de la QA `d34576e28`.
+  - Localement, sous FastAPI 0.128.0 et 0.162.5 : `135 passed, 1 xfailed`. L'orchestrateur a rejoué les suites du lot sous 0.128.0 : `105 passed`.
+  - CI : `ci.yml` en `workflow_dispatch` sur la branche.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 10 mutations, toutes tuées. M9 (`st_nlink <= 2`) n'est tuée que par le témoin de lien dur unique ajouté par la QA.
+  - M10 (sans `O_NONBLOCK`) fait bloquer le run au lieu d'échouer.
+  - Réserves ouvertes :
+    - **#21534** : racine `translated` remplacée par un lien, défaut qui existait déjà sur `dev`, consigné en `xfail` strict ;
+    - **#21535** : corps plus long que `Content-Length` si le fichier grandit, et filet de fermeture du descripteur ;
+    - **#21536** : `pytest-timeout`.
+- **CI : BLOQUÉE par `dev`**.
+  - Le run 47422775880 était rouge sur « voie de parité » (`email-link-secret`, `/kernel/destroy`), déjà corrigé sur `dev`, qui a été fusionnée dans la branche.
+  - Le run 47424397468, sur `d6f6f5595`, est rouge sur « Qualité TS » : `interface_catalogs` 232.91 Ko pour un plafond de 232 Ko. C'est le même rouge que sur `dev` (run 47424208173), suivi en #21532 et corrigé par la PR #21538, d'une autre session.
+  - **Les jobs du traducteur dépendent de `quality`, donc ils ont été sautés : aucune preuve CI du lot n'existe encore.**
+- **Limites** : rien n'a été vérifié sous uvicorn réel ni en déploiement.
+
+### Cycle suivant : par où reprendre
+
+0. **#21537** : si elle n'est pas fusionnée, attendre que #21538 (#21532) soit sur `dev`. Fusionner ensuite `dev` dans la branche, relancer `ci.yml` en `workflow_dispatch` et vérifier que les cinq jobs « Traducteur · » sont **verts, et non sautés**. Fusionner alors la PR et fermer #21468.
+1. **#21534** (petit, sécurité, le xfail strict passe au vert), #21535, #21536, puis #21469, #21466 et #21467.
+2. Puis #21459, #21460 et #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.
+
+## Cycle 104 — 2026-12-04
+
+- **Base** : `origin/dev` @ `766ca0db7`. La PR #21462 a été fusionnée entre-temps. La PR #21537 (#21468) restait ouverte, faute de preuve CI : le rouge « Qualité TS » de `dev` (#21532) faisait sauter les jobs du traducteur.
+- **Reprise de #21537** :
+  - Le plafond `interface_catalogs` est passé à 233 Ko sur `dev` (`adebb84ce`). `dev` a été fusionnée dans la branche (`1d14a6a31`) et `ci.yml` relancé en `workflow_dispatch` (run 47447880353).
+  - À la clôture du cycle, ce run était encore **en file d'attente** : aucune preuve CI du lot n'existe encore.
+- **Branche du cycle** : `claude/determined-volta-eqrsqy`, empilée sur celle de #21537 (même `audio_file_guard.py`).
+- **Objectif** : **#21534**. La racine `translated` de `GET /v1/audio/{filename}` n'est plus suivie quand c'est un lien.
+- **Livré** (traducteur seulement) :
+  - `find_served_audio_file(base, subdirs, raw)` ouvre `OUTPUT_DIR` une fois, par chemin.
+  - Il ouvre ensuite `translated` relativement à ce descripteur (`O_DIRECTORY|O_NOFOLLOW`), puis le fichier comme avant.
+  - Un sous-dossier absent, lien ou de nom non simple est sauté, et le repli sur `OUTPUT_DIR` se fait dans le même ordre qu'avant. Chaque refus rend le même 404.
+- **Tests** :
+  - Commits : rouge `e685ae70d` (3 échecs sur 51), vert `e0bc4cc82`, témoin du nom de sous-dossier `38a620de1`, témoins de la QA `0186c6f43`.
+  - Rejoué par l'orchestrateur : `59 passed` sur les quatre fichiers du lot (FastAPI 0.128.0, venv réduit).
+  - Témoins voisins : 10 échecs dans `test_audio_url_guard*` et 15 dans les suites du jeton de service. La liste est identique avec et sans le lot ; c'est vraisemblablement le venv réduit, à confirmer par la CI.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 16 mutations. Trois survivaient : sans `O_DIRECTORY` sur le sous-dossier (un tube nommé bloquait la requête), `fstat` en échec sans fermeture, et la garde `supports_dir_fd`. Les témoins ajoutés par la QA les tuent toutes les trois.
+  - Réserve ouverte : **#21628** (le repli sur la racine `OUTPUT_DIR` sert tout fichier ordinaire au nom admis).
+- **Limites** : aucune preuve CI encore ; rien n'a été vérifié sous uvicorn réel, sur macOS, ni en déploiement.
+
+- **Fusion** : le porteur a fusionné la PR #21629 dans `dev` (`51e18b225`), et avec elle les commits de #21537. #21468 et #21534 sont fermées. La fumée rejouée sur `dev` @ `6d221c4aa` donne `59 passed`. Le run 47447880353 de la branche empilée, devenu inutile, a été annulé.
+
+### Cycle suivant : par où reprendre
+
+0. Lire le run `ci.yml` 47450132784 sur `dev` (`6d221c4aa`). Les cinq jobs « Traducteur · » doivent être **verts et non sautés** : c'est la seule preuve CI de #21468 et de #21534. Un rouge du traducteur se corrige en priorité.
+1. #21535, #21536, #21469, #21466 (versions de la CI : elle écarte les 25 échecs du venv réduit), #21467, puis #21628.
+2. Puis #21459, #21460 et #21140 (mesure d'usage pour le porteur), et la liste du cycle 100.
+
+## Cycle 105 — 2026-12-05
+
+- **Base** : `origin/dev` @ `35e3f77e6`. #21468 et #21534 étaient fusionnées par la PR #21629.
+- **`dev` est rouge** sur deux points, sans rapport avec la routine. Les cinq jobs « Traducteur · » sont donc **sautés** sur `dev`, et la preuve CI de #21468 et de #21534 manque toujours.
+  - « Qualité TS » : `first_paint` mesure 103.13 Ko pour un plafond de 103. La branche vivante `claude/exciting-planck-5sjb79` d'une autre session y travaille, et la routine lui cède.
+  - « Gardes du dépôt » : le cliquet `BASELINE_DEAD_ENTRIES` est passé de 269 à 268, et la référence n'a pas été abaissée.
+  - Le run 47450132784 a été annulé. Le run 47461163410 est rouge sur ces deux points.
+- **Branche** : `claude/determined-volta-qbfn1q`.
+- **Objectif** : **#21535**. `GET /v1/audio/{filename}` n'envoie jamais plus que le `Content-Length` annoncé, et le descripteur est fermé une seule fois.
+- **Livré** (traducteur seulement, `served_audio_response.py`) :
+  - `_chunks(fd, size)` lit par `os.pread` sur `range(0, size, CHUNK_SIZE)` et s'arrête à la première lecture courte.
+  - La fermeture passe par `weakref.finalize(self, os.close, fd)`. Le `finally` de `__call__` appelle ce finalize, qui ne s'exécute qu'une fois : une réponse jamais appelée est fermée au ramassage, et un numéro réattribué n'est jamais refermé.
+- **Tests** :
+  - Commits : rouge `3821fa7a9` (4 échecs sur 7), vert `fae6d8cda`, témoins de la QA `3bd01f9ba`.
+  - Rejoué par l'orchestrateur sous FastAPI 0.128.0 : `23 passed` sur les fichiers de la réponse servie.
+  - QA : 66 passés sur les cinq fichiers voisins, sous FastAPI 0.128.0 (starlette 0.50) comme sous 0.162.5 (starlette 1.7). Le fichier de la QA rend `9 passed, 1 xfailed`.
+  - Ces mesures viennent de venvs réduits en Python 3.10.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 15 mutations, 12 tuées. Les 3 survivantes sont équivalentes ou quasi équivalentes.
+  - Réserves ouvertes :
+    - **#21676** : une annulation asyncio native ferme le descripteur pendant qu'un `pread` est en vol. Le défaut existait déjà sur `dev`. Il est consigné en `xfail` strict.
+    - **#21677** : corps discontinu si le fichier rétrécit puis regrandit (la mutation M3 survit), et corps tronqué si le fichier rétrécit.
+- **Écart de méthode** : l'orchestrateur a ouvert la PR lui-même, sans spécialiste Intégration. La CI de `dev` étant rouge, la PR ne peut pas fusionner ce cycle.
+- **Limites** : rien n'a été vérifié sous uvicorn réel, en Python 3.11 (version de l'image), ni par la CI.
+
+### Cycle suivant : par où reprendre
+
+0. **PR de #21535** : quand `dev` est verte (`first_paint` et `BASELINE_DEAD_ENTRIES`), fusionner `dev` dans la branche et relancer `ci.yml` en `workflow_dispatch`. Les cinq jobs « Traducteur · » doivent être **verts et non sautés**, ce qui prouve aussi #21468 et #21534. Fusionner alors la PR et fermer #21535.
+1. Si `dev` reste rouge sur le cliquet `BASELINE_DEAD_ENTRIES` sans qu'aucune branche n'y travaille, l'abaisser à 268 dans un lot dédié : c'est une ligne.
+2. Ensuite #21676, #21677, #21536, #21469, #21466, #21467, #21628, puis #21459, #21460, #21140 et la liste du cycle 100.
+
+## Cycle 106 — 2026-12-05
+
+- **Base** : `origin/dev` @ `6c4491422`. La PR #21678 (#21535) était déjà fusionnée par le porteur. Sa preuve CI existe : run 47473152855, les cinq jobs « Traducteur · » sont verts et non sautés. Ils prouvent aussi #21468 et #21534.
+- **`dev`** : rouge sur « Tests · web » seulement (#21667, étranger à la routine). Sur le dernier run complet (47469678628), les jobs du traducteur sont verts.
+- **Branche et PR** : `claude/determined-volta-rqdzyo`, PR **#21716** vers `dev`. Le porteur l'a fusionnée le 2026-12-05 à 07:02 UTC (`eb5f15deb`).
+- **Objectif** : **#21676**. Une requête audio annulée ne ferme plus le descripteur pendant qu'un `os.pread` est en vol.
+- **Livré** (traducteur seulement, `served_audio_response.py`) :
+  - `_Descriptor` est protégé par un `threading.Lock`, avec trois états : `reading`, `closing` et `closed`. Aucune lecture ne commence après la demande de fermeture. Le numéro est fermé une seule fois, par le dernier qui le relâche, et c'est le fil de lecture si une lecture était en vol.
+  - Le `finally` de `__call__` attend, sous `CancelScope(shield=True)`, que la lecture en vol rende, au plus `READ_DRAIN_TIMEOUT` (5 s). Ensuite, il appelle le `weakref.finalize`.
+  - Le contrat HTTP ne change pas.
+- **Tests** :
+  - Commits : correctif et retrait du `xfail` dans `0d1467e89`, témoin « lecture plus longue que l'attente » dans `cfc07b4e8`, témoins de la QA dans `15fb565a5`.
+  - Rouge avant : 2 échecs sur 4. Vert après : `72 passed` sur les fichiers `test_served_audio*` et `test_audio_file*`, rejoué par l'orchestrateur sur la branche puis sur `dev` @ `eb5f15deb`. 10 répétitions stables.
+  - Venv réduit en Python 3.13, FastAPI 0.128.0.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 10 mutations : 9 tuées, 1 équivalente (la garde `_closed`). M2 (`shield=False`) et M3 (garde `_closing` retirée) survivaient aux témoins livrés. Les deux témoins ajoutés par la QA les tuent.
+  - Latence nominale : +20 à 40 µs par réponse.
+  - Réserves ouvertes : **#21714** (la docstring promet une attente que la double annulation native contourne ; la sûreté tient au protocole) et **#21715** (une erreur d'E/S sort en `ClientDisconnect`, ce qui existait déjà sur `dev`).
+- **CI : preuve MANQUANTE.**
+  - Le run `workflow_dispatch` 47485573686 (sur `15fb565a5`) a mis « Qualité TS », « Gardes du dépôt » et la voie de parité au vert.
+  - Les jobs « Traducteur · » étaient encore **en file d'attente** quand le porteur a fusionné (runners saturés).
+  - L'auto-merge est refusé par le dépôt (`Auto merge is not allowed for this repository`, 422).
+- **Limites** : rien n'a été vérifié sous uvicorn réel, en Python 3.11, sous trio, ni en déploiement.
+
+### Cycle suivant : par où reprendre
+
+0. Lire le run 47485573686, ou le premier run `ci.yml` complet de `dev` après `eb5f15deb`. Les jobs « Traducteur · » doivent être **verts et non sautés**. Un rouge du traducteur se corrige en priorité.
+1. #21714 (une docstring et un témoin), #21677, #21536, #21715, #21469, #21466, #21467, #21628.
+2. Puis #21459, #21460, #21140, et la liste du cycle 100.
+3. **À dire au porteur** : la file de travail du traducteur (garde de la route audio) est presque soldée. Le cœur de la routine, les appels traduits (sous-titres, audio traduit en direct), attend des lots plus gros. Le cycle 107 devrait en rouvrir un depuis le milestone « Appels de groupe et appels traduits ».
+
+## Cycle 107 — 2026-12-05
+
+- **Base** : `origin/dev` @ `30eb35bb3`, puis `6c315b3a1` fusionnée dans la branche avant la PR.
+- **Preuve CI de #21676** : le run 47485573686 a rendu les cinq jobs « Traducteur · » **verts et non sautés**. #21676 est prouvée.
+- **`dev`** : rouge sur « Web · gardes navigateur (Playwright) · tranche 4 » seulement (run 47484406051), étranger à la routine.
+- **Branche** : `claude/determined-volta-p33mtr`.
+- **Objectif** : **#16933**. Le débordement de la voie rapide des sous-titres d'appel se lit sur `GET /metrics` du traducteur.
+- **Relevé** : `translator_pool_rejections_total{pool}` et `translator_queue_depth{pool}` étaient déjà exportés (#3649). Le dépôt ne contient aucun collecteur Prometheus ni règle d'alerte : l'alerte est renvoyée à **#21768** (`sre-infra`).
+- **Livré** (traducteur seulement) :
+  - `translator_caption_fast_lane_overflow_total`, compteur sans étiquette, pré-créé à 0 dans le registre de `/metrics` (`utils/translator_metrics.py`, `count_caption_overflow()`).
+  - `_enqueue_live_caption` l'incrémente au même site que `stats['caption_fast_lane_overflow']`, avant d'enfiler. Aucune clé de `get_stats()` ni aucune série ne change.
+- **Tests** :
+  - Commits : rouge `f45189694` (5 échecs sur 13), vert `a999fda8e`, témoin de la QA `cdd6b73d9`.
+  - Rejoué par l'orchestrateur après fusion de `dev` : `59 passed` sur `test_translator_metrics.py`, `test_call_caption_fast_lane*.py` et `test_fast_lane_quota*.py` (venv réduit, Python 3.13, FastAPI 0.128.0).
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**.
+  - 8 mutations. M2 (compter après l'enfilage) survivait quand la file régulière lève : `/health` et `/metrics` divergeaient. Le témoin `cdd6b73d9` la tue.
+  - Suite élargie (64 fichiers) : la liste des rouges est identique sur la branche et sur `origin/dev`. Ce sont des rouges du venv réduit. Les deux rouges de `test_shutdown_report_bounded_after_cancel.py` sont dans cette liste, et le job « Traducteur · tests Python » de `dev` est vert.
+- **Limites** : la série n'est lue par aucun collecteur tant que #21768 n'est pas livrée.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #16933 n'est pas fusionnée, lire son run `ci.yml` en `workflow_dispatch`. Les jobs « Traducteur · » doivent être verts et non sautés. Fusionner alors la PR.
+1. Le cœur de la routine : **#16615** (voix traduite pendant l'appel). Son critère de fin est une spec validée par le porteur. Un cycle peut en livrer le brouillon : l'état actuel du pipeline sous-titres, les options TTS en flux sous licence gratuite (#9227), les mesures de latence à poser, et la découpe en issues.
+2. Ensuite #21714, #21677, #21536, #21715, #21469, #21466, #21467 et #21628, puis #16681 (mesure d'usage de l'ancien préfixe `call-`).
+
+## Cycle 108 — 2026-12-05
+
+- **Base** : `origin/dev` @ `1649c6b0a`. La PR #21774 (#16933) était fusionnée par le porteur ; #16933 est fermée.
+- **Branche** : `claude/determined-volta-pq9903`.
+- **Objectif** : **#16615** (voix traduite pendant l'appel). Ce cycle livre le **brouillon de spec**, sans code : `docs/superpowers/specs/2026-12-05-voix-traduite-pendant-l-appel-design.md`. Le critère de fin de l'issue reste la validation du porteur, puis l'ouverture des issues de livraison.
+- **Recommandation du brouillon** :
+  - Option B d'abord : synthèse vocale du système, sur l'appareil de l'auditeur, à partir du sous-titre traduit déjà reçu. Aucun coût serveur, aucune contrainte de licence (#9227), seule option compatible E2EE.
+  - Option C (voix clonée Chatterbox en flux, côté serveur) plus tard, si l'usage de B le justifie. Option A (synthèse générique côté serveur) écartée.
+  - Le risque principal est l'écho (le locuteur réentend sa phrase, la reconnaissance de l'auditeur transcrit la synthèse), à mesurer avant tout.
+  - Le réglage devient une 4e valeur `translated-voice` de `CaptionsMode`, sur les trois plateformes.
+- **Constats du code** :
+  - Aucune requête ZMQ « texte → voix » dans le traducteur.
+  - Un verrou global sérialise les synthèses Chatterbox (`chatterbox_backend.py:89`).
+  - Aucune synthèse vocale sur appareil dans le dépôt.
+  - En E2EE, il n'y a aucun sous-titre aujourd'hui, car le locuteur ferme sa capture (`CallCaptionsGate.swift:28`). D'où un incrément préalable : « sous-titres E2EE par data channel seulement ».
+- **Relecture** (`architecte-systeme`, indépendante) : **favorable avec réserves**, 9 réserves. Les 9 sont intégrées dans le second commit. La plus grave était une collision de vocabulaire avec le `CaptionsMode` existant (`original` y signifie « sous-titres en langue d'origine »).
+- **Vérifié par l'orchestrateur** : la porte E2EE de `call-captions-admission.ts:68-76`, `CALL_MAX_PARTICIPANTS = 5`, le verrou Chatterbox, et l'absence de synthèse sur appareil.
+- **Limites** : toutes les latences du brouillon sont des hypothèses. La présence d'un GPU en production n'est pas confirmée. La licence de Chatterbox est écrite Apache 2.0 dans le code et MIT dans #9227, à aligner.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du brouillon n'est pas fusionnée, la faire fusionner (lot documentaire, CI verte).
+1. #16615 attend la validation du porteur (6 questions au § 6 du brouillon). **Ne pas ouvrir les issues de livraison avant.**
+2. Sans réponse : #21714, #21677, #21536, #21715, #21469, #21466, #21467, #21628, puis #16681.
+
+## Cycle 109 — 2026-12-05
+
+- **Base** : `origin/dev` @ `1e4827395`. #16615 attend toujours la validation du porteur (aucun retour sur la PR #21830, fusionnée).
+- **Objectif** : **#20419**. Le panneau des sous-titres web fait tomber ses points d'attente SEUL à l'échéance, et un test le prouve sans rerendu manuel.
+- **Branche** : `claude/determined-volta-c109`.
+- **Livré** (web seulement) :
+  - `CallCaptionsPanel` reçoit `timer?: CaptionsTimer` (`{ now(), schedule(ms, fn) => cancel }`) à la place de `clock?: () => number`. `useWaitingClock` lit l'échéance ET programme son réveil sur le même objet : un délai compté sur une horloge part sur le minuteur qui avance avec elle.
+  - Défaut `monotonicTimer` = `monotonicClock` + vrai `setTimeout`/`clearTimeout` : la production ne change pas. Le seul hôte (`call-screen.tsx` via `CallCaptionsSlot`) ne passait pas `clock`.
+  - Le harnais `call-engine-harness.ts` rend `timer`, qui passe par `deps.schedule`/`deps.cancel` et avance avec `h.advance`.
+- **Tests** :
+  - Rouge `d505fa545` (1 échec sur 42 : `data-leaving` reste `false`), vert `71952b061`, témoins de la QA `90f594a1b`.
+  - Rejoué par l'orchestrateur sur l'arbre fusionné (`dev` @ `66e36a275`) : `44 pass, 0 fail` sur `call-captions-panel.test.tsx`.
+  - QA : `bun test src/components/call- src/lib/calls` 3533 pass / 0 fail (234 fichiers) ; `tsc --noEmit` vert. Bun local 1.4.4.
+  - Poids : `call_captions_panel` 2,07 → 2,10 Ko (plafond 3), `call_engine` 14,85 Ko (plafond 16). `profile` et `user_profile` dépassent déjà sur `dev` (#21868), sans lien.
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**. 7 mutations. M2 (effet sans dépendances), M6 (annulation retirée) et M7 (sans `next`) survivaient au témoin livré. Les deux témoins de `90f594a1b` (deux échéances échelonnées, réveils armés comptés, 0 après démontage) les tuent.
+- **`dev`** : rouge sur Qualité TS, voie de parité et Playwright tranches 2 et 4 (run 47525810282), étranger à la routine. La PR attend donc une CI verte.
+- **Limites** : non rejoué sous bun 1.3.14 ; aucun test navigateur réel.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20419 n'est pas fusionnée : fusionner `dev` dans la branche, lire sa CI (« Tests · web » et la voie de parité), fusionner au vert, fermer #20419.
+1. #16615 attend toujours le porteur. Sans réponse : #20335 (le jumeau iOS de ce lot, à coordonner avec la routine iOS), #21714, #21677, #21536, #21715, #21469, #21466, #21467, #21628, puis #16681.
+
+## Cycle 110 — 2026-12-05
+
+- **Base** : `origin/dev` @ `ca36a5491`, puis `7d2044709` fusionnée dans la branche avant la PR. La PR #21937 du cycle 109 (#20419) a été fusionnée le 2026-12-05 à 17:44 UTC (`d7bb8f55e`) par la boucle de fusion, qui y avait ajouté un correctif étranger au lot (#22002, rangée d'actions du fil à 320 px).
+- **Branche** : `claude/determined-volta-c110`.
+- **Objectif** : **#21715** et **#21714**, même fichier `services/translator/src/utils/served_audio_response.py`.
+- **Livré** (traducteur seulement) :
+  - #21715 : `_chunks` journalise en `ERROR` une `OSError` de `pread`, avec le nom servi (déjà admis par la garde, jamais le chemin), l'errno symbolique et l'offset, puis la relance. Sous une spec ASGI ≥ 2.4, Starlette change toute `OSError` de l'envoi en `ClientDisconnect` (`starlette/responses.py:273-276`, Starlette 1.10.0 installée par `requirements.txt`, et non 0.50 comme le dit l'issue). Une vraie coupure client n'est pas journalisée comme erreur d'E/S.
+  - #21714 : la docstring attribue la sûreté au protocole `_Descriptor` ; l'attente abritée n'est qu'une commodité, qu'un second `Task.cancel()` natif traverse.
+  - Contrat HTTP, fermeture unique du descripteur et sûreté de #21676 inchangés.
+- **Tests** :
+  - Rouge `cc13b52f2` (2 échecs sur 76), vert `64405ba1a` ; témoins #21714 `576dca8e3` (double annulation : verte sur l'ancien code, test de caractérisation ; docstring : rouge puis verte), docstring `dc69c0368` ; témoin de la QA `a178bb352`.
+  - Rejoué par l'orchestrateur sur l'arbre fusionné avec `dev` @ `7d2044709` : `79 passed` sur `test_served_audio*` + `test_audio_file*` (venv réduit, Python 3.13, FastAPI 0.162.5, Starlette 1.10.0).
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves** (procédure : fusion de `dev`, poussée du témoin — toutes deux faites).
+  - 11 mutations, toutes tuées. M10 (`except BaseException` journalisant l'annulation) survivait aux témoins du lot ; `a178bb352` la tue.
+  - Suite large, un processus par fichier : 0 rouge introduit (2984 passed sur l'arbre fusionné contre 2977 sur `dev`, +7 = les témoins du lot). Les 19 fichiers non verts sont les mêmes des deux côtés (venv réduit, réseau, ZMQ).
+- **Limites** : rien vérifié sous uvicorn réel ni en déploiement ; uvicorn peut journaliser autre chose en plus du nôtre.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 110 n'est pas fusionnée, lire son run `ci.yml` : les jobs « Traducteur · » doivent être verts et non sautés.
+1. #16615 attend toujours la validation du porteur (brouillon de spec, PR #21830 fusionnée). Ne pas ouvrir les issues de livraison avant.
+2. Sinon : #21677, #21536, #21469, #21466, #21467, #21628, puis #16681.
+
+## Cycle 111 — 2026-12-05
+
+- **Base** : `origin/dev` @ `68487b8e4`. `dev` @ `2d73b695e` est fusionnée dans la branche (`382bb0aa1`) avant la PR. La PR #22040 du cycle 110 (#21715, #21714) a été fusionnée le 2026-12-05 à 19:49 UTC.
+- **Branche** : `claude/determined-volta-c111`.
+- **Objectif** : **#21469**. La garde de chemin du traducteur refuse une boucle de liens quelle que soit la version de Python.
+- **Livré** (traducteur seulement, `services/translator/src/utils/path_guard.py`) :
+  - La racine et le candidat sont résolus avec `strict=True`.
+  - Un candidat qui existe doit se résoudre entièrement. Un lien pendant ou une boucle lève, donc refus.
+  - Un candidat absent (`os.lstat` lève `FileNotFoundError`), c'est-à-dire le dossier de cache à créer, se juge sur son parent résolu strictement.
+  - Toute autre `OSError`, `RuntimeError` ou `ValueError` (octet nul) refuse.
+- **Tests** :
+  - Rouge `b008e1440` : 3 échecs sous 3.13, 0 sous 3.11, ce qui prouve la dépendance à la version.
+  - Vert `7f3b9bf2e`.
+  - Témoins de l'audit `c6941f601`.
+  - Octet nul : rouge `b7bec55d1` (1 échec sous 3.10, 3.11 et 3.13), vert `c7e6d64d8`.
+  - Rejoué par l'orchestrateur sur l'arbre fusionné : `145 passed` sous 3.10 et 3.13, sur `test_path_guard_link_loops`, `test_voice_cache_guard*` et `test_audio_file_path_guard`. Le spécialiste a aussi mesuré `145 passed` sous 3.11.
+- **Audit** (`auditeur-adversarial`, indépendant) : **favorable avec réserves**.
+  - Rien d'exploitable depuis un canal non fiable : la forme `[A-Za-z0-9_-]{1,64}` exclut `/`, `.` et l'octet nul.
+  - Les TOCTOU et le lien `user_a` → `user_b` restent possibles, mais exigent un accès en écriture au cache. Ils précèdent le lot.
+  - Avant l'ajout de ses témoins, 4 mutants sur 7 survivaient, dont le retour au code de `dev` sous 3.10 et 3.11. Ses témoins les tuent tous.
+  - Réserve « octet nul accepté » : corrigée dans ce cycle.
+- **Limites** :
+  - Une racine de cache absente est maintenant refusée (fail-closed), alors que `dev` l'acceptait. Les deux services la créent à l'initialisation.
+  - La CI tourne en 3.10 et l'image en 3.11 : écart antérieur au lot, ouvert en **#22078**.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 111 n'est pas fusionnée, lire son run `ci.yml`. Le job « Traducteur · tests Python » doit être vert et non sauté.
+1. #16615 attend toujours la validation du porteur. Ne pas ouvrir les issues de livraison avant.
+2. Sinon : #21677, #21536, #22078 (avec #21466, même nature), #21467, #21628, puis #16681.
+
+## Cycle 112 — 2026-12-05
+
+- **Base** : `origin/dev` @ `990c1a56c`, puis `7be484100` fusionnée dans la branche avant la PR. La PR #22079 du cycle 111 (#21469) a été fusionnée le 2026-12-05 à 21:35 UTC.
+- **Branche** : `claude/determined-volta-c112`.
+- **Objectif** : **#21677** et **#21536**. Le lot ne touche que les témoins et la documentation du traducteur. Le seul changement de `src/` est une docstring.
+- **Livré pour #21677** :
+  - R3 : `tests/test_served_audio_response_short_read.py`. Le fichier est tronqué puis regrandi entre deux blocs ; le corps servi doit rester un préfixe contigu du contenu admis.
+  - R2 : deux témoins de caractérisation (fichier rétréci, fichier vidé). Le corps est un préfixe, rien ne le bourre, et la génération se termine.
+  - Décision : `services/translator/decisions/2026-12-05-un-fichier-servi-qui-retrecit-rend-un-corps-tronque-21677.md`. Un corps complet n'est garanti que par des producteurs qui écrivent dans un temporaire puis font `os.replace`.
+  - Les producteurs TTS écrivent aujourd'hui en place (`synthesizer.py:470, 546, 616`). Le correctif est ouvert en **#22128**.
+- **Livré pour #21536** :
+  - `tests/fifo_bound.py` : l'appel tourne dans un fil daemon, attendu par `join(2 s)`. Si le fil est encore en vie, la borne ouvre un écrivain non bloquant pour libérer le tube.
+  - Les deux témoins FIFO du traducteur utilisent cette borne.
+  - Aucune nouvelle dépendance : `pytest-timeout` n'est pas ajouté.
+- **Tests** :
+  - Commits du spécialiste : `4751c92e4`, `90ac49e39`, `912c2d611`. Témoins de la borne ajoutés par la QA : `a4029dd08`, `0c37161ff`.
+  - Il n'y a pas de commit rouge, parce que le code était déjà correct. La preuve vient des mutations appliquées à la main.
+  - Mutation R3 : le témoin `short_read` rend 1 rouge.
+  - Mutation M10 (`O_NONBLOCK` retiré) : le témoin d'avant le lot bloquait jusqu'à être tué à 60 s (exit 124). Il rend maintenant un rouge en 2 à 6 s.
+  - Rejoué par l'orchestrateur sur l'arbre fusionné : `85 passed` sur `test_served_audio_response_*`, `test_audio_file_*` et `test_fifo_bound.py` (venv réduit, Python 3.13, FastAPI 0.162.5, Starlette 1.10.0).
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**.
+  - 16 mutations. Deux survivantes sont des mutants équivalents (C2 : bloc vide envoyé ; C6 : `break` au lieu de `return`).
+  - F4 et F6 (la borne avale l'erreur, la libération ne fait rien) survivaient. `test_fifo_bound.py` les tue.
+  - 10 passes sur 10 sous charge CPU, sans aucune instabilité.
+  - Réserve a : « le serveur coupe » n'est pas mesuré contre uvicorn. La docstring et la décision le donnent désormais comme une hypothèse.
+  - Réserve b : les témoins R2 et R3 sont sautés hors Linux (`/proc`).
+  - Réserve c : la décision cite maintenant #22128.
+- **Rouge de `dev` traité dans le même lot (#22144)** : le run 47589056158 de `dev` (sha `78d9d4ce`) a rendu « Traducteur · tests Python » rouge sur `test_no_descriptor_leaks_when_translated_is_absent_or_a_link` (`53 == 54`). Le témoin comptait tous les descripteurs du processus.
+  - `c50534233` : `_open_fds_under(tmp_path)` ne liste plus que les cibles sous la racine du test, et deux témoins gardent ce helper.
+  - Mutations qui retirent un `os.close` (`served_audio_response.py:89`, `audio_file_guard.py:85`, `audio_file_guard.py:100`) : 18, 5 et 1 rouges.
+  - L'ancien compte global, remis dans le nouveau témoin, reproduit la signature de la CI (`12 == 13`).
+  - 87 passed, 5 passes de suite, rejoué par l'orchestrateur sur l'arbre fusionné.
+- **Limites** :
+  - La combinaison F2 + M10 fige encore la suite. Seul le `timeout-minutes` du job CI la borne.
+  - Rien n'a été vérifié sous un serveur HTTP réel.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 112 n'est pas fusionnée, lire son run `ci.yml`. Le job « Traducteur · tests Python » doit être vert et non sauté.
+1. #16615 attend toujours la validation du porteur. Ne pas ouvrir les issues de livraison avant.
+2. Sinon : #22128 (écriture atomique des producteurs TTS, suite directe de ce cycle), #22078 avec #21466, #21467, #21628, puis #16681.
+
+## Cycle 113 — 2026-12-06
+
+- **Base** : `origin/dev` @ `b556a82b7`.
+- **PR du cycle 112** : la PR #22129 (#21677, #21536, #22144) avait des rouges web sur son run `workflow_dispatch` 47594906749 (`StoryComposeScreen`, Playwright tranches 2 et 4). Ils sont étrangers au lot, et `dev` était rouge sur les mêmes jobs (run 47589056158). `dev` a été fusionnée dans sa branche (`77e60e302`) et `ci.yml` relancé (run 47598978736).
+- **Branche** : `claude/determined-volta-c113`.
+- **Objectif** : **#21467**, l'audio multi-locuteurs s'écrit sous la racine que sert `GET /v1/audio`.
+- **Livré** (traducteur seulement) :
+  - `src/utils/served_audio_root.py` est la seule source de la racine servie : `served_audio_root()` lit `OUTPUT_DIR` à chaque appel et garde le même défaut `<translator>/outputs/audio` ; `SERVED_AUDIO_SUBDIRS = ("translated",)`.
+  - La route (`audio_api.py`) et le producteur multi-locuteurs (`multi_speaker_processor.py`) consomment ce module. Le producteur écrit sous `<racine>/translated/` et crée le dossier, au lieu de `<CWD>/generated/audios/translated`.
+  - Le nom `{message_id}_{attachment_id}_{lang}_multi.mp3` et `audio_url=/audio/<nom>` ne changent pas.
+  - Le seul relais de l'`audio_url` est la passerelle (`AudioTranslateService.ts:855`), qui recopie la chaîne. `postAudioResult.ts` ne s'en sert que comme drapeau.
+- **Correction de la fiche** : le synthétiseur n'écrit pas sous `OUTPUT_DIR`, il écrit sous `TTS_OUTPUT_DIR`, et il annonce `/outputs/audio/translated/<nom>`, une adresse qu'aucune route ne sert. Ouvert en **#22156**.
+- **Tests** :
+  - Commits : rouge `8f99c8a5e` (2 échecs sur 3 : le fichier part sous le CWD, la route rend 404), vert `6dcdc48c7`, témoins de la QA `2a75e0557`.
+  - Rejoué par l'orchestrateur : `6 passed` sur `test_multi_speaker_served_audio.py` (venv réduit, Python 3.13, FastAPI 0.162.5).
+  - Image : `chown -R translator /workspace` précède `USER translator`, donc le dossier par défaut est créable.
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**.
+  - 11 mutations. M5 (défaut relatif au CWD) et M6 (la route garde un défaut divergent) survivaient aux témoins de l'auteur ; `2a75e0557` les tue.
+  - 18 fichiers voisins : les rouges sont identiques sur `dev` et sur la branche, à l'identifiant près (`langdetect` absent, FastAPI 0.162.5 contre APIRouter, tous deux dus au venv réduit).
+  - Réserve préexistante : les identifiants ZMQ ne sont pas validés avant de composer le chemin écrit. Ouvert en **#22157**.
+- **Limites** : rien vérifié en image Docker réelle. Le témoin de bout en bout sans `OUTPUT_DIR` écrit dans le dossier par défaut du dépôt et nettoie après lui, ce qui exclut une exécution parallèle.
+
+- **CI à la clôture** :
+  - **#22129** (run 47598978736) : les 5 jobs « Traducteur · » sont verts. Rouges : « Tests · web » (avatar de l'en-tête du fil, #10300) et Playwright tranche 2. Ces deux jobs sont rouges sur `dev` aussi (run 47590694987).
+  - **#22158** (run 47600773992) : mêmes rouges web. En plus, « Traducteur · tests Python » a 1 échec sur 3 254 : `TestNoDescriptorLeaks::test_after_serving_and_after_every_refusal` (`57 == 58`). C'est le témoin instable #22144, corrigé par #22129 qui n'est pas encore fusionnée.
+  - Aucune des deux PR n'est fusionnée, puisque la routine ne fusionne qu'au vert. Les deux PR portent un commentaire qui le dit.
+
+### Cycle suivant : par où reprendre
+
+0. Fusionner les PR #22129 (cycle 112) et celle du cycle 113 si leurs jobs « Traducteur · » sont verts et non sautés. Un rouge web hérité de `dev` ne bloque pas un lot traducteur, mais il se constate sur le run de `dev`.
+1. #16615 attend toujours la validation du porteur. Ne pas ouvrir les issues de livraison avant.
+2. Sinon : #22157 (sécurité, P1), #22156, #21628 (à rouvrir une fois les producteurs alignés), #22128, #22078 avec #21466, puis #16681.
+
+## Cycle 114 — 2026-12-06
+
+- **Base** : `origin/dev` @ `3e96d7116`, puis `e7c106bfda` fusionnée dans la branche avant la PR. Les PR des cycles 112 (#22129) et 113 (#22158) sont ouvertes. #22129 n'est rouge que sur « Web · gardes navigateur (Playwright) · tranche 2 », le cliquet de mots `settings-notifications-volet` (47 pour un budget de 45). Ce rouge est aussi celui de `dev` (run 47602006749), il est suivi par #22168 et il est étranger au traducteur. #22158 avait sa CI en file au démarrage.
+- **Branche** : `claude/determined-volta-c114`.
+- **Objectif** : **#22128**. Une resynthèse ne tronque jamais un audio traduit qu'un lecteur est en train d'envoyer.
+- **Livré** (traducteur seulement) :
+  - `src/utils/served_file_publication.py` contient trois fonctions :
+    - `private_twin` : un jumeau `.{stem}.{uuid}.{ext}` dans le même dossier, dont le point initial fait refuser le nom par la garde du fichier servi ;
+    - `publish` : un seul `os.replace` ;
+    - `discard` : supprime le fichier sans relever d'erreur.
+  - `Synthesizer.synthesize_with_voice` : backend, concaténation, `_adjust_speed` et `_convert_format` travaillent sur le jumeau. La publication sous le nom servi se fait à la fin, et un `finally` nettoie les fichiers de travail, y compris sur annulation.
+  - Le chemin, l'extension servie et le repli WAV ne changent pas.
+  - **Changement assumé (fail-closed)** : un backend qui « réussit » sans écrire de fichier fait maintenant échouer la synthèse. Avant, il rendait un chemin absent ou périmé.
+- **Tests** :
+  - Commits : rouge `4b5c86e28` (6 échecs sur 8), vert `f1ea7a2ea`, témoins de la QA `30ae1ba36` (M9 jumeau hors dossier et M10 jumeau sans uuid survivaient), doubles de `test_14`/`test_24` corrigés et témoin fail-closed `296618e69` (rouge sur `dev` : `DID NOT RAISE`, ×2).
+  - Rejoué par l'orchestrateur sur l'arbre fusionné : `114 passed, 1 skipped` (`test_synthesizer_atomic_publication`, `test_14`, `test_24`, `test_31`, `test_20`). Venv réduit, Python 3.13.
+  - Comparaison de 54 suites (synthèse, TTS, pipeline audio), branche contre `dev` : listes de rouges identiques (60 rouges des deux côtés, tous dus au venv réduit). La branche a 13 verts de plus : ce sont les témoins du lot.
+- **QA** (`qa-regression`, indépendante) : d'abord **défavorable**. Les doubles de `test_14` et `test_24` n'écrivaient pas de fichier : deux rouges en CI. Le spécialiste les a corrigés, et l'orchestrateur a vérifié ces deux suites ci-dessus. 13 mutations, dont 12 tuées. M13 (`unlink` puis `replace`, 404 transitoire) survit : elle n'est pas observable sans injecter une course.
+- **Réserves ouvertes en issues** : #22175 (repli VITS qui rend `temp_vits_path`), #22176 (fichiers de travail orphelins après un arrêt brutal, `segments/…_full.wav` partagé), #22177 (`multi_speaker_processor` publie en place, après #22158), #22178 (en repli WAV, `audio_url` et `format` ne désignent pas le fichier publié).
+- **Limites** : suite traducteur complète non rejouée en local, par manque de mémoire dans le conteneur. La décision `2026-12-05-…-21677.md` (sur #22129) dira, une fois les deux PR fusionnées, que `synthesizer.py` publie atomiquement.
+
+### Cycle suivant : par où reprendre
+
+0. Faire fusionner les PR ouvertes de la routine : #22129 (au vert une fois #22168 réglée), #22158, puis celle de ce cycle. Le job « Traducteur · tests Python » doit être vert, non sauté, et montrer `test_synthesizer_atomic_publication` en passed.
+1. Après #22129 : ajouter dans la décision 21677 que `synthesizer.py` publie atomiquement. Après #22158 : #22177.
+2. #16615 attend toujours la validation du porteur.
+3. Sinon : #22175, #22176, #22178, #22078 (avec #21466), #21628, puis #16681.
+
+## Cycle 115 — 2026-12-06
+
+- **Base** : `origin/dev` @ `4d8b735a2`.
+- **Branche** : `claude/determined-volta-c115`.
+- **PR des cycles 112, 113 et 114** (#22129, #22158, #22189) : toutes trois rouges sur un seul job, « Web · gardes navigateur (Playwright) · tranche 2 » (cliquet des mots, `settings-notifications-volet` à 47 pour un budget de 45). `dev` est rouge sur le même job (run 47611870041). Le rouge est suivi par #22168 et attend une décision du porteur (#22180). Il est étranger au traducteur. Ces PR restent ouvertes.
+- **Objectif** : **#3575**. Un raccroché avant l'accusé de `call:initiate` émet un seul `call:end`.
+- **Constat** :
+  - Le défaut existait côté web (`apps/web/src/lib/calls/engine.ts`, `start`). `leaveServer` ne fait rien sans `callId`, et l'accusé tardif était abandonné en silence. L'appelé sonnait donc jusqu'au délai du serveur.
+  - La passerelle était déjà correcte : `call:end` sur une session en sonnerie la termine (statut `missed`), et un second `call:end` lève `CallAlreadyEndedError`.
+  - iOS est déjà correct (`CallOutgoingDial.swift:274-280`). Android a le même défaut : **#22195**.
+- **Livré** (web seulement, aucun événement ni aucune charge ne change) :
+  - Un accusé qui nomme une session abandonnée la ferme par un seul `call:end { callId }`, sans relancer la sonnerie de retour, le battement ni le minuteur.
+  - `acquire` n'adopte plus le flux d'un appel abandonné pendant l'attente, et son échec tardif ne termine plus l'appel suivant.
+  - `start`, `joinExisting` et `accept` rendent ce flux tardif par `releaseStale` : micro coupé, pistes vidéo rendues au port d'effets.
+  - Un décroché déjà raccroché n'émet plus de second `call:end {reason:'rejected'}`.
+- **Tests** :
+  - Commits : rouge `5aec77ba6` (3 échecs sur 5), vert `74be17016`, caractérisation passerelle `5a71cf41d` (vraies sockets Socket.IO, un seul `call:ended` chez l'appelé). Témoins de la QA `339a69d75`, rouges des réserves `366f43b7b` et `3d70f7782` (5 échecs sur 9), vert `3fe1f1e42`.
+  - Rejoué par l'orchestrateur : `bun test src/lib/calls src/components/call-` donne `3605 pass, 0 fail` (243 fichiers), sous bun 1.4.4.
+  - La QA a joué les suites d'appel web sous bun 1.3.14, avant le correctif des réserves : `3600 pass, 0 fail`. Côté passerelle : `22 suites, 443 tests` verts.
+  - `tsc --noEmit` vert. `engine.ts` fait 1168 lignes, et le chunk `call_engine` pèse 14,93 Ko.
+- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**.
+  - 12 mutations : 4 survivaient au lot (M3, M6, M8, M10), et les témoins `339a69d75` les tuent. M7 est présumée équivalente. M11 n'est pas observable seule.
+  - Réserve 1 : course où le micro tardif de A écrasait celui de B, si bien que B ne se connectait jamais. Le lot l'aggravait. Corrigée.
+  - Réserve 2 : un échec tardif de A terminait B. Antérieure au lot, corrigée aussi.
+- **Limites** :
+  - Raccroché avant l'accusé de `call:join`, et accusé de `call:initiate` jamais reçu : **#22196**, en partie seulement (la partie micro est réglée ici).
+  - Le statut terminal d'un appel jamais décroché est `missed`, pas `ended` comme le dit le critère de l'issue (choix existant de `CallService.endCall`).
+  - Pas de test en navigateur réel.
+
+### Cycle suivant : par où reprendre
+
+0. Une fois #22168 réglée (décision #22180), faire fusionner, dans l'ordre : #22129, #22158, #22189, puis la PR de ce cycle. Chacune doit d'abord refusionner `dev`, car toutes touchent `STATE.md`.
+1. **#22195** (Android, même défaut, appel fantôme et médias lancés après raccroché) : à prouver par `android.yml` en `workflow_dispatch`.
+2. **#22196** (web, raccroché avant l'accusé de `call:join`).
+3. #16615 attend toujours le porteur. Sinon : #22175, #22176, #22178, #22078 (avec #21466), #21628, puis #16681.
+
+## Cycle 116 — 2026-12-06
+
+- **Base** : `origin/dev` @ `cfdca61ec`. `dev` est rouge sur « Web · gardes navigateur (Playwright) · tranche 2 » (`ECHEC settings-notifications-volet : 47 mots au premier écran pour un budget de 45`, #22168, décision porteur #22180 en attente), donc toute PR du dépôt l'est aussi sur ce job.
+- **Branche** : `claude/determined-volta-fsjgca` (journal seulement).
+- **Objectif** : aucun nouveau lot. Les quatre PR des cycles 112 à 115 (#22129, #22158, #22189, #22202), chacune avec une QA indépendante favorable, se bloquaient entre elles : toutes ajoutaient leur section à ce fichier, donc la fusion de l'une mettait les trois autres en conflit et relançait 85 min de CI.
+- **Livré** :
+  - Chaque branche a reçu un commit qui retire ses ajouts à `STATE.md`, puis `dev` @ `cfdca61ec` fusionnée (aucun conflit). Leurs fichiers de code sont disjoints : les quatre PR peuvent maintenant fusionner dans n'importe quel ordre sans refusionner `dev`.
+  - Les quatre sections de cycle sont reportées ci-dessus, telles qu'écrites, dans l'ordre.
+- **Tests sur l'arbre fusionné** (agent Intégration, venv réduit Python, `--no-cov`) :
+  - c112 `18ca73b8a` : `27 passed` ; c113 `20d2e24a7` : `6 passed` (rejoué par l'orchestrateur : `6 passed in 0.39s`) ; c114 `fe01a544d` : `105 passed, 1 skipped` (paquet TTS absent) ; c115 `b3eef5448` : web `bun test src/lib/calls` 2583 pass / 0 fail sous bun 1.4.4 et 1.3.14, passerelle `call-end-before-ack-e2e` 1 passed.
+- **Non fait** : aucune fusion. Le cycle 115 a fixé d'attendre #22168 ; ce cycle s'y tient.
+
+### Cycle suivant : par où reprendre
+
+0. Lire la CI des quatre PR. Dès que #22168 est réglée et qu'une PR est verte, la fusionner (plus besoin d'ordre). Une PR qui reçoit une nouvelle fusion de `dev` n'a plus de conflit `STATE.md`.
+1. **Ce journal ne s'écrit plus dans les branches de lot** : une section de cycle s'ajoute à la branche du journal (celle de ce cycle tant que sa PR n'est pas fusionnée), jamais dans la PR d'un lot.
+2. Puis : **#22195** (Android, via `android.yml` en `workflow_dispatch`), **#22196** (web), #16615 (attend le porteur), #22175, #22176, #22178, #22078 (avec #21466), #21628, #16681.
+
+## Cycle 117 — 2026-12-06
+
+- **Base** : `origin/dev` @ `c298227ef`. `node scripts/ci/dev-verte.mjs` rend VERT (run 47649683505) : le rouge Playwright tranche 2 (#22168) qui bloquait les PR des cycles 112 à 115 n'est plus sur `dev`.
+- **Branche** : `claude/determined-volta-1t2u6g` (journal seulement).
+- **Objectif** : aucun nouveau lot (priorité 1 : finir les lots ouverts). Faire fusionner #22129, #22158, #22189 et #22202.
+- **Fait** (agent Intégration) :
+  - `dev` @ `c298227ef` fusionnée dans les quatre branches, sans conflit, sans rebase ni force-push. Têtes : c112 `788dfc3c37`, c113 `6bd0e5c8bc`, c114 `17c39174e3`, c115 `96c6eb4bb7`.
+  - Témoins rejoués sur l'arbre fusionné : c112 `27 passed` ; c113 `6 passed` ; c114 `92 passed, 14 skipped` ; c115 web `3605 pass, 0 fail` (bun 1.4.4) et passerelle `call-end-before-ack-e2e` `1 passed`.
+  - `ci.yml` dispatché à 14:34 UTC : runs 47661805216 (c112), 47661807406 (c113), 47661809666 (c114), 47661811810 (c115).
+- **État à 16:41 UTC** (runners GitHub très en file) : aucune PR fusionnée.
+  - c112 et c113 : runs en cours, aucun job en échec.
+  - c114 : attempt 1 rouge par coupure d'infrastructure (`The runner has received a shutdown signal` sur « Tests · gateway · tranche 2/3 », aucun test tombé), attempt 2 en cours.
+  - c115 : attempt 1 rouge sur deux jobs hors périmètre, verts sur le dernier `push` de `dev` (47655223380), donc instables : « Web · gardes navigateur (Playwright) · tranche 4 » (`check-discover`, une seule combinaison clair 390×844 sur huit) et « Tests · web » (`39270 pass, 0 fail, 1 error` : `ReferenceError: window is not defined` à `use-live-announcer.ts:90`, minuteur qui survit à `stories-mine-screen.test.tsx`). Attempt 2 en cours.
+- **Fusions** (orchestrateur, 17:25 UTC, les quatre runs verts, jobs « Traducteur · » et « Tests · web » exécutés, `Verdict CI` vert, SHA de tête épinglé à la fusion) :
+  - #22129 → `a592d2e903` ; #22158 → `4c54c791c8` ; #22189 → `62fb2728bf`. Les trois sont dans `dev`.
+  - #21677 et #21536 fermées à la main : le format `**Closes**: #n` de la PR ne ferme pas l'issue. #22128, #21467 et #22144 étaient déjà fermées.
+  - Suppression des branches distantes c112 à c114 : refusée par le proxy (403). À faire par le porteur ou une session qui en a le droit.
+- **#22202 non fusionnée** : sa branche a reçu une nouvelle fusion de `dev` (`1a5007807b`, 16:53 UTC) après le run vert sur `96c6eb4bb7`. Les deux dispatchs sur la nouvelle tête (47675803861, 47679066807) ont été **annulés** sans qu'aucun job ne rende de verdict (le second à 18:51 UTC). La cause de l'annulation n'est pas lisible dans l'API. Le diff du lot n'a pas changé (seul `dev` est entré), mais la règle est de ne fusionner qu'au vert sur la tête.
+- **Instabilités vues sur l'attempt 1 de c115**, vertes à l'attempt 2 : `check-discover` (clair 390×844) et le minuteur de `use-live-announcer.ts:90` qui survit à `stories-mine-screen.test.tsx`. Aucune issue ouverte, puisqu'elles ne sont pas retombées.
+
+### Cycle suivant : par où reprendre
+
+0. **#22202** : redispatcher `ci.yml` sur `claude/determined-volta-c115` (refusionner `dev` d'abord si elle a avancé) et fusionner au vert en épinglant le SHA de tête. Fermer #3575 à la main si le mot-clé ne la ferme pas.
+1. Ménage : `git worktree remove /home/user/v2_meeshy-integ` s'il existe ; branches distantes c112 à c114 à supprimer.
+2. Après #22129 : ajouter à la décision 21677 que `synthesizer.py` publie atomiquement (#22189 fusionnée). Après #22158 : **#22177**.
+3. Puis : **#22195** (Android), **#22196** (web), #16615 (attend le porteur), #22157, #22156, #22175, #22176, #22178, #22078 (avec #21466), #21628, #16681.
+
+## Cycle 117 — 2026-12-06
+
+- **Base** : `origin/dev` @ `4c54c791c`. Le porteur a fusionné les PR des cycles 112 à 115 (#22129, #22158, #22189, #22202).
+- **Branche** : `claude/determined-volta-c117`. Le journal est sur `claude/determined-volta-jgw2i9`.
+- **Objectif** : **#22195**. Sur Android, un raccroché avant l'accusé de `call:initiate` ferme la session et n'ouvre aucun média.
+- **Livré** (`CallViewModel.kt` seulement, aucune charge socket ne change) :
+  - `startGeneration` augmente à chaque `start` admis, entrants compris.
+  - Un résultat d'initiate dont la génération est périmée, ou dont l'appel n'est plus actif, passe par `settleLateInitiate`. Un `Success` y donne un seul `endReconciler.end(ack.callId)`, sans `callId` posé, sans média, ICE ni TURN. Les échecs tardifs ne font rien, et n'échouent plus le rappel suivant (défaut trouvé en route).
+  - Fusionné par le porteur (#22362, `e06671ef64`) **avant la QA et avant le vert des tests**.
+- **Tests** :
+  - Rouge prouvé par le run `android.yml` 47680395649 : « 1618 tests completed, 3 failed », tous dans `CallViewModelLateInitiateAckTest`, faute de `call:end`.
+  - `assembleDebug` est vert sur le correctif (run 47688016390).
+  - **Le vert de `:feature:calls:testDebugUnitTest` n'est pas prouvé.** `dev` est rouge d'abord sur `:sdk-ui` (#22331, soldée par #22379), puis sur `:core:network` (#22390, routes « Tu as la charge ? » non classées). Gradle tourne sans `--continue` et s'arrête au premier rouge. Run 47692958058 : les témoins compilent (0 erreur).
+- **QA** (`qa-regression`, statique, après la fusion) : **favorable avec réserves**.
+  - Pas de course : la reprise se fait sur le dispatcher Main.
+  - Même comportement qu'iOS.
+  - 9 mutations : M8 (génération augmentée avant l'admission) et M9 (génération augmentée seulement dans `startOutgoing`) survivaient. Elles sont tuées par deux témoins, dans la PR brouillon **#22394**.
+  - Réserve ouverte en **#22400** (ViewModel détruit pendant la numérotation).
+- **Écarté** : le correctif #22331 de la routine (`1ca2591414`) faisait doublon avec #22379. Il est abandonné, et #22331 est fermée.
+
+### Cycle suivant : par où reprendre
+
+0. Si #22390 est soldée sur `dev`, fusionner `dev` dans `claude/determined-volta-c117`, lancer `android.yml` en `workflow_dispatch`, et lire `:feature:calls:testDebugUnitTest`. `CallViewModelLateInitiateAckTest` doit montrer 7 tests passés. Puis sortir #22394 du brouillon et la fusionner au vert. Si un rouge apparaît sur les 5 témoins déjà sur `dev`, il est P0.
+1. **#22196** (web, raccroché avant l'accusé de `call:join`), maintenant que #22202 est sur `dev`.
+2. #22400, #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.
+
+## Cycle 118 — 2026-12-06
+
+- **Base** : `origin/dev` @ `fe3165949`. Deux sessions de la routine ont écrit chacune un « cycle 117 » : la fusion des PR 112 à 115 (`1t2u6g`), puis #22195 Android (`c117`, journal `jgw2i9`, #22404). Les deux sections sont sur `dev`.
+- **Branche** : `claude/determined-volta-c118` (lot), `claude/determined-volta-ft1n98` (journal).
+- **Objectifs** : finir #22394 (témoins Android de #22195), puis **#22196** (web, raccroché avant l'accusé de `call:join`).
+- **#22394** : fusionnée par le porteur à 20:45 (`d9a36a857`), sur une branche qui contenait `dev` @ `fe3165949`.
+  - Run `android.yml` 47700160796 sur `d9a36a857` : `:feature:calls:testDebugUnitTest` a tourné, sans échec. Le compte exact « 7 passés » n'est pas lisible ici, car le téléchargement de l'artefact de rapports est refusé par le proxy (403).
+  - Le seul rouge était `:core:network` : `RouteManifestRatchetTest`, deux routes « Tu as la charge ? » classées deux fois par #22407 et #22376. Il était identique sur le `push` de `dev` et il est déjà corrigé sur `dev` (`caa978ad5`).
+- **#22196 livré** (PR #22439, tête `326349d59`, fusionnée par le porteur à 21:26, `1b0a95973`). Ne touche que `apps/web/src/lib/calls/engine.ts` (1196 lignes) et le banc. Aucun événement ni aucune charge ne change.
+  - `joinExisting`, `joinLive` et `accept` passent par `requestJoin`, et la jointure est notée « en vol » pendant l'attente.
+  - Un raccroché pendant l'attente n'émet plus rien tout de suite. Le `call:end {callId}` dû part une seule fois après l'accusé, si la jointure a pu être admise (accusé positif ou `NO_ACK`). Il ne part jamais sur un refus, ni si le même appel a été rejoint entre-temps.
+  - Défaut réel sur `dev` : `joinExisting` et `accept` émettaient `call:end` avant l'accusé, en course avec `call:join` (le serveur pouvait ne rien trouver à quitter, puis créer la participation). `joinLive` n'émettait rien.
+  - En prime : une fin servie par la passerelle pendant l'attente ne relance plus de battement sur un appel déjà fini.
+- **Tests** :
+  - Rouge `5a1121d61` (7 échecs sur 12), vert `882750036`, témoins QA `e13230481` (5, tous rouges sur l'`engine.ts` de `dev`).
+  - Rejoué par l'orchestrateur sur `882750036` : `bun test src/lib/calls src/components/call-` donne `3617 pass, 0 fail` (244 fichiers), et `tsc --noEmit` rend 0. La QA, sur l'arbre fusionné avec `dev` et sous bun 1.3.14, a obtenu `3622 pass, 0 fail`.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Elle a joué 14 mutations : 7 tuées par le lot, 5 survivantes tuées par ses témoins, 2 équivalentes (M6, M13).
+  - Réserve 1 : deux jointures abandonnées du même appel émettent deux `call:end`. Suivie en **#22438**.
+  - Hors lot : le `NO_ACK` de `call:join` sans raccroché ne ferme rien côté serveur. Suivi en **#22437**.
+- **CI** : le run de PR a sauté tous ses jobs. Le dispatch 47701598919 n'a eu aucun job rouge, mais « Tests · web » et deux tranches de la passerelle ont été annulés par le porteur juste après sa fusion. **La suite web complète n'a donc pas de verdict sur la tête du lot** : à lire sur le prochain run de `dev`.
+- **Limites** : pas de test en navigateur réel. iOS et Android ne sont pas vérifiés sur ce point. `engine.ts` est à 4 lignes du plafond : la prochaine évolution doit commencer par une extraction.
+
+### Cycle suivant : par où reprendre
+
+0. `node scripts/ci/dev-verte.mjs` : vérifier que « Tests · web » est vert sur un `dev` qui contient `1b0a95973`. S'il est rouge dans `apps/web/src/lib/calls`, c'est P0.
+1. Faire la parité iOS et Android de #22196 (raccroché avant l'accusé de `call:join`), après lecture de `CallOutgoingDial.swift` et de `CallViewModel.kt`. Ouvrir une issue par plateforme où le défaut est vrai.
+2. **#22438** et **#22437**, en commençant par extraire de `engine.ts` le cycle de vie de la jointure.
+3. #22400 (Android, ViewModel détruit pendant la numérotation), #16615 (attend le porteur), puis #22175, #22176, #22178, #22078 (avec #21466), #21628 et #16681.

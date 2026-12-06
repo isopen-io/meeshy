@@ -35,14 +35,14 @@ extension iPadRootView {
     /// Pose la conversation dans la colonne de détail, SANS repasser la porte :
     /// réservé à ce que le routeur a déjà admis (`onRouteRequested`).
     func placeConversation(_ conversation: Conversation) {
-        withAnimation(iPadPanelMotion.spring) {
+        meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion) {
             activeConversation = conversation
             rightPanelRoute = nil
         }
     }
 
     func closePanels() {
-        withAnimation(iPadPanelMotion.spring) {
+        meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion) {
             activeConversation = nil
             rightPanelRoute = nil
             router.pendingReplyContext = nil
@@ -341,6 +341,10 @@ extension iPadRootView {
     }
 
     func handlePushNotificationTap(_ payload: NotificationPayload) {
+        if CircleSignalPushTap.open(payload, conversations: conversationViewModel.conversations, router: router,
+                                    openConversation: { openConversation($0) }) { return }
+        if CallAvailabilityPushTap.open(payload, conversations: conversationViewModel.conversations, router: router,
+                                        openConversation: { openConversation($0) }) { return }
         navigateFromNotification(RootView.NotificationNavContext(from: payload))
     }
 
@@ -385,7 +389,7 @@ extension iPadRootView {
 
         case .friendRequest, .contactRequest, .legacyFriendRequest,
              .friendAccepted, .contactAccepted, .legacyFriendAccepted,
-             .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceUnreachable,
+             .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceBatteryAsk, .deviceUnreachable,
              .inactivityAlert, .legacyStatusUpdate:
             if let senderId = ctx.senderId {
                 router.deepLinkProfileUser = ProfileSheetUser(userId: senderId, username: ctx.senderUsername ?? senderId)

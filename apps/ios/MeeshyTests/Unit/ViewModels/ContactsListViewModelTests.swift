@@ -345,32 +345,18 @@ final class ContactsListViewModelTests: XCTestCase {
         )
     }
 
-    // MARK: - Filtering
+    // MARK: - Présence
 
-    func test_filterOnline_showsOnlyOnlineUsers() async {
+    /// Les filtres En ligne et Hors ligne ont disparu : la présence se lit sur chaque ligne, toute la liste reste.
+    func test_presence_doesNotFilterTheList() async {
         let (sut, mock) = makeSUT()
         let online = FriendRequestFixture.make(id: "r1", senderId: "alice", receiverId: "me", status: "accepted", senderUsername: "alice", senderIsOnline: true)
         let offline = FriendRequestFixture.make(id: "r2", senderId: "bob", receiverId: "me", status: "accepted", senderUsername: "bob", senderIsOnline: false)
         mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(requests: [online, offline]))
 
         await sut.loadFriends()
-        sut.setFilter(.online)
 
-        XCTAssertEqual(sut.filteredFriends.count, 1)
-        XCTAssertEqual(sut.filteredFriends.first?.username, "alice")
-    }
-
-    func test_filterOffline_showsOnlyOfflineUsers() async {
-        let (sut, mock) = makeSUT()
-        let online = FriendRequestFixture.make(id: "r1", senderId: "alice", receiverId: "me", status: "accepted", senderUsername: "alice", senderIsOnline: true)
-        let offline = FriendRequestFixture.make(id: "r2", senderId: "bob", receiverId: "me", status: "accepted", senderUsername: "bob", senderIsOnline: false)
-        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(requests: [online, offline]))
-
-        await sut.loadFriends()
-        sut.setFilter(.offline)
-
-        XCTAssertEqual(sut.filteredFriends.count, 1)
-        XCTAssertEqual(sut.filteredFriends.first?.username, "bob")
+        XCTAssertEqual(sut.filteredFriends.map(\.username), ["alice", "bob"])
     }
 
     // MARK: - Search
@@ -386,6 +372,19 @@ final class ContactsListViewModelTests: XCTestCase {
 
         XCTAssertEqual(sut.filteredFriends.count, 1)
         XCTAssertEqual(sut.filteredFriends.first?.username, "alice")
+    }
+
+    /// Sous deux caractères, la saisie n'est pas une recherche : toute la liste reste.
+    func test_search_singleCharacter_keepsEveryFriend() async {
+        let (sut, mock) = makeSUT()
+        let alice = FriendRequestFixture.make(id: "r1", senderId: "alice", receiverId: "me", status: "accepted", senderUsername: "alice")
+        let bob = FriendRequestFixture.make(id: "r2", senderId: "bob", receiverId: "me", status: "accepted", senderUsername: "bob")
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(requests: [alice, bob]))
+
+        await sut.loadFriends()
+        sut.searchQuery = "a"
+
+        XCTAssertEqual(sut.filteredFriends.count, 2)
     }
 
     // MARK: - Sorting
@@ -442,6 +441,109 @@ final class ContactsListViewModelTests: XCTestCase {
 
         await fulfillment(of: [republished], timeout: 0.3)
         watch.cancel()
+    }
+
+    // MARK: - Nom personnel (#21418)
+
+    private func makeRenameSUT(
+        contactName: String? = nil
+    ) -> (sut: ContactsListViewModel, friendService: MockFriendService, seen: CurrentValueSubject<[String?], Never>, watch: AnyCancellable) {
+        let (sut, friendService) = makeSUT()
+        sut.friends = [
+            FriendRequestUser(id: "alice", username: "alice", displayName: "Alice W", contactName: contactName),
+            FriendRequestUser(id: "bob", username: "bob", displayName: "Bob"),
+        ]
+        let seen = CurrentValueSubject<[String?], Never>([])
+        let watch = sut.$friends.dropFirst().sink { friends in
+            seen.value.append(friends.first?.contactName)
+        }
+        return (sut, friendService, seen, watch)
+    }
+
+    func test_renameFriend_withName_showsItAtOnceAndSendsItToTheService() async {
+        let (sut, friendService, seen, watch) = makeRenameSUT()
+
+        let renamed = await sut.renameFriend(userId: "alice", to: "  Tata Alice ")
+
+        watch.cancel()
+        XCTAssertTrue(renamed)
+        XCTAssertEqual(seen.value, ["Tata Alice"], "une seule écriture : l'optimiste, que le serveur confirme")
+        XCTAssertEqual(sut.friends.map(\.shownName), ["Tata Alice", "Bob"])
+        XCTAssertEqual(friendService.setContactNameCallCount, 1)
+        XCTAssertEqual(friendService.lastSetContactNameUserId, "alice")
+        XCTAssertEqual(friendService.setContactNameNames, ["Tata Alice"])
+    }
+
+    func test_renameFriend_emptyInput_clearsTheNameAndShowsTheProfileName() async {
+        let (sut, friendService, _, watch) = makeRenameSUT(contactName: "Tata Alice")
+
+        await sut.renameFriend(userId: "alice", to: "   ")
+
+        watch.cancel()
+        XCTAssertNil(sut.friends.first?.contactName)
+        XCTAssertEqual(sut.friends.first?.shownName, "Alice W")
+        XCTAssertEqual(friendService.setContactNameNames, [nil], "vider part au serveur, à nil")
+    }
+
+    func test_renameFriend_profileNameAsInput_clearsInsteadOfFreezingTheProfileName() async {
+        let (sut, friendService, _, watch) = makeRenameSUT(contactName: "Tata Alice")
+
+        await sut.renameFriend(userId: "alice", to: "Alice W")
+
+        watch.cancel()
+        XCTAssertNil(sut.friends.first?.contactName)
+        XCTAssertEqual(friendService.setContactNameNames, [nil])
+    }
+
+    func test_renameFriend_unchangedName_sendsNothing() async {
+        let (sut, friendService, seen, watch) = makeRenameSUT(contactName: "Tata Alice")
+
+        await sut.renameFriend(userId: "alice", to: "Tata Alice")
+
+        watch.cancel()
+        XCTAssertEqual(friendService.setContactNameCallCount, 0)
+        XCTAssertEqual(seen.value, [], "aucune republication")
+    }
+
+    func test_renameFriend_serviceFailure_rollsBackToThePreviousName() async {
+        let (sut, friendService, seen, watch) = makeRenameSUT(contactName: "Tata Alice")
+        friendService.setContactNameResult = .failure(NSError(domain: "test", code: 500))
+
+        let renamed = await sut.renameFriend(userId: "alice", to: "Marraine")
+
+        watch.cancel()
+        XCTAssertFalse(renamed, "l'hôte doit savoir que le renommage a échoué pour le dire")
+        XCTAssertEqual(seen.value, ["Marraine", "Tata Alice"], "l'optimiste d'abord, le retour arrière ensuite")
+        XCTAssertEqual(sut.friends.first?.contactName, "Tata Alice")
+        XCTAssertEqual(friendService.setContactNameCallCount, 1)
+    }
+
+    func test_renameFriend_serverKeepsAnotherName_showsTheServedOne() async {
+        let (sut, friendService, _, watch) = makeRenameSUT()
+        friendService.setContactNameResult = .success("Tata A.")
+
+        await sut.renameFriend(userId: "alice", to: "Tata Alice")
+
+        watch.cancel()
+        XCTAssertEqual(sut.friends.first?.contactName, "Tata A.")
+    }
+
+    func test_renameFriend_strangerToTheList_sendsNothing() async {
+        let (sut, friendService, _, watch) = makeRenameSUT()
+
+        await sut.renameFriend(userId: "eve", to: "Eve")
+
+        watch.cancel()
+        XCTAssertEqual(friendService.setContactNameCallCount, 0)
+    }
+
+    func test_search_contactName_findsTheFriendByTheReadersName() async {
+        let (sut, _, _, watch) = makeRenameSUT(contactName: "Tata Alice")
+
+        sut.searchQuery = "tata"
+
+        watch.cancel()
+        XCTAssertEqual(sut.filteredFriends.map(\.id), ["alice"])
     }
 
     // MARK: - Helper

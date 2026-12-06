@@ -5,6 +5,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { pendingAttachmentOf } from '@/lib/send/attachments';
 import { MIN_SENDABLE_DURATION_MS, type RecorderState } from '@/lib/view/use-recorder';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { readFileSync } from 'node:fs';
 
 import ComposerTray from './composer-tray';
 
@@ -137,6 +139,50 @@ describe('RecordingBar — le seuil de 0,5 s (#5668, revue-correction)', () => {
   });
 });
 
+describe('RecordingBar — chaque geste se sent, comme iOS', () => {
+  const listen = (): HapticCue[] => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    return cues;
+  };
+
+  test('annuler vibre léger, arrêter vers le tiroir vibre moyen, envoyer confirme et rebondit', () => {
+    const cues = listen();
+    const el = mountBar(MIN_SENDABLE_DURATION_MS);
+    const send = el.querySelector<HTMLButtonElement>('[aria-label="Envoyer le message vocal"]');
+    const played: Keyframe[][] = [];
+    if (send !== null) {
+      const inherited = send.animate.bind(send);
+      send.animate = (keyframes, options) => (played.push(keyframes as Keyframe[]), inherited(keyframes, options));
+    }
+    act(() => el.querySelector<HTMLButtonElement>('[aria-label="Annuler l’enregistrement"]')?.click());
+    act(() => el.querySelector<HTMLButtonElement>('[aria-label="Arrêter et ajouter aux pièces jointes"]')?.click());
+    act(() => send?.click());
+    installHapticsDriver(null);
+    expect(cues).toEqual(['light', 'medium', 'light']);
+    expect(played[0]?.map((frame) => frame.transform)).toEqual(['scale(0.92)', 'scale(1.06)', 'scale(1)']);
+  });
+
+  test('sous le seuil, toucher arrêter ou envoyer avertit au lieu de rester muet', () => {
+    const cues = listen();
+    const el = mountBar(MIN_SENDABLE_DURATION_MS - 1);
+    act(() => el.querySelector<HTMLButtonElement>('[aria-label="Arrêter et ajouter aux pièces jointes"]')?.click());
+    act(() => el.querySelector<HTMLButtonElement>('[aria-label="Envoyer le message vocal"]')?.click());
+    installHapticsDriver(null);
+    expect(cues).toEqual(['warning', 'warning']);
+  });
+
+  test('les deux disques s’allument en fondu, et la bande entre comme la bande de réponse', () => {
+    const el = mountBar(MIN_SENDABLE_DURATION_MS);
+    const send = el.querySelector<HTMLElement>('[aria-label="Envoyer le message vocal"]');
+    expect(send?.className).toContain('transition-opacity');
+    expect(el.querySelector('[data-composer-recording]')).not.toBeNull();
+    const css = readFileSync(new URL('../styles/thread-composer.css', import.meta.url), 'utf8');
+    expect(/([^{}]*)\{\s*animation:\s*composer-reply-in/.exec(css)?.[1] ?? '').toContain('[data-composer-recording]');
+    expect(/prefers-reduced-motion: reduce\)\s*\{([^}]*)\{\s*animation-name:\s*composer-reply-fade/.exec(css)?.[1] ?? '').toContain('[data-composer-recording]');
+  });
+});
+
 describe('ComposerTray — la bande d’avertissement (#5668, revue-correction)', () => {
   const mountNotice = (notice: { message: string; onRetry?: () => void; onDismiss: () => void }) => {
     container = document.createElement('div');
@@ -221,5 +267,74 @@ describe('ComposerTray — chaque pièce porte « Éditer » en son centre (#911
     expect(document.querySelector('[data-composer-audio-trim] audio')).not.toBeNull();
     act(() => document.querySelector<HTMLButtonElement>('[data-audio-trim-cancel]')!.click());
     expect(document.querySelector('[data-composer-audio-trim]')).toBeNull();
+  });
+  test('#21529 — l’aperçu d’un son joint : lecteur à l’encre sur le fond média, Fermer en verre du kit, ancré en fin de ligne', () => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(<ComposerTray variant="above" pending={[pendingAttachmentOf(fileOf('note.webm', 'audio/webm'))]} onRemove={() => {}} notice={null} place={null} onRemovePlace={() => {}} />);
+    });
+    act(() => container.querySelector<HTMLButtonElement>('[data-composer-edit]')!.click());
+    const preview = document.querySelector('[data-composer-media-preview]');
+    expect(preview?.querySelector('[data-kit-play-ring-toggle]')?.getAttribute('data-surface')).toBe('ink');
+    const close = preview?.querySelector<HTMLButtonElement>('[data-composer-media-preview-close]');
+    expect(close?.getAttribute('aria-label')).toBe('Fermer');
+    expect(close?.className).toContain('kit-btn');
+    expect(close?.className).not.toContain('text-white');
+    expect(close?.parentElement?.className).toContain('end-3');
+    act(() => close!.click());
+    expect(document.querySelector('[data-composer-media-preview]')).toBeNull();
+  });
+});
+
+describe('ComposerTray — les pièces en attente entrent, se retirent en se sentant, et montent sans relayout', () => {
+  const fileOf = (name: string, type: string) => new File([new Uint8Array([1])], name, { type });
+  const place = { latitude: 5.3364, longitude: -4.0267 };
+
+  function mountTray(options: { readonly uploading?: ReadonlyMap<string, number> } = {}) {
+    const removed: string[] = [];
+    const pending = [pendingAttachmentOf(fileOf('plage.png', 'image/png'))];
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <ComposerTray
+          variant="above"
+          pending={pending}
+          onRemove={(id) => removed.push(id)}
+          notice={null}
+          place={place}
+          onRemovePlace={() => removed.push('place')}
+          {...(options.uploading === undefined ? {} : { uploading: new Map([[pending[0]?.localId ?? '', 0.5]]) })}
+        />,
+      );
+    });
+    return { el: container, removed };
+  }
+
+  test('retirer une pièce ou le lieu vibre léger', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const { el, removed } = mountTray();
+    act(() => el.querySelector<HTMLButtonElement>('[data-pending-tile] button[aria-label^="Retirer"], [data-pending-tile] button[aria-label^="Supprimer"]')?.click());
+    act(() => el.querySelector<HTMLButtonElement>('[data-composer-place] button')?.click());
+    installHapticsDriver(null);
+    expect(removed).toHaveLength(2);
+    expect(cues).toEqual(['light', 'light']);
+  });
+
+  test('la barre de montée glisse en transform, jamais en largeur', () => {
+    const { el } = mountTray({ uploading: new Map() });
+    const bar = el.querySelector<HTMLElement>('[role="progressbar"] > span');
+    expect(bar?.style.width).toBe('100%');
+    expect(bar?.style.transform).toBe('scaleX(0.5)');
+  });
+
+  test('chaque vignette entre en pop, en fondu seul sous mouvement réduit', () => {
+    const css = readFileSync(new URL('../styles/thread-composer.css', import.meta.url), 'utf8');
+    expect(/([^{}]*)\{\s*animation:\s*composer-reply-in/.exec(css)?.[1] ?? '').toContain('[data-pending-tile]');
+    expect(/prefers-reduced-motion: reduce\)\s*\{([^}]*)\{\s*animation-name:\s*composer-reply-fade/.exec(css)?.[1] ?? '').toContain('[data-pending-tile]');
   });
 });

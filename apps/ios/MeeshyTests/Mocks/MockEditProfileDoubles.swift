@@ -101,6 +101,7 @@ final class MockOfflineQueue: OfflineQueueing, @unchecked Sendable {
         /// teste pas ce qu'il reçoit.
         let allowSoundExtraction: Bool?
         let commentsDisabled: Bool?
+        let communityId: String?
     }
 
     var enqueuePostMediaCalls: [EnqueuePostMediaCall] = []
@@ -127,7 +128,8 @@ final class MockOfflineQueue: OfflineQueueing, @unchecked Sendable {
         mediaAlts: [String?]?,
         mediaObjectIds: [String?]?,
         allowSoundExtraction: Bool?,
-        commentsDisabled: Bool?
+        commentsDisabled: Bool?,
+        communityId: String?
     ) async throws -> OfflineQueue.EnqueueMediaResult {
         enqueuePostMediaCalls.append(EnqueuePostMediaCall(
             sourceMediaURLs: sourceMediaURLs,
@@ -147,7 +149,8 @@ final class MockOfflineQueue: OfflineQueueing, @unchecked Sendable {
             mediaAlts: mediaAlts,
             mediaObjectIds: mediaObjectIds,
             allowSoundExtraction: allowSoundExtraction,
-            commentsDisabled: commentsDisabled
+            commentsDisabled: commentsDisabled,
+            communityId: communityId
         ))
         if let enqueuePostMediaError { throw enqueuePostMediaError }
         return OfflineQueue.EnqueueMediaResult(

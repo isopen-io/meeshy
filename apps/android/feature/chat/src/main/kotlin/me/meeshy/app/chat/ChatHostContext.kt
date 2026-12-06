@@ -16,6 +16,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.app.chat.piece.PieceOverlayModel
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleItem
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.EphemeralChoice
 import me.meeshy.sdk.model.EphemeralDuration
@@ -105,6 +107,21 @@ internal class ChatChromeState(val listGate: ChatListUpdateGate? = null) {
     var isHeaderExpanded by mutableStateOf(false)
     /** Le geste en cours : clavier d'abord, puis repli du chrome (en-tête, barre de saisie). */
     val threadScroll = ThreadChromeScroll()
+    /** Ce qu'un contrôle de l'en-tête a à dire (le Bring) : posé dans la capsule de statut juste sous la bande. */
+    var headerNotice by mutableStateOf<MeeshyStatusCapsuleItem?>(null)
+    /** Ce que le fil a à dire près de la saisie (envoi refusé, sélection pleine, pièce non retirée) : la capsule au-dessus du composeur. */
+    var composerNotice by mutableStateOf<MeeshyStatusCapsuleItem?>(null)
+    private var noticeOccurrence = 0
+
+    /** Pose un avis sous l'en-tête ; un même avis redit se rejoue (`occurrence`). */
+    fun announceUnderHeader(id: String, message: String, kind: MeeshyStatusCapsuleKind = MeeshyStatusCapsuleKind.Info) {
+        headerNotice = MeeshyStatusCapsuleItem(id = id, message = message, kind = kind, occurrence = ++noticeOccurrence)
+    }
+
+    /** Pose un avis au-dessus du composeur, près du geste qui l'a causé ; un même avis redit se rejoue (`occurrence`). */
+    fun announceNearComposer(id: String, message: String, kind: MeeshyStatusCapsuleKind) {
+        composerNotice = MeeshyStatusCapsuleItem(id = id, message = message, kind = kind, occurrence = ++noticeOccurrence)
+    }
 }
 
 /**
@@ -245,6 +262,8 @@ internal class ChatHostActions(
     val pieceOverlayFor: (String, String) -> PieceOverlayModel?,
     /** Les pièces d'un message chargé, telles que le serveur les sert : la fiche Transcription les lit (#13779). */
     val attachmentsOf: (String) -> List<ApiMessageAttachment> = { emptyList() },
+    /** Le message accusé de la fenêtre qui porte une page du plein écran image ; `null` hors fenêtre ou en cours d'envoi (#21926). */
+    val galleryCarrierOf: (String) -> me.meeshy.sdk.model.ApiMessage? = { null },
     /** La piste parlée d'une traduction se joue protégée : message protégé, inconnu ou conversation chiffrée. */
     val transcriptionPlaybackProtected: (String) -> Boolean = { true },
     val onPieceReact: (String, String, String) -> Unit,
@@ -362,6 +381,8 @@ internal class ChatHostActions(
     /** #21180 — « Laisser un message » : le dictaphone s'ouvre de lui-même quand l'écran de fin d'appel l'a demandé. */
     val voicemailAutoStart: StateFlow<Boolean>? = null,
     val voicemailAutoStartConsumed: () -> Unit = {},
+    /** #22022 — ce que le composeur lance de lui-même à l'ouverture (caméra, pièces jointes), pris une fois. */
+    val takeComposerLaunch: () -> me.meeshy.sdk.model.composer.ComposerLaunch? = { null },
 )
 
 internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
@@ -388,6 +409,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     onPieceSave = this::onPieceSave,
     pieceOverlayFor = this::pieceOverlayFor,
     attachmentsOf = { messageId -> messageOf(messageId)?.attachments.orEmpty() },
+    galleryCarrierOf = { messageId -> controllers.find<me.meeshy.app.chat.audio.AudioFullscreenReplyController>()?.carrierOf(messageId) },
     transcriptionPlaybackProtected = { messageId ->
         MessageTranscriptionFiche.playbackIsProtected(messageOf(messageId), state.value.isEndToEnd)
     },
@@ -493,6 +515,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     audioFullscreenReplies = controllers.find<me.meeshy.app.chat.audio.AudioFullscreenReplyController>(),
     voicemailAutoStart = controllers.find<VoicemailComposerController>()?.autoStart,
     voicemailAutoStartConsumed = { controllers.find<VoicemailComposerController>()?.autoStartConsumed() },
+    takeComposerLaunch = { controllers.find<ComposerLaunchController>()?.take() },
 )
 
 /** Le rendu de l'éditeur audio est un m4a (AAC), comme la prise du micro. */

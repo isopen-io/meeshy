@@ -83,4 +83,31 @@ class ComposerHostRouteTest {
         assertThat(ComposerHostRoute.door("story", seed = token)).isEqualTo(ComposerHostRoute.Door(ComposerOrigin.StoryTray))
         assertThat(ComposerHostRoute.route(ComposerOrigin.StoryTray, token)).isEqualTo("composer?origin=story")
     }
+
+    @Test
+    fun `the community door is the feed composer posed in its community and round-trips (21456)`() {
+        val id = "65a1b2c3d4e5f60718293a4b"
+        val route = ComposerHostRoute.community(id)!!
+        assertThat(route).isEqualTo("composer?origin=feed&community=$id")
+        val door = ComposerHostRoute.door(
+            wire = arg(route, ComposerHostRoute.ORIGIN_ARG),
+            community = arg(route, ComposerHostRoute.COMMUNITY_ARG),
+        )
+        assertThat(door).isEqualTo(ComposerHostRoute.Door(ComposerOrigin.FeedComposer, communityId = id))
+    }
+
+    @Test
+    fun `a forged community produces no route and opens the plain feed composer (21456)`() {
+        listOf("", "../x", "a/b", "a b", "x".repeat(65), "é").forEach { forged ->
+            assertThat(ComposerHostRoute.community(forged)).isNull()
+            assertThat(ComposerHostRoute.door("feed", community = forged)).isEqualTo(ComposerHostRoute.Door(ComposerOrigin.FeedComposer))
+        }
+    }
+
+    @Test
+    fun `only the feed door carries a community, never another door (21456)`() {
+        assertThat(ComposerHostRoute.door("story", community = "c1").communityId).isNull()
+        assertThat(ComposerHostRoute.door("draft", id = "d1", community = "c1").communityId).isNull()
+        assertThat(ComposerHostRoute.door("share", seed = token, community = "c1").communityId).isNull()
+    }
 }

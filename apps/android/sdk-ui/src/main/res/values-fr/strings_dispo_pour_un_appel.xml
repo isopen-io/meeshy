@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Dispo pour un appel » (#18743, TEL-07) : android-only tant que les clés callAvailability.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="call_availability_title">Dispo pour un appel</string>
+    <string name="call_availability_who">Tes Amis le voient, chacun excluable dans sa fiche. Ça s\'éteint tout seul.</string>
+    <string name="call_availability_hour">1 heure</string>
+    <string name="call_availability_evening">Ce soir</string>
+    <string name="call_availability_own_until">Dispo jusqu\'à %1$s</string>
+    <string name="call_availability_end">Plus dispo</string>
+    <string name="call_availability_until">Dispo pour un appel jusqu\'à %1$s</string>
+    <string name="call_availability_a11y">%1$s : %2$s</string>
+    <string name="call_availability_pill">%1$s est dispo pour un appel</string>
+    <string name="call_availability_someone">Quelqu\'un</string>
+    <string name="call_availability_share_person">Lui montrer quand je suis dispo pour un appel</string>
+    <string name="call_availability_share_person_scope">Jusqu\'à quand, et rien d\'autre.</string>
+    <string name="call_availability_failed">Impossible d\'enregistrer. Réessaie.</string>
+    <string name="call_availability_busy">Un instant, puis réessaie.</string>
+</resources>

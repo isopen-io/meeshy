@@ -79,7 +79,7 @@ struct AvatarCircleBadgeView: View, Equatable {
     let ringColor: Color
 
     var body: some View {
-        Image(systemName: AvatarCircleBadge.glyph(level))
+        Image(meeshySymbol: AvatarCircleBadge.glyph(level))
             .resizable()
             .scaledToFit()
             .fontWeight(.bold)
@@ -101,5 +101,56 @@ public extension EnvironmentValues {
     var avatarCircleLevels: AvatarCircleLevels {
         get { self[AvatarCircleLevelsKey.self] }
         set { self[AvatarCircleLevelsKey.self] = newValue }
+    }
+}
+
+// MARK: - Toucher la pastille
+//
+// Toucher la pastille de cercle ouvre le lien avec la personne — « Notre cercle » côté app : les deux accords, ce que
+// le cercle commun ouvre, monter ou descendre d'un cran. Le SDK ne sait pas dessiner ce lien : l'app remet l'action
+// par l'environnement, et sans elle la pastille reste décorative, comme avant.
+
+/// Ce que fait le toucher de la pastille de cercle d'un avatar : l'app ouvre le lien avec cette personne.
+public struct AvatarCircleTap {
+    public let open: @MainActor (_ userId: String, _ level: RelationLevel) -> Void
+
+    public init(open: @escaping @MainActor (_ userId: String, _ level: RelationLevel) -> Void) {
+        self.open = open
+    }
+}
+
+private struct AvatarCircleTapKey: EnvironmentKey {
+    static let defaultValue: AvatarCircleTap? = nil
+}
+
+public extension EnvironmentValues {
+    /// Le toucher de la pastille de cercle ; `nil` par défaut : la pastille ne reçoit pas le doigt.
+    var avatarCircleTap: AvatarCircleTap? {
+        get { self[AvatarCircleTapKey.self] }
+        set { self[AvatarCircleTapKey.self] = newValue }
+    }
+}
+
+public extension AvatarCircleBadge {
+    /// L'action que VoiceOver offre sur l'avatar quand la pastille s'ouvre : la pastille elle-même lui est muette.
+    static var openLabel: String {
+        String(localized: "avatar.circle.open", defaultValue: "Voir notre cercle", bundle: .module)
+    }
+
+    /// La part de l'avatar que la zone touchable de la pastille peut couvrir, en côté.
+    static let touchRatio: CGFloat = 0.4
+
+    /// Le côté de la zone touchable de la pastille : jamais sous son dessin, jamais au-delà de 44 pt, et jamais plus
+    /// de `touchRatio` de l'avatar — toucher l'avatar ouvre la fiche, la pastille n'en prend que son coin. Sur un
+    /// petit avatar la cible reste donc sous 44 pt : l'action « Voir notre cercle » de VoiceOver et la fiche de la
+    /// personne ouvrent le même lien.
+    static func touchSide(avatarSize: CGFloat, diameter: CGFloat) -> CGFloat {
+        min(MeeshyControlSize.tapTarget, max(diameter, avatarSize * touchRatio))
+    }
+
+    /// La pastille reçoit le doigt quand l'app sait ouvrir le lien ET que l'avatar dit de qui il s'agit.
+    static func isTappable(hasAction: Bool, userId: String?) -> Bool {
+        guard hasAction, let userId, !userId.isEmpty else { return false }
+        return true
     }
 }

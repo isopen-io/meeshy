@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 import { kitMount } from '@/test-support/kit-mount';
 
@@ -66,5 +67,34 @@ describe('les atomes du profil au catalogue du kit', () => {
   test('une clé d’atome rend son contenu, une clé inconnue rien', () => {
     expect(MeeshyKitCatalog.content('K40', MeeshyKitCatalog.atoms[5]?.states[0] as never, false)).not.toBeNull();
     expect(MeeshyKitCatalog.content('K999', MeeshyKitCatalog.atoms[5]?.states[0] as never, false)).toBeNull();
+  });
+});
+
+describe('l’anneau de lecture et le compteur à contour sont au catalogue (#21529)', () => {
+  const k35 = MeeshyKitCatalog.atoms.find((entry) => entry.key === 'K35');
+  const state = (id: string) => k35?.states.find((candidate) => candidate.id === id);
+  const html = (id: string): string => {
+    const found = state(id);
+    return found === undefined ? '' : renderToStaticMarkup(<>{MeeshyKitCatalog.atomContent('K35', found)}</>);
+  };
+
+  test('repos avec fraction servie, lecture, attente — aux trois tailles', () => {
+    const markup = html('anneau');
+    for (const size of ['compact', 'row', 'large']) expect(markup).toContain(`data-size="${size}"`);
+    expect(markup).toContain('data-resting');
+    expect(markup).toContain('data-kit-play-ring-glyph="pause"');
+    expect(markup).toContain('data-kit-play-ring-sweep');
+  });
+
+  test('les trois surfaces : teinte, encre, verre dépoli', () => {
+    const markup = html('anneau-surfaces');
+    expect(markup).toContain('data-surface="tint"');
+    expect(markup).toContain('data-surface="ink"');
+    expect(markup).toContain('kit-btn');
+    expect(state('anneau-surfaces')?.backdrop).toBe('media');
+  });
+
+  test('le compteur à contour : sur carte, sur média sombre, dans ma bulle', () => {
+    expect(html('compteur').match(/data-kit-wave-counter/g)?.length).toBe(3);
   });
 });

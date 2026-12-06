@@ -26,7 +26,16 @@ struct ConversationComposerState {
     static let maxMediaSelection = 199
 
     var showOptions = false
-    var actionAlert: String? = nil
+    /// Le refus d'un fichier choisi (#22103) : l'alerte le nomme et rouvre le sélecteur.
+    var fileImportIssue: FileImportIssue? = nil
+    /// « Choisir un autre fichier » touché : la porte Fichier attend que
+    /// l'alerte ait quitté l'écran (`alertHasLeft`).
+    var fileDoorAfterAlert = false
+    /// Les imports de fichiers en file, copiés un à un hors du fil principal (#22103).
+    var pendingFileImports: [FileImportRequest] = []
+    /// Vrai de l'apparition d'une feuille d'attachement (Sources, invité) à la
+    /// FIN de sa fermeture : l'alerte d'un refus ne se présente pas dessous.
+    var attachmentSheetOnScreen = false
     @Indirect var forwardMessage: Message? = nil
     /// **Transfert groupé (#4005).** Vide pour les DEUX sites d'ouverture
     /// historiques (longpress simple, swipe) — `forwardMessage` seul porte
@@ -65,6 +74,9 @@ struct ConversationComposerState {
     var pendingAttachments: [MessageAttachment] = []
     var pendingMediaFiles: [String: URL] = [:]
     var pendingThumbnails: [String: UIImage] = [:]
+    /// Les stickers choisis dans le tiroir (#21962) : chacun part comme son
+    /// propre message-sticker quand on envoie, jamais comme une photo.
+    var pendingStickers: [PendingSticker] = []
     var isLoadingMedia = false
 
     /// In-flight attachment preparations (decompression → compression →
@@ -121,6 +133,9 @@ struct ConversationComposerState {
     /// `UniversalComposerBar.focusTrigger`. Levée par `requestReplyFocus`,
     /// remise à `false` par la barre dès qu'elle a pris le focus.
     var focusRequested = false
+    /// **La porte du plateau des pièces jointes**, liée à `UniversalComposerBar.attachmentsTrigger`.
+    /// Levée par l'appui long sur la caméra d'une ligne d'ami, remise à `false` par la barre.
+    var attachmentsRequested = false
     var editingMessageId: String? = nil
     var editingOriginalContent: String? = nil
     /// **Le brouillon en cours au moment d'entrer en édition (#4003).** Sans
@@ -135,8 +150,10 @@ struct ConversationComposerState {
 
     // Misc Pickers
     var showContactPicker = false
-    var showTextEmojiPicker = false
-    var emojiToInject = ""
+    /// La feuille « Nouveau sondage » (#12640), ouverte par la tuile du (+).
+    var showPollComposer = false
+    /// Feuille « Sources » : Scènes, Conversations et Kernel, ouverte par sa tuile du (+) (#22001).
+    var showSourcesSheet = false
     /// Palette de stickers (#4823) — présentée en feuille depuis la tuile
     /// « Sticker » du carrousel ; ce qu'elle rend part comme un MESSAGE (voir
     /// `ConversationView+Sticker.swift`), jamais dans le champ de texte.
@@ -144,6 +161,14 @@ struct ConversationComposerState {
 }
 
 extension ConversationComposerState {
+    /// Ouvre une porte du composeur demandée de l'extérieur de la conversation.
+    mutating func open(_ door: ConversationComposerDoor) {
+        switch door {
+        case .camera: showCamera = true
+        case .attachments: attachmentsRequested = true
+        }
+    }
+
     /// Délai avant de lever le clavier pour une réponse (#6003). Nul pour un
     /// geste sur la conversation déjà à l'écran ; à l'ouverture d'une
     /// conversation poussée pour répondre, il laisse la transition de
@@ -163,6 +188,19 @@ extension ConversationComposerState {
     /// Les pièces de la zone d'attachement, prêtes puis en préparation.
     var liveAttachmentIds: [String] {
         pendingAttachments.map(\.id) + preparingAttachments.map(\.id)
+    }
+
+    /// Ce que porte la zone et que le (+) compte : les pièces, et les stickers
+    /// choisis dans le tiroir.
+    var zonePieceCount: Int {
+        liveAttachmentIds.count + pendingStickers.count
+    }
+
+    /// Les stickers de la zone, dans l'ordre du choix, remis à l'envoi : la
+    /// zone se vide dans le même geste.
+    mutating func takePendingStickers() -> [PendingSticker] {
+        defer { pendingStickers = [] }
+        return pendingStickers
     }
 
     /// Les assets de la photothèque déjà dans la zone (#9683), DÉRIVÉS d'elle :

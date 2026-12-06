@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Je ne me sens pas bien » (#18749, SAN-02) : android-only tant que les clés unwell.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="unwell_since">Não se sente bem desde %1$s</string>
+    <string name="unwell_a11y">%1$s: %2$s</string>
+    <string name="unwell_pill">%1$s não se sente bem</string>
+    <string name="unwell_someone">Alguém do seu Sangue</string>
+    <string name="unwell_share_person">Avisar %1$s se eu não me sentir bem</string>
+    <string name="unwell_share_person_scope">Um sinal «precisa de você» e desde quando, no máximo 12 h.</string>
+    <string name="unwell_share_person_needs_consent">Ative primeiro «Avisar meu Sangue» em Eu.</string>
+    <string name="unwell_consent_title">Avisar meu Sangue se eu não me sentir bem</string>
+    <string name="unwell_consent_what">O que é enviado: «precisa de você» e «não se sente bem desde 14:10».</string>
+    <string name="unwell_consent_who">Para quem: todo o seu Sangue, atual e futuro.</string>
+    <string name="unwell_consent_duration">Por quanto tempo: no máximo 12 h, apagado ao tocar em «Estou melhor».</string>
+    <string name="unwell_consent_withdraw">Para parar: desative aqui. É imediato, e o estado é apagado para todos.</string>
+    <string name="unwell_consent_minor">Indisponível antes dos 15 anos.</string>
+    <string name="unwell_consent_stale">O texto mudou. Leia de novo e ative.</string>
+    <string name="unwell_consent_first">Leia o acordo abaixo e ative.</string>
+    <string name="unwell_failed">Não foi possível salvar. Tente de novo.</string>
+    <string name="unwell_busy">Um instante e tente de novo.</string>
+    <string name="unwell_declare">Não me sinto bem</string>
+    <string name="unwell_better">Estou melhor</string>
+    <string name="unwell_own_since">Seu Sangue está avisado desde %1$s</string>
+    <string name="unwell_consent_never">Nunca texto livre, nunca uma medição.</string>
+    <string name="unwell_consent_exclude">Você pode excluir cada pessoa no perfil dela.</string>
+</resources>

@@ -93,19 +93,19 @@ describe('CallEffectsMode — la barre d’Effets, conformité web', () => {
     view.done();
   });
 
-  test('P8b.9 — le Flou du fond pose IosSwitch (51 × 31, pastille qui glisse de 2 à 22), dans un bouton « switch » de 44 px', async () => {
+  test('P8b.9 — le Flou du fond pose IosSwitch (51 × 31, pastille qui glisse de 2 à 22, dessinée par styles/ios-switch.css), dans un bouton « switch » de 44 px', async () => {
     const view = mount();
     await view.press('[data-call-effects-settings-toggle]');
     const button = view.find('[data-call-effects-blur]');
     expect(button?.getAttribute('role')).toBe('switch');
     expect(button?.getAttribute('aria-checked')).toBe('false');
     expect(button?.className).toContain('min-h-11');
-    const track = button?.querySelector<HTMLElement>('[aria-hidden="true"]');
-    expect([track?.style.width, track?.style.height]).toEqual(['51px', '31px']);
-    expect(track?.querySelector<HTMLElement>('span')?.style.insetInlineStart).toBe('2px');
+    const track = button?.querySelector<HTMLElement>('[data-ios-switch]');
+    expect(track?.getAttribute('aria-hidden')).toBe('true');
+    expect(track?.hasAttribute('data-on')).toBe(false);
     await view.press('[data-call-effects-blur]');
     expect(view.find('[data-call-effects-blur]')?.getAttribute('aria-checked')).toBe('true');
-    expect(view.find('[data-call-effects-blur] [aria-hidden="true"] span')?.style.insetInlineStart).toBe('22px');
+    expect(view.find('[data-call-effects-blur] [data-ios-switch]')?.hasAttribute('data-on')).toBe(true);
     view.done();
   });
 

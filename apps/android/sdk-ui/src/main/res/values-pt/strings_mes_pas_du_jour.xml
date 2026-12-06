@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mes pas du jour (#18750, SAN-04) : android-only tant que les clés activity.* ne sont pas au catalogue iOS. Aucun mot de santé, aucune interprétation. -->
+<resources>
+    <string name="daily_activity_today">%1$s passos hoje</string>
+    <string name="daily_activity_today_distance">%1$s passos · %2$s km hoje</string>
+    <string name="daily_activity_spoken">%1$s deu %2$s passos hoje</string>
+    <string name="daily_activity_spoken_distance">%1$s deu %2$s passos hoje, %3$s</string>
+    <string name="daily_activity_share_person">Compartilhar meus passos do dia com %1$s</string>
+    <string name="daily_activity_share_person_scope">Passos e distância do dia, arredondados. Nada é guardado depois.</string>
+    <string name="daily_activity_share_person_needs_consent">Ative primeiro «Compartilhar meus passos do dia» em Eu.</string>
+    <string name="daily_activity_consent_title">Compartilhar meus passos do dia</string>
+    <string name="daily_activity_consent_what">O que é compartilhado: seus passos e sua distância do dia, contados pelo telefone.</string>
+    <string name="daily_activity_consent_rounding">Arredondados: à centena de passos, a 100 m.</string>
+    <string name="daily_activity_consent_who">Para quem: todo o seu Sangue, atual e futuro.</string>
+    <string name="daily_activity_consent_exclude">Você pode excluir qualquer pessoa do seu Sangue no perfil dela.</string>
+    <string name="daily_activity_consent_duration">Por quanto tempo: só hoje, sem histórico.</string>
+    <string name="daily_activity_consent_server">O Meeshy vê esses números: eles não são criptografados de ponta a ponta.</string>
+    <string name="daily_activity_consent_device">Aqui só contam os passos, desde a primeira abertura do app hoje.</string>
+    <string name="daily_activity_consent_withdraw">Para parar: desative aqui. É imediato, e seus passos são apagados para todos.</string>
+    <string name="daily_activity_consent_minor">Indisponível antes dos 15 anos.</string>
+    <string name="daily_activity_consent_stale">O texto mudou. Leia de novo e ative.</string>
+    <string name="daily_activity_unavailable">Este telefone não conta passos: nada é compartilhado.</string>
+    <string name="daily_activity_permission">Permita «Atividade física» nas configurações para contar seus passos.</string>
+    <string name="daily_activity_failed">Não foi possível salvar. Tente de novo.</string>
+    <string name="daily_activity_busy">Um instante e tente de novo.</string>
+</resources>

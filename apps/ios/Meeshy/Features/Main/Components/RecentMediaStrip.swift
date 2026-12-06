@@ -86,72 +86,25 @@ nonisolated struct RecentMediaSelection: Equatable {
 // MARK: - RecentMediaStripModel
 // ============================================================================
 
-/// Fetches the most recent photos & videos from the photo library and resolves
-/// thumbnails / full assets on demand. Pure photo-library plumbing — no Meeshy
-/// state, so it stays app-side next to the composer that drives it.
+// ============================================================================
+// MARK: - RecentMediaHeadFetching
+// ============================================================================
+
+/// La lecture de la tête de photothèque, isolée pour être mesurable (#22104).
 ///
-/// `NSObject` subclass solely for `PHPhotoLibraryChangeObserver`: the strip
-/// refreshes live when the library changes (new capture, limited-access
-/// selection extended) instead of showing a stale grid.
-@MainActor
-final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryChangeObserver {
-    @Published private(set) var assets: [PHAsset] = []
-    @Published private(set) var status: PHAuthorizationStatus =
-        PHPhotoLibrary.authorizationStatus(for: .readWrite)
+/// `nonisolated` et synchrone : elle est appelée depuis `readHead`, hors du
+/// fil principal — c'est sur lui que `PHAsset.fetchAssets` gelait (+)
+/// (hang MetricKit F1000D16, 0,4 s).
+nonisolated protocol RecentMediaHeadFetching: Sendable {
+    /// `false` pour un lecteur qui n'a pas de photothèque à observer.
+    var observesLibraryChanges: Bool { get }
+    func fetchHead(limit: Int) -> [PHAsset]
+}
 
-    /// `PHCachingImageManager` (#9683) : les vignettes de la fenêtre qui va
-    /// défiler sont préparées d'avance (`startCachingImages`) et relâchées à
-    /// sa sortie — une cellule qui apparaît trouve son image déjà prête.
-    private let imageManager = PHCachingImageManager()
-    private var cachedIds: [String] = []
-    private var cachedPixelSide: CGFloat = 0
+nonisolated struct PhotoKitRecentMediaHeadFetcher: RecentMediaHeadFetching {
+    var observesLibraryChanges: Bool { true }
 
-    /// True once a fetch attempt has run, so the view never re-prompts.
-    private var didLoad = false
-    private var fetchLimit = RecentMediaStrip.headSampleCount
-    private let isObservingLibrary = OSAllocatedUnfairLock(initialState: false)
-
-    nonisolated deinit {
-        if isObservingLibrary.withLock({ $0 }) {
-            PHPhotoLibrary.shared().unregisterChangeObserver(self)
-        }
-    }
-
-    /// Charge la tête de photothèque SANS jamais déclencher de prompt.
-    ///
-    /// Le strip est monté dès l'ouverture du composer : demander ici revenait à
-    /// réclamer l'accès aux photos avant la moindre intention de l'utilisateur —
-    /// un prompt sans contexte, souvent refusé définitivement. Tant que l'accès
-    /// n'est pas accordé, la vue affiche une tuile d'invitation dont le tap
-    /// appelle `requestAccess()`.
-    func load(limit: Int = RecentMediaStrip.headSampleCount) {
-        guard !didLoad else { return }
-        didLoad = true
-        fetchLimit = limit
-        guard status == .authorized || status == .limited else { return }
-        fetch(limit: limit)
-    }
-
-    /// Demande déclenchée par un geste explicite (tap sur la tuile d'accès).
-    /// `announcesRefusal: false` : la tuile explique déjà le refus sur place,
-    /// un toast en plus ferait doublon sur le même geste.
-    func requestAccess() async {
-        let granted = await MediaPermissionCoordinator.ensurePhotoLibraryRead(announcesRefusal: false)
-        status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-        guard granted else { return }
-        fetch(limit: fetchLimit)
-    }
-
-    /// `true` tant que le strip n'a rien à montrer faute d'autorisation.
-    var needsAuthorization: Bool {
-        status != .authorized && status != .limited
-    }
-
-    var isAuthorizationRefused: Bool {
-        status == .denied || status == .restricted
-    }
-
-    private func fetch(limit: Int) {
+    func fetchHead(limit: Int) -> [PHAsset] {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         options.fetchLimit = limit
@@ -163,13 +116,182 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
         var fetched: [PHAsset] = []
         fetched.reserveCapacity(result.count)
         result.enumerateObjects { asset, _, _ in fetched.append(asset) }
+        return fetched
+    }
+}
+
+// ============================================================================
+// MARK: - RecentMediaStripModel
+// ============================================================================
+
+/// Fetches the most recent photos & videos from the photo library and resolves
+/// thumbnails / full assets on demand. Pure photo-library plumbing — no Meeshy
+/// state, so it stays app-side next to the composer that drives it.
+///
+/// Tenu par la barre, AU-DESSUS du panneau (#22104), dans une boîte qu'elle
+/// n'observe pas (`RecentMediaStripModelHolder`) : rouvrir (+) retrouve la
+/// dernière tête aussitôt, puis la revalide une fois. Panneau fermé
+/// (`suspend()`), il n'observe plus la photothèque et relâche ses vignettes
+/// préparées ; seule la tête reste, pour la réouverture.
+///
+/// `NSObject` subclass solely for `PHPhotoLibraryChangeObserver`: the strip
+/// refreshes live when the library changes (new capture, limited-access
+/// selection extended) instead of showing a stale grid.
+@MainActor
+final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryChangeObserver {
+    @Published private(set) var assets: [PHAsset] = []
+    @Published private(set) var status: PHAuthorizationStatus
+
+    nonisolated static let signposter = OSSignposter(subsystem: "me.meeshy.app", category: .pointsOfInterest)
+
+    /// `PHCachingImageManager` (#9683) : les vignettes de la fenêtre qui va
+    /// défiler sont préparées d'avance (`startCachingImages`) et relâchées à
+    /// sa sortie — une cellule qui apparaît trouve son image déjà prête.
+    private let imageManager = PHCachingImageManager()
+    private var cachedIds: [String] = []
+    private var cachedPixelSide: CGFloat = 0
+
+    private let fetcher: any RecentMediaHeadFetching
+    private let authorizationStatus: () -> PHAuthorizationStatus
+    private var fetchLimit = RecentMediaStrip.headSampleCount
+    /// La lecture en cours ; une demande qui arrive pendant elle est
+    /// COALESCÉE en une seule relecture à sa fin.
+    private var headFetch: Task<Void, Never>?
+    private var needsRefetch = false
+    private let isObservingLibrary = OSAllocatedUnfairLock(initialState: false)
+    /// `true` entre `load()` (panneau ouvert) et `suspend()` (panneau fermé).
+    private var isActive = false
+
+    init(
+        fetcher: any RecentMediaHeadFetching = PhotoKitRecentMediaHeadFetcher(),
+        authorizationStatus: @escaping () -> PHAuthorizationStatus = { PHPhotoLibrary.authorizationStatus(for: .readWrite) }
+    ) {
+        self.fetcher = fetcher
+        self.authorizationStatus = authorizationStatus
+        self.status = authorizationStatus()
+        super.init()
+    }
+
+    nonisolated deinit {
+        if isObservingLibrary.withLock({ $0 }) {
+            PHPhotoLibrary.shared().unregisterChangeObserver(self)
+        }
+    }
+
+    /// Sert la dernière tête connue et la revalide UNE fois, SANS jamais
+    /// déclencher de prompt ni bloquer le fil principal.
+    ///
+    /// Le strip est monté dès l'ouverture du composer : demander ici revenait à
+    /// réclamer l'accès aux photos avant la moindre intention de l'utilisateur —
+    /// un prompt sans contexte, souvent refusé définitivement. Tant que l'accès
+    /// n'est pas accordé, la vue affiche une tuile d'invitation dont le tap
+    /// appelle `requestAccess()`.
+    func load(limit: Int = RecentMediaStrip.headSampleCount) {
+        fetchLimit = limit
+        isActive = true
+        refreshStatus()
+        guard !needsAuthorization else { return }
+        revalidate()
+    }
+
+    /// Panneau fermé : plus d'observation de la photothèque, plus de
+    /// relecture armée, fenêtre de vignettes relâchée. La tête reste servie
+    /// pour la réouverture, que `load()` revalidera.
+    func suspend() {
+        isActive = false
+        needsRefetch = false
+        stopObservingLibrary()
+        imageManager.stopCachingImagesForAllAssets()
+        cachedIds = []
+        cachedPixelSide = 0
+    }
+
+    /// Un `@Published` publie même pour une valeur égale : on n'assigne que
+    /// ce qui change, sinon chaque ouverture de (+) réévalue les observateurs.
+    private func refreshStatus() {
+        let current = authorizationStatus()
+        guard current != status else { return }
+        status = current
+    }
+
+    /// Demande déclenchée par un geste explicite (tap sur la tuile d'accès).
+    /// `announcesRefusal: false` : la tuile explique déjà le refus sur place,
+    /// un toast en plus ferait doublon sur le même geste.
+    func requestAccess() async {
+        let granted = await MediaPermissionCoordinator.ensurePhotoLibraryRead(announcesRefusal: false)
+        refreshStatus()
+        guard granted else { return }
+        revalidate()
+    }
+
+    /// `true` tant que le strip n'a rien à montrer faute d'autorisation.
+    var needsAuthorization: Bool {
+        status != .authorized && status != .limited
+    }
+
+    var isAuthorizationRefused: Bool {
+        status == .denied || status == .restricted
+    }
+
+    /// Un changement de photothèque relit la tête par le MÊME chemin que
+    /// `load()` : hors du fil principal, coalescé avec la lecture en cours.
+    func libraryDidChange() {
+        guard isActive, !needsAuthorization else { return }
+        revalidate()
+    }
+
+    /// Lit la tête hors du fil principal (`readHead`) ; seul l'assignement
+    /// revient au MainActor. Une demande pendant une lecture en vol ne lance rien : elle
+    /// arme une seule relecture, jouée à la fin.
+    private func revalidate() {
+        guard headFetch == nil else {
+            needsRefetch = true
+            return
+        }
+        let fetcher = self.fetcher
+        let limit = fetchLimit
+        headFetch = Task(priority: .userInitiated) { [weak self] in
+            let head = await Self.readHead(using: fetcher, limit: limit)
+            guard let self else { return }
+            self.apply(head)
+            self.headFetch = nil
+            guard self.isActive, self.needsRefetch else { return }
+            self.needsRefetch = false
+            self.revalidate()
+        }
+    }
+
+    /// `@concurrent` : la lecture quitte le MainActor pour l'exécuteur
+    /// global ; la tête rendue est une région neuve (`sending`), remise au
+    /// MainActor sans copie ni boîte.
+    @concurrent
+    nonisolated private static func readHead(using fetcher: any RecentMediaHeadFetching, limit: Int) async -> sending [PHAsset] {
+        let interval = signposter.beginInterval("RecentMedia.headFetch")
+        defer { signposter.endInterval("RecentMedia.headFetch", interval) }
+        return fetcher.fetchHead(limit: limit)
+    }
+
+    private func apply(_ fetched: [PHAsset]) {
+        let signposter = Self.signposter
+        let interval = signposter.beginInterval("RecentMedia.headApply")
+        defer { signposter.endInterval("RecentMedia.headApply", interval) }
+        if isActive { observeLibrary() }
+        guard fetched.map(\.localIdentifier) != assets.map(\.localIdentifier) else { return }
         imageManager.stopCachingImagesForAllAssets()
         cachedIds = []
         assets = fetched
-        if !isObservingLibrary.withLock({ $0 }) {
-            isObservingLibrary.withLock { $0 = true }
-            PHPhotoLibrary.shared().register(self)
-        }
+    }
+
+    private func observeLibrary() {
+        guard fetcher.observesLibraryChanges, !isObservingLibrary.withLock({ $0 }) else { return }
+        isObservingLibrary.withLock { $0 = true }
+        PHPhotoLibrary.shared().register(self)
+    }
+
+    private func stopObservingLibrary() {
+        guard isObservingLibrary.withLock({ $0 }) else { return }
+        isObservingLibrary.withLock { $0 = false }
+        PHPhotoLibrary.shared().unregisterChangeObserver(self)
     }
 
     /// Any library change re-runs the tiny head fetch (≤ `fetchLimit` assets).
@@ -178,8 +300,7 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     /// of 40 records is cheaper than shipping change details across isolation.
     nonisolated func photoLibraryDidChange(_ changeInstance: PHChange) {
         Task { @MainActor [weak self] in
-            guard let self, self.status == .authorized || self.status == .limited else { return }
-            self.fetch(limit: self.fetchLimit)
+            self?.libraryDidChange()
         }
     }
 
@@ -413,6 +534,26 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
 }
 
 // ============================================================================
+// MARK: - RecentMediaStripModelHolder
+// ============================================================================
+
+/// La boîte que la barre tient en `@StateObject` (#22104). Elle ne publie
+/// RIEN : la barre garde le modèle d'une ouverture de (+) à l'autre sans
+/// s'abonner à ses publications — seul le strip l'observe. Le modèle naît
+/// au premier accès, donc à la première ouverture du panneau.
+@MainActor
+final class RecentMediaStripModelHolder: ObservableObject {
+    private let make: () -> RecentMediaStripModel
+    private(set) lazy var model: RecentMediaStripModel = make()
+
+    init(make: @escaping () -> RecentMediaStripModel = { RecentMediaStripModel() }) {
+        self.make = make
+    }
+
+    nonisolated deinit {}
+}
+
+// ============================================================================
 // MARK: - RecentMediaStrip
 // ============================================================================
 
@@ -424,6 +565,9 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
 /// avant la première image : la sortie vers la photothèque complète doit être
 /// atteignable sans faire défiler l'échantillon jusqu'au bout.
 struct RecentMediaStrip: View {
+    /// Tenu par l'hôte, au-dessus du panneau (#22104) : un panneau rouvert
+    /// retrouve la dernière tête au lieu de relire PhotoKit à vide.
+    @ObservedObject var model: RecentMediaStripModel
     let accentColor: String
     /// Opens the full photo library. Receives the asset identifiers currently
     /// multi-selected in the strip (empty outside selection mode) so the host
@@ -443,12 +587,11 @@ struct RecentMediaStrip: View {
     /// Hôte à zone d'attachement LIÉE (#9683) : reçoit le média avec son
     /// `localIdentifier` (photo en octets d'origine) à la place d'`onSelect`.
     var onSelectAsset: ((RecentMediaAsset) -> Void)? = nil
-    /// Les assets déjà dans la zone d'attachement, DÉRIVÉS d'elle par l'hôte
-    /// (`RecentMediaAttachmentLink`) : leur tuile est marquée et refuse d'être
-    /// reprise ; retirer la pièce de la zone libère la tuile.
-    var attachedAssetIds: Set<String> = []
+    /// Les assets déjà dans la zone d'attachement, DANS SON ORDRE, dérivés
+    /// d'elle par l'hôte (`RecentMediaAttachmentLink`) : leur tuile porte son
+    /// rang et refuse d'être reprise ; retirer la pièce libère la tuile.
+    var attachedAssetIds: [String] = []
 
-    @StateObject private var model = RecentMediaStripModel()
     @State private var resolvingId: String?
     @State private var selection = RecentMediaSelection()
     @State private var isBatchResolving = false
@@ -495,8 +638,9 @@ struct RecentMediaStrip: View {
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .task { model.load() }
+        .onDisappear { model.suspend() }
         .adaptiveOnChange(of: selection.ids) { _, ids in onSelectionChanged?(ids) }
-        .adaptiveOnChange(of: attachedAssetIds) { _, attached in selection.discard(attached) }
+        .adaptiveOnChange(of: attachedAssetIds) { _, attached in selection.discard(Set(attached)) }
     }
 
     /// La sélection multiple se voit (#9683) : un « Sélectionner » à droite,
@@ -651,8 +795,7 @@ struct RecentMediaStrip: View {
             accentColor: accentColor,
             isResolving: resolvingId == asset.localIdentifier,
             isAttached: attachedAssetIds.contains(asset.localIdentifier),
-            isSelecting: selection.isActive,
-            selectionIndex: selection.index(of: asset.localIdentifier),
+            badge: RecentMediaBadge.of(asset.localIdentifier, attached: attachedAssetIds, selection: selection.ids),
             canEdit: onEdit != nil,
             onTap: { tap(asset) },
             onAdd: { addSingle(asset) },
@@ -760,7 +903,7 @@ struct RecentMediaStrip: View {
         guard !selection.isEmpty, !isBatchResolving else { return }
         HapticFeedback.medium()
         isBatchResolving = true
-        let ids = RecentMediaAttachmentLink.fresh(selection.ids, excluding: attachedAssetIds)
+        let ids = RecentMediaAttachmentLink.fresh(selection.ids, excluding: Set(attachedAssetIds))
         Task {
             var failures = 0
             for id in ids {

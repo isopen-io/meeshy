@@ -65,7 +65,7 @@ export function AdminPageHeader({
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <h1 data-admin-page-title className="min-w-0 break-words text-screen font-bold" style={{ color: INK }}>
+            <h1 data-admin-page-title className="min-w-0 hyphens-auto wrap-anywhere text-screen font-bold" style={{ color: INK }}>
               {title}
             </h1>
             {badges}

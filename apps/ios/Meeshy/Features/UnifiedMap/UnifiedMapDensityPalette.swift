@@ -93,3 +93,33 @@ nonisolated enum UnifiedMapDensityPalette {
                     blue: Double(value & 0xFF) / 255, alpha: 1)
     }
 }
+
+/// LE DÉGRADÉ DIFFUS (#21420) : une cellule ne se peint pas en carré net mais en halo, plein au centre et éteint au
+/// bord, qui déborde sur ses voisines. Deux cellules voisines se fondent : la carte se lit comme une nappe de chaleur,
+/// pas comme une mosaïque. Le cœur garde sa teinte et la portée reste sous la cellule : chaque zone se lit comme un
+/// lieu, jamais comme un voile uniforme (#21558).
+nonisolated enum UnifiedMapDensityDiffusion {
+
+    struct Stop: Equatable, Sendable {
+        let location: Double
+        let alpha: Double
+    }
+
+    /// La portée d'un halo, en côtés de cellule depuis son centre. Au-delà d'une demi-cellule, les voisines se
+    /// recouvrent.
+    static let reachInCells = 0.75
+
+    static func reachDegrees(cellDegrees: Double) -> Double {
+        cellDegrees * reachInCells
+    }
+
+    /// Du centre au bord : la teinte entière, puis sa décroissance jusqu'à rien.
+    static func stops(alpha: Double) -> [Stop] {
+        [
+            Stop(location: 0, alpha: alpha),
+            Stop(location: 0.4, alpha: alpha * 0.92),
+            Stop(location: 0.75, alpha: alpha * 0.45),
+            Stop(location: 1, alpha: 0),
+        ]
+    }
+}

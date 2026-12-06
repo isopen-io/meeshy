@@ -47,6 +47,9 @@ import { GLYPH_SIZE } from './ui-chrome';
  * bande réserve, miroir de `.frame(height: reservedHeight)` côté iOS : le
  * plateau (`flex-1`) s'en trouve raccourci d'autant, jamais recouvert.
  */
+/** En écriture de droite à gauche, `scrollLeft` part de 0 et descend dans les négatifs. */
+const inlineSign = (el: HTMLElement): 1 | -1 => (getComputedStyle(el).direction === 'rtl' ? -1 : 1);
+
 export function MediaFilmstrip({
   items,
   currentIndex,
@@ -73,13 +76,13 @@ export function MediaFilmstrip({
     const inset = `${filmstripLeadingInset(el.clientWidth)}px`;
     el.style.paddingInlineStart = inset;
     el.style.scrollPaddingInlineStart = inset;
-    el.scrollLeft = filmstripScrollOffset(currentIndex);
+    el.scrollLeft = inlineSign(el) * filmstripScrollOffset(currentIndex);
   }, [currentIndex]);
 
   const onScroll = (): void => {
     const el = trackRef.current;
     if (el === null) return;
-    const bounded = Math.min(filmstripMaxScrollOffset(items.length, el.clientWidth), Math.max(0, el.scrollLeft));
+    const bounded = Math.min(filmstripMaxScrollOffset(items.length, el.clientWidth), Math.abs(el.scrollLeft));
     const next = filmstripIndexAtPlayhead(bounded, items.length);
     if (next !== currentIndex) onSelect(next);
   };

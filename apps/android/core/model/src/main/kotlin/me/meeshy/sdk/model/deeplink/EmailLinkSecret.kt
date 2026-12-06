@@ -35,6 +35,7 @@ internal object EmailLinkSecret {
         "/reset-password",
         "/account/deletion",
         "/settings/verify-email-change",
+        "/kernel/destroy",
     )
 
     private val secretPrefixes: List<String> = paths.toList() + "/auth/email-link" + "/auth/reset-password"

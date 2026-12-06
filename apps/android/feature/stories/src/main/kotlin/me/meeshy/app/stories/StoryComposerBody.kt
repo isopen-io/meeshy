@@ -136,7 +136,7 @@ private fun SceneFirstFrame(
             trailing = {
                 SceneRail(
                     content = editing.rail,
-                    tools = { StorySceneTools(state, viewModel, more, ComposerSceneTools.column(state.writesPostText)) },
+                    tools = { StorySceneTools(state, viewModel, more, ComposerSceneTools.column(state.writesPostText, more.cameraServed)) },
                     options = { SceneEditingOptions(edited, levels) },
                     background = { SceneEditingBackground(edited, levels) },
                 )
@@ -509,6 +509,7 @@ private fun rememberSceneToolAction(
             ComposerSceneTool.STICKER -> openStickers()
             ComposerSceneTool.SOUND -> doors.onOpenSoundShelf()
             ComposerSceneTool.DRAWING -> viewModel.onEnterDrawingMode()
+            ComposerSceneTool.CAMERA -> more.capture?.arm()
             ComposerSceneTool.BACKGROUND -> viewModel.onBackgroundTool()
             ComposerSceneTool.MENTION -> more.onOpenSheet(StoryComposerSheet.MENTION)
             ComposerSceneTool.PLACE -> more.onOpenSheet(StoryComposerSheet.PLACE)
@@ -653,6 +654,8 @@ private fun StoryPublish(
         canPublish = state.canPublish,
         onPublish = viewModel::publish,
         chevron = formatChevron,
+        isPublishing = state.isPublishing,
+        showsPublish = state.showsPublish,
     )
 }
 

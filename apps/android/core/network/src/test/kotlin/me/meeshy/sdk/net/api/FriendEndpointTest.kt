@@ -3,6 +3,7 @@ package me.meeshy.sdk.net.api
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.FriendRequestAction
+import me.meeshy.sdk.model.friend.ContactName
 import me.meeshy.sdk.net.JsonConverterFactory
 import me.meeshy.sdk.net.MeeshyApi
 import okhttp3.MediaType.Companion.toMediaType
@@ -228,5 +229,49 @@ class FriendEndpointTest {
         val sender = answer.data!!.single().sender!!
         assertThat(sender.id).isEqualTo("u1")
         assertThat(sender.username).isEqualTo("alice")
+    }
+
+    // --- 4. Le nom personnel d'un contact (#21419) ---------------------------
+
+    private val servedContactName = """{"success":true,"data":{"userId":"68b0000000000000000000a1","contactName":"Maman"}}"""
+    private val servedClearedName = """{"success":true,"data":{"userId":"68b0000000000000000000a1","contactName":null}}"""
+
+    @Test
+    fun `renaming a contact is a PUT on the contact name address carrying the name`() = runTest {
+        val capture = Capture()
+        val answer = apiServing(servedContactName, capture)
+            .setContactName("68b0000000000000000000a1", ContactName.body("Maman"))
+
+        assertThat(capture.request!!.method).isEqualTo("PUT")
+        assertThat(capture.request!!.url.encodedPath)
+            .isEqualTo("/api/v1/directory/people/68b0000000000000000000a1/contact-name")
+        assertThat(capture.body).isEqualTo("""{"name":"Maman"}""")
+        assertThat(answer.data!!.contactName).isEqualTo("Maman")
+    }
+
+    @Test
+    fun `clearing a contact name sends the key with an explicit null`() = runTest {
+        val capture = Capture()
+        val answer = apiServing(servedClearedName, capture)
+            .setContactName("68b0000000000000000000a1", ContactName.body(null))
+
+        assertThat(capture.body).isEqualTo("""{"name":null}""")
+        assertThat(answer.success).isTrue()
+        assertThat(answer.data!!.userId).isEqualTo("68b0000000000000000000a1")
+        assertThat(answer.data!!.contactName).isNull()
+    }
+
+    @Test
+    fun `the contact name served with a party rides on the request`() = runTest {
+        val capture = Capture()
+        val body = """
+            {"success":true,"data":[{"id":"r1","status":"accepted",
+              "sender":{"id":"u1","username":"alice","contactName":"Maman"},
+              "receiver":{"id":"me","username":"me","contactName":null}}]}
+        """.trimIndent()
+        val answer = apiServing(body, capture).friendRequests(direction = "any", status = "accepted")
+
+        assertThat(answer.data!!.single().sender!!.contactName).isEqualTo("Maman")
+        assertThat(answer.data!!.single().receiver!!.contactName).isNull()
     }
 }

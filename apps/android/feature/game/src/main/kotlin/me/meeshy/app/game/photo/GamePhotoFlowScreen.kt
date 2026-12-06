@@ -89,6 +89,7 @@ import me.meeshy.sdk.model.game.photo.PhotoCameraPhase
 import me.meeshy.sdk.model.game.photo.PhotoFlowState
 import me.meeshy.sdk.model.game.photo.PhotoFormat
 import me.meeshy.sdk.model.game.photo.PhotoMode
+import me.meeshy.sdk.model.game.photo.PhotoReferralFlame
 import me.meeshy.ui.component.game.MeeFigure
 import me.meeshy.ui.component.game.rememberGameHaptics
 import me.meeshy.ui.component.retouch.RetouchSourceDecoder
@@ -120,11 +121,17 @@ internal fun photoCanvasText(moment: GamePhotoMoment): PhotoCanvasText {
 
 /**
  * LE DÉROULÉ DE LA PHOTO, plein écran (iOS `GamePhotoFlowView` en `fullScreenCover`) : jamais une feuille qui se glisse,
- * on y fait un geste, pas une lecture. [onClose] reçoit la fin du déroulé — gardée, reportée ou fermée — et l'hôte relit
+ * on y fait un geste, pas une lecture. [flame] est la Flamme vivante que le bandeau peut montrer à côté du lien (iOS ne
+ * la remet que depuis Progression). [onClose] reçoit la fin du déroulé — gardée, reportée ou fermée — et l'hôte relit
  * sa Chronique. Aucune image n'est envoyée au serveur.
  */
 @Composable
-fun GamePhotoFlowDialog(moment: GamePhotoMoment, notebook: GamePhotoNotebooking, onClose: () -> Unit) {
+fun GamePhotoFlowDialog(
+    moment: GamePhotoMoment,
+    notebook: GamePhotoNotebooking,
+    flame: PhotoReferralFlame? = null,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val haptics = rememberGameHaptics()
@@ -145,6 +152,7 @@ fun GamePhotoFlowDialog(moment: GamePhotoMoment, notebook: GamePhotoNotebooking,
             referralLinks = referralLinks,
             referralText = referralText,
             rightToLeft = rightToLeft,
+            flame = flame,
         )
     }
     DisposableEffect(session) { onDispose { session.camera.stop() } }
@@ -415,6 +423,9 @@ private fun ResultStep(session: GamePhotoSession, kept: Boolean?, onShare: (Phot
             FormatPicker(session.squareFormat, session::chooseFormat)
             if (session.offersLinkChoice) {
                 PhotoLinkToggle(session.linkOnCard) { shown -> scope.launch { session.setLinkOnCard(shown) } }
+            }
+            if (session.offersFlameChoice) {
+                PhotoFlameToggle(session.flameOnCard) { shown -> scope.launch { session.setFlameOnCard(shown) } }
             }
         }
         session.notice?.let { notice ->

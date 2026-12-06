@@ -4,7 +4,6 @@ import {
   BATTERY_ANNOUNCEMENT_KINDS,
   BATTERY_DEFAULT_RECEIVE_MODE,
   BATTERY_DEVICE_LABEL_MAX,
-  BATTERY_ERROR_CODES,
   BATTERY_PHASES,
   BATTERY_RECEIVE_MODES,
   type BatteryReceiveMode,
@@ -105,22 +104,6 @@ export async function loadBatterySnapshot(deps: BatteryDeps): Promise<ApiResult<
   return { ok: true, data: (Array.isArray(items) ? items : []).flatMap((item) => decodeBatteryState(item) ?? []) };
 }
 
-/**
- * L'issue d'un relevé à la demande. `requested` ne promet RIEN au demandeur : le relevé ne lui revient que s'il
- * ouvre ou poursuit un épisode (`episodeOnly`) — et la même réponse part quand l'émetteur l'a exclu.
- */
-export type BatteryPullOutcome = 'requested' | 'too-soon' | 'forbidden' | 'rate-limited' | 'offline' | 'failed';
-
-export async function requestBatteryPull(deps: BatteryDeps, userId: string): Promise<BatteryPullOutcome> {
-  if (__FIXTURES__ && deps.source === 'fixtures') return 'failed';
-  const result = await deps.transport.request<unknown>({ method: 'POST', path: relationsEndpoints.byUserIdBatteryPull(userId) });
-  if (result.ok) return 'requested';
-  if (result.code === BATTERY_ERROR_CODES.PULL_TOO_SOON) return 'too-soon';
-  if (result.code === BATTERY_ERROR_CODES.PULL_FORBIDDEN) return 'forbidden';
-  if (result.code === BATTERY_ERROR_CODES.RATE_LIMITED || result.status === 429) return 'rate-limited';
-  return result.status === 0 ? 'offline' : 'failed';
-}
-
 /** Mes réglages pour une personne : ce que JE lui partage, ce que je reçois de SA batterie. */
 export type BatteryPersonSettings = { readonly shared: boolean; readonly receive: BatteryReceiveMode };
 
@@ -132,7 +115,7 @@ const decodePersonSettings = (raw: unknown): BatteryPersonSettings => {
   };
 };
 
-export const batteryPersonSettingsQueryKey = (userId: string) => ['relations', 'battery-settings', userId] as const;
+export { batteryPersonSettingsQueryKey } from './realtime-catch-up-keys';
 
 export async function loadBatteryPersonSettings(deps: BatteryDeps, userId: string, signal?: AbortSignal): Promise<ApiResult<BatteryPersonSettings>> {
   if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: { shared: false, receive: BATTERY_DEFAULT_RECEIVE_MODE } };

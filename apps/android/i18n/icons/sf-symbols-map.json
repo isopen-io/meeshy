@@ -1388,7 +1388,10 @@
    "symbol": "phone.down.fill",
    "status": "mapped",
    "role": "CallEnd",
-   "reason": "Icons.Filled.CallEnd; variante .fill rendue en Filled"
+   "reason": "Icons.Filled.CallEnd; variante .fill rendue en Filled; alias Voicemail : le symbole recordingtape d'iOS (en-tête « Message après un appel manqué », AudioKindPresentation), choisi dynamiquement donc absent des candidats extraits",
+   "aliases": [
+    "Voicemail"
+   ]
   },
   {
    "symbol": "phone.fill",
@@ -1586,7 +1589,10 @@
    "symbol": "rectangle.on.rectangle",
    "status": "mapped",
    "role": "FlipToFront",
-   "reason": "Icons.Filled.FlipToFront"
+   "reason": "Icons.Filled.FlipToFront ; alias Sticker = Icons.Filled.Style, les cartes inclinées de rectangle.portrait.on.rectangle.portrait.angled (porte Sticker du composeur, non littéral côté iOS)",
+   "aliases": [
+    "Sticker"
+   ]
   },
   {
    "symbol": "rectangle.portrait.and.arrow.forward",
@@ -2451,6 +2457,10 @@
    "origin": "material",
    "directional": false
   },
+  "Sticker": {
+   "origin": "material",
+   "directional": false
+  },
   "Error": {
    "origin": "material",
    "directional": false
@@ -3154,6 +3164,10 @@
   "VolumeUp": {
    "origin": "material",
    "directional": true
+  },
+  "Voicemail": {
+   "origin": "material",
+   "directional": false
   },
   "Wallpaper": {
    "origin": "material",

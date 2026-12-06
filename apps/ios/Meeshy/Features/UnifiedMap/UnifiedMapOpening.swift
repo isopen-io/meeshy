@@ -6,7 +6,7 @@ import MeeshySDK
 /// attendue. `UnifiedMapEntry.place` ne porte aucune coordonnée : c'est l'ouverture qui la tient.
 nonisolated struct UnifiedMapOpening: Identifiable, Equatable, Sendable {
     nonisolated enum Kind: String, Sendable {
-        case feed, place, people, person, me
+        case feed, place, people, person, me, sharing
     }
 
     let kind: Kind
@@ -38,6 +38,12 @@ nonisolated struct UnifiedMapOpening: Identifiable, Equatable, Sendable {
 
     /// « Ma position » de ma fiche : les amis au premier plan, la carte centrée sur moi.
     static let me = UnifiedMapOpening(kind: .me, entry: .chats)
+
+    /// « Ma position » de mon profil : la carte centrée sur moi, et la feuille de partage ouverte d'entrée — qui me
+    /// voit, à quelle précision, jusqu'à quand (#21559).
+    static let sharing = UnifiedMapOpening(kind: .sharing, entry: .chats)
+
+    var opensSharing: Bool { kind == .sharing }
 
     /// « Voir près d'ici » : les publications, centrées sur le lieu touché. Sans lieu, c'est le Feed.
     @MainActor

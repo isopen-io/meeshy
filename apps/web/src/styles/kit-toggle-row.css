@@ -149,7 +149,7 @@
   block-size: 27px;
   border-radius: var(--ios-radius-full);
   background: var(--color-on-media);
-  transition: transform 200ms ease-out;
+  transition: transform var(--motion-morph-duration) var(--motion-morph);
 }
 
 .kit-row__switch[data-on] .kit-row__thumb {

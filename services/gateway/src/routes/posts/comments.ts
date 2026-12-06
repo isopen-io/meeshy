@@ -29,11 +29,8 @@ import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { admitQuotedPostMedia } from '../../services/posts/quotedPostMediaSnapshot';
 import { serveCitedPostMedia } from '../../services/posts/citedPostMediaBackfill';
 import { hoistCommentCarriers } from './commentCarriers';
-import { commentAuthorSeparatedFrom } from '../../services/posts/separatedCommentAuthors';
+import { admitCommentThread } from '../../services/posts/commentThreadGate';
 import {
-  loadCommentPostAcl,
-  canUserConsumeThread,
-  canUserInteractWithThread,
   resolveInteractionTarget,
   resolveConsumptionTarget,
 } from '../../services/posts/postVisibility';
@@ -161,8 +158,10 @@ export function registerCommentRoutes(
       // Le post est résolu DEPUIS le commentaire : cette route n'adresse la
       // cible que par `commentId`, donc le `:postId` du chemin peut nommer
       // n'importe quel post public tout en visant le fil d'un post privé.
-      const thread = await loadCommentPostAcl(prisma, commentId);
-      if (!thread || !(await canUserConsumeThread(prisma, thread, currentUserId))) {
+      // TROISIÈME chemin de LECTURE d'un commentaire (#21498) : il le DÉSIGNE
+      // sans le NOMMER — son `commentId` ancre une liste — et n'interrogeait
+      // donc pas la loi des auteurs du fil que ses deux voisines appellent.
+      if (!(await admitCommentThread(prisma, commentId, currentUserId, 'read'))) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
 
@@ -227,6 +226,11 @@ export function registerCommentRoutes(
       });
       if (admission.refusal === 'COMMENTS_DISABLED') {
         return sendForbidden(reply, 'Comments are disabled on this post', { code: 'COMMENTS_DISABLED' });
+      }
+      // Forme EXACTE du refus d'un `parentId` inexistant, servi plus bas par
+      // `PostCommentService` : les deux sont indiscernables (#21497).
+      if (admission.refusal === 'PARENT_NOT_FOUND') {
+        return sendNotFound(reply, 'Parent comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
       if (admission.refusal) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
@@ -478,7 +482,7 @@ export function registerCommentRoutes(
   // DÉCISION D'AUDIENCE (issue #4146), tranchée et écrite plutôt que constatée.
   // Cette route et son jumeau `DELETE` en bas de fichier sont les deux seules
   // routes de commentaire SANS garde d'audience du post, et c'est VOULU. Leurs
-  // six voisines en portent une (quatre via `loadCommentPostAcl`, deux via
+  // six voisines en portent une (quatre via `admitCommentThread`, deux via
   // `resolveConsumptionTarget` / `resolveInteractionTarget`) ; l'écart était
   // jusqu'ici visible sans être motivé, donc indistinguable d'un oubli — et un
   // écart qu'on ne sait pas expliquer finit toujours par être « corrigé ».
@@ -639,12 +643,7 @@ export function registerCommentRoutes(
 
       // Lecture-scope : même garde que le fil (un lecteur autorisé à VOIR le
       // fil peut en demander la traduction).
-      const thread = await loadCommentPostAcl(prisma, commentId);
-      if (
-        !thread ||
-        !(await canUserConsumeThread(prisma, thread, authContext.registeredUser.id)) ||
-        (await commentAuthorSeparatedFrom(prisma, thread, authContext.registeredUser.id))
-      ) {
+      if (!(await admitCommentThread(prisma, commentId, authContext.registeredUser.id, 'read'))) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
 
@@ -679,12 +678,8 @@ export function registerCommentRoutes(
       // Même verdict que le chemin socket (`CommentReactionHandler`) : réagir
       // est une interaction. Le post est résolu depuis le commentaire, jamais
       // depuis le `:postId` du chemin.
-      const thread = await loadCommentPostAcl(prisma, commentId);
-      if (
-        !thread ||
-        !(await canUserInteractWithThread(prisma, thread, authContext.registeredUser.id)) ||
-        (await commentAuthorSeparatedFrom(prisma, thread, authContext.registeredUser.id))
-      ) {
+      const thread = await admitCommentThread(prisma, commentId, authContext.registeredUser.id, 'interact');
+      if (!thread) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
 
@@ -787,13 +782,14 @@ export function registerCommentRoutes(
 
       // Retirer une réaction reste une interaction avec le fil — même garde
       // que la pose, pour que l'ACL ne dépende pas du sens du geste.
-      const thread = await loadCommentPostAcl(prisma, commentId);
-      if (!thread || !(await canUserInteractWithThread(prisma, thread, authContext.registeredUser.id))) {
+      const thread = await admitCommentThread(prisma, commentId, authContext.registeredUser.id, 'interact-undo');
+      if (!thread) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
 
       /* Comme à la pose (#20236) — et c'est CE chemin qui rend l'exclusion de
-         l'AUTEUR nécessaire : il n'a pas de porte `commentAuthorSeparatedFrom`. */
+         l'AUTEUR nécessaire : son régime `interact-undo` n'interroge pas la loi
+         des auteurs du fil (#20721 — défaire SA réaction reste permis). */
       const separated = fastify.socialEvents
         ? await fastify.socialEvents.commentActivitySeparation(authContext.registeredUser.id, thread.authorId)
         : null;
@@ -810,8 +806,10 @@ export function registerCommentRoutes(
       // `thread.postId` et non `:postId`, pour la même raison qu'à la pose : la
       // garde d'audience a déjà résolu le post DEPUIS le commentaire, et c'est
       // cette valeur qui adresse la room et sert de clé de cache aux clients.
+      // `&& result.removedEmoji` : un `unliked` décrit une TRANSITION (#21495,
+      // la forme que les jumelles du niveau POST appliquaient déjà).
       const socialEvents = fastify.socialEvents;
-      if (socialEvents && result.authorId) {
+      if (socialEvents && result.authorId && result.removedEmoji) {
         safeBroadcast('comment:unliked', () => {
           socialEvents.broadcastCommentUnliked({
             postId: thread.postId,

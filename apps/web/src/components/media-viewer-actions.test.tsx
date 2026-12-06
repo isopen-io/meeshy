@@ -139,13 +139,10 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
   const ALL: MediaPageOffers = { save: true, react: true, reply: true, compose: true, share: false };
 
   const railOf = (): readonly (string | null)[] => Array.from(dialog().querySelectorAll('[data-viewer-rail] [data-viewer-action]')).map((el) => el.getAttribute('data-viewer-action'));
-  const openMenu = (): void => {
-    act(() => {
-      dialog().querySelector<HTMLButtonElement>('[data-viewer-menu-button]')!.click();
-    });
-  };
 
-  test('une page qui offre tout (#12424) : Réagir · Répondre · Créer · Enregistrer dans le rail, l’ordre d’iOS (#12420), Enregistrer AUSSI dans « … », aucune capsule en bas', async () => {
+  const topMenu = (): HTMLButtonElement | null => dialog().querySelector<HTMLButtonElement>('[data-viewer-top-bar] [data-viewer-menu-button]');
+
+  test('une page qui offre tout (#12424, #21530) : Réagir · Répondre · Créer · Enregistrer dans le rail, l’ordre d’iOS (#12420), aucun menu « … » en double, aucune capsule en bas', async () => {
     const items = photos(['a']);
     mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, ALL, () => {}) });
     await settle();
@@ -154,11 +151,10 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     expect(dialog().querySelector('[data-viewer-action="save"]')?.getAttribute('aria-label')).toBe('Enregistrer');
     expect(dialog().querySelector('[data-viewer-action="compose"]')?.getAttribute('aria-label')).toBe('Créer avec ce média');
     expect(dialog().querySelector('[data-viewer-bottom-bar] [data-viewer-reply]')).toBeNull();
-    openMenu();
-    expect(dialog().querySelector('[data-viewer-menu-item="save"]')?.textContent).toContain('Enregistrer');
+    expect(topMenu()).toBeNull();
   });
 
-  test('« Transférer » d’une pièce de message vit dans le rail ET dans « … », et les deux ouvrent la feuille d’envoi de l’hôte (#12424)', async () => {
+  test('« Transférer » d’une pièce de message n’est dit qu’une fois, dans le rail, et ouvre la feuille d’envoi de l’hôte (#12424, #21530)', async () => {
     const items = photos(['a']);
     const forward: SendSheetRequest = {
       intent: 'forward',
@@ -167,10 +163,9 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...ALL, share: true }, () => {}, forward) });
     await settle();
     expect(railOf()).toEqual(['react', 'reply', 'compose', 'save', 'share']);
-    expect(dialog().querySelector('[data-viewer-action="share"]')?.getAttribute('aria-label')).toBe('Transférer');
-    openMenu();
-    const item = dialog().querySelector<HTMLElement>('[data-viewer-menu-item="share"]')!;
-    expect(item.textContent).toContain('Transférer');
+    expect(topMenu()).toBeNull();
+    const item = dialog().querySelector<HTMLElement>('[data-viewer-action="share"]')!;
+    expect(item.getAttribute('aria-label')).toBe('Transférer');
     act(() => {
       item.click();
     });
@@ -180,21 +175,170 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     expect(typeof sent?.save).toBe('function');
   });
 
-  test('« Imager » d’un média nu (#13881) : une entrée du menu « … », après Envoyer, qui lance la composition de l’hôte', async () => {
+  test('« Imager » d’un média nu (#13881) : la baguette du rail, après Partager, lance la composition de l’hôte', async () => {
     const items = photos(['a']);
     const share: SendSheetRequest = { intent: 'share', payload: { kind: 'media', url: '/uploads/a.jpg', mime: 'image/jpeg', name: 'a.jpg', preview: { kind: 'image', thumbUrl: '/uploads/a.jpg' } } };
     const imaged: string[] = [];
     mount({ items, startIndex: 0, actionsAt: () => ({ ...pageOf(items[0]!, { ...NO_MEDIA_OFFERS, share: true }, undefined, share), imager: () => imaged.push('a') }) });
     await settle();
-    openMenu();
-    const keys = Array.from(dialog().querySelectorAll('[role="menuitem"]')).map((el) => el.getAttribute('data-viewer-menu-item'));
-    expect(keys).toEqual(['share', 'imager']);
-    const item = dialog().querySelector<HTMLElement>('[data-viewer-menu-item="imager"]')!;
-    expect(item.textContent).toContain('Imager');
+    expect(railOf()).toEqual(['share', 'imager']);
+    expect(topMenu()).toBeNull();
     act(() => {
-      item.click();
+      dialog().querySelector<HTMLElement>('[data-viewer-action="imager"]')!.click();
     });
     expect(imaged).toEqual(['a']);
+  });
+
+  describe('sur un plateau court (téléphone en paysage, #21530)', () => {
+    let restore: () => void = () => {};
+    const shorten = (): void => {
+      const original = window.matchMedia;
+      restore = () => {
+        window.matchMedia = original;
+      };
+      window.matchMedia = ((query: string) => ({ matches: query.includes('max-height'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    };
+    afterEach(() => {
+      restore();
+      restore = () => {};
+    });
+
+    test('le rail ne garde que Réagir, Répondre et Transférer ; Enregistrer, Créer et Imager passent derrière « … », chacun dit une fois', async () => {
+      shorten();
+      const items = photos(['a']);
+      const forward: SendSheetRequest = {
+        intent: 'forward',
+        payload: { kind: 'attachment', conversationId: 'c-a', messageId: 'm-a', attachmentId: 'a', mime: 'image/jpeg', previewUrl: '/uploads/a.jpg', exit: { id: 'm-a', pieces: [{ id: 'a', mimeType: 'image/jpeg' }] } },
+      };
+      const imaged: string[] = [];
+      mount({ items, startIndex: 0, actionsAt: () => ({ ...pageOf(items[0]!, { ...ALL, share: true }, () => {}, forward), imager: () => imaged.push('a') }) });
+      await settle();
+      expect(railOf()).toEqual(['react', 'reply', 'share']);
+      expect(dialog().querySelector('[data-viewer-stage-rail]')!.hasAttribute('data-viewer-short')).toBe(true);
+      act(() => {
+        topMenu()!.click();
+      });
+      const keys = Array.from(dialog().querySelectorAll('[data-viewer-top-bar] [role="menuitem"]')).map((el) => el.getAttribute('data-viewer-menu-item'));
+      expect(keys).toEqual(['save', 'compose', 'imager']);
+      expect(traceIn('[data-viewer-menu-item="imager"]')).toBe(traceOf(THREAD_MENU_GLYPHS.imageSquare.body));
+      act(() => {
+        dialog().querySelector<HTMLElement>('[data-viewer-menu-item="imager"]')!.click();
+      });
+      expect(imaged).toEqual(['a']);
+    });
+
+    const clip = (id: string): Attachment => ({ ...photo(id), fileName: `${id}.mp4`, mimeType: 'video/mp4', fileUrl: `/uploads/${id}.mp4`, duration: 42_000 }) as unknown as Attachment;
+    const settleVideo = async (): Promise<void> => {
+      await act(async () => {
+        await import('./viewer-video-page');
+        await import('./media-transport');
+        await import('./viewer-media-actions');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    const menuButtons = (): readonly HTMLElement[] => Array.from(dialog().querySelectorAll<HTMLElement>('[data-viewer-menu-button]'));
+
+    test('sur une vidéo, un seul « ⋯ », dans la colonne : Enregistrer, Créer, Imager, puis les vitesses sur une rangée', async () => {
+      shorten();
+      const { play, pause } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = () => Promise.resolve();
+      HTMLMediaElement.prototype.pause = () => {};
+      try {
+        const items = [clip('v')];
+        mount({ items, startIndex: 0, actionsAt: () => ({ ...pageOf(items[0]!, ALL, () => {}), imager: () => {} }) });
+        await settleVideo();
+        expect(menuButtons()).toHaveLength(1);
+        expect(topMenu()).toBeNull();
+        const only = menuButtons()[0]!;
+        expect(only.closest('[data-viewer-stage-rail]')).not.toBeNull();
+        expect(only.getAttribute('data-viewer-action')).toBe('more');
+        const rail = Array.from(dialog().querySelectorAll('[data-viewer-stage-rail] [data-viewer-action]')).map((el) => el.getAttribute('data-viewer-action'));
+        expect(rail).toEqual(['react', 'reply', 'mute', 'more']);
+        act(() => only.click());
+        const keys = Array.from(dialog().querySelectorAll('[data-viewer-menu-item]')).map((el) => el.getAttribute('data-viewer-menu-item'));
+        expect(keys).toEqual(['save', 'compose', 'imager', 'speed-1', 'speed-1.25', 'speed-1.5', 'speed-1.75', 'speed-2']);
+        const speeds = dialog().querySelector<HTMLElement>('[data-viewer-menu] [role="group"]')!;
+        expect(speeds.getAttribute('data-viewer-menu-row')).toBe('');
+        expect(Array.from(speeds.querySelectorAll('[role="menuitemradio"]')).map((el) => el.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
+        act(() => dialog().querySelector<HTMLElement>('[data-viewer-menu-item="speed-1.5"]')!.click());
+        expect(menuButtons()[0]!.querySelector('[data-viewer-badge]')!.textContent).toBe('1,5×');
+      } finally {
+        HTMLMediaElement.prototype.play = play;
+        HTMLMediaElement.prototype.pause = pause;
+      }
+    });
+
+    test('en portrait, la traînée d’émojis ouverte laisse le bouton central en place', async () => {
+      const { play, pause } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = () => Promise.resolve();
+      HTMLMediaElement.prototype.pause = () => {};
+      const center = (): HTMLElement => dialog().querySelector<HTMLElement>('[data-viewer-center-toggle]')!;
+      const react = (): HTMLElement => dialog().querySelector<HTMLElement>('[data-viewer-action="react"]')!;
+      try {
+        const items = [clip('v')];
+        mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, ALL, () => {}) });
+        await settleVideo();
+        act(() => react().click());
+        expect(dialog().querySelector('[data-viewer-reactions]')).not.toBeNull();
+        expect(center().getAttribute('data-effaced')).toBe('false');
+      } finally {
+        HTMLMediaElement.prototype.play = play;
+        HTMLMediaElement.prototype.pause = pause;
+      }
+    });
+
+    test('sur un plateau court, la traînée d’émojis ouverte efface le bouton central, qui revient à sa fermeture', async () => {
+      shorten();
+      const { play, pause } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = () => Promise.resolve();
+      HTMLMediaElement.prototype.pause = () => {};
+      const center = (): HTMLElement => dialog().querySelector<HTMLElement>('[data-viewer-center-toggle]')!;
+      const react = (): HTMLElement => dialog().querySelector<HTMLElement>('[data-viewer-action="react"]')!;
+      try {
+        const items = [clip('v')];
+        mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, ALL, () => {}) });
+        await settleVideo();
+        expect(center().getAttribute('data-effaced')).toBe('false');
+        act(() => react().click());
+        expect(center().getAttribute('data-effaced')).toBe('true');
+        expect(center().hasAttribute('inert')).toBe(true);
+        act(() => react().click());
+        expect(center().getAttribute('data-effaced')).toBe('false');
+        expect(center().hasAttribute('inert')).toBe(false);
+      } finally {
+        HTMLMediaElement.prototype.play = play;
+        HTMLMediaElement.prototype.pause = pause;
+      }
+    });
+
+    test('« Enregistrer » choisi dans le menu replié : son disque dit qu’il travaille, puis se tait', async () => {
+      shorten();
+      const items = photos(['a']);
+      mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...NO_MEDIA_OFFERS, save: true }) });
+      await settle();
+      const notice = (): string | null | undefined => dialog().querySelector('[data-viewer-notice]')?.getAttribute('data-viewer-notice');
+      act(() => topMenu()!.click());
+      act(() => {
+        dialog().querySelector<HTMLElement>('[data-viewer-menu-item="save"]')!.click();
+      });
+      expect(topMenu()!.getAttribute('aria-busy')).toBe('true');
+      expect(topMenu()!.hasAttribute('disabled')).toBe(false);
+      for (let tick = 0; tick < 50 && notice() === ''; tick += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+      }
+      expect(topMenu()!.hasAttribute('aria-busy')).toBe(false);
+    });
+
+    test('une page qui n’offre que Réagir et Répondre n’a pas de menu « … » : rien n’a été replié', async () => {
+      shorten();
+      const items = photos(['a']);
+      mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...NO_MEDIA_OFFERS, react: true, reply: true }, () => {}) });
+      await settle();
+      expect(railOf()).toEqual(['react', 'reply']);
+      expect(topMenu()).toBeNull();
+    });
   });
 
   const traceOf = (body: string): string | undefined => /d="([^"]+)"/.exec(body)?.[1];
@@ -208,12 +352,12 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     expect(traceIn('[data-viewer-action="compose"]')).not.toBe(traceOf(THREAD_MENU_GLYPHS.magicWand.body));
   });
 
-  test('#16333 — la page qu’on sait imager porte la BAGUETTE au rail, après Créer : le toucher image le message et sa pièce', async () => {
+  test('#16333 — la page qu’on sait imager porte la BAGUETTE au rail, après les deux sorties : le toucher image le message et sa pièce', async () => {
     const items = photos(['a']);
     const imaged: string[] = [];
     mount({ items, startIndex: 0, actionsAt: () => ({ ...pageOf(items[0]!, ALL, () => {}), imager: () => imaged.push('a') }) });
     await settle();
-    expect(railOf()).toEqual(['react', 'reply', 'compose', 'imager', 'save']);
+    expect(railOf()).toEqual(['react', 'reply', 'compose', 'save', 'imager']);
     const wand = dialog().querySelector<HTMLButtonElement>('[data-viewer-action="imager"]')!;
     expect(wand.getAttribute('aria-label')).toBe('Imager');
     expect(traceIn('[data-viewer-action="imager"]')).toBe(traceOf(THREAD_MENU_GLYPHS.magicWand.body));
@@ -223,14 +367,6 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     expect(imaged).toEqual(['a']);
   });
 
-  test('#16333 — dans le menu « … », Imager garde son icône d’IMAGE', async () => {
-    const items = photos(['a']);
-    mount({ items, startIndex: 0, actionsAt: () => ({ ...pageOf(items[0]!, NO_MEDIA_OFFERS), imager: () => {} }) });
-    await settle();
-    openMenu();
-    expect(traceIn('[data-viewer-menu-item="imager"]')).toBe(traceOf(THREAD_MENU_GLYPHS.imageSquare.body));
-  });
-
   test('#16333 — une page sans Imager n’a pas de baguette au rail', async () => {
     const items = photos(['a']);
     mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, ALL, () => {}) });
@@ -238,14 +374,14 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     expect(dialog().querySelector('[data-viewer-action="imager"]')).toBeNull();
   });
 
-  test('« Imager » seul suffit à porter le menu « … » (loi 4 : un contrôle qui a un effet existe)', async () => {
+  test('« Imager » seul suffit à porter le rail (loi 4 : un contrôle qui a un effet existe)', async () => {
     const items = photos(['a']);
     mount({ items, startIndex: 0, actionsAt: () => ({ ...pageOf(items[0]!, NO_MEDIA_OFFERS), imager: () => {} }) });
     await settle();
-    expect(dialog().querySelector('[data-viewer-menu-button]')).not.toBeNull();
+    expect(railOf()).toEqual(['imager']);
   });
 
-  test('« Enregistrer » du rail enregistre la pièce, comme celui du menu', async () => {
+  test('« Enregistrer » du rail enregistre la pièce et dit son issue', async () => {
     const items = photos(['a']);
     mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...NO_MEDIA_OFFERS, save: true }) });
     await settle();
@@ -255,12 +391,14 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     act(() => {
       dialog().querySelector<HTMLButtonElement>('[data-viewer-action="save"]')!.click();
     });
+    expect(dialog().querySelector('[data-viewer-action="save"]')!.getAttribute('aria-busy')).toBe('true');
     for (let tick = 0; tick < 50 && notice() === ''; tick += 1) {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
       });
     }
     expect(['media.viewer.saved', 'media.viewer.save_failed', 'media.viewer.offline']).toContain(notice() ?? '');
+    expect(dialog().querySelector('[data-viewer-action="save"]')!.hasAttribute('aria-busy')).toBe(false);
   });
 
   test('« Répondre » du rail remet la main à l’hôte', async () => {
@@ -317,9 +455,85 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
       dialog().querySelector<HTMLButtonElement>('[data-viewer-reactions] button')!.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(dialog().querySelector('[data-viewer-reactions]')).toBeNull();
+    const leavingTray = dialog().querySelector<HTMLElement>('[data-viewer-reactions]')!;
+    expect(leavingTray.hasAttribute('data-leaving')).toBe(true);
+    expect(leavingTray.hasAttribute('inert')).toBe(true);
+    expect(leavingTray.style.getPropertyValue('--layer-scale')).toBe('0.85');
     expect(document.activeElement?.getAttribute('data-viewer-action')).toBe('react');
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 230))));
+    expect(dialog().querySelector('[data-viewer-reactions]')).toBeNull();
     expect(dialog().querySelector('[data-viewer-notice="media.viewer.offline"]')?.textContent).toBe('Hors ligne — réessayez une fois connecté');
+    const capsule = dialog().querySelector<HTMLElement>('[role="status"] [data-viewer-notice-capsule]')!;
+    expect(capsule.className).toContain('glass');
+    expect(capsule.className).not.toContain('bg-scrim');
+    expect(capsule.hasAttribute('data-layer-motion')).toBe(true);
+    expect(dialog().querySelectorAll('[role="status"]')).toHaveLength(1);
+  });
+
+  test('une réaction posée laisse son contour sur « Réagir » et le fait rebondir ; un refus le retire (#21530)', async () => {
+    const outcomes: ((outcome: 'ok' | 'refused') => void)[] = [];
+    setAttachmentReactionEmitter(() => new Promise((resolve) => outcomes.push(resolve)));
+    const items = photos(['a']);
+    mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...NO_MEDIA_OFFERS, react: true }) });
+    await settle();
+    const react = (): HTMLElement => dialog().querySelector<HTMLElement>('[data-viewer-action="react"]')!;
+    expect(react().querySelector('[data-viewer-contour]')).toBeNull();
+    act(() => {
+      react().click();
+    });
+    await act(async () => {
+      dialog().querySelector<HTMLButtonElement>('[data-viewer-reactions] button')!.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(react().querySelector('[data-viewer-contour]')).not.toBeNull();
+    expect(react().querySelector('[data-viewer-pop]')).not.toBeNull();
+    await act(async () => {
+      outcomes.forEach((resolve) => resolve('refused'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(react().querySelector('[data-viewer-contour]')).toBeNull();
+  });
+
+  test('une réaction posée se lit sur le plateau : le badge paraît avec l’émoji choisi, cède à la traînée, et un refus le retire (#21530)', async () => {
+    const outcomes: ((outcome: 'ok' | 'refused') => void)[] = [];
+    setAttachmentReactionEmitter(() => new Promise((resolve) => outcomes.push(resolve)));
+    const items = photos(['a']);
+    mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...NO_MEDIA_OFFERS, react: true }) });
+    await settle();
+    const badge = (): HTMLElement | null => dialog().querySelector<HTMLElement>('[data-viewer-stage] [data-attachment-reactions]');
+    expect(badge()).toBeNull();
+    act(() => {
+      dialog().querySelector<HTMLElement>('[data-viewer-action="react"]')!.click();
+    });
+    const first = dialog().querySelector<HTMLButtonElement>('[data-viewer-reactions] button')!;
+    const emoji = first.getAttribute('data-viewer-reaction')!;
+    await act(async () => {
+      first.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(badge()?.textContent).toContain(emoji);
+    expect(badge()?.getAttribute('data-mine')).toBe('true');
+    expect(badge()!.closest('[data-viewer-reaction-badge]')!.querySelector('.viewer-disc-pop')).not.toBeNull();
+    expect(badge()!.closest('[data-viewer-reaction-badge]')!.getAttribute('data-chrome-yields')).toBe('shown');
+    await act(async () => {
+      outcomes.forEach((resolve) => resolve('refused'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(badge()).toBeNull();
+  });
+
+  test('les réactions déjà servies se lisent dès l’ouverture, sans compter deux fois la mienne ; une pièce masquée n’annonce rien', async () => {
+    const reacted = { ...photos(['a'])[0]!, reactionSummary: { '❤️': 2, '😂': 1 }, currentUserReactions: ['❤️'] } as Attachment;
+    mount({ items: [reacted], startIndex: 0, actionsAt: () => pageOf(reacted, { ...NO_MEDIA_OFFERS, react: true }) });
+    await settle();
+    const badge = dialog().querySelector<HTMLElement>('[data-viewer-stage] [data-attachment-reactions]')!;
+    expect(badge.querySelector('[data-reaction-total]')!.textContent).toBe('3');
+    act(() => root.unmount());
+    container.remove();
+    const masked = { ...reacted, id: 'm', isBlurred: true } as Attachment;
+    mount({ items: [masked], startIndex: 0, actionsAt: () => pageOf(masked, NO_MEDIA_OFFERS) });
+    await settle();
+    expect(dialog().querySelector('[data-attachment-reactions]')).toBeNull();
   });
 
   test('un tap sur une action ne bascule pas le plateau en plein cadre', async () => {

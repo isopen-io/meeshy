@@ -36,6 +36,9 @@ const POST_X = '507f191e810c19729de860e1';
 const POST_LIBRE = '507f191e810c19729de860e2';
 const POST_MORT = '507f191e810c19729de860e3';
 const POST_ABSENT = '507f191e810c19729de860ff';
+const POST_PUBLIC_X = '507f191e810c19729de860e4';
+const POST_PUBLIC_LIBRE = '507f191e810c19729de860e5';
+const POST_PUBLIC_MORT = '507f191e810c19729de860e6';
 
 type World = { readonly down?: boolean; readonly blocked?: readonly string[] };
 
@@ -59,6 +62,9 @@ function world(options: World = {}) {
     { id: POST_X, authorId: AUTEUR, visibility: 'COMMUNITY', visibilityUserIds: [], communityId: COMMUNITY_X, storyEffects: { textObjects: [{ id: 't1', text: 'Hello' }] } },
     { id: POST_LIBRE, authorId: AUTEUR, visibility: 'COMMUNITY', visibilityUserIds: [], communityId: null },
     { id: POST_MORT, authorId: AUTEUR, visibility: 'COMMUNITY', visibilityUserIds: [], communityId: COMMUNITY_MORTE, storyEffects: { textObjects: [{ id: 't1', text: 'Hello' }] } },
+    { id: POST_PUBLIC_X, authorId: AUTEUR, visibility: 'PUBLIC', visibilityUserIds: [], communityId: COMMUNITY_X },
+    { id: POST_PUBLIC_LIBRE, authorId: AUTEUR, visibility: 'PUBLIC', visibilityUserIds: [], communityId: null },
+    { id: POST_PUBLIC_MORT, authorId: AUTEUR, visibility: 'PUBLIC', visibilityUserIds: [], communityId: COMMUNITY_MORTE },
   ];
   const guard = () => {
     if (options.down) throw new Error('mongo down');
@@ -198,6 +204,112 @@ describe('#17178 — le temps réel (SocialEventsHandler)', () => {
     await handler.broadcastCommentAdded({ postId: POST_LIBRE } as never, AUTEUR, 'COMMUNITY', []);
 
     expect(rooms()).toEqual(expect.arrayContaining([`feed:${MEMBRE_X}`, `feed:${MEMBRE_Y}`]));
+  });
+});
+
+describe('#20683 — une publication PUBLIC posée dans une communauté arrive en direct dans son onglet', () => {
+  function harness(options: World = {}) {
+    const emit = jest.fn();
+    const to = jest.fn(() => ({ emit, except: () => ({ emit }) }));
+    const handler = new SocialEventsHandler({ io: { to } as never, prisma: world(options) });
+    const rooms = (): string[] =>
+      (to.mock.calls as unknown as Array<[string | string[]]>).flatMap(([room]) => (Array.isArray(room) ? room : [room]));
+    return { handler, rooms };
+  }
+
+  const publicPost = (communityId: string | null) =>
+    ({ id: POST_X, authorId: AUTEUR, visibility: 'PUBLIC', visibilityUserIds: [], communityId }) as never;
+
+  it('post:created atteint les membres actifs et le créateur de CETTE communauté — jamais un co-membre d’une autre, un ancien membre ni un compte bloqué', async () => {
+    const { handler, rooms } = harness({ blocked: [BLOQUE_X] });
+
+    await handler.broadcastPostCreated(publicPost(COMMUNITY_X), AUTEUR);
+
+    expect(rooms()).toEqual(expect.arrayContaining([`feed:${MEMBRE_X}`, `feed:${CREATEUR_X}`]));
+    expect(rooms()).not.toContain(`feed:${MEMBRE_Y}`);
+    expect(rooms()).not.toContain(`feed:${PARTI_X}`);
+    expect(rooms()).not.toContain(`feed:${BLOQUE_X}`);
+    expect(rooms()).not.toContain(`feed:${INCONNU}`);
+  });
+
+  it('post:updated suit la même audience, pour que la carte arrivée en direct se mette à jour', async () => {
+    const { handler, rooms } = harness();
+
+    await handler.broadcastPostUpdated(publicPost(COMMUNITY_X), AUTEUR);
+
+    expect(rooms()).toEqual(expect.arrayContaining([`feed:${MEMBRE_X}`, `feed:${CREATEUR_X}`]));
+    expect(rooms()).not.toContain(`feed:${MEMBRE_Y}`);
+  });
+
+  it('sans communauté, une publication PUBLIC ne part qu’aux amis : aucun co-membre ne s’y ajoute', async () => {
+    const { handler, rooms } = harness();
+
+    await handler.broadcastPostCreated(publicPost(null), AUTEUR);
+
+    expect(rooms()).not.toContain(`feed:${MEMBRE_X}`);
+    expect(rooms()).not.toContain(`feed:${MEMBRE_Y}`);
+  });
+
+  it('une communauté désactivée, un identifiant malformé ou une panne n’ajoutent personne', async () => {
+    for (const [communityId, options] of [[COMMUNITY_MORTE, {}], ['pas-un-id', {}], [COMMUNITY_X, { down: true }]] as const) {
+      const { handler, rooms } = harness(options);
+
+      await handler.broadcastPostCreated(publicPost(communityId), AUTEUR);
+
+      expect(rooms().filter((room) => room.startsWith('feed:') && room !== `feed:${AUTEUR}`)).toEqual([]);
+    }
+  });
+});
+
+describe('#21487 — les réactions et commentaires d’une publication PUBLIC de communauté arrivent en direct à ses membres', () => {
+  function harness(options: World = {}) {
+    const emit = jest.fn();
+    const to = jest.fn(() => ({ emit, except: () => ({ emit }) }));
+    const handler = new SocialEventsHandler({ io: { to } as never, prisma: world(options) });
+    const rooms = (): string[] =>
+      (to.mock.calls as unknown as Array<[string | string[]]>).flatMap(([room]) => (Array.isArray(room) ? room : [room]));
+    return { handler, rooms };
+  }
+
+  const diffusions = (postId: string) => [
+    ['post:liked', (h: SocialEventsHandler) => h.broadcastPostLiked({ postId, userId: INCONNU } as never, AUTEUR, 'PUBLIC', [], [])],
+    ['post:unliked', (h: SocialEventsHandler) => h.broadcastPostUnliked({ postId, userId: INCONNU } as never, AUTEUR, 'PUBLIC', [], [])],
+    ['comment:added', (h: SocialEventsHandler) => h.broadcastCommentAdded({ postId } as never, AUTEUR, 'PUBLIC', [])],
+    ['comment:updated', (h: SocialEventsHandler) => h.broadcastCommentUpdated({ postId } as never, AUTEUR, 'PUBLIC', [])],
+    ['comment:deleted', (h: SocialEventsHandler) => h.broadcastCommentDeleted({ postId, commentId: 'c1' } as never, AUTEUR, 'PUBLIC', [])],
+    ['post:translation-updated', (h: SocialEventsHandler) => h.broadcastPostTranslationUpdated({ postId } as never, AUTEUR, 'PUBLIC', [])],
+    ['comment:translation-updated', (h: SocialEventsHandler) => h.broadcastCommentTranslationUpdated({ postId } as never, AUTEUR, 'PUBLIC', [])],
+  ] as const;
+
+  it.each(diffusions(POST_PUBLIC_X))('%s atteint les membres actifs et le créateur de la communauté du post, relue depuis son identifiant', async (_event, diffuser) => {
+    const { handler, rooms } = harness({ blocked: [BLOQUE_X] });
+
+    await diffuser(handler);
+
+    expect(rooms()).toEqual(expect.arrayContaining([`feed:${MEMBRE_X}`, `feed:${CREATEUR_X}`]));
+    expect(rooms()).not.toContain(`feed:${MEMBRE_Y}`);
+    expect(rooms()).not.toContain(`feed:${PARTI_X}`);
+    expect(rooms()).not.toContain(`feed:${BLOQUE_X}`);
+  });
+
+  it.each(diffusions(POST_PUBLIC_LIBRE))('%s d’une publication PUBLIC hors communauté ne part à aucun co-membre', async (_event, diffuser) => {
+    const { handler, rooms } = harness();
+
+    await diffuser(handler);
+
+    expect(rooms()).not.toContain(`feed:${MEMBRE_X}`);
+    expect(rooms()).not.toContain(`feed:${MEMBRE_Y}`);
+    expect(rooms()).not.toContain(`feed:${CREATEUR_X}`);
+  });
+
+  it('une communauté désactivée, un post introuvable, un identifiant malformé ou une panne n’ajoutent personne', async () => {
+    for (const [postId, options] of [[POST_PUBLIC_MORT, {}], [POST_ABSENT, {}], ['pas-un-id', {}], [POST_PUBLIC_X, { down: true }]] as const) {
+      const { handler, rooms } = harness(options);
+
+      await handler.broadcastCommentAdded({ postId } as never, AUTEUR, 'PUBLIC', []);
+
+      expect(rooms().filter((room) => room.startsWith('feed:') && room !== `feed:${AUTEUR}`)).toEqual([]);
+    }
   });
 });
 

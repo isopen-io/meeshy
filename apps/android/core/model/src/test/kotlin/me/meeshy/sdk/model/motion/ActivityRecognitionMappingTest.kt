@@ -36,4 +36,41 @@ class ActivityRecognitionMappingTest {
         assertThat(MotionPermissionRule.shouldRequest(sdkInt = 34, granted = false, readerAvailable = true, sharingEnabled = false, openingForSomeone = true)).isFalse()
         assertThat(MotionPermissionRule.shouldRequest(sdkInt = 34, granted = false, readerAvailable = true, sharingEnabled = true, openingForSomeone = false)).isFalse()
     }
+
+    @Test
+    fun `MOI dit qu'il manque l'autorisation seulement quand le partage est allume et la lecture possible`() {
+        assertThat(MotionPermissionRule.showsMissing(sdkInt = 34, granted = false, readerAvailable = true, sharingEnabled = true)).isTrue()
+        assertThat(MotionPermissionRule.showsMissing(sdkInt = 28, granted = false, readerAvailable = true, sharingEnabled = true)).isFalse()
+        assertThat(MotionPermissionRule.showsMissing(sdkInt = 34, granted = true, readerAvailable = true, sharingEnabled = true)).isFalse()
+        assertThat(MotionPermissionRule.showsMissing(sdkInt = 34, granted = false, readerAvailable = false, sharingEnabled = true)).isFalse()
+        assertThat(MotionPermissionRule.showsMissing(sdkInt = 34, granted = false, readerAvailable = true, sharingEnabled = false)).isFalse()
+    }
+
+    @Test
+    fun `une transition datee par l'horloge de demarrage se lit en heure murale, jamais dans le futur`() {
+        val second = 1_000_000_000L
+        val nowNanos = 500 * second
+        val nowMillis = 1_800_000_000_000L
+        val readings = ActivityTransitionReadings.of(
+            samples = listOf(
+                ActivityTransitionSample(map.IN_VEHICLE, map.TRANSITION_EXIT, nowNanos - 90 * second),
+                ActivityTransitionSample(map.WALKING, map.TRANSITION_ENTER, nowNanos - 90 * second),
+                ActivityTransitionSample(map.TILTING, map.TRANSITION_ENTER, nowNanos - 60 * second),
+                ActivityTransitionSample(map.STILL, map.TRANSITION_ENTER, nowNanos + 5 * second),
+            ),
+            nowElapsedNanos = nowNanos,
+            nowMillis = nowMillis,
+        )
+        assertThat(readings).containsExactly(
+            MotionReading(MotionMode.WALKING, nowMillis - 90_000L, confident = true),
+            MotionReading(MotionMode.STATIONARY, nowMillis, confident = true),
+        ).inOrder()
+    }
+
+    @Test
+    fun `la demande ne suit que les entrees des activites suivies`() {
+        assertThat(ActivityTransitionReadings.requested()).containsExactlyElementsIn(
+            map.TRACKED.map { ActivityTransitionSpec(it, map.TRANSITION_ENTER) },
+        )
+    }
 }

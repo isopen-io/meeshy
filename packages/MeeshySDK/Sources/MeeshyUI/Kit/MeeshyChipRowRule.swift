@@ -108,6 +108,8 @@ public nonisolated struct MeeshyChip<ID: Hashable & Sendable>: Equatable, Sendab
     public let isEnabled: Bool
     public let accessibilityLabel: String?
     public let hint: String?
+    /// L'identifiant que lisent les recettes d'interface. `nil` : aucun.
+    public let accessibilityIdentifier: String?
 
     public init(
         id: ID,
@@ -118,7 +120,8 @@ public nonisolated struct MeeshyChip<ID: Hashable & Sendable>: Equatable, Sendab
         tint: Color? = nil,
         isEnabled: Bool = true,
         accessibilityLabel: String? = nil,
-        hint: String? = nil
+        hint: String? = nil,
+        accessibilityIdentifier: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -129,6 +132,7 @@ public nonisolated struct MeeshyChip<ID: Hashable & Sendable>: Equatable, Sendab
         self.isEnabled = isEnabled
         self.accessibilityLabel = accessibilityLabel
         self.hint = hint
+        self.accessibilityIdentifier = accessibilityIdentifier
     }
 
     /// Le nom lu : `accessibilityLabel ?? title`. Vide si la puce n'a ni l'un

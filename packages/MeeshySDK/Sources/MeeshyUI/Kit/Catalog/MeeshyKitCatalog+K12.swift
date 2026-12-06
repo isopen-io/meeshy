@@ -1,5 +1,6 @@
 #if DEBUG
 import SwiftUI
+import MeeshySDK
 
 extension MeeshyKitCatalog {
     nonisolated static let entryK12 = MeeshyKitCatalogEntry(
@@ -120,7 +121,7 @@ private struct MeeshyEdgeRailsSample: View {
         ("drawing", "Dessiner", "Dessin", "scribble"),
         ("background", "Changer le fond", "Fond", "paintpalette"),
         ("mention", "Mentionner quelqu'un", "Mention", "at"),
-        ("place", "Ajouter un lieu", "Lieu", "mappin.and.ellipse"),
+        ("place", "Ajouter un lieu", "Lieu", MeeshySymbol.pin),
     ]
 
     private static func addRail(withPaste: Bool, litID: String?, header: String? = nil, count: Int = 6) -> MeeshyEdgeRailSpec {

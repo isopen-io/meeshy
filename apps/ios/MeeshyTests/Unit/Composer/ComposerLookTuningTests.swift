@@ -177,4 +177,48 @@ final class ComposerLookTuningTests: XCTestCase {
         XCTAssertNil(ComposerCameraAmbiance.picked(.sky, look: ComposerPhotoLook(),
                                                    context: ComposerCaptureGestureContext(stage: .recording)))
     }
+    // MARK: - Sa place dans le bas du viseur (#21475)
+
+    func test_placement_capture_prendLaPlaceDuZoom() {
+        let ouvert = ComposerLookTuningPlacement.placement(open: true, editing: false, recording: false, familyOpen: true)
+        XCTAssertEqual(ouvert, .inPlaceOfZoom)
+        XCTAssertFalse(ComposerLookTuningPlacement.showsZoom(recording: false, placement: ouvert),
+                       "le réglage ouvert remplace la barre de zoom au lieu de la recouvrir")
+        let ferme = ComposerLookTuningPlacement.placement(open: false, editing: false, recording: false, familyOpen: true)
+        XCTAssertEqual(ferme, .hidden)
+        XCTAssertTrue(ComposerLookTuningPlacement.showsZoom(recording: false, placement: ferme))
+    }
+
+    func test_placement_retouche_prendLaPlaceDeLaBande() {
+        XCTAssertEqual(ComposerLookTuningPlacement.placement(open: true, editing: true, recording: false, familyOpen: true),
+                       .inPlaceOfBand)
+    }
+
+    func test_placement_bandeFermeeOuPrise_rienNeSouvre() {
+        XCTAssertEqual(ComposerLookTuningPlacement.placement(open: true, editing: false, recording: true, familyOpen: true),
+                       .hidden)
+        XCTAssertEqual(ComposerLookTuningPlacement.placement(open: true, editing: false, recording: false, familyOpen: false),
+                       .hidden)
+        XCTAssertFalse(ComposerLookTuningPlacement.showsZoom(recording: true, placement: .hidden))
+    }
+
+    func test_toggle_offertBandeOuverte_horsPrise() {
+        XCTAssertTrue(ComposerLookTuningPlacement.offersToggle(recording: false, familyOpen: true))
+        XCTAssertFalse(ComposerLookTuningPlacement.offersToggle(recording: true, familyOpen: true))
+        XCTAssertFalse(ComposerLookTuningPlacement.offersToggle(recording: false, familyOpen: false))
+    }
+
+    func test_placement_reglageTientDansLaRangeeDeLaFamille() {
+        XCTAssertLessThanOrEqual(ComposerLookTuningPanel.height,
+                                 ComposerEditScene.familyRow - ComposerLookStripRule.chipsHeight,
+                                 "en retouche, le réglage tient à la place de la bande")
+    }
+
+    func test_lecture_nommeLAmbianceEtSaDose() {
+        let regard = ComposerPhotoLook(filter: .golden, tuning: ComposerLookTuning(intensity: 0.6))
+        XCTAssertEqual(ComposerLookTuningPanel.readout(regard),
+                       CallEffectsCopy.presetName(.golden) + " · " + (0.6).formatted(.percent.precision(.fractionLength(0))))
+        XCTAssertEqual(ComposerLookTuningPanel.readout(ComposerPhotoLook(filter: .natural)),
+                       CallEffectsCopy.presetName(.natural), "sans dose à régler, le nom seul")
+    }
 }

@@ -32,43 +32,9 @@ extension ConversationInfoSheet {
             muteIndicator
                 .padding(.top, MeeshySpacing.xsPlus)
 
-            // La batterie du pair d'un direct (#14147) : le détail pendant un épisode, rien hors épisode.
+            // Les relevés vivants du pair d'un direct : chacun ne se montre que lorsqu'il a quelque chose à dire.
             if let peer = ConversationRowListening.userId(for: conversation) {
-                BatteryDetailSection(userId: peer)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .padding(.top, MeeshySpacing.sm)
-                // Son téléphone injoignable (#18737) : depuis quand et pourquoi, rien quand il répond.
-                PhoneReachabilityDetailSection(userId: peer)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .padding(.top, MeeshySpacing.sm)
-                // Sans réponse à « Tout va bien ? » (#18738) : depuis quand, sa batterie et sa position si partagées.
-                InactivityAlertDetailSection(userId: peer)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .padding(.top, MeeshySpacing.sm)
-                // La chute détectée (#18748) : l'heure, la batterie et la position seulement si servies ; rien hors épisode.
-                FallDetailSection(userId: peer)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .padding(.top, MeeshySpacing.sm)
-                // En appel (#18753) : depuis quand, jamais avec qui ; rien hors appel.
-                PhoneCallDetailSection(userId: peer)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .padding(.top, MeeshySpacing.sm)
-                // Son heure locale (#18739) : seulement quand elle diffère de la mienne ; rien sinon.
-                LocalTimeDetailSection(userId: peer)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .padding(.top, MeeshySpacing.sm)
-                // Son sommeil (#18740) : « Dort depuis 23 h 40 », seulement s'il me le partage ; rien sinon.
-                SleepDetailSection(userId: peer)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .padding(.top, MeeshySpacing.sm)
-                // Son mode de déplacement (#18742) : « En voiture depuis 12 min », seulement s'il me le partage.
-                MotionDetailSection(userId: peer)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .padding(.top, MeeshySpacing.sm)
-                // Sa distance (#18752) : « à 3,2 km », seulement quand nos deux positions se partagent ; rien sinon.
-                BloodDistanceDetailSection(userId: peer, name: conversation.displayName)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .padding(.top, MeeshySpacing.sm)
+                ConversationPeerLiveDetails(peer: peer, name: conversation.displayName)
             }
 
             Text(String(format: String(localized: "conversation.info.created-on", defaultValue: "Créé le %@", bundle: .main), conversation.createdAt.formatted(.dateTime.day().month().year())))
@@ -241,6 +207,65 @@ extension ConversationInfoSheet {
         case .community: return "building.2.fill"
         case .channel: return "megaphone.fill"
         case .bot: return "cpu.fill"
+        }
+    }
+}
+
+/// Les relevés vivants du pair d'un direct, dans l'ordre de l'en-tête : chaque section se tait sans état servi.
+private struct ConversationPeerLiveDetails: View {
+    let peer: String
+    let name: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // La batterie du pair d'un direct (#14147) : le détail pendant un épisode, rien hors épisode.
+            BatteryDetailSection(userId: peer)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.sm)
+            // Son téléphone injoignable (#18737) : depuis quand et pourquoi, rien quand il répond.
+            PhoneReachabilityDetailSection(userId: peer)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.sm)
+            // Sans réponse à « Tout va bien ? » (#18738) : depuis quand, sa batterie et sa position si partagées.
+            InactivityAlertDetailSection(userId: peer)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.sm)
+            // La chute détectée (#18748) : l'heure, la batterie et la position seulement si servies ; rien hors épisode.
+            FallDetailSection(userId: peer)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.sm)
+            // « Ne se sent pas bien depuis 14:10 » (#18749) : rien sans état servi, rien passé son expiration.
+            UnwellDetailSection(userId: peer)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.sm)
+            // « 6 400 pas · 4,2 km aujourd'hui » (#18750) : rien sans état, passé son jour ou son expiration.
+            DailyActivityDetailSection(userId: peer, name: name)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.sm)
+            // « Dispo pour un appel jusqu'à 18:30 » (#18743) : rien sans statut servi, rien passé sa fin.
+            CallAvailabilityDetailSection(userId: peer)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.sm)
+            // En appel (#18753) : depuis quand, jamais avec qui ; rien hors appel.
+            PhoneCallDetailSection(userId: peer)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.sm)
+            // Son heure locale (#18739) : seulement quand elle diffère de la mienne ; rien sinon.
+            LocalTimeDetailSection(userId: peer)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.sm)
+            // Son sommeil (#18740) : « Dort depuis 23 h 40 », seulement s'il me le partage ; rien sinon.
+            SleepDetailSection(userId: peer)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.sm)
+            // Son mode de déplacement (#18742) : « En voiture depuis 12 min », seulement s'il me le partage.
+            MotionDetailSection(userId: peer)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.sm)
+            // Sa distance (#18752) : « à 3,2 km », seulement quand nos deux positions se partagent ; rien sinon.
+            BloodDistanceDetailSection(userId: peer, name: name)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.sm)
         }
     }
 }

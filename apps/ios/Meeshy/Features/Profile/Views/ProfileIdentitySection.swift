@@ -145,7 +145,7 @@ struct ProfileCityField: View {
     private var editing: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             MeeshyField(ProfileCityCopy.label, text: city, prompt: ProfileCityCopy.prompt,
-                        leading: .icon(systemImage: "mappin.and.ellipse"), limit: ProfileCity.maxLength,
+                        leading: .icon(systemImage: MeeshySymbol.pin), limit: ProfileCity.maxLength,
                         onChange: { city = $0 })
                 .accessibilityIdentifier("profile.city.field")
             MeeshySectionHeader(title: ProfileCityCopy.whoSees, form: .overline)

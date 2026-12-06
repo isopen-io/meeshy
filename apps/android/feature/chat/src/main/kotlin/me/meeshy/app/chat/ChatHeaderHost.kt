@@ -2,7 +2,6 @@ package me.meeshy.app.chat
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,6 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Arrangement
@@ -44,9 +44,19 @@ import me.meeshy.ui.component.talkie.TalkieHeaderLiveBar
 import me.meeshy.ui.component.reading.ReadingModeChip
 import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
+import me.meeshy.ui.component.unwell.UnwellHeadline
+import me.meeshy.ui.component.callavailability.CallAvailabilityHeadline
+import me.meeshy.ui.component.dailyactivity.DailyActivityHeadline
 import androidx.compose.foundation.background
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.ui.theme.MeeshySpacing
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.profile.LocalPeerMoodDirectory
 import me.meeshy.ui.profile.LocalPeerMoodOpener
@@ -141,6 +151,7 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
     }
     val talkieLive = talkie?.live ?: TalkieHeaderLive.Rest
 
+    val reduce = LocalReduceMotion.current
     Column(Modifier.statusBarsPadding()) {
         if (isGuest) {
             ChatGuestHeaderBar(
@@ -153,8 +164,11 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
         } else AnimatedContent(
             targetState = expanded,
             transitionSpec = {
-                fadeIn(spring(dampingRatio = HEADER_SPRING_DAMPING, stiffness = HEADER_SPRING_STIFFNESS)) togetherWith
-                    fadeOut(spring(dampingRatio = HEADER_SPRING_DAMPING, stiffness = HEADER_SPRING_STIFFNESS))
+                meeshyContentTransform(
+                    reduce,
+                    fadeIn(MeeshyMotion.springFor(HEADER_TOGGLE_RESPONSE, HEADER_TOGGLE_DAMPING)) togetherWith
+                        fadeOut(MeeshyMotion.springFor(HEADER_TOGGLE_RESPONSE, HEADER_TOGGLE_DAMPING)),
+                )
             },
             label = "headerBand",
         ) { isExpanded ->
@@ -208,6 +222,12 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                             LocalTimeHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
                             // Son sommeil (#18740) : « Dort depuis 23:40 », discret ; rien sans état.
                             SleepHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
+                            // Son malaise (#18749) : « Ne se sent pas bien depuis 14:10 » ; rien sans état ou expiré.
+                            UnwellHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
+                            // Dispo pour un appel (#18743) : « Dispo pour un appel jusqu'à 18:30 » ; rien sans état ou après la fin.
+                            CallAvailabilityHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
+                            // Ses pas du jour (#18750) : « 6 400 pas aujourd'hui », arrondis ; rien sans état ou une fois son jour fini.
+                            DailyActivityHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
                             // Son mode de déplacement (#18742) : « En voiture depuis 12 min » ; rien sans état ou expiré.
                             MotionHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
                             // Sa distance (#18752) : « à 3,2 km », calculée et arrondie par la passerelle ; rien sans état ou expiré.
@@ -233,7 +253,11 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                         PhoneCallIndicator(userId = batteryPeer, name = header.peerDisplayName ?: title)
                         // Le Bring (#17442) : tout direct ouvert, dès Ami — la passerelle décide, même chiffré.
                         state.directPeerUserId?.takeIf { !state.isGroup }?.let { peer ->
-                            ChatHeaderBringButton(peerUserId = peer, peerName = header.peerDisplayName ?: title)
+                            ChatHeaderBringButton(
+                                peerUserId = peer,
+                                peerName = header.peerDisplayName ?: title,
+                                onNotice = { host.chrome.headerNotice = it },
+                            )
                         }
                         talkie?.button?.invoke()
                         ChatHeaderCallSlot(
@@ -278,11 +302,17 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                         }
                     },
                 )
-                if (talkieLive.chrome.talkieSpansBar) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = talkieLive.chrome.talkieSpansBar,
+                    modifier = Modifier.matchParentSize(),
+                    enter = meeshyPopIn(reduce),
+                    exit = meeshyPopOut(reduce),
+                    label = "talkieLiveBar",
+                ) {
                     TalkieHeaderLiveBar(
                         live = talkieLive,
                         modifier = Modifier
-                            .matchParentSize()
+                            .fillMaxSize()
                             .padding(top = MeeshySpacing.sm, start = MeeshySpacing.lg, end = MeeshySpacing.lg + MeeshySpacing.sm),
                     )
                 }
@@ -290,8 +320,8 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
         }
         AnimatedVisibility(
             visible = state.search.isActive,
-            enter = slideInVertically { -it } + fadeIn(),
-            exit = slideOutVertically { -it } + fadeOut(),
+            enter = meeshyEnter(reduce, slideInVertically(MeeshyMotion.springDefault()) { -it } + fadeIn(MeeshyMotion.springDefault())),
+            exit = meeshyExit(reduce, slideOutVertically(MeeshyMotion.springDefault()) { -it } + fadeOut(MeeshyMotion.springDefault())),
         ) {
             ChatSearchBar(
                 search = state.search,
@@ -319,6 +349,6 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
 private val NO_SERVER_SEARCH: kotlinx.coroutines.flow.StateFlow<ChatServerSearchState> =
     kotlinx.coroutines.flow.MutableStateFlow(ChatServerSearchState())
 
-/** Le ressort de bascule de l'en-tête (iOS `spring(response: 0.35, dampingFraction: 0.8)`) : raideur = (2π / 0,35)². */
-private const val HEADER_SPRING_DAMPING = 0.8f
-private const val HEADER_SPRING_STIFFNESS = 322f
+/** Le ressort de bascule de l'en-tête (iOS `spring(response: 0.35, dampingFraction: 0.8)`), converti par la table Meeshy. */
+private const val HEADER_TOGGLE_RESPONSE = 0.35f
+private const val HEADER_TOGGLE_DAMPING = 0.8f

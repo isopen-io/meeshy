@@ -26,6 +26,13 @@ extension ConversationView {
             ForEach(composerState.pendingAttachments) { attachment in
                 attachmentPreviewTile(attachment)
             }
+            ForEach(composerState.pendingStickers) { pending in
+                PendingStickerTile(pending: pending, tint: accentColor) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                        composerState.pendingStickers.removeAll { $0.id == pending.id }
+                    }
+                }
+            }
             if let place = composerState.pendingPlace {
                 ComposerPlaceTile(place: place, onRemove: removePendingPlace)
             }
@@ -66,7 +73,7 @@ extension ConversationView {
     func detachPendingPieces(_ ids: [String]) {
         let gone = Set(ids)
         guard !gone.isEmpty else { return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             if pendingAudioPlayer.isPlaying { pendingAudioPlayer.stop() }
             composerState.pendingAttachments.removeAll { gone.contains($0.id) }
             composerState.preparingAttachments.removeAll { gone.contains($0.id) }
@@ -104,10 +111,31 @@ extension ConversationView {
 
     private func removePendingPlace() {
         HapticFeedback.light()
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             composerState.pendingPlace = nil
         }
     }
 
     // See ConversationView+AttachmentHandlers.swift for: startRecording, stopAndPreviewRecording, stopAndSendRecording, sendMessageWithAttachments, handlePhotoSelection, generateVideoThumbnail, handleFileImport, getFileSize, handleCameraCapture, sendMessage
+}
+
+/// Un sticker choisi dans le tiroir : sa tuile le montre, son ✕ le retire.
+struct PendingStickerTile: View {
+    let pending: PendingSticker
+    let tint: String
+    let onRemove: () -> Void
+
+    var body: some View {
+        let label = String(localized: "attachment.sticker", defaultValue: "Sticker", bundle: .main)
+        ComposerAttachmentTile(
+            thumbnail: pending.image, tint: tint, typeGlyph: "face.smiling", centerGlyph: nil, label: label,
+            tapAccessibilityLabel: label,
+            removeAccessibilityLabel: String(localized: "conversation.view.composer.delete_attachment", defaultValue: "Supprimer \(label)", bundle: .main),
+            onTap: nil,
+            onRemove: {
+                HapticFeedback.light()
+                onRemove()
+            }
+        )
+    }
 }

@@ -84,10 +84,20 @@ final class ComposerLookEffectsFamilyTests: XCTestCase {
 
     // MARK: - Le peintre unique pose l'effet partout
 
-    func test_apply_withoutEffect_returnsTheSameImage() {
+    func test_apply_withoutEffectNorNaturalComplexion_returnsTheSameImage() {
         let image = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 90, height: 160))
-        let rendu = ComposerFaceEffects.live.apply(.none, to: image, probing: image, still: true)
-        XCTAssertTrue(rendu === image, "sans effet, rien n'est calculé")
+        let reglage = SkinRetouchSetting(smoothingIntensity: 0.4, naturalComplexionEnabled: false)
+        let rendu = ComposerFaceEffects.live.apply(.none, to: image, probing: image, still: true,
+                                                   setting: reglage, isConstrained: false)
+        XCTAssertTrue(rendu === image, "sans effet ni Teint naturel, rien n'est calculé")
+    }
+
+    /// OPUS-15 — le Teint naturel se cherche un visage ; sans visage, l'image repart telle quelle.
+    func test_apply_naturalComplexionWithoutFace_returnsTheSameImage() {
+        let image = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 90, height: 160))
+        let rendu = ComposerFaceEffects.export().apply(.none, to: image, probing: image, still: true,
+                                                       setting: .standard, isConstrained: false)
+        XCTAssertTrue(rendu === image, "sans visage, le Teint naturel ne touche rien")
     }
 
     func test_probeSize_keepsProportions_inEvenPixels_neverLargerThanTheSource() {
@@ -98,8 +108,10 @@ final class ComposerLookEffectsFamilyTests: XCTestCase {
 
     func test_painter_photoAndExport_carryTheEffect() throws {
         let peintre = try Self.code("Meeshy/Features/Composer/ComposerLookPainter.swift")
-        XCTAssertTrue(peintre.contains("faces.apply(look.effect, to: tonifiee, probing: source, still: still)"))
-        XCTAssertTrue(peintre.contains("canvas: toile, declared: espace, still: true, overlay: overlay)"),
+        XCTAssertTrue(peintre.contains("faces.apply(look.effect, to: tonifiee, probing: source, still: still,\n"),
+                      "l'effet se pose à l'étage du visage ; la tenue de l'appareil suit (OPUS-14)")
+        XCTAssertTrue(peintre.contains("rotation: faceRotation) },"))
+        XCTAssertTrue(peintre.contains("declared: ComposerPhotoLookRule.colorSpace(of: image), still: true, overlay: overlay, headroom: headroom)"),
                       "la photo cherche son visage sur elle, et le texte de la retouche (#12591) part avec elle")
         let export = try Self.code("Meeshy/Features/Composer/ComposerLookVideoExporter.swift")
         XCTAssertTrue(export.contains("let visages = ComposerFaceEffects.export()"))

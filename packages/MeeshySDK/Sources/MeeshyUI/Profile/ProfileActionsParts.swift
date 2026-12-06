@@ -6,10 +6,14 @@ import MeeshySDK
 // Talkie, Ensemble (regarder, écouter, Bring), Son téléphone, les nouveautés et « Notre cercle » vivent côté app : le
 // cercle commun, la passerelle qui rejuge chaque geste, les caches. Le SDK pose leurs PLACES dans la hiérarchie de la
 // planche et l'app y dessine chaque section — ou rien, sous le cercle qui l'ouvre (loi 4). Sans app, la face garde
-// Parler, Où il est, Sa fiche et la sécurité.
+// Parler, Où il est, Sa fiche et la sécurité. Écrire sur place (#21921) est une section de l'app : l'envoi passe par le
+// chemin de partage et la barre de composition, qui vivent côté app.
 
 /// Une section de la face Actions que l'app lit.
 public nonisolated enum ProfileActionsPart: String, CaseIterable, Sendable, Hashable {
+    /// Écrire et joindre sur place (#21921), sous les icônes pour appeler : notre directe dès Connaissance, sa boîte de
+    /// demandes en dessous. L'app y monte la barre de composition de toute l'app.
+    case compose
     /// « Maintenir pour parler · Ta voix part en direct ».
     case talkie
     /// « Ensemble » : regarder, écouter, Bring.
@@ -60,7 +64,8 @@ nonisolated enum ProfileActionsSection: Hashable, Sendable {
     case safety
 
     static let order: [ProfileActionsSection] = [
-        .talk, .part(.talkie), .part(.together), .whereTheyAre, .circle, .part(.phone), .part(.nextCircle), .card, .safety,
+        .talk, .part(.compose), .part(.talkie), .part(.together), .whereTheyAre, .circle, .part(.phone), .part(.nextCircle),
+        .card, .safety,
     ]
 
     var part: ProfileActionsPart? {

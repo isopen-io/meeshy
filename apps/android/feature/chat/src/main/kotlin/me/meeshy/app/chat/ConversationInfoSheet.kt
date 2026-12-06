@@ -50,6 +50,12 @@ import me.meeshy.ui.component.sleep.SleepPersonSurface
 import me.meeshy.ui.component.motion.MotionPersonSection
 import me.meeshy.ui.component.motion.MotionPersonSurface
 import me.meeshy.ui.component.blooddistance.BloodDistancePersonLine
+import me.meeshy.ui.component.unwell.UnwellPersonSection
+import me.meeshy.ui.component.callavailability.CallAvailabilityPersonSection
+import me.meeshy.ui.component.callavailability.CallAvailabilityPersonSurface
+import me.meeshy.ui.component.unwell.UnwellPersonSurface
+import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSection
+import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSurface
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshySpacing
@@ -183,6 +189,27 @@ internal fun ConversationInfoSheet(
                         userId = peer,
                         name = title,
                         surface = SleepPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son malaise (#18749) : « Ne se sent pas bien depuis 14:10 », rien sans état ou une fois expiré.
+                    UnwellPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = UnwellPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Dispo pour un appel (#18743) : « Dispo pour un appel jusqu'à 18:30 », rien sans état ou après la fin.
+                    CallAvailabilityPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = CallAvailabilityPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Ses pas du jour (#18750) : « 6 400 pas · 4,2 km aujourd'hui », rien sans état ou une fois son jour fini.
+                    DailyActivityPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = DailyActivityPersonSurface.CONVERSATION_INFO,
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
                     )
                     // Son mode de déplacement (#18742) : « À pied depuis 10 min », rien sans état ou une fois expiré.

@@ -492,7 +492,7 @@ struct FeedView: View {
             HapticFeedback.light()
             routerCommands.push(.nearbyDiscovery())
         } label: {
-            Image(systemName: "map.fill")
+            Image(meeshySymbol: MapPinGlyph.systemImage)
                 .font(.system(size: MeeshyIconSize.md, weight: .semibold))
                 .foregroundStyle(MeeshyColors.indigo500)
                 .frame(width: 36, height: 36)

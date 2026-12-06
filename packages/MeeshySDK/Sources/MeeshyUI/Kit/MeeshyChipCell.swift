@@ -98,14 +98,14 @@ struct MeeshyChipFace<ID: Hashable & Sendable, ChipLabel: View>: View {
     private func content(ink: Color) -> some View {
         HStack(spacing: MeeshySpacing.xsPlus) {
             if let symbol = spec.chip.systemImage {
-                Image(systemName: symbol)
+                Image(meeshySymbol: symbol)
                     .font(MeeshyChipRecipe.font(size: spec.chip.isGlyphOnly ? MeeshyIconSize.md : MeeshyIconSize.sm, weight: .semibold))
                     .accessibilityHidden(true)
             }
             label(spec.chip, ink)
                 .font(MeeshyChipRecipe.font(size: fontSize, weight: .bold))
             if let symbol = spec.chip.trailing.systemImage {
-                Image(systemName: symbol)
+                Image(meeshySymbol: symbol)
                     .font(MeeshyChipRecipe.font(size: MeeshyIconSize.xs, weight: .semibold))
                     .accessibilityHidden(true)
             }
@@ -164,6 +164,7 @@ struct MeeshyChipCell<ID: Hashable & Sendable, ChipLabel: View>: View, Equatable
             .accessibilityLabel(spec.chip.name)
             .accessibilityHint(spec.chip.hint ?? "")
             .modifier(MeeshyChipTraits(state: state))
+            .modifier(MeeshyChipIdentifier(identifier: spec.chip.accessibilityIdentifier))
     }
 
     private func activate() {
@@ -178,6 +179,19 @@ struct MeeshyChipCell<ID: Hashable & Sendable, ChipLabel: View>: View, Equatable
             onChange: onChange,
             onAction: onAction
         )
+    }
+}
+
+/// L'identifiant d'une puce, quand l'hôte en donne un.
+private struct MeeshyChipIdentifier: ViewModifier {
+    let identifier: String?
+
+    func body(content: Content) -> some View {
+        if let identifier {
+            content.accessibilityIdentifier(identifier)
+        } else {
+            content
+        }
     }
 }
 

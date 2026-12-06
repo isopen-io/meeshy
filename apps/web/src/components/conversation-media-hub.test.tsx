@@ -15,6 +15,7 @@ import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import type { MessagesPage } from '@/lib/api/messages-pages';
 import type { Message } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import type { MediaHubKind } from '@/lib/view/media-hub';
 import { ThreadMediaContext, type ThreadMediaContextValue } from '@/lib/view/thread-media-context';
 import { createActMounter } from '@/test-support/act-mount';
@@ -180,6 +181,26 @@ describe('les segments', () => {
   });
 });
 
+describe('le retour d’un segment', () => {
+  test('toucher un autre segment joue l’haptique légère, retoucher le segment choisi ne joue rien', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    mountHub({ replies: { [pathOf('visual')]: 'pending', [pathOf('audio')]: 'pending' } });
+    click($('[data-media-hub-segment="visual"]'));
+    expect(cues).toEqual([]);
+    click($('[data-media-hub-segment="audio"]'));
+    installHapticsDriver(null);
+    expect(cues).toEqual(['light']);
+  });
+
+  test('le segment choisi écrit avec l’encre de l’accent et s’enfonce à l’appui', () => {
+    mountHub({ replies: { [pathOf('visual')]: 'pending' } });
+    const chosen = $('[data-media-hub-segment="visual"]');
+    expect(chosen?.getAttribute('style') ?? '').toContain('var(--accent-ink');
+    expect(chosen?.className).toContain('active:scale-[0.97]');
+  });
+});
+
 describe('les états dessinés', () => {
   test('segment jamais chargé : un squelette, annoncé', () => {
     mountHub({ replies: { [pathOf('visual')]: 'pending' } });
@@ -254,6 +275,51 @@ describe('la grille et la visionneuse conversation-entière (#6303)', () => {
   });
 });
 
+describe('la grille dit la durée d’une vidéo et répond au doigt, comme iOS', () => {
+  const videoMessage = (id: string, duration?: number) =>
+    wireMessage(id, {
+      attachments: [
+        {
+          id: `a-${id}`,
+          messageId: id,
+          fileName: `${id}.mp4`,
+          originalName: `${id}.mp4`,
+          mimeType: 'video/mp4',
+          fileSize: 4096,
+          fileUrl: `/uploads/${id}.mp4`,
+          thumbnailUrl: `/uploads/${id}-thumb.jpg`,
+          ...(duration === undefined ? {} : { duration }),
+          isViewOnce: false,
+          isBlurred: false,
+          createdAt: '2026-09-20T10:00:00.000Z',
+        },
+      ],
+    });
+
+  test('la capsule ▶ porte la durée en chiffres tabulaires, ancrée au bord de début (RTL compris) ; sans durée, ▶ seul', async () => {
+    mountHub({ replies: { [pathOf('visual')]: page([videoMessage('m2', 72_000), videoMessage('m1')]) } });
+    await until(() => $$('[data-media-hub-tile]').length === 2);
+    const badges = $$('[data-media-hub-video-badge]');
+    expect(badges).toHaveLength(2);
+    expect(badges[0]?.className).toContain('start-1');
+    expect(badges[0]?.className).not.toContain('left-1');
+    expect(badges[0]?.textContent).toBe('1:12');
+    expect(badges[0]?.className).toContain('tabular-nums');
+    expect(badges[1]?.textContent).toBe('');
+  });
+
+  test('toucher une tuile vibre léger, et la tuile s’enfonce à l’appui', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    mountHub({ replies: { [pathOf('visual')]: page([photoMessage('m1')]) } });
+    await until(() => $$('[data-media-hub-tile]').length === 1);
+    expect($('[data-media-hub-tile]')?.classList.contains('btn-press')).toBe(true);
+    click($('[data-media-hub-tile]'));
+    installHapticsDriver(null);
+    expect(cues).toContain('light');
+  });
+});
+
 /**
  * #8180 — OUVERTE DEPUIS L'ÉCRAN DES MÉDIAS, la visionneuse offre ce qu'elle
  * sait FAIRE sans le fil : Enregistrer, Réagir, Créer avec ce média. Pas
@@ -297,9 +363,9 @@ describe('les actions de la visionneuse ouverte depuis l’écran (#8180)', () =
 
   test('Enregistrer, Réagir et Créer avec ce média sont offerts ; Répondre ne l’est pas', async () => {
     await openFirst([photoMessage('m2'), photoMessage('m1')]);
-    await until(() => $('[data-viewer-action="compose"]') !== null && $('[data-viewer-menu-button]') !== null);
-    click($('[data-viewer-menu-button]'));
-    expect($('[data-viewer-menu-item="save"]')).not.toBeNull();
+    await until(() => $('[data-viewer-action="compose"]') !== null);
+    expect($('[data-viewer-top-bar] [data-viewer-menu-button]')).toBeNull();
+    expect($('[data-viewer-action="save"]')).not.toBeNull();
     expect($('[data-viewer-action="react"]')).not.toBeNull();
     expect($('[data-viewer-action="compose"]')).not.toBeNull();
     expect($('[data-viewer-action="reply"]')).toBeNull();

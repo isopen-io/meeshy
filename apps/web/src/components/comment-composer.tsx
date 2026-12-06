@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { PopOn } from './toggle-pop';
 import { createPortal } from 'react-dom';
 
 import { CommentComposerTools } from '@/components/comment-composer-tools';
@@ -6,6 +7,7 @@ import type { PickedSticker } from '@/components/composer-sticker-sheet';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { MentionFieldPanel } from '@/components/mention-suggestions';
+import { dailyGestureLimitText, type DailyGestureLimit } from '@/lib/api/daily-gesture-limit';
 import { COMMENT_MAX_LENGTH } from '@/lib/api/publication-comments';
 import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
 
@@ -17,6 +19,7 @@ import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
 import { removePendingAttachment, replacePendingAttachment, type PendingAttachment } from '@/lib/send/attachments';
 import { withReplyMention, type CommentReplyTarget } from '@/lib/view/comment-reply-target';
 import { enterKeyIntent } from '@/lib/view/ime-enter';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { appSettingsOpener } from '@/lib/view/settings-recovery';
 import type { CameraEngine } from '@/lib/stories/studio-camera-engine';
 import type { StudioRetouchDeps } from '@/lib/stories/studio-retouch';
@@ -94,7 +97,16 @@ function useComposerWriting(
   return writing;
 }
 
-export type CommentComposerResult = { readonly ok: boolean; readonly message?: InterfaceCatalogKey | undefined };
+export type CommentComposerResult = {
+  readonly ok: boolean;
+  readonly message?: InterfaceCatalogKey | undefined;
+  /** La limite du jour atteinte (#9670) : sa phrase porte l'heure de reprise, que `message` (sans heure) ne dit pas. */
+  readonly dailyLimit?: DailyGestureLimit | undefined;
+};
+
+/** Ce que le composeur DIT d'une issue — la limite du jour avec son heure, sinon la clé servie. */
+const noticeTextOf = (language: InterfaceLanguage, message: InterfaceCatalogKey, dailyLimit: DailyGestureLimit | undefined): string =>
+  dailyLimit === undefined ? translate(language, message as 'comment.send.error') : dailyGestureLimitText(language, dailyLimit);
 
 /** CE QUE LE COMPOSEUR A À DIRE, et de quelle encre — `refused` a perdu le
  * texte (il est rendu au champ) ; `unconfirmed` l'a posé sans confirmation. */
@@ -211,6 +223,7 @@ export function CommentComposer({
   const formRef = useRef<HTMLFormElement | null>(null);
   const [userFolded, setUserFolded] = useState(false);
   const folded = userFolded && replyTo === null;
+  const banner = useLayerPresence(replyTo);
   const writing = useComposerWriting(formRef, onWritingChange, canWrite);
   /* LE MICRO DU COMPOSEUR DU FIL (#9318) — le même hook, la même barre
      d'enregistrement (`ComposerTray`, variante `recording-bar`). */
@@ -278,6 +291,7 @@ export function CommentComposer({
   /* `recorded` — le vocal que « Envoyer » de la barre d'enregistrement
      ajoute À LA VOLÉE (#9318, miroir `sendRecordingNow` du fil) : il part avec
      le texte et le plateau, d'un seul geste. */
+  const [sentCount, setSentCount] = useState(0);
   const submit = useCallback(async (recorded: PendingAttachment | null = null) => {
     const content = text.trim();
     const base = pending;
@@ -295,6 +309,7 @@ export function CommentComposer({
     );
     setUploading(null);
     if (result.ok) {
+      setSentCount((count) => count + 1);
       setText((current) => (pieces.length > 0 && current === text ? '' : current));
       setPending((current) => (current === base ? [] : current));
       /* Parties : la rangée du fil lit l'adresse du serveur, l'aperçu local ne sert plus. */
@@ -303,7 +318,7 @@ export function CommentComposer({
     setSending(false);
     if (result.message !== undefined) {
       setNotice({
-        text: translate(language, result.message as 'comment.send.error'),
+        text: noticeTextOf(language, result.message, result.dailyLimit),
         issue: result.ok ? 'unconfirmed' : 'refused',
       });
     }
@@ -336,7 +351,7 @@ export function CommentComposer({
       setNotice(null);
       const result = await onSendSticker(picked);
       if (result.message === undefined) return;
-      setNotice({ text: translate(language, result.message), issue: result.ok ? 'unconfirmed' : 'refused' });
+      setNotice({ text: noticeTextOf(language, result.message, result.dailyLimit), issue: result.ok ? 'unconfirmed' : 'refused' });
     },
     [onSendSticker, language],
   );
@@ -402,14 +417,18 @@ export function CommentComposer({
         </button>
       ) : null}
       <div id={bodyId} data-comment-composer-body="" className={folded ? 'hidden' : 'contents'}>
-      {replyTo === null ? null : (
-        <div data-comment-reply-banner={replyTo.commentId} className="flex items-center gap-2 pb-1">
+      {banner.value === null ? null : (
+        <div
+          data-comment-reply-banner={banner.value.commentId}
+          className="flex items-center gap-2 pb-1"
+          {...layerMotion(banner.leaving, { '--layer-shift': '0 8px', '--layer-scale': '1' } as CSSProperties)}
+        >
           <span aria-hidden className="shrink-0 rounded-full" style={{ width: 3, height: 32, background: 'var(--color-ios-brand)' }} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-check font-semibold" style={{ color: 'var(--color-ios-brand)' }}>
-              {translate(language, 'comments.reply.to', { name: replyTo.authorName })}
+              {translate(language, 'comments.reply.to', { name: banner.value.authorName })}
             </p>
-            {replyTo.excerpt === null ? null : (
+            {banner.value.excerpt === null ? null : (
               /* LA CIBLE RESTE LISIBLE (#8644) : pendant qu'on écrit dans une
                  feuille de lecteur, la liste s'efface — l'extrait est alors ce
                  qui garde en vue le commentaire auquel on répond. Trois lignes,
@@ -419,7 +438,7 @@ export function CommentComposer({
                 className="line-clamp-3 text-caption"
                 style={{ color: 'var(--color-ios-ink-2)' }}
               >
-                {replyTo.excerpt}
+                {banner.value.excerpt}
               </p>
             )}
           </div>
@@ -549,16 +568,24 @@ export function CommentComposer({
         data-comment-send
         disabled={vide || sending}
         aria-label={translate(language, 'comments.send')}
-        className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="relative grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
+          backgroundColor: 'var(--color-ios-card)',
           width: 44,
           height: 44,
-          background: vide || sending ? 'var(--color-ios-card)' : 'var(--color-ios-brand)',
           color: vide || sending ? 'var(--color-ios-ink-3)' : 'var(--color-ios-on-brand)',
           outlineColor: 'var(--color-ios-brand)',
         }}
       >
-        <Glyph name="arrowUp" size={18} />
+        <span
+          data-send-brand=""
+          aria-hidden="true"
+          className="absolute inset-0 rounded-full"
+          style={{ backgroundColor: 'var(--color-ios-brand)', opacity: vide || sending ? 0 : 1, transition: 'opacity var(--motion-reduced-duration) var(--motion-reduced)' }}
+        />
+        <PopOn value={sentCount} className="relative grid place-items-center">
+          <Glyph name="arrowUp" size={18} />
+        </PopOn>
       </button>
       {folded ? null : (
       <button

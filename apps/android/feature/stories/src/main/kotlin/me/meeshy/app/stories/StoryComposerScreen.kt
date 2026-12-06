@@ -67,6 +67,8 @@ fun StoryComposerScreen(
     /** La porte a promis qu'on écrirait d'emblée (#13863) : en post ou en réel, « Texte du post » s'ouvre une fois, clavier levé. */
     raisePostText: Boolean = false,
     onPostTextRaised: () -> Unit = {},
+    /** La communauté où la porte pose le composeur (#21456) : le post et le réel y partent, le brouillon du fil n'est ni rouvert ni écrasé. */
+    communityId: String? = null,
     viewModel: StoryComposerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -90,8 +92,9 @@ fun StoryComposerScreen(
     // leave — the composer's save-on-dismiss / restore-on-appear seam.
     DisposableEffect(viewModel) {
         viewModel.onEnterComposer(
-            seededByDoor = repostOfId != null || seededByDoor || editStoryId != null || recomposeStoryId != null,
+            seededByDoor = repostOfId != null || seededByDoor || editStoryId != null || recomposeStoryId != null || communityId != null,
             initialVisibility = initialVisibility,
+            communityId = communityId,
         )
         onDispose { viewModel.persistDraft() }
     }

@@ -54,7 +54,7 @@ struct MessageActionsMenu: View {
             onSelect(action)
         } label: {
             HStack(spacing: MeeshySpacing.mdPlus) {
-                Image(systemName: action.verb.symbol)
+                Image(meeshySymbol: action.verb.symbol)
                     .font(MeeshyFont.relative(17, weight: .medium))
                     .symbolRenderingMode(.hierarchical)
                     .frame(width: iconColumnWidth)

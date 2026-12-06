@@ -133,8 +133,8 @@ import { isNamedByGateway } from './socket-payload-shape/gateway-event-names';
  * Les canaux montants qu'aucun client ne cite, par FAMILLE — et chaque famille
  * dit si la passerelle les ÉCOUTE, parce que c'est cela qui décide du coût.
  *
- * **Dix des quinze ont un écouteur VIVANT**, et c'est la mesure qui justifie ce
- * fichier : `socket-event-handler-gate` les voit tous les dix VERTS, par
+ * **Douze des dix-sept ont un écouteur VIVANT**, et c'est la mesure qui justifie ce
+ * fichier : `socket-event-handler-gate` les voit tous les douze VERTS, par
  * construction, puisque c'est exactement ce qu'il demande.
  */
 const SANS_EMETTEUR: readonly {
@@ -322,9 +322,9 @@ describe('every declared client→server channel has a client that names it', ()
   });
 });
 
-describe('the ten served-without-caller channels are what makes this gate distinct', () => {
+describe('the twelve served-without-caller channels are what makes this gate distinct', () => {
   /**
-   * La mesure qui justifie ce fichier : DIX des quinze noms sans émetteur ont
+   * La mesure qui justifie ce fichier : DOUZE des dix-sept noms sans émetteur ont
    * un écouteur VIVANT côté passerelle, donc `socket-event-handler-gate` les
    * voit VERTS — par construction, puisque c'est exactement ce qu'il demande.
    *

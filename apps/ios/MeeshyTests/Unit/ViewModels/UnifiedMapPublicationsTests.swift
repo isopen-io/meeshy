@@ -6,7 +6,7 @@ import MeeshySDK
 
 /// Les publications de la carte unifiée (#21324, vues P3 et P4) : une épingle ne se pose qu'au point que son auteur a
 /// consenti, à la couleur de son type ; les épingles cèdent à la densité quand la vue est trop large pour les montrer
-/// toutes ; une zone touchée ouvre ses publications, et une zone sous le seuil n'ouvre rien.
+/// toutes ; une zone touchée ouvre ses publications, avec ou sans compte servi (#21598).
 @MainActor
 final class UnifiedMapPublicationsTests: XCTestCase {
 
@@ -113,6 +113,39 @@ final class UnifiedMapPublicationsTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(UnifiedMapPublicationPin(base)).haloRadiusMeters)
     }
 
+    // MARK: - La ville d'origine (spec « ville des publications » § 1)
+
+    func test_pin_originSource_isACityZone_withItsName() throws {
+        let base = served("p1", consented: (48.9, 2.3))
+        let origin = NearbyPost(post: base.post, distanceMeters: nil, geoPoint: base.geoPoint, geoPrecision: nil,
+                                geoSource: .origin, originCity: "Courbevoie", originCountryCode: "FR")
+
+        let pin = try XCTUnwrap(UnifiedMapPublicationPin(origin))
+
+        XCTAssertTrue(pin.isOrigin)
+        XCTAssertEqual(pin.cityLabel, "Courbevoie")
+        XCTAssertEqual(pin.haloRadiusMeters, DiscoverabilityPrecision.city.haloRadiusMeters,
+                       "une ville d'origine se dessine comme une zone, même quand le grain n'est pas servi")
+    }
+
+    func test_pin_placeSource_isAPreciseMarker_withoutCityLabel() throws {
+        let base = served("p1")
+        let place = NearbyPost(post: base.post, distanceMeters: nil, geoPoint: base.geoPoint, geoPrecision: .exact,
+                               geoSource: .place, originCity: "Courbevoie")
+
+        let pin = try XCTUnwrap(UnifiedMapPublicationPin(place))
+
+        XCTAssertFalse(pin.isOrigin)
+        XCTAssertNil(pin.cityLabel)
+        XCTAssertNil(pin.haloRadiusMeters)
+    }
+
+    func test_originZoneLabel_namesTheCity_andCountsAGroup() {
+        XCTAssertEqual(UnifiedMapOriginZoneCopy.label(city: "Lyon", count: 1), "Lyon")
+        XCTAssertEqual(UnifiedMapOriginZoneCopy.label(city: "Lyon", count: 3), "Lyon · 3")
+        XCTAssertEqual(UnifiedMapOriginZoneCopy.label(city: nil, count: 1), UnifiedMapOriginZoneCopy.unnamedCity)
+    }
+
     func test_areStacked_pinsOnTheSameQuantizedPoint_cannotBeSpreadByZooming() {
         let here = UnifiedMapPoint(latitude: 10.01, longitude: 2)
         let there = UnifiedMapPoint(latitude: 10.02, longitude: 2)
@@ -130,22 +163,58 @@ final class UnifiedMapPublicationsTests: XCTestCase {
         XCTAssertEqual(pins.map(\.id), ["post", "story"])
     }
 
-    func test_showsPins_beyondRadiusThreshold_yieldsToDensity() {
+    func test_pinsMode_beyondRadiusThreshold_pinsEachZoneWithItsCount() {
         let near = UnifiedMapPublicationPins.maxRadiusKm
         let wide = UnifiedMapPublicationPins.maxRadiusKm * 4
 
         XCTAssertTrue(UnifiedMapPublicationPins.showsPins(mode: .pins, radiusKm: near))
-        XCTAssertFalse(UnifiedMapPublicationPins.showsPins(mode: .pins, radiusKm: wide),
-                       "une vue trop large pour montrer toutes ses épingles garde la densité")
-        XCTAssertTrue(UnifiedMapPublicationPins.showsDensity(mode: .pins, radiusKm: wide))
+        XCTAssertFalse(UnifiedMapPublicationPins.showsZonePins(mode: .pins, radiusKm: near))
+        XCTAssertFalse(UnifiedMapPublicationPins.showsPins(mode: .pins, radiusKm: wide))
+        XCTAssertTrue(UnifiedMapPublicationPins.showsZonePins(mode: .pins, radiusKm: wide),
+                      "le mode épingles montre des épingles à toute échelle, une par zone quand la vue est large")
+        XCTAssertFalse(UnifiedMapPublicationPins.showsDensity(mode: .pins, radiusKm: wide))
         XCTAssertFalse(UnifiedMapPublicationPins.showsDensity(mode: .pins, radiusKm: near))
+        XCTAssertFalse(UnifiedMapPublicationPins.showsZonePins(mode: .density, radiusKm: wide))
+    }
+
+    func test_zonePins_carryTheLitCountOfEachZone_densestFirst() {
+        let small = UnifiedMapDensityCell(latitude: 1, longitude: 0, counts: [.post: 1, .reel: 1], total: 2)
+        let big = UnifiedMapDensityCell(latitude: 2, longitude: 0, counts: [.story: 9], total: 9)
+        let countless = UnifiedMapDensityCell(latitude: 3, longitude: 0, counts: nil, total: 1)
+
+        let all = UnifiedMapZonePin.shown([small, countless, big], enabled: Set(PublicationKind.allCases))
+        let postsOnly = UnifiedMapZonePin.shown([small, countless, big], enabled: [.post])
+
+        XCTAssertEqual(all.map(\.count), [9, 2, nil])
+        XCTAssertEqual(postsOnly.map(\.cell.latitude), [1])
+        XCTAssertEqual(postsOnly.first?.count, 1, "le nombre ne compte que les types allumés")
     }
 
     func test_showsDensity_densityAndListModes_keepTheDensity() {
         XCTAssertTrue(UnifiedMapPublicationPins.showsDensity(mode: .density, radiusKm: 1))
         XCTAssertTrue(UnifiedMapPublicationPins.showsDensity(mode: .list, radiusKm: 1))
-        XCTAssertFalse(UnifiedMapPublicationPins.showsPins(mode: .density, radiusKm: 1))
         XCTAssertFalse(UnifiedMapPublicationPins.showsPins(mode: .list, radiusKm: 1))
+    }
+
+    func test_showsPins_densityMode_zoomedIn_pinsRiseOverTheDensity() {
+        let near = UnifiedMapPublicationPins.maxRadiusKm
+        let wide = UnifiedMapPublicationPins.maxRadiusKm * 4
+
+        XCTAssertTrue(UnifiedMapPublicationPins.showsPins(mode: .density, radiusKm: near),
+                      "zoomer sur la densité révèle les publications qu'elle compte")
+        XCTAssertTrue(UnifiedMapPublicationPins.showsDensity(mode: .density, radiusKm: near))
+        XCTAssertFalse(UnifiedMapPublicationPins.showsPins(mode: .density, radiusKm: wide))
+    }
+
+    func test_loadsPublications_listMode_zoomedIn_loadsThemForTheList() {
+        let near = UnifiedMapPublicationPins.maxRadiusKm
+        let wide = UnifiedMapPublicationPins.maxRadiusKm * 4
+
+        XCTAssertTrue(UnifiedMapPublicationPins.loadsPublications(mode: .list, radiusKm: near))
+        XCTAssertTrue(UnifiedMapPublicationPins.loadsPublications(mode: .list, radiusKm: wide),
+                      "la liste suit l'endroit où l'on regarde, à toute échelle (#21600)")
+        XCTAssertTrue(UnifiedMapPublicationPins.loadsPublications(mode: .density, radiusKm: near))
+        XCTAssertFalse(UnifiedMapPublicationPins.loadsPublications(mode: .pins, radiusKm: wide))
     }
 
     // MARK: - Le chargeur
@@ -239,14 +308,15 @@ final class UnifiedMapPublicationsTests: XCTestCase {
         XCTAssertEqual(rig.sut.focus, .publications)
     }
 
-    func test_touchedMap_onMaskedCell_opensNothing() async {
+    func test_touchedMap_onCountlessCell_opensItsZoneAndListsIt() async {
         let rig = await paintedRig([NearbyDensityCell(cellLat: 10, cellLng: 2, count: 1)])
 
         rig.sut.touchedMap(at: UnifiedMapPoint(latitude: 10, longitude: 2))
 
-        XCTAssertNil(rig.sut.zone, "sous le seuil, aucune feuille : elle dirait le type et le compte que le masque tait")
-        XCTAssertEqual(rig.sut.focus, .friends)
-        XCTAssertTrue(rig.service.nearbyRequests.isEmpty)
+        XCTAssertEqual(rig.sut.zone?.cell.latitude, 10, "toucher une zone diffuse liste ses publications (#21598)")
+        XCTAssertEqual(rig.sut.focus, .publications)
+        let asked = await waitUntil { !rig.service.nearbyRequests.isEmpty }
+        XCTAssertTrue(asked)
     }
 
     func test_touchedMap_outsideEveryCell_keepsFocusAndOpensNothing() async {
@@ -377,14 +447,39 @@ final class UnifiedMapPublicationsTests: XCTestCase {
 
     // MARK: - Les épingles du cadre
 
-    func test_frameChanged_densityMode_neverFetchesPublications() async {
+    func test_frameChanged_densityMode_wideFrame_neverFetchesPublications() async {
         let rig = makeRig()
 
-        rig.sut.frameChanged(frame(10, 3))
+        rig.sut.frameChanged(frame(10, 200))
         _ = await waitUntil { rig.sut.publicationsState == .loaded }
 
-        XCTAssertTrue(rig.service.nearbyRequests.isEmpty, "en densité, la carte ne demande aucune publication")
+        XCTAssertTrue(rig.service.nearbyRequests.isEmpty, "une densité vue de loin ne demande aucune publication")
         XCTAssertTrue(rig.sut.publicationPins.isEmpty)
+    }
+
+    func test_frameChanged_densityMode_zoomedIn_pinsThePublicationsOfTheFrame() async {
+        let rig = makeRig()
+        rig.service.postsByLatitude[10] = [served("p1", type: "REEL", consented: (10.01, 2))]
+
+        rig.sut.frameChanged(frame(10, 3))
+
+        let pinned = await waitUntil { rig.sut.publicationPins.map(\.id) == ["p1"] }
+        XCTAssertTrue(pinned, "le mode par défaut montre les épingles dès qu'on est assez près")
+        XCTAssertTrue(rig.sut.showsDensity)
+    }
+
+    func test_listPublications_listMode_listsThePublicationsOfTheFrame_nearestFirst() async {
+        let rig = makeRig()
+        rig.service.postsByLatitude[10] = [served("far", consented: (10.03, 2)), served("near", consented: (10.001, 2))]
+        rig.sut.frameChanged(frame(10, 3))
+        rig.sut.cyclePublicationMode()
+        rig.sut.cyclePublicationMode()
+
+        let listed = await waitUntil { rig.sut.listPublications.count == 2 }
+        XCTAssertTrue(listed)
+        XCTAssertEqual(rig.sut.listPublications.map(\.post.id), ["near", "far"])
+        XCTAssertEqual(rig.sut.publicationMode, .list)
+        XCTAssertTrue(rig.sut.publicationPins.isEmpty, "en liste, les publications se lisent, elles ne s'épinglent pas")
     }
 
     func test_cyclePublicationMode_toPins_fetchesAndPinsThePublicationsOfTheFrame() async {
@@ -400,7 +495,7 @@ final class UnifiedMapPublicationsTests: XCTestCase {
         XCTAssertFalse(rig.sut.showsDensity)
     }
 
-    func test_publicationPins_wideFrame_yieldToDensity() async {
+    func test_publicationPins_wideFrame_yieldToZonePins() async {
         let rig = makeRig()
         rig.service.postsByLatitude[10] = [served("p1", consented: (10.01, 2))]
         rig.sut.frameChanged(frame(10, 200))
@@ -409,9 +504,21 @@ final class UnifiedMapPublicationsTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 80_000_000)
 
         XCTAssertFalse(rig.sut.showsPins)
-        XCTAssertTrue(rig.sut.showsDensity)
+        XCTAssertFalse(rig.sut.showsDensity, "le mode épingles ne retombe pas sur la nappe")
         XCTAssertTrue(rig.sut.publicationPins.isEmpty)
         XCTAssertTrue(rig.service.nearbyRequests.isEmpty, "aucune page demandée pour des épingles qu'on ne montre pas")
+    }
+
+    func test_listMode_wideFrame_listsThePublicationsOfTheFrame() async {
+        let rig = makeRig()
+        rig.service.postsByLatitude[10] = [served("far", consented: (10.5, 2)), served("near", consented: (10.01, 2))]
+        rig.sut.frameChanged(frame(10, 200))
+        rig.sut.cyclePublicationMode()
+        rig.sut.cyclePublicationMode()
+
+        let listed = await waitUntil { rig.sut.listPublications.count == 2 }
+        XCTAssertTrue(listed, "la liste se remplit de l'endroit regardé, même de loin (#21600)")
+        XCTAssertEqual(rig.sut.listPublications.map(\.post.id), ["near", "far"])
     }
 
     func test_publicationPins_kindSwitchedOff_dropsItsPins() async {

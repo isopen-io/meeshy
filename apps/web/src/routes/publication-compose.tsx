@@ -1,5 +1,6 @@
 import { useSearch } from '@/lib/router';
 import { requestedAudienceFromSearch } from '@/lib/stories/publication-audience';
+import { studioCommunityFromSearch } from '@/lib/stories/publication-community';
 import { publicationKindFromSearch, studioOriginFromSearch, type PublicationKind } from '@/lib/stories/publication-kind';
 import StoryComposeScreen from '@/routes/story-compose';
 
@@ -10,6 +11,7 @@ import StoryComposeScreen from '@/routes/story-compose';
  * `?type=story|post|reel` le précise (la porte « Réel » du fil ouvre
  * `/posts/new?type=reel`). L'accueil post-inscription (#7729) ajoute
  * `?audience=` (la visibilité par défaut servie) et `?from=onboarding`.
+ * L'onglet Publications d'une communauté ajoute `?community=<id>` (#21454).
  */
 function ComposeAt({ fallback }: { readonly fallback: PublicationKind }) {
   const [search] = useSearch();
@@ -20,6 +22,7 @@ function ComposeAt({ fallback }: { readonly fallback: PublicationKind }) {
       initialKind={initialKind}
       requestedAudience={requestedAudienceFromSearch(search)}
       origin={studioOriginFromSearch(search)}
+      communityId={studioCommunityFromSearch(search)}
     />
   );
 }

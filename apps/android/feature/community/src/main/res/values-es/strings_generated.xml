@@ -7,6 +7,7 @@
     <string name="community_add_channel_move_confirm_title">¿Mover esta conversación?</string>
     <string name="community_add_channel_other_community">Otra comunidad</string>
     <string name="community_add_channel_search_prompt">Buscar una conversación...</string>
+    <string name="community_addition_too_many">Como máximo %1$d personas pueden entrar a la vez en una comunidad.</string>
     <string name="community_back">Atrás</string>
     <string name="community_common_cancel">Cancelar</string>
     <string name="community_common_close">Cerrar</string>
@@ -40,6 +41,7 @@
     <string name="community_detail_menu_settings">Ajustes</string>
     <string name="community_invite_throttled">Demasiadas incorporaciones por ahora. Inténtalo más tarde.</string>
     <string name="community_join_link_paused">Las entradas por este enlace están suspendidas.</string>
+    <string name="community_leave_confirm_keeps_conversations">Tus conversaciones de esta comunidad siguen en tu lista.</string>
     <string name="community_list_create_accessibility_label">Crear una comunidad</string>
     <string name="community_list_empty_create_button">Crear una comunidad</string>
     <string name="community_list_empty_title">Sin comunidades</string>
@@ -53,9 +55,19 @@
     <string name="community_members_section_creator">Creadores</string>
     <string name="community_members_section_member">Miembros</string>
     <string name="community_members_section_moderator">Moderadores</string>
+    <string name="community_menu_more">Más</string>
     <string name="community_online">%1$d en línea</string>
     <string name="community_privacy_private">Privada</string>
     <string name="community_privacy_public">Pública</string>
+    <string name="community_report_error">Error al enviar la denuncia</string>
+    <string name="community_report_nav_title">Reportar</string>
+    <string name="community_report_reason_harassment">Acoso</string>
+    <string name="community_report_reason_impersonation">Suplantación de identidad</string>
+    <string name="community_report_reason_inappropriate">Contenido inapropiado</string>
+    <string name="community_report_reason_other">Otro</string>
+    <string name="community_report_reason_spam">Spam</string>
+    <string name="community_report_send">Enviar</string>
+    <string name="community_report_success">Denuncia enviada</string>
     <string name="community_role_admin">Admin</string>
     <string name="community_role_creator">Creador</string>
     <string name="community_role_moderator">Moderador</string>

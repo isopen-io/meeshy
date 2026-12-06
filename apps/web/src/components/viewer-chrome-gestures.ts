@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 
 import { predictedEndOf, type DragSample } from '@/lib/view/drag-velocity';
 import { DISMISS_THRESHOLD } from '@/lib/view/media-stage';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 /**
  * **LE GESTE COMMUN DES VISIONNEUSES PLEIN ÉCRAN** (#8879,
@@ -27,6 +28,9 @@ export const VIEWER_DISMISS_PX = DISMISS_THRESHOLD;
 
 /** Le seuil de pagination — indépendant du seuil vertical : tourner une page n'est pas un geste de sortie. */
 export const VIEWER_PAGE_PX = 60;
+
+/** Le retour de la scène relâchée sous le seuil — le ressort de la table du kit (`kit-motion.css`). */
+export const SETTLE_TRANSITION = 'transform var(--motion-morph-duration) var(--motion-morph)';
 
 /** Au-delà, ce n'est plus un toucher : le clic qui suit le relâcher ne bascule pas le chrome. */
 export const VIEWER_TAP_SLOP_PX = 10;
@@ -75,6 +79,8 @@ export type ViewerSwipeOptions = {
   readonly onUp?: () => void;
   /** L'élément qui DESCEND avec le doigt pendant un glissé de fermeture. */
   readonly follow?: RefObject<HTMLElement | null>;
+  /** L'hôte anime sa sortie : sur un glissé qui ferme, la scène reste où le doigt l'a laissée. */
+  readonly holdsOnDismiss?: boolean;
   readonly horizontal?: ViewerHorizontalDrag;
   /** `false` quand une feuille est ouverte par-dessus, ou qu'une image est zoomée. */
   readonly enabled?: boolean;
@@ -110,14 +116,27 @@ export function useViewerSwipe(options: ViewerSwipeOptions): ViewerSwipeBinding 
   const track = useRef<Track | null>(null);
   const moved = useRef(false);
 
+  /* LA SCÈNE REVIENT À SA PLACE, ELLE N'Y SAUTE PAS (#21530) : relâchée sous
+     le seuil, elle remonte par le ressort du kit ; rien en mouvement réduit. */
   const settle = (): void => {
     const follow = optionsRef.current.follow?.current;
-    if (follow !== null && follow !== undefined) follow.style.transform = '';
+    if (follow === null || follow === undefined) return;
+    if (follow.style.transform !== '' && !prefersReducedMotion()) {
+      follow.style.transition = SETTLE_TRANSITION;
+      const done = (event: Event): void => {
+        if (event.target !== follow) return;
+        follow.removeEventListener('transitionend', done);
+        follow.style.removeProperty('transition');
+      };
+      follow.addEventListener('transitionend', done);
+    }
+    follow.style.transform = '';
   };
 
   const onPointerDown: PointerHandler = (event) => {
     if (optionsRef.current.enabled === false || !event.isPrimary) return;
     track.current = { startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, axis: 'pending', samples: [{ t: event.timeStamp, x: 0 }] };
+    optionsRef.current.follow?.current?.style.removeProperty('transition');
     moved.current = false;
   };
 
@@ -143,9 +162,9 @@ export function useViewerSwipe(options: ViewerSwipeOptions): ViewerSwipeBinding 
     const current = track.current;
     track.current = null;
     if (current === null || !event.isPrimary) return;
-    settle();
-    const { onDismiss, onNext, onPrevious, onUp, rtl, horizontal } = optionsRef.current;
+    const { onDismiss, onNext, onPrevious, onUp, rtl, horizontal, holdsOnDismiss } = optionsRef.current;
     if (horizontal !== undefined && current.axis === 'horizontal') {
+      settle();
       const dx = event.clientX - current.startX;
       horizontal.onRelease({ dx, predictedDx: predictedEndOf([...current.samples, { t: event.timeStamp, x: dx }], dx) });
       return;
@@ -156,6 +175,7 @@ export function useViewerSwipe(options: ViewerSwipeOptions): ViewerSwipeBinding 
       paging: onNext !== undefined || onPrevious !== undefined,
       ...(rtl === undefined ? {} : { rtl }),
     });
+    if (verdict !== 'dismiss' || holdsOnDismiss !== true) settle();
     if (verdict === 'dismiss') onDismiss();
     else if (verdict === 'next') onNext?.();
     else if (verdict === 'previous') onPrevious?.();

@@ -9,6 +9,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -18,6 +19,7 @@ import me.meeshy.sdk.friend.FriendListRepository
 import me.meeshy.sdk.friend.FriendRepository
 import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.friend.FriendshipPages
+import me.meeshy.sdk.model.ContactNameResult
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.PresenceSnapshotEvent
@@ -25,6 +27,7 @@ import me.meeshy.sdk.model.StatusEntry
 import me.meeshy.sdk.model.UserPresence
 import me.meeshy.sdk.model.UserStatusEvent
 import me.meeshy.sdk.model.friend.ContactFilter
+import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.session.SessionRepository
@@ -502,6 +505,24 @@ class ContactsListViewModelTest {
     }
 
     @Test
+    fun `while the cache is still being read the list shows the skeleton, never the empty message (#21930)`() = runTest {
+        val cacheGate = CompletableDeferred<List<FriendRequestUser>?>()
+        val networkGate = CompletableDeferred<NetworkResult<FriendshipPages>>()
+        coEvery { listRepository.cachedSnapshot() } coAnswers { cacheGate.await() }
+        coEvery { repository.friendshipGraph(any()) } coAnswers { networkGate.await() }
+
+        val vm = ContactsListViewModel(repository, listRepository, FriendshipCache(), session(), statusBarCache(), socketManager())
+
+        assertThat(vm.state.value.isEmpty).isFalse()
+        assertThat(vm.state.value.showSkeleton).isTrue()
+
+        cacheGate.complete(listOf(user("cachedFriend")))
+
+        assertThat(vm.state.value.friends.map { it.id }).containsExactly("cachedFriend")
+        assertThat(vm.state.value.showSkeleton).isFalse()
+    }
+
+    @Test
     fun `persists the assembled roster after a successful load`() = runTest {
         viewModel(
             received = listOf(
@@ -639,5 +660,111 @@ class ContactsListViewModelTest {
         )
 
         assertThat(vm.state.value.moodEmojiFor("alice")).isNull()
+    }
+
+    @Test
+    fun `renaming a friend repaints the row at once, before the gateway answers`() = runTest {
+        val answer = CompletableDeferred<NetworkResult<ContactNameResult>>()
+        coEvery { repository.setContactName("alice", "Maman") } coAnswers { answer.await() }
+        val vm = viewModel(received = listOf(accepted("r1", sender = user("alice", displayName = "Alice"))))
+
+        vm.rename("alice", "  Maman ")
+
+        assertThat(vm.state.value.friends.single().contactName).isEqualTo("Maman")
+        assertThat(vm.state.value.friends.single().resolvedName).isEqualTo("Maman")
+        coVerify(exactly = 0) { listRepository.persist(match { it.single().contactName == "Maman" }, any()) }
+
+        answer.complete(NetworkResult.Success(ContactNameResult(userId = "alice", contactName = "Maman")))
+
+        assertThat(vm.state.value.friends.single().contactName).isEqualTo("Maman")
+        coVerify(exactly = 1) { listRepository.persist(match { it.single().contactName == "Maman" }, any()) }
+    }
+
+    @Test
+    fun `the name the gateway kept replaces the name that was typed`() = runTest {
+        coEvery { repository.setContactName("alice", "Maman") } returns
+            NetworkResult.Success(ContactNameResult(userId = "alice", contactName = "Maman chérie"))
+        val vm = viewModel(received = listOf(accepted("r1", sender = user("alice", displayName = "Alice"))))
+
+        vm.rename("alice", "Maman")
+
+        assertThat(vm.state.value.friends.single().contactName).isEqualTo("Maman chérie")
+    }
+
+    @Test
+    fun `a rename the gateway refuses puts the previous name back and reports the failure`() = runTest {
+        val answer = CompletableDeferred<NetworkResult<ContactNameResult>>()
+        coEvery { repository.setContactName("alice", "Maman") } coAnswers { answer.await() }
+        val vm = viewModel(
+            received = listOf(accepted("r1", sender = user("alice", displayName = "Alice").copy(contactName = "Tata"))),
+        )
+        val failures = mutableListOf<Unit>()
+        val collecting = backgroundScope.launch(dispatcher) { vm.renameFailures.collect { failures += it } }
+
+        vm.rename("alice", "Maman")
+        assertThat(vm.state.value.friends.single().contactName).isEqualTo("Maman")
+
+        answer.complete(NetworkResult.Failure(ApiError("offline")))
+
+        assertThat(vm.state.value.friends.single().contactName).isEqualTo("Tata")
+        assertThat(vm.state.value.friends.single().resolvedName).isEqualTo("Tata")
+        assertThat(failures).hasSize(1)
+        coVerify(exactly = 0) { listRepository.persist(match { it.single().contactName == "Maman" }, any()) }
+        collecting.cancel()
+    }
+
+    @Test
+    fun `validating an empty name clears it and the profile name comes back`() = runTest {
+        coEvery { repository.setContactName("alice", null) } returns
+            NetworkResult.Success(ContactNameResult(userId = "alice", contactName = null))
+        val vm = viewModel(
+            received = listOf(accepted("r1", sender = user("alice", displayName = "Alice").copy(contactName = "Maman"))),
+        )
+
+        vm.rename("alice", "   ")
+
+        assertThat(vm.state.value.friends.single().contactName).isNull()
+        assertThat(vm.state.value.friends.single().resolvedName).isEqualTo("Alice")
+        coVerify(exactly = 1) { repository.setContactName("alice", null) }
+    }
+
+    @Test
+    fun `a clear the gateway refuses puts the contact name back`() = runTest {
+        coEvery { repository.setContactName("alice", null) } returns NetworkResult.Failure(ApiError("offline"))
+        val vm = viewModel(
+            received = listOf(accepted("r1", sender = user("alice", displayName = "Alice").copy(contactName = "Maman"))),
+        )
+
+        vm.rename("alice", "")
+
+        assertThat(vm.state.value.friends.single().contactName).isEqualTo("Maman")
+    }
+
+    @Test
+    fun `validating the name already shown, or renaming a stranger, sends nothing`() = runTest {
+        val vm = viewModel(
+            received = listOf(accepted("r1", sender = user("alice", displayName = "Alice").copy(contactName = "Maman"))),
+        )
+
+        vm.rename("alice", " Maman ")
+        vm.rename("nobody", "X")
+
+        coVerify(exactly = 0) { repository.setContactName(any(), any()) }
+        assertThat(vm.state.value.friends.single().contactName).isEqualTo("Maman")
+    }
+
+    @Test
+    fun `a late refusal never undoes the rename that followed it`() = runTest {
+        val first = CompletableDeferred<NetworkResult<ContactNameResult>>()
+        coEvery { repository.setContactName("alice", "Maman") } coAnswers { first.await() }
+        coEvery { repository.setContactName("alice", "Mamie") } returns
+            NetworkResult.Success(ContactNameResult(userId = "alice", contactName = "Mamie"))
+        val vm = viewModel(received = listOf(accepted("r1", sender = user("alice", displayName = "Alice"))))
+
+        vm.rename("alice", "Maman")
+        vm.rename("alice", "Mamie")
+        first.complete(NetworkResult.Failure(ApiError("offline")))
+
+        assertThat(vm.state.value.friends.single().contactName).isEqualTo("Mamie")
     }
 }

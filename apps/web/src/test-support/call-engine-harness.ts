@@ -9,7 +9,7 @@ import { mediaFailureOf } from '@/lib/calls/call-media';
 import { createCallStore, type CallStoreApi } from '@/lib/calls/call-store';
 import { bindCallTransport, resetCallTransportForTests, type CallTransport } from '@/lib/calls/call-transport';
 import type { QualityLoopDeps, QualityTick } from '@/lib/calls/call-quality-loop';
-import { createCallEngine, QUALITY_INTERVAL_MS, type CallEngineDeps, type StartCallRequest } from '@/lib/calls/engine';
+import { createCallEngine, HEARTBEAT_INTERVAL_MS, QUALITY_INTERVAL_MS, type CallEngineDeps, type StartCallRequest } from '@/lib/calls/engine';
 import type { LinkState, PeerLink, PeerLinkDeps } from '@/lib/calls/peer-link';
 
 /**
@@ -44,7 +44,7 @@ export const stream = (tracks: readonly FakeTrack[]): MediaStream => {
 
 export type FakeLink = PeerLink & { readonly deps: PeerLinkDeps; offers: number; restarts: number; closed: boolean; received: string[]; sent: unknown[] };
 
-export function harness(options: { readonly acks?: Record<string, unknown>; readonly activeCallId?: string | null; readonly mediaError?: Error; readonly videoRefused?: Error; readonly displayError?: Error; readonly quality?: () => QualityTick | null; readonly random?: number; readonly cameraEffects?: CameraEffectsPort; readonly acquireCamera?: CallEngineDeps['acquireCamera']; readonly acquireCameraDevice?: CallEngineDeps['acquireCameraDevice']; readonly onJoinRefusedEnded?: CallEngineDeps['onJoinRefusedEnded']; readonly reports?: CallReports } = {}) {
+export function harness(options: { readonly acks?: Record<string, unknown>; readonly activeCallId?: string | null; readonly mediaError?: Error; readonly videoRefused?: Error; readonly displayError?: Error; readonly quality?: () => QualityTick | null; readonly random?: number; readonly cameraEffects?: CameraEffectsPort; readonly acquireMedia?: CallEngineDeps['acquireMedia']; readonly acquireCamera?: CallEngineDeps['acquireCamera']; readonly acquireCameraDevice?: CallEngineDeps['acquireCameraDevice']; readonly onJoinRefusedEnded?: CallEngineDeps['onJoinRefusedEnded']; readonly reports?: CallReports } = {}) {
   resetCallTransportForTests();
   let qualityDeps: QualityLoopDeps | null = null;
   const store: CallStoreApi = createCallStore();
@@ -81,14 +81,14 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
     transport: () => transport,
     viewerId: () => ME,
     fetchActiveCallId: async () => options.activeCallId ?? null,
-    acquireMedia: async ({ video, onCameraFailed }) => {
+    acquireMedia: options.acquireMedia ?? (async ({ video, onCameraFailed }) => {
       if (options.mediaError !== undefined) throw options.mediaError;
       if (video && options.videoRefused !== undefined) {
         onCameraFailed?.(mediaFailureOf(options.videoRefused));
         return stream([track('audio')]);
       }
       return stream(video ? [track('audio'), track('video')] : [track('audio')]);
-    },
+    }),
     acquireCamera:
       options.acquireCamera ??
       (async () => {
@@ -184,10 +184,16 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
     for (const entry of repeats.filter((candidate) => candidate.ms === QUALITY_INTERVAL_MS && !candidate.stopped)) entry.fn();
     await flush();
   };
+  const heartbeats = (): number => repeats.filter((entry) => entry.ms === HEARTBEAT_INTERVAL_MS && !entry.stopped).length;
   const networkChanged = (): void => networkListeners.forEach((listener) => listener());
   const networkPathChanged = (): void => [...pathListeners].forEach((listener) => listener());
 
-  return { engine, store, elapsed: () => clock, emitted, requested, links, tones, displays, cameras, remembered, notices, advance, call, names, linkState, binding, sampleQuality, networkChanged, networkPathChanged, socket, qualityDeps: () => qualityDeps };
+  const timer = { now: () => clock, schedule: (ms: number, fn: () => void): (() => void) => {
+    const handle = deps.schedule(fn, ms);
+    return () => deps.cancel(handle);
+  } };
+
+  return { engine, store, elapsed: () => clock, timer, emitted, requested, heartbeats, links, tones, displays, cameras, remembered, notices, advance, call, names, linkState, binding, sampleQuality, networkChanged, networkPathChanged, socket, qualityDeps: () => qualityDeps };
 }
 
 export const DIRECT: StartCallRequest = { conversationId: 'c-1', media: 'audio', title: 'Amina', avatar: null, isGroup: false };

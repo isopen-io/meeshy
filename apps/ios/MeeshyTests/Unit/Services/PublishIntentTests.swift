@@ -88,7 +88,7 @@ final class PublishIntentTests: XCTestCase {
             mediaCaptions: mediaCaptions,
             mediaAlts: mediaAlts,
             mediaObjectIds: mediaObjectIds,
-            allowSoundExtraction: allowSoundExtraction, commentsDisabled: false
+            allowSoundExtraction: allowSoundExtraction, commentsDisabled: false, communityId: nil
         )
     }
 
@@ -266,7 +266,7 @@ final class PublishIntentTests: XCTestCase {
                 visibilityUserIds: nil, originalLanguage: nil, mentions: nil, location: nil,
                 discoverabilityPrecision: nil, transcription: nil, storyEffects: nil,
                 mediaCaptions: [:], mediaAlts: [:], mediaObjectIds: [:], allowSoundExtraction: nil,
-                commentsDisabled: fermee)
+                commentsDisabled: fermee, communityId: nil)
         }
 
         XCTAssertEqual(intention(true).commentsDisabled, true)
@@ -470,11 +470,42 @@ final class PublishIntentTests: XCTestCase {
             originalLanguage: "fr", mentions: nil, location: nil,
             discoverabilityPrecision: nil, transcription: nil, storyEffects: nil,
             mediaCaptions: [b.url: "Au bord de l'eau"], mediaAlts: [:], mediaObjectIds: [:],
-            allowSoundExtraction: nil, commentsDisabled: false)
+            allowSoundExtraction: nil, commentsDisabled: false, communityId: nil)
 
         XCTAssertEqual(intent.type, "REEL")
         XCTAssertEqual(intent.content, "Au bord de l'eau\n#voyage")
         XCTAssertEqual(intent.mediaCaptions, [nil, "Au bord de l'eau"])
         XCTAssertEqual(intent.originalLanguage, "fr")
     }
+
+    // MARK: - #21455 — publier dans une communauté
+
+    func test_communityPublication_unPostEtUnReel_partentDansLaCommunaute() {
+        XCTAssertEqual(CommunityPublication.destination("c1", postType: .post), "c1")
+        XCTAssertEqual(CommunityPublication.destination("c1", postType: .reel), "c1")
+    }
+
+    func test_communityPublication_niStoryNiMood_neParTDansUneCommunaute() {
+        XCTAssertNil(CommunityPublication.destination("c1", postType: .story))
+        XCTAssertNil(CommunityPublication.destination("c1", postType: .status))
+    }
+
+    func test_communityPublication_horsCommunaute_rienNeVoyage() {
+        XCTAssertNil(CommunityPublication.destination(nil, postType: .post))
+        XCTAssertNil(CommunityPublication.destination("", postType: .post))
+    }
+
+    func test_communityPublication_lActionNeSOffreQuAuMembreOuAuCreateur() {
+        XCTAssertTrue(CommunityPublication.offersCreation(isMember: true, isCreator: false))
+        XCTAssertTrue(CommunityPublication.offersCreation(isMember: false, isCreator: true))
+        XCTAssertFalse(CommunityPublication.offersCreation(isMember: false, isCreator: false))
+    }
+
+    func test_laPorteDeCommunaute_estLeComposerDuFil_poseDansLaCommunaute() {
+        let porte = ComposerIntent.community("c1")
+        XCTAssertEqual(porte.origin, .feedComposer)
+        XCTAssertEqual(porte.communityId, "c1")
+        XCTAssertNil(ComposerIntent(origin: .feedComposer).communityId)
+    }
+
 }

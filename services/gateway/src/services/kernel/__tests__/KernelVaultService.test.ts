@@ -1,0 +1,321 @@
+/**
+ * My Kernel — le service du coffre, avec le VRAI OPAQUE (`@serenity-kit/opaque`,
+ * client et serveur) et un Prisma en mémoire. Ce qui est prouvé ici :
+ * - le serveur ne reçoit jamais le code, et un mauvais code ne s'ouvre pas ;
+ * - l'échelle 3 / 5 / 7 / 10 est appliquée (pauses, courriels, destruction) ;
+ * - un essai abandonné ou expiré compte, un essai à la fois par coffre ;
+ * - un seul compteur pour toutes les portes (coffre et catégories) ;
+ * - la destruction efface d'abord les clés, puis les blobs, et se signale.
+ */
+import * as opaque from '@serenity-kit/opaque';
+import { KernelVaultService, KERNEL_CATEGORIES, KernelServiceError, type KernelAlertRequest, type KernelSideEffects } from '../KernelVaultService';
+import { serenityKernelOpaqueServer, KERNEL_OPAQUE_SERVER_IDENTIFIER } from '../KernelOpaqueServer';
+import { fakeKernelPrisma } from './kernel-fake-prisma';
+
+jest.setTimeout(120_000);
+
+const USER = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+const HOUR = 3600_000;
+const identifiers = { server: KERNEL_OPAQUE_SERVER_IDENTIFIER };
+
+let serverSetup: string;
+beforeAll(async () => {
+  await opaque.ready;
+  serverSetup = opaque.server.createSetup();
+});
+
+function harness() {
+  const prisma = fakeKernelPrisma();
+  let clock = new Date('2026-12-04T10:00:00Z');
+  const alerts: KernelAlertRequest[] = [];
+  const events: string[] = [];
+  const states: string[] = [];
+  const removed: string[] = [];
+  const effects: KernelSideEffects = {
+    async sendAlert(r) { alerts.push(r); },
+    async recordSecurityEvent(e) { events.push(e.eventType); },
+    emitState(_u, reason) { states.push(reason); },
+    async removeBlobs(keys) { removed.push(...keys); },
+  };
+  const service = new KernelVaultService({ prisma, opaque: serenityKernelOpaqueServer(serverSetup), effects, now: () => clock });
+  const advance = (ms: number) => { clock = new Date(clock.getTime() + ms); };
+
+  async function create(code: string) {
+    const start = opaque.client.startRegistration({ password: code });
+    const { registrationResponse } = await service.startSetup(USER, start.registrationRequest);
+    const finish = opaque.client.finishRegistration({
+      password: code, registrationResponse, clientRegistrationState: start.clientRegistrationState, identifiers, keyStretching: 'memory-constrained',
+    });
+    const grant = await service.finishSetup(USER, {
+      registrationRecord: finish.registrationRecord,
+      wrappedMasterKey: 'wrapped-mk',
+      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: `wrapped-${category}` })),
+    });
+    return { exportKey: finish.exportKey, grant };
+  }
+
+  /** Un essai complet : le client finit localement ; s'il échoue, il déclare l'abandon. */
+  async function attempt(code: string, target: 'VAULT' | 'IMAGE' = 'VAULT', session: string | null = null) {
+    const start = opaque.client.startLogin({ password: code });
+    const { loginId, loginResponse } = await service.startUnlock(USER, target, start.startLoginRequest, null, session);
+    const done = opaque.client.finishLogin({
+      password: code, loginResponse, clientLoginState: start.clientLoginState, identifiers, keyStretching: 'memory-constrained',
+    });
+    if (!done) return { ok: false as const, failure: await service.abortUnlock(USER, loginId, null) };
+    const result = await service.finishUnlock(USER, loginId, done.finishLoginRequest, null, session);
+    return 'grant' in result ? { ok: true as const, grant: result.grant, exportKey: done.exportKey } : { ok: false as const, failure: result.failure };
+  }
+
+  return { prisma, service, alerts, events, states, removed, advance, create, attempt };
+}
+
+describe('KernelVaultService — création et ouverture', () => {
+  it('ouvre avec le bon code, rend la même export_key et les clés héritées', async () => {
+    const h = harness();
+    const { exportKey } = await h.create('483920');
+    const vault = h.prisma.kernelVault.rows[0];
+    expect(JSON.stringify(vault)).not.toContain('483920');
+    const r = await h.attempt('483920');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.exportKey).toBe(exportKey);
+    expect(r.grant.wrappedMasterKey).toBe('wrapped-mk');
+    expect(r.grant.categories.map((c) => c.wrappedKey)).toEqual(KERNEL_CATEGORIES.map((c) => `wrapped-${c}`));
+  });
+
+  it('refuse un mauvais code, compte l’échec, et ne livre aucune clé', async () => {
+    const h = harness();
+    await h.create('483920');
+    const r = await h.attempt('000001');
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.failure.consecutiveFailures).toBe(1);
+    expect(r.failure.attemptsBeforeNextConsequence).toBe(2);
+  });
+
+  it('un client qui ment au serveur (preuve forgée) est refusé et compté', async () => {
+    const h = harness();
+    await h.create('483920');
+    const start = opaque.client.startLogin({ password: '111111' });
+    const { loginId } = await h.service.startUnlock(USER, 'VAULT', start.startLoginRequest, null, null);
+    const forged = Buffer.alloc(64, 7).toString('base64url');
+    const result = await h.service.finishUnlock(USER, loginId, forged, null, null);
+    expect('failure' in result && result.failure.consecutiveFailures).toBe(1);
+  });
+
+  it('un essai réussi remet le compteur à zéro', async () => {
+    const h = harness();
+    await h.create('483920');
+    await h.attempt('1'); await h.attempt('2');
+    const ok = await h.attempt('483920');
+    expect(ok.ok).toBe(true);
+    const status = await h.service.status(USER);
+    expect(status.state === 'ACTIVE' && status.consecutiveFailures).toBe(0);
+  });
+});
+
+describe('KernelVaultService — l’échelle 3 / 5 / 7 / 10', () => {
+  it('3e échec : pause d’1 h et courriel E1 ; un essai pendant la pause est refusé (423)', async () => {
+    const h = harness();
+    await h.create('483920');
+    for (let i = 0; i < 3; i++) await h.attempt(`bad${i}`);
+    expect(h.alerts.map((a) => a.email)).toEqual(['first-alert']);
+    expect(h.alerts[0].lockedUntil?.getTime()).toBe(new Date('2026-12-04T11:00:00Z').getTime());
+    await expect(h.attempt('483920')).rejects.toMatchObject({ code: 'LOCKED' });
+    h.advance(HOUR);
+    expect((await h.attempt('483920')).ok).toBe(true);
+  });
+
+  it('suit toute l’échelle jusqu’à la destruction au 10e échec, en 157 h au minimum', async () => {
+    const h = harness();
+    await h.create('483920');
+    const started = Date.parse('2026-12-04T10:00:00Z');
+    let elapsed = 0;
+    for (let n = 1; n <= 10; n++) {
+      const r = await h.attempt(`bad${n}`);
+      expect(r.ok).toBe(false);
+      const status = await h.service.status(USER);
+      if (status.state === 'ACTIVE' && status.lockedUntil) {
+        const wait = Date.parse(status.lockedUntil) - (started + elapsed);
+        elapsed += wait;
+        h.advance(wait);
+      }
+    }
+    expect(elapsed).toBe(157 * HOUR);
+    expect(h.alerts.map((a) => [a.consecutiveFailures, a.email])).toEqual([
+      [3, 'first-alert'], [5, 'offer-destroy'], [7, 'offer-destroy'], [8, 'offer-destroy'], [9, 'final-warning'], [10, 'destroyed'],
+    ]);
+    expect(h.alerts.filter((a) => a.destroyToken).map((a) => a.consecutiveFailures)).toEqual([5, 7, 8, 9]);
+    const status = await h.service.status(USER);
+    expect(status.state).toBe('DESTROYED');
+    expect(h.prisma.kernelCategoryKey.rows).toHaveLength(0);
+    expect(h.prisma.kernelVault.rows[0].opaqueRecord).toBeNull();
+    expect(h.prisma.kernelVault.rows[0].wrappedMasterKey).toBeNull();
+    expect(h.states).toContain('destroyed');
+    expect(h.events).toContain('KERNEL_DESTROYED');
+  });
+
+  it('le seuil se change en une constante : destruction au 9e si destroyAt = 9', async () => {
+    const h = harness();
+    const service = new KernelVaultService({
+      prisma: h.prisma, opaque: serenityKernelOpaqueServer(serverSetup), destroyAt: 9,
+      effects: { sendAlert: async (a) => { h.alerts.push(a); }, recordSecurityEvent: async () => {}, emitState: () => {}, removeBlobs: async () => {} },
+      now: () => new Date('2030-01-01T00:00:00Z'),
+    });
+    await h.create('483920');
+    // Pose 8 échecs directement, puis un 9e par le protocole.
+    await h.prisma.kernelAttemptLedger.updateMany({ where: {}, data: { consecutiveFailures: 8 } });
+    const start = opaque.client.startLogin({ password: 'nope' });
+    const { loginId } = await service.startUnlock(USER, 'VAULT', start.startLoginRequest, null, null);
+    const failure = await service.abortUnlock(USER, loginId, null);
+    expect(failure.destroyed).toBe(true);
+  });
+});
+
+describe('KernelVaultService — un essai à la fois, aucun essai gratuit', () => {
+  it('un second essai pendant le premier est refusé (409)', async () => {
+    const h = harness();
+    await h.create('483920');
+    const a = opaque.client.startLogin({ password: 'x' });
+    await h.service.startUnlock(USER, 'VAULT', a.startLoginRequest, null, null);
+    const b = opaque.client.startLogin({ password: 'y' });
+    await expect(h.service.startUnlock(USER, 'VAULT', b.startLoginRequest, null, null)).rejects.toMatchObject({ code: 'ATTEMPT_IN_PROGRESS' });
+  });
+
+  it('une rafale d’essais simultanés n’en réserve qu’UN : les autres sont refusés, aucun essai n’échappe au compteur', async () => {
+    const h = harness();
+    await h.create('483920');
+
+    const burst = await Promise.allSettled(
+      Array.from({ length: 8 }, () => h.service.startUnlock(USER, 'VAULT', opaque.client.startLogin({ password: 'x' }).startLoginRequest, null, null)),
+    );
+
+    expect(burst.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(burst.filter((r) => r.status === 'rejected').map((r) => (r as PromiseRejectedResult).reason.code)).toEqual(
+      Array(7).fill('ATTEMPT_IN_PROGRESS'),
+    );
+  });
+
+  it('deux appareils qui finissent la création ensemble : un seul coffre gagne', async () => {
+    const h = harness();
+    const start = opaque.client.startRegistration({ password: '483920' });
+    const { registrationResponse } = await h.service.startSetup(USER, start.registrationRequest);
+    const finish = opaque.client.finishRegistration({
+      password: '483920', registrationResponse, clientRegistrationState: start.clientRegistrationState, identifiers, keyStretching: 'memory-constrained',
+    });
+    const input = (mk: string) => ({
+      registrationRecord: finish.registrationRecord,
+      wrappedMasterKey: mk,
+      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: `${mk}-${category}` })),
+    });
+
+    const both = await Promise.allSettled([h.service.finishSetup(USER, input('mk-A')), h.service.finishSetup(USER, input('mk-B'))]);
+
+    expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const winner = h.prisma.kernelVault.rows[0].wrappedMasterKey;
+    expect(h.prisma.kernelCategoryKey.rows.map((k) => k.wrappedKey).every((key: string) => key.startsWith(winner))).toBe(true);
+  });
+
+  it('un essai abandonné sans réponse compte comme un échec après son délai', async () => {
+    const h = harness();
+    await h.create('483920');
+    const a = opaque.client.startLogin({ password: 'x' });
+    await h.service.startUnlock(USER, 'VAULT', a.startLoginRequest, null, null);
+    h.advance(3 * 60_000);
+    const status = await h.service.status(USER);
+    expect(status.state === 'ACTIVE' && status.consecutiveFailures).toBe(1);
+  });
+
+  it('un même essai ne se compte qu’une fois (abandon puis refus)', async () => {
+    const h = harness();
+    await h.create('483920');
+    const start = opaque.client.startLogin({ password: 'x' });
+    const { loginId } = await h.service.startUnlock(USER, 'VAULT', start.startLoginRequest, null, null);
+    await h.service.abortUnlock(USER, loginId, null);
+    await expect(h.service.abortUnlock(USER, loginId, null)).rejects.toBeInstanceOf(KernelServiceError);
+    const status = await h.service.status(USER);
+    expect(status.state === 'ACTIVE' && status.consecutiveFailures).toBe(1);
+  });
+});
+
+describe('KernelVaultService — catégories à code propre', () => {
+  it('une catégorie à code propre ne livre sa clé qu’à son ouverture, et partage le compteur du coffre', async () => {
+    const h = harness();
+    await h.create('483920');
+    const opened = await h.attempt('483920');
+    if (!opened.ok) throw new Error('vault should open');
+    const session = opened.grant.sessionToken;
+
+    // Active un code propre sur IMAGE.
+    const reg = opaque.client.startRegistration({ password: 'photos-42' });
+    const { registrationResponse } = await h.service.startCodeChange(USER, session, 'IMAGE', reg.registrationRequest);
+    const fin = opaque.client.finishRegistration({ password: 'photos-42', registrationResponse, clientRegistrationState: reg.clientRegistrationState, identifiers, keyStretching: 'memory-constrained' });
+    await h.service.finishCodeChange(USER, session, { target: 'IMAGE', mode: 'OWN_CODE', registrationRecord: fin.registrationRecord, wrappedKey: 'wrapped-IMAGE-own' });
+
+    const reopened = await h.attempt('483920');
+    if (!reopened.ok) throw new Error('vault should open');
+    const image = reopened.grant.categories.find((c) => c.category === 'IMAGE');
+    expect(image).toEqual({ category: 'IMAGE', mode: 'OWN_CODE', wrappedKey: null });
+
+    // Lister IMAGE sans avoir ouvert la catégorie : refusé.
+    await expect(h.service.listItems(USER, reopened.grant.sessionToken, 'IMAGE', null, 10)).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+
+    // Un échec sur la catégorie avance le compteur du coffre (L2).
+    await h.attempt('wrong', 'IMAGE', reopened.grant.sessionToken);
+    const status = await h.service.status(USER);
+    expect(status.state === 'ACTIVE' && status.consecutiveFailures).toBe(1);
+
+    const cat = await h.attempt('photos-42', 'IMAGE', reopened.grant.sessionToken);
+    expect(cat.ok && cat.grant.categories).toEqual([{ category: 'IMAGE', mode: 'OWN_CODE', wrappedKey: 'wrapped-IMAGE-own' }]);
+    await expect(h.service.listItems(USER, reopened.grant.sessionToken, 'IMAGE', null, 10)).resolves.toMatchObject({ items: [] });
+  });
+});
+
+describe('KernelVaultService — éléments et destruction', () => {
+  it('dépôt idempotent, commit après les parts, taille arrondie au palier, balayage à la destruction', async () => {
+    const h = harness();
+    await h.create('483920');
+    const opened = await h.attempt('483920');
+    if (!opened.ok) throw new Error('open');
+    const s = opened.grant.sessionToken;
+    const input = { clientItemId: 'c1', category: 'DOCUMENT', encryptedManifest: 'm', wrappedDek: 'd', cipherSize: 70_000, partCount: 2 };
+    const a = await h.service.createItem(USER, s, input);
+    const b = await h.service.createItem(USER, s, input);
+    expect(b.id).toBe(a.id);
+    expect(a.cipherSize).toBe(128 * 1024);
+    await expect(h.service.commitItem(USER, s, a.id, async () => false)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await h.service.commitItem(USER, s, a.id, async () => true);
+    const page = await h.service.listItems(USER, s, 'DOCUMENT', null, 10);
+    expect(page.items.map((i: { id: string }) => i.id)).toEqual([a.id]);
+
+    await h.service.destroy(USER, 'USER_REQUEST', null);
+    expect(h.removed).toEqual([`kernel/${a.vaultId}/${a.id}/0`, `kernel/${a.vaultId}/${a.id}/1`]);
+    expect(h.prisma.kernelItem.rows).toHaveLength(0);
+    expect(h.prisma.kernelSession.rows).toHaveLength(0);
+    await expect(h.service.listItems(USER, s, 'DOCUMENT', null, 10)).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+  });
+
+  it('le lien du courriel ne détruit que pour le compte propriétaire, une seule fois', async () => {
+    const h = harness();
+    await h.create('483920');
+    for (let i = 0; i < 3; i++) await h.attempt(`bad${i}`);
+    h.advance(HOUR);
+    for (let i = 0; i < 2; i++) await h.attempt(`bad${i}`);
+    const token = h.alerts.find((a) => a.email === 'offer-destroy')!.destroyToken!;
+    await expect(h.service.destroyWithEmailToken('bbbbbbbbbbbbbbbbbbbbbbbb', token, null)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await h.service.destroyWithEmailToken(USER, token, null);
+    expect((await h.service.status(USER)).state).toBe('DESTROYED');
+    await expect(h.service.destroyWithEmailToken(USER, token, null)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('un coffre détruit se recrée vide, dans une nouvelle époque', async () => {
+    const h = harness();
+    await h.create('483920');
+    await h.service.destroy(USER, 'USER_REQUEST', null);
+    await h.create('777333');
+    const status = await h.service.status(USER);
+    expect(status.state === 'ACTIVE' && status.epoch).toBe(2);
+    expect((await h.attempt('483920')).ok).toBe(false);
+    expect((await h.attempt('777333')).ok).toBe(true);
+  });
+});

@@ -46,7 +46,7 @@ struct MeeshyThumbnailStatusOverlay: View {
     private func veiled(symbol: String) -> some View {
         ZStack {
             Rectangle().fill(MeeshyColors.mediaBackdrop.opacity(MeeshyThumbnailRowRecipe.waitingVeil))
-            Image(systemName: symbol)
+            Image(meeshySymbol: symbol)
                 .font(Font.system(size: MeeshyThumbnailRowRecipe.waitingGlyph, weight: .semibold))
                 .foregroundStyle(MeeshyColors.onMedia)
         }

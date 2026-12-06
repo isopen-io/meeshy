@@ -89,6 +89,7 @@ import androidx.compose.material.icons.filled.Drafts as FiDrafts
 import androidx.compose.material.icons.filled.Edit as FiEdit
 import androidx.compose.material.icons.filled.Email as FiEmail
 import androidx.compose.material.icons.filled.EmojiEmotions as FiEmojiEmotions
+import androidx.compose.material.icons.filled.Style as FiStyle
 import androidx.compose.material.icons.filled.EmojiEvents as FiEmojiEvents
 import androidx.compose.material.icons.filled.Error as FiError
 import androidx.compose.material.icons.filled.FaceRetouchingOff as FiFaceRetouchingOff
@@ -224,6 +225,7 @@ import androidx.compose.material.icons.filled.UnfoldMore as FiUnfoldMore
 import androidx.compose.material.icons.filled.Verified as FiVerified
 import androidx.compose.material.icons.filled.VerifiedUser as FiVerifiedUser
 import androidx.compose.material.icons.filled.Videocam as FiVideocam
+import androidx.compose.material.icons.filled.Voicemail as FiVoicemail
 import androidx.compose.material.icons.filled.VideocamOff as FiVideocamOff
 import androidx.compose.material.icons.filled.Visibility as FiVisibility
 import androidx.compose.material.icons.filled.VisibilityOff as FiVisibilityOff
@@ -437,6 +439,7 @@ public object MeeshyIcons {
     public val EditFilled: ImageVector get() = Icons.Filled.FiEdit
     public val Emoji: ImageVector get() = Icons.Outlined.OuEmojiEmotions
     public val EmojiFilled: ImageVector get() = Icons.Filled.FiEmojiEmotions
+    public val Sticker: ImageVector get() = Icons.Filled.FiStyle
     public val Error: ImageVector get() = Icons.Outlined.OuErrorOutline
     public val ErrorFilled: ImageVector get() = Icons.Filled.FiError
     public val Eye: ImageVector get() = Icons.Outlined.OuVisibility
@@ -597,6 +600,7 @@ public object MeeshyIcons {
     public val VerifiedUser: ImageVector get() = Icons.Filled.FiVerifiedUser
     public val Video: ImageVector get() = Icons.Filled.FiVideocam
     public val VideoOff: ImageVector get() = Icons.Filled.FiVideocamOff
+    public val Voicemail: ImageVector get() = Icons.Filled.FiVoicemail
     public val Wallpaper: ImageVector get() = Icons.Filled.FiWallpaper
     public val Warning: ImageVector get() = Icons.Outlined.OuWarning
     public val WarningFilled: ImageVector get() = Icons.Filled.FiWarning

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "androidName": "contacts_rename_action",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_rename_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_rename_field",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_rename_save",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_rename_cancel",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_rename_failed",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

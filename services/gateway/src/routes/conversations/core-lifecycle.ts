@@ -33,7 +33,7 @@ import { sendSuccess, sendError, sendForbidden, sendNotFound, sendInternalError 
 import { refuserCommeIntrouvable } from './utils/access-control';
 import { applyCommunityAdmission, planCommunityAdmission } from '../../services/conversations/communityMembershipSync';
 import { givenBackOnFailure, spendCommunitySalonAdmissionUndoable } from '../../services/conversations/communitySalonAdmissionBudget';
-import { refuseCommunityAddition } from '../../utils/community-addition-budget';
+import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
 import { viewerFromRequest } from '../users/presence-gate';
 import { gateParticipantsPresence } from './participants-presence';
@@ -57,6 +57,7 @@ import { FOUNDING_MEMBER_PERMISSIONS } from '../../services/participantRights';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { postConversationNotice, noticeActor, noticeDelivery } from '../../services/conversations/conversationNotice';
 import { directLookupWheres, firstFound } from '../../services/conversations/directPair';
+import { nommerDepuisLeCarnet } from '../../services/friendship/addressBookName';
 import { highestRankedConversation } from '../../services/conversations/highestRanked';
 import {
   decideCreationRegime,
@@ -103,7 +104,7 @@ export function registerCreateConversationRoute(
         400: errorResponseSchema,
         401: errorResponseSchema,
         403: errorResponseSchema,
-        404: errorResponseSchema,
+        404: errorResponseSchema, 409: communityAdditionTooManySchema, // #20704 — geste plus gros que le plafond ; aussi les 409 E2EE
         429: errorResponseSchema, // #20464 — budget des ajouts à une communauté
         500: errorResponseSchema,
         503: errorResponseSchema
@@ -227,7 +228,7 @@ export function registerCreateConversationRoute(
       }
       // #20464 — le budget de `POST …/invite` (#19812) se paie au nombre d'entrants, avant toute écriture.
       const spend = communityAdmission ? await spendCommunitySalonAdmissionUndoable(fastify, userId, communityAdmission) : null;
-      if (spend && !spend.verdict.allowed) return refuseCommunityAddition(reply, spend.verdict.retryAfter);
+      if (spend && !spend.verdict.allowed) return refuseCommunityAddition(reply, spend.verdict);
       if (communityAdmission?.kind === 'refused') return sendNotFound(reply, 'User to invite not found');
 
       // Block enforcement applies to DIRECT conversations only (group / community /
@@ -449,7 +450,7 @@ export function registerCreateConversationRoute(
           }
         }
       }));
-
+      if (type === 'direct' && uniqueParticipantIds.length === 1) await nommerDepuisLeCarnet(fastify, { conversationId: conversation.id, userA: userId, userB: uniqueParticipantIds[0], notYetVisibleTo: [uniqueParticipantIds[0]] });
       // #14490 — un tête-à-tête né `e2ee` fait passer la PAIRE en bout en bout pour la
       // porte du talkie : sa voix en clair déjà ouverte s'arrête à l'instant.
       if (type === 'direct' && regime.mode === 'e2ee') {

@@ -53,6 +53,8 @@ export type AudioOnDemand = {
   readonly transcribing: boolean;
   /** La zone « Transcrire » a un effet : pas de transcription servie, et le serveur lit le vocal. */
   readonly canTranscribe: boolean;
+  /** « Retranscrire » a un effet (#21749) : une transcription est servie, et le serveur lit le vocal. */
+  readonly canRetranscribe: boolean;
   readonly pendingLanguages: readonly string[];
   /** La DERNIÈRE langue demandée dont la version vient d'arriver — la page s'y place. */
   readonly arrived: string | null;
@@ -78,13 +80,19 @@ export function useAudioOnDemand({
   readonly readerLanguages: readonly string[];
   readonly deps?: ConversationsDeps;
   readonly stallAfterMs?: number;
-  /** Le serveur peut lire ce vocal (#10700) ; faux ⇒ « Transcrire » n'est pas offert. */
+  /** Le serveur peut lire ce vocal (#10700) ; faux ⇒ ni « Transcrire » ni « Traduire » ne sont offerts. */
   readonly transcribable?: boolean;
   /** Les pannes DITES par le temps réel (#18537) — injectable, le défaut est le magasin du processus. */
   readonly failures?: MediaProcessingFailuresApi;
 }): AudioOnDemand {
   const [supplied, setSupplied] = useState<SuppliedAudio>(NOTHING_SUPPLIED);
-  const [transcribeAsked, setTranscribeAsked] = useState(false);
+  /**
+   * LA TRANSCRIPTION QU'ON A DEMANDÉ DE REMPLACER (#21749) — `undefined` tant que
+   * rien n'est demandé, `null` pour une première transcription, la transcription
+   * servie pour une retranscription. L'attente dure tant que la pièce sert
+   * encore celle-là.
+   */
+  const [transcribeAskedOver, setTranscribeAskedOver] = useState<NonNullable<Attachment['transcription']> | null | undefined>(undefined);
   const [requested, setRequested] = useState<readonly string[]>([]);
   const [notice, setNotice] = useState<AudioOnDemandNotice | null>(null);
   const [stalled, setStalled] = useState<readonly string[]>([]);
@@ -110,7 +118,7 @@ export function useAudioOnDemand({
     () => [...new Set([originalLanguage, ...Object.keys(transcriptTranslationTracks(served.translations))])].filter((code) => code !== ''),
     [originalLanguage, served.translations],
   );
-  const offers = useMemo(() => translationOffers({ readerLanguages, versions }), [readerLanguages, versions]);
+  const offers = useMemo(() => (transcribable ? translationOffers({ readerLanguages, versions }) : NO_LANGUAGES), [transcribable, readerLanguages, versions]);
   /**
    * L'ATTENTE SE LÈVE SUR DEUX FAITS DISJOINTS, et il faut les tenir tous les
    * deux : une PREUVE de panne (le temps réel, en ~1 s) ou son ABSENCE prolongée
@@ -119,7 +127,8 @@ export function useAudioOnDemand({
    * exactement quand le signal ne peut pas arriver.
    */
   const pendingLanguages = translationsFailed ? NO_LANGUAGES : requested.filter((code) => !versions.includes(code) && !stalled.includes(code));
-  const transcribing = transcribeAsked && served.transcription == null && !stalled.includes(TRANSCRIPTION_KEY) && !transcriptionFailed;
+  const servedTranscription = served.transcription ?? null;
+  const transcribing = transcribeAskedOver !== undefined && servedTranscription === transcribeAskedOver && !stalled.includes(TRANSCRIPTION_KEY) && !transcriptionFailed;
   const arrived = [...requested].reverse().find((code) => versions.includes(code)) ?? null;
   const transport = deps ?? apiDeps;
 
@@ -141,18 +150,19 @@ export function useAudioOnDemand({
   const transcribe = (): void => {
     if (transcribing) return;
     setNotice(null);
-    setTranscribeAsked(true);
+    const force = servedTranscription !== null;
+    setTranscribeAskedOver(servedTranscription);
     unstall(TRANSCRIPTION_KEY);
     /* Une demande NEUVE efface le verdict de la précédente, sinon le second essai n'affiche jamais son attente. */
     failures.getState().cleared(attachment.id, TRANSCRIPTION_STAGE);
-    void requestAttachmentTranscription({ ...transport, attachmentId: attachment.id }).then((result) => {
+    void requestAttachmentTranscription({ ...transport, attachmentId: attachment.id, force }).then((result) => {
       if (!result.ok) {
-        setTranscribeAsked(false);
+        setTranscribeAskedOver(undefined);
         setNotice('media.audio.transcribe_failed');
         return;
       }
       const transcription = result.data.transcription;
-      if (transcription !== null) setSupplied((current) => ({ ...current, transcription }));
+      if (transcription !== null && !force) setSupplied((current) => ({ ...current, transcription }));
       else stallLater(TRANSCRIPTION_KEY);
     });
   };
@@ -187,7 +197,8 @@ export function useAudioOnDemand({
     versions,
     offers,
     transcribing,
-    canTranscribe: transcribable && served.transcription == null,
+    canTranscribe: transcribable && servedTranscription === null,
+    canRetranscribe: transcribable && servedTranscription !== null,
     pendingLanguages,
     arrived,
     notice: servedNotice,

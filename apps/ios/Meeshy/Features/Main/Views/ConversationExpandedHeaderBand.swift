@@ -91,7 +91,7 @@ enum HeaderGlassShape: Equatable {
 
 /// **Le verre de l'en-tête, en type NOMINAL** — sorti de `ConversationView`
 /// (hors budget) pour porter les deux formes (#8898). Le repli iOS 16-25 est
-/// celui d'`adaptiveGlass`, identique au reste de l'app.
+/// celui de `meeshyGlass`, le verre du kit (#21691), identique au reste de l'app.
 struct ConversationHeaderGlass: View {
     let shape: HeaderGlassShape
     let accentColor: String
@@ -104,7 +104,7 @@ struct ConversationHeaderGlass: View {
         case .none:
             Color.clear
         case .floatingBlock:
-            Color.clear.adaptiveGlass(in: RoundedRectangle(cornerRadius: Self.blockRadius))
+            Color.clear.meeshyGlass(in: RoundedRectangle(cornerRadius: Self.blockRadius))
                 .overlay(
                     RoundedRectangle(cornerRadius: Self.blockRadius)
                         .stroke(rim(startPoint: .leading, endPoint: .trailing), lineWidth: MeeshyBorder.regular)
@@ -114,7 +114,7 @@ struct ConversationHeaderGlass: View {
         case .edgeToEdgeBand:
             // Le verre monte sous la poignée et jusqu'au bord de la feuille ;
             // l'arête basse est une ligne droite teintée de l'accent.
-            Color.clear.adaptiveGlass(in: Rectangle())
+            Color.clear.meeshyGlass(in: Rectangle())
                 .overlay(alignment: .bottom) {
                     rim(startPoint: .leading, endPoint: .trailing)
                         .frame(height: 1)
@@ -308,9 +308,9 @@ struct ConversationFloatingHeaderSection<Anonymous: View, Typing: View, Band: Vi
         // Le mouvement est PUBLIÉ ici, consommé plus bas par les seuls
         // `.hiddenWhileScrolling()` des grappes de boutons (inchangé).
         .scrollMotionActive(hidesHeaderActions)
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: showOptions)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isTyping)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: showSearch)
+        .meeshyMotion(.rise, value: showOptions)
+        .meeshyMotion(.rise, value: isTyping)
+        .meeshyMotion(.rise, value: showSearch)
         .animation(.easeOut(duration: FocalMetrics.HiddenChrome.easeOut), value: hidesBandForScroll)
     }
 }
@@ -349,6 +349,9 @@ struct ConversationHeaderTagsRow: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
             chips
             if showsEngagement, let peer = LocalTimePeer.direct(in: conversation) {
+                UnwellHeaderLine(userId: peer.userId)
+                DailyActivityHeaderLine(userId: peer.userId, name: peer.name)
+                CallAvailabilityHeaderLine(userId: peer.userId)
                 LocalTimeHeaderLine(peer: peer)
                 SleepHeaderLine(userId: peer.userId)
                 MotionHeaderLine(userId: peer.userId)

@@ -44,6 +44,17 @@ class MotionPresentationTest {
     }
 
     @Test
+    fun `depuis la liste, l'avertissement lit le pair dans le roster servi, jamais moi ni un inconnu`() {
+        val driving = MotionState("awa", MotionMode.AUTOMOTIVE, now - 12 * minute, now + minute)
+        val roster = MotionRoster(byUser = mapOf("awa" to driving, "me" to driving.copy(userId = "me")))
+        assertThat(MotionCallWarning.shouldWarnBeforeCalling(roster, viewerId = "me", userId = "awa", nowMillis = now)).isTrue()
+        assertThat(MotionCallWarning.shouldWarnBeforeCalling(roster, viewerId = "me", userId = "me", nowMillis = now)).isFalse()
+        assertThat(MotionCallWarning.shouldWarnBeforeCalling(roster, viewerId = "me", userId = "bob", nowMillis = now)).isFalse()
+        assertThat(MotionCallWarning.shouldWarnBeforeCalling(roster, viewerId = "me", userId = null, nowMillis = now)).isFalse()
+        assertThat(MotionCallWarning.shouldWarnBeforeCalling(roster, viewerId = "me", userId = "awa", nowMillis = now + minute)).isFalse()
+    }
+
+    @Test
     fun `le partage ne se propose qu'au Sang, jamais coche sous la coupure globale, jamais pour moi`() {
         assertThat(MotionPersonRules.mayShare(RelationLevel.BLOOD)).isTrue()
         assertThat(MotionPersonRules.mayShare(RelationLevel.CLOSE)).isFalse()

@@ -5,8 +5,11 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
@@ -23,6 +26,8 @@ import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.StatusEntry
 import me.meeshy.sdk.model.friend.ContactFilter
+import me.meeshy.sdk.model.friend.ContactName
+import me.meeshy.sdk.model.friend.withContactName
 import me.meeshy.sdk.model.friend.ContactFilterCounts
 import me.meeshy.sdk.model.friend.ContactList
 import me.meeshy.sdk.net.NetworkResult
@@ -120,6 +125,14 @@ class ContactsListViewModel @Inject constructor(
 
     private var lastReconciledFriendIds: Set<String> = friendshipCache.currentFriendIds
 
+    private val _renameFailures = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Un renommage que la passerelle n'a pas gardé : la ligne est déjà revenue à son nom d'avant. */
+    val renameFailures: SharedFlow<Unit> = _renameFailures.asSharedFlow()
+
+    /** Le dernier renommage parti pour chaque ami : seule sa réponse a le droit de repeindre la ligne. */
+    private val renameGenerations = mutableMapOf<String, Int>()
+
     init {
         observeFriendshipCache()
         observePresence()
@@ -132,6 +145,46 @@ class ContactsListViewModel @Inject constructor(
     fun search(query: String) = _state.update { it.copy(query = query) }
 
     fun dismissError() = _state.update { it.copy(errorMessage = null) }
+
+    /**
+     * Change le nom personnel de l'ami [userId] (#21419) : un texte le renomme, un texte vide rend
+     * le nom de profil. La ligne est repeinte tout de suite ; la réponse de la passerelle pose le
+     * nom qu'elle a gardé, et un échec remet le nom d'avant puis le signale ([renameFailures]).
+     * Le carnet n'est écrit en base qu'une fois le sort du geste connu.
+     */
+    fun rename(userId: String, name: String?) {
+        val friend = servedRoster.firstOrNull { it.id == userId } ?: return
+        val wanted = ContactName.normalized(name)
+        val previous = ContactName.normalized(friend.contactName)
+        if (wanted == previous) return
+        val ticket = servedTicket
+        val generation = (renameGenerations[userId] ?: 0) + 1
+        renameGenerations[userId] = generation
+        paintContactName(userId, wanted)
+        viewModelScope.launch {
+            when (val result = friendRepository.setContactName(userId, wanted)) {
+                is NetworkResult.Success -> settleContactName(userId, result.data.contactName, generation, ticket)
+                is NetworkResult.Failure -> {
+                    settleContactName(userId, previous, generation, ticket)
+                    _renameFailures.tryEmit(Unit)
+                }
+            }
+        }
+    }
+
+    private fun paintContactName(userId: String, name: String?) {
+        val next = servedRoster.map { if (it.id == userId) it.withContactName(name) else it }
+        servedRoster = next
+        _state.update { it.copy(friends = withPresence(next)) }
+    }
+
+    private suspend fun settleContactName(userId: String, name: String?, generation: Int, ticket: AccountTicket?) {
+        if (renameGenerations[userId] != generation) return
+        if (servedTicket != ticket) return
+        paintContactName(userId, name)
+        if (ticket != friendListRepository.ticket()) return
+        friendListRepository.persist(servedRoster, ticket)
+    }
 
     fun load() {
         paintMoodStatusesFromCache()
@@ -166,6 +219,7 @@ class ContactsListViewModel @Inject constructor(
      */
     private suspend fun paintFromCache() {
         if (_state.value.friends.isNotEmpty()) return
+        _state.update { it.copy(isLoading = true) }
         val ticket = friendListRepository.ticket()
         val cached = friendListRepository.cachedSnapshot()
         if (cached != null) {

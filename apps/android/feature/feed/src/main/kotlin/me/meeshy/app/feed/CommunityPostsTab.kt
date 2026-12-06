@@ -3,21 +3,28 @@ package me.meeshy.app.feed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,12 +38,16 @@ import me.meeshy.ui.theme.MeeshySpacing
 
 private const val SKELETON_CARDS = 3
 
-/** Ce que l'onglet Publications ouvre : un post sur son détail, un réel dans le lecteur, un auteur, un mot-dièse. */
+/**
+ * Ce que l'onglet Publications ouvre : un post sur son détail, un réel dans le lecteur, un auteur, un mot-dièse, et le
+ * composeur posé dans la communauté (#21456) — `null` retire l'action (non-membre, ou aucun hôte du composeur).
+ */
 data class CommunityPostsNavigation(
     val onOpenPost: (String) -> Unit,
     val onOpenReel: (String) -> Unit,
     val onOpenProfile: ((String) -> Unit)? = null,
     val onOpenHashtag: (String) -> Unit = {},
+    val onCreatePost: (() -> Unit)? = null,
 )
 
 /**
@@ -53,8 +64,14 @@ fun rememberCommunityPostsItems(
     navigation: CommunityPostsNavigation,
 ): LazyListScope.() -> Unit {
     val viewModel: CommunityPostsViewModel = hiltViewModel(key = "community-posts-$communityId")
+    val unsent: UnsentPublicationsViewModel = hiltViewModel()
     LaunchedEffect(communityId) { viewModel.bind(communityId) }
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val bare by viewModel.state.collectAsStateWithLifecycle()
+    val queued by unsent.cards.collectAsStateWithLifecycle()
+    val pending = CommunityPendingCards.of(queued, communityId, bare.settledSends)
+    val state = bare.alongsidePending(pending.size)
+    PendingFeedbackEffect(unsent, snackbar)
+    val clipboard = LocalClipboardManager.current
     val sheets = rememberListedPostSheets()
     val share = rememberListedPostShare(snackbar)
     ListedPostOverlays(
@@ -73,6 +90,30 @@ fun rememberCommunityPostsItems(
             loadingLabel = loading,
             onRetry = viewModel::retry,
             onCardAppeared = viewModel::loadMoreIfNeeded,
+            onCreatePost = navigation.onCreatePost,
+            pending = pending,
+            pendingCard = { card, modifier ->
+                // Reprendre au composeur reste au fil : ici, réessayer et annuler l'envoi (#21891).
+                PostCard(
+                    post = card.post,
+                    onLike = {},
+                    onBookmark = {},
+                    onFlagTap = {},
+                    onClick = { navigation.onOpenPost(card.post.id) },
+                    onOpenPost = {},
+                    onImageTap = {},
+                    isOwn = true,
+                    onCopyText = { clipboard.setText(AnnotatedString(card.post.content)) },
+                    pendingSend = PendingSendActions(
+                        canRetry = card.canRetry,
+                        canReopen = false,
+                        onRetry = { unsent.retry(card.post.id) },
+                        onReopen = {},
+                        onCancel = { unsent.cancelSend(card.post.id) },
+                    ),
+                    modifier = modifier,
+                )
+            },
         ) { post, modifier ->
             ListedPostCard(
                 post = post,
@@ -94,8 +135,17 @@ internal fun LazyListScope.communityPostsItems(
     loadingLabel: String,
     onRetry: () -> Unit,
     onCardAppeared: (String) -> Unit,
+    onCreatePost: (() -> Unit)? = null,
+    pending: List<PendingFeedCard> = emptyList(),
+    pendingCard: @Composable (PendingFeedCard, Modifier) -> Unit = { _, _ -> },
     card: @Composable (FeedPostPresentation, Modifier) -> Unit,
 ) {
+    if (onCreatePost != null && (state.posts.isNotEmpty() || pending.isNotEmpty())) {
+        item(key = "community-posts-create", contentType = "community-posts-create") { CreatePostButton(onCreatePost) }
+    }
+    items(pending, key = { "community-pending-${it.post.id}" }, contentType = { if (it.post.showsReelCard) "reel" else "post" }) { card ->
+        pendingCard(card, Modifier.padding(horizontal = MeeshySpacing.xl).padding(top = MeeshySpacing.md))
+    }
     if (state.showSkeleton) {
         items(SKELETON_CARDS, key = { "community-posts-skeleton-$it" }, contentType = { "community-posts-skeleton" }) { index ->
             MeeshySkeletonBox(
@@ -127,6 +177,8 @@ internal fun LazyListScope.communityPostsItems(
                     icon = MeeshyIcons.PhotoLibrary,
                     title = stringResource(R.string.community_posts_empty_title),
                     subtitle = "",
+                    actionLabel = onCreatePost?.let { stringResource(R.string.community_posts_create) },
+                    onAction = onCreatePost,
                     compact = true,
                 )
             }
@@ -145,5 +197,26 @@ internal fun LazyListScope.communityPostsItems(
                 )
             }
         }
+    }
+}
+
+/** « Créer une publication » au-dessus de la liste (iOS `createButton`, bouton bordé pleine largeur, 44 dp au moins). */
+@Composable
+private fun CreatePostButton(onCreatePost: () -> Unit) {
+    OutlinedButton(
+        onClick = onCreatePost,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MeeshySpacing.xl)
+            .padding(top = MeeshySpacing.md)
+            .heightIn(min = 44.dp),
+    ) {
+        Icon(MeeshyIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp), tint = MeeshyPalette.Indigo500)
+        Text(
+            text = stringResource(R.string.community_posts_create),
+            modifier = Modifier.padding(start = MeeshySpacing.sm),
+            style = MaterialTheme.typography.titleSmall,
+            color = MeeshyPalette.Indigo500,
+        )
     }
 }

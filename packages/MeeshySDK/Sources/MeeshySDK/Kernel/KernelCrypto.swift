@@ -1,0 +1,232 @@
+import CryptoKit
+import Foundation
+
+/// My Kernel — la cryptographie de l'appareil (conception § 5.3). Fonctions
+/// PURES sur CryptoKit : aucune clé n'est écrite sur disque, aucun réseau.
+///
+/// ```
+/// code ──OPAQUE──▶ export_key ──HKDF──▶ KEK(cible)
+/// KEK(VAULT) ──AES-256-GCM──▶ MK (clé maîtresse, 256 bits, tirée ici)
+/// MK ──▶ CK(catégorie)  hérité : CK scellée par MK
+///                       code propre : CK scellée par HKDF(MK ‖ export_key(catégorie))
+/// CK ──▶ DEK (une par élément) ──▶ manifeste + segments de 1 Mio
+/// ```
+///
+/// Chaque scellement porte des données associées (AAD) qui nomment ce qu'il
+/// scelle : une clé de catégorie ne se rejoue pas comme clé maîtresse, un
+/// segment ne change ni de place ni de rang (dernier ou non), une DEK ne
+/// passe pas d'un élément à l'autre.
+public enum KernelCrypto {
+    public static let version = 1
+    /// Taille d'un segment EN CLAIR.
+    public static let segmentSize = 1_048_576
+    /// Surcoût AES-GCM d'un segment scellé (nonce 12 + tag 16).
+    public static let sealOverhead = 28
+    public static var sealedSegmentSize: Int { segmentSize + sealOverhead }
+    /// Segments par part envoyée (7 × 1 Mio scellés < 8 Mio, la limite de la passerelle).
+    public static let segmentsPerPart = 7
+
+    public enum Failure: Error, Equatable {
+        case malformed
+        case authentication
+    }
+
+    private static let salt = Data("meeshy-kernel/v1".utf8)
+
+    // MARK: - Clés
+
+    public static func randomKey() -> SymmetricKey { SymmetricKey(size: .bits256) }
+
+    /// La KEK d'une porte (`VAULT` ou une catégorie) dérivée de l'export_key OPAQUE (64 octets).
+    public static func kek(exportKey: Data, target: String) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: exportKey),
+            salt: salt,
+            info: Data("kek:\(target)".utf8),
+            outputByteCount: 32
+        )
+    }
+
+    /// La clé qui scelle une clé de catégorie à code propre : il faut MK ET le code de la catégorie.
+    public static func ownCategoryWrappingKey(masterKey: SymmetricKey, categoryExportKey: Data, category: String) -> SymmetricKey {
+        var ikm = masterKey.withUnsafeBytes { Data($0) }
+        ikm.append(categoryExportKey)
+        defer { ikm.resetBytes(in: 0..<ikm.count) }
+        return HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: ikm),
+            salt: salt,
+            info: Data("ck-own:\(category)".utf8),
+            outputByteCount: 32
+        )
+    }
+
+    // MARK: - Scellement de clés
+
+    public static func wrapMasterKey(_ mk: SymmetricKey, kek: SymmetricKey) throws -> String {
+        try seal(mk.withUnsafeBytes { Data($0) }, key: kek, aad: "mk:v\(version)").base64URLEncodedKernel()
+    }
+
+    public static func unwrapMasterKey(_ wrapped: String, kek: SymmetricKey) throws -> SymmetricKey {
+        SymmetricKey(data: try open(try decode(wrapped), key: kek, aad: "mk:v\(version)"))
+    }
+
+    public static func wrapCategoryKey(_ ck: SymmetricKey, with key: SymmetricKey, category: String) throws -> String {
+        try seal(ck.withUnsafeBytes { Data($0) }, key: key, aad: "ck:\(category):v\(version)").base64URLEncodedKernel()
+    }
+
+    public static func unwrapCategoryKey(_ wrapped: String, with key: SymmetricKey, category: String) throws -> SymmetricKey {
+        SymmetricKey(data: try open(try decode(wrapped), key: key, aad: "ck:\(category):v\(version)"))
+    }
+
+    public static func wrapItemKey(_ dek: SymmetricKey, categoryKey: SymmetricKey, clientItemId: String) throws -> String {
+        try seal(dek.withUnsafeBytes { Data($0) }, key: categoryKey, aad: "dek:\(clientItemId):v\(version)").base64URLEncodedKernel()
+    }
+
+    public static func unwrapItemKey(_ wrapped: String, categoryKey: SymmetricKey, clientItemId: String) throws -> SymmetricKey {
+        SymmetricKey(data: try open(try decode(wrapped), key: categoryKey, aad: "dek:\(clientItemId):v\(version)"))
+    }
+
+    // MARK: - Manifeste
+
+    public static func sealManifest(_ manifest: KernelManifest, dek: SymmetricKey) throws -> String {
+        let json = try JSONEncoder().encode(manifest)
+        return try seal(json, key: dek, aad: "manifest:v\(version)").base64URLEncodedKernel()
+    }
+
+    public static func openManifest(_ sealed: String, dek: SymmetricKey) throws -> KernelManifest {
+        let json = try open(try decode(sealed), key: dek, aad: "manifest:v\(version)")
+        return try JSONDecoder().decode(KernelManifest.self, from: json)
+    }
+
+    // MARK: - Contenu en segments
+
+    /// Nombre de segments d'un contenu de `plainSize` octets (au moins un, même vide).
+    public static func segmentCount(plainSize: Int) -> Int {
+        max(1, (plainSize + segmentSize - 1) / segmentSize)
+    }
+
+    public static func partCount(plainSize: Int) -> Int {
+        let segments = segmentCount(plainSize: plainSize)
+        return (segments + segmentsPerPart - 1) / segmentsPerPart
+    }
+
+    public static func cipherSize(plainSize: Int) -> Int {
+        plainSize + segmentCount(plainSize: plainSize) * sealOverhead
+    }
+
+    public static func sealSegment(_ plain: Data, index: Int, isLast: Bool, dek: SymmetricKey) throws -> Data {
+        try seal(plain, key: dek, aad: "seg:\(index):\(isLast ? 1 : 0):v\(version)")
+    }
+
+    public static func openSegment(_ sealed: Data, index: Int, isLast: Bool, dek: SymmetricKey) throws -> Data {
+        try open(sealed, key: dek, aad: "seg:\(index):\(isLast ? 1 : 0):v\(version)")
+    }
+
+    /// Scelle un contenu en mémoire et le découpe en parts prêtes à l'envoi.
+    /// Mémoire bornée à un segment de plus que le contenu ; pour une vidéo de
+    /// plusieurs Go, `KernelSegmentWriter` lit le fichier segment par segment.
+    public static func sealParts(_ plain: Data, dek: SymmetricKey) throws -> [Data] {
+        let count = segmentCount(plainSize: plain.count)
+        var parts: [Data] = []
+        var current = Data()
+        for index in 0..<count {
+            let start = plain.startIndex + index * segmentSize
+            let end = min(start + segmentSize, plain.endIndex)
+            current.append(try sealSegment(plain[start..<end], index: index, isLast: index == count - 1, dek: dek))
+            if (index + 1) % segmentsPerPart == 0 || index == count - 1 {
+                parts.append(current)
+                current = Data()
+            }
+        }
+        return parts
+    }
+
+    /// Ouvre les parts concaténées dans l'ordre. Échoue si un segment manque,
+    /// est déplacé, ou si le contenu a été tronqué (le dernier porte son rang).
+    public static func openParts(_ parts: [Data], dek: SymmetricKey) throws -> Data {
+        var sealed = Data()
+        parts.forEach { sealed.append($0) }
+        var plain = Data()
+        var offset = sealed.startIndex
+        var index = 0
+        while offset < sealed.endIndex {
+            let end = min(offset + sealedSegmentSize, sealed.endIndex)
+            let isLast = end == sealed.endIndex
+            plain.append(try openSegment(sealed[offset..<end], index: index, isLast: isLast, dek: dek))
+            offset = end
+            index += 1
+        }
+        if index == 0 { throw Failure.malformed }
+        return plain
+    }
+
+    // MARK: - Primitives
+
+    static func seal(_ plain: Data, key: SymmetricKey, aad: String) throws -> Data {
+        let box = try AES.GCM.seal(plain, using: key, authenticating: Data(aad.utf8))
+        guard let combined = box.combined else { throw Failure.malformed }
+        return combined
+    }
+
+    static func open(_ sealed: Data, key: SymmetricKey, aad: String) throws -> Data {
+        guard sealed.count >= sealOverhead else { throw Failure.malformed }
+        do {
+            let box = try AES.GCM.SealedBox(combined: sealed)
+            return try AES.GCM.open(box, using: key, authenticating: Data(aad.utf8))
+        } catch {
+            throw Failure.authentication
+        }
+    }
+
+    static func decode(_ base64URL: String) throws -> Data {
+        guard let data = Data(base64URLKernel: base64URL) else { throw Failure.malformed }
+        return data
+    }
+}
+
+/// Ce que le serveur ne voit jamais : le nom, le type, les dimensions, la
+/// durée, la vignette. Scellé sous la DEK de l'élément.
+public struct KernelManifest: Codable, Sendable, Equatable {
+    public let name: String
+    public let mimeType: String
+    public let plainSize: Int
+    public let width: Int?
+    public let height: Int?
+    public let durationMs: Int?
+    /// Vignette JPEG (≤ 256 px), en base64 — absente pour un document sans aperçu.
+    public let thumbnail: Data?
+    public let addedAt: Date
+    /// D'où vient l'élément (pellicule, fichiers, conversation, composer), pour le journal de l'utilisateur.
+    public let source: String?
+
+    public init(name: String, mimeType: String, plainSize: Int, width: Int? = nil, height: Int? = nil,
+                durationMs: Int? = nil, thumbnail: Data? = nil, addedAt: Date = Date(), source: String? = nil) {
+        self.name = name
+        self.mimeType = mimeType
+        self.plainSize = plainSize
+        self.width = width
+        self.height = height
+        self.durationMs = durationMs
+        self.thumbnail = thumbnail
+        self.addedAt = addedAt
+        self.source = source
+    }
+}
+
+extension Data {
+    /// base64url sans bourrage — le format des messages OPAQUE et des clés scellées.
+    public func base64URLEncodedKernel() -> String {
+        base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    public init?(base64URLKernel string: String) {
+        var s = string.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        let remainder = s.count % 4
+        if remainder == 1 { return nil }
+        if remainder > 0 { s.append(String(repeating: "=", count: 4 - remainder)) }
+        self.init(base64Encoded: s)
+    }
+}

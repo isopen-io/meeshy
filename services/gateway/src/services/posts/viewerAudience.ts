@@ -16,32 +16,53 @@ import { PostVisibility } from '@meeshy/shared/prisma/client';
 import { buildPostVisibilityOrFilter } from './postVisibility';
 import { getCommunityCoMemberIds, getReadableCommunityIds } from './communityVisibility';
 import { loadFeedCircles, loadFeedFriendIds } from './feedFriends';
+import { blockedIdsAroundViewer } from '../ContactDirectoryService';
 
 /** Le fragment Prisma `where` qui impose la visibilité d'un post à un viewer. */
 export async function buildViewerVisibilityFilter(prisma: PrismaClient, viewerUserId?: string) {
   if (!viewerUserId) {
     return { visibility: PostVisibility.PUBLIC };
   }
-  const [friendIds, dmContactIds, communityCoMemberIds, circles, readableCommunityIds] = await Promise.all([
+  const [friendIds, dmContactIds, communityCoMemberIds, circles, readableCommunityIds, separatedAuthorIds] = await Promise.all([
     loadFeedFriendIds({ prisma, userId: viewerUserId }),
     directConversationContactIds(prisma, viewerUserId),
     getCommunityCoMemberIds(prisma, viewerUserId),
     loadFeedCircles({ prisma, userId: viewerUserId }),
     getReadableCommunityIds(prisma, viewerUserId),
+    blockedIdsAroundViewer(prisma, viewerUserId),
   ]);
   const audienceIds = [...new Set([...friendIds, ...dmContactIds])];
-  /* LE BLOCAGE N'EST PAS POSÉ ICI, ET C'EST UNE DÉCISION (#7184).
-     Ce filtre sert les accès UNITAIRES — `PostService.getPostById`,
-     `recordView`, `deletePost` — pour lesquels le dépôt a déjà une garde
-     dédiée, `canUserConsumePost` (`postConsumptionGate.ts:26` l'écrit :
-     « `canUserConsumePost` plutôt que le filtre `buildPostVisibilityOrFilter`
-     posé »). Y greffer le blocage mettrait une règle d'audience de LISTE sur
-     le chemin d'un post nommé, et ferait payer deux lectures à chaque
-     suppression.
-     Le blocage des accès unitaires appartient donc à `canUserConsumePost`,
-     et c'est un lot à part — nommé dans le commentaire de clôture de #7184
-     plutôt que laissé à découvrir. */
-  return buildPostVisibilityOrFilter(viewerUserId, audienceIds, communityCoMemberIds, [], circles, readableCommunityIds);
+  /* LE BLOCAGE EST POSÉ ICI DEPUIS #20720, ET LA DÉCISION DE #7184 EST RENVERSÉE.
+     Ce filtre garde QUATRE accès, et lui seul : `PostService.getPostById`,
+     `recordMediaDownloads`, `recordView` et `recordEngagementBatch`. Aucun
+     d'eux n'appelle `canUserConsumePost` — mesuré le 2026-11-27 : `PostService`
+     n'importe de `postVisibility` que `isEphemeralPostType` et `RepostPassage`.
+     La phrase de #7184 qui déléguait la règle au verdict de consommation disait
+     une INTENTION, jamais un état, et #20717 l'a rendue PLUS crédible en faisant
+     enfin recevoir la règle au délégataire — sans qu'aucun de ces quatre
+     appelants l'appelle pour autant.
+
+     Les deux raisons écrites du refus de #7184 ne tiennent plus :
+     — « une règle d'audience de LISTE sur le chemin d'un post nommé » : la
+       séparation N'EST PAS une règle d'audience. C'est un refus d'accès, qui
+       vaut quelle que soit la visibilité, `PUBLIC` comprise ;
+     — « deux lectures à chaque suppression » : `deletePost` n'appelle PAS ce
+       filtre (il lit la ligne nue et exige l'auteur ou un rôle de plateforme).
+       Le coût invoqué portait sur un appel qui n'existe pas.
+
+     `deletePost` reste donc SANS règle de blocage, et c'est écrit chez lui :
+     supprimer SA publication ne concerne aucun blocage, et un modérateur n'est
+     pas un lecteur.
+
+     Le coût ici est de deux lectures de PLUS, dans le `Promise.all` qui en fait
+     déjà cinq : la latence ne bouge pas. Et la clause que le filtre pose fait ce
+     qu'un contrôle d'auteur écrit à la main sur le chemin unitaire ne ferait
+     pas — elle retire aussi la COPIE d'un contenu éphémère par
+     `snapshotAuthorId`.
+
+     FERMÉ : `blockedIdsAroundViewer` propage son échec. L'appelant répond 500,
+     jamais un contenu. */
+  return buildPostVisibilityOrFilter(viewerUserId, audienceIds, communityCoMemberIds, separatedAuthorIds, circles, readableCommunityIds);
 }
 
 /**

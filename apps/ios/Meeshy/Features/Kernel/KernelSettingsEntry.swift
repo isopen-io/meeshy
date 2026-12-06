@@ -1,0 +1,61 @@
+import SwiftUI
+import MeeshySDK
+import MeeshyUI
+
+/// Entrée « My Kernel » de l'écran Sécurité : ouvre le coffre en feuille.
+/// Le coffre vit dans sa propre pile de navigation, ses réglages s'y empilent.
+struct KernelSettingsEntry: View {
+    @State private var isPresented = false
+    private var theme: ThemeManager { ThemeManager.shared }
+    private let tint = MeeshyColors.indigo500
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
+            SecuritySectionHeader(title: String(localized: "kernel.title", defaultValue: "My Kernel", bundle: .main), icon: "lock.square.stack.fill", color: MeeshyColors.indigo400Hex)
+            SettingsSentence(text: String(localized: "kernel.entry.summary", defaultValue: "Un coffre chiffré de bout en bout, ouvert par votre code. Personne d'autre, pas même Meeshy, ne voit son contenu.", bundle: .main))
+            Button {
+                HapticFeedback.light()
+                isPresented = true
+            } label: {
+                HStack(spacing: MeeshySpacing.md) {
+                    Image(systemName: "lock.square.stack")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(tint)
+                        .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
+                        .accessibilityHidden(true)
+                    Text(String(localized: "kernel.entry.open", defaultValue: "Ouvrir My Kernel", bundle: .main))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(theme.textPrimary)
+                    Spacer()
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(theme.textMuted)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, MeeshySpacing.mdPlus)
+                .padding(.vertical, MeeshySpacing.md)
+                .frame(minHeight: MeeshyControlSize.tapTarget)
+            }
+            .background(SettingsSectionBackground(tint: MeeshyColors.indigo400Hex))
+            .accessibilityIdentifier("security.kernel")
+        }
+        .sheet(isPresented: $isPresented) { KernelSettingsSheet() }
+    }
+}
+
+/// La feuille garde le modèle en vie le temps de l'ouverture ; les clés
+/// s'effacent à la fermeture (verrouillage à la sortie).
+private struct KernelSettingsSheet: View {
+    @StateObject private var model = KernelVaultModel()
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if model.isAvailable { KernelRootView(model: model) } else { KernelUnavailableView() }
+            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } } }
+        }
+        .onDisappear { model.forgetKeys() }
+    }
+}

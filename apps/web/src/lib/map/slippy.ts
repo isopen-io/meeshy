@@ -111,6 +111,12 @@ export function screenPoint(point: GeoPoint, view: MapView): { readonly x: numbe
   return { x: target.x - centre.x + view.width / 2, y: target.y - centre.y + view.height / 2 };
 }
 
+/** Le point du globe posé à ce pixel de la vue : l'inverse de `screenPoint`. */
+export function geoAt(at: { readonly x: number; readonly y: number }, view: MapView): GeoPoint {
+  const centre = worldPixel(view.center, view.zoom);
+  return geoOfWorldPixel({ x: centre.x + at.x - view.width / 2, y: centre.y + at.y - view.height / 2 }, view.zoom);
+}
+
 /** Déplace le CENTRE de `dx`, `dy` pixels (glisser vers la droite = `dx` négatif), sans sortir de la projection. */
 export function panView(view: MapView, dx: number, dy: number): MapView {
   const centre = worldPixel(view.center, view.zoom);

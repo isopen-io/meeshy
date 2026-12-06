@@ -1,6 +1,7 @@
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import type { InfiniteData } from '@tanstack/react-query';
 
+import type { Conversation } from '@/lib/api/types';
 import { searchTermOf, type CommunityConversation, type CommunityPage, type CommunitySummary } from '@/lib/api/communities';
 
 /**
@@ -91,6 +92,27 @@ export function canInviteOf(community: CommunitySummary): boolean {
   return !community.isPrivate || role === 'admin' || role === 'moderator';
 }
 
+/**
+ * Qui publie DANS une communauté (#21454) — la règle de `mayPublishInCommunity`
+ * (passerelle) : un membre actif, quel que soit son rôle, ou le créateur. Un
+ * rôle non servi vaut « pas membre » : l'action ne s'offre qu'à qui la
+ * passerelle acceptera, et la passerelle reste juge (403).
+ */
+export function canPublishIn(community: CommunitySummary, viewerId: string | null): boolean {
+  if (viewerId === null) return false;
+  if (community.createdBy === viewerId) return true;
+  return community.viewerRole !== null && community.viewerRole !== undefined;
+}
+
+/**
+ * Qui SIGNALE une communauté (#21975) — la règle de `verifierCible` (#21973) :
+ * tout lecteur inscrit, sauf son créateur. La passerelle reste juge de la
+ * portée d'une communauté privée (404 si le lecteur ne l'a jamais atteinte).
+ */
+export function canReportCommunity(community: CommunitySummary, viewerId: string | null): boolean {
+  return viewerId !== null && community.createdBy !== viewerId;
+}
+
 /** Une arrivée par l'adresse PARTAGÉE de la communauté (`?via=link`, #20330) — toute autre ouverture est directe. */
 export function arrivesThroughLink(search: URLSearchParams): boolean {
   return search.get('via') === 'link';
@@ -116,4 +138,37 @@ export function membershipNoticeOf<Failure extends string>({
   if (failure !== null) return failure;
   const entering = action === 'join' || action === 'request';
   return entering && throughLink && community.joinLinkPaused === true ? 'linkPaused' : null;
+}
+
+const ADMINISTERS_CONVERSATION: ReadonlySet<string> = new Set(['creator', 'admin']);
+
+/**
+ * Qui ajoute une conversation à une communauté (#21932) — la règle de
+ * `POST /communities/:id/conversations/:conversationId` : l'administrateur ou
+ * le créateur de la communauté. La passerelle reste juge (403).
+ */
+export function canAddConversationsTo(community: CommunitySummary, viewerId: string | null): boolean {
+  if (viewerId === null) return false;
+  return community.createdBy === viewerId || community.viewerRole === 'admin';
+}
+
+/**
+ * Ce que la feuille « Ajouter une conversation » propose (#21932) : les
+ * conversations que le lecteur administre (rôle servi `creator` ou `admin`,
+ * la seconde moitié de la règle de la passerelle), hors tête-à-tête et hors
+ * celles déjà dans cette communauté. Celle d'une autre communauté est
+ * proposée, son déplacement confirmé par la feuille ; la passerelle exige
+ * d'administrer la source comme la cible.
+ */
+export function addableConversationsOf(conversations: readonly Conversation[], communityId: string): readonly Conversation[] {
+  return conversations.filter(
+    (conversation) =>
+      ADMINISTERS_CONVERSATION.has(conversation.currentUserRole ?? '') &&
+      conversation.type !== 'direct' &&
+      conversation.communityId !== communityId,
+  );
+}
+
+export function belongsToAnotherCommunity(conversation: Conversation, communityId: string): boolean {
+  return (conversation.communityId ?? '') !== '' && conversation.communityId !== communityId;
 }

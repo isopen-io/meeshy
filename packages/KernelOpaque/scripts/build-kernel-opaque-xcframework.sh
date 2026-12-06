@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Construit KernelOpaqueFFI.xcframework depuis rust/ (client OPAQUE de My Kernel),
+# et régénère la liaison Swift UniFFI (Sources/KernelOpaque/kernel_opaque_ffi.swift).
+# Même patron que packages/LibSignalClient/scripts/build-signal-ffi-xcframework.sh.
+#
+#   bash packages/KernelOpaque/scripts/build-kernel-opaque-xcframework.sh <dossier de sortie>
+#
+# Imprime « checksum: … » : la somme à reporter dans Package.swift.
+set -euo pipefail
+
+OUT=$(mkdir -p "$1" && cd "$1" && pwd)
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+CRATE="$HERE/rust"
+export PATH="$HOME/.cargo/bin:$PATH"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$CRATE/target}"
+TARGET_DIR="$CARGO_TARGET_DIR"
+export IPHONEOS_DEPLOYMENT_TARGET=16.0
+
+TARGETS=(aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios)
+for target in "${TARGETS[@]}"; do
+  cargo build --manifest-path "$CRATE/Cargo.toml" --release --lib --target "$target"
+done
+
+# La liaison Swift est générée depuis la bibliothèque HÔTE (métadonnées UniFFI identiques).
+cargo build --manifest-path "$CRATE/Cargo.toml" --release --lib
+HOST_LIB=$(ls "$TARGET_DIR/release/libkernel_opaque_ffi.dylib" "$TARGET_DIR/release/libkernel_opaque_ffi.so" 2>/dev/null | head -1)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+cargo run --manifest-path "$CRATE/Cargo.toml" --release --bin uniffi-bindgen -- \
+  generate --library "$HOST_LIB" --language swift --out-dir "$WORK/gen"
+cp "$WORK/gen/kernel_opaque_ffi.swift" "$HERE/Sources/KernelOpaque/kernel_opaque_ffi.swift"
+
+mkdir -p "$WORK/headers" "$WORK/simulator"
+cp "$WORK/gen/kernel_opaque_ffiFFI.h" "$WORK/headers/"
+cp "$WORK/gen/kernel_opaque_ffiFFI.modulemap" "$WORK/headers/module.modulemap"
+lipo -create \
+  "$TARGET_DIR/aarch64-apple-ios-sim/release/libkernel_opaque_ffi.a" \
+  "$TARGET_DIR/x86_64-apple-ios/release/libkernel_opaque_ffi.a" \
+  -output "$WORK/simulator/libkernel_opaque_ffi.a"
+
+rm -rf "$OUT/KernelOpaqueFFI.xcframework" "$OUT/KernelOpaqueFFI.xcframework.zip"
+xcodebuild -create-xcframework \
+  -library "$TARGET_DIR/aarch64-apple-ios/release/libkernel_opaque_ffi.a" -headers "$WORK/headers" \
+  -library "$WORK/simulator/libkernel_opaque_ffi.a" -headers "$WORK/headers" \
+  -output "$OUT/KernelOpaqueFFI.xcframework"
+(cd "$OUT" && ditto -c -k --sequesterRsrc --keepParent KernelOpaqueFFI.xcframework KernelOpaqueFFI.xcframework.zip)
+echo "checksum: $(swift package compute-checksum "$OUT/KernelOpaqueFFI.xcframework.zip")"

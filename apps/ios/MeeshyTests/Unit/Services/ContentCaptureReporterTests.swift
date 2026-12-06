@@ -354,7 +354,7 @@ final class ContentCaptureReporterTests: XCTestCase {
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent()
-                .appendingPathComponent("Meeshy/Features/Main/ViewModels/ConversationSocketHandler.swift"),
+                .appendingPathComponent("Meeshy/Features/Main/ViewModels/ConversationSocketHandler+EventApplication.swift"),
             encoding: .utf8
         )
         XCTAssertTrue(handler.contains("arrivalsNotice: apiMsg.arrivalsNotice"))

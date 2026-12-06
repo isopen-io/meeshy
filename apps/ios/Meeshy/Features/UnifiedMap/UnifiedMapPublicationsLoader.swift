@@ -10,8 +10,8 @@ import MeeshySDK
 /// - Un glisser ne part qu'une fois, sur le dernier cadre, après le calme.
 /// - Une réponse qui arrive pour un cadre qui n'est plus le courant ne se publie pas et ne se garde pas.
 /// - Un échec garde ce qui est montré et le dit ; hors ligne, rien ne part.
-/// - Une seule page, la plus proche du centre : c'est pourquoi les épingles cèdent à la densité sur une vue large
-///   (`UnifiedMapPublicationPins.maxRadiusKm`).
+/// - Une seule page, la plus proche du centre : c'est pourquoi les épingles une à une cèdent aux épingles de zone sur
+///   une vue large (`UnifiedMapPublicationPins.maxRadiusKm`). La liste, elle, lit cette page à toute échelle.
 @MainActor
 final class UnifiedMapPublicationsLoader: ObservableObject {
     static let calm: Duration = .milliseconds(600)
@@ -103,7 +103,7 @@ final class UnifiedMapPublicationsLoader: ObservableObject {
             let page = try await service.nearby(
                 latitude: frame.center.latitude,
                 longitude: frame.center.longitude,
-                radiusKm: frame.radiusKm,
+                radiusKm: NearbyDiscoveryQuery.clampedRadius(frame.radiusKm),
                 cursor: 0,
                 limit: NearbyDiscoveryQuery.maxLimit
             )

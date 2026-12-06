@@ -214,7 +214,7 @@ final class EpureCerclesContactsTests: XCTestCase {
         let app = try app()
         XCTAssertEqual(app["circles.pending"]?["fr"], "Demande envoyée · %@")
         XCTAssertEqual(app["circles.pending"]?["en"], "Request sent · %@")
-        XCTAssertEqual(app["circles.requests.outgoing"]?["fr"], "Niveau %@", "sous le titre « Envoyées », la pastille « En attente » dit l’état : la ligne ne dit que le niveau")
+        XCTAssertNil(app["circles.requests.outgoing"], "une montée envoyée dit « Demande envoyée · niveau », sans pastille (#22108)")
     }
 
     func test_circleSheet_namesWhatTheLevelOpens_belowItsName_withoutAnInfoButton() throws {
@@ -248,8 +248,8 @@ final class EpureCerclesContactsTests: XCTestCase {
     func test_personSettings_shown_areOnlyTheOnesWithAnEffect() {
         XCTAssertTrue(CirclePersonSetting.shown(at: .acquaintance).isEmpty, "rien à régler : la section n'est pas rendue")
         XCTAssertEqual(CirclePersonSetting.shown(at: .friend), [.blockBring])
-        XCTAssertEqual(CirclePersonSetting.shown(at: .close), [.blockBring, .talkie, .listening])
-        XCTAssertEqual(CirclePersonSetting.shown(at: .blood), [.blockBring, .talkie, .listening], "la position en direct attend son lot")
+        XCTAssertEqual(CirclePersonSetting.shown(at: .close), [.blockBring, .talkie, .together, .listening])
+        XCTAssertEqual(CirclePersonSetting.shown(at: .blood), [.blockBring, .talkie, .together, .listening], "la position en direct attend son lot")
     }
 
     func test_listeningSetting_saysItsOneSentenceAtRest_andTheDetailBehindAQuestion() throws {
@@ -761,6 +761,16 @@ final class EpureCerclesContactsTests: XCTestCase {
         XCTAssertFalse(view.contains("tu pourras y revenir"))
         for language in ["fr"] + Self.otherLanguages {
             XCTAssertEqual(specifiers(in: try XCTUnwrap(try app()["circles.ritual.consent.intro"]?[language])), ["%@"], language)
+        }
+    }
+
+    /// « Mes amis » et le carnet envoient le même SMS : celui qui porte le lien de parrainage du compte,
+    /// jamais le texte de repli sans parrainage.
+    func test_myFriendsInvite_sendsTheReferralText_likeThePhonebook() throws {
+        for path in ["apps/ios/Meeshy/Features/Contacts/ContactsListTab.swift", "apps/ios/Meeshy/Features/Contacts/PhonebookListView.swift"] {
+            let source = try code(path)
+            XCTAssertTrue(source.contains("invitationMessage(for: contact)"), path)
+            XCTAssertFalse(source.contains("invitationTarget = PhonebookInvitation.prepare(for: contact)"), path)
         }
     }
 }

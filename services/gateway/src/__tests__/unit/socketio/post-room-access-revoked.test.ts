@@ -18,6 +18,7 @@ import {
   evictReadersFromPostRoomsTheyLost,
   type PostRoomAccessDeps,
 } from '../../../socketio/postRoomAccess';
+import { noBlockUserDelegate } from '../../helpers/separation-double';
 
 const AUTHOR = '507f1f77bcf86cd799439011';
 const READER = '507f1f77bcf86cd799439012';
@@ -80,7 +81,11 @@ function harness(options: {
       },
     }),
   };
-  const prisma = { post: { findFirst, findMany } } as unknown as PostRoomAccessDeps['prisma'];
+  /* La porte de consommation lit le blocage (#20717) et FERME sur l'échec : sans
+     délégué, ce harnais ferait sortir TOUT LE MONDE de la salle, y compris les
+     lecteurs choisis — un vert pour la mauvaise raison sur le témoin négatif, un
+     rouge sur le positif. Ce monde-ci ne porte aucun blocage. */
+  const prisma = { post: { findFirst, findMany }, user: noBlockUserDelegate() } as unknown as PostRoomAccessDeps['prisma'];
   return { deps: { io, prisma, report: report as unknown as (error: unknown) => void }, report: report as unknown as jest.Mock };
 }
 

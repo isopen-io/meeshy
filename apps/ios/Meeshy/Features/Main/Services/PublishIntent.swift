@@ -189,6 +189,12 @@ nonisolated struct PublishIntent: Equatable, Sendable {
     /// et rend `nil` pour une publication ouverte : la clé reste hors du corps.
     let commentsDisabled: Bool?
 
+    /// **La communauté où la publication est posée** (#21455) — celle de
+    /// l'onglet Publications d'où le composer s'est ouvert, `nil` partout
+    /// ailleurs. Elle suit la loi de `CommunityPublication` : une story n'en
+    /// porte jamais.
+    let communityId: String?
+
     private init(
         clientMutationId: String,
         type: String,
@@ -207,7 +213,8 @@ nonisolated struct PublishIntent: Equatable, Sendable {
         mediaAlts: [String?],
         mediaObjectIds: [String?],
         allowSoundExtraction: Bool?,
-        commentsDisabled: Bool?
+        commentsDisabled: Bool?,
+        communityId: String?
     ) {
         self.clientMutationId = clientMutationId
         self.type = type
@@ -227,6 +234,7 @@ nonisolated struct PublishIntent: Equatable, Sendable {
         self.mediaObjectIds = mediaObjectIds
         self.allowSoundExtraction = allowSoundExtraction
         self.commentsDisabled = commentsDisabled
+        self.communityId = communityId
     }
 
     /// Le geste « **j'ai composé un document** » — un post ou un réel né du
@@ -283,7 +291,7 @@ nonisolated struct PublishIntent: Equatable, Sendable {
         /// (`nil` ⇒ l'auteur n'a rien décidé). La règle 1 de ce fichier
         /// interdit un défaut : un site qui n'expose aucun toggle l'écrit
         /// `nil` en toutes lettres.
-        allowSoundExtraction: Bool?, commentsDisabled: Bool
+        allowSoundExtraction: Bool?, commentsDisabled: Bool, communityId: String?
     ) -> PublishIntent {
         // La règle de composition vit dans `ReelComposition`, jamais ici —
         // un `"REEL"`/`"POST"` codé en dur ferait diverger la surface
@@ -345,7 +353,7 @@ nonisolated struct PublishIntent: Equatable, Sendable {
             // ordre — un quatrième tableau écrit séparément se décalerait au
             // premier fichier sauté.
             mediaObjectIds: localMedia.map { mediaObjectIds[$0.url] },
-            allowSoundExtraction: allowSoundExtraction, commentsDisabled: commentsDisabled ? true : nil
+            allowSoundExtraction: allowSoundExtraction, commentsDisabled: commentsDisabled ? true : nil, communityId: CommunityPublication.destination(communityId, postType: type)
         )
     }
 
@@ -418,7 +426,34 @@ nonisolated struct PublishIntent: Equatable, Sendable {
             allowSoundExtraction: nil,
             // Un vocal ne s'offre pas ce choix : il naît ouvert, comme le veut
             // la passerelle.
-            commentsDisabled: nil
+            commentsDisabled: nil,
+            // La porte du vocal est le fil : il ne naît dans aucune communauté.
+            communityId: nil
         )
+    }
+}
+
+/// **Publier DANS une communauté** (#21455) — la loi du client, miroir de
+/// `communityPublicationFields` (`apps/web/src/lib/stories/publication-community.ts`).
+///
+/// Un POST ou un RÉEL composé depuis l'onglet Publications part avec la
+/// communauté ; une story n'y part jamais (elle vit dans le tray, pas dans un
+/// fil de communauté), un mood non plus. La passerelle reste seule juge du
+/// droit (`mayPublishInCommunity`) : le client n'offre l'action qu'à qui elle
+/// l'accorde, il ne la décide pas.
+nonisolated enum CommunityPublication {
+
+    static func destination(_ communityId: String?, postType: PostType) -> String? {
+        guard let communityId, !communityId.isEmpty else { return nil }
+        switch postType {
+        case .post, .reel: return communityId
+        case .story, .status: return nil
+        }
+    }
+
+    /// L'action « Créer une publication » ne s'offre qu'à qui la passerelle
+    /// laisse publier : un membre de tout rôle, ou le créateur.
+    static func offersCreation(isMember: Bool, isCreator: Bool) -> Bool {
+        isMember || isCreator
     }
 }

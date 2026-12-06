@@ -1,6 +1,7 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
     <string name="bookmarks_back">Zurück</string>
+    <string name="community_posts_create">Beitrag erstellen</string>
     <string name="community_posts_empty_title">Keine Beiträge</string>
     <string name="community_posts_failed_title">Beiträge nicht verfügbar</string>
     <string name="community_posts_loading">Beiträge werden geladen</string>
@@ -53,7 +54,7 @@
     <string name="feed_notice_translation_failed">Übersetzungsfehler</string>
     <string name="feed_pending_already_sent">Dieser Beitrag wurde gerade gesendet. Lösche ihn, sobald er online ist.</string>
     <string name="feed_pending_cancel_send">Senden abbrechen</string>
-    <string name="feed_pending_chip">Ausstehend</string>
+    <string name="feed_pending_chip">Wartet</string>
     <string name="feed_pending_retry_failed">Dieser Vorgang konnte nicht wiederholt werden.</string>
     <string name="feed_pending_retry_started">Neuer Versuch …</string>
     <string name="feed_pending_waiting">Wartet auf Versand</string>

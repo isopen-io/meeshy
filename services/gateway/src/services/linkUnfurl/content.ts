@@ -14,6 +14,11 @@
  * robot sait jouer, `og:video`. Jamais un compteur, une
  * audience, un destinataire ni une coordonnée : le `select` ne les charge pas.
  *
+ * Aux MOTEURS (#22422), la même carte dit en plus son adresse canonique, sa date de
+ * publication, l'adresse de la fiche de son auteur, son image carrée et ses données
+ * structurées (`structuredData.ts`) — et s'indexe si le déploiement l'accorde
+ * (`indexable`). Le générique n'en porte aucune et reste `noindex`.
+ *
  * Langue (Prisme, face du cadrage) : celle que le robot demande (`Accept-Language`),
  * puis la langue d'origine du contenu, puis le français. Le texte descend les langues
  * du robot : une traduction à un rang servi gagne, sinon l'original (règle 1, jamais
@@ -37,8 +42,9 @@ import {
   type LinkUnfurl,
   type UnfurlVideo
 } from './page';
-import { OG_FRAMES, type OgCard, type OgFace, type OgImageRef } from './ogImage/faces';
+import { OG_FRAMES, type OgCard, type OgFace, type OgFormat, type OgImageRef } from './ogImage/faces';
 import { ogCardVersion } from './ogImage/cache';
+import { contentStructuredData, isoDate } from './structuredData';
 import { storageKeyOfMediaUrl } from './ogImage/storedImage';
 
 const NAME_MAX = 60;
@@ -89,6 +95,7 @@ const contentUnfurlSelect = {
   deletedAt: true,
   expiresAt: true,
   repostOfId: true,
+  createdAt: true,
   content: true,
   originalLanguage: true,
   translations: true,
@@ -136,6 +143,8 @@ export type ContentUnfurlSource = Lifetime & Readable & {
   readonly id: string;
   readonly type: string;
   readonly repostOfId: string | null;
+  /** La date de publication, annoncée aux moteurs (#22422). Absente : aucune date n'est dite. */
+  readonly createdAt?: Date | null;
   readonly moodEmoji: string | null;
   readonly author: {
     readonly username: string;
@@ -205,7 +214,7 @@ function playableVideoOf(media: UnfurlMediaRow): UnfurlVideo | null {
 
 /** La vidéo qu'un robot sait jouer, quand le premier média qui se MONTRE en est une (une image passe devant). */
 function playableVideoOfFirstVisual(media: readonly UnfurlMediaRow[]): UnfurlVideo | null {
-  const first = media.find((entry) => natureOf(entry) === 'image' || natureOf(entry) === 'video');
+  const first = firstVisual(media);
   return first === undefined || natureOf(first) !== 'video' ? null : playableVideoOf(first);
 }
 
@@ -219,15 +228,24 @@ function mediaDescription(copy: UnfurlCopy, media: readonly UnfurlMediaRow[]): s
   return duration === null ? label : `${label} · ${duration}`;
 }
 
-/** Le texte du contenu dans les langues du robot : une traduction à un rang servi, sinon l'original. */
-function servedText(readable: Readable, robotLanguages: readonly string[]): string | null {
+/** Le texte du contenu dans les langues du robot, et la langue où il est servi : une traduction à un rang servi, sinon l'original. */
+function servedTextIn(readable: Readable, robotLanguages: readonly string[]): { readonly text: string | null; readonly language: string | null } {
   const served = resolvePrismTranslation({
     translations: buildPostTranslationRecord(readable.translations),
     originalLanguage: readable.originalLanguage,
     preferredLanguages: robotLanguages
   });
-  return cleanUserText(served?.text ?? readable.content, TEXT_MAX);
+  return { text: cleanUserText(served?.text ?? readable.content, TEXT_MAX), language: served?.language ?? readable.originalLanguage };
 }
+
+const servedText = (readable: Readable, robotLanguages: readonly string[]): string | null => servedTextIn(readable, robotLanguages).text;
+
+/** Le premier média qui se MONTRE : une image ou une vidéo. */
+const firstVisual = (media: readonly UnfurlMediaRow[]): UnfurlMediaRow | undefined =>
+  media.find((entry) => natureOf(entry) === 'image' || natureOf(entry) === 'video');
+
+/** L'adresse de la fiche de l'auteur, celle que `/u/<pseudo>` ouvre. */
+const authorWebUrl = (origin: string, username: string): string => `${origin.replace(/\/+$/, '')}/u/${encodeURIComponent(username)}`;
 
 function copyLanguage(robotLanguages: readonly string[], originalLanguage: string | null): UnfurlLanguage {
   const candidates = [...robotLanguages, originalLanguage ?? ''];
@@ -242,6 +260,11 @@ export function composeContentUnfurl(params: {
   readonly acceptLanguage: string | undefined;
   readonly origin: string;
   readonly now: Date;
+  /**
+   * Le déploiement laisse-t-il ses contenus publics s'indexer (#22422) ? Absent : non.
+   * Seule la carte NOMMÉE d'un contenu servable en hérite — le générique reste `noindex`.
+   */
+  readonly indexable?: boolean;
 }): LinkUnfurl {
   const { source, acceptLanguage, origin, now } = params;
   const generic = composeLinkUnfurl({ source: null, identifier: '', acceptLanguage, origin, now });
@@ -259,7 +282,7 @@ export function composeContentUnfurl(params: {
   const robotLanguages = acceptedLanguages(acceptLanguage);
   const lang = copyLanguage(robotLanguages, readable.originalLanguage);
   const copy = UNFURL_COPY[lang];
-  const text = servedText(readable, robotLanguages);
+  const { text, language: textLanguage } = servedTextIn(readable, robotLanguages);
   const mood = source.type === 'STATUS' ? cleanUserText(source.moodEmoji, 8) : null;
   const body = [mood, text].filter((part): part is string => part !== null).join(' ');
   const description = body.length > 0 ? body : mediaDescription(copy, media) ?? copy.contentPromise;
@@ -281,20 +304,59 @@ export function composeContentUnfurl(params: {
 
   const ogCard = contentOgCard({ source, language: lang, now });
   const video = playableVideoOfFirstVisual(media);
+  const visual = firstVisual(media);
+  const imageUrl = ogCard === null ? generic.imageUrl : contentOgImageUrl({ postId: source.id, language: lang, card: ogCard });
+  const squareImage = ogCard === null
+    ? undefined
+    : {
+        url: contentOgImageUrl({ postId: source.id, language: lang, card: ogCard, format: 'square' }),
+        type: 'image/png',
+        width: OG_FRAMES.square.width,
+        height: OG_FRAMES.square.height
+      };
+  const publishedTime = isoDate(source.createdAt);
+  const authorUrl = authorWebUrl(origin, username);
   return {
     ...card,
-    imageUrl: ogCard === null ? generic.imageUrl : contentOgImageUrl({ postId: source.id, language: lang, card: ogCard }),
+    imageUrl,
     imageMeta: ogCard === null ? undefined : { type: 'image/png', width: OG_FRAMES.wide.width, height: OG_FRAMES.wide.height },
     imageAlt: ogCard === null ? generic.imageAlt : name,
     card: 'summary_large_image',
     ogType: video === null ? 'article' : 'video.other',
-    video
+    video,
+    indexable: params.indexable === true,
+    canonicalUrl: url,
+    squareImage,
+    article: { publishedTime, authorUrl },
+    structuredData: contentStructuredData({
+      origin: origin.replace(/\/+$/, ''),
+      url,
+      title: card.title,
+      text: body.length > 0 ? body : null,
+      description,
+      language: body.length > 0 ? textLanguage : lang,
+      authorName: name,
+      authorUrl,
+      publishedTime,
+      images: squareImage === undefined ? [imageUrl] : [imageUrl, squareImage.url],
+      isVideo: visual !== undefined && natureOf(visual) === 'video',
+      video,
+      durationMs: visual?.duration ?? null
+    })
   };
 }
 
-/** L'adresse de l'image composée (#21169) : la route de la passerelle, la langue du robot, l'empreinte de ce qu'elle montre. */
-export function contentOgImageUrl(params: { readonly postId: string; readonly language: UnfurlLanguage; readonly card: OgCard }): string {
-  const query = `${OG_IMAGE_LANGUAGE_QUERY}=${params.language}&v=${ogCardVersion(params.card)}`;
+/**
+ * L'adresse de l'image composée (#21169) : la route de la passerelle, la langue du robot, l'empreinte de ce qu'elle montre.
+ * `format: 'square'` désigne le carré 1200 × 1200 (#22422) ; absent, l'adresse de la large, inchangée.
+ */
+export function contentOgImageUrl(params: {
+  readonly postId: string;
+  readonly language: UnfurlLanguage;
+  readonly card: OgCard;
+  readonly format?: OgFormat;
+}): string {
+  const query = `${OG_IMAGE_LANGUAGE_QUERY}=${params.language}&v=${ogCardVersion(params.card)}${params.format === 'square' ? '&f=square' : ''}`;
   return publicMediaUrlFromEnv(`/api/v1/posts/${encodeURIComponent(params.postId)}/og.png?${query}`);
 }
 

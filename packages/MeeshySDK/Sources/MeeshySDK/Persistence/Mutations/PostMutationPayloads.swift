@@ -227,6 +227,16 @@ public struct CreatePostPayload: Codable, Sendable, Equatable {
     /// passerelle —, et c'est aussi ce que relit toute ligne d'avant ce champ.
     public let commentsDisabled: Bool?
 
+    /// **La communauté où la publication est posée** (#21455), même clé
+    /// top-level `communityId` que `CreatePostSchema`.
+    ///
+    /// Sur la LIGNE pour la même raison que `location` : un post du meuble ne
+    /// part que par cette file, en ligne comme hors ligne. Sans elle, une
+    /// publication écrite depuis l'onglet Publications d'une communauté
+    /// partait hors de la communauté, et l'onglet restait vide. `nil` omet la
+    /// clé, et c'est aussi ce que relit toute ligne écrite avant ce champ.
+    public let communityId: String?
+
     /// Le MIME que ce média a DÉCLARÉ, ou `nil` si la ligne n'en portait pas
     /// (écrite avant ce champ, ou site d'envoi qui n'en connaît aucun).
     ///
@@ -267,6 +277,11 @@ public struct CreatePostPayload: Codable, Sendable, Equatable {
     /// première tentative — vaut « rien d'acquis ».
     public let uploadedMedia: [UploadedPostMedia]?
 
+    /// **La VILLE d'origine** (spec « ville des publications » § 1), relevée au moment de publier et déjà arrondie à la grille
+    /// CITY. `nil` omet la clé — et c'est ce que relit toute ligne écrite avant ce champ : le dispatcher tente alors
+    /// lui-même un relevé au moment du flush.
+    public let originPosition: PostOriginPosition?
+
     public init(
         clientMutationId: String,
         content: String,
@@ -292,7 +307,9 @@ public struct CreatePostPayload: Codable, Sendable, Equatable {
         mediaObjectIds: [String?]? = nil,
         allowSoundExtraction: Bool? = nil,
         commentsDisabled: Bool? = nil,
-        uploadedMedia: [UploadedPostMedia]? = nil
+        communityId: String? = nil,
+        uploadedMedia: [UploadedPostMedia]? = nil,
+        originPosition: PostOriginPosition? = nil
     ) {
         self.clientMutationId = clientMutationId
         self.content = content
@@ -318,7 +335,9 @@ public struct CreatePostPayload: Codable, Sendable, Equatable {
         self.mediaObjectIds = mediaObjectIds
         self.allowSoundExtraction = allowSoundExtraction
         self.commentsDisabled = commentsDisabled
+        self.communityId = communityId
         self.uploadedMedia = uploadedMedia
+        self.originPosition = originPosition
     }
 }
 

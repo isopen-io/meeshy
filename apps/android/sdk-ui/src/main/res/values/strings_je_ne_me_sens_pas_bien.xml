@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Je ne me sens pas bien » (#18749, SAN-02) : android-only tant que les clés unwell.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="unwell_since">Not feeling well since %1$s</string>
+    <string name="unwell_a11y">%1$s: %2$s</string>
+    <string name="unwell_pill">%1$s isn\'t feeling well</string>
+    <string name="unwell_someone">Someone in your Blood</string>
+    <string name="unwell_share_person">Let %1$s know if I don\'t feel well</string>
+    <string name="unwell_share_person_scope">A “needs you” signal and since when, 12 h at most.</string>
+    <string name="unwell_share_person_needs_consent">Turn on “Let my Blood know” in Me first.</string>
+    <string name="unwell_consent_title">Let my Blood know if I don\'t feel well</string>
+    <string name="unwell_consent_what">What is sent: “needs you” and “not feeling well since 2:10 PM”.</string>
+    <string name="unwell_consent_who">Who gets it: all your Blood, now and in the future.</string>
+    <string name="unwell_consent_duration">How long: 12 h at most, erased as soon as you tap “Feeling better”.</string>
+    <string name="unwell_consent_withdraw">To stop: turn it off here. It stops at once and is erased for everyone.</string>
+    <string name="unwell_consent_minor">Not available under 15.</string>
+    <string name="unwell_consent_stale">The text changed. Read it again, then turn it on.</string>
+    <string name="unwell_consent_first">Read the agreement below, then turn it on.</string>
+    <string name="unwell_failed">Couldn\'t save. Try again.</string>
+    <string name="unwell_busy">One moment, then try again.</string>
+    <string name="unwell_declare">I don\'t feel well</string>
+    <string name="unwell_better">Feeling better</string>
+    <string name="unwell_own_since">Your Blood know since %1$s</string>
+    <string name="unwell_consent_never">Never free text, never a measurement.</string>
+    <string name="unwell_consent_exclude">You can leave anyone out from their profile.</string>
+</resources>

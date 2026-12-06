@@ -44,6 +44,7 @@ jest.mock('../../../../middleware/rate-limiter', () => ({ createPostRouteRateLim
 jest.mock('../../../../utils/sanitize.js', () => ({ SecuritySanitizer: { sanitizeText: jest.fn((t: string) => t) } }));
 
 import { registerCommentRoutes } from '../../../../routes/posts/comments';
+import { usableAccountsFindMany } from '../../../helpers/usable-accounts';
 
 const COMMENTER = '507f1f77bcf86cd799439011';
 const REPOSTER = '507f1f77bcf86cd799439012';
@@ -88,6 +89,7 @@ function makePrisma(graph: Graph) {
         return pairIn(graph.blocks ?? [], side!.id, side!.blockedUserIds.has) ? { id: side!.id } : null;
       }),
       findUnique: jest.fn<any>().mockResolvedValue({ timezone: 'UTC' }),
+      findMany: usableAccountsFindMany(),
     },
     communityMember: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
     participant: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },

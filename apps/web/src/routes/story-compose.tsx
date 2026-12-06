@@ -22,6 +22,7 @@ import { useOnline } from '@/lib/net/online';
 import { storyReturn } from '@/lib/onboarding/story-return';
 import { audienceLabelKey, defaultAudienceOf, seededAudience, servedAudience, shownAudience, type ChoosableAudience } from '@/lib/stories/publication-audience';
 import { studioPublishRefusal, type PublicationKind, type StudioOrigin } from '@/lib/stories/publication-kind';
+import { communityPostsQueryKey } from '@/lib/api/communities';
 import { layoutIsServed, type PublishChoice } from '@/lib/stories/publication-layout';
 import { composeStoryCanvas } from '@/lib/stories/story-document';
 import { isStudioPageEmpty, type StudioDoor } from '@/lib/stories/studio-page';
@@ -229,6 +230,7 @@ export default function StoryComposeScreen({
   initialKind = 'STORY',
   requestedAudience = null,
   origin = null,
+  communityId = null,
   retouch,
   edit,
 }: {
@@ -236,6 +238,8 @@ export default function StoryComposeScreen({
   readonly initialKind?: PublicationKind;
   readonly requestedAudience?: ChoosableAudience | null;
   readonly origin?: StudioOrigin | null;
+  /** PUBLIER DANS UNE COMMUNAUTÉ (#21454) — `?community=<id>`, voir `communityPublicationFields`. */
+  readonly communityId?: string | null;
   /** LA RETOUCHE d'une image du fil (#8416) — voir `StudioRetouch`. */
   readonly retouch?: StudioRetouch;
   /** MODIFIER UNE PUBLICATION (#9317) — voir `StudioEdit`. */
@@ -263,6 +267,7 @@ export default function StoryComposeScreen({
       initialKind={initialKind}
       requestedAudience={requestedAudience}
       origin={origin}
+      communityId={communityId}
     />
   );
 }
@@ -273,6 +278,7 @@ function StoryStudio({
   initialKind,
   requestedAudience,
   origin,
+  communityId = null,
   retouch,
   edit: reopened,
 }: {
@@ -281,6 +287,7 @@ function StoryStudio({
   readonly initialKind: PublicationKind;
   readonly requestedAudience: ChoosableAudience | null;
   readonly origin: StudioOrigin | null;
+  readonly communityId?: string | null;
   readonly retouch?: StudioRetouch;
   readonly edit?: StudioEdit;
 }) {
@@ -297,6 +304,8 @@ function StoryStudio({
     // `publication-audience.ts` § `seededAudience`) — relue UNE FOIS, à
     // l'ouverture, jamais à une bascule de format (`ComposerMoodSurface.swift:662-703`).
     const memoryVisibility = viewerId === null ? null : deps.drafts.lastAudience(viewerId);
+    // Ouvert DANS une communauté (#21454), le studio part sur son audience : ni le brouillon ni la mémoire ne l'élargissent en silence.
+    if (communityId !== null) return { ...seeded, visibility: 'COMMUNITY' };
     return { ...seeded, visibility: seededAudience({ draftVisibility: seeded.visibility, requestedVisibility: requestedAudience, memoryVisibility }) };
   });
   /** LA FEUILLE D'AUDIENCE (#7683) — fermée par défaut, comme les
@@ -608,6 +617,7 @@ function StoryStudio({
       promotedFromPost: promoted || reelAuto.autoArmed,
       alsoAsReel: armedPublishChoice(chosen, companionReelOffered({ draft: current, editing: false })).alsoAsReel === true,
       commentsDisabled: current.commentsDisabled === true,
+      communityId,
       signal: send.signal,
       requestSignal: cancelSignal,
       keyring: pending.keyring,
@@ -652,12 +662,18 @@ function StoryStudio({
         navigate(href('onboarding', undefined, { story: firstPostId }), true);
         return;
       }
-      navigate(href('stories'), false);
+      navigate(href('stories'), true);
       return;
     }
     // Le rafraîchissement du fil ne retient pas la navigation, et son
     // annulation (le cache vidé en route) n'est pas un échec de publication.
     void refreshFeedAction().catch(() => undefined);
+    if (communityId !== null) {
+      // Publiée DANS la communauté (#21454) : l'auteur la retrouve dans son onglet Publications.
+      void appQueryClient.invalidateQueries({ queryKey: communityPostsQueryKey(communityId) }).catch(() => undefined);
+      if (!send.signal.aborted) navigate(href('community', { community: communityId }), true);
+      return;
+    }
     if (!send.signal.aborted) navigate(href('feed'), true);
   }
 

@@ -28,6 +28,9 @@ const stateKey = (userId: string): string => `fall:state:${nameOf(userId)}`;
 const tombstoneKey = (userId: string): string => `fall:closed:${nameOf(userId)}`;
 const openingsKey = (userId: string): string => `fall:opened:${nameOf(userId)}`;
 const lockKey = (userId: string): string => `fall:lock:${nameOf(userId)}`;
+const bannerKey = (emitterId: string, readerId: string): string => `fall:banner:${nameOf(emitterId)}:${nameOf(readerId)}`;
+const bannerContextOf = (emitterId: string, readerId: string): string => `FallDetection.banner:${id(emitterId)}:${id(readerId)}`;
+const episodeOf = (record: FallRecord): string => `${record.detectedAt}|${record.openedAt}`;
 const contextOf = (userId: string): string => `FallDetection.state:${id(userId)}`;
 const tombstoneContextOf = (userId: string): string => `FallDetection.closed:${id(userId)}`;
 const openingsContextOf = (userId: string): string => `FallDetection.opened:${id(userId)}`;
@@ -99,6 +102,30 @@ export async function readFallOpenings(cache: FallCache, userId: string): Promis
 
 export async function storeFallOpenings(cache: FallCache, userId: string, openings: readonly string[]): Promise<void> {
   await cache.set(openingsKey(userId), sealSecret(JSON.stringify(openings), openingsContextOf(userId)), DAY_SECONDS);
+}
+
+/**
+ * L'ALERTE livrée à un Sang pour un épisode, rangée SANS verrou juste après le push : la réponse et la levée
+ * la retrouvent même quand l'inscription sous verrou (`deliveredTo`) n'a pas pu se faire. Scellée, nommée
+ * par pseudonymes, elle vit au plus autant que l'épisode et s'efface avec la réponse ou la levée.
+ */
+export async function markFallBanner(cache: FallCache, params: { readonly emitterId: string; readonly readerId: string; readonly record: FallRecord; readonly now: number }): Promise<void> {
+  await cache.set(bannerKey(params.emitterId, params.readerId), sealSecret(episodeOf(params.record), bannerContextOf(params.emitterId, params.readerId)), ttlSeconds(params.record, params.now));
+}
+
+/** L'alerte de CET épisode a-t-elle été livrée ? La marque d'un épisode antérieur ne compte pas. */
+export async function hasFallBanner(cache: FallCache, params: { readonly emitterId: string; readonly readerId: string; readonly record: FallRecord }): Promise<boolean> {
+  const stored = await cache.get(bannerKey(params.emitterId, params.readerId));
+  if (stored === null) return false;
+  try {
+    return openSecret(stored, bannerContextOf(params.emitterId, params.readerId)) === episodeOf(params.record);
+  } catch {
+    return false;
+  }
+}
+
+export async function forgetFallBanner(cache: FallCache, emitterId: string, readerId: string): Promise<void> {
+  await cache.del(bannerKey(emitterId, readerId));
 }
 
 /** Le verrou d'un émetteur est resté pris malgré les reprises (environ une seconde) : rien n'a été fait. */

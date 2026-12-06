@@ -8,6 +8,7 @@
 import { refreshInactivityServedAfter } from '../inactivityCheck/inactivityDeps';
 import { refreshMotionAfterVeil } from '../motion/motionDeps';
 import { refreshBloodDistancesAroundOf } from '../bloodDistance/bloodDistanceDeps';
+import { refreshCallAvailabilityAfterGhost } from '../callAvailability/callAvailabilityDeps';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from '../CacheStore';
 import { getPushNotificationService } from '../PushNotificationService';
@@ -163,5 +164,7 @@ export async function setLocationGhostAfter(params: RefreshParams, userId: strin
   await refreshMotionAfterVeil(params, userId);
   // #18752 — la distance d'un Sang suit le voile de la position, dans les deux sens.
   await refreshBloodDistancesAroundOf(params, userId);
+  // #18743 — « dispo pour un appel » se tait en fantôme, et revient à sa sortie.
+  await refreshCallAvailabilityAfterGhost(params, userId);
   return state;
 }

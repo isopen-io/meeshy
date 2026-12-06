@@ -32,6 +32,7 @@ import arShellLabels from './catalog-ar-shell-labels';
 import arStudioChrome from './catalog-ar-studio-chrome';
 import arEphemeral from './catalog-ar-ephemeral';
 import arWriteRestriction from './catalog-ar-write-restriction';
+import arDailyLimit from './catalog-ar-daily-limit';
 import arConversationCard from './catalog-ar-conversation-card';
 import arContentCard from './catalog-ar-content-card';
 import arContentOrigin from './catalog-ar-content-origin';
@@ -167,7 +168,6 @@ const ar = {
   'feed.post.original.open': 'المنشور الأصلي لـ {author}',
   /* LES PUBLICATIONS ENREGISTRÉES (#7286) — l'écran `/me/bookmarks` et sa rangée de Réglages › Outils. */
   'bookmarks.title': 'المحفوظات',
-  'bookmarks.back': 'العودة إلى الإعدادات',
   'bookmarks.loading': 'جارٍ تحميل منشوراتك المحفوظة',
   'bookmarks.empty.title': 'لا توجد منشورات محفوظة بعد',
   'bookmarks.empty.subtitle': 'انقر على أيقونة الحفظ أسفل أي منشور للاحتفاظ به هنا وقراءته متى شئت.',
@@ -191,7 +191,7 @@ const ar = {
   'starred.messages.notStarrable': 'لا يمكن إضافة هذه الرسالة إلى المفضلة',
   'settings.tools.starred': 'الرسائل المفضّلة',
   'starred.messages.title': 'الرسائل المفضلة',
-  'starred.messages.back': 'العودة إلى الإعدادات',
+  'starred.messages.remove_all': 'إزالة الكل',
   'starred.messages.loading': 'جارٍ تحميل رسائلك المفضلة',
   'starred.messages.empty.title': 'لا توجد رسائل مفضّلة',
   'starred.messages.empty.subtitle': 'اضغط مطوّلًا على رسالة واختر «إضافة إلى المفضّلة» لتجدها هنا.',
@@ -496,11 +496,12 @@ const ar = {
   'settings.loading': 'جارٍ تحميل الإعدادات',
   'settings.error.title': 'تعذّر تحميل إعداداتك',
   'settings.retry': 'إعادة المحاولة',
-  'settings.offline.body': 'غير متصل — تبقى إعداداتك مقروءة، ويمكنك تعديلها عند عودة الشبكة.',
+  'settings.offline.body': 'تبقى إعداداتك مقروءة، ويمكنك تعديلها عند عودة الشبكة.',
   'settings.save.error': 'لم يُحفظ الإعداد.',
   'settings.theme.sync_error': 'المظهر غير متزامن',
   'common.cancel': 'إلغاء',
   'common.close': 'إغلاق',
+  'common.create': 'إنشاء',
 
   'media.video.play': 'تشغيل الفيديو',
   'media.video.pause': 'إيقاف مؤقت',
@@ -882,6 +883,8 @@ const ar = {
   'story.action.views': 'المشاهدات',
   'story.action.share': 'إرسال',
   'story.action.save': 'حفظ',
+  'story.viewer.fullscreen.enter': 'ملء الشاشة',
+  'story.viewer.fullscreen.exit': 'الخروج من ملء الشاشة',
   'story.action.comments': 'التعليقات',
   'story.action.translations': 'الترجمات',
   'story.language.bar': 'اللغات المتاحة',
@@ -1068,6 +1071,7 @@ const ar = {
   ...arStudioChrome,
   ...arEphemeral,
   ...arWriteRestriction,
+  ...arDailyLimit,
   ...arGallery,
   ...arMessageCard,
   ...arConversationCard,

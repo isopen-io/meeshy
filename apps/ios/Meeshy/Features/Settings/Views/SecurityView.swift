@@ -152,6 +152,7 @@ struct SecurityView: View {
             .modifier(SettingsFocusHighlight(isActive: landing == .masterPin))
             activeSessionsSection
             EncryptedDevicesEntry()
+            KernelSettingsEntry()
             Spacer().frame(height: 40)
         }
         .padding(.horizontal, MeeshySpacing.lg)

@@ -2,7 +2,11 @@ import SwiftUI
 import MeeshySDK
 
 /// **Le lecteur d'onde (K35)** : un disque pour lire, une onde qui se remplit et
-/// respire, une durée qui ne bouge pas de place. Le même lecteur pour une voix, un
+/// respire, une durée contourée en son centre. Dès qu'une lecture existe, un
+/// anneau (K09) entoure le disque depuis midi dans le sens horaire, son
+/// pourcentage posé à midi (#21526). L'anneau est INSCRIT dans le cadre du
+/// disque, qui se resserre pour lui : rien ne sort de la rangée, donc rien n'est
+/// rogné par la carte qui porte le lecteur. Le même lecteur pour une voix, un
 /// vocal, le son d'une story.
 ///
 /// Agnostique : des valeurs (`samples`, `progress`, `isPlaying`, `duration`), deux
@@ -72,15 +76,8 @@ public struct MeeshyWavePlayer<Trailing: View>: View {
                                                     isScrubbing: scrubFraction != nil, isEnabled: isEnabled,
                                                     reduceMotion: reduceMotion)
         HStack(spacing: recipe.gap) {
-            disc(recipe: recipe)
+            disc(recipe: recipe, shown: shown)
             wave(recipe: recipe, shown: shown)
-            Text(verbatim: MeeshyWavePlayerRecipe.clockText(duration: duration, progress: shown, isPlaying: isPlaying, clock: clock))
-                .meeshyScaledFont(MeeshyFont.smallSize, design: .monospaced)
-                .monospacedDigit()
-                .lineLimit(1)
-                .frame(minWidth: 34, alignment: .trailing)
-                .foregroundStyle(Color.secondary)
-                .accessibilityHidden(true)
             trailing
         }
         .frame(minHeight: recipe.rowHeight)
@@ -100,26 +97,47 @@ public struct MeeshyWavePlayer<Trailing: View>: View {
     // MARK: - Disque
 
     @ViewBuilder
-    private func disc(recipe: MeeshyWavePlayerRecipe) -> some View {
+    private func disc(recipe: MeeshyWavePlayerRecipe, shown: Double) -> some View {
         let diameter = CGFloat(recipe.discDiameter)
+        let fill = CGFloat(recipe.discFillDiameter)
         if recipe.showsRing {
             MeeshyProgressRing(progress: nil, label: MeeshyWavePlayerWords.stateWord(.buffering, locale: locale),
                                diameter: diameter, tint: .solid(accent), showsPercent: false,
                                tone: glassTone)
         } else {
             Button(action: onToggle) {
-                Image(systemName: recipe.glyph)
+                Image(meeshySymbol: recipe.glyph)
                     .font(MeeshyWavePlayerRecipe.glyphFont(size: recipe.glyphSize))
                     .foregroundStyle(MeeshyColors.indigo950)
                     .frame(width: diameter, height: diameter)
-                    .background(Circle().fill(accent))
+                    .background(Circle().fill(accent).frame(width: fill, height: fill))
             }
             .buttonStyle(MeeshyWaveDiscStyle(pressedScale: recipe.pressedScale, reduceMotion: reduceMotion))
             .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
             .disabled(!recipe.acceptsToggle)
             .accessibilityLabel(MeeshyWavePlayerWords.toggleLabel(label: label, isPlaying: isPlaying, locale: locale))
             .accessibilityValue(MeeshyWavePlayerWords.stateWord(recipe.phaseState, locale: locale) ?? "")
+            .overlay { if recipe.showsProgressRing { progressRing(recipe: recipe, shown: shown) } }
+            .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: recipe.showsProgressRing)
         }
+    }
+
+    /// L'anneau d'avancement, inscrit dans le cadre du disque ; son pourcentage
+    /// repose à midi, sur le trait, sans sortir du cadre ni grossir avec la
+    /// taille de texte. Décoratifs tous deux : l'onde dit la position.
+    private func progressRing(recipe: MeeshyWavePlayerRecipe, shown: Double) -> some View {
+        MeeshyProgressRing(progress: shown, label: nil, diameter: CGFloat(recipe.discDiameter),
+                           tint: .solid(accent), showsPercent: false, tone: glassTone)
+            .overlay(alignment: .top) {
+                if let percent = AudioWaveformChipLaw.ringPercent(fraction: shown, total: duration) {
+                    AudioOutlinedText(text: AudioWaveformChipLaw.percentText(percent, locale: locale),
+                                      size: MeeshyFont.microSize, isDark: colorScheme == .dark)
+                        .equatable()
+                        .dynamicTypeSize(...AudioProgressRingRecipe.percentMaxDynamicTypeSize)
+                        .accessibilityHidden(true)
+                }
+            }
+            .allowsHitTesting(false)
     }
 
     // MARK: - Onde
@@ -135,10 +153,22 @@ public struct MeeshyWavePlayer<Trailing: View>: View {
                     .highPriorityGesture(scrubGesture(width: Double(proxy.size.width)))
                     .allowsHitTesting(onScrub != nil && recipe.acceptsScrub)
             })
+            .overlay { clockLabel(shown: shown) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
             .accessibilityValue(MeeshyWavePlayerWords.position(duration: duration, progress: shown, locale: locale))
             .modifier(MeeshyWaveAdjustable(isActive: onScrub != nil && recipe.acceptsScrub, progress: progress, onScrub: onScrub))
+    }
+
+    /// La durée, contourée au centre de l'onde : le reste en lecture, le total au
+    /// repos. Elle reste lisible pendant un glissement, où elle suit le doigt, et
+    /// le laisse passer.
+    private func clockLabel(shown: Double) -> some View {
+        AudioOutlinedText(text: MeeshyWavePlayerRecipe.clockText(duration: duration, progress: shown, isPlaying: isPlaying, clock: clock),
+                          size: MeeshyFont.smallSize, isDark: colorScheme == .dark)
+            .equatable()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private func scrubGesture(width: Double) -> some Gesture {

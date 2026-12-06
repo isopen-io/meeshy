@@ -20,6 +20,8 @@ les réponses d'erreur n'en reçoivent une miette.
 import re
 from pathlib import Path
 
+from utils.path_guard import resolves_as_direct_child
+
 VOICE_CACHE_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 VOICE_CACHE_ID_REJECTED_MESSAGE = "Voice cache id rejected"
 INVALID_USER_ID_DETAIL = "Invalid user identifier"
@@ -45,6 +47,6 @@ def guard_voice_cache_id(raw: object) -> str:
 def voice_cache_user_dir(voice_cache_dir: Path, raw: object) -> Path:
     """Rend `voice_cache_dir / id`, enfant direct de la racine une fois résolu, sinon lève."""
     candidate = Path(voice_cache_dir) / guard_voice_cache_id(raw)
-    if candidate.resolve().parent != Path(voice_cache_dir).resolve():
+    if not resolves_as_direct_child(voice_cache_dir, candidate):
         raise VoiceCacheIdRejected("outside_cache")
     return candidate

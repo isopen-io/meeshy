@@ -205,7 +205,7 @@ struct NearbyMapScreen: View {
                 }
                 aroundList(now: context.date)
                 endedList
-                MeeshyButton(LocationMapCopy.shareMyPosition, systemImage: "mappin.and.ellipse", kind: .accent,
+                MeeshyButton(LocationMapCopy.shareMyPosition, systemImage: MeeshySymbol.pin, kind: .accent,
                              width: .fill, disabledReason: model.pins.isEmpty ? LocationMapCopy.emptyTitle : nil,
                              action: { sharesMine = true })
                 whoSeesMe

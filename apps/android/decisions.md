@@ -1022,3 +1022,67 @@ charge sert déjà. « Écrire » sur une suggestion passe par le `DirectConvers
 (`SuggestionWriteViewModel`) ; l'hôte `:app` fournit l'ouverture de la conversation à `ContactsScreen`. Le design de
 bannière et le cadre de bannière équipés (`profileDecor.banner`, `bannerFrame`) ne sont pas peints sur ces surfaces :
 leur catalogue vit derrière `:feature:profile`.
+
+## ADR-037 — Les deux gestes du lecteur de stories : appui long = pause, glisser haut = boucle, scène toujours ajustée (#21966, jumelle iOS)
+
+Directive porteur du 2026-12-05 (`docs/product/meeshy-reader-modele.md` § « Les deux gestes du lecteur de stories »),
+référence iOS. Elle supplante la couverture du viewport en plein écran (#6806) et la bascule inversée du chrome
+(un appui long en plein écran le révélait).
+
+- **Appui long** : 450 ms (`STORY_HOLD_MILLIS`), tolérance 24 dp (`StoryGestureDecisions.SLOP_DP`). Il fige et masque le
+  chrome ; le relâchement ne relance pas, un second appui long ou un toucher de bord relance.
+- **Glisser vers le haut** : la session plein écran est une cause de BOUCLE (`StoryPlaybackCauses.fullscreen`,
+  `StoryPlaybackHold.resolve` : pause > boucle > avance). Un toucher de bord passe à la story voisine et la session
+  reste ; on en sort par glisser bas ou par le menu.
+- **Chrome visible ⇔ ni plein écran, ni pause d'APPUI LONG** (`StoryFullscreenChrome.chromeVisible`). La cause de la
+  pause vit dans `StoryReaderPause` (`:core:model`, prouvée en local) : le double toucher, une interruption du système
+  et un moment de jeu figent sans toucher au chrome. Le lecteur lit la cause sur `StoryViewerViewModel.isHoldPaused`
+  (un `StateFlow`, pas un champ de `StoryViewerUiState` : sa règle d'extension tient). Le composeur épinglé est du
+  chrome : il suit `chromeVisible`, sauf saisie en cours.
+- **La scène 9:16 est ajustée, jamais couverte** : `StoryCanvasFraming` rend l'identité pour `IMMERSIVE` comme pour
+  `FREE` (coins droits) ; seule `CARDED` réduit et arrondit.
+- **Les cotes de la carte sont des dp** : `StoryReaderCanvasLayout.framing` reçoit la densité de l'hôte. Avant ce lot
+  les 72 / 64 / 8 / 22 s'ajoutaient à un viewport en pixels : sur un écran dense la carte mordait sous l'en-tête.
+
+## ADR-038 — Une page de la fenêtre récente n'efface rien sous sa coupe, ni une page vide : ne plus servir n'est pas supprimer (#22313)
+
+Constat de l'audit a posteriori de 279001f405 (2026-12-06). La fenêtre récente élague les messages détenus qu'elle ne
+sert pas et inscrit au coffre l'effacement du clair de chaque message scellé (#14655) ; pour une conversation chiffrée,
+le coffre en est la seule copie. Deux règles élaguaient SOUS la coupe de la page : une page vide déclarait parties toutes
+les lignes détenues avant elle (#18915), et une page courte servie « en entier » (`hasMore` faux, son `total` servi sous
+sa `limit`, une lecture `before` vide) emportait les lignes plus anciennes (279001f405, #19423). Or la passerelle cesse de
+SERVIR des messages vivants quand le plancher d'historique du lecteur avance (`historyVisibleFrom` posé par un
+administrateur de la conversation, une rétrogradation, un rôle de plateforme perdu, `canViewHistory` retiré), et ce
+plancher borne aussi le compte de la page et la lecture `before`. Le même geste effaçait donc pour de bon le clair de
+messages vivants, les miens compris, quand moins de 20 restaient visibles, et rien au-delà.
+
+- **Une page n'efface que ce qui se classe AU-DESSUS de sa coupe** (`RecentWindowPrune.gone`, `MessageCacheSource.prune`).
+  Une page vide n'a pas de coupe : elle n'efface rien.
+- **Aucune « preuve » côté client** : ni la pagination ni une lecture avant la fenêtre ne distinguent « supprimé » de
+  « plus servi », toutes deux étant bornées par le plancher. La suppression sous la coupe attend une preuve POSITIVE
+  servie par la passerelle (#19423, qui dépend de #22315 et #22316).
+- Les preuves positives déjà servies effacent toujours le clair : pierre tombale, expiration servie, vue unique ouverte
+  (`recordServedGone`), événement nommé (`recordNamed`), conversation supprimée (`recordConversation`).
+
+Ce que la décision rouvre, assumé :
+
+| cas | avant #22313 | depuis #22313 |
+|---|---|---|
+| message vivant sous le plancher du lecteur, page courte ou vide | ligne et clair effacés, sans retour | ligne et clair gardés |
+| message supprimé ailleurs, événement manqué, au-dessus de la coupe | élagué, clair effacé | inchangé |
+| message supprimé ailleurs, événement manqué, sous la coupe d'une page courte | élagué (279001f405) | gardé avec son clair jusqu'à #19423, comme avant 279001f405 |
+| message supprimé ailleurs, événement manqué, page vide | élagué (#18915) | gardé avec son clair jusqu'à #19423, comme avant #18915 |
+| historique vidé ailleurs (`clearHistoryBefore`), lignes d'avant la date | élaguées par absence (page vide, A8) | gardées avec leur clair : Android n'applique pas le champ (#22377) ; latent, aucun client n'appelle `clear-history` |
+
+Un clair qui s'attarde se rattrape par la preuve positive ; un clair vivant perdu ne se rattrape pas.
+
+- **« Événement manqué » a une mesure.** Aujourd'hui, la seule preuve positive d'une suppression pour tous est son
+  ÉVÉNEMENT (`message:deleted`), reçu en direct ou rejoué par la file de livraison, qui le garde 48 h au plus et dans la
+  limite de 500 entrées par utilisateur (`packages/shared/types/delivery-queue.ts`). La liste des messages n'en sert jamais
+  la pierre tombale (`messages-list.ts`, `deletedAt: null`). Une absence plus longue, ou une file débordée, laisse la ligne
+  et son clair jusqu'à #19423, dont la piste est `GET /sync?collections=messages` (Android ne demande que `CONVERSATIONS`).
+- **Les gardes.** La page vide : `RecentWindowPruneTest` (« an empty page declares nothing gone… ») et
+  `ServedPlaintextErasureTest` (« an empty window keeps the sealed rows… »). Le retour de A8 : `ServedPlaintextErasureTest`
+  (« a window serving the whole history keeps… ») SEUL. La règle pure ne prend plus aucune affirmation sur l'historique,
+  donc elle ne peut plus l'écrire. Les témoins voisins servent chacun un autre signal tentant (lecture `before` qui trouve
+  ou échoue, `hasMore` vrai, nul ou absent, page pleine) et gardent contre un A8 plus étroit.

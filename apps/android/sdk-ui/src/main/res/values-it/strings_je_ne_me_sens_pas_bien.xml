@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Je ne me sens pas bien » (#18749, SAN-02) : android-only tant que les clés unwell.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="unwell_since">Non si sente bene dalle %1$s</string>
+    <string name="unwell_a11y">%1$s: %2$s</string>
+    <string name="unwell_pill">%1$s non si sente bene</string>
+    <string name="unwell_someone">Una persona del tuo Sangue</string>
+    <string name="unwell_share_person">Avvisare %1$s se non mi sento bene</string>
+    <string name="unwell_share_person_scope">Un segnale «ha bisogno di te» e da quando, al massimo 12 h.</string>
+    <string name="unwell_share_person_needs_consent">Attiva prima «Avvisare il mio Sangue» in Io.</string>
+    <string name="unwell_consent_title">Avvisare il mio Sangue se non mi sento bene</string>
+    <string name="unwell_consent_what">Cosa viene inviato: «ha bisogno di te» e «non si sente bene dalle 14:10».</string>
+    <string name="unwell_consent_who">A chi: a tutto il tuo Sangue, attuale e futuro.</string>
+    <string name="unwell_consent_duration">Per quanto: al massimo 12 h, cancellato appena tocchi «Sto meglio».</string>
+    <string name="unwell_consent_withdraw">Per smettere: disattiva qui. È immediato e lo stato si cancella per tutti.</string>
+    <string name="unwell_consent_minor">Non disponibile prima dei 15 anni.</string>
+    <string name="unwell_consent_stale">Il testo è cambiato. Rileggilo, poi riattivalo.</string>
+    <string name="unwell_consent_first">Leggi l\'accordo qui sotto, poi attivalo.</string>
+    <string name="unwell_failed">Impossibile salvare. Riprova.</string>
+    <string name="unwell_busy">Un attimo, poi riprova.</string>
+    <string name="unwell_declare">Non mi sento bene</string>
+    <string name="unwell_better">Sto meglio</string>
+    <string name="unwell_own_since">Il tuo Sangue è avvisato dalle %1$s</string>
+    <string name="unwell_consent_never">Mai testo libero, mai una misurazione.</string>
+    <string name="unwell_consent_exclude">Puoi escludere ogni persona dal suo profilo.</string>
+</resources>

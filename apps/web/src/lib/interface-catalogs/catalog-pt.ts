@@ -32,6 +32,7 @@ import ptShellLabels from './catalog-pt-shell-labels';
 import ptStudioChrome from './catalog-pt-studio-chrome';
 import ptEphemeral from './catalog-pt-ephemeral';
 import ptWriteRestriction from './catalog-pt-write-restriction';
+import ptDailyLimit from './catalog-pt-daily-limit';
 import ptConversationCard from './catalog-pt-conversation-card';
 import ptContentCard from './catalog-pt-content-card';
 import ptContentOrigin from './catalog-pt-content-origin';
@@ -171,7 +172,6 @@ const pt = {
   'feed.post.original.open': 'Publicação original de {author}',
   /* LES PUBLICATIONS ENREGISTRÉES (#7286) — l'écran `/me/bookmarks` et sa rangée de Réglages › Outils. */
   'bookmarks.title': 'Salvos',
-  'bookmarks.back': 'Voltar às configurações',
   'bookmarks.loading': 'Carregando suas publicações salvas',
   'bookmarks.empty.title': 'Ainda não há publicações salvas',
   'bookmarks.empty.subtitle': 'Toque no marcador abaixo de uma publicação para guardá-la aqui e reler quando quiser.',
@@ -195,7 +195,7 @@ const pt = {
   'starred.messages.notStarrable': 'Esta mensagem não pode ser adicionada aos favoritos',
   'settings.tools.starred': 'Mensagens favoritas',
   'starred.messages.title': 'Mensagens favoritas',
-  'starred.messages.back': 'Voltar às configurações',
+  'starred.messages.remove_all': 'Remover tudo',
   'starred.messages.loading': 'Carregando suas mensagens favoritas',
   'starred.messages.empty.title': 'Nenhuma mensagem favorita',
   'starred.messages.empty.subtitle': 'Mantenha uma mensagem pressionada e escolha “Adicionar aos favoritos” para encontrá-la aqui.',
@@ -502,11 +502,12 @@ const pt = {
   'settings.loading': 'Carregando os ajustes',
   'settings.error.title': 'Não foi possível carregar seus ajustes',
   'settings.retry': 'Tentar de novo',
-  'settings.offline.body': 'Sem conexão — seus ajustes continuam visíveis; você poderá alterá-los quando a rede voltar.',
+  'settings.offline.body': 'Seus ajustes continuam visíveis; você poderá alterá-los quando a rede voltar.',
   'settings.save.error': 'O ajuste não foi salvo.',
   'settings.theme.sync_error': 'Tema não sincronizado',
   'common.cancel': 'Cancelar',
   'common.close': 'Fechar',
+  'common.create': 'Criar',
 
   'media.video.play': 'Reproduzir vídeo',
   'media.video.pause': 'Pausar',
@@ -889,6 +890,8 @@ const pt = {
   'story.action.views': 'Visualizações',
   'story.action.share': 'Enviar',
   'story.action.save': 'Guardar',
+  'story.viewer.fullscreen.enter': 'Ecrã inteiro',
+  'story.viewer.fullscreen.exit': 'Sair do ecrã inteiro',
   'story.action.comments': 'Comentários',
   'story.action.translations': 'Traduções',
   'story.language.bar': 'Idiomas disponíveis',
@@ -1075,6 +1078,7 @@ const pt = {
   ...ptStudioChrome,
   ...ptEphemeral,
   ...ptWriteRestriction,
+  ...ptDailyLimit,
   ...ptGallery,
   ...ptMessageCard,
   ...ptConversationCard,

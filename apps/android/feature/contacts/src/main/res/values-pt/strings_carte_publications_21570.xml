@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La carte montre les publications proches et règle le partage de ma position (#21570, #21572, #21573, #21574). -->
+<resources>
+    <string name="map_publications_mode_a11y">Publicações: %1$s</string>
+    <string name="map_publications_mode_density">Densidade</string>
+    <string name="map_publications_mode_pins">Pinos</string>
+    <string name="map_publications_mode_list">Lista</string>
+    <string name="map_publication_kind_post">Posts</string>
+    <string name="map_publication_kind_reel">Reels</string>
+    <string name="map_publication_kind_story">Histórias</string>
+    <string name="map_publication_open_post">Abrir o post</string>
+    <string name="map_publication_open_reel">Abrir o reel</string>
+    <string name="map_publication_open_story">Abrir a história</string>
+    <string name="map_publications_list_title">Publicações próximas</string>
+    <string name="map_publications_stacked">Publicações aqui: %1$d</string>
+    <string name="map_self_pin">A minha localização</string>
+    <string name="map_self_title">A minha localização</string>
+    <string name="map_self_viewers_title">Quem me vê</string>
+    <string name="map_self_viewers_empty">Ninguém vê a tua localização</string>
+    <string name="map_self_share">Partilhar a minha localização</string>
+    <string name="map_self_settings">O que vai com a minha localização</string>
+    <string name="map_self_viewer_until">%1$s · até às %2$s</string>
+    <string name="map_share_title">Partilhar a minha localização</string>
+    <string name="map_share_people">Com quem</string>
+    <string name="map_share_precision">O que veem</string>
+    <string name="map_share_duration">Durante quanto tempo</string>
+    <string name="map_share_one_hour">1 h</string>
+    <string name="map_share_eight_hours">8 h</string>
+    <string name="map_share_send">Partilhar</string>
+    <string name="map_share_stop">Deixar de partilhar com %1$s</string>
+    <string name="map_share_empty">Ainda ninguém nos teus círculos</string>
+    <string name="map_share_denied">O acesso à localização está desligado</string>
+    <string name="map_share_unavailable">A tua localização não está disponível</string>
+    <string name="map_share_refused">A partilha foi recusada</string>
+    <string name="map_share_stop_pending">A paragem será enviada quando voltares a ter rede</string>
+    <string name="map_share_replace_title">Mostrar a tua localização real?</string>
+    <string name="map_share_replace_message">Outro dispositivo mostra um ponto escolhido. A tua substitui-o.</string>
+    <string name="map_share_replace_confirm">Mostrar a minha localização real</string>
+    <string name="map_share_replace_keep">Manter o ponto escolhido</string>
+    <string name="map_zone_title">Publicações desta zona</string>
+    <string name="map_zone_open">Abrir as publicações desta zona</string>
+</resources>

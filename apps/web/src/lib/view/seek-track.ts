@@ -65,3 +65,20 @@ export function keyboardSeekTarget(params: {
       return null;
   }
 }
+
+export const readsRightToLeft = (element: Element): boolean => getComputedStyle(element).direction === 'rtl';
+
+/** La fraction visée sur une piste DANS SON SENS DE LECTURE : en RTL, le début est à droite. */
+export function seekFractionIn(element: Element, clientX: number): number {
+  const box = element.getBoundingClientRect();
+  const raw = seekFraction({ clientX, left: box.left, width: box.width });
+  return readsRightToLeft(element) ? 1 - raw : raw;
+}
+
+const MIRRORED_KEY: Readonly<Record<string, string>> = { ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' };
+
+/** `keyboardSeekTarget` dans le sens de lecture de la piste : en RTL, la flèche gauche avance. */
+export function keyboardSeekTargetIn(element: Element, params: Parameters<typeof keyboardSeekTarget>[0]): number | null {
+  const key = readsRightToLeft(element) ? (MIRRORED_KEY[params.key] ?? params.key) : params.key;
+  return keyboardSeekTarget({ ...params, key });
+}

@@ -29,4 +29,5 @@
     <string name="media_permission_contacts_denied_title">Kontaktzugriff verweigert</string>
     <string name="media_permission_contacts_denied_body">Um Freunde zu finden, die schon auf Meeshy sind, aktivieren Sie „Kontakte“ für Meeshy unter Einstellungen &gt; Berechtigungen.</string>
     <string name="media_permission_contacts_denied_message">Kontakte verweigert — in den Einstellungen erlauben</string>
+    <string name="media_permission_activity_rationale_body">Meeshy zählt deine Schritte und erkennt deine Fortbewegung für dein Blut, wenn du es aktivierst.</string>
 </resources>

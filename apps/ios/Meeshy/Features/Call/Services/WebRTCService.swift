@@ -3,33 +3,6 @@ import AVFoundation
 import os
 import MeeshySDK
 
-// MARK: - WebRTC Service Delegate
-
-protocol WebRTCServiceDelegate: AnyObject {
-    func webRTCService(_ service: WebRTCService, didGenerateCandidate candidate: IceCandidate)
-    func webRTCService(_ service: WebRTCService, didChangeConnectionState state: PeerConnectionState)
-    func webRTCServiceDidConnect(_ service: WebRTCService)
-    func webRTCServiceDidDisconnect(_ service: WebRTCService)
-    func webRTCService(_ service: WebRTCService, didChangeQualityLevel level: VideoQualityLevel, from previous: VideoQualityLevel)
-    func webRTCService(_ service: WebRTCService, didReceiveRemoteVideoTrack track: Any)
-    func webRTCService(_ service: WebRTCService, didReceiveTranscriptionData data: Data)
-    /// Periodic stats tick (every `statsIntervalSeconds`) carrying cumulative
-    /// data usage, the current quality level, and the interval packet-loss
-    /// percentage (0–100) — reported to the gateway so the call-summary message
-    /// can surface "data spent · network quality" and drive loss alerts.
-    func webRTCService(_ service: WebRTCService, didCollectStats stats: CallStats, level: VideoQualityLevel, packetLossPercent: Double)
-    /// C3 — la caméra locale a cessé (ou repris) de délivrer des frames, sur
-    /// interruption de l'`AVCaptureSession`. Seul fait probant : le passage en
-    /// arrière-plan n'éteint PAS la caméra quand un PiP système est actif.
-    func webRTCService(_ service: WebRTCService, didChangeCameraInterruption interrupted: Bool)
-}
-
-extension WebRTCServiceDelegate {
-    // Optional by default — only CallManager needs the stats tick.
-    func webRTCService(_ service: WebRTCService, didCollectStats stats: CallStats, level: VideoQualityLevel, packetLossPercent: Double) {}
-    func webRTCService(_ service: WebRTCService, didChangeCameraInterruption interrupted: Bool) {}
-}
-
 // MARK: - WebRTC Service
 
 // Audit P1-3 — marked `@MainActor` so all mutable state (`connectionState`,
@@ -51,7 +24,7 @@ final class WebRTCService {
     var localVideoTrack: Any? { client.localVideoTrack }
     var remoteVideoTrack: Any? { client.remoteVideoTrack }
 
-    private let client: any WebRTCClientProviding
+    let client: any WebRTCClientProviding
     private var iceCandidateBuffer: [IceCandidate] = []
     private var hasRemoteDescription = false
     /// SDP de la réponse distante déjà appliquée (ou en cours d'application).
@@ -65,7 +38,7 @@ final class WebRTCService {
     /// l'appelant la renvoie quand notre réponse tarde : un rejeu exact reçoit
     /// la MÊME réponse, sans renégocier.
     private var answeredRemoteOffer = AnsweredRemoteOffer()
-    private(set) var connectionState: PeerConnectionState = .new
+    var connectionState: PeerConnectionState = .new
     // Tracks the in-flight flush task so it can be cancelled when the
     // connection is closed — prevents post-teardown addIceCandidate calls
     // against a disposed RTCPeerConnection (which throw and log spurious errors).
@@ -126,7 +99,7 @@ final class WebRTCService {
     // §3.2 — debounce window for transient `.disconnected` blips. Cancelled
     // the moment the connection recovers (`.connected`) or decisively fails
     // (`.failed`/`.closed`, which fire `webRTCServiceDidDisconnect` at once).
-    private var disconnectDebounceTask: Task<Void, Never>?
+    var disconnectDebounceTask: Task<Void, Never>?
 
     init(
         client: (any WebRTCClientProviding)? = nil,
@@ -549,7 +522,7 @@ final class WebRTCService {
     /// floored to a low resolution/bitrate (360p15 @ 100 kbps) rather than killed
     /// — `degradationPreference = .maintainFramerate` + low caps handle severe
     /// congestion gracefully without desyncing the peer.
-    private func applyVideoQuality(_ level: VideoQualityLevel) {
+    func applyVideoQuality(_ level: VideoQualityLevel) {
         if survivalFloorActive {
             applySurvivalFloorEncoding()
             return
@@ -791,137 +764,5 @@ final class WebRTCService {
                 }
             }
         }
-    }
-}
-
-// MARK: - WebRTCClientDelegate
-
-extension WebRTCService: WebRTCClientDelegate {
-    // Audit P1-3 — every delegate method is `nonisolated` (because the
-    // protocol is not @MainActor and the caller — P2PWebRTCClient — invokes
-    // these from `DispatchQueue.main.async`, not from the MainActor
-    // isolation domain). They hop to MainActor via `Task` to mutate state
-    // safely.
-    nonisolated func webRTCClient(_ client: any WebRTCClientProviding, didGenerateCandidate candidate: IceCandidate) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.delegate?.webRTCService(self, didGenerateCandidate: candidate)
-        }
-    }
-
-    nonisolated func webRTCClient(_ client: any WebRTCClientProviding, didChangeConnectionState state: PeerConnectionState) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.connectionState = state
-            self.delegate?.webRTCService(self, didChangeConnectionState: state)
-
-            switch state {
-            case .connected:
-                // Recovered (or first connect) — cancel any pending disconnect
-                // debounce so a transient blip that healed does not fire.
-                self.disconnectDebounceTask?.cancel()
-                self.disconnectDebounceTask = nil
-                self.delegate?.webRTCServiceDidConnect(self)
-            case .disconnected:
-                // §3.2 — debounce: only escalate to the FSM if still
-                // disconnected after the window. Transient ICE blips self-heal.
-                self.scheduleDisconnectEscalation()
-            case .failed, .closed:
-                // Decisive — escalate immediately.
-                self.disconnectDebounceTask?.cancel()
-                self.disconnectDebounceTask = nil
-                self.delegate?.webRTCServiceDidDisconnect(self)
-            case .connecting, .new:
-                // No longer in a settled-disconnected state — drop the debounce.
-                self.disconnectDebounceTask?.cancel()
-                self.disconnectDebounceTask = nil
-            }
-        }
-    }
-
-    /// §3.2 — fire `webRTCServiceDidDisconnect` only if the connection is still
-    /// `.disconnected` after `disconnectDebounceSeconds`. Re-arming cancels the
-    /// previous task so the window always reflects the latest `.disconnected`.
-    private func scheduleDisconnectEscalation() {
-        disconnectDebounceTask?.cancel()
-        disconnectDebounceTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            guard await cancellableSleep(for: .seconds(QualityThresholds.disconnectDebounceSeconds)), !Task.isCancelled else { return }
-            guard self.connectionState == .disconnected else { return }
-            Logger.webrtc.info("disconnect debounce elapsed — escalating to reconnect")
-            self.delegate?.webRTCServiceDidDisconnect(self)
-        }
-    }
-
-    nonisolated func webRTCClient(_ client: any WebRTCClientProviding, didReceiveRemoteVideoTrack track: sending Any) {
-        Logger.webrtc.info("Remote video track received")
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.delegate?.webRTCService(self, didReceiveRemoteVideoTrack: track)
-        }
-    }
-
-    nonisolated func webRTCClient(_ client: any WebRTCClientProviding, didReceiveRemoteAudioTrack track: sending Any) {
-        Logger.webrtc.info("Remote audio track received")
-    }
-
-    nonisolated func webRTCClient(_ client: any WebRTCClientProviding, didReceiveDataChannelMessage data: Data) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.delegate?.webRTCService(self, didReceiveTranscriptionData: data)
-        }
-    }
-
-    nonisolated func webRTCClient(_ client: any WebRTCClientProviding, didChangeCameraInterruption interrupted: Bool) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.delegate?.webRTCService(self, didChangeCameraInterruption: interrupted)
-        }
-    }
-}
-
-// MARK: - Screen share (#8063)
-
-extension WebRTCService: ScreenShareVideoRouting {
-    func beginScreenShareTrack() async throws -> ScreenShareTrackActivation {
-        #if canImport(WebRTC)
-        guard let client = client as? P2PWebRTCClient else { throw WebRTCError.notSupported }
-        return try await client.beginScreenShareTrack()
-        #else
-        throw WebRTCError.notSupported
-        #endif
-    }
-
-    func endScreenShareTrack(restoreCamera: Bool) async -> Bool {
-        #if canImport(WebRTC)
-        guard let client = client as? P2PWebRTCClient else { return false }
-        let needsRenegotiation = await client.endScreenShareTrack(restoreCamera: restoreCamera)
-        // La caméra rebranchée reprend le palier de qualité COURANT (et le gel
-        // de survie s'il est actif), jamais l'encodage par défaut — même
-        // raison que `upgradeToVideo`.
-        if restoreCamera { applyVideoQuality(currentQualityLevel) }
-        return needsRenegotiation
-        #else
-        return false
-        #endif
-    }
-}
-
-/// Une offre distante et la réponse qu'on lui a donnée. Une offre identique à
-/// l'octet près est un REJEU (la passerelle à la jonction, l'appelant dont
-/// l'accusé tarde) : une nouvelle négociation porte toujours une nouvelle
-/// version de session (`o=`), donc un autre texte.
-struct AnsweredRemoteOffer {
-    private let offerSDP: String?
-    private let answer: SessionDescription?
-
-    init(offerSDP: String? = nil, answer: SessionDescription? = nil) {
-        self.offerSDP = offerSDP
-        self.answer = answer
-    }
-
-    func answer(replaying offer: SessionDescription) -> SessionDescription? {
-        guard let offerSDP, offer.sdp == offerSDP else { return nil }
-        return answer
     }
 }

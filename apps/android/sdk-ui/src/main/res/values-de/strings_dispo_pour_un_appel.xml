@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Dispo pour un appel » (#18743, TEL-07) : android-only tant que les clés callAvailability.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="call_availability_title">Erreichbar für einen Anruf</string>
+    <string name="call_availability_who">Deine Freunde sehen es; schließ jemanden im Profil aus. Endet von selbst.</string>
+    <string name="call_availability_hour">1 Stunde</string>
+    <string name="call_availability_evening">Heute Abend</string>
+    <string name="call_availability_own_until">Erreichbar bis %1$s</string>
+    <string name="call_availability_end">Nicht mehr erreichbar</string>
+    <string name="call_availability_until">Erreichbar für einen Anruf bis %1$s</string>
+    <string name="call_availability_a11y">%1$s: %2$s</string>
+    <string name="call_availability_pill">%1$s ist für einen Anruf erreichbar</string>
+    <string name="call_availability_someone">Jemand</string>
+    <string name="call_availability_share_person">Anzeigen, wann ich für einen Anruf erreichbar bin</string>
+    <string name="call_availability_share_person_scope">Nur bis wann, sonst nichts.</string>
+    <string name="call_availability_failed">Speichern fehlgeschlagen. Versuch es erneut.</string>
+    <string name="call_availability_busy">Einen Moment, dann erneut versuchen.</string>
+</resources>

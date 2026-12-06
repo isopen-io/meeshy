@@ -77,10 +77,11 @@ extension MeeshyUser {
         )
     }
 
-    /// Une réponse de MOI qui ne porte ni ville ni cercle (`/auth/me`, rafraîchissement de jeton — ces routes ne les
-    /// servent pas encore) garde ceux que je tiens : sans cela, chaque revalidation effacerait ma ville à l'écran.
+    /// Une réponse de MOI qui OMET la ville et son cercle (connexion, ancien serveur, `?fields=` qui les exclut) garde
+    /// ceux que je tiens : sans cela, chaque revalidation effacerait ma ville à l'écran. Une réponse qui les sert, même
+    /// à `null` (`/me`, `/auth/me`, `/auth/refresh` depuis #19389), fait foi : un effacement fait ailleurs arrive (#22061).
     public func carryingDeclaredCity(from local: MeeshyUser?) -> MeeshyUser {
-        guard city == nil, cityCircle == nil, let local, local.id == id,
+        guard !$city.wasServed, !$cityCircle.wasServed, let local, local.id == id,
               local.city != nil || local.cityCircle != nil else { return self }
         return withDeclaredCity(local.city, circle: local.declaredCityCircle)
     }

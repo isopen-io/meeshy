@@ -114,22 +114,16 @@ extension ConversationView {
                 }
             }
             Spacer()
-            Button {
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+            MeeshyGlassButton(
+                systemImage: "xmark",
+                label: String(localized: "conversation.view.composer.cancel_reply", defaultValue: "Annuler la réponse", bundle: .main),
+                size: .s32
+            ) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     ReplyContextCleaner(conversationId: viewModel.conversationId)
                         .clear(pendingReplyReference: &composerState.pendingReplyReference)
                 }
-            } label: {
-                Image(systemName: "xmark")
-                    // Doctrine 82i : glyphe de chrome dans un cadre tap fixe 24×24 → figé.
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(theme.textMuted)
-                    .frame(width: 24, height: 24)
-                    .background(Circle().fill(MeeshyColors.surfaceFill(isDark: isDark)))
-                    .meeshyTapTarget()
-                    .padding(-MeeshyTapTarget.inset(forVisualSide: 24))
             }
-            .accessibilityLabel(String(localized: "conversation.view.composer.cancel_reply", defaultValue: "Annuler la réponse", bundle: .main))
         }
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)
@@ -163,11 +157,6 @@ extension ConversationView {
                 .fill(MeeshyColors.warning)
                 .frame(width: 3, height: 36)
 
-            Image(systemName: "pencil")
-                .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .semibold))
-                .foregroundStyle(MeeshyColors.warning)
-                .accessibilityHidden(true)
-
             VStack(alignment: .leading, spacing: 2) {
                 Text(String(localized: "conversation.view.composer.edit_message", defaultValue: "Modifier le message", bundle: .main))
                     .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
@@ -181,19 +170,13 @@ extension ConversationView {
 
             Spacer()
 
-            Button {
+            MeeshyGlassButton(
+                systemImage: "xmark",
+                label: String(localized: "conversation.view.composer.cancel_edit", defaultValue: "Annuler la modification", bundle: .main),
+                size: .s32
+            ) {
                 cancelEdit()
-            } label: {
-                Image(systemName: "xmark")
-                    // Doctrine 82i : glyphe de chrome dans un cadre tap fixe 24×24 → figé.
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(theme.textMuted)
-                    .frame(width: 24, height: 24)
-                    .background(Circle().fill(MeeshyColors.surfaceFill(isDark: isDark)))
-                    .meeshyTapTarget()
-                    .padding(-MeeshyTapTarget.inset(forVisualSide: 24))
             }
-            .accessibilityLabel(String(localized: "conversation.view.composer.cancel_edit", defaultValue: "Annuler la modification", bundle: .main))
         }
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)
@@ -250,7 +233,7 @@ extension ConversationView {
     }
 
     func cancelEdit() {
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             composerState.editingMessageId = nil
             composerState.editingOriginalContent = nil
             // Restitue le brouillon sauvegardé par `beginEdit` — ne le vide
@@ -419,7 +402,7 @@ extension ConversationView {
                 )
 
             VStack(spacing: 1) {
-                Image(systemName: "mappin.circle.fill")
+                Image(meeshySymbol: MeeshySymbol.pin)
                     // Doctrine 86i : glyphe décoratif borné par la vignette fixe 40×40 → figé + masqué.
                     .font(.system(size: 18))
                     .foregroundStyle(MeeshyColors.success, MeeshyColors.success.opacity(MeeshyOpacity.light))
@@ -526,7 +509,7 @@ extension ConversationView {
         .frame(maxWidth: .infinity)
         .padding(.vertical, MeeshySpacing.md + 2)
         .padding(.horizontal, MeeshySpacing.lg)
-        .background(.ultraThinMaterial)
+        .background { Color.clear.meeshyGlass(in: Rectangle()).ignoresSafeArea(edges: .bottom) }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("conversation.composer.minorGlobal")
     }
@@ -543,7 +526,7 @@ extension ConversationView {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, MeeshySpacing.md + 2)
-        .background(.ultraThinMaterial)
+        .background { Color.clear.meeshyGlass(in: Rectangle()).ignoresSafeArea(edges: .bottom) }
     }
 
     // MARK: - Blocked Conversation Composer Zone
@@ -579,6 +562,6 @@ extension ConversationView {
         .frame(maxWidth: .infinity)
         .padding(.vertical, MeeshySpacing.lg)
         .padding(.horizontal, MeeshySpacing.xxl)
-        .background(.ultraThinMaterial)
+        .background { Color.clear.meeshyGlass(in: Rectangle()).ignoresSafeArea(edges: .bottom) }
     }
 }

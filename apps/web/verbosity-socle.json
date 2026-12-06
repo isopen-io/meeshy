@@ -105,8 +105,8 @@
       "firstScreen": 29
     },
     "c-conversation": {
-      "total": 136,
-      "firstScreen": 103
+      "total": 137,
+      "firstScreen": 104
     },
     "calls": {
       "total": 79,
@@ -141,7 +141,7 @@
       "firstScreen": 83
     },
     "discover": {
-      "total": 119,
+      "total": 122,
       "firstScreen": 70
     },
     "download": {
@@ -173,8 +173,8 @@
       "firstScreen": 86
     },
     "links-affiliate": {
-      "total": 38,
-      "firstScreen": 38
+      "total": 41,
+      "firstScreen": 41
     },
     "links-affiliate-new": {
       "total": 27,
@@ -202,10 +202,10 @@
     },
     "login": {
       "total": 50,
-      "firstScreen": 47
+      "firstScreen": 48
     },
     "me": {
-      "total": 272,
+      "total": 548,
       "firstScreen": 69
     },
     "me-bookmarks": {
@@ -253,8 +253,8 @@
       "firstScreen": 110
     },
     "me-progression-succes": {
-      "total": 50,
-      "firstScreen": 50
+      "total": 51,
+      "firstScreen": 51
     },
     "me-progression-tableau-de-bord": {
       "total": 170,
@@ -289,7 +289,7 @@
       "firstScreen": 74
     },
     "privacy": {
-      "total": 1781,
+      "total": 1796,
       "firstScreen": 98
     },
     "reels": {
@@ -311,6 +311,14 @@
     "settings-notifications": {
       "total": 16,
       "firstScreen": 16
+    },
+    "settings-notifications-volet": {
+      "total": 188,
+      "firstScreen": 92
+    },
+    "settings-confidentialite": {
+      "total": 145,
+      "firstScreen": 99
     },
     "settings-securite": {
       "total": 52,
@@ -341,7 +349,7 @@
       "firstScreen": 13
     },
     "terms": {
-      "total": 630,
+      "total": 734,
       "firstScreen": 120
     },
     "welcome": {
@@ -354,17 +362,29 @@
     }
   },
   "releves": {
-    "login": {
+    "c-conversation": {
       "de": {
-        "total": 37,
-        "firstScreen": 37
+        "total": 136,
+        "firstScreen": 103
       },
       "a": {
+        "total": 137,
+        "firstScreen": 104
+      },
+      "motif": "L'avant-épure ne portait ni le pourcentage d'avancement d'un vocal (« 0 % » à 12 h de l'anneau, le geste qui ouvre le plein écran), ni la citation d'un média sur une ligne (#18392, dont le budget dépassait déjà ce plafond d'un mot au premier écran) : deux repères, pas un retour du bavardage",
+      "issue": 21529
+    },
+    "login": {
+      "de": {
         "total": 50,
         "firstScreen": 47
       },
-      "motif": "L'avant-épure ne nommait pas l'écran et gardait le geste du lien e-mail derrière un (i) : le titre « Connexion » et la phrase du lien sont des repères, pas un retour du bavardage",
-      "issue": 17584
+      "a": {
+        "total": 50,
+        "firstScreen": 48
+      },
+      "motif": "Glissement arithmétique de #17584 : l'entrée « releves » du BUDGET annonce 50/48 pour ce relèvement, celle du PLAFOND 50/47, pour un seul et même repère (le titre « Connexion » et la phrase du lien e-mail, que l'avant-épure gardait derrière un (i)). La mesure du gate est « 50 mots · 48 au premier écran » : le plafond porte le chiffre fautif. Corrigé sous #22433, qui rend le plafond vérifiable à chaque run. Relèvement précédent (#17584, 37/37 → 50/47) : L'avant-épure ne nommait pas l'écran et gardait le geste du lien e-mail derrière un (i) : le titre « Connexion » et la phrase du lien sont des repères, pas un retour du bavardage",
+      "issue": 22433
     },
     "auth-magic-link": {
       "de": {
@@ -392,15 +412,15 @@
     },
     "me": {
       "de": {
-        "total": 164,
+        "total": 524,
         "firstScreen": 69
       },
       "a": {
-        "total": 272,
+        "total": 548,
         "firstScreen": 69
       },
-      "motif": "L’avant-épure ne portait ni « Mes cercles » (la structure sociale de Meeshy, ses cinq niveaux et ce qui attend ma réponse), ni « Mon activité », ni « Mes contenus » : la directive porteur du 2026-11-15 les pose sur ma fiche, où ils remplacent les statistiques à part, « Membre depuis » et l’onglet Activité (#18593, iso #18590) ; puis la carte « Mon téléphone » de la branche TEL/ACT (#18739, #18740, #18742, +108) : L’avant-épure ne portait aucun accord explicite : le texte d’un consentement (quoi, à qui, comment le retirer) doit se lire en entier avant l’interrupteur, jamais derrière un (i) ; le mode de déplacement (#18742, +50) dit de même quoi, à qui et comment l’arrêter avant sa coupure globale",
-      "issue": 18593
+      "motif": "L’avant-épure ne portait aucun accord à une donnée de santé : « Je ne me sens pas bien » (#18749, +122) doit dire en entier, avant l’interrupteur, ce qui part, à qui, combien de temps, que le serveur le voit, le 112 et comment le retirer — jamais derrière un (i) ; et « Partager mes pas du jour » (#18750, +130) doit dire de même, en entier et avant l’interrupteur, ce qui part, à qui, combien de temps, que le serveur le voit, d’où viennent les pas et comment l’arrêter ; puis la section « Dispo pour un appel » (#18743, +24, hors du premier écran) : la phrase courte que la spécification exige à côté du geste — qui la voit (mes Amis), que chacun s’en exclut depuis sa fiche et qu’elle s’éteint seule — puis les deux choix d’un tap « 1 heure » et « Ce soir ». La replier sous un (i) ferait poser un statut visible sans savoir à qui",
+      "issue": 18743
     },
     "account-deletion": {
       "de": {
@@ -500,28 +520,87 @@
     },
     "privacy": {
       "de": {
-        "total": 1725,
-        "firstScreen": 76
-      },
-      "a": {
         "total": 1781,
         "firstScreen": 98
       },
-      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 21170
+      "a": {
+        "total": 1796,
+        "firstScreen": 98
+      },
+      "motif": "Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 1725/76 → 1781/98) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 22384
     },
     "terms": {
       "de": {
-        "total": 587,
-        "firstScreen": 97
-      },
-      "a": {
         "total": 630,
         "firstScreen": 120
       },
-      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 21170
+      "a": {
+        "total": 734,
+        "firstScreen": 120
+      },
+      "motif": "Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 587/97 → 630/120) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 22384
     },
-    "discover": {"de": {"total": 70, "firstScreen": 70}, "a": {"total": 119, "firstScreen": 70}, "motif": "L'avant-épure montrait un onglet sur quatre ; la vue Amis est une liste qui porte les trois paniers à la fois (à répondre, suggestions, en attente) — ses lignes de personnes sont un contenu que l'avant-épure rangeait derrière des onglets, pas un retour du bavardage ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21317}
+    "discover": {
+      "de": {
+        "total": 119,
+        "firstScreen": 70
+      },
+      "a": {
+        "total": 122,
+        "firstScreen": 70
+      },
+      "motif": "#21589 : la vue Amis ouvre « Mes amis » et les cercles par les deux tuiles « Mon réseau » posées en tête, comme iOS — un titre de section et deux libellés d'un mot (« Amis », « Cercles »), pendant que le lien « Cercles » quitte l'en-tête : trois mots de repère de navigation, pas de prose ; Relèvement précédent (#21317, 70 → 119) : L'avant-épure montrait un onglet sur quatre ; la vue Amis est une liste qui porte les trois paniers à la fois (à répondre, suggestions, en attente) — ses lignes de personnes sont un contenu que l'avant-épure rangeait derrière des onglets, pas un retour du bavardage ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose",
+      "issue": 21589
+    },
+    "settings-notifications-volet": {
+      "de": {
+        "total": 0,
+        "firstScreen": 0
+      },
+      "a": {
+        "total": 188,
+        "firstScreen": 92
+      },
+      "motif": "Vue née après l'épure, d'une partie de l'accueil des réglages (387/106 avant l'épure) : ses bascules en sortent. Son plafond est celui de la parité avec NotificationSettingsView d'iOS — vingt-huit bascules nommées sous quatre titres de section, aucune phrase d'explication — et le premier écran garde celui de sa naissance",
+      "issue": 21807
+    },
+    "settings-confidentialite": {
+      "de": {
+        "total": 139,
+        "firstScreen": 99
+      },
+      "a": {
+        "total": 145,
+        "firstScreen": 99
+      },
+      "motif": "Le réglage « Joindre ma ville à mes publications » rejoint la confidentialité (parité avec PrivacySettingsView d'iOS, section « Publications ») : un interrupteur nommé, son explication rangée derrière un (i) ; le premier écran ne bouge pas. Relèvement précédent (#21807, 0 → 139) : Vue née après l'épure, d'une partie de l'accueil des réglages (387/106 avant l'épure). Son plafond est celui de la parité avec PrivacySettingsView d'iOS : la section « Données » et sa bascule « Analytique », et le résumé d'une ligne du chiffrement dont le détail vit derrière un (i)",
+      "issue": 22373
+    },
+    "me-progression-succes": {
+      "de": {
+        "total": 50,
+        "firstScreen": 50
+      },
+      "a": {
+        "total": 51,
+        "firstScreen": 51
+      },
+      "motif": "L'avant-épure ne portait pas de porte vers le carnet des règles : « Comment ça marche » (#18426) mène à l'entrée des hauts faits, le repère qui permet de garder l'explication hors de la page",
+      "issue": 22003
+    },
+    "links-affiliate": {
+      "de": {
+        "total": 38,
+        "firstScreen": 38
+      },
+      "a": {
+        "total": 41,
+        "firstScreen": 41
+      },
+      "motif": "L’avant-épure ne portait pas les titres comptés « Mes filleuls » et « Mes liens » d’AffiliateView sur iOS : deux repères de section, pas un retour du bavardage",
+      "issue": 21955
+    }
   }
 }

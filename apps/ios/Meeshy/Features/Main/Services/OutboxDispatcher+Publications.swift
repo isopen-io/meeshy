@@ -158,7 +158,7 @@ extension OutboxDispatcher {
             // `PublishIntent`), et mourait ici : ni `CreatePostPayload` ni ce
             // corps ne le portaient, si bien que l'auteur croyait décider et
             // le serveur ne l'apprenait jamais.
-            allowSoundExtraction: payload.allowSoundExtraction, commentsDisabled: payload.commentsDisabled
+            allowSoundExtraction: payload.allowSoundExtraction, commentsDisabled: payload.commentsDisabled, communityId: payload.communityId, originPosition: await PublicationOriginRule.resolved(carried: payload.originPosition) { await PublicationOriginLocator.live.origin() }
         )
         // #10321 — dernier point de contrôle : une publication retirée ne part pas.
         try await OfflineQueue.shared.throwIfPublicationCancelled(outboxId: record.id)

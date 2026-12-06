@@ -93,3 +93,31 @@ describe('forAdministration', () => {
     },
   );
 });
+
+/**
+ * #21562 — LE COFFRE MY KERNEL. Le registre classe l'ACTEUR, jamais le SUJET :
+ * un essai raté et une pause CONCERNENT le titulaire et sont l'œuvre de qui a
+ * essayé. Lui servir cette trace lui livrerait l'adresse d'un tiers.
+ */
+describe('coffre My Kernel — l’acteur, jamais le sujet', () => {
+  it.each(['KERNEL_CREATED', 'KERNEL_UNLOCKED', 'KERNEL_CODE_CHANGED', 'KERNEL_CATEGORY_CODE_CHANGED'])(
+    '%s : la preuve est faite, le titulaire voit sa trace',
+    (type) => {
+      expect(forAccountHolder(event(type))).toMatchObject({ ipAddress: '198.51.100.9', geoLocation: 'Lyon, France' });
+    },
+  );
+
+  it.each(['KERNEL_UNLOCK_FAILED', 'KERNEL_LOCKED', 'KERNEL_DESTROYED'])(
+    '%s : masqué au titulaire — la trace est celle de qui a essayé',
+    (type) => {
+      expect(forAccountHolder(event(type))).toMatchObject({ ipAddress: null, userAgent: null, geoLocation: null, deviceFingerprint: null });
+    },
+  );
+
+  it.each(['KERNEL_UNLOCK_FAILED', 'KERNEL_LOCKED', 'KERNEL_DESTROYED'])(
+    '%s : servi à l’administration — c’est ce qu’une enquête cherche',
+    (type) => {
+      expect(forAdministration(event(type))).toMatchObject({ ipAddress: '198.51.100.9' });
+    },
+  );
+});

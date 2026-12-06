@@ -49,16 +49,14 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 const mockCheckLimit = jest.fn<() => Promise<boolean>>();
+// #22036 — double de module ENTIER : vraie table des budgets + port complet.
 jest.mock('../../../utils/socket-rate-limiter', () => {
-  return {
-    SocketRateLimiter: jest.fn().mockImplementation(() => ({
-      checkLimit: mockCheckLimit,
-      destroy: jest.fn(),
-    })),
-    SOCKET_RATE_LIMITS: {
-      MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    },
-  };
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: unknown[]) => mockCheckLimit(...(a as [])) },
+    instance: { checkLimit: mockCheckLimit },
+  });
 });
 
 // Import after mocks
@@ -130,7 +128,7 @@ function createMockPrisma(commentAuthorId: string = USER_ID) {
       findFirst: jest.fn(),
     },
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
-    user: { findMany: jest.fn<any>().mockResolvedValue([]), findUnique: jest.fn<any>().mockResolvedValue(null), findFirst: jest.fn<any>().mockResolvedValue(null) }, // #20236
+    user: { findMany: jest.fn<any>(async ({ where }: any) => (where?.isActive === true ? (where.id?.in ?? []).map((id: string) => ({ id })) : [])), findUnique: jest.fn<any>().mockResolvedValue(null), findFirst: jest.fn<any>().mockResolvedValue(null) }, // #20236
     friendRequest: { findFirst: jest.fn() },
     communityMember: {
       findMany: jest.fn(),

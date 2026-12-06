@@ -12,6 +12,8 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { AvatarRing } from './avatar-ring';
 import { BannerFrame, RingArt } from './frame-art';
+import { stubReducedMotion } from '../test-support/match-media';
+import type { RendreGlobal } from '../test-support/global-patch';
 
 /**
  * LES CADRES SE PEIGNENT PAR LE COMPOSITEUR (#10935) — le contour d'avatar et le
@@ -24,7 +26,7 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 const observers = createFakeIntersectionObservers();
 const mounter = createActMounter();
 let nativeObserver: typeof IntersectionObserver | undefined;
-let nativeMatchMedia: typeof window.matchMedia | undefined;
+let rendreMouvement: RendreGlobal | undefined;
 let nativeRect: typeof Element.prototype.getBoundingClientRect | undefined;
 
 const ring = (over: Record<string, unknown> = {}): AvatarRingDesign =>
@@ -49,14 +51,14 @@ const frame = (over: Record<string, unknown> = {}): BannerFrameDesign =>
   })!;
 
 const setReducedMotion = (reduced: boolean): void => {
-  window.matchMedia = ((query: string) => ({ matches: reduced && query.includes('reduced-motion'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+  rendreMouvement?.();
+  rendreMouvement = stubReducedMotion(reduced);
 };
 
 beforeAll(() => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   nativeObserver = globalThis.IntersectionObserver;
-  nativeMatchMedia = window.matchMedia;
   nativeRect = Element.prototype.getBoundingClientRect;
 });
 
@@ -78,7 +80,8 @@ beforeEach(() => {
 afterEach(() => {
   mounter.unmountAll();
   if (nativeObserver !== undefined) globalThis.IntersectionObserver = nativeObserver;
-  if (nativeMatchMedia !== undefined) window.matchMedia = nativeMatchMedia;
+  rendreMouvement?.();
+  rendreMouvement = undefined;
   if (nativeRect !== undefined) Element.prototype.getBoundingClientRect = nativeRect;
   delete document.documentElement.dataset.appHidden;
 });

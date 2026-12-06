@@ -91,12 +91,17 @@ function base() {
     bloodLocationConsultation: table([]),
     friendRequest: table([]),
     friendSuggestion: table([]),
+    contactAlias: table([]),
     // Les adresses d'amis d'un réseau tiers (#17117) : aucune conversation externe ouverte.
     externalConversationPeer: table([]),
     // Les adresses de fiche (#18863) : un compte qui n'en a publié aucune.
     profileAddress: table([]),
     storyHighlight: table([]),
     communityJoinRequest: table([]),
+    // Le coffre My Kernel (#21482) : un compte qui n'en a pas ouvert.
+    kernelVault: table([]),
+    kernelSession: table([]),
+    kernelDestroyToken: table([]),
     ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((model) => [model, table([])])),
     trackingLink: table([]),
     trackingLinkClick: table([]),

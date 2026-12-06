@@ -28,7 +28,7 @@ describe('le catalogue des publications d’une communauté', () => {
         expect({ language, key, empty: value.trim() === '' || value === key }).toEqual({ language, key, empty: false });
       }
       if (language === 'fr') continue;
-      for (const key of ['community.posts.tab.posts', 'community.posts.empty.title', 'community.posts.error.title'] as const) {
+      for (const key of ['community.posts.tab.posts', 'community.posts.empty.title', 'community.posts.error.title', 'community.posts.create'] as const) {
         expect({ language, key, copied: catalog[key] === french[key] }).toEqual({ language, key, copied: false });
       }
     }

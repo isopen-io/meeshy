@@ -7,6 +7,7 @@ import { loadInterfaceCatalog, suspendForInterfaceCatalog, translate } from '@/l
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { loadInviteCatalog } from '@/lib/i18n-invite-catalog';
 import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
+import { loadMyFriendsCatalog } from '@/lib/i18n-my-friends-catalog';
 import { loadNotificationRowCatalog } from '@/lib/i18n-notification-row-catalog';
 import type { GameScreen } from '@/lib/i18n-game-catalog';
 import { loadOnboardingCatalog } from '@/lib/i18n-onboarding-catalog';
@@ -86,6 +87,8 @@ const adminCommunityScreen = () =>
   Promise.all([import('@/routes/admin-community'), loadAdminInterfaceCatalog(currentAdminLanguage())]).then(([screen]) => screen);
 const withLinkFamiliesCatalog = <Screen,>(screen: Promise<Screen>) =>
   Promise.all([screen, loadLinkFamiliesCatalog(currentInterfaceLanguage())]).then(([loaded]) => loaded);
+const withMyFriendsCatalog = <Screen,>(screen: Promise<Screen>) =>
+  Promise.all([screen, loadMyFriendsCatalog(currentInterfaceLanguage())]).then(([loaded]) => loaded);
 const adminShareLinksScreen = () =>
   Promise.all([import('@/routes/admin-share-links'), loadAdminInterfaceCatalog(currentAdminLanguage())]).then(([screen]) => screen);
 const adminShareLinkScreen = () =>
@@ -475,6 +478,9 @@ export const ROUTES = {
      fragment ; PUBLIC, comme la suppression de compte. */
   revokeSessions: { pattern: '/auth/revoke-sessions', screen: () => withRevokeSessionsCatalog(import('@/routes/revoke-sessions')) },
   verifyEmailChange: { pattern: '/settings/verify-email-change', screen: () => import('@/routes/verify-email-change') },
+  /* MY KERNEL (#21480) — le lien des alertes d'échecs de code
+     (`kernel-effects.ts`), jeton dans le fragment ; sous session, au clic. */
+  kernelDestroy: { pattern: '/kernel/destroy', screen: () => import('@/routes/kernel-destroy') },
   settingsNotifications: { pattern: '/settings/notifications', screen: () => import('@/routes/settings-notifications') },
   /* L'EXPORT DE DONNÉES (#6725) — la rangée « Exporter mes données » des
      réglages, masquée depuis la décommission du legacy (#6335, #6702) et qui
@@ -606,7 +612,11 @@ export const ROUTES = {
      rejoint, un appel fini s'y lit (`CallDetailSheet`). */
   callKeypad: { pattern: '/calls/keypad', screen: () => import('@/routes/calls-keypad') },
   call: { pattern: '/call/$callId', screen: () => import('@/routes/call-detail') },
-  discover: { pattern: '/discover', screen: () => import('@/routes/discover') },
+  /* LA VUE AMIS (#21317) et « MES AMIS » (#21589) — chacune charge AUSSI le catalogue « Mes amis »
+     (`i18n-my-friends-catalog.ts`), en parallèle de son chunk : l'en-tête des tuiles « Mon réseau » et
+     l'écran le lisent au premier rendu, et le catalogue d'interface est à son plafond. */
+  discover: { pattern: '/discover', screen: () => withMyFriendsCatalog(import('@/routes/discover')) },
+  myFriends: { pattern: '/discover/friends', screen: () => withMyFriendsCatalog(import('@/routes/my-friends')) },
   /* LES POSITIONS QU'ON ME PARTAGE (#16984) — la carte du partage temporaire de position (spec cercles § 1.3) ; le web reçoit, il n'émet pas. */
   sharedLocations: { pattern: '/positions', screen: () => import('@/routes/shared-locations') },
   communities: { pattern: '/communities', screen: () => import('@/routes/communities') },

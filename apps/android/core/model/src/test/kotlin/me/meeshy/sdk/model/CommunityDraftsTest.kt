@@ -54,6 +54,16 @@ class CommunityDraftsTest {
         assertThat(privee.edit { it.copy(isPrivate = false) }.needsPrivacyConfirmation).isFalse()
     }
 
+    @Test
+    fun `quitter garde les conversations d'une communaute publique, pas d'une privee, meme brouillon modifie`() {
+        val publique = CommunitySettingsDraft.of(fields().copy(isPrivate = false))
+        assertThat(publique.leavingKeepsConversations).isTrue()
+        assertThat(publique.edit { it.copy(isPrivate = true) }.leavingKeepsConversations).isTrue()
+        val privee = CommunitySettingsDraft.of(fields())
+        assertThat(privee.leavingKeepsConversations).isFalse()
+        assertThat(privee.edit { it.copy(isPrivate = false) }.leavingKeepsConversations).isFalse()
+    }
+
     private fun fields() = CommunitySettingsFields("Club", "desc", true, "", "", "6366F1", "")
 
     @Test

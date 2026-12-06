@@ -1,0 +1,218 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-06T12:00:00Z"
+ },
+ "title": "Barre de saisie — vue cible (révision du 2026-12-06)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "1 · Repos"
+  },
+  "Ecriture.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "2 · Écriture"
+  },
+  "Mentions.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "3 · Mentions"
+  },
+  "TexteLong.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "4 · Texte long"
+  },
+  "ProtectionDetail.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "5 · Protection armée — détail"
+  },
+  "ProtectionApres.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "6 · Protection armée — après"
+  },
+  "CompteurProche.dc.html": {
+   "x": 0,
+   "y": 1400,
+   "w": 390,
+   "h": 844,
+   "title": "7 · Compteur — 50 restants"
+  },
+  "CompteurDepasse.dc.html": {
+   "x": 470,
+   "y": 1400,
+   "w": 390,
+   "h": 844,
+   "title": "8 · Compteur — limite dépassée"
+  },
+  "Sticker.dc.html": {
+   "x": 940,
+   "y": 1400,
+   "w": 390,
+   "h": 844,
+   "title": "9 · Sticker suggéré"
+  },
+  "Panneau.dc.html": {
+   "x": 1410,
+   "y": 1400,
+   "w": 390,
+   "h": 844,
+   "title": "10 · Panneau d'ajout"
+  },
+  "PanneauStickers.dc.html": {
+   "x": 1880,
+   "y": 1400,
+   "w": 390,
+   "h": 844,
+   "title": "11 · Panneau — Stickers"
+  },
+  "Enregistrement.dc.html": {
+   "x": 2350,
+   "y": 1400,
+   "w": 390,
+   "h": 844,
+   "title": "12 · Enregistrement"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Ecriture.dc.html",
+  "Mentions.dc.html",
+  "TexteLong.dc.html",
+  "ProtectionDetail.dc.html",
+  "ProtectionApres.dc.html",
+  "CompteurProche.dc.html",
+  "CompteurDepasse.dc.html",
+  "Sticker.dc.html",
+  "Panneau.dc.html",
+  "PanneauStickers.dc.html",
+  "Enregistrement.dc.html"
+ ],
+ "notes": {
+  "titre": {
+   "x": 0,
+   "y": -300,
+   "text": "Barre de saisie — vue cible",
+   "kind": "title1",
+   "maxW": 2800
+  },
+  "n1": {
+   "x": 0,
+   "y": 964,
+   "w": 390,
+   "text": "1 · REPOS — deux rangées.\nRangée d'outils (éphémère, flou, vue unique, effets, caméra en haut à droite, repli). Dans le champ : micro à gauche, puis (@) juste AVANT la pastille (FR).\nÀ droite du champ, UN sticker (le plus récent tant que rien n'est tapé) remplace les emojis rapides.",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n2": {
+   "x": 470,
+   "y": 964,
+   "w": 390,
+   "text": "2 · ÉCRITURE — la bande au-dessus du champ propose une dizaine d'emojis tirés des mots tapés ou dictés (sinon les plus récents), en rangée défilable, entrée avec le rebond Meeshy (aucune animation en économie d'énergie ou « Réduire les animations »).\nLa vue unique armée ne se rappelle plus que par la couleur de son outil. Compteur caché : on est loin de la limite.",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n3": {
+   "x": 940,
+   "y": 964,
+   "w": 390,
+   "text": "3 · MENTIONS — taper « @ » ou toucher (@) ouvre, dans la même bande, une rangée de chips à défilement horizontal : avatar avec décoration et cercle, point de présence (rien si le serveur ne la sert pas), nom donné dans les contacts, sinon nom affiché.\nCe qu'on tape après « @ » filtre (« Ma »). Les mentions passent avant les emojis du texte.",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n4": {
+   "x": 1410,
+   "y": 964,
+   "w": 390,
+   "text": "4 · TEXTE LONG — le champ grandit ; quand le texte atteint (@) et (FR), ils se posent PAR-DESSUS le texte, en verre, sans le repousser.\nLe compteur reste caché : il reste plus de 50 caractères.",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n5": {
+   "x": 1880,
+   "y": 964,
+   "w": 390,
+   "text": "5 · PROTECTION ARMÉE (1/2) — armer l'éphémère affiche son détail dans la bande (« Éphémère armé · 1 h après lecture ») pendant quelques secondes.\nLa bande sert d'abord les mentions, puis les emojis du texte ; le détail passe après.",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n6": {
+   "x": 2350,
+   "y": 964,
+   "w": 390,
+   "text": "6 · PROTECTION ARMÉE (2/2) — le détail a disparu. Seul le code couleur de l'outil (flamme orangée) dit que l'éphémère est armé.\nLa bande est rendue aux emojis du texte dès qu'on écrit.",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n7": {
+   "x": 0,
+   "y": 2364,
+   "w": 390,
+   "text": "7 · COMPTEUR — il n'apparaît qu'à 50 caractères de la limite (2 000) et compte ce qui reste : « 47 ».",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n8": {
+   "x": 470,
+   "y": 2364,
+   "w": 390,
+   "text": "8 · LIMITE DÉPASSÉE — la frappe continue, rien n'est tronqué ni refusé. Seul l'envoi se désactive ; le compteur passe en négatif, en couleur d'erreur (« −12 »), jusqu'à ce que le texte repasse sous la limite.",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n9": {
+   "x": 940,
+   "y": 2364,
+   "w": 390,
+   "text": "9 · STICKER SUGGÉRÉ — à droite du champ, un seul sticker choisi d'après le message (« anniversaire » → 🎂).\nLe toucher ouvre le panneau d'ajout sur l'onglet Stickers (écran 11).",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n10": {
+   "x": 1410,
+   "y": 2364,
+   "w": 390,
+   "text": "10 · PANNEAU D'AJOUT — (+) le déplie sous la barre, à la place du clavier (panneau-d-ajout-vue-finale.md, #22411). Filtres EN HAUT, neuf onglets EN BAS (Récents · Galerie · Fichiers · Stickers · Sondage · Position · Contact · Emoji · Meeshy), poignée de défilement rapide à droite avec sa bulle de date.\nChaque choix rejoint la zone d'attachement, le panneau reste ouvert, (+) porte le compte.",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n11": {
+   "x": 1880,
+   "y": 2364,
+   "w": 390,
+   "text": "11 · PANNEAU SUR STICKERS — ouvert par le sticker suggéré. Filtres en haut (Suggérés, Récents, Favoris, packs), poignée par pack ou catégorie.",
+   "fill": "blue",
+   "size": "s"
+  },
+  "n12": {
+   "x": 2350,
+   "y": 2364,
+   "w": 390,
+   "text": "12 · ENREGISTREMENT — toute la plaque.\nOnde pleine largeur, grand minuteur. Toucher le micro = mode verrouillé avec Annuler, Garder (vers les pièces jointes), Envoyer.\nMaintenir = enregistrer, relâcher = envoyer.",
+   "fill": "blue",
+   "size": "s"
+  }
+ },
+ "designSystems": []
+}

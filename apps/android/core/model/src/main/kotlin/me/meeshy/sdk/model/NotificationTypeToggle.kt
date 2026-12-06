@@ -48,6 +48,10 @@ public object NotificationTypeToggle {
         "wellness_check", "inactivity_alert",
         // L'alerte de sécurité de la chute détectée (#18748) et sa levée : même nature, aucun interrupteur par type.
         "safety_alert", "safety_alert_cleared",
+        // Le signal NEUTRE « {nom} a besoin de toi » (#18749, « je ne me sens pas bien ») et sa levée : même nature.
+        "circle_signal", "circle_signal_cleared",
+        // « Dispo pour un appel » (#18743) et sa fin : le serveur décide de l'audience, aucun interrupteur par type.
+        "call_availability", "call_availability_ended",
     )
 
     private val GROUPS: List<ToggleGroup> = listOf(
@@ -78,7 +82,7 @@ public object NotificationTypeToggle {
         ) { it.contactRequestEnabled },
         ToggleGroup(setOf("contact_recently_active")) { it.contactActivityEnabled },
         ToggleGroup(setOf("blood_proximity")) { it.bloodProximityEnabled },
-        ToggleGroup(setOf("device_battery")) { it.deviceBatteryEnabled },
+        ToggleGroup(setOf("device_battery", "device_battery_ask")) { it.deviceBatteryEnabled },
         ToggleGroup(setOf("device_unreachable")) { it.deviceUnreachableEnabled },
         ToggleGroup(
             setOf(

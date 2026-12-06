@@ -354,6 +354,16 @@ P2025 → NotFoundError
 - Contact identifiers (#8104): `POST /users/me/contacts/match`, `POST /users/me/contacts/sync` and `PUT`/`PATCH /directory/contacts` share ONE bucket per account counted in submitted IDENTIFIERS (phones + emails + usernames), not requests — 20 000/hour and 50 000/day (`utils/contact-identifier-budget.ts`). A 5 000-contact book at 3 identifiers each passes in 2 000-contact batches; a repeated sweep gets `429 CONTACT_IDENTIFIER_BUDGET_EXCEEDED`
 - Discoverability (#8104): `hideProfileFromSearch` is honoured by EVERY identifier → account resolution (contacts match/sync/directory read, `/users/email/:email`, `/users/phone/:phone`, `/users/search`, `/directory/people`, mention directory) through ONE law, `services/profile-discoverability.ts` — hidden unless self or accepted friend, fail-closed
 - Community additions without consent (#19812): `POST /communities/:id/invite` and `POST /communities/:id/members` share ONE budget (`utils/community-addition-budget.ts`) — 30/hour and 100/day per ACTOR (debited before `isAddableUser`, so probing non-addable accounts costs), 10/day per ADDED person across all actors (debited only for a write, never when the actor is already refused), of which at most 3/day from the SAME actor (#20464 — an add/remove cycle cannot drain a person's bucket); `429 COMMUNITY_ADDITION_BUDGET_EXCEEDED` + `Retry-After`. Creating a salon in a community (`POST /conversations` with `communityId`) spends the same buckets, at the number of ENTRANTS (#20464); so do attaching a conversation to a PRIVATE community and switching a community to private, which admits its salon occupants (#20694 — the platform team's admin switch is dispensed: admin rank + written reason + audit log); in the creator's switch, an occupant whose own bucket is full no longer refuses the whole switch: they don't enter, aren't notified, leave the salons like a non-addable account, and the creator doesn't pay for them — `spendCommunityEntrantsSparingSaturated`, #20705 — while attaching stays all-or-nothing); adding ONE person to a salon of a private community (`POST /conversations/:id/participants`, `POST /conversations/:id/invite`) spends them too (#20703 — a batch answers `throttled` per refused person, the legacy `userId` form a 429), and so does ringing someone into a call of such a salon (`call:invite-participant`, #20740 — same buckets, reached through the server posed by `setCommunityAdmissionBudgetHost` at Socket.IO mount; refused ⇒ ack `RATE_LIMITED` + `retryAfter`, #20795; a refused invitation toward a blocked, deactivated or banned person in such a salon costs one unit too, unless the inviter may admit nobody; the `legacy-guest` of a single call enters nothing and pays nothing). An accepted debit whose write does not happen (ban race, vanished row, write that throws) is GIVEN BACK (`spendCommunitySalonAdmissionUndoable` + `givenBackOnFailure`); an attempt toward a non-addable account is not, and a debit Redis did not count (outage ⇒ `consume` null, fail-open) is never given back (#20795). Joining by link is dispensed (voluntary); unbanning pays only when it brings the person BACK into the community, and a refusal lifts the ban without restoring membership (`decisions/2026-11-28-l-entree-par-lien-ne-paie-pas-le-budget-des-ajouts-le-debannissement-si-20740.md`)
+- **Un rejeu au même `clientMessageId` ne consomme pas de budget d'envoi (#21945).** Les deux budgets socket — `MESSAGE_SEND` (20/min par compte) et `MESSAGE_SEND_PER_CONVERSATION` (10/10 s) — sont débités DEUX CRANS au-dessus de la garde d'idempotence : sur un rejeu, la ligne existe déjà, le serveur n'écrit RIEN, et le jeton restait consommé. Le contrat des clients PRESCRIT ce rejeu (ack perdu ⇒ repli REST ⇒ réémission socket au même cid ⇒ drain de l'outbox), si bien qu'un seul message payait trois ou quatre jetons et que le message SUIVANT — neuf — était refusé. Le jeton se REND (`socketio/utils/message-send-budget.ts`, site unique des deux transports ; `SocketRateLimiter.spend` / `giveBack`), **borné par `MESSAGE_SEND_REPLAY`** (60/min par compte) — sans cette borne, un rejeu deviendrait une lecture de base gratuite et sans plafond. La dégradation est MONOTONE (allocation épuisée ⇒ comportement d'avant le lot) et l'allocation décide du RENDU, jamais de ce qui est SERVI. Ne se rendent PAS : le jeton de compte d'un envoi refusé par le seau de conversation, un envoi refusé plus bas, et un jeton dont la fenêtre a ROULÉ (#20795 — un débit que le magasin n'a pas compté ne se rend jamais). `giveBack` est `async` par contrat, et depuis #21946 il l'est aussi par besoin — le magasin est dans Redis (voir ci-dessous). Décision : `decisions/2026-12-05-un-rejeu-au-meme-clientmessageid-ne-consomme-pas-de-budget-d-envoi-21945.md`
+- **Un geste idempotent de RÉACTION ne consomme pas son budget (#22036).** Les quatre handlers de réaction — message, pièce jointe, publication, commentaire — débitaient leur seau (30/min chacun) AU-DESSUS de leur garde d'idempotence : huit branches déclarent « rien n'a changé dans la base » et rendent `success`, et dans les huit le jeton restait consommé. Même forme que #21945 pour l'envoi, trouvée en posant la question qui le généralise ; la garde d'idempotence avait été écrite EN CONNAISSANCE du rejeu (son commentaire l'énumère : « a socket retry after a lost ACK », et l'outbox iOS porte une sorte `.sendReaction` avec sa politique de réessai), c'est le budget dix lignes plus haut qui l'ignorait. Le jeton se REND (`socketio/utils/reaction-budget.ts`, site unique des quatre handlers), **borné par une allocation par SENS** (`REACTION_ADD_REPLAY` / `REACTION_REMOVE_REPLAY` à 90/min, plus deux locales pour la publication et le commentaire) — sans quoi un no-op deviendrait une suite de lectures gratuite et sans plafond. Le plafond du chemin passe de **30 à 120** par compte et par minute (30 écrivants + 90 no-op dispensés) ; la dégradation est MONOTONE et l'allocation décide du RENDU, jamais de ce qui est SERVI. **Ne se rend PAS** : un geste REFUSÉ (la structure l'interdit — le refus rend un budget dont `rendre` est un no-op, #20795) et un jeton dont la fenêtre a ROULÉ. Sévérité plus basse que #21945 (30/min contre 10/10 s) : **piège armé, pas panne mesurée**. Les trois gestes voisins sont instruits et n'ont rien à rendre, chacun pour sa raison : `MESSAGE_DELETE` REFUSE un rejeu (`deletedAt: null` ⇒ « Message not found ») au lieu de le satisfaire, `CONVERSATION_JOIN` lit et sert à chaque fois, `LOCATION_LIVE_START` REMPLACE sa session donc écrit toujours. Décision : `decisions/2026-12-05-un-geste-idempotent-de-reaction-ne-consomme-pas-son-budget-22036.md`
+- **La fenêtre des 56 budgets Socket.IO vit dans REDIS, et dégrade vers le PROCESSUS (#21946).** `SocketRateLimiter` comptait dans une `Map` d'INSTANCE. Le défaut a DEUX moitiés : le **redéploiement** remettait tous les seaux à zéro (réel dès maintenant) et le **multi-instance** faisait valoir « 20 envois/minute » 20·N (LATENT — `docker-compose.{prod,staging}.yml` déclarent la passerelle sous un `container_name` fixe, qui interdit `--scale`, et aucun `replicas` n'existe : **N = 1**). L'adaptateur Redis de Socket.IO est câblé, mais **un adaptateur câblé prouve que le code SUPPORTE une topologie, pas que le dépôt la DÉPLOIE** — la première rédaction de ce § déduisait l'une de l'autre. Le compte est 56 et non 48 : huit budgets sont déclarés hors de `SOCKET_RATE_LIMITS` et passés au même limiteur (réactions de publication et de commentaire, et les DEUX budgets E2EE). L'en-tête du fichier annonçait pourtant un Redis qu'AUCUN chemin n'empruntait, et deux autres commentaires le redisaient : l'affirmation se relisait comme une garde de grappe déjà posée, donc comme une raison de ne pas regarder. Site unique du magasin partagé : `utils/socket-rate-limit-cluster.ts`, posé au montage Socket.IO (`MeeshySocketIOHandler`) avec le MÊME client Redis que les autres budgets.
+  - **La divergence avec #21078 est la décision du lot : Redis muet ne laisse PAS passer.** Les deux couches comptent toujours, et un geste est refusé dès que l'une est pleine. Quand Redis répond, son compte majore toujours le local (il compte ce processus plus les autres), donc c'est lui qui décide ; quand il se tait — panne, pas d'hôte, `RATE_LIMIT_DISABLED` — le plafond du PROCESSUS tient la garde au lieu de disparaître. **Un seau qui borne l'ÉPUISEMENT DE RESSOURCE ne peut pas être fail-open comme celui qui borne le SPAM d'une notification** : là-bas laisser passer coûte une bannière, ici un processus, et un fail-open pur échangerait « 20·N » contre « aucun plafond » au moment précis où la passerelle est déjà fragile. La dégradation n'ouvre aucune fenêtre de grâce (le compteur local est déjà chaud), et le portage ne crée donc PAS la surface `RATE_LIMIT_DISABLED` que l'issue anticipait.
+  - **La fenêtre est alignée sur l'ÉPOQUE, et c'est structurel.** Deux processus ne peuvent s'accorder sur une fenêtre qui démarre au PREMIER geste : chacun en ouvrirait une à la sienne, soit N clés pour une fenêtre logique. Ce n'est pas la relaxation de #21078 (glissante → fixe) : la fenêtre était DÉJÀ fixe, seule son ORIGINE change, et la propriété de bordure (2·plafond sur un intervalle court) existait dans les deux régimes — une fenêtre qui démarre au premier geste de l'abuseur lui est parfaitement connue. L'alignement rend en prime GRATUITE l'identité de fenêtre que `giveBack` exige (#21945) : la clé porte le début de fenêtre, donc une fenêtre qui a roulé n'a plus de clé à créditer.
+  - **Le magasin partagé est BORNÉ DANS LE TEMPS** (50 ms, `Promise.race`, la promesse perdante gardée par un `.catch`) : la dégradation ne couvrait que les ERREURS, et un Redis vivant mais non réactif (fsync d'AOF, réécriture, swap) ne rejette rien — mesuré **2 852 ms sur un seul `spend`**, sur des chemins qui en font quinze à vingt-cinq d'affilée (`CALL_ICE_CANDIDATE`, 150/5 s). Le délai est à plus de 400× le p95 mesuré (0,115 ms), donc il ne peut pas se déclencher sur un magasin sain.
+  - **Un débit que la grappe n'a pas compté ne se rend pas à la grappe** : `RateLimitSpend.clusterCounted` le déclare, et `giveBack` prend le DÉBIT au lieu de sa seule fenêtre — un numéro de fenêtre ne dit pas ce que le magasin partagé a fait. Sans ce bit, un rendu après un accroc Redis créditait le jeton d'une AUTRE passerelle, au-dessus du plafond annoncé (doctrine #20795, que le fichier citait déjà sans pouvoir la respecter).
+  - **Le partage SUPPOSE des horloges synchronisées** : deux passerelles décalées de δ ≥ `windowMs` ne partagent plus RIEN, et le plafond redevient celui du processus, silencieusement. Prémisse d'exploitation (NTP), écrite parce qu'une prémisse non écrite est ce que ce lot corrige par ailleurs.
+  - **`getRateLimitInfo` et `reset` sont `async`** (elles lisent le magasin partagé) ; `checkLimit`, `spend` et `giveBack` l'étaient déjà depuis #21945 — l'avertissement de l'issue (« le portage rend `checkLimit` asynchrone, ce qui touche une douzaine de handlers ») était soldé par un lot antérieur. **Et il ne reste AUCUN appelant de production de `getRateLimitInfo`** : ses trois sites sont passés à `spend`, parce que `checkLimit` puis `getRateLimitInfo` sont DEUX lectures et que la seconde ne peut pas dire si elle regarde la fenêtre qui a refusé — sur une frontière, elle annonçait un délai pris dans la fenêtre SUIVANTE. `ReactionHandler` avait retiré ce motif pour cette raison exacte ; `checkSocketRateLimit` le portait encore pour ses sept appelants. La méthode est gardée comme la lecture NON consommante de la fenêtre : sonder un seau plein par un `checkLimit` consomme un jeton et falsifie l'arithmétique d'un rendu.
+  - Preuve : `utils/__tests__/socket-rate-limiter-cross-instance-21946.test.ts` (deux instances INDÉPENDANTES sur un `redis-server` réel, sous `describeWithRedisServer`) et `…-degradation-21946.test.ts` (sous un magasin qui JETTE, le dépassement est refusé quand même). Décision : `decisions/2026-12-06-la-fenetre-des-budgets-socket-vit-dans-redis-et-degrade-vers-le-processus-21946.md`
 - Status updates: throttled to once per 5 seconds
 - No per-account cap on message sending: `registerMessageRateLimiter` (20/min) had no production caller and was removed by #4687 — the global 300 req/min limiter is the only guard on `POST /messages`
 
@@ -480,6 +490,32 @@ l'appelant** (§ Critical Gotchas, `void p`) : la promesse étant abandonnée,
 l'appelant résout `undefined` qu'elle soit gardée ou non. Écouter
 `process.on('unhandledRejection')` autour de l'appel, puis franchir la phase
 « check » (`setImmediate`) — cf. `captureUnhandledRejections` dans le harnais.
+
+### Et une suite SAUTÉE est verte, donc son silence ne prouve rien (#21126)
+
+La règle de ce § porte sur un témoin qui ne peut pas TOMBER. Il en existe une
+forme plus discrète : un témoin qui ne peut pas être LANCÉ. Deux suites exigent
+un `redis-server` RÉEL — la fan-out inter-instances (#3723) et l'**EXCLUSION à
+travers les nœuds** (#21081, #16800), qui est une propriété de SÉCURITÉ qu'aucun
+double ne peut prouver. Les deux décidaient CHEZ ELLES de se sauter quand le
+binaire manquait du PATH ; la CI ne l'installait pas. Mesuré sur le run
+47342959710 : deux tranches rendaient « Test Suites: 1 skipped », et la propriété
+n'était gardée en CI par personne.
+
+**Le discriminant d'un saut est l'ENVIRONNEMENT, pas la disponibilité du
+binaire** : hors CI on saute en le disant, sous CI on ROUGIT en nommant l'étape
+qui l'installe. Site unique du verdict :
+`src/__tests__/helpers/redis-server-suite.ts`, à appeler par
+`describeWithRedisServer` — une suite ne refait pas sa sonde (cliquet
+`src/__tests__/redis-server-skip-single-site-guard.test.ts`, inventaire VIDE),
+et la ligne `apt` ne disparaît pas en silence (cliquet côté `shared` :
+`packages/shared/__tests__/ci/redis-server-installed-where-the-gateway-suite-runs.test.ts`).
+
+Les deux moitiés sont nécessaires et aucune ne subsume l'autre : installer le
+binaire sans faire rougir son absence répare l'INSTANT ; faire rougir sans
+l'installer casse le gate. Et il n'y a **pas d'échappatoire** par variable
+d'environnement — c'est ce que quelqu'un posera le jour où le rouge dérange.
+Détail : `tasks/lessons/le-discriminant-d-un-saut-de-suite-est-l-environnement-pas-la-disponibilite-du-binaire.md`.
 
 ## Caching Patterns (Obligatoire)
 
@@ -1210,6 +1246,163 @@ sur ses DEUX adresses, et son témoin était vert : il assertait les rooms
 Et quand le module doublé n'expose que des CONSTANTES pures (`SERVER_EVENTS`,
 `ROOMS`), la bonne réponse n'est même pas `jest.requireActual` : c'est **pas de
 double du tout**.
+
+**QUATRIÈME exemplaire au cycle 239, et le premier mis en CLIQUET : les 90
+fabriques qui doublaient `socket-rate-limiter` (#22029).** Le module expose une
+TABLE de 48 budgets et une CLASSE à sept méthodes publiques ; 218 entrées de
+budget étaient écrites à la main dans 78 fichiers — **trois budgets sur
+quarante-huit par harnais**, les quarante-cinq autres arrivant `undefined`. Les
+sept harnais de `LocationHandler` déclaraient même des budgets CREUX
+(`LOCATION_LIVE_START: {}`) sous un `checkLimit: async () => true` : la garde de
+débit n'était pas mal testée, elle n'était pas testable.
+
+La perte avait **deux niveaux**, et #21945 puis #22036 ont buté sur un chacun :
+la TABLE au module, une MÉTHODE à l'instance — ce second cas dans une suite qui
+portait DÉJÀ la forme prescrite (`requireActual` + surcharge ciblée). *Une règle
+qui garde un niveau ne garde pas le niveau d'en dessous.*
+
+Site unique : `limiterModuleDouble` (`__tests__/helpers/socket-rate-limiter-double.ts`),
+qui DÉRIVE la table de `requireActual` et la surface de l'instance de la classe,
+avec deux points d'extension — `instance:` (un membre espionné) et `module:`
+(un export du module, `checkSocketRateLimit` pour les 49 harnais d'appel).
+Cliquet à inventaire VIDE : `__tests__/security/socket-limiter-partial-double-ratchet.test.ts`.
+
+Quatre choses apprises en le posant, chacune mesurée :
+
+- **Un port « complet » est complet à la DATE où on l'écrit.** Le port de #22036
+  en portait six méthodes sur sept — `getTrackedCount` manquait. Sans appelant de
+  production, donc piège armé et non panne ; trouvé parce que le cliquet DÉRIVE
+  la surface attendue de la source de la classe au lieu de la fixer.
+- **Un double complet n'est pas neutre : il REMPLACE ce que la suite
+  observait.** Fournir `giveBack` a rendu INERTE l'espion de
+  `MessageHandler.replayBudget-21945`, dont c'était tout l'objet. La question à
+  toute généralisation de harnais n'est pas « ma surface est-elle complète ? »
+  mais **« qu'est-ce que cette suite OBSERVAIT, que ma complétude vient de
+  fournir à sa place ? »** — et le symptôme n'est pas un rouge, c'est un vert.
+- **Un cliquet qui prescrit une FORME au lieu d'interdire un DÉFAUT finit par
+  interdire mieux que ce qu'il prescrit.** Le premier jet n'admettait que
+  `limiterModuleDouble` et condamnait `reaction-replay-budget-22036`, qui monte
+  le VRAI limiteur — la forme la plus fidèle qui existe.
+- **L'ordre des tests d'un discriminant est une propriété.** Reconnaître la forme
+  conforme AVANT de chercher le défaut laissait passer une réénumération faite
+  par le point d'extension `module:` — le cliquet se contournait par
+  l'échappatoire qu'il venait d'ouvrir. Trouvé par une mutation qui devait le
+  faire rougir et ne l'a pas fait, puis gelé par un témoin.
+
+Sa limite est écrite : il juge la FABRIQUE, pas le fichier. Une instance écrite
+dans la portée du dessus n'est pas décidable statiquement, et deviner y
+fabriquerait des verdicts. **Les quatre autres modules de constantes pures
+doublés partiellement sont relevés et chiffrés — 118 fabriques : #22130.**
+
+**Et la limite est tombée du côté où personne ne l'attendait : un double se juge
+contre le TYPE que la production DÉCLARE — mais ce qui compte dans ce type est
+ce qu'il INTERDIT, pas le nombre de méthodes qu'il nomme (#22161).**
+
+Le lot a payé DEUX prémisses fausses, et la seconde était la sienne.
+
+**Première — celle de l'issue.** #22161 avait relevé douze suites passant
+`rateLimiter: { checkLimit: async () => true }` dans un objet de dépendances —
+« deux méthodes sur sept, les cinq autres `undefined` » — et prescrit leur
+conversion à `limiterInstanceDouble`. **Mesuré FAUX pour onze d'entre elles** :
+leur production déclare un port STRUCTUREL (`Pick<SocketRateLimiter,
+'checkLimit'>` sur les dix surfaces d'appel, `CaptureRateLimiter` à une méthode
+sur la capture), contre lequel `{ checkLimit }` est COMPLET. Les convertir
+aurait élargi onze doubles au-delà de ce que leur production peut toucher, ET
+rendu INERTES leurs témoins de refus, qui pilotent `checkLimit` par
+`mockResolvedValueOnce(false)`.
+
+**Seconde — celle du lot.** Il en a déduit la règle inverse (« aucun champ ne
+déclare la surface complète ») et a narrowé les trois sites qui la déclaraient.
+**Faux aussi, et dans le sens qui OUVRE une porte.** `SocketRateLimiter` porte
+quatre membres PRIVÉS (`limits`, `cleanupInterval`, `localKey`, `cleanup`) :
+son type est NOMINAL, donc **aucun objet littéral ne le satisfait, même complet
+sur les sept méthodes publiques** —
+
+```
+TS2739: Type '{ checkLimit; spend; giveBack; getRateLimitInfo; reset; destroy;
+  getTrackedCount; }' is missing the following properties from type
+  'SocketRateLimiter': limits, cleanupInterval, localKey, cleanup
+```
+
+Déclarer la classe EXIGE la vraie instance. Un `Pick<…>` est STRUCTUREL, et la
+bivariance des méthodes autorise son habitant à ignorer `config` : après le
+narrowing, `{ spend: async () => ({ allowed: true, … }) }` — un limiteur MUET
+qui autorise TOUT SEAU — passait `tsc` **sans aucun cast**.
+
+> **Un port étroit n'est pas toujours plus fort qu'une surface large.** Quand le
+> type large est NOMINAL, le déclarer INTERDIT tout double écrit à la main ; le
+> narrower échange cette interdiction contre une liste de méthodes. **Le
+> narrowing est un resserrement de CONTRAT et un relâchement de GARDE, et seul
+> le second compte sur un seau de débit.** La question à poser à un type de
+> dépendance n'est donc pas « nomme-t-il ce qu'il emploie ? » mais **« qu'est-ce
+> qu'il INTERDIT, et à qui ? »**.
+
+Pire : le narrowing a supprimé le FIL DE DÉCLENCHEMENT que la seconde moitié du
+cliquet existait pour être. Elle refuse un cast ; sans cast à poser, elle
+passait trivialement aux trois sites qu'elle devait garder. **Les deux moitiés,
+ensemble, autorisaient la forme qu'elles déclaraient impossible.**
+
+Les deux régimes du dépôt coexistent donc PAR DÉCISION, et le cliquet gèle
+lequel s'applique où :
+
+| régime | qui | ce qu'il permet | pourquoi |
+|---|---|---|---|
+| **NOMINAL** — la classe | `checkSocketRateLimit` et ses deux relais de passage (`call-media-toggle`, `call-client-reports`) | la vraie instance SEULE | ces sites ne pilotent aucun refus : ils PASSENT le limiteur |
+| **STRUCTUREL** — `Pick<…,'checkLimit'>`, `CaptureRateLimiter` | les dix surfaces d'appel, la capture | un double écrit à la main | leurs suites PILOTENT le refus, ce que la classe nominale interdirait |
+
+**Et « `tsc` le prouve » était faux sur le mécanisme.** Le lot appuyait sa
+prémisse sur un typecheck qui **ne lit aucun des onze fichiers** :
+`tsconfig.json` exclut `src/**/__tests__/**/*` et `src/**/*.test.ts`, et
+`tsconfig.jest.json` pose `isolatedModules: true`, donc ts-jest ne typecheque
+plus rien depuis #10203. Le seul typecheck des tests est le cliquet #6160
+(`tsc-never-loaded-tests-ratchet`), qui **musèle `TS2322`, `TS2339`, `TS2345` et
+`TS2740`** et plafonne le reste. Conséquence mesurée : `rateLimiter: {}`
+(`TS2741`) et `{ checkLimit }` contre un port `spend` (`TS2353`) rougissent,
+mais une divergence de SIGNATURE (`checkLimit: () => true` synchrone, `TS2322`)
+est MUETTE, et le limiteur muet ci-dessus ne produit aucun diagnostic.
+
+> **Avant d'écrire « `tsc` le prouve » d'un fichier de test, vérifier que le
+> `tsconfig` invoqué le LIT.** Trois couches se succèdent ici et deux ne
+> couvrent rien ; la troisième couvre avec quatre codes muets. Une preuve dont
+> le périmètre n'a pas été ouvert est une affirmation.
+
+Cliquet, TROIS règles dont aucune ne subsume les autres
+(`__tests__/security/socket-limiter-dependency-port-ratchet.test.ts`) :
+*le gel des NOMINAUX* (affaiblir un site en port structurel rougit), *aucun
+`indécidable`* (les sept formes d'élargissement que le balayage ne sait pas
+résoudre — `& {…}`, `interface … extends`, union, intersection, alias ambigu,
+`Pick` à `keyof` — rougissent au lieu de passer en silence), et *un double non
+TYPÉ vient d'un helper dérivé* (un cast, du champ OU de l'objet de deps entier,
+annule la vérification ; c'est le cas DOMINANT de ces suites, posé six lignes
+sous le champ). Les trois sont prouvées rouges sous la mutation qu'elles
+nomment.
+
+Trois pièges du balayage, tous mesurés en le corrigeant :
+
+- **Un discriminant qui COUPE son entrée juge une autre entrée que la sienne.**
+  Lire le type par `[^;,}]+` tronquait `Pick<SocketRateLimiter, 'checkLimit'>` à
+  sa virgule, donc publiait `indécidable` les dix sites les plus conformes du
+  dépôt. Le type se lit par ÉQUILIBRAGE des chevrons.
+- **Une PORTÉE est une affirmation.** Le dépôt porte DEUX classes de limiteur ;
+  cinq handlers déclarent `limiter: RateLimiter` (le REST), sans rapport. Les
+  publier `indécidable` les faisait rougir une règle qui ne les concerne pas.
+- **Une carte d'alias PLATE rend un verdict non déterministe.** Clé = nom nu,
+  dernier fichier gagnant, tests compris : un `export type …RateLimiter` déclaré
+  dans un harnais certifiait `structurel` une déclaration de production, et le
+  verdict dépendait de l'ordre de `readdirSync`. Un nom vu deux fois avec des
+  corps différents est AMBIGU, donc `indécidable`.
+
+> **La racine d'une largeur de surface n'est pas forcément un champ.** Le relevé
+> de #22161 cherchait des champs `readonly x: T;` et le site le plus large du
+> dépôt finissait par une VIRGULE, dans une liste de paramètres.
+
+> **Et un lot qui corrige la surgénéralisation d'une issue peut surgénéraliser
+> dans l'autre sens, dans le même commit.** C'est ce qui est arrivé ici : la
+> règle juste (« onze doubles sont complets contre leur port ») a été étendue en
+> « donc aucun champ ne doit déclarer la classe », ce qui était faux des trois
+> sites restants et ouvrait la porte que le lot prétendait fermer. Seul un audit
+> adversarial l'a vu — parce que la preuve invoquée ne lisait pas les fichiers
+> qu'elle prétendait prouver.
 
 Et **poser au moins un témoin de SURFACE** : « cette route est-elle
 enregistrée ? ». Aucun ne le demandait, et un `404` sur une route qu'un client

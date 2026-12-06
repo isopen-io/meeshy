@@ -76,6 +76,11 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     case deviceLocalTime = "device.localTime"
     case deviceSleep = "device.sleep"
     case deviceMotion = "device.motion"
+    case healthUnwell = "health.unwell"
+    case healthActivity = "health.activity"
+    case presenceCallAvailability = "presence.callAvailability"
+    case safetySos = "safety.sos"
+    case safetySosEscalation = "safety.sos.escalation"
     case acquaintanceAuto = "acquaintance.auto"
 
     /// `isRelationFeature` : une feature qu'un serveur plus récent ajoute n'est
@@ -90,13 +95,15 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     /// automatique CRÉE le premier lien : sa seule garde est l'âge déclaré.
     public var minimumLevel: RelationLevel {
         switch self {
-        case .presenceOnline, .gameBasic, .bring, .locationTemporary, .deviceLocalTime: return .friend
+        case .presenceOnline, .gameBasic, .bring, .locationTemporary, .deviceLocalTime,
+             .presenceCallAvailability: return .friend
         case .presenceDetailed, .gameSparksGlory, .notifyNewContent, .relayCommentersOnMyPosts,
              .audienceClose, .listeningCategory, .talkie, .together, .deviceBattery,
-             .deviceUnreachable, .deviceSleep: return .close
+             .deviceUnreachable, .deviceSleep, .safetySosEscalation: return .close
         case .relayMyCommentsElsewhere, .audienceBlood, .listeningTitle,
              .locationLive, .locationHistory, .locationProximity, .deviceBatteryPull,
-             .safetyInactivity, .deviceCall, .healthFall, .deviceMotion: return .blood
+             .safetyInactivity, .deviceCall, .healthFall, .deviceMotion, .healthUnwell,
+             .healthActivity, .safetySos: return .blood
         case .dmDirect, .dmReadReceipts, .dmTyping, .presenceDnd, .audienceAcquaintances: return .acquaintance
         case .acquaintanceAuto, .dmRequest, .callRing: return .public
         case .viewsIdentity: return .community
@@ -110,7 +117,7 @@ public enum RelationFeature: String, CaseIterable, Sendable {
         case .bring, .talkie, .listeningCategory, .listeningTitle,
              .locationLive, .locationTemporary, .locationHistory, .locationProximity,
              .deviceBattery, .deviceBatteryPull, .deviceUnreachable, .safetyInactivity, .deviceCall, .healthFall,
-             .deviceSleep, .deviceMotion: return true
+             .deviceSleep, .deviceMotion, .healthUnwell, .healthActivity, .presenceCallAvailability: return true
         default: return false
         }
     }
@@ -130,14 +137,43 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     /// stocké ouvre — c'est le cas du sommeil déduit (`device.sleep`, #18740), au Proche comme au Sang, derrière son
     /// accord global (la garde légale que seul le serveur juge) — et du mode de déplacement (`device.motion`, #18742),
     /// ouvert à un Sang à la fois, jamais par défaut ni verrouillé. Le serveur résout ; le miroir sert à ne pas proposer
-    /// ce qu'il refusera.
+    /// ce qu'il refusera. « Dispo pour un appel » (`presence.callAvailability`, #18743) est ouvert dès Ami : le geste de la
+    /// pose vaut accord, chacun s'exclut par personne.
     public var emitterConsentDefaultLevel: RelationLevel? {
         switch self {
+        case .presenceCallAvailability: return .friend
         case .listeningCategory, .deviceBattery, .deviceUnreachable: return .close
         case .listeningTitle, .locationLive, .locationHistory, .locationProximity,
-             .deviceBatteryPull, .safetyInactivity, .deviceCall, .healthFall: return .blood
+             .deviceBatteryPull, .safetyInactivity, .deviceCall, .healthFall, .healthUnwell,
+             .healthActivity: return .blood
         default: return nil
         }
+    }
+
+    /// L'accord GLOBAL de l'émetteur est une garde LÉGALE (`LEGAL_GUARD_FEATURES`, art. 9 RGPD) : la chute, le sommeil
+    /// déduit, le malaise déclaré et les pas du jour (#18750). Leur DÉFAUT se juge sur le LIEN RÉEL, jamais sur le privilège d'équipe (G2, #18749) :
+    /// entre deux collègues sans lien, rien de la santé ne part sans un accord stocké.
+    public var isLegallyGuarded: Bool {
+        switch self {
+        case .healthFall, .deviceSleep, .healthUnwell, .healthActivity: return true
+        default: return false
+        }
+    }
+
+    /// Pour un émetteur MINEUR protégé (15 à 17 ans), seul un accord stocké ouvre (`MINOR_STORED_ONLY_FEATURES`) : le
+    /// défaut du niveau ne vaut pas. Le malaise déclaré et les pas du jour.
+    public var isMinorStoredOnly: Bool {
+        self == .healthUnwell || self == .healthActivity
+    }
+
+    /// Le DÉFAUT du consentement de l'émetteur, quand rien n'est stocké pour la paire (`resolveEmitterConsent`, branche
+    /// du défaut) : accordé si la feature a un plancher (`emitterConsentDefaultLevel`) et que le niveau l'atteint. Le
+    /// niveau jugé est le lien RÉEL pour une feature à garde légale (G2), le niveau effectif sinon ; un émetteur mineur
+    /// n'a aucun défaut sur `isMinorStoredOnly`. La garde légale elle-même (accord global, âge) reste jugée par le
+    /// serveur, avant ce défaut.
+    public func grantsByDefault(effectiveLevel: RelationLevel, realLevel: RelationLevel, emitterMinor: Bool) -> Bool {
+        guard !(emitterMinor && isMinorStoredOnly), let floor = emitterConsentDefaultLevel else { return false }
+        return (isLegallyGuarded ? realLevel : effectiveLevel) >= floor
     }
 
     /// Le bouclier des mineurs (`RELATION_MINOR_TARGET_MIN_LEVEL`, RG-21) : le

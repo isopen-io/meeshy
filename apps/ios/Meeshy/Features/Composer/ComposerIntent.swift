@@ -45,9 +45,23 @@ nonisolated struct ComposerIntent: Equatable {
     /// site unique de cette borne.
     let opening: ComposerFormat?
 
-    init(origin: ComposerOrigin, opening: ComposerFormat? = nil) {
+    /// **La communauté où la publication sera posée** (#21455) — `nil` pour
+    /// toute porte qui n'est pas l'onglet Publications d'une communauté. Ce
+    /// n'est pas une porte de plus : le profil reste celui du fil, seule la
+    /// DESTINATION change, et avec elle l'audience d'ouverture
+    /// (`ComposerDocumentOpening.of(inCommunity:)`).
+    let communityId: String?
+
+    init(origin: ComposerOrigin, opening: ComposerFormat? = nil, communityId: String? = nil) {
         self.origin = origin
         self.opening = opening
+        self.communityId = communityId
+    }
+
+    /// La porte de l'onglet Publications d'une communauté (#21455) : le composer
+    /// du fil, posé dans la communauté.
+    static func community(_ communityId: String) -> ComposerIntent {
+        ComposerIntent(origin: .feedComposer, communityId: communityId)
     }
 
     /// Le format que le meuble MONTE à l'ouverture — la table, sauf si un geste

@@ -199,7 +199,7 @@ private struct MeeshyObjectMenuRowFace: View {
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let systemImage = item.systemImage {
-                Image(systemName: systemImage)
+                Image(meeshySymbol: systemImage)
                     .font(MeeshyObjectMenuRecipe.glyphFont)
                     .frame(width: MeeshyObjectMenuRecipe.glyphSize)
                     .accessibilityHidden(true)

@@ -75,6 +75,7 @@ import me.meeshy.ui.format.RelativeTimeFormat
 import me.meeshy.ui.format.rememberReaderLocale
 import me.meeshy.ui.format.rememberRelativeTimeStrings
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.elasticPress
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -151,7 +152,7 @@ internal fun ContentLinkCardView(
                 surface.combinedClickable(onClickLabel = hint, onLongClick = onLongPress, onClick = onOpen)
             }
         }
-    Column(modifier = modifier.cardSurface(tokens)) {
+    Column(modifier = modifier.elasticPress().cardSurface(tokens)) {
         Box(Modifier.fillMaxWidth()) {
             Box(
                 modifier = opens.clearAndSetSemantics {
@@ -201,11 +202,11 @@ internal fun ContentLinkCardView(
 @Composable
 private fun ContentLinkCardTextZone(card: ContentCard, language: String?) {
     val text = card.textIn(language).takeIf { it.isNotEmpty() } ?: return
-    val tokens = MeeshyTheme.tokens
+    // iOS `ContentLinkCardCaption` : 14 pt, encre indigo 950 sur clair, indigo 100 sur sombre (#21927).
     Text(
         text,
-        color = tokens.textPrimary,
-        fontSize = MeeshyFontSize.subhead,
+        color = if (MeeshyTheme.isDark) MeeshyPalette.Indigo100 else MeeshyPalette.Indigo950,
+        fontSize = MeeshyFontSize.label,
         maxLines = if (card.visual is ContentCardVisual.None) TextLinesWithoutMedia else TextLinesUnderMedia,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
@@ -233,8 +234,8 @@ internal fun ContentLinkCardSkeleton(modifier: Modifier = Modifier, type: PostTy
     }
 }
 
-/** La hauteur de la face attendue, devinée d'après le lien (planche § 7.5) : 260 pour un réel ou une story, sinon 160. */
-internal fun skeletonFaceHeight(type: PostType?): Dp = if (type == PostType.REEL || type == PostType.STORY) 260.dp else 160.dp
+/** La hauteur de la face attendue, devinée d'après le lien (planche § 7.5) : 420 pour un réel ou une story, sinon 210 (#22421). */
+internal fun skeletonFaceHeight(type: PostType?): Dp = if (type == PostType.REEL || type == PostType.STORY) 420.dp else 210.dp
 
 /** Le contenu n'est plus servi au lecteur : une ligne atténuée, sans porte, qui ne répète jamais le lien. */
 @Composable
@@ -256,7 +257,8 @@ internal fun ContentLinkCardUnavailable(type: PostType?, modifier: Modifier = Mo
 
 private fun Modifier.cardSurface(tokens: MeeshyThemeTokens): Modifier {
     val shape = RoundedCornerShape(MeeshyRadius.lg)
-    return padding(top = MeeshySpacing.sm)
+    // iOS `BubbleLinkEmbed` pose la carte à 4 sous ce qui la précède (`MeeshySpacing.xs`, #21927).
+    return padding(top = MeeshySpacing.xs)
         .widthIn(max = CardMaxWidth)
         .fillMaxWidth()
         .clip(shape)

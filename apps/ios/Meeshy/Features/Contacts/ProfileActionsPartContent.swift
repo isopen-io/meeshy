@@ -2,7 +2,8 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// Les sections de la face Actions d'un autre que l'app lit (#19433, planche `Autre-Actions`) : Talkie, « Ensemble »,
+/// Les sections de la face Actions d'un autre que l'app lit (#19433, planche `Autre-Actions`) : écrire sur place
+/// (#21921, aussi lu par « Faire connaissance » sur la Vitrine, #21940, et qui laisse son espace à l'hôte), Talkie, « Ensemble »,
 /// « Son téléphone », et dans « Sa fiche » ses nouveautés et notre cercle. Chacune lit le MÊME modèle de cercle que la
 /// pilule et « Notre cercle » (cache d'abord) et ne rend rien sous le cercle qui l'ouvre (loi 4) : ni titre, ni trou —
 /// chaque section porte son propre espace.
@@ -12,6 +13,8 @@ struct ProfileActionsPartContent: View {
 
     var body: some View {
         switch part {
+        case .compose:
+            ProfileQuickComposer(request: request).id(request.userId)
         case .talkie:
             ProfileTalkieSection(request: request).id(request.userId)
         case .together:
@@ -175,9 +178,9 @@ private struct ProfilePhoneSection: View {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     section(now: context.date)
                 }
-            } else if localTimeZone != nil {
+            } else if circle.offersCallAvailability || localTimeZone != nil {
                 TimelineView(.everyMinute) { context in
-                    localTimeOnlySection(now: context.date)
+                    friendLevelSection(now: context.date)
                 }
             }
         }
@@ -203,8 +206,11 @@ private struct ProfilePhoneSection: View {
         return VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             MeeshySectionHeader(title: ProfileActionsWording.phone)
             FallDetailSection(userId: request.userId)
+            UnwellDetailSection(userId: request.userId)
+            DailyActivityDetailSection(userId: request.userId, name: request.displayName)
             InactivityAlertDetailSection(userId: request.userId)
             PhoneCallDetailSection(userId: request.userId)
+            CallAvailabilityDetailSection(userId: request.userId)
             LocalTimeDetailSection(userId: request.userId)
             if circle.offersSleep {
                 SleepDetailSection(userId: request.userId)
@@ -244,8 +250,17 @@ private struct ProfilePhoneSection: View {
             if circle.offersFall {
                 ProfileFallRow(userId: request.userId, tint: request.tint)
             }
+            if circle.offersUnwell {
+                ProfileUnwellRow(userId: request.userId, tint: request.tint)
+            }
+            if circle.offersDailyActivity {
+                ProfileDailyActivityRow(userId: request.userId, name: request.displayName, tint: request.tint)
+            }
             if circle.offersPhoneCall {
                 ProfilePhoneCallRow(userId: request.userId, tint: request.tint)
+            }
+            if circle.offersCallAvailability {
+                ProfileCallAvailabilityRow(userId: request.userId, tint: request.tint)
             }
             if circle.offersSleep {
                 ProfileSleepRow(userId: request.userId, tint: request.tint)
@@ -263,13 +278,21 @@ private struct ProfilePhoneSection: View {
 
 extension ProfilePhoneSection {
 
-    /// Sous Proche, la section ne porte que son heure locale : ni titre ni trou quand elle est la mienne (loi 4).
+    /// Sous Proche, la section ne porte que ce que l'Ami ouvre : « Dispo pour un appel » et son réglage (#18743), et
+    /// l'heure locale quand elle n'est pas la mienne. Ni titre ni trou quand rien n'est à dire (loi 4).
     @ViewBuilder
-    fileprivate func localTimeOnlySection(now: Date) -> some View {
-        if let line = LocalTimeDisplay.line(theirs: localTimeZone, mine: TimeZone.current.identifier, at: now) {
+    fileprivate func friendLevelSection(now: Date) -> some View {
+        let line = LocalTimeDisplay.line(theirs: localTimeZone, mine: TimeZone.current.identifier, at: now)
+        if circle.offersCallAvailability || line != nil {
             VStack(alignment: .leading, spacing: MeeshySpacing.md) {
                 MeeshySectionHeader(title: ProfileActionsWording.phone)
-                LocalTimeDetailCard(line: line, isDark: colorScheme == .dark).equatable()
+                CallAvailabilityDetailSection(userId: request.userId)
+                if let line {
+                    LocalTimeDetailCard(line: line, isDark: colorScheme == .dark).equatable()
+                }
+                if circle.offersCallAvailability {
+                    ProfileCallAvailabilityRow(userId: request.userId, tint: request.tint)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, MeeshySpacing.xxl)

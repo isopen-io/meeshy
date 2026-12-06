@@ -24,6 +24,11 @@ object SocketEventNames {
     const val BATTERY_PULL = "battery:pull"
     const val BATTERY_PULL_REQUESTED = "battery:pull-requested"
     const val BATTERY_REPORT = "battery:report"
+    // « Tu as la charge ? » : la demande et la réponse (client -> serveur), reçues par le destinataire et le demandeur
+    const val BATTERY_ASK = "battery:ask"
+    const val BATTERY_ASK_ANSWER = "battery:ask-answer"
+    const val BATTERY_ASKED = "battery:asked"
+    const val BATTERY_ASK_ANSWERED = "battery:ask-answered"
 
     // téléphone injoignable (#18737, TEL-01) : serveur -> client, `user:<lecteur>` ; aucun événement montant
     const val PHONE_UNREACHABLE = "phone:unreachable"
@@ -52,6 +57,18 @@ object SocketEventNames {
     // mode de déplacement (#18742, TEL-06) : serveur -> client, `user:<lecteur>` ; aucun événement montant (POST /me/device/motion)
     const val MOTION_UPDATED = "motion:updated"
     const val MOTION_CLEARED = "motion:cleared"
+
+    // « je ne me sens pas bien » (#18749, SAN-02) : serveur -> client, `user:<lecteur>` ; aucun événement montant (POST|DELETE /me/health/unwell)
+    const val UNWELL_DECLARED = "unwell:declared"
+    const val UNWELL_CLEARED = "unwell:cleared"
+
+    // « dispo pour un appel » (#18743, TEL-07) : serveur -> client, `user:<lecteur>` ; aucun événement montant (PUT|DELETE /me/call-availability)
+    const val CALL_AVAILABILITY_UPDATED = "call-availability:updated"
+    const val CALL_AVAILABILITY_CLEARED = "call-availability:cleared"
+
+    // mes pas du jour (#18750, SAN-04) : serveur -> client, `user:<lecteur>` ; aucun événement montant (POST /me/device/activity)
+    const val ACTIVITY_UPDATED = "activity:updated"
+    const val ACTIVITY_CLEARED = "activity:cleared"
 
     // distance d'un Sang (#18752, PRX-01) : serveur -> client, `user:<lecteur>` ; aucun événement montant (calculée par la passerelle)
     const val BLOOD_DISTANCE_UPDATED = "blood-distance:updated"
@@ -266,6 +283,8 @@ object SocketEventNames {
     const val RELATION_RITUAL_STARTED = "relation:ritual-started"
     const val RELATION_RITUAL_PROGRESS = "relation:ritual-progress"
     const val RELATION_RITUAL_COMPLETED = "relation:ritual-completed"
+    // un réglage accordé à une personne a changé sur un de MES appareils (#19397, #22123) : à MA seule room
+    const val RELATION_SETTINGS_CHANGED = "relation:settings-changed"
     const val BRING_STOPPED = "bring:stopped"
 
     // talkie (#13935, #16675) : serveur -> client, sur la room `user:<id>` ; le fragment voyage en binaire natif
@@ -347,6 +366,10 @@ object SocketEventNames {
     const val PARTICIPANT_RIGHTS_UPDATED = "participant:rights-updated"
     const val TRANSLATION_FAILED = "translation:failed"
 
+    // sondage dans un message (#12638, #21277) : serveur -> client, room de la conversation ; aucun événement montant (PUT …/poll/vote)
+    const val POLL_VOTED = "poll:voted"
+    const val POLL_CLOSED = "poll:closed"
+
     /** Tous les noms du catalogue, dans l'ordre de déclaration. */
     val all: List<String> = listOf(
         BATTERY_CHANGED,
@@ -354,6 +377,10 @@ object SocketEventNames {
         BATTERY_PULL,
         BATTERY_PULL_REQUESTED,
         BATTERY_REPORT,
+        BATTERY_ASK,
+        BATTERY_ASK_ANSWER,
+        BATTERY_ASKED,
+        BATTERY_ASK_ANSWERED,
         PHONE_UNREACHABLE,
         PHONE_REACHABLE,
         INACTIVITY_ALERT,
@@ -368,6 +395,12 @@ object SocketEventNames {
         SLEEP_CLEARED,
         MOTION_UPDATED,
         MOTION_CLEARED,
+        UNWELL_DECLARED,
+        UNWELL_CLEARED,
+        CALL_AVAILABILITY_UPDATED,
+        CALL_AVAILABILITY_CLEARED,
+        ACTIVITY_UPDATED,
+        ACTIVITY_CLEARED,
         BLOOD_DISTANCE_UPDATED,
         BLOOD_DISTANCE_CLEARED,
         AUDIO_TRANSCRIPTION_READY,
@@ -532,6 +565,7 @@ object SocketEventNames {
         RELATION_RITUAL_STARTED,
         RELATION_RITUAL_PROGRESS,
         RELATION_RITUAL_COMPLETED,
+        RELATION_SETTINGS_CHANGED,
         BRING_STOPPED,
         TALKIE_INCOMING,
         TALKIE_CHUNK,
@@ -588,5 +622,7 @@ object SocketEventNames {
         MESSAGE_VIEW_ONCE_PURGED,
         PARTICIPANT_RIGHTS_UPDATED,
         TRANSLATION_FAILED,
+        POLL_VOTED,
+        POLL_CLOSED,
     )
 }

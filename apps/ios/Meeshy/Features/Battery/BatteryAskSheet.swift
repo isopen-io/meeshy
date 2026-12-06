@@ -1,0 +1,171 @@
+import SwiftUI
+import MeeshySDK
+import MeeshyUI
+
+/// LA MODALE « TU AS LA CHARGE ? » (spec « Tu as la charge ? » § 2) : l'avatar du demandeur avec SON glyphe batterie
+/// (le niveau joint à la demande), « X demande si tu as la charge », Oui et Non. Les deux réponses envoient mon niveau
+/// une fois ; fermer — la croix ou le glisser — n'envoie rien.
+struct BatteryAskSheet: View {
+    let ask: BatteryAsked
+    let answer: (BatteryAskAnswer) async -> BatteryAskAnswerOutcome
+    let close: () -> Void
+
+    @State private var sending: BatteryAskAnswer?
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var avatarSize: CGFloat { AvatarContext.profileSheet.size }
+
+    var body: some View {
+        VStack(spacing: MeeshySpacing.lg) {
+            HStack {
+                Spacer()
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .font(.body.weight(.semibold))
+                        .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(BatteryAskWording.close)
+                .accessibilityIdentifier("battery.ask.close")
+            }
+            avatar
+            Text(BatteryAskWording.title(name: ask.asker.name))
+                .font(.title3.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(BatteryAskWording.body)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: MeeshySpacing.md) {
+                answerButton(.no, kind: .glass)
+                answerButton(.yes, kind: .primary)
+            }
+        }
+        .padding(.horizontal, MeeshySpacing.xl)
+        .padding(.bottom, MeeshySpacing.xl)
+        .presentationDetents([.medium])
+        .accessibilityIdentifier("battery.ask.sheet")
+    }
+
+    private var avatar: some View {
+        MeeshyAvatar(name: ask.asker.name, context: .profileSheet, avatarURL: ask.asker.avatar,
+                     isDark: colorScheme == .dark)
+            .overlay(alignment: .topLeading) {
+                if let battery = ask.askerBattery {
+                    BatteryGlyph(state: battery.readerState(of: ask.asker.id),
+                                 size: BatteryGlyph.size(onAvatar: avatarSize)).equatable()
+                        .offset(x: -avatarSize * 0.08, y: -avatarSize * 0.04)
+                }
+            }
+            .accessibilityElement(children: .combine)
+    }
+
+    private func answerButton(_ value: BatteryAskAnswer, kind: MeeshyButtonKind) -> some View {
+        MeeshyButton(BatteryAskWording.answerLabel(value), kind: kind, size: .s50, width: .fill,
+                     isPending: sending == value) {
+            guard sending == nil else { return }
+            sending = value
+            Task {
+                let outcome = await answer(value)
+                sending = nil
+                if let notice = BatteryAskWording.notice(for: outcome) { FeedbackToastManager.shared.showError(notice) }
+            }
+        }
+        .disabled(sending != nil)
+        .accessibilityIdentifier("battery.ask.\(value.rawValue)")
+    }
+}
+
+/// La modale posée sur toute l'app, présentée par le centre ; la fermer par le glisser n'envoie rien non plus.
+struct BatteryAskOverlay: ViewModifier {
+    @ObservedObject var center: BatteryAskCenter
+
+    func body(content: Content) -> some View {
+        content.sheet(item: Binding(get: { center.pending }, set: { if $0 == nil { center.dismiss() } })) { ask in
+            BatteryAskSheet(ask: ask, answer: { await center.answer($0) }, close: { center.dismiss() })
+        }
+    }
+}
+
+/// Les mots de « Tu as la charge ? ». Une seule source pour les sept langues — le catalogue.
+nonisolated enum BatteryAskWording {
+    static var action: String {
+        String(localized: "battery.ask.action", defaultValue: "Tu as la charge ?", bundle: .main)
+    }
+    static var explain: String {
+        String(localized: "battery.ask.explain", defaultValue: "Ton niveau part avec la demande ; sa réponse donne le sien", bundle: .main)
+    }
+    static var requested: String {
+        String(localized: "battery.ask.requested", defaultValue: "Demande envoyée", bundle: .main)
+    }
+    static func hint(name: String) -> String {
+        String(format: String(localized: "battery.ask.hint", defaultValue: "Demande à %@ s'il a de la batterie, ton niveau joint", bundle: .main), name)
+    }
+    static var tooSoon: String {
+        String(localized: "battery.ask.tooSoon", defaultValue: "Déjà demandé il y a moins de 5 minutes", bundle: .main)
+    }
+    static var forbidden: String {
+        String(localized: "battery.ask.forbidden", defaultValue: "Seul un Sang peut le demander", bundle: .main)
+    }
+    static var failed: String {
+        String(localized: "battery.ask.failed", defaultValue: "Demande non envoyée, réessaie", bundle: .main)
+    }
+    static func title(name: String) -> String {
+        String(format: String(localized: "battery.ask.sheet.title", defaultValue: "%@ demande si tu as la charge", bundle: .main), name)
+    }
+    static var body: String {
+        String(localized: "battery.ask.sheet.body", defaultValue: "Oui ou non, ton niveau de batterie lui sera envoyé une fois.", bundle: .main)
+    }
+    static var close: String {
+        String(localized: "battery.ask.sheet.close", defaultValue: "Fermer sans répondre", bundle: .main)
+    }
+    static func answerLabel(_ answer: BatteryAskAnswer, bundle: Bundle = .main) -> String {
+        switch answer {
+        case .yes: return String(localized: "battery.ask.yes", defaultValue: "Oui", bundle: bundle)
+        case .no: return String(localized: "battery.ask.no", defaultValue: "Non", bundle: bundle)
+        }
+    }
+    static func answered(_ answer: BatteryAskAnswer, name: String) -> String {
+        switch answer {
+        case .yes:
+            return String(format: String(localized: "battery.ask.answered.yes", defaultValue: "%@ a de la charge", bundle: .main), name)
+        case .no:
+            return String(format: String(localized: "battery.ask.answered.no", defaultValue: "%@ n'a pas de charge", bundle: .main), name)
+        }
+    }
+    static var gone: String {
+        String(localized: "battery.ask.gone", defaultValue: "Cette demande a expiré", bundle: .main)
+    }
+    static var answerFailed: String {
+        String(localized: "battery.ask.answerFailed", defaultValue: "Réponse non envoyée, réessaie", bundle: .main)
+    }
+
+    /// Une réponse partie, ou une demande qui n'existe plus : la modale se referme.
+    static func closesTheAsk(_ outcome: BatteryAskAnswerOutcome) -> Bool {
+        switch outcome {
+        case .answered, .gone, .invalid: return true
+        case .rateLimited, .failed: return false
+        }
+    }
+
+    /// Ce que l'écran dit d'une réponse qui n'est pas partie ; `nil` quand elle l'est.
+    static func notice(for outcome: BatteryAskAnswerOutcome) -> String? {
+        switch outcome {
+        case .answered: return nil
+        case .gone: return gone
+        case .invalid, .rateLimited, .failed: return answerFailed
+        }
+    }
+
+    /// Ce que l'écran dit d'une demande refusée ; `nil` quand elle est partie.
+    static func notice(for outcome: BatteryAskOutcome) -> String? {
+        switch outcome {
+        case .asked: return nil
+        case .tooSoon: return tooSoon
+        case .forbidden: return forbidden
+        case .rateLimited, .failed: return failed
+        }
+    }
+}

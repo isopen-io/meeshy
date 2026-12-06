@@ -33,6 +33,13 @@ data class Community(
     /** Le nombre qu'écrit « N en ligne » ; rien quand il est absent ou nul (iOS `statsSection`). */
     val onlineLine: Int? get() = onlineMemberCount?.takeIf { it > 0 }
 
+    /**
+     * Quitter garde les conversations rejointes : la passerelle ne retire des salons qu'une communauté
+     * privée ou désactivée (`communityGuardsItsSalons`, `@meeshy/shared/utils/community-salons`, #18139).
+     * Miroir de iOS `CommunityLeaveCopy.keepsConversations` ; la confirmation de départ le dit.
+     */
+    val leavingKeepsConversations: Boolean get() = !isPrivate && isActive
+
     companion object {
         const val DEFAULT_COLOR: String = "4ECDC4"
         const val DEFAULT_THEME: String = "general"

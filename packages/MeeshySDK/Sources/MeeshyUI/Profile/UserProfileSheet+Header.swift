@@ -234,7 +234,7 @@ extension UserProfileSheet {
         if !isIdentityMuted, displayUser.city != nil || presence != nil {
             HStack(spacing: MeeshySpacing.xs) {
                 if let city = displayUser.city {
-                    Image(systemName: "mappin")
+                    Image(meeshySymbol: MeeshySymbol.pin)
                         .foregroundStyle(theme.textSecondary)
                         .accessibilityHidden(true)
                     Text(verbatim: city)
@@ -255,7 +255,8 @@ extension UserProfileSheet {
         }
     }
 
-    /// La pilule de relation de l'app (loi 3) : le cercle commun, et le chemin vers « Notre cercle ».
+    /// La pilule de relation de l'app (loi 3) : le cercle commun, DIT. « Notre cercle » s'ouvre à la pastille de cercle
+    /// de l'avatar : la pilule ne double plus ce geste.
     @ViewBuilder
     var relationPillSlot: some View {
         if RelationFace.showsRelationPill(isCurrentUser: isCurrentUser, isBlocked: isBlocked || isBlockedByTarget),

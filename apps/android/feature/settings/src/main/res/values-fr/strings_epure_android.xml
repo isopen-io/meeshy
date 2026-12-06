@@ -26,7 +26,6 @@
     <string name="location_precision_footnote">Quartier et Ville : seule la zone est transmise, pas l\'adresse exacte.</string>
     <string name="pack_shop_state_embedded">Inclus</string>
     <string name="privacy_encryption_summary">Le chiffrement de bout en bout se choisit par conversation et ne se défait pas.</string>
-    <string name="privacy_encryption_status_soon">Bientôt disponible</string>
     <string name="privacy_read_receipts_subtitle">Réciproque : sans accusé envoyé, pas d\'accusé reçu.</string>
     <string name="purge_limitation_question">Pourquoi ne puis-je pas vider %1$s ?</string>
     <string name="purge_unattributed_note">Fichiers encore sur l\'appareil dont la publication, la story ou la conversation d\'origine n\'est plus en cache. Impossible de les rattacher à un domaine.</string>
@@ -71,7 +70,6 @@
     <string name="settings_media_capture_rendered_note">Automatiquement en validant la retouche. Sinon, la flèche de la retouche l\'enregistre à la demande.</string>
     <string name="settings_media_capture_rendered_question">Quand est-elle enregistrée ?</string>
     <string name="settings_media_capture_rendered_title">Enregistrer la version retouchée</string>
-    <string name="settings_notif_more_options">Plus</string>
     <string name="privacy_save_media">Enregistrer dans Photos</string>
     <string name="sessions_revoke_error">Déconnexion impossible</string>
     <string name="sessions_revoke_all_error">Les autres appareils n\'ont pas pu être déconnectés.</string>
@@ -80,10 +78,17 @@
     <string name="settings_notif_type_device_battery">Batterie de mes Proches</string>
     <string name="settings_notif_type_device_unreachable">Téléphone injoignable de mes Proches</string>
     <string name="settings_notif_type_blood_proximity">Quand un Sang s\'approche</string>
+    <string name="settings_notif_type_bring">Bring de mes Proches</string>
+    <string name="settings_notif_type_talkie">Talkie de mes Proches</string>
+    <string name="settings_notif_type_together">Invitations « ensemble » de mes Proches</string>
     <string name="settings_packs_orientation">Les Meeshes achètent des packs : fonds, contours d\'avatar, bannières.</string>
     <string name="settings_packs_title">Boutique</string>
     <string name="settings_privacy_analytics_info">Mesure d\'usage anonyme : écrans ouverts, fonctionnalités utilisées, plantages. Jamais le contenu de vos messages, ni vos contacts.</string>
     <string name="settings_privacy_analytics_question">Que mesure l\'analytique ?</string>
+    <string name="settings_privacy_attach_city_to_publications">Joindre ma ville à mes publications</string>
+    <string name="settings_privacy_attach_city_to_publications_info">Seulement la ville, jamais votre position exacte. Elle place vos publications sur la carte quand vous ne nommez aucun lieu.</string>
+    <string name="settings_privacy_attach_city_to_publications_question">Qu\'est-ce qui accompagne mes publications ?</string>
+    <string name="settings_privacy_attach_city_to_publications_subtitle">Vos publications indiquent la ville d\'où elles partent.</string>
     <string name="settings_privacy_calls_non_contacts_info">Les autres voient que vous n\'acceptez que les appels de vos amis.</string>
     <string name="settings_privacy_calls_non_contacts_question">Les autres savent-ils que je refuse les appels ?</string>
     <string name="settings_privacy_calls_non_contacts_subtitle">Désactivé, seuls vos amis peuvent vous faire sonner.</string>
@@ -99,8 +104,6 @@
     <string name="settings_privacy_online_status_question">Qui voit que je suis en ligne ?</string>
     <string name="settings_privacy_online_status_subtitle">Vos amis voient une pastille verte quand vous êtes actif.</string>
     <string name="settings_security_orientation">Mot de passe, 2FA, sessions, appareils chiffrés.</string>
-    <string name="settings_share_links_orientation">Invitez avec un lien : choisissez ce que les invités peuvent faire, pour combien de temps et combien peuvent rejoindre.</string>
-    <string name="settings_tools_progression_orientation">Jeu, saisons et ligues.</string>
     <string name="settings_transcription_orientation">Les vocaux reçus sont transcrits, puis traduits dans votre langue.</string>
     <string name="settings_voice_orientation">Votre voix clonée traduit vos vocaux. Elle demande votre consentement.</string>
     <string name="support_link_email">E-mail</string>

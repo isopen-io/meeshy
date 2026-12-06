@@ -34,6 +34,8 @@ struct ComposerCaptureBottomRow: View {
     @State private var lockSeal = ComposerLockSeal()
     /// Le tri de la bande ouverte (#17267), partagé par la bande et ses puces.
     @State private var lookFilter = ComposerLookStripFilter()
+    /// Le réglage de l'ambiance est ouvert : il prend une place du bas (#21475).
+    @State private var tuningOpen = false
 
     private var capture: ComposerSceneCameraBar.Capture { session.barCapture }
 
@@ -88,13 +90,25 @@ struct ComposerCaptureBottomRow: View {
         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: session.openFamily)
         .adaptiveOnChange(of: session.openFamily) { avant, apres in
             lookFilter = lookFilter.following(open: avant, to: apres)
+            tuningOpen = false
         }
+        .adaptiveOnChange(of: recording) { _, filme in
+            if filme { tuningOpen = false }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: tuningOpen)
         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: session.editPanels)
     }
 
     private var captureRow: some View {
         VStack(spacing: MeeshySpacing.sm) {
-            if !recording { zoom }
+            if tuningPlacement == .inPlaceOfZoom {
+                tuningPanel
+                    .padding(.leading, ComposerEditScene.railColumnWidth)
+                    .padding(.trailing, MeeshySpacing.md)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            } else if ComposerLookTuningPlacement.showsZoom(recording: recording, placement: tuningPlacement) {
+                zoom
+            }
             ZStack {
                 ComposerLookStrip(session: session, source: source, context: context,
                                   recordingTime: session.camera.recordingDuration, filter: lookFilter)
@@ -137,8 +151,34 @@ struct ComposerCaptureBottomRow: View {
     /// **Les puces qui trient la bande ouverte, juste sous elle** (#17267) :
     /// Tout · Filtres · Cadres · Effets image · Effets visage, puis les ambiances.
     private var lookChips: some View {
-        ComposerLookFilterChips(filter: lookFilter) { lookFilter = $0 }
-            .transition(.opacity)
+        HStack(spacing: 0) {
+            ComposerLookFilterChips(filter: lookFilter) { lookFilter = $0 }
+            if ComposerLookTuningPlacement.offersToggle(recording: recording, familyOpen: session.openFamily != nil) {
+                ComposerLookTuningToggle(open: tuningOpen, tuned: session.look.tuning != .neutral) {
+                    HapticFeedback.light()
+                    tuningOpen.toggle()
+                }
+                .padding(.trailing, MeeshySpacing.mdPlus)
+            }
+        }
+        .transition(.opacity)
+    }
+
+    // MARK: - Le réglage de l'ambiance (OPUS-2, #21475)
+
+    private var tuningPlacement: ComposerLookTuningPlacement {
+        ComposerLookTuningPlacement.placement(open: tuningOpen, editing: editing, recording: recording,
+                                              familyOpen: session.openFamily != nil)
+    }
+
+    /// Chaque mouvement repeint le viseur : il est l'aperçu du réglage.
+    private var tuningPanel: some View {
+        ComposerLookTuningPanel(look: session.look) { reglage in
+            var look = session.look
+            look.tuning = reglage
+            session.look = look
+        }
+        .transition(.opacity)
     }
 
     /// **Au bas de la retouche : la colonne des outils, puis les panneaux** (#18638,
@@ -217,8 +257,14 @@ struct ComposerCaptureBottomRow: View {
                 }
                 .padding(.leading, MeeshySpacing.mdPlus)
                 .padding(.top, ComposerTriggerOutline.outset)
-                ComposerLookStrip(session: session, source: source, context: context, recordingTime: 0,
-                                  filter: lookFilter)
+                if tuningPlacement == .inPlaceOfBand {
+                    tuningPanel
+                        .padding(.trailing, MeeshySpacing.md)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    ComposerLookStrip(session: session, source: source, context: context, recordingTime: 0,
+                                      filter: lookFilter)
+                }
             }
             lookChips
         }
@@ -240,56 +286,6 @@ struct ComposerCaptureBottomRow: View {
                                switching: capture.switchingCamera,
                                onSelect: { session.controls.setZoom($0) },
                                onStep: { session.stepZoom(up: $0) })
-    }
-}
-
-/// **La phrase du geste, centrée sur la scène** (A8, #17109 : « Touchez deux
-/// fois pour une photo · maintenez pour filmer »). Elle se tait pendant la
-/// prise et la retouche, sous un cadre, dont le bas porte sa propre écriture
-/// (#9557), bande ouverte, dont les noms des cases prennent sa place (#18639), et dès
-/// qu'une prise a été faite (#16482). Elle ne prend aucun doigt : la scène
-/// sous elle vise et photographie.
-struct ComposerCaptureGestureHint: View {
-    @ObservedObject var session: ComposerCaptureSession
-
-    /// La phrase du geste a servi : une prise a été faite (#16482).
-    @AppStorage(ComposerShutterFeedback.hintSeenKey) private var hintSeen = false
-
-    private var recording: Bool { session.stage == .recording }
-
-    private var showsHint: Bool {
-        ComposerShutterFeedback.showsHint(
-            base: !recording && !session.phase.isEditing && session.look.frame == ComposerPhotoFrame.none
-                && session.openFamily == nil,
-            hasTakenAPhoto: hintSeen)
-    }
-
-    private var showsLock: Bool {
-        let capture = session.barCapture
-        return ComposerCaptureHold.showsLock(stage: session.stage, holding: capture.holding, locked: capture.locked)
-    }
-
-    var body: some View {
-        ZStack {
-            if showsHint {
-                Text(showsLock ? ComposerSceneCameraCopy.lockHint
-                               : ComposerSceneCameraCopy.hint(mode: session.mode ?? .photo, stage: session.stage))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.75)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .transition(.opacity)
-                    .accessibilityHidden(true)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .allowsHitTesting(false)
-        .animation(.easeOut(duration: 0.2), value: showsHint)
-        .adaptiveOnChange(of: session.camera.shutterPresses) { _, _ in hintSeen = true }
-        .adaptiveOnChange(of: recording) { _, enregistre in if enregistre { hintSeen = true } }
     }
 }
 
@@ -359,7 +355,7 @@ struct ComposerViewfinderColumnView: View {
                 ForEach(entries, id: \.self) { entree in
                     Button { onSelect(entree) } label: {
                         HStack(spacing: MeeshySpacing.xs) {
-                            Image(systemName: entree.symbol)
+                            Image(meeshySymbol: entree.symbol)
                                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
                             Text(ComposerViewfinderColumn.label(entree))
                                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))

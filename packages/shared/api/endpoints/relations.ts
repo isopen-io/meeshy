@@ -12,14 +12,26 @@
  * Les paramètres sont encodés ICI (encodeURIComponent) : passer la valeur brute.
  */
 
+/** GET /api/v1/relations/activity */
+export const activity = '/api/v1/relations/activity';
+
 /** GET /api/v1/relations/battery */
 export const battery = '/api/v1/relations/battery';
+
+/** POST /api/v1/relations/battery/asks/:askId/answer */
+export const batteryAsksByAskIdAnswer = (askId: string): string => `/api/v1/relations/battery/asks/${encodeURIComponent(askId)}/answer`;
 
 /** GET /api/v1/relations/:userId */
 export const byUserId = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}`;
 
+/** GET · PUT /api/v1/relations/:userId/activity/settings */
+export const byUserIdActivitySettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/activity/settings`;
+
 /** GET /api/v1/relations/:userId/battery */
 export const byUserIdBattery = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/battery`;
+
+/** POST /api/v1/relations/:userId/battery/ask */
+export const byUserIdBatteryAsk = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/battery/ask`;
 
 /** POST /api/v1/relations/:userId/battery/pull */
 export const byUserIdBatteryPull = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/battery/pull`;
@@ -29,6 +41,9 @@ export const byUserIdBatterySettings = (userId: string): string => `/api/v1/rela
 
 /** PUT /api/v1/relations/:userId/blood-bundle */
 export const byUserIdBloodBundle = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/blood-bundle`;
+
+/** GET · PUT /api/v1/relations/:userId/call-availability/settings */
+export const byUserIdCallAvailabilitySettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/call-availability/settings`;
 
 /** GET · PUT /api/v1/relations/:userId/fall/settings */
 export const byUserIdFallSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/fall/settings`;
@@ -65,6 +80,15 @@ export const byUserIdSettings = (userId: string): string => `/api/v1/relations/$
 
 /** GET · PUT /api/v1/relations/:userId/sleep/settings */
 export const byUserIdSleepSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/sleep/settings`;
+
+/** POST /api/v1/relations/:userId/sos/ack */
+export const byUserIdSosAck = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/sos/ack`;
+
+/** GET · PUT /api/v1/relations/:userId/unwell/settings */
+export const byUserIdUnwellSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/unwell/settings`;
+
+/** GET /api/v1/relations/call-availability */
+export const callAvailability = '/api/v1/relations/call-availability';
 
 /** GET /api/v1/relations/config */
 export const config = '/api/v1/relations/config';
@@ -105,5 +129,11 @@ export const root = '/api/v1/relations';
 /** GET /api/v1/relations/sleep */
 export const sleep = '/api/v1/relations/sleep';
 
+/** GET /api/v1/relations/sos */
+export const sos = '/api/v1/relations/sos';
+
 /** GET /api/v1/relations/summary */
 export const summary = '/api/v1/relations/summary';
+
+/** GET /api/v1/relations/unwell */
+export const unwell = '/api/v1/relations/unwell';

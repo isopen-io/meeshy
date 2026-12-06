@@ -50,11 +50,14 @@ const mockCheckSocketRateLimit = jest.fn<() => Promise<boolean>>().mockResolvedV
  * exemplaire du « double partiel » du dépôt (cycles 86, 91, 93, 104), et la
  * leçon y est écrite : prolonger, ne pas remplacer.
  */
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  ...(jest.requireActual('../../../utils/socket-rate-limiter') as object),
-  getSocketRateLimiter: jest.fn().mockReturnValue({ checkLimit: jest.fn(), destroy: jest.fn() }),
-  checkSocketRateLimit: mockCheckSocketRateLimit,
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: jest.fn() },
+    module: { checkSocketRateLimit: mockCheckSocketRateLimit },
+  });
+});
 
 jest.mock('../../../utils/logger', () => ({
   logger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() },

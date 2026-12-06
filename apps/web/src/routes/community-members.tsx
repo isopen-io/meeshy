@@ -1,9 +1,11 @@
 import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { LiveAnnouncement } from '@/components/live-announcement';
+import { PullIndicator } from '@/components/pull-indicator';
 import { Glyph } from '@/components/glyph';
 import { ApiError } from '@/lib/api/client';
 import { COMMUNITIES_QUERY_PREFIX, communityQueryOptions, type CommunityPage } from '@/lib/api/communities';
@@ -14,17 +16,24 @@ import { communityMembersQueryOptions, memberGesturesOf, memberSectionsOf, type 
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
-import { findCachedCommunity } from '@/lib/communities/view';
+import { canInviteOf, findCachedCommunity } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
+import { returnToOrigin } from '@/lib/view/header-back';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
+import { useListReorderFlip } from '@/lib/view/list-reorder-flip';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
+import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
+import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { COMMUNITIES_HEADER_HEIGHT, CommunitiesOfflineNotice, CommunityRefused } from '@/routes/communities-parts';
 import { JoinRequestsSection } from '@/routes/community-join-requests-parts';
-import { MemberRow, MemberSection, MembersEmpty, MembersLoadError, MembersSkeleton } from '@/routes/community-members-parts';
+import { MemberRow, MemberSection, MembersEmpty, MembersInviteAction, MembersLoadError, MembersSkeleton } from '@/routes/community-members-parts';
 import { Link } from '@/routes/route-table';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **LES MEMBRES D'UNE COMMUNAUTÉ** (#6375) — miroir `Route.communityMembers`
@@ -51,7 +60,6 @@ import { Link } from '@/routes/route-table';
  * 403 et 404 rendent le MÊME refus que le détail (D-6).
  */
 
-const ERROR_INK = 'var(--color-error)';
 
 const FAILURE_KEY = {
   refused: 'community.members.refused',
@@ -64,10 +72,10 @@ type GestureFailure = keyof typeof FAILURE_KEY;
 const failureOf = (outcome: MemberGestureOutcome): GestureFailure | null =>
   outcome.status === 'refused' || outcome.status === 'offline' || outcome.status === 'error' ? outcome.status : null;
 
-type RequestNotice = { readonly kind: 'accepted'; readonly name: string } | { readonly kind: 'gone' };
-
 const requestFailureOf = (outcome: JoinRequestOutcome): GestureFailure | null =>
   outcome.status === 'offline' || outcome.status === 'error' ? outcome.status : null;
+
+const CommunityInviteSheet = lazy(() => import('@/routes/community-invite'));
 
 export default function CommunityMembersScreen() {
   const { community: communityId } = useParams<'/communities/$community/members'>();
@@ -78,11 +86,12 @@ export default function CommunityMembersScreen() {
   const enabled = apiDeps.source === 'fixtures' || signedIn;
   const [expanded, setExpanded] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
-  const [failure, setFailure] = useState<GestureFailure | null>(null);
+  const [failure, setFailure] = useState<{ readonly targetId: string; readonly failure: GestureFailure } | null>(null);
   const [removing, setRemoving] = useState<CommunityMember | null>(null);
   const [rejecting, setRejecting] = useState<CommunityJoinRequest | null>(null);
-  const [deciding, setDeciding] = useState<string | null>(null);
-  const [notice, setNotice] = useState<RequestNotice | null>(null);
+  const [deciding, setDeciding] = useState<ReadonlySet<string>>(new Set());
+  const [inviting, setInviting] = useState(false);
+  const announcer = useLiveAnnouncer();
 
   const detail = useQuery(
     {
@@ -119,41 +128,63 @@ export default function CommunityMembersScreen() {
     onReach: () => void members.fetchNextPage(),
   });
 
+  const refetchMembers = members.refetch;
+  const refetchRequests = joinRequests.refetch;
+  const onRefresh = useCallback(() => Promise.all([refetchMembers(), steward ? refetchRequests() : null]).then(() => undefined), [refetchMembers, refetchRequests, steward]);
+  const pull = usePullToRefresh({ root: scroller, onRefresh, threshold: PULL_THRESHOLD });
+
+  const sections = useMemo(() => (rows === null ? [] : memberSectionsOf(rows, community?.createdBy ?? null)), [rows, community?.createdBy]);
+  const order = useMemo(() => [...requests, ...sections.flatMap((section) => section.members)], [requests, sections]);
+  useListReorderFlip(scroller, order);
+
   const actionDeps = { ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine };
 
-  const settle = (outcome: MemberGestureOutcome) => {
+  const settle = (target: CommunityMember, outcome: MemberGestureOutcome): GestureFailure | null => {
     setPending(null);
-    setFailure(failureOf(outcome));
-    if (failureOf(outcome) === null) setExpanded(null);
+    const failed = failureOf(outcome);
+    setFailure(failed === null ? null : { targetId: target.id, failure: failed });
+    return failed;
   };
 
   const changeRole = async (member: CommunityMember, role: CommunityMemberRole) => {
     if (community === undefined || pending !== null) return;
+    setExpanded(null);
     setPending(member.id);
     setFailure(null);
-    settle(await performChangeMemberRole({ community, member, role, deps: actionDeps }));
+    if (settle(member, await performChangeMemberRole({ community, member, role, deps: actionDeps })) !== null) return;
+    requestAnimationFrame(() =>
+      document.querySelector(`[data-community-member="${CSS.escape(member.userId)}"]`)?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'instant' : 'smooth' }),
+    );
   };
 
   const remove = async (member: CommunityMember) => {
     if (community === undefined || pending !== null) return;
     setRemoving(null);
+    setExpanded(null);
     setPending(member.id);
     setFailure(null);
-    settle(await performRemoveMember({ community, member, deps: actionDeps }));
+    settle(member, await performRemoveMember({ community, member, deps: actionDeps }));
   };
 
   const decide = async (request: CommunityJoinRequest, decision: JoinRequestDecision) => {
-    if (community === undefined || deciding !== null) return;
+    if (community === undefined || deciding.has(request.id)) return;
     setRejecting(null);
-    setDeciding(request.id);
+    setDeciding((current) => new Set([...current, request.id]));
     setFailure(null);
-    setNotice(null);
     const outcome = await performDecideJoinRequest({ community, request, decision, deps: actionDeps });
-    setDeciding(null);
-    setFailure(requestFailureOf(outcome));
-    if (outcome.status === 'accepted') setNotice({ kind: 'accepted', name: request.name });
-    if (outcome.status === 'gone') setNotice({ kind: 'gone' });
+    setDeciding((current) => new Set([...current].filter((id) => id !== request.id)));
+    const failed = requestFailureOf(outcome);
+    setFailure(failed === null ? null : { targetId: request.id, failure: failed });
+    if (outcome.status === 'accepted') announcer.announce(translateMembership(language, 'community.members.requests.accepted', { name: request.name }));
+    if (outcome.status === 'gone') announcer.announce(translateMembership(language, 'community.members.requests.gone'));
   };
+
+  const rowFailureOf = (targetId: string) =>
+    failure === null || failure.targetId !== targetId ? null : { text: translateMembership(language, FAILURE_KEY[failure.failure]), urgent: failure.failure !== 'offline' };
+
+  const failedRow = failure === null ? null : rowFailureOf(failure.targetId);
+
+  const openInvite = community !== undefined && canInviteOf(community) ? () => setInviting(true) : undefined;
 
   const refused =
     (detail.error instanceof ApiError && (detail.error.status === 403 || detail.error.status === 404)) ||
@@ -175,13 +206,15 @@ export default function CommunityMembersScreen() {
             language={language}
             requests={requests}
             hasMore={joinRequests.hasNextPage}
-            busy={deciding !== null || !online}
+            busy={!online}
+            pendingIds={deciding}
             onAccept={(request) => void decide(request, 'accept')}
             onReject={(request) => setRejecting(request)}
             onMore={() => void joinRequests.fetchNextPage()}
+            failure={failure === null || failedRow === null ? null : { requestId: failure.targetId, ...failedRow }}
           />
         )}
-        {memberSectionsOf(rows).map((section) => (
+        {sections.map((section) => (
           <MemberSection key={section.role} language={language} role={section.role} count={section.members.length}>
             {section.members.map((member, index) => (
               <MemberRow
@@ -196,6 +229,7 @@ export default function CommunityMembersScreen() {
                 onToggle={() => setExpanded((open) => (open === member.id ? null : member.id))}
                 onRole={(role) => void changeRole(member, role)}
                 onRemove={() => setRemoving(member)}
+                failure={rowFailureOf(member.id)}
               />
             ))}
           </MemberSection>
@@ -211,9 +245,11 @@ export default function CommunityMembersScreen() {
           <Link
             to="community"
             params={{ community: communityId }}
+            replace
+            onClick={returnToOrigin}
             aria-label={translate(language, 'community.detail.back')}
             data-community-members-back
-            className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
+            className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
             style={{ color: 'var(--color-ios-brand)' }}
           >
             <ChromeActionDisc>
@@ -229,30 +265,21 @@ export default function CommunityMembersScreen() {
             )}
           </h1>
         </div>
+        {openInvite === undefined ? null : <MembersInviteAction language={language} onInvite={openInvite} />}
       </header>
-      <main id="contenu" ref={scroller} className="flex-1 overflow-y-auto pb-safe">
+      <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
+      <main id="contenu" ref={scroller} className="flex-1 overflow-y-auto overscroll-contain pb-safe" style={pullTransform(pull.phase, pull.offsetPx)}>
         <div className="mx-auto grid max-w-xl gap-4 px-4 pb-24 pt-2">
-          {online ? null : <CommunitiesOfflineNotice language={language} />}
-          {failure === null ? null : (
-            <p
-              role={failure === 'offline' ? 'status' : 'alert'}
-              data-community-members-failure={failure}
-              className="text-center text-caption"
-              style={{ color: failure === 'offline' ? undefined : ERROR_INK }}
-            >
-              {translateMembership(language, FAILURE_KEY[failure])}
-            </p>
-          )}
-          {notice === null ? null : (
-            <p role="status" data-community-join-request-notice={notice.kind} className="text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-              {notice.kind === 'accepted'
-                ? translateMembership(language, 'community.members.requests.accepted', { name: notice.name })
-                : translateMembership(language, 'community.members.requests.gone')}
-            </p>
-          )}
+          {online ? null : <CommunitiesOfflineNotice language={language} scope="community" />}
           {refused ? <CommunityRefused language={language} /> : body}
         </div>
       </main>
+      <LiveAnnouncement text={announcer.text} tone={announcer.tone} marker="communityMembers" />
+      {inviting && community !== undefined ? (
+        <Suspense fallback={null}>
+          <CommunityInviteSheet community={community} deps={actionDeps} language={language} onClose={() => setInviting(false)} onDone={(status) => announcer.announce(status)} />
+        </Suspense>
+      ) : null}
       {removing === null ? null : (
         <ConfirmDialog
           name="community-member-remove"

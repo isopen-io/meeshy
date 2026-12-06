@@ -115,6 +115,37 @@ final class CommunityDetailViewModelTests: XCTestCase {
         XCTAssertEqual(service.getConversationsCallCount, 0)
     }
 
+    // #21455 — « Créer une publication » suit `mayPublishInCommunity` : un
+    // membre de tout rôle ou le créateur, jamais un visiteur.
+    func test_mayPublish_membre_moderateur_createur_oui_visiteur_non() async {
+        let cas: [(reader: String, role: String?, attendu: Bool)] = [
+            ("u-member", "member", true),
+            ("u-mod", "moderator", true),
+            ("u-creator", nil, true),
+            ("u-visitor", nil, false),
+        ]
+        for (reader, role, attendu) in cas {
+            let service = MockCommunityService()
+            service.getResult = .success(CommunityStubs.community(createdBy: "u-creator", members: nil, currentUserRole: role))
+            let viewModel = CommunityDetailViewModel(communityId: "c1", service: service, currentUserId: { reader })
+
+            await viewModel.load()
+
+            XCTAssertEqual(viewModel.mayPublish, attendu, "\(reader) (\(role ?? "aucun rôle"))")
+        }
+    }
+
+    func test_mayPublish_lecteurRetire_perdLAction() async {
+        let (viewModel, service) = memberSUT()
+        await viewModel.load()
+        XCTAssertTrue(viewModel.mayPublish)
+        service.getResult = .success(CommunityStubs.community(createdBy: "u-creator", currentUserRole: nil))
+
+        await viewModel.apply(CommunityStubs.memberChange(userId: "u-mod", memberCount: 8, role: nil))
+
+        XCTAssertFalse(viewModel.mayPublish)
+    }
+
     // #16878 — les publications d'une communauté vivent en cache : la quitter
     // les retire (une communauté privée ne se relit plus hors ligne), la
     // rejoindre les fait relire (un membre peut lire plus qu'un visiteur).
@@ -719,6 +750,55 @@ final class CommunityDetailViewModelTests: XCTestCase {
 
         XCTAssertFalse(viewModel.linkArrivalPaused)
     }
+
+    // #19311 — « mes communautés » est celle du compte qui a fait le geste : un
+    // « rejoindre » encore en vol quand le compte change ne s'écrit pas chez
+    // l'autre.
+
+    private func accountSwitchSUT(switchesAccount: Bool) -> (CommunityDetailViewModel, AddedCommunities) {
+        let service = MockCommunityService()
+        service.getResult = .success(CommunityStubs.community(createdBy: "u-creator", currentUserRole: "member"))
+        let reader = ReaderBox(id: "u-a")
+        let added = AddedCommunities()
+        let viewModel = CommunityDetailViewModel(
+            communityId: "c1", service: service, currentUserId: { reader.id },
+            postsCache: {
+                if switchesAccount { reader.id = "u-b" }
+                return nil
+            },
+            communityUpdates: Empty().eraseToAnyPublisher(), memberChanges: Empty().eraseToAnyPublisher(),
+            deletions: Empty().eraseToAnyPublisher(),
+            myCommunities: MyCommunitiesWrites(add: { added.ids.append($0.id) }, remove: { _ in })
+        )
+        return (viewModel, added)
+    }
+
+    func test_join_memeCompte_entreDansMesCommunautes() async {
+        let (viewModel, added) = accountSwitchSUT(switchesAccount: false)
+
+        await viewModel.joinCommunity()
+
+        XCTAssertEqual(added.ids, ["c1"])
+    }
+
+    func test_join_compteChangePendantLeGeste_nEcritRienChezLAutreCompte() async {
+        let (viewModel, added) = accountSwitchSUT(switchesAccount: true)
+
+        await viewModel.joinCommunity()
+
+        XCTAssertTrue(added.ids.isEmpty, "la communauté du compte A n'entre jamais dans « mes communautés » du compte B")
+    }
+}
+
+@MainActor
+private final class ReaderBox {
+    var id: String
+    init(id: String) { self.id = id }
+}
+
+@MainActor
+private final class AddedCommunities {
+    var ids: [String] = []
 }
 
 @MainActor

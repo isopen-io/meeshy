@@ -33,46 +33,11 @@ enum UnifiedMapScreenCopy {
         String(localized: "unifiedMap.notice.retry", defaultValue: "Réessayer", bundle: .main)
     }
 
-    static var railLoading: String {
-        String(localized: "unifiedMap.rail.loading", defaultValue: "Chargement des positions", bundle: .main)
-    }
-
     static var staffDiscover: String {
         String(localized: "unifiedMap.staff.discover", defaultValue: "Outil Découvrir", bundle: .main)
     }
 
     static var batteryNotAsked: String {
         String(localized: "unifiedMap.battery.failed", defaultValue: "Relevé non demandé, réessaie", bundle: .main)
-    }
-
-    // MARK: - Les états vides (#21397)
-
-    /// La couche Publications sans rien dessus : pourquoi, et quoi faire.
-    static func emptyPublications(_ emptiness: UnifiedMapPublicationsEmptiness) -> String {
-        switch emptiness {
-        case .everyKindOff:
-            return String(localized: "unifiedMap.empty.kindsOff",
-                          defaultValue: "Tous les types sont éteints · touche une puce pour en rallumer un", bundle: .main)
-        case .nothingHere:
-            return String(localized: "unifiedMap.empty.publications",
-                          defaultValue: "Aucune publication par ici · déplace ou dézoome la carte", bundle: .main)
-        }
-    }
-
-    static func emptyPublicationsSymbol(_ emptiness: UnifiedMapPublicationsEmptiness) -> String {
-        switch emptiness {
-        case .everyKindOff: return "circle.slash"
-        case .nothingHere: return "map"
-        }
-    }
-
-    /// La liste des zones, quand le cadre n'en a aucune à ouvrir.
-    static var zonesEmpty: String {
-        String(localized: "unifiedMap.empty.zones", defaultValue: "Aucune zone à ouvrir dans ce cadre", bundle: .main)
-    }
-
-    /// E1 sans personne à qui redemander : choisir dans mes cercles avec qui partager ma position.
-    static var shareWithCircles: String {
-        String(localized: "unifiedMap.empty.shareWithCircles", defaultValue: "Choisir dans mes cercles", bundle: .main)
     }
 }

@@ -31,6 +31,7 @@ import {
 } from './email/account-identity-block';
 import { composePasswordResetEmail, type PasswordResetEmailData } from './email/password-reset-email';
 import { composeLoginCodeEmail, codeExpiryText, type LoginCodeEmailData } from './email/login-code-email';
+import { composeKernelAlertEmail, type KernelAlertEmailData } from './email/kernel-alert-email';
 import { composeBackupAlertEmail, type BackupAlertEmailData } from './email/backup-alert-email';
 import { isStagingEnvironment, markForEnvironment } from './email/staging-marker';
 import { sendViaBrevo, sendViaMailgun, sendViaSendGrid, type EmailSender } from './email/providers';
@@ -47,7 +48,6 @@ const logger = enhancedLogger.child({ module: 'EmailService' });
  * COMPOSE et ENVOIE, il ne DIT plus. Voir le doc-comment de ce module pour la
  * raison du découpage : 1842 lignes pour un plafond dur de 1200.
  */
-
 
 // ============================================================================
 // INTERFACES
@@ -199,8 +199,6 @@ export interface BroadcastEmailData {
   unsubscribeUrl: string;
 }
 
-
-
 export interface InvitationEmailData {
   to: string;
   senderName: string;
@@ -227,11 +225,9 @@ export interface AccountDeletionReminderEmailData {
   language?: string;
 }
 
-
 // ============================================================================
 // I18N TRANSLATIONS
 // ============================================================================
-
 
 // ============================================================================
 // EMAIL SERVICE CLASS
@@ -449,6 +445,10 @@ export class EmailService {
     return this.sendEmail({ to: data.to, subject, html, text, trackingType: 'login_code', trackingLang: data.language });
   }
 
+  async sendKernelAlertEmail(data: KernelAlertEmailData): Promise<EmailResult> {
+    return this.sendEmail({ to: data.to, ...composeKernelAlertEmail(data, this.emailShell(data.language ?? 'en')), trackingType: 'security_alert', trackingLang: data.language });
+  }
+
   async sendBackupAlertEmail(data: BackupAlertEmailData): Promise<EmailResult> {
     const monitoringUrl = `${this.frontendUrl}/admin/monitoring`;
     const { subject, html, text } = composeBackupAlertEmail(data, { ...this.emailShell(data.language), monitoringUrl });
@@ -474,7 +474,6 @@ export class EmailService {
 
     return this.sendEmail({ to: data.to, subject: t.passwordChanged.subject, html, text, trackingType: 'password_changed', trackingLang: data.language });
   }
-
 
   /**
    * Shared renderer for label-driven emails (security alerts AND social/general
@@ -589,8 +588,6 @@ export class EmailService {
     return this.sendEmail({ to: data.to, subject: t.emailChange.subject, html, text, trackingType: 'email_change', trackingLang: data.language });
   }
 
-
-
   async sendInvitationEmail(data: InvitationEmailData): Promise<EmailResult> {
     const t = this.getTranslations(data.language);
     const avatarHtml = data.senderAvatar
@@ -691,7 +688,6 @@ export class EmailService {
 
     return this.sendEmail({ to: data.to, subject: content.subject, html, text, trackingType: 'magic_link', trackingLang: lang });
   }
-
 
   // ==========================================================================
   // ACCOUNT DELETION EMAILS
@@ -834,10 +830,6 @@ export class EmailService {
     return this.sendEmail({ to: data.to, subject: content.subject, html, text, trackingType: 'deletion_reminder', trackingLang: lang });
   }
 
-
-
-
-
   // ==========================================================================
   // NOTIFICATION DIGEST EMAIL
   // ==========================================================================
@@ -916,7 +908,6 @@ export class EmailService {
   private escapeHtml(str: string): string {
     return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-
 
   async sendBroadcastEmail(data: BroadcastEmailData): Promise<EmailResult> {
     const lang = data.language || 'en';

@@ -201,9 +201,9 @@ describe('les états', () => {
     expect(html).toContain('https://tile.openstreetmap.org/');
   });
 
-  test('le web dit qu’il ne partage pas la position, sans simuler un bouton', () => {
+  test('le web émet sa position (#21624) : la carte ne prétend plus le contraire, et ne simule aucun bouton', () => {
     const html = render();
-    expect(html).toContain('Le web ne partage pas votre position');
+    expect(html).not.toContain('ne partage pas votre position');
     expect(html).not.toContain('data-share-my-location');
   });
 
@@ -212,16 +212,22 @@ describe('les états', () => {
     expect(render({ online: true })).not.toContain('Hors ligne');
   });
 
-  test('deux boutons de zoom nommés, cible de 44 px', () => {
-    const html = render();
-    expect(html).toContain('aria-label="Agrandir la carte"');
-    expect(html).toContain('aria-label="Éloigner la carte"');
-    expect(html).toContain('min-h-[44px]');
+  test('deux boutons de zoom nommés, disques de verre du kit de 44 px, groupés au bord de fin', () => {
+    const host = document.createElement('div');
+    host.innerHTML = render();
+    const zoom = ['Agrandir la carte', 'Éloigner la carte'].map((label) => host.querySelector<HTMLElement>(`button[aria-label="${label}"]`));
+    for (const button of zoom) {
+      expect(button?.classList.contains('kit-btn')).toBe(true);
+      expect(button?.getAttribute('style') ?? '').toContain('--kit-btn-d:44px');
+      const corner = button?.closest('[data-glass-group]')?.parentElement?.className ?? '';
+      expect(corner).toContain('end-2');
+      expect(corner).not.toContain('right-2');
+    }
   });
 
   test('la langue de l’interface change les mots, pas la carte', () => {
     const html = render({ language: 'en' });
     expect(html).toContain('Map of the locations shared with you');
-    expect(html).toContain('The web can’t share your location');
+    expect(html).toContain('Zoom in');
   });
 });

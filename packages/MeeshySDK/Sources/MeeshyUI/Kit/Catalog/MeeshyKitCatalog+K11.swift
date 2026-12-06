@@ -375,14 +375,14 @@ private struct MeeshyExpandingPillSampleRow: View {
     var body: some View {
         HStack(spacing: MeeshySpacing.md) {
             if let symbol {
-                Image(systemName: symbol).frame(width: MeeshySpacing.xxl)
+                Image(meeshySymbol: symbol).frame(width: MeeshySpacing.xxl)
             }
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(verbatim: title).font(.subheadline)
                 Text(verbatim: subtitle).font(.footnote).foregroundStyle(MeeshyExpandingPillRecipe.secondaryInk)
             }
             Spacer(minLength: 0)
-            Image(systemName: isOn ? "checkmark" : "circle")
+            Image(meeshySymbol: isOn ? "checkmark" : "circle")
                 .opacity(symbol == nil || isOn ? 1 : 0)
         }
         .foregroundStyle(MeeshyColors.onMedia)

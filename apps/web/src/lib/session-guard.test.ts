@@ -49,6 +49,7 @@ const PRIVATE_ROUTES: readonly RouteKey[] = [
   'profile',
   'settings',
   'hashtag',
+  'myFriends',
   /**
    * LES QUATRE ADRESSES D'ADMINISTRATION (#6432, #6795) — absentes de cette
    * liste jusqu'ici, donc leur confidentialité n'était affirmée NULLE PART.

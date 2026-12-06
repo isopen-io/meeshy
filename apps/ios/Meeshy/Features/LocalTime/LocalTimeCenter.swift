@@ -8,8 +8,8 @@ import UIKit
 /// - **l'émetteur** : à l'ouverture d'une session, à chaque socket accrochée, à chaque `NSSystemTimeZoneDidChange` et
 ///   au retour au premier plan, le fuseau système passe par `LocalTimeReporter`, qui ne rapporte qu'un changement ;
 /// - **l'Ami** : `local-time:updated` / `local-time:cleared` tiennent le dictionnaire cache-first
-///   (`LocalTimeStateStore`), et l'annonce d'un changement, quand la passerelle en sert une, défile dans la SyncPill
-///   (`LocalTimeAnnouncementFeed`). Aucun push, jamais un message de conversation.
+///   (`LocalTimeStateStore`), et l'annonce d'un changement, quand la passerelle en sert une, passe en toast
+///   (`CloseOneToast`). Aucun push, jamais un message de conversation.
 ///
 /// Le serveur a déjà jugé (cercle, partage) : ce centre ne rejuge rien. Mon propre fuseau ne m'est jamais montré. Tout
 /// passe par UNE file ordonnée : un événement reçu pendant le rattrapage s'applique après lui, et deux rapports ne se
@@ -18,7 +18,7 @@ import UIKit
 final class LocalTimeCenter {
 
     let store: LocalTimeStateStore
-    let feed: LocalTimeAnnouncementFeed
+    let announcer: CloseOneAnnouncing
     let reporter: LocalTimeReporter
 
     private let service: LocalTimeServiceProviding
@@ -36,7 +36,7 @@ final class LocalTimeCenter {
 
     init(
         store: LocalTimeStateStore,
-        feed: LocalTimeAnnouncementFeed,
+        announcer: CloseOneAnnouncing,
         service: LocalTimeServiceProviding,
         viewerId: @escaping () -> String?,
         displayName: @escaping @Sendable @concurrent (String) async -> String?,
@@ -50,7 +50,7 @@ final class LocalTimeCenter {
     ) {
         self.cacheOwner = cacheOwner
         self.store = store
-        self.feed = feed
+        self.announcer = announcer
         self.service = service
         self.viewerId = viewerId
         self.displayName = displayName
@@ -84,7 +84,9 @@ final class LocalTimeCenter {
         store.apply(event)
         guard event.announcement?.kind == .changed else { return }
         let name = await displayName(event.userId)
-        feed.post(userId: event.userId, label: LocalTimeWording.pillLabel(name: name, timeZone: event.state.timeZone))
+        announcer.announce(CloseOneToast(userId: event.userId, name: name,
+                                         label: LocalTimeWording.pillLabel(name: name, timeZone: event.state.timeZone),
+                                         destination: .profile))
     }
 
     func receive(_ event: LocalTimeCleared) async {
@@ -125,7 +127,6 @@ final class LocalTimeCenter {
         accountGeneration += 1
         if userId == nil || previous != nil || cacheOwner.owner != userId {
             store.reset()
-            feed.reset()
         }
         cacheOwner.owner = userId
         reporter.reset()
@@ -144,7 +145,7 @@ extension LocalTimeCenter {
     /// Le câblage de production : le seul endroit qui nomme les singletons.
     static let shared = LocalTimeCenter(
         store: .shared,
-        feed: .shared,
+        announcer: LiveCloseOneAnnouncer.shared,
         service: LocalTimeService.shared,
         viewerId: { AuthManager.shared.currentUser?.id },
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },

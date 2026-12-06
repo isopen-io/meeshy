@@ -94,7 +94,7 @@ public struct MeeshyModeCapsule: View, Equatable {
         .accessibilityHint(values.hint ?? "")
         .accessibilityValue(values.isBusy ? MeeshyProgressRingWords.spokenValue(percent: nil, valueText: nil) : "")
         .accessibilityShowsLargeContentViewer {
-            Label(values.title, systemImage: values.systemImage ?? "circle")
+            Label(values.title, meeshySymbol: values.systemImage ?? "circle")
         }
     }
 
@@ -157,7 +157,7 @@ private struct MeeshyModeCapsuleFace: View {
         if values.isBusy {
             spinner(size: size)
         } else if let name = values.systemImage {
-            Image(systemName: name)
+            Image(meeshySymbol: name)
                 .font(MeeshyModeChromeRecipe.font(size: size, weight: display == .glyph ? .bold : .semibold))
                 .accessibilityHidden(true)
         }

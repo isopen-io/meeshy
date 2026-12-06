@@ -72,11 +72,19 @@ import me.meeshy.ui.theme.hexColor
 val PROFILE_SHEET_MAX_WIDTH: Dp = 640.dp
 
 internal const val PROFILE_SHEET_CLOSE_TAG = "profile-sheet-close"
+
+/**
+ * La fiche s'ouvre en entier, comme le plein écran d'iOS (`profileCover`, #21930) : la demi-hauteur ne montrait que
+ * l'en-tête et les onglets, et rien de ce qu'ils annoncent.
+ */
+internal object ProfileSheetPresentation {
+    const val SKIPS_HALF_HEIGHT: Boolean = true
+}
 private val CLOSE_VISUAL_SIZE = 36.dp
 
 /**
  * La fiche d'une personne, présentée en feuille d'où que l'on vienne (miroir de `UserProfileSheet`
- * iOS) : demi-hauteur puis plein écran, largeur bornée à [PROFILE_SHEET_MAX_WIDTH], fond
+ * iOS) : ouverte en entier, largeur bornée à [PROFILE_SHEET_MAX_WIDTH], fond
  * `backgroundPrimary`, contenu sous la barre d'état et bouton Fermer en verre toujours présent. Le
  * geste retour système, le glissement et le voile la ferment par [onDismiss]. Les sorties passent par
  * [environment], fourni par `:app`.
@@ -99,7 +107,7 @@ fun UserProfileSheet(
     val actionsState by actionsViewModel.state.collectAsStateWithLifecycle()
     val catalog by bannerViewModel.catalog.collectAsStateWithLifecycle()
     val sharedConversations by sharedConversationsViewModel.state.collectAsStateWithLifecycle()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = ProfileSheetPresentation.SKIPS_HALF_HEIGHT)
     val scope = rememberCoroutineScope()
     val latestDismiss by rememberUpdatedState(onDismiss)
     val close: () -> Unit = remember(sheetState, scope) {

@@ -31,6 +31,7 @@ const arNotificationRow = {
   'notifications.banner.play': 'تشغيل',
   'notifications.banner.pause': 'إيقاف مؤقت',
   'notifications.banner.speed': 'سرعة التشغيل',
+  'notifications.banner.position': 'موضع التشغيل',
   'notifications.preview.label': 'معاينة المحادثة',
   'notifications.preview.close': 'إغلاق المعاينة',
   'notifications.preview.open': 'فتح المحادثة',

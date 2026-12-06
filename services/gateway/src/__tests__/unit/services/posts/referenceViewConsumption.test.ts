@@ -9,6 +9,7 @@ import {
   consumeReferenceView,
   resolveReferenceAccess,
 } from '../../../../services/posts/referenceAccess';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
 const NOW = new Date('2026-08-19T12:00:00.000Z');
 const HOUR = 3600_000;
@@ -17,13 +18,17 @@ function makePrisma() {
   return {
     postMention: {
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
+      findUnique: jest.fn<any>().mockResolvedValue(null),
     },
+    /* #20720 — `resolveReferenceAccess` lit le blocage, FERMÉ sur l'échec :
+       ce monde-ci n'en porte aucun. */
+    user: noBlockUserDelegate(),
   } as any;
 }
 
-const EXPIRED = { id: 'p1', type: 'STORY', expiresAt: new Date(NOW.getTime() - HOUR) };
-const LIVE = { id: 'p1', type: 'STORY', expiresAt: new Date(NOW.getTime() + HOUR) };
-const PERMANENT = { id: 'p1', type: 'POST', expiresAt: null };
+const EXPIRED = { id: 'p1', authorId: 'u-auteur', type: 'STORY', expiresAt: new Date(NOW.getTime() - HOUR) };
+const LIVE = { id: 'p1', authorId: 'u-auteur', type: 'STORY', expiresAt: new Date(NOW.getTime() + HOUR) };
+const PERMANENT = { id: 'p1', authorId: 'u-auteur', type: 'POST', expiresAt: null };
 
 describe('consumeReferenceView', () => {
   it('n\'écrit RIEN sur un contenu vivant', async () => {

@@ -79,4 +79,35 @@ final class AvatarCircleBadgeTests: XCTestCase {
         }
         XCTAssertEqual(drawers, ["MeeshyAvatar.swift"])
     }
+    /// 2026-12-04 — la pastille ne reçoit le doigt que si l'app sait ouvrir « Notre cercle » ET que l'avatar dit qui.
+    func test_touchSide_leavesTheAvatarToItsOwnTap() {
+        for avatarSize: CGFloat in [28, 36, 44, 48, 56, 72, 100, 120, 160] {
+            let diameter = AvatarCircleBadge.diameter(avatarSize: avatarSize)
+            let side = AvatarCircleBadge.touchSide(avatarSize: avatarSize, diameter: diameter)
+            XCTAssertGreaterThanOrEqual(side, diameter, "la zone ne rogne jamais le dessin (avatar \(avatarSize))")
+            XCTAssertLessThanOrEqual(side, 44, "jamais au-delà de la cible de 44 pt (avatar \(avatarSize))")
+            XCTAssertLessThanOrEqual(side, avatarSize / 2, "la pastille ne prend que son coin (avatar \(avatarSize))")
+        }
+    }
+
+    func test_touchSide_onAListAvatar_isFarSmallerThanTheOldFortyFourPointSquare() {
+        let diameter = AvatarCircleBadge.diameter(avatarSize: 48)
+        XCTAssertEqual(AvatarCircleBadge.touchSide(avatarSize: 48, diameter: diameter), 19.2, accuracy: 0.001)
+    }
+
+    func test_touchSide_onALargeAvatar_reachesTheFullTapTarget() {
+        let diameter = AvatarCircleBadge.diameter(avatarSize: 120)
+        XCTAssertEqual(AvatarCircleBadge.touchSide(avatarSize: 120, diameter: diameter), 44)
+    }
+
+    func test_isTappable_onlyWithTheAppActionAndAPerson() {
+        XCTAssertTrue(AvatarCircleBadge.isTappable(hasAction: true, userId: "u1"))
+        XCTAssertFalse(AvatarCircleBadge.isTappable(hasAction: false, userId: "u1"))
+        XCTAssertFalse(AvatarCircleBadge.isTappable(hasAction: true, userId: nil))
+        XCTAssertFalse(AvatarCircleBadge.isTappable(hasAction: true, userId: ""))
+    }
+
+    func test_openLabel_isSaid() {
+        XCTAssertFalse(AvatarCircleBadge.openLabel.isEmpty)
+    }
 }

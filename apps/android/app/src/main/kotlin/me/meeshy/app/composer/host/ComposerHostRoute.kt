@@ -17,7 +17,9 @@ object ComposerHostRoute {
     const val ID_ARG = "id"
     const val SUB_ARG = "sub"
     const val SEED_ARG = "seed"
-    const val PATTERN = "composer?$ORIGIN_ARG={$ORIGIN_ARG}&$ID_ARG={$ID_ARG}&$SUB_ARG={$SUB_ARG}&$SEED_ARG={$SEED_ARG}"
+    const val COMMUNITY_ARG = "community"
+    const val PATTERN =
+        "composer?$ORIGIN_ARG={$ORIGIN_ARG}&$ID_ARG={$ID_ARG}&$SUB_ARG={$SUB_ARG}&$SEED_ARG={$SEED_ARG}&$COMMUNITY_ARG={$COMMUNITY_ARG}"
 
     private const val STORY_TRAY = "story"
     private const val FEED = "feed"
@@ -30,8 +32,15 @@ object ComposerHostRoute {
     private val IDENTIFIER = Regex("[A-Za-z0-9_-]{1,64}")
     private val SEED_TOKEN = Regex("[A-Za-z0-9_-]{22,64}")
 
-    /** Une porte lue : l'origine, et le jeton de la graine déposée par l'entrée externe (porte `Share` seule). */
-    data class Door(val origin: ComposerOrigin, val seedToken: String? = null)
+    /**
+     * Une porte lue : l'origine, le jeton de la graine déposée par l'entrée externe (porte `Share` seule), et la communauté
+     * où l'onglet Publications pose le composeur du fil (#21456, iOS `ComposerIntent.community`).
+     */
+    data class Door(val origin: ComposerOrigin, val seedToken: String? = null, val communityId: String? = null)
+
+    /** Le composeur du fil, posé dans la communauté [communityId] (#21456) ; un identifiant forgé ne produit aucune route. */
+    fun community(communityId: String): String? =
+        identifier(communityId)?.let { "composer?$ORIGIN_ARG=$FEED&$COMMUNITY_ARG=$it" }
 
     fun route(origin: ComposerOrigin, seedToken: String? = null): String? {
         val wire = wire(origin) ?: return null
@@ -49,7 +58,8 @@ object ComposerHostRoute {
     }
 
     /** La porte d'une route reçue. `Share` sans graine reconnue n'a rien à composer : elle retombe sur le fil, comme une porte inconnue. */
-    fun door(wire: String?, id: String? = null, sub: String? = null, seed: String? = null): Door {
+    fun door(wire: String?, id: String? = null, sub: String? = null, seed: String? = null, community: String? = null): Door {
+        if (wire == FEED) return Door(ComposerOrigin.FeedComposer, communityId = identifier(community))
         if (wire != SHARE) return Door(origin(wire, id, sub))
         return seedToken(seed)?.let { Door(ComposerOrigin.Share, it) } ?: Door(ComposerOrigin.FeedComposer)
     }

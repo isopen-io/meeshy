@@ -1,8 +1,11 @@
 package me.meeshy.ui.component.bubble
 
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +41,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -61,6 +64,13 @@ import me.meeshy.ui.component.focal.FocalIdentityChip
 import me.meeshy.sdk.model.reading.focal.LongMessageExcerpt
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.component.focal.FocalAttachmentBlock
 import me.meeshy.ui.component.focal.FocalIdentityHeader
 import me.meeshy.ui.component.focal.FocalLongMessage
@@ -129,19 +139,29 @@ public fun FocalFlatRow(
                 .alpha(if (content.isPending) 0.7f else 1f),
         ) {
             val special = remember(content.isDeleted, content.isSystem, content.callSummary, content.joinNotice, content.text) { content.focalSpecialRow() }
-            when {
-                special != FocalSpecialRow.None -> FocalSpecialRowView(special, content, accentColor, callbacks)
-                renderKind.isBurned -> FlatMutedLine(stringResource(R.string.bubble_burned), callbacks.onLongPress)
-                else -> FlatStandardBody(
-                    content = content,
-                    accentColor = accentColor,
-                    callbacks = callbacks,
-                    audioPlayback = audioPlayback,
-                    decor = BubbleTextDecor(mentionDisplayNames, highlightTerm, trackedLinks = null),
-                    metaAlpha = metaAlpha,
-                    bodyAccessory = bodyAccessory,
-                    focus = focus,
-                )
+            val reduce = LocalReduceMotion.current
+            AnimatedContent(
+                targetState = special to renderKind.surface,
+                transitionSpec = {
+                    meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce))
+                        .using(SizeTransform(clip = false) { _, _ -> MeeshyMotion.springDefault() })
+                },
+                label = "flat-row-kind",
+            ) { (shownSpecial, shownKind) ->
+                when {
+                    shownSpecial != FocalSpecialRow.None -> FocalSpecialRowView(shownSpecial, content, accentColor, callbacks)
+                    shownKind.isBurned -> FlatMutedLine(stringResource(R.string.bubble_burned), callbacks.onLongPress)
+                    else -> FlatStandardBody(
+                        content = content,
+                        accentColor = accentColor,
+                        callbacks = callbacks,
+                        audioPlayback = audioPlayback,
+                        decor = BubbleTextDecor(mentionDisplayNames, highlightTerm, trackedLinks = null),
+                        metaAlpha = metaAlpha,
+                        bodyAccessory = bodyAccessory,
+                        focus = focus,
+                    )
+                }
             }
         }
     }
@@ -186,13 +206,14 @@ private fun FlatStandardBody(
     val focused = focus != null
     // L'élue : seul son CONTENU grossit, depuis son bord haut d'attaque, en rendu seul (iOS
     // `FocalElectedLoupe`, 250 ms ease-out) ; la hauteur de rangée ne change jamais.
+    val reduce = LocalReduceMotion.current
     val loupe by animateFloatAsState(
         targetValue = focus?.contentScale ?: 1f,
-        animationSpec = tween(FocalMetrics.Scene.ENTER_DURATION_MS.toInt(), easing = LinearOutSlowInEasing),
+        animationSpec = ElectedMetrics.electionMotion(reduce),
         label = "focal-loupe",
     )
     var contentRect by remember { mutableStateOf<Rect?>(null) }
-    val lift = if (focused) ElectedMetrics.lift(content.isFirstInGroup) else 0.dp
+    val election = rememberElectionChrome(focus, content.isFirstInGroup, reduce)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val namedActions = callbacks.accessibilityActions
     val ink = MeeshyTheme.tokens.textPrimary
@@ -213,7 +234,7 @@ private fun FlatStandardBody(
         modifier = Modifier
             .fillMaxWidth()
             // Une SUITE élue descend sous sa chip d'identité, en rendu seul (iOS `focusLift`).
-            .offset(y = lift)
+            .offset { IntOffset(0, election.lift().roundToPx()) }
             .let { base ->
                 if (onLongPress == null) base
                 else base.combinedClickable(
@@ -238,7 +259,7 @@ private fun FlatStandardBody(
             FlatBadges(content)
             if (content.isFirstInGroup) {
                 // En focus l'identité passe sur la chip du cadre : l'en-tête garde sa place, s'efface.
-                Box(Modifier.graphicsLayer { alpha = if (focused) 0f else 1f }) {
+                Box(Modifier.graphicsLayer { alpha = election.chromeAlpha() }) {
                     FocalIdentityHeader(input = rowInput, onSenderTap = callbacks.onSenderTap)
                 }
             }
@@ -268,25 +289,32 @@ private fun FlatStandardBody(
             if (content.isOutgoing && content.deliveryStatus == DeliveryStatus.Failed) {
                 FlatFailedRetry(failure = BubbleFailure.of(content), onRetry = callbacks.onRetry)
             }
-            // En focus, la bande du cadre remplace la ligne basse, qui garde sa place.
-            Box(Modifier.graphicsLayer { alpha = if (focused) 0f else 1f }) {
-                FlatBottomLine(content, accentColor, callbacks)
+            // La ligne basse ne se monte que si elle porte quelque chose (iOS `mountsBottomLine`) : une ligne
+            // réservée à une information invisible serait l'essentiel du blanc entre deux rangées (#21928).
+            // En focus, la bande du cadre la remplace, et elle garde sa place.
+            val bottomLine = FlatBottomLineContent.of(content)
+            if (bottomLine != null) {
+                Box(Modifier.graphicsLayer { alpha = election.chromeAlpha() }) {
+                    FlatBottomLine(bottomLine, accentColor, callbacks)
+                }
             }
         } }
-        if (focus == null) {
+        val elected = election.frameFocus
+        if (elected == null) {
             Box(Modifier.weight(1f)) { column() }
         } else {
+            val frameLayer = Modifier.graphicsLayer { alpha = election.frameAlpha() }
             FocalElectedFrame(
-                contentScale = focus.contentScale,
-                lift = lift,
+                contentScale = elected.contentScale,
+                lift = election.lift,
                 contentRect = { contentRect },
-                card = { FocalGlassBlock() },
+                card = { Box(frameLayer) { FocalGlassBlock() } },
                 identityChip = {
-                    Box(Modifier.offset(x = -ElectedMetrics.chipInset)) {
+                    Box(frameLayer.offset(x = -ElectedMetrics.chipInset)) {
                         FocalIdentityChip(content, accentColor, callbacks.onSenderTap)
                     }
                 },
-                strip = { ElectedStrip(content, focus, accentColor, callbacks) },
+                strip = { Box(frameLayer) { ElectedStrip(content, elected, accentColor, callbacks) } },
                 modifier = Modifier.weight(1f),
                 column = column,
             )
@@ -294,7 +322,7 @@ private fun FlatStandardBody(
         // En focus, la chip de date dit la même chose : la colonne s'efface sans céder sa place.
         FocalMetaColumn(
             input = rowInput,
-            metaAlpha = { if (focused) 0f else metaAlpha() },
+            metaAlpha = { election.chromeAlpha() * metaAlpha() },
             onShowReadStatus = callbacks.onShowReadStatus,
         )
     }
@@ -303,19 +331,32 @@ private fun FlatStandardBody(
 /** Épinglé, transféré, compte à rebours éphémère — au-dessus de l'identité (propriétés du message). */
 @Composable
 private fun FlatBadges(content: BubbleContent) {
-    val showsPin = content.pinnedAtIso != null
-    val showsForward = content.isForwarded
-    val showsEphemeral = content.expiresAtIso != null && !content.isAfterRead
-    if (!showsPin && !showsForward && !showsEphemeral) return
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        modifier = Modifier.padding(start = FlatRowMetrics.indent),
-    ) {
-        if (showsPin) BubblePinBadge()
-        if (showsForward) BubbleForwardBadge(content.forwardAttribution)
-        if (showsEphemeral) EphemeralCountdownBadge(expiresAtIso = content.expiresAtIso)
+    val badges = FlatBadgeSet(
+        pinned = content.pinnedAtIso != null,
+        forwarded = content.isForwarded,
+        ephemeral = content.expiresAtIso != null && !content.isAfterRead,
+    )
+    val reduce = LocalReduceMotion.current
+    MeeshyAnimatedVisibility(
+        value = badges.takeIf { it.any },
+        enter = meeshyPopIn(reduce) + expandVertically(MeeshyMotion.springDefault()),
+        exit = meeshyPopOut(reduce) + shrinkVertically(MeeshyMotion.springDefault()),
+        label = "flat-badges",
+    ) { shown ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+            modifier = Modifier.padding(start = FlatRowMetrics.indent),
+        ) {
+            AnimatedPinBadge(pinned = shown.pinned)
+            if (shown.forwarded) BubbleForwardBadge(content.forwardAttribution)
+            if (shown.ephemeral) EphemeralCountdownBadge(expiresAtIso = content.expiresAtIso)
+        }
     }
+}
+
+private data class FlatBadgeSet(val pinned: Boolean, val forwarded: Boolean, val ephemeral: Boolean) {
+    val any: Boolean get() = pinned || forwarded || ephemeral
 }
 
 /** Citation, story, médias, fichiers, audio, texte (ou emoji seul), aperçu de lien. */
@@ -366,11 +407,7 @@ private fun FlatContentSections(
 @Composable
 private fun FlatQuote(content: BubbleContent, accentColor: Color, callbacks: BubbleCallbacks, mentionDisplayNames: Map<String, String>?) {
     if (content.replyToText == null && !content.replyToDeleted) return
-    val mediaLabel = when (content.replyToMediaKind) {
-        ReplyMediaKind.Image -> stringResource(R.string.bubble_reply_photo)
-        ReplyMediaKind.File -> stringResource(R.string.bubble_reply_attachment)
-        ReplyMediaKind.None -> null
-    }
+    val mediaLabel = replyMediaLabel(content.replyToMediaKind)
     val deletedLabel = stringResource(R.string.bubble_message_deleted)
     val reply = remember(content.replyToText, content.replyToDeleted, content.replyToSenderName, content.replyToIsMe, content.replyToThumbnailUrl, mediaLabel, deletedLabel) {
         FocalQuotedReply(
@@ -432,10 +469,10 @@ private fun FlatText(content: BubbleContent, accentColor: Color, ink: Color, dec
     }
 }
 
-/** L'envoi échoué : une bande orange compacte sous le contenu, au retrait de colonne (iOS). */
+/** L'envoi échoué : une bande orange compacte sous le contenu, au retrait de colonne (iOS), même machine que la bulle. */
 @Composable
 private fun FlatFailedRetry(failure: BubbleFailure, onRetry: (() -> Unit)?) {
-    val label = BubbleFailedTap.label(failure)
+    val retry = rememberRetryTap(failure, onRetry)
     if (failure.removes) {
         BubbleFailureCaption(failure = failure, color = MeeshyTheme.tokens.textSecondary, modifier = Modifier.padding(start = FlatRowMetrics.indent))
     }
@@ -443,31 +480,48 @@ private fun FlatFailedRetry(failure: BubbleFailure, onRetry: (() -> Unit)?) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .padding(start = FlatRowMetrics.indent)
+            .then(if (retry.onTap != null) Modifier.pressable() else Modifier)
             .size(width = 72.dp, height = 28.dp)
             .clip(RoundedCornerShape(MeeshyRadius.xs))
             .background(MeeshyPalette.Warning)
-            .let { base -> if (onRetry == null) base else base.clickable(onClickLabel = label, onClick = onRetry) }
-            .semantics { contentDescription = label },
-    ) {
-        Icon(imageVector = BubbleFailedTap.icon(failure), contentDescription = null, tint = MeeshyPalette.White, modifier = Modifier.size(16.dp))
-    }
+            .graphicsLayer { alpha = retry.opacity() }
+            .let { base -> retry.onTap?.let { tap -> base.clickable(onClickLabel = retry.label, onClick = tap) } ?: base }
+            .retrySemantics(retry),
+    ) { RetryGlyph(failure, retry.retrying) }
 }
 
 /**
- * La ligne basse, montée seulement si elle porte quelque chose (iOS `mountsBottomLine`) : les
- * drapeaux (trois au plus, sur le DERNIER message du groupe, jamais sur un message voilé) puis
- * les réactions et le (+) du dernier message reçu.
+ * Ce que porte la ligne basse (iOS `mountsBottomLine`) : les drapeaux (trois au plus, sur le DERNIER
+ * message du groupe, jamais sur un message voilé) puis les réactions et le (+) du dernier message
+ * reçu. `null` quand elle ne porte rien : elle ne se monte pas, et ne réserve aucune place.
  */
-@Composable
-private fun FlatBottomLine(content: BubbleContent, accentColor: Color, callbacks: BubbleCallbacks) {
-    val flags = if (content.isLastInGroup && content.blurReveal == null && content.languageStrip.size > 1) {
-        content.languageStrip.take(FocalMetrics.FocusStrip.FLAG_LIMIT_PLAIN)
-    } else {
-        emptyList()
+private class FlatBottomLineContent(
+    val content: BubbleContent,
+    val flags: List<LanguageChip>,
+    val showsAdd: Boolean,
+    val mountsReactions: Boolean,
+) {
+    companion object {
+        fun of(content: BubbleContent): FlatBottomLineContent? {
+            val flags = if (content.isLastInGroup && content.blurReveal == null && content.languageStrip.size > 1) {
+                content.languageStrip.take(FocalMetrics.FocusStrip.FLAG_LIMIT_PLAIN)
+            } else {
+                emptyList()
+            }
+            val showsAdd = !content.isOutgoing && content.isLastReceivedMessage
+            val mountsReactions = content.reactions.isNotEmpty() || showsAdd
+            if (flags.isEmpty() && !mountsReactions) return null
+            return FlatBottomLineContent(content, flags, showsAdd, mountsReactions)
+        }
     }
-    val showsAdd = !content.isOutgoing && content.isLastReceivedMessage
-    val mountsReactions = content.reactions.isNotEmpty() || showsAdd
-    if (flags.isEmpty() && !mountsReactions) return
+}
+
+@Composable
+private fun FlatBottomLine(line: FlatBottomLineContent, accentColor: Color, callbacks: BubbleCallbacks) {
+    val content = line.content
+    val flags = line.flags
+    val showsAdd = line.showsAdd
+    val mountsReactions = line.mountsReactions
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),

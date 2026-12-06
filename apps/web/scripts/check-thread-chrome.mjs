@@ -832,8 +832,9 @@ for (const scheme of ['light', 'dark']) {
 
     /* LE RAIL ÉPHÉMÈRE GARDE 8 PX AVEC LE BORD DU VERRE (#7980, miroir
        #7966) — en haut et sur les côtés. On le rouvre (le choix l'a fermé). */
-    const railInset = async (sel) =>
-      page.evaluate((s) => {
+    const railInset = async (sel) => {
+      await page.waitForFunction((s) => document.querySelector(s)?.getAnimations().every((a) => a.playState !== 'running') ?? false, sel);
+      return page.evaluate((s) => {
         const rail = document.querySelector(s);
         const glass = document.querySelector('[data-composer]');
         if (rail === null || glass === null) return null;
@@ -841,6 +842,7 @@ for (const scheme of ['light', 'dark']) {
         const g = glass.getBoundingClientRect();
         return { top: Math.round(r.top - g.top), start: Math.round(r.left - g.left), end: Math.round(g.right - r.right) };
       }, sel);
+    };
     await page.locator('[data-composer-ephemeral]').click();
     await page.locator('[data-composer-ephemeral]').click();
     await page.waitForSelector('[data-composer-ephemeral-picker]');

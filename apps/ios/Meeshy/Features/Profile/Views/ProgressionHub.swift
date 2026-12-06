@@ -483,6 +483,10 @@ struct ProgressionSectionPage: View {
                 VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
                     if let progress {
                         contenu(progress)
+                        // « Comment ça marche » (#18426) : après le contenu, l'entrée du concept dans le carnet.
+                        if let rules = GameNavigationMap.rulesEntry(of: section) {
+                            GameRulesDoor(identifier: "game.page.rules", action: { router.push(rules) })
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

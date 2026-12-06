@@ -20,7 +20,7 @@ class EpureReglagesStringsTest {
     @Test
     fun `the usual labels are single names taken from the lexicon`() {
         assertThat(fr("settings_packs_title")).isEqualTo("Boutique")
-        assertThat(fr("settings_notif_more_options")).isEqualTo("Plus")
+        assertThat(fr("settings_notifications_title")).isEqualTo("Notifications")
         assertThat(fr("settings_dnd_day_sun")).isEqualTo("Dim")
         assertThat(fr("settings_interface_lentille_list")).isEqualTo("Liste Lentille")
         assertThat(fr("settings_interface_riviere_mode")).isEqualTo("Mode Rivière")
@@ -70,6 +70,7 @@ class EpureReglagesStringsTest {
             "settings_media_autosave_question", "settings_privacy_online_status_question",
             "settings_privacy_notify_contacts_on_return_question", "settings_privacy_hide_from_contact_search_question",
             "settings_privacy_calls_non_contacts_question", "settings_privacy_analytics_question", "purge_unattributed_question",
+            "settings_privacy_attach_city_to_publications_question",
             "purge_limitation_question", "crash_reports_question",
         )
         allLocales.forEach { locale ->
@@ -84,13 +85,14 @@ class EpureReglagesStringsTest {
     @Test
     fun `what is specific to Meeshy keeps a sentence visible at rest in each language`() {
         val orientations = listOf(
-            "settings_voice_orientation", "settings_tools_progression_orientation", "settings_share_links_orientation",
+            "settings_voice_orientation",
             "settings_security_orientation", "settings_transcription_orientation", "settings_languages_orientation",
             "settings_interface_lentille_list_subtitle", "settings_interface_riviere_mode_subtitle", "twofactor_orientation",
             "security_lock_orientation", "security_e2ee_orientation", "security_sessions_orientation", "sessions_orientation",
             "encrypted_devices_orientation", "settings_privacy_online_status_subtitle",
             "settings_privacy_notify_contacts_on_return_subtitle", "settings_privacy_hide_from_contact_search_subtitle",
             "privacy_read_receipts_subtitle", "privacy_encryption_summary", "crash_reports_privacy", "about_tagline",
+            "settings_privacy_attach_city_to_publications_subtitle",
         )
         allLocales.forEach { locale ->
             val entries = Tree.entriesOf(locale)

@@ -128,6 +128,72 @@ export type ConversationRoomOccupants =
     };
 
 /**
+ * ─── LA PORTÉE DE `'keys'` : COMPLÈTE À UN NŒUD, BEST-EFFORT AU-DELÀ (#21125) ──
+ *
+ * Les trois causes d'`'unproven'` ci-dessus **épuisent ce que l'adaptateur
+ * SIGNALE, pas ce qu'il peut rendre de FAUX.** Un `'keys'` n'est donc pas un
+ * oracle de vérité de grappe, et c'est à écrire plutôt qu'à sous-entendre : un
+ * invariant annoncé plus fort qu'il n'est vaut moins que pas d'invariant
+ * (#16800).
+ *
+ * Deux fenêtres de `@socket.io/redis-adapter` rendent une lecture **faussement
+ * complète**, sans rejet, sans échéance et sans socket orpheline — donc
+ * invisibles aux trois causes. Vérifiées dans la version INSTALLÉE (8.3.0,
+ * `dist/index.js`) :
+ *
+ * **(a) `serverCount()` est lu AVANT la publication de la requête.**
+ *
+ * ```js
+ * const numSub = await this.serverCount();     // ← ici
+ * if (numSub <= 1) { return localSockets; }
+ * this.requests.set(requestId, { numSub, msgCount: 1, sockets: localSockets });
+ * this.pubClient.publish(this.requestChannel, request);   // ← et seulement ici
+ * ```
+ *
+ * `numSub` est figé et n'est **jamais relu** quand les réponses arrivent. Un
+ * nœud qui (re)souscrit au canal de requête dans cette fenêtre répond après que
+ * `msgCount === numSub` a déjà résolu la promesse : ses occupants manquent du
+ * résultat. Or sa souscription de DIFFUSION part dans le même pipeline — donc
+ * il reçoit bien la frappe. Déclencheur réaliste : un hoquet Redis pendant
+ * lequel les nœuds se reconnectent à quelques millisecondes d'écart.
+ *
+ * **(b) `msgCount` est incrémenté AVANT la validation de forme.**
+ *
+ * ```js
+ * request.msgCount++;
+ * // ignore if response does not contain 'sockets' key
+ * if (!response.sockets || !Array.isArray(response.sockets)) return;
+ * ```
+ *
+ * Une réponse sans tableau `sockets` compte donc comme « répondu », et la
+ * promesse résout en silence, ce nœud manquant.
+ *
+ * ─── CE QUI NE LES FERME PAS, MESURÉ ─────────────────────────────────────────
+ *
+ * | piste | verdict |
+ * |---|---|
+ * | monter de version | **impossible** — 8.3.0 est la DERNIÈRE version publiée (`npm view @socket.io/redis-adapter versions`, `time.modified` 2024-03-13) |
+ * | attendre un correctif amont | **pas disponible** — la branche `main` du dépôt amont porte les DEUX comportements à l'identique (lu le 2026-12-04 sur `lib/index.ts`) |
+ * | relire `numSub` APRÈS les réponses | **hors de portée d'un appelant** : `numSub` vit dans l'état privé de la requête de l'adaptateur |
+ * | valider la forme de chaque réponse | **hors de portée d'un appelant** : l'adaptateur jette la réponse malformée et résout sans rien dire — aucune enveloppe ne peut la voir |
+ * | comparer `serverCount()` avant et après NOTRE appel | **NARROWING, pas une fermeture** : détecte un changement de population, pas un nœud qui souscrit puis se retire dans la fenêtre (le compte y revient égal). Coûterait deux `PUBSUB NUMSUB` de plus par frappe pour un verdict qui resterait non concluant |
+ *
+ * **Aucune forme accessible à ce module ne les ferme.** La seule qui les
+ * fermerait est un correctif AMONT (ou un fork) : c'est **#21507**, avec ses
+ * deux chemins arbitrés et son critère de fin. La fenêtre (b) y est un
+ * correctif d'une ligne sans changement de contrat ; la fenêtre (a) change la
+ * sémantique de `fetchSockets` et se discute.
+ *
+ * ─── ÉTAT : LATENT, ET POURQUOI ──────────────────────────────────────────────
+ *
+ * À un nœud, `numSub <= 1` arrête l'adaptateur avant toute publication : la
+ * lecture est LOCALE, et la lecture locale EST la vérité. **Aucune des deux
+ * fenêtres n'est atteignable**, et la production ne fait tourner qu'une
+ * passerelle. Les deux s'ouvrent le jour où #9232 monte la seconde — c'est à
+ * cette date que ce paragraphe devient une dette, pas avant.
+ */
+
+/**
  * L'ÉCHÉANCE de la lecture — et sans elle, le fail-closed ne s'arme JAMAIS
  * quand Redis est indisponible (constat C1 de l'audit adversarial du lot).
  *

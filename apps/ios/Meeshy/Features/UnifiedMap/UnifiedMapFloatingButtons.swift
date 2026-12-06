@@ -31,7 +31,7 @@ struct UnifiedMapFloatingButtons: View {
     static func symbol(of mode: UnifiedMapPublicationMode) -> String {
         switch mode {
         case .density: return "circle.hexagongrid.fill"
-        case .pins: return "mappin.and.ellipse"
+        case .pins: return MeeshySymbol.pin
         case .list: return "list.bullet"
         }
     }

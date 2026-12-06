@@ -30,6 +30,7 @@ import me.meeshy.sdk.model.game.photo.PhotoFormat
 import me.meeshy.sdk.model.game.photo.PhotoMode
 import me.meeshy.sdk.model.game.photo.PhotoReferralBanner
 import me.meeshy.sdk.model.game.photo.PhotoReferralChoice
+import me.meeshy.sdk.model.game.photo.PhotoReferralFlame
 
 /** Ce que le déroulé dit après un geste — un ton et une phrase, jamais un code. */
 enum class PhotoNotice(val good: Boolean) {
@@ -41,8 +42,16 @@ enum class PhotoNotice(val good: Boolean) {
     Shared(true),
 }
 
-/** Les phrases du bandeau de parrainage, dites dans la langue de l'interface ; [shareText] habille le lien du partage. */
-class PhotoReferralText(val title: String, val qrLabel: String, val shareText: (String) -> String)
+/**
+ * Les phrases du bandeau de parrainage, dites dans la langue de l'interface ; [shareText] habille le lien du partage,
+ * [flameDays] dit les jours de la Flamme sous elle (« 23 j »).
+ */
+class PhotoReferralText(
+    val title: String,
+    val qrLabel: String,
+    val shareText: (String) -> String,
+    val flameDays: (Int) -> String = { days -> days.toString() },
+)
 
 /** Ce que « Partager » remet à la feuille système : l'image du format choisi, puis le lien en texte quand il existe. */
 class PhotoShareOut(val bytes: ByteArray, val text: String?)
@@ -61,7 +70,8 @@ class PhotoShareOut(val bytes: ByteArray, val text: String?)
  * déroulé se teste sans objectif ni disque. Aucune image n'est envoyée au serveur.
  *
  * La carte porte le lien d'invitation de l'utilisateur en carré QR (#13978) tant qu'il ne l'a pas retiré (#17392) ; la
- * loi vit dans [PhotoReferralChoice]. Sans [referralLinks] ni [referralText], la carte part sans bandeau.
+ * loi vit dans [PhotoReferralChoice]. Sans [referralLinks] ni [referralText], la carte part sans bandeau. La [flame]
+ * vivante se montre à côté du lien tant que l'utilisateur ne l'a pas retirée (#20631, conformité H-2).
  */
 @Stable
 class GamePhotoSession(
@@ -77,6 +87,7 @@ class GamePhotoSession(
     private val referralLinks: ReferralLinkProviding? = null,
     private val referralText: PhotoReferralText? = null,
     private val rightToLeft: Boolean = false,
+    flame: PhotoReferralFlame? = null,
 ) {
     var state: PhotoFlowState by mutableStateOf(PhotoFlowState.Offer)
         private set
@@ -99,7 +110,7 @@ class GamePhotoSession(
         private set
 
     /** Le lien d'invitation de la carte : lu, créé au partage, retiré ou remis par l'utilisateur. */
-    var referralChoice: PhotoReferralChoice by mutableStateOf(PhotoReferralChoice())
+    var referralChoice: PhotoReferralChoice by mutableStateOf(PhotoReferralChoice(flame = flame))
         private set
 
     private var takeSave: TakeSaveState? by mutableStateOf(null)
@@ -115,6 +126,11 @@ class GamePhotoSession(
     val offersLinkChoice: Boolean get() = referralOffered && referralChoice.offersLinkChoice
 
     val linkOnCard: Boolean get() = referralChoice.linkOnCard
+
+    /** « Ma Flamme sur la carte » : offert quand une Flamme brûle et que le bandeau existe. */
+    val offersFlameChoice: Boolean get() = referralOffered && referralChoice.offersFlameChoice
+
+    val flameOnCard: Boolean get() = referralChoice.flameOnCard
 
     /** « Enregistrer » n'existe que s'il sert : une prise déjà dans la galerie dans ce format ne le montre pas. */
     val showsSave: Boolean get() = takeSave?.let(CaptureSaveLaw::saveButtonVisible) ?: false
@@ -146,6 +162,13 @@ class GamePhotoSession(
     suspend fun setLinkOnCard(shown: Boolean) {
         if (referralChoice.linkOnCard == shown) return
         referralChoice = referralChoice.withLinkOnCard(shown)
+        recompose()
+    }
+
+    /** La Flamme se retire ou se remet d'un geste ; la carte composée suit, le lien ne bouge pas. */
+    suspend fun setFlameOnCard(shown: Boolean) {
+        if (referralChoice.flameOnCard == shown) return
+        referralChoice = referralChoice.withFlameOnCard(shown)
         recompose()
     }
 
@@ -311,14 +334,16 @@ class GamePhotoSession(
     private fun request(source: Bitmap?, mode: PhotoMode, referral: PhotoReferral?): PhotoComposeRequest =
         PhotoComposeRequest(moment, text, source, mode, referral = referral, rightToLeft = rightToLeft)
 
-    /** Le bandeau que l'aperçu porte maintenant : le lien, son emplacement, ou rien. */
+    /** Le bandeau que l'aperçu porte maintenant : le lien, son emplacement, ou rien — avec la Flamme montrée. */
     private fun currentReferral(): PhotoReferral? {
         val phrases = referralText?.takeIf { referralLinks != null } ?: return null
-        return when (val banner = referralChoice.preview) {
-            null -> null
+        val flame = referralChoice.shownFlame
+        val base = when (val banner = referralChoice.preview) {
+            null -> return null
             PhotoReferralBanner.Placeholder -> PhotoReferral(link = "", title = phrases.title, qrLabel = phrases.qrLabel, placeholder = true)
             is PhotoReferralBanner.Ready -> PhotoReferral(link = banner.link, title = phrases.title, qrLabel = phrases.qrLabel)
         }
+        return base.copy(flameForm = flame?.form, flameLabel = flame?.let { phrases.flameDays(it.days) })
     }
 
     /** L'aperçu suit le lien : recomposé seulement quand le bandeau change. */

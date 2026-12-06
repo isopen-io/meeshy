@@ -132,6 +132,11 @@ describe('resolveRelationAccess — la matrice niveau -> feature', () => {
     ['health.fall', 'BLOOD'],
     ['device.sleep', 'CLOSE'],
     ['device.motion', 'BLOOD'],
+    ['health.unwell', 'BLOOD'],
+    ['health.activity', 'BLOOD'],
+    ['presence.callAvailability', 'FRIEND'],
+    ['safety.sos', 'BLOOD'],
+    ['safety.sos.escalation', 'CLOSE'],
   ];
 
   it.each(EXPECTED_MINIMUM)('%s s\'ouvre exactement à partir de %s (consentement donné)', (feature, minimum) => {

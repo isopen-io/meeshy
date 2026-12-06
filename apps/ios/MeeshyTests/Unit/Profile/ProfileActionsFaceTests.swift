@@ -125,13 +125,18 @@ final class ProfileActionsFaceTests: XCTestCase {
     // MARK: - Fait du kit, rejoué par les présentations des liens
 
     /// #20177 — Mon QR et Sans contact ne vivent plus qu'au billet de mon lien, posé en tête de la même face.
-    func test_showSection_keepsTheScannerAndMyMap_byTheLinksPresentations() throws {
+    func test_showSection_keepsTheScanner_byTheLinksPresentations_andNoSecondMap() throws {
         let face = try code("Meeshy/Features/Profile/Faces/ProfileActionsFace.swift")
         XCTAssertTrue(face.contains("presented = .scanner"), "Scanner ouvre le lecteur des liens")
         XCTAssertFalse(face.contains("presented = .card(.qr)"), "Mon QR est au billet de mon lien")
         XCTAssertFalse(face.contains("presented = .card(.contactless)"), "Sans contact est au billet de mon lien")
         XCTAssertTrue(face.contains("ProfileLinksPresentations("), "les mêmes présentations, jamais redessinées")
-        XCTAssertTrue(face.contains("ProfileActionsCopy.myMap"), "Ma carte ouvre la carte de mes proches")
+        // 2026-12-04 — « Ma carte » doublait « Ma position » (même carte de mes proches) : une seule entrée reste.
+        XCTAssertFalse(face.contains("ProfileActionsCopy.myMap"), "la carte de mes proches s'ouvre par « Ma position »")
+        XCTAssertEqual(face.components(separatedBy: "mapOpening = .sharing").count - 1, 1,
+                       "une seule entrée vers la carte de mes proches sur la face Actions")
+        XCTAssertFalse(face.contains("mapOpening = .people"),
+                       "« Ma position » ouvre la feuille de partage avec la carte, jamais la carte seule (#21559)")
         let ticket = try code("Meeshy/Features/Profile/Faces/ProfileLinksFace.swift")
         XCTAssertTrue(ticket.contains("presented = .card(.qr)"))
         XCTAssertTrue(ticket.contains("presented = .card(.contactless)"))

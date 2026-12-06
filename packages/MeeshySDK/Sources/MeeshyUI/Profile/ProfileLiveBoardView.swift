@@ -1,4 +1,5 @@
 import SwiftUI
+import MeeshySDK
 
 /// Le bloc « En direct · Entre Proches » (#19416), fait du kit : l'en-tête K44 (point en direct, pastille K41 du
 /// cercle), la tuile du lieu sur sa miniature (K34 + K36 fournie par l'app), la batterie sur sa jauge (K42) et le
@@ -45,7 +46,7 @@ public struct ProfileLiveBoardView<Map: View>: View {
         let detail = board.staleAge.map { ProfileVitrineCopy.measured(ProfileVitrineCopy.ago($0, now: now)) } ?? place.detail
         return MeeshyStatusTile(
             title: board.isStale ? ProfileVitrineCopy.lastPosition : ProfileVitrineCopy.position,
-            systemImage: "mappin.and.ellipse",
+            systemImage: MeeshySymbol.pin,
             value: place.name,
             detail: detail,
             kind: .accent,

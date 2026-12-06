@@ -962,7 +962,7 @@ function ViewOnceStage({ onClose, children }: { readonly onClose: () => void; re
       aria-label={translate(language, 'message.viewOnce.sealed.a11y')}
       data-view-once-stage=""
       className="view-once-stage"
-      {...layerMotion(leaving, { '--layer-shift': '0 0' } as CSSProperties)}
+      {...layerMotion(leaving, { '--layer-shift': '0 0', '--layer-scale': '1' } as CSSProperties)}
     >
       <button
         ref={closeRef}

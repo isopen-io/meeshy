@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Dispo pour un appel » (#18743, TEL-07) : android-only tant que les clés callAvailability.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="call_availability_title">Available for a call</string>
+    <string name="call_availability_who">Your Friends see it; exclude anyone from their profile. It ends on its own.</string>
+    <string name="call_availability_hour">1 hour</string>
+    <string name="call_availability_evening">Tonight</string>
+    <string name="call_availability_own_until">Available until %1$s</string>
+    <string name="call_availability_end">No longer available</string>
+    <string name="call_availability_until">Available for a call until %1$s</string>
+    <string name="call_availability_a11y">%1$s: %2$s</string>
+    <string name="call_availability_pill">%1$s is available for a call</string>
+    <string name="call_availability_someone">Someone</string>
+    <string name="call_availability_share_person">Show them when I\'m available for a call</string>
+    <string name="call_availability_share_person_scope">Only until when, nothing else.</string>
+    <string name="call_availability_failed">Couldn\'t save. Try again.</string>
+    <string name="call_availability_busy">One moment, then try again.</string>
+</resources>

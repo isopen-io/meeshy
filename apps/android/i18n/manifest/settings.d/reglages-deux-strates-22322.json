@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:settings": {
+      "resDir": "feature/settings/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "settings.section.media",
+          "androidName": "settings_section_media",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.section.interface_features",
+          "androidName": "settings_section_interface_features",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.section.data_storage",
+          "androidName": "settings_section_data_storage",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.annex.title",
+          "androidName": "settings_annex_title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.annex.folded",
+          "androidName": "settings_annex_folded",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.annex.unfolded",
+          "androidName": "settings_annex_unfolded",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

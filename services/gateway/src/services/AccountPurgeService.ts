@@ -22,6 +22,7 @@ import { eraseProfileLinkVisitsOf } from './profile-link-visits/profileLinkVisit
 import { eraseSentInvitationsOf } from './referrals/emailInvitations';
 import type { ShareLinkRevocationLive } from './cleanupExpiredData';
 import { bloodProximityRetractorOf } from './bloodLocation/bloodProximityRetraction';
+import { eraseKernelOf, type KernelBlobRemover } from './kernel/eraseKernelOf';
 
 const logger = enhancedLogger.child({ module: 'AccountPurgeService' });
 
@@ -52,6 +53,7 @@ export type AccountPurgeSummary = {
   readonly friendRequestsDeleted: number;
   /** Le journal des suggestions d'amis (#21314), comme lecteur et comme personne proposée. */
   readonly friendSuggestionsDeleted: number;
+  readonly contactAliasesDeleted: number;
   readonly contactJoinNoticesDeleted: number;
   readonly arrivalAnnouncementsDeleted: number;
   /** Les traductions PARTAGÉES (#9899) que les participants du compte avaient scellées pour les autres. */
@@ -76,6 +78,7 @@ export type AccountPurgeSummary = {
   readonly communityJoinRequestsDeleted: number;
   /** Ses préférences, statistiques, jetons d'authentification, marques personnelles, rôles d'agent et paliers (#4225). */
   readonly accountScopedRowsDeleted: number;
+  readonly kernelVaultsErased: number;
 };
 
 export type AccountPurgeOptions = {
@@ -93,6 +96,8 @@ export type AccountPurgeOptions = {
    * Best-effort chez l'appelant (`endSharedLocationAfter`) ; absent, rien n'est fait.
    */
   readonly endSharedLocation?: (userId: string) => Promise<void>;
+  /** Le stockage des parts chiffrées du coffre My Kernel ; celui du processus par défaut. */
+  readonly kernelBlobs?: KernelBlobRemover;
 };
 
 /**
@@ -156,7 +161,7 @@ export async function purgeAccountIsolatedData(
   options: AccountPurgeOptions = {},
 ): Promise<AccountPurgeSummary> {
   if (!isValidObjectId(userId)) throw new Error('INVALID_USER_ID');
-  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, friendSuggestions, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests, accountScopedRows] =
+  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, friendSuggestions, contactAliases, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests, accountScopedRows, kernelVaults] =
     await Promise.all([
       prisma.userSession.deleteMany({ where: { userId } }),
       prisma.pushToken.deleteMany({ where: { userId } }),
@@ -166,6 +171,7 @@ export async function purgeAccountIsolatedData(
       prisma.relationFeatureSetting.deleteMany({ where: { OR: [{ ownerId: userId }, { otherId: userId }] } }),
       prisma.friendRequest.deleteMany({ where: { OR: [{ senderId: userId }, { receiverId: userId }] } }),
       prisma.friendSuggestion.deleteMany({ where: { OR: [{ userId }, { suggestedUserId: userId }] } }),
+      prisma.contactAlias.deleteMany({ where: { OR: [{ ownerId: userId }, { targetUserId: userId }] } }),
       // #10492 — les invités de ses liens sont révoqués AVANT la suppression :
       // la ligne emportait la marque d'une révocation différée, et ses invités
       // restaient actifs. Un lien dont la révocation échoue reste, fermé et
@@ -203,6 +209,8 @@ export async function purgeAccountIsolatedData(
       prisma.communityJoinRequest.deleteMany({ where: { userId } }),
       // #4225 : ce que seul ce compte lit, que la pierre tombale empêchait la cascade d'emporter.
       eraseAccountScopedRowsOf(prisma, userId),
+      // Audit de #21482 : son coffre My Kernel, ses clés enveloppées et ses parts chiffrées.
+      eraseKernelOf(prisma, userId, options.kernelBlobs),
       // #13937 : l'historique de position du Sang et le journal de ses consultations partent avec le compte.
       prisma.bloodLocationPoint.deleteMany({ where: { ownerId: userId } }),
       prisma.bloodLocationConsultation.deleteMany({ where: { OR: [{ observedId: userId }, { observerId: userId }] } }),
@@ -220,6 +228,7 @@ export async function purgeAccountIsolatedData(
     relationConsentsDeleted: relationConsents.count,
     friendRequestsDeleted: friendRequests.count,
     friendSuggestionsDeleted: friendSuggestions.count,
+    contactAliasesDeleted: contactAliases.count,
     shareLinksDeleted: shareLinks.count,
     notificationsDeleted: notifications.count,
     addressBookContactsDeleted: addressBook.contactsDeleted,
@@ -238,18 +247,19 @@ export async function purgeAccountIsolatedData(
     emailInvitationsDeleted: emailInvitations,
     communityJoinRequestsDeleted: communityJoinRequests.count,
     accountScopedRowsDeleted: accountScopedRows,
+    kernelVaultsErased: kernelVaults,
   };
 
   logger.info(
     `[AccountPurge] user=${userId} sessions=${summary.sessionsDeleted} pushTokens=${summary.pushTokensDeleted} voiceProfile=${summary.voiceProfileDeleted} ` +
-      `relations=${summary.relationsDeleted} pairInteractionDays=${summary.pairInteractionDaysDeleted} relationConsents=${summary.relationConsentsDeleted} friendRequests=${summary.friendRequestsDeleted} friendSuggestions=${summary.friendSuggestionsDeleted} shareLinks=${summary.shareLinksDeleted} notifications=${summary.notificationsDeleted} ` +
+      `relations=${summary.relationsDeleted} pairInteractionDays=${summary.pairInteractionDaysDeleted} relationConsents=${summary.relationConsentsDeleted} friendRequests=${summary.friendRequestsDeleted} friendSuggestions=${summary.friendSuggestionsDeleted} contactAliases=${summary.contactAliasesDeleted} shareLinks=${summary.shareLinksDeleted} notifications=${summary.notificationsDeleted} ` +
       `addressBook=${summary.addressBookContactsDeleted} joinNotices=${summary.contactJoinNoticesDeleted} ` +
       `arrivalAnnouncements=${summary.arrivalAnnouncementsDeleted} sharedTranslations=${summary.sharedTranslationsDeleted} ` +
       `gameDuos=${summary.game.duosDeleted} ` +
       `packChoices=${packs.choicesDeleted} stickers=${packs.libraryDeleted} packSubmissions=${packs.submissionsDeleted} ` +
       `packsAnonymized=${packs.publishedAnonymized} packFiles=${packs.filesDeleted} packOwnerships=${packs.ownershipsDeleted} partnerProfiles=${packs.partnerProfilesDeleted} ` +
       `impressions=${readingTelemetry.impressions} engagements=${readingTelemetry.engagements} ` +
-      `views=${readingTelemetry.views} contentEvents=${readingTelemetry.contentEvents} callTelemetry=${callTelemetry} externalPeerHandles=${externalPeerHandles} profileAddresses=${profileAddresses} storyHighlights=${storyHighlights.count} profileLinkVisitDays=${profileLinkVisitDays} emailInvitations=${emailInvitations} communityJoinRequests=${communityJoinRequests.count} accountScopedRows=${accountScopedRows}`
+      `views=${readingTelemetry.views} contentEvents=${readingTelemetry.contentEvents} callTelemetry=${callTelemetry} externalPeerHandles=${externalPeerHandles} profileAddresses=${profileAddresses} storyHighlights=${storyHighlights.count} profileLinkVisitDays=${profileLinkVisitDays} emailInvitations=${emailInvitations} communityJoinRequests=${communityJoinRequests.count} accountScopedRows=${accountScopedRows} kernelVaults=${kernelVaults}`
   );
 
   return summary;
@@ -342,6 +352,12 @@ export async function anonymizeUserIdentity(
       // #18740 — l'accord au partage du sommeil part avec le compte : plus rien ne se range ensuite.
       sleepSharingConsentedAt: null,
       sleepSharingConsentVersion: null,
+      // #18749 — l'accord « je ne me sens pas bien » part avec le compte : plus rien ne se déclare ensuite.
+      unwellAlertConsentedAt: null,
+      unwellAlertConsentVersion: null,
+      // #18750 — l'accord au partage des pas du jour part avec le compte : plus rien ne se rapporte ensuite.
+      activitySharingConsentedAt: null,
+      activitySharingConsentVersion: null,
       // #18742 — la coupure du partage du mode de déplacement est un réglage du compte : elle part avec lui.
       motionSharingDisabledAt: null,
       // #19201 — la couleur d'accent de la vitrine se voit des autres : elle part avec le compte.

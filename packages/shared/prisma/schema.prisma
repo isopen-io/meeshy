@@ -231,6 +231,11 @@ model User {
   fallAlertConsentedAt      DateTime?
   /// La version du texte d'accord lue (`FALL_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
   fallAlertConsentVersion   String?
+  /// Les Proches que je désigne pour recevoir mon SOS quand aucun Sang n'y répond (#21115, VIE-02). Vide = aucune
+  /// escalade (le défaut). La loi (`safety.sos.escalation`, Proche) est rejugée à chaque escalade. Optionnel, sans migration.
+  sosEscalationUserIds      String[] @default([]) @db.ObjectId
+  /// Le haché bcrypt de mon code d'annulation du SOS (#14148) ; nul = un SOS se termine sans code. Jamais le code en clair.
+  sosCancelCodeHash         String?
   /// Non nul = l'ACCORD EXPLICITE de montrer mon sommeil déduit (« dort », « réveillé·e depuis ») aux
   /// personnes à qui je l'accorde, donné à cette date (#18740, TEL-04). Propre au sommeil — jamais celui de
   /// la chute : son rythme peut révéler une donnée de santé (art. 9 par inférence). Nul = rien n'est
@@ -238,6 +243,20 @@ model User {
   sleepSharingConsentedAt   DateTime?
   /// La version du texte d'accord lue (`SLEEP_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
   sleepSharingConsentVersion String?
+  /// Non nul = l'ACCORD EXPLICITE de prévenir mes Sangs, d'un geste, que je ne me sens pas bien, donné à cette
+  /// date (#18749, SAN-02). Propre au malaise — jamais celui de la chute ni du sommeil : une donnée de santé par
+  /// nature (art. 9 RGPD). Il couvre « tous mes Sangs, présents et à venir » ; nul = rien n'est collecté ni servi.
+  /// Optionnel, sans migration.
+  unwellAlertConsentedAt     DateTime?
+  /// La version du texte d'accord lue (`UNWELL_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
+  unwellAlertConsentVersion  String?
+  /// Non nul = l'ACCORD EXPLICITE de montrer à mes Sangs mes PAS DU JOUR (et la distance si connue), donné à cette
+  /// date (#18750, SAN-04). Propre à l'activité — jamais celui de la chute, du sommeil ni du malaise : une donnée de
+  /// santé par inférence (art. 9 RGPD). Il couvre « tous mes Sangs, présents et à venir » ; nul = rien n'est collecté
+  /// ni servi. Optionnel, sans migration.
+  activitySharingConsentedAt     DateTime?
+  /// La version du texte d'accord lue (`ACTIVITY_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
+  activitySharingConsentVersion  String?
   /// Non nul = le compte a coupé le partage de son MODE DE DÉPLACEMENT (à pied, à vélo, en voiture, en
   /// transport, immobile) pour tous depuis cette date (#18742, TEL-06) : rien n'est rangé ni servi, Sangs
   /// compris — l'équivalent serveur de retirer l'autorisation Mouvement du système. Optionnel, sans migration.
@@ -648,6 +667,8 @@ model User {
   // Répertoire (carnet d'adresses synchronisé depuis l'appareil)
   addressBookEntries UserContact[] @relation("AddressBookOwner")
   addressBookMatches UserContact[] @relation("AddressBookMatchedUser")
+  contactAliasesOwned   ContactAlias[] @relation("ContactAliasOwner")
+  contactAliasesBorne   ContactAlias[] @relation("ContactAliasTarget")
 
   // Séries d'engagement par acte (#10389)
   engagementActStreaks EngagementActStreak[]
@@ -736,6 +757,34 @@ model UserContact {
   /// Prod : l'entrypoint ne joue aucune migration — index à créer à la main.
   @@index([phoneNumbers])
   @@index([emails])
+}
+
+/// Le nom PERSONNEL qu'un compte donne à un autre (#21416).
+///
+/// Posé à la RÉCONCILIATION d'un contact du carnet avec un compte Meeshy : c'est
+/// le nom du carnet à cet instant, et aucune synchronisation ultérieure ne le
+/// réécrit. Son propriétaire le change ou le vide ; vidé (`name` nul, `source`
+/// `manual`), les clients affichent le nom de profil et la réconciliation ne le
+/// repose pas. Servi à son seul propriétaire. Toute conversation directe créée
+/// avec le compte visé le reprend en `UserConversationPreferences.customName`.
+model ContactAlias {
+  id           String @id @default(auto()) @map("_id") @db.ObjectId
+  ownerId      String @db.ObjectId
+  owner        User   @relation("ContactAliasOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  targetUserId String @db.ObjectId
+  target       User   @relation("ContactAliasTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  /// Nul : vidé par son propriétaire, on affiche le nom de profil.
+  name String?
+  /// `address-book` (posé à la réconciliation) ou `manual` (choisi ou vidé à la main).
+  source String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// Prod : l'entrypoint ne joue aucune migration — index à créer à la main.
+  @@unique([ownerId, targetUserId])
+  @@index([targetUserId])
 }
 
 /// Une annonce « X a rejoint Meeshy » déjà faite à un destinataire (#8105).
@@ -2493,6 +2542,22 @@ model RelationFeatureSetting {
   sleepShared                Boolean?
   /// Quand ce partage a été RETIRÉ (trace).
   sleepWithdrawnAt           DateTime?
+  /// Partage du MALAISE DÉCLARÉ de `ownerId` à `otherId` (#18749), TRI-ÉTAT : nul = le défaut (servi au Sang
+  /// RÉEL sous l'accord global `User.unwellAlertConsentedAt`, jamais à un collègue de l'équipe sans lien ni pour
+  /// un émetteur mineur protégé), `true` = accordé, `false` = refusé. Optionnel, sans migration.
+  unwellShared               Boolean?
+  /// Quand ce partage a été RETIRÉ (trace).
+  unwellWithdrawnAt          DateTime?
+  /// Partage de MES PAS DU JOUR de `ownerId` à `otherId` (#18750), TRI-ÉTAT : nul = le défaut (servi au Sang RÉEL
+  /// sous l'accord global `User.activitySharingConsentedAt`, jamais à un collègue de l'équipe sans lien ni pour un
+  /// émetteur mineur protégé), `true` = accordé, `false` = refusé. Optionnel, sans migration.
+  activityShared             Boolean?
+  /// Quand ce partage a été RETIRÉ (trace).
+  activityWithdrawnAt        DateTime?
+  /// « Dispo pour un appel » de `ownerId` vu par `otherId` (#18743, TEL-07) : nul = le défaut (servi dès Ami,
+  /// équipe #16623 comprise), `false` = cette personne est EXCLUE. Un « oui » réécrit nul : il n'y a rien à
+  /// accorder au-delà du défaut. Optionnel, sans migration.
+  callAvailabilityShared     Boolean?
   /// Partage du MODE DE DÉPLACEMENT de `ownerId` à `otherId` (#18742), TRI-ÉTAT : nul = le défaut du niveau
   /// effectif (accordé entre Sangs et dans l'équipe), `true` = accordé, `false` = refusé (réglable tant que
   /// l'accord au palier n'est pas donné). Optionnel, sans migration.
@@ -4825,6 +4890,22 @@ model Post {
   /// `"EXACT" | "NEIGHBORHOOD" | "CITY" | "REGION"`. `null` si `geoPoint`
   /// est `null` (découvrabilité désactivée pour ce post).
   geoPrecision     String?
+  /// Ce que `geoPoint` plante sur la carte : `"PLACE"` (le lieu nommé par
+  /// l'auteur, `metadata.location`) ou `"ORIGIN"` (sa ville d'origine,
+  /// `originGeoPoint`, quand il n'a nommé aucun lieu). `null` hors carte.
+  /// Absent sur les publications antérieures : un `geoPoint` sans source est
+  /// un LIEU (seul cas qui en posait un). Voir `location/postOriginPosition.ts`.
+  geoSource        String?
+  /// Position d'ORIGINE — la ville d'où la publication est partie, jointe
+  /// systématiquement par l'appareil (préférence `attachCityToPublications`,
+  /// défaut activé, CGU § « Localisation des publications »). GeoJSON Point
+  /// déjà ramené par le SERVEUR à la grille CITY (~10 km) : la position
+  /// précise de l'appareil n'est jamais écrite. Distincte du LIEU.
+  originGeoPoint   Json?
+  /// Nom de la ville d'origine, tel que l'appareil l'a géocodé (« Courbevoie »).
+  originCity        String?
+  /// Pays de la ville d'origine, ISO 3166-1 alpha-2 (« FR »).
+  originCountryCode String?
 
   // ============================================
   // CONTEXTE
@@ -6635,6 +6716,9 @@ model DailyMission {
   completedAt DateTime?
   /// Points réellement crédités à l'achèvement.
   paidPoints  Int?
+  /// Le SCEAU du crédit (#22171) : posé dans la transaction qui crédite `paidPoints`, donc présent si et seulement si
+  /// les points sont versés. Absent d'une mission achevée avant lui. Une mission scellée ne se rend jamais.
+  creditedAt  DateTime?
   rerolledAt  DateTime?
   /// La mission PERSONNELLE (#9539, slot 3) seule porte une plage : `startsAt` inclus, `endsAt` exclu. Passé
   /// `endsAt`, plus aucun geste ne la fait avancer. Absents des trois missions du jour (champs optionnels, aucun backfill).
@@ -6657,6 +6741,9 @@ model GameDay {
   dayKey           String
   rerollCount      Int       @default(0)
   chestClaimedAt   DateTime?
+  /// Le SCEAU du crédit du coffre (#13375) : posé dans la transaction qui crédite ses points, donc présent si et
+  /// seulement si les points sont versés. Absent d'un coffre ouvert avant lui. Un coffre scellé ne se rend jamais.
+  chestCreditedAt  DateTime?
   /// Le TOTAL crédité, prime comprise.
   chestPoints      Int?
   /// UN fragment d'étoile trouvé (une chance sur six) — compté dans le total collecté du compte
@@ -6889,6 +6976,10 @@ model GameDuo {
   inviteeSeen     String[]  @default([])
   inviterPaidAt   DateTime?
   inviteePaidAt   DateTime?
+  /// Le SCEAU du crédit d'une part (#22237) : posé dans la transaction qui crédite ses points, donc présent si et
+  /// seulement si la part est versée. Absent d'une part payée avant lui. Une part scellée ne se rend jamais.
+  inviterCreditedAt DateTime?
+  inviteeCreditedAt DateTime?
   createdAt       DateTime  @default(now())
   acceptedAt      DateTime?
   endedAt         DateTime?
@@ -6950,6 +7041,9 @@ model GameSeason {
   number       Int
   stars        Int       @default(0)
   claimedSteps Int[]     @default([])
+  /// Les étapes dont les points sont VERSÉS (#13375) : scellées dans la transaction du crédit. Absent d'une saison
+  /// d'avant le sceau. Une étape scellée ne se rend jamais.
+  creditedSteps Int[]    @default([])
   sealOwnedAt  DateTime?
   settledAt    DateTime?
   createdAt    DateTime  @default(now())
@@ -7429,4 +7523,137 @@ model BloodLocationConsultation {
   expiresAt   DateTime
 
   @@index([observedId, consultedAt])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// My Kernel — le coffre privé chiffré de bout en bout (conception
+// docs/product/kernel-attachements/conception.md § 6).
+//
+// Le serveur sait qu'un coffre existe, son état, le compteur d'échecs, les
+// tailles chiffrées et les dates. Il ne sait jamais le code (OPAQUE, RFC 9807 :
+// `opaqueRecord` n'en permet aucune vérification hors ligne sans la clé OPRF
+// `KERNEL_OPAQUE_SERVER_SETUP`, gardée hors base), ni les noms, types,
+// vignettes ou contenus (`encryptedManifest`, blobs chiffrés sur l'appareil).
+// Pas de relation Prisma vers `User` : ces modèles sont neufs et n'ajoutent
+// aucun champ au modèle `User` (rétrocompatibilité).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Un coffre par utilisateur.
+model KernelVault {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  userId String @unique @db.ObjectId
+
+  /// "ACTIVE" | "DESTROYING" | "DESTROYED"
+  state String @default("ACTIVE")
+  /// Incrémenté à chaque recréation du coffre : invalide caches et sessions.
+  epoch Int @default(1)
+
+  /// Enregistrement OPAQUE du code du Kernel (base64url) — null tant que la création n'est pas finie.
+  opaqueRecord     String?
+  /// Clé maîtresse MK enveloppée sous la KEK dérivée de l'export_key OPAQUE (AES-256-GCM, base64url).
+  wrappedMasterKey String?
+  cryptoVersion    Int       @default(1)
+  codeChangedAt    DateTime?
+  destroyedAt      DateTime?
+  /// "FAILURES" | "USER_REQUEST" | "EMAIL_LINK"
+  destroyedReason  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([state])
+}
+
+/// La clé d'une catégorie (Images, Vidéos, Documents, Musique), héritée ou à code propre.
+model KernelCategoryKey {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  vaultId  String @db.ObjectId
+  /// "IMAGE" | "VIDEO" | "DOCUMENT" | "AUDIO"
+  category String
+  /// "INHERITED" | "OWN_CODE"
+  mode     String @default("INHERITED")
+  /// CK enveloppée par MK (hérité) ou par HKDF(MK ‖ export_key de la catégorie) (code propre).
+  wrappedKey   String
+  /// Enregistrement OPAQUE du code propre de la catégorie (mode OWN_CODE seulement).
+  opaqueRecord String?
+  epoch        Int    @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([vaultId, category])
+}
+
+/// Un élément du coffre : blob chiffré sur l'appareil + manifeste chiffré.
+model KernelItem {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  vaultId           String   @db.ObjectId
+  category          String
+  /// Clé de stockage sous le préfixe `kernel/` de MediaStorage.
+  storageKey        String
+  /// Taille chiffrée arrondie au palier (aucune taille exacte).
+  cipherSize        Int
+  /// Nombre de parts du blob (chacune ≤ 8 Mio, stockée `kernel/<vault>/<item>/<n>`).
+  partCount         Int      @default(0)
+  /// Nom, type, dimensions, durée, vignette — chiffrés sous la DEK (base64url).
+  encryptedManifest String
+  /// DEK de l'élément enveloppée par la clé de catégorie (base64url).
+  wrappedDek        String
+  /// "PENDING" | "COMMITTED"
+  state             String   @default("PENDING")
+  /// Idempotence : un client qui renvoie le même identifiant récupère le même élément.
+  clientItemId      String
+  epoch             Int      @default(1)
+  createdAt         DateTime @default(now())
+  committedAt       DateTime?
+
+  @@unique([vaultId, clientItemId])
+  @@index([vaultId, category, state, createdAt])
+  @@index([state, createdAt])
+}
+
+/// Le compteur d'échecs consécutifs, UN par coffre, commun à toutes les portes (L2).
+model KernelAttemptLedger {
+  id                  String    @id @default(auto()) @map("_id") @db.ObjectId
+  vaultId             String    @unique @db.ObjectId
+  consecutiveFailures Int       @default(0)
+  lockedUntil         DateTime?
+  /// L'essai OPAQUE en cours : un seul à la fois par coffre (§ 6.3).
+  pendingLoginId      String?
+  pendingExpiresAt    DateTime?
+  /// État serveur OPAQUE de l'essai en cours (base64url) — expire avec `pendingExpiresAt`.
+  pendingServerState  String?
+  /// "VAULT" ou la catégorie visée par l'essai en cours.
+  pendingTarget       String?
+  lastFailureAt       DateTime?
+  updatedAt           DateTime  @updatedAt
+}
+
+/// Jeton du lien « Tout supprimer maintenant » des courriels (stocké haché).
+model KernelDestroyToken {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  tokenHash String    @unique
+  vaultId   String    @db.ObjectId
+  userId    String    @db.ObjectId
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([vaultId])
+}
+
+/// Session d'ouverture du Kernel : 15 min glissantes, liée à l'appareil qui a ouvert.
+model KernelSession {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  tokenHash  String   @unique
+  vaultId    String   @db.ObjectId
+  userId     String   @db.ObjectId
+  epoch      Int
+  /// Les catégories à code propre ouvertes dans cette session (le coffre, lui, l'est toujours).
+  openedCategories String[] @default([])
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([vaultId])
+  @@index([expiresAt])
 }

@@ -1,8 +1,30 @@
 /**
- * Socket.IO Rate Limiter - Prevents DoS attacks via excessive Socket.IO events
+ * Socket.IO Rate Limiter — borne les événements Socket.IO (correctif CVE-002).
  *
- * CVE-002 Fix: Custom rate limiting for Socket.IO events using in-memory
- * or Redis-backed token bucket algorithm
+ * ## Où vit la fenêtre, et depuis quand (#21946)
+ *
+ * Elle vit dans REDIS quand un hôte est posé (`setSocketRateLimitRedis`, au
+ * démarrage), donc le plafond est celui de la GRAPPE : les mêmes clés pour
+ * toutes les passerelles, et un redéploiement ne remet aucun seau à zéro.
+ *
+ * Elle vit AUSSI, toujours, dans une `Map` de cette instance — et un geste est
+ * refusé dès que l'une des deux couches est pleine. Ce n'est pas une
+ * redondance : c'est la DÉGRADATION du seau. Quand Redis répond, son compte
+ * majore toujours le local (il compte ce processus plus les autres), donc c'est
+ * lui qui décide ; quand il se tait, le plafond du PROCESSUS tient la garde au
+ * lieu de disparaître. Un seau qui borne l'épuisement de ressource ne peut pas
+ * être fail-open comme celui qui borne le spam d'une notification (#21078) :
+ * là-bas laisser passer coûte une bannière, ici un processus. Détail et
+ * arbitrage : `socket-rate-limit-cluster.ts`.
+ *
+ * Jusqu'à ce lot, la `Map` d'instance était le SEUL magasin — un redéploiement
+ * vidait tous les seaux, et « 20 envois par minute » vaudrait 20·N le jour où
+ * l'on déploie N passerelles (le dépôt en déploie UNE : cf.
+ * `socket-rate-limit-cluster.ts`) — et l'en-tête de ce fichier
+ * annonçait pourtant un Redis qu'aucun chemin n'empruntait. Deux autres
+ * commentaires le redisaient. Un commentaire qui ÉNONCE une contrainte est une
+ * affirmation, et celle-ci se relisait comme une garde de grappe déjà posée,
+ * donc comme une raison de ne pas regarder.
  */
 
 import type { MeeshySocket as Socket } from '../socketio/typed-socket';
@@ -11,6 +33,14 @@ import { CALL_ERROR_CODES } from '@meeshy/shared/types/call-error-codes';
 import type { CallError } from '@meeshy/shared/types/video-call';
 import { logger } from './logger.js';
 import { guardedInterval } from './guarded-timer.js';
+import {
+  peekClusterWindow,
+  releaseClusterWindow,
+  resetClusterWindow,
+  socketRateWindowKey,
+  socketRateWindowStart,
+  spendClusterWindow,
+} from './socket-rate-limit-cluster.js';
 
 export interface RateLimitConfig {
   maxRequests: number;
@@ -22,6 +52,39 @@ interface RateLimitEntry {
   count: number;
   resetTime: number;
 }
+
+/**
+ * Le verdict d'un débit, et l'IDENTITÉ de la fenêtre qu'il a chargée (#21945).
+ *
+ * `checkLimit` ne rendait qu'un booléen, et `getRateLimitInfo` appelé juste
+ * après ne peut pas DIRE s'il regarde la même fenêtre : sur un `Map` à fenêtre
+ * fixe, l'entrée peut avoir roulé entre les deux appels, et son `resetTime`
+ * fabriqué (branche « entrée absente ») ressemble à celui d'une entrée vivante.
+ * Un rendu a besoin de savoir à quelle fenêtre son jeton appartient — sans quoi
+ * il créditerait une fenêtre qui ne l'a jamais chargé.
+ */
+export type RateLimitSpend = {
+  readonly allowed: boolean;
+  /** `resetTime` de la fenêtre chargée — la clé qu'un rendu doit retrouver. */
+  readonly window: number;
+  /** Ce qu'il reste de cette fenêtre, en MILLISECONDES (jamais en secondes). */
+  readonly resetInMs: number;
+  /**
+   * Le magasin PARTAGÉ a-t-il compté ce jeton (#21946, audit adversarial) ?
+   *
+   * `false` quand la couche de grappe s'est tue — pas d'hôte, panne,
+   * `RATE_LIMIT_DISABLED`, ou échéance dépassée. Un rendu doit alors sauter la
+   * grappe : relâcher là où RIEN n'a été compté crédite le jeton d'une AUTRE
+   * passerelle, et le plafond de grappe dérape au-dessus de ce qu'il annonce.
+   *
+   * C'est la doctrine que ce fichier cite déjà pour `giveBack` — « un débit que
+   * le magasin n'a pas compté ne se rend jamais » (#20795) — appliquée à la
+   * couche que le portage vient d'ajouter. Sans ce bit, `giveBack` ne pouvait
+   * pas la respecter : rien dans le verdict ne disait ce que la grappe avait
+   * fait.
+   */
+  readonly clusterCounted: boolean;
+};
 
 /**
  * Socket.IO rate limit configurations
@@ -41,6 +104,26 @@ export const SOCKET_RATE_LIMITS = {
     maxRequests: 10,
     windowMs: 10000, // 10 seconds — allows bursts of up to 10 in a conversation
     keyPrefix: 'socket:message:send-conv'
+  },
+  /**
+   * #21945 — L'ALLOCATION DE REJEU : combien de fois, par compte et par minute,
+   * un envoi dont le serveur possède déjà la ligne peut être rendu GRATUIT.
+   *
+   * Un rejeu au même `clientMessageId` n'écrit rien (dédup précoce ou `P2002`),
+   * donc son jeton d'envoi est un débit dont l'écriture n'a pas eu lieu — la
+   * doctrine du dépôt le REND (`givenBackOnFailure`, #20795). Mais un rendu
+   * INCONDITIONNEL ferait d'un rejeu une lecture de base gratuite et sans
+   * plafond : l'allocation est ce qui borne cette surface, et le rendu s'arrête
+   * avec elle (au-delà, un rejeu paie comme tout envoi).
+   *
+   * Dimensionnée sur l'enveloppe LÉGITIME de `MESSAGE_SEND` : les 20 messages
+   * qu'une minute admet, chacun rejoué trois fois (ack perdu ⇒ repli REST ⇒
+   * réémission socket ⇒ drain de l'outbox). Pas un de plus.
+   */
+  MESSAGE_SEND_REPLAY: {
+    maxRequests: 60,
+    windowMs: 60000,
+    keyPrefix: 'socket:message:send-replay'
   },
   CALL_INITIATE: {
     maxRequests: 5,
@@ -252,6 +335,42 @@ export const SOCKET_RATE_LIMITS = {
     keyPrefix: 'socket:reaction:remove'
   },
   /**
+   * #22036 — LES ALLOCATIONS DE REJEU DES RÉACTIONS : combien de fois, par
+   * compte et par minute, un geste de réaction qui ne change RIEN dans la base
+   * peut être rendu gratuit.
+   *
+   * Même rôle que `MESSAGE_SEND_REPLAY` (#21945) et même raison de ne pas s'en
+   * passer : un rendu inconditionnel ferait d'un no-op une suite de lectures
+   * gratuite et sans plafond. Le rendu s'arrête avec l'allocation ; au-delà, un
+   * no-op paie comme tout geste.
+   *
+   * Dimensionnées sur l'enveloppe LÉGITIME du seau qu'elles dispensent — ses 30
+   * gestes, chacun rejoué trois fois, et les trois causes sont celles que les
+   * gardes d'idempotence énumèrent déjà sur place : un double-fire d'interface
+   * optimiste, un réessai socket après un accusé perdu, un second appareil qui
+   * répète la même tape. Pas une de plus.
+   *
+   * CE QU'ELLES OUVRENT, et le dire fait partie du lot : le plafond du chemin
+   * de réaction passe, par compte et par minute, de **30 à 120** — 30 gestes
+   * écrivants plus 90 no-op dispensés. Un plafond quadruplé sur des lectures,
+   * borné, par compte, et sous le limiteur global de 300 req/min par IP. C'est
+   * la même forme que le 20 → 80 de #21945.
+   *
+   * Un seau par SENS, comme les budgets qu'elles dispensent : saturer les
+   * rejeux d'ajout ne doit pas fermer le rendu d'un retrait, qui est l'autre
+   * moitié du double-tap.
+   */
+  REACTION_ADD_REPLAY: {
+    maxRequests: 90,
+    windowMs: 60000,
+    keyPrefix: 'socket:reaction:add-replay'
+  },
+  REACTION_REMOVE_REPLAY: {
+    maxRequests: 90,
+    windowMs: 60000,
+    keyPrefix: 'socket:reaction:remove-replay'
+  },
+  /**
    * Read-only, triggered on conversation open AND on every socket reconnect
    * (one demand per mounted bubble). Must not be blocked by the stricter
    * REACTION_ADD write limit or users can't view reactions after hitting the
@@ -259,7 +378,7 @@ export const SOCKET_RATE_LIMITS = {
    *
    * Le budget lui-même vit dans `@meeshy/shared` : le client web s'en sert pour
    * CADENCER sa réconciliation sous ce plafond, et deux copies du même nombre
-   * divergeraient au premier ajustement. Seule la clé Redis reste ici.
+   * divergeraient au premier ajustement. Seul le PRÉFIXE de clé reste ici.
    */
   REACTION_SYNC: {
     ...REACTION_SYNC_BUDGET,
@@ -340,7 +459,9 @@ export const SOCKET_RATE_LIMITS = {
 };
 
 /**
- * In-memory rate limiter for Socket.IO events
+ * Le limiteur de débit des événements Socket.IO — fenêtre de GRAPPE quand un
+ * hôte Redis est posé, fenêtre de PROCESSUS en dégradation. Cf. l'en-tête du
+ * fichier.
  */
 export class SocketRateLimiter {
   private limits: Map<string, RateLimitEntry> = new Map();
@@ -364,37 +485,88 @@ export class SocketRateLimiter {
    * @returns True if allowed, false if rate limited
    */
   async checkLimit(userId: string, config: RateLimitConfig): Promise<boolean> {
-    const key = `${config.keyPrefix || 'socket'}:${userId}`;
+    return (await this.spend(userId, config)).allowed;
+  }
+
+  /**
+   * `checkLimit`, qui DIT en plus quelle fenêtre il vient de charger (#21945).
+   *
+   * C'est la même opération — `checkLimit` en est la projection booléenne, pour
+   * la douzaine de gestes qui n'ont rien à rendre. Un appelant qui peut avoir à
+   * RENDRE son jeton passe par ici : l'identité de la fenêtre est la seule
+   * chose qu'une seconde lecture ne peut pas reconstituer honnêtement.
+   */
+  async spend(userId: string, config: RateLimitConfig): Promise<RateLimitSpend> {
     const now = Date.now();
+    const windowStart = socketRateWindowStart(now, config.windowMs);
+    const resetTime = windowStart + config.windowMs;
+    const resetInMs = Math.max(0, resetTime - now);
+    const key = this.localKey(config, userId, windowStart);
 
-    let entry = this.limits.get(key);
-
-    // If no entry or expired, create new entry
-    if (!entry || now >= entry.resetTime) {
-      entry = {
-        count: 1,
-        resetTime: now + config.windowMs
-      };
-      this.limits.set(key, entry);
-      return true;
-    }
-
-    // Increment counter
+    // La couche LOCALE compte d'abord, et compte TOUJOURS : c'est elle qui
+    // tient le plafond quand le magasin partagé se tait, et son compteur est
+    // alors déjà chaud — la dégradation n'ouvre aucune fenêtre de grâce.
+    const entry = this.limits.get(key) ?? { count: 0, resetTime };
     entry.count++;
+    this.limits.set(key, entry);
+    const localAllowed = entry.count <= config.maxRequests;
 
-    // Check if limit exceeded
-    if (entry.count > config.maxRequests) {
+    const cluster = await spendClusterWindow(config, userId, windowStart);
+    const allowed = localAllowed && (cluster?.allowed ?? true);
+
+    if (!allowed) {
       logger.warn('Socket.IO rate limit exceeded', {
         userId,
         key,
         count: entry.count,
         max: config.maxRequests,
-        resetIn: Math.ceil((entry.resetTime - now) / 1000)
+        resetIn: Math.ceil(resetInMs / 1000),
+        // Lequel des deux plafonds a refusé : sans cela, un refus de grappe et
+        // un refus de processus se lisent pareil dans le journal, et on ne peut
+        // pas savoir si Redis répondait.
+        portee: cluster ? (cluster.allowed ? 'processus' : 'grappe') : 'processus (magasin muet)'
       });
-      return false;
     }
 
-    return true;
+    return { allowed, window: windowStart, resetInMs, clusterCounted: cluster !== null };
+  }
+
+  /**
+   * La clé LOCALE porte la fenêtre, comme celle du magasin partagé : les deux
+   * couches doivent nommer la même fenêtre, sans quoi `giveBack` créditerait
+   * l'une et pas l'autre.
+   */
+  private localKey(config: RateLimitConfig, userId: string, windowStart: number): string {
+    return `${config.keyPrefix || 'socket'}:${socketRateWindowKey(userId, windowStart)}`;
+  }
+
+  /**
+   * Rend un jeton dépensé, quand l'écriture qu'il payait n'a pas eu lieu
+   * (#21945) — le pendant de `spend`, sur le modèle `…Undoable` des budgets
+   * d'admission (`spendCommunitySalonAdmissionUndoable`, #20740).
+   *
+   * `spentWindow` est l'identité rendue par `spend`, et le rendu est un NO-OP
+   * dès qu'elle ne correspond plus à l'entrée vivante : une fenêtre qui a roulé
+   * n'a jamais compté ce jeton, le créditer la ferait partir en dette. Même
+   * arbitrage que « un débit que Redis n'a pas compté ne se rend jamais »
+   * (#20795) — un rendu échoue en rendant MOINS, jamais en rendant plus.
+   *
+   * `async` par contrat, non par besoin : le magasin est une `Map` d'instance
+   * aujourd'hui (#21946 le porte dans Redis), et un appelant qui attend déjà
+   * `spend` ne doit pas changer de forme ce jour-là.
+   */
+  async giveBack(userId: string, config: RateLimitConfig, spent: RateLimitSpend): Promise<void> {
+    // Une fenêtre qui a roulé n'a plus de jeton à rendre : la créditer
+    // mordrait sur la fenêtre SUIVANTE, qui n'a jamais compté ce geste.
+    if (socketRateWindowStart(Date.now(), config.windowMs) !== spent.window) return;
+
+    const entry = this.limits.get(this.localKey(config, userId, spent.window));
+    if (entry && entry.count > 0) entry.count--;
+
+    // On ne relâche la GRAPPE que si elle a compté. Prendre le débit entier
+    // plutôt que sa seule fenêtre est ce qui rend cette garde possible : un
+    // numéro de fenêtre ne dit pas ce que le magasin partagé a fait.
+    if (spent.clusterCounted) await releaseClusterWindow(config, userId, spent.window);
   }
 
   /**
@@ -404,30 +576,32 @@ export class SocketRateLimiter {
    * @param config - Rate limit configuration
    * @returns Rate limit status
    */
-  getRateLimitInfo(userId: string, config: RateLimitConfig): {
+  async getRateLimitInfo(userId: string, config: RateLimitConfig): Promise<{
     count: number;
     remaining: number;
     resetTime: number;
     resetIn: number;
-  } {
-    const key = `${config.keyPrefix || 'socket'}:${userId}`;
+  }> {
     const now = Date.now();
-    const entry = this.limits.get(key);
+    const windowStart = socketRateWindowStart(now, config.windowMs);
+    const resetTime = windowStart + config.windowMs;
 
-    if (!entry || now >= entry.resetTime) {
-      return {
-        count: 0,
-        remaining: config.maxRequests,
-        resetTime: now + config.windowMs,
-        resetIn: config.windowMs
-      };
-    }
+    const local = this.limits.get(this.localKey(config, userId, windowStart));
+    const localCount = local?.count ?? 0;
+
+    // On sert le plus CONTRAINT des deux comptes — celui qui décide. Le compte
+    // de grappe se dérive de `remaining`, borné à zéro par le magasin : il ne
+    // peut donc pas dépasser le plafond, là où le local le peut.
+    const cluster = await peekClusterWindow(config, userId, windowStart);
+    const count = cluster
+      ? Math.max(localCount, config.maxRequests - cluster.remaining)
+      : localCount;
 
     return {
-      count: entry.count,
-      remaining: Math.max(0, config.maxRequests - entry.count),
-      resetTime: entry.resetTime,
-      resetIn: Math.max(0, entry.resetTime - now)
+      count,
+      remaining: Math.max(0, config.maxRequests - count),
+      resetTime,
+      resetIn: Math.max(0, resetTime - now)
     };
   }
 
@@ -437,9 +611,16 @@ export class SocketRateLimiter {
    * @param userId - User ID
    * @param config - Rate limit configuration
    */
-  reset(userId: string, config: RateLimitConfig): void {
-    const key = `${config.keyPrefix || 'socket'}:${userId}`;
-    this.limits.delete(key);
+  async reset(userId: string, config: RateLimitConfig): Promise<void> {
+    const windowStart = socketRateWindowStart(Date.now(), config.windowMs);
+    // L'EFFACEMENT LOCAL PRÉCÈDE LE PREMIER `await`, et c'est une propriété,
+    // pas un ordre d'écriture : une dizaine de sites (tous des témoins)
+    // appellent `reset(...)` sans l'attendre, et comptaient sur son effet
+    // synchrone quand elle en avait un. Déplacer cette ligne APRÈS l'`await`
+    // les laisserait compter dans un seau qu'ils croient vide — sans
+    // qu'aucun d'eux ne rougisse, puisque la promesse finit par se résoudre.
+    this.limits.delete(this.localKey(config, userId, windowStart));
+    await resetClusterWindow(config, userId, windowStart);
   }
 
   /**
@@ -513,6 +694,44 @@ export function callSignalBudgetId(userId: string, socketId: string): string {
  *
  * Les sept appelants passent tous `CALL_EVENTS.ERROR` : le paramètre nomme donc
  * ce seul canal plutôt qu'une union, et le couple est vérifié au site d'appel.
+ *
+ * ## Ce paramètre déclare la classe ENTIÈRE, et c'est la forme FORTE (#22161)
+ *
+ * Il n'appelle qu'une méthode (`spend`), donc le réflexe est de le narrower en
+ * `Pick<SocketRateLimiter, 'spend'>`. **Ce réflexe est faux ici, et il a été
+ * tenté puis mesuré :**
+ *
+ * `SocketRateLimiter` porte quatre membres PRIVÉS (`limits`, `cleanupInterval`,
+ * `localKey`, `cleanup`). Son type est donc NOMINAL : aucun objet littéral ne
+ * le satisfait, **même complet sur les sept méthodes publiques** —
+ * `TS2739: ... is missing the following properties from type
+ * 'SocketRateLimiter': limits, cleanupInterval, localKey, cleanup`. Déclarer la
+ * classe EXIGE la vraie instance (ou un cast, que le cliquet refuse).
+ *
+ * Un `Pick<…>` est au contraire STRUCTUREL : il accepte un littéral d'UNE
+ * méthode, et la bivariance autorise ce littéral à ignorer `config`. Mesuré :
+ *
+ * ```ts
+ * const muet: Pick<SocketRateLimiter, 'spend'> = {
+ *   spend: async () => ({ allowed: true, window: 0, resetInMs: 0, clusterCounted: false }),
+ * };            // tsc VERT — un limiteur qui autorise TOUT SEAU, sans cast
+ * ```
+ *
+ * > **Un port étroit n'est pas toujours plus fort qu'une surface large.** Quand
+ * > le type large est NOMINAL, le déclarer INTERDIT tout double écrit à la
+ * > main ; le narrower échange cette interdiction contre une liste de méthodes,
+ * > et ouvre le limiteur muet. Le narrowing est un resserrement de CONTRAT et un
+ * > relâchement de GARDE, et seul le second compte sur un seau de débit.
+ *
+ * Les dix surfaces d'appel voisines déclarent bien
+ * `Pick<SocketRateLimiter, 'checkLimit'>`, et c'est délibéré : leurs suites
+ * PILOTENT le refus (`mockResolvedValueOnce(false)`), ce qu'un port structurel
+ * rend possible et la classe nominale interdirait. Les deux régimes coexistent
+ * par décision, et le cliquet gèle lequel s'applique où.
+ *
+ * Cliquet : `__tests__/security/socket-limiter-dependency-port-ratchet.test.ts`
+ * — il gèle les trois sites NOMINAUX et rougit si l'un est affaibli en port
+ * structurel.
  */
 export async function checkSocketRateLimit(
   socket: Socket,
@@ -521,11 +740,15 @@ export async function checkSocketRateLimit(
   rateLimiter: SocketRateLimiter,
   errorEvent: typeof SERVER_EVENTS.CALL_ERROR = SERVER_EVENTS.CALL_ERROR
 ): Promise<boolean> {
-  const allowed = await rateLimiter.checkLimit(userId, config);
+  // `spend` plutôt que `checkLimit` + `getRateLimitInfo` : la SECONDE lecture
+  // ne pouvait pas dire si elle regardait la même fenêtre que le refus
+  // (#21945), et sur une frontière de fenêtre elle annonçait un délai pris
+  // dans la fenêtre SUIVANTE. `ReactionHandler` avait déjà retiré ce motif
+  // pour cette raison ; ce site-là le portait encore pour sept appelants.
+  const { allowed, resetInMs } = await rateLimiter.spend(userId, config);
 
   if (!allowed) {
-    const info = rateLimiter.getRateLimitInfo(userId, config);
-    const retryAfterSeconds = Math.ceil(info.resetIn / 1000);
+    const retryAfterSeconds = Math.max(1, Math.ceil(resetInMs / 1000));
     const refusal: CallError = {
       code: CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED,
       message: `Too many requests. Please try again in ${retryAfterSeconds} seconds`,

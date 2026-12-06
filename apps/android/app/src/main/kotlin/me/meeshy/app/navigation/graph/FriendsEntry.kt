@@ -13,9 +13,15 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import me.meeshy.app.contacts.circles.LocationMapDialog
 import me.meeshy.app.conversations.ConversationListFriendsEntry
@@ -24,31 +30,55 @@ import me.meeshy.app.conversations.FriendSuggestionStripBand
 import me.meeshy.app.conversations.FriendSuggestionStripViewModel
 import me.meeshy.app.navigation.Routes
 import me.meeshy.app.navigation.pushFrom
+import me.meeshy.sdk.cache.valueOrNull
+import me.meeshy.sdk.engagement.EngagementProgressRepository
 import me.meeshy.sdk.friend.FriendshipCache
+import me.meeshy.sdk.game.GameDevicePrefsStore
+import me.meeshy.sdk.model.game.FriendsAttention
+import me.meeshy.sdk.model.game.GameDuoBlock
 
 /**
- * La pastille du bouton Amis des en-têtes Chats et Feed (#21316) : le nombre de demandes d'amis
- * REÇUES en attente, lu du cache d'amitié partagé. Elle vivait sur le barreau « Découvrir » de
- * l'échelle, qui a quitté le menu flottant.
+ * La pastille du bouton Amis des en-têtes Chats et Feed (#21316, #21604) : ce qui attend dans la vue Amis.
+ * Les demandes d'amis REÇUES viennent du cache d'amitié partagé ; le duo vient du bloc `game` du cache de la
+ * progression (cache d'abord, jamais lu sous « Jeu masqué »). La loi est [FriendsAttention].
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class FriendsEntryViewModel @Inject constructor(
     friendshipCache: FriendshipCache,
+    engagement: EngagementProgressRepository,
+    gamePrefs: GameDevicePrefsStore,
 ) : ViewModel() {
-    val pendingReceived: StateFlow<Int> = friendshipCache.version
-        .map { friendshipCache.pendingReceivedCount }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, friendshipCache.pendingReceivedCount)
+    private val pendingReceived = friendshipCache.version.map { friendshipCache.pendingReceivedCount }
+
+    /** Le duo servi, `null` sous « Jeu masqué » : les demandes se peignent sans attendre la progression. */
+    private val shownDuo = gamePrefs.prefs
+        .map { it.hidden }
+        .distinctUntilChanged()
+        .flatMapLatest { hidden ->
+            if (hidden) flowOf<GameDuoBlock?>(null) else engagement.progress().map { it.valueOrNull?.game?.duo }
+        }
+        .onStart { emit(null) }
+
+    val attention: StateFlow<FriendsAttention> =
+        combine(pendingReceived, shownDuo) { pending, duo -> FriendsAttention.of(pending, duo, gameHidden = false) }
+            .distinctUntilChanged()
+            .stateIn(
+                viewModelScope,
+                SharingStarted.Eagerly,
+                FriendsAttention.of(friendshipCache.pendingReceivedCount, duo = null, gameHidden = false),
+            )
 }
 
 /** Où mène le bouton Amis : l'écran des contacts ouvert sur la vue Amis (la route « Découvrir », toujours servie). */
 internal const val FRIENDS_VIEW_ROUTE: String = Routes.CONTACTS_DISCOVER
 
-/** Le nombre de demandes reçues en attente, pour la pastille d'un bouton Amis. */
+/** Ce que porte la pastille d'un bouton Amis : demandes reçues, invitation en duo, duo à jouer. */
 @Composable
-internal fun pendingFriendRequestsBadge(): Int {
+internal fun friendsAttentionBadge(): FriendsAttention {
     val friendsEntry: FriendsEntryViewModel = hiltViewModel()
-    val pending by friendsEntry.pendingReceived.collectAsStateWithLifecycle()
-    return pending
+    val attention by friendsEntry.attention.collectAsStateWithLifecycle()
+    return attention
 }
 
 /**
@@ -61,7 +91,7 @@ internal fun conversationListFriendsEntry(
     entry: NavBackStackEntry,
     openProfile: (String) -> Unit,
 ): ConversationListFriendsEntry {
-    val pending = pendingFriendRequestsBadge()
+    val attention = friendsAttentionBadge()
     val stripViewModel: FriendSuggestionStripViewModel = hiltViewModel()
     val strip by stripViewModel.state.collectAsStateWithLifecycle()
     var friendsMapOpen by rememberSaveable { mutableStateOf(false) }
@@ -83,7 +113,7 @@ internal fun conversationListFriendsEntry(
         )
     }
     return ConversationListFriendsEntry(
-        pendingRequests = pending,
+        attention = attention,
         onOpenMap = { friendsMapOpen = true },
         onOpenFriends = openFriends,
         onNewcomer = stripViewModel::start,

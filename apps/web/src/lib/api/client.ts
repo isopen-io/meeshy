@@ -8,7 +8,7 @@ import { navigate } from '../router';
 import { endRevokedSession } from './account-caches';
 import { retireDeletedAccountLater } from './account-deleted';
 import { endGuestAccess } from './guest-access-end';
-import { VIEWER_ID } from './fixtures-base';
+import { VIEWER_ID } from './fixtures-viewer-id';
 import { ownerCredentialOf, ownerScopeOf, type OwnerCredential } from './owner-session';
 import { sessionIdentityKey, sessionStore, type SessionState } from './session';
 

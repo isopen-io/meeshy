@@ -1,0 +1,55 @@
+/* LE MINI-LECTEUR ENTRE ET SORT DU BANDEAU (#21529) — il glisse depuis le haut et s'y
+   retire ; `transform` et `opacity` seulement, sur la courbe de montée du kit. En sortie
+   il est inerte et garde sa disposition figée : le son s'est déjà tu. */
+@keyframes top-band-audio-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes top-band-audio-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+
+.top-band-audio-shown {
+  animation: top-band-audio-in var(--motion-rise-duration) var(--motion-rise) both;
+}
+
+.top-band-audio-leaving {
+  pointer-events: none;
+  animation: top-band-audio-out var(--motion-rise-duration) var(--motion-rise) both;
+}
+
+@keyframes top-band-audio-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-band-audio-shown {
+    animation: top-band-audio-fade var(--motion-reduced-duration) var(--motion-reduced) both;
+  }
+
+  .top-band-audio-leaving {
+    animation: none;
+  }
+}

@@ -81,10 +81,10 @@ struct DownloadBadgeView: View {
                 EmptyView()
             } else if downloader.isDownloading {
                 downloadingBadge
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+                    .meeshyPopTransition(scale: 0.8)
             } else {
                 idleBadge
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+                    .meeshyPopTransition(scale: 0.8)
             }
         }
         .animation(.easeInOut(duration: 0.15), value: downloader.isCached)

@@ -29,6 +29,11 @@ data class FriendRequest(
  * and the contract here is only the tolerance iOS pins — absent (old gateway, nothing
  * equipped) is `null`, and a malformed block can never sink the request that carries
  * it. Any JSON shape decodes; whoever renders the ring reads it defensively.
+ *
+ * [contactName] is the personal name the READER gives this person (#21419): the one their
+ * address book carried when the two were reconciled, or the one they chose. `null` when
+ * there is none or it was cleared, and absent from an older gateway. It is shown instead
+ * of the profile name (`resolvedName`), never written back to the profile.
  */
 @Serializable
 data class FriendRequestUser(
@@ -41,6 +46,17 @@ data class FriendRequestUser(
     val isOnline: Boolean? = null,
     val lastActiveAt: String? = null,
     val profileDecor: JsonElement? = null,
+    val contactName: String? = null,
+)
+
+/**
+ * `data` of `PUT /directory/people/{userId}/contact-name` (#21419): the name the gateway
+ * kept, `null` once cleared. Every field is optional so a success is never read as a failure.
+ */
+@Serializable
+data class ContactNameResult(
+    val userId: String = "",
+    val contactName: String? = null,
 )
 
 @Serializable

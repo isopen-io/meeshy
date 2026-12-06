@@ -16,6 +16,18 @@ export { loggableCollapseId, pushThreadFields } from './push-thread';
  */
 export const SAFETY_ALERT_PUSH_CATEGORY = 'MEESHY_SAFETY_ALERT';
 
+/**
+ * La catégorie iOS du SIGNAL DE CERCLE (« je ne me sens pas bien », #18749) et de sa levée : un push
+ * SEUL, sans ligne `Notification`. Son nom est NEUTRE : il traverse Apple, et rien n'y dit la santé.
+ */
+export const CIRCLE_SIGNAL_PUSH_CATEGORY = 'MEESHY_CIRCLE_SIGNAL';
+
+/**
+ * La catégorie iOS de « DISPO POUR UN APPEL » (#18743) et de sa fin : un push SEUL, sans ligne
+ * `Notification`, dont le tap ouvre la conversation directe avec l'émetteur.
+ */
+export const CALL_AVAILABILITY_PUSH_CATEGORY = 'MEESHY_CALL_AVAILABILITY';
+
 /** Les bannières qui annoncent le CONTENU d'un message — les seules qu'une catégorie de contenu concerne. */
 const CONTENT_BEARING_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
   'new_message', 'message_reply', 'reply', 'user_mentioned', 'mention',
@@ -95,6 +107,8 @@ export function pushCategoryForNotificationType(
       return 'MEESHY_CALL_MISSED';
     case 'wellness_check':
       return 'MEESHY_WELLNESS_CHECK';
+    case 'device_battery_ask':
+      return 'MEESHY_BATTERY_ASK';
     default:
       return undefined;
   }

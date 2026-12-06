@@ -259,11 +259,18 @@ internal fun CallEndedPanel(
                 },
             )
         }
-        if (voicemailOffer != null) CallVoicemailCapsule(onClick = onLeaveVoicemail)
-        if (state.canRetry) CallRetryCapsule(onClick = onRetry)
-        if (state.canRetry || voicemailOffer != null) {
+        if (state.canRetry) {
+            CallEndedGlassCapsule(
+                label = stringResource(R.string.call_action_retry),
+                icon = Icons.Filled.Refresh,
+                tint = CallPalette.Accept,
+                onClick = onRetry,
+            )
+        }
+        if (voicemailOffer != null) CallVoicemailOfferRow(onLeave = onLeaveVoicemail, onHangUp = onClose)
+        if (state.canRetry && voicemailOffer == null) {
             Text(
-                text = stringResource(if (voicemailOffer != null) R.string.call_action_hang_up else R.string.call_action_close),
+                text = stringResource(R.string.call_action_close),
                 style = MaterialTheme.typography.bodyMedium,
                 color = CallPalette.InkMuted,
                 modifier = Modifier
@@ -272,29 +279,5 @@ internal fun CallEndedPanel(
                     .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
             )
         }
-    }
-}
-
-@Composable
-private fun CallRetryCapsule(onClick: () -> Unit) {
-    val label = stringResource(R.string.call_action_retry)
-    Row(
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(CircleShape)
-            .background(CallPalette.Accept)
-            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
-            .padding(horizontal = MeeshySpacing.xxl, vertical = MeeshySpacing.md)
-            .semantics { role = Role.Button },
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.Refresh, contentDescription = null, tint = CallPalette.Ink)
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = CallPalette.Ink,
-        )
     }
 }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Je ne me sens pas bien » (#18749, SAN-02) : android-only tant que les clés unwell.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="unwell_since">Fühlt sich seit %1$s nicht wohl</string>
+    <string name="unwell_a11y">%1$s: %2$s</string>
+    <string name="unwell_pill">%1$s fühlt sich nicht wohl</string>
+    <string name="unwell_someone">Jemand aus deinem Blut</string>
+    <string name="unwell_share_person">%1$s informieren, wenn es mir nicht gut geht</string>
+    <string name="unwell_share_person_scope">Ein „braucht dich“-Signal und seit wann, höchstens 12 Std.</string>
+    <string name="unwell_share_person_needs_consent">Aktiviere zuerst „Mein Blut informieren“ unter Ich.</string>
+    <string name="unwell_consent_title">Mein Blut informieren, wenn es mir nicht gut geht</string>
+    <string name="unwell_consent_what">Was gesendet wird: „braucht dich“ und „fühlt sich seit 14:10 nicht wohl“.</string>
+    <string name="unwell_consent_who">An wen: an alle aus deinem Blut, jetzt und künftig.</string>
+    <string name="unwell_consent_duration">Wie lange: höchstens 12 Std., gelöscht, sobald du „Geht wieder besser“ tippst.</string>
+    <string name="unwell_consent_withdraw">Zum Beenden: hier ausschalten. Sofort wirksam, bei allen gelöscht.</string>
+    <string name="unwell_consent_minor">Erst ab 15 Jahren verfügbar.</string>
+    <string name="unwell_consent_stale">Der Text hat sich geändert. Lies ihn erneut und aktiviere ihn dann.</string>
+    <string name="unwell_consent_first">Lies die Zustimmung unten und aktiviere sie.</string>
+    <string name="unwell_failed">Speichern fehlgeschlagen. Versuch es erneut.</string>
+    <string name="unwell_busy">Einen Moment, dann erneut versuchen.</string>
+    <string name="unwell_declare">Mir geht es nicht gut</string>
+    <string name="unwell_better">Geht wieder besser</string>
+    <string name="unwell_own_since">Dein Blut ist seit %1$s informiert</string>
+    <string name="unwell_consent_never">Nie freier Text, nie ein Messwert.</string>
+    <string name="unwell_consent_exclude">Du kannst jede Person in ihrem Profil ausschließen.</string>
+</resources>

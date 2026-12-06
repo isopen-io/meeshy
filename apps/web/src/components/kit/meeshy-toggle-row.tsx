@@ -1,3 +1,4 @@
+import '@/styles/kit-motion.css';
 import '@/styles/kit-toggle-row.css';
 import { useId, type CSSProperties, type ReactNode } from 'react';
 
@@ -45,6 +46,8 @@ export type MeeshyToggleRowProps = MeeshyToggleRowContent & {
   readonly onAction: () => void;
   readonly haptic?: MeeshyToggleRowHaptic | undefined;
   readonly className?: string | undefined;
+  readonly data?: Readonly<Record<`data-${string}`, string>> | undefined;
+  readonly describedBy?: string | undefined;
 };
 
 export type MeeshyToggleRowFaceProps = MeeshyToggleRowContent & {
@@ -171,7 +174,7 @@ export function MeeshyToggleRowFace({ isPressed = false, className, ...content }
   );
 }
 
-export function MeeshyToggleRow({ onAction, haptic = 'light', className, ...content }: MeeshyToggleRowProps) {
+export function MeeshyToggleRow({ onAction, haptic = 'light', className, data, describedBy, ...content }: MeeshyToggleRowProps) {
   const host = useMeeshyGlassHost();
   const valueId = useId();
   const resolved = resolve(content, valueId, host.tone);
@@ -190,8 +193,9 @@ export function MeeshyToggleRow({ onAction, haptic = 'light', className, ...cont
       data-chosen={recipe.isChosen ? '' : undefined}
       disabled={!isEnabled}
       aria-label={label}
-      aria-describedby={hasValue ? valueId : undefined}
+      aria-describedby={[hasValue ? valueId : undefined, describedBy].filter((id): id is string => id !== undefined).join(' ') || undefined}
       {...aria}
+      {...data}
       style={styleOf(recipe)}
       onClick={() => {
         if (!isEnabled) return;

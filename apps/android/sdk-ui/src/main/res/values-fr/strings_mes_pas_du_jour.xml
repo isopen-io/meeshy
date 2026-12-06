@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mes pas du jour (#18750, SAN-04) : android-only tant que les clés activity.* ne sont pas au catalogue iOS. Aucun mot de santé, aucune interprétation. -->
+<resources>
+    <string name="daily_activity_today">%1$s pas aujourd\'hui</string>
+    <string name="daily_activity_today_distance">%1$s pas · %2$s km aujourd\'hui</string>
+    <string name="daily_activity_spoken">%1$s a fait %2$s pas aujourd\'hui</string>
+    <string name="daily_activity_spoken_distance">%1$s a fait %2$s pas aujourd\'hui, %3$s</string>
+    <string name="daily_activity_share_person">Partager mes pas du jour avec %1$s</string>
+    <string name="daily_activity_share_person_scope">Pas et distance du jour, arrondis. Rien n\'est gardé au-delà.</string>
+    <string name="daily_activity_share_person_needs_consent">Active d\'abord « Partager mes pas du jour » dans Moi.</string>
+    <string name="daily_activity_consent_title">Partager mes pas du jour</string>
+    <string name="daily_activity_consent_what">Ce qui part : tes pas et ta distance du jour, comptés par ton téléphone.</string>
+    <string name="daily_activity_consent_rounding">Arrondis : à la centaine de pas, à 100 m près.</string>
+    <string name="daily_activity_consent_who">À qui : à tous tes Sangs, présents et à venir.</string>
+    <string name="daily_activity_consent_exclude">Tu peux exclure un Sang dans son profil.</string>
+    <string name="daily_activity_consent_duration">Combien de temps : la journée seulement, sans aucun historique.</string>
+    <string name="daily_activity_consent_server">Meeshy voit ces chiffres : ils ne sont pas chiffrés de bout en bout.</string>
+    <string name="daily_activity_consent_device">Ici, seuls les pas comptent, dès ta première ouverture du jour.</string>
+    <string name="daily_activity_consent_withdraw">Pour arrêter : coupe ici. C\'est immédiat, et tes pas s\'effacent chez tous.</string>
+    <string name="daily_activity_consent_minor">Pas disponible avant 15 ans.</string>
+    <string name="daily_activity_consent_stale">Le texte a changé. Relis-le, puis réactive.</string>
+    <string name="daily_activity_unavailable">Ce téléphone ne compte pas les pas : rien n\'en part.</string>
+    <string name="daily_activity_permission">Autorise « Activité physique » dans les réglages pour compter tes pas.</string>
+    <string name="daily_activity_failed">Impossible d\'enregistrer. Réessaie.</string>
+    <string name="daily_activity_busy">Un instant, puis réessaie.</string>
+</resources>

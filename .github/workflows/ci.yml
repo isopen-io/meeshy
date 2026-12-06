@@ -13,6 +13,22 @@ on:
     branches: [main, dev]
   pull_request:
     branches: [main, dev]
+  # LE VERDICT PLANIFIÉ DE `dev` (#21661). Un événement `schedule` tourne sur la
+  # branche par DÉFAUT du dépôt, qui est `dev` : ce cron est donc, littéralement,
+  # « teste `dev` telle qu'elle est maintenant ». Il ne remplace pas les verdicts
+  # de poussée, il garantit qu'il en arrive un même quand la cadence de fusion
+  # les évince tous (voir le bloc `concurrency` ci-dessous pour la mesure).
+  #
+  # POURQUOI DEUX HEURES ET PAS UNE. La période d'un cron ne peut pas être plus
+  # courte que la DURÉE d'un run sans que les fires s'évincent entre eux. Mesuré
+  # le 2026-12-05 sur les cinq derniers runs de `dev` allés au bout : 19, 58,
+  # 102, 121 et 149 minutes de mur (médiane ~102) — l'essentiel n'étant pas du
+  # calcul mais de l'attente de runners. Une heure rendrait donc un fire sur deux
+  # inutile ; deux heures tiennent la promesse qu'elles écrivent. Le réglage est
+  # auto-régulé : la file ne garde qu'un run en attente, donc au plus un verdict
+  # planifié tourne pendant qu'un seul patiente, quelle que soit la durée.
+  schedule:
+    - cron: '15 */2 * * *'
   workflow_dispatch:
     inputs:
       package_manager:
@@ -110,8 +126,38 @@ env:
 # coûtait : un seul test tombait sur 22 383 — une collision de numéro de leçon
 # que la branche portait depuis des heures, et que onze runs avaient traversée
 # sans jamais conclure.
+# CE QUE LE RÉGLAGE CI-DESSUS NE POUVAIT PAS TENIR, mesuré le 2026-12-05 à
+# 02:50 UTC (#21661). Il garantit que le run EN COURS va au bout — et c'est
+# vrai. Il ne garantit pas qu'un run DÉMARRE : les 50 derniers runs de poussée
+# sur `dev`, du 2026-12-04 19:23 au 2026-12-05 02:48 (7 h 25), rendent
+#
+#   43 cancelled · 5 failure · 1 in_progress · 1 pending · **0 success**
+#
+# et le dernier run VERT de poussée sur `dev` datait de 13 h 30. Les annulés
+# n'ont AUCUN job : la file ne garde qu'un run en attente, et chaque arrivant
+# évince celui qui patientait. Quand la cadence de fusion (quelques minutes)
+# est plus courte que la durée d'un run (19 à 149 min), presque aucun commit de
+# `dev` n'est jamais testé en intégration — donc « CI verte, puis fusion »
+# (#9223) n'est pas VÉRIFIABLE sur la branche qui en a le plus besoin.
+#
+# LE VERDICT PLANIFIÉ A SON PROPRE GROUPE, et c'est tout l'intérêt : dans le
+# groupe des poussées, il serait évincé par la fusion suivante comme les 43
+# autres. Hors de lui, aucune poussée ne peut le tuer, et il ne tue aucune
+# poussée.
+#
+# `cancel-in-progress` NE CHANGE PAS, et il ne doit pas changer : un événement
+# `schedule` tourne sur la branche par défaut, donc son `github.ref` est
+# `refs/heads/dev`, et la ligne d'origine le rend déjà FAUX. Y ajouter un
+# `github.event_name != 'schedule'` aurait l'air d'une garde et ne garderait
+# rien — `scripts/ci/check-verdict-planifie.mjs` a refusé de voir tomber sa
+# propre mutation, ce qui est la façon la plus nette de dire qu'une clause est
+# morte. La PROPRIÉTÉ (« un verdict planifié n'est jamais annulable en cours »)
+# est gardée là, par un oracle, et non ici par une redondance.
+#
+# Lire le résultat : `node scripts/ci/dev-verte.mjs`, qui remonte la fenêtre et
+# distingue « rouge » d'« évincé ». Une annulation n'est pas un verdict.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'schedule' && 'verdict-planifie' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -328,6 +374,24 @@ jobs:
           # build : leur place est avant lui.
           node scripts/check-design-harmony.mjs
           node scripts/check-theme-engine.mjs
+          # #21718 — aucun fichier de témoins ne laisse une mutation de
+          # prototype derrière lui. `Tests · web` a rendu 200 rouges sur `dev`
+          # le 2026-12-04 parce que cinq fichiers polluaient un prototype sans
+          # le rendre, et les cinq ont été trouvés par BISSECTION de l'ordre du
+          # run — rien n'empêchait la sixième (#21658, 3e critère de fin).
+          # Lit les sources par l'AST, et MESURE l'appartenance des propriétés
+          # sur une fenêtre happy-dom : sa place est ici, avant le build.
+          node scripts/check-test-prototype-restoration.mjs --self-test
+          node scripts/check-test-prototype-restoration.mjs
+          # Le MÊME défaut sur ce qui n'est pas un prototype (#21721). Mesuré
+          # sur la tête de `dev` du 2026-12-05 : 375 poses de globals dans 150
+          # fichiers, dont la famille `requestAnimationFrame` — celle des 199
+          # rouges d'#21658. La population étant six fois celle des prototypes,
+          # l'instrument est un CLIQUET à table décroissante, pas une
+          # interdiction ; `matchMedia`, `fetch` et les deux jumeaux d'images
+          # n'y ont droit à aucune ligne.
+          node scripts/check-test-global-restoration.mjs --self-test
+          node scripts/check-test-global-restoration.mjs
           # #5606 — les actifs DÉRIVÉS de l'icône iOS (icônes PWA, splashs des
           # deux coques) sont commités : sans ce contrôle, une icône iOS
           # retouchée laisserait `public/` et les coques périmés EN SILENCE.
@@ -503,6 +567,15 @@ jobs:
       - name: Live-branch contention survey self-test
         run: node scripts/releve-branches-vivantes.mjs --self-test
 
+      # Son jumeau par ISSUE (#22200), et la même raison de placement : deux PR
+      # ouvertes sur une même issue est pourtant TOUJOURS un défaut, donc un gate
+      # serait défendable — mais il rendrait rouge une PR dont l'auteur n'a rien
+      # fait de mal le temps de l'arbitrage. Seul l'instrument est gardé ici. Il
+      # existe parce que la collision a été MESURÉE : #22162 et #22179 ont livré
+      # #21946 en parallèle, à trois heures d'écart, pour neuf conflits.
+      - name: Lot-already-claimed survey self-test
+        run: node scripts/ci/lot-libre.mjs --self-test
+
       # Même raison de placement que les gardes ci-dessus : l'invariant porte sur
       # `ci.yml`, sur `turbo.json` et sur les manifestes des workspaces — la
       # surface est le DÉPÔT. Il ferme #4761.
@@ -551,6 +624,17 @@ jobs:
       # annulation jamais verte.
       - name: Green PR tool witness
         run: node scripts/ci/pr-verte.mjs --self-test
+
+      # #21661 — la JUMELLE de `pr-verte.mjs` du côté de la branche
+      # d'intégration : « `dev` est-elle verte, et de quand date la mesure ? ».
+      # Le garde relit, lui, les trois propriétés dont le verdict planifié
+      # dépend — cron au moins horaire, groupe de concurrence à part, jamais
+      # annulable — et la décision de #4395 qu'il ne doit pas défaire.
+      - name: Green dev tool witness
+        run: node scripts/ci/dev-verte.mjs --self-test
+
+      - name: Scheduled dev verdict guard
+        run: node scripts/ci/check-verdict-planifie.mjs --self-test && node scripts/ci/check-verdict-planifie.mjs
 
       - name: Web navigator zone read-set guard
         run: node scripts/ci/check-web-navigateur-read-set.mjs --self-test && node scripts/ci/check-web-navigateur-read-set.mjs
@@ -1228,6 +1312,17 @@ jobs:
         run: |
           cd apps/web
           node scripts/check-thread-states.mjs
+
+      # #19761 — la pastille de l'acte qui avance (#17367) paraît PENDANT la
+      # frappe, processeur ralenti ×4 : aucune longue image à son entrée, la
+      # frappe ne la re-peint pas, elle ne vole pas la saisie et ne s'annonce
+      # qu'une fois. `--self-test` prouve d'abord que le gate voit un défaut.
+      - name: Gate pastille de l'acte (aucune image perdue à la frappe, saisie gardée)
+        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        run: |
+          cd apps/web
+          node scripts/check-act-pill-frames.mjs --self-test
+          node scripts/check-act-pill-frames.mjs
 
       # #5910 — CINQ MAILLONS DU COMPOSITE QUI NE S'EXÉCUTAIENT NULLE PART.
       # Tous ouvrent un chromium sur le `dist` déjà construit : ils ont leur
@@ -1967,7 +2062,22 @@ jobs:
       # #12290 — l'AVIF HDR d'une photo à carte de gain s'écrit par avifenc
       # RÉEL (libavif-bin). #11263 et #12268 — un HEIC se convertit, et la carte
       # de gain d'un vrai HEIC d'iPhone se prouve, par heif-convert RÉEL.
-      - name: Install ffmpeg, jpegtran, avifenc and heif-convert (gateway)
+      #
+      # #21126 — redis-server. DEUX suites montent deux instances Socket.IO
+      # INDÉPENDANTES sur un Redis RÉEL, parce qu'aucun double ne peut prouver
+      # ce que l'adaptateur fait chez le VOISIN : la fan-out inter-instances
+      # (#3723) et, surtout, l'EXCLUSION à travers les nœuds (#21081, #16800),
+      # qui est une propriété de SÉCURITÉ — un lecteur que la loi des cercles
+      # refuse ne doit pas recevoir la frappe depuis un autre nœud. Elles
+      # spawnent leur propre redis jetable sur un port libre ; ce qu'il faut
+      # ici n'est que le BINAIRE. Sans lui, elles se sautaient elles-mêmes, et
+      # une suite sautée est VERTE : mesuré sur le run 47342959710 (dev à
+      # 76ba07bb3), les tranches 2/3 et 3/3 rendaient chacune
+      # « Test Suites: 1 skipped ». La propriété n'était gardée par personne et
+      # aucun rouge ne le disait. Depuis #21126 elles ROUGISSENT sous CI quand
+      # le binaire manque, ce qui fait de cette ligne une dépendance de gate,
+      # pas une commodité.
+      - name: Install ffmpeg, jpegtran, avifenc, heif-convert and redis-server (gateway)
         if: ${{ matrix.package.path == 'services/gateway' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}
         run: |
           # Un miroir apt qui CALE (2026-11-05, run 42104330831 : 19 min sur
@@ -1978,7 +2088,7 @@ jobs:
           APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
           for i in 1 2 3; do
             sudo timeout 240 apt-get "${APT_OPTS[@]}" update \
-              && sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 \
+              && sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 redis-server \
               && break
             [ "$i" = 3 ] && exit 1
             echo "apt : tentative $i en échec, nouvelle tentative dans 10 s"
@@ -1992,6 +2102,23 @@ jobs:
           jpegtran -version 2>&1 | head -1
           command -v heif-convert
           avifenc --version | head -1
+          # Les deux suites spawnent LEUR redis sur un port libre : seul le
+          # BINAIRE est requis, et c'est lui qu'on vérifie.
+          command -v redis-server
+          redis-server --version | head -1
+          # Et le service qu'apt démarre, on l'ARRÊTE. Les témoins de ce lot ont
+          # été prouvés dans un conteneur qui a le binaire et RIEN à l'écoute ;
+          # laisser 6379 ouvert ici ferait diverger la CI de l'environnement où
+          # la preuve a été faite, pour toute suite qui se branche pour de vrai
+          # au lieu de doubler ioredis. Le test est sans dépendance (pas de
+          # redis-cli) pour ne pas troquer une hypothèse contre une autre.
+          sudo systemctl disable --now redis-server 2>/dev/null \
+            || sudo service redis-server stop 2>/dev/null \
+            || true
+          if timeout 2 bash -c '</dev/tcp/127.0.0.1/6379' 2>/dev/null; then
+            echo "redis-server ÉCOUTE sur 6379 : les suites de ce job attendent le port LIBRE (#21126)" >&2
+            exit 1
+          fi
 
       - name: Run tests with coverage (bun)
         if: ${{ env.PACKAGE_MANAGER == 'bun' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}
@@ -2770,7 +2897,7 @@ jobs:
           severity: 'CRITICAL,HIGH'
 
       - name: Upload results
-        uses: github/codeql-action/upload-sarif@v4.39.3
+        uses: github/codeql-action/upload-sarif@v4.39.5
         if: always()
         continue-on-error: true
         with:

@@ -16,13 +16,14 @@ import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 const mockCheckLimit: any = jest.fn(async () => true);
 const mockGetRateLimitInfo: any = jest.fn(() => ({ resetIn: 5000 }));
 
-jest.mock('../../../utils/socket-rate-limiter.js', () => ({
-  getSocketRateLimiter: () => ({
-    checkLimit: (...a: any[]) => mockCheckLimit(...a),
-    getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
-  }),
-  SOCKET_RATE_LIMITS: { MESSAGE_SEND: 'message:send' },
-}));
+// `requireActual` : énumérer les budgets à la main laisse tout budget NEUF à `undefined` (#21945).
+jest.mock('../../../utils/socket-rate-limiter.js', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter.js'),
+    probes: { allowed: (...a: any[]) => mockCheckLimit(...a), resetIn: (...a: any[]) => mockGetRateLimitInfo(...a) },
+  });
+});
 
 const mockValidateMessageLength: any = jest.fn(() => ({ isValid: true, error: undefined }));
 jest.mock('../../../config/message-limits', () => ({

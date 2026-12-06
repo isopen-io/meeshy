@@ -57,6 +57,7 @@ import me.meeshy.sdk.net.api.CommentTranslationRequest
 import me.meeshy.sdk.net.api.PublishAttachmentRequest
 import me.meeshy.sdk.net.api.UpdateCommentRequest
 import me.meeshy.sdk.model.NearbyDensityCell
+import me.meeshy.sdk.model.relation.MapPublication
 import me.meeshy.sdk.model.NearbyDensityCellSize
 import me.meeshy.sdk.model.PublicationTarget
 import me.meeshy.sdk.net.rawApiCall
@@ -497,6 +498,7 @@ class PostRepository @Inject constructor(
         const val BOOKMARKS_PAGE_SIZE = 20
         const val USER_POSTS_PAGE_SIZE = 20
         const val NEARBY_PAGE_SIZE = 20
+        const val NEARBY_MAP_PAGE_SIZE = 50
         const val REELS_PAGE_SIZE = 10
     }
 
@@ -1048,6 +1050,24 @@ class PostRepository @Inject constructor(
             postApi.publishAttachment(
                 PublishAttachmentRequest(attachmentId, target?.wire, content, capturedInApp.takeIf { it }),
             )
+        }
+
+    /**
+     * Les publications du cadre de la carte (#21570), chacune à son point consenti, avec le post servi pour la liste. Une
+     * publication sans point lisible n'a pas de place sur la carte ; un post illisible garde son épingle.
+     */
+    suspend fun nearbyMapPosts(
+        lat: Double,
+        lng: Double,
+        radiusKm: Double,
+        limit: Int = NEARBY_MAP_PAGE_SIZE,
+    ): NetworkResult<List<NearbyMapPost>> =
+        apiCall { postApi.getNearbyServed(lat = lat, lng = lng, radiusKm = radiusKm, limit = limit) }.map { served ->
+            served.mapNotNull { raw ->
+                MapPublication.from(raw)?.let { publication ->
+                    NearbyMapPost(publication, runCatching { MeeshyApi.json.decodeFromJsonElement(ApiPost.serializer(), raw) }.getOrNull())
+                }
+            }
         }
 
     /** Carte de densité « À proximité » : le pas est calé sur ceux que la passerelle sait rendre. */

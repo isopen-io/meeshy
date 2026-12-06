@@ -29,10 +29,13 @@ import { resolveTrustProxy } from '../../../config/trust-proxy';
 import type { StatusService } from '../../../services/StatusService';
 
 const mockCheckLimit = jest.fn(async (_key: string, _limit: unknown) => true);
-jest.mock('../../../utils/socket-rate-limiter.js', () => ({
-  getSocketRateLimiter: () => ({ checkLimit: (key: string, limit: unknown) => mockCheckLimit(key, limit) }),
-  SOCKET_RATE_LIMITS: { SOCKET_AUTH: { max: 10, windowMs: 60_000 } },
-}));
+jest.mock('../../../utils/socket-rate-limiter.js', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter.js'),
+    probes: { allowed: (key: string, limit: unknown) => mockCheckLimit(key, limit) },
+  });
+});
 
 const TRAEFIK = '172.18.0.2';
 

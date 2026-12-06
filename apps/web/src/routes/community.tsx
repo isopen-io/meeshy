@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { ApiError } from '@/lib/api/client';
 import {
   COMMUNITIES_QUERY_PREFIX,
@@ -12,14 +13,16 @@ import {
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import { performJoinCommunity, performLeaveCommunity } from '@/lib/api/community-actions';
+import { reportCommunity } from '@/lib/api/reports';
 import { canEditSettingsOf } from '@/lib/api/community-settings';
 import { sessionStore } from '@/lib/api/session';
 import { takeInviteStatus } from '@/lib/communities/invite-status';
-import { arrivesThroughLink, canInviteOf, findCachedCommunity, membershipActionOf, membershipNoticeOf } from '@/lib/communities/view';
+import { arrivesThroughLink, canAddConversationsTo, canInviteOf, canPublishIn, canReportCommunity, findCachedCommunity, membershipActionOf, membershipNoticeOf } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { useParams, useSearch } from '@/lib/router';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import {
   BackLink,
@@ -34,9 +37,9 @@ import {
   CommunityRefused,
   CommunityRowsSkeleton,
 } from '@/routes/communities-parts';
-import { CommunityInviteButton, CommunityMembersLink, CommunitySettingsLink } from '@/routes/community-members-parts';
-import { CommunityMembershipAction, type MembershipFailure } from '@/routes/community-membership';
-import { CommunityDetailTabs, communityPanelId, communityTabId, type CommunityDetailTab } from '@/routes/community-tabs';
+import { CommunityActionTiles, CommunityMoreButton, CommunityStats } from '@/routes/community-detail-parts';
+import { CommunityMembershipAction, type MembershipFailure, type MembershipGesture } from '@/routes/community-membership';
+import { CommunityDetailPages, CommunityDetailTabs, type CommunityDetailTab } from '@/routes/community-tabs';
 import { href, navigate } from '@/routes/route-table';
 
 /**
@@ -49,10 +52,11 @@ import { href, navigate } from '@/routes/route-table';
  * création, le geste a déjà écrit son détail. Le squelette n'est dessiné que
  * par un lien direct sur un cache vide.
  *
- * **Rejoindre / Quitter** (#6378) se posent sous les compteurs, selon le rôle
- * que le détail SERT au lecteur (`membershipActionOf`), optimistes avec retour
- * arrière (`community-actions.ts`). Quitter, confirmé, ramène à la liste —
- * comme iOS ferme l'écran — où la carte a déjà disparu.
+ * **Rejoindre** (#6378) est une tuile de la rangée, à droite de « Membres »,
+ * et **Quitter** une bande sous elle, selon le rôle que le détail SERT au
+ * lecteur (`membershipActionOf`), avec retour arrière (`community-actions.ts`).
+ * Quitter, confirmé, ramène à la liste — comme iOS ferme l'écran — où la carte
+ * a déjà disparu.
  *
  * **« Membres »** (#6375) mène à la liste servie (`community-members.tsx`).
  *
@@ -61,6 +65,12 @@ import { href, navigate } from '@/routes/route-table';
  * communauté publique, un administrateur ou un modérateur d'une privée.
  *
  * **« Réglages »** (#6377) mène, au créateur seul, à `community-settings.tsx`.
+ *
+ * **« Ajouter une conversation »** (#21932) ouvre, à l'administrateur et au
+ * créateur, la feuille `community-add-conversation.tsx` — par sa tuile, à
+ * place stable (l'état vide ne la redouble pas, D-11), comme `AddChannelSheet` d'iOS. Son
+ * bilan, comme celui d'une invitation, passe par la pastille du kit
+ * (`LiveAnnouncement`), à l'encre d'erreur quand l'ajout est refusé.
  *
  * **Deux onglets, Conversations et Publications** (#6379), comme le
  * `Picker(.segmented)` d'iOS. L'onglet Publications (`community-posts.tsx`) est
@@ -76,12 +86,18 @@ import { href, navigate } from '@/routes/route-table';
  * avant lui quand le détail sert `joinLinkPaused`, au refus
  * `COMMUNITY_LINK_PAUSED` sinon (`membershipNoticeOf`).
  *
+ * **« Plus »** (#21975), en haut à droite sur la bannière, mène à « Signaler
+ * la communauté » pour tout lecteur sauf le créateur (`canReportCommunity`,
+ * la règle de #21973) — feuilles chargées à la demande (`community-report.tsx`).
+ *
  * 403 et 404 rendent le MÊME refus (D-6) : un identifiant ne dit pas si une
  * communauté privée existe.
  */
 
 const CommunityInviteSheet = lazy(() => import('@/routes/community-invite'));
+const CommunityAddConversationSheet = lazy(() => import('@/routes/community-add-conversation'));
 const CommunityPostsPanel = lazy(() => import('@/routes/community-posts'));
+const CommunityMoreSheet = lazy(() => import('@/routes/community-report'));
 
 const JOIN_FAILURE = { refused: 'refused', cooldown: 'cooldown', linkPaused: 'linkPaused', offline: 'offline', error: 'join' } as const satisfies Readonly<Record<string, MembershipFailure>>;
 
@@ -93,11 +109,18 @@ export default function CommunityScreen() {
   const online = useOnline();
   const signedIn = useStore(sessionStore, (state) => state.session.status === 'authenticated');
   const viewerId = useStore(sessionStore, (state) => (state.session.status === 'authenticated' ? state.session.user.id : null));
-  const [membershipPending, setMembershipPending] = useState(false);
+  const [membershipPending, setMembershipPending] = useState<MembershipGesture | null>(null);
   const [membershipFailure, setMembershipFailure] = useState<MembershipFailure | null>(null);
   const [inviting, setInviting] = useState(false);
+  const [addingConversation, setAddingConversation] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [tab, setTab] = useState<CommunityDetailTab>('channels');
-  const [inviteStatus, setInviteStatus] = useState<string | null>(() => takeInviteStatus(communityId));
+  const [handedStatus] = useState<string | null>(() => takeInviteStatus(communityId));
+  const announcer = useLiveAnnouncer();
+  const { announce } = announcer;
+  useEffect(() => {
+    if (handedStatus !== null) announce(handedStatus);
+  }, [handedStatus, announce]);
   const [search] = useSearch();
   const throughLink = arrivesThroughLink(search);
   const enabled = apiDeps.source === 'fixtures' || signedIn;
@@ -133,17 +156,17 @@ export default function CommunityScreen() {
 
   const actionDeps = { ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine };
   const changeMembership = async (gesture: 'join' | 'leave') => {
-    if (community === undefined || membershipPending) return;
-    setMembershipPending(true);
+    if (community === undefined || membershipPending !== null) return;
+    setMembershipPending(gesture);
     setMembershipFailure(null);
     if (gesture === 'join') {
       const outcome = await performJoinCommunity({ community, deps: actionDeps, ...(throughLink ? { via: 'link' as const } : {}) });
-      setMembershipPending(false);
+      setMembershipPending(null);
       if (outcome.status !== 'joined' && outcome.status !== 'requested') setMembershipFailure(JOIN_FAILURE[outcome.status]);
       return;
     }
     const outcome = await performLeaveCommunity({ community, deps: actionDeps });
-    setMembershipPending(false);
+    setMembershipPending(null);
     if (outcome.status === 'left') {
       navigate(href('communities'), true);
       return;
@@ -152,6 +175,7 @@ export default function CommunityScreen() {
   };
 
   const membershipAction = community === undefined ? 'none' : membershipActionOf(community, viewerId);
+  const addConversation = community !== undefined && canAddConversationsTo(community, viewerId) ? () => setAddingConversation(true) : null;
   const refused = detail.error instanceof ApiError && (detail.error.status === 403 || detail.error.status === 404);
 
   const conversationBody =
@@ -182,7 +206,7 @@ export default function CommunityScreen() {
             className="mx-auto grid max-w-xl gap-4 px-4 pb-24"
             style={{ paddingTop: `calc(env(safe-area-inset-top) + ${COMMUNITIES_HEADER_HEIGHT}px)` }}
           >
-            {online ? null : <CommunitiesOfflineNotice language={language} />}
+            {online ? null : <CommunitiesOfflineNotice language={language} scope="community" />}
             {refused ? (
               <CommunityRefused language={language} />
             ) : detail.isError ? (
@@ -195,15 +219,16 @@ export default function CommunityScreen() {
           <>
             <CommunityHero language={language} community={community} />
             <div className="mx-auto grid max-w-xl gap-5 px-4 pb-24 pt-5">
-              {online ? null : <CommunitiesOfflineNotice language={language} />}
-              <CommunityMembersLink language={language} communityId={community.id} count={community.memberCount} />
-              {canEditSettingsOf(community, viewerId) ? <CommunitySettingsLink language={language} communityId={community.id} /> : null}
-              {canInviteOf(community) ? <CommunityInviteButton language={language} onOpen={() => setInviting(true)} /> : null}
-              {inviteStatus === null ? null : (
-                <p role="status" className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }} data-community-invite-status>
-                  {inviteStatus}
-                </p>
-              )}
+              {online ? null : <CommunitiesOfflineNotice language={language} scope="community" />}
+              <CommunityStats language={language} community={community} />
+              <CommunityActionTiles
+                language={language}
+                communityId={community.id}
+                onInvite={canInviteOf(community) ? () => setInviting(true) : null}
+                onAddConversation={addConversation}
+                canEditSettings={canEditSettingsOf(community, viewerId)}
+                membership={{ action: membershipAction, pending: membershipPending, online, onJoin: () => void changeMembership('join') }}
+              />
               <CommunityMembershipAction
                 language={language}
                 action={membershipAction}
@@ -211,21 +236,21 @@ export default function CommunityScreen() {
                 online={online}
                 failure={membershipNoticeOf({ action: membershipAction, throughLink, community, failure: membershipFailure })}
                 retryAt={community.viewerJoinRetryAt ?? null}
-                onJoin={() => void changeMembership('join')}
+                community={community}
                 onLeave={() => void changeMembership('leave')}
               />
               <CommunityDetailTabs language={language} selected={tab} onSelect={setTab} />
-              {tab === 'channels' ? (
-                <div id={communityPanelId('channels')} role="tabpanel" aria-labelledby={communityTabId('channels')}>
-                  <CommunityConversationsSection>{conversationBody}</CommunityConversationsSection>
-                </div>
-              ) : (
-                <section id={communityPanelId('posts')} role="tabpanel" aria-labelledby={communityTabId('posts')}>
-                  <Suspense fallback={null}>
-                    <CommunityPostsPanel language={language} communityId={community.id} online={online} scroller={scroller} />
-                  </Suspense>
-                </section>
-              )}
+              <CommunityDetailPages language={language} selected={tab}>
+                {(shown) =>
+                  shown === 'channels' ? (
+                    <CommunityConversationsSection>{conversationBody}</CommunityConversationsSection>
+                  ) : (
+                    <Suspense fallback={null}>
+                      <CommunityPostsPanel language={language} communityId={community.id} online={online} scroller={scroller} canPublish={canPublishIn(community, viewerId)} />
+                    </Suspense>
+                  )
+                }
+              </CommunityDetailPages>
             </div>
           </>
         )}
@@ -237,9 +262,39 @@ export default function CommunityScreen() {
             deps={actionDeps}
             language={language}
             onClose={() => setInviting(false)}
-            onDone={setInviteStatus}
+            onDone={(status) => announce(status)}
           />
         </Suspense>
+      ) : null}
+      {addingConversation && community !== undefined ? (
+        <Suspense fallback={null}>
+          <CommunityAddConversationSheet
+            community={community}
+            deps={actionDeps}
+            language={language}
+            onClose={() => setAddingConversation(false)}
+            onDone={(status, tone) => announce(status, tone)}
+          />
+        </Suspense>
+      ) : null}
+      {moreOpen && community !== undefined ? (
+        <Suspense fallback={null}>
+          <CommunityMoreSheet
+            community={community}
+            language={language}
+            report={(reason) => reportCommunity({ communityId: community.id, reason, deps: apiDeps })}
+            onClose={() => setMoreOpen(false)}
+            onSettled={(text, tone) => announce(text, tone)}
+          />
+        </Suspense>
+      ) : null}
+      <LiveAnnouncement text={announcer.text} tone={announcer.tone} marker="communityDetail" />
+      {community !== undefined && canReportCommunity(community, viewerId) ? (
+        <div className="absolute end-0 top-0 px-2 pt-safe">
+          <div className="pt-2.5">
+            <CommunityMoreButton language={language} onOpen={() => setMoreOpen(true)} />
+          </div>
+        </div>
       ) : null}
       <div className="absolute start-0 top-0 px-2 pt-safe">
         <div className="pt-2.5">

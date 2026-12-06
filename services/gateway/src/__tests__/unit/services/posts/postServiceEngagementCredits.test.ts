@@ -34,6 +34,7 @@ jest.mock('../../../../services/engagement/EngagementService', () => ({
 }));
 
 import { PostService } from '../../../../services/PostService';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
 const POST_ID = '507f1f77bcf86cd799439011';
 const READER_ID = '64a000000000000000000001';
@@ -83,6 +84,9 @@ function makePrisma(row: Record<string, unknown> = {}) {
       update: jest.fn<any>().mockResolvedValue({}),
     },
     postMention: { findUnique: jest.fn<any>().mockResolvedValue(null), updateMany: jest.fn<any>() },
+    /* #20720 — le filtre d'audience et la voie de la référence lisent la
+       séparation ; aucun blocage dans ce monde. */
+    user: noBlockUserDelegate(),
     friendRequest: { findMany: jest.fn<any>().mockResolvedValue([]) },
     participant: { findMany: jest.fn<any>().mockResolvedValue([]) },
     communityMember: { findMany: jest.fn<any>().mockResolvedValue([]) },

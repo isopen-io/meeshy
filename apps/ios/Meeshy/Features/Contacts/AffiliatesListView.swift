@@ -8,6 +8,8 @@ struct AffiliatesListView: View {
     @ObservedObject var viewModel: AffiliatesViewModel
     var isActive: Bool = true
     var onScrollOffsetChange: (CGFloat) -> Void = { _ in }
+    /// Appelé juste avant de quitter la liste (conversation, parrainage) : un hôte présenté en feuille s'y referme.
+    var onLeave: () -> Void = {}
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.routerCommands) private var router
@@ -78,6 +80,7 @@ struct AffiliatesListView: View {
     private func shareReferralLink() {
         Task {
             guard let url = await viewModel.referralLinkToShare() else {
+                onLeave()
                 router.push(.affiliate)
                 return
             }
@@ -89,6 +92,7 @@ struct AffiliatesListView: View {
         Task {
             guard let conversation = await viewModel.startConversation(with: referral) else { return }
             HapticFeedback.success()
+            onLeave()
             router.navigateToConversation(conversation)
         }
     }

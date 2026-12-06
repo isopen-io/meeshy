@@ -94,7 +94,7 @@ public struct MeeshyStatusTile<Media: View, Footer: View>: View {
     private func content(recipe: MeeshyStatusTileRecipe, isDark: Bool) -> some View {
         VStack(alignment: .leading, spacing: CGFloat(MeeshyStatusTileRecipe.gap)) {
             HStack(spacing: CGFloat(MeeshyStatusTileRecipe.headGap)) {
-                Image(systemName: systemImage)
+                Image(meeshySymbol: systemImage)
                     .foregroundStyle(glyphColor(recipe.glyphKind, isDark: isDark))
                 Text(title)
                     .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))

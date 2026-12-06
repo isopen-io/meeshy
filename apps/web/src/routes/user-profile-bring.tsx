@@ -5,6 +5,7 @@ import { useStore } from 'zustand/react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { InfoHintButton, InfoHintText, useInfoHint, type InfoHint } from '@/components/info-hint';
 import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
@@ -25,6 +26,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
 import { FOCUS, INK, INK_2 } from './user-profile-style';
 
@@ -66,6 +68,7 @@ export const ProfileBringRowView = memo(function ProfileBringRowView({
   readonly onCancel: () => void;
 }) {
   const exceptions = useInfoHint();
+  const ringingLayer = useLayerPresence(ringing ? true : null);
   if (availability === null || !availability.available) return null;
   const exceptionsHint: InfoHint = {
     label: translateCircles(language, 'bring.exceptions.question'),
@@ -86,8 +89,8 @@ export const ProfileBringRowView = memo(function ProfileBringRowView({
         <InfoHintButton hint={exceptionsHint} state={exceptions} />
       </div>
       <InfoHintText hint={exceptionsHint} state={exceptions} />
-      {ringing ? (
-        <div className="flex items-center gap-3">
+      {ringingLayer.value !== null ? (
+        <div data-bring-ringing="" className="flex items-center gap-3" {...layerMotion(ringingLayer.leaving)}>
           <span role="status" className="min-w-0 flex-1 text-body font-semibold" style={{ color: INK }}>
             <span aria-hidden="true">🔔 </span>
             {translateCircles(language, 'bring.ringing', { name })}
@@ -120,8 +123,8 @@ export const ProfileBringRowView = memo(function ProfileBringRowView({
             className={`btn-press grid shrink-0 place-items-center rounded-chip px-4 text-body font-bold ${FOCUS}`}
             style={{ minHeight: 44, color: 'var(--color-on-state)', backgroundColor: DANGER, outlineColor: DANGER, opacity: busy ? 0.6 : 1 }}
           >
-            <span>
-              <span aria-hidden="true">🔔 </span>
+            <span className="flex items-center gap-1.5">
+              {busy ? <MeeshyProgressRing progress={null} label={null} diameter={16} tint={{ solid: 'currentColor' }} /> : <span aria-hidden="true">🔔</span>}
               {translateCircles(language, 'bring.action')}
             </span>
           </button>

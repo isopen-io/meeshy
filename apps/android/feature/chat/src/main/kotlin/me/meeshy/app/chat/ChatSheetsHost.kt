@@ -14,10 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -101,6 +98,14 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         val galleryContext = LocalContext.current
         val savedMessage = stringResource(R.string.image_saved_to_gallery)
         val saveFailedMessage = stringResource(R.string.image_save_failed)
+        val galleryActions = rememberChatGalleryActions(
+            gallery = gallery,
+            actions = actions,
+            state = state,
+            clearance = LocalChatSignalClearance.current,
+            closure = host.composerClosure,
+            openCard = sheets.openExportCard,
+        )
         MeeshyImageViewer(
             imageUrls = gallery.imageUrls,
             initialIndex = gallery.startIndex,
@@ -113,6 +118,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             altTexts = gallery.altTexts,
             exportable = gallery.exportable,
             secure = gallery.shieldsCapture,
+            actions = galleryActions,
             onImageSaved = { result ->
                 val message = if (result.isSuccess) savedMessage else saveFailedMessage
                 Toast.makeText(galleryContext, message, Toast.LENGTH_SHORT).show()
@@ -121,6 +127,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
     }
 
     val signalClearance = LocalChatSignalClearance.current
+    val polls = LocalChatPolls.current
     val actionTarget = state.actionMessageId?.let { id ->
         state.messages.firstOrNull { it.messageId == id }
     }
@@ -128,26 +135,23 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
     if (actionTarget != null) {
         val nowMillis = System.currentTimeMillis()
         val createdAtMillis = isoToEpochMillisOrNull(actionTarget.createdAtIso)
-        bubbleFrames[actionTarget.messageId]?.let { frame ->
-            val fileTransfers = remember(state.fileDownload, host.downloadedFileIds) {
-                bubbleFileTransfersOf(state.fileDownload, host.downloadedFileIds)
-            }
-            val heroExpansion = remember(actionTarget.messageId) {
-                FlatRowExpansion(isExpanded = actionTarget.messageId in host.expandedLongMessages) {}
-            }
-            CompositionLocalProvider(
-                LocalBubbleFileTransfers provides fileTransfers,
-                LocalFlatRowExpansion provides heroExpansion,
-            ) {
-                MessageOverlayPreviewHero(
-                    frame = frame,
-                    content = actionTarget,
-                    accentColor = accentColor,
-                )
-            }
+        val fileTransfers = remember(state.fileDownload, host.downloadedFileIds) {
+            bubbleFileTransfersOf(state.fileDownload, host.downloadedFileIds)
+        }
+        val heroExpansion = remember(actionTarget.messageId) {
+            FlatRowExpansion(isExpanded = actionTarget.messageId in host.expandedLongMessages) {}
         }
         MessageActionsSheet(
             bubble = actionTarget,
+            sourceFrame = bubbleFrames[actionTarget.messageId],
+            hero = {
+                CompositionLocalProvider(
+                    LocalBubbleFileTransfers provides fileTransfers,
+                    LocalFlatRowExpansion provides heroExpansion,
+                ) {
+                    MessageOverlayHeroBubble(content = actionTarget, accentColor = accentColor)
+                }
+            },
             canEdit = !state.isEndToEnd && MessageEditability.canEdit(
                 isOwn = actionTarget.isOutgoing,
                 createdAtMillis = createdAtMillis,
@@ -185,6 +189,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             onHistory = { localRoute.open(MessageDetailRoute.History(actionTarget.messageId)) },
             onSentiment = { localRoute.open(MessageDetailRoute.Sentiment(actionTarget.messageId)) },
             onMap = { localRoute.open(MessageDetailRoute.Map(actionTarget.messageId)) },
+            onPollResults = { polls?.openResults(actionTarget.messageId) },
             onExportCard = { exportMessageId = actionTarget.messageId },
             onSelect = {
                 // Un lecteur sans interface de sélection (Résumé, Rivière) rend la main au Script.
@@ -208,6 +213,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             signalClearance = signalClearance,
         )
     }
+
+    PollResultsSheetHost(polls, accentColor)
 
     exportMessageId?.let { id ->
         val target = state.messages.firstOrNull { it.messageId == id }
@@ -490,26 +497,11 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
 
     val pickerMessageId = state.emojiPickerMessageId
     if (pickerMessageId != null) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = actions.dismissEmojiPicker,
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) { detectTapGestures { actions.dismissEmojiPicker() } },
-            ) {
-                me.meeshy.ui.component.ReactionCategorySheet(
-                    onReact = { emoji ->
-                        actions.toggleReaction(pickerMessageId, emoji)
-                        actions.dismissEmojiPicker()
-                    },
-                    onDismiss = actions.dismissEmojiPicker,
-                    accentColor = accentColor,
-                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding(),
-                )
-            }
-        }
+        ChatReactionPickerDialog(
+            accentColor = accentColor,
+            onReact = { emoji -> actions.toggleReaction(pickerMessageId, emoji) },
+            onDismiss = actions.dismissEmojiPicker,
+        )
     }
 
     if (state.isPinnedSheetOpen) {
@@ -559,7 +551,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
 /** Detail/selection entries the chat host can serve today; each joins once its fiche renderer exists. */
 private val HOSTED_DETAIL_ENTRIES: Set<MessageAction> =
     setOf(
-        MessageAction.Views, MessageAction.History, MessageAction.Sentiment, MessageAction.Map, MessageAction.Select,
+        MessageAction.Views, MessageAction.History, MessageAction.Sentiment, MessageAction.Map, MessageAction.PollResults,
+        MessageAction.Select,
         MessageAction.ExportCard, MessageAction.OpenLink, MessageAction.CopyLink, MessageAction.Thread, MessageAction.Translate,
         MessageAction.Share, MessageAction.Transcription, MessageAction.Reactions,
     )

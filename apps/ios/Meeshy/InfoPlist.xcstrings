@@ -575,43 +575,43 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يستخدم Meeshy نشاط هاتفك (المشي، الدراجة، السيارة، السكون) ليُظهر كيف تتنقّل للأشخاص الذين تشاركهم موقعك الدقيق أو طريقة تنقّلك، ومعهم فقط."
+            "value" : "يستخدم Meeshy نشاط هاتفك لمشاركتين تختارهما: طريقة تنقّلك (مشيًا، بالدراجة، بالسيارة، ساكنًا)، تُعرض فقط على من تشاركها معهم؛ وإن وافقت، عدد الخطوات والمسافة اليومية، مقرّبة، تُعرض على أفراد عائلتك. لا يُحفظ شيء بعد انقضاء اليوم."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeshy nutzt die Aktivität deines Telefons (zu Fuß, Rad, Auto, unbewegt), um den Personen, mit denen du deinen genauen Standort oder deine Art der Fortbewegung teilst, zu zeigen, wie du unterwegs bist – und nur ihnen."
+            "value" : "Meeshy nutzt die Aktivität deines Telefons für zwei Freigaben, die du wählst: deine Art der Fortbewegung (zu Fuß, Rad, Auto, unbewegt), nur den Personen gezeigt, mit denen du sie teilst; und, wenn du zustimmst, die Schrittzahl und die Strecke des Tages, gerundet, deinen Blut-Kontakten gezeigt. Über den Tag hinaus wird nichts aufbewahrt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeshy uses your phone's activity (walking, cycling, driving, still) to show how you are moving to the people you share your exact location or your way of getting around with, and only them."
+            "value" : "Meeshy uses your phone’s activity for two kinds of sharing you choose: your way of getting around (walking, cycling, driving, still), shown only to the people you share it with; and, if you accept, the number of steps and the distance of the day, rounded, shown to your Blood links. Nothing is kept beyond the day."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeshy usa la actividad de tu teléfono (a pie, en bici, en coche, sin moverte) para mostrar cómo te desplazas a las personas con quienes compartes tu ubicación exacta o tu forma de desplazarte, y solo a ellas."
+            "value" : "Meeshy usa la actividad de tu teléfono para dos funciones de compartir que tú eliges: tu forma de desplazarte (a pie, en bici, en coche, sin moverte), mostrada solo a las personas con quienes la compartes; y, si lo aceptas, el número de pasos y la distancia del día, redondeados, mostrados a tus Sangre. No se guarda nada más allá del día."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeshy utilise l’activité de votre téléphone (à pied, à vélo, en voiture, immobile) pour montrer comment vous vous déplacez aux personnes à qui vous partagez votre position exacte ou votre mode de déplacement, et seulement à elles."
+            "value" : "Meeshy utilise l’activité de votre téléphone pour deux partages que vous choisissez : votre mode de déplacement (à pied, à vélo, en voiture, immobile), montré aux seules personnes à qui vous le partagez ; et, si vous l’acceptez, le nombre de pas et la distance du jour, arrondis, montrés à vos Sangs. Rien n’est gardé au-delà de la journée."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeshy usa l’attività del telefono (a piedi, in bici, in auto, fermo) per mostrare come ti sposti alle persone con cui condividi la tua posizione esatta o il tuo modo di spostarti, e solo a loro."
+            "value" : "Meeshy usa l’attività del telefono per due condivisioni che scegli tu: il tuo modo di spostarti (a piedi, in bici, in auto, fermo), mostrato solo alle persone con cui lo condividi; e, se accetti, il numero di passi e la distanza del giorno, arrotondati, mostrati ai tuoi Sangue. Nulla viene conservato oltre la giornata."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Meeshy usa a atividade do seu celular (a pé, de bicicleta, de carro, parado) para mostrar como você se desloca às pessoas com quem compartilha sua localização exata ou seu modo de deslocamento, e só a elas."
+            "value" : "O Meeshy usa a atividade do seu celular para dois compartilhamentos que você escolhe: seu modo de deslocamento (a pé, de bicicleta, de carro, parado), mostrado só às pessoas com quem você o compartilha; e, se você aceitar, o número de passos e a distância do dia, arredondados, mostrados aos seus Sangue. Nada é guardado além do dia."
           }
         }
       }

@@ -32,8 +32,8 @@ import {
 } from '../../validation/socket-event-schemas.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { SocketRateLimiter } from '../../utils/socket-rate-limiter.js';
-import { loadCommentPostAcl, canUserInteractWithThread, canUserConsumeThread } from '../../services/posts/postVisibility.js';
-import { commentAuthorSeparatedFrom } from '../../services/posts/separatedCommentAuthors.js';
+import { spendReactionBudget } from '../utils/reaction-budget.js';
+import { admitCommentThread } from '../../services/posts/commentThreadGate.js';
 import { blockedIdsAroundViewer } from '../../services/ContactDirectoryService.js';
 import { createSeparatedRoomsResolver, type SeparatedRoomsResolver } from '../separatedRooms.js';
 import { emitServerEvent, type ServerEventName, type ServerEventPayload } from '../serverEmit';
@@ -45,6 +45,21 @@ const COMMENT_REACTION_RATE_LIMIT = {
   maxRequests: 30,
   windowMs: 60_000,
   keyPrefix: 'socket:comment:reaction',
+} as const;
+
+/**
+ * #22036 — L'ALLOCATION DE REJEU : combien de fois par minute un geste qui ne
+ * change RIEN dans la base peut être rendu gratuit. Même rôle et même
+ * dimensionnement que `REACTION_ADD_REPLAY` (3 × l'enveloppe du seau qu'elle
+ * dispense) ; détail de l'arbitrage dans `socketio/utils/reaction-budget.ts`.
+ *
+ * UN SEUL seau, parce que le budget qu'elle dispense en est un seul : ici
+ * l'ajout et le retrait partagent `COMMENT_REACTION_RATE_LIMIT`.
+ */
+const COMMENT_REACTION_REPLAY_ALLOWANCE = {
+  maxRequests: 90,
+  windowMs: 60_000,
+  keyPrefix: 'socket:comment:reaction-replay',
 } as const;
 
 /** Resynchroniser un commentaire est une lecture : elle ne consomme pas le seau des réactions (#18100). */
@@ -94,8 +109,9 @@ export class CommentReactionHandler {
    * qui la taire.
    *
    * Seul l'ACTEUR s'exempte (`keep`). Exempter aussi l'auteur rouvrait la
-   * fuite sur le chemin de RETRAIT, qui n'a pas de porte
-   * `commentAuthorSeparatedFrom` — retirer sa réaction reste permis après un
+   * fuite sur le chemin de RETRAIT, qui n'a de porte que sur sa branche SANS
+   * EFFET (#21496) et aucune sur un retrait réel —
+   * `threadContentAuthorsSeparatedFrom` — retirer sa réaction reste permis après un
    * blocage, par décision écrite.
    *
    * **Elle est lue APRÈS la mutation depuis #20337, et l'endroit où elle se lit
@@ -234,8 +250,9 @@ export class CommentReactionHandler {
    *
    * `comment:reaction-request-sync` rend `reactions[].userIds` : le roster
    * NOMINATIF de chaque emoji. Un `commentId` suffisait donc à obtenir l'id
-   * d'un compte qu'on a bloqué — la porte d'accès garde l'AUTEUR du
-   * commentaire (`commentAuthorSeparatedFrom`), jamais les RÉACTEURS.
+   * d'un compte qu'on a bloqué — la porte d'accès garde les DEUX AUTEURS du fil
+   * (`threadContentAuthorsSeparatedFrom` : le commentaire et le post qui le
+   * porte, #20721), jamais les RÉACTEURS.
    *
    * Contrairement à la diffusion, cette charge n'a qu'UN lecteur : on la
    * filtre au lieu de la refuser, ce qui est strictement mieux. Le lecteur ne
@@ -260,8 +277,9 @@ export class CommentReactionHandler {
    * L'acteur est pourtant un LECTEUR comme un autre : rien ne l'empêche de
    * réagir à un commentaire dont le roster nomme un compte qu'il a bloqué —
    * `canUserInteractWithThread` garde l'ACL du post et
-   * `commentAuthorSeparatedFrom` n'interroge que l'AUTEUR, jamais les
-   * réacteurs ; et le chemin de RETRAIT n'a même pas cette porte.
+   * `threadContentAuthorsSeparatedFrom` n'interroge que les deux AUTEURS du
+   * fil, jamais les réacteurs ; et le chemin de RETRAIT ne l'interroge que sur sa
+   * branche SANS EFFET (#21496), jamais sur un retrait réel.
    *
    * L'ACK n'ayant qu'un destinataire, il se filtre par lui — le seul endroit de
    * ce chemin où un filtrage par lecteur soit possible. L'acteur ne perd jamais
@@ -422,7 +440,16 @@ export class CommentReactionHandler {
         return;
       }
 
-      const rateLimitAllowed = await reactionRateLimiter.checkLimit(userId, COMMENT_REACTION_RATE_LIMIT);
+      // #22036 — le seau se dépense ici et se REND dans la branche idempotente
+      // ci-dessous (rien n'a changé dans la base), borné par l'allocation de
+      // rejeu. Un geste REFUSÉ, lui, ne rend rien.
+      const budget = await spendReactionBudget({
+        limiter: reactionRateLimiter,
+        actorKey: userId,
+        budget: COMMENT_REACTION_RATE_LIMIT,
+        replayAllowance: COMMENT_REACTION_REPLAY_ALLOWANCE,
+      });
+      const rateLimitAllowed = budget.allowed;
       if (!rateLimitAllowed) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-add rate limit exceeded', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
@@ -434,12 +461,8 @@ export class CommentReactionHandler {
       // fourni par le client et n'est JAMAIS cru — ni pour l'audience, ni pour
       // adresser la diffusion (voir `postId` ci-dessous).
       // Refus indistinct d'un commentaire inexistant — pas d'oracle.
-      const thread = await loadCommentPostAcl(this.prisma, validated.commentId);
-      if (
-        !thread ||
-        !(await canUserInteractWithThread(this.prisma, thread, userId)) ||
-        (await commentAuthorSeparatedFrom(this.prisma, thread, userId))
-      ) {
+      const thread = await admitCommentThread(this.prisma, validated.commentId, userId, 'interact');
+      if (!thread) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-add denied (visibility)', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Comment not found' });
         return;
@@ -514,6 +537,12 @@ export class CommentReactionHandler {
         // post-room socket and re-notifies the author for a reaction that never
         // changed state. Mirrors ReactionHandler.handleReactionAdd's `unchanged`
         // guard and this handler's own already-absent guard on remove.
+        // #22036 — et le jeton se rend : rien n'a été écrit. L'agrégation
+        // au-dessus, elle, a bien eu lieu — elle compose le `data` de l'accusé,
+        // qu'un accusé nu fait rejeter au décodeur iOS — donc ce que le rendu
+        // dispense n'est pas une lecture gâchée, c'est une lecture que le
+        // client REÇOIT. Borné par l'allocation de rejeu.
+        await budget.rendre();
         return;
       }
 
@@ -588,7 +617,16 @@ export class CommentReactionHandler {
         return;
       }
 
-      const rateLimitAllowed = await reactionRateLimiter.checkLimit(userId, COMMENT_REACTION_RATE_LIMIT);
+      // #22036 — le seau se dépense ici et se REND dans la branche idempotente
+      // ci-dessous (rien n'a changé dans la base), borné par l'allocation de
+      // rejeu. Un geste REFUSÉ, lui, ne rend rien.
+      const budget = await spendReactionBudget({
+        limiter: reactionRateLimiter,
+        actorKey: userId,
+        budget: COMMENT_REACTION_RATE_LIMIT,
+        replayAllowance: COMMENT_REACTION_REPLAY_ALLOWANCE,
+      });
+      const rateLimitAllowed = budget.allowed;
       if (!rateLimitAllowed) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-remove rate limit exceeded', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
@@ -596,8 +634,11 @@ export class CommentReactionHandler {
       }
 
       // Retirer reste une interaction avec le fil — même garde que la pose.
-      const thread = await loadCommentPostAcl(this.prisma, validated.commentId);
-      if (!thread || !(await canUserInteractWithThread(this.prisma, thread, userId))) {
+      // `interact-undo` : défaire SA réaction reste permis (#20721), donc ce
+      // régime n'interroge pas la loi des auteurs du fil — la divergence est
+      // NOMMÉE au site d'appel, là où c'était un appel manquant à remarquer.
+      const thread = await admitCommentThread(this.prisma, validated.commentId, userId, 'interact-undo');
+      if (!thread) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-remove denied (visibility)', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Comment not found' });
         return;
@@ -630,6 +671,27 @@ export class CommentReactionHandler {
         // que déclenche exactement le double-tap qu'un accusé idempotent existe
         // pour absorber. Les deux autres familles portaient la même, recopiée du
         // même endroit ; c'est la porte typée (`AckOf<…>`) qui les a nommées.
+        //
+        // **MAIS L'EXEMPTION DU RETRAIT N'EST PAS UNE EXEMPTION D'ORACLE**
+        // (#21496). Ce chemin n'a pas de porte de séparation, par décision du
+        // porteur : « retirer SA réaction reste permis ». Elle ne dit pas
+        // « répondre à qui n'a rien posé reste permis ». Or les deux accusés
+        // distinguaient « fil absent ou hors audience » (`success: false`) de
+        // « rien à retirer » (`success: true`) : un lecteur séparé y lisait UN
+        // BIT par requête — ce commentaire existe-t-il encore, sur un post qui
+        // m'est ouvert ?
+        //
+        // LA GARDE NE SE POSE PLUS ICI, ET C'EST MIEUX : `admitCommentThread`
+        // en mode `interact-undo` (`services/posts/commentThreadGate.ts`) la
+        // pose en PRÉCONDITION, plus haut — un lecteur séparé n'est admis que
+        // s'il a RÉELLEMENT une réaction à défaire (`hasOwnReaction`). Cette
+        // branche n'est donc atteignable que par un lecteur NON séparé, et une
+        // seconde lecture du blocage y serait morte autant que coûteuse. Le
+        // bit disparaît au même endroit que l'admission, pas après elle.
+        //
+        // #22036 — et le jeton se rend : rien n'a été retiré, donc rien n'a été
+        // écrit. Borné par l'allocation de rejeu.
+        await budget.rendre();
         if (callback) callback({ success: true });
         return;
       }
@@ -652,7 +714,8 @@ export class CommentReactionHandler {
       if (callback) callback(successResponse);
 
       /* C'est CE chemin qui rend l'exclusion de l'AUTEUR nécessaire (#20236) :
-         il n'a pas de porte `commentAuthorSeparatedFrom` — retirer sa réaction
+         sa porte `threadContentAuthorsSeparatedFrom` ne vaut que sur sa branche SANS
+         EFFET (#21496) et jamais sur un retrait réel — retirer sa réaction
          reste permis après un blocage, par décision écrite — donc l'auteur se
          voyait annoncer l'activité de qui il a bloqué. Et le ROSTER rejoint les
          sujets (#20337), ce qui impose de lire APRÈS `createUpdateEvent`. */
@@ -737,12 +800,8 @@ export class CommentReactionHandler {
       // du même fil n'impose pas.
       // La liste nominative des réactions d'un commentaire d'un auteur séparé
       // ne se sert pas plus que le commentaire lui-même (#20216).
-      const thread = await loadCommentPostAcl(this.prisma, validated.commentId);
-      if (
-        !thread ||
-        !(await canUserConsumeThread(this.prisma, thread, userId)) ||
-        (await commentAuthorSeparatedFrom(this.prisma, thread, userId))
-      ) {
+      const thread = await admitCommentThread(this.prisma, validated.commentId, userId, 'read');
+      if (!thread) {
         this.logger.warn('[CommentReactionHandler] comment:reaction-sync denied (visibility)', { userId, commentId: validated.commentId });
         if (callback) callback({ success: false, error: 'Comment not found' });
         return;

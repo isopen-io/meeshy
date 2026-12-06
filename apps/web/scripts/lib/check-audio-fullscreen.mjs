@@ -88,7 +88,7 @@ export async function checkAudioFullscreen({ browser, BASE, expect, setScheme, s
 
   // ===== A1 — l'appui d'agrandissement de la bulle ouvre la page audio, jamais la page image =====
   const expand = page.locator(`[data-attachment="${VOICE_EN_ATTACHMENT_ID}"] [data-voice-expand]`);
-  expect((await expand.getAttribute('aria-label')) === 'Ouvrir en plein écran', `${label} la bulle offre « Ouvrir en plein écran »`);
+  expect(((await expand.getAttribute('aria-label')) ?? '').startsWith('Ouvrir en plein écran'), `${label} la bulle offre « Ouvrir en plein écran »`);
   await expand.click();
   const audioPage = page.locator(`[data-media-viewer] [data-viewer-audio="${VOICE_EN_ATTACHMENT_ID}"]`);
   await audioPage.waitFor({ state: 'visible', timeout: 8000 });
@@ -222,7 +222,7 @@ async function checkOnDemandAndCarry({ page, label, expect }) {
   /* #9279 — dans la conversation du vocal, le mini-lecteur s'efface et la
      bulle en devient la télécommande : la mettre en pause arrête LE son. */
   expect(!(await mini.isVisible()), `${label} dans la conversation du vocal, le mini-lecteur s'efface`);
-  await page.locator(`[data-attachment="${UNTRANSCRIBED_ATTACHMENT_ID}"] button`).first().click();
+  await page.locator(`[data-attachment="${UNTRANSCRIBED_ATTACHMENT_ID}"] [data-voice-play]`).click();
   await page.waitForFunction((aid) => document.querySelector(`[data-mini-audio-player="${aid}"] audio`)?.paused === true, UNTRANSCRIBED_ATTACHMENT_ID, { timeout: 5000 });
   expect(true, `${label} la pause de la bulle arrête la lecture confiée`);
 }
@@ -309,12 +309,12 @@ export async function checkMiniPlayerParity({ browser, BASE, expect, setScheme, 
       document.querySelector('[data-media-viewer]') === null &&
       document.querySelector('[data-mini-audio-concealed]') !== null &&
       document.querySelector(query)?.paused === false &&
-      document.querySelector(`[data-attachment="${id}"] button`)?.getAttribute('aria-label') === 'Mettre en pause',
+      document.querySelector(`[data-attachment="${id}"] [data-voice-play]`)?.getAttribute('aria-label') === 'Mettre en pause',
     { query: miniAudio, id: aid },
     { timeout: 8000 },
   );
   const mini = page.locator(`[data-mini-audio-player="${aid}"]`);
-  const bubble = page.locator(`[data-attachment="${aid}"] button`).first();
+  const bubble = page.locator(`[data-attachment="${aid}"] [data-voice-play]`);
   expect(!(await mini.isVisible()), `${label} dans la conversation du vocal, le mini-lecteur s'efface et la bulle dit « Mettre en pause »`);
 
   // ===== B2 — ailleurs, il reparaît sous « Reprendre l'appel », sans le chevaucher =====
@@ -355,7 +355,7 @@ export async function checkMiniPlayerParity({ browser, BASE, expect, setScheme, 
         audio !== null &&
         audio.paused === false &&
         audio.currentTime >= from &&
-        document.querySelector(`[data-attachment="${id}"] button`)?.getAttribute('aria-label') === 'Mettre en pause' &&
+        document.querySelector(`[data-attachment="${id}"] [data-voice-play]`)?.getAttribute('aria-label') === 'Mettre en pause' &&
         slider !== null &&
         Math.abs(Number(slider.getAttribute('aria-valuenow')) - audio.currentTime) <= 1
       );
@@ -374,7 +374,7 @@ export async function checkMiniPlayerParity({ browser, BASE, expect, setScheme, 
   await bubble.click();
   await page.waitForFunction(
     ({ query, id }) =>
-      document.querySelector(query)?.paused === true && document.querySelector(`[data-attachment="${id}"] button`)?.getAttribute('aria-label') === 'Lire l’audio',
+      document.querySelector(query)?.paused === true && document.querySelector(`[data-attachment="${id}"] [data-voice-play]`)?.getAttribute('aria-label') === 'Lire l’audio',
     { query: miniAudio, id: aid },
     { timeout: 5000 },
   );

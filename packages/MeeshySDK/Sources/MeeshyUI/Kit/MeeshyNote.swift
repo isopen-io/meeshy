@@ -147,7 +147,7 @@ public struct MeeshyNote<Action: View>: View {
     private func leadView(recipe: MeeshyNoteRecipe, tone: Color) -> some View {
         switch recipe.lead {
         case .glyph(let name):
-            Image(systemName: name)
+            Image(meeshySymbol: name)
                 .resizable()
                 .scaledToFit()
                 .frame(width: CGFloat(recipe.leadSize), height: CGFloat(recipe.leadSize))
@@ -221,7 +221,7 @@ public struct MeeshyNoteList: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             ForEach(items) { item in
                 HStack(alignment: .top, spacing: MeeshySpacing.sm) {
-                    Image(systemName: item.systemImage)
+                    Image(meeshySymbol: item.systemImage)
                         .resizable()
                         .scaledToFit()
                         .frame(width: MeeshyIconSize.md, height: MeeshyIconSize.md)

@@ -2,11 +2,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import type { AppPreferences } from '@/lib/api/app-preferences';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
 import { loadDeviceTranslationCatalog } from '@/lib/i18n-device-translation-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { MediaSection, NotificationsSection, SettingsContent, type PreferencesView } from './settings-sections';
+import { NotificationsSection, SettingsContent, type PreferencesView } from './settings-sections';
+import { MediaDownloadSection } from './settings-media-download';
 
 /**
  * L'ÉPURE DES RÉGLAGES (#17594, épure #17584) — ce qui est USUEL (permission de
@@ -20,7 +22,7 @@ const { mount, unmountAll } = createActMounter();
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/settings' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  await Promise.all([loadInterfaceCatalog('fr'), loadDeviceTranslationCatalog('fr')]);
+  await Promise.all([loadInterfaceCatalog('fr'), loadDeviceTranslationCatalog('fr'), loadCircleNotifyCatalog('fr')]);
 });
 afterAll(async () => {
   delete globals.IS_REACT_ACT_ENVIRONMENT;
@@ -39,6 +41,7 @@ const preferences: AppPreferences = {
   hideProfileFromSearch: false,
   acceptCallsFromNonContacts: true,
   notifyContactsOnReturn: true,
+  attachCityToPublications: true,
   contactActivityEnabled: true,
   bringEnabled: true,
   bloodProximityEnabled: true,
@@ -47,6 +50,25 @@ const preferences: AppPreferences = {
   talkieEnabled: true,
   gameEnabled: true,
   gamePhotoEnabled: true,
+  newMessageEnabled: true,
+  missedCallEnabled: true,
+  conversationEnabled: true,
+  replyEnabled: true,
+  mentionEnabled: true,
+  reactionEnabled: true,
+  contactRequestEnabled: true,
+  groupInviteEnabled: true,
+  memberJoinedEnabled: true,
+  memberLeftEnabled: true,
+  deviceBatteryEnabled: true,
+  deviceUnreachableEnabled: true,
+  postLikeEnabled: true,
+  postCommentEnabled: true,
+  postRepostEnabled: true,
+  storyReactionEnabled: true,
+  commentReplyEnabled: true,
+  commentLikeEnabled: true,
+  friendContentEnabled: true,
   saveMediaToGallery: false,
 };
 const ready: PreferencesView = { kind: 'ready', preferences };
@@ -73,9 +95,10 @@ const text = (host: HTMLElement): string => {
 };
 
 describe('les notifications', () => {
-  test('la rangée garde le mot d’iOS (« Notifications », même clé)', async () => {
+  test('la bascule push nomme ce qu’elle gouverne, sans redire le titre de la section (#21807)', async () => {
     const host = await mount(<NotificationsSection language="fr" view={ready} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(host.querySelector('[role="switch"][aria-label="Notifications"]')).not.toBeNull();
+    expect(host.querySelector('[role="switch"][aria-label="Notifications push"]')).not.toBeNull();
+    expect(host.querySelector('[role="switch"][aria-label="Notifications"]')).toBeNull();
   });
 
   test('la permission refusée tient en quelques mots et garde son action', async () => {
@@ -99,7 +122,7 @@ describe('les médias', () => {
   test('le téléchargement auto se nomme court, sa règle est derrière un (i)', async () => {
     const host = await mount(
       <SettingsContent>
-        <MediaSection language="fr" />
+        <MediaDownloadSection language="fr" />
       </SettingsContent>,
     );
     expect(text(host)).toContain('Téléchargement auto');

@@ -148,14 +148,16 @@ private fun AttachmentTileButton(
     }
 }
 
-private fun AttachmentTileKind.icon(): ImageVector = when (this) {
+internal fun AttachmentTileKind.icon(): ImageVector = when (this) {
     AttachmentTileKind.Photo -> Icons.Filled.PhotoLibrary
     AttachmentTileKind.Camera -> Icons.Filled.PhotoCamera
     AttachmentTileKind.File -> Icons.AutoMirrored.Filled.InsertDriveFile
     AttachmentTileKind.Contact -> MeeshyIcons.AccountFilled
+    AttachmentTileKind.Poll -> MeeshyIcons.ChartBar
     AttachmentTileKind.Location -> Icons.Filled.LocationOn
     AttachmentTileKind.Voice -> Icons.Filled.Mic
     AttachmentTileKind.Emoji -> Icons.Filled.EmojiEmotions
+    AttachmentTileKind.Sticker -> MeeshyIcons.Sticker
 }
 
 private fun AttachmentTileKind.labelRes(): Int = when (this) {
@@ -163,7 +165,9 @@ private fun AttachmentTileKind.labelRes(): Int = when (this) {
     AttachmentTileKind.Camera -> R.string.composer_attach_camera
     AttachmentTileKind.File -> R.string.composer_attach_file_tile
     AttachmentTileKind.Contact -> R.string.composer_attach_contact
+    AttachmentTileKind.Poll -> R.string.poll_tile
     AttachmentTileKind.Location -> R.string.composer_attach_location
     AttachmentTileKind.Voice -> R.string.composer_attach_voice
     AttachmentTileKind.Emoji -> R.string.composer_attach_emoji
+    AttachmentTileKind.Sticker -> R.string.composer_attach_sticker
 }

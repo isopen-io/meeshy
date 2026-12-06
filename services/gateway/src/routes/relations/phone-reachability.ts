@@ -9,7 +9,7 @@ import {
   refreshPhoneReachabilityBetween,
 } from '../../services/phoneReachability/phoneReachabilityRelay';
 import { readPhoneReachabilityPersonSettings, writePhoneReachabilityPersonSettings } from '../../services/phoneReachability/phoneReachabilitySettings';
-import { relationIoOf } from '../../socketio/relationEvents';
+import { emitRelationSettingsChanged, relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
 import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './shared';
@@ -132,7 +132,10 @@ export function registerRelationPhoneReachability(fastify: FastifyInstance): voi
       const settings = await writePhoneReachabilityPersonSettings(fastify.prisma, { ownerId, otherId, update: parsed.data, now: new Date() });
       await refreshPhoneReachabilityBetween(relay, { userA: ownerId, userB: otherId, before })
         .catch((error: unknown) => logError(fastify.log, 'Phone reachability not refreshed after settings:', error));
-      return sendSuccess(reply, { ...settings, ...(await bloodLockFieldsOf(fastify.prisma, ownerId, otherId)) });
+      const lockFields = await bloodLockFieldsOf(fastify.prisma, ownerId, otherId);
+      // #19397 — mes autres appareils relisent ; l'autre n'en sait rien.
+      emitRelationSettingsChanged(relationIoOf(fastify), { actorId: ownerId, otherId, scope: 'phone-reachability', at: new Date() });
+      return sendSuccess(reply, { ...settings, ...lockFields });
     } catch (error) {
       logError(fastify.log, 'Phone reachability settings write error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

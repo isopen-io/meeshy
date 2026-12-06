@@ -3,6 +3,9 @@ package me.meeshy.sdk.model
 /** Les boutons de la rangée d'actions du détail, dans l'ordre où l'écran les pose. */
 enum class CommunityDetailAction { MEMBERS, INVITE, CHANNEL, SETTINGS, JOIN }
 
+/** Les entrées du menu « … » de l'en-tête, dans l'ordre où l'écran les pose. */
+enum class CommunityHeaderMenuItem { SETTINGS, LEAVE, REPORT }
+
 /**
  * Ce que je peux faire dans une communauté — l'unique endroit où la passerelle (`routes/communities/`)
  * est traduite en droits d'écran, pour qu'aucun contrôle n'offre ce qui reviendrait en 403.
@@ -43,8 +46,27 @@ data class CommunityAccess(
      */
     val canReadPosts: Boolean get() = isMember || !isPrivate
 
-    /** Le menu « … » de l'en-tête : réglages pour le créateur, sortie pour un admin qui ne l'est pas. */
-    val showsHeaderMenu: Boolean get() = isAdmin && (canEditSettings || canLeave)
+    /** « Créer une publication » (#21456) : un membre de tout rôle ou le créateur, la règle `mayPublishInCommunity` de la passerelle. */
+    val canPublishPosts: Boolean get() = isMember || isCreator
+
+    /**
+     * « Signaler la communauté » (#21976) : tout lecteur qui voit la fiche, sauf son créateur — la passerelle
+     * refuse au créateur de se signaler lui-même (#14110) et règle le reste par la portée (#21973).
+     */
+    val canReport: Boolean get() = !isCreator
+
+    /**
+     * Le menu « … » de l'en-tête : réglages pour le créateur, sortie pour un admin qui ne l'est pas (un simple
+     * membre quitte depuis la rangée d'actions), « Signaler » pour tout lecteur qui n'est pas le créateur.
+     */
+    val headerMenu: List<CommunityHeaderMenuItem>
+        get() = buildList {
+            if (canEditSettings) add(CommunityHeaderMenuItem.SETTINGS)
+            if (isAdmin && canLeave) add(CommunityHeaderMenuItem.LEAVE)
+            if (canReport) add(CommunityHeaderMenuItem.REPORT)
+        }
+
+    val showsHeaderMenu: Boolean get() = headerMenu.isNotEmpty()
 
     /** La rangée d'actions : Membres · Inviter · Channel · Réglages, ou Rejoindre à la place des réglages. */
     val detailActions: List<CommunityDetailAction>

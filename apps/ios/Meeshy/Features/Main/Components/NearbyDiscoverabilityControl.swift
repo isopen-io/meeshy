@@ -390,7 +390,7 @@ struct NearbyDiscoverabilityControl: View {
     /// montrent — deux copies auraient divergé au premier ajustement.
     private var expanderLabel: some View {
         HStack(spacing: MeeshySpacing.xs) {
-            Image(systemName: "mappin.and.ellipse")
+            Image(meeshySymbol: MeeshySymbol.pin)
                 .font(MeeshyFont.relative(13))
                 .foregroundStyle(Color(hex: accentColor))
                 .accessibilityHidden(true)
@@ -535,14 +535,14 @@ struct NearbyDiscoverabilityControl: View {
             )
             noticeLine(icon: "hand.raised", text: NearbyDiscoverabilityLabels.hint)
             if choice.sharedCoordinateIsExact {
-                noticeLine(icon: "mappin.and.ellipse", text: NearbyDiscoverabilityLabels.exactBadgeNotice)
+                noticeLine(icon: MeeshySymbol.pin, text: NearbyDiscoverabilityLabels.exactBadgeNotice)
             }
         }
     }
 
     private func noticeLine(icon: String, text: String) -> some View {
         HStack(alignment: .top, spacing: MeeshySpacing.xs) {
-            Image(systemName: icon)
+            Image(meeshySymbol: icon)
                 .font(MeeshyFont.relative(MeeshyIconSize.xxs))
                 .foregroundStyle(MeeshyColors.textMuted(isDark: true))
                 .accessibilityHidden(true)

@@ -568,6 +568,7 @@ struct RootIntentRoutingLayer: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("sendMessageToUser"))) { notification in
                 onSendMessageToUser(notification)
             }
+            .modifier(ProfileSendFileRelay(router: router, onSendMessageToUser: onSendMessageToUser))
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("openProfileSheet"))) { notification in
                 guard let info = notification.object as? [String: String],
                       let userId = info["userId"] else { return }
@@ -596,5 +597,20 @@ struct RootIntentRoutingLayer: ViewModifier {
                     router.handleDeepLink(url)
                 }
             }
+    }
+}
+
+/// « Envoyer un fichier » depuis une fiche (#21910) : la même directe que « Parler », armée pour que la conversation
+/// présente son sélecteur de fichiers une fois montée (`ProfileFilePickerIntent`).
+struct ProfileSendFileRelay: ViewModifier {
+    let router: Router
+    let onSendMessageToUser: (Notification) -> Void
+
+    func body(content: Content) -> some View {
+        content.onReceive(NotificationCenter.default.publisher(for: ProfileSendFileRequest.notificationName)) { notification in
+            guard let userId = ProfileSendFileRequest.userId(from: notification) else { return }
+            router.pendingFilePicker = ProfileFilePickerRequest(peerId: userId, armedAt: Date())
+            onSendMessageToUser(Notification(name: Notification.Name("sendMessageToUser"), object: userId))
+        }
     }
 }

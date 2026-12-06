@@ -49,6 +49,7 @@
     <string name="achievement_video_send_count_one">%1$s vídeo enviado</string>
     <string name="achievement_voice_send_count">%1$s notas de voz enviadas</string>
     <string name="achievement_voice_send_count_one">%1$s nota de voz enviada</string>
+    <string name="game2_atlas_empty">Aún no hay sellos: escribe en otro idioma.</string>
     <string name="game2_atlas_intro">Un sello por idioma realmente intercambiado: un mensaje enviado, uno recibido.</string>
     <string name="game2_atlas_pending">Intercambios a medias</string>
     <string name="game2_atlas_pending_received">recibido — falta un mensaje enviado</string>
@@ -257,6 +258,7 @@
     <string name="game2_season_to_next">%1$s hasta la parada siguiente</string>
     <string name="game2_season_upcoming">El viaje %1$s sale el %2$s.</string>
     <string name="game2_settings_celebrations_body">Las tarjetas de Mee y Meo se muestran en Progreso</string>
+    <string name="game2_settings_celebrations_switch">Signos de los ancestros</string>
     <string name="game2_settings_celebrations_title">Mee y Meo</string>
     <string name="game2_settings_friends_league_switch">Retirarme</string>
     <string name="game2_settings_friends_league_title">Justa de los amigos</string>
@@ -275,6 +277,7 @@
     <string name="game2_showcase_move_up">Subir: %1$s</string>
     <string name="game2_showcase_title">Tus trofeos</string>
     <string name="game2_showcase_visibility">Quién ve tus trofeos</string>
+    <string name="game2_showcase_visibility_hint">Un visitante solo ve el mes de obtención, nunca la fecha exacta.</string>
     <string name="game2_trophy_flame">Trofeo de Llama, %1$s</string>
     <string name="game2_trophy_league_cup">%1$s — justa %2$s, semana del %3$s</string>
     <string name="game2_trophy_league_cup_month">%1$s — justa %2$s, %3$s</string>
@@ -445,6 +448,7 @@
     <string name="game_concept_level_tip_1">Haz realidad el sueño de cada noche: sus actos hacen brotar muchas chispas.</string>
     <string name="game_concept_level_tip_2">Mantén tu Llama encendida: alimenta tus sueños.</string>
     <string name="game_concept_level_use">Tu luz abre el sueño en el nivel 5, la justa en el 10, la alianza en el 20 y el renacimiento en el 100.</string>
+    <string name="game_concept_level_what">Tu nivel es la cifra del centro de tu anillo: se lee en tu luz.</string>
     <string name="game_concept_link_atlas">Ver mis sellos</string>
     <string name="game_concept_link_badges">Todas las medallas</string>
     <string name="game_concept_link_defis">Todos los desafíos</string>
@@ -1011,6 +1015,8 @@
     <string name="game_rank_passeur">Barquero</string>
     <string name="game_rank_polyglotte">Políglota</string>
     <string name="game_rank_voix">Voz</string>
+    <string name="game_referral_flame_days">%1$s d</string>
+    <string name="game_referral_flame_toggle">Mi Llama en la tarjeta</string>
     <string name="game_referral_link_toggle">Mi enlace de invitación en la tarjeta</string>
     <string name="game_referral_share_text">Únete a mí en Meeshy: %1$s</string>
     <string name="game_referral_title">Únete a mí en Meeshy</string>
@@ -1042,6 +1048,12 @@
     <string name="game_rules_concept_treasury_name">El Legado</string>
     <string name="game_rules_page_title">Cómo funciona</string>
     <string name="game_rules_section_steps">Las siete etapas</string>
+    <string name="game_rules_toc_atlas">En imágenes</string>
+    <string name="game_rules_toc_badges">Medallas</string>
+    <string name="game_rules_toc_concepts">Conceptos</string>
+    <string name="game_rules_toc_etapes">Siete cartas</string>
+    <string name="game_rules_toc_label">Índice</string>
+    <string name="game_rules_toc_regles">Reglas</string>
     <plurals name="game_sparks_convertible_count">
         <item quantity="one">%1$d chispa de tu luz</item>
         <item quantity="many">%1$d chispas de tu luz</item>
@@ -1052,6 +1064,7 @@
         <item quantity="many">%1$d chispas</item>
         <item quantity="other">%1$d chispas</item>
     </plurals>
+    <string name="game_sparks_cumul_record">%1$s en esta Edad · %2$s en total</string>
     <string name="game_sparks_debt">Una sombra sobre %1$s chispas</string>
     <string name="game_sparks_level_label">Nivel actual</string>
     <string name="game_sparks_level_max_label">En lo más alto</string>

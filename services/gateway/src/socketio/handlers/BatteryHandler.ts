@@ -11,10 +11,11 @@
  * n'annonce jamais deux fois la même extinction.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { BATTERY_ERROR_CODES, type BatteryPullAck, type BatteryReportAck } from '@meeshy/shared/types/battery';
+import { BATTERY_ERROR_CODES, type BatteryAskAck, type BatteryAskAnswerAck, type BatteryPullAck, type BatteryReportAck } from '@meeshy/shared/types/battery';
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { getCacheStore } from '../../services/CacheStore';
-import { batteryPullDepsOf, batteryRelayDepsOf } from '../../services/battery/batteryDeps';
+import { batteryAskDepsOf, batteryPullDepsOf, batteryRelayDepsOf } from '../../services/battery/batteryDeps';
+import { answerBatteryAsk, requestBatteryAsk, type BatteryAskDeps } from '../../services/battery/batteryAsk';
 import { requestBatteryPull, type BatteryPullDeps } from '../../services/battery/batteryPull';
 import { markBatteryAlive, reportBattery, sweepBatteryOff, type BatteryRelayDeps } from '../../services/battery/batteryRelay';
 import { createCustomRateLimiter, type RateLimiter } from '../../utils/rate-limiter.js';
@@ -44,6 +45,8 @@ type BatterySocket = {
 export type BatteryHandlerDeps = {
   readonly relay: BatteryRelayDeps;
   readonly pull: BatteryPullDeps;
+  /** « Tu as la charge ? » ; absent chez un appelant antérieur, les deux événements répondent alors indisponible. */
+  readonly ask?: BatteryAskDeps;
   readonly callerOf: (socketId: string) => { readonly userId: string; readonly isAnonymous: boolean } | null;
   /** `true` dans le débit, `false` au-delà, `null` quand le limiteur ne sait pas juger (on laisse passer). */
   readonly withinRate: (userId: string) => Promise<boolean | null>;
@@ -92,6 +95,38 @@ export function listenBattery(socket: BatterySocket, deps: BatteryHandlerDeps): 
       .then((within) => (within === false ? RATE_LIMITED : requestBatteryPull(deps.pull, { readerId: userId, payload: data })))
       .then(reply, (error: unknown) => {
         logger.error('[BATTERY_PULL] Error', { error: failureMessage(error) });
+        reply(UNAVAILABLE);
+      });
+  });
+
+  // « Tu as la charge ? » — la demande partage le débit des relevés à la demande (même geste).
+  socket.on(CLIENT_EVENTS.BATTERY_ASK, (data: unknown, ack?: unknown) => {
+    const reply = replier<BatteryAskAck>(ack);
+    const userId = registered();
+    if (!userId) return reply(NOT_ALLOWED);
+    const ask = deps.ask;
+    if (!ask) return reply(UNAVAILABLE);
+    deps
+      .withinPullRate(userId)
+      .then((within) => (within === false ? RATE_LIMITED : requestBatteryAsk(ask, { askerId: userId, payload: data })))
+      .then(reply, (error: unknown) => {
+        logger.error('[BATTERY_ASK] Error', { error: failureMessage(error) });
+        reply(UNAVAILABLE);
+      });
+  });
+
+  // La réponse partage le débit des relevés : elle EN porte un.
+  socket.on(CLIENT_EVENTS.BATTERY_ASK_ANSWER, (data: unknown, ack?: unknown) => {
+    const reply = replier<BatteryAskAnswerAck>(ack);
+    const userId = registered();
+    if (!userId) return reply(NOT_ALLOWED);
+    const ask = deps.ask;
+    if (!ask) return reply(UNAVAILABLE);
+    deps
+      .withinRate(userId)
+      .then((within) => (within === false ? RATE_LIMITED : answerBatteryAsk(ask, { answererId: userId, payload: data })))
+      .then(reply, (error: unknown) => {
+        logger.error('[BATTERY_ASK_ANSWER] Error', { error: failureMessage(error) });
         reply(UNAVAILABLE);
       });
   });
@@ -167,6 +202,7 @@ export function batteryHandlerDeps(params: {
   return {
     relay,
     pull: batteryPullDepsOf(params),
+    ask: batteryAskDepsOf(params),
     callerOf: (socketId) => {
       const userId = params.socketToUser.get(socketId);
       const user = userId ? params.connectedUsers.get(userId) : undefined;

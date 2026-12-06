@@ -41,6 +41,7 @@ function fakePrisma(overrides: Record<string, any> = {}) {
     bloodLocationConsultation: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     friendRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     friendSuggestion: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    contactAlias: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     // Les adresses d'amis d'un réseau tiers (#17117) : aucune conversation externe ouverte.
     externalConversationPeer: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     // Les adresses de fiche (#18863) : un compte qui n'en a publié aucune.
@@ -50,6 +51,9 @@ function fakePrisma(overrides: Record<string, any> = {}) {
     // Les albums « à la une » (#19394) : un compte qui n'en a composé aucun.
     storyHighlight: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     communityJoinRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    kernelVault: { findUnique: jest.fn<any>().mockResolvedValue(null) },
+    kernelSession: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    kernelDestroyToken: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     // Ce que seul le compte lit (#4225) : préférences, jetons, marques personnelles, paliers.
     ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((model) => [model, { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) }])),
     // Les visites de son lien de profil (#19206) : aucune.
@@ -677,6 +681,22 @@ describe('anonymizeUserIdentity', () => {
 
     const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
     expect(data).toMatchObject({ sleepSharingConsentedAt: null, sleepSharingConsentVersion: null });
+  });
+
+  it('efface l’accord « je ne me sens pas bien » et sa version (#18749) : plus rien ne se déclare après le départ', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ unwellAlertConsentedAt: null, unwellAlertConsentVersion: null });
+  });
+
+  it('efface l’accord au partage des pas du jour et sa version (#18750) : plus rien ne se rapporte après le départ', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ activitySharingConsentedAt: null, activitySharingConsentVersion: null });
   });
 
   it('efface la coupure du mode de déplacement (#18742) : elle part avec le compte', async () => {

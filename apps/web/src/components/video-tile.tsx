@@ -22,6 +22,7 @@ import { handOffVideoPosition } from '@/lib/view/video-handoff';
 
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
 import { Glyph, GlyphSvg } from './glyph';
+import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import { MEDIA_GLYPHS } from './glyphs-media';
 import { MEDIA_TRANSPORT_GLYPHS } from './glyphs-media-transport';
 import { THREAD_STATES_GLYPHS } from './glyphs-thread-states';
@@ -125,8 +126,9 @@ export function VideoTile({
    * vivent à côté d'eux sur le même objet.
    */
   const consumption = attachment.currentUserConsumption;
-  const { status, muted, toggle, setMuted, bind } = useMediaPlayback({
+  const { status, muted, buffering, toggle, setMuted, bind } = useMediaPlayback({
     attachmentId: attachment.id,
+    sharesMute: true,
     report: {
       kind: 'watched',
       ...(attachment.duration !== undefined ? { durationMs: attachment.duration } : {}),
@@ -226,34 +228,44 @@ export function VideoTile({
       />
 
       {/* LA SURFACE (#8234) — tout ce qui n'est pas un contrôle ouvre le plein
-          écran. Posée SOUS les contrôles, qui la recouvrent là où ils sont. */}
+          écran. Posée SOUS les contrôles, qui la recouvrent là où ils sont. Une
+          fois la lecture partie, le bouton du coin porte seul le nom et le
+          focus : la surface reste une cible au doigt et à la souris (#21530). */}
       <button
         type="button"
         data-video-surface
         onClick={expand}
-        aria-label={translate(language, 'media.viewer.open_fullscreen')}
+        {...(started ? { tabIndex: -1, 'aria-hidden': true } : { 'aria-label': translate(language, 'media.viewer.open_fullscreen') })}
         className="absolute inset-0 size-full"
       />
 
-      <button
-        type="button"
-        data-video-control="play-pause"
-        data-play-diameter={diameter}
-        onClick={toggle}
-        aria-label={translate(language, isPlaying ? 'media.video.pause' : 'media.video.play')}
-        className="tap-target-34 absolute inset-0 m-auto grid place-items-center rounded-full"
-        style={{
-          width: diameter,
-          height: diameter,
-          backgroundColor: 'color-mix(in srgb, var(--accent) 85%, transparent)',
-        }}
-      >
-        {isPlaying ? (
-          <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={diameter * 0.32} className="text-on-media" />
-        ) : (
-          <Glyph name="fillPlay" size={diameter * 0.34} className="text-on-media" />
-        )}
-      </button>
+      {buffering ? (
+        <span data-video-buffering="" className="pointer-events-none absolute inset-0 m-auto grid place-items-center" style={{ width: diameter + 12, height: diameter + 12 }}>
+          <MeeshyProgressRing progress={null} label={null} diameter={diameter + 12} />
+        </span>
+      ) : null}
+
+      {isError ? null : (
+        <button
+          type="button"
+          data-video-control="play-pause"
+          data-play-diameter={diameter}
+          onClick={toggle}
+          aria-label={translate(language, isPlaying ? 'media.video.pause' : 'media.video.play')}
+          className="tap-target-34 absolute inset-0 m-auto grid place-items-center rounded-full"
+          style={{
+            width: diameter,
+            height: diameter,
+            backgroundColor: 'color-mix(in srgb, var(--accent) 85%, transparent)',
+          }}
+        >
+          {isPlaying ? (
+            <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={diameter * 0.32} className="text-on-media" />
+          ) : (
+            <Glyph name="fillPlay" size={diameter * 0.34} className="text-on-media" />
+          )}
+        </button>
+      )}
 
       {started ? (
         <>
@@ -283,7 +295,7 @@ export function VideoTile({
       ) : durationLabel !== undefined ? (
         <span
           aria-hidden
-          className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-full px-1.5 py-0.5 text-mini font-medium text-on-media tabular-nums"
+          className="pointer-events-none absolute bottom-1.5 end-1.5 rounded-full px-1.5 py-0.5 text-mini font-medium text-on-media tabular-nums"
           style={{ backgroundColor: `color-mix(in srgb, var(--color-media-backdrop) ${Math.round(DURATION_BADGE_OPACITY * 100)}%, transparent)` }}
         >
           {durationLabel}
@@ -303,7 +315,7 @@ export function VideoTile({
             className="text-mini text-on-media underline"
             style={{ minHeight: 44 }}
           >
-            {translate(currentInterfaceLanguage(), 'media.playback.failed')}
+            {translate(language, 'media.playback.failed')}
           </button>
         </div>
       ) : null}

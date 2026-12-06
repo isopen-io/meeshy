@@ -26,7 +26,6 @@
     <string name="location_precision_footnote">Bairro e Cidade: apenas a área é compartilhada, não o endereço exato.</string>
     <string name="pack_shop_state_embedded">Incluído</string>
     <string name="privacy_encryption_summary">A criptografia de ponta a ponta é escolhida por conversa e não se desfaz.</string>
-    <string name="privacy_encryption_status_soon">Em breve</string>
     <string name="privacy_read_receipts_subtitle">É recíproco: sem confirmação enviada, sem confirmação recebida.</string>
     <string name="purge_limitation_question">Por que não posso limpar %1$s?</string>
     <string name="purge_unattributed_note">Arquivos ainda no aparelho cuja publicação, story ou conversa de origem não está mais em cache. Não é possível vinculá-los a um domínio.</string>
@@ -71,7 +70,6 @@
     <string name="settings_media_capture_rendered_note">Automaticamente ao confirmar a edição. Caso contrário, a seta da edição a salva quando você quiser.</string>
     <string name="settings_media_capture_rendered_question">Quando é salva?</string>
     <string name="settings_media_capture_rendered_title">Salvar a versão editada</string>
-    <string name="settings_notif_more_options">Mais</string>
     <string name="privacy_save_media">Salvar em Fotos</string>
     <string name="sessions_revoke_error">Não foi possível desconectar</string>
     <string name="sessions_revoke_all_error">Não foi possível desconectar os outros aparelhos.</string>
@@ -80,10 +78,17 @@
     <string name="settings_notif_type_device_battery">Bateria dos meus Próximos</string>
     <string name="settings_notif_type_device_unreachable">Telefone inacessível dos meus Próximos</string>
     <string name="settings_notif_type_blood_proximity">Quando um Sangue se aproxima</string>
+    <string name="settings_notif_type_bring">Bring dos meus Próximos</string>
+    <string name="settings_notif_type_talkie">Talkie dos meus Próximos</string>
+    <string name="settings_notif_type_together">Convites «juntos» dos meus Próximos</string>
     <string name="settings_packs_orientation">Os Meeshes compram pacotes: fundos de conversa, anéis de avatar, banners.</string>
     <string name="settings_packs_title">Loja</string>
     <string name="settings_privacy_analytics_info">Métricas de uso anônimas: telas abertas, recursos usados, falhas. Nunca o conteúdo das suas mensagens nem seus contatos.</string>
     <string name="settings_privacy_analytics_question">O que a análise mede?</string>
+    <string name="settings_privacy_attach_city_to_publications">Incluir minha cidade nas minhas publicações</string>
+    <string name="settings_privacy_attach_city_to_publications_info">Apenas a cidade, nunca sua posição exata. Ela coloca suas publicações no mapa quando você não indica nenhum lugar.</string>
+    <string name="settings_privacy_attach_city_to_publications_question">O que acompanha minhas publicações?</string>
+    <string name="settings_privacy_attach_city_to_publications_subtitle">Suas publicações mostram a cidade de onde foram publicadas.</string>
     <string name="settings_privacy_calls_non_contacts_info">Os outros veem que você só aceita chamadas dos seus amigos.</string>
     <string name="settings_privacy_calls_non_contacts_question">Os outros sabem que recuso chamadas?</string>
     <string name="settings_privacy_calls_non_contacts_subtitle">Desativado, só seus amigos podem fazer seu telefone tocar.</string>
@@ -99,8 +104,6 @@
     <string name="settings_privacy_online_status_question">Quem vê que estou online?</string>
     <string name="settings_privacy_online_status_subtitle">Seus amigos veem um ponto verde quando você está ativo.</string>
     <string name="settings_security_orientation">Senha, 2FA, sessões, dispositivos criptografados.</string>
-    <string name="settings_share_links_orientation">Convide com um link: escolha o que podem fazer, por quanto tempo e quantas pessoas podem entrar.</string>
-    <string name="settings_tools_progression_orientation">Jogo, temporadas e ligas.</string>
     <string name="settings_transcription_orientation">Os áudios recebidos são transcritos e depois traduzidos para o seu idioma.</string>
     <string name="settings_voice_orientation">Sua voz clonada traduz seus áudios. Exige seu consentimento.</string>
     <string name="support_link_email">E-mail</string>

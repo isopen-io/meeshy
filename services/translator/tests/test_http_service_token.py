@@ -132,7 +132,7 @@ class TestServiceTokenGuard:
     def test_valid_token_passes_the_guard(self, name, factory, method, path, monkeypatch):
         monkeypatch.setenv(TOKEN_ENV, SERVICE_TOKEN)
         response = _client(factory).request(method, path, headers={"X-Service-Token": SERVICE_TOKEN})
-        assert response.status_code != 401
+        assert response.status_code not in (401, 404)
 
     def test_token_is_read_at_request_time(self, name, factory, method, path, monkeypatch):
         monkeypatch.setenv(TOKEN_ENV, "first-token")

@@ -124,7 +124,10 @@ struct GalleryImagePage: View, Equatable {
     /// #9574 — la page d'une pièce protégée se rend dans la couche sécurisée ;
     /// la portée est posée par l'hôte de la galerie.
     var body: some View {
+        // Agrandie, l'image garde le doigt : glisser la déplace dans la page,
+        // jamais vers la voisine (#21750).
         pageBody.captureShield(captureScope.shields(attachment.id))
+            .pagerSwipeLocked(isActive && isTransformed)
     }
 
     @ViewBuilder
@@ -493,6 +496,9 @@ struct GalleryVideoPage: View, Equatable {
     /// Tant que non : le poster reste — `isPlaying` bascule AVANT la première
     /// frame, et retirer le poster sur ce seul signal laissait l'écran noir.
     @State private var surfaceReady = false
+    /// Le moteur n'a monté aucun lecteur pour cette page : l'état se dessine.
+    @State private var loadFailed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var availability: VideoAvailability {
         if downloader.isDownloading {
@@ -565,7 +571,9 @@ struct GalleryVideoPage: View, Equatable {
                 // (`VideoTransportControls`). Gater sur `!isPlayerActive` faisait
                 // réapparaître ce poster 64pt PENDANT la pause, empilé sur le
                 // play/pause 64pt du transport (double contrôleur, bug user).
-                if !isPlayerAttached {
+                if centerControl == .unavailable {
+                    GalleryMediaUnavailableView(onRetry: { retryLoad() })
+                } else if !isPlayerAttached {
                     playOrDownloadButton
                 }
                 // **La quatrième porte** (#6163) : double tap à gauche ⇒ −10 s, à
@@ -582,7 +590,7 @@ struct GalleryVideoPage: View, Equatable {
                 // écrit dix lignes plus haut. Le `.onTapGesture` posé sur cette page
                 // ne disparaît pas pour autant : il sert le tiers CENTRAL, qui ne
                 // porte aucun geste et garde donc son tap immédiat.
-                if isActive, isPlayerAttached {
+                if GalleryVideoLoadRule.seekZonesArmed(isActive: isActive, center: centerControl) {
                     MediaStageSeekZones(
                         size: stage.frame,
                         onSingleTap: { onEnterStage(.tap) },
@@ -659,16 +667,11 @@ struct GalleryVideoPage: View, Equatable {
         // fenêtrées (inactives) ne partent jamais. Re-clé sur `isReadyForAutoplay`
         // pour démarrer dès que le fichier devient disponible.
         .task(id: isActive && isReadyForAutoplay) {
-            guard isActive, isWindowed, isReadyForAutoplay,
+            guard isActive, isWindowed, isReadyForAutoplay, !loadFailed,
                   videoManagerActiveURL != attachment.fileUrl else { return }
-            videoManager.isForceMuted = false
-            videoManager.load(urlString: attachment.fileUrl, attachmentId: attachment.id.isEmpty ? nil : attachment.id)
-            // Reposée APRÈS `load()` — qui appelle `cleanup()` — et clé par la
-            // pièce jointe qu'elle qualifie : ce moteur est partagé (#7212).
-            videoManager.setServedConsumption(attachment.currentUserConsumption, for: attachment.id)
-            videoManager.play()
-            onCacheActivation()
+            loadAndPlay()
         }
+        .holdsSharedVideoInFullscreen(attachment.fileUrl, isHolding: isActive)
         // Failsafe temporel (leçon 25) : un KVO manqué ne fige jamais le poster
         // sur une vidéo qui joue.
         .task(id: isPlayerActive) {
@@ -735,17 +738,14 @@ struct GalleryVideoPage: View, Equatable {
                         let handedOff = videoManager.isPlaying
                             && !isCaptureShielded
                             && videoManager.startPip(haltsOnFailure: true)
-                        if SharedAVPlayerManager.fullscreenCloseDisposition(
-                            pipHandedOff: handedOff || videoManager.isPipActive) == .stops {
-                            videoManager.release(urlString: attachment.fileUrl)
-                        }
+                        videoManager.closeFullscreen(urlString: attachment.fileUrl, pipHandedOff: handedOff)
                     }
                     onDismiss()
                 case .entersFull:
-                    withAnimation(.spring()) { offset = .zero }
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) { offset = .zero }
                     onEnterStage(.swipeUp)
                 case .follows, .ignored:
-                    withAnimation(.spring()) { offset = .zero }
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) { offset = .zero }
                 }
             }
     }
@@ -753,12 +753,42 @@ struct GalleryVideoPage: View, Equatable {
     private func resolveDrag(_ translation: CGSize) -> MediaStageGestures.DragOutcome {
         MediaStageGestures.resolveDrag(translation: translation,
                                        presentation: presentation,
-                                       threshold: 150)
+                                       threshold: FullscreenChromeMetrics.dismissDragThreshold)
     }
 
     private var longPressGesture: some Gesture {
         LongPressGesture(minimumDuration: 0.4, maximumDistance: 10)
             .onEnded { _ in onEnterStage(.longPress) }
+    }
+
+    private var centerControl: GalleryVideoCenter {
+        GalleryVideoLoadRule.center(loadFailed: loadFailed, isPlayerAttached: isPlayerAttached)
+    }
+
+    /// Le chargement est synchrone : un lecteur absent juste après est un
+    /// échec définitif. La piste est alors rendue — sans quoi « Réessayer »
+    /// retomberait sur le `load()` sans effet d'une URL déjà active.
+    private func loadAndPlay() {
+        // Défense en profondeur : la galerie n'exprime jamais de mute forcé —
+        // si une autre surface (le fil) a laissé `isForceMuted` activé, on ne
+        // veut jamais en hériter silencieusement ici.
+        videoManager.isForceMuted = false
+        videoManager.load(urlString: attachment.fileUrl, attachmentId: attachment.id.isEmpty ? nil : attachment.id)
+        guard GalleryVideoLoadRule.verdict(enginePlayerPresent: videoManager.player != nil) == .mounted else {
+            videoManager.release(urlString: attachment.fileUrl)
+            loadFailed = true
+            return
+        }
+        // Reposée APRÈS `load()` — qui appelle `cleanup()` — et clé par la
+        // pièce jointe qu'elle qualifie : ce moteur est partagé (#7212).
+        videoManager.setServedConsumption(attachment.currentUserConsumption, for: attachment.id)
+        videoManager.play()
+        onCacheActivation()
+    }
+
+    private func retryLoad() {
+        loadFailed = false
+        loadAndPlay()
     }
 
     /// Ce qui tient l'écran avant la première frame composée : le poster NET
@@ -807,17 +837,7 @@ struct GalleryVideoPage: View, Equatable {
             switch availability {
             case .downloading where isReadyForAutoplay, .ready:
                 // #12027 : un téléchargement lisible se joue dès sa tête.
-                // Défense en profondeur : la galerie n'exprime jamais de mute
-                // forcé — si une autre surface (le feed) a laissé `isForceMuted`
-                // activé (elle le relâche normalement d'elle-même en perdant
-                // l'activité), on ne veut jamais en hériter silencieusement ici.
-                videoManager.isForceMuted = false
-                videoManager.load(urlString: attachment.fileUrl, attachmentId: attachment.id.isEmpty ? nil : attachment.id)
-                // Reposée APRÈS `load()` — qui appelle `cleanup()` — et clé par
-                // la pièce jointe qu'elle qualifie : ce moteur est partagé (#7212).
-                videoManager.setServedConsumption(attachment.currentUserConsumption, for: attachment.id)
-                videoManager.play()
-                onCacheActivation()
+                loadAndPlay()
                 HapticFeedback.light()
             case .needsDownload:
                 downloader.start(attachment: attachment, origin: .manual, onShare: nil)

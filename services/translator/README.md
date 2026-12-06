@@ -139,6 +139,8 @@ docker-compose up translator
 
 ### Debug
 
+Ces routes exigent l'en-tête `X-Service-Token` (valeur de `TRANSLATOR_SERVICE_TOKEN`, au moins 32 caractères) ; sans lui, elles répondent 401.
+
 | Endpoint | Méthode | Description |
 |----------|---------|-------------|
 | `/debug/cache` | GET | Statistiques cache |

@@ -31,6 +31,7 @@ const deNotificationRow = {
   'notifications.banner.play': 'Abspielen',
   'notifications.banner.pause': 'Pausieren',
   'notifications.banner.speed': 'Wiedergabegeschwindigkeit',
+  'notifications.banner.position': 'Wiedergabeposition',
   'notifications.preview.label': 'Unterhaltungsvorschau',
   'notifications.preview.close': 'Vorschau schließen',
   'notifications.preview.open': 'Unterhaltung öffnen',

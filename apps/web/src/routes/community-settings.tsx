@@ -21,23 +21,26 @@ import {
   type CommunityImageKind,
   type CommunitySettingsDraft,
   type CommunitySettingsField,
-  type DeleteCommunityOutcome,
-  type UpdateSettingsOutcome,
 } from '@/lib/api/community-settings';
 import { apiDeps } from '@/lib/api/deps';
+import { attachmentSrc } from '@/lib/api/media-url';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
+import { swapPreviewForServed } from '@/lib/communities/served-image';
 import { findCachedCommunity } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
-import { translateCommunitySettings, type CommunitySettingsCatalogKey } from '@/lib/i18n-community-settings-catalog';
+import { translateCommunitySettings } from '@/lib/i18n-community-settings-catalog';
+import { noticeOfDelete, noticeOfSave, noticeText, type Notice } from '@/lib/communities/settings-notice';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { PROFILE_IMAGE_ACCEPT } from '@/lib/profile/image-upload';
 import { useEntityImageEdit } from '@/lib/profile/use-entity-image-edit';
 import { useParams } from '@/lib/router';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { COMMUNITIES_HEADER_HEIGHT, CommunitiesOfflineNotice, CommunityDetailSkeleton, CommunityRefused, PrivacyToggle } from '@/routes/communities-parts';
-import { SettingsCreatorOnly, SettingsDangerZone, SettingsImages, SettingsSaveButton, type UploadingImages } from '@/routes/community-settings-parts';
+import { COMMUNITY_SETTINGS_FORM_ID, SettingsCreatorOnly, SettingsDangerZone, SettingsImages, SettingsSaveButton, type UploadingImages } from '@/routes/community-settings-parts';
 import { href, Link, navigate } from '@/routes/route-table';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **LES RÉGLAGES D'UNE COMMUNAUTÉ** (#6377) — miroir `Route.communitySettings`
@@ -70,47 +73,15 @@ import { href, Link, navigate } from '@/routes/route-table';
 const FIELD_TINT = 'var(--color-ios-brand)';
 const ERROR_INK = 'var(--color-error)';
 
-type NoticeKey = Exclude<CommunitySettingsCatalogKey, 'community.settings.delete.confirm.title'>;
-type Notice = { readonly key: NoticeKey; readonly tone: 'status' | 'alert'; readonly field: CommunitySettingsField | null };
 type Previews = Readonly<Partial<Record<CommunityImageKind, string>>>;
 
-const UPLOADED: Readonly<Record<CommunityImageKind, NoticeKey>> = {
+const UPLOADED: Readonly<Record<CommunityImageKind, 'community.settings.avatar.uploaded' | 'community.settings.banner.uploaded'>> = {
   avatar: 'community.settings.avatar.uploaded',
   banner: 'community.settings.banner.uploaded',
 };
 
 const withoutKind = (previews: Previews, kind: CommunityImageKind): Previews =>
   Object.fromEntries(Object.entries(previews).filter(([key]) => key !== kind));
-
-const FIELD_ERRORS: Readonly<Record<CommunitySettingsField, NoticeKey>> = {
-  name: 'community.settings.error.name',
-  description: 'community.settings.error.description',
-};
-
-function noticeOfSave(outcome: UpdateSettingsOutcome): Notice | null {
-  switch (outcome.status) {
-    case 'saved':
-      return { key: 'community.settings.saved', tone: 'status', field: null };
-    case 'unchanged':
-      return null;
-    case 'invalid':
-      return { key: FIELD_ERRORS[outcome.field], tone: 'alert', field: outcome.field };
-    case 'refused':
-      return { key: 'community.settings.error.refused', tone: 'alert', field: null };
-    case 'gone':
-      return { key: 'community.settings.error.gone', tone: 'alert', field: null };
-    case 'offline':
-      return { key: 'community.settings.error.offline', tone: 'status', field: null };
-    case 'error':
-      return { key: 'community.settings.error.default', tone: 'alert', field: null };
-  }
-}
-
-function noticeOfDelete(outcome: Exclude<DeleteCommunityOutcome, { readonly status: 'deleted' }>): Notice {
-  if (outcome.status === 'refused') return { key: 'community.settings.error.refused', tone: 'alert', field: null };
-  if (outcome.status === 'offline') return { key: 'community.settings.error.offline', tone: 'status', field: null };
-  return { key: 'community.settings.error.default', tone: 'alert', field: null };
-}
 
 export default function CommunitySettingsScreen() {
   const { community: communityId } = useParams<'/communities/$community/settings'>();
@@ -169,14 +140,19 @@ export default function CommunitySettingsScreen() {
     uploads.current = { ...uploads.current, [kind]: controller };
     setPreviews((current) => ({ ...current, [kind]: preview }));
     setNotice(null);
-    const outcome = await performCommunityImageUpload({ kind, file, deps, signal: controller.signal }).finally(() => URL.revokeObjectURL(preview));
-    if (controller.signal.aborted) return;
-    setPreviews((current) => withoutKind(current, kind));
+    const outcome = await performCommunityImageUpload({ kind, file, deps, signal: controller.signal });
     if (outcome.status === 'uploaded') {
-      setImages((current) => ({ ...current, [kind]: outcome.url }));
-      setNotice({ key: UPLOADED[kind], tone: 'status', field: null });
+      const apply = () => {
+        setPreviews((current) => withoutKind(current, kind));
+        setImages((current) => ({ ...current, [kind]: outcome.url }));
+        setNotice({ key: UPLOADED[kind], tone: 'status', field: null });
+      };
+      await swapPreviewForServed({ src: attachmentSrc(outcome.url), preview, signal: controller.signal, apply });
       return;
     }
+    URL.revokeObjectURL(preview);
+    if (controller.signal.aborted) return;
+    setPreviews((current) => withoutKind(current, kind));
     if (outcome.status === 'cancelled') return;
     setNotice(
       outcome.status === 'offline'
@@ -223,13 +199,15 @@ export default function CommunitySettingsScreen() {
   };
 
   const fieldError = (field: CommunitySettingsField) =>
-    notice !== null && notice.field === field ? translateCommunitySettings(language, notice.key) : undefined;
+    notice !== null && notice.field === field ? noticeText(language, notice) : undefined;
   const general = notice !== null && notice.field === null ? notice : null;
   const uploading: UploadingImages = {
     ...(previews.avatar === undefined ? {} : { avatar: true }),
     ...(previews.banner === undefined ? {} : { banner: true }),
   };
   const busy = saving || deleting || previews.avatar !== undefined || previews.banner !== undefined;
+
+  const editable = !gone && community !== undefined && draft !== null && canEditSettingsOf(community, viewerId);
 
   const body =
     gone || (refused && (community === undefined || draft === null)) ? (
@@ -241,6 +219,7 @@ export default function CommunitySettingsScreen() {
     ) : (
       <>
         <form
+          id={COMMUNITY_SETTINGS_FORM_ID}
           noValidate
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();
@@ -311,9 +290,8 @@ export default function CommunitySettingsScreen() {
           <GroupedSection id="community-settings-privacy" title={translateCommunitySettings(language, 'community.settings.section.privacy')} icon={<Glyph name="lock" size={14} />} card={false}>
             <PrivacyToggle language={language} isPrivate={draft.isPrivate} onToggle={(isPrivate) => edit({ isPrivate })} />
           </GroupedSection>
-          <SettingsSaveButton language={language} saving={saving} disabled={busy || !online || !changed} />
         </form>
-        <SettingsDangerZone language={language} disabled={busy || !online} onDelete={() => setConfirmingDelete(true)} />
+        <SettingsDangerZone language={language} disabled={busy || !online} deleting={deleting} onDelete={() => setConfirmingDelete(true)} />
       </>
     );
 
@@ -324,9 +302,11 @@ export default function CommunitySettingsScreen() {
           <Link
             to="community"
             params={{ community: communityId }}
+            replace
+            onClick={returnToOrigin}
             aria-label={translate(language, 'community.detail.back')}
             data-community-settings-back
-            className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
+            className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
             style={{ color: 'var(--color-ios-brand)' }}
           >
             <ChromeActionDisc>
@@ -342,20 +322,23 @@ export default function CommunitySettingsScreen() {
             )}
           </h1>
         </div>
+        {editable ? <SettingsSaveButton language={language} saving={saving} disabled={busy || !online || !changed} /> : null}
       </header>
+      <div className="mx-auto w-full max-w-xl shrink-0 px-4">
+        <p
+          role={general?.tone ?? 'status'}
+          aria-live="polite"
+          data-community-settings-notice={general?.key ?? ''}
+          className="pb-2 text-center text-caption empty:hidden"
+          style={{ color: general?.tone === 'alert' ? ERROR_INK : 'var(--color-ios-ink-2)' }}
+        >
+          {general === null ? '' : noticeText(language, general)}
+        </p>
+      </div>
       <main id="contenu" className="flex-1 overflow-y-auto pb-safe">
         <div className="mx-auto grid max-w-xl gap-6 px-4 pb-24 pt-2">
-          {online ? null : <CommunitiesOfflineNotice language={language} />}
+          {online ? null : <CommunitiesOfflineNotice language={language} scope="community" />}
           {body}
-          <p
-            role={general?.tone ?? 'status'}
-            aria-live="polite"
-            data-community-settings-notice={general?.key ?? ''}
-            className="text-center text-caption empty:hidden"
-            style={{ color: general?.tone === 'alert' ? ERROR_INK : 'var(--color-ios-ink-2)' }}
-          >
-            {general === null ? '' : translateCommunitySettings(language, general.key)}
-          </p>
         </div>
       </main>
       {(['avatar', 'banner'] as const).map((kind) => (

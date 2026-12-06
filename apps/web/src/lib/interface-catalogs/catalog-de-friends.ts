@@ -5,15 +5,17 @@
  */
 const deFriends = {
   'friends.title': 'Freunde',
+  'friends.toolbar.blocked': 'Blockierte Personen',
   'friends.door.requests.one': 'Freunde, {count} Anfrage erhalten',
   'friends.door.requests.other': 'Freunde, {count} Anfragen erhalten',
+  'friends.door.duo.invited': ', eine Duo-Einladung',
+  'friends.door.duo.play': ', dein Duo wartet auf dich',
   'list.header.map': 'Karte der Freunde',
   'friends.back': 'Zurück zu Freunden',
   'friends.section.toAnswer': 'Zu beantworten',
   'friends.section.suggestions': 'Vorschläge',
   'friends.suggestions.seeAll': 'Alle ansehen',
   'friends.suggestions.dismissLabel': '{name} nicht mehr vorschlagen',
-  'friends.suggestions.message': 'Schreiben',
   'friends.suggestions.messageLabel': '{name} schreiben',
   'friends.reason.inYourContacts': 'In deinen Kontakten',
   'friends.reason.hasYouInContacts': 'Hat dich in den Kontakten',

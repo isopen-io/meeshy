@@ -60,6 +60,7 @@ internal fun ConversationRowTitleLine(
             Text(
                 text = title,
                 fontSize = LentilleMetrics.Name.size,
+                lineHeight = ConversationRowMetrics.nameLineHeight,
                 fontWeight = FontWeight.ExtraBold,
                 color = MeeshyTheme.tokens.textPrimary,
                 maxLines = 1,

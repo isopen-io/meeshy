@@ -62,6 +62,25 @@ export interface UserBlockedByMeEventData {
   readonly at: string;
 }
 
+/**
+ * La famille de réglages par personne qu'un appareil relit à `relation:settings-changed` (#19397) :
+ * `person` → `GET /relations/:userId/settings`, `battery` → `GET /relations/:userId/battery/settings`,
+ * `phone-reachability` → `GET /relations/:userId/phone-reachability/settings`.
+ */
+export const RELATION_SETTINGS_SCOPES = ['person', 'battery', 'phone-reachability'] as const;
+export type RelationSettingsScope = (typeof RELATION_SETTINGS_SCOPES)[number];
+
+/**
+ * `relation:settings-changed` (#19397) — à la room de L'ACTEUR seulement, après une écriture
+ * ACCEPTÉE d'un réglage par personne. `userId` est l'autre. La charge ne porte AUCUNE valeur de
+ * réglage : chaque appareil relit la route de `scope`, qui reste la seule source.
+ */
+export interface RelationSettingsChangedEventData {
+  readonly userId: string;
+  readonly scope: RelationSettingsScope;
+  readonly at: string;
+}
+
 export interface RelationRitualStartedEventData {
   readonly token: string;
   readonly userId: string;

@@ -311,11 +311,11 @@ describe('resolveForgotPasswordOutcome — 200 ET 404 rendent la MÊME issue', (
     expect(resolveForgotPasswordOutcome(result)).toEqual({ kind: 'invalid-email' });
   });
 
-  test('429 ⇒ bandeau « Trop de demandes… »', () => {
+  // 104w — le résolveur rend un KIND pur, jamais une phrase française : le 429
+  // devient `rate-limited` (cohérence avec verify/reset), l'écran traduit.
+  test('429 ⇒ kind `rate-limited`, aucun texte français dans le résolveur', () => {
     const result: ApiResult<ForgotPasswordData> = { ok: false, status: 429, error: 'RATE_LIMIT_EXCEEDED' };
-    const outcome = resolveForgotPasswordOutcome(result);
-    expect(outcome.kind).toBe('failed');
-    if (outcome.kind === 'failed') expect(outcome.message).toContain('Trop de demandes');
+    expect(resolveForgotPasswordOutcome(result)).toEqual({ kind: 'rate-limited' });
   });
 
   test('status 0 ⇒ hors-ligne', () => {
@@ -323,14 +323,16 @@ describe('resolveForgotPasswordOutcome — 200 ET 404 rendent la MÊME issue', (
     expect(resolveForgotPasswordOutcome(result)).toEqual({ kind: 'offline' });
   });
 
-  test('500 ⇒ bandeau générique + code, jamais `error` brut', () => {
+  // 104w — `failed` ne transporte que le CODE d'assistance (jamais `error` brut,
+  // jamais une phrase française) : l'écran compose `forgotPassword.error.generic`.
+  test('500 ⇒ kind `failed` portant le code, jamais `error` brut ni de français', () => {
     const result: ApiResult<ForgotPasswordData> = { ok: false, status: 500, error: 'Server error' };
-    const outcome = resolveForgotPasswordOutcome(result);
-    expect(outcome.kind).toBe('failed');
-    if (outcome.kind === 'failed') {
-      expect(outcome.message).not.toBe('Server error');
-      expect(outcome.message).toContain('500');
-    }
+    expect(resolveForgotPasswordOutcome(result)).toEqual({ kind: 'failed', code: '500' });
+  });
+
+  test('code d’assistance servi quand la passerelle le nomme (prime sur le statut)', () => {
+    const result: ApiResult<ForgotPasswordData> = { ok: false, status: 500, error: 'boom', code: 'INTERNAL' };
+    expect(resolveForgotPasswordOutcome(result)).toEqual({ kind: 'failed', code: 'INTERNAL' });
   });
 });
 
@@ -342,20 +344,48 @@ describe('placeMagicLinkValidationFailure — un seul texte pour les cinq phrase
       'This link has expired. Please request a new one.',
       'This link has been revoked.',
     ]) {
-      const result = placeMagicLinkValidationFailure(failure({ status: 400, error }));
+      const result = placeMagicLinkValidationFailure(failure({ status: 400, error }), 'fr');
       expect(result.message).toBe('Lien invalide ou expiré');
     }
   });
 
   test('status 0 ⇒ hors-ligne', () => {
-    const result = placeMagicLinkValidationFailure(failure({ status: 0, error: 'Failed to fetch' }));
+    const result = placeMagicLinkValidationFailure(failure({ status: 0, error: 'Failed to fetch' }), 'fr');
     expect(result.message).toContain('connexion');
   });
 
   test('autre statut ⇒ générique + code, jamais `error` brut', () => {
-    const result = placeMagicLinkValidationFailure(failure({ status: 500, error: 'Server error' }));
+    const result = placeMagicLinkValidationFailure(failure({ status: 500, error: 'Server error' }), 'fr');
     expect(result.message).not.toBe('Server error');
     expect(result.message).toContain('500');
+  });
+});
+
+describe('placeMagicLinkValidationFailure — les textes suivent la langue d’interface (103w)', () => {
+  test('hors-ligne : fr ≠ en, et chacun == le catalogue de sa langue', () => {
+    const fr = placeMagicLinkValidationFailure(failure({ status: 0, error: 'Failed to fetch' }), 'fr');
+    const en = placeMagicLinkValidationFailure(failure({ status: 0, error: 'Failed to fetch' }), 'en');
+    expect(fr.message).not.toBe(en.message);
+    expect(fr.message).toBe(translate('fr', 'magicLink.offline'));
+    expect(en.message).toBe(translate('en', 'magicLink.offline'));
+  });
+
+  test('400 (lien invalide) : fr ≠ en, et chacun == le catalogue de sa langue', () => {
+    const fr = placeMagicLinkValidationFailure(failure({ status: 400, error: 'This link is invalid.' }), 'fr');
+    const en = placeMagicLinkValidationFailure(failure({ status: 400, error: 'This link is invalid.' }), 'en');
+    expect(fr.message).not.toBe(en.message);
+    expect(fr.message).toBe(translate('fr', 'magicLink.invalid.title'));
+    expect(en.message).toBe(translate('en', 'magicLink.invalid.title'));
+  });
+
+  test('générique : fr ≠ en, le code voyage en paramètre, jamais un littéral masqué', () => {
+    const fr = placeMagicLinkValidationFailure(failure({ status: 503, error: 'Server error' }), 'fr');
+    const en = placeMagicLinkValidationFailure(failure({ status: 503, error: 'Server error' }), 'en');
+    expect(fr.message).not.toBe(en.message);
+    expect(fr.message).toBe(translate('fr', 'magicLink.error.generic', { code: '503' }));
+    expect(en.message).toBe(translate('en', 'magicLink.error.generic', { code: '503' }));
+    expect(fr.message).toContain('503');
+    expect(en.message).not.toContain('Server error');
   });
 });
 

@@ -77,4 +77,12 @@ class CommunityPresentationTest {
         assertThat(community.conversationCount).isEqualTo(0)
         assertThat(community.isPrivate).isTrue()
     }
+
+    @Test
+    fun `quitter garde les conversations seulement d'une communaute publique et active`() {
+        val base = Community(id = "c1", identifier = "mshy-c1", name = "Café")
+        assertThat(base.copy(isPrivate = false, isActive = true).leavingKeepsConversations).isTrue()
+        assertThat(base.copy(isPrivate = true, isActive = true).leavingKeepsConversations).isFalse()
+        assertThat(base.copy(isPrivate = false, isActive = false).leavingKeepsConversations).isFalse()
+    }
 }

@@ -5,7 +5,8 @@ package me.meeshy.sdk.model.story
  *
  * Elle ne se fige (image arrêtée, son coupé) que pour poser une réaction, sur la pause de l'utilisateur, sous un
  * geste ou une interruption. Ouvrir les commentaires, le menu, les langues, la légende, la transcription ou une
- * feuille la laisse JOUER : à sa fin elle repart à son début au lieu d'avancer. `null` : rien ne la retient.
+ * feuille la laisse JOUER : à sa fin elle repart à son début au lieu d'avancer. La session plein écran (glisser
+ * vers le haut) boucle de même, tant qu'on n'en sort pas (#21966). `null` : rien ne la retient.
  */
 public enum class StoryPlaybackHold {
     Pause,
@@ -19,7 +20,7 @@ public enum class StoryPlaybackHold {
         /** Pause > boucle > avance : une réaction posée pendant qu'on compose fige l'image le temps de son vol. */
         public fun resolve(causes: StoryPlaybackCauses): StoryPlaybackHold? = when {
             causes.freezes -> Pause
-            causes.engaged -> Loop
+            causes.loops -> Loop
             else -> null
         }
 
@@ -36,7 +37,8 @@ public enum class StoryPlaybackHold {
  * - [gestureInFlight] : glissé du lecteur, parcours du rail, transition, fermeture ;
  * - [coveredByScreen] : un écran plein recouvre la story (elle ne joue pas son son derrière) ;
  * - [interrupted] : un appel, une interruption audio du système, un événement du jeu ;
- * - [engaged] : commentaires, composition, menu, langues, légende, transcription, feuilles — elle boucle.
+ * - [engaged] : commentaires, composition, menu, langues, légende, transcription, feuilles — elle boucle ;
+ * - [fullscreen] : la session plein écran — elle boucle, et la pause l'emporte.
  */
 public data class StoryPlaybackCauses(
     val explicitPause: Boolean = false,
@@ -45,7 +47,11 @@ public data class StoryPlaybackCauses(
     val coveredByScreen: Boolean = false,
     val interrupted: Boolean = false,
     val engaged: Boolean = false,
+    val fullscreen: Boolean = false,
 ) {
     val freezes: Boolean
         get() = explicitPause || reacting || gestureInFlight || coveredByScreen || interrupted
+
+    val loops: Boolean
+        get() = engaged || fullscreen
 }

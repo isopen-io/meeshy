@@ -52,21 +52,25 @@ beforeEach(() => {
   (globalThis as typeof globalThis & { IntersectionObserver: unknown }).IntersectionObserver = FakeIntersectionObserver as unknown as typeof IntersectionObserver;
 });
 
-let container: HTMLDivElement;
-let root: Root;
+let container: HTMLDivElement | undefined;
+let root: Root | undefined;
 
 afterEach(() => {
-  act(() => {
-    root.unmount();
-  });
-  container.remove();
+  if (root !== undefined) act(() => root?.unmount());
+  container?.remove();
+  root = undefined;
+  container = undefined;
   if (native !== undefined) (globalThis as typeof globalThis & { IntersectionObserver: unknown }).IntersectionObserver = native;
 });
 
+/** UN SECOND APPEL DÉMONTE LE PREMIER (#22147) — voir `use-media-playback.test.tsx`. */
 function mount(state: ListPaginationState, rowCount: number) {
+  if (root !== undefined) act(() => root?.unmount());
+  container?.remove();
   container = document.createElement('div');
   document.body.appendChild(container);
-  root = createRoot(container);
+  const r = createRoot(container);
+  root = r;
   let fetches = 0;
   function Host() {
     const scroller = useRef<HTMLElement | null>(null);
@@ -78,7 +82,7 @@ function mount(state: ListPaginationState, rowCount: number) {
     );
   }
   act(() => {
-    root.render(<Host />);
+    r.render(<Host />);
   });
   return { fetches: () => fetches };
 }
@@ -95,10 +99,6 @@ describe('useNewerMessages — la sentinelle de pied d’une fenêtre ancrée (#
       const h = mount(state, rows);
       act(() => reach?.());
       expect(h.fetches()).toBe(0);
-      act(() => root.unmount());
-      container.remove();
-      container = document.createElement('div');
-      root = createRoot(container);
     }
   });
 });

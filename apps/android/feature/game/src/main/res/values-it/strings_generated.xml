@@ -49,6 +49,7 @@
     <string name="achievement_video_send_count_one">%1$s video inviato</string>
     <string name="achievement_voice_send_count">%1$s vocali inviati</string>
     <string name="achievement_voice_send_count_one">%1$s vocale inviato</string>
+    <string name="game2_atlas_empty">Ancora nessun timbro: scrivi in un’altra lingua.</string>
     <string name="game2_atlas_intro">Un timbro per ogni lingua davvero scambiata: un messaggio inviato, uno ricevuto.</string>
     <string name="game2_atlas_pending">Scambi a metà</string>
     <string name="game2_atlas_pending_received">ricevuto — manca un messaggio inviato</string>
@@ -257,6 +258,7 @@
     <string name="game2_season_to_next">%1$s fino alla sosta successiva</string>
     <string name="game2_season_upcoming">Il viaggio %1$s parte il %2$s.</string>
     <string name="game2_settings_celebrations_body">Le carte di Mee e Meo compaiono in Progressi</string>
+    <string name="game2_settings_celebrations_switch">Segni degli antenati</string>
     <string name="game2_settings_celebrations_title">Mee e Meo</string>
     <string name="game2_settings_friends_league_switch">Ritirami</string>
     <string name="game2_settings_friends_league_title">Torneo degli amici</string>
@@ -275,6 +277,7 @@
     <string name="game2_showcase_move_up">Sposta su: %1$s</string>
     <string name="game2_showcase_title">I tuoi trofei</string>
     <string name="game2_showcase_visibility">Chi vede i tuoi trofei</string>
+    <string name="game2_showcase_visibility_hint">Un visitatore vede solo il mese in cui l’hai ottenuto, mai la data esatta.</string>
     <string name="game2_trophy_flame">Trofeo della Fiamma, %1$s</string>
     <string name="game2_trophy_league_cup">%1$s — torneo di %2$s, settimana del %3$s</string>
     <string name="game2_trophy_league_cup_month">%1$s — torneo di %2$s, %3$s</string>
@@ -445,6 +448,7 @@
     <string name="game_concept_level_tip_1">Compi il sogno di ogni notte: i suoi atti fanno scaturire molte scintille.</string>
     <string name="game_concept_level_tip_2">Tieni accesa la tua Fiamma: nutre i tuoi sogni.</string>
     <string name="game_concept_level_use">La tua luce apre il sogno al livello 5, il torneo al 10, l’alleanza al 20 e la rinascita al 100.</string>
+    <string name="game_concept_level_what">Il tuo livello è il numero al centro del tuo anello: si legge sulla tua luce.</string>
     <string name="game_concept_link_atlas">Vedere i miei timbri</string>
     <string name="game_concept_link_badges">Tutte le medaglie</string>
     <string name="game_concept_link_defis">Tutte le sfide</string>
@@ -1011,6 +1015,8 @@
     <string name="game_rank_passeur">Traghettatore</string>
     <string name="game_rank_polyglotte">Poliglotta</string>
     <string name="game_rank_voix">Voce</string>
+    <string name="game_referral_flame_days">%1$s g</string>
+    <string name="game_referral_flame_toggle">La mia Fiamma sulla carta</string>
     <string name="game_referral_link_toggle">Il mio link d\'invito sulla carta</string>
     <string name="game_referral_share_text">Unisciti a me su Meeshy: %1$s</string>
     <string name="game_referral_title">Unisciti a me su Meeshy</string>
@@ -1042,6 +1048,12 @@
     <string name="game_rules_concept_treasury_name">L’Eredità</string>
     <string name="game_rules_page_title">Come funziona</string>
     <string name="game_rules_section_steps">Le sette tappe</string>
+    <string name="game_rules_toc_atlas">In immagini</string>
+    <string name="game_rules_toc_badges">Medaglie</string>
+    <string name="game_rules_toc_concepts">Concetti</string>
+    <string name="game_rules_toc_etapes">Sette carte</string>
+    <string name="game_rules_toc_label">Indice</string>
+    <string name="game_rules_toc_regles">Regole</string>
     <plurals name="game_sparks_convertible_count">
         <item quantity="one">%1$d scintilla della tua luce</item>
         <item quantity="many">%1$d scintille della tua luce</item>
@@ -1052,6 +1064,7 @@
         <item quantity="many">%1$d scintille</item>
         <item quantity="other">%1$d scintille</item>
     </plurals>
+    <string name="game_sparks_cumul_record">%1$s in quest’Era · %2$s in tutto</string>
     <string name="game_sparks_debt">Un’ombra su %1$s scintille</string>
     <string name="game_sparks_level_label">Livello attuale</string>
     <string name="game_sparks_level_max_label">Al più alto</string>

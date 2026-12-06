@@ -201,7 +201,7 @@ fun MeeshyApp(
         }
     }
 
-    CompositionLocalProvider(LocalAppNavigator provides navigator) {
+    CompositionLocalProvider(LocalAppNavigator provides navigator, floatingRestingHeadProvision()) {
     UpgradeGateHost(requirement = upgradeRequirement) {
     ShareLaunchHost(navController) {
     // #19701 — l'appel réduit a deux pas, la capsule puis la vignette ; rouvrir l'appel rend la capsule.
@@ -220,6 +220,7 @@ fun MeeshyApp(
             Box(modifier = Modifier.fillMaxSize().rootPresentationContent().hiddenBehindOnboarding(onboardingCovers)) {
                 val showsCallPill = callReduced && !callVignette
                 val miniPlayerShown by rememberMiniPlayerShown()
+                val playerBannerShown = rememberPlayerBannerShown(hosted = showMenuFab, free = !showsCallPill && !miniPlayerShown)
                 // The minimised-call pill PUSHES the destination down instead of floating
                 // over it: pinned under the status bar, it would lie under the system status
                 // window (its controls untappable) and cover the destination's top bar. The
@@ -234,6 +235,7 @@ fun MeeshyApp(
                     )
                     // Le mini-lecteur audio (iOS `MiniAudioPlayerBar`) se range SOUS la pastille d'appel et pousse la destination.
                     MediaTopBarSlot(navController, navigator, callPillShown = showsCallPill, screenCoversChrome = onCallScreen)
+                    GamePlayerBannerSlot(visible = playerBannerShown, navController = navController)
                     // Le bandeau « Validez votre compte » (#13854) se range SOUS la pastille d'appel et AU-DESSUS de
                     // la destination, qu'il comprime au lieu de la recouvrir : le ✕ du compositeur reste entier.
                     PendingLinkBanner(isVisible = rootState.showsPendingLinkNotice && currentRoute == Routes.LOGIN)
@@ -242,7 +244,7 @@ fun MeeshyApp(
                         currentRoute = currentRoute,
                         modifier = Modifier
                             .weight(1f)
-                            .then(if (showsCallPill || miniPlayerShown) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier),
+                            .then(if (showsCallPill || miniPlayerShown || playerBannerShown) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier),
                     ) {
                         ProvideAppLocals(extensions.localsProviders) {
                             // Le retour interactif depuis le bord (#13364) : UN site, armé par le registre des routes.

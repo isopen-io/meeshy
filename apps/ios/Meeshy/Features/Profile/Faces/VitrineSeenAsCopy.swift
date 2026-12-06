@@ -153,6 +153,9 @@ nonisolated enum VitrineSeenAsCopy {
         case .deviceLocalTime: return String(localized: "profile.seenAs.feature.deviceLocalTime", defaultValue: "ton heure locale", bundle: .main)
         case .deviceSleep: return String(localized: "profile.seenAs.feature.deviceSleep", defaultValue: "ton sommeil", bundle: .main)
         case .deviceMotion: return String(localized: "profile.seenAs.feature.deviceMotion", defaultValue: "ton mode de déplacement", bundle: .main)
+        case .healthUnwell: return String(localized: "profile.seenAs.feature.healthUnwell", defaultValue: "ton signal « je ne me sens pas bien »", bundle: .main)
+        case .healthActivity: return String(localized: "profile.seenAs.feature.healthActivity", defaultValue: "tes pas du jour", bundle: .main)
+        case .presenceCallAvailability: return String(localized: "profile.seenAs.feature.presenceCallAvailability", defaultValue: "quand tu es dispo pour un appel", bundle: .main)
         case .presenceDetailed: return String(localized: "profile.seenAs.feature.presenceFull", defaultValue: "présence détaillée", bundle: .main)
         case .gameSparksGlory: return String(localized: "profile.seenAs.feature.gameSparksGlory", defaultValue: "étincelles", bundle: .main)
         case .listeningCategory: return String(localized: "profile.seenAs.feature.listeningCategory", defaultValue: "ce que tu écoutes", bundle: .main)
@@ -165,7 +168,8 @@ nonisolated enum VitrineSeenAsCopy {
         case .locationHistory: return String(localized: "profile.seenAs.feature.locationHistory", defaultValue: "historique de position", bundle: .main)
         case .locationProximity: return String(localized: "profile.seenAs.feature.locationProximity", defaultValue: "proximité", bundle: .main)
         case .acquaintanceAuto, .relayCommentersOnMyPosts, .relayMyCommentsElsewhere, .notifyNewContent,
-             .presenceDnd, .audienceClose, .audienceBlood, .deviceBatteryPull, .callRing, .safetyInactivity, .deviceCall, .healthFall:
+             .presenceDnd, .audienceClose, .audienceBlood, .deviceBatteryPull, .callRing, .safetyInactivity, .deviceCall, .healthFall,
+             .safetySos, .safetySosEscalation:
             return ""
         }
     }

@@ -117,9 +117,13 @@ struct DiscoverTab: View {
 // MARK: - Invitation par e-mail
 
 /// Inviter quelqu'un par son adresse e-mail — la carte de l'écran des contacts de la vue Amis.
+///
+/// « Envoyer » reste grisé tant que l'adresse ne peut pas en être une, ou que c'est la sienne.
+/// La ligne d'aide n'apparaît qu'après un @ ou en quittant le champ, et VoiceOver la lit.
 struct InviteByEmailCard: View {
     @ObservedObject var viewModel: DiscoverViewModel
     private var theme: ThemeManager { ThemeManager.shared }
+    @FocusState private var isEmailFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.smPlus) {
@@ -128,39 +132,73 @@ struct InviteByEmailCard: View {
                 .foregroundStyle(theme.textPrimary)
 
             HStack(spacing: MeeshySpacing.smPlus) {
-                TextField(String(localized: "contacts.discover.email.placeholder", defaultValue: "Adresse email", bundle: .main), text: $viewModel.emailText)
-                    .font(.subheadline)
-                    .foregroundStyle(theme.textPrimary)
-                    .keyboardType(.emailAddress)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.vertical, MeeshySpacing.smPlus)
-                    .background(theme.inputBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
+                emailField
+                sendButton
+            }
 
-                Button {
-                    Task { await viewModel.sendEmailInvitation() }
-                } label: {
-                    Text(String(localized: "common.send", defaultValue: "Envoyer", bundle: .main))
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, MeeshySpacing.mdPlus)
-                        .padding(.vertical, MeeshySpacing.smPlus)
-                        .background(
-                            Capsule().fill(
-                                viewModel.emailText.isEmpty || viewModel.isSendingInvite
-                                ? MeeshyColors.indigo500.opacity(0.4)
-                                : MeeshyColors.indigo500
-                            )
-                        )
-                }
-                .disabled(viewModel.emailText.isEmpty || viewModel.isSendingInvite)
-                .accessibilityLabel(String(localized: "contacts.discover.email.send-a11y", defaultValue: "Envoyer l'invitation par email", bundle: .main))
+            if let hint = viewModel.emailHint {
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(theme.textMuted)
             }
         }
         .padding(MeeshySpacing.mdPlus)
         .glassCard()
+        .onAppear { viewModel.accountEmail = AuthManager.shared.currentUser?.email }
+        .adaptiveOnChange(of: isEmailFocused) { wasFocused, isFocused in
+            guard wasFocused, !isFocused, !viewModel.emailText.isEmpty else { return }
+            viewModel.hasLeftEmailField = true
+        }
+        .adaptiveOnChange(of: viewModel.emailHint) { _, hint in
+            guard let hint else { return }
+            UIAccessibility.post(notification: .announcement, argument: hint)
+        }
+    }
+
+    private var emailField: some View {
+        TextField(String(localized: "contacts.discover.email.placeholder", defaultValue: "Adresse email", bundle: .main), text: $viewModel.emailText)
+            .font(.subheadline)
+            .foregroundStyle(theme.textPrimary)
+            .keyboardType(.emailAddress)
+            .textContentType(.emailAddress)
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .submitLabel(.send)
+            .focused($isEmailFocused)
+            .onSubmit {
+                viewModel.hasLeftEmailField = true
+                send()
+            }
+            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.vertical, MeeshySpacing.smPlus)
+            .background(theme.inputBackground)
+            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
+            .accessibilityHint(viewModel.emailHint ?? "")
+    }
+
+    private var sendButton: some View {
+        Button(action: send) {
+            Text(String(localized: "common.send", defaultValue: "Envoyer", bundle: .main))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, MeeshySpacing.mdPlus)
+                .padding(.vertical, MeeshySpacing.smPlus)
+                .background(
+                    Capsule().fill(
+                        viewModel.canSendInvitation
+                        ? MeeshyColors.indigo500
+                        : MeeshyColors.indigo500.opacity(0.4)
+                    )
+                )
+        }
+        .disabled(!viewModel.canSendInvitation)
+        .accessibilityLabel(String(localized: "contacts.discover.email.send-a11y", defaultValue: "Envoyer l'invitation par email", bundle: .main))
+        .accessibilityHint(viewModel.sendUnavailableReason ?? "")
+    }
+
+    private func send() {
+        guard viewModel.canSendInvitation else { return }
+        Task { await viewModel.sendEmailInvitation() }
     }
 }
 

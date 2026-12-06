@@ -1,5 +1,6 @@
 import Foundation
 import MeeshyUI
+import MeeshySDK
 
 // MARK: - LE vocabulaire des actions d'un message (#11234)
 //
@@ -18,7 +19,7 @@ enum MessageActionVerb: CaseIterable {
     case translate, copy, saveMedia, more, callDetail, wholeMessage, goToMessage
     case delete, deleteMedia, share
     case addSticker, favoriteSticker, unfavoriteSticker
-    case openLink, copyLink, openInMaps, copyAddress
+    case openLink, copyLink, openInMaps, copyAddress, viewResults
     case thread, media, pin, unpin, star, unstar, pinSticker, unpinSticker
     case views, reactions, transcription, sentiment, history, report
 
@@ -50,6 +51,7 @@ enum MessageActionVerb: CaseIterable {
         case .copyLink: return String(localized: "common.copyLink", defaultValue: "Copier le lien", bundle: .main)
         case .openInMaps: return String(localized: "message.action.openInMaps", defaultValue: "Ouvrir dans Plans", bundle: .main)
         case .copyAddress: return String(localized: "message.action.copyAddress", defaultValue: "Copier l'adresse", bundle: .main)
+        case .viewResults: return PollCardCopy.viewResults
         case .thread: return String(localized: "action.thread", defaultValue: "Discussion", bundle: .main)
         case .media: return String(localized: "action.media", defaultValue: "Média", bundle: .main)
         case .pin: return String(localized: "action.pin", defaultValue: "Épingler", bundle: .main)
@@ -96,7 +98,8 @@ enum MessageActionVerb: CaseIterable {
         case .openLink: return "safari"
         case .copyLink: return "link"
         case .openInMaps: return "map"
-        case .copyAddress: return "mappin.and.ellipse"
+        case .copyAddress: return MeeshySymbol.pin
+        case .viewResults: return "chart.bar"
         case .thread: return "bubble.left.and.bubble.right"
         case .media: return "paperclip.badge.ellipsis"
         case .pin: return "pin"
@@ -135,6 +138,7 @@ extension PrimaryAction {
         case .copyLink: return .copyLink
         case .openInMaps: return .openInMaps
         case .copyAddress: return .copyAddress
+        case .viewResults: return .viewResults
         case .compose: return .compose
         case .callDetail: return .callDetail
         case .select: return .select

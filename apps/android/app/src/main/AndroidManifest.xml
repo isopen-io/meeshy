@@ -37,6 +37,9 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Activité physique (Android 10+) : le podomètre de « Partager mes pas du jour » (#18750) et le mode de
+         déplacement (#18742, écart G1 #21147). Demandée seulement à l'activation de l'accord, jamais au démarrage. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
@@ -359,6 +362,11 @@
             android:name=".push.PushDismissReceiver"
             android:exported="false" />
 
+        <!-- #21147 : les transitions d'Activity Recognition (mode de déplacement), visées par le PendingIntent de l'app seule. -->
+        <receiver
+            android:name=".motion.MotionTransitionReceiver"
+            android:exported="false" />
+
         <!-- Bouton « Refuser » de la notification d'appel (CallStyle) -->
         <receiver
             android:name=".push.DeclineCallReceiver"
@@ -367,6 +375,11 @@
         <!-- Bouton « Je vais bien » de la question « Tout va bien ? » (#18738) : POST /me/wellness/ok -->
         <receiver
             android:name=".inactivity.WellnessOkReceiver"
+            android:exported="false" />
+
+        <!-- Boutons « Oui » / « Non » de « Tu as la charge ? » : POST /relations/battery/asks/:askId/answer -->
+        <receiver
+            android:name=".battery.BatteryAskAnswerReceiver"
             android:exported="false" />
 
         <!-- Widget « Ma Flamme » (#20566, miroir de MeeshyWidgets.GameFlameWidget iOS) : la Flamme et les

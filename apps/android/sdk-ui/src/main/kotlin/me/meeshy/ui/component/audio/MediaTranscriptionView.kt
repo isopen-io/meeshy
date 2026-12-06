@@ -1,6 +1,5 @@
 package me.meeshy.ui.component.audio
 
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +29,8 @@ import me.meeshy.sdk.model.MessageTranscriptionSegment
 import me.meeshy.sdk.model.TranscriptionKaraokeResolver
 import me.meeshy.sdk.model.fullscreen.AudioLyricsScroll
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -82,7 +83,7 @@ public fun MediaTranscriptionView(
             anchor = anchor,
             maxScroll = scroll.maxValue,
         )
-        if (reduceMotion) scroll.scrollTo(target) else scroll.animateScrollTo(target, tween(SCROLL_MILLIS))
+        if (reduceMotion) scroll.scrollTo(target) else scroll.animateScrollTo(target, MeeshyMotion.spec(MeeshyMotionToken.Rise))
     }
     Box(
         modifier = modifier
@@ -114,5 +115,4 @@ public fun MediaTranscriptionView(
 
 private const val DEFAULT_MAX_HEIGHT_DP = 200f
 private const val CENTER_ANCHOR = 0.5f
-private const val SCROLL_MILLIS = 300
 private const val BACKGROUND_ALPHA = 0.04f

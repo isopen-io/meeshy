@@ -80,7 +80,7 @@ nonisolated enum OurCircleFeature: String, CaseIterable, Sendable {
         case .write: return "bubble.left"
         case .presenceOnline: return "circle.fill"
         case .bring: return "hand.wave"
-        case .sharedLocation: return "mappin.and.ellipse"
+        case .sharedLocation: return MeeshySymbol.pin
         case .presenceDetailed: return "eye"
         case .talkie: return "radio"
         case .together: return "play.tv"

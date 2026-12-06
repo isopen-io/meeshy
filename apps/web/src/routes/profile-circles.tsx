@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { GroupedSection, SECTION_BRAND_INK, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { apiDeps } from '@/lib/api/deps';
 import { friendRequestsQueryOptions, pendingRequestsOf } from '@/lib/api/friend-requests';
@@ -44,7 +45,7 @@ function Pills({ language, summary, counted }: { readonly language: InterfaceLan
               search={{ [DISCOVER_TAB_PARAM]: 'circles' }}
               data-profile-circle={level}
               {...(counted ? { 'aria-label': translateCircles(language, 'circles.profile.open', { level: title, count: String(count) }) } : {})}
-              className="grid min-w-0 justify-items-center gap-0.5 rounded-chip px-0.5 py-1.5 text-center focus-visible:outline-2 active:opacity-80"
+              className="grid min-w-0 justify-items-center gap-0.5 rounded-chip px-0.5 py-1.5 text-center focus-visible:outline-2 btn-press"
               style={{ minHeight: 64, outlineColor: 'var(--color-ios-brand)' }}
             >
               <span aria-hidden="true" className="grid size-7 place-items-center rounded-full text-[15px]" style={{ backgroundColor: `color-mix(in srgb, ${relationLevelTint(level)} 16%, transparent)` }}>
@@ -66,22 +67,24 @@ function Pills({ language, summary, counted }: { readonly language: InterfaceLan
   );
 }
 
-function Unavailable({ language, offline, onRetry }: { readonly language: InterfaceLanguage; readonly offline: boolean; readonly onRetry: () => void }) {
+function Unavailable({
+  language,
+  offline,
+  retrying,
+  onRetry,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly offline: boolean;
+  readonly retrying: boolean;
+  readonly onRetry: () => void;
+}) {
   return (
     <div role="status" className="grid justify-items-center gap-2 px-3.5 py-4 text-center">
       <p className="text-caption font-medium" style={{ color: SECTION_INK_2 }}>
         {translateCircles(language, offline ? 'circles.profile.offline' : 'circles.profile.failed')}
       </p>
       {offline ? null : (
-        <button
-          type="button"
-          data-profile-circles-retry
-          onClick={onRetry}
-          className={`rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 active:opacity-80 ${SECTION_BRAND_INK}`}
-          style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
-        >
-          {translate(language, 'common.retry')}
-        </button>
+        <MeeshyButton kind="text" size={44} title={translate(language, 'common.retry')} onPress={onRetry} isPending={retrying} data={{ 'data-profile-circles-retry': '' }} />
       )}
     </div>
   );
@@ -91,11 +94,13 @@ export function ProfileCirclesSection({
   language,
   summary,
   phase,
+  retrying = false,
   onRetry,
 }: {
   readonly language: InterfaceLanguage;
   readonly summary: ProfileCirclesSummary;
   readonly phase: ProfileCirclesPhase;
+  readonly retrying?: boolean;
   readonly onRetry: () => void;
 }) {
   const pending = summary.pending;
@@ -106,7 +111,7 @@ export function ProfileCirclesSection({
           to="discover"
           search={{ [DISCOVER_TAB_PARAM]: 'requests' }}
           data-profile-circle-requests
-          className={`justify-self-end rounded-chip px-1 text-caption font-bold focus-visible:outline-2 active:opacity-80 ${SECTION_BRAND_INK}`}
+          className={`justify-self-end rounded-chip px-1 text-caption font-bold focus-visible:outline-2 btn-press ${SECTION_BRAND_INK}`}
           style={{ minHeight: 44, display: 'grid', placeItems: 'center', outlineColor: 'var(--color-ios-brand)' }}
         >
           {translateCircles(language, pending === '1' ? 'circles.profile.requests.one' : 'circles.profile.requests.other', { count: pending })}
@@ -114,7 +119,7 @@ export function ProfileCirclesSection({
       )}
       <div className="grid overflow-hidden rounded-card" style={SECTION_CARD_STYLE}>
         {phase === 'offline' || phase === 'error' ? (
-          <Unavailable language={language} offline={phase === 'offline'} onRetry={onRetry} />
+          <Unavailable language={language} offline={phase === 'offline'} retrying={retrying} onRetry={onRetry} />
         ) : (
           <Pills language={language} summary={summary} counted={phase === 'counts'} />
         )}
@@ -127,7 +132,7 @@ export function ProfileCirclesSection({
           <Link
             to="affiliateLinks"
             data-profile-circle-invite
-            className={`flex w-full items-center justify-center gap-2 rounded-chip px-3 text-body font-semibold focus-visible:outline-2 active:opacity-80 ${SECTION_BRAND_INK}`}
+            className={`flex w-full items-center justify-center gap-2 rounded-chip px-3 text-body font-semibold focus-visible:outline-2 btn-press ${SECTION_BRAND_INK}`}
             style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)', backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 12%, transparent)' }}
           >
             <span aria-hidden="true">
@@ -152,5 +157,5 @@ export function ProfileCircles({ language, enabled, online }: { readonly languag
   );
   if (!ready) return null;
   const phase = profileCirclesPhase({ served: links.data !== undefined, failed: links.status === 'error', online });
-  return <ProfileCirclesSection language={language} summary={summary} phase={phase} onRetry={() => void links.refetch()} />;
+  return <ProfileCirclesSection language={language} summary={summary} phase={phase} retrying={links.isFetching} onRetry={() => void links.refetch()} />;
 }

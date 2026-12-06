@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Je ne me sens pas bien » (#18749, SAN-02) : android-only tant que les clés unwell.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="unwell_since">No se encuentra bien desde %1$s</string>
+    <string name="unwell_a11y">%1$s: %2$s</string>
+    <string name="unwell_pill">%1$s no se encuentra bien</string>
+    <string name="unwell_someone">Alguien de tu Sangre</string>
+    <string name="unwell_share_person">Avisar a %1$s si no me encuentro bien</string>
+    <string name="unwell_share_person_scope">Una señal «te necesita» y desde cuándo, 12 h como máximo.</string>
+    <string name="unwell_share_person_needs_consent">Activa primero «Avisar a mi Sangre» en Yo.</string>
+    <string name="unwell_consent_title">Avisar a mi Sangre si no me encuentro bien</string>
+    <string name="unwell_consent_what">Qué se envía: «te necesita» y «no se encuentra bien desde las 14:10».</string>
+    <string name="unwell_consent_who">A quién: a toda tu Sangre, actual y futura.</string>
+    <string name="unwell_consent_duration">Cuánto tiempo: 12 h como máximo, se borra al tocar «Me encuentro mejor».</string>
+    <string name="unwell_consent_withdraw">Para parar: desactívalo aquí. Es inmediato y el estado se borra para todos.</string>
+    <string name="unwell_consent_minor">No disponible antes de los 15 años.</string>
+    <string name="unwell_consent_stale">El texto ha cambiado. Vuelve a leerlo y actívalo.</string>
+    <string name="unwell_consent_first">Lee el acuerdo de abajo y actívalo.</string>
+    <string name="unwell_failed">No se pudo guardar. Inténtalo de nuevo.</string>
+    <string name="unwell_busy">Un momento y vuelve a intentarlo.</string>
+    <string name="unwell_declare">No me encuentro bien</string>
+    <string name="unwell_better">Me encuentro mejor</string>
+    <string name="unwell_own_since">Tu Sangre está avisada desde %1$s</string>
+    <string name="unwell_consent_never">Nunca texto libre ni mediciones.</string>
+    <string name="unwell_consent_exclude">Puedes excluir a cada persona desde su perfil.</string>
+</resources>

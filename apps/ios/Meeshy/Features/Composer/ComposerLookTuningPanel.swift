@@ -33,10 +33,36 @@ extension ComposerCaptureCopy {
     }
 }
 
+// MARK: - Sa place dans le bas du viseur (#21475)
+
+/// **Le réglage ne se pose jamais PAR-DESSUS** : il prend une place du bas. À la
+/// capture, celle de la barre de zoom, au-dessus de la bande qui déclenche ; en
+/// retouche, celle de la bande, dans la rangée de la famille. Fermé, ou pendant
+/// une prise, ou bande fermée : il n'est nulle part.
+nonisolated enum ComposerLookTuningPlacement: Equatable, Sendable {
+    case hidden
+    case inPlaceOfZoom
+    case inPlaceOfBand
+
+    static func placement(open: Bool, editing: Bool, recording: Bool, familyOpen: Bool) -> ComposerLookTuningPlacement {
+        guard open, offersToggle(recording: recording, familyOpen: familyOpen) else { return .hidden }
+        return editing ? .inPlaceOfBand : .inPlaceOfZoom
+    }
+
+    /// Le bouton vit au bout des puces de tri : bande ouverte, hors prise.
+    static func offersToggle(recording: Bool, familyOpen: Bool) -> Bool {
+        familyOpen && !recording
+    }
+
+    static func showsZoom(recording: Bool, placement: ComposerLookTuningPlacement) -> Bool {
+        !recording && placement != .inPlaceOfZoom
+    }
+}
+
 // MARK: - Le bouton qui ouvre le réglage
 
-/// Posé à côté du nom de la case choisie : le réglage s'ouvre et se referme d'un
-/// toucher, sans jamais prendre les gestes de la miniature, qui déclenche.
+/// Au bout de la rangée des puces de tri, dans le flux : il ne flotte plus sur
+/// l'image. Jaune quand le réglage est ouvert ou qu'il a changé quelque chose.
 struct ComposerLookTuningToggle: View {
     let open: Bool
     let tuned: Bool
@@ -47,9 +73,9 @@ struct ComposerLookTuningToggle: View {
             Image(systemName: "slider.horizontal.3")
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
                 .foregroundStyle(open || tuned ? Color.yellow : .white)
-                .shadow(color: .black.opacity(0.6), radius: 3, y: 1)
                 .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
+                .background(Circle().fill(Color.black.opacity(open ? 0.7 : 0.4)))
+                .contentShape(Circle())
         }
         .buttonStyle(ComposerBounceButtonStyle())
         .accessibilityLabel(ComposerCaptureCopy.ambianceTune)
@@ -60,15 +86,23 @@ struct ComposerLookTuningToggle: View {
 // MARK: - Le réglage : la dose et le pavé
 
 /// **La dose de l'ambiance et le pavé chaleur × contraste** (OPUS-2, doc 08 § R6).
-/// Le look en direct suit chaque mouvement : le viseur EST l'aperçu du réglage.
-/// **Un fond PLEIN** (#18639) : ni la bande, ni le rail, ni
-/// l'image ne transparaissent sous ses mots.
+/// Le look en direct suit chaque mouvement : le viseur EST l'aperçu du réglage,
+/// et l'en-tête dit, en direct, l'ambiance et sa dose. **Un fond PLEIN** (#18639),
+/// et une hauteur fixe qui tient à la place de la bande (#21475).
 struct ComposerLookTuningPanel: View {
     let look: ComposerPhotoLook
     let onChange: (ComposerLookTuning) -> Void
 
     static let padSide: CGFloat = 96
     static let backdropOpacity: Double = 0.94
+    static var height: CGFloat { padSide + 2 * MeeshySpacing.sm }
+
+    /// « Doré · 60 % » ; le nom seul quand l'ambiance ne se dose pas.
+    static func readout(_ look: ComposerPhotoLook) -> String {
+        let nom = CallEffectsCopy.presetName(look.filter)
+        guard ComposerPhotoLookRule.grades(look.filter) else { return nom }
+        return nom + " · " + look.tuning.intensity.formatted(.percent.precision(.fractionLength(0)))
+    }
 
     var body: some View {
         HStack(alignment: .center, spacing: MeeshySpacing.md) {
@@ -76,33 +110,60 @@ struct ComposerLookTuningPanel: View {
                 onChange(look.tuning.with(warmth: chaleur, contrast: contraste))
             }
             .frame(width: Self.padSide, height: Self.padSide)
-            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                if ComposerPhotoLookRule.grades(look.filter) {
-                    Text(ComposerCaptureCopy.ambianceIntensity)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: MeeshySpacing.xs) {
+                    Text(Self.readout(look))
                         .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
                         .foregroundStyle(.white)
-                    Slider(value: Binding(get: { look.tuning.intensity },
-                                          set: { onChange(look.tuning.with(intensity: $0)) }),
-                           in: 0...1)
-                        .tint(.white)
-                        .accessibilityLabel(ComposerCaptureCopy.ambianceIntensity)
-                        .accessibilityValue(look.tuning.intensity.formatted(.percent.precision(.fractionLength(0))))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .monospacedDigit()
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 0)
+                    if look.tuning != .neutral { reset }
                 }
-                if look.tuning != .neutral {
-                    CallFrameMoodChip(title: ComposerCaptureCopy.ambianceReset, isSelected: false) {
-                        HapticFeedback.light()
-                        onChange(.neutral)
+                .frame(height: MeeshyControlSize.tapTarget)
+                ForEach(ComposerLookTuningSliders.rows(for: look), id: \.self) { curseur in
+                    switch curseur {
+                    case .intensity: intensitySlider
+                    case .smoothing: ComposerSkinSmoothingRow()
                     }
                 }
             }
-            .frame(maxWidth: 180, alignment: .leading)
+            .frame(maxWidth: 200, alignment: .leading)
         }
         .padding(MeeshySpacing.sm)
+        .frame(height: Self.height)
         .background(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous)
             .fill(Color.black.opacity(Self.backdropOpacity)))
         .overlay(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous)
             .strokeBorder(Color.white.opacity(0.15), lineWidth: 1))
         .environment(\.colorScheme, .dark)
+    }
+
+    private var intensitySlider: some View {
+        Slider(value: Binding(get: { look.tuning.intensity },
+                              set: { onChange(look.tuning.with(intensity: $0)) }),
+               in: 0...1)
+            .tint(.white)
+            .frame(height: ComposerLookTuningSliders.height)
+            .accessibilityLabel(ComposerCaptureCopy.ambianceIntensity)
+            .accessibilityValue(look.tuning.intensity.formatted(.percent.precision(.fractionLength(0))))
+    }
+
+    private var reset: some View {
+        Button {
+            HapticFeedback.light()
+            onChange(.neutral)
+        } label: {
+            Image(systemName: "arrow.counterclockwise")
+                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(ComposerBounceButtonStyle())
+        .accessibilityLabel(ComposerCaptureCopy.ambianceReset)
     }
 }
 

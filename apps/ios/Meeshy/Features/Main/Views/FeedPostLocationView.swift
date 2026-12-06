@@ -27,7 +27,7 @@ struct FeedPostLocationSticker: View {
             onTap()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
-                Image(systemName: "mappin.circle.fill")
+                Image(meeshySymbol: MeeshySymbol.pin)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(MeeshyColors.error)
                 Text(displayLabel)
@@ -120,7 +120,7 @@ struct FeedPostLocationMapCard: View {
             // arrive du cache NSCache en un aller sur les cellules déjà vues.
             ZStack {
                 MeeshyColors.indigo100.opacity(colorScheme == .dark ? 0.15 : 1)
-                Image(systemName: "mappin.and.ellipse")
+                Image(meeshySymbol: MeeshySymbol.pin)
                     .font(.title2)
                     .foregroundStyle(MeeshyColors.indigo400)
             }

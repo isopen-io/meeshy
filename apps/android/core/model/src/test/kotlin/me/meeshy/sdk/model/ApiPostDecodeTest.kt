@@ -76,4 +76,10 @@ class ApiPostDecodeTest {
         assertThat(PostType.entries.map { it.wire }).containsExactly("POST", "REEL", "STORY", "STATUS").inOrder()
         assertThat(postTypeFromWire("WHATEVER")).isNull()
     }
+
+    @Test
+    fun `la communaute d'une publication se lit, son absence reste nulle (#20750)`() {
+        assertThat(decode("""{"id":"p1","communityId":"c1","visibility":"COMMUNITY"}""").communityId).isEqualTo("c1")
+        assertThat(decode("""{"id":"p2"}""").communityId).isNull()
+    }
 }

@@ -1,4 +1,6 @@
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, SyntheticEvent } from 'react';
+import '@/styles/viewer-audio-tools.css';
+import '@/styles/kit-motion.css';
+import type { ButtonHTMLAttributes, KeyboardEvent as ReactKeyboardEvent, ReactNode, SyntheticEvent } from 'react';
 
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -7,6 +9,7 @@ import { spokenLanguageName } from '@/lib/view/language-name';
 import type { AudioOnDemandNotice } from '@/lib/view/use-audio-on-demand';
 
 import { Glyph } from './glyph';
+import { MeeshyGlass } from './kit/meeshy-glass-tone';
 
 /**
  * LES DEUX DEMANDES DE LA PAGE AUDIO (#9256) — « Transcrire » sous
@@ -24,26 +27,38 @@ const containKeys = (event: ReactKeyboardEvent): void => {
   if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
 };
 
-const actionStyle: CSSProperties = {
-  minHeight: 44,
-  backgroundColor: 'color-mix(in srgb, var(--accent, var(--color-ios-brand)) 70%, transparent)',
+type ChipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'children' | 'type' | 'style'> & {
+  readonly selected?: boolean;
+  readonly strong?: boolean;
+  readonly children: ReactNode;
+  readonly [data: `data-${string}`]: string | boolean | undefined;
 };
 
-const chipStyle = (pending: boolean): CSSProperties => ({
-  minHeight: 44,
-  backgroundColor: 'color-mix(in srgb, var(--color-on-media) 10%, transparent)',
-  opacity: pending ? 0.6 : 0.85,
-});
+/** LA PUCE DE VERRE DU LECTEUR (#21529) — le verre du kit, libellé : 44 px, l'appui du verre, l'accent quand elle est choisie. */
+export function ViewerAudioChip({ selected = false, strong = false, disabled = false, children, ...button }: ChipProps) {
+  return (
+    <MeeshyGlass
+      as="button"
+      type="button"
+      tone="deep"
+      interactive
+      disabled={disabled}
+      {...(selected || strong ? { tint: 'accent' as const } : {})}
+      className={`flex min-h-11 items-center rounded-full text-on-media ${strong ? 'mx-auto gap-2 px-4 text-check font-bold' : 'gap-1 px-3 text-mini font-semibold'}`}
+      {...button}
+    >
+      {children}
+    </MeeshyGlass>
+  );
+}
 
 export function TranscribeAction({ language, busy, onTranscribe }: { readonly language: InterfaceLanguage; readonly busy: boolean; readonly onTranscribe: () => void }) {
   return (
-    <button
-      type="button"
+    <ViewerAudioChip
+      strong
       data-viewer-audio-transcribe
       aria-busy={busy}
       disabled={busy}
-      className="mx-auto flex items-center gap-2 rounded-full px-4 text-check font-bold"
-      style={actionStyle}
       onClick={(event) => {
         contain(event);
         onTranscribe();
@@ -53,7 +68,7 @@ export function TranscribeAction({ language, busy, onTranscribe }: { readonly la
     >
       <Glyph name="microphone" size={16} />
       <span>{translate(language, busy ? 'media.audio.transcribing' : 'media.audio.transcribe')}</span>
-    </button>
+    </ViewerAudioChip>
   );
 }
 
@@ -75,37 +90,20 @@ export function TranslateOffers({
   if (offers.length === 0) return null;
   return (
     <div className="flex flex-col items-center gap-2" onClick={contain} onPointerDown={contain} onKeyDown={containKeys}>
-      <button
-        type="button"
-        data-viewer-audio-translate
-        aria-expanded={expanded}
-        className="flex items-center gap-1 rounded-full px-3 text-mini font-semibold"
-        style={chipStyle(false)}
-        onClick={onToggle}
-      >
+      <ViewerAudioChip data-viewer-audio-translate aria-expanded={expanded} onClick={onToggle}>
         <Glyph name="translate" size={16} />
         <span>{translate(language, 'media.audio.translate')}</span>
-      </button>
+      </ViewerAudioChip>
       {expanded ? (
-        <div role="group" aria-label={translate(language, 'media.audio.translate')} className="flex flex-wrap justify-center gap-2">
+        <div role="group" data-viewer-audio-offers="" aria-label={translate(language, 'media.audio.translate')} className="viewer-audio-offers flex flex-wrap justify-center gap-2">
           {offers.map((code) => {
             const isPending = pending.includes(code);
             const name = spokenLanguageName(code);
             return (
-              <button
-                key={code}
-                type="button"
-                lang={code}
-                data-viewer-audio-translate-to={code}
-                aria-busy={isPending}
-                aria-label={translate(language, 'media.audio.translate_to', { language: name })}
-                className="flex items-center gap-1 rounded-full px-3 text-mini font-semibold"
-                style={chipStyle(isPending)}
-                onClick={() => onRequest(code)}
-              >
+              <ViewerAudioChip key={code} lang={code} data-viewer-audio-translate-to={code} aria-busy={isPending} aria-label={translate(language, 'media.audio.translate_to', { language: name })} onClick={() => onRequest(code)}>
                 <span aria-hidden>{flag(code)}</span>
                 <span>{isPending ? translate(language, 'media.audio.translating') : name}</span>
-              </button>
+              </ViewerAudioChip>
             );
           })}
         </div>

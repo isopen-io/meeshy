@@ -309,7 +309,7 @@ struct HeaderFlameCount: View, Equatable {
             digits.foregroundStyle(MeeshyColors.error)
         }
         .padding(1)
-        .animation(.spring(response: 0.4, dampingFraction: 0.7), value: text)
+        .meeshyMotion(.morph, value: text)
         .accessibilityHidden(true)
     }
 
@@ -336,7 +336,9 @@ struct HeaderFlameDecoration: ViewModifier {
     let onOpenGame: () -> Void
 
     @ObservedObject private var store: ConversationEngagementStore
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var phase: CGFloat = 1
     @State private var isPlaying = false
     /// Les points du jour d'AVANT l'envoi, tenus jusqu'à ce que la flamme se soit allumée.
@@ -385,10 +387,10 @@ struct HeaderFlameDecoration: ViewModifier {
                                 .fixedSize()
                                 .padding(.top, Self.gapUnderAvatar)
                         }
-                        .transition(.scale(scale: 0.4).combined(with: .opacity))
+                        .meeshyPopTransition(scale: 0.4)
                 }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.75), value: shown != nil)
+            .meeshyMotion(.rise, value: shown != nil)
             .task(id: seed) { store.seed(seed) }
             .onReceive(HeaderFlameReplay.sent.receive(on: DispatchQueue.main)) { sentIn in
                 guard sentIn == conversationId, let shown else { return }
@@ -722,15 +724,14 @@ struct ConversationActAdvancePill: View {
                         .foregroundStyle(.primary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                        .meeshyGlass(in: Capsule())
                         .fixedSize()
                         .accessibilityIdentifier("conversation.act.advance")
                         .meeshyTransition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
             }
             .allowsHitTesting(false)
-            .meeshyAnimation(.easeOut(duration: 0.25), reduced: .easeOut(duration: 0.15), value: watch.shown)
+            .meeshyMotion(.rise, value: watch.shown)
             .onReceive(HeaderFlameReplay.sent.receive(on: DispatchQueue.main)) { sentIn in
                 guard sentIn == conversationId else { return }
                 Task { await watch.arm() }

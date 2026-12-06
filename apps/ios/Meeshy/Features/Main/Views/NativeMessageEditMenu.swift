@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import MeeshyUI
 
 // MARK: - LE MENU SYSTÈME D'UN MESSAGE, OUVERT AU DOUBLE TAP (#6117)
 //
@@ -218,7 +219,7 @@ final class EditMenuHostView: UIView, UIEditMenuInteractionDelegate {
     /// Une action, ou — si elle porte des enfants — un sous-menu que le système
     /// rend avec un (>) et déplie à la demande.
     private static func element(_ action: MessageEditMenuAction) -> UIMenuElement {
-        let image = action.systemImage.map { UIImage(systemName: $0) } ?? nil
+        let image = action.systemImage.map { UIImage(meeshySymbol: $0) } ?? nil
         guard action.children.isEmpty else {
             return UIMenu(title: action.title, image: image, children: action.children.map(element))
         }

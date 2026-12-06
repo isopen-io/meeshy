@@ -79,6 +79,7 @@ extension FriendRequestUser: Equatable {
             && lhs.isOnline == rhs.isOnline
             && lhs.lastActiveAt == rhs.lastActiveAt
             && lhs.profileDecor == rhs.profileDecor
+            && lhs.contactName == rhs.contactName
     }
 }
 
@@ -94,6 +95,9 @@ public struct FriendRequestUser: Codable, CacheIdentifiable, Sendable, ProfileDe
     /// Le contour d'avatar équipé (#10945), servi avec la personne. Additif et tolérant : absent
     /// (ancien serveur, aucun contour) ⇒ `nil` ; illisible ⇒ aucun contour (`avatarRing == nil`).
     public let profileDecor: ServedProfileDecor?
+    /// Le nom personnel que LE LECTEUR donne à cette personne (#21418) : celui de son carnet
+    /// d'adresses à la réconciliation, ou celui qu'il a choisi. Absent ou `null` ⇒ `nil`.
+    public let contactName: String?
 
     /// Sans lui, un struct `public` sans initialiseur explicite ne reçoit
     /// qu'un memberwise init INTERNAL — inconstructible depuis un autre
@@ -108,9 +112,11 @@ public struct FriendRequestUser: Codable, CacheIdentifiable, Sendable, ProfileDe
         avatar: String? = nil,
         isOnline: Bool? = nil,
         lastActiveAt: Date? = nil,
-        profileDecor: ServedProfileDecor? = nil
+        profileDecor: ServedProfileDecor? = nil,
+        contactName: String? = nil
     ) {
         self.profileDecor = profileDecor
+        self.contactName = contactName
         self.id = id
         self.username = username
         self.firstName = firstName
@@ -123,6 +129,86 @@ public struct FriendRequestUser: Codable, CacheIdentifiable, Sendable, ProfileDe
 
     public var name: String {
         displayName ?? [firstName, lastName].compactMap { $0 }.joined(separator: " ").nonEmpty ?? username
+    }
+
+    /// Le nom sous lequel le lecteur VOIT cette personne : son nom personnel s'il en a posé un,
+    /// le nom de profil (`name`) sinon.
+    public var shownName: String {
+        ContactDisplayName.resolve(contactName: contactName, profileName: name)
+    }
+
+    /// La même personne sous un autre nom personnel ; `nil` le vide.
+    public func withContactName(_ contactName: String?) -> FriendRequestUser {
+        FriendRequestUser(
+            id: id,
+            username: username,
+            firstName: firstName,
+            lastName: lastName,
+            displayName: displayName,
+            avatar: avatar,
+            isOnline: isOnline,
+            lastActiveAt: lastActiveAt,
+            profileDecor: profileDecor,
+            contactName: contactName
+        )
+    }
+}
+
+// MARK: - Nom personnel d'un contact
+
+/// La règle du nom personnel (#21418), en un site : ce qui s'affiche, et ce qui s'envoie.
+public enum ContactDisplayName {
+    /// La longueur maximale que la passerelle accepte, en unités UTF-16.
+    public static let maxLength = 80
+
+    /// Le nom affiché : le nom personnel s'il n'est pas vide une fois rogné, le nom de profil sinon.
+    public static func resolve(contactName: String?, profileName: String) -> String {
+        normalized(contactName ?? "") ?? profileName
+    }
+
+    /// Ce qu'une saisie devient avant de partir : rognée, bornée à `maxLength`, et `nil` quand
+    /// il ne reste rien — une saisie vide VIDE le nom personnel.
+    public static func normalized(_ raw: String) -> String? {
+        var name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        while name.utf16.count > maxLength {
+            name.removeLast()
+        }
+        let bounded = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return bounded.isEmpty ? nil : bounded
+    }
+}
+
+/// Le corps de `PUT /directory/people/{userId}/contact-name`. La clé `name` part TOUJOURS :
+/// `null` vide le nom personnel, et la passerelle refuse un corps qui ne la porte pas.
+public struct ContactNameUpdate: Encodable, Sendable, Equatable {
+    public let name: String?
+
+    public init(name: String?) {
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        guard let name else {
+            try container.encodeNil(forKey: .name)
+            return
+        }
+        try container.encode(name, forKey: .name)
+    }
+}
+
+/// Ce que rend le renommage : le nom personnel que le serveur a retenu, `nil` s'il est vidé.
+public struct ContactNameResult: Decodable, Sendable, Equatable {
+    public let userId: String?
+    public let contactName: String?
+
+    public init(userId: String? = nil, contactName: String? = nil) {
+        self.userId = userId
+        self.contactName = contactName
     }
 }
 

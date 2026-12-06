@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Sélecteur Sources</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ph{width:390px;height:844px;box-sizing:border-box;border-radius:44px;background:#0E0E1A;border:1px solid #2A2A40;padding:20px 16px;display:flex;flex-direction:column;gap:12px;overflow:hidden;position:relative}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#1A1A2E;border-radius:12px;padding:3px;gap:2px}
+.seg span{font-size:12px;font-weight:600;text-align:center;padding:8px 0;border-radius:9px;color:#B4B4C8}
+.seg span.on{background:#4F46E5;color:#fff}
+.chip{font-size:12px;padding:6px 10px;border-radius:999px;background:#1A1A2E;color:#C8C8DA}
+.chip.on{background:#E0E7FF;color:#1E1B4B;font-weight:600}
+.tile{border-radius:10px;position:relative;background:#2A2A44}
+.badge{position:absolute;left:6px;bottom:6px;font-size:10px;font-weight:600;padding:3px 6px;border-radius:6px;background:rgba(0,0,0,.62);color:#fff}
+.sel{position:absolute;right:6px;top:6px;width:22px;height:22px;border-radius:11px;background:#4F46E5;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-sizing:border-box}
+.lbl{font-size:13px;color:#A1A1B5}
+.btn{border:0;border-radius:14px;padding:14px;font:600 15px Inter,sans-serif;background:#4F46E5;color:#fff;cursor:pointer}
+.ghost{background:#1A1A2E;color:#E5E5F0}
+</style>
+</helmet>
+<div style="width:1760px;height:1040px;box-sizing:border-box;padding:40px;background:#07070F;font-family:Inter,sans-serif;color:#F5F5FA;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;align-items:baseline;gap:16px">
+<h1 style="margin:0;font-size:32px;font-weight:700">S · Une feuille, quatre sources</h1>
+<p style="margin:0;font-size:15px;color:#A1A1B5">Scènes · Pellicule · Conversations · Kernel — une seule sélection, toutes sources confondues</p>
+</div>
+<div style="display:flex;gap:40px">
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">S2 + S3</b> · Feuille plein écran, source Scènes</div>
+<div class="ph">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;color:#C8C8DA">Annuler</span><b style="font-size:17px">Sources</b><span style="width:52px"></span></div>
+<div class="seg"><span class="on">Scènes</span><span>Pellicule</span><span>Conversations</span><span>Kernel</span></div>
+<div style="display:flex;gap:6px"><span class="chip on">Stories</span><span class="chip">Réels</span><span class="chip">Publications</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex:1">
+<div class="tile" style="aspect-ratio:9/16;background:#3B3470"><span class="badge">Story · 2 déc.</span><span class="sel">1</span></div>
+<div class="tile" style="aspect-ratio:9/16;background:#27435E"><span class="badge">Story · 30 nov.</span></div>
+<div class="tile" style="aspect-ratio:9/16;background:#5E3A2E"><span class="badge">Story · 28 nov.</span><span class="sel">2</span></div>
+<div class="tile" style="aspect-ratio:9/16;background:#2E5243"><span class="badge">Story · 21 nov.</span></div>
+<div class="tile" style="aspect-ratio:9/16;background:#46325A"><span class="badge">Story · 14 nov.</span></div>
+<div class="tile" style="aspect-ratio:9/16;background:#3A3A52"><span class="badge">Story · 9 nov.</span></div>
+</div>
+<div style="background:#1A1A2E;border-radius:16px;padding:10px;display:flex;align-items:center;gap:8px">
+<div style="width:40px;height:40px;border-radius:8px;background:#3B3470"></div>
+<div style="width:40px;height:40px;border-radius:8px;background:#5E3A2E"></div>
+<div style="width:40px;height:40px;border-radius:8px;background:#55607A;display:flex;align-items:center;justify-content:center;font-size:10px">PDF</div>
+<span style="flex:1;font-size:12px;color:#A1A1B5">2 Scènes · 1 Kernel</span>
+<button class="btn" style="padding:10px 14px">Envoyer (3)</button>
+</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">S3c</b> · Choix du mode d'envoi d'une Scène</div>
+<div class="ph" style="justify-content:flex-end;background:#0B0B14">
+<div style="position:absolute;inset:0;background:rgba(0,0,0,.45)"></div>
+<div style="position:relative;background:#1A1A2E;border-radius:28px;padding:20px;display:flex;flex-direction:column;gap:14px">
+<div style="width:36px;height:5px;border-radius:3px;background:#4A4A62;align-self:center"></div>
+<b style="font-size:17px">Ta story du 2 décembre</b>
+<div style="display:flex;gap:12px;align-items:center;background:#24243A;border-radius:16px;padding:12px;border:2px solid #6366F1">
+<div style="width:48px;height:84px;border-radius:8px;background:#3B3470"></div>
+<div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:15px">Envoyer la publication</b><span style="font-size:13px;color:#B4B4C8">Une carte qui ouvre la story. Elle suit ses vues, réactions et sa visibilité.</span></div>
+</div>
+<div style="display:flex;gap:12px;align-items:center;background:#24243A;border-radius:16px;padding:12px">
+<div style="width:48px;height:84px;border-radius:8px;background:#3B3470;position:relative"><span class="badge" style="font-size:8px">Origine</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:15px">Envoyer le média</b><span style="font-size:13px;color:#B4B4C8">Le fichier seul, avec la mention « Extrait de ma story du 2 déc. » qui mène à la publication.</span></div>
+</div>
+<button class="btn">Continuer</button>
+</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">S5</b> · Médias de mes conversations</div>
+<div class="ph">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;color:#C8C8DA">Annuler</span><b style="font-size:17px">Sources</b><span style="width:52px"></span></div>
+<div class="seg"><span>Scènes</span><span>Pellicule</span><span class="on">Conversations</span><span>Kernel</span></div>
+<input aria-label="Rechercher dans tous mes médias" placeholder="Rechercher dans tous mes médias" style="background:#1A1A2E;border:0;border-radius:12px;padding:10px 12px;font:14px Inter,sans-serif;color:#F5F5FA">
+<div style="display:flex;flex-direction:column;gap:2px">
+<div style="display:flex;gap:10px;align-items:center;padding:8px 4px;background:#1A1A2E;border-radius:12px"><div style="width:40px;height:40px;border-radius:20px;background:#6D5BD0"></div><div style="flex:1"><b style="font-size:14px">Awa</b><div style="font-size:12px;color:#A1A1B5">128 médias · hier</div></div><span style="font-size:18px;color:#A1A1B5;padding-right:6px">›</span></div>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 4px"><div style="width:40px;height:40px;border-radius:20px;background:#2F8F83"></div><div style="flex:1"><b style="font-size:14px">Famille</b><div style="font-size:12px;color:#A1A1B5">2 041 médias · 3 déc.</div></div><span style="font-size:18px;color:#A1A1B5;padding-right:6px">›</span></div>
+<div style="display:flex;gap:10px;align-items:center;padding:8px 4px"><div style="width:40px;height:40px;border-radius:20px;background:#C0713F"></div><div style="flex:1"><b style="font-size:14px">Équipe projet</b><div style="font-size:12px;color:#A1A1B5">57 médias · 1 déc.</div></div><span style="font-size:18px;color:#A1A1B5;padding-right:6px">›</span></div>
+</div>
+<div style="font-size:13px;font-weight:600;color:#C8C8DA">Awa · Médias</div>
+<div style="display:flex;gap:6px"><span class="chip on">Tout</span><span class="chip">Photos</span><span class="chip">Vidéos</span><span class="chip">Sons</span><span class="chip">Docs</span></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px">
+<div class="tile" style="aspect-ratio:1;background:#3E4A6B"></div><div class="tile" style="aspect-ratio:1;background:#5B4A3A"><span class="sel">3</span></div><div class="tile" style="aspect-ratio:1;background:#2E4F45"></div><div class="tile" style="aspect-ratio:1;background:#4A3B5E"><span class="badge">0:42</span></div>
+<div class="tile" style="aspect-ratio:1;background:#40405A"></div><div class="tile" style="aspect-ratio:1;background:#5A3A44"></div><div class="tile" style="aspect-ratio:1;background:#34506A"></div><div class="tile" style="aspect-ratio:1;background:#4E4A2E"></div>
+</div>
+<div style="font-size:11px;color:#A1A1B5">Vue unique, éphémère et flouté n'apparaissent jamais ici.</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div class="lbl"><b style="color:#fff">S7</b> · Un fichier quitte le Kernel</div>
+<div class="ph" style="justify-content:center;background:#0B0B14">
+<div style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div>
+<div style="position:relative;background:#1A1A2E;border-radius:24px;padding:22px;display:flex;flex-direction:column;gap:14px">
+<div style="width:44px;height:44px;border-radius:22px;background:#312E81;display:flex;align-items:center;justify-content:center">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C7D2FE" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>
+</div>
+<b style="font-size:18px">Ce fichier quitte ton Kernel</b>
+<p style="margin:0;font-size:14px;line-height:1.45;color:#C8C8DA">« Bilan-2026.pdf » sera déchiffré sur ton appareil puis envoyé à Awa. Elle en recevra une copie que ton code ne protège plus.</p>
+<div style="display:flex;gap:8px;align-items:center;background:#14321F;border-radius:12px;padding:10px 12px;font-size:13px;color:#86EFAC">Conversation chiffrée de bout en bout : Meeshy ne verra pas ce fichier.</div>
+<div style="display:flex;gap:8px;align-items:center;background:#3A2A10;border-radius:12px;padding:10px 12px;font-size:13px;color:#FCD34D">Variante non chiffrée : « Le serveur Meeshy pourra lire ce fichier. »</div>
+<button class="btn">Envoyer quand même</button>
+<button class="btn ghost">Annuler</button>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

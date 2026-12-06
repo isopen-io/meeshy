@@ -133,7 +133,7 @@ public struct MeeshyMedallion: View {
                 .foregroundStyle(ink)
                 .lineLimit(1)
         } else if let systemImage {
-            Image(systemName: systemImage)
+            Image(meeshySymbol: systemImage)
                 .resizable()
                 .scaledToFit()
                 .frame(width: CGFloat(recipe.glyphSize), height: CGFloat(recipe.glyphSize))

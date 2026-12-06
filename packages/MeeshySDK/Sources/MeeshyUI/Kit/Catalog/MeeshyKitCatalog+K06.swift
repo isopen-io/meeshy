@@ -1,5 +1,6 @@
 #if DEBUG
 import SwiftUI
+import MeeshySDK
 
 extension MeeshyKitCatalog {
     nonisolated static let entryK06 = MeeshyKitCatalogEntry(
@@ -58,7 +59,7 @@ private struct MeeshyToggleRowSample: View {
         case "bascule-fermee":
             MeeshyToggleRow("Muet", systemImage: "speaker.slash", accessory: .toggle(isOn: false), action: {})
         case "coche":
-            MeeshyToggleRow("Plage de Ngor", systemImage: "mappin", accessory: .check(isSelected: true), action: {})
+            MeeshyToggleRow("Plage de Ngor", systemImage: MeeshySymbol.pin, accessory: .check(isSelected: true), action: {})
         case "case":
             MeeshyToggleRow("Story", accessory: .checkbox(isChecked: true), action: {})
         case "chevron":

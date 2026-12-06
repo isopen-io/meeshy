@@ -121,6 +121,12 @@ const ENQUEUE_CALLS = [
   '_enqueueOfflineAttachmentReactionEvent',
   'enqueuePersonalVisibilityMark',
   'enqueueStarMark',
+  // #20306 — la quatrième famille de la porte inconditionnelle. L'ajouter ICI
+  // fait partie du lot qui l'écrit : la limite n°2 de ce doc-comment dit qu'un
+  // nom inconnu ÉCHAPPE, et un producteur neuf ne s'y inscrit pas tout seul.
+  // Son site enfile juste après une émission GARDÉE, donc le cliquet reste
+  // vert — c'est l'ordre qu'il garde, pas la présence du nom.
+  'enqueueViewOnceOpenedMark',
   'deliveryQueue.enqueue',
   'queue.enqueue',
   // DÉLÉGUÉS — ils enfilent pour le compte de leur appelant, donc une émission

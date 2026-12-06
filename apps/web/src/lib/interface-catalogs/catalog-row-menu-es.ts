@@ -23,6 +23,7 @@ const es = {
   'rowMenu.peek.failed': 'No se pudieron cargar los mensajes',
   'rowMenu.peek.expand': 'Todas las acciones',
   'rowMenu.back': 'Atrás',
+  'rowMenu.moreOptions': 'Más opciones',
   'rowMenu.block.title': '¿Bloquear este usuario?',
   'rowMenu.block.message': 'Esta persona ya no podrá enviarte mensajes. La conversación pasa a tus archivos.',
   'rowMenu.rename.title': 'Renombrar la conversación',

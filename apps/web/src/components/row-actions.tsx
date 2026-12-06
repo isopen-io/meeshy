@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import type { Conversation } from '@/lib/api/types';
@@ -18,11 +18,13 @@ import {
   type RowActionId,
   type RowConversationActions,
   type RowMenuDoors,
+  type RowMenuItem,
   type RowMenuMore,
   type RowReadingModeMenu,
   type RowSubmenu,
   type RowSubmenuChoice,
 } from '@/lib/view/row-actions';
+import { rowMenuSections, type RowMenuSectionId } from '@/lib/view/row-menu-sections';
 import { swallowNextClick } from '@/lib/view/swallow-next-click';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import type { ConversationFlags } from '@/lib/api/preferences';
@@ -113,7 +115,13 @@ const BUTTON_SIZE = 34;
  */
 const isRowMenuGlyph = (glyph: RowActionGlyphName): glyph is RowActionGlyphName & RowMenuGlyphName => glyph in ROW_MENU_GLYPHS;
 
+const ENVELOPE_BADGE = {
+  viewBox: ROW_MENU_GLYPHS.envelopeSimple.viewBox,
+  body: `${ROW_MENU_GLYPHS.envelopeSimple.body}<circle cx="212" cy="56" r="36"/>`,
+} as const;
+
 export function RowActionGlyph({ glyph, size }: { readonly glyph: RowActionGlyphName; readonly size: number }) {
+  if (glyph === 'envelopeBadge') return <GlyphSvg glyph={ENVELOPE_BADGE} size={size} />;
   if (glyph === 'videoCamera' || glyph === 'trash') return <GlyphSvg glyph={CALLS_GLYPHS[glyph]} size={size} />;
   if (isRowMenuGlyph(glyph)) return <GlyphSvg glyph={ROW_MENU_GLYPHS[glyph]} size={size} />;
   return <Glyph name={glyph} size={size} />;
@@ -125,13 +133,19 @@ export function RowActionGlyph({ glyph, size }: { readonly glyph: RowActionGlyph
  * la valeur courante). Le panneau ne connaît que cette forme : la navigation
  * clavier, le placement et le rendu ne se dédoublent pas pour les sous-menus.
  */
+type PanelSubmenu = RowSubmenu | 'more';
+
+const SEPARATED_SECTIONS: ReadonlySet<RowMenuSectionId> = new Set(['organize', 'more', 'departure']);
+
 type PanelEntry = {
   readonly key: string;
   readonly label: string;
   readonly glyph?: RowActionGlyphName;
   readonly leading?: 'back';
   readonly destructive?: true;
-  readonly submenu?: RowSubmenu;
+  readonly submenu?: PanelSubmenu;
+  readonly tile?: true;
+  readonly separatorBefore?: true;
   readonly checked?: boolean;
   readonly ariaLabel?: string;
   /** Listée, annoncée désactivée, sans effet — un mode que la conversation n'ouvre pas encore. */
@@ -188,7 +202,11 @@ type PeekLayout = { readonly frame: PeekSheetFrame; readonly initial: PeekDetent
 /** La peau d'une ligne : rouge qui retire (un filet au-dessus du premier), grise désactivée, en gras le retour. */
 function entryStyle(entry: PanelEntry, previous: PanelEntry | undefined): CSSProperties {
   if (entry.destructive === true) {
-    return { color: 'var(--color-error)', minHeight: 44, ...(previous?.destructive === true ? {} : { borderTop: '1px solid var(--color-edge)' }) };
+    return {
+      color: 'var(--color-error)',
+      minHeight: 44,
+      ...(previous?.destructive === true || entry.separatorBefore === true ? {} : { borderTop: '1px solid var(--color-edge)' }),
+    };
   }
   if (entry.disabled === true) return { color: 'var(--color-ios-ink-3)', minHeight: 44, cursor: 'default' };
   if (entry.leading === 'back') return { color: 'var(--color-ios-ink)', minHeight: 44, borderBottom: '1px solid var(--color-edge)', fontWeight: 700 };
@@ -209,6 +227,7 @@ export function RowActions({
   peek,
   actionsOf,
   peekOpener,
+  categoryOpener,
   doors,
   readingModeOf,
   tabStop = true,
@@ -235,6 +254,7 @@ export function RowActions({
   readonly actionsOf?: () => RowConversationActions;
   /** Le relais que `LensRow` remet à son `useLongPress`. */
   readonly peekOpener?: RowPeekOpener;
+  readonly categoryOpener?: MutableRefObject<(() => void) | null>;
   /** « Rechercher » et « Mode de lecture › » (#11226) — absentes, le menu ne les porte pas. */
   readonly doors?: RowMenuDoors;
   /**
@@ -264,13 +284,16 @@ export function RowActions({
       ...(doors === undefined ? {} : { doors }),
     });
   const items = itemsFor(verdict);
-  const [submenu, setSubmenu] = useState<RowSubmenu | null>(null);
+  const [submenu, setSubmenu] = useState<PanelSubmenu | null>(null);
   const [readingMenu, setReadingMenu] = useState<RowReadingModeMenu | undefined>(undefined);
   const submenuItemsOf = (next: RowSubmenu, reading: RowReadingModeMenu | undefined = readingMenu) =>
     rowSubmenuItems({ submenu: next, favorite: more?.favorite, categoryId, categories, language, ...(reading === undefined ? {} : { readingMode: reading }) });
   const [mode, setMode] = useState<'panel' | 'peek'>('panel');
   const [peekLayout, setPeekLayout] = useState<PeekLayout | null>(null);
-  const submenuTitle = submenu === null ? undefined : items.find((item) => item.submenu === submenu)?.label;
+  const sections = more === undefined ? null : rowMenuSections(items);
+  const moreItems = sections?.find((section) => section.section === 'more')?.items ?? [];
+  const moreLabel = rowMenuText(language, 'rowMenu.moreOptions');
+  const submenuTitle = submenu === null ? undefined : submenu === 'more' ? moreLabel : items.find((item) => item.submenu === submenu)?.label;
   const menuLabel = submenuTitle ?? translate(language, 'rowActions.menu');
   const peekIds = useId();
   const [box, setBox] = useState<{ top: number; right: number; width: number; maxHeight: number }>({
@@ -280,16 +303,40 @@ export function RowActions({
     maxHeight: 0,
   });
 
+  const actionEntry = (item: RowMenuItem): PanelEntry => ({
+    key: item.id,
+    label: item.label,
+    glyph: item.glyph,
+    ...(item.destructive === true ? { destructive: true as const } : {}),
+    ...(item.submenu === undefined ? {} : { submenu: item.submenu }),
+    select: () => (item.submenu === undefined ? choose(item.id) : enter(item.submenu)),
+  });
+  const moreEntry: PanelEntry = { key: 'more', label: moreLabel, glyph: 'dotsThree', submenu: 'more', select: () => enter('more') };
+  const mainEntries: readonly PanelEntry[] =
+    sections === null
+      ? items.map(actionEntry)
+      : sections.flatMap(({ section, items: sectionItems }) =>
+          (section === 'more' ? [moreEntry] : sectionItems.map(actionEntry)).map((entry, index) => ({
+            ...entry,
+            ...(section === 'header' ? { tile: true as const } : {}),
+            ...(index === 0 && SEPARATED_SECTIONS.has(section) ? { separatorBefore: true as const } : {}),
+          })),
+        );
+  const submenuEntries = (next: PanelSubmenu): readonly PanelEntry[] =>
+    next === 'more'
+      ? moreItems.map(actionEntry)
+      : submenuItemsOf(next).map((entry) => ({
+          key: entry.key,
+          label: entry.label,
+          checked: entry.checked,
+          ...(entry.destructive === true ? { destructive: true as const } : {}),
+          ...(entry.disabled === true ? { disabled: true as const, detail: entry.detail ?? '' } : {}),
+          select: () => (entry.disabled === true ? undefined : pick(entry.choice)),
+        }));
+
   const entries: readonly PanelEntry[] =
     submenu === null
-      ? items.map((item) => ({
-          key: item.id,
-          label: item.label,
-          glyph: item.glyph,
-          ...(item.destructive === true ? { destructive: true as const } : {}),
-          ...(item.submenu === undefined ? {} : { submenu: item.submenu }),
-          select: () => (item.submenu === undefined ? choose(item.id) : enter(item.submenu)),
-        }))
+      ? mainEntries
       : [
           {
             key: 'back',
@@ -298,14 +345,7 @@ export function RowActions({
             ariaLabel: `${rowMenuText(language, 'rowMenu.back')}, ${submenuTitle ?? ''}`,
             select: () => leave(),
           },
-          ...submenuItemsOf(submenu).map((entry) => ({
-            key: entry.key,
-            label: entry.label,
-            checked: entry.checked,
-            ...(entry.destructive === true ? { destructive: true as const } : {}),
-            ...(entry.disabled === true ? { disabled: true as const, detail: entry.detail ?? '' } : {}),
-            select: () => (entry.disabled === true ? undefined : pick(entry.choice)),
-          })),
+          ...submenuEntries(submenu),
         ];
 
   /**
@@ -379,6 +419,7 @@ export function RowActions({
     exitMs: mode === 'peek' ? 0 : LAYER_MOTION_MS,
     onScroll: () => setOpen(false),
     onResize: () => setOpen(false),
+    onEscape: () => stepBack(),
   });
 
   /* Refermé, le menu se rouvrira sur sa liste principale ; une loi chargée après la fermeture n'ouvre rien. */
@@ -392,18 +433,40 @@ export function RowActions({
    * ENTRER DANS UN SOUS-MENU, EN SORTIR (#10593) — le panneau se remplace et
    * le focus suit : sur la première entrée en entrant, sur la porte quittée
    * en sortant, pour qu'un lecteur d'écran ne perde jamais sa place.
+   *
+   * ET IL SE POSE AU COMMIT, JAMAIS À L'IMAGE SUIVANTE (#21834).
+   *
+   * Un `requestAnimationFrame` laissait UNE image pendant laquelle le
+   * sous-menu était monté et le focus NULLE PART : échanger les entrées
+   * démonte le bouton focalisé, donc `activeElement` retombe sur `body`.
+   * Mesuré au navigateur sur le `dist` — et une touche qui arrive là a `body`
+   * pour cible, donc elle ne traverse jamais le clavier du menu. Un lecteur
+   * d'écran, lui, perdait sa place le temps de cette image.
+   *
+   * C'est la leçon de #6319, que `roving-menu.ts` tire pour le MONTAGE de la
+   * couche sans l'avoir appliquée à l'ÉCHANGE du sous-menu : « le correctif
+   * est un ORDRE, jamais un délai de grâce ». Les refs sont assignées avant
+   * les effets de mise en page, donc l'effet ci-dessous voit les NOUVEAUX
+   * boutons.
    */
+  const pendingFocus = useRef<number | null>(null);
   const focusAt = (index: number) => {
     setActiveIndex(index);
-    requestAnimationFrame(() => itemRefs.current[index]?.focus());
+    pendingFocus.current = index;
   };
-  const show = (next: RowSubmenu, reading: RowReadingModeMenu | undefined) => {
+  useLayoutEffect(() => {
+    const index = pendingFocus.current;
+    if (index === null) return;
+    pendingFocus.current = null;
+    itemRefs.current[index]?.focus();
+  }, [submenu]);
+  const show = (next: PanelSubmenu, reading: RowReadingModeMenu | undefined) => {
     setReadingMenu(reading);
-    place(submenuItemsOf(next, reading).length + 1);
+    place((next === 'more' ? moreItems.length : submenuItemsOf(next, reading).length) + 1);
     setSubmenu(next);
     focusAt(0);
   };
-  const enter = (next: RowSubmenu) => {
+  const enter = (next: PanelSubmenu) => {
     if (next !== 'readingMode' || readingModeOf === undefined) return show(next, readingMenu);
     void readingModeOf().then(
       (reading) => (openRef.current ? show(next, reading) : undefined),
@@ -414,11 +477,24 @@ export function RowActions({
     const from = submenu;
     place();
     setSubmenu(null);
-    focusAt(Math.max(0, items.findIndex((item) => item.submenu === from)));
+    focusAt(Math.max(0, mainEntries.findIndex((entry) => entry.submenu === from)));
   };
   const pick = (choice: RowSubmenuChoice) => {
     onChoice?.(choice);
     closeAndFocusButton();
+  };
+
+  /**
+   * ÉCHAP REMONTE D'UN CRAN — UN SEUL SITE LE DÉCIDE (#21834).
+   *
+   * Le clavier du menu et le repli au document de `useRovingMenu` appellent
+   * CE crochet : écrite deux fois, la loi divergeait, et celle qui ignorait
+   * les sous-menus gagnait dès que le focus sortait du menu.
+   */
+  const stepBack = (): boolean => {
+    if (submenu === null) return false;
+    leave();
+    return true;
   };
 
   /** Flèche vers la fin de ligne : entrer ; vers le début : sortir — le sens
@@ -434,8 +510,14 @@ export function RowActions({
       return;
     }
     if (event.key === backward && submenu !== null) {
+      event.stopPropagation();
       event.preventDefault();
       leave();
+      return;
+    }
+    if (event.key === 'Escape' && stepBack()) {
+      event.stopPropagation();
+      event.preventDefault();
       return;
     }
     if (handleKey(event.key)) event.preventDefault();
@@ -501,6 +583,11 @@ export function RowActions({
   const gesture = useRef<(origin: PeekOrigin) => boolean>(openPeek);
   gesture.current = openPeek;
   if (peekOpener !== undefined) peekOpener.current = () => gesture.current('press');
+  if (categoryOpener !== undefined)
+    categoryOpener.current = () => {
+      openPanel();
+      show('moveTo', readingMenu);
+    };
   useEffect(() => {
     const row = buttonRef.current?.closest('li');
     if (row === null || row === undefined) return;
@@ -529,7 +616,7 @@ export function RowActions({
     closeAndFocusButton();
   };
 
-  const panelEntries = entries.map((entry, index) => (
+  const renderEntry = (entry: PanelEntry, index: number) => (
     <button
       key={entry.key}
       ref={(el) => {
@@ -549,8 +636,13 @@ export function RowActions({
         entry.select();
       }}
       {...(entry.destructive === true ? { 'data-destructive': 'true' } : {})}
-      className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-title font-medium"
-      style={entryStyle(entry, entries[index - 1])}
+      {...(entry.tile === true ? { 'data-row-menu-tile': '' } : {})}
+      className={
+        entry.tile === true
+          ? 'btn-press flex min-w-0 flex-col items-center justify-center gap-1 rounded-chip px-1 py-2 text-center text-check font-medium'
+          : 'flex w-full items-center gap-2.5 px-3 py-2 text-start text-title font-medium'
+      }
+      style={entry.tile === true ? { color: 'var(--color-ios-ink)', minHeight: 56, backgroundColor: 'var(--color-ios-surface)' } : entryStyle(entry, entries[index - 1])}
     >
       {entry.leading === 'back' ? (
         <span className="grid place-items-center rtl:-scale-x-100" style={{ color: 'var(--color-ios-ink-2)' }}>
@@ -581,7 +673,22 @@ export function RowActions({
         </span>
       ) : null}
     </button>
-  ));
+  );
+  const tileCount = entries.filter((entry) => entry.tile === true).length;
+  const separated = (entry: PanelEntry, index: number) =>
+    entry.separatorBefore === true
+      ? [<div key={`${entry.key}-separator`} role="separator" className="my-1 h-px" style={{ backgroundColor: 'var(--color-edge)' }} />, renderEntry(entry, index)]
+      : [renderEntry(entry, index)];
+  const panelEntries = [
+    ...(tileCount === 0
+      ? []
+      : [
+          <div key="tiles" role="none" data-row-menu-tiles className="grid grid-cols-3 gap-1.5 px-2 py-1">
+            {entries.slice(0, tileCount).map(renderEntry)}
+          </div>,
+        ]),
+    ...entries.slice(tileCount).flatMap((entry, offset) => separated(entry, offset + tileCount)),
+  ];
 
   return (
     /**

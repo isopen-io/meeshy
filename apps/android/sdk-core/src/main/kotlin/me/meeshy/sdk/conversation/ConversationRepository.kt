@@ -4,6 +4,7 @@ import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import me.meeshy.core.database.MeeshyDatabase
@@ -81,6 +82,8 @@ class ConversationRepository @Inject constructor(
     syncDelta: SyncDeltaFetching = SyncDeltaFetching.None,
     /** #18926 — shared with every live writer, read gestures included: what it writes during a sweep survives its page. */
     private val liveJournal: ConversationLiveJournal = ConversationLiveJournal(),
+    /** #21923 — chaque conversation décodée ici, gardée pour l'image d'ouverture de son fil. */
+    private val openingMemory: ConversationOpeningMemory = ConversationOpeningMemory(),
 ) {
     /** conversationId → instant this client created it ([RecentlyCreatedMerge]); guarded by itself. */
     private val recentlyCreated = mutableMapOf<String, Long>()
@@ -106,6 +109,7 @@ class ConversationRepository @Inject constructor(
         syncDelta = syncDelta,
         journal = liveJournal,
         pendingGestures = OutboxPendingConversationGestures(database.outboxDao()),
+        decoded = openingMemory::rememberConversations,
     )
 
     /**
@@ -132,7 +136,7 @@ class ConversationRepository @Inject constructor(
      */
     fun conversationStream(id: String): Flow<ApiConversation?> =
         conversationDao.observeById(id).map { row ->
-            row?.let { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }
+            row?.let { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }?.also(openingMemory::rememberConversation)
         }
 
     /**
@@ -186,6 +190,14 @@ class ConversationRepository @Inject constructor(
     suspend fun recentCachedConversations(limit: Int = RECENT_WINDOW): List<ApiConversation> =
         conversationDao.recentByUpdatedAt(limit)
             .map { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }
+
+    /**
+     * #22174 — lit et décode le cache de la liste hors du fil principal, sans réseau : la mémoire d'ouverture tient
+     * alors la liste quand l'écran se compose, et sa première image montre les rangées au lieu d'une zone vide.
+     */
+    suspend fun warmListMemory() {
+        cacheSource.observe().first()
+    }
 
     /** Explicit refresh (pull-to-refresh / retry): joins the sweep in flight, if any. Throws on failure. */
     suspend fun refresh() {

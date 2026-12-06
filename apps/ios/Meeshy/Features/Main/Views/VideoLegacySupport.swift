@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import AVKit
 import AVFoundation
 import MeeshySDK
@@ -8,6 +9,21 @@ import MeeshyUI
 //
 // Moved from MeeshySDK when its legacy fullscreen player was deleted (Phase 5).
 // Used by AppDelegate to honour orientation-lock requests from fullscreen video.
+
+/// **L'écran ne tourne que pour une vidéo en plein écran.**
+///
+/// Le masque est une fonction de ce que le moteur partagé déclare
+/// (`holdsFullscreenVideo`) : aucune surface ne lève ni ne repose le verrou
+/// elle-même, donc aucune ne peut oublier de le rendre.
+nonisolated enum OrientationLockRule {
+    static func mask(fullscreenVideoHeld: Bool) -> UIInterfaceOrientationMask {
+        fullscreenVideoHeld ? .allButUpsideDown : .portrait
+    }
+
+    /// Le verrou se repose après la page, pas pendant le glissement qui mène
+    /// d'une vidéo à une image : la rotation ne coupe pas un geste en cours.
+    static let relockDelay: Duration = .milliseconds(450)
+}
 
 @MainActor
 final class OrientationManager: ObservableObject {
@@ -20,12 +36,39 @@ final class OrientationManager: ObservableObject {
 
     @Published var orientationLock: UIInterfaceOrientationMask = .portrait
 
-    private init() {}
+    private var holdSubscription: AnyCancellable?
+    private var relockTask: Task<Void, Never>?
 
-    func unlock() {
-        orientationLock = .allButUpsideDown
+    private init() {
+        holdSubscription = SharedAVPlayerManager.shared.$holdsFullscreenVideo
+            .removeDuplicates()
+            .sink { [weak self] held in self?.fullscreenVideoChanged(held: held) }
     }
 
+    private func fullscreenVideoChanged(held: Bool) {
+        relockTask?.cancel()
+        relockTask = nil
+        let mask = OrientationLockRule.mask(fullscreenVideoHeld: held)
+        guard !held else { return apply(mask) }
+        relockTask = Task { [weak self] in
+            guard await cancellableSleep(for: OrientationLockRule.relockDelay) else { return }
+            self?.apply(mask)
+        }
+    }
+
+    private func apply(_ mask: UIInterfaceOrientationMask) {
+        guard orientationLock != mask else { return }
+        orientationLock = mask
+        // Le masque est celui de l'app entière : chaque fenêtre visible le relit,
+        // par la seule marche des scènes du dépôt (`DeviceLayout`).
+        DeviceLayout.allVisibleWindows.forEach { window in
+            var controller = window.rootViewController
+            while let current = controller {
+                current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                controller = current.presentedViewController
+            }
+        }
+    }
 }
 
 // MARK: - FullscreenAVPlayerLayerView

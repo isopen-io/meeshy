@@ -168,6 +168,24 @@ final class ProfileCircleViewModel: ObservableObject {
         effectiveToolLevel >= RelationFeature.healthFall.minimumLevel
     }
 
+    /// « Le prévenir si je ne me sens pas bien » (#18749) : entre Sangs (`health.unwell`), coché par défaut une fois mon
+    /// accord donné, retirable, jamais verrouillé.
+    var offersUnwell: Bool {
+        effectiveToolLevel >= RelationFeature.healthUnwell.minimumLevel
+    }
+
+    /// « Partager mes pas du jour avec {nom} » (#18750) : entre Sangs (`health.activity`), coché par défaut une fois mon
+    /// accord donné, retirable, jamais verrouillé.
+    var offersDailyActivity: Bool {
+        effectiveToolLevel >= RelationFeature.healthActivity.minimumLevel
+    }
+
+    /// « Lui montrer quand je suis dispo pour un appel » (#18743) : dès Ami (`presence.callAvailability`), coché par
+    /// défaut, retirable, jamais verrouillé.
+    var offersCallAvailability: Bool {
+        effectiveToolLevel >= RelationFeature.presenceCallAvailability.minimumLevel
+    }
+
     private var effectiveToolLevel: RelationLevel {
         max(shownLevel ?? .public, toolLevel ?? .public)
     }
@@ -360,10 +378,13 @@ final class ProfileCircleViewModel: ObservableObject {
 
     // MARK: - Une proposition reçue (#19449, planche `Autre-Cercle`)
 
-    /// La première page des demandes reçues, filtrée sur CETTE personne : la passerelle ne filtre pas encore par
-    /// expéditeur (#19450). Une liste non servie garde ce que le cache a peint.
+    /// Les demandes reçues en attente de CETTE personne, filtrées par la passerelle (#19450) : la fiche ne transporte
+    /// plus les demandes des autres, et une proposition ne se perd plus au-delà de la première page. Une liste non
+    /// servie garde ce que le cache a peint.
     private func loadReceivedProposal(cached: [FriendRequest]) async {
-        let served = try? await friendService.receivedRequests(offset: 0, limit: Self.requestsPage)
+        let served = try? await friendService.friendRequests(
+            direction: .received, status: "pending", q: nil, peerId: userId, cursor: nil, limit: Self.requestsPage
+        )
         paintProposal(from: served?.data ?? cached)
     }
 

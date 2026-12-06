@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:community": {
+      "resDir": "feature/community/src/main/res",
+      "entries": [
+        {
+          "catalog": "ui",
+          "iosKey": "community.leave.confirm.keepsConversations",
+          "androidName": "community_leave_confirm_keeps_conversations",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

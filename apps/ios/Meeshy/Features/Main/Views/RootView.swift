@@ -124,6 +124,9 @@ struct RootView: View {
     /// La géométrie mesurée par le conteneur des boutons : l'échelle du menu et
     /// l'ancre des réels lisent la même.
     @State private var floatingGeometry: FloatingButtonGeometry?
+    /// Une liste défilée sous les disques les efface jusqu'à son retour en haut (#22115). Tenu en `@State` :
+    /// seul le chrome flottant l'observe, la racine ne se redessine pas quand il bascule.
+    @State private var floatingDiscsYield = FloatingDiscsYield()
     /// L'onboarding recouvre le chrome ; les boutons flottants, posés au-dessus
     /// du chrome, s'effacent tant qu'il est là.
     @ObservedObject private var onboardingPresence: OnboardingPresenceSignal
@@ -193,9 +196,8 @@ struct RootView: View {
                 ) }
                 .equatable()
                 .navigationBarHidden(true)
-                // Les 27 écrans vivent dans `RootRouteDestination` (#5837) : le
-                // `switch` entrait sinon, avec la chaîne de chaque cas, dans le
-                // type concret de ce `body`.
+                // Les 27 écrans vivent dans `RootRouteDestination` (#5837) : le `switch` entrait
+                // sinon, avec la chaîne de chaque cas, dans le type concret de ce `body`.
                 .navigationDestination(for: Route.self) { route in
                     RootRouteDestination(
                         route: route,
@@ -207,6 +209,7 @@ struct RootView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.clear)
+            .publishesFloatingDiscs(floatingDiscFrames, yield: floatingDiscsYield)
             .opacity(reelsCoverScreen ? 0 : 1)
 
             // 3. Feed overlay — retenu une fois ouvert : le cacher ne le
@@ -336,7 +339,7 @@ struct RootView: View {
             statusViewModel: statusViewModel,
             conversationViewModel: conversationViewModel,
             showSharePicker: $showSharePicker,
-            showNewConversation: $showNewConversation,
+            showNewConversation: $showNewConversation, storyZoomNamespace: storyZoomNamespace,
             showFeed: $showFeed,
             feedWasVisibleBeforeNav: $feedWasVisibleBeforeNav,
             deepLinkRouter: deepLinkRouter,
@@ -716,6 +719,11 @@ struct RootView: View {
     }
 
     func handlePushNotificationTap(_ payload: NotificationPayload) {
+        let router = self.router
+        if CircleSignalPushTap.open(payload, conversations: conversationViewModel.conversations, router: router,
+                                    openConversation: { router.navigateToConversation($0) }) { return }
+        if CallAvailabilityPushTap.open(payload, conversations: conversationViewModel.conversations, router: router,
+                                        openConversation: { router.navigateToConversation($0) }) { return }
         notificationNavigator.navigateFromNotification(NotificationNavContext(from: payload))
     }
 
@@ -753,6 +761,14 @@ struct RootView: View {
     private var floatingChrome: some View {
         ZStack { floatingChromeContent }
             .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: floatingChromeIsShown)
+            .modifier(YieldsToScrolledList(signal: floatingDiscsYield))
+    }
+
+    /// Les listes des écrans de premier niveau commencent sous les disques au repos (#22115) ; publiés même
+    /// sous un écran profond, pour qu'au retour la liste ne saute pas pendant la transition. Une feuille
+    /// qui recouvre les disques les retire (`coversFloatingDiscs()`).
+    private var floatingDiscFrames: [CGRect] {
+        floatingGeometry?.discFrames(feedStorage: feedButtonPosition, menuStorage: menuButtonPosition) ?? []
     }
 
     private var floatingChromeIsShown: Bool {

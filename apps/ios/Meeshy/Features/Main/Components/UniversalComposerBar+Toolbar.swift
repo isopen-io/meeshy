@@ -48,10 +48,11 @@ extension UniversalComposerBar {
                 permanentEffectsToggleButton
             }
 
-            // **Le sticker à la place de l'humeur** (#9082): l'indicateur passif de tonalité laisse sa place à
-            // la porte du sélecteur de stickers — rendue seulement si l'hôte
-            // sait l'ouvrir (loi 4).
-            if let openStickers = resolvedOnStickerPicker {
+            // **Le sticker à la place de l'humeur** (#9082) — sauf si le (+) visible a l'onglet
+            // Stickers (#22113, loi 1) : derrière un (+) caché (aperçu), l'onglet n'est pas un chemin.
+            if ComposerGlassDoors.offersStickerDoor(opensSheet: resolvedOnStickerPicker != nil,
+                                                    drawerServesStickers: resolvedShowAttachment && resolvedStickerDrawer != nil),
+               let openStickers = resolvedOnStickerPicker {
                 glassDoorButton(
                     symbol: "rectangle.portrait.on.rectangle.portrait.angled",
                     label: String(localized: "composer.attach.sticker", defaultValue: "Sticker", bundle: .main),
@@ -75,11 +76,10 @@ extension UniversalComposerBar {
             }
 
             // **La caméra à l'angle droit du verre** (#9082), juste avant le ⌄ ;
-            // la photothèque (images ET vidéos) à côté d'elle (#9120).
+            // son appui long ouvre la photothèque (#22113, loi 3).
             // Construites ICI, sur le fil principal : le `ForEach` ne fait que
             // les relire (#9456, `AsyncRenderRow`).
-            ForEach(ComposerGlassDoors.trailing(offersLibrary: onPhotoLibrary != nil,
-                                                offersCamera: resolvedOnCamera != nil,
+            ForEach(ComposerGlassDoors.trailing(offersCamera: resolvedOnCamera != nil,
                                                 offersFold: resolvedFoldControl != nil)
                         .map { AsyncRenderRow(id: $0, content: trailingGlassDoor($0)) },
                     content: asyncRenderRowContent)
@@ -89,24 +89,15 @@ extension UniversalComposerBar {
     @ViewBuilder
     private func trailingGlassDoor(_ door: ComposerGlassDoors.TrailingDoor) -> some View {
         switch door {
-        case .library:
-            if let openLibrary = onPhotoLibrary {
-                glassDoorButton(
-                    symbol: "photo.on.rectangle.angled",
-                    label: String(localized: "composer.attach.photo", defaultValue: "Photos", bundle: .main),
-                    action: openLibrary)
-            }
         case .camera:
             if let openCamera = resolvedOnCamera {
-                glassDoorButton(
-                    symbol: "camera.fill",
-                    label: String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main),
-                    action: openCamera)
+                ComposerCameraDoorButton(tint: iconTint, onInteraction: onAnyInteraction,
+                                         onCamera: openCamera, onLongPress: onPhotoLibrary)
             }
         case .fold:
             if let fold = resolvedFoldControl {
                 foldButton(fold)
-                    .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .topTrailing)))
+                    .meeshyPopTransition(scale: 0.8, anchor: .topTrailing)
             }
         }
     }
@@ -126,11 +117,11 @@ extension UniversalComposerBar {
                 .font(.footnote.weight(.bold))
                 .foregroundColor(iconTint)
                 .frame(width: 30, height: 30)
-                .adaptiveLiquidGlass(in: Circle(), interactive: true)
+                .meeshyGlass(in: Circle(), isInteractive: true)
                 .frame(width: ComposerBottomClearance.doorDiameter, height: ComposerBottomClearance.doorDiameter)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MeeshyGlassPressStyle())
         .padding(.vertical, -7)
         .accessibilityLabel(fold.label)
         .accessibilityHint(fold.hint ?? "")
@@ -144,12 +135,7 @@ extension UniversalComposerBar {
             HapticFeedback.light()
             action()
         } label: {
-            Image(systemName: symbol)
-                .font(.callout.weight(ComposerGlassDoors.glyphWeight))
-                .foregroundColor(iconTint)
-                .frame(width: 30, height: 30)
-                .frame(width: ComposerBottomClearance.doorDiameter, height: ComposerBottomClearance.doorDiameter)
-                .contentShape(Rectangle())
+            ComposerGlassDoorGlyph(symbol: symbol, tint: iconTint)
         }
         .buttonStyle(.plain)
         .padding(.vertical, -7)
@@ -228,8 +214,9 @@ extension UniversalComposerBar {
 // sa largeur ne dépasse jamais celle proposée.
 
 /// **L'angle droit du verre** (#9082) : la caméra se pose juste avant le ⌄,
-/// la photothèque à côté d'elle (#9120), et chaque porte n'existe que si
-/// l'hôte sait l'ouvrir. Leur glyphe, plus grand que celui des icônes de
+/// et chaque porte n'existe que si l'hôte sait l'ouvrir. La photothèque n'a
+/// plus de porte à elle : l'appui long sur la caméra l'ouvre (#22113, loi 3 de
+/// `docs/product/barre-de-saisie-vue-finale.md`). Leur glyphe, plus grand que celui des icônes de
 /// gauche (`.caption` semibold), prend un trait `.regular` pour garder la même
 /// épaisseur perçue (#9173).
 /// **Le ⌄ pendant une prise vocale** (#9893). La barre d'outils, qui le porte,
@@ -245,14 +232,121 @@ nonisolated enum ComposerFoldPlacement {
 nonisolated enum ComposerGlassDoors {
     static let glyphWeight: Font.Weight = .regular
 
-    enum TrailingDoor: Hashable, Sendable {
-        case library
+    enum TrailingDoor: Hashable, Sendable, CaseIterable {
         case camera
         case fold
     }
 
-    static func trailing(offersLibrary: Bool, offersCamera: Bool, offersFold: Bool) -> [TrailingDoor] {
-        (offersLibrary ? [.library] : []) + (offersCamera ? [.camera] : []) + (offersFold ? [.fold] : [])
+    static func trailing(offersCamera: Bool, offersFold: Bool) -> [TrailingDoor] {
+        (offersCamera ? [.camera] : []) + (offersFold ? [.fold] : [])
+    }
+
+    /// La porte sticker de la rangée n'existe que pour un hôte dont le tiroir
+    /// du (+) n'a pas d'onglet Stickers (#22113, loi 1).
+    static func offersStickerDoor(opensSheet: Bool, drawerServesStickers: Bool) -> Bool {
+        opensSheet && !drawerServesStickers
+    }
+}
+
+/// Le glyphe d'une porte de la bande (#9082) : 30 pt au trait des outils,
+/// cible de 44 pt, à la couleur servie.
+struct ComposerGlassDoorGlyph: View {
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.callout.weight(ComposerGlassDoors.glyphWeight))
+            .foregroundColor(tint)
+            .frame(width: 30, height: 30)
+            .frame(width: ComposerBottomClearance.doorDiameter, height: ComposerBottomClearance.doorDiameter)
+            .contentShape(Rectangle())
+    }
+}
+
+/// **La caméra de l'angle, deux gestes** (#22113) : le toucher ouvre la
+/// caméra ; l'appui long, la photothèque. Le relâcher d'un appui long n'ouvre
+/// pas AUSSI la caméra.
+nonisolated enum ComposerCameraPress {
+    static let longPressDuration: Double = 0.5
+    static let longPressMaxMovement: CGFloat = 10
+
+    static func tapOpensCamera(longPressFired: Bool) -> Bool {
+        !longPressFired
+    }
+}
+
+/// La porte caméra : un toucher, un appui long (si l'hôte sait ouvrir la
+/// photothèque) et, pour VoiceOver, l'action nommée qui le double (loi 1).
+struct ComposerCameraDoorButton: View {
+    let tint: Color
+    let onInteraction: (() -> Void)?
+    let onCamera: () -> Void
+    let onLongPress: (() -> Void)?
+
+    @State private var longPressFired = false
+
+    var body: some View {
+        Button(action: tap) {
+            ComposerGlassDoorGlyph(symbol: "camera.fill", tint: tint)
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -7)
+        .modifier(ComposerCameraLongPress(perform: onLongPress.map { open in { fireLongPress(open) } },
+                                          onPressBegan: { longPressFired = false }))
+        .accessibilityLabel(String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main))
+        .modifier(ComposerCameraLibraryAction(perform: onLongPress.map { open in { onInteraction?(); open() } }))
+    }
+
+    private func tap() {
+        guard ComposerCameraPress.tapOpensCamera(longPressFired: longPressFired) else {
+            longPressFired = false
+            return
+        }
+        onInteraction?()
+        HapticFeedback.light()
+        onCamera()
+    }
+
+    private func fireLongPress(_ open: () -> Void) {
+        longPressFired = true
+        onInteraction?()
+        HapticFeedback.medium()
+        open()
+    }
+}
+
+private struct ComposerCameraLongPress: ViewModifier {
+    let perform: (() -> Void)?
+    let onPressBegan: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let perform {
+            content.simultaneousGesture(
+                LongPressGesture(minimumDuration: ComposerCameraPress.longPressDuration,
+                                 maximumDistance: ComposerCameraPress.longPressMaxMovement)
+                    .onChanged { _ in onPressBegan() }
+                    .onEnded { _ in perform() }
+            )
+        } else {
+            content
+        }
+    }
+}
+
+private struct ComposerCameraLibraryAction: ViewModifier {
+    let perform: (() -> Void)?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let perform {
+            content.accessibilityAction(named: Text(String(localized: "composer.a11y.openFullLibrary",
+                                                           defaultValue: "Ouvrir toute la photothèque",
+                                                           bundle: .main)), perform)
+        } else {
+            content
+        }
     }
 }
 

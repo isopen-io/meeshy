@@ -21,6 +21,8 @@ struct ComposerCapturePreview: View {
     /// détacher sans laisser un écran noir (#9349).
     @State private var metalHasFrame = false
 
+    /// L'alerte thermique s'ÉCRIT dans la capsule d'état du chrome (OPUS-19) ; l'aperçu
+    /// garde son annonce VoiceOver, qu'une prise la cache à l'écran ou non.
     private var showsThermalNotice: Bool {
         !session.phase.isEditing
             && ComposerCaptureSurfaceRule.showsThermalNotice(look: session.look, budget: session.thermalBudget)
@@ -92,18 +94,6 @@ struct ComposerCapturePreview: View {
                                     .frame(width: toile.width, height: toile.height)
                                     .clipped()
                                     .transition(.opacity)
-                            }
-                            if showsThermalNotice {
-                                VStack {
-                                    Text(ComposerCaptureCopy.thermalNotice)
-                                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, MeeshySpacing.md)
-                                        .padding(.vertical, MeeshySpacing.sm)
-                                        .adaptiveLiquidGlass(in: Capsule())
-                                        .padding(.top, MeeshySpacing.xl * 2)
-                                    Spacer()
-                                }
                             }
                         }
                     }
@@ -282,7 +272,6 @@ struct ComposerCaptureChrome: View {
             if !finishing, session.offersEditPlayback { editPlayback }
             if showsChrome { cropPresets }
             ComposerEditTextLayer(session: session, board: session.retouchTexts)
-            if !typing, showsChrome { ComposerCaptureGestureHint(session: session) }
             libraryTouchCatcher
             VStack(spacing: 0) {
                 // Toujours montée : une rangée retirée peut rester peinte le temps
@@ -291,6 +280,8 @@ struct ComposerCaptureChrome: View {
                     .allowsHitTesting(showsTopRow)
                     .accessibilityHidden(!showsTopRow)
                     .overlay(alignment: .topTrailing) { ComposerCropCancelButton(session: session) }
+                // Une seule ligne d'état, sous la rangée haute (OPUS-19).
+                if showsChrome { ComposerCaptureStatusCapsule(session: session, timer: session.selfTimer, typing: typing) }
                 Spacer(minLength: 0)
                 if showsChrome { bottomRow }
             }
@@ -691,6 +682,7 @@ struct ComposerCaptureChrome: View {
         }
         .onDisappear { session.selfTimer.cancel() }
         .modifier(ComposerCaptureAnnouncer(camera: session.camera, stage: session.stage))
+        .modifier(ComposerFaceUprightFeed(feed: session.camera.liveFeed))
     }
 
     @ViewBuilder private var focusRing: some View {

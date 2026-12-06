@@ -140,8 +140,9 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
             await myCommunities.remove(communityId)
             await loadServed()
         case (false, true):
+            let reader = currentUserId()
             await forgetCachedPosts()
-            if let joined = await loadServed(), isMember { await myCommunities.add(joined) }
+            if let joined = await loadServed() { await addToMyCommunities(joined, joinedBy: reader) }
         default:
             return
         }
@@ -198,6 +199,12 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         joinDeclinedUntil = isMember ? nil : apiCommunity.joinDeclinedUntil(now: now())
     }
 
+    /// Publier dans la communauté (#21455) : la règle de la passerelle
+    /// (`mayPublishInCommunity`), lue sur l'appartenance servie.
+    var mayPublish: Bool {
+        CommunityPublication.offersCreation(isMember: isMember, isCreator: isCreator)
+    }
+
     /// Le créateur vaut admin quand aucun rôle n'est tenu.
     private func adopt(role served: MemberRole?) {
         let role = served ?? (isCreator ? .admin : nil)
@@ -213,6 +220,7 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
     /// qui arrive par `community:member-joined`.
     func joinCommunity() async {
         guard !joinRequestPending, !isDeclined else { return }
+        let reader = currentUserId()
         let asksForEntry = requiresJoinApproval
         joinRefusal = nil
         if asksForEntry { joinRequestPending = true } else { isLoading = true }
@@ -226,7 +234,7 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
                 joinRequestPending = false
                 await forgetCachedPosts()
                 // #18935 — la bande Communautés et le partage la voient au retour.
-                if let joined = await loadServed(), isMember { await myCommunities.add(joined) }
+                if let joined = await loadServed() { await addToMyCommunities(joined, joinedBy: reader) }
             }
         } catch {
             joinRequestPending = false
@@ -256,6 +264,14 @@ final class CommunityDetailViewModel: ObservableObject, CommunityDetailModeling 
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// #19311 — « mes communautés » est celle du compte qui a fait le geste :
+    /// un compte changé pendant l'aller-retour ne reçoit pas la communauté de
+    /// l'autre (le magasin partagé est celui du compte CONNECTÉ à l'écriture).
+    private func addToMyCommunities(_ joined: APICommunity, joinedBy reader: String) async {
+        guard isMember, currentUserId() == reader else { return }
+        await myCommunities.add(joined)
     }
 
     /// #16878 — les publications de l'onglet sont lues sous le rôle du

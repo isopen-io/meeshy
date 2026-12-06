@@ -1,11 +1,20 @@
 package me.meeshy.app.chat
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,6 +42,10 @@ import me.meeshy.feature.chat.R
 import me.meeshy.sdk.link.LinkMetadata
 import me.meeshy.sdk.link.LinkPreviewParser
 import me.meeshy.sdk.link.LinkPreviewState
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyThemeTokens
@@ -61,9 +75,9 @@ internal fun LinkPreviewCard(
     if (state is LinkPreviewState.None) return
 
     Box(
-        // Dans la bulle (iOS `BubbleLinkEmbed`), la carte suit le texte à 8 dp sans gouttière.
+        // Dans la bulle (iOS `BubbleLinkEmbed`), la carte suit le texte à 4 dp sans gouttière.
         modifier = if (inBubble) {
-            modifier.padding(top = MeeshySpacing.sm)
+            modifier.padding(top = MeeshySpacing.xs)
         } else {
             modifier
                 .fillMaxWidth()
@@ -71,30 +85,44 @@ internal fun LinkPreviewCard(
         },
         contentAlignment = if (isOutgoing) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        when (state) {
-            is LinkPreviewState.None -> Unit
-            is LinkPreviewState.Loading -> LinkChip(
-                accentColor = accentColor,
-                host = LinkPreviewParser.hostOf(state.url) ?: state.url,
-                subtitle = state.url,
-                dim = true,
-                ink = ink,
-                onClick = { onOpenUrl(state.url) },
-            )
-            is LinkPreviewState.BareLink -> LinkChip(
-                accentColor = accentColor,
-                host = LinkPreviewParser.hostOf(state.url) ?: state.url,
-                subtitle = state.url,
-                dim = false,
-                ink = ink,
-                onClick = { onOpenUrl(state.url) },
-            )
-            is LinkPreviewState.Card -> RichLinkCard(
-                metadata = state.metadata,
-                accentColor = accentColor,
-                ink = ink,
-                onClick = { onOpenUrl(state.metadata.id) },
-            )
+        val reduce = LocalReduceMotion.current
+        AnimatedContent(
+            targetState = state,
+            contentKey = { it::class },
+            contentAlignment = if (isOutgoing) Alignment.CenterEnd else Alignment.CenterStart,
+            transitionSpec = {
+                meeshyContentTransform(
+                    reduce,
+                    fadeIn(MeeshyMotion.springDefault()) togetherWith fadeOut(MeeshyMotion.springDefault()),
+                ).using(SizeTransform(clip = false) { _, _ -> MeeshyMotion.springDefault() })
+            },
+            label = "link-preview",
+        ) { shown ->
+            when (shown) {
+                is LinkPreviewState.None -> Unit
+                is LinkPreviewState.Loading -> LinkChip(
+                    accentColor = accentColor,
+                    host = LinkPreviewParser.hostOf(shown.url) ?: shown.url,
+                    subtitle = shown.url,
+                    dim = true,
+                    ink = ink,
+                    onClick = { onOpenUrl(shown.url) },
+                )
+                is LinkPreviewState.BareLink -> LinkChip(
+                    accentColor = accentColor,
+                    host = LinkPreviewParser.hostOf(shown.url) ?: shown.url,
+                    subtitle = shown.url,
+                    dim = false,
+                    ink = ink,
+                    onClick = { onOpenUrl(shown.url) },
+                )
+                is LinkPreviewState.Card -> RichLinkCard(
+                    metadata = shown.metadata,
+                    accentColor = accentColor,
+                    ink = ink,
+                    onClick = { onOpenUrl(shown.metadata.id) },
+                )
+            }
         }
     }
 }
@@ -116,6 +144,7 @@ private fun LinkChip(
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
         modifier = Modifier
             .widthIn(max = 280.dp)
+            .pressable()
             .clip(RoundedCornerShape(MeeshyRadius.md))
             .background(accentColor.copy(alpha = 0.10f * alpha))
             .clickable(onClickLabel = openLabel, onClick = onClick)
@@ -147,6 +176,11 @@ private fun LinkChip(
     }
 }
 
+/**
+ * La carte riche, port d'iOS `LinkPreviewCard.populatedCard` (#21927) : HORIZONTALE — une barre d'accent de 3 dp, le
+ * site, le titre et la description, puis la vignette og:image de 72 × 72 à droite —, 64 dp de hauteur au moins, rayon
+ * 10. Sans image web rendable (absente, `data:`), la vignette s'efface et le texte prend la place.
+ */
 @Composable
 private fun RichLinkCard(
     metadata: LinkMetadata,
@@ -156,29 +190,48 @@ private fun RichLinkCard(
 ) {
     val tokens = MeeshyTheme.tokens
     val openLabel = stringResource(R.string.chat_link_open)
-    Column(
+    Row(
         modifier = Modifier
+            .testTag(LinkCardTag)
             .widthIn(max = 280.dp)
-            .clip(RoundedCornerShape(MeeshyRadius.md))
+            .heightIn(min = LinkCardMinHeight)
+            .height(IntrinsicSize.Min)
+            .pressable()
+            .clip(RoundedCornerShape(MeeshyRadius.sm))
             .background(accentColor.copy(alpha = 0.10f))
             .clickable(onClickLabel = openLabel, onClick = onClick),
     ) {
-        // Hero image band — only for an http/https og:image (the pure [LinkMetadata.renderableImageUrl]
-        // decision guards against data:/blank URLs). A missing image collapses the band entirely.
+        Box(
+            Modifier
+                .width(LinkAccentBarWidth)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(2.dp))
+                .background(accentColor),
+        )
+        RichLinkBody(
+            metadata = metadata,
+            accentColor = accentColor,
+            tokens = tokens,
+            ink = ink,
+            modifier = Modifier.weight(1f),
+        )
         metadata.renderableImageUrl?.let { imageUrl ->
             AsyncImage(
                 model = imageUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(140.dp)
+                    .testTag(LinkThumbnailTag)
+                    .size(LinkThumbnailSide)
                     .background(accentColor.copy(alpha = 0.08f)),
             )
         }
-        RichLinkBody(metadata = metadata, accentColor = accentColor, tokens = tokens, ink = ink)
     }
 }
+
+private val LinkCardMinHeight = 64.dp
+private val LinkAccentBarWidth = 3.dp
+private val LinkThumbnailSide = 72.dp
 
 @Composable
 private fun RichLinkBody(
@@ -186,10 +239,11 @@ private fun RichLinkBody(
     accentColor: Color,
     tokens: MeeshyThemeTokens,
     ink: Color?,
+    modifier: Modifier = Modifier,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        modifier = Modifier.padding(MeeshySpacing.md),
+        modifier = modifier.padding(horizontal = MeeshySpacing.smPlus, vertical = MeeshySpacing.sm),
     ) {
         (metadata.siteName ?: metadata.host)?.let { site ->
             Text(
@@ -222,3 +276,6 @@ private fun RichLinkBody(
         }
     }
 }
+
+internal const val LinkCardTag = "link-preview-card"
+internal const val LinkThumbnailTag = "link-preview-thumbnail"

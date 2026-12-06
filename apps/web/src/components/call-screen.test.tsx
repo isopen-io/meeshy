@@ -15,6 +15,7 @@ import { loadCallStudioCatalog } from '@/lib/i18n-call-studio-catalog';
 
 import { CallModePending, CallScreen, loadColdCallViews } from './call-screen';
 import { ThreadCallButton } from './thread-call-button';
+import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
 
 /* Les rangées d'actions et les rails du duo vivent dans leurs chunks (`call-control-actions.tsx`, `call-rails.tsx`) : un premier rendu en amorce le chargement, et les témoins lisent ensuite l'écran comme l'utilisateur, le chunk arrivé. */
 beforeAll(async () => {
@@ -332,8 +333,9 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
     const view = mount({ members: { 'u-peer': member() } });
     view.press('[data-call-more]');
     await frame();
-    const classes = view.find('[data-call-rail-side="leading"]')?.className ?? '';
-    expect(classes).toContain('transition-[translate,opacity]');
+    const rail = view.find('[data-call-rail-side="leading"]') as HTMLElement | null;
+    const classes = rail?.className ?? '';
+    expect(rail?.style.transition).toBe('translate var(--motion-rise-duration) var(--motion-rise), opacity var(--motion-rise-duration) var(--motion-rise)');
     expect(classes).toContain('motion-reduce:translate-x-0');
     expect(classes).not.toContain('transition-all');
     view.done();
@@ -669,7 +671,7 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
       await finish();
       act(() => view.find('[data-call-mode="montage"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
       const mine = played.filter((entry) => ['controls', 'preview'].includes(entry.what));
-      expect(mine.map((entry) => entry.duration)).toEqual([150, 150, 150, 150]);
+      expect(mine.map((entry) => entry.duration)).toEqual([STOW_REDUCED_MS, STOW_REDUCED_MS, STOW_REDUCED_MS, STOW_REDUCED_MS]);
       expect(mine.every((entry) => entry.keyframes.every((frame) => frame.transform === undefined || frame.transform === 'none'))).toBe(true);
       view.done();
     });

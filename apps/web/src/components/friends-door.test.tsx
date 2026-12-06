@@ -13,7 +13,9 @@ import {
   type FriendRequestsData,
 } from '@/lib/api/friend-requests';
 import type { HttpTransport } from '@/lib/api/http';
+import { ENGAGEMENT_PROGRESS_QUERY_KEY } from '@/lib/api/game-state-order';
 import { appQueryClient } from '@/lib/api/query-client';
+import { gamePrefs } from '@/lib/game/preferences';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 
 import { FriendsDoor, friendsDoorLabel } from './friends-door';
@@ -49,6 +51,8 @@ afterEach(() => {
   });
   container.remove();
   appQueryClient.removeQueries({ queryKey: FRIENDS_QUERY_PREFIX });
+  appQueryClient.removeQueries({ queryKey: ENGAGEMENT_PROGRESS_QUERY_KEY });
+  gamePrefs.set({ hidden: false });
   resetFixtureFriendsForTests();
 });
 
@@ -63,6 +67,15 @@ function monter(): void {
 
 const porte = () => container.querySelector('a[data-friends-door]');
 const pastille = () => porte()?.querySelector('[data-unread]') ?? null;
+const flamme = () => porte()?.querySelector('[data-friends-play]') ?? null;
+
+type Duo = { readonly status: string; readonly role: 'inviter' | 'invitee' | null; readonly progress: { readonly mineDone: boolean } | null };
+
+function servirDuo(duo: Duo): void {
+  act(() => {
+    appQueryClient.setQueryData(ENGAGEMENT_PROGRESS_QUERY_KEY, { game: { duo } });
+  });
+}
 
 async function attendre(condition: () => boolean): Promise<void> {
   for (let i = 0; i < 100 && !condition(); i += 1) {
@@ -143,5 +156,65 @@ describe('la porte « Amis » des en-têtes', () => {
     expect(pastille()?.textContent).toBe('99+');
     expect(porte()?.getAttribute('aria-label')).toBe('Amis, 99+ demandes reçues');
     expect(friendsDoorLabel('fr', 1)).toBe('Amis, 1 demande reçue');
+  });
+});
+
+/**
+ * **LA PORTE « AMIS » PORTE AUSSI LE JEU ENTRE AMIS** (#21586) — l'invitation en
+ * duo qui attend MA réponse entre dans le chiffre ; le duo en cours dont ma part
+ * reste à faire se signale d'une flamme SANS chiffre. Les deux se lisent dans le
+ * cache du bloc `game` (aucune requête), et « Jeu masqué » les retire sans
+ * toucher aux demandes.
+ */
+describe('la porte « Amis » et le jeu entre amis', () => {
+  test('une invitation en duo à accepter s’ajoute aux trois demandes : « 4 », et le nom dit les deux', async () => {
+    monter();
+    await attendre(() => pastille() !== null);
+    servirDuo({ status: 'invited', role: 'invitee', progress: null });
+    await attendre(() => pastille()?.getAttribute('data-unread') === '4');
+
+    expect(pastille()?.getAttribute('data-unread')).toBe('4');
+    expect(flamme()).toBeNull();
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues, une invitation en duo');
+  });
+
+  test('un duo en cours dont ma part reste à faire : une flamme sans chiffre, décorative, que le nom dit', async () => {
+    monter();
+    await attendre(() => pastille() !== null);
+    servirDuo({ status: 'active', role: 'inviter', progress: { mineDone: false } });
+    await attendre(() => flamme() !== null);
+
+    expect(flamme()?.getAttribute('aria-hidden')).toBe('true');
+    expect(flamme()?.textContent).toBe('');
+    expect(pastille()?.getAttribute('data-unread')).toBe('3');
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues, ton duo t’attend');
+  });
+
+  test('ma part faite : plus de flamme', async () => {
+    monter();
+    await attendre(() => pastille() !== null);
+    servirDuo({ status: 'active', role: 'inviter', progress: { mineDone: true } });
+
+    expect(flamme()).toBeNull();
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues');
+  });
+
+  test('« Jeu masqué » retire l’invitation et la flamme, jamais les demandes', async () => {
+    monter();
+    await attendre(() => pastille() !== null);
+    servirDuo({ status: 'invited', role: 'invitee', progress: null });
+    await attendre(() => pastille()?.getAttribute('data-unread') === '4');
+    act(() => {
+      gamePrefs.set({ hidden: true });
+    });
+    await attendre(() => pastille()?.getAttribute('data-unread') === '3');
+
+    expect(pastille()?.getAttribute('data-unread')).toBe('3');
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues');
+  });
+
+  test('le nom se compose sans demande, et dans la langue de l’interface', () => {
+    expect(friendsDoorLabel('fr', 0, { duoInvitation: true, play: false })).toBe('Amis, une invitation en duo');
+    expect(friendsDoorLabel('en', 2, { duoInvitation: false, play: true })).toBe('Friends, 2 requests received, your duo is waiting');
   });
 });

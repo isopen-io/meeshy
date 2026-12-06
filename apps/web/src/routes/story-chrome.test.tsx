@@ -3,11 +3,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { StoryActionRail } from '@/components/story-action-rail';
 import { ViewerExitButton } from '@/components/viewer-chrome';
 import { parseCanvasDocument } from '@/lib/canvas/document';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { resolveStoryActionRailPlan } from '@/lib/stories/action-rail';
 
 import { StoryBottomBar, StoryTopBar } from './story-chrome';
@@ -38,17 +40,26 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-let container: HTMLDivElement;
-let root: Root;
+let container: HTMLDivElement | undefined;
+let root: Root | undefined;
 
 afterEach(() => {
-  act(() => {
-    root.unmount();
-  });
-  container.remove();
+  if (root !== undefined) act(() => root?.unmount());
+  container?.remove();
+  root = undefined;
+  container = undefined;
 });
 
+/**
+ * UN SECOND APPEL DÉMONTE LE PREMIER (#22147) — deux témoins remontent dans
+ * le même test (bascule de props lue séquentiellement) : `container`/`root`,
+ * réaffectés sans démonter l'ancien, laissaient le PREMIER rendu abonné pour
+ * le reste du process — jusqu'à ce qu'un store global notifie un abonné qui
+ * n'existe plus pour personne. `afterEach` ne voyait jamais que le DERNIER.
+ */
 function mount(node: React.ReactElement): HTMLDivElement {
+  if (root !== undefined) act(() => root?.unmount());
+  container?.remove();
   const c = window.document.createElement('div');
   window.document.body.appendChild(c);
   const r = createRoot(c);
@@ -115,10 +126,6 @@ describe('le bouton MUET du rail — un effet, jamais un décor', () => {
     const coupe = mount(railSon(true, () => {})).querySelector('button');
     expect(coupe?.getAttribute('aria-label')).toBe('Muet');
     expect(coupe?.getAttribute('aria-pressed')).toBe('true');
-    act(() => {
-      root.unmount();
-    });
-    container.remove();
     const joue = mount(railSon(false, () => {})).querySelector('button');
     expect(joue?.getAttribute('aria-label')).toBe('Muet');
     expect(joue?.getAttribute('aria-pressed')).toBe('false');
@@ -305,6 +312,59 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     expect(calls).toEqual(['share', 'imager']);
   });
 
+  test('« Plein écran » ouvre le menu, et son libellé dit le retour quand la session est en plein écran', () => {
+    const calls: string[] = [];
+    const el = mount(topBar({ onToggleFullscreen: () => calls.push('fullscreen'), onReport: () => undefined }));
+    click(el.querySelector('[data-story-options]'));
+    const keys = Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'));
+    expect(keys[0]).toBe('fullscreen');
+    const entry = el.querySelector('[role="menuitem"][data-viewer-menu-item="fullscreen"]');
+    expect(entry?.textContent).toContain('Plein écran');
+    click(entry);
+    expect(calls).toEqual(['fullscreen']);
+    const inFullscreen = mount(topBar({ fullscreen: true, onToggleFullscreen: () => undefined }));
+    click(inFullscreen.querySelector('[data-story-options]'));
+    expect(inFullscreen.querySelector('[data-viewer-menu-item="fullscreen"]')?.textContent).toContain('Quitter le plein écran');
+  });
+
+  test('« Rendre privée » se pose juste avant « Retirer », pour la modération', () => {
+    const el = mount(topBar({ onReport: () => undefined, onMakePrivate: () => undefined, onRemove: () => undefined }));
+    click(el.querySelector('[data-story-options]'));
+    const keys = Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'));
+    expect(keys).toEqual(['report', 'makePrivate', 'remove']);
+    expect(el.querySelector('[data-viewer-menu-item="makePrivate"]')?.textContent).toContain('Rendre privée');
+  });
+
+  test('sur SA story, « Enregistrer » vit au rail seul : le menu ne le répète pas, comme iOS', () => {
+    const el = mount(topBar({ ownStory: true, onSave: () => undefined, onShare: () => undefined }));
+    click(el.querySelector('[data-story-options]'));
+    const keys = Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'));
+    expect(keys).toEqual(['share']);
+  });
+
+  test('la story d’AUTRUI se signale depuis le menu, avant le retrait de la modération', () => {
+    const calls: string[] = [];
+    const el = mount(topBar({ onShare: () => undefined, onReport: () => calls.push('report'), onRemove: () => calls.push('remove') }));
+    click(el.querySelector('[data-story-options]'));
+    const keys = Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'));
+    expect(keys).toEqual(['share', 'report', 'remove']);
+    const report = el.querySelector('[role="menuitem"][data-viewer-menu-item="report"]');
+    expect(report?.textContent).toContain('Signaler');
+    expect(report?.getAttribute('data-destructive')).toBe('true');
+    click(report);
+    expect(calls).toEqual(['report']);
+  });
+
+  test('SA story se supprime depuis le menu, en entrée destructive', () => {
+    const calls: string[] = [];
+    const el = mount(topBar({ ownStory: true, onShare: () => undefined, onDelete: () => calls.push('delete') }));
+    click(el.querySelector('[data-story-options]'));
+    const remove = el.querySelector('[role="menuitem"][data-viewer-menu-item="delete"]');
+    expect(remove?.textContent).toContain('Supprimer');
+    click(remove);
+    expect(calls).toEqual(['delete']);
+  });
+
   test('loi 4 — sans sauvegarde à offrir (story sans média exportable) il n’y a pas de menu', () => {
     const el = mount(topBar());
     expect(el.querySelector('[data-story-options]')).toBeNull();
@@ -425,5 +485,123 @@ describe('la barre basse de la story : légende, rail, « Répondre… »', () =
   test('cédante avec la feuille : la barre devient inerte, rail compris', () => {
     const el = mount(bottomBar({ hidden: true, onReply: () => undefined }));
     expect(el.querySelector('[data-viewer-bottom-bar]')?.hasAttribute('inert')).toBe(true);
+  });
+});
+
+describe('la légende tronquée se déplie au tap, comme iOS', () => {
+  const restores: (() => void)[] = [];
+  afterEach(() => restores.splice(0).forEach((restore) => restore()));
+
+  /* Le pas-de-deux du descripteur est écrit UNE fois (#21658) : il pose aussi le
+     MUTATEUR par défaut, sans quoi `scrollHeight` reste un accesseur nu et toute
+     affectation LÈVE dans les fichiers suivants du même processus `bun test`. */
+  const overflowing = (scrollHeight: number, clientHeight: number): void => {
+    const proto = window.HTMLElement.prototype;
+    restores.push(
+      patchPrototypes([
+        [proto, 'scrollHeight', { get: () => scrollHeight }],
+        [proto, 'clientHeight', { get: () => clientHeight }],
+      ]),
+    );
+  };
+
+  const bar = (props: { readonly expanded: boolean; readonly onChange: (expanded: boolean) => void }) => (
+    <StoryBottomBar
+      hidden={false}
+      language="fr"
+      showsCaption
+      content={{ text: 'Une très longue légende. '.repeat(20), language: 'fr' }}
+      mediaCaption={null}
+      rail={null}
+      captionExpanded={props.expanded}
+      onCaptionExpandedChange={props.onChange}
+    />
+  );
+
+  test('tronquée, un tap sur la légende la déplie avec un retour léger, sans toucher à la scène', () => {
+    overflowing(240, 96);
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    restores.push(() => installHapticsDriver(null));
+    const changes: boolean[] = [];
+    const bubbled: string[] = [];
+    const el = mount(
+      <div onPointerDown={() => bubbled.push('down')} onPointerUp={() => bubbled.push('up')}>
+        {bar({ expanded: false, onChange: (next) => changes.push(next) })}
+      </div>,
+    );
+    const fold = el.querySelector<HTMLElement>('[data-story-caption-fold]');
+    expect(fold?.hasAttribute('role')).toBe(false);
+    expect(fold?.hasAttribute('tabindex')).toBe(false);
+    act(() => {
+      fold?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      fold?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    });
+    click(fold);
+    expect(changes).toEqual([true]);
+    expect(bubbled).toEqual([]);
+    expect(cues).toEqual(['light']);
+  });
+
+  test('tronquée, le clavier et le lecteur d’écran l’atteignent par un bouton frère, nommé et dit replié', () => {
+    overflowing(240, 96);
+    const changes: boolean[] = [];
+    const el = mount(bar({ expanded: false, onChange: (next) => changes.push(next) }));
+    const toggle = el.querySelector<HTMLButtonElement>('button[data-story-caption-toggle]');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle?.textContent).toBe('Plus');
+    expect(toggle?.closest('[data-story-caption-fold]')).toBeNull();
+    click(toggle);
+    expect(changes).toEqual([true]);
+  });
+
+  test('une légende tronquée qui porte un lien ne met aucun lien dans un bouton, et le lien ne la déplie pas', () => {
+    overflowing(240, 96);
+    const changes: boolean[] = [];
+    const el = mount(
+      <StoryBottomBar
+        hidden={false}
+        language="fr"
+        showsCaption
+        content={{ text: `${'Une très longue légende. '.repeat(20)} https://meeshy.me`, language: 'fr' }}
+        mediaCaption={null}
+        rail={null}
+        captionExpanded={false}
+        onCaptionExpandedChange={(next) => changes.push(next)}
+      />,
+    );
+    const links = [...el.querySelectorAll('[data-story-caption-fold] a')];
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link.closest('[role="button"], button')).toBeNull();
+    click(links[0] as HTMLElement);
+    expect(changes).toEqual([]);
+  });
+
+  test('dépliée, elle n’est plus rognée et un second tap la replie', () => {
+    overflowing(240, 96);
+    const changes: boolean[] = [];
+    const el = mount(bar({ expanded: true, onChange: (next) => changes.push(next) }));
+    const fold = el.querySelector<HTMLElement>('[data-story-caption-fold]');
+    expect(el.querySelector('button[data-story-caption-toggle]')?.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector<HTMLElement>('[data-story-caption-fold] [lang]')?.style.getPropertyValue('-webkit-line-clamp')).toBe('');
+    click(fold);
+    expect(changes).toEqual([false]);
+  });
+
+  test('dépliée, une légende plus haute que l’écran défile dans une zone bornée au lieu de passer sous l’en-tête', () => {
+    overflowing(2400, 96);
+    const el = mount(bar({ expanded: true, onChange: () => undefined }));
+    const fold = el.querySelector<HTMLElement>('[data-story-caption-fold]');
+    expect(fold?.style.maxHeight).not.toBe('');
+    expect(fold?.style.overflowY).toBe('auto');
+    const folded = mount(bar({ expanded: false, onChange: () => undefined }));
+    expect(folded.querySelector<HTMLElement>('[data-story-caption-fold]')?.style.overflowY).not.toBe('auto');
+  });
+
+  test('une légende qui tient n’est pas un bouton', () => {
+    overflowing(80, 80);
+    const el = mount(bar({ expanded: false, onChange: () => undefined }));
+    expect(el.querySelector('[data-story-caption-fold]')?.hasAttribute('role')).toBe(false);
+    expect(el.querySelector('[data-story-caption-toggle]')).toBeNull();
   });
 });

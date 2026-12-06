@@ -30,9 +30,10 @@ class CommunityAccessTest {
     }
 
     @Test
-    fun `un membre simple n'a pas de menu d'en-tete`() {
+    fun `un membre simple n'a dans le menu d'en-tete que Signaler (21976)`() {
         val a = access("member")
-        assertThat(a.showsHeaderMenu).isFalse()
+        assertThat(a.headerMenu).containsExactly(CommunityHeaderMenuItem.REPORT)
+        assertThat(a.showsHeaderMenu).isTrue()
         assertThat(a.canManageMembers).isFalse()
         assertThat(a.canAddChannel).isFalse()
     }
@@ -107,5 +108,30 @@ class CommunityAccessTest {
         val actions = CommunityMemberActions.forMember(true, "me", "owner", member("u2", "admin"))
         assertThat(actions.assignableRoles).containsExactly(MemberRole.MODERATOR, MemberRole.MEMBER).inOrder()
         assertThat(CommunityMemberActions.ASSIGNABLE).doesNotContain(MemberRole.CREATOR)
+    }
+
+    @Test
+    fun `publier dans la communaute est offert a tout membre et au createur, jamais a un non-membre (21456)`() {
+        listOf("member", "moderator", "admin").forEach { role -> assertThat(access(role).canPublishPosts).isTrue() }
+        assertThat(CommunityAccess.resolve("me", true, "me", emptyList()).canPublishPosts).isTrue()
+        assertThat(access(null).canPublishPosts).isFalse()
+        assertThat(access(null, isPrivate = true).canPublishPosts).isFalse()
+    }
+
+    @Test
+    fun `tout lecteur signale la communaute, sauf son createur (21976)`() {
+        listOf("member", "moderator", "admin").forEach { role -> assertThat(access(role).canReport).isTrue() }
+        assertThat(access(null).canReport).isTrue()
+        assertThat(access(null, isPrivate = true).canReport).isTrue()
+        assertThat(CommunityAccess.resolve("me", false, "me", emptyList()).canReport).isFalse()
+    }
+
+    @Test
+    fun `le menu d'en-tete range Reglages, Quitter puis Signaler (21976)`() {
+        assertThat(CommunityAccess.resolve("me", false, "me", emptyList()).headerMenu)
+            .containsExactly(CommunityHeaderMenuItem.SETTINGS)
+        assertThat(access("admin").headerMenu)
+            .containsExactly(CommunityHeaderMenuItem.LEAVE, CommunityHeaderMenuItem.REPORT).inOrder()
+        assertThat(access(null).headerMenu).containsExactly(CommunityHeaderMenuItem.REPORT)
     }
 }

@@ -1,15 +1,19 @@
 import type { ReactNode } from 'react';
 
 import { RingedAvatar } from '@/components/peer-avatar';
+import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
-import { GroupedSection, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
+import { GroupedSection, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
+import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
+import { COMMUNITIES_GLYPHS } from '@/components/glyphs-communities';
 import { ROW_MENU_GLYPHS } from '@/components/glyphs-row-menu';
-import type { CommunityMember, CommunityMemberRole, MemberGestures } from '@/lib/api/community-members';
+import { PopOn } from '@/components/toggle-pop';
+import type { CommunityMember, CommunityMemberRole, CommunityMemberSectionRole, MemberGestures } from '@/lib/api/community-members';
 import { communityAccent } from '@/lib/communities/view';
 import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
-import { Link } from '@/routes/route-table';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **LES PIÈCES DE L'ÉCRAN MEMBRES** (#6375) — miroir `CommunityMembersScreen`
@@ -31,9 +35,9 @@ const INK = SECTION_INK;
 const INK_2 = SECTION_INK_2;
 const ERROR_INK = 'var(--color-error)';
 const ROW_SEPARATOR = '1px solid color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)';
-const SKELETON_TINT = 'color-mix(in srgb, var(--color-ios-ink-3) 25%, transparent)';
 
 const SECTION_KEY = {
+  creator: 'community.members.section.creator',
   admin: 'community.members.section.admin',
   moderator: 'community.members.section.moderator',
   member: 'community.members.section.member',
@@ -51,6 +55,36 @@ const MAKE_KEY = {
   member: 'community.members.make.member',
 } as const;
 
+const ROLE_GLYPH: Readonly<Record<CommunityMemberSectionRole, ReactNode>> = {
+  creator: (
+    <span aria-hidden="true" style={{ color: 'var(--color-warning)' }}>
+      <GlyphSvg glyph={ROW_MENU_GLYPHS.starFill} size={12} />
+    </span>
+  ),
+  admin: <GlyphSvg glyph={COMMUNITIES_GLYPHS.shieldCheck} size={12} />,
+  moderator: <GlyphSvg glyph={COMMUNITIES_GLYPHS.shield} size={12} />,
+  member: <Glyph name="user" size={12} />,
+};
+
+const ROLE_GESTURE_GLYPH: Readonly<Record<CommunityMemberRole, ReactNode>> = {
+  admin: <GlyphSvg glyph={COMMUNITIES_GLYPHS.shieldCheck} size={18} />,
+  moderator: <GlyphSvg glyph={COMMUNITIES_GLYPHS.shield} size={18} />,
+  member: <Glyph name="user" size={18} />,
+};
+
+export function SectionCount({ count, marker }: { readonly count: string; readonly marker: `data-${string}` }) {
+  return (
+    <span>
+      {' · '}
+      <PopOn value={count} className="inline-block">
+        <span {...{ [marker]: '' }} className="tabular-nums">
+          {count}
+        </span>
+      </PopOn>
+    </span>
+  );
+}
+
 export function MemberSection({
   language,
   role,
@@ -58,18 +92,35 @@ export function MemberSection({
   children,
 }: {
   readonly language: InterfaceLanguage;
-  readonly role: CommunityMemberRole;
+  readonly role: CommunityMemberSectionRole;
   readonly count: number;
   readonly children: ReactNode;
 }) {
   return (
     <GroupedSection
       id={`community-members-${role}`}
-      title={`${translateMembership(language, SECTION_KEY[role])} · ${new Intl.NumberFormat(language).format(count)}`}
-      icon={<Glyph name="users" size={12} />}
+      title={translateMembership(language, SECTION_KEY[role])}
+      trail={<SectionCount count={new Intl.NumberFormat(language).format(count)} marker="data-community-member-section-count" />}
+      icon={ROLE_GLYPH[role]}
     >
       <ul data-community-member-section={role}>{children}</ul>
     </GroupedSection>
+  );
+}
+
+export type RowFailure = { readonly text: string; readonly urgent: boolean };
+
+export function RowFailureNote({ failure }: { readonly failure: RowFailure | null | undefined }) {
+  if (failure === null || failure === undefined) return null;
+  return (
+    <p
+      role={failure.urgent ? 'alert' : 'status'}
+      data-community-members-failure={failure.urgent ? 'error' : 'offline'}
+      className="px-3.5 pb-3 text-center text-caption"
+      style={{ color: failure.urgent ? ERROR_INK : INK_2 }}
+    >
+      {failure.text}
+    </p>
   );
 }
 
@@ -84,6 +135,7 @@ export function MemberRow({
   onRole,
   onRemove,
   first,
+  failure,
 }: {
   readonly language: InterfaceLanguage;
   readonly member: CommunityMember;
@@ -95,11 +147,12 @@ export function MemberRow({
   readonly onRole: (role: CommunityMemberRole) => void;
   readonly onRemove: () => void;
   readonly first: boolean;
+  readonly failure?: RowFailure | null;
 }) {
   const manageable = gestures.canRemove || gestures.roles.length > 0;
   const panelId = `community-member-${member.id}-gestures`;
   return (
-    <li data-community-member={member.userId} style={first ? undefined : { borderTop: ROW_SEPARATOR }}>
+    <li data-community-member={member.userId} data-row={member.id} style={first ? undefined : { borderTop: ROW_SEPARATOR }}>
       <div className="flex items-center gap-3 px-3.5 py-2" style={{ minHeight: 60 }}>
         <span aria-hidden="true" className="shrink-0">
           <RingedAvatar
@@ -132,7 +185,7 @@ export function MemberRow({
             aria-label={translateMembership(language, 'community.members.manage', { name: member.name })}
             disabled={pending}
             onClick={onToggle}
-            className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+            className={`${PRESS_FEEDBACK} grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2`}
             style={{ color: INK_2, opacity: pending ? 0.55 : 1 }}
           >
             <Glyph name="dotsThreeVertical" size={20} />
@@ -148,10 +201,10 @@ export function MemberRow({
               data-community-member-make={role}
               disabled={pending}
               onClick={() => onRole(role)}
-              className="flex min-h-11 w-full items-center gap-3 rounded-chip px-3 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className={`${PRESS_FEEDBACK} flex min-h-11 w-full items-center gap-3 rounded-chip px-3 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2`}
               style={{ color: INK, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 10%, transparent)' }}
             >
-              <GlyphSvg glyph={ROW_MENU_GLYPHS.shieldCheck} size={18} />
+              {ROLE_GESTURE_GLYPH[role]}
               {translateMembership(language, MAKE_KEY[role])}
             </button>
           ))}
@@ -161,7 +214,7 @@ export function MemberRow({
               data-community-member-remove
               disabled={pending}
               onClick={onRemove}
-              className="flex min-h-11 w-full items-center gap-3 rounded-chip px-3 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className={`${PRESS_FEEDBACK} flex min-h-11 w-full items-center gap-3 rounded-chip px-3 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2`}
               style={{ color: ERROR_INK, backgroundColor: 'color-mix(in srgb, var(--color-error) 10%, transparent)' }}
             >
               <GlyphSvg glyph={ROW_MENU_GLYPHS.signOut} size={18} className="rtl:-scale-x-100" />
@@ -170,6 +223,7 @@ export function MemberRow({
           ) : null}
         </div>
       ) : null}
+      <RowFailureNote failure={failure} />
     </li>
   );
 }
@@ -179,8 +233,10 @@ export function MembersSkeleton({ language }: { readonly language: InterfaceLang
     <div data-community-members-skeleton aria-busy="true" aria-label={translateMembership(language, 'community.members.loading')} className="grid">
       {Array.from({ length: 4 }, (_, index) => (
         <span key={index} className="flex items-center gap-3 px-3.5 py-2" style={{ minHeight: 60 }}>
-          <span className="block size-10 rounded-full" style={{ backgroundColor: SKELETON_TINT }} />
-          <span className="block h-3 w-40 rounded-chip" style={{ backgroundColor: SKELETON_TINT }} />
+          <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+          <span className="min-w-0 flex-1">
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: meeshySkeletonLineRatio(index) }} />
+          </span>
         </span>
       ))}
     </div>
@@ -189,9 +245,29 @@ export function MembersSkeleton({ language }: { readonly language: InterfaceLang
 
 export function MembersEmpty({ language }: { readonly language: InterfaceLanguage }) {
   return (
-    <p data-community-members-empty className="px-3.5 py-6 text-center text-caption" style={{ color: INK_2 }}>
-      {translateMembership(language, 'community.members.empty')}
-    </p>
+    <div data-community-members-empty className="grid justify-items-center gap-3 px-3.5 py-6 text-center">
+      <p className="text-caption" style={{ color: INK_2 }}>
+        {translateMembership(language, 'community.members.empty')}
+      </p>
+    </div>
+  );
+}
+
+/** « Inviter » en action principale de l'en-tête (miroir `person.badge.plus` de `CommunityMembersScreen`). */
+export function MembersInviteAction({ language, onInvite }: { readonly language: InterfaceLanguage; readonly onInvite: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onInvite}
+      aria-label={translateMembership(language, 'community.invite.open')}
+      data-community-members-invite
+      className={`${PRESS_FEEDBACK} ${CHROME_ACTION_HIT_CLASS} ms-auto focus-visible:outline-2 focus-visible:outline-offset-2`}
+      style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+    >
+      <ChromeActionDisc>
+        <Glyph name="userPlus" size={18} />
+      </ChromeActionDisc>
+    </button>
   );
 }
 
@@ -204,82 +280,11 @@ export function MembersLoadError({ language, onRetry }: { readonly language: Int
       <button
         type="button"
         onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${PRESS_FEEDBACK} grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ minHeight: 44, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--color-ios-on-brand)' }}
       >
         {translateMembership(language, 'community.members.retry')}
       </button>
     </div>
-  );
-}
-
-/**
- * « Membres », sous les compteurs du détail — miroir de l'action
- * `community.detail.action.members` d'iOS, offerte à tout lecteur qui voit la
- * communauté.
- */
-export function CommunityMembersLink({ language, communityId, count }: { readonly language: InterfaceLanguage; readonly communityId: string; readonly count?: number }) {
-  return (
-    <Link
-      to="communityMembers"
-      params={{ community: communityId }}
-      data-community-members-link
-      className="flex items-center gap-3 rounded-card px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ ...SECTION_CARD_STYLE, minHeight: 52, color: INK }}
-    >
-      <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
-        <Glyph name="users" size={18} />
-      </span>
-      <span className="flex-1 text-body font-semibold">{translateMembership(language, 'community.members.open')}</span>
-      {count === undefined ? null : (
-        <span data-community-members-count className="text-body tabular-nums" style={{ color: INK_2 }}>
-          {new Intl.NumberFormat(language).format(count)}
-        </span>
-      )}
-      <span aria-hidden="true" style={{ color: INK_2 }}>
-        <GlyphSvg glyph={ROW_MENU_GLYPHS.caretRight} size={14} className="rtl:-scale-x-100" />
-      </span>
-    </Link>
-  );
-}
-
-/** « Réglages » (#6377) : au créateur seul, comme la passerelle (`canEditSettingsOf`). */
-export function CommunitySettingsLink({ language, communityId }: { readonly language: InterfaceLanguage; readonly communityId: string }) {
-  return (
-    <Link
-      to="communitySettings"
-      params={{ community: communityId }}
-      data-community-settings-link
-      className="flex items-center gap-3 rounded-card px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ ...SECTION_CARD_STYLE, minHeight: 52, color: INK }}
-    >
-      <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
-        <Glyph name="key" size={18} />
-      </span>
-      <span className="flex-1">
-        <span className="text-body font-semibold">{translateMembership(language, 'community.settings.open')}</span>
-      </span>
-      <span aria-hidden="true" style={{ color: INK_2 }}>
-        <GlyphSvg glyph={ROW_MENU_GLYPHS.caretRight} size={14} className="rtl:-scale-x-100" />
-      </span>
-    </Link>
-  );
-}
-
-/** « Inviter » (#6376) : ouvre la feuille d'invitation, chargée à la demande (`community-invite.tsx`). */
-export function CommunityInviteButton({ language, onOpen }: { readonly language: InterfaceLanguage; readonly onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      data-community-invite-open
-      className="flex items-center gap-3 rounded-card px-3.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ ...SECTION_CARD_STYLE, minHeight: 52, color: INK }}
-    >
-      <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
-        <Glyph name="plus" size={18} />
-      </span>
-      <span className="flex-1 text-body font-semibold">{translateMembership(language, 'community.invite.open')}</span>
-    </button>
   );
 }

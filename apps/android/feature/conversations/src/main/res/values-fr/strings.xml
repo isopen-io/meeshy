@@ -9,9 +9,6 @@
     <string name="conversations_lock_title_unlock">Déverrouiller la conversation</string>
     <string name="conversations_lock_title_unlock_all">Tout déverrouiller</string>
     <string name="conversations_lock_subtitle_open">Saisissez le code de %1$s pour l\'ouvrir</string>
-    <string name="conversations_change_master_pin">Changer le code PIN principal</string>
-    <string name="conversations_lock_security_menu">Réglages de verrouillage</string>
-    <string name="conversations_unlock_all">Déverrouiller toutes les conversations</string>
     <string name="conversations_lock_dots_a11y">%1$d chiffres saisis sur %2$d</string>
     <string name="conversations_action_remove_favorite">Retirer le favori</string>
     <string name="conversations_favorite_set_content_description">Définir la réaction favorite %1$s</string>
@@ -45,7 +42,6 @@
     <string name="global_search_hint">Rechercher partout…</string>
     <string name="new_conversation_error_blocked">Vous ne pouvez pas démarrer de conversation avec cet utilisateur.</string>
     <string name="links_community_detail_created_at">Créé le</string>
-    <string name="links_community_detail_full_link">Lien complet</string>
     <string name="links_community_detail_identifier">Identifiant</string>
     <string name="links_community_detail_informations">INFORMATIONS</string>
     <string name="links_community_detail_members">Membres</string>

@@ -28,19 +28,33 @@
   pointer-events: none;
 }
 
+/* LE REBOND : une couche ou une fenêtre centrée GRANDIT en dépassant sa taille puis se pose,
+   et SORT en prenant un léger élan avant de se rétracter. L'entrée lit le ressort `morph` du kit
+   (`--motion-morph`, `kit-motion.css`), avec sa forme cubique en repli quand la table n'est pas chargée ;
+   elle dure 1,8 fois le fondu, soit les 360 ms du jeton `rise` pour une couche de 200 ms. La sortie tient
+   dans le fondu, parce que `useLayerPresence` démonte la couche à son terme. `--layer-scale` vaut 1 sur une
+   couche qui ne doit que fondre (un voile plein écran). */
+:root {
+  --layer-pop-in: var(--motion-morph, cubic-bezier(0.3, 1.5, 0.5, 1));
+  --layer-pop-out: cubic-bezier(0.36, 0, 0.66, -0.56);
+  --layer-pop-scale: 0.92;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   [data-layer-motion] {
-    animation: layer-in var(--dialog-fade-ms) var(--dialog-motion-curve) both;
+    animation: layer-in calc(var(--dialog-fade-ms) * 1.8) var(--layer-pop-in) both;
   }
 
   [data-layer-motion][data-leaving] {
     animation-name: layer-out;
+    animation-duration: var(--dialog-fade-ms);
+    animation-timing-function: var(--layer-pop-out);
   }
 
   dialog[data-sheet-presentation][open],
   dialog[data-confirm-dialog][open],
   dialog[data-dialog-fade][open] {
-    animation: dialog-fade-in var(--dialog-fade-ms) var(--dialog-motion-curve) both;
+    animation: dialog-pop-in calc(var(--dialog-fade-ms) * 1.8) var(--layer-pop-in) both;
   }
 
   dialog[data-sheet-presentation][open]::backdrop,
@@ -54,7 +68,7 @@
   [data-dialog-ghost='wide'],
   [data-dialog-ghost='bottom'],
   [data-dialog-ghost='confirm'] {
-    animation: dialog-fade-out var(--dialog-fade-ms) var(--dialog-motion-curve) forwards;
+    animation: dialog-pop-out var(--dialog-fade-ms) var(--layer-pop-out) forwards;
   }
 
   [data-dialog-ghost='fullscreen']::backdrop,
@@ -120,6 +134,14 @@
       animation: dialog-sink var(--dialog-rise-ms) var(--dialog-motion-curve) forwards;
     }
   }
+
+  [data-comments-sheet-motion] {
+    animation: dialog-rise var(--dialog-rise-ms) var(--dialog-motion-curve) both;
+  }
+
+  [data-comments-sheet-motion][data-leaving] {
+    animation: dialog-sink var(--dialog-rise-ms) var(--dialog-motion-curve) forwards;
+  }
 }
 
 @keyframes dialog-rise {
@@ -166,7 +188,7 @@
   from {
     opacity: 0;
     translate: var(--layer-shift, 0 4px);
-    scale: var(--layer-scale, 1);
+    scale: var(--layer-scale, var(--layer-pop-scale));
   }
 }
 
@@ -174,6 +196,20 @@
   to {
     opacity: 0;
     translate: var(--layer-shift, 0 4px);
-    scale: var(--layer-scale, 1);
+    scale: var(--layer-scale, var(--layer-pop-scale));
+  }
+}
+
+@keyframes dialog-pop-in {
+  from {
+    opacity: 0;
+    scale: var(--layer-pop-scale);
+  }
+}
+
+@keyframes dialog-pop-out {
+  to {
+    opacity: 0;
+    scale: var(--layer-pop-scale);
   }
 }

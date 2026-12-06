@@ -1,0 +1,50 @@
+[data-profile-face] > *,
+[data-profile-relation-rows] > *,
+[data-profile-panel] > *,
+[data-vitrine-capability],
+[data-vitrine-locked-row] {
+  animation: profile-face-rise var(--motion-rise-duration) var(--motion-rise) both;
+  animation-delay: calc(min(var(--profile-face-rank, 0), 3) * var(--motion-rise-step));
+}
+
+[data-profile-face] > :nth-child(2),
+[data-profile-relation-rows] > :nth-child(2),
+[data-profile-panel] > :nth-child(2) {
+  --profile-face-rank: 1;
+}
+
+[data-profile-face] > :nth-child(3),
+[data-profile-relation-rows] > :nth-child(3),
+[data-profile-panel] > :nth-child(3) {
+  --profile-face-rank: 2;
+}
+
+[data-profile-face] > :nth-child(n + 4),
+[data-profile-relation-rows] > :nth-child(n + 4),
+[data-profile-panel] > :nth-child(n + 4) {
+  --profile-face-rank: 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-profile-face] > *,
+  [data-profile-relation-rows] > *,
+  [data-profile-panel] > *,
+  [data-vitrine-capability],
+  [data-vitrine-locked-row] {
+    animation-name: profile-face-fade;
+    animation-delay: 0ms;
+  }
+}
+
+@keyframes profile-face-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes profile-face-fade {
+  from {
+    opacity: 0;
+  }
+}

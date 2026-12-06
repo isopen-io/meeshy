@@ -167,8 +167,8 @@ describe('publishStudioPlan — annulable en vol, idempotent au rejeu (#10316)',
     const gateway = heldGateway();
     const cancel = new AbortController();
     const outcome = publishStudioPlan({ plan, api: gateway.api, kind: 'STORY', visibility: null, language: 'fr', signal: cancel.signal, requestSignal: cancel.signal });
-    await Promise.resolve();
-    await Promise.resolve();
+    /* La ville d'origine se résout avant le départ (spec 2026-12-06) : quelques tours de file, jamais un délai. */
+    for (let turn = 0; turn < 20 && gateway.calls.length === 0; turn += 1) await Promise.resolve();
     expect(gateway.calls).toHaveLength(1);
     cancel.abort();
     expect(await outcome).toEqual({ kind: 'aborted', published: 0, total: 1 });
@@ -221,5 +221,29 @@ describe('studioPublicationContent — le corps ne part que pour un POST', () =>
 
   test('un texte vide ou blanc ⇒ rien', () => {
     expect(studioPublicationContent({ kind: 'POST', postText: '   ' })).toBeUndefined();
+  });
+});
+
+describe('publishStudioPlan — publier DANS une communauté (#21454)', () => {
+  function recordingGateway() {
+    const bodies: Array<Record<string, unknown>> = [];
+    const fetchImpl = ((_input: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Promise.resolve(new Response(JSON.stringify({ success: true, data: { id: `post-${bodies.length}` } }), { status: 201 }));
+    }) as typeof fetch;
+    return { bodies, api: { source: 'gateway' as const, transport: createHttpTransport({ base: '', fetchImpl }) } };
+  }
+
+  test('le corps porte communityId et l’audience « communauté » quand rien n’est choisi', async () => {
+    const gateway = recordingGateway();
+    await publishStudioPlan({ plan: readyPlan(['page-1']), api: gateway.api, kind: 'POST', visibility: null, language: 'fr', communityId: '65f1c0ffee0000000000abcd' });
+    expect(gateway.bodies[0]).toMatchObject({ type: 'POST', communityId: '65f1c0ffee0000000000abcd', visibility: 'COMMUNITY' });
+  });
+
+  test('sans communauté, ni communityId ni visibility ne partent', async () => {
+    const gateway = recordingGateway();
+    await publishStudioPlan({ plan: readyPlan(['page-1']), api: gateway.api, kind: 'POST', visibility: null, language: 'fr' });
+    expect('communityId' in (gateway.bodies[0] ?? {})).toBe(false);
+    expect('visibility' in (gateway.bodies[0] ?? {})).toBe(false);
   });
 });

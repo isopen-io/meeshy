@@ -12,6 +12,7 @@ import { wireReaderFromRequest, type WireReader } from '../../services/posts/sto
 import { hoistLocationDeep } from '../../services/location/sharedPlace';
 import { resolveDensityGridStepDegrees } from '../../services/location/geoDiscoverability';
 import { serveDensityCells, type RawDensityCell } from '../../services/location/nearbyDensityCell';
+import { loadOwnPlacedPosts, ownPlacedGeoPoint, ownPlacedPostsWithin, withOwnPlacedPosts, type OwnPlacedPostWithin } from '../../services/location/ownPlacedPosts';
 import { NEARBY_DENSITY_TYPES, nearbyDensityResponseSchema } from '@meeshy/shared/types/nearby-density';
 import { createSocialDiscoveryRateLimitConfig, checkSharedRateLimit, type SharedRateLimitVerdict } from './socialRateLimit';
 import { getCacheStore } from '../../services/CacheStore';
@@ -28,9 +29,10 @@ import { logError } from '../../utils/logger.js';
  * Design : docs/superpowers/specs/2026-08-02-post-geolocation-nearby-search-design.md §3
  *
  * INDÉPENDANT de `metadata.location` (badge d'affichage) : ces deux routes ne
- * lisent QUE `geoPoint`/`geoPrecision`, jamais `metadata`. Un post sans
- * découvrabilité activée (`geoPoint: null`) n'apparaît jamais ici, même s'il
- * porte un badge de lieu affiché.
+ * élisent par `geoPoint`/`geoPrecision`, que toute publication portant un
+ * lieu reçoit (au quartier à défaut de précision, #21576). Seules exceptions :
+ * les publications du LECTEUR, qu'il retrouve sur SA carte au lieu de leur
+ * badge même hors de la découverte (`ownPlacedPosts.ts`).
  */
 
 const METERS_PER_KM = 1000;
@@ -193,8 +195,12 @@ export async function chargerPostsProches(
   const orderedIds = pageRows.map((row) => extractObjectId(row._id));
   const distanceById = new Map(pageRows.map((row) => [extractObjectId(row._id), row.distanceMeters]));
   const nextCursor = hasMore ? String(cursor + limit) : null;
+  const own = cursor === 0
+    ? ownPlacedPostsWithin(await loadOwnPlacedPosts(prisma, params.viewerUserId, now), { latitude: lat, longitude: lng }, radiusKm)
+        .filter((post) => !distanceById.has(post.id))
+    : [];
 
-  if (orderedIds.length === 0) {
+  if (orderedIds.length === 0 && own.length === 0) {
     return { data: [], pagination: { limit, hasMore: false, nextCursor: null } };
   }
 
@@ -221,7 +227,43 @@ export async function chargerPostsProches(
       distanceMeters: distanceById.get(post.id) ?? null,
     }));
 
-  return { data, pagination: { limit, hasMore, nextCursor } };
+  const ownData = await servedOwnPlacedPosts(prisma, params.viewerUserId, own, served);
+  return { data: mergedByDistance(data, ownData), pagination: { limit, hasMore, nextCursor } };
+}
+
+/**
+ * Les publications de l'auteur sur SA carte (#21576) : servies au lieu exact
+ * du badge, qu'il a lui-même posé, et à lui seul — `geoPoint` y porte ce lieu
+ * pour que les clients, qui plantent le pin sur `geoPoint`, les dessinent.
+ */
+async function servedOwnPlacedPosts(
+  prisma: PrismaClient,
+  viewerUserId: string | undefined,
+  own: readonly OwnPlacedPostWithin[],
+  served: Awaited<ReturnType<typeof readerSeparatedFrom>>,
+): Promise<Array<Record<string, unknown> & { distanceMeters: number | null }>> {
+  if (!viewerUserId || own.length === 0) return [];
+  const posts = await prisma.post.findMany({
+    where: { id: { in: own.map((post) => post.id) }, authorId: viewerUserId, deletedAt: NOT_DELETED },
+    select: postInclude,
+    take: own.length,
+  });
+  const postsById = new Map(posts.map((post) => [post.id, post]));
+  return own.flatMap((placed) => {
+    const post = postsById.get(placed.id);
+    if (!post) return [];
+    return [{
+      ...withMentions(hoistLocationDeep(post), served),
+      geoPoint: ownPlacedGeoPoint(placed),
+      geoPrecision: 'EXACT',
+      distanceMeters: placed.distanceMeters,
+    }];
+  });
+}
+
+function mergedByDistance<T extends { distanceMeters: number | null }>(nearby: readonly T[], own: readonly T[]): T[] {
+  if (own.length === 0) return [...nearby];
+  return [...nearby, ...own].sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity));
 }
 
 // #4147 critère 5 : « chaque route porte SON PROPRE plafond, indépendant »
@@ -352,7 +394,12 @@ export function registerNearbyRoutes(
         command as unknown as Prisma.InputJsonObject
       )) as unknown as DensityAggregateResult;
       const rows = raw.cursor?.firstBatch ?? [];
-      const data = serveDensityCells(rows.slice(0, MAX_DENSITY_CELLS));
+      const own = ownPlacedPostsWithin(
+        await loadOwnPlacedPosts(prisma, authContext.userId, now),
+        { latitude: lat, longitude: lng },
+        radiusKm,
+      );
+      const data = serveDensityCells(withOwnPlacedPosts(rows, own, step).slice(0, MAX_DENSITY_CELLS));
 
       reply.header('Cache-Control', 'private, no-cache');
       return sendSuccess(reply, data);

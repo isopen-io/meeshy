@@ -11,6 +11,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { bannerBackground } from '@/routes/communities-parts';
 import { Link } from '@/routes/route-table';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
  * **LA BANDE DES COMMUNAUTÉS DE LA RECHERCHE** (#10924) — miroir
@@ -50,7 +51,7 @@ export function SearchCommunitiesStrip({ language, communities, className = '' }
         <Link
           to="communities"
           aria-label={translate(language, 'list.search.communities.all.label')}
-          className="grid min-h-11 place-items-center px-2 text-secondary font-semibold"
+          className={`${PRESS_FEEDBACK} grid min-h-11 place-items-center px-2 text-secondary font-semibold`}
           style={{ color: 'var(--color-brand)' }}
         >
           {translate(language, 'list.search.communities.all')}
@@ -63,7 +64,7 @@ export function SearchCommunitiesStrip({ language, communities, className = '' }
               to="community"
               params={{ community: community.id }}
               data-search-community={community.id}
-              className="relative block overflow-hidden rounded-lg"
+              className={`${PRESS_FEEDBACK} relative block overflow-hidden rounded-lg`}
               style={{ width: CARD_WIDTH, height: CARD_HEIGHT, background: bannerBackground(communityAccent(community.name)) }}
             >
               {community.banner === null ? null : (

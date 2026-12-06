@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
 import { CommentComposer, type CommentComposerResult, type CommentUploadReport } from '@/components/comment-composer';
 import { CommentImagePortal } from '@/components/comment-image-sheet-lazy';
 import { CommentList } from '@/components/comment-list';
+import { LiveAnnouncement } from '@/components/live-announcement';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { CommentReplies } from '@/components/comment-replies';
 import type { CommentGestureHandlers } from '@/components/comment-row';
 import { findCardPost } from '@/lib/api/card-caches';
@@ -84,6 +87,9 @@ export type CommentThreadProps = {
    * de son visuel.
    */
   readonly story?: StoryPlaybackStory;
+  /** L'emplacement épinglé de la saisie, hors du défilement de l'hôte ; `null` tant qu'il n'est pas monté. Absent ⇒ sous la liste. */
+  readonly composerSlot?: HTMLElement | null;
+  readonly noticeSlot?: HTMLElement | null;
 };
 
 export function CommentThread({
@@ -96,6 +102,8 @@ export function CommentThread({
   onComposerChange,
   uploadMedia: injectedUpload,
   story,
+  composerSlot,
+  noticeSlot,
 }: CommentThreadProps) {
   const language = currentInterfaceLanguage();
   const online = useOnline();
@@ -248,9 +256,9 @@ export function CommentThread({
    * envoyé »… s'ANNONCENT : la rangée n'a pas de région vivante, et un geste
    * sans effet visible ne se tait pas.
    */
-  const [notice, setNotice] = useState('');
+  const notice = useLiveAnnouncer();
   const say = (key: 'feed.post.copied' | 'feed.post.copy_failed' | 'report.done' | 'report.throttled' | 'report.failed') =>
-    setNotice(translate(currentInterfaceLanguage(), key));
+    notice.announce(translate(currentInterfaceLanguage(), key), key === 'feed.post.copied' || key === 'report.done' ? 'neutral' : 'error');
   /** LES RACINES DÉPLIÉES — une réponse qu'on vient de poser déplie la sienne, pour qu'elle se VOIE. */
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const toggleReplies = useCallback((rootId: string) => {
@@ -297,7 +305,7 @@ export function CommentThread({
       if (!result.ok && result.message === 'comments.closed') setRefusedFor(postId);
       return result.ok
         ? { ok: true, ...(result.notice === undefined ? {} : { message: result.notice }) }
-        : { ok: false, message: result.message };
+        : { ok: false, message: result.message, ...(result.dailyLimit === undefined ? {} : { dailyLimit: result.dailyLimit }) };
     },
     [postId, viewer.id, viewer.displayName, viewer.handle, viewer.avatar, language, replyTarget],
   );
@@ -482,6 +490,28 @@ export function CommentThread({
     [postId],
   );
 
+  const writing = closed ? (
+    <p data-comment-composer="closed" role="note" className="text-caption px-3 py-3 text-center" style={{ color: 'var(--color-ios-ink-2)' }}>
+      {translate(language, 'comments.closed')}
+    </p>
+  ) : (
+    <CommentComposer
+      key={`${scope ?? ''}:${postId}`}
+      {...(draft === undefined ? {} : { draft })}
+      onDraftChange={keepDraft}
+      language={language}
+      onSend={onSend}
+      onSendSticker={onSendSticker}
+      canWrite={canWrite}
+      mentionSource={mentionSource}
+      replyTo={replyTarget}
+      onCancelReply={() => setReplyTarget(null)}
+      {...(onWritingChange === undefined ? {} : { onWritingChange })}
+      onFoldChange={setComposerFolded}
+      foldOnSend={foldOnSend}
+    />
+  );
+
   return (
     <section
       data-comment-thread={postId}
@@ -493,7 +523,7 @@ export function CommentThread({
          accessible annonce « Commentaires » plutôt qu'un retour muet au haut
          du document. */
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col outline-none"
+      className="relative flex min-h-0 flex-1 flex-col outline-none"
       style={tone === 'onDark' ? { colorScheme: 'dark' } : undefined}
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-3" hidden={listHidden} data-comment-thread-list="">
@@ -519,30 +549,12 @@ export function CommentThread({
       {/* UN VISITEUR ANONYME NE COMMENTE PAS — la passerelle exige un
           `registeredUser` (`comments.ts:184-186`). Offrir le champ puis
           refuser en 401 serait un contrôle qui ment (loi 4). */}
-      {closed ? (
-        <p data-comment-composer="closed" role="note" className="text-caption px-3 py-3 text-center" style={{ color: 'var(--color-ios-ink-2)' }}>
-          {translate(language, 'comments.closed')}
-        </p>
-      ) : (
-        <CommentComposer
-          key={`${scope ?? ''}:${postId}`}
-          {...(draft === undefined ? {} : { draft })}
-          onDraftChange={keepDraft}
-          language={language}
-          onSend={onSend}
-          onSendSticker={onSendSticker}
-          canWrite={canWrite}
-          mentionSource={mentionSource}
-          replyTo={replyTarget}
-          onCancelReply={() => setReplyTarget(null)}
-          {...(onWritingChange === undefined ? {} : { onWritingChange })}
-          onFoldChange={setComposerFolded}
-          foldOnSend={foldOnSend}
-        />
+      {composerSlot === undefined ? writing : composerSlot === null ? null : createPortal(writing, composerSlot)}
+      {noticeSlot === undefined ? (
+        <LiveAnnouncement text={notice.text} tone={notice.tone} marker="comments" />
+      ) : noticeSlot === null ? null : (
+        createPortal(<LiveAnnouncement text={notice.text} tone={notice.tone} marker="comments" {...(composerSlot instanceof HTMLElement ? { bottomOffset: '12px' } : {})} />, noticeSlot)
       )}
-      <p role="status" aria-live="polite" className="sr-only" data-comment-thread-notice="">
-        {notice}
-      </p>
       <CommentImagePortal request={imaging} handle={viewer.handle} onClose={() => setImaging(null)} />
     </section>
   );

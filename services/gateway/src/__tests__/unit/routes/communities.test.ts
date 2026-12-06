@@ -120,6 +120,7 @@ async function buildApp(): Promise<FastifyInstance> {
     communityMember: {
       findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([mockMember]),
+      groupBy: jest.fn().mockResolvedValue([]),
       create: jest.fn().mockResolvedValue(mockMember),
       update: jest.fn().mockResolvedValue(mockMember),
       delete: jest.fn().mockResolvedValue(mockMember),

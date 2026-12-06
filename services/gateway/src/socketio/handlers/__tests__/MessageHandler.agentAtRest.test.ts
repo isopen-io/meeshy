@@ -45,13 +45,15 @@ jest.mock('../../../config/message-limits', () => ({
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 5000 },
 }));
 
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  getSocketRateLimiter: () => ({ checkLimit: async () => true, getRateLimitInfo: () => ({ resetIn: 30000 }) }),
-  SOCKET_RATE_LIMITS: {
-    MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    MESSAGE_SEND_PER_CONVERSATION: { maxRequests: 10, windowMs: 10000, keyPrefix: 'socket:message:send-conv' },
-  },
-}));
+// `requireActual` pour les CONSTANTES : ce double en énumérait deux à la main,
+// et le budget de rejeu (#21945) y serait arrivé `undefined`.
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: async () => true, resetIn: () => ({ resetIn: 30000 }) },
+  });
+});
 
 jest.mock('../../../utils/blocking', () => ({ isBlockedBetween: async () => false }));
 

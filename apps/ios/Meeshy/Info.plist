@@ -93,7 +93,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Meeshy needs access to your microphone for voice messages, video calls, and audio recording.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Meeshy uses your phone's activity (walking, cycling, driving, still) to show how you are moving to the people you share your exact location or your way of getting around with, and only them.</string>
+	<string>Meeshy uses your phone's activity for two kinds of sharing you choose: your way of getting around (walking, cycling, driving, still), shown only to the people you share it with; and, if you accept, the number of steps and the distance of the day, rounded, shown to your Blood links. Nothing is kept beyond the day.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Meeshy needs permission to save photos and videos to your library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

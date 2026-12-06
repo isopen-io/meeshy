@@ -4,17 +4,21 @@ import { RELATION_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/rel
 import { useEffect, useMemo, useState } from 'react';
 
 import { apiDeps } from '@/lib/api/deps';
+import { cleanContactName } from '@/lib/api/contact-name';
+import type { FriendActionOutcome } from '@/lib/api/friend-actions';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 import { FRIENDS_QUERY_PREFIX } from '@/lib/api/friends-keys';
 import { publicProfileQueryOptions, type PublicProfileView } from '@/lib/api/public-profile';
 import { appQueryClient } from '@/lib/api/query-client';
 import { relationLinksQueryOptions, type RelationLink } from '@/lib/api/relations';
+import { profileNameOf, shownNameOf } from '@/lib/discover/view';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { circleSections, listedLinks, pendingRaiseOf, raiseRequests } from '@/lib/relations/circles';
 import { coldStateOf } from '@/lib/view/cold-state';
 import { ExitPresence } from '@/lib/view/exit-presence';
+import { ContactRenameDialog } from '@/components/contact-rename-dialog';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone } from '@/components/info-hint';
@@ -111,24 +115,40 @@ export type CirclesPanelProps = {
   readonly requestHandlers: CircleRequestHandlers;
   readonly onRaise: (person: PersonSummary, target: RelationRequestLevel) => void;
   readonly onFindContacts: () => void;
+  /** Le nom que je donne à quelqu'un (#21417) : un texte le change, `null` le vide. */
+  readonly onRename: (userId: string, name: string | null) => Promise<FriendActionOutcome>;
 };
 
 export function CirclesPanel(props: CirclesPanelProps) {
-  const { language, enabled, online, now, received, sent, accepted, requestHandlers, onRaise, onFindContacts } = props;
+  const { language, enabled, online, now, received, sent, accepted, requestHandlers, onRaise, onFindContacts, onRename } = props;
   const catalogReady = useCirclesCatalog(language);
   const query = useQuery({ ...relationLinksQueryOptions(apiDeps), enabled }, appQueryClient);
   useLevelRaisedLive(enabled);
   const links = useMemo(() => listedLinks(query.data ?? []), [query.data]);
   const rows = useMemo(() => [...accepted, ...received, ...sent], [accepted, received, sent]);
   const people = useCirclePeople({ ids: useMemo(() => links.map((link) => link.userId), [links]), rows, enabled });
-  const nameOf = (userId: string): string | null => {
-    const person = people.get(userId);
-    return person === undefined ? null : (person.displayName ?? person.username);
-  };
+  const nameOf = (userId: string): string | null => shownNameOf(people.get(userId) ?? null);
   const sections = circleSections(links, nameOf);
   const raises = raiseRequests({ links, received, sent });
   const [opened, setOpened] = useState<RelationLink | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [renameNotice, setRenameNotice] = useState<string | null>(null);
   const personOf = (userId: string): PersonSummary | null => people.get(userId) ?? null;
+  const openedPerson = opened === null ? null : personOf(opened.userId);
+  const renamable = openedPerson !== null && openedPerson.contactName !== undefined;
+  const closeSheet = (): void => {
+    setOpened(null);
+    setRenaming(false);
+    setRenameNotice(null);
+  };
+  const saveName = (userId: string, name: string | null): void => {
+    setRenaming(false);
+    setRenameNotice(null);
+    if (name === cleanContactName(shownNameOf(openedPerson))) return;
+    void onRename(userId, name).then((outcome) => {
+      if (outcome !== 'done') setRenameNotice(translateCircles(language, outcome === 'offline' ? 'circles.rename.offline' : 'circles.rename.failed'));
+    });
+  };
   const raise = (link: RelationLink, target: RelationRequestLevel): void =>
     onRaise(personOf(link.userId) ?? { id: link.userId, username: '', displayName: null, avatar: null }, target);
 
@@ -223,7 +243,26 @@ export function CirclesPanel(props: CirclesPanelProps) {
           </ul>
         </div>
       ))}
-      {opened === null ? null : <CircleLinkSheet language={language} link={opened} person={personOf(opened.userId)} now={now} onClose={() => setOpened(null)} />}
+      {opened === null ? null : (
+        <CircleLinkSheet
+          language={language}
+          link={opened}
+          person={openedPerson}
+          now={now}
+          onClose={closeSheet}
+          onRename={renamable ? () => setRenaming(true) : null}
+          renameNotice={renameNotice}
+        />
+      )}
+      {opened === null || !renaming ? null : (
+        <ContactRenameDialog
+          language={language}
+          shownName={shownNameOf(openedPerson) ?? ''}
+          profileName={profileNameOf(openedPerson)}
+          onSave={(name) => saveName(opened.userId, name)}
+          onCancel={() => setRenaming(false)}
+        />
+      )}
     </section>
   );
 }

@@ -168,3 +168,82 @@ describe('#21081 — conversationRoomOccupantKeys', () => {
     expect(occupants).toEqual({ kind: 'unproven', cause: 'socket-without-personal-room' });
   });
 });
+
+/**
+ * #21125 — ce que cette unité NE prouve PAS, en forme EXÉCUTABLE.
+ *
+ * Les trois causes d'`'unproven'` épuisent ce que l'adaptateur SIGNALE, pas ce
+ * qu'il peut rendre de FAUX. Deux fenêtres de `@socket.io/redis-adapter` 8.3.0
+ * — `serverCount()` lu avant la publication, `msgCount` incrémenté avant la
+ * validation de forme — rendent une lecture **faussement complète**, sans
+ * rejet, sans échéance, sans socket orpheline : les trois causes sont aveugles
+ * par construction, et aucune forme accessible à un APPELANT ne les ferme
+ * (détail et mesures dans le doc-comment de `conversationRoomOccupants.ts`).
+ *
+ * Ces deux témoins sont donc de CARACTÉRISATION : ils gèlent la limite au lieu
+ * de la laisser en prose. Un témoin dont la limite n'est pas écrite se lit
+ * comme une garde complète — et une limite écrite seulement en commentaire est
+ * INCAPABLE DE ROUGIR, ce que le dépôt a déjà payé ailleurs (§ « la limite
+ * d'avant était écrite dans un doc-comment, donc incapable de rougir »).
+ *
+ * **Ils tombent le jour où quelqu'un ajoute une détection**, et c'est leur
+ * raison d'être : il devra alors mettre à jour la portée annoncée dans le
+ * même lot, au lieu de laisser deux affirmations se contredire. Mesuré, pour
+ * ne pas annoncer plus que ce qu'ils tiennent — ce serait la faute même que
+ * #21125 corrige :
+ *
+ * | détection ajoutée | ce qui tombe |
+ * |---|---|
+ * | « une liste VIDE est suspecte » (`keys.size === 0 ⇒ unproven`) | le témoin de la fenêtre (b), **et** « une room VIDE est une AFFIRMATION » — vérifié par mutation |
+ * | comparer `serverCount()` avant / après | le témoin de la fenêtre (a) **structurellement** : la détection exige d'élargir `ConversationRoomIO`, que ce fichier construit (`ioWith`), donc le harnais ne compile plus tel quel |
+ *
+ * Le témoin de la fenêtre (a) ne tombe PAS sous la première détection : sa
+ * liste n'est pas vide. Les deux ne sont donc pas interchangeables.
+ */
+describe('#21125 — la portée de « keys » : complète à un nœud, best-effort au-delà', () => {
+  it('ne peut PAS distinguer une lecture faussement complète — fenêtre (a), un nœud qui répond trop tard', async () => {
+    // Modèle de la fenêtre (a) : la grappe a DEUX nœuds, celui d'en face
+    // héberge Bob, et sa réponse arrive après que `msgCount === numSub` a
+    // résolu. Du point de vue de l'appelant, la promesse rend une liste
+    // PARTIELLE et PARFAITEMENT BIEN FORMÉE : il n'y a rien à détecter.
+    const alicePartielle = await conversationRoomOccupantKeys({
+      io: ioWith([socketIn('sock-a', [ROOMS.user('alice'), ROOMS.conversation(CONV)])]),
+      conversationId: CONV,
+      onError: noop,
+      onSocketWithoutPersonalRoom: noop,
+    });
+
+    // La VÉRITÉ de la grappe était { alice, bob }. L'unité rend « keys » —
+    // c'est-à-dire une AFFIRMATION — sur la moitié de la room.
+    expect(alicePartielle).toEqual({ kind: 'keys', keys: ['alice'] });
+
+    // Et rien ne la distingue d'une room qui ne contient VRAIMENT qu'Alice :
+    // les deux lectures sont le même objet. C'est la mesure de la limite.
+    const aliceSeule = await conversationRoomOccupantKeys({
+      io: ioWith([socketIn('sock-a', [ROOMS.user('alice'), ROOMS.conversation(CONV)])]),
+      conversationId: CONV,
+      onError: noop,
+      onSocketWithoutPersonalRoom: noop,
+    });
+    expect(alicePartielle).toEqual(aliceSeule);
+  });
+
+  it('ne peut PAS distinguer une lecture faussement complète — fenêtre (b), une réponse malformée comptée', async () => {
+    // Modèle de la fenêtre (b) : le nœud d'en face répond SANS tableau
+    // `sockets`. L'adaptateur a déjà incrémenté `msgCount`, jette la réponse
+    // et résout. L'appelant reçoit, là encore, une liste bien formée dont il
+    // manque un nœud entier — ici la room paraît VIDE.
+    const roomVideEnApparence = await conversationRoomOccupantKeys({
+      io: ioWith([]),
+      conversationId: CONV,
+      onError: noop,
+      onSocketWithoutPersonalRoom: noop,
+    });
+
+    // `[]` est servi comme une AFFIRMATION (« la room est vide »), ce qui est
+    // le contrat voulu et juste à un nœud — et c'est exactement ce que cette
+    // fenêtre fabrique à deux. L'appelant fail-closed ne s'arme donc pas : il
+    // n'a aucun signal.
+    expect(roomVideEnApparence).toEqual({ kind: 'keys', keys: [] });
+  });
+});

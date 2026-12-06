@@ -16,7 +16,7 @@ nonisolated enum UnifiedMapZoneTab: String, CaseIterable, Sendable {
     }
 }
 
-/// Une zone touchée : une cellule de densité AU SEUIL et la maille sous laquelle elle a été servie.
+/// Une zone touchée : une cellule de densité et la maille sous laquelle elle a été servie.
 nonisolated struct UnifiedMapZone: Equatable, Sendable {
     /// Le rayon demandé pour lister la zone : la demi-diagonale de la cellule là où la maille est la plus large
     /// (l'équateur), en kilomètres par degré de maille. Ailleurs il déborde un peu ; la liste, elle, ne déborde pas.
@@ -105,11 +105,11 @@ enum UnifiedMapZoneSheetModel {
     }
 
     /// Les zones qui s'ouvrent, de la plus fournie à la moins fournie sur les types allumés : la liste qu'un lecteur
-    /// d'écran parcourt à la place de la carte. Une zone sous le seuil n'y est pas.
+    /// d'écran parcourt à la place de la carte. Une zone servie sans compte vient en dernier (#21598).
     static func zones(_ cells: [UnifiedMapDensityCell], cellSize: NearbyDensityCellSize,
                       enabled: Set<PublicationKind>) -> [UnifiedMapZone] {
         cells
-            .filter { $0.counts != nil && UnifiedMapDensity.paint($0, enabled: enabled, peak: 0) != nil }
+            .filter { UnifiedMapDensity.paint($0, enabled: enabled, peak: 0) != nil }
             .map { cell in (cell: cell, lit: UnifiedMapDensity.peak([cell], enabled: enabled)) }
             .sorted { $0.lit > $1.lit }
             .map { UnifiedMapZone(cell: $0.cell, cellSize: cellSize) }

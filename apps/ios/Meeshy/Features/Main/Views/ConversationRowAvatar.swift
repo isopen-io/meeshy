@@ -58,6 +58,8 @@ struct ConversationRowAvatar: View {
     var avatarRoute: ConversationAvatarRoute = .info
 
     @State private var showLastSeenTooltip = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     private var isDirect: Bool { conversation.type == .direct }
 
@@ -84,14 +86,11 @@ struct ConversationRowAvatar: View {
 
     private var onlineTapAction: (() -> Void)? {
         guard style.showsLastSeenTooltip else { return nil }
+        let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
         return {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                showLastSeenTooltip = true
-            }
+            meeshyWithMotion(.rise, reduceMotion: reduce) { showLastSeenTooltip = true }
             delayed.run(after: .seconds(2)) {
-                withAnimation(.easeOut(duration: 0.2)) {
-                    showLastSeenTooltip = false
-                }
+                meeshyWithMotion(.rise, reduceMotion: reduce) { showLastSeenTooltip = false }
             }
         }
     }
@@ -148,7 +147,7 @@ struct ConversationRowAvatar: View {
                             .fill(Color.black.opacity(MeeshyOpacity.heavy))
                     )
                     .offset(x: 0, y: -34)
-                    .transition(.scale.combined(with: .opacity))
+                    .meeshyPopTransition()
                     .accessibilityHidden(true)
             }
         }

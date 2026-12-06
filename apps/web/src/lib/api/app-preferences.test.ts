@@ -44,6 +44,7 @@ const wire = (overrides: Record<string, Record<string, unknown>> = {}) => ({
     hideProfileFromSearch: true,
     acceptCallsFromNonContacts: false,
     notifyContactsOnReturn: false,
+    attachCityToPublications: false,
     saveMediaToGallery: true,
     allowAnalytics: true,
     ...overrides.privacy,
@@ -62,6 +63,25 @@ const expected: AppPreferences = {
   talkieEnabled: true,
   gameEnabled: false,
   gamePhotoEnabled: false,
+  newMessageEnabled: true,
+  missedCallEnabled: true,
+  conversationEnabled: true,
+  replyEnabled: true,
+  mentionEnabled: true,
+  reactionEnabled: true,
+  contactRequestEnabled: true,
+  groupInviteEnabled: true,
+  memberJoinedEnabled: true,
+  memberLeftEnabled: true,
+  deviceBatteryEnabled: true,
+  deviceUnreachableEnabled: true,
+  postLikeEnabled: true,
+  postCommentEnabled: true,
+  postRepostEnabled: true,
+  storyReactionEnabled: true,
+  commentReplyEnabled: true,
+  commentLikeEnabled: true,
+  friendContentEnabled: true,
   showOnlineStatus: false,
   showLastSeen: true,
   showReadReceipts: true,
@@ -69,6 +89,7 @@ const expected: AppPreferences = {
   hideProfileFromSearch: true,
   acceptCallsFromNonContacts: false,
   notifyContactsOnReturn: false,
+  attachCityToPublications: false,
   saveMediaToGallery: true,
   allowAnalytics: true,
 };
@@ -101,6 +122,24 @@ describe('decodeAppPreferences — une PROJECTION, jamais la charge reçue', () 
     expect(decodeAppPreferences({ ...wire(), notification: withoutPhoto })?.gamePhotoEnabled).toBe(true);
   });
 
+  test('les réceptions par type d’iOS (réactions, mentions, fil social…) : ABSENTES = reçues, servies = lues, et la lecture les demande (#21807)', async () => {
+    const decoded = decodeAppPreferences(wire({ notification: { reactionEnabled: false, mentionEnabled: false, friendContentEnabled: false } }));
+    expect([decoded?.reactionEnabled, decoded?.mentionEnabled, decoded?.friendContentEnabled, decoded?.newMessageEnabled]).toEqual([false, false, false, true]);
+    expect(decodeServedPreferences({ notification: { ...wire().notification, reactionEnabled: false } })).toEqual({
+      pushEnabled: false,
+      soundEnabled: true,
+      contactActivityEnabled: false,
+      gameEnabled: false,
+      gamePhotoEnabled: false,
+      reactionEnabled: false,
+    });
+    expect(decodeAppPreferences(wire({ notification: { mentionEnabled: 'non' } }))).toBeNull();
+    const { calls, transport } = transportAnswering({ ok: true, data: wire() });
+    await loadAppPreferences({ source: 'gateway', transport });
+    for (const key of ['notification.reactionEnabled', 'notification.mentionEnabled', 'notification.postLikeEnabled', 'notification.deviceUnreachableEnabled']) expect(calls[0]?.path).toContain(key);
+    expect(preferencesPatchBody({ reactionEnabled: false })).toEqual({ notification: { reactionEnabled: false } });
+  });
+
   test('« Moments à immortaliser » de mauvais type rend la lecture illisible, jamais une valeur devinée', () => {
     expect(decodeAppPreferences(wire({ notification: { gamePhotoEnabled: 'oui' } }))).toBeNull();
   });
@@ -117,6 +156,14 @@ describe('decodeAppPreferences — une PROJECTION, jamais la charge reçue', () 
     expect(decodeAppPreferences(wire({ privacy: { saveMediaToGallery: false } }))?.saveMediaToGallery).toBe(false);
     const { saveMediaToGallery: _served, ...withoutGallery } = wire().privacy;
     expect(decodeAppPreferences({ ...wire(), privacy: withoutGallery })?.saveMediaToGallery).toBe(false);
+  });
+
+  test('« Joindre ma ville à mes publications » est lu sous `privacy` ; ABSENT (ancien serveur), il vaut ACTIVÉ, comme son défaut serveur', () => {
+    expect(decodeAppPreferences(wire({ privacy: { attachCityToPublications: true } }))?.attachCityToPublications).toBe(true);
+    const { attachCityToPublications: _served, ...withoutCity } = wire().privacy;
+    expect(decodeAppPreferences({ ...wire(), privacy: withoutCity })?.attachCityToPublications).toBe(true);
+    expect(decodeAppPreferences(wire({ privacy: { attachCityToPublications: 'oui' } }))).toBeNull();
+    expect(preferencesPatchBody({ attachCityToPublications: false })).toEqual({ privacy: { attachCityToPublications: false } });
   });
 
   test('« Sauvegarder média » de mauvais type rend la lecture illisible', () => {
@@ -289,6 +336,7 @@ describe('patchAppPreferences — l’écriture fusionne, et rend ce que le serv
         hideProfileFromSearch: true,
         acceptCallsFromNonContacts: false,
         notifyContactsOnReturn: false,
+        attachCityToPublications: false,
         saveMediaToGallery: true,
         allowAnalytics: true,
       },

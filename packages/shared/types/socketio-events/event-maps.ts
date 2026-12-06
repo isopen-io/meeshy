@@ -65,6 +65,7 @@ import type {
 // La ligne de réaction persistée — ce que l'accusé de `reaction:add` porte.
 import type { ReactionData } from '../reaction.js';
 import type { PackInstallationUpdatedEventData, ProfileDecorUpdatedEventData } from './pack.js';
+import type { KernelStateEventData } from './kernel.js';
 import type { StickerLibraryUpdatedEventData } from './sticker.js';
 
 // Import pour les événements d'appels vidéo
@@ -188,6 +189,7 @@ import type {
 } from './link-activity.js';
 import type {
   RelationLevelLoweredEventData,
+  RelationSettingsChangedEventData,
   RelationLevelRaisedEventData,
   RelationRitualCompletedEventData,
   RelationRitualProgressEventData,
@@ -213,6 +215,12 @@ import type {
   NowPlayingUpdatePayload,
 } from '../now-playing.js';
 import type {
+  BatteryAskAck,
+  BatteryAskAnswerAck,
+  BatteryAskAnswerPayload,
+  BatteryAskAnsweredEventData,
+  BatteryAskedEventData,
+  BatteryAskPayload,
   BatteryChangedEventData,
   BatteryClearedEventData,
   BatteryPullAck,
@@ -226,9 +234,13 @@ import type { InactivityAlertEventData, InactivityClearedEventData } from '../in
 import type { PhoneCallEndedEventData, PhoneCallStartedEventData } from '../phone-call.js';
 import type { LocalTimeClearedEventData, LocalTimeUpdatedEventData } from '../local-time.js';
 import type { SleepClearedEventData, SleepUpdatedEventData } from '../sleep.js';
+import type { UnwellClearedEventData, UnwellDeclaredEventData } from '../unwell.js';
+import type { CallAvailabilityClearedEventData, CallAvailabilityUpdatedEventData } from '../call-availability.js';
+import type { ActivityClearedEventData, ActivityUpdatedEventData } from '../activity.js';
 import type { MotionClearedEventData, MotionUpdatedEventData } from '../motion.js';
 import type { BloodDistanceClearedEventData, BloodDistanceUpdatedEventData } from '../blood-distance.js';
 import type { FallClearedEventData, FallDetectedEventData } from '../fall-detection.js';
+import type { SosAckReceivedEventData, SosEmergencyNumberDueEventData, SosEndedEventData, SosStartedEventData, SosUpdatedEventData } from '../sos.js';
 import type { PollClosedEventData, PollVotedEventData } from '../poll.js';
 import type { BloodMovedEventData, BloodProximityEventData } from '../blood-location.js';
 import type { ContactExchangeReceivedEventData } from '../contact-exchange.js';
@@ -433,6 +445,7 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.FRIEND_REQUEST_UPDATED]: (data: FriendRequestUpdatedEventData) => void;
   [SERVER_EVENTS.RELATION_LEVEL_RAISED]: (data: RelationLevelRaisedEventData) => void;
   [SERVER_EVENTS.RELATION_LEVEL_LOWERED]: (data: RelationLevelLoweredEventData) => void;
+  [SERVER_EVENTS.RELATION_SETTINGS_CHANGED]: (data: RelationSettingsChangedEventData) => void;
   [SERVER_EVENTS.USER_BLOCKED_BY_ME]: (data: UserBlockedByMeEventData) => void;
   [SERVER_EVENTS.USER_UNBLOCKED_BY_ME]: (data: UserBlockedByMeEventData) => void;
   [SERVER_EVENTS.RELATION_RITUAL_STARTED]: (data: RelationRitualStartedEventData) => void;
@@ -448,6 +461,8 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.BATTERY_CHANGED]: (data: BatteryChangedEventData) => void;
   [SERVER_EVENTS.BATTERY_CLEARED]: (data: BatteryClearedEventData) => void;
   [SERVER_EVENTS.BATTERY_PULL_REQUESTED]: (data: BatteryPullRequestedEventData) => void;
+  [SERVER_EVENTS.BATTERY_ASKED]: (data: BatteryAskedEventData) => void;
+  [SERVER_EVENTS.BATTERY_ASK_ANSWERED]: (data: BatteryAskAnsweredEventData) => void;
   [SERVER_EVENTS.TRACKING_LINK_CLICKED]: (data: TrackingLinkClickedEventData) => void;
   [SERVER_EVENTS.SHARE_LINK_ARRIVAL]: (data: ShareLinkArrivalEventData) => void;
   [SERVER_EVENTS.COMMUNITY_LINK_ENTRY]: (data: CommunityLinkEntryEventData) => void;
@@ -462,12 +477,23 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.LOCAL_TIME_CLEARED]: (data: LocalTimeClearedEventData) => void;
   [SERVER_EVENTS.SLEEP_UPDATED]: (data: SleepUpdatedEventData) => void;
   [SERVER_EVENTS.SLEEP_CLEARED]: (data: SleepClearedEventData) => void;
+  [SERVER_EVENTS.UNWELL_DECLARED]: (data: UnwellDeclaredEventData) => void;
+  [SERVER_EVENTS.UNWELL_CLEARED]: (data: UnwellClearedEventData) => void;
+  [SERVER_EVENTS.CALL_AVAILABILITY_UPDATED]: (data: CallAvailabilityUpdatedEventData) => void;
+  [SERVER_EVENTS.CALL_AVAILABILITY_CLEARED]: (data: CallAvailabilityClearedEventData) => void;
+  [SERVER_EVENTS.ACTIVITY_UPDATED]: (data: ActivityUpdatedEventData) => void;
+  [SERVER_EVENTS.ACTIVITY_CLEARED]: (data: ActivityClearedEventData) => void;
   [SERVER_EVENTS.MOTION_UPDATED]: (data: MotionUpdatedEventData) => void;
   [SERVER_EVENTS.MOTION_CLEARED]: (data: MotionClearedEventData) => void;
   [SERVER_EVENTS.BLOOD_DISTANCE_UPDATED]: (data: BloodDistanceUpdatedEventData) => void;
   [SERVER_EVENTS.BLOOD_DISTANCE_CLEARED]: (data: BloodDistanceClearedEventData) => void;
   [SERVER_EVENTS.FALL_DETECTED]: (data: FallDetectedEventData) => void;
   [SERVER_EVENTS.FALL_CLEARED]: (data: FallClearedEventData) => void;
+  [SERVER_EVENTS.SOS_STARTED]: (data: SosStartedEventData) => void;
+  [SERVER_EVENTS.SOS_UPDATED]: (data: SosUpdatedEventData) => void;
+  [SERVER_EVENTS.SOS_ENDED]: (data: SosEndedEventData) => void;
+  [SERVER_EVENTS.SOS_ACK_RECEIVED]: (data: SosAckReceivedEventData) => void;
+  [SERVER_EVENTS.SOS_EMERGENCY_NUMBER_DUE]: (data: SosEmergencyNumberDueEventData) => void;
   [SERVER_EVENTS.POLL_VOTED]: (data: PollVotedEventData) => void;
   [SERVER_EVENTS.POLL_CLOSED]: (data: PollClosedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_CHANGED]: (data: SharedLocationChangedEventData) => void;
@@ -573,6 +599,7 @@ export interface ServerToClientEvents {
   // Packs
   [SERVER_EVENTS.PACK_INSTALLATION_UPDATED]: (data: PackInstallationUpdatedEventData) => void;
   [SERVER_EVENTS.PROFILE_DECOR_UPDATED]: (data: ProfileDecorUpdatedEventData) => void;
+  [SERVER_EVENTS.KERNEL_STATE]: (data: KernelStateEventData) => void;
 
   // Mon profil (#18924) — sur `user:<moi>` seulement
   [SERVER_EVENTS.PROFILE_UPDATED]: (data: ProfileUpdatedEventData) => void;
@@ -666,6 +693,8 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.NOW_PLAYING_CLEAR]: (data: Record<string, never>, callback?: (response: NowPlayingClearAck) => void) => void;
   [CLIENT_EVENTS.BATTERY_REPORT]: (data: BatteryReport, callback?: (response: BatteryReportAck) => void) => void;
   [CLIENT_EVENTS.BATTERY_PULL]: (data: BatteryPullPayload, callback?: (response: BatteryPullAck) => void) => void;
+  [CLIENT_EVENTS.BATTERY_ASK]: (data: BatteryAskPayload, callback?: (response: BatteryAskAck) => void) => void;
+  [CLIENT_EVENTS.BATTERY_ASK_ANSWER]: (data: BatteryAskAnswerPayload, callback?: (response: BatteryAskAnswerAck) => void) => void;
   [CLIENT_EVENTS.SHARED_LOCATION_START]: (data: SharedLocationStartPayload, callback?: (response: SharedLocationAck) => void) => void;
   [CLIENT_EVENTS.SHARED_LOCATION_UPDATE]: (data: SharedLocationUpdatePayload, callback?: (response: SharedLocationAck) => void) => void;
   [CLIENT_EVENTS.SHARED_LOCATION_STOP]: (data: Record<string, never>, callback?: (response: SharedLocationStopAck) => void) => void;

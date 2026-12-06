@@ -117,19 +117,21 @@ struct StoryViewerView: View {
     /// The current slide's duration (`StorySlideDuration`).
     @State var computedStoryDuration: Double = StorySlideDuration.fallback
 
-    /// Visibilité du chrome (header, sidebar droite, composer) — animé par
-    /// glissements directionnels. En mode normal `chromeVisible = true` au
-    /// repos, passe à `false` pendant un touch-and-hold pour révéler le
-    /// contenu en pleine surface (typique « immersion lecture »). En mode
-    /// `isFullscreenStorySession`, l'état au repos est inversé : `false`,
-    /// révélé temporairement par le toucher.
+    /// Visibilité du chrome (header, sidebar droite, composer). **Dérivée, pas
+    /// décidée** (#21966) : visible ⇔ ni session plein écran, ni pause d'appui
+    /// long (`StoryReaderChromeLaw`). Un seul site l'écrit :
+    /// `StoryPauseAndChromeEffects`.
     @State var chromeVisible: Bool = true // internal for cross-file extension access
 
-    /// Mode "plein écran" toggleable via le menu hamburger « … ». Quand actif,
-    /// le chrome est caché par défaut pour TOUTE la session story (jusqu'au
-    /// prochain toggle), et n'apparaît que pendant un touch-and-hold. La
-    /// distinction avec le toggle ponctuel : ici l'état au repos est inversé.
+    /// Session « plein écran » (glisser vers le haut, ou menu « … »). Tant
+    /// qu'elle tient, le chrome est masqué — aucun geste ne le révèle — et la
+    /// story BOUCLE au lieu d'avancer seule. On en sort par glisser vers le bas
+    /// ou par le menu ; un toucher de bord passe à la story voisine sans en sortir.
     @State var isFullscreenStorySession: Bool = false // internal for cross-file extension access
+
+    /// La pause courante vient d'un APPUI LONG — la seule qui masque le chrome
+    /// (ni le double tap, ni une pause système). Retombe dès la reprise.
+    @State var isHoldPaused: Bool = false // internal for cross-file extension access
 
     /// The gated slide clock, the prefetch window and their tasks
     /// (`StoryPlaybackPipeline`, #13135) — the clock is the ONLY driver of the
@@ -137,7 +139,6 @@ struct StoryViewerView: View {
     @State var playback = StoryPlaybackPipeline()
 
     @State var showFullEmojiPicker = false // internal for cross-file extension access
-    @State var showTextEmojiPicker = false // internal for cross-file extension access
     @State var selectedProfileUser: ProfileSheetUser? // internal : cause de boucle (#9821)
     @State var emojiToInject = "" // internal for cross-file extension access
     @State var composerFocusTrigger = false // internal for cross-file extension access
@@ -353,18 +354,9 @@ struct StoryViewerView: View {
                 isPresented = false
             }
         }
-        // Long-press toggle UNIQUEMENT — pas les autres pauses du timer.
-        // Si on postait `.storyPlayerPause` sur les autres causes, chaque
-        // ouverture/fermeture de sheet ferait un cycle pause/play sur
-        // l'audio mixer et la vidéo BG — blip audible. Le canvas ne se
-        // freeze comme une vidéo que quand l'utilisateur le demande
-        // explicitement via long-press.
-        .adaptiveOnChange(of: isLongPressPaused) { _, paused in
-            NotificationCenter.default.post(
-                name: paused ? .storyPlayerPause : .storyPlayerResume,
-                object: nil
-            )
-        }
+        // Ce que la pause explicite et le plein écran entraînent : le gel du
+        // canvas et le chrome (`StoryPauseAndChromeEffects`, #21966).
+        .modifier(StoryPauseAndChromeEffects(explicitPause: isLongPressPaused, isFullscreenSession: isFullscreenStorySession, isHoldPaused: $isHoldPaused, chromeVisible: $chromeVisible))
         // Seule une PAUSE arrête le timer gated ; une boucle le laisse courir (#9821).
         .modifier(StoryPlaybackInterruptions(interrupting: $isCallInterrupting, gameMomentShown: $isGameMomentShown, explicitPause: $isLongPressPaused, storyIsPlaying: !shouldPauseTimer))
         .storyOptionsMenuPresence(optionsMenuWatch)
@@ -595,7 +587,6 @@ struct StoryViewerView: View {
             showViewersSheet: $showViewersSheet,
             showExportShareSheet: $showExportShareSheet,
             isGlobalMutedBinding: $isGlobalMuted,
-            showTextEmojiPicker: $showTextEmojiPicker,
             isComposerEngaged: $isComposerEngaged,
             hasComposerContent: $hasComposerContent,
             sharedContentWrapper: $sharedContentWrapper,
@@ -612,7 +603,7 @@ struct StoryViewerView: View {
             storyDrafts: $storyDrafts,
             chromeVisible: $chromeVisible,
             isFullscreenStorySession: $isFullscreenStorySession,
-            isLongPressPaused: $isLongPressPaused,
+            isLongPressPaused: $isLongPressPaused, onLongPressFreeze: { noteLongPressFreeze() },
             isCanvasPlaybackPaused: shouldPauseTimer, loopPass: storyLoopPass,
             gestureResetToken: drag.resetToken,
             readerFeatureConsumedByTouch: $drag.featureConsumedByTouch,
@@ -661,16 +652,7 @@ struct StoryViewerView: View {
         // `geometry.safeAreaInsets.bottom` vaut 0 sous `.ignoresSafeArea()` : l'encart mesuré tient le
         // composer au-dessus du home indicator.
         let safeBottom = max(geometry.safeAreaInsets.bottom, windowBottomInset)
-        if showTextEmojiPicker {
-            // Emoji panel is showing — just need safe area below it
-            return safeBottom
-        } else if keyboard.isVisible {
-            // Keyboard is showing — push everything above it
-            return keyboard.height
-        } else {
-            // Default — safe area + breathing room
-            return safeBottom + 20
-        }
+        return keyboard.isVisible ? keyboard.height : safeBottom + 20
     }
 
     // MARK: - Current State

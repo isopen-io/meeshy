@@ -6,6 +6,10 @@ import type { TogetherSession } from '@/lib/together/together-live';
 import { useTogetherSync } from '@/lib/together/use-together-sync';
 import { layerMotion } from '@/lib/view/dialog-exit';
 
+import { CompactAudioPlayer } from './compact-audio-player';
+
+const TOGETHER_AUDIO = { 'data-together-media': 'audio' } as const;
+
 /**
  * **LE LECTEUR « ENSEMBLE »** (#17055) — flottant, en bas de l'écran, sur toutes les
  * routes : on continue sa conversation pendant qu'on regarde. Les commandes sont
@@ -79,7 +83,7 @@ export function TogetherPlayerView({
         ) : session.media === 'video' ? (
           <video ref={bind} data-together-media="video" src={source.src} controls playsInline preload="auto" className="aspect-video w-full rounded-card bg-media-backdrop" />
         ) : (
-          <audio ref={bind} data-together-media="audio" src={source.src} controls preload="auto" className="w-full" />
+          <CompactAudioPlayer src={source.src} label={title} waveId={source.src} language={language} preload="auto" showsSpeed={false} onElement={bind} audioData={TOGETHER_AUDIO} />
         )}
       </div>
     </section>

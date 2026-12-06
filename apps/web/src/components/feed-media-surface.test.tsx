@@ -58,13 +58,24 @@ describe('FeedMediaSurface — une vidéo du fil se lit dans le fil', () => {
 
   /** #9693 — le son d'un post se LIT : il était monté `sr-only`, sans
    * contrôle ni geste, un glyphe d'onde au-dessus d'un lecteur muet. */
-  test('un média AUDIO porte un lecteur visible, avec ses contrôles', () => {
+  test('un média AUDIO porte le lecteur partagé : anneau autour de lecture, onde curseur, aucun chrome natif (#21529)', () => {
     const html = renderToStaticMarkup(
       <FeedMediaSurface media={media({ kind: 'audio', src: 'https://gate.meeshy.me/api/v1/attachments/file/chanson.mp3' })} playable />,
     );
 
-    expect(html).toMatch(/<audio[^>]*controls/);
+    expect(html).not.toMatch(/<audio[^>]*controls/);
+    expect(html).toContain('data-compact-audio');
+    expect(html).toContain('data-kit-play-ring-arc');
+    expect(html).toMatch(/role="slider"/);
     expect(html).not.toMatch(/<audio[^>]*sr-only/);
+  });
+
+  test('le pourcentage du son d’un post est le bouton qui ouvre le plein écran (#21529)', () => {
+    const html = renderToStaticMarkup(
+      <FeedMediaSurface media={media({ kind: 'audio', src: 'https://gate.meeshy.me/api/v1/attachments/file/chanson.mp3' })} playable />,
+    );
+
+    expect(html).toMatch(/<button[^>]*data-kit-play-ring-percent/);
   });
 
   /**
@@ -156,5 +167,13 @@ describe('FeedMediaSurface — le texte alternatif porte la langue dans laquelle
 
     expect(html).toContain('alt="Un puesto de frutas"');
     expect(html).not.toContain('lang=');
+  });
+});
+
+describe('FeedMediaSurface — l’image arrive sur sa vignette au rythme des jetons', () => {
+  test('le fondu lit la durée et la courbe des jetons, pas une durée Tailwind', () => {
+    const html = renderToStaticMarkup(<FeedMediaSurface media={media({ placeholder: 'data:image/png;base64,AAAA' })} />);
+    expect(html).not.toContain('duration-300');
+    expect(html).toContain('transition:opacity var(--motion-reduced-duration) var(--motion-reduced)');
   });
 });

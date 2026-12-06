@@ -26,14 +26,18 @@ jest.mock('../../../middleware/validation', () => ({
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: jest.fn().mockReturnValue({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
 }));
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  SocketRateLimiter: jest.fn().mockImplementation(() => ({ checkLimit: jest.fn<any>().mockResolvedValue(true), destroy: jest.fn() })),
-  SOCKET_RATE_LIMITS: { MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' } },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: jest.fn<any>().mockResolvedValue(true) },
+  });
+});
 
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { PostReactionHandler } from '../../../socketio/handlers/PostReactionHandler';
 import { validateSocketEvent } from '../../../middleware/validation';
+import { noBlockUserDelegate } from '../../helpers/separation-double';
 
 const POST_ID = '507f1f77bcf86cd799439022';
 const USER_ID = '507f1f77bcf86cd799439033';
@@ -52,6 +56,10 @@ describe('post:join — rejugement après le join (#7416)', () => {
       friendRequest: { findFirst: jest.fn() },
       communityMember: { findMany: jest.fn(), findFirst: jest.fn() },
       participant: { findMany: jest.fn(), findFirst: jest.fn() },
+      /* La porte de consommation lit le blocage (#20717) et ferme sur l'échec :
+         sans délégué, ce monde refuserait l'accès pour une raison qu'il ne veut
+         pas éprouver. Personne n'y est bloqué. */
+      user: noBlockUserDelegate(),
     } as any;
     const record = { id: POST_ID, authorId: ANOTHER_USER_ID, visibilityUserIds: [], isQuote: false, repostOfId: null, originalRepostOfId: null };
     mockPrisma.post.findFirst

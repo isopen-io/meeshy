@@ -89,6 +89,28 @@ class StoryComposerScenePostTest {
     }
 
     @Test
+    fun `a post composed in a community leaves in it, on the community audience by default (21456)`() = runTest {
+        val vm = viewModel()
+        vm.onEnterComposer(seededByDoor = true, initialVisibility = me.meeshy.sdk.model.StoryVisibility.COMMUNITY, communityId = "c1")
+        vm.onFormat(ComposerFormat.POST, layout = null)
+        vm.onPostTextChange("Bonjour la communauté")
+
+        val (request, _) = vm.postPublished()
+
+        assertThat(request.communityId).isEqualTo("c1")
+        assertThat(request.visibility).isEqualTo("COMMUNITY")
+    }
+
+    @Test
+    fun `a post composed from the feed declares no community (21456)`() = runTest {
+        val vm = viewModel()
+        vm.onFormat(ComposerFormat.POST, layout = null)
+        vm.onPostTextChange("Bonjour")
+
+        assertThat(vm.postPublished().first.communityId).isNull()
+    }
+
+    @Test
     fun `a post composed on the scene leaves as one post carrying its scene document`() = runTest {
         val vm = viewModel()
         vm.onFormat(ComposerFormat.POST, layout = MosaicLayoutMode.WAVE)

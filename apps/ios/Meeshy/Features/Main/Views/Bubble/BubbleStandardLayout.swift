@@ -155,6 +155,9 @@ struct BubbleStandardLayout: View {
     // MARK: - Adaptive sizing (iPad regular size class needs a tighter cap)
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @Environment(\.bubbleContainerWidth) private var bubbleContainerWidth
     @Environment(\.bubbleSkin) var skin
 
@@ -243,8 +246,8 @@ struct BubbleStandardLayout: View {
         if let raw = content.text?.raw, LongMessageExcerpt.isLong(raw) {
             return nil
         }
-        // Link-preview: the OG card height changes after fetch with no content change; measure live.
-        if content.text?.firstLinkURL != nil {
+        // Link-preview, poll: the card height changes after fetch with no content change; measure live.
+        if content.text?.firstLinkURL != nil || content.poll != nil {
             return nil
         }
         return BubbleHeightCacheContext(messageId: content.messageId, content: content)

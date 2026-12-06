@@ -24,9 +24,18 @@ import SwiftUI
 /// `TabView` follows the page by its tag and builds only the visible bodies.
 /// Its price: the page builder runs for EVERY item at each update, so a caller
 /// with a long source keeps that builder cheap for far pages.
+///
+/// **`paging: .fingerTracking`** (#21750, fullscreen viewers) — iOS 17+: the
+/// page follows the finger and `PagerSwipeCommit` decides at release (60 % of
+/// the width, or a flick at a named velocity; otherwise it springs back). The
+/// binding is written once the page has LANDED, never mid-gesture; only the
+/// current page and its two neighbours are built; identity pinning as
+/// `.selection`. A page that holds the finger (zoom) calls
+/// `pagerSwipeLocked(_:)`. iOS 16 falls back to `.selection`.
 public enum AdaptivePagerPaging: Sendable {
     case scrollPosition
     case selection
+    case fingerTracking
 }
 
 public struct AdaptiveHorizontalPager<Item: Identifiable, Page: View>: View
@@ -65,7 +74,9 @@ where Item.ID == String {
     }
 
     public var body: some View {
-        if paging == .selection {
+        if paging == .fingerTracking, #available(iOS 17.0, *) {
+            FingerTrackingPager(items: items, currentPageID: $currentPageID, page: page)
+        } else if paging != .scrollPosition {
             selectionPager
         } else if #available(iOS 17.0, *) {
             ScrollViewReader { proxy in

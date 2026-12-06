@@ -55,7 +55,7 @@ struct ProfileShareLocationRow: View {
     }
 
     private func row(_ line: ProfileShareLocationLine) -> some View {
-        MeeshyToggleRow(line.title, systemImage: "mappin.and.ellipse", subtitle: line.subtitle, accessory: .chevron,
+        MeeshyToggleRow(line.title, systemImage: MeeshySymbol.pin, subtitle: line.subtitle, accessory: .chevron,
                         tint: accent, haptic: .none, action: {
                             HapticFeedback.medium()
                             choosing = true

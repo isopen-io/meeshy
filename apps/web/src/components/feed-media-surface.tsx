@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { FEED_GLYPHS } from './glyphs-feed';
@@ -7,13 +7,44 @@ import type { FeedCardMedia } from '@/lib/feed/card-model';
 import { isMediaAbsent, noteMediaAbsent } from '@/lib/api/media-absent';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 import { useElectedVideoSrc } from '@/lib/media/served-video';
 
+import { CompactAudioPlayer } from './compact-audio-player';
 import { ServedPicture } from './served-picture';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
+
+const FeedAudioViewer = lazy(() => import('./comment-media-viewer'));
 
 /** #12316 — la colonne du fil ne dépasse pas 640 px ; en dessous, elle prend la largeur de l'écran. */
 export const FEED_MEDIA_SIZES = '(max-width: 640px) 100vw, 640px';
+
+function FeedAudioSurface({ media }: { readonly media: FeedCardMedia }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const language = currentInterfaceLanguage();
+  const pieces = useMemo(
+    () => [{ id: media.id, mimeType: media.mimeType ?? 'audio/mpeg', fileUrl: media.src, ...(media.durationMs === undefined ? {} : { duration: media.durationMs }) }],
+    [media.id, media.mimeType, media.src, media.durationMs],
+  );
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+      <CompactAudioPlayer
+        src={media.src}
+        label={translate(language, 'feed.post.media.audio')}
+        waveId={media.src}
+        language={language}
+        durationSeconds={(media.durationMs ?? 0) / 1000}
+        className="max-w-xs"
+        onExpand={() => setIsOpen(true)}
+        handOffId={media.id}
+      />
+      {isOpen ? (
+        <Suspense fallback={null}>
+          <FeedAudioViewer media={pieces} startIndex={0} commentId={media.id} onClose={() => setIsOpen(false)} />
+        </Suspense>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * LA SURFACE D'UN MÉDIA — image (ThumbHash peint AVANT toute requête, puis
@@ -36,7 +67,22 @@ export const FEED_MEDIA_SIZES = '(max-width: 640px) 100vw, 640px';
  *
  * Le défaut est donc `false` : une surface ne lit que si son hôte le DEMANDE.
  */
-export function FeedMediaSurface({ media, playable = false }: { readonly media: FeedCardMedia; readonly playable?: boolean }) {
+function MediaOpener({ label, onOpen, children }: { readonly label: string; readonly onOpen: () => void; readonly children?: ReactNode }) {
+  return (
+    <button
+      type="button"
+      data-feed-media-open=""
+      aria-label={label}
+      onClick={onOpen}
+      className={`${PRESS_FEEDBACK} absolute inset-0 grid place-items-center focus-visible:outline-2 focus-visible:-outline-offset-2`}
+      style={{ outlineColor: 'var(--color-on-media)' }}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function FeedMediaSurface({ media, playable = false, onOpen }: { readonly media: FeedCardMedia; readonly playable?: boolean; readonly onOpen?: () => void }) {
   const [loaded, setLoaded] = useState(false);
   /**
    * LE COMPTEUR D'ÉCHECS, ET NON UN `errored: boolean` (#7022). Le verdict se
@@ -76,36 +122,20 @@ export function FeedMediaSurface({ media, playable = false }: { readonly media: 
           playsInline
           className="absolute inset-0 size-full object-cover"
         />
-        <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <Glyph name="fillPlay" size={44} style={{ color: 'var(--color-on-media-2)' }} title={translate(language, 'feed.post.media.video')} />
-        </div>
+        {onOpen === undefined ? (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center">
+            <Glyph name="fillPlay" size={44} style={{ color: 'var(--color-on-media-2)' }} title={translate(language, 'feed.post.media.video')} />
+          </div>
+        ) : (
+          <MediaOpener label={translate(language, 'feed.post.media.video')} onOpen={onOpen}>
+            <Glyph name="fillPlay" size={44} style={{ color: 'var(--color-on-media-2)' }} />
+          </MediaOpener>
+        )}
       </div>
     );
   }
 
-  if (playable && media.kind === 'audio') {
-    const language = currentInterfaceLanguage();
-    return (
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4" style={{ backgroundColor: 'var(--color-ios-card)' }}>
-        <GlyphSvg glyph={FEED_GLYPHS.waveform} size={72} style={{ color: 'var(--color-on-media-3)' }} />
-        {/* LE SON SE LIT (#9693) — il était monté `sr-only`, sans contrôle ni
-            geste : un glyphe d'onde au-dessus d'un lecteur muet. Le lecteur
-            natif, comme celui d'un son de commentaire (`comment-media.tsx`),
-            entre au coordinateur : un seul média joue à la fois.
-            `preload="none"` — une page de fil peut porter plusieurs sons ;
-            aucun n'ouvre de connexion avant que le lecteur ne le demande. */}
-        <audio
-          key={media.src}
-          ref={coordinateNativeMedia}
-          src={media.src}
-          controls
-          preload="none"
-          aria-label={translate(language, 'feed.post.media.audio')}
-          className="w-full max-w-xs"
-        />
-      </div>
-    );
-  }
+  if (playable && media.kind === 'audio') return <FeedAudioSurface key={media.src} media={media} />;
 
   if (media.kind === 'video' || media.kind === 'audio') {
     const language = currentInterfaceLanguage();
@@ -188,10 +218,11 @@ export function FeedMediaSurface({ media, playable = false }: { readonly media: 
           {...(media.altText !== undefined && media.altTextLanguage !== undefined ? { lang: media.altTextLanguage } : {})}
           loading="lazy"
           onLoad={() => setLoaded(true)}
-          className="absolute inset-0 size-full object-cover transition-opacity duration-300"
-          style={{ opacity: media.placeholder === undefined || loaded ? 1 : 0 }}
+          className="absolute inset-0 size-full object-cover"
+          style={{ opacity: media.placeholder === undefined || loaded ? 1 : 0, transition: 'opacity var(--motion-reduced-duration) var(--motion-reduced)' }}
         />
       </ServedPicture>
+      {onOpen === undefined ? null : <MediaOpener label={media.altText ?? translate(currentInterfaceLanguage(), 'attachment.kind.image')} onOpen={onOpen} />}
     </>
   );
 }

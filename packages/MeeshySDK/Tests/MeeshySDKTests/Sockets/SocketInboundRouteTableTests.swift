@@ -22,12 +22,13 @@ private final class FakeRegistrar: SocketEventRegistering {
 final class SocketInboundRouteTableTests: XCTestCase {
 
     private static let messageEventsOfDev: Set<String> = [
+        "activity:cleared", "activity:updated",
         "attachment-status:updated", "attachment:deleted", "attachment:reaction-added", "attachment:reaction-removed",
         "audio:transcription-failed", "audio:transcription-ready", "audio:translation-failed",
         "audio:translation-ready", "audio:translations-completed", "audio:translations-progressive",
-        "auth:session-revoked", "auth:token-expired", "battery:changed", "battery:cleared", "battery:pull-requested",
+        "auth:session-revoked", "auth:token-expired", "battery:ask-answered", "battery:asked", "battery:changed", "battery:cleared", "battery:pull-requested",
         "blood-distance:cleared", "blood-distance:updated",
-        "bring:ring", "bring:stopped", "call:already-answered", "call:conversation-changed", "call:ended", "call:error",
+        "bring:ring", "bring:stopped", "call-availability:cleared", "call-availability:updated", "call:already-answered", "call:conversation-changed", "call:ended", "call:error",
         "call:force-leave", "call:frame-selected", "call:ice-servers-refreshed", "call:initiated",
         "call:invite-declined", "call:invite-expired", "call:media-toggled", "call:missed",
         "call:muted-by-moderator", "call:participant-invited", "call:participant-joined", "call:participant-left",
@@ -42,6 +43,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "conversation:unread-updated", "conversation:updated", "e2ee:envelope", "engagement:conversation-updated",
         "engagement:post-updated", "fall:cleared", "fall:detected", "friend-request:cancelled", "friend-request:rejected", "game:missions-updated", "game:updated", "group-challenge:progressed",
         "heartbeat:ack", "inactivity:alert", "inactivity:cleared", "local-time:cleared", "local-time:updated", "location:live-started", "location:live-stopped", "location:live-updated",
+        "kernel:state",
         "location:share-changed", "location:share-ended", "location:share-own-changed",
         "mention:created", "message:attachment-updated", "message:cited-post-withdrawn", "message:consumed",
         "message:countdown-started", "message:deleted", "message:edited", "message:expired", "message:hidden-for-me",
@@ -52,12 +54,13 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "notification:read", "notification:read-bulk", "now-playing:changed", "now-playing:cleared",
         "participant:rights-updated", "participant:role-updated",
         "phone-call:ended", "phone-call:started", "phone:reachable", "phone:unreachable",
+        "poll:closed", "poll:voted",
         "presence:snapshot", "profile:decor-updated", "profile:updated", "reaction:added", "reaction:removed", "read-status:updated",
-        "relation:level-raised", "relation:ritual-completed", "relation:ritual-progress", "relation:ritual-started",
+        "relation:level-raised", "relation:ritual-completed", "relation:ritual-progress", "relation:ritual-started", "relation:settings-changed",
         "sleep:cleared", "sleep:updated",
         "talkie:chunk", "talkie:ended", "talkie:incoming",
         "together:ended", "together:invited", "together:started", "together:synced",
-        "translation:failed", "typing:start", "typing:stop", "user:preferences-reordered",
+        "translation:failed", "typing:start", "typing:stop", "unwell:cleared", "unwell:declared", "user:preferences-reordered",
         "user:preferences-updated", "user:status", "user:updated", "viewing:activity", "viewing:snapshot",
         "viewing:start", "viewing:stop"
     ]
@@ -180,6 +183,43 @@ final class SocketInboundRouteTableTests: XCTestCase {
         await expectOneValue(from: ConversationEncryptionChannel.shared.changed, where: { $0.conversationId == id && $0.epoch == 3 }) {
             registrar.deliver("conversation:encryption-changed", payload)
         }
+    }
+
+    func test_pollVotedRoute_deliversTheCountsToItsChannel() async {
+        let registrar = installed(MessageSocketRoutes.all(for: .shared))
+        let id = "poll-\(UUID().uuidString)"
+
+        await expectOneValue(from: PollChannel.shared.voted, where: { $0.pollId == id && $0.totalVoters == 1 && $0.options.first?.voterParticipantIds == nil }) {
+            registrar.deliver("poll:voted", Self.pollPayload(pollId: id, closedAt: nil))
+        }
+    }
+
+    func test_pollClosedRoute_deliversTheFinalCountsToItsChannel() async {
+        let registrar = installed(MessageSocketRoutes.all(for: .shared))
+        let id = "poll-\(UUID().uuidString)"
+
+        await expectOneValue(from: PollChannel.shared.closed, where: { $0.pollId == id && $0.closedAt != nil }) {
+            registrar.deliver("poll:closed", Self.pollPayload(pollId: id, closedAt: "2026-12-04T09:30:00.000Z"))
+        }
+    }
+
+    func test_pollRoutes_keepVotedAndClosedApart_andDropAnIncompletePayload() async {
+        let registrar = installed(MessageSocketRoutes.all(for: .shared))
+
+        await expectNoValue(from: PollChannel.shared.voted) {
+            registrar.deliver("poll:voted", ["pollId": "p1", "messageId": "m1"])
+        }
+        await expectNoValue(from: PollChannel.shared.closed) {
+            registrar.deliver("poll:voted", Self.pollPayload(pollId: "p1", closedAt: nil))
+        }
+    }
+
+    private static func pollPayload(pollId: String, closedAt: String?) -> [String: Any] {
+        [
+            "pollId": pollId, "messageId": "m1", "conversationId": "c1", "question": "On valide ?",
+            "multipleChoice": false, "anonymous": true, "closesAt": NSNull(), "closedAt": closedAt.map { $0 as Any } ?? NSNull(), "totalVoters": 1,
+            "options": [["id": "o1", "text": "Oui", "votes": 1], ["id": "o2", "text": "Non", "votes": 0]],
+        ]
     }
 
     func test_userPreferencesUpdated_routesByScope() async {

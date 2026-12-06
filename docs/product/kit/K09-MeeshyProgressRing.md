@@ -37,7 +37,7 @@ Un emplacement : `center`, qui remplace le chiffre. Masqué aux lecteurs d'écra
 - Ton `theme` : `theme`.
 - Décoratif (`label: nil`) : dans K13, K20 ou un bouton d'annulation.
 
-Loi 13 : pas d'anneau sans opération ; pas de chiffre en indéterminé, sous 22, ni quand `center` est rempli ; pas de signe % sous 40 ; pas de balayage sur un arc qui avance ; pas de libellé, de coche de fin, d'erreur ni d'attente dans K09.
+Loi 13 : pas d'anneau sans opération — la LECTURE d'un son en est une depuis #21526 (l'anneau entoure lecture / arrêt, décoratif, `label: nil`, `showsPercent: false` : le pourcentage est posé à midi par l'hôte, `AudioProgressRingRecipe`) ; pas de chiffre en indéterminé, sous 22, ni quand `center` est rempli ; pas de signe % sous 40 ; pas de balayage sur un arc qui avance ; pas de libellé, de coche de fin, d'erreur ni d'attente dans K09.
 
 ## 4. Gestes et retours
 - Aucun geste : `allowsHitTesting(false)`.
@@ -73,7 +73,7 @@ Parité : `docs/product/kit/K09-MeeshyProgressRing.vectors.json` (trait, rayon, 
 K09 ne rebranche et ne supprime aucun jumeau dans ce lot : le brancher changerait l'écran (taille, trait, chiffre). Il promeut la grammaire et les témoins du plus complet ; les lots d'intégration suppriment.
 - iOS. DEVIENT : `StorySaveProgressRing` (balayage à phase monotone, `StorySaveProgressRingTests`), enrichi de la piste et du centre de `ComposerShutterRing` et de l'indéterminé de `ComposerSceneIntakeGhost`.
 - iOS, supprimés par les lots d'intégration : `ComposerSceneIntakeGhost.ring` (I3), la piste et l'arc de `ComposerShutterRing` (I4, le type reste l'hôte), `DownloadBadgeView.downloadingBadge`, `UploadProgressGlyph`, `StoryTrayView` (envoi), `MeeshyVideoPlayer` (`downloadProgressRing`, renderers) et le dessin de `StorySaveProgressRing` (I10).
-- Hors K09 : `ProfileCompletionRing`, `LevelRingView`, `AchievementBadge`, anneaux de statistiques, `BloodRitualView`, `AudioPlayerPlayButtonLabel`, `ComposerTriggerOutlineStyle.gauge`, barres linéaires, indicateurs de chargement d'écran. `ComposerCaptureProgressDisplay` est une loi pure : elle reste la source de l'hôte.
+- Hors K09 : `ProfileCompletionRing`, `LevelRingView`, `AchievementBadge`, anneaux de statistiques, `BloodRitualView`, `ComposerTriggerOutlineStyle.gauge`, barres linéaires, indicateurs de chargement d'écran. `ComposerCaptureProgressDisplay` est une loi pure : elle reste la source de l'hôte.
 
 ## 8. Témoins exigés
 Comportements (`MeeshyProgressRingTests`, `MeeshyProgressRingTest`, `meeshy-progress-ring.test.tsx`) : vecteurs de trait, rayon, pourcentage et centre pour 14, 22, 40, 44 et 102 ; fraction bornée, non-nombre sans exception ; progression absente sans chiffre ; `center` rempli sans chiffre ; nom, rôle et valeur ; `valueText` prioritaire ; `label: nil` retire l'élément ; sous « réduire les animations », aucune transition ni rotation ; RTL ; contraste calculé depuis la recette ; garde de source (ni verre ni code de couleur).
@@ -110,3 +110,7 @@ Choix retenus (mode autonome) :
 18. Web : l'état `ligne` (sur fond clair) prend l'encre du thème ; l'encre du média seule serait invisible sur un fond clair.
 19. Web, miroir du mode décompte iOS et Android : `meeshyProgressRingCountdown({ remaining, total })` et `<MeeshyProgressRing countdown={…} countdownWords={…} label=…>` (diamètre 34, aucun chiffre, arc de la part qui reste) ; valeur dite `meeshyProgressRingCountdownValue(countdown, { words, locale })`, mots passés par l'hôte (gabarits `{m}`, `{h}`, `{mm}`, défauts français « reste 42 min », « reste 7 h 05 », « en continu », « terminé »).
 20. Web, écarts imposés par la plateforme : le chiffre se réduit jusqu'à 60 % par une estimation de largeur (`meeshyProgressRingDigitScale`), le web n'ayant pas de `minimumScaleFactor` ; le dégradé est linéaire, SVG n'ayant pas de dégradé angulaire ; le chiffre est gras (700), comme `Font.system(size:weight: .bold)`. `meeshyProgressRingPropsEqual` compare la teinte, le décompte et ses mots par valeur : une teinte écrite en ligne par l'hôte ne redessine pas l'anneau.
+
+## Amendement #21526 : l'avancement d'une lecture audio
+
+L'anneau d'un lecteur audio (bulle vocale, K35, mini-lecteur, citation d'un vocal, humeur audio, vocal en attente d'envoi) est K09, posé en FRÈRE de la commande de lecture, jamais dans `center` (rogné, sans toucher, masqué au lecteur d'écran). Il part de midi dans le sens horaire, sans nom accessible : la commande et l'onde parlent. Un seul anneau à la fois : pendant un chargement ou un téléchargement, c'est celui du transfert, et le pourcentage à midi dit alors le transfert dès que sa fraction est connue. Autour d'un bouton de verre (bulle), l'anneau déborde le disque ; autour d'un disque plein posé dans une carte qui rogne (K35), il est inscrit dans le cadre du disque, qui se resserre (`AudioProgressRingRecipe.inscribed`). `AudioPlayerPlayButtonLabel` n'existe plus. L'API, les vecteurs et les instantanés de K09 ne changent pas. Le pourcentage est arrondi au plus proche, comme le chiffre de K09 et le lecteur web. Miroirs web et Android : non touchés (#21529, #21541).

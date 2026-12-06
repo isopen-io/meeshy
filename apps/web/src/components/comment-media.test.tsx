@@ -56,14 +56,38 @@ const playingElsewhere = (): { readonly pauses: () => number } => {
   return { pauses: () => pauses };
 };
 
+const withPlayback = async (run: () => Promise<void>): Promise<void> => {
+  const { play, pause } = HTMLMediaElement.prototype;
+  HTMLMediaElement.prototype.play = function stubbedPlay(this: HTMLMediaElement) {
+    this.dispatchEvent(new Event('play'));
+    return Promise.resolve();
+  };
+  HTMLMediaElement.prototype.pause = function stubbedPause(this: HTMLMediaElement) {
+    this.dispatchEvent(new Event('pause'));
+  };
+  try {
+    await run();
+  } finally {
+    HTMLMediaElement.prototype.play = play;
+    HTMLMediaElement.prototype.pause = pause;
+  }
+};
+
+const pressPlay = async (host: HTMLElement): Promise<void> => {
+  await act(async () => {
+    host.querySelector<HTMLElement>('[data-video-control="play-pause"]')!.click();
+    await Promise.resolve();
+  });
+};
+
 describe('CommentMedia — un média de commentaire ne joue pas par-dessus un autre (#9575)', () => {
-  test('lancer la vidéo d’un commentaire met en pause ce qui jouait ailleurs', () => {
-    const host = mount([piece('clip.mp4', 'video/mp4')]);
-    const elsewhere = playingElsewhere();
-
-    host.querySelector('video')!.dispatchEvent(new Event('play'));
-
-    expect(elsewhere.pauses()).toBe(1);
+  test('lancer la vidéo d’un commentaire met en pause ce qui jouait ailleurs', async () => {
+    await withPlayback(async () => {
+      const host = mount([piece('clip.mp4', 'video/mp4')]);
+      const elsewhere = playingElsewhere();
+      await pressPlay(host);
+      expect(elsewhere.pauses()).toBe(1);
+    });
   });
 
   test('lancer le son d’un commentaire met en pause ce qui jouait ailleurs', () => {
@@ -75,19 +99,16 @@ describe('CommentMedia — un média de commentaire ne joue pas par-dessus un au
     expect(elsewhere.pauses()).toBe(1);
   });
 
-  test('un autre média qui démarre met en pause la vidéo du commentaire', () => {
-    const host = mount([piece('clip.mp4', 'video/mp4')]);
-    const video = host.querySelector('video')!;
-    let pauses = 0;
-    video.pause = () => {
-      pauses += 1;
-      video.dispatchEvent(new Event('pause'));
-    };
-    video.dispatchEvent(new Event('play'));
-
-    playingElsewhere();
-
-    expect(pauses).toBe(1);
+  test('un autre média qui démarre met en pause la vidéo du commentaire', async () => {
+    await withPlayback(async () => {
+      const host = mount([piece('clip.mp4', 'video/mp4')]);
+      await pressPlay(host);
+      expect(host.querySelector('[data-attachment]')!.getAttribute('data-video-status')).toBe('playing');
+      await act(async () => {
+        playingElsewhere();
+      });
+      expect(host.querySelector('[data-attachment]')!.getAttribute('data-video-status')).toBe('paused');
+    });
   });
 });
 
@@ -116,19 +137,57 @@ describe('CommentMedia — une photo ou une vidéo s’ouvre en plein écran (#1
     expect(viewerLayer()?.getAttribute('data-viewer-attachment')).toBe('b.png');
   });
 
-  test('la vidéo garde sa lecture sur place ET porte un bouton plein écran', async () => {
+  test('hors d’une conversation, la tuile reçoit l’accent de la marque : son disque de lecture se peint (#21530)', () => {
+    const host = mount([piece('v1', 'video/mp4')]);
+    const play = host.querySelector<HTMLElement>('[data-video-control="play-pause"]')!;
+    const scoped = play.closest<HTMLElement>('[data-comment-video]')!;
+    expect(scoped.style.getPropertyValue('--accent')).toBe('var(--color-ios-brand)');
+  });
+
+  test('la vidéo est la tuile du fil : aucun lecteur natif, un seul contrôle mène au plein écran (#21530)', async () => {
     const host = mount([piece('clip.mp4', 'video/mp4')]);
     expect(host.querySelector('video')).not.toBeNull();
+    expect(host.querySelector('video[controls]')).toBeNull();
+    expect(host.querySelector('[data-video-control="play-pause"]')).not.toBeNull();
+    const openers = Array.from(host.querySelectorAll('button')).filter((button) => button.getAttribute('aria-label') === 'Ouvrir en plein écran');
+    expect(openers).toHaveLength(1);
     act(() => {
-      host.querySelector<HTMLButtonElement>('[data-comment-media-open="clip.mp4"]')!.click();
+      openers[0]!.click();
     });
     await settle();
     expect(viewerLayer()?.getAttribute('data-viewer-attachment')).toBe('clip.mp4');
   });
+
+  test('ouverte pendant la lecture, la visionneuse reprend à la position de la tuile (#21530)', async () => {
+    const { play, pause } = HTMLMediaElement.prototype;
+    HTMLMediaElement.prototype.play = function stubbedPlay(this: HTMLMediaElement) {
+      this.dispatchEvent(new Event('play'));
+      return Promise.resolve();
+    };
+    HTMLMediaElement.prototype.pause = function stubbedPause(this: HTMLMediaElement) {
+      this.dispatchEvent(new Event('pause'));
+    };
+    try {
+      const host = mount([piece('clip.mp4', 'video/mp4')]);
+      await act(async () => {
+        host.querySelector<HTMLElement>('[data-video-control="play-pause"]')!.click();
+        await Promise.resolve();
+      });
+      host.querySelector('video')!.currentTime = 4.2;
+      act(() => {
+        host.querySelector<HTMLElement>('[data-video-surface]')!.click();
+      });
+      for (let attempt = 0; attempt < 50 && document.querySelector('[role="dialog"] video') === null; attempt += 1) await settle();
+      expect(document.querySelector<HTMLVideoElement>('[role="dialog"] video')?.currentTime).toBeCloseTo(4.2, 1);
+    } finally {
+      HTMLMediaElement.prototype.play = play;
+      HTMLMediaElement.prototype.pause = pause;
+    }
+  });
 });
 
 describe('CommentMediaViewer — « Imager » compose la pièce et referme la couche (#13881)', () => {
-  test('« … » offre Partager et Imager ; Imager ouvre l’ATELIER DE CARTE avec CETTE pièce et ferme la visionneuse (#16393)', async () => {
+  test('le rail offre Partager et Imager, une fois chacun, sans menu « … » ; Imager ouvre l’ATELIER DE CARTE avec CETTE pièce et ferme la visionneuse (#16393, #21530)', async () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -151,13 +210,11 @@ describe('CommentMediaViewer — « Imager » compose la pièce et referme la co
       );
     });
     await settle();
-    act(() => {
-      document.querySelector<HTMLButtonElement>('[data-media-viewer] [data-viewer-menu-button]')!.click();
-    });
-    const keys = Array.from(document.querySelectorAll('[data-media-viewer] [role="menuitem"]')).map((el) => el.getAttribute('data-viewer-menu-item'));
+    expect(document.querySelector('[data-media-viewer] [data-viewer-top-bar] [data-viewer-menu-button]')).toBeNull();
+    const keys = Array.from(document.querySelectorAll('[data-media-viewer] [data-viewer-rail] [data-viewer-action]')).map((el) => el.getAttribute('data-viewer-action'));
     expect(keys).toEqual(['share', 'imager']);
     act(() => {
-      document.querySelector<HTMLElement>('[data-viewer-menu-item="imager"]')!.click();
+      document.querySelector<HTMLElement>('[data-media-viewer] [data-viewer-action="imager"]')!.click();
     });
     await settle();
     expect(closed).toBe(1);

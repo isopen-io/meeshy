@@ -290,6 +290,22 @@ export type CommunityPostLookupPrisma = CommunityReadPrisma & Pick<PrismaClient,
 export type CommunityPostRef = { readonly postId: string; readonly communityId?: string | null };
 
 /**
+ * La communauté d'une publication : celle que l'appelant tient, sinon relue par
+ * l'identifiant (une lecture par clé primaire). Post introuvable, identifiant
+ * malformé ou panne ⇒ `null` : aucune communauté, donc aucun lecteur ajouté.
+ */
+export async function communityIdOfPost(prisma: Pick<PrismaClient, 'post'>, ref: CommunityPostRef): Promise<string | null> {
+  if (ref.communityId !== undefined) return ref.communityId;
+  if (!isValidObjectId(ref.postId)) return null;
+  try {
+    const post = await prisma.post.findUnique({ where: { id: ref.postId }, select: { communityId: true } });
+    return post?.communityId ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * {@link communityPostAudienceIds} pour une diffusion qui ne tient que
  * l'identifiant du post (commentaire, j'aime, traduction) : sa communauté est
  * relue. Post introuvable ou panne ⇒ `[]`, jamais les co-membres de l'auteur.
