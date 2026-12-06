@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import ImageIO
+import UniformTypeIdentifiers
 import MeeshySDK
 @testable import Meeshy
 
@@ -141,6 +142,24 @@ final class CommentAttachmentIntakeTests: XCTestCase {
         XCTAssertNil(CommentAttachmentIntake.normalized(piece("lieu", .location, file: nil)))
     }
 
+    /// Recette du 2026-12-06 : dans un fil de commentaires, la tuile Fichier
+    /// laissait choisir un PDF, que la zone refusait ensuite — rien n'apparaissait.
+    /// La porte ne propose que ce qu'un commentaire porte.
+    func test_theFileDoor_offersOnlyWhatACommentCarries() {
+        let offered = CommentAttachmentIntake.pickableContentTypes
+        func isOffered(_ ext: String) -> Bool {
+            guard let type = UTType(filenameExtension: ext) else { return false }
+            return offered.contains { type.conforms(to: $0) }
+        }
+        for ext in ["jpg", "png", "heic", "gif", "mov", "mp4", "m4a", "mp3", "wav"] {
+            XCTAssertTrue(isOffered(ext), "\(ext) : un commentaire le porte, la porte doit le proposer")
+            XCTAssertNotNil(CommentAttachmentIntake.mediaType(of: url("x.\(ext)")), ext)
+        }
+        for ext in ["pdf", "zip", "txt", "docx", "pages"] {
+            XCTAssertFalse(isOffered(ext), "\(ext) : un commentaire ne le porte pas, la porte ne doit pas le proposer")
+        }
+    }
+
     func test_filling_givesThePieceItsFile_inPlace() throws {
         let zone = [piece("a", .image, file: "a.jpg"), piece("b", .image, file: nil)]
         let filled = try XCTUnwrap(CommentAttachmentIntake.filling(zone, id: "b", url: url("b.jpg"), size: 12))
@@ -270,6 +289,31 @@ final class CommentAttachmentZoneMountingGuardTests: XCTestCase {
         for shared in ["ComposerAttachmentZone(", "ComposerAttachmentTile(", "ComposerPlaceTile("] {
             XCTAssertTrue(message.contains(shared), "Le message ne monte plus \(shared)")
             XCTAssertTrue(tray.contains(shared), "La zone des commentaires ne monte pas \(shared) : c'est une copie.")
+        }
+    }
+
+    func test_everyCommentFileDoor_filtersWithTheIntakeTypes() throws {
+        let hosts = [
+            "Views/FeedCommentsSheet.swift",
+            "Views/PostDetailView+CommentComposer.swift",
+            "../Stories/Views/StoryViewerView+CanvasComposerBar.swift",
+        ]
+        for host in hosts {
+            let code = try source(host)
+            XCTAssertTrue(code.contains("allowedContentTypes: CommentAttachmentIntake.pickableContentTypes"),
+                          "\(host) : la porte Fichier propose ce que le commentaire refusera")
+        }
+    }
+
+    /// Recette du 2026-12-06 : le tiroir d'un fil de commentaires ouvert depuis
+    /// un lien (`PostDetailView`) n'avait pas d'onglet Récents — l'hôte ne
+    /// câblait pas la grille, et une porte non câblée n'a pas d'onglet.
+    func test_everyCommentHostShowingSeveralPieces_offersTheRecentsTab() throws {
+        for host in ["Views/FeedCommentsSheet.swift", "Views/PostDetailView+CommentComposer.swift"] {
+            let code = try source(host)
+            XCTAssertTrue(code.contains("onRecentMediaSelected:"), "\(host) : le tiroir n'a pas d'onglet Récents")
+            XCTAssertTrue(code.contains("onRecentLibraryAssetSelected:"), "\(host) : la grille ne pose pas l'asset lié")
+            XCTAssertTrue(code.contains("recentAttachedAssetIds:"), "\(host) : la grille ne marque pas ce qui est joint")
         }
     }
 

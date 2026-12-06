@@ -102,6 +102,10 @@ enum CommentAttachmentIntake {
         }
     }
 
+    /// Ce que la porte Fichier d'un commentaire propose : ce qu'il PORTE, rien
+    /// d'autre. Un PDF choisi puis refusé par la zone était un geste sans effet.
+    static let pickableContentTypes: [UTType] = [.image, .movie, .audio]
+
     static func mediaType(of url: URL) -> ComposerAttachmentType? {
         guard let type = UTType(filenameExtension: url.pathExtension) else { return nil }
         if type.conforms(to: .image) { return .image }
@@ -184,6 +188,35 @@ enum CommentAttachmentIntake {
                 fill(pair.piece.id, with: file, in: attachments)
             }
         }
+    }
+
+    /// Le résultat de la scène (« Éditer » sur un média récent) rejoint la
+    /// zone : une pièce neuve, sans asset.
+    @discardableResult
+    static func ingest(_ pick: RecentMediaPick, into staged: inout [ComposerAttachment]) -> [ComposerAttachment] {
+        switch pick {
+        case .image(let image):
+            guard let data = image.jpegData(compressionQuality: 0.9) else { return [] }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("comment_\(UUID().uuidString).jpg")
+            guard (try? data.write(to: url)) != nil else { return [] }
+            return admit([ComposerAttachment.image(url: url)], into: &staged)
+        case .video(let url):
+            var piece = placeholder(isVideo: true)
+            piece.url = url
+            return admit([piece], into: &staged)
+        }
+    }
+
+    /// Un média de la grille entre dans la zone LIÉ à son asset : sa tuile se
+    /// marque, et ne se reprend pas tant que la pièce y reste.
+    static func stageLinked(_ asset: RecentMediaAsset, into attachments: Binding<[ComposerAttachment]>,
+                            library: inout CommentLibraryLink) {
+        guard !library.attachedAssetIds(liveAttachmentIds: attachments.wrappedValue.map(\.id)).contains(asset.assetId) else {
+            if case .video(let url) = asset.payload { try? FileManager.default.removeItem(at: url) }
+            return
+        }
+        guard let piece = stage(asset, into: attachments) else { return }
+        library.link(asset.assetId, to: piece.id, liveAttachmentIds: attachments.wrappedValue.map(\.id))
     }
 
     /// Un média de la grille entre dans la zone avec son identifiant (#9697).
