@@ -441,6 +441,9 @@ struct ConversationSourceView: View {
         let mimeType: String
         let fileUrl: String
         let thumbnailUrl: String?
+
+        /// Le fichier se lit par son identifiant : l'adresse nue de sa clé refuse un fichier scellé au repos (#13100).
+        var fileAddress: String { AttachmentsEndpoint.byAttachmentId(attachmentId: id).path }
     }
 
     var body: some View {
@@ -476,7 +479,7 @@ struct ConversationSourceView: View {
     private func pick(_ item: Item) async {
         guard joining == nil else { return }
         joining = item.id
-        let url = await SourceFiles.download(item.fileUrl, name: item.originalName ?? item.id)
+        let url = await SourceFiles.download(item.fileAddress, name: item.originalName ?? item.id)
         joining = nil
         guard let url else { joinFailed = true; return }
         onPick([url])

@@ -113,6 +113,15 @@ final class ConversationSourceSearchDecodingTests: XCTestCase {
         XCTAssertEqual(response.data.attachments.map(\.id), ["6b142be8ac4c00d205805659"])
         XCTAssertEqual(response.data.attachments.first?.originalName, "v.m4a")
     }
+
+    /// L'adresse nue `/attachments/file/<clé>` rend 404 pour un fichier scellé au repos (#13100) : mesuré sur staging le
+    /// 2026-12-06, les huit « m4a » trouvés y répondaient 404, et 200 par identifiant. Joindre un résultat passe donc
+    /// par l'identifiant, que la passerelle juge puis déchiffre.
+    func test_aResult_isFetchedByItsIdentifier_neverByItsBareKey() throws {
+        let json = Data(#"{"id":"6b13e8df85dcfd0afcbc3f31","mimeType":"audio/mp4","fileUrl":"2026/12/u/1b34.m4a","thumbnailUrl":null,"originalName":"reunion-equipe.m4a"}"#.utf8)
+        let item = try JSONDecoder().decode(ConversationSourceView.Item.self, from: json)
+        XCTAssertEqual(item.fileAddress, "/api/v1/attachments/6b13e8df85dcfd0afcbc3f31")
+    }
 }
 
 /// Une requête annulée (frappe suivante, changement d'onglet) n'est pas une panne : APIClient la rend en
