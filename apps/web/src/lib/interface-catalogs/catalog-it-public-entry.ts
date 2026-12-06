@@ -15,6 +15,8 @@ const itPublicEntry = {
   'login.error.rateLimited': 'Troppi tentativi di accesso. Riprova tra qualche minuto.',
   'login.error.invalidCredentials': 'Credenziali non valide.',
   'login.error.generic': 'Accesso non riuscito: riprova tra un momento. ({code})',
+  'forgotPassword.error.rateLimited': 'Troppe richieste. Riprova tra qualche minuto.',
+  'forgotPassword.error.generic': 'Invio dell’e-mail non riuscito: riprova tra un momento. ({code})',
   'login.twoFactor.title': 'Autenticazione a due fattori',
   'login.twoFactor.lead': 'Inserisci il codice della tua app di autenticazione.',
   'login.twoFactor.code': 'Codice a 6 cifre',
