@@ -197,11 +197,26 @@ extension BatteryCenter {
 
     /// Le push `device_battery` app ouverte : le toast le dit, aucune bannière. Rend `false` pour tout autre push.
     nonisolated static func routesForegroundPush(_ content: UNNotificationContent) -> Bool {
+        if let routed = routesAskPush(content.userInfo) { return routed }
         guard let push = BatteryPushContent(userInfo: content.userInfo, title: content.title, body: content.body) else {
             return content.userInfo["type"] as? String == BatteryContract.notificationType
         }
         Task { @MainActor in shared.announce(push: push) }
         return true
+    }
+
+    /// « Tu as la charge ? » app ouverte : la demande présente sa modale, la réponse ne double pas le toast que
+    /// `battery:ask-answered` a déjà dit. `nil` pour toute autre notification.
+    nonisolated static func routesAskPush(_ userInfo: [AnyHashable: Any]) -> Bool? {
+        let type = userInfo["type"] as? String
+        if type == BatteryContract.askNotificationType {
+            guard let ask = BatteryAsked(pushUserInfo: userInfo) else { return true }
+            Task { @MainActor in await BatteryAskCenter.live.present(ask) }
+            return true
+        }
+        let metadata = userInfo["metadata"] as? [String: Any]
+        let kind = (userInfo["batteryKind"] as? String) ?? (metadata?["batteryKind"] as? String)
+        return type == BatteryContract.notificationType && kind == "answer" ? true : nil
     }
 
     nonisolated static func handlesPullPush(_ userInfo: [AnyHashable: Any]) -> Bool {

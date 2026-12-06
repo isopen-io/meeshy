@@ -251,7 +251,10 @@ try {
       await page.waitForSelector('section[aria-labelledby="settings-privacy"] [role="switch"]');
       check((await textOf(page, 'h1')) === 'Confidentialité', `${label} : le volet Confidentialité dit son titre`);
       const privacySwitches = await page.$$eval('section[aria-labelledby="settings-privacy"] [role="switch"]', (els) => els.map((el) => el.getAttribute('data-setting')));
-      check(privacySwitches.length === 6 && privacySwitches[1] === 'notifyContactsOnReturn', `${label} : six bascules de visibilité, le retour sous le statut (${JSON.stringify(privacySwitches)})`);
+      check(
+        privacySwitches.length === 7 && privacySwitches[1] === 'notifyContactsOnReturn' && privacySwitches[2] === 'attachCityToPublications',
+        `${label} : sept bascules de visibilité, le retour sous le statut, la ville des publications ensuite (${JSON.stringify(privacySwitches)})`,
+      );
       check((await page.$$('section[aria-labelledby="settings-privacy-calls"] [data-setting="acceptCallsFromNonContacts"]')).length === 1, `${label} : les appels ont leur section`);
       check((await page.getAttribute('[data-settings-privacy-e2ee-devices]', 'href')) === '/settings?volet=appareils-chiffres', `${label} : le chiffrement mène à « Mes appareils chiffrés »`);
       const privacyInks = {
