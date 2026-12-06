@@ -107,6 +107,8 @@ export function pushCategoryForNotificationType(
       return 'MEESHY_CALL_MISSED';
     case 'wellness_check':
       return 'MEESHY_WELLNESS_CHECK';
+    case 'device_battery_ask':
+      return 'MEESHY_BATTERY_ASK';
     default:
       return undefined;
   }

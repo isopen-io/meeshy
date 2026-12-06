@@ -14,9 +14,11 @@ import Foundation
 public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case activity
     case battery
+    case batteryAsksByAskIdAnswer(askId: String)
     case byUserId(userId: String)
     case byUserIdActivitySettings(userId: String)
     case byUserIdBattery(userId: String)
+    case byUserIdBatteryAsk(userId: String)
     case byUserIdBatteryPull(userId: String)
     case byUserIdBatterySettings(userId: String)
     case byUserIdBloodBundle(userId: String)
@@ -57,9 +59,11 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         switch self {
         case .activity: return "/api/v1/relations/activity"
         case .battery: return "/api/v1/relations/battery"
+        case .batteryAsksByAskIdAnswer(let askId): return "/api/v1/relations/battery/asks/\(askId)/answer"
         case .byUserId(let userId): return "/api/v1/relations/\(userId)"
         case .byUserIdActivitySettings(let userId): return "/api/v1/relations/\(userId)/activity/settings"
         case .byUserIdBattery(let userId): return "/api/v1/relations/\(userId)/battery"
+        case .byUserIdBatteryAsk(let userId): return "/api/v1/relations/\(userId)/battery/ask"
         case .byUserIdBatteryPull(let userId): return "/api/v1/relations/\(userId)/battery/pull"
         case .byUserIdBatterySettings(let userId): return "/api/v1/relations/\(userId)/battery/settings"
         case .byUserIdBloodBundle(let userId): return "/api/v1/relations/\(userId)/blood-bundle"

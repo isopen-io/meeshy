@@ -41,6 +41,7 @@ export const NOTIFICATION_STRING_KEYS = [
   'contact.acquaintanceAction', 'contact.acquaintanceBody',
   'battery.criticalAction', 'battery.probablyOffAction', 'battery.backOnAction', 'battery.chargingAction', 'battery.rechargedAction',
   'battery.levelBody', 'battery.offBody',
+  'battery.askAction', 'battery.askBody', 'battery.answerYesAction', 'battery.answerNoAction', 'battery.actionYes', 'battery.actionNo',
   'unreachable.action', 'unreachable.reachableAction', 'unreachable.sinceBody', 'unreachable.batteryBody', 'unreachable.reachableBody',
   'inactivity.wellnessTitle', 'inactivity.wellnessBody', 'inactivity.alertAction', 'inactivity.alertBody', 'inactivity.respondedAction', 'inactivity.respondedBody',
   'fall.alertTitle', 'fall.alertBody', 'fall.respondedTitle', 'fall.respondedBody',

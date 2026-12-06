@@ -552,7 +552,7 @@ struct CommentsSheetView: View {
             onRecentMediaSelected: { pick in ingestCommentRecentMedia(pick) },
             onRecentMediaEdit: { pick in editCommentRecentMedia(pick) },
             onRecentLibraryAssetSelected: { asset in ingestCommentLibraryAsset(asset) },
-            recentAttachedAssetIds: Set(attachedCommentAssetIds),
+            recentAttachedAssetIds: attachedCommentAssetIds,
             onPhotoLibraryPreselecting: { ids in openCommentLibraryPreselecting(ids) },
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
@@ -571,7 +571,7 @@ struct CommentsSheetView: View {
         )
         .fileImporter(
             isPresented: $showCommentFilePicker,
-            allowedContentTypes: [.item],
+            allowedContentTypes: CommentAttachmentIntake.pickableContentTypes,
             allowsMultipleSelection: true
         ) { result in
             handleCommentFileImport(result)

@@ -4890,6 +4890,22 @@ model Post {
   /// `"EXACT" | "NEIGHBORHOOD" | "CITY" | "REGION"`. `null` si `geoPoint`
   /// est `null` (découvrabilité désactivée pour ce post).
   geoPrecision     String?
+  /// Ce que `geoPoint` plante sur la carte : `"PLACE"` (le lieu nommé par
+  /// l'auteur, `metadata.location`) ou `"ORIGIN"` (sa ville d'origine,
+  /// `originGeoPoint`, quand il n'a nommé aucun lieu). `null` hors carte.
+  /// Absent sur les publications antérieures : un `geoPoint` sans source est
+  /// un LIEU (seul cas qui en posait un). Voir `location/postOriginPosition.ts`.
+  geoSource        String?
+  /// Position d'ORIGINE — la ville d'où la publication est partie, jointe
+  /// systématiquement par l'appareil (préférence `attachCityToPublications`,
+  /// défaut activé, CGU § « Localisation des publications »). GeoJSON Point
+  /// déjà ramené par le SERVEUR à la grille CITY (~10 km) : la position
+  /// précise de l'appareil n'est jamais écrite. Distincte du LIEU.
+  originGeoPoint   Json?
+  /// Nom de la ville d'origine, tel que l'appareil l'a géocodé (« Courbevoie »).
+  originCity        String?
+  /// Pays de la ville d'origine, ISO 3166-1 alpha-2 (« FR »).
+  originCountryCode String?
 
   // ============================================
   // CONTEXTE
@@ -6700,6 +6716,9 @@ model DailyMission {
   completedAt DateTime?
   /// Points réellement crédités à l'achèvement.
   paidPoints  Int?
+  /// Le SCEAU du crédit (#22171) : posé dans la transaction qui crédite `paidPoints`, donc présent si et seulement si
+  /// les points sont versés. Absent d'une mission achevée avant lui. Une mission scellée ne se rend jamais.
+  creditedAt  DateTime?
   rerolledAt  DateTime?
   /// La mission PERSONNELLE (#9539, slot 3) seule porte une plage : `startsAt` inclus, `endsAt` exclu. Passé
   /// `endsAt`, plus aucun geste ne la fait avancer. Absents des trois missions du jour (champs optionnels, aucun backfill).
@@ -6722,6 +6741,9 @@ model GameDay {
   dayKey           String
   rerollCount      Int       @default(0)
   chestClaimedAt   DateTime?
+  /// Le SCEAU du crédit du coffre (#13375) : posé dans la transaction qui crédite ses points, donc présent si et
+  /// seulement si les points sont versés. Absent d'un coffre ouvert avant lui. Un coffre scellé ne se rend jamais.
+  chestCreditedAt  DateTime?
   /// Le TOTAL crédité, prime comprise.
   chestPoints      Int?
   /// UN fragment d'étoile trouvé (une chance sur six) — compté dans le total collecté du compte
@@ -6954,6 +6976,10 @@ model GameDuo {
   inviteeSeen     String[]  @default([])
   inviterPaidAt   DateTime?
   inviteePaidAt   DateTime?
+  /// Le SCEAU du crédit d'une part (#22237) : posé dans la transaction qui crédite ses points, donc présent si et
+  /// seulement si la part est versée. Absent d'une part payée avant lui. Une part scellée ne se rend jamais.
+  inviterCreditedAt DateTime?
+  inviteeCreditedAt DateTime?
   createdAt       DateTime  @default(now())
   acceptedAt      DateTime?
   endedAt         DateTime?
@@ -7015,6 +7041,9 @@ model GameSeason {
   number       Int
   stars        Int       @default(0)
   claimedSteps Int[]     @default([])
+  /// Les étapes dont les points sont VERSÉS (#13375) : scellées dans la transaction du crédit. Absent d'une saison
+  /// d'avant le sceau. Une étape scellée ne se rend jamais.
+  creditedSteps Int[]    @default([])
   sealOwnedAt  DateTime?
   settledAt    DateTime?
   createdAt    DateTime  @default(now())

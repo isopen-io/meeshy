@@ -384,6 +384,10 @@ export const postScalarSelect = Prisma.validator<Prisma.PostSelect>()({
   metadata: true,
   geoPoint: true,
   geoPrecision: true,
+  // Lieu nommé ou ville d'origine — voir `location/postOriginPosition.ts`.
+  geoSource: true,
+  originCity: true,
+  originCountryCode: true,
   communityId: true,
   repostOfId: true,
   originalRepostOfId: true,

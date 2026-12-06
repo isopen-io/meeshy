@@ -786,6 +786,33 @@ async function main() {
       check((await texteDe(page, '[data-admin-back-label]')) === 'Tableau de bord', 'téléphone : depuis une liste, le retour se nomme « Tableau de bord », comme au menu');
       await cliche(page, 'nav-telephone-liste');
 
+      // ZOOM 200 % SUR UN TÉLÉPHONE DE 390 px = 195 px de CSS (#20633) : le
+      // titre d'un seul long mot, « Conversations », tient dans sa colonne.
+      await page.setViewportSize({ width: 195, height: 844 });
+      await page.goto(`${base}/adm/conversations`, { waitUntil: 'load' });
+      await attendre(() => present(page, '[data-admin-page-title]'));
+      // Mesuré sur l'état PEINT de la liste (ici l'erreur, la recette ne sert
+      // pas cette adresse) : c'est lui qui élargissait la colonne, pas le
+      // premier rendu.
+      check(
+        await attendre(() => present(page, '[data-admin-list="conversations"] [data-admin-error]')),
+        '195 px : la liste des conversations a peint son état',
+      );
+      const enTete = () =>
+        page.evaluate(() => {
+          const tete = document.querySelector('[data-admin-page-header]');
+          const colonne = tete?.parentElement?.getBoundingClientRect();
+          if (tete === null || colonne === undefined) return { titre: '', depasse: -1 };
+          const bords = [tete, ...tete.querySelectorAll('*')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+          const depasse = Math.max(0, ...bords.map((r) => Math.max(r.right - colonne.right, colonne.left - r.left)));
+          return { titre: document.querySelector('[data-admin-page-title]')?.textContent ?? '', depasse: Math.ceil(depasse) };
+        });
+      const { titre: titreEtroit, depasse } = await enTete();
+      check(titreEtroit === 'Conversations', `195 px : la liste des conversations se peint (« ${titreEtroit} »)`);
+      check(depasse === 0, `195 px : aucun élément de l’en-tête ne dépasse sa colonne (débord ${depasse} px)`);
+      await cliche(page, 'nav-zoom-200-conversations');
+      await page.setViewportSize(VIEWPORT);
+
       // BUREAU (1280 px) : le fil dans la page, plus de barre de retour en double.
       await page.setViewportSize({ width: 1280, height: 860 });
       await page.goto(`${base}/adm/users/${MEMBRE_ID}`, { waitUntil: 'load' });

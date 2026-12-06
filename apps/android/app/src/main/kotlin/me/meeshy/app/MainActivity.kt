@@ -15,9 +15,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +54,7 @@ import me.meeshy.app.push.PushTapConsumer
 import me.meeshy.app.push.PushTapExtras
 import me.meeshy.app.shortcuts.DynamicShortcutsPublisher
 import me.meeshy.app.theme.LanguageViewModel
+import me.meeshy.app.theme.MeeshyRootTheme
 import me.meeshy.app.theme.ThemeViewModel
 import me.meeshy.sdk.battery.BatteryConsentLedger
 import me.meeshy.sdk.battery.BatterySettingsGateway
@@ -133,7 +132,6 @@ import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilityStore
 import me.meeshy.ui.component.video.LocalVideoPictureInPicture
 import me.meeshy.ui.component.video.VideoPictureInPictureCoordinator
 import me.meeshy.ui.profile.LocalProfileGameSlot
-import me.meeshy.ui.theme.MeeshyTheme
 import javax.inject.Inject
 import me.meeshy.app.calls.AppScreenshotSignals
 import me.meeshy.app.capture.ScreenCaptureWatcher
@@ -401,14 +399,8 @@ class MainActivity : ComponentActivity() {
             val condition by networkCondition.condition.collectAsStateWithLifecycle()
             val downloadPrefs by mediaDownloadPreferences.preferences.collectAsStateWithLifecycle()
             val bubbleMediaPolicy = remember(condition, downloadPrefs) { BubbleMediaAutoDownload(condition, downloadPrefs) }
-            val systemBars = SystemBarsAppearance.of(themeMode, isSystemInDarkTheme())
-            // Les icônes de la barre d'état suivent le thème CHOISI dans l'app, pas seulement celui du système (#13666).
-            DisposableEffect(systemBars) {
-                applySystemBars(systemBars)
-                onDispose {}
-            }
             LocalizedContent(languageCode = languageCode) {
-                MeeshyTheme(darkTheme = systemBars.darkTheme) {
+                MeeshyRootTheme(themeMode = themeMode, onSystemBars = ::applySystemBars) {
                     CompositionLocalProvider(
                         LocalMediaBaseUrl provides config.apiBaseUrl,
                         LocalPresenceStore provides presenceStore,

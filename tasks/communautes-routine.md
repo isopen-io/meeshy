@@ -1460,6 +1460,26 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoins : `CommunityAccessTest` (+2, 1 réécrit), `ReportRepositoryTest` (+2), `CommunityDetailViewModelTest` (+5), `CommunityFrenchLabelsTest` (+1). Preuve par `android.yml` seulement (`jvm-check` bloqué en conteneur par le proxy sur `build-artifacts.signal.org`).
 - PR #22063.
 
+## 2026-12-05 — complément du réveil 19:37 UTC (correctif #22076)
+
+- `android.yml` 47561294813 sur la tête de #22063 était rouge après sa fusion par le porteur : `MeeshyIcons.Flag` n'existe pas (→ `MeeshyIcons.Report`) et le cliquet de verbosité de `feature/community` passait à 29 explications pour 26 (toute clé `community_detail_*` compte). Correctif PR #22076 (branche `claude/communautes-21976-icone-et-bavardage`) : icône `Report`, champ de détails retiré, clé `community_menu_more`. Fusionnée par le porteur (`e91a95337`) ; compilation, graphe, R8 et témoins de la communauté verts ; seul rouge étranger `feature:contacts` `FriendsTabTest` (de `9f7f35d88`).
+- Leçon : lancer `node scripts/check-verbosity-native.mjs` avant de pousser toute chaîne Android, et vérifier qu'une icône existe dans `MeeshyIcons.kt` (`val X:`), pas par ses usages.
+
+## 2026-12-05 — réveil 21:37 UTC
+
+- Début du run : aucune PR de la routine ouverte. `claude/ios-ui-feed` (iOS, réécrit les écrans de communauté, poussée à 17:47, non fusionnée) : #21974 cédée. `claude/web-ux-communautes` : PR #22050 fusionnée, la branche ne porte plus rien au-delà de `dev` ; #21978 attend toujours un relevé des clients.
+- Lot : #21975, web seul — la moitié web de « Une communauté se signale depuis son détail ».
+- « Plus » (`CommunityMoreButton`, `routes/community-detail-parts.tsx`) en haut à droite sur la bannière, pendant du chevron, monté seulement pour qui peut signaler (`canReportCommunity`, `lib/communities/view.ts` : tout inscrit sauf le créateur, la règle de #21973). Il ouvre une feuille basse chargée à la demande (`routes/community-report.tsx`) : « Signaler la communauté », puis la feuille des motifs du signalement d'un compte (`ReportSheet`, titre « Pourquoi signalez-vous cette communauté ? »). Choisir un motif envoie ; l'issue se dit dans la pastille du détail.
+- `reportCommunity` (`lib/api/reports.ts`) : `reportedType: 'community'` ; un 404 rend `unreachable` (« Cette communauté est introuvable. », sans dire pourquoi) ; les quatre autres ports gardent leur lecture (un 404 y reste « échoué »).
+- Libellés : trois clés `community.report.*` dans le catalogue de l'adhésion, sept langues, valeurs reprises d'Android (#21976). Le jour où iOS (#21974) crée ses clés, les trois plateformes les alignent.
+- Budget `community_detail` remesuré : 7,55 Ko (6,88 avant), plafond 8 — la carte de préchargement de la feuille chargée à la demande.
+- Témoins : `community-report.test.tsx` (4, rouges avant le code), `reports.test.ts` (+4), `view.test.ts` (+3).
+
+## 2026-12-06 — réveil 07:37 UTC
+
+- Début du run : une PR de la routine ouverte, #22089 (#21975, web), inactive depuis 04:42 UTC. Son dispatch 47609497270 (tête `2f2b2534d`) : tout vert sauf Playwright tranche 2, le même rouge que le verdict de `dev` (`2aae104f`, run 47609413747) — dépassements du cliquet des mots, #21879, aucun fichier de ce lot.
+- `dev` (`47a75da82`) fusionnée dans la branche sans conflit ; sur l'arbre fusionné, suites communautés et signalement du web 187/187, `tsc --noEmit` 0. Nouveau dispatch `ci.yml` sur la tête fusionnée.
+
 ## 2026-12-06 — réveil 09:37 UTC
 
 - Début du run : une PR de la routine ouverte, #22089 (#21975, web), qui n'attend plus que le feu vert du porteur (rouges étrangers) : non touchée. #21974 (iOS) cédé : la branche vivante `claude/ios-ui-feed` retire le menu du détail que ce lot devait étendre.
@@ -1468,3 +1488,13 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Mise en œuvre (la recommandation (2) de l'issue, en attendant la réponse du porteur à la question (1)) : `debiterActeur` pose `ceiling` sur le verdict quand le geste refusé dépasse le plafond horaire ; `refuseCommunityAddition` rend alors **409 `COMMUNITY_ADDITION_TOO_MANY_ENTRANTS`**, avec `limit` et sans `Retry-After`. Le reste est inchangé : mêmes gestes refusés, une seule unité payée, Redis en panne laisse passer (fail-open écrit). Le 409 est déclaré sur les trois routes (`communityAdditionTooManySchema`, sans quoi `limit` sortait du fil).
 - Témoins : `private-switch-addition-budget-20694` (+1, 2 réécrits), `attach-salon-addition-budget-20694` (2 réécrits), `community-salon-addition-budget-20464` (2 réécrits) ; 5 rouges sur l'arbre d'avant. Les 429 qui disent vrai gardent leur témoin de `Retry-After`.
 - Clients : aucun ne lit ce refus sur les gestes groupés (seule l'invitation d'une personne lit le 429, et elle n'atteint jamais le plafond) ; ils montrent leur erreur générique, comme avant.
+
+## 2026-12-06 — réveil 17:37 UTC
+
+- Début du run : une PR de la routine ouverte, #22089 (#21975, web), commentée à 17:31 par le fil qui la mène : cédée. #22248 (moitié web de #22208) fusionnée à 17:15.
+- Lot : #22208, moitié iOS. Le 409 `COMMUNITY_ADDITION_TOO_MANY_ENTRANTS` (#20704) n'atteignait l'app que sous la forme d'une phrase française (`MeeshyError.server`) : les adresses des réglages et du rattachement sont opaques.
+- SDK : `APIFailureVerdict.classify` garde ce 409, avec son code et son plafond, sur toute adresse (`communityAdditionCeilingRefusal`, même place que les refus chiffrés) ; `APIRejectionEnvelope` lit `limit` à la racine. `CommunityAdditionBudget.Refusal` (`tooMany(limit:)` · `throttled`, `refusal(of:)`) est le miroir de `communityAdditionRefusalOf` web : un 409 sans plafond lisible n'invente aucun nombre.
+- MeeshyUI : `Refusal.text` (« Au plus N personnes peuvent entrer d’un coup dans une communauté. », clé `community.addition.tooMany`, sept langues reprises du web ; le throttled reprend `community.invite.throttled`). L'écran « Ajouter une conversation » ne montrait AUCUNE erreur : il pose désormais la ligne d'avis au-dessus de la liste, annoncée à VoiceOver.
+- App : `CommunitySettingsViewModel.save` et `CommunityAddChannelViewModel` disent le refus ; le rattachement efface l'avis précédent à chaque geste.
+- Témoins : SDK `CommunityAdditionBudgetTests` (+4), `APIRequestPipelineTests` (+2) ; app `CommunitySettingsViewModelTests` (+2), `CommunityAddChannelViewModelTests` (+2). iOS ne compile pas en conteneur : preuve par `ios.yml` et `sdk-tests.yml`. Gardes de texte iOS vertes (house rules 42, inscription des tests, couleurs, catalogue Swift 324).
+- Reste de #22208 : Android (`CommunityAdditionBudget.kt`).

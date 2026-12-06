@@ -1,14 +1,21 @@
 /**
  * #21126 — une suite SAUTÉE est verte, donc son silence n'est pas une preuve.
  *
- * Deux suites de la passerelle exigent un `redis-server` RÉEL, et aucun double
- * ne peut les remplacer : elles montent deux instances Socket.IO INDÉPENDANTES
- * pour prouver ce que l'adaptateur Redis fait chez le VOISIN.
+ * TROIS suites de la passerelle exigent un `redis-server` RÉEL, et aucun double
+ * ne peut les remplacer : elles montent deux instances INDÉPENDANTES pour
+ * prouver ce que la passerelle VOISINE voit.
+ *
+ * Ce tableau est un REPÈRE, pas un inventaire qui fait foi : la population se
+ * dérive de l'IMPORT de ce module, et c'est ainsi que
+ * `redis-server-skip-single-site-guard.test.ts` la compte depuis #21946 —
+ * jusque-là il en listait deux en dur et affirmait « les deux suites », donc il
+ * est resté vert quand une troisième est arrivée.
  *
  * | suite | ce qu'elle prouve |
  * |---|---|
  * | `socketio/__tests__/redis-adapter-cross-instance.test.ts` | la fan-out inter-instances (#3723) |
  * | `socketio/handlers/__tests__/StatusHandler.crossNodeTypingAudience-21081.test.ts` | l'EXCLUSION à travers les nœuds (#21081, #16800) |
+ * | `utils/__tests__/socket-rate-limiter-cross-instance-21946.test.ts` | le plafond d'un budget socket est celui de la GRAPPE (#21946) |
  *
  * La seconde prouve une propriété de **SÉCURITÉ** : qu'un lecteur que la loi
  * des cercles refuse ne reçoit pas la frappe quand il est connecté à un autre

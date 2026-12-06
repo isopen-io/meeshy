@@ -38,26 +38,8 @@ extension PostDetailView {
             onLocationRequest: { showCommentLocationPicker = true },
             textBinding: $composerText,
             replyBanner: replyBannerView,
-            // **CE DONT ON PARLE, puis CE QU'ON JOINT** (#6578). Deux bandes
-            // distinctes dans la même zone : la citation désigne un média du
-            // POST, les pièces stagées sont les nôtres. Les confondre ferait
-            // croire qu'on peut retirer l'une en retirant l'autre.
-            //
-            // `CommentQuotationChip` lit le magasin LUI-MÊME et se rend vide
-            // quand il n'y a rien à citer — d'où le `AnyView` inconditionnel :
-            // le test « y a-t-il quelque chose à montrer ? » ne peut pas
-            // s'écrire ici sans dupliquer la lecture, et un hôte hors budget ne
-            // peut pas porter l'état qui le permettrait.
-            customAttachmentsPreview: AnyView(
-                VStack(spacing: 0) {
-                    CommentQuotationChip(postId: postId, accentColor: accentColor)
-                    if !commentAttachments.isEmpty || pendingPlace != nil {
-                        CommentAttachmentsTray(attachments: commentAttachments, onRemove: { id in
-                            commentAttachments.removeAll { $0.id == id }
-                        }, place: pendingPlace, onRemovePlace: { pendingPlace = nil }, accentColor: accentColor)
-                    }
-                }
-            ),
+            customAttachmentsPreview: AnyView(PostDetailCommentZone(
+                postId: postId, attachments: $commentAttachments, place: $pendingPlace, accentColor: accentColor)),
             onTextChange: { text in
                 mentionController.handleQuery(in: text, participants: MentionParticipants.of(post: displayPost, comments: viewModel.comments))
                 CommentDraftStore.shared.save(postId: postId, text: text)
@@ -80,6 +62,9 @@ extension PostDetailView {
             // dit AVANT qu'il ne se monte, relâché quand il se referme.
             onShowAttachments: { sceneMeasures = sceneMeasures.recordingInputPanel(open: true) },
             onAttachmentsVisibilityChange: { sceneMeasures = sceneMeasures.recordingInputPanel(open: $0) },
+            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: &commentAttachments) },
+            onRecentLibraryAssetSelected: { CommentAttachmentIntake.stageLinked($0, into: $commentAttachments, library: &commentLibrary) },
+            recentAttachedAssetIds: commentLibrary.attachedAssetIds(liveAttachmentIds: commentAttachments.map(\.id)),
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
             externalAttachments: commentAttachments,
@@ -101,7 +86,7 @@ extension PostDetailView {
         )
         .fileImporter(
             isPresented: $showCommentFilePicker,
-            allowedContentTypes: [.item],
+            allowedContentTypes: CommentAttachmentIntake.pickableContentTypes,
             allowsMultipleSelection: true
         ) { result in
             if case .success(let urls) = result {
@@ -355,5 +340,28 @@ extension PostDetailView {
                     )
             )
         )
+    }
+}
+
+/// **CE DONT ON PARLE, puis CE QU'ON JOINT** (#6578). Deux bandes distinctes
+/// dans la même zone : la citation désigne un média du POST, les pièces
+/// stagées sont les nôtres. Les confondre ferait croire qu'on peut retirer
+/// l'une en retirant l'autre. `CommentQuotationChip` lit le magasin LUI-MÊME
+/// et se rend vide quand il n'y a rien à citer.
+struct PostDetailCommentZone: View {
+    let postId: String
+    @Binding var attachments: [ComposerAttachment]
+    @Binding var place: SharedPlace?
+    let accentColor: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CommentQuotationChip(postId: postId, accentColor: accentColor)
+            if !attachments.isEmpty || place != nil {
+                CommentAttachmentsTray(attachments: attachments, onRemove: { id in
+                    attachments.removeAll { $0.id == id }
+                }, place: place, onRemovePlace: { place = nil }, accentColor: accentColor)
+            }
+        }
     }
 }

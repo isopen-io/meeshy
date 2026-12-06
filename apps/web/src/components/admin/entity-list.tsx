@@ -163,7 +163,7 @@ export function AdminEntityList<Row, S extends string, F extends string, I exten
   };
 
   return (
-    <div data-admin-list={section} className="grid gap-4">
+    <div data-admin-list={section} className="grid min-w-0 gap-4">
       {toolbar}
       {data !== undefined && query.isError ? (
         <AdminInlineNotice

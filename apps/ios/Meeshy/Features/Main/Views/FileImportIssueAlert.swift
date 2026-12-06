@@ -19,10 +19,20 @@ extension ConversationComposerState {
         }
     }
 
-    /// « Choisir un autre fichier » repasse par la MÊME porte que la tuile :
-    /// un invité restreint ne reçoit jamais le sélecteur sans filtre.
-    mutating func chooseAnotherFile(allowance: GuestAttachmentAllowance) {
+    /// « Choisir un autre fichier » ferme l'alerte et RETIENT la porte : un
+    /// sélecteur demandé pendant que l'alerte se ferme est créé puis retiré par
+    /// UIKit, sans jamais paraître.
+    mutating func chooseAnotherFile() {
         fileImportIssue = nil
+        fileDoorAfterAlert = true
+    }
+
+    /// L'alerte a quitté l'écran : la porte retenue s'ouvre, une fois, par la
+    /// MÊME porte que la tuile — un invité restreint ne reçoit jamais le
+    /// sélecteur sans filtre.
+    mutating func alertHasLeft(allowance: GuestAttachmentAllowance) {
+        guard fileDoorAfterAlert else { return }
+        fileDoorAfterAlert = false
         openFileDoor(allowance: allowance)
     }
 
@@ -50,11 +60,50 @@ struct FileImportIssueAlert: ViewModifier {
             isPresented: Binding(get: { issue != nil }, set: { if !$0 { composerState.fileImportIssue = nil } }),
             presenting: issue
         ) { _ in
-            Button(FileImportIssue.chooseAnotherFile) { composerState.chooseAnotherFile(allowance: allowance) }
+            Button(FileImportIssue.chooseAnotherFile) { composerState.chooseAnotherFile() }
             Button(String(localized: "common.cancel", bundle: .main), role: .cancel) {}
         } message: { issue in
             Text(issue.message)
         }
+        .adaptiveOnChange(of: composerState.fileDoorAfterAlert) { _, pending in
+            guard pending else { return }
+            let composer = $composerState
+            let allowance = allowance
+            PresentationSettling.whenQuiet { composer.wrappedValue.alertHasLeft(allowance: allowance) }
+        }
+    }
+}
+
+/// **Une présentation attend que l'écran soit calme.** UIKit refuse de
+/// présenter pendant qu'un contrôleur se ferme ou s'ouvre encore : la feuille
+/// demandée est alors créée puis retirée sans paraître. L'action part quand
+/// plus aucun contrôleur présenté n'est en transition, à la fin de la
+/// transition en cours — jamais sur un délai parié.
+@MainActor
+enum PresentationSettling {
+    static func whenQuiet(remaining: Int = 20, _ action: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            await Task.yield()
+            guard remaining > 0, let busy = transitioningController() else {
+                action()
+                return
+            }
+            guard let coordinator = busy.transitionCoordinator else {
+                whenQuiet(remaining: remaining - 1, action)
+                return
+            }
+            coordinator.animate(alongsideTransition: nil) { _ in
+                whenQuiet(remaining: remaining - 1, action)
+            }
+        }
+    }
+
+    private static func transitioningController() -> UIViewController? {
+        let root = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first?.rootViewController
+        let chain = sequence(first: root) { $0?.presentedViewController }.compactMap { $0 }
+        return chain.first { $0.isBeingDismissed || $0.isBeingPresented }
     }
 }
 
