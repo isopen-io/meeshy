@@ -655,6 +655,8 @@ export async function sendMessage(
   }
   if (__FIXTURES__ && params.source === 'fixtures') {
     const created = recordSentMessage(params.conversationId, params.body);
+    /* L'écho de jeu d'un envoi (#19761) : sous drapeau de gate seulement, l'acte avance et la progression se relit. */
+    void import('./game-fixture-act-advance').then((acts) => acts.echoSendToGame());
     return { ok: true, data: ackOf(created, params.body.clientMessageId) };
   }
   const result = await params.transport.request<unknown>({
