@@ -208,6 +208,42 @@ elle qui a trouvé le défaut d'ordre ci-dessus :
 | `...(input.module ?? {})` retiré | « `module` surcharge un export du module » |
 | réénumération par `module: { SOCKET_RATE_LIMITS: … }` | **RIEN — le défaut d'ordre**, corrigé, puis gelé par un témoin |
 
+### Le cliquet neuf a fait rougir un cliquet VOISIN, par son propre FIXTUR
+
+Le témoin « monter le VRAI limiteur est conforme » portait un fixtur en
+template-literal contenant le texte `jest.requireActual('x')`. Ce n'est pas un
+appel : c'est une chaîne. Mais **le balayage de #6519 lit le TEXTE des suites**
+— il existe pour précharger, sous bun, le module réel derrière chaque site — et
+il a préchargé `'x'`, qui n'existe pas. `require-actual-bun-parity` ROUGE.
+
+Le dépôt connaissait ce piège : le balayage de #6519 écarte explicitement un
+`${…}` dans un spécificateur, « c'est un témoin qui grep sa PROPRE source pour
+un motif textuel, jamais un site à précharger ». La carve-out existait ; j'ai
+écrit le cas qu'elle ne couvre pas.
+
+> **Le fixtur d'une garde est du SOURCE que les autres balayages lisent.** Un
+> cliquet qui écrit du faux code pour s'éprouver publie ce faux code dans le
+> périmètre de tous les instruments qui balaient des fichiers de test. La
+> question à poser à tout fixtur textuel est **« quel autre balayage lit ce
+> fichier ? »**, et la réponse, dans ce dépôt, est « plusieurs ».
+
+Le discriminant n'avait pas besoin de ce texte : il ne lit que l'instanciation
+de la classe, la table et les deux fabriques. Le fixtur est donc appauvri, pas
+échappé.
+
+**Et le coût réel n'est pas le rouge : c'est que j'avais cité ce gate VERT.**
+Il l'était — mesuré avant que les quatre témoins fins ne soient ajoutés. Le
+corps de la PR portait « `require-actual-bun-parity` vert » sur un arbre que la
+suite du lot a remplacé, et la CI dispatchée sur ce SHA ne pouvait que le
+contredire.
+
+> C'est, mot pour mot, ce que le `CLAUDE.md` racine dit du sens le plus coûteux :
+> **« un rouge pose une question, un vert n'en pose aucune »**, et un chiffre
+> mesuré sur un arbre périmé part dans un corps de PR sans que rien ne demande à
+> être vérifié. La règle qui l'attrape n'est pas « rejouer les gates » mais
+> **rejouer les gates APRÈS la dernière écriture, et avant de les citer** — ce
+> qui vaut autant des gates voisins que des siens.
+
 ### Le budget de taille, troisième cycle de suite, et toujours sur de la PLOMBERIE
 
 Le cycle 237 s'est fait prendre sur des témoins neufs, le 238 sur des

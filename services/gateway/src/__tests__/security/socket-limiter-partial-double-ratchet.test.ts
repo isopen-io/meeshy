@@ -90,7 +90,13 @@ describe('Les doubles de socket-rate-limiter DÉRIVENT leur complétude (#22029)
   });
 
   it('monter le VRAI limiteur est conforme — c’est la forme la plus fidèle', () => {
-    const corps = `const a = jest.requireActual('x'); const shared = new a.SocketRateLimiter();
+    // Le fixtur NE porte PAS d'appel littéral à `jest.requireActual` : le
+    // balayage de #6519 lit le TEXTE des suites et précharge ce qu'il y trouve,
+    // donc un faux spécificateur écrit ici le ferait rougir sur un module
+    // inexistant. Mesuré en livrant #22029 — `'x'` a rendu
+    // `require-actual-bun-parity` ROUGE. Le discriminant n'en a pas besoin : il
+    // ne lit que l'instanciation de la classe, la table et les deux fabriques.
+    const corps = `const a = actuel(); const shared = new a.SocketRateLimiter();
       return { ...a, SocketRateLimiter: jest.fn(() => shared), getSocketRateLimiter: () => shared };`;
     expect(verdictDeFabrique(corps)).toBe('conforme');
   });
