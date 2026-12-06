@@ -62,6 +62,13 @@ struct ProfileQuickComposer: View {
     private var bar: some View {
         UniversalComposerBar(
             style: .light,
+            onIngest: { ingests in
+                guard model.offersAttachments else { return }
+                for ingest in ingests {
+                    guard case .file(let url, _, _) = ingest else { continue }
+                    if let piece = ProfileQuickPieceImport.piece(from: url) { model.add(piece) }
+                }
+            },
             placeholder: ProfileQuickComposerCopy.placeholder,
             accentColor: accentHex,
             secondaryColor: DynamicColorGenerator.hueShiftedHex(accentHex, degrees: 30),
