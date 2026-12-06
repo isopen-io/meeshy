@@ -33,7 +33,7 @@ describe('chaque langue porte toutes les clés du français, et rien d’autre',
     const french = await loadBatteryCatalog('fr');
     for (const [language, catalog] of await loadAll()) {
       if (language === 'fr') continue;
-      for (const key of ['battery.webNote', 'battery.announce.probablyOff', 'battery.pull.action'] as const) {
+      for (const key of ['battery.webNote', 'battery.announce.probablyOff', 'battery.ask.action'] as const) {
         expect({ language, key, copied: catalog[key] === french[key] }).toEqual({ language, key, copied: false });
       }
     }

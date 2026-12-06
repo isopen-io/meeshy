@@ -43,4 +43,13 @@
     <string name="battery_receive_pill">Dans l\'app seulement</string>
     <string name="battery_receive_none">Rien</string>
     <string name="battery_unavailable">Réglages de batterie indisponibles.</string>
+    <string name="battery_ask">Tu as la charge ?</string>
+    <string name="battery_ask_sent">Demandé. Sa réponse arrivera ici.</string>
+    <string name="battery_ask_forbidden">Seul un Sang peut demander.</string>
+    <string name="battery_ask_question">%1$s demande si tu as la charge</string>
+    <string name="battery_ask_yes">Oui</string>
+    <string name="battery_ask_no">Non</string>
+    <string name="battery_ask_answered_yes">%1$s a de la charge</string>
+    <string name="battery_ask_answered_no">%1$s n\'a pas de charge</string>
+    <string name="battery_ask_close">Fermer</string>
 </resources>

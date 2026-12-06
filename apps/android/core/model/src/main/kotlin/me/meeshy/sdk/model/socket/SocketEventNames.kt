@@ -24,6 +24,11 @@ object SocketEventNames {
     const val BATTERY_PULL = "battery:pull"
     const val BATTERY_PULL_REQUESTED = "battery:pull-requested"
     const val BATTERY_REPORT = "battery:report"
+    // « Tu as la charge ? » : la demande et la réponse (client -> serveur), reçues par le destinataire et le demandeur
+    const val BATTERY_ASK = "battery:ask"
+    const val BATTERY_ASK_ANSWER = "battery:ask-answer"
+    const val BATTERY_ASKED = "battery:asked"
+    const val BATTERY_ASK_ANSWERED = "battery:ask-answered"
 
     // téléphone injoignable (#18737, TEL-01) : serveur -> client, `user:<lecteur>` ; aucun événement montant
     const val PHONE_UNREACHABLE = "phone:unreachable"
@@ -376,6 +381,10 @@ object SocketEventNames {
         BATTERY_PULL,
         BATTERY_PULL_REQUESTED,
         BATTERY_REPORT,
+        BATTERY_ASK,
+        BATTERY_ASK_ANSWER,
+        BATTERY_ASKED,
+        BATTERY_ASK_ANSWERED,
         PHONE_UNREACHABLE,
         PHONE_REACHABLE,
         INACTIVITY_ALERT,

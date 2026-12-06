@@ -43,4 +43,13 @@
     <string name="battery_receive_pill">Nur in der App</string>
     <string name="battery_receive_none">Nichts</string>
     <string name="battery_unavailable">Akku-Einstellungen nicht verfügbar.</string>
+    <string name="battery_ask">Hast du noch Akku?</string>
+    <string name="battery_ask_sent">Gefragt. Die Antwort kommt hier an.</string>
+    <string name="battery_ask_forbidden">Nur Blut kann fragen.</string>
+    <string name="battery_ask_question">%1$s fragt, ob du noch Akku hast</string>
+    <string name="battery_ask_yes">Ja</string>
+    <string name="battery_ask_no">Nein</string>
+    <string name="battery_ask_answered_yes">%1$s hat noch Akku</string>
+    <string name="battery_ask_answered_no">%1$s hat keinen Akku mehr</string>
+    <string name="battery_ask_close">Schließen</string>
 </resources>

@@ -31,7 +31,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.battery.BatteryConsentLedger
 import me.meeshy.sdk.battery.BatteryPersonSettings
-import me.meeshy.sdk.battery.BatteryPullOutcome
 import me.meeshy.sdk.battery.BatterySettingsGateway
 import me.meeshy.sdk.model.battery.BatteryPersonRules
 import me.meeshy.sdk.model.phonereachability.BatteryPullOffer
@@ -56,7 +55,9 @@ enum class BatteryPersonSurface { PERSON_FICHE, CONVERSATION_INFO, PROFILE }
 /**
  * La batterie d'une personne, à l'endroit où on la cherche (#14147), disposée comme iOS :
  * - partout : le détail de son état quand elle est en épisode (« il y a X min » vieillit chaque minute) ;
- * - fiche et profil de la personne : « Charge de la batterie » (le relevé) pour un Sang, épisode servi ou non — sauf quand son téléphone
+ * - fiche et profil de la personne : « Tu as la charge ? » pour un Sang (mon niveau part avec, sa réponse revient une
+ *   fois — il remplace le relevé « Charge de la batterie », ex « Demander un relevé »), épisode servi ou non
+ *   — sauf quand son téléphone
  *   est injoignable depuis plusieurs minutes (#20241) : il ne répondrait pas, la rangée ne se propose pas ;
  * - fiche : « Partager ma batterie avec X » dès Proche, et UNE proposition au Proche, case non cochée ;
  * - infos de conversation : ce que je reçois d'elle (tout, critique, SyncPill, rien).
@@ -69,7 +70,6 @@ fun BatteryPersonSection(userId: String, name: String, surface: BatteryPersonSur
     val scope = rememberCoroutineScope()
     val state = rememberBattery(userId)
     var settings by remember(userId) { mutableStateOf<BatteryPersonSettings?>(null) }
-    var pullOutcome by remember(userId) { mutableStateOf<BatteryPullOutcome?>(null) }
     val sharingEnabled by gateway.sharingEnabled.collectAsStateWithLifecycle()
     val nowMs by rememberMinuteClock()
     val unreachableLasting = rememberPhoneUnreachableLasting(userId)
@@ -89,7 +89,7 @@ fun BatteryPersonSection(userId: String, name: String, surface: BatteryPersonSur
         if (!BatteryPersonRules.mayShare(loaded.level)) return@Column
         val canPull = BatteryPersonRules.offersPull(loaded.level, onPerson = surface != BatteryPersonSurface.CONVERSATION_INFO)
         if (BatteryPullOffer.offers(canPull, lasting = unreachableLasting)) {
-            BatteryPullRow(pullOutcome = pullOutcome, onPull = { scope.launch { pullOutcome = gateway.pull(userId) } })
+            BatteryAskRow(userId = userId, name = name)
         }
         when (surface) {
             BatteryPersonSurface.PERSON_FICHE -> SharePart(

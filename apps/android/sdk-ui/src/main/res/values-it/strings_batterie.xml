@@ -43,4 +43,13 @@
     <string name="battery_receive_pill">Solo nell\'app</string>
     <string name="battery_receive_none">Niente</string>
     <string name="battery_unavailable">Impostazioni batteria non disponibili.</string>
+    <string name="battery_ask">Hai la carica?</string>
+    <string name="battery_ask_sent">Chiesto. La risposta arriverà qui.</string>
+    <string name="battery_ask_forbidden">Solo un Sangue può chiedere.</string>
+    <string name="battery_ask_question">%1$s chiede se hai la carica</string>
+    <string name="battery_ask_yes">Sì</string>
+    <string name="battery_ask_no">No</string>
+    <string name="battery_ask_answered_yes">%1$s ha la carica</string>
+    <string name="battery_ask_answered_no">%1$s non ha la carica</string>
+    <string name="battery_ask_close">Chiudi</string>
 </resources>
