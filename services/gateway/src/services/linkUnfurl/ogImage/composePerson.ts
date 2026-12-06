@@ -3,7 +3,7 @@
  *
  * Planche `Apercu-Lien.dc.html` § 1 « Une image par personne » et § 4 « La bannière suit la couleur
  * d'accent » : un PNG 1200 × 630 — l'avatar (sinon les initiales), le nom, le pseudo et la ville
- * PUBLIQUE, la bio, l'adresse courte et le QR du profil — sur un fond clair ou sombre à deux orbes de
+ * PUBLIQUE, la bio, les langues, l'adresse courte et le QR du profil — sur un fond clair ou sombre à deux orbes de
  * la couleur d'accent de la personne.
  *
  * La carte (`PersonOgCard`) est la liste FERMÉE de ce qui s'écrit : rien d'autre n'entre dans l'image.
@@ -15,6 +15,7 @@
 import QRCode from 'qrcode';
 import sharp from 'sharp';
 import { PROFILE_ACCENT_COLORS } from '@meeshy/shared/utils/profile-accent';
+import { getLanguageInfo, isSupportedLanguage } from '@meeshy/shared/utils/languages';
 import type { PersonOgCard } from '../person';
 import { loadSafely, renderLine, renderText, svgBuffer, type Layer, type OgImageLoader, type TextImage } from './compose';
 import { OG_FRAMES, initialsOf } from './faces';
@@ -40,6 +41,27 @@ const accentInk = (accent: string, theme: PersonOgCard['theme']): string => {
   if (tone === undefined) return accent;
   return theme === 'dark' ? tone.inkOnDark : tone.inkOnLight;
 };
+
+/** Une langue dite dans SA langue : l'image est la même pour tous les robots, aucune langue de lecture ne s'y impose. */
+const endonym = (code: string): string => {
+  if (isSupportedLanguage(code)) {
+    const info = getLanguageInfo(code);
+    return info.nativeName ?? info.name;
+  }
+  const named = (() => {
+    try {
+      return new Intl.DisplayNames([code], { type: 'language', fallback: 'none' }).of(code);
+    } catch {
+      return undefined;
+    }
+  })();
+  return named === undefined ? code.toUpperCase() : named.charAt(0).toLocaleUpperCase(code) + named.slice(1);
+};
+
+/** La ligne « Langues » de la planche (`Apercu-Lien` § 1) : `null` quand la fiche n'en déclare aucune. */
+export function personLanguagesLine(languages: readonly string[]): string | null {
+  return languages.length === 0 ? null : languages.map(endonym).join(' · ');
+}
 
 const svgDocument = (width: number, height: number, body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`;
@@ -129,12 +151,19 @@ export function qrSvg(profileUrl: string, ink: string): string {
 async function footerLayers(card: PersonOgCard): Promise<readonly Layer[]> {
   const palette = PALETTE[card.theme];
   const mark = await renderText({ text: 'meeshy', font: ogUiFont('ExtraBold'), sizePx: 40, color: accentInk(card.accent, card.theme) });
-  const address = await renderLine({ text: card.address, font: ogUiFont('SemiBold'), sizePx: 28, color: palette.ink, opacity: 0.7 }, FRAME.width - TEXT_LEFT - QR_BOX - 2 * EDGE);
+  const footerWidth = FRAME.width - TEXT_LEFT - QR_BOX - 2 * EDGE;
+  const address = await renderLine({ text: card.address, font: ogUiFont('SemiBold'), sizePx: 28, color: palette.ink, opacity: 0.7 }, footerWidth);
+  const languagesText = personLanguagesLine(card.languages);
+  const languages = languagesText === null
+    ? null
+    : await renderLine({ text: languagesText, font: ogUiFont('SemiBold'), sizePx: 28, color: accentInk(card.accent, card.theme) }, footerWidth);
   const bottom = FRAME.height - 56;
+  const addressTop = bottom - address.height;
   return [
     { input: mark.buffer, left: FRAME.width - EDGE - mark.width, top: 52 },
     { input: svgBuffer(qrSvg(card.profileUrl, palette.qrInk)), left: FRAME.width - EDGE - QR_BOX, top: bottom - QR_BOX },
-    { input: address.buffer, left: TEXT_LEFT, top: bottom - address.height }
+    ...(languages === null ? [] : [{ input: languages.buffer, left: TEXT_LEFT, top: addressTop - 14 - languages.height }]),
+    { input: address.buffer, left: TEXT_LEFT, top: addressTop }
   ];
 }
 

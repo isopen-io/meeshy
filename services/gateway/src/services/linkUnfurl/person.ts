@@ -30,6 +30,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { usernamePatternSource } from '@meeshy/shared/types';
 import { servedCity } from '@meeshy/shared/utils/profile-city';
+import { resolveUserLanguagesOrdered } from '@meeshy/shared/utils/conversation-helpers';
 import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
 import { servedProfileAccentColor } from '@meeshy/shared/utils/profile-accent';
 import { createHash } from 'node:crypto';
@@ -67,6 +68,10 @@ export type PersonUnfurlSource = {
   readonly city: string | null;
   readonly cityCircle: string | null;
   readonly profileAccentColor: string | null;
+  /** Les trois rangs DÉCLARÉS du Prisme (#19373) : matière de `languages`, jamais servis bruts. */
+  readonly systemLanguage: string | null;
+  readonly regionalLanguage: string | null;
+  readonly customDestinationLanguage: string | null;
   readonly isActive: boolean;
   readonly deletedAt: Date | null;
   readonly deactivatedAt: Date | null;
@@ -84,6 +89,9 @@ const personUnfurlSelect = {
   city: true,
   cityCircle: true,
   profileAccentColor: true,
+  systemLanguage: true,
+  regionalLanguage: true,
+  customDestinationLanguage: true,
   isActive: true,
   deletedAt: true,
   deactivatedAt: true
@@ -114,6 +122,9 @@ export async function loadPersonUnfurlSource(prisma: PrismaClient, handle: strin
     city: row.city ?? null,
     cityCircle: row.cityCircle ?? null,
     profileAccentColor: row.profileAccentColor ?? null,
+    systemLanguage: row.systemLanguage ?? null,
+    regionalLanguage: row.regionalLanguage ?? null,
+    customDestinationLanguage: row.customDestinationLanguage ?? null,
     isActive: row.isActive !== false,
     deletedAt: row.deletedAt ?? null,
     deactivatedAt: row.deactivatedAt ?? null,
@@ -191,6 +202,8 @@ export type PersonOgCard = {
   readonly avatar: OgImageRef | null;
   readonly address: string;
   readonly profileUrl: string;
+  /** Les langues de la fiche (#19373, niveau Public) : la liste ordonnée, sans dire quel rang chacune occupe. */
+  readonly languages: readonly string[];
   readonly theme: PersonOgTheme;
 };
 
@@ -204,9 +217,9 @@ export function personOgCard(params: {
 }): PersonOgCard | null {
   const { source, origin, theme } = params;
   if (source === null || !isPersonHandle(source.username) || !isNameable(source)) return null;
-  const username = cleanUserText(source.username, NAME_MAX);
-  const name = cleanUserText(source.displayName, NAME_MAX) ?? username;
-  if (username === null || name === null) return null;
+  const username = source.username;
+  const name = cleanUserText(source.displayName, NAME_MAX) ?? cleanUserText(username, NAME_MAX);
+  if (name === null) return null;
   const key = storageKeyOfMediaUrl(source.avatar);
   const base = origin.replace(/\/+$/, '');
   return {
@@ -219,6 +232,7 @@ export function personOgCard(params: {
     avatar: key === null ? null : { key, width: null, height: null },
     address: `${base.replace(/^https?:\/\//i, '')}/@${username}`,
     profileUrl: `${base}/u/${encodeURIComponent(username)}`,
+    languages: resolveUserLanguagesOrdered(source),
     theme
   };
 }
