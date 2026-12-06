@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import { sendBring, stopBringsOnBlock, type BringDeps } from '../../../../services/bring/bringService';
+import { memoryBringRecipients } from '../../../../services/bring/bringRecipients';
 import { AUTRE, MOI, NOW, lien } from '../../../helpers/relation-app';
 
 const user = (id: string) => ({
@@ -38,6 +39,7 @@ function depsWith(over: Partial<BringDeps> & { readonly blocked: { at: Date | nu
       userPreferences: { findUnique: async () => null },
     } as never,
     cache,
+    recipients: memoryBringRecipients(() => NOW.getTime()),
     quota: {
       consume: async () => ({ remaining: 2, exceeded: false }),
       release: async (_perDay, key) => { released.push(key); },
