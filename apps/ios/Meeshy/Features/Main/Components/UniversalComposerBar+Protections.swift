@@ -53,11 +53,6 @@ extension UniversalComposerBar {
                         .foregroundColor(isActive ? armedTint(.ephemeral) : iconTint)
                 }
 
-                if case .duration(let duration) = ephemeralChoice.wrappedValue {
-                    Text(duration.label)
-                        .font(.caption2).fontWeight(.bold)
-                        .foregroundColor(armedTint(.ephemeral))
-                }
                 if isImposed { imposedLockGlyph(tint: armedTint(.ephemeral)) }
             }
             .padding(.horizontal, MeeshySpacing.sm)
@@ -195,11 +190,6 @@ extension UniversalComposerBar {
                     .font(.caption.weight(.semibold))
                     .foregroundColor(isActive ? armedTint(.blurred) : iconTint)
 
-                if isActive {
-                    Text(String(localized: "composer.blur.label", defaultValue: "Flou", bundle: .main))
-                        .font(.caption2).fontWeight(.bold)
-                        .foregroundColor(armedTint(.blurred))
-                }
                 if isImposed { imposedLockGlyph(tint: armedTint(.blurred)) }
             }
             .padding(.horizontal, MeeshySpacing.sm)
@@ -244,12 +234,6 @@ extension UniversalComposerBar {
                 Image(systemName: isActive ? MessageProtectionSymbols.viewOnceFilled : MessageProtectionSymbols.viewOnce)
                     .font(.caption.weight(.semibold))
                     .foregroundColor(isActive ? armedTint(.viewOnce) : iconTint)
-
-                if isActive {
-                    Text(String(localized: "composer.viewonce.label", defaultValue: "Vue unique", bundle: .main))
-                        .font(.caption2).fontWeight(.bold)
-                        .foregroundColor(armedTint(.viewOnce))
-                }
             }
             .padding(.horizontal, MeeshySpacing.sm)
             .padding(.vertical, MeeshySpacing.xs)
