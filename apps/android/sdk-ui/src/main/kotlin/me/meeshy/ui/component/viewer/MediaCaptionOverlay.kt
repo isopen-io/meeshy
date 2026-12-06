@@ -36,7 +36,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.caption.MediaCaptionLaw
+import me.meeshy.sdk.model.contentcard.ContentTextLink
 import me.meeshy.ui.R
+import me.meeshy.ui.component.contentcard.CaptionContentCard
+import me.meeshy.ui.component.contentcard.CaptionContentCardScope
+import me.meeshy.ui.component.contentcard.LocalContentLinkCards
+import me.meeshy.ui.component.contentcard.rememberCaptionContentLink
 import me.meeshy.ui.component.fullscreen.fullscreenTappable
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -59,6 +64,9 @@ private val CaptionShadow = Shadow(color = Color.Black.copy(alpha = 0.65f), offs
  * @param anchoredToParent `true` : la couche occupe son parent (ancrée bas-gauche, voile et tap hors
  *   texte qui referme) ; `false` : bloc en ligne dans une colonne de l'hôte, sans voile, que le toucher
  *   du texte replie.
+ * @param contentCard la story ou le réel qui porte la légende (#19363) : le premier lien de contenu se montre en
+ *   carte compacte sous le texte, et son adresse quitte le texte lu ; `null`, ou sans hôte des cartes, la
+ *   légende reste telle quelle.
  */
 @Composable
 public fun MediaCaptionOverlay(
@@ -78,26 +86,16 @@ public fun MediaCaptionOverlay(
     anchoredToParent: Boolean = true,
     scrollToTopToken: Int = 0,
     expandSpec: FiniteAnimationSpec<IntSize>? = null,
+    contentCard: CaptionContentCardScope? = null,
 ) {
-    val folded = remember(caption) { MediaCaptionLaw.collapse(caption) }
+    val link = rememberCaptionContentLink(caption, contentCard)
+    val shown = remember(caption, link) { link?.shownText(caption) ?: caption }
+    val folded = remember(shown) { MediaCaptionLaw.collapse(shown) }
     val open = expanded && folded.isTruncated
     val scrollState = rememberScrollState()
     LaunchedEffect(scrollToTopToken) { if (scrollToTopToken > 0) scrollState.animateScrollTo(0) }
     Box(modifier = if (anchoredToParent) modifier.fillMaxSize() else modifier) {
-        if (open && anchoredToParent) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (dimsBackgroundWhenExpanded) {
-                            Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))))
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle),
-            )
-        }
+        if (open && anchoredToParent) ExpandedCaptionBackdrop(dimsBackgroundWhenExpanded, onToggle)
         Column(
             Modifier
                 .then(if (anchoredToParent) Modifier.align(Alignment.BottomStart).navigationBarsPadding() else Modifier)
@@ -109,7 +107,7 @@ public fun MediaCaptionOverlay(
                     bottom = if (anchoredToParent) bottomInset + MeeshySpacing.xl else 0.dp,
                 ),
         ) {
-            val body = if (expanded && folded.isTruncated) caption else MediaCaptionLaw.shown(caption, expanded = false)
+            val body = if (expanded && folded.isTruncated) shown else MediaCaptionLaw.shown(shown, expanded = false)
             val scrolling = if (expanded && folded.isTruncated) {
                 Modifier.heightIn(max = maxExpandedHeight).verticalScroll(scrollState)
             } else {
@@ -120,15 +118,17 @@ public fun MediaCaptionOverlay(
             } else {
                 scrolling
             }
-            MediaCaptionRichText(
-                text = body,
-                style = MaterialTheme.typography.bodyLarge.copy(shadow = CaptionShadow),
-                modifier = textModifier,
-                trackedLinks = trackedLinks,
-                validUsernames = validUsernames,
-                onHashtagClick = onHashtagClick,
-                onMentionClick = onMentionClick,
-            )
+            if (shown.isNotBlank()) {
+                MediaCaptionRichText(
+                    text = body,
+                    style = MaterialTheme.typography.bodyLarge.copy(shadow = CaptionShadow),
+                    modifier = textModifier,
+                    trackedLinks = trackedLinks,
+                    validUsernames = validUsernames,
+                    onHashtagClick = onHashtagClick,
+                    onMentionClick = onMentionClick,
+                )
+            }
             if (folded.isTruncated) {
                 CaptionAffordance(
                     label = stringResource(if (open) R.string.media_caption_see_less else R.string.media_caption_see_more),
@@ -136,8 +136,33 @@ public fun MediaCaptionOverlay(
                     onClick = onToggle,
                 )
             }
+            link?.let { CaptionLinkCard(it, contentCard?.ownerPostId) }
         }
     }
+}
+
+/** Dépliée, la légende voile la scène (au choix de l'hôte) ; un toucher hors du texte la replie sans naviguer. */
+@Composable
+private fun ExpandedCaptionBackdrop(dims: Boolean, onToggle: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(
+                if (dims) {
+                    Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))))
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle),
+    )
+}
+
+/** La carte du lien élu, sous le texte et son invite (#19363) ; elle ne se pose que si l'application monte les cartes. */
+@Composable
+private fun CaptionLinkCard(link: ContentTextLink, ownerPostId: String?) {
+    val cards = LocalContentLinkCards.current ?: return
+    CaptionContentCard(link, cards, ownerPostId, Modifier.padding(top = MeeshySpacing.sm))
 }
 
 @Composable
