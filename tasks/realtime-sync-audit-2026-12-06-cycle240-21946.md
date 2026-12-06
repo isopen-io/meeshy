@@ -250,7 +250,33 @@ position de l'entrée dans sa fenêtre.
 > pour la même raison, et c'est cohérent : celle qui a des minuteries factices
 > ÉPINGLE l'horloge, celle qui n'en a pas la DÉCALE (§ 1).
 
-### 4. Un `head` dans la commande a masqué 21 rouges, et l'exit code a confirmé le masque
+### 4. Une TROISIÈME portée choisie à la main, et c'est un témoin qui l'a rattrapée
+
+Après la portée de RÉPERTOIRE (§ 3), j'ai rejoué mes gardes sur une **liste de
+48 suites écrite à la main**. Elle contenait `reaction-replay-budget-22036` et
+`call-client-reports`, et pas `MessageHandler.replayBudget-21945` — la suite qui
+ESPIONNE `giveBack` et assert sur ses arguments. Changer la signature de
+`giveBack` (fenêtre → débit entier) l'a fait tomber, et seule la suite ENTIÈRE
+l'a dit.
+
+> **Une liste de gardes écrite à la main est une portée, donc une
+> affirmation** — la troisième forme de la même faute dans un seul cycle
+> (`ls` d'un répertoire, puis une liste de suites). La portée JUSTE se DÉRIVE
+> des symboles qu'on a changés :
+>
+> ```bash
+> grep -rlE 'giveBack|clusterCounted|RateLimitSpend|socket-rate-limit-cluster' src --include=*.test.ts
+> ```
+>
+> Seize suites, 306 témoins — dont celle que ma liste avait oubliée.
+
+Et le témoin tombé faisait exactement son travail : il pin « la FENÊTRE chargée
+voyage avec le rendu », qui est la propriété que #21945 a créé `RateLimitSpend`
+pour tenir. Il a été RENFORCÉ plutôt que relâché — ce qui voyage avec le rendu
+doit désormais dire aussi ce que le magasin partagé a fait (`clusterCounted`),
+soit les deux moitiés de la même propriété.
+
+### 5. Un `head` dans la commande a masqué 21 rouges, et l'exit code a confirmé le masque
 
 Le premier passage du périmètre socket a rendu « exit code 0, zéro `✕` ». Les
 deux étaient vrais **du dernier maillon du tube** : `… | grep … | head -40`
