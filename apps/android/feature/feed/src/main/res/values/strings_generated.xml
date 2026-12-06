@@ -54,7 +54,7 @@
     <string name="feed_notice_translation_failed">Translation error</string>
     <string name="feed_pending_already_sent">This post was just sent. Delete it once it\'s online.</string>
     <string name="feed_pending_cancel_send">Cancel sending</string>
-    <string name="feed_pending_chip">Pending</string>
+    <string name="feed_pending_chip">Waiting</string>
     <string name="feed_pending_retry_failed">Couldn’t retry this operation.</string>
     <string name="feed_pending_retry_started">Retrying…</string>
     <string name="feed_pending_waiting">Waiting to send</string>

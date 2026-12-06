@@ -12,6 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -22,6 +23,8 @@ class FeedPendingPublicationChipTest {
     val compose = createComposeRule()
 
     private val calls = mutableListOf<String>()
+
+    private fun string(id: Int) = RuntimeEnvironment.getApplication().getString(id)
 
     private fun show(canRetry: Boolean) {
         compose.setContent {
@@ -44,7 +47,7 @@ class FeedPendingPublicationChipTest {
     fun `a publication on its way is marked pending and can only be canceled`() {
         show(canRetry = false)
 
-        compose.onNodeWithText("Pending").assertExists()
+        compose.onNodeWithText(string(R.string.feed_pending_chip)).assertExists()
         compose.onAllNodesWithText("Try again").assertCountEquals(0)
         compose.onNodeWithContentDescription("Cancel sending").performClick()
 
