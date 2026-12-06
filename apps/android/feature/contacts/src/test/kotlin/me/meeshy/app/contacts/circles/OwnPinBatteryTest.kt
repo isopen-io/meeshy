@@ -18,7 +18,7 @@ class OwnPinBatteryTest {
     fun `un niveau ordinaire se dit en blanc, rempli à son niveau`() {
         val badge = OwnPinBattery.of(BatteryReading(level = 78, charging = false, lowPower = false))
 
-        assertThat(badge).isEqualTo(OwnPinBattery(level = 78, fill = 0.78f, tone = OwnOwnBatteryTone.NORMAL))
+        assertThat(badge).isEqualTo(OwnPinBattery(level = 78, fill = 0.78f, tone = OwnBatteryTone.NORMAL))
     }
 
     @Test

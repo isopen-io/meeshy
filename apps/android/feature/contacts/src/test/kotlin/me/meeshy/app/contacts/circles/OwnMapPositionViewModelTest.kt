@@ -195,7 +195,7 @@ class OwnMapPositionViewModelTest {
     }
 
     @Test
-    fun `l'accès se lit en quatre états : demandable, refusé, en recherche, localisé`() = scope.runTest {
+    fun `l'accès se lit en quatre états, demandable, refusé, en recherche, localisé`() = scope.runTest {
         val device = Device(granted = false, fix = null)
         val vm = model(device)
         vm.appeared()
