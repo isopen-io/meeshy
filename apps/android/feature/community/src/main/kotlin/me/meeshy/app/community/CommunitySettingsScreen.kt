@@ -230,11 +230,13 @@ fun CommunitySettingsScreen(
                             Switch(checked = fields.isPrivate, onCheckedChange = { haptics.selection(); viewModel.onPrivate(it) })
                         }
                         SectionTitle(stringResource(R.string.community_settings_section_danger))
-                        val creator = viewModel.isCreator
+                        val danger = CommunityDangerAction.forReader(isCreator = viewModel.isCreator)
+                        val deletes = danger == CommunityDangerAction.DELETE
                         DangerButton(
-                            label = stringResource(if (creator) R.string.community_settings_delete_label else R.string.community_settings_leave_label),
-                            busy = if (creator) state.isDeleting else state.isLeaving,
-                            onClick = { haptics.warning(); if (creator) confirmDelete = true else confirmLeave = true },
+                            action = danger,
+                            label = stringResource(if (deletes) R.string.community_settings_delete_label else R.string.community_settings_leave_label),
+                            busy = if (deletes) state.isDeleting else state.isLeaving,
+                            onClick = { haptics.warning(); if (deletes) confirmDelete = true else confirmLeave = true },
                         )
                         Spacer(Modifier.navigationBarsPadding())
                     }
@@ -244,6 +246,13 @@ fun CommunitySettingsScreen(
         FeedbackToastHost(toasts = toasts, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
 
+    state.additionRefusal?.let { refusal ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissError,
+            text = { Text(communityAdditionRefusalText(refusal)) },
+            confirmButton = { TextButton(onClick = viewModel::dismissError) { Text(stringResource(R.string.community_common_ok)) } },
+        )
+    }
     state.errorMessage?.let { message ->
         AlertDialog(
             onDismissRequest = viewModel::dismissError,
@@ -294,8 +303,8 @@ fun CommunitySettingsScreen(
 }
 
 @Composable
-private fun DangerButton(label: String, busy: Boolean, onClick: () -> Unit) {
-    val error = MeeshyTheme.tokens.error
+private fun DangerButton(action: CommunityDangerAction, label: String, busy: Boolean, onClick: () -> Unit) {
+    val error = action.tone.color()
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(error.copy(alpha = 0.1f))
             .pressableScale(onClick = onClick, enabled = !busy)
@@ -303,7 +312,7 @@ private fun DangerButton(label: String, busy: Boolean, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = error)
-        else Icon(MeeshyIcons.DeleteFilled, null, tint = error, modifier = Modifier.size(18.dp))
+        else Icon(action.icon, null, tint = error, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(label, color = error, fontWeight = FontWeight.SemiBold)
     }

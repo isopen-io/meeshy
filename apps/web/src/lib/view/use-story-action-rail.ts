@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { storyReactionAction } from '@/lib/api/query';
-import { storyReactionAnnouncement } from '@/lib/api/story-reactions';
+import { storyReactionAnnouncementText } from '@/lib/api/story-reactions';
 import {
   freezeStoryActionRail,
   reconcileStoryActionRailComments,
@@ -107,8 +106,8 @@ export function useStoryActionRail(params: {
       ...(showsSound ? { sound: toggleSound } : {}),
       react: () => {
         void storyReactionAction(storyId).then((result) => {
-          const key = storyReactionAnnouncement(result);
-          if (key !== null) announce(translate(language, key));
+          const text = storyReactionAnnouncementText(language, result);
+          if (text !== null) announce(text);
         });
       },
       /* « Répondre » (la capsule de la barre basse) et « Commentaires »

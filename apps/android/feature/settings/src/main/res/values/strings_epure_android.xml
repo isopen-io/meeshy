@@ -80,6 +80,7 @@
     <string name="settings_notif_type_blood_proximity">When a Blood comes near</string>
     <string name="settings_notif_type_bring">Brings from my Close ones</string>
     <string name="settings_notif_type_talkie">Talkie from my Close ones</string>
+    <string name="settings_notif_type_together">“Together” invitations from my Close ones</string>
     <string name="settings_packs_orientation">Meeshes buy packs: conversation backgrounds, avatar rings, banners.</string>
     <string name="settings_packs_title">Shop</string>
     <string name="settings_privacy_analytics_info">Anonymous usage metrics: screens opened, features used, crashes. Never your message content or your contacts.</string>

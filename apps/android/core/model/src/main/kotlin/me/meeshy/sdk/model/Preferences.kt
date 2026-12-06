@@ -276,6 +276,8 @@ data class UserNotificationPreferences(
     val bringEnabled: Boolean = true,
     // #20707 — « Recevoir le talkie » (`notification.talkieEnabled`, obéi par `talkieGate`), absente = reçu.
     val talkieEnabled: Boolean = true,
+    // #17989 — « Recevoir les invitations « ensemble » » (`notification.togetherEnabled`, obéi par `togetherReception`), absente = reçu.
+    val togetherEnabled: Boolean = true,
     // #14147 — « La batterie de mes Proches et de mes Sangs » (`device_battery`).
     val deviceBatteryEnabled: Boolean = true,
     // #18737 — « Téléphone injoignable de mes Proches » (`device_unreachable`).

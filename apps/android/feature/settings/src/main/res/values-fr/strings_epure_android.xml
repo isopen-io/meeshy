@@ -80,6 +80,7 @@
     <string name="settings_notif_type_blood_proximity">Quand un Sang s\'approche</string>
     <string name="settings_notif_type_bring">Bring de mes Proches</string>
     <string name="settings_notif_type_talkie">Talkie de mes Proches</string>
+    <string name="settings_notif_type_together">Invitations « ensemble » de mes Proches</string>
     <string name="settings_packs_orientation">Les Meeshes achètent des packs : fonds, contours d\'avatar, bannières.</string>
     <string name="settings_packs_title">Boutique</string>
     <string name="settings_privacy_analytics_info">Mesure d\'usage anonyme : écrans ouverts, fonctionnalités utilisées, plantages. Jamais le contenu de vos messages, ni vos contacts.</string>
