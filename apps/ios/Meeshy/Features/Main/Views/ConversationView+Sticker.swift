@@ -3,65 +3,77 @@ import os
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - Envoi depuis la palette
+// MARK: - Chaque famille de sticker, prête à partir
 
-extension ConversationView {
+/// Chaque famille devient l'image qui la peint et son descripteur. Aucune ne
+/// lit l'état de la conversation : la porte qui la reçoit l'envoie ou la pose.
+@MainActor
+enum ConversationStickerPayload {
+
+    /// Le choix de la feuille. Un sticker de pack lit ses octets dans le
+    /// cache des images : introuvable, il ne part pas, et le dit.
+    static func of(_ choice: StickerSheetChoice) async -> PendingSticker? {
+        switch choice {
+        case .emoji(let emoji):
+            // Choisi dans la feuille : il entre dans la rangée rapide (#10842).
+            RecentEmojiStore.record([emoji])
+            return Self.emoji(emoji)
+        case .library(let item): return Self.library(item)
+        case .template(let gabarit, let slots): return Self.template(gabarit, slots: slots)
+        case .locationTemplate(let lieu, let gabarit):
+            return Self.template(gabarit, slots: ConversationStickerRendering.locationSlots(for: lieu))
+        case .mee(let mee): return Self.mee(mee)
+        case .instant(let instant, let slots): return Self.instant(instant, slots: slots)
+        case .packItem(let pack, let item):
+            guard let loaded = await StickerPackItemImages.load(item) else {
+                FeedbackToastManager.shared.showError("Échec de l'envoi de la pièce jointe")
+                return nil
+            }
+            return PendingSticker(image: loaded.image, sticker: pack.messageSticker(for: item), original: loaded.outgoingFile)
+        }
+    }
 
     /// Sticker emoji : le glyphe rendu en PNG + `MessageSticker.emoji`.
-    func sendEmojiSticker(_ emoji: String) {
-        guard let image = ConversationStickerRendering.emojiImage(emoji) else { return }
-        sendStickerImage(image, sticker: .emoji(emoji))
+    static func emoji(_ emoji: String) -> PendingSticker? {
+        ConversationStickerRendering.emojiImage(emoji).map { PendingSticker(image: $0, sticker: .emoji(emoji)) }
     }
 
     /// Sticker gabarit : le gabarit rendu en PNG + `MessageSticker.template`.
     /// Un gabarit que ce binaire ne dessine pas part comme son emoji de repli
-    /// — le même que verrait un lecteur ancien, pour que l'auteur et lui
-    /// voient la même chose.
-    func sendTemplateSticker(_ template: StickerTemplate, slots: [String: String]) {
+    /// — le même que verrait un lecteur ancien.
+    static func template(_ template: StickerTemplate, slots: [String: String]) -> PendingSticker? {
         guard let image = ConversationStickerRendering.templateImage(templateID: template.id, slots: slots) else {
-            sendEmojiSticker(template.fallbackEmoji)
-            return
+            return Self.emoji(template.fallbackEmoji)
         }
-        sendStickerImage(image, sticker: .template(template, slots: slots))
+        return PendingSticker(image: image, sticker: .template(template, slots: slots))
     }
 
-    /// Lieu décoré : un gabarit de la famille `location` rempli depuis le
-    /// lieu. Dans une conversation le sticker EST le message — le lieu n'est
-    /// pas partagé comme position (ce serait `handleLocationSelection`), il
-    /// n'est que le texte du cartouche.
-    func sendLocationTemplateSticker(place: SharedPlace, template: StickerTemplate) {
-        sendTemplateSticker(template, slots: ConversationStickerRendering.locationSlots(for: place))
+    /// Mee ou Meo (#9053) : la première image du film en PNG, et
+    /// `templateId: "mee.<id>"`, que le web et iOS rejouent animé.
+    static func mee(_ mee: MeeSticker) -> PendingSticker? {
+        guard let image = MeeStickerCatalog.stillImage(mee) else { return Self.emoji(mee.emoji) }
+        return PendingSticker(image: image, sticker: mee.messageSticker)
     }
 
-    /// Mee ou Meo (#9053) : la première image du film en PNG — le repli des
-    /// clients qui ne le redessinent pas — et `templateId: "mee.<id>"`, que le
-    /// web et iOS rejouent animé. Le contrat est celui du web.
-    func sendMeeSticker(_ mee: MeeSticker) {
-        guard let image = MeeStickerCatalog.stillImage(mee) else {
-            sendEmojiSticker(mee.emoji)
-            return
-        }
-        sendStickerImage(image, sticker: mee.messageSticker)
+    /// Un Instant (#9069) : la première image du film avec le texte saisi.
+    static func instant(_ instant: MeeInstant, slots: [MeeSlot: String]) -> PendingSticker? {
+        guard let image = instant.stillImage(slots: slots) else { return Self.emoji(instant.emoji) }
+        return PendingSticker(image: image, sticker: instant.messageSticker(slots: slots))
     }
 
-    /// Un Instant (#9069) : la première image du film avec le texte saisi
-    /// posé dessus — le repli des clients qui ne le redessinent pas — et
-    /// `templateId: "mee.<id>"` avec ses emplacements, que le web et iOS
-    /// rejouent animés. Le contrat est celui du web.
-    func sendMeeInstant(_ instant: MeeInstant, slots: [MeeSlot: String]) {
-        guard let image = instant.stillImage(slots: slots) else {
-            sendEmojiSticker(instant.emoji)
-            return
-        }
-        sendStickerImage(image, sticker: instant.messageSticker(slots: slots))
+    /// « Mes stickers » : le PNG collé EST le sticker, avec son identifiant de
+    /// bibliothèque (`stickerId`), que la passerelle compte pour le défi (#9635).
+    static func library(_ item: StoryStickerLibraryItem) -> PendingSticker {
+        PendingSticker(image: item.thumbnail, sticker: MessageSticker.library(item.id))
     }
+}
 
-    /// « Mes stickers » : le PNG collé EST le sticker — aucun gabarit à
-    /// redessiner, donc une image ordinaire qui porte seulement l'identifiant
-    /// de bibliothèque (`stickerId`), ce que la passerelle compte pour le défi
-    /// des stickers (#9635). Un identifiant local non synchronisé ne part pas.
-    func sendLibrarySticker(_ item: StoryStickerLibraryItem) {
-        sendStickerImage(item.thumbnail, sticker: MessageSticker.library(item.id))
+extension ConversationView {
+
+    /// Le sticker-texte de la barre (gabarit rempli) part aussitôt.
+    func sendTemplateSticker(_ template: StickerTemplate, slots: [String: String]) {
+        guard let pending = ConversationStickerPayload.template(template, slots: slots) else { return }
+        sendPendingSticker(pending)
     }
 
     /// Le chemin d'envoi d'UNE image, réduit à ce qu'un sticker demande — la

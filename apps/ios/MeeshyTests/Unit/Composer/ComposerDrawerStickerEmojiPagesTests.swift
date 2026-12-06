@@ -70,15 +70,47 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
         XCTAssertEqual(StickerSheetPresentation.sheet.detents, [.medium, .large])
     }
 
-    // MARK: - Conversation : le sticker du tiroir part comme un message-sticker
+    // MARK: - Conversation : le sticker du tiroir rejoint la zone (loi 4)
 
-    func test_conversationDrawer_sendsTheChoice_likeTheTopBarDoor() {
-        var sent: [String] = []
+    func test_conversationDrawer_handsTheChoiceToTheHost() {
+        var staged: [String] = []
         let drawer = ConversationStickerDestination.drawer(offersVisualMedia: true) { choice in
-            if case .emoji(let emoji) = choice { sent.append(emoji) }
+            if case .emoji(let emoji) = choice { staged.append(emoji) }
         }
         drawer?.onChoice(.emoji("🔥"))
-        XCTAssertEqual(sent, ["🔥"], "Le choix part par l'envoi du sticker, jamais comme une photo préparée.")
+        XCTAssertEqual(staged, ["🔥"])
+    }
+
+    /// Recette du 2026-12-06 : chaque toucher dans l'onglet Stickers ENVOYAIT
+    /// un message (trois messages partis, compte de pièces inchangé). Ce qu'on
+    /// choisit dans le tiroir rejoint la zone d'attachement ; la porte de la
+    /// barre du haut, elle, envoie toujours.
+    func test_theConversationDrawer_stagesTheSticker_theTopBarSheetSendsIt() throws {
+        let composer = AppSourceGuard.stripComments(try String(
+            contentsOf: Self.appRoot.appendingPathComponent("Features/Main/Views/ConversationView+Composer.swift"), encoding: .utf8))
+        XCTAssertTrue(composer.contains("ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { stageStickerChoice($0) }"),
+                      "Le tiroir de la conversation envoie encore le sticker au lieu de le poser dans la zone.")
+    }
+
+    // MARK: - La zone garde les stickers jusqu'à l'envoi
+
+    func test_aStagedSticker_countsOnThePlus() {
+        var state = ConversationComposerState()
+        state.pendingStickers = [PendingSticker(image: UIImage(), sticker: .emoji("🔥"))]
+        XCTAssertEqual(state.zonePieceCount, 1)
+    }
+
+    func test_takePendingStickers_handsThemInOrder_andEmptiesTheZone() {
+        var state = ConversationComposerState()
+        let first = PendingSticker(image: UIImage(), sticker: .emoji("🔥"))
+        let second = PendingSticker(image: UIImage(), sticker: .emoji("🎉"))
+        state.pendingStickers = [first, second]
+
+        let taken = state.takePendingStickers()
+
+        XCTAssertEqual(taken.map(\.id), [first.id, second.id])
+        XCTAssertTrue(state.pendingStickers.isEmpty)
+        XCTAssertEqual(state.zonePieceCount, 0)
     }
 
     func test_conversationDrawer_leadsToTheShop_likeTheConversationSheet() {
