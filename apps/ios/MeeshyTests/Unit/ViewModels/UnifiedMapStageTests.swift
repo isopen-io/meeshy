@@ -3,7 +3,7 @@ import MeeshySDK
 @testable import Meeshy
 
 /// Ce que l'écran de la carte unifiée monte (#21326, #21420) : les bannières E2 à E4, et rien d'autre que ce qui existe
-/// — pas de rail sans personne, pas de liste sans zone, aucun état vide ; ma fiche quand je touche ma position ; la
+/// — pas de rail sans personne, pas de liste sans zone, aucun état vide ; ma carte de configuration ouverte d'office ; la
 /// densité pleine tant qu'aucun ami n'est localisé ; la disposition (rail, ou colonne libellée sur grand écran).
 @MainActor
 final class UnifiedMapStageTests: XCTestCase {
@@ -16,11 +16,11 @@ final class UnifiedMapStageTests: XCTestCase {
 
     private func stage(mode: UnifiedMapPublicationMode = .density, focus: UnifiedMapFocus = .friends,
                        selected: String? = nil, rail: [String] = ["awa", "lina"], railEntries: Int? = nil,
-                       zones: Int = 3, publications: Int = 0, selfIsOpen: Bool = false,
-                       hasMyPosition: Bool = true) -> UnifiedMapStage {
+                       zones: Int = 3, publications: Int = 0,
+                       selfPanel: UnifiedMapSelfPanel = .folded) -> UnifiedMapStage {
         UnifiedMapStage.make(mode: mode, focus: focus, selectedPersonId: selected, rail: rail,
                              railEntryCount: railEntries ?? rail.count, zoneCount: zones,
-                             publicationCount: publications, selfIsOpen: selfIsOpen, hasMyPosition: hasMyPosition)
+                             publicationCount: publications, selfPanel: selfPanel)
     }
 
     private func pin(_ id: String, _ name: String) -> SharedLocationPin {
@@ -144,16 +144,21 @@ final class UnifiedMapStageTests: XCTestCase {
 
     // MARK: - Ma fiche
 
-    func test_stage_myPositionTouched_showsMyCard_alone() {
-        let shown = stage(mode: .list, selected: "lina", selfIsOpen: true)
+    /// Ma carte ouverte passe devant la liste ; une personne choisie la fait céder sans la replier (#22199).
+    func test_stage_myCardOpen_coversTheList_aChosenPersonHoldsTheBottom() {
+        let overList = stage(mode: .list, selfPanel: .open)
+        let withPerson = stage(mode: .list, selected: "lina", selfPanel: .open)
 
-        XCTAssertTrue(shown.showsSelfCard)
-        XCTAssertFalse(shown.showsCards)
-        XCTAssertFalse(shown.showsZoneList)
+        XCTAssertTrue(overList.showsSelfCard)
+        XCTAssertFalse(overList.showsZoneList)
+        XCTAssertTrue(withPerson.showsCards)
+        XCTAssertFalse(withPerson.showsSelfCard)
     }
 
-    func test_stage_myCard_needsMyPosition() {
-        XCTAssertFalse(stage(selfIsOpen: true, hasMyPosition: false).showsSelfCard)
+    /// Directive porteur 2026-12-06 (#22199) : ma carte de configuration ne dépend plus de ma position — sans elle,
+    /// c'est la carte qui propose de l'activer.
+    func test_stage_myCard_doesNotNeedMyPosition() {
+        XCTAssertTrue(stage(rail: [], railEntries: 0, selfPanel: .open).showsSelfCard)
     }
 
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
