@@ -41,10 +41,21 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.profile.MyAddressBody
+import me.meeshy.sdk.model.profile.MyAddressDeleted
+import me.meeshy.sdk.model.profile.MyAddressOrderBody
 import me.meeshy.sdk.model.profile.MyAddressWire
 import me.meeshy.sdk.model.profile.MyAddressesPayload
 import me.meeshy.sdk.net.api.MyAddressesApi
+import me.meeshy.sdk.profile.MyAddressRefusal
+import me.meeshy.sdk.profile.MyAddressWrite
 import me.meeshy.sdk.profile.MyAddressesRepository
+import me.meeshy.sdk.profile.MyAddressesWriter
+import me.meeshy.sdk.model.profile.MyAddressDraft
+import io.mockk.coEvery
+import io.mockk.coVerify
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import me.meeshy.sdk.session.SessionRepository
 import org.junit.After
 import org.junit.Before
@@ -92,6 +103,10 @@ class LinksHubViewModelTest {
 
     private class Addresses(var answer: () -> ApiResponse<MyAddressesPayload>) : MyAddressesApi {
         override suspend fun list() = answer()
+        override suspend fun create(body: MyAddressBody): ApiResponse<MyAddressWire> = error("lecture seule")
+        override suspend fun update(id: String, body: MyAddressBody): ApiResponse<MyAddressWire> = error("lecture seule")
+        override suspend fun delete(id: String): ApiResponse<MyAddressDeleted> = error("lecture seule")
+        override suspend fun reorder(body: MyAddressOrderBody): ApiResponse<MyAddressesPayload> = error("lecture seule")
     }
 
     private val site = MyAddressWire(id = "a", title = "Site", url = "https://aissandiaye.studio", glyph = "site", position = 0)
@@ -112,7 +127,8 @@ class LinksHubViewModelTest {
         cache: LinksCache = LinksCache(),
         addresses: MyAddressesRepository = addresses(),
         session: SessionRepository = session(),
-    ) = LinksHubViewModel(repository(sources), cache, addresses, session)
+        writer: MyAddressesWriter = mockk(relaxed = true),
+    ) = LinksHubViewModel(repository(sources), cache, addresses, writer, session)
 
     @Test
     fun `mon lien de profil est la des le premier instant, sans attendre le reseau`() = runTest {
@@ -214,5 +230,63 @@ class LinksHubViewModelTest {
         val vm = hub(sources = off)
         advanceUntilIdle()
         assertThat(LinksHubSummary.isEmpty(vm.state.value.figures)).isTrue()
+    }
+
+    private val draft = MyAddressDraft(title = "Site", url = "aissandiaye.studio")
+
+    @Test
+    fun `un ajout accepte part au redacteur et n'ouvre aucun message`() = runTest {
+        val writer = mockk<MyAddressesWriter>()
+        coEvery { writer.add(draft) } returns MyAddressWrite.Applied
+        val vm = hub(writer = writer)
+        advanceUntilIdle()
+
+        vm.addAddress(draft)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { writer.add(draft) }
+    }
+
+    @Test
+    fun `un refus est dit une fois a l'ecran avec sa raison`() = runTest {
+        val writer = mockk<MyAddressesWriter>()
+        coEvery { writer.add(draft) } returns MyAddressWrite.Refused(MyAddressRefusal.LIMIT_REACHED)
+        val vm = hub(writer = writer)
+        advanceUntilIdle()
+
+        vm.addAddress(draft)
+        advanceUntilIdle()
+
+        assertThat(vm.events.first()).isEqualTo(LinksHubEvent.AddressRefused(MyAddressRefusal.LIMIT_REACHED))
+    }
+
+    @Test
+    fun `une ecriture en file n'est pas un echec et ne dit rien`() = runTest {
+        val writer = mockk<MyAddressesWriter>()
+        coEvery { writer.remove("a") } returns MyAddressWrite.Queued
+        val vm = hub(writer = writer)
+        advanceUntilIdle()
+
+        vm.deleteAddress("a")
+        advanceUntilIdle()
+
+        val seen = mutableListOf<LinksHubEvent>()
+        val job = launch { vm.events.collect { seen += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertThat(seen).isEmpty()
+    }
+
+    @Test
+    fun `la liste suit le cache du depot, donc l'affichage optimiste du redacteur`() = runTest {
+        val repository = addresses()
+        val vm = hub(addresses = repository)
+        advanceUntilIdle()
+        assertThat(vm.state.value.addresses.map { it.id }).containsExactly("a")
+
+        repository.put(emptyList(), repository.epoch())
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.addresses).isEmpty()
     }
 }
