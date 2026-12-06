@@ -90,6 +90,7 @@ struct ConversationComposerPickers: ViewModifier {
                     onCapture(result)
                 }
                 .environment(\.captureCountsDown, true)
+                .environment(\.captureExit, .closeCamera)
             }
             .sheet(isPresented: $composerState.showLocationPicker) {
                 LocationPickerView(accentColor: accentColor) { place in
