@@ -176,3 +176,49 @@ describe('l’échec tardif du micro de l’appel abandonné', () => {
     expect(h.call()?.callId).toBe('call-1');
   });
 });
+
+describe('le micro tardif d’une jointure ou d’un décroché abandonné est rendu', () => {
+  const ringing = { callId: 'call-9', conversationId: 'c-1', mode: 'p2p', type: 'audio', initiator: { userId: PEER, username: 'amina', displayName: 'Amina', avatar: null }, participants: [] };
+
+  test('rejoindre puis raccrocher pendant l’ouverture du micro : le micro obtenu après coup est coupé, aucun call:join', async () => {
+    const microphone = track('audio');
+    const media = deferred<MediaStream>();
+    const h = harness({ acquireMedia: () => media.promise });
+    const joined = h.engine.join({ ...DIRECT, callId: 'call-live' });
+    await flush();
+    h.engine.hangup();
+    media.resolve(stream([microphone]));
+    await joined;
+
+    expect((microphone as FakeTrack).readyState).toBe('ended');
+    expect(h.names(h.requested)).not.toContain(CLIENT_EVENTS.CALL_JOIN);
+  });
+
+  test('décrocher puis raccrocher pendant l’ouverture du micro : le micro obtenu après coup est coupé, aucun call:join', async () => {
+    const microphone = track('audio');
+    const media = deferred<MediaStream>();
+    const h = harness({ acquireMedia: () => media.promise });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, ringing);
+    const accepted = h.engine.accept();
+    await flush();
+    h.engine.hangup();
+    media.resolve(stream([microphone]));
+    await accepted;
+
+    expect((microphone as FakeTrack).readyState).toBe('ended');
+    expect(h.names(h.requested)).not.toContain(CLIENT_EVENTS.CALL_JOIN);
+  });
+
+  test('décrocher puis raccrocher pendant un micro qui finit par échouer : un seul call:end', async () => {
+    const media = deferred<MediaStream>();
+    const h = harness({ acquireMedia: () => media.promise });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, ringing);
+    const accepted = h.engine.accept();
+    await flush();
+    h.engine.hangup();
+    media.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
+    await accepted;
+
+    expect(ends(h.requested)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-9' }]]);
+  });
+});
