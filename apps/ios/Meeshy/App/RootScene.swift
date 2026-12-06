@@ -93,6 +93,9 @@ struct RootScene: View {
             if KitCatalogLaunch.isActive {
                 KitCatalogScreen().zIndex(2)
             }
+            if ComposerBarPreviewLaunch.isActive {
+                ComposerBarPreviewScreen().zIndex(2)
+            }
             #endif
         }
         .meeshyAnimation(.easeInOut(duration: 0.35), value: state.isCelebrating)

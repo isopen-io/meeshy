@@ -99,7 +99,6 @@ enum ConversationViewRules {
         usesFlatRow: Bool,
         isScrollingList: Bool,
         isSearchOpen: Bool,
-        isEmojiPanelOpen: Bool,
         hasMentionSuggestions: Bool
     ) -> Bool {
         hidesEntireHeader(
@@ -107,7 +106,6 @@ enum ConversationViewRules {
             isScrollingList: isScrollingList,
             isSearchOpen: isSearchOpen
         )
-            && !isEmojiPanelOpen
             && !hasMentionSuggestions
     }
 

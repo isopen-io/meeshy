@@ -1,10 +1,56 @@
 import SwiftUI
 import MeeshyUI
 
+/// The visible part of a report. `details` carries the raw MetricKit JSON
+/// (up to 10 MB for a hang): laying it out in a `Text` froze the main thread
+/// (#22106). The sheet shows this bounded excerpt; the share carries it all.
+nonisolated enum CrashReportExcerpt {
+    static let defaultLimit = 4_096
+    static let truncationMark = "\n[…]"
+
+    static func make(details: String, limit: Int = defaultLimit) -> String {
+        let boundary = details.index(details.startIndex, offsetBy: limit, limitedBy: details.endIndex)
+        guard let boundary, boundary < details.endIndex else { return details }
+        return String(details.prefix(max(0, limit - truncationMark.count))) + truncationMark
+    }
+}
+
+/// What the share button hands over. Formatting the full text is deferred to
+/// the moment the user actually shares, never paid on render (#22106).
+struct CrashReportsExport: Transferable {
+    let reports: [CrashDiagnostic]
+    let format: @Sendable ([CrashDiagnostic]) -> String
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation { export in export.format(export.reports) }
+    }
+
+    nonisolated static func fullText(of reports: [CrashDiagnostic]) -> String {
+        reports.map { report in
+            """
+            [\(report.kind.rawValue)] \(report.timestamp.ISO8601Format())
+            \(report.summary)
+            \(report.details)
+            """
+        }.joined(separator: "\n\n---\n\n")
+    }
+}
+
 struct CrashReportSheet: View {
     let reports: [CrashDiagnostic]
+    private let format: @Sendable ([CrashDiagnostic]) -> String
     @Environment(\.dismiss) private var dismiss
     @State private var expandedId: UUID?
+
+    init(
+        reports: [CrashDiagnostic],
+        initiallyExpanded: UUID? = nil,
+        format: @escaping @Sendable ([CrashDiagnostic]) -> String = CrashReportsExport.fullText(of:)
+    ) {
+        self.reports = reports
+        self.format = format
+        _expandedId = State(initialValue: initiallyExpanded)
+    }
 
     var body: some View {
         NavigationStack {
@@ -12,7 +58,7 @@ struct CrashReportSheet: View {
                 ForEach(reports) { report in
                     Section {
                         DisclosureGroup(isExpanded: expansionBinding(for: report.id)) {
-                            Text(report.details)
+                            CrashReportDetailsText(details: report.details)
                                 .font(.caption2.monospaced())
                                 .foregroundStyle(.secondary)
                                 .textSelection(.enabled)
@@ -42,7 +88,10 @@ struct CrashReportSheet: View {
                     Button(String(localized: "common.close", defaultValue: "Fermer", bundle: .main)) { dismiss() }
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    ShareLink(item: formatAllReports()) {
+                    ShareLink(
+                        item: CrashReportsExport(reports: reports, format: format),
+                        preview: SharePreview(String(localized: "crash.reports.title", defaultValue: "Rapports de crash", bundle: .main))
+                    ) {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .accessibilityLabel(String(localized: "crash.reports.share", defaultValue: "Partager les rapports", bundle: .main))
@@ -76,14 +125,16 @@ struct CrashReportSheet: View {
             .padding(.vertical, MeeshySpacing.xxs)
             .background(Capsule().fill(color))
     }
+}
 
-    private func formatAllReports() -> String {
-        reports.map { report in
-            """
-            [\(report.kind.rawValue)] \(report.timestamp.ISO8601Format())
-            \(report.summary)
-            \(report.details)
-            """
-        }.joined(separator: "\n\n---\n\n")
+private struct CrashReportDetailsText: View {
+    private let excerpt: String
+
+    init(details: String) {
+        excerpt = CrashReportExcerpt.make(details: details)
+    }
+
+    var body: some View {
+        Text(excerpt)
     }
 }

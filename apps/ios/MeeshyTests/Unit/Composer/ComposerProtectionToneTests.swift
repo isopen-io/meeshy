@@ -250,6 +250,6 @@ final class ComposerIconTintTests: XCTestCase {
         XCTAssertFalse(protections.contains(".foregroundColor(isActive ? ComposerProtection."), "Une bascule armée lit l'encre de la loi.")
         XCTAssertTrue(toolbar.contains(".foregroundColor(iconTint)\n        }\n        .accessibilityLabel(String(localized: \"a11y.composer.language\""), "La pastille de langue lit la loi.")
         let recording = try read("UniversalComposerBar+Recording.swift")
-        XCTAssertTrue(recording.contains("Image(systemName: \"mic.fill\")\n                        .font(.callout.weight(.medium))\n                        .foregroundColor(iconTint)"), "Le micro du champ lit la loi.")
+        XCTAssertTrue(recording.contains("ComposerMicHoldDoor(tint: iconTint"), "Le micro du champ lit la loi.")
     }
 }
