@@ -28,6 +28,9 @@ beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
+  /* Les modules chargés à la demande, résolus une fois avant les témoins : un
+     premier import à froid ne tient pas dans les tours de `settle`. */
+  await Promise.all([import('./caption-content-card'), import('./content-link-cards')]);
 });
 
 afterAll(async () => {
@@ -127,6 +130,11 @@ describe('le lien d’un contenu dans la légende d’un réel devient sa carte'
     expect(slot?.closest('[data-reel-chrome]')).not.toBeNull();
   });
 
+  test('seule la carte prend le geste : son cadre ne s’étire pas sur la largeur du chrome', async () => {
+    const el = await reelWithCaption(`La recette de Kofi https://meeshy.me/post/${SHARED_ID}`);
+    expect(cardSlotOf(el)?.className ?? '').toMatch(/\bself-start\b/);
+  });
+
   test('un partage nu n’est plus que sa carte : aucune légende vide ne reste', async () => {
     const el = await reelWithCaption(`https://meeshy.me/post/${SHARED_ID}`);
     expect(cardSlotOf(el)?.querySelector('[data-content-card="card"]') ?? null).not.toBeNull();
@@ -162,6 +170,22 @@ describe('les autres liens de la légende d’un réel restent touchables', () =
     expect(link?.getAttribute('href')).toBe('/u/kofi');
     expect(link?.hasAttribute('target')).toBe(false);
     expect(cardSlotOf(el)).toBeNull();
+  });
+});
+
+/** Le chemin de la légende jusqu'à la colonne du chrome : chaque niveau et sa disposition. */
+const layoutPathOf = (el: ParentNode): readonly string[] => {
+  const climb = (node: Element | null, path: readonly string[]): readonly string[] =>
+    node === null || node.hasAttribute('data-viewer-caption') ? path : climb(node.parentElement, [...path, node.className]);
+  return climb(el.querySelector('[data-reel-caption-frame]'), []);
+};
+
+describe('une légende qui porte un lien se dispose comme une légende sans lien', () => {
+  test('la légende garde sa place dans la colonne du chrome, sa pastille au bord', async () => {
+    const plain = layoutPathOf(await reelWithCaption('Premier essai de la chorégraphie.'));
+    const linked = layoutPathOf(await reelWithCaption('Le tuto https://example.com/mafe'));
+    expect(plain.length).toBeGreaterThan(0);
+    expect(linked).toEqual(plain);
   });
 });
 
