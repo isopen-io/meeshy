@@ -331,6 +331,8 @@ struct UniversalComposerBar: View {
     var focusTrigger: Binding<Bool> = .constant(false)
     /// Levée de l'extérieur, ouvre le plateau des pièces jointes ; remise à `false` par la barre.
     var attachmentsTrigger: Binding<Bool> = .constant(false)
+    /// Les mentions : le (@) du champ et les chips de la bande (#22484) ; `nil` = aucune.
+    var mentionSource: ComposerMentionSource? = nil
 
     /// Called when composer content changes (text, attachments, or recording).
     /// True = has pending content that should block story timer.

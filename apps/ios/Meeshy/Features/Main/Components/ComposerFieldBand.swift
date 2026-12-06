@@ -48,36 +48,53 @@ enum ComposerCaretInsertion {
     }
 }
 
-/// La bande elle-même : elle choisit son occupant et garde le détail de
-/// protection monté (sa minuterie continue même quand il cède la place).
+/// La bande elle-même. Un hôte qui offre les mentions (`mentions`) la fait
+/// observer son contrôleur ; sinon elle ne sert qu'emojis et détail.
 struct ComposerFieldBand: View {
     let text: String
     let fallbackEmojis: [String]
     let armed: ComposerArmedProtections
     let reduceMotion: Bool
+    let mentions: ComposerMentionSource?
     let onInsertEmoji: (String) -> Void
 
     /// « Réduire les animations » ET l'économie d'énergie coupent l'entrée.
     private var still: Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled }
 
-    private var occupant: ComposerFieldBandOccupant {
-        .resolve(mentionsOpen: false,
-                 textEmojis: ComposerTextEmojis.suggestions(for: text, recents: fallbackEmojis, defaults: []))
+    var body: some View {
+        if let mentions {
+            ComposerMentionAwareFieldBand(controller: mentions.controller, accentColor: mentions.accentColor,
+                                          reduceMotion: still, pick: mentions.pick, band: content)
+        } else {
+            content(mentionsOpen: false)
+        }
     }
 
+    private func content(mentionsOpen: Bool) -> ComposerFieldBandContent {
+        ComposerFieldBandContent(occupant: .resolve(mentionsOpen: mentionsOpen,
+                                                    textEmojis: ComposerTextEmojis.suggestions(for: text, recents: fallbackEmojis, defaults: [])),
+                                 armed: armed, still: still, onInsertEmoji: onInsertEmoji)
+    }
+}
+
+/// Les emojis du texte, ou le détail de protection gardé monté (sa minuterie
+/// continue même quand il cède la place).
+struct ComposerFieldBandContent: View {
+    let occupant: ComposerFieldBandOccupant
+    let armed: ComposerArmedProtections
+    let still: Bool
+    let onInsertEmoji: (String) -> Void
+
     var body: some View {
-        let current = occupant
         VStack(spacing: 0) {
-            if case .textEmojis(let emojis) = current {
+            if case .textEmojis(let emojis) = occupant {
                 emojiRow(emojis)
                     .transition(still ? .identity : .opacity.combined(with: .move(edge: .bottom)))
             }
-            ComposerProtectionNoticeBand(armed: armed, reduceMotion: still,
-                                         yields: current != .protectionNotice)
+            ComposerProtectionNoticeBand(armed: armed, reduceMotion: still, yields: occupant != .protectionNotice)
         }
-        .animation(still ? nil : MeeshyMotion.animation(.rise, reduce: false), value: current == .protectionNotice)
+        .animation(still ? nil : MeeshyMotion.animation(.rise, reduce: false), value: occupant == .protectionNotice)
     }
-
     private func emojiRow(_ emojis: [String]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: MeeshySpacing.xs) {

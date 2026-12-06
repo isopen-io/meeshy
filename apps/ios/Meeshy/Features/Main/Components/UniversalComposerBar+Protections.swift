@@ -325,6 +325,10 @@ extension UniversalComposerBar {
             .accessibilityHidden(true)
     }
 
+    var armedProtections: ComposerArmedProtections {
+        .init(ephemeral: ephemeralChoice.wrappedValue, blurred: isBlurEnabled.wrappedValue, viewOnce: isViewOnceEnabled.wrappedValue)
+    }
+
     /// Flou et vue unique sont exclusifs : allumer l'un éteint l'autre.
     func toggleVeil(_ veil: ComposerProtection) {
         let next = ComposerProtection.togglingVeil(
