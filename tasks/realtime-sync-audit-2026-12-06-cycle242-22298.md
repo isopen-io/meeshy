@@ -171,6 +171,26 @@ démontée ne lève pas : le témoin serait VERT avant le correctif. Retirer
 probable à certaine — c'est aussi ce qui a confirmé, par mesure et non par
 lecture de trace, que la porte était l'annonce et non l'expiration.
 
+## Trois faux signaux de CI dans un seul cycle, tous lus sur la PR
+
+Le lot n'a pas eu un seul vrai rouge de CI, et il a reçu quatre événements qui
+en avaient l'air. Ils valent d'être nommés ensemble : aucun n'était un verdict.
+
+| événement reçu | ce qu'il était vraiment | le discriminant |
+|---|---|---|
+| 3 × `check_suite.completed` sur la PR | des runs `pull_request` dont la conclusion est **`skipped`** — la CI des PR est gelée (`PR_CI_GEL`, cycle 241) | compter les check-runs réellement JUGÉS, jamais la conclusion du `check_suite` |
+| 1 × `check_run.completed` « **Verdict CI** : failure » | un run que **j'avais annulé moi-même** cinq minutes plus tôt, sur un SHA superseded : tous ses jobs `cancelled`, et `Verdict CI` rend `failure` parce que ses dépendances l'étaient | lire le `status` du RUN (`cancelled`), et son `head_sha` — qui n'était pas celui de la PR |
+
+> **Une annulation n'est pas un verdict rouge, c'est l'ABSENCE de verdict**
+> (#21661) — et le second cas montre qu'elle peut se PRÉSENTER comme un rouge.
+> `dev-verte.mjs` tranche cela au niveau du RUN ; un événement de PR, lui,
+> livre le `failure` du job sans dire que son run avait été annulé. Le réflexe
+> « un rouge sur ma PR » est donc faux dans les deux sens ici : trois verts qui
+> ne jugent rien, un rouge qui ne juge rien non plus.
+
+Aucun commentaire posté sur la PR pour ces quatre-là : il n'y avait aucun
+échec à signaler.
+
 ## Preuve
 
 | gate | verdict |
