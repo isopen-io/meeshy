@@ -62,6 +62,7 @@ internal fun StorySceneBackground(
     onBackgroundPlayer: (ReelPlayerHandle?) -> Unit = {},
     stillFrame: Boolean = false,
     floor: SceneFloor = SceneFloor.AUTHOR_GRADIENT,
+    onVideoFirstFrame: () -> Unit = {},
 ) {
     when {
         slide.backgroundVideoUrl != null && !stillFrame -> {
@@ -81,6 +82,7 @@ internal fun StorySceneBackground(
                 sourceStartMs = slide.backgroundVideoWindow?.startMs,
                 sourceEndMs = slide.backgroundVideoWindow?.endMs,
                 onPlayer = onBackgroundPlayer,
+                onFirstFrame = onVideoFirstFrame,
                 fit = slide.backgroundFits,
                 modifier = Modifier.fillMaxSize().graphicsLayer { frame(bg) },
                 effects = rememberSceneVideoEffects(slide.backgroundVideoUrl, slide.backgroundPosterUrl, slide.composerLooks),
