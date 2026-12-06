@@ -13,6 +13,7 @@ import {
   ROOMS,
   SERVER_EVENTS,
   type RelationLevelLoweredEventData,
+  type RelationSettingsScope,
   type RelationRitualProgressEventData,
   type RelationRitualStartedEventData,
 } from '@meeshy/shared/types/socketio-events';
@@ -60,6 +61,14 @@ export function emitRelationLevelLowered(
 export function emitBlockedByMe(io: RelationIo | undefined, params: { actorId: string; otherId: string; blocked: boolean; at: Date }): void {
   const event = params.blocked ? SERVER_EVENTS.USER_BLOCKED_BY_ME : SERVER_EVENTS.USER_UNBLOCKED_BY_ME;
   safely(() => io?.to(ROOMS.user(params.actorId)).emit(event, { userId: params.otherId, at: params.at.toISOString() }));
+}
+
+/**
+ * À l'ACTEUR seul (#19397) : ses autres appareils relisent les réglages de `scope` pour cette
+ * personne. Aucune valeur de réglage dans la charge ; jamais à l'autre — un retrait ne le prévient pas.
+ */
+export function emitRelationSettingsChanged(io: RelationIo | undefined, params: { actorId: string; otherId: string; scope: RelationSettingsScope; at: Date }): void {
+  safely(() => io?.to(ROOMS.user(params.actorId)).emit(SERVER_EVENTS.RELATION_SETTINGS_CHANGED, { userId: params.otherId, scope: params.scope, at: params.at.toISOString() }));
 }
 
 export function emitRitualStarted(io: RelationIo | undefined, params: { toUserId: string; fromUserId: string } & Omit<RelationRitualStartedEventData, 'userId'>): void {

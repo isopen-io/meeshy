@@ -122,7 +122,7 @@ describe('les réglages', () => {
     await app.close();
 
     expect(retire.body.data).toMatchObject({ userId: AUTRE, shared: false, receive: 'all' });
-    expect(app.emissions).toEqual([{ room: ROOMS.user(AUTRE), event: SERVER_EVENTS.BATTERY_CLEARED, payload: { userId: MOI } }]);
+    expect(app.emissions.filter((e) => e.event !== SERVER_EVENTS.RELATION_SETTINGS_CHANGED)).toEqual([{ room: ROOMS.user(AUTRE), event: SERVER_EVENTS.BATTERY_CLEARED, payload: { userId: MOI } }]);
     expect(recu.body.data).toMatchObject({ userId: MOI, shared: true, receive: 'critical' });
     expect(illisible.status).toBe(400);
   });
