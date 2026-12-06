@@ -63,9 +63,7 @@ struct ConversationBodySheets<Anchor: View, Picker: View>: ViewModifier {
                 isPresented: $composerState.showConversationInfo, scrollState: $scrollState,
                 conversation: conversation, accentColor: accentColor, messages: messages,
                 router: router, onConversationUpdated: onConversationUpdated))
-            .alert(String(localized: "conversation.view.action_selected", bundle: .main), isPresented: Binding(get: { composerState.actionAlert != nil }, set: { if !$0 { composerState.actionAlert = nil } })) {
-                Button(String(localized: "common.ok", bundle: .main)) { composerState.actionAlert = nil }
-            } message: { Text(composerState.actionAlert ?? "") }
+            .modifier(FileImportIssueAlert(issue: $composerState.fileImportIssue) { composerState.showFilePicker = true })
             .modifier(ConversationVoiceConsentAlert(
                 isPresented: $composerState.showVoiceAutoTranslateConsent,
                 onAccept: onVoiceConsentAccept,

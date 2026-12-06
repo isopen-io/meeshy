@@ -290,17 +290,16 @@ extension ConversationView {
     func handleFileImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
-            let importedAny = ComposerFileImporter.importFiles(urls) { copy in
-                appendPendingFileAttachment(
-                    tempURL: copy.tempURL,
-                    fileName: copy.fileName,
-                    mimeType: copy.mimeType,
-                    fileSize: copy.fileSize
-                )
+            Task {
+                let report = await ComposerFileImporter.importFilesInBackground(urls)
+                report.copies.forEach { copy in
+                    appendPendingFileAttachment(tempURL: copy.tempURL, fileName: copy.fileName, mimeType: copy.mimeType, fileSize: copy.fileSize)
+                }
+                if !report.copies.isEmpty { HapticFeedback.light() }
+                if let issue = report.issues.first { composerState.fileImportIssue = issue }
             }
-            if importedAny { HapticFeedback.light() }
         case .failure:
-            composerState.actionAlert = "Erreur lors de l'import"
+            composerState.fileImportIssue = .unreadable(fileName: nil)
         }
     }
 

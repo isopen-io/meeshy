@@ -26,7 +26,8 @@ struct ConversationComposerState {
     static let maxMediaSelection = 199
 
     var showOptions = false
-    var actionAlert: String? = nil
+    /// Le refus d'un fichier choisi (#22103) : l'alerte le nomme et rouvre le sélecteur.
+    var fileImportIssue: FileImportIssue? = nil
     @Indirect var forwardMessage: Message? = nil
     /// **Transfert groupé (#4005).** Vide pour les DEUX sites d'ouverture
     /// historiques (longpress simple, swipe) — `forwardMessage` seul porte

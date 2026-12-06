@@ -236,7 +236,7 @@ private struct SourcesSkeletonRows: View {
 }
 
 /// Fichiers temporaires remis à l'hôte (protection complète, effacés par le pipeline d'import).
-enum SourceFiles {
+nonisolated enum SourceFiles {
     static func write(_ data: Data, name: String) -> URL? {
         let url = destination(for: name)
         do {

@@ -14,10 +14,20 @@ final class ComposerFileImporterTests: XCTestCase {
     }
 
     private func importCopies(_ urls: [URL]) -> (copies: [ImportedFileCopy], importedAny: Bool) {
-        var copies: [ImportedFileCopy] = []
-        let importedAny = ComposerFileImporter.importFiles(urls) { copies.append($0) }
-        copies.forEach { copy in addTeardownBlock { try? FileManager.default.removeItem(at: copy.tempURL) } }
-        return (copies, importedAny)
+        let report = ComposerFileImporter.importFiles(urls)
+        report.copies.forEach { copy in addTeardownBlock { try? FileManager.default.removeItem(at: copy.tempURL) } }
+        return (report.copies, !report.copies.isEmpty)
+    }
+
+    /// Un fichier CREUX : sa taille déclarée dépasse le plafond sans occuper le disque.
+    private func writeSparseFile(named name: String, byteCount: UInt64) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-\(name)")
+        XCTAssertTrue(FileManager.default.createFile(atPath: url.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: byteCount)
+        try handle.close()
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
     }
 
     func test_importFiles_fileWithoutSecurityScope_isImported() throws {
@@ -58,5 +68,56 @@ final class ComposerFileImporterTests: XCTestCase {
         _ = importCopies([source])
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+    }
+
+    // MARK: - #22103 : un fichier trop lourd est refusé avant toute copie
+
+    func test_importFiles_fileBeyondItsCeiling_isRefusedByName_andNotCopied() throws {
+        let source = try writeSparseFile(named: "archive.pdf", byteCount: 501 * 1024 * 1024)
+
+        let report = ComposerFileImporter.importFiles([source])
+
+        XCTAssertTrue(report.copies.isEmpty)
+        XCTAssertEqual(report.issues, [.tooLarge(fileName: source.lastPathComponent, maxMB: 500)])
+    }
+
+    func test_importFiles_mixedSelection_keepsTheFileUnderItsCeiling() throws {
+        let heavy = try writeSparseFile(named: "photo.jpg", byteCount: 101 * 1024 * 1024)
+        let light = try writeLooseFile(named: "recette.pdf")
+
+        let result = ComposerFileImporter.importFiles([heavy, light])
+        result.copies.forEach { copy in addTeardownBlock { try? FileManager.default.removeItem(at: copy.tempURL) } }
+
+        XCTAssertEqual(result.copies.map(\.fileName), [light.lastPathComponent])
+        XCTAssertEqual(result.issues, [.tooLarge(fileName: heavy.lastPathComponent, maxMB: 100)])
+    }
+
+    func test_importFiles_missingFile_isReportedUnreadable() {
+        let ghost = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-absent.pdf")
+
+        let report = ComposerFileImporter.importFiles([ghost])
+
+        XCTAssertTrue(report.copies.isEmpty)
+        XCTAssertEqual(report.issues, [.unreadable(fileName: ghost.lastPathComponent)])
+    }
+
+    func test_importFilesInBackground_returnsTheSameReport() async throws {
+        let source = try writeLooseFile(named: "dossier.pdf")
+
+        let report = await ComposerFileImporter.importFilesInBackground([source])
+        report.copies.forEach { copy in addTeardownBlock { try? FileManager.default.removeItem(at: copy.tempURL) } }
+
+        XCTAssertEqual(report.copies.map(\.fileName), [source.lastPathComponent])
+        XCTAssertTrue(report.issues.isEmpty)
+    }
+
+    func test_issueMessage_namesTheFile_inAnyLanguage() {
+        let tooLarge = FileImportIssue.tooLarge(fileName: "archive.pdf", maxMB: 500)
+        let unreadable = FileImportIssue.unreadable(fileName: "scan.pdf")
+
+        XCTAssertTrue(tooLarge.message.contains("archive.pdf"))
+        XCTAssertTrue(unreadable.message.contains("scan.pdf"))
+        XCTAssertFalse(tooLarge.title.isEmpty)
+        XCTAssertNotEqual(tooLarge.title, unreadable.title)
     }
 }
