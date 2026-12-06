@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshySDK
 
@@ -22,6 +23,7 @@ final class ProfilePhoneReachabilityViewModel: ObservableObject {
     private let service: PhoneReachabilityServiceProviding
     private let consent: PhoneReachabilityConsentRemembering
     private let viewerId: () -> String?
+    private var settingsSubscription: AnyCancellable?
 
     nonisolated deinit {}
 
@@ -29,12 +31,15 @@ final class ProfilePhoneReachabilityViewModel: ObservableObject {
         userId: String,
         service: PhoneReachabilityServiceProviding,
         consent: PhoneReachabilityConsentRemembering,
-        viewerId: @escaping () -> String?
+        viewerId: @escaping () -> String?,
+        settingsChanges: AnyPublisher<RelationSettingsChangedEvent, Never> = RelationEvents.settingsChanged
     ) {
         self.userId = userId
         self.service = service
         self.consent = consent
         self.viewerId = viewerId
+        settingsSubscription = settingsChanges
+            .relay(through: OrderedEventLane()) { [weak self] event in await self?.receive(settingsChanged: event) }
     }
 
     /// `asksConsent` : la personne est à Proche (entre Sangs, le partage est actif d'office).
@@ -46,6 +51,15 @@ final class ProfilePhoneReachabilityViewModel: ObservableObject {
             return
         }
         showsConsentOffer = !consent.wasOffered(viewerId: viewer, peerId: userId)
+    }
+
+    /// `relation:settings-changed` (#22123) : un autre de MES appareils a changé ce partage avec CETTE personne — la
+    /// fiche relit la route, seule source. Un partage devenu actif retire l'offre ; une offre déjà faite ne revient pas.
+    func receive(settingsChanged event: RelationSettingsChangedEvent) async {
+        guard event.concerns(userId: userId, scope: .phoneReachability),
+              let served = try? await service.personSettings(userId: userId) else { return }
+        settings = served
+        if served.isShared { showsConsentOffer = false }
     }
 
     /// La réponse à l'offre : la case décide, et l'offre ne revient plus — le réglage reste dans la fiche.

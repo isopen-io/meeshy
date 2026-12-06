@@ -15,6 +15,8 @@ const enPublicEntry = {
   'login.error.rateLimited': 'Too many sign-in attempts. Try again in a few minutes.',
   'login.error.invalidCredentials': 'Invalid credentials.',
   'login.error.generic': 'Sign-in failed — try again in a moment. ({code})',
+  'forgotPassword.error.rateLimited': 'Too many requests. Try again in a few minutes.',
+  'forgotPassword.error.generic': 'Couldn’t send the email — try again in a moment. ({code})',
   'login.twoFactor.title': 'Two-factor authentication',
   'login.twoFactor.lead': 'Enter the code from your authenticator app.',
   'login.twoFactor.code': '6-digit code',
