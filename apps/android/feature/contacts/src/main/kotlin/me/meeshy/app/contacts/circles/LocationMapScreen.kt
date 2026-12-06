@@ -245,7 +245,7 @@ private fun SharedTransitionScope.MapStage(
         val heightDp = maxHeight.value.toInt()
         val own = rememberOwnFramePoint()
         val lastKnown = rememberOwnLastKnownPoint()
-        val country = remember { Locale.getDefault().country }
+        val country = remember { deviceCountry() }
         val framed = remember(pins, focusUserId, own) { SharedLocationsMap.framed(pins, focusUserId, own) }
         val opening = LocationMapOpening.frame(framed, own, lastKnown, country, widthDp, heightDp, SlippyMap.TILE_SIZE)
         var center by remember { mutableStateOf(opening.center) }
@@ -421,4 +421,14 @@ private fun openDirections(context: Context, uri: String) {
     } catch (_: ActivityNotFoundException) {
         // Aucune application de cartes : l'action ne fait rien plutôt que de planter.
     }
+}
+
+/**
+ * Le pays de l'APPAREIL, pas celui de la langue de l'app : une langue choisie dans Meeshy (« fr ») n'a pas de pays, et
+ * la carte s'ouvrirait sur le monde au lieu de la région de l'utilisateur.
+ */
+private fun deviceCountry(): String {
+    val system = android.content.res.Resources.getSystem().configuration.locales
+    val fromSystem = (0 until system.size()).map { system.get(it).country }.firstOrNull { it.isNotBlank() }
+    return fromSystem ?: Locale.getDefault().country
 }

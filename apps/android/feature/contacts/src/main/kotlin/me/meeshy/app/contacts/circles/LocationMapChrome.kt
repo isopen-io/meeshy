@@ -39,6 +39,10 @@ import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonRecipe
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.LocalMeeshyGlassTone
+import me.meeshy.ui.component.kit.inkColor
 import me.meeshy.ui.component.meeshyPresenceDotColor
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
@@ -109,6 +113,7 @@ internal fun MapKindChips(enabled: Set<PublicationKind>, onToggle: (PublicationK
 private fun MapKindChip(kind: PublicationKind, isOn: Boolean, onToggle: () -> Unit) {
     val name = stringResource(kindRes(kind))
     val state = stringResource(if (isOn) R.string.map_chip_on else R.string.map_chip_off)
+    val ink = glassInk()
     Box(
         Modifier
             .heightIn(min = TAP_TARGET)
@@ -132,7 +137,7 @@ private fun MapKindChip(kind: PublicationKind, isOn: Boolean, onToggle: () -> Un
                     text = name,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MeeshyTheme.tokens.textPrimary,
+                    color = ink,
                     textDecoration = if (isOn) null else TextDecoration.LineThrough,
                     maxLines = 1,
                 )
@@ -140,6 +145,12 @@ private fun MapKindChip(kind: PublicationKind, isOn: Boolean, onToggle: () -> Un
         }
     }
 }
+
+/** L'encre des boutons de verre au ton courant : les puces et le rail se lisent comme les boutons ronds voisins. */
+@Composable
+private fun glassInk(): Color =
+    MeeshyGlassButtonRecipe.resolve(MeeshyGlassButtonKind.Normal, MeeshyGlassButtonSize.S44, LocalMeeshyGlassTone.current)
+        .inkColor(MeeshyTheme.tokens.textPrimary, MeeshyTheme.tokens.backgroundPrimary)
 
 /** LE RAIL, iso `UnifiedMapPeopleRail` : moi d'abord, puis chaque personne localisée ; la choisie est cerclée. */
 @Composable
@@ -162,7 +173,7 @@ private fun MapPeopleRail(
             items(entries, key = { it.id }) { entry ->
                 if (entry.isMe) {
                     RailCell(label = stringResource(R.string.map_self_pin), isSelected = false, onTap = onMe) {
-                        Icon(MeeshyIcons.MyLocation, null, Modifier.size(20.dp), tint = MeeshyTheme.tokens.textSecondary)
+                        Icon(MeeshyIcons.MyLocation, null, Modifier.size(20.dp), tint = glassInk())
                     }
                 } else {
                     val pin = byId[entry.id]
