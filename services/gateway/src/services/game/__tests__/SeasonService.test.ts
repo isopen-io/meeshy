@@ -8,6 +8,7 @@
 
 import { describe, it, expect, jest } from '@jest/globals';
 import { SeasonService } from '../SeasonService';
+import type { CreditGamePoints } from '../GameCredit';
 import { fakeGameDb, seedUser, USER, type FakeGameDb } from './fakeGameDb';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -23,7 +24,7 @@ const setup = (stars = 0, extra: Record<string, unknown> = {}) => {
   const db = fakeGameDb();
   seedUser(db, { engagementScore: 500, ...extra });
   if (stars > 0) db.gameSeason.rows.push({ id: 's', userId: USER, number: 1, stars, claimedSteps: [], sealOwnedAt: null });
-  const creditPoints = jest.fn<(userId: string, points: number, axis: string) => Promise<void>>().mockResolvedValue(undefined);
+  const creditPoints = jest.fn<CreditGamePoints>().mockResolvedValue(undefined);
   const grantFreeze = jest.fn<(userId: string) => Promise<void>>().mockResolvedValue(undefined);
   const service = new SeasonService(db.prisma, { creditPoints, grantFreeze });
   return { db, service, creditPoints, grantFreeze };
@@ -99,7 +100,7 @@ describe('SeasonService.claim', () => {
     const result = await service.claim({ userId: USER, step: 2, now: IN_SEASON });
 
     expect(result).toMatchObject({ status: 'claimed', step: 2, reward: { kind: 'points', amount: 100 }, completed: false, gloryGained: 0 });
-    expect(creditPoints).toHaveBeenCalledWith(USER, 100, 'content.text_message');
+    expect(creditPoints).toHaveBeenCalledWith(USER, 100, 'content.text_message', { seal: expect.any(Function) });
     expect(db.gameSeason.rows[0]!.claimedSteps).toEqual([2]);
   });
 
@@ -142,6 +143,36 @@ describe('SeasonService.claim', () => {
     expect(db.gameSeason.rows[0]!.claimedSteps).toEqual([]);
 
     expect((await service.claim({ userId: USER, step: 2, now: IN_SEASON })).status).toBe('claimed');
+  });
+
+  it('un crédit ÉCRIT dont la confirmation se perd ne se repaie pas : l’étape reste réclamée (#13375)', async () => {
+    const { db, service, creditPoints } = setup(8);
+    creditPoints.mockImplementationOnce(async (_userId, _points, _axis, options) => {
+      await db.prisma.$transaction(async (tx) => {
+        if (options?.seal && !(await options.seal(tx))) throw new Error('scellé deux fois');
+      });
+      throw new Error('issue de commit incertaine');
+    });
+
+    const first = await service.claim({ userId: USER, step: 2, now: IN_SEASON });
+    const again = await service.claim({ userId: USER, step: 2, now: IN_SEASON });
+
+    expect(first.status).toBe('claimed');
+    expect(again.status).toBe('already-claimed');
+    expect(db.gameSeason.rows[0]!.claimedSteps).toEqual([2]);
+    expect(db.gameSeason.rows[0]!.creditedSteps).toEqual([2]);
+    expect(creditPoints).toHaveBeenCalledTimes(1);
+  });
+
+  it('le sceau d’une étape ne passe qu’une fois : un crédit rejoué ne trouve plus rien à sceller (#13375)', async () => {
+    const { db, service, creditPoints } = setup(8);
+    await service.claim({ userId: USER, step: 2, now: IN_SEASON });
+    const seal = creditPoints.mock.calls[0]?.[3]?.seal;
+
+    expect(seal).toEqual(expect.any(Function));
+    expect(await db.prisma.$transaction((tx) => seal!(tx))).toBe(true);
+    expect(await db.prisma.$transaction((tx) => seal!(tx))).toBe(false);
+    expect(db.gameSeason.rows[0]!.creditedSteps).toEqual([2]);
   });
 
   it('le Sceau possédé ajoute le cosmétique de la rangée aux étapes qui en portent un', async () => {
