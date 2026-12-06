@@ -31,6 +31,17 @@ export type ServedBio =
       readonly bioTranslation: { readonly language: string; readonly text: string } | null;
     };
 
+/**
+ * Ce qu'écrit TOUT chemin qui pose une bio (profil, administration) : sa langue, détectée
+ * sur le texte écrit, et l'abandon des traductions de l'ancienne. Le hachage protège déjà la
+ * traduction servie ; la LANGUE, elle, n'a pas de hachage — une langue périmée étiquetterait
+ * « Traduit du français » une bio anglaise et l'enverrait au translator comme du français.
+ */
+export const bioWrittenFields = (bio: string): { readonly bioLanguage: string | null; readonly bioTranslations: null } => ({
+  bioLanguage: bio.trim() === '' ? null : measureContentLanguage(bio),
+  bioTranslations: null,
+});
+
 export const bioSourceHash = (bio: string): string =>
   createHash('sha1').update(bio.trim()).digest('hex').slice(0, 12);
 

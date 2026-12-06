@@ -40,7 +40,30 @@ async function readerLanguages(fastify: FastifyInstance, request: FastifyRequest
   return recipientLanguages(reader);
 }
 
-/** Demande, sans attendre, les langues du lecteur que la fiche ne sert pas encore. Jamais bloquant. */
+/** Réserve chaque langue (verrou par bio et par langue) puis la demande au translator. */
+async function claimAndRequest(
+  fastify: FastifyInstance,
+  authorId: string,
+  bio: string,
+  missing: { readonly source: string; readonly targets: readonly string[] },
+): Promise<void> {
+  const service = startBioTranslation(fastify);
+  if (!service) return;
+  const hash = bioSourceHash(bio);
+  const claimed = await Promise.all(
+    missing.targets.map(async (target) =>
+      (await getCacheStore().setnx(`bio:translation-retry:${authorId}:${hash}:${target}`, '1', RELANCE_VERROU_S)) ? target : null,
+    ),
+  );
+  const targets = claimed.filter((target): target is string => target !== null);
+  if (targets.length > 0) await service.trigger({ userId: authorId, bio, source: missing.source, targets });
+}
+
+/**
+ * Demande, sans attendre, les langues du lecteur que la fiche ne sert pas encore. Jamais
+ * bloquant : la fonction asynchrone change toute levée — même synchrone, d'un cache ou d'un
+ * bus indisponible — en rejet, que la fiche ignore.
+ */
 function requestMissingTranslations(
   fastify: FastifyInstance,
   authorId: string,
@@ -49,19 +72,7 @@ function requestMissingTranslations(
 ): void {
   const missing = bioTargetsToRequest(row, languages);
   if (!missing) return;
-  const service = startBioTranslation(fastify);
-  if (!service) return;
-  const hash = bioSourceHash(row.bio);
-  void Promise.all(
-    missing.targets.map((target) =>
-      getCacheStore().setnx(`bio:translation-retry:${authorId}:${hash}:${target}`, '1', RELANCE_VERROU_S).then((free) => (free ? target : null)),
-    ),
-  )
-    .then((claimed) => {
-      const targets = claimed.filter((target): target is string => target !== null);
-      return targets.length > 0 ? service.trigger({ userId: authorId, bio: row.bio, source: missing.source, targets }) : undefined;
-    })
-    .catch(() => undefined);
+  void claimAndRequest(fastify, authorId, row.bio, missing).catch(() => undefined);
 }
 
 export async function withServedBio<

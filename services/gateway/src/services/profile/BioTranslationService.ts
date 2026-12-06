@@ -81,7 +81,7 @@ export class BioTranslationService {
       const messageId = event.result?.messageId;
       if (!messageId || translationTargetNamespace(messageId) !== NAMESPACE) return;
       const [userId, sourceHash] = messageId.slice(NAMESPACE.length + 1).split(':');
-      if (!userId || !sourceHash) return;
+      if (!userId || !/^[a-f0-9]{24}$/.test(userId) || !sourceHash) return;
       this.ranger(userId, sourceHash, event).catch((err) => {
         log.error('BioTranslation: persist failed', err, { userId });
       });
@@ -106,12 +106,19 @@ export class BioTranslationService {
       createdAt: new Date().toISOString(),
     };
 
+    // La traduction d'une bio que la personne a réécrite pendant le trajet ne se range pas :
+    // elle écraserait, dans la même case de langue, la traduction de la bio d'AUJOURD'HUI.
+    // L'écriture est conditionnée au TEXTE relu — un changement entre la lecture et l'écriture
+    // la laisse sans effet.
+    const actuelle = await this.prisma.user.findUnique({ where: { id: userId }, select: { bio: true } });
+    if (!actuelle?.bio || bioSourceHash(actuelle.bio) !== sourceHash) return;
+
     const resultat = await (this.prisma as unknown as {
       $runCommandRaw: (cmd: Prisma.InputJsonObject) => Promise<{ n?: number; writeErrors?: unknown[] }>;
     }).$runCommandRaw({
       update: 'User',
       updates: [{
-        q: { _id: { $oid: userId } },
+        q: { _id: { $oid: userId }, bio: actuelle.bio },
         u: [{
           $set: {
             bioTranslations: {
@@ -126,7 +133,7 @@ export class BioTranslationService {
     });
 
     if ((resultat?.writeErrors ?? []).length > 0 || (resultat?.n ?? 0) === 0) {
-      log.warn('BioTranslation: nothing written', { userId, targetLanguage });
+      log.warn('BioTranslation: nothing written (bio changed or row gone)', { userId, targetLanguage });
       return;
     }
     this.annonce?.(userId);
