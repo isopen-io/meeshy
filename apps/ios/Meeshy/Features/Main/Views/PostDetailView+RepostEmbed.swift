@@ -52,7 +52,7 @@ extension PostDetailView {
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.vertical, MeeshySpacing.smPlus)
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(ElasticPressButtonStyle())
         .accessibilityLabel(String(format: String(localized: "a11y.post.repost_author", defaultValue: "Publication repartagée de %@", bundle: .main), repost.author))
         .accessibilityHint(String(localized: "a11y.post.repost_author.hint", defaultValue: "Ouvre la publication d'origine", bundle: .main))
     }
@@ -95,7 +95,7 @@ extension PostDetailView {
                     Spacer()
                 }
             }
-            .buttonStyle(PlainButtonStyle())
+            .buttonStyle(ElasticPressButtonStyle())
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.top, MeeshySpacing.smPlus)
             .padding(.bottom, MeeshySpacing.xsPlus)

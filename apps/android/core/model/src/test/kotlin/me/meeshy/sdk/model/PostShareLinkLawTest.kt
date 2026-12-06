@@ -15,12 +15,12 @@ class PostShareLinkLawTest {
     @Test
     fun `sans lien court l URL brute du post est rendue`() {
         assertThat(PostShareLinkLaw.resolve("p1", null))
-            .isEqualTo(PostShareTarget("https://meeshy.me/feeds/post/p1", tracked = false))
+            .isEqualTo(PostShareTarget("https://meeshy.me/post/p1", tracked = false))
     }
 
     @Test
     fun `un lien court vide ou illisible retombe sur l URL brute`() {
         assertThat(PostShareLinkLaw.resolve("p1", "  ").tracked).isFalse()
-        assertThat(PostShareLinkLaw.resolve("p1", "javascript:alert(1)").url).isEqualTo("https://meeshy.me/feeds/post/p1")
+        assertThat(PostShareLinkLaw.resolve("p1", "javascript:alert(1)").url).isEqualTo("https://meeshy.me/post/p1")
     }
 }

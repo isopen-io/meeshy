@@ -49,6 +49,7 @@ import me.meeshy.app.feed.rememberContentShareOut
 import androidx.compose.ui.platform.LocalContext
 import me.meeshy.feature.reels.R
 import me.meeshy.sdk.model.PostShareLink
+import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.share.ShareCard
 import me.meeshy.sdk.model.share.ShareCards
 import me.meeshy.sdk.model.share.ShareSubject
@@ -352,7 +353,7 @@ private fun ReelsPager(
 
 /** La carte d'un réel pour ses deux gestes de partage : « 🔗 Réel de X : lien », la forme de la story. */
 private fun ReelPresentation.shareCard(context: android.content.Context): ShareCard {
-    val link = PostShareLink.webLink(id)
+    val link = PostShareLink.webLink(id, PostType.REEL)
     val sentence = authorName?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.share_reel_text, it, link) } ?: link
     return ShareCards.reel(id, title = caption.orEmpty(), authorId = authorId, messageText = sentence)
 }
