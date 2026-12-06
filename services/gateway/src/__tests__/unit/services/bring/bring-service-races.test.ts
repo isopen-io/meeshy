@@ -22,6 +22,7 @@ const memCache = () => {
     set: async (k: string, v: string) => { m.set(k, v); },
     setnx: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
     del: async (k: string) => { m.delete(k); },
+    keys: async () => [...m.keys()],
   };
 };
 

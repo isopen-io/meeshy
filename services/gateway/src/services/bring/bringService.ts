@@ -82,7 +82,7 @@ export type BringQuota = {
 
 export type BringDeps = {
   readonly prisma: BringDb;
-  readonly cache: Pick<CacheStore, 'get' | 'set' | 'setnx' | 'del'>;
+  readonly cache: Pick<CacheStore, 'get' | 'set' | 'setnx' | 'del' | 'keys'>;
   readonly quota: BringQuota;
   readonly thresholds: RelationThresholds;
   readonly io: RelationIo | undefined;
@@ -419,5 +419,28 @@ export async function stopBringsOnBlock(deps: BringDeps, params: { readonly bloc
     if (!state) continue;
     const reason: BringStopReason = blockerId === state.toUserId ? 'recipient' : 'sender';
     await settle(deps, state, reason, { blockerId });
+  }
+}
+
+/**
+ * « Recevoir des Bring » vient d'être écrit (#14474) : s'il est COUPÉ, chaque Bring en
+ * vol VERS ce compte s'arrête sur tous ses appareils, et aucun expéditeur n'en apprend
+ * rien — la coupure se sert déjà comme un niveau insuffisant (#14677). La préférence se
+ * RELIT ici : une réception rouverte entre l'écriture et cette relecture n'arrête rien.
+ * Un Bring dont l'envoi est en cours au même instant ne sonne pas non plus : `sendBring`
+ * rejuge la réception avant de sonner.
+ *
+ * Les Brings vers ce compte se trouvent par leur index de paire (`bring:pair:*:<id>`) :
+ * un relevé par geste de réglage, jamais par message — leur nombre est borné par celui
+ * des personnes qui peuvent sonner ce compte dans la fenêtre de sonnerie.
+ */
+export async function stopBringsOnReceptionCut(deps: BringDeps, toUserId: string): Promise<void> {
+  if ((await receptionPrefs(deps.prisma, toUserId)).receives) return;
+
+  const keys = await deps.cache.keys(pairKey('*', toUserId));
+  for (const key of keys) {
+    const state = parseState(await deps.cache.get(key));
+    if (state?.toUserId !== toUserId) continue;
+    await settle(deps, state, 'recipient', { blockerId: toUserId });
   }
 }

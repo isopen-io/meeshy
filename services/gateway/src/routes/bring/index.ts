@@ -4,7 +4,7 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
 import { getCacheStore } from '../../services/CacheStore';
 import { getPushNotificationService } from '../../services/PushNotificationService';
-import { bringAvailability, sendBring, stopBring, stopBringsOnBlock, type BringDeps, type BringOutcome, type BringQuota } from '../../services/bring/bringService';
+import { bringAvailability, sendBring, stopBring, stopBringsOnBlock, stopBringsOnReceptionCut, type BringDeps, type BringOutcome, type BringQuota } from '../../services/bring/bringService';
 import { bringServiceEnabled, criticalAlertsGranted } from '../../services/bring/bringPush';
 import { thresholdsNow } from '../../services/relations/relationRequestGate';
 import { relationIoOf } from '../../socketio/relationEvents';
@@ -184,4 +184,16 @@ export async function bringRoutes(fastify: FastifyInstance): Promise<void> {
 export function stopBringsAfterUserBlock(fastify: FastifyInstance, blockerId: string, blockedId: string): void {
   const stop = async () => stopBringsOnBlock(bringDepsOf(fastify, bringQuotaOf(fastify)), { blockerId, blockedId, scope: 'user' });
   stop().catch((error: unknown) => logError(fastify.log, 'Bring not stopped after block:', error));
+}
+
+/**
+ * Les préférences de notification de `userId` viennent d'être écrites (#14474) : si
+ * « Recevoir des Bring » y est coupé, les Brings en vol vers lui s'arrêtent sur tous ses
+ * appareils, sans rien apprendre à leurs expéditeurs. Best-effort : l'écriture est faite ;
+ * service éteint ⇒ aucun Bring ne peut sonner, rien à relire.
+ */
+export function stopBringsAfterReceptionWrite(fastify: FastifyInstance, userId: string): void {
+  if (!bringServiceEnabled()) return;
+  const stop = async () => stopBringsOnReceptionCut(bringDepsOf(fastify, bringQuotaOf(fastify)), userId);
+  stop().catch((error: unknown) => logError(fastify.log, 'Bring not stopped after reception cut:', error));
 }
