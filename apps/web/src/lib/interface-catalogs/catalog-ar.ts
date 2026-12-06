@@ -32,6 +32,7 @@ import arShellLabels from './catalog-ar-shell-labels';
 import arStudioChrome from './catalog-ar-studio-chrome';
 import arEphemeral from './catalog-ar-ephemeral';
 import arWriteRestriction from './catalog-ar-write-restriction';
+import arDailyLimit from './catalog-ar-daily-limit';
 import arConversationCard from './catalog-ar-conversation-card';
 import arContentCard from './catalog-ar-content-card';
 import arContentOrigin from './catalog-ar-content-origin';
@@ -1070,6 +1071,7 @@ const ar = {
   ...arStudioChrome,
   ...arEphemeral,
   ...arWriteRestriction,
+  ...arDailyLimit,
   ...arGallery,
   ...arMessageCard,
   ...arConversationCard,

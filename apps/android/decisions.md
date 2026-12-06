@@ -1044,6 +1044,37 @@ référence iOS. Elle supplante la couverture du viewport en plein écran (#6806
 - **Les cotes de la carte sont des dp** : `StoryReaderCanvasLayout.framing` reçoit la densité de l'hôte. Avant ce lot
   les 72 / 64 / 8 / 22 s'ajoutaient à un viewport en pixels : sur un écran dense la carte mordait sous l'en-tête.
 
+## ADR-038 — Une page de la fenêtre récente n'efface rien sous sa coupe, ni une page vide : ne plus servir n'est pas supprimer (#22313)
+
+Constat de l'audit a posteriori de 279001f405 (2026-12-06). La fenêtre récente élague les messages détenus qu'elle ne
+sert pas et inscrit au coffre l'effacement du clair de chaque message scellé (#14655) ; pour une conversation chiffrée,
+le coffre en est la seule copie. Deux règles élaguaient SOUS la coupe de la page : une page vide déclarait parties toutes
+les lignes détenues avant elle (#18915), et une page courte servie « en entier » (`hasMore` faux, son `total` servi sous
+sa `limit`, une lecture `before` vide) emportait les lignes plus anciennes (279001f405, #19423). Or la passerelle cesse de
+SERVIR des messages vivants quand le plancher d'historique du lecteur avance (`historyVisibleFrom` posé par un
+administrateur de la conversation, une rétrogradation, un rôle de plateforme perdu, `canViewHistory` retiré), et ce
+plancher borne aussi le compte de la page et la lecture `before`. Le même geste effaçait donc pour de bon le clair de
+messages vivants, les miens compris, quand moins de 20 restaient visibles, et rien au-delà.
+
+- **Une page n'efface que ce qui se classe AU-DESSUS de sa coupe** (`RecentWindowPrune.gone`, `MessageCacheSource.prune`).
+  Une page vide n'a pas de coupe : elle n'efface rien.
+- **Aucune « preuve » côté client** : ni la pagination ni une lecture avant la fenêtre ne distinguent « supprimé » de
+  « plus servi », toutes deux étant bornées par le plancher. La suppression sous la coupe attend une preuve POSITIVE
+  servie par la passerelle (#19423, qui dépend de #22315 et #22316).
+- Les preuves positives déjà servies effacent toujours le clair : pierre tombale, expiration servie, vue unique ouverte
+  (`recordServedGone`), événement nommé (`recordNamed`), conversation supprimée (`recordConversation`).
+
+Ce que la décision rouvre, assumé :
+
+| cas | avant #22313 | depuis #22313 |
+|---|---|---|
+| message vivant sous le plancher du lecteur, page courte ou vide | ligne et clair effacés, sans retour | ligne et clair gardés |
+| message supprimé ailleurs, événement manqué, au-dessus de la coupe | élagué, clair effacé | inchangé |
+| message supprimé ailleurs, événement manqué, sous la coupe d'une page courte | élagué (279001f405) | gardé avec son clair jusqu'à #19423, comme avant 279001f405 |
+| message supprimé ailleurs, événement manqué, page vide | élagué (#18915) | gardé avec son clair jusqu'à #19423, comme avant #18915 |
+
+Un clair qui s'attarde se rattrape par la preuve positive ; un clair vivant perdu ne se rattrape pas.
+
 ## ADR-039 — Une suppression refusée n'efface le clair que d'un message marqué supprimé ; « absent » ne prouve rien, le 404 de la passerelle n'agit qu'avec son code (#18909, reprise de #19352)
 
 Audit du 2026-12-06 sur le report Android de #19352 (rejeu A1, A6). L'effacement du clair E2EE est irréversible

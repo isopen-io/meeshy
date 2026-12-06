@@ -50,11 +50,10 @@ internal fun DndScheduleRows(
     NotificationToggleRow(
         label = stringResource(R.string.settings_dnd),
         checked = notifications.dndEnabled,
-        enabled = notifications.pushEnabled,
         onCheckedChange = onSetEnabled,
     )
     AnimatedVisibility(
-        visible = notifications.pushEnabled && notifications.dndEnabled,
+        visible = notifications.dndEnabled,
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
     ) {

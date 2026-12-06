@@ -170,6 +170,7 @@ export function isNotificationTypeEnabled(
     case 'contact_recently_active':
       return prefs.contactActivityEnabled !== false;
     case 'device_battery':
+    case 'device_battery_ask':
       return prefs.deviceBatteryEnabled !== false;
     case 'device_unreachable':
       return prefs.deviceUnreachableEnabled !== false;

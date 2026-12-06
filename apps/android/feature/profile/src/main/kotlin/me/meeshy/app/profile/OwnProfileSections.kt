@@ -51,6 +51,8 @@ internal class OwnProfileDestinations(
     val onOpenStats: (() -> Unit)?,
     val onOpenProgression: (() -> Unit)?,
     val onOpenDecor: (() -> Unit)?,
+    val onOpenStarred: (() -> Unit)? = null,
+    val onOpenSaved: (() -> Unit)? = null,
     val onOpenFriendRequests: () -> Unit,
     val onViewPosts: (userId: String) -> Unit,
 )
@@ -74,6 +76,7 @@ internal fun OwnProfileSectionsColumn(
             OwnProfileSection.CONTACT -> OwnProfileContactSection(presentation.email, presentation.phone)
             OwnProfileSection.LANGUAGES -> OwnProfileLanguagesSection(presentation.languages, onPickLanguage)
             OwnProfileSection.STATS -> OwnProfileStatsSection(presentation, state, destinations)
+            OwnProfileSection.SAVED_CONTENT -> OwnProfileSavedContentSection(destinations)
             OwnProfileSection.FRIEND_REQUESTS -> OwnProfileFriendRequestsSection(
                 badge = presentation.friendRequestsBadge,
                 count = state.pendingFriendRequests,
@@ -385,6 +388,34 @@ internal fun languageSlotTitle(slot: OwnProfileLanguageSlot): Int = when (slot) 
     OwnProfileLanguageSlot.CUSTOM -> R.string.profile_language_custom
 }
 
+// MARK: - Mes contenus
+
+/**
+ * « Mes contenus » (iOS `ProfileSavedContentRows`, #18590) : ce que j'ai gardé — messages favoris, publications
+ * enregistrées. Ces portes ont quitté les Réglages (qui règlent) pour la fiche (qui montre ce qui est à moi).
+ */
+@Composable
+private fun OwnProfileSavedContentSection(destinations: OwnProfileDestinations) {
+    OwnProfileSectionBlock(MeeshyIcons.BookmarkFilled, stringResource(R.string.profile_section_saved_content), MeeshyPalette.Indigo400) {
+        destinations.onOpenStarred?.let { open ->
+            OwnProfileEntry(
+                icon = MeeshyIcons.StarFilled,
+                tint = MeeshyPalette.Warning,
+                title = stringResource(R.string.profile_saved_content_starred),
+                onClick = open,
+            )
+        }
+        destinations.onOpenSaved?.let { open ->
+            OwnProfileEntry(
+                icon = MeeshyIcons.BookmarkFilled,
+                tint = MeeshyPalette.Indigo400,
+                title = stringResource(R.string.profile_saved_content_bookmarks),
+                onClick = open,
+            )
+        }
+    }
+}
+
 // MARK: - Statistiques
 
 @Composable
@@ -472,7 +503,7 @@ private fun RowScope.OwnProfileStatCard(value: String, label: String, color: Col
 
 /** Une entrée vers un autre écran (iOS `ProfileProgressionEntry`, `ProfileDecorEntry`). */
 @Composable
-private fun OwnProfileEntry(icon: ImageVector, tint: Color, title: String, subtitle: String, onClick: () -> Unit) {
+private fun OwnProfileEntry(icon: ImageVector, tint: Color, title: String, onClick: () -> Unit, subtitle: String? = null) {
     MeeshyGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MeeshyRadius.md),
@@ -487,7 +518,7 @@ private fun OwnProfileEntry(icon: ImageVector, tint: Color, title: String, subti
                     fontWeight = FontWeight.SemiBold,
                     color = MeeshyTheme.tokens.textPrimary,
                 )
-                Text(text = subtitle, style = MaterialTheme.typography.labelMedium, color = MeeshyTheme.tokens.textMuted)
+                subtitle?.let { Text(text = it, style = MaterialTheme.typography.labelMedium, color = MeeshyTheme.tokens.textMuted) }
             }
             OwnProfileChevron()
         }

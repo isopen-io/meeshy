@@ -212,7 +212,6 @@ public actor MessagePersistenceActor {
                     // here or observers refresh twice.
                     do {
                         try await self.upsertFromAPIMessages(messages, preferredLanguages: preferredLanguages)
-                        await self.replayPendingRowEvents(for: messages.map(\.id))
                     } catch {
                         Logger.messages.error("upsertFromAPIMessages dropped \(messages.count, privacy: .public) message(s): \(error.localizedDescription, privacy: .public)")
                     }

@@ -19,6 +19,12 @@ public struct AppearanceCatalog: Sendable {
     /// vide (jamais un plantage) s'il est illisible.
     public static let shared: AppearanceCatalog = (try? AppearanceCatalog.decode(Data(AppearanceCatalogData.json.utf8))) ?? .empty
 
+    /// Décode le catalogue hors du fil principal, avant que le premier fond de conversation ne le lise (#22107).
+    /// L'initialisation d'un `static let` est atomique : un lecteur qui arrive pendant le décodage l'attend.
+    public static func prewarm() {
+        DispatchQueue.global(qos: .utility).async { _ = AppearanceCatalog.shared }
+    }
+
     static func decode(_ data: Data) throws -> AppearanceCatalog {
         let raw = try JSONDecoder().decode(Raw.self, from: data)
         return AppearanceCatalog(

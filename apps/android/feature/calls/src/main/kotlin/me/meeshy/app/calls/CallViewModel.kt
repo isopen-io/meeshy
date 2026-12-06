@@ -120,6 +120,9 @@ class CallViewModel @Inject constructor(
     /** The id every outbound emit is keyed by: from the incoming config, or minted by [start]. */
     private var callId: String = ""
 
+    /** Chaque [start] admis ouvre une génération : un accusé de `call:initiate` d'une génération passée n'y touche pas. */
+    private var startGeneration = 0
+
     /** Seconds of connected media, ticked once the call reaches [CallState.Connected]. */
     private var elapsedSeconds: Long = 0L
     private var mediaEstablished = false
@@ -453,6 +456,7 @@ class CallViewModel @Inject constructor(
             CallStartAdmission.Start -> Unit
         }
         if (!callState.canStart) return
+        startGeneration += 1
         lastOutgoing = config.takeIf { it.isOutgoing }
         ringGuard.reset()
         this.config = config
@@ -516,8 +520,11 @@ class CallViewModel @Inject constructor(
      */
     private fun startOutgoing(config: CallConfig) {
         dispatch(CallEvent.StartOutgoing)
+        val generation = startGeneration
         viewModelScope.launch {
-            when (val result = signalManager.emitInitiate(config.conversationId, config.isVideo)) {
+            val result = signalManager.emitInitiate(config.conversationId, config.isVideo)
+            if (generation != startGeneration || !callState.isActive) return@launch settleLateInitiate(result)
+            when (result) {
                 is CallInitiateResult.Success -> {
                     callId = result.ack.callId
                     coordinator.startOutgoing(
@@ -533,6 +540,11 @@ class CallViewModel @Inject constructor(
                 CallInitiateResult.Malformed -> dispatch(CallEvent.ConnectionFailed(INITIATE_MALFORMED))
             }
         }
+    }
+
+    /** iOS « ACK arrived after end » : l'appel que cet accusé a ouvert côté serveur est déjà fini ici, on le ferme. */
+    private fun settleLateInitiate(result: CallInitiateResult) {
+        if (result is CallInitiateResult.Success) endReconciler.end(result.ack.callId)
     }
 
     /**

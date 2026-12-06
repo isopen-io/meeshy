@@ -3,6 +3,7 @@ package me.meeshy.app.game.progression
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
@@ -49,6 +53,7 @@ import me.meeshy.sdk.model.game.engagement.BadgeGuideFamilyGroup
 import me.meeshy.sdk.model.game.engagement.BadgeGuideResolver
 import me.meeshy.sdk.model.game.engagement.GameBadgeTiers
 import me.meeshy.sdk.model.game.rules.GameRulesFocus
+import me.meeshy.sdk.model.game.rules.GameRulesLanding
 import me.meeshy.sdk.model.game.rules.GlossaryKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -93,6 +98,10 @@ enum class GameRulesSection(val wire: String, @StringRes val tocTitle: Int) {
  * ([focused]), elle y défile ; sans section, elle s'ouvre en haut. Ouverte à une règle ([focusedRule]) ou à l'entrée
  * d'un concept du glossaire ([focusedConcept], « Comment ça marche » de sa fiche — iOS `focusedConcept`, #22031),
  * elle la pose sous l'en-tête et la teinte un instant.
+ *
+ * TalkBack suit (#22085, iOS #22021) : une ouverture à une section, une règle ou un concept pose le lecteur d'écran sur
+ * son titre, une seule fois ([GameRulesLanding]) — revenir au carnet ne la rejoue pas ; une entrée du sommaire touchée
+ * l'y pose aussi.
  */
 @Composable
 fun GameRulesScreen(
@@ -113,7 +122,9 @@ fun GameRulesScreen(
     val conceptsY = sectionYs[GameRulesSection.Concepts]
     val conceptYs = remember { mutableStateMapOf<GlossaryKey, Float>() }
     var highlightedConcept by remember { mutableStateOf<GlossaryKey?>(null) }
-    var focusDone by remember { mutableStateOf(false) }
+    var landed by rememberSaveable { mutableStateOf(false) }
+    var arrived by remember { mutableStateOf<GameRulesLanding<GameRulesSection>?>(null) }
+    val landers = remember { RulesLanders() }
     val anchorPx = viewportPx * GameRulesFocus.ANCHOR
     val scope = rememberCoroutineScope()
     val jump: (GameRulesSection) -> Unit = { section ->
@@ -121,25 +132,37 @@ fun GameRulesScreen(
         val target = sectionYs[section]
         if (top != null && target != null) {
             val offset = (target - top - anchorPx).toInt().coerceAtLeast(0)
-            scope.launch { if (reduceMotion) scroll.scrollTo(offset) else scroll.animateScrollTo(offset, tween(GameRulesFocus.SCROLL_MILLIS)) }
+            scope.launch {
+                if (reduceMotion) scroll.scrollTo(offset) else scroll.animateScrollTo(offset, tween(GameRulesFocus.SCROLL_MILLIS))
+                landers.land(GameRulesLanding.Section(section))
+            }
         }
     }
     LaunchedEffect(focused, focusedRule, focusedConcept, topY, sectionYs.size, ruleYs.size, conceptYs.size) {
-        if (focusDone) return@LaunchedEffect
+        val target = GameRulesLanding.onOpening(rule = focusedRule, section = focused, concept = focusedConcept, landed = landed)
+            ?: return@LaunchedEffect
         val top = topY ?: return@LaunchedEffect
-        val target = when {
-            focused != null -> sectionYs[focused]
-            focusedConcept != null -> conceptsY?.let { list -> conceptYs[focusedConcept]?.let { list + it } }
-            focusedRule != null -> rulesY?.let { list -> ruleYs[focusedRule]?.let { list + it } }
-            else -> null
+        val y = when (target) {
+            is GameRulesLanding.Section -> sectionYs[target.section]
+            is GameRulesLanding.Concept -> conceptsY?.let { list -> conceptYs[target.key]?.let { list + it } }
+            is GameRulesLanding.Rule -> rulesY?.let { list -> ruleYs[target.index]?.let { list + it } }
         } ?: return@LaunchedEffect
-        focusDone = true
-        val offset = (target - top - anchorPx).toInt().coerceAtLeast(0)
-        if (focused == null && focusedConcept != null) highlightedConcept = focusedConcept
-        if (focused == null && focusedConcept == null && focusedRule != null) highlighted = focusedRule
+        landed = true
+        val offset = (y - top - anchorPx).toInt().coerceAtLeast(0)
+        when (target) {
+            is GameRulesLanding.Rule -> highlighted = target.index
+            is GameRulesLanding.Concept -> highlightedConcept = target.key
+            is GameRulesLanding.Section -> Unit
+        }
+        arrived = target
         if (reduceMotion) scroll.scrollTo(offset) else scroll.animateScrollTo(offset, tween(GameRulesFocus.SCROLL_MILLIS))
-        if (highlighted != null || highlightedConcept != null) {
-            delay(GameRulesFocus.HOLD_MILLIS.toLong())
+    }
+    LaunchedEffect(arrived) {
+        val target = arrived ?: return@LaunchedEffect
+        delay(GameRulesLanding.AFTER_SCROLL_MILLIS.toLong())
+        landers.land(target)
+        if (target.tinted) {
+            delay((GameRulesFocus.HOLD_MILLIS - GameRulesLanding.AFTER_SCROLL_MILLIS).toLong())
             highlighted = null
             highlightedConcept = null
         }
@@ -161,16 +184,18 @@ fun GameRulesScreen(
             highlighted = highlighted,
             reduceMotion = reduceMotion,
             onRulePositioned = { index, y -> ruleYs[index] = y },
+            landers = landers,
         )
         RulesGlossary(
             placed(GameRulesSection.Concepts),
             highlighted = highlightedConcept,
             reduceMotion = reduceMotion,
             onEntryPositioned = { key, y -> conceptYs[key] = y },
+            landers = landers,
         )
-        Box(placed(GameRulesSection.Badges)) { RulesBadgesSection() }
-        RulesAtlas(placed(GameRulesSection.Atlas))
-        RulesSteps(placed(GameRulesSection.Etapes))
+        Box(placed(GameRulesSection.Badges)) { RulesBadgesSection(landers) }
+        RulesAtlas(placed(GameRulesSection.Atlas), landers)
+        RulesSteps(placed(GameRulesSection.Etapes), landers)
     }
 }
 
@@ -200,13 +225,13 @@ internal fun RulesTableOfContents(onSelect: (GameRulesSection) -> Unit, modifier
  * chacune avec SON pictogramme et ce qui compte pour elle — tirés de la loi partagée, jamais recopiés.
  */
 @Composable
-internal fun RulesBadgesSection() {
+internal fun RulesBadgesSection(landers: RulesLanders? = null) {
     val tokens = MeeshyTheme.tokens
     var openRibbon by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth().testTag(RULES_BADGES_TAG), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         Text(
             stringResource(R.string.game_rules_badges_title),
-            Modifier.semantics { heading() },
+            Modifier.landingAt(landers, GameRulesLanding.Section(GameRulesSection.Badges)).semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = tokens.textPrimary,
@@ -307,6 +332,25 @@ private fun RulesFamily(group: BadgeGuideFamilyGroup) {
         }
     }
 }
+
+/**
+ * Les titres où TalkBack peut se poser dans le carnet (iOS `@AccessibilityFocusState landing`) : chacun porte son
+ * demandeur de focus, et [land] y pose le lecteur d'écran — un titre absent de la page ne pose rien.
+ */
+@Stable
+internal class RulesLanders {
+    private val requesters = HashMap<GameRulesLanding<GameRulesSection>, FocusRequester>()
+
+    fun at(target: GameRulesLanding<GameRulesSection>): Modifier =
+        Modifier.focusRequester(requesters.getOrPut(target) { FocusRequester() }).focusable()
+
+    fun land(target: GameRulesLanding<GameRulesSection>): Boolean =
+        requesters[target]?.let { runCatching { it.requestFocus() }.isSuccess } ?: false
+}
+
+/** Un titre du carnet où TalkBack peut se poser ; sans [landers] (un hôte qui ne pose rien), le modificateur est neutre. */
+internal fun Modifier.landingAt(landers: RulesLanders?, target: GameRulesLanding<GameRulesSection>): Modifier =
+    if (landers == null) this else this.then(landers.at(target))
 
 internal const val RULES_BADGES_TAG = "game.rules.badges"
 internal const val RULES_TOC_TAG = "game.rules.toc"
