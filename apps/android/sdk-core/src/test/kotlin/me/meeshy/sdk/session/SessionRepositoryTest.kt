@@ -1,6 +1,7 @@
 package me.meeshy.sdk.session
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.AuthSession
@@ -363,6 +364,28 @@ class SessionRepositoryTest {
 
         assertThat(repo.currentUser.value).isEqualTo(remembered)
         assertThat(repo.hasResolvedStoredSession.value).isTrue()
+    }
+
+    @Test
+    fun `the remembered identity is published as soon as the vault answers, without waiting for the caller's thread (#22174)`() = runTest {
+        val remembered = user("u1")
+        val vaultAnswer = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val identities = object : SignedInIdentityStore {
+            override suspend fun recall(userId: String): MeeshyUser? = remembered.takeIf { vaultAnswer.await() == Unit && userId == "u1" }
+            override fun remember(user: MeeshyUser) = Unit
+        }
+        val repo = sessionWith(
+            FakeAuthApi(ApiResponse(success = false)),
+            InMemoryTokenStore(jwt = "jwt", userId = "u1"),
+            identities,
+        ).apply { restoreOn = kotlinx.coroutines.Dispatchers.Unconfined }
+        val busyMainThread = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
+        val restoring = busyMainThread.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { repo.refresh() }
+
+        vaultAnswer.complete(Unit)
+
+        assertThat(repo.currentUser.value).isEqualTo(remembered)
+        restoring.cancel()
     }
 
     @Test
