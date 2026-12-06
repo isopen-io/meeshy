@@ -6957,6 +6957,10 @@ model GameDuo {
   inviteeSeen     String[]  @default([])
   inviterPaidAt   DateTime?
   inviteePaidAt   DateTime?
+  /// Le SCEAU du crédit d'une part (#22237) : posé dans la transaction qui crédite ses points, donc présent si et
+  /// seulement si la part est versée. Absent d'une part payée avant lui. Une part scellée ne se rend jamais.
+  inviterCreditedAt DateTime?
+  inviteeCreditedAt DateTime?
   createdAt       DateTime  @default(now())
   acceptedAt      DateTime?
   endedAt         DateTime?
