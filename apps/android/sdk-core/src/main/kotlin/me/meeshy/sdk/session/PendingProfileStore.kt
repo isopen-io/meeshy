@@ -14,6 +14,7 @@ import me.meeshy.sdk.outbox.OutboxState
 import me.meeshy.sdk.outbox.kindEnum
 import me.meeshy.sdk.outbox.stateEnum
 import javax.inject.Inject
+import javax.inject.Provider
 
 /**
  * The profile edits of an account that the gateway has not confirmed yet, oldest first.
@@ -53,14 +54,15 @@ public fun interface PendingProfileEdits {
 }
 
 /** [PendingProfileEdits] read from the durable outbox, profile lane. */
+/** La base chiffrée n'est demandée qu'à la première lecture : cette file est construite pendant l'injection de l'Application (#22012). */
 public class OutboxPendingProfileEdits @Inject constructor(
-    private val outboxDao: OutboxDao,
+    private val outboxDao: Provider<OutboxDao>,
     private val json: Json,
 ) : PendingProfileEdits {
 
     override suspend fun pendingFor(userId: String, excludingCmid: String?): List<UpdateProfileRequest> =
         PendingProfileEdits.decode(
-            rows = outboxDao.deliverableForLane(OutboxLanes.PROFILE),
+            rows = outboxDao.get().deliverableForLane(OutboxLanes.PROFILE),
             userId = userId,
             json = json,
             excludingCmid = excludingCmid,

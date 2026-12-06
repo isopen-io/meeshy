@@ -62,6 +62,7 @@ import me.meeshy.sdk.model.security.SecureStore
 import me.meeshy.sdk.session.DefaultSessionTeardown
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionTeardown
+import javax.inject.Provider
 import me.meeshy.sdk.theme.DataStoreThemeStore
 import me.meeshy.sdk.theme.ThemeStore
 import javax.inject.Singleton
@@ -320,9 +321,14 @@ object SdkModule {
     fun providesConversationLockStore(@ConversationLockVault store: SecureStore): ConversationLockStore =
         EncryptedConversationLockStore(store)
 
+    /** Résolu à la première purge, jamais à l'injection (#22012) : voir [me.meeshy.sdk.session.DeferredSessionTeardown]. */
     @Provides
     @Singleton
-    fun providesSessionTeardown(
+    fun providesSessionTeardown(full: Provider<DefaultSessionTeardown>): SessionTeardown =
+        me.meeshy.sdk.session.DeferredSessionTeardown(full::get)
+
+    @Provides
+    fun providesDefaultSessionTeardown(
         database: MeeshyDatabase,
         categorySnapshotStore: CategorySnapshotStore,
         conversationDraftStore: ConversationDraftStore,
@@ -337,7 +343,7 @@ object SdkModule {
         fence: me.meeshy.sdk.session.AccountFence,
         feedbackToasts: me.meeshy.sdk.feedback.FeedbackToastCenter,
         lostSends: me.meeshy.sdk.session.LostSendsNotifier,
-    ): SessionTeardown =
+    ): DefaultSessionTeardown =
         DefaultSessionTeardown(
             database,
             categorySnapshotStore,
