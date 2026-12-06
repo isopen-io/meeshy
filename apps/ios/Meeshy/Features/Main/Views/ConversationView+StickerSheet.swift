@@ -38,3 +38,18 @@ extension ConversationView {
         }
     }
 }
+
+/// **La destination ENVOYER de la conversation, une pour ses deux portes**
+/// (#22112) : la feuille de la barre du haut et l'onglet Stickers du tiroir.
+/// Un sticker y est un message à part entière — Mee animé, descripteur de
+/// pack, sticker cinématique, compté par le défi —, jamais une image préparée
+/// comme une photo ; et les deux portes mènent à la même boutique.
+enum ConversationStickerDestination {
+    static func make(_ onChoice: @escaping (StickerSheetChoice) -> Void) -> StickerSheetDestination {
+        StickerSheetDestination(diesCut: true, leadsToVitrine: true, onChoice: onChoice)
+    }
+
+    static func drawer(offersVisualMedia: Bool, send: @escaping (StickerSheetChoice) -> Void) -> StickerSheetDestination? {
+        offersVisualMedia ? make(send) : nil
+    }
+}
