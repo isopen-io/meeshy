@@ -197,6 +197,11 @@ class ServedPlaintextErasureTest {
      * history floor (`historyVisibleFrom`, set by an admin of the conversation), and the same floor bounds the `before`
      * read. No longer served is not deleted: the older sealed row — my own message — and its plaintext stay, the vault being
      * their only copy, until the gateway serves a positive proof of deletion (#19423).
+     *
+     * This is the ONLY guard of A8's return (ADR-038): `RecentWindowPrune.gone` takes no claim about the history any more,
+     * so the pure rule cannot express it. The witnesses below each serve ONE other signal a client could be tempted to read
+     * as « nothing older remains » — a read before the window that finds or fails, `hasMore` true, null or left out, a full
+     * page — and guard against a narrower A8 built on it: none of them is a proof since #22313.
      */
     @Test
     fun `a window serving the whole history keeps the older held sealed row and its plaintext, no longer served is not deleted`() = runHarnessTest { harness ->

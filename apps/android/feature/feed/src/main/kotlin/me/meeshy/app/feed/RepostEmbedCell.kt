@@ -55,6 +55,7 @@ import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.format.RelativeTimeFormat
 import me.meeshy.ui.format.rememberRelativeTimeStrings
 import me.meeshy.ui.format.shortDateTimeLabel
+import me.meeshy.ui.motion.elasticPress
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.story.isExpired
 import me.meeshy.ui.theme.MeeshyPalette
@@ -111,6 +112,7 @@ fun RepostEmbedCell(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .elasticPress()
             .clip(RoundedCornerShape(MeeshyRadius.md))
             .border(
                 width = 1.dp,

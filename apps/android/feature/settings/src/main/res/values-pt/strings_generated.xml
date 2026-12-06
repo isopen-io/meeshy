@@ -239,7 +239,6 @@
     <string name="settings_data_export_hint_exporting">Exportando</string>
     <string name="settings_data_export_hint_start">Inicia a exportação dos seus dados</string>
     <string name="settings_delete_account">Excluir conta</string>
-    <string name="settings_delete_account_hint">Exclua sua conta permanentemente</string>
     <string name="settings_dnd">Não perturbe</string>
     <string name="settings_dnd_time_picker_dismiss">Cancelar</string>
     <string name="settings_email_notifications">E-mail</string>
@@ -285,7 +284,6 @@
     <string name="settings_notif_type_reply">Respostas</string>
     <string name="settings_notif_type_story_reaction">Reações dos stories</string>
     <string name="settings_notif_vibrations">Vibrações</string>
-    <string name="settings_notifications_open_hint">Sons, vibrações e o que é notificado para você</string>
     <string name="settings_notifications_title">Notificações</string>
     <string name="settings_open_source_licenses">Licenças de código aberto</string>
     <string name="settings_packs_domain">Tipo de pacote</string>

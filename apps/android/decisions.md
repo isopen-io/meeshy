@@ -1072,8 +1072,20 @@ Ce que la décision rouvre, assumé :
 | message supprimé ailleurs, événement manqué, au-dessus de la coupe | élagué, clair effacé | inchangé |
 | message supprimé ailleurs, événement manqué, sous la coupe d'une page courte | élagué (279001f405) | gardé avec son clair jusqu'à #19423, comme avant 279001f405 |
 | message supprimé ailleurs, événement manqué, page vide | élagué (#18915) | gardé avec son clair jusqu'à #19423, comme avant #18915 |
+| historique vidé ailleurs (`clearHistoryBefore`), lignes d'avant la date | élaguées par absence (page vide, A8) | gardées avec leur clair : Android n'applique pas le champ (#22377) ; latent, aucun client n'appelle `clear-history` |
 
 Un clair qui s'attarde se rattrape par la preuve positive ; un clair vivant perdu ne se rattrape pas.
+
+- **« Événement manqué » a une mesure.** Aujourd'hui, la seule preuve positive d'une suppression pour tous est son
+  ÉVÉNEMENT (`message:deleted`), reçu en direct ou rejoué par la file de livraison, qui le garde 48 h au plus et dans la
+  limite de 500 entrées par utilisateur (`packages/shared/types/delivery-queue.ts`). La liste des messages n'en sert jamais
+  la pierre tombale (`messages-list.ts`, `deletedAt: null`). Une absence plus longue, ou une file débordée, laisse la ligne
+  et son clair jusqu'à #19423, dont la piste est `GET /sync?collections=messages` (Android ne demande que `CONVERSATIONS`).
+- **Les gardes.** La page vide : `RecentWindowPruneTest` (« an empty page declares nothing gone… ») et
+  `ServedPlaintextErasureTest` (« an empty window keeps the sealed rows… »). Le retour de A8 : `ServedPlaintextErasureTest`
+  (« a window serving the whole history keeps… ») SEUL. La règle pure ne prend plus aucune affirmation sur l'historique,
+  donc elle ne peut plus l'écrire. Les témoins voisins servent chacun un autre signal tentant (lecture `before` qui trouve
+  ou échoue, `hasMore` vrai, nul ou absent, page pleine) et gardent contre un A8 plus étroit.
 
 ## ADR-039 — Une suppression refusée n'efface le clair que d'un message marqué supprimé ; « absent » ne prouve rien, le 404 de la passerelle n'agit qu'avec son code, la rétention ne purge pas un règlement en attente (#18909, reprise de #19352)
 

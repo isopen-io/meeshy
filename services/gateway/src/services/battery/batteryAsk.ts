@@ -31,6 +31,7 @@ import {
   type BatteryReport,
 } from '@meeshy/shared/types/battery';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { emitServerEvent, type ServerEventName, type ServerEventPayload } from '../../socketio/serverEmit';
 import { openSecret, sealSecret } from '../../utils/secret-at-rest';
 import { pairAccessAmong } from '../relations/pairAccess';
 import { batteryAccessAmong } from './batteryAccess';
@@ -77,9 +78,11 @@ async function askerProfile(deps: BatteryAskDeps, askerId: string): Promise<Batt
   return user ? { id: user.id, username: user.username, displayName: user.displayName ?? null, avatar: user.avatar ?? null } : null;
 }
 
-function emitTo(deps: BatteryAskDeps, userId: string, event: string, data: unknown): void {
+function emitTo<E extends ServerEventName>(deps: BatteryAskDeps, userId: string, event: E, data: ServerEventPayload<E>): void {
   try {
-    deps.io?.to(ROOMS.user(userId)).emit(event as never, data as never);
+    const target = deps.io?.to(ROOMS.user(userId));
+    if (!target) return;
+    emitServerEvent(target, event, data);
   } catch {
     /* la notification suit */
   }

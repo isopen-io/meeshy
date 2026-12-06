@@ -39,10 +39,10 @@ import { resolveFeedText } from './text';
  * `ContentCard.swift`, la référence iOS).
  */
 
-/** Hauteur maximale du bloc média d'une publication, en px CSS. */
-export const CONTENT_CARD_MEDIA_MAX_HEIGHT = 220;
-/** Hauteur maximale du bloc média d'un réel ou d'une story — un portrait. */
-export const CONTENT_CARD_PORTRAIT_MAX_HEIGHT = 260;
+/** Hauteur maximale du bloc média d'une publication, en px CSS : un 4:5 entier à 280 de large (#22421). */
+export const CONTENT_CARD_MEDIA_MAX_HEIGHT = 350;
+/** Hauteur maximale du bloc média d'un réel ou d'une story — un portrait, rendu en 2:3. */
+export const CONTENT_CARD_PORTRAIT_MAX_HEIGHT = 420;
 
 const PORTRAIT_RATIO = 9 / 16;
 const NARROWEST_RATIO = 4 / 5;
