@@ -1,10 +1,14 @@
 package me.meeshy.app.profile
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.profile.R
 import me.meeshy.sdk.model.profile.InCommonAccess
@@ -67,7 +71,7 @@ class ProfileInCommonSectionTest {
     ) = compose.setContent {
         val digest = checkNotNull(InCommonDigest.resolve(conversations, inCommon))
         MeeshyTheme(darkTheme = false) {
-            androidx.compose.foundation.layout.Column {
+            androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
                 ProfileInCommonHeader(digest)
                 ProfileInCommonParts(
                     digest = digest,
@@ -97,7 +101,7 @@ class ProfileInCommonSectionTest {
         compose.onNodeWithText("Mehndi").assertIsDisplayed()
         compose.onNodeWithTag(PROFILE_IN_COMMON_FRIENDS_TAG).assertIsDisplayed()
         compose.onNodeWithText("Mina Okafor").assertIsDisplayed()
-        compose.onNodeWithTag(PROFILE_IN_COMMON_MEDIA_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PROFILE_IN_COMMON_MEDIA_TAG).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -121,7 +125,7 @@ class ProfileInCommonSectionTest {
         val opened = mutableListOf<String>()
         show(served, onOpenImage = { opened += it })
 
-        compose.onNodeWithTag(PROFILE_IN_COMMON_MEDIA_TILE_TAG_PREFIX + "m1").performClick()
+        compose.onNodeWithTag(PROFILE_IN_COMMON_MEDIA_TILE_TAG_PREFIX + "m1").performScrollTo().performClick()
 
         assertThat(opened).hasSize(1)
     }
@@ -131,7 +135,7 @@ class ProfileInCommonSectionTest {
         val opened = mutableListOf<String>()
         show(served, filter = InCommonMediaKind.FILE, onOpenConversation = { opened += it })
 
-        compose.onNodeWithTag(PROFILE_IN_COMMON_MEDIA_TILE_TAG_PREFIX + "m2").performClick()
+        compose.onNodeWithTag(PROFILE_IN_COMMON_MEDIA_TILE_TAG_PREFIX + "m2").performScrollTo().performClick()
 
         assertThat(opened).containsExactly("g2")
     }
@@ -141,7 +145,7 @@ class ProfileInCommonSectionTest {
         val page = listOf(InCommonMedia(id = "m9", kind = InCommonMediaKind.FILE, originalName = "devis.pdf", conversationId = "g3"))
         show(served, filter = InCommonMediaKind.FILE, shownMedia = page)
 
-        compose.onNodeWithTag(PROFILE_IN_COMMON_MEDIA_TILE_TAG_PREFIX + "m9").assertIsDisplayed()
+        compose.onNodeWithTag(PROFILE_IN_COMMON_MEDIA_TILE_TAG_PREFIX + "m9").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag(PROFILE_IN_COMMON_MEDIA_TILE_TAG_PREFIX + "m2").assertDoesNotExist()
     }
 }
