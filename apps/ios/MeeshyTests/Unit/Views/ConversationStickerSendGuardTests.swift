@@ -69,17 +69,24 @@ final class ConversationStickerSendGuardTests: XCTestCase {
         }
     }
 
+    /// Depuis #22112, un choix de la palette ne part plus par un rappel par famille :
+    /// `ConversationStickerPayload.of` en fait un `PendingSticker`, que la barre du haut
+    /// envoie et que le tiroir pose dans la zone. Chaque famille y garde sa branche.
     func test_stickerSendPath_staysWithinItsBudget() throws {
         let sticker = try appSource("Meeshy/Features/Main/Views/ConversationView+Sticker.swift")
         XCTAssertLessThanOrEqual(sticker.components(separatedBy: .newlines).count, 300,
                                  "le chemin d'envoi d'un sticker tient en ≤ 300 lignes — au-delà, on extrait")
-        for callback in ["func sendEmojiSticker(", "func sendTemplateSticker(",
-                         "func sendLocationTemplateSticker(", "func sendLibrarySticker("] {
-            XCTAssertTrue(sticker.contains(callback), "les quatre rappels de la palette ont chacun leur chemin")
+        for chemin in ["return Self.emoji(emoji)",
+                       "case .template(let gabarit, let slots): return Self.template(gabarit, slots: slots)",
+                       "return Self.template(gabarit, slots: ConversationStickerRendering.locationSlots(for: lieu))",
+                       "case .library(let item): return Self.library(item)"] {
+            XCTAssertTrue(sticker.contains(chemin), "les quatre rappels de la palette ont chacun leur chemin")
         }
-        let choix = try appSource("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift")
-        XCTAssertTrue(choix.contains("case .packItem(let pack, let item): sendPackSticker(pack, item: item)"),
+        XCTAssertTrue(sticker.contains("return PendingSticker(image: loaded.image, sticker: pack.messageSticker(for: item)"),
                       "un sticker de pack part comme un Mee : image de repli + descripteur (#9190)")
+        let portes = try appSource("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift")
+        XCTAssertEqual(occurrences(of: "await ConversationStickerPayload.of(choice)", in: portes), 2,
+                       "la barre du haut et le tiroir font du même choix le même sticker")
     }
 
     // MARK: - Le rejeu hors-ligne

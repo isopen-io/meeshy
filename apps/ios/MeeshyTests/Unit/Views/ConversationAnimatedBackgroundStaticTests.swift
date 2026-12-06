@@ -59,12 +59,26 @@ final class ConversationAnimatedBackgroundStaticTests: XCTestCase {
         }
     }
 
+    /// Le montage de `RenderedScreen` : une fenêtre rattachée à la scène de l'app et posée à sa taille
+    /// avant le premier rendu. Une `UIWindow(frame:)` sans scène se matérialise inégalement : son hôte
+    /// peut passer par d'autres tailles avant la sienne, et chacune est une clé neuve pour le décor —
+    /// le témoin compterait le montage, pas le fond (#22508).
     private func host(_ driver: Driver, counter: Counter) -> UIWindow {
         let probe = ConversationDecorEvaluationProbe { counter.evaluations += 1 }
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.rootViewController = UIHostingController(rootView: Harness(driver: driver).environment(\.conversationDecorProbe, probe))
+        let bounds = CGRect(x: 0, y: 0, width: 402, height: 874)
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: bounds)
+        window.frame = bounds
+        let controller = UIHostingController(rootView: Harness(driver: driver).environment(\.conversationDecorProbe, probe))
+        window.rootViewController = controller
         window.isHidden = false
         window.makeKeyAndVisible()
+        controller.view.frame = bounds
+        window.setNeedsLayout()
+        window.layoutIfNeeded()
+        controller.view.setNeedsLayout()
+        controller.view.layoutIfNeeded()
         return window
     }
 

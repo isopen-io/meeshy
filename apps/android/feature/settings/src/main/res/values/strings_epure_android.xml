@@ -12,7 +12,6 @@
     <string name="crash_reports_note">If the app closes unexpectedly, a report is saved here for support.</string>
     <string name="crash_reports_privacy">Nothing leaves your device unless you share it.</string>
     <string name="crash_reports_question">When is a report saved?</string>
-    <string name="data_export_info_body">GDPR export of your personal data.</string>
     <string name="data_storage_cache_question">What is the cache for?</string>
     <string name="data_storage_cache_size">Size</string>
     <string name="encrypted_devices_empty">No encrypted device: it shows up here once Meeshy turns encryption on there.</string>
@@ -86,9 +85,7 @@
     <string name="settings_privacy_analytics_info">Anonymous usage metrics: screens opened, features used, crashes. Never your message content or your contacts.</string>
     <string name="settings_privacy_analytics_question">What does analytics measure?</string>
     <string name="settings_privacy_attach_city_to_publications">Attach my city to my posts</string>
-    <string name="settings_privacy_attach_city_to_publications_info">Only the city, never your exact position. It places your posts on the map when you name no place.</string>
-    <string name="settings_privacy_attach_city_to_publications_question">What is shared with my posts?</string>
-    <string name="settings_privacy_attach_city_to_publications_subtitle">Your posts show the city they were published from.</string>
+    <string name="settings_privacy_attach_city_to_publications_subtitle">Only the city is sent, never your exact location, if access is granted.</string>
     <string name="settings_privacy_calls_non_contacts_info">Others see that you only accept calls from friends.</string>
     <string name="settings_privacy_calls_non_contacts_question">Do others know I refuse calls?</string>
     <string name="settings_privacy_calls_non_contacts_subtitle">When off, only your friends can make your phone ring.</string>

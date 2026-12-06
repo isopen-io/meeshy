@@ -203057,53 +203057,6 @@
         }
       }
     },
-    "settings.section.data": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "البيانات"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Daten"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Data"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Datos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Données"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dati"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dados"
-          }
-        }
-      }
-    },
     "settings.section.help": {
       "extractionState": "manual",
       "localizations": {
@@ -203194,53 +203147,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notificações"
-          }
-        }
-      }
-    },
-    "settings.section.tools": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الأدوات"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Werkzeuge"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tools"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Herramientas"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Outils"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Strumenti"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ferramentas"
           }
         }
       }
@@ -205407,53 +205313,6 @@
         }
       }
     },
-    "settings.tools.progression": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أسطورتي"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meine Legende"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "My Legend"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mi Leyenda"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ma Légende"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La mia Leggenda"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minha Lenda"
-          }
-        }
-      }
-    },
     "settings.tools.progression.hint": {
       "extractionState": "manual",
       "localizations": {
@@ -205544,53 +205403,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mensagens favoritas"
-          }
-        }
-      }
-    },
-    "settings.tools.stats": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الإحصائيات"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Statistiken"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Statistics"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estadísticas"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Statistiques"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Statistiche"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estatísticas"
           }
         }
       }
@@ -205732,53 +205544,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Desativado"
-          }
-        }
-      }
-    },
-    "settings.version": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الإصدار"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Version"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Version"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Versión"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Version"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Versione"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Versão"
           }
         }
       }
@@ -406481,43 +406246,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تُرسَل المدينة فقط، وليس موقعك الدقيق أبدًا، وفقط إذا كان الوصول إلى الموقع ممنوحًا مسبقًا."
+            "value": "تُرسَل المدينة فقط، وليس موقعك الدقيق أبدًا، إذا كان الوصول ممنوحًا."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur die Stadt wird gesendet, nie dein genauer Standort, und nur wenn der Standortzugriff bereits erlaubt ist."
+            "value": "Nur die Stadt wird gesendet, nie dein genauer Standort, wenn der Zugriff erlaubt ist."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only the city is sent, never your exact location, and only if location access is already granted."
+            "value": "Only the city is sent, never your exact location, if access is granted."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo se envía la ciudad, nunca tu ubicación exacta, y solo si el acceso a la ubicación ya está concedido."
+            "value": "Solo se envía la ciudad, nunca tu ubicación exacta, si el acceso está concedido."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seule la ville part, jamais votre position précise, et seulement si l'accès à la position est déjà accordé."
+            "value": "Seule la ville part, jamais votre position précise, si l'accès est accordé."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Viene inviata solo la città, mai la tua posizione esatta, e solo se l'accesso alla posizione è già concesso."
+            "value": "Viene inviata solo la città, mai la tua posizione esatta, se l'accesso è concesso."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Só a cidade é enviada, nunca sua localização exata, e apenas se o acesso à localização já estiver permitido."
+            "value": "Só a cidade é enviada, nunca sua localização exata, se o acesso estiver permitido."
           }
         }
       }

@@ -96,6 +96,7 @@ struct PresentationLink: Equatable {
 /// suivante) : attendre la seule fin d'une transition partait donc trop tôt.
 /// L'écran est calme quand aucune alerte n'est plus présentée, dans aucune
 /// fenêtre, et que rien ne bouge — vérifié image par image, jamais sur un délai parié.
+/// Une question sur TOUTES les scènes : elle se pose à `DeviceLayout.allVisibleWindows`.
 @MainActor
 enum PresentationSettling {
     static let frame: Duration = .milliseconds(16)
@@ -126,9 +127,7 @@ enum PresentationSettling {
     }
 
     private static func presentationChain() -> [PresentationLink] {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
+        DeviceLayout.allVisibleWindows
             .flatMap { window in
                 sequence(first: window.rootViewController) { $0?.presentedViewController }.compactMap { $0 }
             }
