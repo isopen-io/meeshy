@@ -270,6 +270,8 @@ data class UserNotificationPreferences(
     // #9490 — « Jeu » (`game_duo_invited`, `game_duo_accepted`, `game_league_result`, `game_season_step`,
     // `game_mission_window`, `game_flame_evening`).
     val gameEnabled: Boolean = true,
+    // #20707 — « Recevoir le talkie » (`notification.talkieEnabled`, obéi par `talkieGate`), absente = reçu.
+    val talkieEnabled: Boolean = true,
     // #14147 — « La batterie de mes Proches et de mes Sangs » (`device_battery`).
     val deviceBatteryEnabled: Boolean = true,
     // #18737 — « Téléphone injoignable de mes Proches » (`device_unreachable`).
