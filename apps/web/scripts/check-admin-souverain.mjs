@@ -791,10 +791,13 @@ async function main() {
       await page.setViewportSize({ width: 195, height: 844 });
       await page.goto(`${base}/adm/conversations`, { waitUntil: 'load' });
       await attendre(() => present(page, '[data-admin-page-title]'));
-      // Mesuré APRÈS la réponse de la liste : c'est son état peint (liste ou
-      // erreur) qui élargissait la colonne, pas le premier rendu.
-      await page.waitForLoadState('networkidle');
-      await page.waitForTimeout(400);
+      // Mesuré sur l'état PEINT de la liste (ici l'erreur, la recette ne sert
+      // pas cette adresse) : c'est lui qui élargissait la colonne, pas le
+      // premier rendu.
+      check(
+        await attendre(() => present(page, '[data-admin-list="conversations"] [data-admin-error]')),
+        '195 px : la liste des conversations a peint son état',
+      );
       const enTete = () =>
         page.evaluate(() => {
           const tete = document.querySelector('[data-admin-page-header]');
