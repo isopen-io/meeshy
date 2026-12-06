@@ -28,6 +28,7 @@ struct UnifiedMapPeoplePins: View {
     let meFace: UnifiedMapPersonFace?
     let meId: String?
     let meIsSelected: Bool
+    let meBattery: UnifiedMapSelfBattery?
     let isOffline: Bool
     let dress: LocationMapPinDress
     let onSelect: (String) -> Void
@@ -35,7 +36,8 @@ struct UnifiedMapPeoplePins: View {
 
     var body: some View {
         LocationMapPinsLayer(viewport: holder.viewport, pins: pins, selectedId: selectedId, me: me, meShare: meShare,
-                             meFace: meFace, meId: meId, meIsSelected: meIsSelected, onSelectMe: onSelectMe,
+                             meFace: meFace, meId: meId, meIsSelected: meIsSelected, meBattery: meBattery,
+                             onSelectMe: onSelectMe,
                              isOffline: isOffline, onSelect: onSelect, dress: dress)
     }
 }
