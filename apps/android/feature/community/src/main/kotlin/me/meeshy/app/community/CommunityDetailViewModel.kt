@@ -36,6 +36,7 @@ import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.report.ReportRepository
 import me.meeshy.sdk.net.toContentFetchFailure
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.sdk.theme.displayTitle
 import java.time.Instant
 import javax.inject.Inject
@@ -82,6 +83,12 @@ data class CommunityDetailUiState(
      * joignable par sa fiche (miroir `CommunityDetailViewModel.linkArrivalPaused` iOS).
      */
     val linkArrivalPaused: Boolean get() = arrivesThroughLink && joinLinkPaused && access?.isMember != true
+
+    /** L'accent de l'en-tête : la couleur choisie sur cet appareil, sinon celle que le nom dérive — jamais un indigo d'attente. */
+    val headerAccentHex: String? get() = appearance?.color ?: community?.let { DynamicColorGenerator.colorForName(it.name) }
+
+    /** L'emoji choisi pour la communauté, posé en coin de sa bannière (iOS `CommunityEmojiMark`). */
+    val headerEmoji: String? get() = appearance?.emoji?.takeIf { it.isNotBlank() }
 
     val showSkeleton: Boolean get() = community == null && isLoading
     val showError: Boolean get() = community == null && !isLoading && failure != null
