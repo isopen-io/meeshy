@@ -8,10 +8,20 @@ import MeeshyUI
 /// d'avance la page voisine ; Stickers suit Récents, et la monter à chaque
 /// appui sur (+) chargerait la feuille entière (injecteurs, packs, récents de
 /// la bibliothèque) au moment même où le tiroir doit apparaître. Les pages
-/// lourdes attendent donc leur première visite, puis restent montées.
+/// lourdes attendent donc que le tiroir soit posé (`neighboursReady`) : la
+/// voisine de la page courante se construit alors, AVANT tout balayage — une
+/// page construite pendant le défilement relançait la pagination, qui sautait
+/// un onglet. Une page visitée reste montée.
 nonisolated enum ComposerDrawerPageMount {
-    static func isMounted(_ tab: ComposerDrawerTab, current: ComposerDrawerTab, visited: Set<ComposerDrawerTab>) -> Bool {
+    static func isMounted(_ tab: ComposerDrawerTab, current: ComposerDrawerTab, visited: Set<ComposerDrawerTab>,
+                          neighboursReady: Bool = false, tabs: [ComposerDrawerTab] = []) -> Bool {
         tab == current || visited.contains(tab) || !waitsForFirstVisit(tab)
+            || (neighboursReady && isNeighbour(tab, of: current, in: tabs))
+    }
+
+    private static func isNeighbour(_ tab: ComposerDrawerTab, of current: ComposerDrawerTab, in tabs: [ComposerDrawerTab]) -> Bool {
+        guard let here = tabs.firstIndex(of: current), let there = tabs.firstIndex(of: tab) else { return false }
+        return abs(here - there) == 1
     }
 
     private static func waitsForFirstVisit(_ tab: ComposerDrawerTab) -> Bool {

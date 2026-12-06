@@ -330,6 +330,7 @@ struct ComposerDrawerPager<Page: View>: View {
 
     @State private var chosen: ComposerDrawerTab?
     @State private var visited: Set<ComposerDrawerTab> = []
+    @State private var settled = false
 
     private var current: ComposerDrawerTab {
         chosen.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs.first ?? .plus
@@ -360,11 +361,16 @@ struct ComposerDrawerPager<Page: View>: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
         }
+        // Le tiroir a peint sa première image : la page voisine se construit.
+        .task {
+            await Task.yield()
+            settled = true
+        }
     }
 
     @ViewBuilder
     private func mountedPage(_ tab: ComposerDrawerTab) -> some View {
-        if ComposerDrawerPageMount.isMounted(tab, current: current, visited: visited) {
+        if ComposerDrawerPageMount.isMounted(tab, current: current, visited: visited, neighboursReady: settled, tabs: tabs) {
             page(tab)
         } else {
             Color.clear
