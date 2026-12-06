@@ -176,8 +176,9 @@ describe('performUpdateCommunitySettings', () => {
       status: 409,
       body: { success: false, error: 'Un même geste ne peut pas ajouter plus de 30 personnes à une communauté.', code: 'COMMUNITY_ADDITION_TOO_MANY_ENTRANTS', limit: 30 },
     });
-    seed(queryClient, summary());
-    expect(await performUpdateCommunitySettings({ community: summary(), draft: { ...draft, isPrivate: true }, deps })).toEqual({ status: 'tooMany', limit: 30 });
+    const open = summary({ isPrivate: false });
+    seed(queryClient, open);
+    expect(await performUpdateCommunitySettings({ community: open, draft: { ...settingsDraftOf(open), isPrivate: true }, deps })).toEqual({ status: 'tooMany', limit: 30 });
     expect(listNames(queryClient)).toEqual(['Club', 'Autre']);
     expect(queryClient.getQueryData<CommunitySummary>(communityQueryKey('m-club'))?.isPrivate).toBe(false);
   });
