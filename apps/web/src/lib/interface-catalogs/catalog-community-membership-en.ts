@@ -70,6 +70,7 @@ const enCommunityMembership = {
   'community.conversations.add.empty': 'No conversation to add.',
   'community.conversations.add.done': 'Conversation added.',
   'community.conversations.add.failed': 'Couldn’t add it. Try again.',
+  'community.conversations.add.tooMany': 'At most {limit} people can join a community in one go.',
   'community.conversations.add.refused': 'You can’t add this conversation.',
   'community.conversations.add.search': 'Search conversations',
   'community.conversations.add.otherCommunity': 'Other community',
@@ -100,6 +101,9 @@ const enCommunityMembership = {
   'community.members.requests.gone': "This request has already been handled.",
   'community.members.requests.accepted': "{name} is now a member of the community.",
   'community.members.requests.more': "Show more requests",
+  'community.report.open': "Report community",
+  'community.report.title': "Why are you reporting this community?",
+  'community.report.notFound': "This community can no longer be found.",
 } as const satisfies CommunityMembershipCatalog;
 
 export default enCommunityMembership;

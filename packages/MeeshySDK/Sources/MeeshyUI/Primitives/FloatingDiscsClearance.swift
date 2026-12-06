@@ -22,12 +22,17 @@ public nonisolated enum FloatingDiscsClearance {
 
     /// La réserve à poser en tête d'une liste dont le haut est à `listTop`
     /// (global), sous les disques `discs` (globaux). Zéro si aucun ne la mord.
+    ///
+    /// La réserve DESCEND la zone de tête : un disque qu'elle atteint une fois
+    /// descendue la repousse à son tour, sinon la première ligne quitterait un
+    /// disque pour tomber sous le suivant.
     public static func topInset(listTop: CGFloat, discs: [CGRect], leadZone: CGFloat = leadZone) -> CGFloat {
-        let reserve = discs
-            .filter { $0.maxY > listTop && $0.minY < listTop + leadZone }
-            .map { $0.maxY + gap - listTop }
-            .max() ?? 0
-        return max(0, reserve.rounded(.up))
+        let clearTop = discs
+            .sorted { $0.minY < $1.minY }
+            .reduce(listTop) { top, disc in
+                disc.maxY > top && disc.minY < top + leadZone ? disc.maxY + gap : top
+            }
+        return max(0, (clearTop - listTop).rounded(.up))
     }
 
     /// Le haut de liste que la réserve retient. Il ne se lit qu'AU REPOS : l'en-tête repliable rétrécit
@@ -101,6 +106,8 @@ private struct FloatingDiscsListTopKey: PreferenceKey {
 /// La dernière mesure du haut de liste, gardée HORS de l'état : la lire à chaque image ne refait aucun rendu.
 private final class FloatingDiscsListTopProbe {
     var measured: CGFloat?
+
+    nonisolated deinit {}
 }
 
 private struct FloatingDiscsClearanceModifier: ViewModifier {

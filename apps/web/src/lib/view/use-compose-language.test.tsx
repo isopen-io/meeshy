@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -393,5 +393,56 @@ describe('useComposeLanguage — initialLanguage est le rang courant (#6175, bro
       handleOf().choose('es');
     });
     expect(stateOf(el)).toEqual({ language: 'es', source: 'chosen' });
+  });
+});
+
+/**
+ * LE DRAPEAU DE MONTAGE SE RÉARME — sans ça, la pastille ne bouge JAMAIS en
+ * développement (#22343, trouvé en corrigeant #22298).
+ *
+ * `apps/web/src/main.tsx:165` monte l'application sous `<StrictMode>`, qui
+ * joue délibérément MONTAGE → NETTOYAGE → REMONTAGE sur chaque effet. Le
+ * nettoyage posait `mountedRef.current = false` **avant la première frappe**,
+ * et le corps de l'effet ne le relevait pas : la garde de péremption du
+ * détecteur (`if (!mountedRef.current || …) return`) devenait alors vraie pour
+ * le reste de la session.
+ *
+ * Conséquence : chaque verdict du détecteur était jeté — ni `setDetected`, ni
+ * le verrou de `COMPOSE_LOCK_WORDS`, ni l'adoption de la langue détectée. En
+ * production (sans StrictMode) le hook fonctionnait, et c'est ce qui rendait le
+ * défaut durable : il n'était visible que là où personne ne le mesurait.
+ *
+ * `useRef(true)` ne s'initialise qu'UNE fois dans la vie du composant ; le
+ * nettoyage, lui, peut se jouer plusieurs fois. **La valeur initiale n'est donc
+ * pas une ré-initialisation**, et un drapeau de montage a deux écritures.
+ */
+describe('useComposeLanguage — sous StrictMode, la pastille bouge encore (#22343)', () => {
+  test('monté sous StrictMode (nettoyage puis remontage de l’effet), un verdict franc est ADOPTÉ', async () => {
+    const detector = fakeDetector((t) => (t.includes('confirm') ? { language: 'en', confidence: 0.97 } : null));
+    let handle: Handle | null = null;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <StrictMode>
+          <Harness
+            preferred={['fr', 'en']}
+            detector={detector}
+            onReady={(h) => {
+              handle = h;
+            }}
+          />
+        </StrictMode>,
+      );
+    });
+
+    act(() => {
+      handle!.setText('Do you confirm the mockup?');
+    });
+    await passDebounce();
+
+    expect(detector.calls).toBeGreaterThan(0);
+    expect(stateOf(container)).toEqual({ language: 'en', source: 'detected' });
   });
 });

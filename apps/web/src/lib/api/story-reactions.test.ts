@@ -1,13 +1,19 @@
 import { QueryClient } from '@tanstack/react-query';
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
+
+import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
+
+import { dailyGestureLimitText } from './daily-gesture-limit';
 
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
 import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
 import {
+  STORY_REACTION_DAILY_LIMIT,
   STORY_REACTION_FAILED,
   STORY_REACTION_PENDING,
   performStoryReaction,
   storyReactionAnnouncement,
+  storyReactionAnnouncementText,
   viewerReactedToStory,
   type StoryReactionDeps,
 } from './story-reactions';
@@ -325,5 +331,48 @@ describe('performStoryReaction — la story atteinte par LIEN, hors du corpus du
     const queryClient = seededPost(new QueryClient(), story({ id: 'st-lien', currentUserReactions: [HEART] }));
     expect(viewerReactedToStory(queryClient, 'st-lien')).toBe(true);
     expect(viewerReactedToStory(queryClient, 'st-absente')).toBe(false);
+  });
+});
+
+/**
+ * **LA LIMITE DU JOUR N'EST PAS UNE PANNE** (#22300) — même route que le cœur
+ * du Flux, même refus : `429` + `DAILY_REACTION_LIMIT` + `resetAt`. Le garder
+ * « passager » laissait le cœur plein sur une réaction que la passerelle a
+ * refusée, et rien ne disait la limite.
+ */
+describe('performStoryReaction — la LIMITE DU JOUR défait le cœur et se dit (#22300)', () => {
+  beforeAll(async () => {
+    await loadInterfaceCatalog('fr');
+  });
+
+  test('429 `DAILY_REACTION_LIMIT` ⇒ l’optimiste est DÉFAIT, et le refus porte la limite et son heure', async () => {
+    const queryClient = seeded([story({ currentUserReactions: [] })]);
+    const { transport } = scripted(() =>
+      Promise.resolve({ ok: false, status: 429, error: 'limite', code: 'DAILY_REACTION_LIMIT', resetAt: '2026-12-07T23:00:00.000Z' }),
+    );
+
+    const result = await performStoryReaction({ storyId: 'st-1', deps: deps(queryClient, transport) });
+
+    expect(result).toEqual({
+      ok: false,
+      message: STORY_REACTION_DAILY_LIMIT,
+      dailyLimit: { gesture: 'reaction', resetAt: '2026-12-07T23:00:00.000Z' },
+    });
+    expect(cached(queryClient)?.currentUserReactions).toEqual([]);
+    expect(cached(queryClient)?.reactionCount).toBe(12);
+  });
+
+  test('ce que le rail DIT : la limite avec son heure, la clé pour tout le reste, rien sur un succès net', () => {
+    const dailyLimit = { gesture: 'reaction', resetAt: '2026-12-07T23:00:00.000Z' } as const;
+    expect(storyReactionAnnouncementText('fr', { ok: false, message: STORY_REACTION_DAILY_LIMIT, dailyLimit })).toBe(
+      dailyGestureLimitText('fr', dailyLimit),
+    );
+    expect(storyReactionAnnouncementText('fr', { ok: false, message: STORY_REACTION_FAILED })).toBe(
+      translate('fr', STORY_REACTION_FAILED),
+    );
+    expect(storyReactionAnnouncementText('fr', { ok: true, notice: STORY_REACTION_PENDING })).toBe(
+      translate('fr', STORY_REACTION_PENDING),
+    );
+    expect(storyReactionAnnouncementText('fr', { ok: true })).toBeNull();
   });
 });

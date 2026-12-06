@@ -6,7 +6,7 @@
       "entries": [
         {
           "catalog": "app",
-          "iosKey": "contacts.requests.pending",
+          "iosKey": "story.upload.queued",
           "androidName": "feed_pending_chip",
           "status": "adopted"
         },

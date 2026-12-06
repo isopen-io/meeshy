@@ -21,7 +21,7 @@ import type { ContentPage } from './type';
  */
 export const PAGE_PRIVACY: ContentPage = {
   title: 'Politique de confidentialité',
-  mention: 'Dernière mise à jour : 22 octobre 2026',
+  mention: 'Dernière mise à jour : 6 décembre 2026',
   description: 'Chez Meeshy, nous prenons votre vie privée au sérieux. Cette politique explique comment nous collectons, utilisons et protégeons vos informations personnelles conformément au RGPD.',
   mee: { sticker: 'mee-rougit', caption: 'Mee se cache les yeux : vos conversations ne regardent que vous.' },
   sections: [
@@ -103,6 +103,14 @@ export const PAGE_PRIVACY: ContentPage = {
                 'Paramètres audio et vidéo',
                 'Préférences de notifications',
                 "Paramètres d'affichage (thème, langue)",
+              ],
+            },
+            {
+              title: 'Localisation de vos publications',
+              items: [
+                "La ville d'où vous publiez, par défaut, ramenée à une zone d'environ 10 km : jamais votre position précise",
+                'Le lieu ou l’adresse que vous choisissez de donner à une publication',
+                'Désactivable à tout moment : « Joindre ma ville à mes publications », dans vos réglages de confidentialité',
               ],
             },
             {

@@ -41,6 +41,7 @@ class OwnProfileSectionsPresenterTest {
         canOpenStats: Boolean = false,
         canOpenProgression: Boolean = false,
         canOpenDecor: Boolean = false,
+        canOpenSavedContent: Boolean = false,
     ) = OwnProfileSectionsPresenter.present(
         OwnProfileSectionsInput(
             user = user,
@@ -53,8 +54,27 @@ class OwnProfileSectionsPresenterTest {
             canOpenStats = canOpenStats,
             canOpenProgression = canOpenProgression,
             canOpenDecor = canOpenDecor,
+            canOpenSavedContent = canOpenSavedContent,
         ),
     )
+
+    @Test
+    fun `my contents - starred messages and saved posts - sit under the stats once they left the Settings (#22322)`() {
+        assertThat(present(canOpenSavedContent = true).sections).containsExactly(
+            OwnProfileSection.IDENTITY,
+            OwnProfileSection.LANGUAGES,
+            OwnProfileSection.STATS,
+            OwnProfileSection.SAVED_CONTENT,
+            OwnProfileSection.FRIEND_REQUESTS,
+            OwnProfileSection.MEMBER_SINCE,
+        ).inOrder()
+    }
+
+    @Test
+    fun `my contents are absent without a destination and while editing`() {
+        assertThat(present(canOpenSavedContent = false).sections).doesNotContain(OwnProfileSection.SAVED_CONTENT)
+        assertThat(present(canOpenSavedContent = true, isEditing = true).sections).doesNotContain(OwnProfileSection.SAVED_CONTENT)
+    }
 
     @Test
     fun `at rest my page never reads my contact - like iOS, the email and phone show only while editing (#21930)`() {

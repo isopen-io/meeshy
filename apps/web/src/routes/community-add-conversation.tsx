@@ -38,9 +38,18 @@ const STATUS_KEY = {
   refused: 'community.conversations.add.refused',
   error: 'community.conversations.add.failed',
   offline: 'community.membership.offline',
-} as const satisfies Readonly<Record<AddConversationOutcome['status'], CommunityMembershipCatalogKey>>;
+  throttled: 'community.invite.throttled',
+} as const satisfies Readonly<Record<Exclude<AddConversationOutcome['status'], 'tooMany'>, CommunityMembershipCatalogKey>>;
 
-const TONE = { added: 'neutral', refused: 'error', error: 'error', offline: 'neutral' } as const satisfies Readonly<Record<AddConversationOutcome['status'], AnnouncementTone>>;
+const TONE = { added: 'neutral', refused: 'error', error: 'error', offline: 'neutral', throttled: 'error', tooMany: 'error' } as const satisfies Readonly<
+  Record<AddConversationOutcome['status'], AnnouncementTone>
+>;
+
+/** Un salon trop peuplé pour un seul geste (#22208) : le plafond SERVI, sans proposer de réessayer. */
+const statusOf = (language: InterfaceLanguage, outcome: AddConversationOutcome): string =>
+  outcome.status === 'tooMany'
+    ? translateMembership(language, 'community.conversations.add.tooMany', { limit: new Intl.NumberFormat(language).format(outcome.limit) })
+    : translateMembership(language, STATUS_KEY[outcome.status]);
 
 const SKELETON_ROWS = [0, 1, 2] as const;
 
@@ -82,7 +91,7 @@ export default function CommunityAddConversationSheet({
     if (!online) return;
     setMoving(null);
     onClose();
-    void performAddConversationToCommunity({ community, conversation, deps }).then((outcome) => onDone(t(language, STATUS_KEY[outcome.status]), TONE[outcome.status]));
+    void performAddConversationToCommunity({ community, conversation, deps }).then((outcome) => onDone(statusOf(language, outcome), TONE[outcome.status]));
   };
 
   const pick = (conversation: Conversation) => (belongsToAnotherCommunity(conversation, community.id) ? setMoving(conversation) : add(conversation));

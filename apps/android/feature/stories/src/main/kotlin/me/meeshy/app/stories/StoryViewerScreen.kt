@@ -37,7 +37,7 @@ fun StoryViewerScreen(
     val state = stateHolder.value
     state.missingStoryId?.let { missingId ->
         LaunchedEffect(missingId) { onStoryMissing(missingId) }
-        StoryViewerLoading()
+        StoryViewerLoading(onClose = onClose)
         return
     }
     if (state.loadFailed) {
@@ -45,7 +45,7 @@ fun StoryViewerScreen(
         return
     }
     if (state.isLoading && state.slides.isEmpty()) {
-        StoryViewerLoading()
+        StoryViewerLoading(onClose = onClose)
         return
     }
     val slide = state.current

@@ -22,7 +22,7 @@ import {
   contentTargetStateOf,
   type ContentCardDeps,
 } from '@/lib/api/content-card';
-import { performPostGesture } from '@/lib/api/feed-gestures';
+import { performPostGesture, postGestureRefusalText } from '@/lib/api/feed-gestures';
 import { recordTrackingClick } from '@/lib/api/tracking-links';
 import { cardTextIn, contentCardModelOf, type ContentCardModel } from '@/lib/feed/content-card';
 import { FEED_FOCUS_PARAM } from '@/lib/feed/feed-focus';
@@ -402,7 +402,7 @@ function ContentCard({
     (kind: PostToggleKind) => {
       impact('light');
       void performPostGesture({ postId, kind, deps: { ...deps, queryClient } }).then((result) => {
-        if (!result.ok) announce(translate(language, result.message), 'error');
+        if (!result.ok) announce(postGestureRefusalText(language, result), 'error');
         else if (result.notice !== undefined) announce(translate(language, result.notice));
       });
     },

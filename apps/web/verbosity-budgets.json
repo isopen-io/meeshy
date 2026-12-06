@@ -289,7 +289,7 @@
       "firstScreen": 70
     },
     "privacy": {
-      "total": 1743,
+      "total": 1796,
       "firstScreen": 70
     },
     "reels": {
@@ -322,7 +322,7 @@
     },
     "settings-notifications-volet": {
       "total": 188,
-      "firstScreen": 47
+      "firstScreen": 50
     },
     "settings-packs": {
       "total": 34,
@@ -357,7 +357,7 @@
       "firstScreen": 13
     },
     "terms": {
-      "total": 606,
+      "total": 734,
       "firstScreen": 97
     },
     "welcome": {
@@ -748,27 +748,27 @@
     },
     "privacy": {
       "de": {
-        "total": 1725,
-        "firstScreen": 76
+        "total": 1743,
+        "firstScreen": 70
       },
       "a": {
-        "total": 1781,
-        "firstScreen": 98
+        "total": 1796,
+        "firstScreen": 70
       },
-      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 21170
+      "motif": "Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 1725 → 1781) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 22384
     },
     "terms": {
       "de": {
-        "total": 587,
+        "total": 606,
         "firstScreen": 97
       },
       "a": {
-        "total": 630,
-        "firstScreen": 120
+        "total": 734,
+        "firstScreen": 97
       },
-      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 21170
+      "motif": "Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 587 → 630) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 22384
     },
     "chats": {
       "de": {
@@ -833,14 +833,14 @@
     "settings-notifications-volet": {
       "de": {
         "total": 188,
-        "firstScreen": 45
+        "firstScreen": 47
       },
       "a": {
         "total": 188,
-        "firstScreen": 47
+        "firstScreen": 50
       },
-      "motif": "Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
-      "issue": 22241
+      "motif": "Décision du porteur du 2026-12-06 (#22180) : le premier écran du volet passe à 50 pour absorber l'écart de rendu entre la CI (Chromium épinglé par Playwright, polices installées) et les conteneurs de session (45 mesurés, 47 en CI). Aucun mot n'est ajouté : le total reste 188. Relèvement précédent (#22241, 45 → 47) : Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
+      "issue": 22180
     },
     "settings-confidentialite": {
       "de": {

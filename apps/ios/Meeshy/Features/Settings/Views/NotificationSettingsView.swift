@@ -106,6 +106,14 @@ struct NotificationSettingsView: View {
                     .padding(.bottom, MeeshySpacing.sm + 2)
             }
 
+            VStack(alignment: .leading, spacing: 0) {
+                notifToggle(icon: "play.tv", title: String(localized: "settings.notifications.together", defaultValue: "Recevoir les invitations « ensemble »", bundle: .main), color: MeeshyColors.warningHex,
+                            keyPath: \.receivesTogether)
+                SettingsSentence(text: String(localized: "settings.notifications.together.summary", defaultValue: "Coupé, vos Proches ne peuvent plus vous inviter à regarder ou écouter ensemble.", bundle: .main))
+                    .padding(.horizontal, MeeshySpacing.sm)
+                    .padding(.bottom, MeeshySpacing.sm + 2)
+            }
+
             notifToggle(icon: "phone.arrow.down.left", title: String(localized: "settings.notifications.missed_calls", defaultValue: "Appels manqués", bundle: .main), color: MeeshyColors.errorHex,
                         keyPath: \.missedCallEnabled)
 

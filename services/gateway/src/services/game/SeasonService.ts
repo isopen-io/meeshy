@@ -39,10 +39,13 @@ import { GAME_BONUS_AXIS } from './MissionService';
 import { TrophyService } from './TrophyService';
 import { SPARKS_USER_SELECT, levelSparksOf, sparksOf } from './SparksFacts';
 import { dayKeyOf, minuteOfDayInTimezone } from './gameClock';
-import type { EngagementAxisKey } from '@meeshy/shared/types/engagement';
+import type { CreditGamePoints } from './GameCredit';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+
+const log = enhancedLogger.child({ module: 'SeasonService' });
 
 export type SeasonServiceDeps = {
-  readonly creditPoints: (userId: string, points: number, axisKey: EngagementAxisKey) => Promise<void>;
+  readonly creditPoints: CreditGamePoints;
   readonly grantFreeze: (userId: string) => Promise<void>;
   readonly glory?: GloryService;
   readonly trophies?: TrophyService;
@@ -173,10 +176,14 @@ export class SeasonService {
     if (claimed.count === 0) return this.alreadyClaimed(userId, season, step, state.sealOwned);
 
     try {
-      await this.pay(userId, verdict.reward);
+      await this.pay(userId, season, step, verdict.reward);
     } catch (error) {
-      await this.releaseStep(userId, season, step);
-      throw error;
+      // Une étape scellée est PAYÉE (#13375) : un commit réussi mais rendu en erreur ne la rend pas.
+      if (!(await this.releaseStep(userId, season, step))) {
+        log.warn('season step credit reported an error but its seal is written: the step stays paid', { userId, season, step });
+      } else {
+        throw error;
+      }
     }
 
     let gloryGained = 0;
@@ -207,22 +214,39 @@ export class SeasonService {
    * étape qu'une requête concurrente vient de réclamer — et de payer —, qui se
    * paierait alors une seconde fois.
    */
-  private async releaseStep(userId: string, season: number, step: number): Promise<void> {
+  private async releaseStep(userId: string, season: number, step: number): Promise<boolean> {
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const row = await this.prisma.gameSeason.findUnique({ where: { userId_number: { userId, number: season } }, select: { claimedSteps: true } });
+      const row = await this.prisma.gameSeason.findUnique({
+        where: { userId_number: { userId, number: season } },
+        select: { claimedSteps: true, creditedSteps: true },
+      });
+      if (row?.creditedSteps?.includes(step)) return false;
       const current = row?.claimedSteps ?? [];
-      if (!current.includes(step)) return;
+      if (!current.includes(step)) return true;
       const released = await this.prisma.gameSeason.updateMany({
         where: { userId, number: season, claimedSteps: { equals: current } },
         data: { claimedSteps: current.filter((s) => s !== step) },
       });
-      if (released.count === 1) return;
+      if (released.count === 1) return true;
     }
+    return true;
   }
 
-  private async pay(userId: string, reward: { readonly kind: string; readonly amount: number }): Promise<void> {
-    if (reward.kind === 'points') await this.deps.creditPoints(userId, reward.amount, GAME_BONUS_AXIS);
-    else if (reward.kind === 'freeze') await this.deps.grantFreeze(userId);
+  private async pay(userId: string, season: number, step: number, reward: { readonly kind: string; readonly amount: number }): Promise<void> {
+    if (reward.kind === 'points') {
+      await this.deps.creditPoints(userId, reward.amount, GAME_BONUS_AXIS, {
+        // Prisma ne sait pas dire « liste absente » (une saison d'avant le sceau) : le sceau LIT la liste puis
+        // l'ÉCRIT en entier, dans la transaction du crédit — deux crédits concurrents s'y heurtent en conflit
+        // d'écriture, et celui qui rejoue relit l'étape déjà scellée.
+        seal: async (tx) => {
+          const row = await tx.gameSeason.findUnique({ where: { userId_number: { userId, number: season } }, select: { claimedSteps: true, creditedSteps: true } });
+          const credited = row?.creditedSteps ?? [];
+          if (!row?.claimedSteps.includes(step) || credited.includes(step)) return false;
+          await tx.gameSeason.update({ where: { userId_number: { userId, number: season } }, data: { creditedSteps: [...credited, step] } });
+          return true;
+        },
+      });
+    } else if (reward.kind === 'freeze') await this.deps.grantFreeze(userId);
     // `fragment` et `season-cup` ne portent aucun paiement ici : le fragment se grave avec l'étape
     // réclamée, la coupe avec le trophée du règlement.
   }

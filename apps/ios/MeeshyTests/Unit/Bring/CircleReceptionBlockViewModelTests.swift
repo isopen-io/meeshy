@@ -58,6 +58,38 @@ final class CircleReceptionBlockViewModelTests: XCTestCase {
         XCTAssertEqual(service.blockedSettings, [.talkie])
     }
 
+    func test_muteTogether_writesTheTogetherField() async {
+        let service = MockBringService()
+        service.setBlockedResult = .success(RelationPersonSettings(userId: "bob", bringBlocked: false, togetherBlocked: true))
+        let sut = CircleReceptionBlockViewModel(userId: "bob", setting: .together, service: service)
+
+        let saved = await sut.setOn(true)
+
+        XCTAssertTrue(saved)
+        XCTAssertTrue(sut.isOn)
+        XCTAssertEqual(service.blockedSettings, [.together])
+    }
+
+    func test_muteTogether_refused_rollsBack() async {
+        let service = MockBringService()
+        let sut = CircleReceptionBlockViewModel(userId: "bob", setting: .together, service: service)
+
+        let saved = await sut.setOn(true)
+
+        XCTAssertFalse(saved)
+        XCTAssertFalse(sut.isOn)
+        XCTAssertNotNil(sut.notice)
+    }
+
+    func test_theSheetOffersTogetherFromClose_atTheTalkiePlace() {
+        XCTAssertEqual(CirclePersonSetting.together.personSwitch, .reception(.together))
+        XCTAssertFalse(CirclePersonSetting.offered(at: .friend).contains(.together))
+        let close = CirclePersonSetting.shown(at: .close)
+        XCTAssertEqual(close.firstIndex(of: .together), close.firstIndex(of: .talkie).map { $0 + 1 })
+        XCTAssertNil(CirclePersonSetting.together.detail, "le titre se comprend seul")
+        XCTAssertNotNil(CirclePersonSetting.together.infoNote, "le cas limite (une séance en cours) derrière un (i)")
+    }
+
     func test_aRefusedWrite_rollsBackAndSaysSo() async {
         let service = MockBringService()
         let sut = CircleReceptionBlockViewModel(userId: "bob", setting: .talkie, service: service)

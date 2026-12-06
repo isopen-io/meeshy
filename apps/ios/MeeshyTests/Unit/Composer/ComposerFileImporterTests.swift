@@ -183,11 +183,47 @@ final class ComposerFileImporterTests: XCTestCase {
         var state = ConversationComposerState()
         state.fileImportIssue = .unreadable(fileName: "scan.pdf")
 
-        state.chooseAnotherFile(allowance: .unrestricted)
+        state.chooseAnotherFile()
+        state.alertHasLeft(allowance: .unrestricted)
 
         XCTAssertNil(state.fileImportIssue)
         XCTAssertTrue(state.showFilePicker)
         XCTAssertFalse(state.showGuestAttachmentSheet)
+    }
+
+    /// Recette du 2026-12-06 : le sélecteur demandé PENDANT la fermeture de
+    /// l'alerte était créé puis retiré par UIKit (« our presentation was
+    /// delayed, and we were never presented »). La porte attend l'alerte.
+    func test_chooseAnotherFile_waitsForTheAlertToLeave_beforeOpeningTheDoor() {
+        var state = ConversationComposerState()
+        state.fileImportIssue = .tooLarge(fileName: "archive.pdf", maxMB: 500)
+
+        state.chooseAnotherFile()
+
+        XCTAssertNil(state.fileImportIssue)
+        XCTAssertFalse(state.showFilePicker, "le sélecteur ne se présente pas sous une alerte qui se ferme")
+        XCTAssertTrue(state.fileDoorAfterAlert)
+    }
+
+    func test_alertHasLeft_withoutAPendingDoor_opensNothing() {
+        var state = ConversationComposerState()
+
+        state.alertHasLeft(allowance: .unrestricted)
+
+        XCTAssertFalse(state.showFilePicker)
+        XCTAssertFalse(state.showGuestAttachmentSheet)
+    }
+
+    func test_alertHasLeft_opensTheDoorOnce() {
+        var state = ConversationComposerState()
+        state.chooseAnotherFile()
+        state.alertHasLeft(allowance: .unrestricted)
+        state.showFilePicker = false
+
+        state.alertHasLeft(allowance: .unrestricted)
+
+        XCTAssertFalse(state.fileDoorAfterAlert)
+        XCTAssertFalse(state.showFilePicker)
     }
 
     func test_chooseAnotherFile_forARestrictedGuest_reopensTheScreeningSheet_neverTheUnfilteredPicker() {
@@ -195,7 +231,8 @@ final class ComposerFileImporterTests: XCTestCase {
             var state = ConversationComposerState()
             state.fileImportIssue = .unreadable(fileName: "scan.pdf")
 
-            state.chooseAnotherFile(allowance: allowance)
+            state.chooseAnotherFile()
+            state.alertHasLeft(allowance: allowance)
 
             XCTAssertFalse(state.showFilePicker)
             XCTAssertTrue(state.showGuestAttachmentSheet)
