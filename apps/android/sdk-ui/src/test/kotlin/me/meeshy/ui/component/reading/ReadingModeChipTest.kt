@@ -68,6 +68,7 @@ class ReadingModeChipTest {
     fun `a tap cycles to the next mode`() {
         show(mode = FOCAL, next = SCRIPT)
         compose.onNodeWithTag(READING_MODE_CHIP_TAG).performClick()
+        compose.waitForIdle()
         assertThat(selected).containsExactly(SCRIPT)
     }
 
@@ -118,5 +119,25 @@ class ReadingModeChipTest {
     fun `the touch target is at least 44 dp tall`() {
         show()
         compose.onNodeWithTag(READING_MODE_CHIP_TAG).assertHeightIsAtLeast(44.dp)
+    }
+
+    @Test
+    fun `#21928 the label shows the next mode on the tap itself, before the thread switches`() {
+        show(mode = FOCAL, next = SCRIPT)
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(READING_MODE_CHIP_TAG).performClick()
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithContentDescription("Script", substring = true).assertExists()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertThat(selected).containsExactly(SCRIPT)
+    }
+
+    @Test
+    fun `#21928 a switch the thread does not apply rolls the label back to the served mode`() {
+        show(mode = FOCAL, next = SCRIPT)
+        compose.onNodeWithTag(READING_MODE_CHIP_TAG).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Focal", substring = true).assertExists()
     }
 }
