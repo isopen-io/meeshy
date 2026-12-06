@@ -520,7 +520,7 @@ describe('MissionService.claimChest — le coffre du jour', () => {
     expect(issue.status).toBe('claimed');
     expect(issue.reward).toEqual(drawn);
     expect(drawn).toMatchObject({ points: 760 + 244, glory: 1298 + 1583, earlyGlory: 1583, bonus: 'fifth', bonusPoints: 244 });
-    expect(creditPoints).toHaveBeenCalledWith(USER, drawn.points, expect.any(String));
+    expect(creditPoints).toHaveBeenCalledWith(USER, drawn.points, expect.any(String), { seal: expect.any(Function) });
   });
 
   it('paie plus de points quand les missions du jour sont plus lourdes (#10011)', async () => {
