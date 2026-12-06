@@ -31,6 +31,7 @@ struct ComposerBarPreviewScreen: View {
             Spacer(minLength: 0)
             UniversalComposerBar(
                 style: .light,
+                onIngest: { ingests in CommentComposerIngestion.files(from: ingests).forEach { try? FileManager.default.removeItem(at: $0.url); add(.file) } },
                 accentColor: "6366F1",
                 secondaryColor: "8B5CF6",
                 showVoice: false,
