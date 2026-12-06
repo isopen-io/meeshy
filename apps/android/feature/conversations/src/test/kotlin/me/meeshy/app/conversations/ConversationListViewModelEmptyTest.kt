@@ -210,7 +210,7 @@ class ConversationListViewModelEmptyTest {
             listOf(ApiConversation(id = "c2", title = "Talkie Deux"), ApiConversation(id = "c1", title = "Ami Commun")),
         )
 
-        val vm = viewModel(repositoryReturning(MutableSharedFlow()), openingMemory = memory)
+        val vm = viewModel(repositoryReturning(MutableSharedFlow()), session = session("me"), openingMemory = memory)
 
         assertThat(vm.state.value.conversations.map { it.id }).containsExactly("c2", "c1").inOrder()
         assertThat(ConversationListContent.of(vm.state.value)).isEqualTo(ConversationListContent.Populated)
@@ -224,6 +224,24 @@ class ConversationListViewModelEmptyTest {
         val vm = viewModel(repositoryReturning(MutableSharedFlow()), session = session("me"), openingMemory = memory)
 
         assertThat(vm.state.value.currentUserId).isEqualTo("me")
+    }
+
+    @Test
+    fun `rows wait for the reader, so a direct is never painted « Conversation » — they come with it, from memory`() = runTest(dispatcher) {
+        val memory = me.meeshy.sdk.conversation.ConversationOpeningMemory()
+        memory.rememberConversations(listOf(ApiConversation(id = "c1")))
+        val reader = MutableStateFlow<MeeshyUser?>(null)
+        val session = mockk<SessionRepository> { every { currentUser } returns reader }
+
+        val vm = viewModel(repositoryReturning(MutableSharedFlow()), session = session, openingMemory = memory)
+        assertThat(ConversationListContent.of(vm.state.value)).isEqualTo(ConversationListContent.Skeleton)
+
+        reader.value = MeeshyUser(id = "me", username = "me")
+        runCurrent()
+
+        assertThat(vm.state.value.currentUserId).isEqualTo("me")
+        assertThat(vm.state.value.conversations.map { it.id }).containsExactly("c1")
+        assertThat(ConversationListContent.of(vm.state.value)).isEqualTo(ConversationListContent.Populated)
     }
 
     @Test

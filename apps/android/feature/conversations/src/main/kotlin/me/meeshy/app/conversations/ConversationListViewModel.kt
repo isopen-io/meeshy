@@ -27,6 +27,7 @@ import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ConversationFilter
+import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.conversationlist.ChipDropAction
 import me.meeshy.sdk.model.conversationlist.ChipDropResolver
 import me.meeshy.sdk.model.conversationlist.ConversationAvatarRoute
@@ -85,19 +86,18 @@ class ConversationListViewModel @Inject constructor(
     private val sectionExpansion: ConversationSectionExpansionStore = ConversationSectionExpansionStore(),
     /** #18930 — the realtime mood deltas the row moods follow. */
     socialSocketManager: SocialSocketManager? = null,
-    openingMemory: ConversationOpeningMemory = ConversationOpeningMemory(),
+    private val openingMemory: ConversationOpeningMemory = ConversationOpeningMemory(),
 ) : ViewModel() {
 
     /**
-     * #22174 — la liste que le cache a déjà décodée : la première image la peint, sans attendre le flux, et avec le
-     * lecteur déjà connu (un direct se titre par son pair, jamais « Conversation »).
+     * #22174 — la liste que le cache a déjà décodée : la première image la peint, sans attendre le flux. Elle attend
+     * seulement le lecteur — un direct se titre par son pair, jamais « Conversation » —, et arrive avec lui sinon.
      */
-    private val firstFrame: List<ApiConversation> = openingMemory.list()
+    private val firstReader: MeeshyUser? = sessionRepository.currentUser.value
+    private val firstFrame: List<ApiConversation> = if (firstReader == null) emptyList() else openingMemory.list()
 
     private val _state = MutableStateFlow(
-        sessionRepository.currentUser.value
-            .let { user -> ConversationListUiState(currentUserId = user?.id, currentUser = user) }
-            .seededFrom(firstFrame),
+        ConversationListUiState(currentUserId = firstReader?.id, currentUser = firstReader).seededFrom(firstFrame),
     )
     val state: StateFlow<ConversationListUiState> = _state.asStateFlow()
 
@@ -250,8 +250,10 @@ class ConversationListViewModel @Inject constructor(
 
         viewModelScope.launch {
             sessionRepository.currentUser.collect { user ->
+                val remembered = if (user != null && rawConversations.isEmpty()) openingMemory.list() else emptyList()
+                if (remembered.isNotEmpty()) rawConversations = remembered
                 _state.update {
-                    it.copy(currentUserId = user?.id, currentUser = user).withVisible(rawConversations)
+                    it.copy(currentUserId = user?.id, currentUser = user).seededFrom(remembered).withVisible(rawConversations)
                 }
             }
         }
