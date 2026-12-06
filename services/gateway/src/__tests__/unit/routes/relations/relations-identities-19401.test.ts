@@ -19,6 +19,8 @@ jest.mock('../../../../utils/rate-limiter.js', () => ({
 
 import Fastify from 'fastify';
 import { registerRelationReads } from '../../../../routes/relations/read';
+import { withRelationIdentities } from '../../../../services/relations/relationIdentities';
+import type { RelationLinkView } from '@meeshy/shared/types/relation';
 import { relationStore } from '../../../helpers/user-relation-store';
 import { findManyIn, findUniqueIn, type MongoDocument } from '../../../helpers/mongo-where';
 import { NOW, freezeClock, thawClock } from '../../../helpers/relation-app';
@@ -28,6 +30,7 @@ const AMI = '507f1f77bcf86cd799439022';
 const BLOQUE = '507f1f77bcf86cd799439033';
 const DESACTIVE = '507f1f77bcf86cd799439044';
 const ETRANGER = '507f1f77bcf86cd799439055';
+const BLOQUEUR = '507f1f77bcf86cd799439066';
 const PREFIXE = '/api/v1/relations';
 
 const compte = (id: string, extra: MongoDocument = {}): MongoDocument => ({
@@ -56,12 +59,13 @@ const comptesDuMonde = (): MongoDocument[] => [
   compte(BLOQUE, { username: 'bob', displayName: 'Bob' }),
   compte(DESACTIVE, { username: 'dede', displayName: 'Dédé', deactivatedAt: new Date(NOW.getTime() - 1000) }),
   compte(ETRANGER, { username: 'zoe', displayName: 'Zoé' }),
+  compte(BLOQUEUR, { username: 'carl', displayName: 'Carl', blockedUserIds: [MOI] }),
 ];
 
 async function appli(comptes: MongoDocument[] = comptesDuMonde()) {
   const store = relationStore({
     friendRequests: [],
-    relations: [lien(MOI, AMI), lien(MOI, BLOQUE), lien(MOI, DESACTIVE)],
+    relations: [lien(MOI, AMI), lien(MOI, BLOQUE), lien(MOI, DESACTIVE), lien(MOI, BLOQUEUR)],
   });
   const monde = comptes.map((c) => (c.id === MOI ? { ...c, blockedUserIds: [BLOQUE] } : c));
   const prisma = {
@@ -120,14 +124,27 @@ describe('#19401 — GET /relations?expand=identity', () => {
     expect(ami.identity).toEqual({ username: 'ada', displayName: null, avatar: null, avatarRing: null });
   });
 
-  it('n’ajoute aucune identité pour un bloqué, un compte inutilisable ou un tiers hors de mes liens', async () => {
+  it('n’ajoute aucune identité pour un bloqué (dans un sens ou l’autre), un compte inutilisable ou un tiers hors de mes liens', async () => {
     const app = await appli();
     const res = await app.call(`${PREFIXE}?expand=identity`);
     await app.close();
 
     expect(res.body.data.map((l: { userId: string }) => l.userId)).toEqual([AMI]);
     const texte = JSON.stringify(res.body);
-    for (const absent of ['bob', 'dede', 'zoe']) expect(texte).not.toContain(absent);
+    for (const absent of ['bob', 'dede', 'zoe', 'carl']) expect(texte).not.toContain(absent);
+  });
+
+  it('un compte devenu inutilisable entre la lecture des liens et celle des identités ne prête pas la sienne', async () => {
+    const parti = (champ: MongoDocument): MongoDocument[] => [compte(AMI, { ...IDENTITE_AMI, ...champ })];
+    const lienVers = (userId: string): RelationLinkView => ({
+      userId, effectiveLevel: 'FRIEND', grantedByMe: 'FRIEND', since: null,
+      progress: { activeWeeks: 0, needed: null, missing: [] }, eligibleFor: null,
+    });
+
+    for (const etat of [{ deactivatedAt: NOW }, { isActive: false }, { deletedAt: NOW }]) {
+      const servis = await withRelationIdentities({ user: { findMany: findManyIn(parti(etat)).findMany } } as never, [lienVers(AMI)]);
+      expect(servis).toEqual([lienVers(AMI)]);
+    }
   });
 
   it('un expand inconnu ne sert aucune identité', async () => {

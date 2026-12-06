@@ -13,7 +13,7 @@
  * Source de vérité TS ; les miroirs Swift (`MeeshySDK/.../Relations`) et Kotlin
  * (`core/model/.../relation`) arrivent avec la loi d'accès.
  */
-import type { ServedProfileDecorItem } from './profile-decor';
+import type { ServedProfileDecorItem } from './profile-decor.js';
 
 export const RELATION_LEVELS = ['PUBLIC', 'COMMUNITY', 'ACQUAINTANCE', 'FRIEND', 'CLOSE', 'BLOOD'] as const;
 
