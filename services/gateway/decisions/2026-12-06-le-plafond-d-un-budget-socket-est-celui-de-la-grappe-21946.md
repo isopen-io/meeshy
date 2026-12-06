@@ -124,6 +124,22 @@ d'une grappe demanderait un balayage Redis par question. Une méthode qui rendra
 désormais le cache de seaux du **module** : une ressource de processus a besoin
 d'un réarmement explicite là où un champ d'instance se renouvelait avec son objet.
 
+### Le cliquet balaie la POPULATION, pas la table
+
+**Huit budgets de production vivent hors de `SOCKET_RATE_LIMITS`**, déclarés chez
+leur handler — `socket:comment:{reaction,reaction-replay,sync}`,
+`socket:post:{reaction,reaction-replay,room}`, `socket:e2ee:signal`,
+`socket:e2ee:verification` — et ils passent par le MÊME `spend`, donc par la même
+identité de fenêtre et le même cache clé par `keyPrefix`. Un cliquet qui ne
+balaierait que la table serait vert sur chacun d'eux.
+
+Il balaie donc les **littéraux du source** (55 budgets relevés), et sa limite est
+écrite : un budget dont le `keyPrefix` n'est pas un littéral n'est pas jugé.
+Le relevé est une **LISTE dédoublonnée par SITE**, jamais une carte clé par
+`keyPrefix` — dédoublonner par la clé dont on teste l'unicité fait disparaître la
+collision qu'on cherche, et c'est une mutation qui l'a appris (le témoin restait
+vert).
+
 ## La preuve, en DEUX témoins dont aucun ne subsume l'autre
 
 C'est la découverte de méthode du lot, et elle a été **mesurée par mutation** :

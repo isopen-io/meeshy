@@ -27,6 +27,8 @@
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
+import { readdirSync, readFileSync } from 'fs';
+import { join } from 'path';
 
 jest.mock('../logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
@@ -87,5 +89,125 @@ describe('L’identité d’une fenêtre impose un plancher à tout budget (#219
       .map(([prefixe, noms]) => `${prefixe} ← ${noms.join(', ')}`);
 
     expect(partages).toEqual([]);
+  });
+});
+
+/**
+ * LA TABLE N'EST PAS LA POPULATION — et c'est la leçon 261 appliquée à ce lot.
+ *
+ * Les quatre témoins ci-dessus balaient `SOCKET_RATE_LIMITS`, donc ils portent
+ * deux affirmations : « ces budgets tiennent l'invariant » (vérifiable) et « ce
+ * sont les budgets du dépôt » (**faux**). Mesuré : **huit** budgets de
+ * production vivent HORS de la table, déclarés chez leur handler —
+ * `socket:comment:{reaction,reaction-replay,sync}`,
+ * `socket:post:{reaction,reaction-replay,room}`, `socket:e2ee:signal`,
+ * `socket:e2ee:verification` — et ils passent par le MÊME `spend`, donc par la
+ * même identité de fenêtre et le même cache de seaux clé par `keyPrefix`.
+ *
+ * Un seau étant caché par son SEUL `keyPrefix`, deux budgets qui le partagent
+ * partagent leur fenêtre ET leur plafond : le premier à construire gagne, et
+ * impose son `maxRequests` à l'autre **en silence**. L'unicité doit donc se
+ * vérifier sur l'UNION, jamais sur la table.
+ *
+ * Le balayage lit les LITTÉRAUX du source : c'est ce qui est décidable
+ * statiquement, et un budget composé par un appel resterait invisible. La
+ * limite est écrite plutôt que tue — un budget dont `keyPrefix` n'est pas un
+ * littéral ne serait pas jugé ici.
+ */
+describe('l’invariant tient sur TOUS les budgets, pas sur la seule table (#21946)', () => {
+  const racine = join(__dirname, '..', '..');
+
+  const sourcesDeProduction = (): readonly string[] => {
+    const trouves: string[] = [];
+    const descendre = (dossier: string): void => {
+      for (const entree of readdirSync(dossier, { withFileTypes: true })) {
+        const chemin = join(dossier, entree.name);
+        if (entree.isDirectory()) {
+          if (entree.name === 'node_modules' || entree.name === '__tests__') continue;
+          descendre(chemin);
+          continue;
+        }
+        if (!entree.name.endsWith('.ts') || entree.name.endsWith('.test.ts')) continue;
+        trouves.push(chemin);
+      }
+    };
+    descendre(racine);
+    return trouves;
+  };
+
+  type BudgetReleve = { readonly keyPrefix: string; readonly windowMs: number | null; readonly fichier: string };
+
+  const relever = (): readonly BudgetReleve[] => {
+    const motifs = [
+      /\{[^{}]*maxRequests\s*:[^{}]*keyPrefix\s*:\s*'([^']+)'[^{}]*\}/g,
+      /\{[^{}]*keyPrefix\s*:\s*'([^']+)'[^{}]*maxRequests\s*:[^{}]*\}/g,
+    ];
+    // UNE LISTE, PAS UNE CARTE — et c'est le défaut que ce commentaire existe
+    // pour empêcher de rejouer.
+    //
+    // Le premier jet de ce balayage dédoublonnait par `keyPrefix`, c'est-à-dire
+    // **par la clé dont il teste l'unicité** : un budget hors table qui
+    // reprenait le préfixe d'un budget de la table ÉCRASAIT l'autre entrée, et
+    // la collision disparaissait du relevé qui devait la voir. Mesuré par
+    // mutation — le témoin de collision restait VERT. Un instrument qui
+    // normalise la propriété qu'il mesure ne la mesure plus.
+    const releves: BudgetReleve[] = [];
+    const vus = new Set<string>();
+    for (const fichier of sourcesDeProduction()) {
+      const source = readFileSync(fichier, 'utf-8');
+      for (const motif of motifs) {
+        motif.lastIndex = 0;
+        let trouve: RegExpExecArray | null;
+        while ((trouve = motif.exec(source)) !== null) {
+          // Les deux motifs décrivent le même littéral dans les deux ordres de
+          // champs : on dédoublonne par SITE (fichier + préfixe), jamais par
+          // préfixe seul.
+          const site = `${fichier}::${trouve[1]}`;
+          if (vus.has(site)) continue;
+          vus.add(site);
+          const fenetre = /windowMs\s*:\s*([0-9_]+)/.exec(trouve[0]);
+          releves.push({
+            keyPrefix: trouve[1],
+            windowMs: fenetre ? Number(fenetre[1].replace(/_/g, '')) : null,
+            fichier,
+          });
+        }
+      }
+    }
+    return releves;
+  };
+
+  it('le balayage trouve au moins les budgets de la table — sinon il ne balaie rien', () => {
+    const releves = relever();
+    expect(releves.length).toBeGreaterThanOrEqual(budgets.length);
+  });
+
+  it('il trouve bien des budgets DÉCLARÉS HORS de la table', () => {
+    const horsTable = relever().filter((b) => !b.fichier.endsWith('socket-rate-limiter.ts'));
+
+    // Si ce compte tombe à zéro, c'est que le balayage a cessé de voir les
+    // handlers — pas que les budgets ont déménagé.
+    expect(horsTable.length).toBeGreaterThan(0);
+  });
+
+  it('aucun budget du dépôt ne descend sous la granularité de l’identité de fenêtre', () => {
+    const trop_courts = relever()
+      .filter((b) => b.windowMs !== null && b.windowMs < GRANULARITE_DE_L_IDENTITE_MS)
+      .map((b) => `${b.keyPrefix} (${b.windowMs} ms, ${b.fichier})`);
+
+    expect(trop_courts).toEqual([]);
+  });
+
+  it('aucun keyPrefix n’est déclaré deux fois dans le dépôt', () => {
+    const parPrefixe = new Map<string, string[]>();
+    for (const budget of relever()) {
+      parPrefixe.set(budget.keyPrefix, [...(parPrefixe.get(budget.keyPrefix) ?? []), budget.fichier]);
+    }
+
+    const collisions = [...parPrefixe.entries()]
+      .filter(([, fichiers]) => fichiers.length > 1)
+      .map(([prefixe, fichiers]) => `${prefixe} ← ${fichiers.join(', ')}`);
+
+    expect(collisions).toEqual([]);
   });
 });

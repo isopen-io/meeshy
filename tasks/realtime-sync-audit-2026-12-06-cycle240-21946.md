@@ -153,6 +153,41 @@ l'autre en silence.
   la même identité. Le rouge accusait l'identité de fenêtre, qui est juste. Il a
   fallu **laisser la fenêtre expirer**.
 
+### 3 bis. La TABLE n'est pas la POPULATION — et mon propre cliquet l'ignorait
+
+Le premier jet du cliquet d'identité de fenêtre balayait `SOCKET_RATE_LIMITS`.
+Il portait donc les deux affirmations de la leçon 261 : « ces budgets tiennent
+l'invariant » (vérifiable) et « ce sont les budgets du dépôt » — **faux**.
+Mesuré : **huit** budgets de production vivent hors de la table, déclarés chez
+leur handler (`socket:comment:*`, `socket:post:*`, `socket:e2ee:*`), et ils
+passent par le même `spend`, donc par la même identité de fenêtre et le même
+cache clé par `keyPrefix`.
+
+Les huit tiennent l'invariant aujourd'hui (60 s, préfixes distincts). Le cliquet
+balaie désormais les **littéraux du source** (55 budgets), et sa limite est
+écrite : un budget composé par un appel resterait invisible.
+
+> **J'ai écrit le cliquet d'un lot sur la table que le lot avait sous les yeux,
+> pas sur la population que le lot gouverne.** Le code porté était juste ; c'est
+> la garde qui était trop étroite, et une garde trop étroite est verte.
+
+### 3 ter. Et l'instrument dédoublonnait par la clé dont il testait l'unicité
+
+Deux mutations ont été passées au cliquet élargi. « Un budget hors table sous la
+seconde » l'a fait rougir. « Un budget hors table qui reprend le préfixe d'un
+budget de la table » **est passée VERTE** : le relevé était une `Map` clé par
+`keyPrefix`, donc la collision **écrasait** l'entrée qu'elle devait révéler, et
+le survivant appartenait au fichier que le filtre excluait.
+
+> **Un instrument qui NORMALISE la propriété qu'il mesure ne la mesure plus.**
+> Le relevé est devenu une LISTE dédoublonnée par SITE (fichier + préfixe), et
+> le témoin compare les préfixes entre eux au lieu de les comparer à la table.
+
+Deux fois dans le même cycle, donc, le défaut était dans le témoin et non dans le
+code — et les deux fois il se présentait en VERT. C'est l'argument le plus
+concret pour la mutation systématique : elle est le seul instrument qui interroge
+l'instrument.
+
 ### 4. Et un défaut de mon propre portage, trouvé par un témoin hérité
 
 Sur une clé absente, le magasin répond `{ count: 0, resetAt: now }` pour dire
@@ -174,7 +209,8 @@ témoin de contrat*.
 | les deux suites unitaires du limiteur | **25/25** et **29/29** |
 | `message-send-budget` + `reaction-budget` + cliquet de double #22029 | **29/29** |
 | suite ENTIÈRE de la passerelle | voir le commentaire de clôture de l'issue |
-| mutations (3 écrites, 2 rougissent, 1 instructive) | § « ce que le cycle a appris » |
+| `socket-rate-limiter-window-identity-21946` élargi au BALAYAGE du source | **8/8** (55 budgets relevés, 8 hors table) |
+| mutations (5 écrites, 3 rougissent, 2 instructives) | § « ce que le cycle a appris » |
 
 ## Suivis ouverts
 
