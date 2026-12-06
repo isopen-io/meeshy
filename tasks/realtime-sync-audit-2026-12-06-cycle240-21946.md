@@ -360,6 +360,147 @@ fichiers touchés en même temps que les tailles des fichiers NEUFS. **La questi
 « ai-je grossi un fichier déjà hors budget ? » se pose à `git diff --numstat`, et
 elle se pose à chaque lot, pas aux lots qui semblent gros.**
 
+## L'audit adversarial avait raison SIX fois, et le pire constat n'était dans aucune de mes huit questions
+
+#21946 classe ce lot « contrôle d'accès/protocole » et exige l'agent
+`auditeur-adversarial` ; le `CLAUDE.md` racine l'exige pour l'authentification,
+et `SOCKET_AUTH` (10/min, « prevents credential stuffing via WS ») en est une.
+Je lui ai posé huit angles d'attaque nommés. **Il a écrit cinq témoins, dont
+quatre TOMBAIENT contre le code livré** — et le constat le plus coûteux ne
+répond à aucune des huit questions.
+
+### 1. La dégradation gardait les ERREURS, pas le TEMPS
+
+C'est le défaut que je n'avais pas vu, et il est de MA décision, pas d'un détail
+d'implémentation. Toute l'architecture à deux couches existe pour qu'un Redis
+indisponible ne retire pas le plafond. Elle le fait pour un Redis **mort** — qui
+rejette tout de suite (`enableOfflineQueue: false`, `maxRetriesPerRequest: 1`)
+et dont le `catch` rend `null`. Elle ne le faisait pas pour un Redis **vivant et
+non réactif** : fsync d'AOF, réécriture, `KEYS` d'un voisin, swap. La connexion
+reste écrivable, la commande part, et **rien ne la rappelle** — aucun
+`commandTimeout`, aucune échéance.
+
+Mesuré sous `DEBUG SLEEP 3` : **2 852 ms sur un seul `spend`**. Les chemins
+concernés sont les plus chauds du produit : `CALL_ICE_CANDIDATE` (150/5 s — un
+flush de gathering fait quinze à vingt-cinq débits SÉRIALISÉS), `CALL_SIGNAL`,
+`TYPING_INDICATOR`, `LOCATION_LIVE_UPDATE`.
+
+> **Le lot argumentait sa propre non-fail-open par « au moment précis où la
+> passerelle est déjà fragile » — et un Redis LENT est ce moment, auquel il
+> venait d'ajouter un couplage synchrone.** L'argument était juste et sa mise en
+> œuvre le contredisait : j'avais raisonné sur la DISPONIBILITÉ du magasin, pas
+> sur sa LATENCE, alors que ma propre phrase nommait le mauvais moment.
+
+Et le tableau des budgets portait l'avertissement : le commentaire de
+`CALL_ICE_CANDIDATE` raconte un incident de production, « call killed 382 ms
+after connecting ». Le budget le plus sensible à la latence du dépôt est celui
+qui gagnait le plus d'allers-retours, et son commentaire le disait.
+
+Corrigé : les quatre appels de grappe sont bornés à **50 ms**, choisi sur ma
+propre mesure (plus de 400× le p95 de 0,115 ms, donc indéclenchable sur un
+magasin sain). Deux pièges dans la correction elle-même :
+
+- **`Promise.race` n'annule rien.** La promesse perdante continue et se règle
+  plus tard, sans observateur — et un rejet sans écouteur **termine le
+  processus** sous Node 22. Le `.catch` est la moitié obligatoire de l'échéance,
+  pas une précaution ; c'est la leçon 230 du dépôt, rejouée dans un lot qui n'a
+  rien à voir avec elle.
+- **Renoncer n'empêche pas Redis de compter.** Le jeton peut être débité après
+  l'échéance ; nous le tenons alors pour non compté, ce qui est le sens SÛR
+  (le rendu saute la grappe), jamais l'inverse.
+
+### 2. Un débit que la grappe n'avait pas compté se rendait quand même à la grappe
+
+`RateLimitSpend` ne portait aucune trace de ce que la couche partagée avait
+fait. `giveBack` ne gardait que l'identité de fenêtre, puis appelait
+`releaseClusterWindow` **inconditionnellement**. Scénario mesuré : A débite
+pendant un accroc Redis (local 1, grappe 0), B débite ses trois jetons (grappe
+pleine), A détecte un rejeu et rend — **grappe = 2**, et une passerelle C
+obtient un quatrième geste accepté sous un plafond de 3.
+
+> **C'est la doctrine que le fichier CITE, trois lignes plus haut** — « un débit
+> que le magasin n'a pas compté ne se rend jamais » (#20795). Je l'avais recopiée
+> en commentaire au-dessus d'un code qui ne pouvait pas la respecter : rien dans
+> le verdict ne disait ce que la grappe avait fait. **Citer une doctrine n'est pas
+> l'appliquer, et un commentaire juste posé sur un code qui ne peut pas le tenir
+> se relit comme une garde.**
+
+Corrigé par `clusterCounted` sur `RateLimitSpend`, et `giveBack` prend le DÉBIT
+au lieu de sa seule fenêtre.
+
+### 3. Quatre affirmations fausses, dont la PRÉMISSE du lot
+
+Le lot corrige trois commentaires menteurs et en a introduit quatre. La pire :
+
+> « L'adaptateur Redis de Socket.IO est pourtant câblé, **donc la topologie que
+> le défaut suppose est celle que le dépôt déploie.** »
+
+**Faux.** `docker-compose.{prod,staging}.yml` déclarent la passerelle sous un
+`container_name` FIXE — ce qui interdit `--scale` — et aucun `replicas`
+n'existe dans le dépôt. **N = 1.** Le doc-comment de l'adaptateur dit lui-même
+« horizontal scaling is **opt-in** via REDIS_URL ».
+
+> **Un adaptateur câblé prouve que le code SUPPORTE une topologie, pas que le
+> dépôt la DÉPLOIE.** Le défaut a donc deux moitiés, et une seule est à l'œuvre
+> aujourd'hui : le REDÉPLOIEMENT (réel) et le MULTI-INSTANCE (latent). Le
+> portage reste juste ; son récit était gonflé d'un facteur que personne
+> n'aurait vérifié.
+
+Et il faut dire où cette phrase a été écrite : **dans le document qui dénonce la
+même faute trois paragraphes plus haut**, à propos des trois commentaires qui
+annonçaient un Redis inexistant. J'ai relu mon diff contre la règle et j'ai
+produit la règle violée dans le même fichier — c'est la forme exacte du constat
+du cycle 202 (« écrire une règle ne l'applique pas au lot qui l'écrit »).
+
+Les trois autres : « posé une fois au démarrage (`server.ts`) » alors que
+l'unique appelant est `MeeshySocketIOHandler` ; « un rendu vers une fenêtre
+expirée ne trouve plus de clé » alors que la durée de vie est posée au PREMIER
+débit, donc la clé survit à sa fenêtre (la sûreté vient de la garde d'horloge,
+pas de l'expiration) ; et un compte qui se contredisait **dans le même
+document** — « 2 appelants de production » puis « les trois appelants ».
+
+### 4. « 48 budgets » étaient 56, dont deux E2EE
+
+`SOCKET_RATE_LIMITS` en porte 48 — et huit autres sont déclarés HORS du tableau
+et passés au même limiteur : trois dans `PostReactionHandler`, trois dans
+`CommentReactionHandler`, `E2EE_SIGNAL_SOCKET_RATE_LIMIT` et
+`E2EE_VERIFICATION_SOCKET_RATE_LIMIT`.
+
+> J'ai compté la TABLE, pas les APPELANTS. C'est la leçon 261 du dépôt — une
+> énumération porte deux affirmations, et seule la première est vérifiée — et
+> elle coûte plus cher ici qu'ailleurs : **deux des huit budgets omis sont des
+> budgets E2EE**, sur un lot qu'on fait justement relire par un auditeur de
+> contrôle d'accès. Sous-estimer la surface qu'on soumet à un audit en diminue
+> la valeur.
+
+### 5 et 6. Deux pièges armés, soldés
+
+La dépendance aux **horloges synchronisées** n'était écrite nulle part : δ ≥
+`windowMs` entre deux passerelles ⇒ le partage ne se produit plus jamais et le
+plafond redevient celui du processus, **silencieusement**. Écrite, avec ce que le
+plafond VAUT quand elle est violée. Et la **clé de cache des seaux** ne portait
+que le préfixe là où l'identité d'un seau est (préfixe, plafond, fenêtre) : deux
+budgets de même préfixe auraient partagé le plafond du premier construit. Aucun
+doublon aujourd'hui (55 mesurés) — piège, pas panne.
+
+### Ce que ce passage a appris sur l'audit lui-même
+
+**Six constats sur huit angles, et le plus grave était hors de mes huit
+questions.** Mes angles portaient tous sur la CORRECTION du débit — composition,
+dérive, collision, rendu. Aucun ne demandait « combien de temps ce chemin peut-il
+prendre ? ».
+
+> **Un auditeur à qui l'on donne la liste de ses angles rend ces angles, plus ce
+> qu'il voit en passant** — et ce qu'il voit en passant vaut parfois plus que la
+> liste. La liste sert à ne pas rater l'évident ; elle ne remplace pas le mandat
+> « casse ce lot ». Les deux se posent ensemble, et c'est le mandat qui a rendu
+> le constat n° 1.
+
+Et **j'ai vérifié ses constats avant de les suivre** : la topologie
+(`container_name` fixe, aucun `replicas`), le `server.ts`, le 2/3, les huit
+budgets hors table. Tous exacts. Un rapport d'agent est un rapport, pas une
+mesure — mais celui-là tenait sur les quatre points que j'ai rejoués.
+
 ## `dev` fusionnée, et pourquoi la mesure tient
 
 Directive 2026-11-15 : la branche doit CONTENIR la tête de `dev` avant la PR, et
@@ -380,6 +521,11 @@ SHA de `dev` contenu : `4a4ca7fe9`.
 
 ## Suivis ouverts
 
+- **Suivi de l'audit, point S6** (écrit sur place, sans issue) : la décision ne
+  dit pas que l'alignement sur l'époque **corrèle** la frontière de TOUS les
+  sujets de la flotte — son texte ne traite que le cas d'un abuseur isolé. Pour
+  un seau qui borne l'épuisement de ressource, la synchronisation des frontières
+  n'est pas neutre, et c'est à instruire le jour où l'on déploie N > 1.
 - **#22161** (neuf) — les onze doubles INJECTÉS du limiteur, qui échappent au
   cliquet de #22029 par sa limite écrite, avec le helper qui les convertit.
 - **Le cliquet du double ne juge pas les SIGNATURES** (écrit sur place, dans
