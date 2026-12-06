@@ -66,17 +66,17 @@ extension UniversalComposerBar {
         .accessibilityLabel(String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main))
     }
 
-    /// La page d'un onglet du tiroir (#22111). Stickers et Emoji ouvrent encore
-    /// leur sélecteur ; leur contenu rejoint le tiroir au lot suivant (#21962).
+    /// La page d'un onglet du tiroir (#22111). Stickers et Emoji portent leur
+    /// contenu (#22112) : on y choisit sans quitter le tiroir.
     @ViewBuilder
     private func drawerPage(_ tab: ComposerDrawerTab, offer: ComposerAttachmentOffer) -> some View {
         switch tab {
         case .recents:
             recentMediaPage
         case .stickers:
-            drawerTileGrid([.sticker])
+            stickerPage
         case .emoji:
-            drawerTileGrid([.emoji])
+            emojiPage
         case .plus:
             drawerTileGrid(ComposerDrawerTabs.plusTiles(offer: offer))
         }
@@ -98,6 +98,36 @@ extension UniversalComposerBar {
                 attachedAssetIds: recentAttachedAssetIds
             )
         }
+    }
+
+    /// La feuille unique des stickers (#9189), posée dans l'onglet : son
+    /// en-tête cède au tiroir, et le choix part vers l'hôte, qui le pose dans
+    /// la zone d'attachement. Le tiroir reste ouvert pour le suivant.
+    @ViewBuilder
+    private var stickerPage: some View {
+        if let choose = resolvedOnStickerChoice {
+            MeeshyStickerSheet(destination: StickerSheetDestination(diesCut: true) { choice in
+                onAnyInteraction?()
+                HapticFeedback.light()
+                choose(choice)
+            }, accentColor: servedAccentHex)
+            .environment(\.meeshySheetClose, { closeAttachMenu() })
+        }
+    }
+
+    /// La grille d'emojis du kit : l'emoji choisi s'écrit dans le champ, le
+    /// tiroir reste ouvert pour le suivant.
+    private var emojiPage: some View {
+        EmojiKeyboardPanel(style: style == .dark ? .dark : .light) { emoji in
+            onAnyInteraction?()
+            appendEmoji(emoji)
+        }
+    }
+
+    /// Le seul site qui écrit un emoji choisi dans le champ : l'onglet Emoji et
+    /// l'emoji injecté par l'hôte.
+    func appendEmoji(_ emoji: String) {
+        text += emoji
     }
 
     private func drawerTileGrid(_ kinds: [ComposerAttachmentTileKind]) -> some View {
@@ -222,8 +252,8 @@ extension UniversalComposerBar {
             poll: onPollRequest != nil,
             location: showLocation && onLocationRequest != nil,
             voice: resolvedShowVoice,
-            emoji: showEmoji && onRequestTextEmoji != nil,
-            sticker: resolvedOnStickerPicker != nil
+            emoji: showEmoji,
+            sticker: resolvedOnStickerChoice != nil
         )
     }
 
@@ -232,7 +262,7 @@ extension UniversalComposerBar {
     }
 
     /// Une tuile qui rend une pièce laisse le tiroir ouvert : la feuille du système monte par-dessus et, à son
-    /// retour, le tiroir est là (#22110). Celle qui prend sa place (vocal, emoji) le referme d'abord.
+    /// retour, le tiroir est là (#22110). Celle qui prend sa place (le vocal) le referme d'abord.
     private func carouselAction(for kind: ComposerAttachmentTileKind) -> () -> Void {
         let open = carouselDoor(for: kind)
         return ComposerDrawerAfterPick.keepsOpen(tile: kind) ? open : { fire(open) }
@@ -248,8 +278,6 @@ extension UniversalComposerBar {
         case .poll: return { onPollRequest?() }
         case .location: return { onLocationRequest?() }
         case .voice: return { startRecording() }
-        case .emoji: return { onRequestTextEmoji?() }
-        case .sticker: return { resolvedOnStickerPicker?() }
         }
     }
 
@@ -439,8 +467,7 @@ struct ComposerDrawerTile: Identifiable {
     var id: ComposerAttachmentTileKind { kind }
 }
 
-/// La grille des tuiles d'une page du tiroir (Plus, et Stickers / Emoji tant
-/// que leur contenu n'y vit pas) : quatre colonnes, disques du (+).
+/// La grille des tuiles de l'onglet Plus : quatre colonnes, disques du (+).
 struct ComposerDrawerTileGrid: View {
     let tiles: [ComposerDrawerTile]
     let labelColor: Color

@@ -2,7 +2,8 @@ import Foundation
 import MeeshyUI
 
 /// Une tuile du panneau du (+). La valeur brute est l'identité stable de la
-/// tuile dans le carrousel.
+/// tuile dans le carrousel. Ni sticker ni emoji : ils se choisissent dans
+/// leurs onglets du tiroir (#22112, loi 1 — une porte par feature).
 nonisolated enum ComposerAttachmentTileKind: String, Hashable, CaseIterable {
     case photo
     case camera
@@ -12,8 +13,6 @@ nonisolated enum ComposerAttachmentTileKind: String, Hashable, CaseIterable {
     case poll
     case location
     case voice
-    case emoji
-    case sticker
 }
 
 /// Ce que l'hôte sait ouvrir. Chaque booléen est une porte : fermée, sa tuile
@@ -32,7 +31,9 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
     var poll: Bool
     var location: Bool
     var voice: Bool
+    /// L'onglet Emoji : la grille du kit, qui écrit dans le champ.
     var emoji: Bool
+    /// L'onglet Stickers : la feuille unique du produit, dont le choix rejoint l'hôte.
     var sticker: Bool
 }
 
@@ -41,10 +42,10 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
 ///
 /// L'ordre est celui du web (`composer-attachment-panel.tsx`) et de l'Android
 /// (`ComposerAttachmentLadder.kt`) : photo, caméra, fichier, contact,
-/// sondage, position, vocal, emoji, sticker. « Sources » suit « Fichier » : le
-/// sélecteur du système s'ouvre en un geste, la feuille Sources a sa tuile (#22001). Caméra et Sticker sont revenus dans le
-/// panneau (#21998, qui revient sur #9173) ; leurs portes de la barre du haut
-/// restent. Testée dans `ComposerAttachmentLadderTests`.
+/// sondage, position, vocal. « Sources » suit « Fichier » : le sélecteur du
+/// système s'ouvre en un geste, la feuille Sources a sa tuile (#22001).
+/// Stickers et emojis ont quitté les tuiles pour leurs onglets (#22112).
+/// Testée dans `ComposerAttachmentLadderTests`.
 nonisolated enum ComposerAttachmentLadder {
     static func tiles(_ offer: ComposerAttachmentOffer) -> [ComposerAttachmentTileKind] {
         ComposerAttachmentTileKind.allCases.filter { isOffered($0, by: offer) }
@@ -60,8 +61,6 @@ nonisolated enum ComposerAttachmentLadder {
         case .poll: return offer.poll
         case .location: return offer.location
         case .voice: return offer.voice
-        case .emoji: return offer.emoji
-        case .sticker: return offer.sticker
         }
     }
 }
@@ -79,8 +78,6 @@ nonisolated extension ComposerAttachmentTileKind {
         case .poll: return "chart.bar.fill"
         case .location: return "location.fill"
         case .voice: return "mic.fill"
-        case .emoji: return "face.smiling.fill"
-        case .sticker: return "rectangle.portrait.on.rectangle.portrait.angled"
         }
     }
 
@@ -94,8 +91,6 @@ nonisolated extension ComposerAttachmentTileKind {
         case .poll: return MeeshyColors.tileTealHex
         case .location: return MeeshyColors.tileEmeraldHex
         case .voice: return "E74C3C"
-        case .emoji: return "FF9F43"
-        case .sticker: return "6C5CE7"
         }
     }
 
@@ -109,8 +104,6 @@ nonisolated extension ComposerAttachmentTileKind {
         case .poll: return String(localized: "composer.attach.poll", defaultValue: "Sondage", bundle: .main)
         case .location: return String(localized: "composer.attach.location", defaultValue: "Position", bundle: .main)
         case .voice: return String(localized: "composer.attach.voice", defaultValue: "Vocal", bundle: .main)
-        case .emoji: return String(localized: "composer.attach.emoji", defaultValue: "Emoji", bundle: .main)
-        case .sticker: return String(localized: "composer.attach.sticker", defaultValue: "Sticker", bundle: .main)
         }
     }
 }

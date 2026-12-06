@@ -46,7 +46,7 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tiles_everyDoorOpen_listsAllTilesInWebOrder() {
         XCTAssertEqual(
             tiles(makeOffer()),
-            [.photo, .camera, .file, .sources, .contact, .poll, .location, .voice, .emoji, .sticker]
+            [.photo, .camera, .file, .sources, .contact, .poll, .location, .voice]
         )
     }
 
@@ -70,35 +70,28 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tiles_cameraDoorClosed_removesCameraOnly() {
         XCTAssertEqual(
             tiles(makeOffer(camera: false)),
-            [.photo, .file, .sources, .contact, .poll, .location, .voice, .emoji, .sticker]
-        )
-    }
-
-    func test_tiles_stickerDoorClosed_removesStickerOnly() {
-        XCTAssertEqual(
-            tiles(makeOffer(sticker: false)),
-            [.photo, .camera, .file, .sources, .contact, .poll, .location, .voice, .emoji]
+            [.photo, .file, .sources, .contact, .poll, .location, .voice]
         )
     }
 
     func test_tiles_fileDoorClosed_removesFileOnly() {
         XCTAssertEqual(
             tiles(makeOffer(file: false)),
-            [.photo, .camera, .sources, .contact, .poll, .location, .voice, .emoji, .sticker]
+            [.photo, .camera, .sources, .contact, .poll, .location, .voice]
         )
     }
 
     func test_tiles_contactDoorClosed_removesContactOnly() {
         XCTAssertEqual(
             tiles(makeOffer(contact: false)),
-            [.photo, .camera, .file, .sources, .poll, .location, .voice, .emoji, .sticker]
+            [.photo, .camera, .file, .sources, .poll, .location, .voice]
         )
     }
 
     func test_tiles_pollDoorClosed_removesPollOnly() {
         XCTAssertEqual(
             tiles(makeOffer(poll: false)),
-            [.photo, .camera, .file, .sources, .contact, .location, .voice, .emoji, .sticker]
+            [.photo, .camera, .file, .sources, .contact, .location, .voice]
         )
     }
 
@@ -113,28 +106,21 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tiles_locationDoorClosed_removesLocationOnly() {
         XCTAssertEqual(
             tiles(makeOffer(location: false)),
-            [.photo, .camera, .file, .sources, .contact, .poll, .voice, .emoji, .sticker]
+            [.photo, .camera, .file, .sources, .contact, .poll, .voice]
         )
     }
 
     func test_tiles_voiceDoorClosed_removesVoiceOnly() {
         XCTAssertEqual(
             tiles(makeOffer(voice: false)),
-            [.photo, .camera, .file, .sources, .contact, .poll, .location, .emoji, .sticker]
-        )
-    }
-
-    func test_tiles_emojiDoorClosed_removesEmojiOnly() {
-        XCTAssertEqual(
-            tiles(makeOffer(emoji: false)),
-            [.photo, .camera, .file, .sources, .contact, .poll, .location, .voice, .sticker]
+            [.photo, .camera, .file, .sources, .contact, .poll, .location]
         )
     }
 
     func test_tiles_photoLibraryDoorClosed_removesPhotoOnly() {
         XCTAssertEqual(
             tiles(makeOffer(photoLibrary: false)),
-            [.camera, .file, .sources, .contact, .poll, .location, .voice, .emoji, .sticker]
+            [.camera, .file, .sources, .contact, .poll, .location, .voice]
         )
     }
 
@@ -143,7 +129,7 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tiles_recentMediaStripPresent_removesPhotoTile() {
         XCTAssertEqual(
             tiles(makeOffer(recentMediaStrip: true)),
-            [.camera, .file, .sources, .contact, .poll, .location, .voice, .emoji, .sticker]
+            [.camera, .file, .sources, .contact, .poll, .location, .voice]
         )
     }
 
@@ -167,7 +153,7 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tiles_sourcesDoorClosed_removesSourcesOnly() {
         XCTAssertEqual(
             tiles(makeOffer(sources: false)),
-            [.photo, .camera, .file, .contact, .poll, .location, .voice, .emoji, .sticker]
+            [.photo, .camera, .file, .contact, .poll, .location, .voice]
         )
     }
 
@@ -197,6 +183,22 @@ final class ComposerAttachmentLadderTests: XCTestCase {
 
     // MARK: - Identité stable des tuiles
 
+    /// #22112 : stickers et emojis se choisissent dans LEUR onglet ; une tuile
+    /// de plus serait une seconde porte vers la même feature (loi 1).
+    func test_tileKinds_neverCarryStickerOrEmoji_theyLiveInTheirTabs() {
+        let kinds = ComposerAttachmentTileKind.allCases.map(\.rawValue)
+        XCTAssertFalse(kinds.contains("sticker"))
+        XCTAssertFalse(kinds.contains("emoji"))
+    }
+
+    func test_tabs_stickerDoorClosed_removesStickersTabOnly() {
+        XCTAssertEqual(tabs(makeOffer(recentMediaStrip: true, sticker: false)), [.recents, .emoji, .plus])
+    }
+
+    func test_tabs_emojiDoorClosed_removesEmojiTabOnly() {
+        XCTAssertEqual(tabs(makeOffer(recentMediaStrip: true, emoji: false)), [.recents, .stickers, .plus])
+    }
+
     func test_tiles_everyDoorOpen_hasNoDuplicate() {
         let all = tiles(makeOffer())
         XCTAssertEqual(Set(all).count, all.count)
@@ -216,11 +218,11 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     private var conversationOffer: ComposerAttachmentOffer { makeOffer(recentMediaStrip: true) }
 
     /// Fil de commentaires (`FeedCommentsSheet`) : photothèque avec récents,
-    /// fichier, position, vocal et la porte Sticker de l'environnement — ni
-    /// emoji, ni contact, ni sondage (relevé en recette le 2026-12-06).
+    /// fichier, position, vocal, la porte Sticker de l'environnement et la
+    /// grille d'emojis que la barre porte elle-même (#22112) — ni contact, ni
+    /// sondage (relevé en recette le 2026-12-06).
     private var commentsOffer: ComposerAttachmentOffer {
-        makeOffer(recentMediaStrip: true, camera: false, sources: false, contact: false,
-                  poll: false, emoji: false)
+        makeOffer(recentMediaStrip: true, camera: false, sources: false, contact: false, poll: false)
     }
 
     /// Story (`StoryViewerView+CanvasComposerBar`) : photothèque sans bande,
@@ -229,10 +231,11 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         makeOffer(camera: false, sources: false, contact: false, poll: false, sticker: false)
     }
 
-    /// Profil (`ProfileQuickComposer`) : photothèque sans bande et fichier.
+    /// Profil (`ProfileQuickComposer`) : photothèque sans bande, fichier et la
+    /// grille d'emojis de la barre.
     private var profileOffer: ComposerAttachmentOffer {
         makeOffer(camera: false, sources: false, contact: false, poll: false,
-                  location: false, voice: false, emoji: false, sticker: false)
+                  location: false, voice: false, sticker: false)
     }
 
     func test_tabs_conversation_servesRecentsStickersEmojiPlus() {
@@ -246,8 +249,8 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         XCTAssertEqual(plus(conversationOffer), [.file, .sources, .contact, .poll, .location])
     }
 
-    func test_tabs_comments_servesRecentsStickersAndPlus() {
-        XCTAssertEqual(tabs(commentsOffer), [.recents, .stickers, .plus])
+    func test_tabs_comments_servesRecentsStickersEmojiAndPlus() {
+        XCTAssertEqual(tabs(commentsOffer), [.recents, .stickers, .emoji, .plus])
         XCTAssertEqual(plus(commentsOffer), [.file, .location])
     }
 
@@ -257,8 +260,8 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         XCTAssertEqual(plus(storyOffer), [.photo, .file, .location])
     }
 
-    func test_tabs_profile_servesPlusOnly() {
-        XCTAssertEqual(tabs(profileOffer), [.plus])
+    func test_tabs_profile_servesEmojiAndPlus() {
+        XCTAssertEqual(tabs(profileOffer), [.emoji, .plus])
         XCTAssertEqual(plus(profileOffer), [.photo, .file])
     }
 
@@ -275,8 +278,6 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         let all = plus(conversationOffer)
         XCTAssertFalse(all.contains(.camera))
         XCTAssertFalse(all.contains(.voice))
-        XCTAssertFalse(all.contains(.emoji))
-        XCTAssertFalse(all.contains(.sticker))
     }
 
     func test_tabs_haveDistinctNonEmptyLabels() {

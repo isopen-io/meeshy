@@ -143,8 +143,8 @@ extension ConversationView {
             onSourcesRequest: guestDoor(ConversationFileDoor.offersSources(allowance: allowance, isGuest: anonymousSession != nil)) { composerState.showSourcesSheet = true },
             onContactPicker: guestDoor(allowance.offersContactsAndPlaces) { composerState.showContactPicker = true },
             onShowAttachments: { closeComposerEmojiPanel() },
-            onRequestTextEmoji: { toggleComposerEmojiPanel() },
             onRequestStickerPicker: guestDoor(allowance.offersVisualMedia) { composerState.showStickerPicker = true },
+            onStickerChoice: allowance.offersVisualMedia ? { stageDrawerSticker($0) } : nil,
             onSendTextSticker: textStickerDoor(allowance),
             onRecentMediaSelected: recentMediaPickDoor(allowance),
             onRecentMediaEdit: recentMediaEditDoor(allowance),
@@ -198,12 +198,6 @@ extension ConversationView {
         guard composerState.showTextEmojiPicker else { return }
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             composerState.showTextEmojiPicker = false
-        }
-    }
-
-    private func toggleComposerEmojiPanel() {
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            composerState.showTextEmojiPicker.toggle()
         }
     }
 

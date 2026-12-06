@@ -4,15 +4,16 @@ import MeeshyUI
 /// **Le tiroir du (+) reste ouvert pendant qu'on choisit** (#22110, tranche de
 /// #21962). Une tuile qui rend une pièce — directement ou au retour d'un
 /// sélecteur du système — laisse le tiroir ouvert : la pièce rejoint la zone
-/// d'attachement et l'on peut en choisir une autre. Seules les tuiles qui
-/// PRENNENT la place du tiroir le referment : la prise vocale occupe la rangée,
-/// le panneau d'emoji occupe le tiroir. Testée dans `ComposerDrawerAfterPickTests`.
+/// d'attachement et l'on peut en choisir une autre. Seule la tuile qui PREND
+/// la place du tiroir le referme : la prise vocale occupe la rangée. Stickers
+/// et emojis se choisissent dans leurs onglets, sans le quitter (#22112).
+/// Testée dans `ComposerDrawerAfterPickTests`.
 nonisolated enum ComposerDrawerAfterPick {
     static func keepsOpen(tile: ComposerAttachmentTileKind) -> Bool {
         switch tile {
-        case .voice, .emoji:
+        case .voice:
             return false
-        case .photo, .camera, .file, .sources, .contact, .poll, .location, .sticker:
+        case .photo, .camera, .file, .sources, .contact, .poll, .location:
             return true
         }
     }

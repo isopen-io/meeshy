@@ -23,6 +23,21 @@ extension ConversationView {
         }
     }
 
+    /// **Choisi dans l'onglet Stickers du tiroir** (#22112) : le sticker
+    /// rejoint la zone d'attachement comme une image préparée — la voie d'une
+    /// photo des récents — et le tiroir reste ouvert pour le suivant. La
+    /// feuille de la barre du haut, elle, continue d'ENVOYER (`sendStickerChoice`).
+    func stageDrawerSticker(_ choice: StickerSheetChoice) {
+        if case .emoji(let emoji) = choice { RecentEmojiStore.record([emoji]) }
+        Task {
+            guard let data = await CommentStickerPiece.imageData(for: choice) else {
+                FeedbackToastManager.shared.showError("Échec de l'envoi de la pièce jointe")
+                return
+            }
+            trackPreparation(AttachmentPreparationService.shared.prepareImageData(data, context: .message, accentColor: accentColor))
+        }
+    }
+
     /// **Un sticker de pack part comme un Mee** (#9190) : son image de repli —
     /// celle que le web joint aussi — et le descripteur `pack.<slug>.<clé>`,
     /// que le web redessine. Les octets viennent du cache des images ; une

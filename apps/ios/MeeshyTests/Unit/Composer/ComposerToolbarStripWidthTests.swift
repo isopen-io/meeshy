@@ -130,22 +130,27 @@ final class ComposerGlassDoorsTests: XCTestCase {
         XCTAssertFalse(toolbar.contains(".font(.callout.weight(.semibold))"), "Plus de trait semibold sur les portes de verre.")
     }
 
-    /// #22111 : le tiroir du (+) lit la loi de ses onglets. Sticker y a son
-    /// onglet, branché sur la MÊME porte que la barre du haut, qui reste ; la
-    /// caméra n'y a plus d'onglet ni de tuile (loi 3 : elle vit à l'angle de la
-    /// plaque). #22110 : un choix garde le tiroir ouvert.
+    /// #22111 : le tiroir du (+) lit la loi de ses onglets ; la caméra n'y a
+    /// plus d'onglet ni de tuile (loi 3 : elle vit à l'angle de la plaque).
+    /// #22110 : un choix garde le tiroir ouvert. #22112 : l'onglet Stickers
+    /// monte la feuille unique du produit, l'onglet Emoji la grille du kit ; le
+    /// sticker choisi part vers l'hôte (zone d'attachement), l'emoji dans le
+    /// champ, et aucun des deux ne referme le tiroir.
     func test_attachCarousel_servesCameraAndStickerThroughTheGlassDoors() throws {
         let attachments = try source("UniversalComposerBar+Attachments.swift")
         let toolbar = try source("UniversalComposerBar+Toolbar.swift")
         XCTAssertTrue(attachments.contains("ComposerDrawerTabs.tabs(offer: offer)"), "Le (+) lit la loi des onglets.")
         XCTAssertTrue(attachments.contains("ComposerDrawerTabs.plusTiles(offer: offer)"), "L'onglet Plus lit la loi de ses tuiles.")
         XCTAssertTrue(attachments.contains("camera: resolvedOnCamera != nil"), "La tuile Caméra suit la porte de la barre.")
-        XCTAssertTrue(attachments.contains("sticker: resolvedOnStickerPicker != nil"), "La tuile Sticker suit la porte de la barre.")
+        XCTAssertTrue(attachments.contains("sticker: resolvedOnStickerChoice != nil"), "L'onglet Stickers suit le puits de l'hôte.")
+        XCTAssertTrue(attachments.contains("emoji: showEmoji,"), "L'onglet Emoji suit la seule bascule emoji de la barre.")
         XCTAssertTrue(attachments.contains("case .camera: return { resolvedOnCamera?() }"), "La tuile Caméra ouvre la porte de la barre.")
-        XCTAssertTrue(attachments.contains("case .sticker: return { resolvedOnStickerPicker?() }"), "La tuile Sticker ouvre la porte de la barre.")
+        XCTAssertFalse(attachments.contains("case .sticker:"), "Plus de tuile Sticker : l'onglet suffit (loi 1).")
+        XCTAssertFalse(attachments.contains("onRequestTextEmoji"), "Plus de panneau emoji de l'hôte : l'onglet suffit (loi 1).")
+        XCTAssertTrue(attachments.contains("MeeshyStickerSheet("), "L'onglet Stickers monte la feuille unique du produit (#9189).")
+        XCTAssertTrue(attachments.contains("EmojiKeyboardPanel("), "L'onglet Emoji monte la grille du kit.")
         XCTAssertTrue(attachments.contains("ComposerDrawerAfterPick.keepsOpen(tile: kind) ? open : { fire(open) }"), "Le (+) lit la loi du tiroir après le choix (#22110).")
         XCTAssertTrue(ComposerDrawerAfterPick.keepsOpen(tile: .camera), "Caméra garde le tiroir ouvert (#22110).")
-        XCTAssertTrue(ComposerDrawerAfterPick.keepsOpen(tile: .sticker), "Sticker garde le tiroir ouvert (#22110).")
         XCTAssertTrue(toolbar.contains("if let openCamera = resolvedOnCamera"), "La porte Caméra de la barre reste.")
         XCTAssertTrue(toolbar.contains("if let openStickers = resolvedOnStickerPicker"), "La porte Sticker de la barre reste.")
     }

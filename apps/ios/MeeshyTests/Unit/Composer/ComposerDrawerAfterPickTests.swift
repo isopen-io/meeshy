@@ -3,13 +3,13 @@ import XCTest
 
 /// **Le tiroir du (+) reste ouvert pendant qu'on choisit** (#22110, tranche de
 /// #21962). Un choix fait dans le tiroir ou rendu par un sélecteur du système
-/// rejoint la zone d'attachement SANS refermer le tiroir ; seules les tuiles
-/// qui prennent la place du tiroir (la prise vocale, le panneau d'emoji) le
-/// referment.
+/// rejoint la zone d'attachement SANS refermer le tiroir ; seule la tuile
+/// qui prend la place du tiroir (la prise vocale) le referme. Stickers et
+/// emojis se choisissent dans leurs onglets, sans tuile (#22112).
 final class ComposerDrawerAfterPickTests: XCTestCase {
 
     func test_keepsOpen_systemPickerTiles_keepTheDrawer() {
-        let pickers: [ComposerAttachmentTileKind] = [.photo, .camera, .file, .sources, .contact, .poll, .location, .sticker]
+        let pickers: [ComposerAttachmentTileKind] = [.photo, .camera, .file, .sources, .contact, .poll, .location]
         for tile in pickers {
             XCTAssertTrue(ComposerDrawerAfterPick.keepsOpen(tile: tile), "\(tile) rend sa pièce au tiroir ouvert")
         }
@@ -19,13 +19,9 @@ final class ComposerDrawerAfterPickTests: XCTestCase {
         XCTAssertFalse(ComposerDrawerAfterPick.keepsOpen(tile: .voice))
     }
 
-    func test_keepsOpen_emoji_closesTheDrawer_emojiPanelTakesItsPlace() {
-        XCTAssertFalse(ComposerDrawerAfterPick.keepsOpen(tile: .emoji))
-    }
-
-    func test_keepsOpen_everyTile_hasAnAnswer_onlyTwoClose() {
+    func test_keepsOpen_everyTile_hasAnAnswer_onlyVoiceCloses() {
         let closing = ComposerAttachmentTileKind.allCases.filter { !ComposerDrawerAfterPick.keepsOpen(tile: $0) }
-        XCTAssertEqual(Set(closing), [.voice, .emoji])
+        XCTAssertEqual(Set(closing), [.voice])
     }
 }
 

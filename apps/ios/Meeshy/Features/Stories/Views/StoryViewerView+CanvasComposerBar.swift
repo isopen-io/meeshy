@@ -59,7 +59,6 @@ struct StoryComposerBarView: View {
     let sendComment: (_ text: String, _ effectFlags: Int?, _ parentId: String?, _ pendingMedia: PendingCommentMedia?, _ place: SharedPlace?) -> Void
 
     // Comment attachments + real voice capture (parity with feed/reels composer).
-    @State private var delays = DelayedActions()
     @State private var commentAttachments: [ComposerAttachment] = []
     @State private var showCommentPhotoPicker: Bool = false
     @State private var commentPhotoItems: [PhotosPickerItem] = []
@@ -267,17 +266,6 @@ struct StoryComposerBarView: View {
                 }
             },
             onAttachmentsVisibilityChange: { open in attachmentPanelOpen = open },
-            onRequestTextEmoji: {
-                isComposerEngaged = true
-                // Dismiss keyboard first, then show emoji panel
-                UIApplication.shared.sendAction(
-                    #selector(UIResponder.resignFirstResponder),
-                    to: nil, from: nil, for: nil
-                )
-                delays.run(after: .milliseconds(100)) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { showTextEmojiPicker = true }
-                }
-            },
             injectedEmoji: $emojiToInject,
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,

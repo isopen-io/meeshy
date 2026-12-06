@@ -202,14 +202,16 @@ struct UniversalComposerBar: View {
     /// ici ; `onShowAttachments` ne dit que l'ouverture.
     var onAttachmentsVisibilityChange: ((Bool) -> Void)? = nil
 
-    /// Called when user taps emoji icon in ladder — parent should show EmojiFullPickerSheet
-    var onRequestTextEmoji: (() -> Void)? = nil
-
     /// Tuile « Sticker » du carrousel (#4823) : l'hôte présente la palette de
     /// constructions (`StickerPickerView`) et ENVOIE ce qu'elle rend comme un
     /// message à part entière. Câblée par la conversation seule ; `nil` = pas
     /// de tuile (loi 4 : une porte sans effet n'est pas rendue).
     var onRequestStickerPicker: (() -> Void)? = nil
+
+    /// **L'onglet Stickers du tiroir** (#22112) : ce que l'auteur y choisit
+    /// part vers l'hôte, qui le pose dans SA zone d'attachement — le tiroir
+    /// reste ouvert. `nil` = pas d'onglet (loi 8).
+    var onStickerChoice: ((StickerSheetChoice) -> Void)? = nil
 
     /// **L'emplacement d'envoi devient un CADRE À MOTS** (#5326). L'hôte reçoit le gabarit choisi et le texte tapé,
     /// et les envoie comme un message-sticker (`ConversationView.sendTemplateSticker`).
@@ -420,6 +422,7 @@ struct UniversalComposerBar: View {
     @Environment(\.composerStickerDoor) var environmentStickerDoor
     var resolvedOnCamera: (() -> Void)? { onCamera ?? environmentCameraDoor?.open }
     var resolvedOnStickerPicker: (() -> Void)? { onRequestStickerPicker ?? environmentStickerDoor?.open }
+    var resolvedOnStickerChoice: ((StickerSheetChoice) -> Void)? { onStickerChoice ?? environmentStickerDoor?.choose }
 
     /// L'hôte a une hauteur comptée (une feuille) : le panneau cède plutôt
     /// que de pousser la zone d'aperçu sous l'en-tête (`ComposerPanelFrame`).

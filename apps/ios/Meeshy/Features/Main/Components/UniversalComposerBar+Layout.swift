@@ -360,7 +360,7 @@ extension UniversalComposerBar {
         }
         .adaptiveOnChange(of: injectedEmoji.wrappedValue) { _, emoji in
             if !emoji.isEmpty {
-                text += emoji
+                appendEmoji(emoji)
                 DispatchQueue.main.async {
                     injectedEmoji.wrappedValue = ""
                 }

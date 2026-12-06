@@ -78,6 +78,9 @@ private struct CommentCameraModifier: ViewModifier {
 /// le fournit (la conversation), l'emporte.
 struct ComposerStickerDoor {
     let open: () -> Void
+    /// Le choix fait dans l'onglet Stickers du tiroir (#22112) : il rejoint la
+    /// zone sans passer par la feuille.
+    let choose: (StickerSheetChoice) -> Void
 }
 
 private struct ComposerStickerDoorKey: EnvironmentKey {
@@ -104,13 +107,17 @@ private struct CommentStickerModifier: ViewModifier {
             .environment(\.composerStickerDoor, ComposerStickerDoor(open: {
                 onOpen()
                 isPresented = true
-            }))
+            }, choose: { stage($0) }))
             .sheet(isPresented: $isPresented) {
                 MeeshyStickerSheet(destination: StickerSheetDestination(diesCut: true) { choice in
                     isPresented = false
-                    if case .emoji(let emoji) = choice { RecentEmojiStore.record([emoji]) }
-                    CommentAttachmentIntake.stage(sticker: choice, into: $attachments, limit: limit)
+                    stage(choice)
                 }, accentColor: accentColor)
             }
+    }
+
+    private func stage(_ choice: StickerSheetChoice) {
+        if case .emoji(let emoji) = choice { RecentEmojiStore.record([emoji]) }
+        CommentAttachmentIntake.stage(sticker: choice, into: $attachments, limit: limit)
     }
 }
