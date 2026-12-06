@@ -116,7 +116,7 @@ fun LocationMapDialog(
                 displayName = displayName,
                 onClose = { dismiss() },
                 actions = LocationMapActions(onShareMine, onWrite, onCall),
-                initialPanel = if (opensSharing) OwnLocationPanel.SHARE else null,
+                initialPanel = OwnLocationPanel.atOpening(focusUserId, opensSharing),
             )
         }
     }
@@ -329,7 +329,7 @@ private fun SharedTransitionScope.MapStage(
                     LocationMapMarkers.carries(point, center = center, showsDensity = layer.showsDensity, own = own).forEach { carried ->
                         when (carried) {
                             LocationMapMarker.DENSITY -> MapDensityLayer(layer, center, zoom, widthDp, heightDp, onTapMap)
-                            LocationMapMarker.OWN -> OwnPin(self.face, isLive = selfIsLive, isSelected = selfIsSelected, onOpen = onOpenMine)
+                            LocationMapMarker.OWN -> OwnPin(self.face, OwnPinBattery.of(self.battery), isLive = selfIsLive, isSelected = selfIsSelected, onOpen = onOpenMine)
                             LocationMapMarker.OTHERS -> {
                                 zoned[point]?.let { zone -> ZonePin(zone) { onOpenZone(zone) } }
                                 pinned[point]?.let { PublicationPin(it) { onOpenPublication(it) } }
