@@ -7,7 +7,6 @@ import SwiftUI
 /// pilotée par les translations du doigt ; la barre ne fait que jouer ses effets.
 final class ComposerRecordingGestureTests: XCTestCase {
 
-    private static let start = Date(timeIntervalSinceReferenceDate: 1_000)
     private static let barPath = "Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift"
     private static let layoutPath = "Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"
     private static let holdPath = "Meeshy/Features/Main/Components/ComposerRecordingHold.swift"
@@ -15,7 +14,7 @@ final class ComposerRecordingGestureTests: XCTestCase {
 
     private func held() -> (RecordingGestureTrack, RecordingGestureEffect?) {
         var track = RecordingGestureTrack()
-        let effect = track.press(at: Self.start)
+        let effect = track.press()
         return (track, effect)
     }
 
@@ -32,7 +31,7 @@ final class ComposerRecordingGestureTests: XCTestCase {
 
     func test_release_whileHolding_afterTheMinimumHold_sends() {
         var (track, _) = held()
-        let effect = track.release(at: Self.start.addingTimeInterval(2))
+        let effect = track.release(recorded: 2)
         XCTAssertEqual(track.phase, .sent)
         XCTAssertEqual(effect, .send)
         XCTAssertFalse(track.isFingerDown)
@@ -40,9 +39,26 @@ final class ComposerRecordingGestureTests: XCTestCase {
 
     func test_release_beforeTheMinimumHold_isATap_andKeepsRecordingHandsFree() {
         var (track, _) = held()
-        let effect = track.release(at: Self.start.addingTimeInterval(RecordingGestureTrack.minimumHold / 2))
+        let effect = track.release(recorded: RecordingGestureTrack.minimumHold / 2)
         XCTAssertEqual(track.phase, .locked, "un toucher bref garde la prise ouverte, mains libres")
         XCTAssertEqual(effect, .lock)
+    }
+
+    /// Sur un iPhone réel, `record()` met jusqu'à 1,5 s à démarrer (#18489) :
+    /// le doigt a tenu une seconde, le micro n'a encore rien pris. L'hôte jette
+    /// une prise trop courte en silence ; la barre ne l'envoie donc pas, elle
+    /// la garde ouverte, mains libres, et la plaque le dit.
+    func test_release_afterALongHold_whoseRecorderStartedLate_keepsTheTakeInsteadOfSendingNothing() {
+        var (track, _) = held()
+        let effect = track.release(recorded: RecordingGestureTrack.minimumHold - 0.2)
+        XCTAssertEqual(effect, .lock, "relâcher n'envoie que ce que le micro a vraiment enregistré")
+        XCTAssertEqual(track.phase, .locked)
+        XCTAssertFalse(track.isFingerDown)
+    }
+
+    func test_release_exactlyAtTheMinimum_sends_likeThePlateSendButton() {
+        var (track, _) = held()
+        XCTAssertEqual(track.release(recorded: UniversalComposerBar.minimumSendableDuration), .send)
     }
 
     // MARK: - Glisser à gauche
@@ -65,7 +81,7 @@ final class ComposerRecordingGestureTests: XCTestCase {
     func test_cancelled_releaseSendsNothing_andReturnsToIdle() {
         var (track, _) = held()
         _ = track.drag(CGSize(width: -200, height: 0))
-        let effect = track.release(at: Self.start.addingTimeInterval(3))
+        let effect = track.release(recorded: 3)
         XCTAssertNil(effect, "après l'annulation, relâcher n'envoie rien")
         XCTAssertEqual(track.phase, .idle)
     }
@@ -90,7 +106,7 @@ final class ComposerRecordingGestureTests: XCTestCase {
     func test_locked_releaseKeepsRecording_andSendsNothing() {
         var (track, _) = held()
         _ = track.drag(CGSize(width: 0, height: -200))
-        let effect = track.release(at: Self.start.addingTimeInterval(4))
+        let effect = track.release(recorded: 4)
         XCTAssertNil(effect)
         XCTAssertEqual(track.phase, .locked)
     }
@@ -115,7 +131,7 @@ final class ComposerRecordingGestureTests: XCTestCase {
     func test_recordingEnded_afterTheRelease_resetsToIdle() {
         var (track, _) = held()
         _ = track.drag(CGSize(width: 0, height: -200))
-        _ = track.release(at: Self.start.addingTimeInterval(5))
+        _ = track.release(recorded: 5)
         track.recordingEnded()
         XCTAssertEqual(track, RecordingGestureTrack())
         XCTAssertEqual(track.cancelProgress, 0)
@@ -126,7 +142,7 @@ final class ComposerRecordingGestureTests: XCTestCase {
         track.recordingEnded()
         XCTAssertTrue(track.isFingerDown, "le doigt posé reste suivi : il ne relance pas de prise")
         XCTAssertNil(track.drag(CGSize(width: -200, height: 0)))
-        XCTAssertNil(track.release(at: Self.start.addingTimeInterval(3)), "la prise close au plafond n'est pas envoyée une seconde fois")
+        XCTAssertNil(track.release(recorded: 3), "la prise close au plafond n'est pas envoyée une seconde fois")
         XCTAssertEqual(track.phase, .idle)
     }
 
@@ -137,7 +153,7 @@ final class ComposerRecordingGestureTests: XCTestCase {
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
         let hold = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.holdPath))
         XCTAssertTrue(bar.contains("ComposerMicHoldDoor("), "le micro de la barre est la porte du maintien")
-        XCTAssertFalse(bar.contains("startRecording()\n                } label:"), "le micro n'est plus un simple bouton")
+        XCTAssertFalse(bar.contains("Image(systemName: \"mic.fill\")"), "le micro n'est plus un bouton de la barre : sa seule vue est la porte du maintien")
         XCTAssertTrue(layout.contains(".modifier(ComposerRecordingHoldArea("), "la zone de maintien enveloppe la rangée ET la plaque")
         XCTAssertTrue(hold.contains("RecordingGestureTrack"), "la zone joue la machine du maintien")
         XCTAssertTrue(hold.contains("DragGesture(minimumDistance: 0, coordinateSpace: .global)"),

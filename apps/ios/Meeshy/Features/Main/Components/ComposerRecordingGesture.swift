@@ -24,18 +24,20 @@ nonisolated enum RecordingGestureEffect: Equatable, Sendable {
 /// pilotée par les translations du doigt ; chaque transition rend au plus un
 /// effet, que la barre relaie à l'hôte.
 ///
-/// Un toucher plus bref que la durée minimale d'un vocal n'envoie rien : il
-/// laisse la prise ouverte, mains libres, comme le lecteur d'écran.
+/// Relâcher se juge sur la durée que le micro a VRAIMENT enregistrée, jamais
+/// sur le temps du doigt : sur un iPhone, `record()` met jusqu'à 1,5 s à
+/// démarrer (#18489), et l'hôte jette en silence une prise plus courte que le
+/// minimum. En deçà, relâcher n'envoie rien : la prise reste ouverte, mains
+/// libres, comme pour un toucher ou le lecteur d'écran.
 nonisolated struct RecordingGestureTrack: Equatable, Sendable {
     static let cancelDistance: CGFloat = 80
     static let lockDistance: CGFloat = 70
-    /// La durée minimale d'un vocal : en deçà, relâcher est un toucher.
+    /// La durée minimale d'un vocal : en deçà, relâcher garde la prise.
     static let minimumHold: TimeInterval = 0.5
 
     private(set) var phase: RecordingGesturePhase = .idle
     private(set) var translation: CGSize = .zero
     private(set) var isFingerDown = false
-    private var pressedAt: Date?
 
     /// La part du chemin vers l'annulation déjà parcourue, de 0 à 1 : la ligne
     /// d'aide suit le doigt.
@@ -44,8 +46,8 @@ nonisolated struct RecordingGestureTrack: Equatable, Sendable {
         return min(max(-translation.width / Self.cancelDistance, 0), 1)
     }
 
-    mutating func press(at date: Date) -> RecordingGestureEffect? {
-        self = RecordingGestureTrack(phase: .holding, translation: .zero, isFingerDown: true, pressedAt: date)
+    mutating func press() -> RecordingGestureEffect? {
+        self = RecordingGestureTrack(phase: .holding, translation: .zero, isFingerDown: true)
         return .start
     }
 
@@ -63,13 +65,12 @@ nonisolated struct RecordingGestureTrack: Equatable, Sendable {
         return nil
     }
 
-    mutating func release(at date: Date) -> RecordingGestureEffect? {
+    mutating func release(recorded duration: TimeInterval) -> RecordingGestureEffect? {
         isFingerDown = false
         translation = .zero
         switch phase {
         case .holding:
-            let heldFor = pressedAt.map { date.timeIntervalSince($0) } ?? 0
-            phase = heldFor >= Self.minimumHold ? .sent : .locked
+            phase = duration >= Self.minimumHold ? .sent : .locked
             return phase == .sent ? .send : .lock
         case .locked:
             return nil

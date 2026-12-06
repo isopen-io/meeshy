@@ -42,8 +42,13 @@ struct ComposerRecordingPlate: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: ComposerRecordingWaveLaw.plateHeight)
                 .accessibilityHidden(true)
-            controls
-            if gesture == .holding { holdHint }
+            ViewThatFits(in: .horizontal) {
+                labeledControls
+                compactControls
+            }
+            holdHint
+                .opacity(gesture == .holding ? 1 : 0)
+                .accessibilityHidden(gesture != .holding)
         }
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)
@@ -61,7 +66,8 @@ struct ComposerRecordingPlate: View {
     }
 
     /// La ligne d'aide glisse avec le doigt et s'efface à mesure qu'il
-    /// approche du seuil d'annulation.
+    /// approche du seuil d'annulation. Elle garde sa place au verrouillage :
+    /// la plaque ne change pas de hauteur quand le doigt la quitte.
     private var holdHint: some View {
         Label(String(localized: "composer.recording.holdHint",
                      defaultValue: "En maintenant : glisser à gauche annule, vers le haut verrouille", bundle: .main),
@@ -104,38 +110,54 @@ struct ComposerRecordingPlate: View {
 
     // MARK: - Les trois issues
 
-    private var controls: some View {
+    /// Libellées quand elles tiennent ; en disques de verre, libellé dit au
+    /// lecteur d'écran, quand une langue longue ou le texte agrandi les ferait
+    /// déborder. Chaque bouton du kit joue son propre retour : la plaque n'en
+    /// ajoute qu'un, l'erreur qui dit pourquoi « Garder » trop tôt ne garde rien.
+    private var labeledControls: some View {
         HStack(spacing: MeeshySpacing.smPlus) {
-            MeeshyButton(
-                String(localized: "composer.recording.cancel.short", defaultValue: "Annuler", bundle: .main),
-                systemImage: "xmark",
-                kind: .danger,
-                size: .s44
-            ) {
-                onCancel()
-            }
-            .accessibilityHint(String(localized: "composer.recording.cancel.hint", defaultValue: "Supprime le message vocal en cours", bundle: .main))
-
+            MeeshyButton(cancelTitle, systemImage: "xmark", kind: .danger, size: .s44) { onCancel() }
+                .accessibilityHint(cancelHint)
             Spacer(minLength: 0)
-
-            MeeshyButton(
-                String(localized: "composer.recording.keep", defaultValue: "Garder", bundle: .main),
-                systemImage: "stop.fill",
-                kind: .outline,
-                size: .s44
-            ) {
-                guard canSend else {
-                    HapticFeedback.error()
-                    return
-                }
-                onKeep()
-            }
-            .accessibilityHint(String(localized: "composer.recording.stopAndAttach.hint", defaultValue: "Place le message vocal dans les pièces jointes pour l'éditer avant l'envoi", bundle: .main))
-            .opacity(canSend ? 1 : 0.4)
-            .meeshyMotion(.rise, value: canSend)
-
+            MeeshyButton(keepTitle, systemImage: "stop.fill", kind: .outline, size: .s44) { keep() }
+                .accessibilityHint(keepHint)
+                .opacity(canSend ? 1 : 0.4)
+                .meeshyMotion(.rise, value: canSend)
             sendButton
         }
+    }
+
+    private var compactControls: some View {
+        HStack(spacing: MeeshySpacing.smPlus) {
+            MeeshyGlassButton(systemImage: "xmark", label: cancelTitle, hint: cancelHint,
+                              kind: .destructive, size: .s44) { onCancel() }
+            Spacer(minLength: 0)
+            MeeshyGlassButton(systemImage: "stop.fill", label: keepTitle, hint: keepHint, size: .s44) { keep() }
+                .opacity(canSend ? 1 : 0.4)
+                .meeshyMotion(.rise, value: canSend)
+            sendButton
+        }
+    }
+
+    private func keep() {
+        guard canSend else {
+            HapticFeedback.error()
+            return
+        }
+        onKeep()
+    }
+
+    private var cancelTitle: String {
+        String(localized: "composer.recording.cancel.short", defaultValue: "Annuler", bundle: .main)
+    }
+    private var cancelHint: String {
+        String(localized: "composer.recording.cancel.hint", defaultValue: "Supprime le message vocal en cours", bundle: .main)
+    }
+    private var keepTitle: String {
+        String(localized: "composer.recording.keep", defaultValue: "Garder", bundle: .main)
+    }
+    private var keepHint: String {
+        String(localized: "composer.recording.stopAndAttach.hint", defaultValue: "Place le message vocal dans les pièces jointes pour l'éditer avant l'envoi", bundle: .main)
     }
 
     private var sendButton: some View {
@@ -144,7 +166,6 @@ struct ComposerRecordingPlate: View {
                 HapticFeedback.error()
                 return
             }
-            HapticFeedback.medium()
             onSend()
         } label: {
             ZStack {

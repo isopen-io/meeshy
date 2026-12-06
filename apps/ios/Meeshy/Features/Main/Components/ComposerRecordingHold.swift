@@ -55,13 +55,24 @@ struct ComposerMicHoldDoor: View {
 /// le micro. La plaque remplace la rangée dès que la prise démarre, et un
 /// geste posé sur une vue retirée s'arrête sans jamais rendre son relâcher.
 /// Elle joue la machine `RecordingGestureTrack` et relaie ses effets à la barre.
+///
+/// Son doigt se reconnaît au premier contact, ce qui éteint tout `.gesture`
+/// ancêtre pour la séquence (les « swipes morts » de `StoryViewerView`) : le
+/// glissé vers le bas de la barre, parti de la rangée, passe donc par elle,
+/// et `ComposerRowDragRoute` décide qui prend le doigt.
 struct ComposerRecordingHoldArea: ViewModifier {
     let isRecording: Bool
+    /// La durée que le micro a vraiment enregistrée : relâcher n'envoie
+    /// qu'au-delà du minimum.
+    let recordedDuration: TimeInterval
     let onStart: () -> Void
     let onCancel: () -> Void
     let onSend: () -> Void
+    let onSwipeChanged: (CGSize) -> Void
+    let onSwipeEnded: (CGSize) -> Void
 
     @State private var track = RecordingGestureTrack()
+    @State private var route = ComposerRowDragRoute()
     @State private var micFrame: CGRect?
     @GestureState private var isTouching = false
 
@@ -72,7 +83,10 @@ struct ComposerRecordingHoldArea: ViewModifier {
             .simultaneousGesture(hold)
             .adaptiveOnChange(of: isTouching) { _, touching in
                 guard !touching else { return }
-                Task { @MainActor in play(track.interrupt()) }
+                Task { @MainActor in
+                    if route.interrupt() { onSwipeEnded(.zero) }
+                    play(track.interrupt())
+                }
             }
             .adaptiveOnChange(of: isRecording) { _, recording in
                 if !recording { track.recordingEnded() }
@@ -83,14 +97,26 @@ struct ComposerRecordingHoldArea: ViewModifier {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($isTouching) { _, touching, _ in touching = true }
             .onChanged { value in
-                guard track.isFingerDown else {
-                    guard !isRecording, micFrame?.contains(value.startLocation) == true else { return }
-                    play(track.press(at: value.time))
-                    return
+                let startsOnMic = micFrame?.contains(value.startLocation) == true
+                switch route.change(startsOnMic: startsOnMic, isRecording: isRecording, translation: value.translation) {
+                case .hold:
+                    play(track.isFingerDown ? track.drag(value.translation) : track.press())
+                case .swipe(let translation):
+                    onSwipeChanged(translation)
+                case .none:
+                    break
                 }
-                play(track.drag(value.translation))
             }
-            .onEnded { value in play(track.release(at: value.time)) }
+            .onEnded { value in
+                switch route.end(translation: value.translation) {
+                case .hold:
+                    play(track.release(recorded: recordedDuration))
+                case .swipe(let translation):
+                    onSwipeEnded(translation)
+                case .none:
+                    break
+                }
+            }
     }
 
     private func play(_ effect: RecordingGestureEffect?) {

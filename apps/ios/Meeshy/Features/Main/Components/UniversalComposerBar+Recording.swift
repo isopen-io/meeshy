@@ -167,7 +167,7 @@ extension UniversalComposerBar {
             textColor: style == .dark ? Color.white : theme.textPrimary,
             reduceMotion: reduceMotion,
             onCancel: cancelRecording,
-            onKeep: stopRecordingToAttachment,
+            onKeep: keepRecordingFromPlate,
             onSend: sendRecording
         )
         .padding(.horizontal, MeeshySpacing.md)
@@ -203,6 +203,12 @@ extension UniversalComposerBar {
         onAnyInteraction?()
         onStopRecordingToAttachment()
         HapticFeedback.light()
+    }
+
+    /// « Garder » sur la plaque : le bouton du kit a déjà joué son retour.
+    func keepRecordingFromPlate() {
+        onAnyInteraction?()
+        onStopRecordingToAttachment()
     }
 
     /// Arrêter et envoyer tout de suite — le contrôle `[↑]`. Ni aperçu, ni
