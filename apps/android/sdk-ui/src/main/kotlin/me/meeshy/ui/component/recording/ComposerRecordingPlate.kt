@@ -48,6 +48,7 @@ import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonHaptic
 import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.component.message.meeshyComposerGlass
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -111,6 +112,7 @@ public fun ComposerRecordingPlate(
                 icon = MeeshyIcons.Stop,
                 label = stringResource(R.string.composer_recording_stop_and_attach),
                 size = MeeshyGlassButtonSize.S44,
+                tone = MeeshyGlassTone.Theme,
                 haptic = MeeshyGlassButtonHaptic.None,
                 modifier = Modifier.alpha(if (canSend) 1f else 0.4f),
                 onClick = { guarded(onKeep) },
