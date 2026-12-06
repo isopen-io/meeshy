@@ -3,8 +3,6 @@
 <resources>
     <string name="game_concept_use_question">Wie nutze ich es?</string>
     <string name="game2_showcase_empty">Noch keine Trophäe: Pokale, Wiedergeburt und Flamme kommen hierher.</string>
-    <string name="game2_showcase_visibility_hint">Besucher sehen nur den Monat, nie das genaue Datum.</string>
-    <string name="game2_atlas_empty">Noch kein Stempel: Schreibe in einer anderen Sprache.</string>
     <string name="game2_atlas_privacy">Standardmäßig privat: Das Spiel speichert Sprache und Datum, nie das Gegenüber oder die Unterhaltung.</string>
     <string name="game2_league_pseudonym_invalid">Ungültig.</string>
     <string name="game_rules_2_body">Dein Level liest sich an deinem Licht ab: eine Million Funken ergeben Level 100.</string>
@@ -23,14 +21,12 @@
     <string name="game_notebook_empty">Jedes Zeichen deiner Ahnen kann hier zu einem Foto werden.</string>
     <string name="game_error_league_pseudonym_invalid">Ungültig.</string>
     <string name="game2_league_pseudonym_hint_change">3 bis 20 Zeichen (Buchstaben, Ziffern, . - _). Weder dein Name noch dein Benutzername.</string>
-    <string name="game_concept_level_what">Dein Level ist die Zahl in der Mitte deines Rings: Es kommt aus deinem Licht.</string>
     <string name="game_concept_flame_use">Eine Hüterin hält sie einen Tag deiner Abwesenheit am Brennen.</string>
     <string name="game_concept_missions_use">Öffne einen Akt, um zu sehen, wo du stehst. Einen pro Tag kannst du mit einer Meesh tauschen.</string>
     <string name="game2_prestige_confirm_access">Dein Turnier und dein Bündnis bleiben offen.</string>
     <string name="game2_league_pseudonym_drawn">Dein Turniername wird zugelost und wechselt mit jeder Reise.</string>
     <string name="game2_league_snapshot">Die Plätze der anderen stehen täglich ab 4 Uhr fest: Niemand sieht, wer gerade spielt. Nur deine Zeile ist live.</string>
     <string name="game2_season_how">Akte und Bündnisse bringen dich ein paar Schritte voran. Die ganze Reise ist kostenlos.</string>
-    <string name="game2_settings_celebrations_switch">Zeichen der Ahnen</string>
     <string name="game_guide_step_welcome_what">Das Spiel in sieben Karten</string>
     <string name="game_guide_more">Was bedeutet dieser Moment?</string>
     <string name="game_progression_empty">Deine erste Medaille leuchtet bei der ersten Aktion auf.</string>
@@ -38,7 +34,6 @@
     <string name="game_photo_camera_unsupported">Dieses Gerät erlaubt hier keine Kamera.</string>
     <string name="game_photo_camera_unavailable">Die Kamera ist nicht verfügbar.</string>
     <string name="game_mint_blocked_debt_plain">Ein Schatten verhüllt dein Licht: Deine nächsten Funken werden ihn vertreiben, dann kannst du prägen.</string>
-    <string name="game_sparks_cumul_record">%1$s in diesem Zeitalter · %2$s insgesamt</string>
     <string name="game2_settings_hidden_body">Das Spiel verschwindet von diesem Gerät und ist für andere geschlossen.</string>
     <string name="game2_settings_hidden_question">Was schließt das Ausblenden?</string>
     <string name="game2_settings_hidden_effects">Blendet das Spiel auf diesem Gerät aus, verbirgt Trophäen, Rang, Erbe und Atlas vor anderen, nimmt dich aus dem öffentlichen Turnier. Funken und Trophäen bleiben erhalten.</string>

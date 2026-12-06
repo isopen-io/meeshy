@@ -3,8 +3,6 @@
 <resources>
     <string name="game_concept_use_question">¿Cómo usarlo?</string>
     <string name="game2_showcase_empty">Aún no hay trofeos: aquí se colocan copas, Renacimiento y Llama.</string>
-    <string name="game2_showcase_visibility_hint">Un visitante solo ve el mes de obtención, nunca la fecha exacta.</string>
-    <string name="game2_atlas_empty">Aún no hay sellos: escribe en otro idioma.</string>
     <string name="game2_atlas_privacy">Privado por defecto: el juego guarda el idioma y la fecha, nunca al interlocutor ni la conversación.</string>
     <string name="game2_league_pseudonym_invalid">No válido.</string>
     <string name="game_rules_2_body">Tu nivel se lee en tu luz: un millón de chispas hacen el nivel 100.</string>
@@ -23,14 +21,12 @@
     <string name="game_notebook_empty">Cada señal de tus ancestros puede convertirse aquí en una foto.</string>
     <string name="game_error_league_pseudonym_invalid">No válido.</string>
     <string name="game2_league_pseudonym_hint_change">De 3 a 20 caracteres (letras, números, . - _). Ni tu nombre ni tu usuario.</string>
-    <string name="game_concept_level_what">Tu nivel es la cifra del centro de tu anillo: se lee en tu luz.</string>
     <string name="game_concept_flame_use">Una Vela la guarda un día de ausencia.</string>
     <string name="game_concept_missions_use">Abre un acto para ver por dónde vas. Puedes cambiar uno al día con una Meesh.</string>
     <string name="game2_prestige_confirm_access">Tu justa y tu alianza siguen abiertas.</string>
     <string name="game2_league_pseudonym_drawn">Tu nombre de justa se sortea y cambia con cada viaje.</string>
     <string name="game2_league_snapshot">Clasificación fijada cada día a las 4 h: nadie ve quién está jugando ahora. Solo tu fila está en directo.</string>
     <string name="game2_season_how">Los actos y las alianzas te hacen avanzar unos pasos. Todo el viaje es gratis.</string>
-    <string name="game2_settings_celebrations_switch">Signos de los ancestros</string>
     <string name="game_guide_step_welcome_what">El juego en siete cartas</string>
     <string name="game_guide_more">¿Qué significa este momento?</string>
     <string name="game_progression_empty">Tu primera medalla se enciende con el primer gesto.</string>
@@ -38,7 +34,6 @@
     <string name="game_photo_camera_unsupported">Este dispositivo no permite la cámara aquí.</string>
     <string name="game_photo_camera_unavailable">La cámara no está disponible.</string>
     <string name="game_mint_blocked_debt_plain">Una sombra cubre tu luz: tus próximas chispas la disiparán, y luego podrás acuñar.</string>
-    <string name="game_sparks_cumul_record">%1$s en esta Edad · %2$s en total</string>
     <string name="game2_settings_hidden_body">El juego desaparece de este dispositivo y se cierra a los demás.</string>
     <string name="game2_settings_hidden_question">¿Qué cierra el ocultar?</string>
     <string name="game2_settings_hidden_effects">Oculta el juego en este dispositivo, cierra tus trofeos, tu rango, tu Legado y tu Atlas a los demás, te saca de la justa pública. Chispas y trofeos se conservan.</string>
