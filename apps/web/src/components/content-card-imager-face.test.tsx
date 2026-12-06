@@ -16,7 +16,7 @@ import { ContentCardImagerFace, IMAGER_EXCERPT_LIMIT, imagerBodyOf } from './con
 /** Les six identifiants de la planche, § 5. */
 const IDS = ['674b1f0e9c3a2d0012ab34cd', '674b20a17e5f8c0013cd56ef', '674b2233aa01bc0014ef7890', '674b23c45b62de00150a1b2c', '674b2555c9d3f000162c3d4e', '674b26e6e0a41200174e5f60'];
 
-const render = (id: string, text: string) => renderToStaticMarkup(<ContentCardImagerFace seed={publicationVisualSeed({ id })} text={text} height={220} />);
+const render = (id: string, text: string) => renderToStaticMarkup(<ContentCardImagerFace seed={publicationVisualSeed({ id })} text={text} height={350} />);
 
 describe('le visuel Imager — même graine, même rendu', () => {
   test('deux rendus d’une même publication sont identiques', () => {
@@ -42,7 +42,7 @@ describe('le visuel Imager — même graine, même rendu', () => {
   });
 
   test('une humeur pose son émoji en grand au-dessus de son texte', () => {
-    const html = renderToStaticMarkup(<ContentCardImagerFace seed={publicationVisualSeed({ id: IDS[3]! })} text="Journée parfaite." emoji="🌞" height={220} />);
+    const html = renderToStaticMarkup(<ContentCardImagerFace seed={publicationVisualSeed({ id: IDS[3]! })} text="Journée parfaite." emoji="🌞" height={350} />);
     expect(html.indexOf('🌞')).toBeLessThan(html.indexOf('Journée parfaite.'));
   });
 });

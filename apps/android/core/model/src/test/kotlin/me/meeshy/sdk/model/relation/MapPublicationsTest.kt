@@ -207,7 +207,7 @@ class MapPublicationsTest {
     @Test
     fun `une publication s'ouvre par le lien que la navigation recoit deja`() {
         fun of(kind: PublicationKind) = MapPublicationLink.of(MapPublication("abc", kind, GeoPoint(0.0, 0.0), null, null))
-        assertThat(of(PublicationKind.POST)).isEqualTo("https://meeshy.me/feeds/post/abc")
+        assertThat(of(PublicationKind.POST)).isEqualTo("https://meeshy.me/post/abc")
         assertThat(of(PublicationKind.REEL)).isEqualTo("https://meeshy.me/reel/abc")
         assertThat(of(PublicationKind.STORY)).isEqualTo("https://meeshy.me/story/abc")
     }
