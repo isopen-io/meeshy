@@ -82,7 +82,9 @@ export type BringQuota = {
 
 export type BringDeps = {
   readonly prisma: BringDb;
-  readonly cache: Pick<CacheStore, 'get' | 'set' | 'setnx' | 'del' | 'keys'>;
+  readonly cache: Pick<CacheStore, 'get' | 'set' | 'setnx' | 'del'>;
+  /** Qui a un Bring en vol vers qui (#14474) : sans lui, couper « Recevoir des Bring » ne retrouve pas ce qui sonne. */
+  readonly recipients: BringRecipientIndex;
   readonly quota: BringQuota;
   readonly thresholds: RelationThresholds;
   readonly io: RelationIo | undefined;
@@ -92,6 +94,16 @@ export type BringDeps = {
   /** L'interrupteur du SERVICE (`BRING_ENABLED`, éteint par défaut) : coupé, personne ne sonne personne. */
   readonly enabled: boolean;
   readonly report: (message: string, error: unknown) => void;
+};
+
+/**
+ * L'index des EXPÉDITEURS par destinataire (#14474). `add` est posé avant que le Bring ne
+ * puisse sonner ; `senders` peut rendre des expéditeurs dont le Bring est déjà fini — le
+ * lecteur relit l'index de paire, seule vérité de « en vol ».
+ */
+export type BringRecipientIndex = {
+  readonly add: (toUserId: string, fromUserId: string, ttlSeconds: number) => Promise<void>;
+  readonly senders: (toUserId: string) => Promise<readonly string[]>;
 };
 
 export type BringRefusal = { readonly ok: false; readonly status: number; readonly code: BringErrorCode; readonly message: string };
@@ -331,6 +343,13 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     return ringing ? sameBring(deps, ringing) : UNAVAILABLE;
   }
 
+  try {
+    await deps.recipients.add(toUserId, fromUserId, WINDOW_SECONDS);
+  } catch {
+    await withdraw(deps, state, false);
+    return UNAVAILABLE;
+  }
+
   const counted = judged.perDay === null ? { remaining: null, exceeded: false } : await deps.quota.consume(judged.perDay, state.quotaKey, 1);
   if (counted === null || counted.exceeded) {
     await withdraw(deps, state, counted !== null);
@@ -427,20 +446,16 @@ export async function stopBringsOnBlock(deps: BringDeps, params: { readonly bloc
  * vol VERS ce compte s'arrête sur tous ses appareils, et aucun expéditeur n'en apprend
  * rien — la coupure se sert déjà comme un niveau insuffisant (#14677). La préférence se
  * RELIT ici : une réception rouverte entre l'écriture et cette relecture n'arrête rien.
- * Un Bring dont l'envoi est en cours au même instant ne sonne pas non plus : `sendBring`
- * rejuge la réception avant de sonner.
- *
- * Les Brings vers ce compte se trouvent par leur index de paire (`bring:pair:*:<id>`) :
- * un relevé par geste de réglage, jamais par message — leur nombre est borné par celui
- * des personnes qui peuvent sonner ce compte dans la fenêtre de sonnerie.
+ * Un Bring dont l'envoi est en cours au même instant ne sonne pas non plus : il est
+ * inscrit à l'index AVANT d'être rejugé, donc soit le rejugement voit la coupure, soit
+ * ce relevé le trouve.
  */
 export async function stopBringsOnReceptionCut(deps: BringDeps, toUserId: string): Promise<void> {
   if ((await receptionPrefs(deps.prisma, toUserId)).receives) return;
 
-  const keys = await deps.cache.keys(pairKey('*', toUserId));
-  for (const key of keys) {
-    const state = parseState(await deps.cache.get(key));
-    if (state?.toUserId !== toUserId) continue;
+  for (const fromUserId of await deps.recipients.senders(toUserId)) {
+    const state = await inFlight(deps, fromUserId, toUserId);
+    if (!state) continue;
     await settle(deps, state, 'recipient', { blockerId: toUserId });
   }
 }

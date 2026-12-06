@@ -5,6 +5,7 @@ import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
 import { getCacheStore } from '../../services/CacheStore';
 import { getPushNotificationService } from '../../services/PushNotificationService';
 import { bringAvailability, sendBring, stopBring, stopBringsOnBlock, stopBringsOnReceptionCut, type BringDeps, type BringOutcome, type BringQuota } from '../../services/bring/bringService';
+import { bringRecipientsOf } from '../../services/bring/bringRecipients';
 import { bringServiceEnabled, criticalAlertsGranted } from '../../services/bring/bringPush';
 import { thresholdsNow } from '../../services/relations/relationRequestGate';
 import { relationIoOf } from '../../socketio/relationEvents';
@@ -45,9 +46,11 @@ export function bringQuotaOf(fastify: { redis?: unknown }): BringQuota {
 }
 
 export function bringDepsOf(fastify: FastifyInstance, quota: BringQuota): BringDeps {
+  const cache = getCacheStore();
   return {
     prisma: fastify.prisma,
-    cache: getCacheStore(),
+    cache,
+    recipients: bringRecipientsOf(cache),
     quota,
     thresholds: thresholdsNow(),
     io: relationIoOf(fastify),
