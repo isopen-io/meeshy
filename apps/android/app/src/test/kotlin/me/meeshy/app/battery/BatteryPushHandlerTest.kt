@@ -45,7 +45,7 @@ class BatteryPushHandlerTest {
         val offered = mutableListOf<me.meeshy.sdk.model.battery.BatteryAsk>()
         override val pending = kotlinx.coroutines.flow.MutableStateFlow<me.meeshy.sdk.model.battery.BatteryAsk?>(null)
         override val answers = kotlinx.coroutines.flow.MutableSharedFlow<me.meeshy.sdk.model.battery.BatteryAskAnswered>()
-        override suspend fun ask(userId: String) = me.meeshy.sdk.model.battery.BatteryAskOutcome.SENT
+        override suspend fun ask(userId: String, name: String?) = me.meeshy.sdk.model.battery.BatteryAskOutcome.SENT
         override suspend fun answer(askId: String, answer: me.meeshy.sdk.model.battery.BatteryAskAnswer) =
             me.meeshy.sdk.model.battery.BatteryAskAnswerOutcome.DONE
         override suspend fun answerFromNotification(askId: String, answer: me.meeshy.sdk.model.battery.BatteryAskAnswer) =

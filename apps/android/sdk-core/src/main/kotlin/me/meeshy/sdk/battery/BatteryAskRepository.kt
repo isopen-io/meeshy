@@ -53,8 +53,14 @@ interface BatteryAskGateway {
     /** Les réponses à MES demandes, dans l'ordre du fil (le snackbar « Y a de la charge »). */
     val answers: SharedFlow<BatteryAskAnswered>
 
-    /** Demande à [userId] s'il a la charge ; MON niveau part avec, quand l'appareil le connaît. */
-    suspend fun ask(userId: String): BatteryAskOutcome
+    /**
+     * Demande à [userId] s'il a la charge ; MON niveau part avec, quand l'appareil le connaît. [name] est retenu pour
+     * dire sa réponse (« [name] a de la charge »).
+     */
+    suspend fun ask(userId: String, name: String? = null): BatteryAskOutcome
+
+    /** Le nom retenu à la demande, pour dire la réponse ; `null` s'il n'est pas connu. */
+    fun nameOf(userId: String): String? = null
 
     /** Oui ou Non, depuis l'application : mon niveau part une fois ; la demande se ferme dans tous les cas. */
     suspend fun answer(askId: String, answer: BatteryAskAnswer): BatteryAskAnswerOutcome
@@ -152,7 +158,12 @@ class BatteryAskRepository internal constructor(
         }
     }
 
-    override suspend fun ask(userId: String): BatteryAskOutcome {
+    private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    override fun nameOf(userId: String): String? = names[userId.lowercase()]
+
+    override suspend fun ask(userId: String, name: String?): BatteryAskOutcome {
+        name?.trim()?.takeIf { it.isNotEmpty() }?.let { names[userId.lowercase()] = it }
         val own = ports.report()
         return when (val ack = ports.emitAsk(BatteryAskPayload(userId, own))) {
             is SocketAck.Accepted -> BatteryAskOutcome.SENT
@@ -200,7 +211,10 @@ class BatteryAskRepository internal constructor(
 
     private fun close(askId: String) = reduce { it.close(askId) }
 
-    override suspend fun clear() = reduce { BatteryAskInbox() }
+    override suspend fun clear() {
+        names.clear()
+        reduce { BatteryAskInbox() }
+    }
 
     private fun reduce(transition: (BatteryAskInbox) -> BatteryAskInbox) {
         synchronized(_pending) {

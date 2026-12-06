@@ -41,6 +41,7 @@ import me.meeshy.app.navigation.DeepLinkDispatcher
 import me.meeshy.app.navigation.LaunchLinkAdoption
 import me.meeshy.app.navigation.VisitorContentPresenter
 import me.meeshy.app.navigation.VisitorLinkGate
+import me.meeshy.sdk.battery.BatteryAskGateway
 import me.meeshy.sdk.auth.AuthRepository
 import me.meeshy.sdk.auth.LoginHandoffs
 import me.meeshy.sdk.model.auth.LoginAccountIntent
@@ -101,6 +102,8 @@ import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.LocalConversationViewers
 import me.meeshy.ui.component.LocalPresenceStore
 import me.meeshy.ui.component.battery.LocalBatteryConsentLedger
+import me.meeshy.ui.component.battery.BatteryAskHost
+import me.meeshy.ui.component.battery.LocalBatteryAsk
 import me.meeshy.ui.component.battery.LocalBatterySettings
 import me.meeshy.ui.component.battery.LocalBatteryStore
 import me.meeshy.ui.component.circles.LocalRelationSettingsChanges
@@ -173,6 +176,10 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var batterySettings: BatterySettingsGateway
+
+    /** « Tu as la charge ? » : le bouton de la fiche, la modale du destinataire, le snackbar de la réponse. */
+    @Inject
+    lateinit var batteryAsk: BatteryAskGateway
 
     @Inject
     lateinit var batteryConsent: BatteryConsentLedger
@@ -411,6 +418,7 @@ class MainActivity : ComponentActivity() {
                         LocalPresenceStore provides presenceStore,
                         LocalBatteryStore provides batteryStore,
                         LocalBatterySettings provides batterySettings,
+                        LocalBatteryAsk provides batteryAsk,
                         LocalBatteryConsentLedger provides batteryConsent,
                         LocalRelationSettingsChanges provides relationSockets.settingsChanged,
                         LocalPhoneReachabilityStore provides phoneReachabilityStore,
@@ -464,6 +472,8 @@ class MainActivity : ComponentActivity() {
                                     onCallLinkHandled = { callLink = null },
                                 )
                             }
+                            // La modale « X demande si tu as la charge » et le snackbar de la réponse : des fenêtres seules.
+                            BatteryAskHost()
                         }
                     }
                 }

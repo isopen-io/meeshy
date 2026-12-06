@@ -137,3 +137,41 @@ class BatteryAskContractTest {
         assertThat(BatteryAskAnswerOutcome.ofRefusal("BATTERY_INVALID")).isEqualTo(BatteryAskAnswerOutcome.FAILED)
     }
 }
+
+class BatteryAvatarGlyphTest {
+    private fun state(level: Int, charging: Boolean = false, phase: BatteryPhase = BatteryPhase.LOW) =
+        BatteryState("u", phase, level, charging, lowPower = false, estimatedMinutes = null, measuredAtMillis = 0L, deviceLabel = null)
+
+    @Test
+    fun `le chiffre s'ecrit dans l'icone, sans pourcent`() {
+        val glyph = BatteryAvatarGlyph.of(state(64), widthDp = 26f)
+
+        assertThat(glyph.number).isEqualTo("64")
+        assertThat(glyph.fill).isWithin(0.001f).of(0.64f)
+        assertThat(glyph.bolt).isFalse()
+    }
+
+    @Test
+    fun `en charge l'eclair se dessine sous le chiffre`() {
+        val glyph = BatteryAvatarGlyph.of(state(12, charging = true, phase = BatteryPhase.CHARGING), widthDp = 26f)
+
+        assertThat(glyph.bolt).isTrue()
+        assertThat(glyph.number).isEqualTo("12")
+        assertThat(glyph.tone).isEqualTo(BatteryTone.CHARGING)
+    }
+
+    @Test
+    fun `sous la taille minimale l'icone garde son remplissage sans chiffre`() {
+        val glyph = BatteryAvatarGlyph.of(state(64), widthDp = 14f)
+
+        assertThat(glyph.number).isNull()
+        assertThat(glyph.fill).isGreaterThan(0f)
+    }
+
+    @Test
+    fun `le niveau joint a une demande se dessine pareil, et la largeur suit l'avatar`() {
+        assertThat(BatteryAvatarGlyph.of(BatteryAskLevel(100, false, null), widthDp = 30f).number).isEqualTo("100")
+        assertThat(BatteryAvatarGlyph.widthFor(96f)).isEqualTo(30f)
+        assertThat(BatteryAvatarGlyph.widthFor(20f)).isEqualTo(14f)
+    }
+}
