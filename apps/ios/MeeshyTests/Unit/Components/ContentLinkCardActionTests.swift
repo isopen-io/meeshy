@@ -109,6 +109,35 @@ final class ContentLinkCardActionTests: XCTestCase {
         XCTAssertFalse(open.contains("openURL("))
     }
 
+    // MARK: - La carte d'une légende ouvre son flux DEVANT le lecteur (#19363)
+
+    /// Touchée sous la légende d'une story, la carte d'une publication ouvrait le
+    /// fil DERRIÈRE la story, qui continuait de jouer : le toucher semblait sans effet.
+    func test_openContentFlow_postFromTheStoryViewer_closesTheViewerThenFocusesTheFeed() {
+        let registry = PresentedSurfaceRegistry()
+        let router = Router(surfaces: registry, surfaceHandoff: .zero)
+        var closed = 0
+        _ = registry.declare(.storyViewer, answer: { .closes }) { closed += 1 }
+
+        router.openContentFlow(.feed(postId: "66f0c0ffee0000000000f00d"))
+
+        XCTAssertEqual(closed, 1, "la story reste devant le fil qu'on vient d'ouvrir")
+        XCTAssertEqual(router.pendingFeedFocusPostId, "66f0c0ffee0000000000f00d")
+    }
+
+    /// Même défaut sous la légende d'un réel, pour une humeur.
+    func test_openContentFlow_moodFromTheReelsPlayer_closesThePlayerThenOpensTheMood() {
+        let registry = PresentedSurfaceRegistry()
+        let router = Router(surfaces: registry, surfaceHandoff: .zero)
+        var closed = 0
+        _ = registry.declare(.reels, answer: { .closes }) { closed += 1 }
+
+        router.openContentFlow(.moods(postId: "66f0c0ffee0000000000d00d"))
+
+        XCTAssertEqual(closed, 1, "le lecteur de réels reste devant l'humeur qu'on vient d'ouvrir")
+        XCTAssertEqual(router.path.last, .moodSpotlight(statusId: "66f0c0ffee0000000000d00d"))
+    }
+
     /// La vue d'envoi porte un bouton « Partager » visible, en tête des outils : la sortie de Meeshy.
     func test_sendView_leadsItsToolsWithAPlainSharePartagerButton() throws {
         let copy = try AppSourceGuard.unit("Meeshy/Features/Share/ShareSheetCopy.swift")

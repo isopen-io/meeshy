@@ -81,8 +81,31 @@ final class CaptionContentCardWiringGuardTests: XCTestCase {
             XCTAssertFalse(source.contains(claim),
                            "la mini-carte ne prend ni glisser, ni appui long, ni double toucher (\(claim))")
         }
-        XCTAssertFalse(source.contains("allowsHitTesting(false)"),
+        let button = try XCTUnwrap(Self.section(of: source, from: "case .card(let card):", to: "case .unavailable"))
+        XCTAssertFalse(button.contains("allowsHitTesting(false)"),
                        "la carte reste touchable au-dessus de la couche de gestes du lecteur")
+    }
+
+    /// Le squelette et la ligne « indisponible » n'ouvrent rien : ils laissent passer le
+    /// doigt au lecteur, sinon toucher pour avancer serait perdu sur leur cadre.
+    func test_inertMiniCardStates_letTheReaderGesturesThrough() throws {
+        let source = try Self.code(at: Self.miniCardPath)
+
+        for inert in ["struct ContentLinkMiniCardSkeleton", "struct ContentLinkMiniCardUnavailable"] {
+            let body = try XCTUnwrap(source.components(separatedBy: inert).last, inert)
+            let own = body.components(separatedBy: "\nprivate struct ").first ?? body
+            XCTAssertTrue(own.contains(".allowsHitTesting(false)"),
+                          "\(inert) n'ouvre rien et ne doit prendre aucun geste au lecteur")
+        }
+    }
+
+    /// Deux stories qui portent le même lien suivi ne partagent pas le modèle de carte :
+    /// celui de l'une exclurait le mauvais contenu chez l'autre.
+    func test_captionHost_resetsTheCardWhenTheCaptionedContentChanges() throws {
+        let source = try Self.code(at: Self.captionHostPath)
+
+        XCTAssertTrue(source.contains(".id(CaptionCardIdentity(match: match, excludedPostId: excludedPostId))"),
+                      "l'identité de la carte tient le lien ET le contenu légendé")
     }
 
     func test_miniCard_isOneVoiceOverButton() throws {
@@ -94,6 +117,11 @@ final class CaptionContentCardWiringGuardTests: XCTestCase {
     }
 
     // MARK: - Lecture
+
+    private static func section(of source: String, from start: String, to end: String) -> String? {
+        guard let tail = source.components(separatedBy: start).dropFirst().first else { return nil }
+        return tail.components(separatedBy: end).first
+    }
 
     private static func code(at relativePath: String) throws -> String {
         AppSourceGuard.stripComments(try AppSourceGuard.unit(relativePath))
