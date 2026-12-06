@@ -163,10 +163,13 @@ nonisolated enum NSEAttachmentPolicy {
     /// les serveurs ICE (`iceServers`, le relais TURN) et l'avatar de
     /// l'appelant : ni l'un ni l'autre ne décrit le contenu de la conversation.
     /// `isGroup` dit l'appel de groupe, comme `isVideo` dit la vidéo (#19262).
+    /// « Tu as la charge ? » route ses actions Oui / Non par `askId` et nomme son
+    /// demandeur par `userId` ; son niveau (`askerLevel`, `askerCharging`) décrit, il ne route pas.
     static let sealedConversationKeys: Set<String> = [
         "type", "notificationId", "conversationId", "conversationTitle", "conversationType", "messageId",
         "postId", "postType", "commentId", "parentCommentId", "friendRequestId", "route",
         "communityId",
+        "askId", "userId",
         "contentId", "contentType",
         "senderId", "senderUsername", "senderDisplayName", "senderAvatar", "imageURL",
         "unreadCount", "badge", "createdAt", "ephemeralDuration", "effectFlags", "replacesActorSubject",
