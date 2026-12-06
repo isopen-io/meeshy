@@ -1294,6 +1294,53 @@ dans la portée du dessus n'est pas décidable statiquement, et deviner y
 fabriquerait des verdicts. **Les quatre autres modules de constantes pures
 doublés partiellement sont relevés et chiffrés — 118 fabriques : #22130.**
 
+**Et la limite est tombée du côté où personne ne l'attendait : un double se
+juge contre le TYPE que la production DÉCLARE, jamais contre la classe qui
+l'implémente (#22161).** #22161 avait relevé douze suites passant
+`rateLimiter: { checkLimit: async () => true }` dans un objet de dépendances —
+« deux méthodes sur sept, les cinq autres `undefined` » — et prescrit leur
+conversion à `limiterInstanceDouble`. **Mesuré FAUX pour onze d'entre elles** :
+leur production déclare un PORT ÉTROIT (`Pick<SocketRateLimiter, 'checkLimit'>`
+sur les dix surfaces d'appel, `CaptureRateLimiter` à une méthode sur la
+capture), et contre ce contrat `{ checkLimit }` est COMPLET — `tsc` le prouve,
+aucun de ces sites ne portant de cast. Les convertir aurait ÉLARGI onze doubles
+au-delà de ce que leur chemin de production peut toucher, soit l'interdit
+d'au-dessus (« un double complet n'est pas neutre : il REMPLACE ce que la suite
+observait ») appliqué à l'envers.
+
+> **Un port étroit n'est pas une occasion de perdre ce que le module gagne :
+> c'est ce qui rend la perte IMPOSSIBLE.** Le chemin de production ne peut rien
+> appeler d'autre, donc le double n'a rien d'autre à fournir. La question à
+> poser à un double n'est pas « couvre-t-il la classe ? » mais **« couvre-t-il
+> le port que son appelant déclare ? »**.
+
+Le piège est réel, mais il vit dans la DÉCLARATION, et sa racine n'était pas un
+champ : c'était le PARAMÈTRE de `checkSocketRateLimit`, qui déclarait la classe
+ENTIÈRE pour n'appeler que `spend`, et qui forçait ses deux relais de passage
+(`call-media-toggle`, `call-client-reports`) à la déclarer aussi — les trois
+seuls sites du dépôt sur la surface complète, quand leurs dix voisins nommaient
+leur port. **Contre un champ déclaré complet, `tsc` exige les sept méthodes et
+un double partiel ne passe que par un CAST** — que les suites d'appel posent
+déjà librement sur leurs autres dépendances (`io: {} as never`). Les trois sont
+narrowés ; **aucun champ de dépendance du dépôt ne déclare plus que ce qu'il
+emploie.**
+
+Cliquet à inventaire VIDE, en DEUX moitiés dont aucune ne subsume l'autre :
+`__tests__/security/socket-limiter-dependency-port-ratchet.test.ts` — *aucun
+champ sur la surface complète* (sans quoi le double partiel redevient
+compilable) et *aucun cast sur un champ de limiteur* (l'unique échappatoire).
+La seconde est à ZÉRO aujourd'hui : **elle garde une PORTE, pas un bug**, et son
+doc-comment l'écrit. Quand la première tombe, la réparation est de NOMMER le
+port, jamais d'ajouter une ligne d'inventaire. Et le balayage PUBLIE en
+`indécidable` tout type qu'il ne sait pas résoudre — jamais `complet`.
+
+> **La racine d'une largeur de surface n'est pas forcément un champ.** Le relevé
+> de #22161 cherchait des champs `readonly x: T;` et le site le plus large du
+> dépôt finissait par une VIRGULE, dans une liste de paramètres : le
+> discriminant juste est la VALEUR (un type commence par une majuscule), pas la
+> ponctuation. La première rédaction du balayage de ce lot a reproduit l'angle
+> mort de l'issue qu'il corrigeait.
+
 Et **poser au moins un témoin de SURFACE** : « cette route est-elle
 enregistrée ? ». Aucun ne le demandait, et un `404` sur une route qu'un client
 appelle depuis toujours n'était vu par personne.
