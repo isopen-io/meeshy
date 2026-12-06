@@ -1,0 +1,527 @@
+{
+  "composant": "MeeshyAddPanel",
+  "cle": "K56",
+  "note": "Vecteurs de parité de K56 (planche docs/product/panneau-d-ajout-vue-finale.md, lois 1, 3, 4, 8 ; écran Main). Un panneau, deux présentations ; onglets en bas, filtres en haut ; pages lourdes construites à la première visite ou, une fois le panneau posé, comme voisines ; sélection cumulée numérotée (la zone de l'hôte d'abord, puis l'ordre du choix) jusqu'au plafond de l'hôte ; poignée de défilement rapide : repère sous le doigt, position du curseur, pas de VoiceOver. iOS est la référence, Android et le web lisent ces lignes.",
+  "courant": [
+    {
+      "choisi": null,
+      "ordre": [
+        "recents",
+        "gallery",
+        "files",
+        "stickers",
+        "poll",
+        "location",
+        "contact",
+        "emoji",
+        "meeshy"
+      ],
+      "courant": "recents"
+    },
+    {
+      "choisi": "emoji",
+      "ordre": [
+        "recents",
+        "gallery",
+        "files",
+        "stickers",
+        "poll",
+        "location",
+        "contact",
+        "emoji",
+        "meeshy"
+      ],
+      "courant": "emoji"
+    },
+    {
+      "choisi": "poll",
+      "ordre": [
+        "files",
+        "emoji"
+      ],
+      "courant": "files"
+    },
+    {
+      "choisi": null,
+      "ordre": [],
+      "courant": null
+    }
+  ],
+  "rangee_onglets": [
+    {
+      "onglets": 0,
+      "montre": false
+    },
+    {
+      "onglets": 1,
+      "montre": false
+    },
+    {
+      "onglets": 2,
+      "montre": true
+    },
+    {
+      "onglets": 9,
+      "montre": true
+    }
+  ],
+  "verbe": [
+    {
+      "presentation": "embedded",
+      "verbe": true,
+      "montre": false
+    },
+    {
+      "presentation": "sheet",
+      "verbe": true,
+      "montre": true
+    },
+    {
+      "presentation": "sheet",
+      "verbe": false,
+      "montre": false
+    }
+  ],
+  "montage": [
+    {
+      "onglet": "stickers",
+      "courant": "recents",
+      "visites": [],
+      "pose": false,
+      "differe": true,
+      "monte": false
+    },
+    {
+      "onglet": "stickers",
+      "courant": "recents",
+      "visites": [],
+      "pose": true,
+      "differe": true,
+      "monte": false
+    },
+    {
+      "onglet": "gallery",
+      "courant": "recents",
+      "visites": [],
+      "pose": true,
+      "differe": true,
+      "monte": true
+    },
+    {
+      "onglet": "gallery",
+      "courant": "recents",
+      "visites": [],
+      "pose": false,
+      "differe": true,
+      "monte": false
+    },
+    {
+      "onglet": "stickers",
+      "courant": "stickers",
+      "visites": [],
+      "pose": false,
+      "differe": true,
+      "monte": true
+    },
+    {
+      "onglet": "stickers",
+      "courant": "meeshy",
+      "visites": [
+        "stickers"
+      ],
+      "pose": false,
+      "differe": true,
+      "monte": true
+    },
+    {
+      "onglet": "files",
+      "courant": "meeshy",
+      "visites": [],
+      "pose": false,
+      "differe": false,
+      "monte": true
+    },
+    {
+      "onglet": "emoji",
+      "courant": "contact",
+      "visites": [],
+      "pose": true,
+      "differe": true,
+      "monte": true
+    },
+    {
+      "onglet": "emoji",
+      "courant": "recents",
+      "visites": [],
+      "pose": true,
+      "differe": true,
+      "monte": false
+    }
+  ],
+  "ordre_montage": [
+    "recents",
+    "gallery",
+    "files",
+    "stickers",
+    "poll",
+    "location",
+    "contact",
+    "emoji",
+    "meeshy"
+  ],
+  "numero": [
+    {
+      "zone": [],
+      "choix": [],
+      "plafond": null,
+      "id": "a",
+      "numero": null
+    },
+    {
+      "zone": [
+        "a",
+        "b"
+      ],
+      "choix": [],
+      "plafond": 10,
+      "id": "b",
+      "numero": 2
+    },
+    {
+      "zone": [
+        "a",
+        "b"
+      ],
+      "choix": [
+        "c",
+        "d"
+      ],
+      "plafond": 10,
+      "id": "c",
+      "numero": 3
+    },
+    {
+      "zone": [
+        "a",
+        "b"
+      ],
+      "choix": [
+        "c",
+        "d"
+      ],
+      "plafond": 10,
+      "id": "d",
+      "numero": 4
+    },
+    {
+      "zone": [],
+      "choix": [
+        "x",
+        "y"
+      ],
+      "plafond": null,
+      "id": "y",
+      "numero": 2
+    },
+    {
+      "zone": [
+        "a"
+      ],
+      "choix": [
+        "a"
+      ],
+      "plafond": null,
+      "id": "a",
+      "numero": 1
+    }
+  ],
+  "bascule": [
+    {
+      "zone": [],
+      "choix": [],
+      "plafond": 10,
+      "id": "a",
+      "resultat": "choisi",
+      "choix_apres": [
+        "a"
+      ],
+      "numero": 1
+    },
+    {
+      "zone": [
+        "z"
+      ],
+      "choix": [
+        "a"
+      ],
+      "plafond": 10,
+      "id": "b",
+      "resultat": "choisi",
+      "choix_apres": [
+        "a",
+        "b"
+      ],
+      "numero": 3
+    },
+    {
+      "zone": [
+        "z"
+      ],
+      "choix": [
+        "a",
+        "b"
+      ],
+      "plafond": 10,
+      "id": "a",
+      "resultat": "retire",
+      "choix_apres": [
+        "b"
+      ],
+      "numero": null
+    },
+    {
+      "zone": [
+        "z"
+      ],
+      "choix": [
+        "a"
+      ],
+      "plafond": 10,
+      "id": "z",
+      "resultat": "refuse-zone",
+      "choix_apres": [
+        "a"
+      ],
+      "numero": null
+    },
+    {
+      "zone": [
+        "z"
+      ],
+      "choix": [
+        "a"
+      ],
+      "plafond": 2,
+      "id": "b",
+      "resultat": "refuse-plafond",
+      "choix_apres": [
+        "a"
+      ],
+      "numero": null
+    },
+    {
+      "zone": [
+        "z"
+      ],
+      "choix": [
+        "a"
+      ],
+      "plafond": 2,
+      "id": "a",
+      "resultat": "retire",
+      "choix_apres": [],
+      "numero": null
+    },
+    {
+      "zone": [],
+      "choix": [
+        "a",
+        "b",
+        "c"
+      ],
+      "plafond": null,
+      "id": "d",
+      "resultat": "choisi",
+      "choix_apres": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "numero": 4
+    }
+  ],
+  "reste": [
+    {
+      "zone": [
+        "a"
+      ],
+      "choix": [
+        "b"
+      ],
+      "plafond": 10,
+      "reste": 8,
+      "plein": false
+    },
+    {
+      "zone": [
+        "a"
+      ],
+      "choix": [
+        "b"
+      ],
+      "plafond": 2,
+      "reste": 0,
+      "plein": true
+    },
+    {
+      "zone": [
+        "a"
+      ],
+      "choix": [
+        "b"
+      ],
+      "plafond": null,
+      "reste": null,
+      "plein": false
+    }
+  ],
+  "defilement": {
+    "reperes_min": 2,
+    "poignee": [
+      {
+        "reperes": 0,
+        "montre": false
+      },
+      {
+        "reperes": 1,
+        "montre": false
+      },
+      {
+        "reperes": 2,
+        "montre": true
+      },
+      {
+        "reperes": 12,
+        "montre": true
+      }
+    ],
+    "sous_le_doigt": [
+      {
+        "y": 0,
+        "hauteur": 200,
+        "reperes": 5,
+        "indice": 0
+      },
+      {
+        "y": 200,
+        "hauteur": 200,
+        "reperes": 5,
+        "indice": 4
+      },
+      {
+        "y": 100,
+        "hauteur": 200,
+        "reperes": 5,
+        "indice": 2
+      },
+      {
+        "y": 60,
+        "hauteur": 200,
+        "reperes": 5,
+        "indice": 1
+      },
+      {
+        "y": -40,
+        "hauteur": 200,
+        "reperes": 5,
+        "indice": 0
+      },
+      {
+        "y": 900,
+        "hauteur": 200,
+        "reperes": 5,
+        "indice": 4
+      },
+      {
+        "y": 50,
+        "hauteur": 0,
+        "reperes": 5,
+        "indice": 0
+      },
+      {
+        "y": 50,
+        "hauteur": 200,
+        "reperes": 0,
+        "indice": null
+      }
+    ],
+    "curseur": [
+      {
+        "indice": 0,
+        "reperes": 5,
+        "fraction": 0
+      },
+      {
+        "indice": 2,
+        "reperes": 5,
+        "fraction": 0.5
+      },
+      {
+        "indice": 4,
+        "reperes": 5,
+        "fraction": 1
+      },
+      {
+        "indice": 9,
+        "reperes": 5,
+        "fraction": 1
+      },
+      {
+        "indice": 0,
+        "reperes": 1,
+        "fraction": 0
+      }
+    ],
+    "pas": [
+      {
+        "indice": null,
+        "reperes": 4,
+        "sens": "suivant",
+        "resultat": 0
+      },
+      {
+        "indice": null,
+        "reperes": 4,
+        "sens": "precedent",
+        "resultat": 3
+      },
+      {
+        "indice": 1,
+        "reperes": 4,
+        "sens": "suivant",
+        "resultat": 2
+      },
+      {
+        "indice": 1,
+        "reperes": 4,
+        "sens": "precedent",
+        "resultat": 0
+      },
+      {
+        "indice": 3,
+        "reperes": 4,
+        "sens": "suivant",
+        "resultat": null
+      },
+      {
+        "indice": 0,
+        "reperes": 4,
+        "sens": "precedent",
+        "resultat": null
+      },
+      {
+        "indice": null,
+        "reperes": 0,
+        "sens": "suivant",
+        "resultat": null
+      }
+    ],
+    "mesures": {
+      "piste": 5,
+      "curseur_largeur": 9,
+      "curseur_hauteur": 36,
+      "zone": 28
+    }
+  }
+}

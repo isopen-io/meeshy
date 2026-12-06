@@ -1,5 +1,6 @@
 import XCTest
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// Pins the multi-selection semantics of the composer's recent-media strip:
@@ -275,5 +276,17 @@ final class RecentMediaBadgeTests: XCTestCase {
 
     func test_numbersAreAlwaysOneBased() {
         XCTAssertEqual(RecentMediaBadge.of("y", attached: [], selection: ["y"]), .numbered(1))
+    }
+
+    /// Le numéro de la grille EST celui du panneau d'ajout (K56) : une loi,
+    /// lue par la bande des récents comme par tout onglet qui choisit.
+    func test_theBadge_readsThePanelNumbering() {
+        let cases: [(String, [String], [String])] = [
+            ("a", [], []), ("b", ["c", "b"], []), ("x", ["c", "b"], ["y", "x"]), ("y", [], ["y"]), ("z", ["a"], ["b"])
+        ]
+        for (id, attached, selection) in cases {
+            let panel = MeeshyAddPanelSelection(committed: attached, picked: selection).number(of: id)
+            XCTAssertEqual(RecentMediaBadge.of(id, attached: attached, selection: selection).number, panel, id)
+        }
     }
 }

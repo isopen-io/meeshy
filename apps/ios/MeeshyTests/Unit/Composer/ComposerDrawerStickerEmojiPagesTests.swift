@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import MeeshyUI
 @testable import Meeshy
 
 /// **Les onglets Stickers et Emoji du tiroir du (+)** (#22112, tranche de
@@ -10,41 +11,47 @@ import SwiftUI
 @MainActor
 final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
 
-    // MARK: - Montage paresseux des pages
+    // MARK: - Montage paresseux des pages (la loi de K56)
+
+    private func isMounted(_ tab: ComposerDrawerTab, current: ComposerDrawerTab,
+                           visited: Set<ComposerDrawerTab> = [], settled: Bool = false) -> Bool {
+        MeeshyAddPanelRule.isMounted(tab, current: current, visited: visited, settled: settled,
+                                     order: ComposerDrawerTab.allCases, defersMount: tab.panelTab.defersMount)
+    }
 
     func test_isMounted_stickersPage_isNotBuiltWhenTheDrawerOpensOnRecents() {
-        XCTAssertFalse(ComposerDrawerPageMount.isMounted(.stickers, current: .recents, visited: []))
+        XCTAssertFalse(isMounted(.stickers, current: .recents))
     }
 
     func test_isMounted_emojiPage_isNotBuiltBeforeItsFirstVisit() {
-        XCTAssertFalse(ComposerDrawerPageMount.isMounted(.emoji, current: .stickers, visited: [.stickers]))
+        XCTAssertFalse(isMounted(.emoji, current: .stickers, visited: [.stickers]))
     }
 
     func test_isMounted_stickersPage_isBuiltOnceItIsTheCurrentTab() {
-        XCTAssertTrue(ComposerDrawerPageMount.isMounted(.stickers, current: .stickers, visited: []))
+        XCTAssertTrue(isMounted(.stickers, current: .stickers))
     }
 
     func test_isMounted_stickersPage_staysBuiltAfterItsFirstVisit() {
-        XCTAssertTrue(ComposerDrawerPageMount.isMounted(.stickers, current: .plus, visited: [.stickers]))
+        XCTAssertTrue(isMounted(.stickers, current: .meeshy, visited: [.stickers]))
     }
 
-    /// Un balayage depuis Récents sautait Stickers et
-    /// tombait sur Emoji — la page se construisait PENDANT le défilement, ce
-    /// qui relançait la pagination. La voisine se construit dès que le tiroir
-    /// est posé, avant tout balayage.
-    func test_isMounted_theNeighbourPage_isBuiltOnceTheDrawerHasSettled() {
-        let tabs: [ComposerDrawerTab] = [.recents, .stickers, .emoji, .plus]
-        XCTAssertTrue(ComposerDrawerPageMount.isMounted(.stickers, current: .recents, visited: [], neighboursReady: true, tabs: tabs))
-        XCTAssertFalse(ComposerDrawerPageMount.isMounted(.stickers, current: .recents, visited: [], neighboursReady: false, tabs: tabs),
-                       "à l'ouverture, la feuille des stickers ne se construit pas")
-        XCTAssertFalse(ComposerDrawerPageMount.isMounted(.emoji, current: .recents, visited: [], neighboursReady: true, tabs: tabs),
-                       "une page à deux crans attend")
-        XCTAssertTrue(ComposerDrawerPageMount.isMounted(.emoji, current: .stickers, visited: [], neighboursReady: true, tabs: tabs))
+    /// Un balayage depuis Récents sautait Stickers et tombait sur Emoji — la
+    /// page se construisait PENDANT le défilement, ce qui relançait la
+    /// pagination. La voisine se construit dès que le panneau est posé, avant
+    /// tout balayage.
+    func test_isMounted_theNeighbourPage_isBuiltOnceThePanelHasSettled() {
+        XCTAssertTrue(isMounted(.gallery, current: .recents, settled: true))
+        XCTAssertFalse(isMounted(.gallery, current: .recents, settled: false),
+                       "à l'ouverture, la seconde bande ne se construit pas")
+        XCTAssertFalse(isMounted(.stickers, current: .recents, settled: true), "une page à trois crans attend")
+        XCTAssertTrue(isMounted(.stickers, current: .files, settled: true))
+        XCTAssertTrue(isMounted(.emoji, current: .contact, settled: true))
     }
 
-    func test_isMounted_lightPages_areAlwaysBuilt_soTheSwipeShowsThem() {
-        XCTAssertTrue(ComposerDrawerPageMount.isMounted(.recents, current: .plus, visited: []))
-        XCTAssertTrue(ComposerDrawerPageMount.isMounted(.plus, current: .recents, visited: []))
+    func test_isMounted_doorPages_areAlwaysBuilt_soTheSwipeShowsThem() {
+        for tab in [ComposerDrawerTab.recents, .files, .poll, .location, .contact, .meeshy] {
+            XCTAssertTrue(isMounted(tab, current: .emoji), "\(tab)")
+        }
     }
 
     // MARK: - Onglet Stickers : le tiroir reste ouvert, l'hôte reçoit le choix

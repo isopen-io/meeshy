@@ -1,0 +1,216 @@
+import Testing
+import Foundation
+import SwiftUI
+@testable import MeeshyUI
+
+/// K56 — le panneau d'ajout lu comme des VALEURS : l'onglet courant, la rangée
+/// d'onglets, le verbe, le montage des pages, la sélection numérotée et son
+/// plafond, puis la poignée de défilement rapide. Les lignes viennent du fichier
+/// de vecteurs que liront Android et le web.
+@Suite("MeeshyAddPanel")
+struct MeeshyAddPanelTests {
+
+    private static let file = "K56-MeeshyAddPanel"
+
+    // MARK: - Les onglets
+
+    @Test("l'onglet courant est celui choisi s'il est servi, sinon le premier")
+    func current_followsTheVectors() throws {
+        for row in try KitAtomVectors.rows(Self.file, "courant") {
+            let order = try #require(row["ordre"] as? [String])
+            let current = MeeshyAddPanelRule.current(chosen: row["choisi"] as? String, order: order)
+            #expect(current == row["courant"] as? String, "\(row)")
+        }
+    }
+
+    @Test("la rangée d'onglets ne se pose qu'à partir de deux onglets")
+    func tabRow_followsTheVectors() throws {
+        for row in try KitAtomVectors.rows(Self.file, "rangee_onglets") {
+            let count = try #require(row["onglets"] as? Int)
+            #expect(MeeshyAddPanelRule.showsTabRow(tabCount: count) == (row["montre"] as? Bool), "\(row)")
+        }
+    }
+
+    @Test("le verbe de l'hôte ne se montre qu'en feuille")
+    func verb_followsTheVectors() throws {
+        for row in try KitAtomVectors.rows(Self.file, "verbe") {
+            let raw = try #require(row["presentation"] as? String)
+            let presentation = try #require(MeeshyAddPanelPresentation(rawValue: raw))
+            let hasVerb = try #require(row["verbe"] as? Bool)
+            #expect(MeeshyAddPanelRule.showsVerb(presentation: presentation, hasVerb: hasVerb)
+                    == (row["montre"] as? Bool), "\(row)")
+        }
+    }
+
+    @Test("une page lourde attend sa première visite, ou d'être la voisine d'un panneau posé")
+    func mount_followsTheVectors() throws {
+        let order = try #require(try KitAtomVectors.load(Self.file)["ordre_montage"] as? [String])
+        for row in try KitAtomVectors.rows(Self.file, "montage") {
+            let tab = try #require(row["onglet"] as? String)
+            let current = try #require(row["courant"] as? String)
+            let visited = Set(try #require(row["visites"] as? [String]))
+            let settled = try #require(row["pose"] as? Bool)
+            let defers = try #require(row["differe"] as? Bool)
+            let mounted = MeeshyAddPanelRule.isMounted(tab, current: current, visited: visited, settled: settled,
+                                                       order: order, defersMount: defers)
+            #expect(mounted == (row["monte"] as? Bool), "\(row)")
+        }
+    }
+
+    @Test("un onglet est une puce du kit : son nom, son glyphe et sa voix passent tels quels")
+    func tab_isAKitChip() {
+        let tab = MeeshyAddPanelTab(id: "emoji", title: "Emoji", systemImage: "face.smiling",
+                                    accessibilityLabel: "Onglet Emoji", defersMount: true)
+        #expect(tab.id == "emoji")
+        #expect(tab.chip.title == "Emoji")
+        #expect(tab.chip.systemImage == "face.smiling")
+        #expect(tab.chip.accessibilityLabel == "Onglet Emoji")
+        #expect(tab.defersMount)
+        #expect(!MeeshyAddPanelTab(id: "files", title: "Fichiers").defersMount)
+    }
+
+    // MARK: - La sélection numérotée
+
+    @Test("le numéro d'un choix : la zone de l'hôte d'abord, puis l'ordre du choix")
+    func number_followsTheVectors() throws {
+        for row in try KitAtomVectors.rows(Self.file, "numero") {
+            let selection = try Self.selection(row)
+            let id = try #require(row["id"] as? String)
+            #expect(selection.number(of: id) == row["numero"] as? Int, "\(row)")
+        }
+    }
+
+    @Test("toucher un élément le choisit, le retire, ou le refuse (déjà dans la zone, plafond atteint)")
+    func toggle_followsTheVectors() throws {
+        for row in try KitAtomVectors.rows(Self.file, "bascule") {
+            let selection = try Self.selection(row)
+            let id = try #require(row["id"] as? String)
+            let after = try #require(row["choix_apres"] as? [String])
+            let toggle = selection.toggled(id)
+            #expect(Self.word(toggle) == row["resultat"] as? String, "\(row)")
+            #expect((toggle.selection ?? selection).picked == after, "\(row)")
+            #expect(toggle.number == row["numero"] as? Int, "\(row)")
+        }
+    }
+
+    @Test("ce qui reste avant le plafond, et le plein")
+    func remaining_followsTheVectors() throws {
+        for row in try KitAtomVectors.rows(Self.file, "reste") {
+            let selection = try Self.selection(row)
+            #expect(selection.remaining == row["reste"] as? Int, "\(row)")
+            #expect(selection.isFull == (row["plein"] as? Bool), "\(row)")
+        }
+    }
+
+    @Test("un élément déjà dans la zone ne compte qu'une fois")
+    func count_deduplicatesTheZone() {
+        let selection = MeeshyAddPanelSelection(committed: ["a"], picked: ["a", "b"], cap: 3)
+        #expect(selection.count == 2)
+        #expect(selection.remaining == 1)
+        #expect(selection.number(of: "b") == 2)
+    }
+
+    // MARK: - La poignée de défilement rapide
+
+    @Test("la poignée ne se pose qu'à partir de deux repères")
+    func handle_followsTheVectors() throws {
+        let scroll = try Self.scroll()
+        #expect(MeeshyAddPanelScrollRule.minimumMarks == scroll["reperes_min"] as? Int)
+        for row in try #require(scroll["poignee"] as? [[String: Any]]) {
+            let count = try #require(row["reperes"] as? Int)
+            #expect(MeeshyAddPanelScrollRule.showsHandle(markCount: count) == (row["montre"] as? Bool), "\(row)")
+        }
+    }
+
+    @Test("le repère sous le doigt suit la hauteur de la piste, bornée à ses deux bouts")
+    func indexUnderFinger_followsTheVectors() throws {
+        for row in try #require(try Self.scroll()["sous_le_doigt"] as? [[String: Any]]) {
+            let y = try #require(row["y"] as? Double)
+            let height = try #require(row["hauteur"] as? Double)
+            let count = try #require(row["reperes"] as? Int)
+            let index = MeeshyAddPanelScrollRule.index(atLocation: CGFloat(y), height: CGFloat(height), count: count)
+            #expect(index == row["indice"] as? Int, "\(row)")
+        }
+    }
+
+    @Test("le curseur se pose à la fraction de son repère")
+    func thumbFraction_followsTheVectors() throws {
+        for row in try #require(try Self.scroll()["curseur"] as? [[String: Any]]) {
+            let index = try #require(row["indice"] as? Int)
+            let count = try #require(row["reperes"] as? Int)
+            let expected = try #require(row["fraction"] as? Double)
+            let fraction = MeeshyAddPanelScrollRule.fraction(ofIndex: index, count: count)
+            #expect(KitAssemblyGuards.close(Double(fraction), expected), "\(row)")
+        }
+    }
+
+    @Test("VoiceOver avance ou recule d'un repère, sans dépasser les bouts")
+    func step_followsTheVectors() throws {
+        for row in try #require(try Self.scroll()["pas"] as? [[String: Any]]) {
+            let count = try #require(row["reperes"] as? Int)
+            let forward = try #require(row["sens"] as? String) == "suivant"
+            let next = MeeshyAddPanelScrollRule.stepped(from: row["indice"] as? Int, count: count, forward: forward)
+            #expect(next == row["resultat"] as? Int, "\(row)")
+        }
+    }
+
+    @Test("les mesures de la poignée viennent des vecteurs")
+    func metrics_followTheVectors() throws {
+        let metrics = try #require(try Self.scroll()["mesures"] as? [String: Any])
+        #expect(Double(MeeshyAddPanelScrollRule.trackWidth) == metrics["piste"] as? Double)
+        #expect(Double(MeeshyAddPanelScrollRule.thumbWidth) == metrics["curseur_largeur"] as? Double)
+        #expect(Double(MeeshyAddPanelScrollRule.thumbHeight) == metrics["curseur_hauteur"] as? Double)
+        #expect(Double(MeeshyAddPanelScrollRule.touchWidth) == metrics["zone"] as? Double)
+    }
+
+    // MARK: - Les gardes de source
+
+    @Test("le panneau est agnostique : ni singleton, ni type du domaine, ni couleur en dur")
+    func panel_isAgnostic() throws {
+        try KitAssemblyGuards.assertAgnostic(Self.sources)
+    }
+
+    @Test("le panneau assemble le kit existant : puces K04 en haut et en bas, pager du SDK entre les deux")
+    func panel_reusesTheKit() throws {
+        let source = try KitAtomVectors.code("MeeshyAddPanel.swift")
+        #expect(source.contains("MeeshyChipRow("))
+        #expect(source.contains("AdaptiveHorizontalPager("))
+        #expect(!source.contains("TabView("))
+        let filters = try #require(source.range(of: "filterRow"))
+        let pages = try #require(source.range(of: "pager"))
+        let tabs = try #require(source.range(of: "tabRow"))
+        #expect(filters.lowerBound < pages.lowerBound)
+        #expect(pages.lowerBound < tabs.lowerBound)
+    }
+
+    @Test("la poignée de défilement se dit à VoiceOver comme un réglage")
+    func scroller_isAdjustable() throws {
+        let source = try KitAtomVectors.code("MeeshyAddPanelScroller.swift")
+        #expect(source.contains(".accessibilityAdjustableAction"))
+        #expect(source.contains("MeeshyAddPanelScrollRule.stepped("))
+    }
+
+    // MARK: - Lecture des lignes
+
+    private static let sources = ["MeeshyAddPanel.swift", "MeeshyAddPanelRule.swift", "MeeshyAddPanelSelection.swift",
+                                  "MeeshyAddPanelScrollRule.swift", "MeeshyAddPanelScroller.swift"]
+
+    private static func selection(_ row: [String: Any]) throws -> MeeshyAddPanelSelection<String> {
+        MeeshyAddPanelSelection(committed: try #require(row["zone"] as? [String]),
+                                picked: try #require(row["choix"] as? [String]),
+                                cap: row["plafond"] as? Int)
+    }
+
+    private static func scroll() throws -> [String: Any] {
+        try #require(try KitAtomVectors.load(file)["defilement"] as? [String: Any])
+    }
+
+    private static func word(_ toggle: MeeshyAddPanelToggle<String>) -> String {
+        switch toggle {
+        case .picked: return "choisi"
+        case .unpicked: return "retire"
+        case .refused(.committed): return "refuse-zone"
+        case .refused(.full): return "refuse-plafond"
+        }
+    }
+}

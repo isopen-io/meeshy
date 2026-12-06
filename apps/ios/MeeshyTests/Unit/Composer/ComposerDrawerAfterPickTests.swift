@@ -1,20 +1,18 @@
 import XCTest
 @testable import Meeshy
 
-/// **Le tiroir du (+) reste ouvert pendant qu'on choisit** (#22110, tranche de
-/// #21962). Depuis que le vocal a quitté les tuiles (#22113, loi 1 : il garde
-/// le micro du champ), AUCUNE tuile ne prend la place du tiroir : chacune
-/// branche sa porte telle quelle, sans le refermer.
+/// **Le panneau du (+) reste ouvert pendant qu'on choisit** (#22110, tranche de
+/// #21962). Depuis que les tuiles sont devenues des onglets (#22444, loi 2),
+/// chaque onglet-porte branche sa porte telle quelle, sans refermer le panneau.
 final class ComposerDrawerAfterPickTests: XCTestCase {
 
-    func test_everyTile_opensItsDoorWithoutClosingTheDrawer() throws {
+    func test_everyDoorTab_opensItsDoorWithoutClosingThePanel() throws {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Meeshy/Features/Main/Components/UniversalComposerBar+Attachments.swift")
         let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
-        XCTAssertTrue(code.contains("ComposerDrawerTile(kind: kind, action: carouselDoor(for: kind))"),
-                      "La tuile ouvre sa porte, le tiroir reste là.")
+        XCTAssertTrue(code.contains("carouselDoor(for: tab)"), "L'onglet ouvre sa porte, le panneau reste là.")
         XCTAssertFalse(code.contains("ComposerDrawerAfterPick"), "Plus aucune tuile ne referme le tiroir.")
     }
 }
