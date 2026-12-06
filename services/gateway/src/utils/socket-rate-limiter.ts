@@ -694,6 +694,44 @@ export function callSignalBudgetId(userId: string, socketId: string): string {
  *
  * Les sept appelants passent tous `CALL_EVENTS.ERROR` : le paramètre nomme donc
  * ce seul canal plutôt qu'une union, et le couple est vérifié au site d'appel.
+ *
+ * ## Ce paramètre déclare la classe ENTIÈRE, et c'est la forme FORTE (#22161)
+ *
+ * Il n'appelle qu'une méthode (`spend`), donc le réflexe est de le narrower en
+ * `Pick<SocketRateLimiter, 'spend'>`. **Ce réflexe est faux ici, et il a été
+ * tenté puis mesuré :**
+ *
+ * `SocketRateLimiter` porte quatre membres PRIVÉS (`limits`, `cleanupInterval`,
+ * `localKey`, `cleanup`). Son type est donc NOMINAL : aucun objet littéral ne
+ * le satisfait, **même complet sur les sept méthodes publiques** —
+ * `TS2739: ... is missing the following properties from type
+ * 'SocketRateLimiter': limits, cleanupInterval, localKey, cleanup`. Déclarer la
+ * classe EXIGE la vraie instance (ou un cast, que le cliquet refuse).
+ *
+ * Un `Pick<…>` est au contraire STRUCTUREL : il accepte un littéral d'UNE
+ * méthode, et la bivariance autorise ce littéral à ignorer `config`. Mesuré :
+ *
+ * ```ts
+ * const muet: Pick<SocketRateLimiter, 'spend'> = {
+ *   spend: async () => ({ allowed: true, window: 0, resetInMs: 0, clusterCounted: false }),
+ * };            // tsc VERT — un limiteur qui autorise TOUT SEAU, sans cast
+ * ```
+ *
+ * > **Un port étroit n'est pas toujours plus fort qu'une surface large.** Quand
+ * > le type large est NOMINAL, le déclarer INTERDIT tout double écrit à la
+ * > main ; le narrower échange cette interdiction contre une liste de méthodes,
+ * > et ouvre le limiteur muet. Le narrowing est un resserrement de CONTRAT et un
+ * > relâchement de GARDE, et seul le second compte sur un seau de débit.
+ *
+ * Les dix surfaces d'appel voisines déclarent bien
+ * `Pick<SocketRateLimiter, 'checkLimit'>`, et c'est délibéré : leurs suites
+ * PILOTENT le refus (`mockResolvedValueOnce(false)`), ce qu'un port structurel
+ * rend possible et la classe nominale interdirait. Les deux régimes coexistent
+ * par décision, et le cliquet gèle lequel s'applique où.
+ *
+ * Cliquet : `__tests__/security/socket-limiter-dependency-port-ratchet.test.ts`
+ * — il gèle les trois sites NOMINAUX et rougit si l'un est affaibli en port
+ * structurel.
  */
 export async function checkSocketRateLimit(
   socket: Socket,

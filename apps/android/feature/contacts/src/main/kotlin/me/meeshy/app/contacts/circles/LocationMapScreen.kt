@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -17,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -144,11 +146,10 @@ internal fun LocationMapScreen(
     val askAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
         self.accessResolved(granted = answers.values.any { it })
     }
-    val locate: () -> Unit = {
-        if (self.locate() == OwnMapLocate.ASK_ACCESS) {
-            askAccess.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-        }
+    val askForAccess: () -> Unit = {
+        askAccess.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
+    val locate: () -> Unit = { if (self.locate() == OwnMapLocate.ASK_ACCESS) askForAccess() }
     var panel by rememberSaveable { mutableStateOf(initialPanel) }
     val openPublication = rememberOpenPublication(onClose)
     val updatedAt by viewModel.updatedAt.collectAsStateWithLifecycle()
@@ -180,15 +181,15 @@ internal fun LocationMapScreen(
                 self = me,
                 selfIsLive = mine.viewers.isNotEmpty(),
                 selfIsSelected = panel == OwnLocationPanel.CARD,
-                onSelect = { selectedId = it; panel = null },
+                onSelect = { selectedId = it; panel = panel.backToCard() },
                 onViewport = { bounds ->
                     viewModel.regionChanged(bounds)
                     publications.frameChanged(bounds)
                 },
                 layer = layer,
                 onOpenPublication = openPublication,
-                onTapMap = { panel = null; selectedId = null; publications.touchedMap(it) },
-                onOpenZone = { panel = null; selectedId = null; publications.touchedZonePin(it) },
+                onTapMap = { panel = panel.backToCard(); selectedId = null; publications.touchedMap(it) },
+                onOpenZone = { panel = panel.backToCard(); selectedId = null; publications.touchedZonePin(it) },
                 onOpenMine = { selectedId = null; panel = OwnLocationPanel.CARD },
             )
         }
@@ -216,32 +217,54 @@ internal fun LocationMapScreen(
             },
             onPerson = { id ->
                 selectedId = id
-                panel = null
+                panel = panel.backToCard()
                 pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
             },
         )
         selected?.let { pin -> PrecisionBadge(pin.precision) }
         val shown = panel
+        val listShown = layer.mode == MapPublicationMode.LIST && layer.listed.isNotEmpty() && shown == null
+        val bottom = OwnSelfBottom.of(folded = shown == null, personHoldsBottom = plan.showsPersonSheet, listHoldsBottom = listShown)
+        val status = OwnCardStatus.of(me.access, viewers = mine.viewers.size)
         when {
-            shown != null -> OwnLocationSheet(
+            shown != null && shown != OwnLocationPanel.CARD -> OwnLocationSheet(
                 panel = shown,
                 state = mine,
                 onPanel = { panel = it },
                 onShare = own::share,
                 onStop = own::stop,
-                onClose = { panel = null },
+                onClose = { panel = OwnLocationPanel.CARD },
             )
             layer.zone != null -> MapZoneSheet(layer, openPublication, publications::closeZone)
-            layer.mode == MapPublicationMode.LIST && layer.listed.isNotEmpty() -> MapPublicationsSheet(layer, openPublication)
+            bottom == OwnSelfBottom.CARD -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+                OwnLocationCard(
+                    face = me.face,
+                    status = status,
+                    access = me.access,
+                    sharing = mine,
+                    actions = OwnCardActions(
+                        onShare = { panel = OwnLocationPanel.SHARE },
+                        onStopAll = { mine.viewers.forEach { own.stop(it.userId) } },
+                        onSettings = { panel = OwnLocationPanel.SETTINGS },
+                        onEnable = { if (me.access == OwnMapAccess.REFUSED) openAppSettings(context) else askForAccess() },
+                        onViewer = { panel = OwnLocationPanel.SHARE },
+                        onFold = { panel = null },
+                    ),
+                )
+            }
+            bottom == OwnSelfBottom.HANDLE -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+                OwnLocationHandle(face = me.face, status = status, onOpen = { panel = OwnLocationPanel.CARD })
+            }
+            listShown -> MapPublicationsSheet(layer, openPublication)
             plan.showsPersonSheet -> LocationMapSheet(
-            focusUserId = focusUserId,
-            displayName = displayName,
-            selected = selected,
-            updatedAtMillis = selected?.let { updatedAt[it.userId] },
-            actions = actions,
-            onDirections = { openDirections(context, it) },
-            onClose = onClose,
-        )
+                focusUserId = focusUserId,
+                displayName = displayName,
+                selected = selected,
+                updatedAtMillis = selected?.let { updatedAt[it.userId] },
+                actions = actions,
+                onDirections = { openDirections(context, it) },
+                onClose = onClose,
+            )
         }
         if (mine.replacing != null) ReplacePointQuestion(onConfirm = own::confirmReplacingPoint, onKeep = own::keepChosenPoint)
     }
@@ -442,6 +465,20 @@ private fun viewRes(precision: SharedLocationPrecision): Int = when (precision) 
     SharedLocationPrecision.EXACT -> R.string.location_map_view_exact
     SharedLocationPrecision.NEIGHBORHOOD -> R.string.location_map_view_neighborhood
     SharedLocationPrecision.CITY -> R.string.location_map_view_city
+}
+
+/** Une feuille de partage ou de réglages refermée par un geste ailleurs revient à ma carte ; ma carte, elle, reste. */
+private fun OwnLocationPanel?.backToCard(): OwnLocationPanel? = if (this == null) null else OwnLocationPanel.CARD
+
+/** « Activer ma position » après un refus : les réglages de l'app, seul endroit où l'accès se rend (iso iOS). */
+private fun openAppSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // Aucun écran de réglages : rien ne s'ouvre plutôt que de planter.
+    }
 }
 
 /** « Itinéraire » : l'application de cartes de l'appareil, vers la position SERVIE (jamais plus fine). */

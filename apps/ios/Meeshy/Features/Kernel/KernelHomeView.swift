@@ -60,6 +60,7 @@ struct KernelCategoryView: View {
     var mode: KernelRootView.Mode = .browse
     @State private var viewing: KernelEntry?
     @State private var leaving: KernelEntry?
+    @State private var adding = false
 
     var body: some View {
         Group {
@@ -68,7 +69,8 @@ struct KernelCategoryView: View {
                     Task { await model.loadEntries(category) }
                 }
             } else if (model.entries[category] ?? []).isEmpty {
-                MeeshyStateBlock(kind: .empty, title: String(localized: "kernel.category.empty", defaultValue: "Rien ici pour l'instant"))
+                MeeshyStateBlock(kind: .empty, title: String(localized: "kernel.category.empty", defaultValue: "Rien ici pour l'instant"),
+                                 primary: addAction, art: .none)
             } else if category == .image || category == .video {
                 grid
             } else {
@@ -78,6 +80,7 @@ struct KernelCategoryView: View {
         .navigationTitle(KernelCategoryLabel.title(category))
         .task { if model.isReadable(category) { await model.loadEntries(category) } }
         .sheet(item: $viewing) { KernelViewerView(model: model, entry: $0) }
+        .sheet(isPresented: $adding, onDismiss: { Task { await model.loadEntries(category) } }) { KernelAddView(model: model) }
         .confirmationDialog(String(localized: "kernel.leave.title", defaultValue: "Ce fichier quitte ton Kernel"),
                             isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
                             titleVisibility: .visible) {
@@ -110,6 +113,11 @@ struct KernelCategoryView: View {
             }
             .swipeActions { Button(role: .destructive) { Task { await model.delete(entry) } } label: { Label(String(localized: "kernel.delete", defaultValue: "Supprimer"), systemImage: "trash") } }
         }
+    }
+
+    /// La sortie d'une catégorie vide : y ajouter un fichier, que l'on parcoure le Kernel ou que l'on y choisisse.
+    private var addAction: MeeshyStateBlockAction {
+        MeeshyStateBlockAction(title: String(localized: "kernel.add", defaultValue: "Ajouter au Kernel"), systemImage: "plus") { adding = true }
     }
 
     private func touch(_ entry: KernelEntry) {

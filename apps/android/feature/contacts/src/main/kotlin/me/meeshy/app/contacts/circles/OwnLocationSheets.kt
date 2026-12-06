@@ -95,57 +95,8 @@ internal enum class OwnLocationPanel {
 }
 
 /**
- * MON épingle : toujours dessinée quand l'appareil connaît ma position ; la toucher ouvre ma fiche (#21573). Iso
- * `LocationMapPinsLayer` (iOS) : mon avatar COMPLET quand le compte est connu — photo, décor, humeur lue par mon identifiant
- * (rien de servi, aucun emplacement, comme pour un ami sans humeur) —, vivant quand quelqu'un me voit ; sinon le glyphe de
- * l'épingle « à moi ». Ma batterie, lue sur l'appareil, se pose en petit badge en haut de l'épingle (directive porteur du
- * 2026-12-06, #22199) : l'humeur garde le coin bas de l'avatar.
- */
-@Composable
-internal fun OwnPin(face: OwnMapFace?, battery: OwnPinBattery?, isLive: Boolean, isSelected: Boolean, onOpen: () -> Unit) {
-    val label = stringResource(R.string.map_self_pin)
-    Box {
-        if (face == null) {
-            MeeshyMapPin(label = label, kind = MeeshyMapPinKind.Own, isSelected = isSelected, onPress = onOpen) {
-                Icon(MeeshyIcons.PersonFilled, null, Modifier.size(18.dp), tint = Color.White)
-            }
-        } else {
-            MeeshyMapPin(label = label, isLive = isLive, isSelected = isSelected, onPress = onOpen) {
-                MeeshyAvatar(
-                    name = face.name,
-                    context = AvatarContext.Custom(if (isSelected) MeeshyMapPinRecipe.SELECTED_DP else MeeshyMapPinRecipe.CONTENT_DP),
-                    containerColor = hexColor(DynamicColorGenerator.colorForName(face.name)),
-                    imageUrl = face.avatarUrl,
-                    userId = face.userId,
-                )
-            }
-        }
-        battery?.let { OwnBatteryBadge(it, name = face?.name ?: label, modifier = Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-6).dp)) }
-    }
-}
-
-/** Le petit badge de MA batterie : le glyphe teinté et le pourcentage, sur une capsule claire lisible sur toute carte. */
-@Composable
-private fun OwnBatteryBadge(battery: OwnPinBattery, name: String, modifier: Modifier = Modifier) {
-    val description = stringResource(me.meeshy.ui.R.string.battery_a11y, name, battery.level)
-    Row(
-        modifier = modifier
-            .background(Color.White, CircleShape)
-            .border(1.dp, battery.tone.color(), CircleShape)
-            .padding(horizontal = 5.dp, vertical = 2.dp)
-            .clearAndSetSemantics { contentDescription = description },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        BatteryGlyph(BatteryGlyphModel(battery.fill, battery.tone), width = 14.dp)
-        Text("${battery.level} %", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F2937))
-    }
-}
-
-/**
- * MA POSITION, PAR-DESSUS LA CARTE (#21572, #21573, #21574) — iso `UnifiedMapSelfCard`, `ShareMyLocationSheet` et
- * `UnifiedMapLocationSettingsSheet` (iOS). Une seule feuille basse, dont le contenu change : ma fiche (qui me voit, la
- * roue des réglages, « Partager ma position »), la feuille de partage à plusieurs, et les réglages de ce qui part.
+ * LE PARTAGE ET LES RÉGLAGES DE MA POSITION (#21572, #21574) — iso `ShareMyLocationSheet` et `UnifiedMapLocationSettingsSheet`
+ * (iOS). Ma carte de configuration, elle, est posée sur la carte (`OwnLocationCard`) ; la fermer ici y revient.
  */
 @Composable
 internal fun OwnLocationSheet(
@@ -165,30 +116,17 @@ internal fun OwnLocationSheet(
     )
     MeeshyAnchoredSheet(
         onDismissRequest = { if (panel == OwnLocationPanel.CARD) onClose() else onPanel(OwnLocationPanel.CARD) },
+
         title = title,
         surface = MeeshyAnchoredSheetSurface.Dark,
         outside = MeeshyAnchoredSheetOutside.PassesThrough,
-        trailing = if (panel == OwnLocationPanel.CARD) {
-            {
-                MeeshyGlassButton(label = stringResource(R.string.map_self_settings), onClick = { onPanel(OwnLocationPanel.SETTINGS) }) { size ->
-                    Icon(MeeshyIcons.SettingsFilled, null, Modifier.size(size))
-                }
-            }
-        } else {
-            null
-        },
     ) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (panel) {
-                OwnLocationPanel.CARD -> OwnCard(
-                    state,
-                    onShare = { onPanel(OwnLocationPanel.SHARE) },
-                    onPerson = { onPanel(OwnLocationPanel.SHARE) },
-                    onStopAll = { state.viewers.forEach { onStop(it.userId) } },
-                )
+                OwnLocationPanel.CARD -> Unit
                 OwnLocationPanel.SHARE -> ShareMine(state, onShare, onStop)
                 OwnLocationPanel.SETTINGS -> OwnSharingSettings()
             }
@@ -196,34 +134,9 @@ internal fun OwnLocationSheet(
     }
 }
 
-@Composable
-private fun OwnCard(state: OwnLocationSharingState, onShare: () -> Unit, onPerson: (String) -> Unit, onStopAll: () -> Unit) {
-    Text(stringResource(R.string.map_self_viewers_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-    if (state.viewers.isEmpty()) {
-        Text(stringResource(R.string.map_self_viewers_empty), style = MaterialTheme.typography.bodyMedium)
-    }
-    state.viewers.forEachIndexed { index, viewer ->
-        ViewerRow(viewer, showsDivider = index < state.viewers.lastIndex, onPress = { onPerson(viewer.userId) })
-    }
-    MeeshyButton(
-        title = stringResource(R.string.map_self_share),
-        onClick = onShare,
-        icon = MeeshyIcons.Share,
-        width = MeeshyButtonWidth.Fill,
-    )
-    if (state.viewers.isNotEmpty()) {
-        MeeshyButton(
-            title = stringResource(R.string.map_self_stop_all),
-            onClick = onStopAll,
-            kind = MeeshyButtonKind.Danger,
-            width = MeeshyButtonWidth.Fill,
-        )
-    }
-}
-
 /** Une personne qui me voit : son avatar décoré, son nom, ce qu'elle voit, jusqu'à quand, et son cercle. */
 @Composable
-private fun ViewerRow(viewer: OwnLocationViewer, showsDivider: Boolean, onPress: () -> Unit) {
+internal fun ViewerRow(viewer: OwnLocationViewer, showsDivider: Boolean, onPress: () -> Unit) {
     val name = viewer.name ?: stringResource(R.string.circles_locations_someone)
     val context = LocalContext.current
     val until = remember(viewer.untilMillis) { DateFormat.getTimeFormat(context).format(Date(viewer.untilMillis)) }

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -217,7 +216,7 @@ internal fun ComposerToolbar(
                 // Le sticker après les bascules (iOS `UniversalComposerBar+Toolbar`, #9082) : rendu seulement si l'hôte sait
                 // ouvrir la feuille (loi 4).
                 if (configuration.offers(ComposerCapability.STICKER) && onSticker != null) {
-                    ComposerGlassDoor(MeeshyIcons.EmojiFilled, stringResource(R.string.composer_attach_sticker), iconTint, onSticker)
+                    ComposerGlassDoor(MeeshyIcons.Sticker, stringResource(R.string.composer_attach_sticker), iconTint, onSticker)
                 }
             }
             if (configuration.offers(ComposerCapability.LANGUAGE)) {
@@ -270,14 +269,7 @@ private fun ComposerFoldDoor(tint: Color, onClick: () -> Unit) {
     val label = stringResource(R.string.composer_fold)
     Box(
         modifier = Modifier
-            .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-                val trim = 7.dp.roundToPx()
-                val height = (placeable.height - 2 * trim).coerceAtLeast(0)
-                layout(placeable.width, height) { placeable.place(0, -trim) }
-            }
-            .size(44.dp)
-            .clip(CircleShape)
+            .composerDoorTarget()
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -358,14 +350,26 @@ private fun ComposerToolToggle(
     }
 }
 
-/** Une porte de la bande (photothèque, caméra) : glyphe 18 dans un cadre de 30, cible de 44. */
+/**
+ * La cible de 44 d'une porte de la bande (iOS `glassDoorButton` / `foldButton`) : son débord vertical (-7) ne
+ * grossit pas la rangée, qui garde la hauteur d'un glyphe de 30.
+ */
+private fun Modifier.composerDoorTarget(): Modifier = this
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        val trim = 7.dp.roundToPx()
+        val height = (placeable.height - 2 * trim).coerceAtLeast(0)
+        layout(placeable.width, height) { placeable.place(0, -trim) }
+    }
+    .size(44.dp)
+    .clip(CircleShape)
+
+/** Une porte de la bande (photothèque, caméra, sticker) : glyphe 19 dans une cible de 44 (iOS `glassDoorButton`). */
 @Composable
 private fun ComposerGlassDoor(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .width(36.dp)
-            .height(30.dp)
-            .clip(RoundedCornerShape(MeeshyRadius.md))
+            .composerDoorTarget()
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
