@@ -15,6 +15,8 @@ const esPublicEntry = {
   'login.error.rateLimited': 'Demasiados intentos de inicio de sesión. Vuelve a intentarlo en unos minutos.',
   'login.error.invalidCredentials': 'Credenciales no válidas.',
   'login.error.generic': 'Error al iniciar sesión: vuelve a intentarlo en un momento. ({code})',
+  'forgotPassword.error.rateLimited': 'Demasiadas solicitudes. Vuelve a intentarlo en unos minutos.',
+  'forgotPassword.error.generic': 'No se pudo enviar el correo: vuelve a intentarlo en un momento. ({code})',
   'login.twoFactor.title': 'Autenticación en dos pasos',
   'login.twoFactor.lead': 'Introduce el código de tu aplicación de autenticación.',
   'login.twoFactor.code': 'Código de 6 dígitos',

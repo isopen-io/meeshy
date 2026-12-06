@@ -289,9 +289,14 @@ private fun FlatStandardBody(
             if (content.isOutgoing && content.deliveryStatus == DeliveryStatus.Failed) {
                 FlatFailedRetry(failure = BubbleFailure.of(content), onRetry = callbacks.onRetry)
             }
-            // En focus, la bande du cadre remplace la ligne basse, qui garde sa place.
-            Box(Modifier.graphicsLayer { alpha = election.chromeAlpha() }) {
-                FlatBottomLine(content, accentColor, callbacks)
+            // La ligne basse ne se monte que si elle porte quelque chose (iOS `mountsBottomLine`) : une ligne
+            // réservée à une information invisible serait l'essentiel du blanc entre deux rangées (#21928).
+            // En focus, la bande du cadre la remplace, et elle garde sa place.
+            val bottomLine = FlatBottomLineContent.of(content)
+            if (bottomLine != null) {
+                Box(Modifier.graphicsLayer { alpha = election.chromeAlpha() }) {
+                    FlatBottomLine(bottomLine, accentColor, callbacks)
+                }
             }
         } }
         val elected = election.frameFocus
@@ -486,20 +491,37 @@ private fun FlatFailedRetry(failure: BubbleFailure, onRetry: (() -> Unit)?) {
 }
 
 /**
- * La ligne basse, montée seulement si elle porte quelque chose (iOS `mountsBottomLine`) : les
- * drapeaux (trois au plus, sur le DERNIER message du groupe, jamais sur un message voilé) puis
- * les réactions et le (+) du dernier message reçu.
+ * Ce que porte la ligne basse (iOS `mountsBottomLine`) : les drapeaux (trois au plus, sur le DERNIER
+ * message du groupe, jamais sur un message voilé) puis les réactions et le (+) du dernier message
+ * reçu. `null` quand elle ne porte rien : elle ne se monte pas, et ne réserve aucune place.
  */
-@Composable
-private fun FlatBottomLine(content: BubbleContent, accentColor: Color, callbacks: BubbleCallbacks) {
-    val flags = if (content.isLastInGroup && content.blurReveal == null && content.languageStrip.size > 1) {
-        content.languageStrip.take(FocalMetrics.FocusStrip.FLAG_LIMIT_PLAIN)
-    } else {
-        emptyList()
+private class FlatBottomLineContent(
+    val content: BubbleContent,
+    val flags: List<LanguageChip>,
+    val showsAdd: Boolean,
+    val mountsReactions: Boolean,
+) {
+    companion object {
+        fun of(content: BubbleContent): FlatBottomLineContent? {
+            val flags = if (content.isLastInGroup && content.blurReveal == null && content.languageStrip.size > 1) {
+                content.languageStrip.take(FocalMetrics.FocusStrip.FLAG_LIMIT_PLAIN)
+            } else {
+                emptyList()
+            }
+            val showsAdd = !content.isOutgoing && content.isLastReceivedMessage
+            val mountsReactions = content.reactions.isNotEmpty() || showsAdd
+            if (flags.isEmpty() && !mountsReactions) return null
+            return FlatBottomLineContent(content, flags, showsAdd, mountsReactions)
+        }
     }
-    val showsAdd = !content.isOutgoing && content.isLastReceivedMessage
-    val mountsReactions = content.reactions.isNotEmpty() || showsAdd
-    if (flags.isEmpty() && !mountsReactions) return
+}
+
+@Composable
+private fun FlatBottomLine(line: FlatBottomLineContent, accentColor: Color, callbacks: BubbleCallbacks) {
+    val content = line.content
+    val flags = line.flags
+    val showsAdd = line.showsAdd
+    val mountsReactions = line.mountsReactions
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),

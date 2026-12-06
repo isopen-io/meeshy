@@ -3075,3 +3075,37 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   inchangée ; gardes partagées `__tests__/ci` 234/234 (parité de plateforme : iOS et Android inscrits en retard).
 - Reste : #22123 (lecteurs iOS et Android).
 - Prochain lot : #22123, sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-06 — réveil de 01 h 13 UTC : iOS et Android relisent un réglage changé sur un autre de mes appareils (#22123)
+
+- Reprise : aucune PR de la routine ouverte (#22124 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #22123, qu'aucune branche n'écrivait.
+- Lot : `relation:settings-changed` a ses lecteurs natifs. iOS — `SocketEvent.relationSettingsChanged`,
+  `RelationSettingsChangedEvent` (famille inconnue lue `nil`, `concerns(userId:scope:)`), `RelationEvents.settingsChanged` ;
+  `CircleReceptionBlockViewModel` (`person`, ignoré pendant une écriture d'ici), `ProfileBatteryViewModel` (`battery`) et
+  `ProfilePhoneReachabilityViewModel` (`phone-reachability`) relisent la route de leur famille pour CETTE personne ; un
+  partage devenu actif retire l'offre au Proche. Android — `RelationSettingsChanged.kt` (`:core:model`, `rereadOnChange`),
+  `RelationSocketEventsManager.settingsChanged`, le ViewModel de la fiche et les sections batterie / injoignabilité par
+  `LocalRelationSettingsChanges` (fourni par `MainActivity`).
+- Garde de parité : l'entrée `relation:settings-changed` quitte `ASYMETRIES` ; cliquets des formes de charge relevés
+  (Android 164, iOS 194, décodeurs manuels 53 et 17).
+- Témoins : SDK (fil, famille inconnue, `concerns`), app iOS (bonne personne + bonne famille relit, autre non, l'abonnement
+  atteint la fiche), Android (`:core:model`, `RelationSocketEventsManagerTest`, `CircleReceptionBlockViewModelTest`).
+  Swift et l'Android hors `:core:model` se prouvent par la CI de la PR.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
+
+## 2026-12-06 — réveil de 05 h 13 UTC : « Recevoir le talkie » arrive sur iOS et Android (#20707)
+
+- Reprise : aucune PR de la routine ouverte (#22143 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #20707, qu'aucune branche n'écrivait.
+- Lot : l'interrupteur global `notification.talkieEnabled` (obéi par `talkieGate` depuis #14407, proposé par le web
+  depuis #20700) a ses rangées natives. SDK : `talkieEnabled` (`nil` = jamais appris, jamais renvoyé) et
+  `receivesTalkie` (absent = reçu). iOS : rangée « Recevoir le talkie » après Bring, légende « Coupé, vos Proches ne
+  peuvent plus vous parler. ». Android : champ, corps de synchro, fusion d'une réponse muette, `NotificationType.TALKIE`
+  parmi les appels après les appels entrants, libellé « Talkie de mes Proches ».
+- Écart assumé : Android n'a pas de sous-titre, car le cliquet de verbosité de `:feature:settings` (59 explications
+  pour 58) le refuse ; le libellé nomme les Proches à la place.
+- Témoins : SDK `TalkieReceptionPreferenceTests` ; Android `TalkieReceptionPreferenceTest` + ordre des appels de
+  `NotificationTypeCatalogTest`. Swift se prouve par la CI de la PR.
+- Prochain lot : #18834 (Android, coupure globale du Bring, même écran) ou #17988/#17989 (« ensemble »), sinon le
+  jalon 2 dès que #19682 / #18351 sont tranchées.

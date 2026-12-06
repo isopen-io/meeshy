@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -14,6 +15,8 @@ import me.meeshy.sdk.model.relation.BringSent
 import me.meeshy.sdk.model.relation.RelationPersonSettings
 import me.meeshy.sdk.model.relation.RelationPersonSwitch
 import me.meeshy.sdk.model.relation.RelationReceptionSetting
+import me.meeshy.sdk.model.relation.RelationSettingsChangedEvent
+import me.meeshy.sdk.model.relation.RelationSettingsScope
 import me.meeshy.sdk.model.relation.RelationShareGrant
 import me.meeshy.sdk.relation.BringGateway
 import me.meeshy.sdk.relation.BringSendOutcome
@@ -71,8 +74,33 @@ class CircleReceptionBlockViewModelTest {
     private fun loaded(gateway: FakeGateway, setting: RelationReceptionSetting = RelationReceptionSetting.BRING) =
         loaded(gateway, RelationPersonSwitch.Reception(setting))
 
+    private val changes = MutableSharedFlow<RelationSettingsChangedEvent>(extraBufferCapacity = 8)
+
     private fun loaded(gateway: FakeGateway, personSwitch: RelationPersonSwitch) =
-        CircleReceptionBlockViewModel(gateway).also { it.load("u2", personSwitch) }
+        CircleReceptionBlockViewModel(gateway, changes).also { it.load("u2", personSwitch) }
+
+    @Test
+    fun `un reglage change sur un autre de mes appareils se relit sur la fiche ouverte`() {
+        val gateway = FakeGateway(served = RelationPersonSettings("u2", talkieBlocked = false))
+        val viewModel = loaded(gateway, RelationReceptionSetting.TALKIE)
+        gateway.served = RelationPersonSettings("u2", talkieBlocked = true)
+
+        changes.tryEmit(RelationSettingsChangedEvent("u2", RelationSettingsScope.PERSON))
+
+        assertThat(viewModel.state.value.isOn).isTrue()
+    }
+
+    @Test
+    fun `un changement d'une autre personne ou d'une autre famille ne relit rien`() {
+        val gateway = FakeGateway(served = RelationPersonSettings("u2", talkieBlocked = false))
+        val viewModel = loaded(gateway, RelationReceptionSetting.TALKIE)
+        gateway.served = RelationPersonSettings("u2", talkieBlocked = true)
+
+        changes.tryEmit(RelationSettingsChangedEvent("u3", RelationSettingsScope.PERSON))
+        changes.tryEmit(RelationSettingsChangedEvent("u2", RelationSettingsScope.BATTERY))
+
+        assertThat(viewModel.state.value.isOn).isFalse()
+    }
 
     @Test
     fun `le reglage servi est lu a l'ouverture`() {

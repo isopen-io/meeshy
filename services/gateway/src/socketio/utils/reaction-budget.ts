@@ -86,7 +86,7 @@ import type { RateLimitConfig, RateLimitSpend } from '../../utils/socket-rate-li
  */
 export type ReactionBudgetLimiter = {
   spend(key: string, config: RateLimitConfig): Promise<RateLimitSpend>;
-  giveBack(key: string, config: RateLimitConfig, spentWindow: number): Promise<void>;
+  giveBack(key: string, config: RateLimitConfig, spent: RateLimitSpend): Promise<void>;
 };
 
 export type UndoableReactionBudget = {
@@ -141,7 +141,7 @@ export async function spendReactionBudget(input: {
       const allowance = await limiter.spend(actorKey, replayAllowance);
       if (!allowance.allowed) return;
 
-      await limiter.giveBack(actorKey, budget, spent.window);
+      await limiter.giveBack(actorKey, budget, spent);
     }),
   };
 }

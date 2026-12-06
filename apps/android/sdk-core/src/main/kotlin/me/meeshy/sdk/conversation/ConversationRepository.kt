@@ -4,6 +4,7 @@ import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import me.meeshy.core.database.MeeshyDatabase
@@ -189,6 +190,14 @@ class ConversationRepository @Inject constructor(
     suspend fun recentCachedConversations(limit: Int = RECENT_WINDOW): List<ApiConversation> =
         conversationDao.recentByUpdatedAt(limit)
             .map { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }
+
+    /**
+     * #22174 — lit et décode le cache de la liste hors du fil principal, sans réseau : la mémoire d'ouverture tient
+     * alors la liste quand l'écran se compose, et sa première image montre les rangées au lieu d'une zone vide.
+     */
+    suspend fun warmListMemory() {
+        cacheSource.observe().first()
+    }
 
     /** Explicit refresh (pull-to-refresh / retry): joins the sweep in flight, if any. Throws on failure. */
     suspend fun refresh() {
