@@ -1462,3 +1462,8 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Libellés : trois clés `community.report.*` dans le catalogue de l'adhésion, sept langues, valeurs reprises d'Android (#21976). Le jour où iOS (#21974) crée ses clés, les trois plateformes les alignent.
 - Budget `community_detail` remesuré : 7,55 Ko (6,88 avant), plafond 8 — la carte de préchargement de la feuille chargée à la demande.
 - Témoins : `community-report.test.tsx` (4, rouges avant le code), `reports.test.ts` (+4), `view.test.ts` (+3).
+
+## 2026-12-06 — réveil 07:37 UTC
+
+- Début du run : une PR de la routine ouverte, #22089 (#21975, web), inactive depuis 04:42 UTC. Son dispatch 47609497270 (tête `2f2b2534d`) : tout vert sauf Playwright tranche 2, le même rouge que le verdict de `dev` (`2aae104f`, run 47609413747) — dépassements du cliquet des mots, #21879, aucun fichier de ce lot.
+- `dev` (`47a75da82`) fusionnée dans la branche sans conflit ; sur l'arbre fusionné, suites communautés et signalement du web 187/187, `tsc --noEmit` 0. Nouveau dispatch `ci.yml` sur la tête fusionnée.
