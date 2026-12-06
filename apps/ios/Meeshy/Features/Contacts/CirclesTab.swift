@@ -238,30 +238,43 @@ struct CirclesTab: View {
     private var requestsBlock: some View {
         if !viewModel.incomingRaises.isEmpty || !viewModel.outgoingRaises.isEmpty {
             requestsHeader(count: viewModel.railCount(of: .raises))
-            ForEach(viewModel.incomingRaises) { request in
-                CircleRequestRow(viewModel: viewModel, request: request, direction: .incoming)
-            }
-            ForEach(viewModel.outgoingRaises) { request in
-                CircleRequestRow(viewModel: viewModel, request: request, direction: .outgoing)
-            }
+            ForEach(viewModel.incomingRaises) { requestRow($0, direction: .received) }
+            ForEach(viewModel.outgoingRaises) { requestRow($0, direction: .sent) }
         }
     }
 
-    /// Le titre des demandes porte leur compte, comme sa puce (loi 6).
-    private func requestsHeader(count: Int) -> some View {
-        let title = CirclesSection.raisesTitle
-        return HStack(spacing: MeeshySpacing.sm) {
-            Text(title).font(.subheadline.weight(.bold)).foregroundStyle(theme.textPrimary)
-            Text("\(count)").font(.caption.weight(.semibold)).foregroundStyle(theme.textMuted)
-            Spacer()
+    /// La ligne d'une demande de montée : celle de la vue Amis (#22108), sous le nom que je donne à la personne.
+    private func requestRow(_ request: FriendRequest, direction: FriendRequestRowContent.Direction) -> some View {
+        let otherId = direction == .received ? request.senderId : request.receiverId
+        let other = direction == .received ? request.sender : request.receiver
+        let content = FriendRequestRowContent.make(
+            request: request,
+            direction: direction,
+            knownName: viewModel.name(of: otherId, fallback: other?.shownName)
+        )
+        return LivePresence { FriendRequestRow(
+            content: content,
+            presence: PresenceManager.shared.knownPresenceState(for: otherId),
+            onAction: { act($0, on: request, content: content) }
+        )
+        .equatable() }
+    }
+
+    private func act(_ action: FriendRequestRowContent.Action, on request: FriendRequest, content: FriendRequestRowContent) {
+        switch action {
+        case .decline: Task { await viewModel.decline(request) }
+        case .accept: Task { await viewModel.accept(request) }
+        case .cancel: Task { await viewModel.cancel(request) }
+        case .ritual: viewModel.openRitual(with: content.personId, fallbackName: content.name)
         }
-        .padding(.horizontal, MeeshySpacing.xl)
-        .padding(.top, MeeshySpacing.md)
-        .padding(.bottom, MeeshySpacing.xs)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityLabel("\(title), \(count)")
-        .accessibilityIdentifier("circles.section.raises")
+    }
+
+    /// Le titre des demandes porte leur compte, comme sa puce (loi 6) : le titre de section du kit.
+    private func requestsHeader(count: Int) -> some View {
+        MeeshySectionHeader(title: CirclesSection.raisesTitle, count: count)
+            .padding(.horizontal, MeeshySpacing.xl)
+            .padding(.top, MeeshySpacing.md)
+            .accessibilityIdentifier("circles.section.raises")
     }
 
     // MARK: - États
