@@ -125,9 +125,10 @@ internal object BubbleQuotedReplyBuilder {
         return LinkPreviewParser.urls(reply.content).firstNotNullOfOrNull { url -> ContentLinkTarget.of(url)?.let { url to it } }
     }
 
+    /** Fermé par défaut, comme la bulle et iOS (`authorIsAnonymous`) : sans auteur servi ni type prouvé, le cité est inerte. */
     private val ApiMessageReplyPreview.linkExposure: MessageLinkExposure
         get() = MessageLinkExposure.of(
-            senderHasAccount = sender?.isAnonymous != true,
+            senderHasAccount = sender?.hasAccount == true,
             readOnlyOnDevice = isEncrypted == true || EndToEndRegime.isEndToEnd(encryptionMode),
         )
 
