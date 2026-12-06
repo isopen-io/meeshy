@@ -165,7 +165,10 @@ final class ContentCardStoreTests: XCTestCase {
 
         XCTAssertFalse(seeded.isFresh, "une amorce du fil se relit en silence")
         XCTAssertEqual(seeded.card.text, "Hello", "le Prisme du lecteur, au rang 2, relu sur l'original et ses traductions")
-        XCTAssertEqual(seeded.card.stats, ContentCard.Stats(views: 40, likes: 7, comments: 2, bookmarks: 3))
+        XCTAssertEqual(seeded.card.stats.views, 40)
+        XCTAssertEqual(seeded.card.stats.likes, 7)
+        XCTAssertEqual(seeded.card.stats.comments, 2)
+        XCTAssertEqual(seeded.card.stats.bookmarks, 3)
         XCTAssertTrue(seeded.card.isLikedByMe)
         XCTAssertTrue(seeded.card.isBookmarkedByMe)
         XCTAssertEqual(sut.posts.getPostCallCount, 0)
