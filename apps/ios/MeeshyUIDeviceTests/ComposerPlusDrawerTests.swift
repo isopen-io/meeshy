@@ -55,9 +55,8 @@ nonisolated final class ComposerPlusDrawerTests: XCTestCase {
         XCTAssertTrue(file.waitForExistence(timeout: 3), "la tuile Fichier : \(app.debugDescription)")
         file.tap()
         file.tap()
-        Thread.sleep(forTimeInterval: 0.6)
-        XCTAssertTrue(drawer(app).exists, "le tiroir reste ouvert après le choix : \(app.debugDescription)")
         let counted = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "2 jointes")).firstMatch
-        XCTAssertTrue(counted.waitForExistence(timeout: 3), "le (+) lit « 2 jointes » : \(app.debugDescription)")
+        XCTAssertTrue(counted.waitForExistence(timeout: 3), "le second toucher a trouvé la tuile, le (+) lit « 2 jointes » : \(app.debugDescription)")
+        XCTAssertTrue(drawer(app).exists, "le tiroir reste ouvert après le choix : \(app.debugDescription)")
     }
 }
