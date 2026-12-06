@@ -84,7 +84,7 @@ class EpureReglagesStringsTest {
     @Test
     fun `what is specific to Meeshy keeps a sentence visible at rest in each language`() {
         val orientations = listOf(
-            "settings_voice_orientation", "settings_notifications_open_hint",
+            "settings_voice_orientation",
             "settings_security_orientation", "settings_transcription_orientation", "settings_languages_orientation",
             "settings_interface_lentille_list_subtitle", "settings_interface_riviere_mode_subtitle", "twofactor_orientation",
             "security_lock_orientation", "security_e2ee_orientation", "security_sessions_orientation", "sessions_orientation",

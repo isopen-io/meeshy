@@ -175,7 +175,7 @@ private struct ContactsScrollReporting: ViewModifier {
             .onPreferenceChange(ContactsScrollOffsetKey.self) { report($0) }
             // iOS 18+: no re-fire on scroll there, so read `contentOffset.y` natively (negated, sentinel's sign).
             .trackScrollContentOffset { report(-$0) }
-            .clearsFloatingDiscs(isAtRest: isAtRest)
+            .clearsFloatingDiscs(isAtRest: isAtRest, isActive: active)
     }
 
     private func report(_ offset: CGFloat) {

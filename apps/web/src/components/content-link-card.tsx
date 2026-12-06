@@ -47,6 +47,7 @@ import { GLYPHS } from './glyphs';
 import { PublicationViewersSheetLazy } from './publication-viewers-sheet-lazy';
 
 import '@/styles/content-card.css';
+import '@/styles/content-press.css';
 
 /**
  * **LA CARTE VIVANTE D'UN LIEN MEESHY VERS UN CONTENU** (#19334, parapluie
@@ -92,11 +93,11 @@ import '@/styles/content-card.css';
 const CARD_WIDTH = 280;
 const CARD_RADIUS = 16;
 /** La face d'une publication sans média (post texte, humeur) ; celle d'un son, plus basse. */
-const IMAGER_FACE_HEIGHT = 220;
-const SOUND_FACE_HEIGHT = 180;
+const IMAGER_FACE_HEIGHT = 350;
+const SOUND_FACE_HEIGHT = 280;
 /** Le squelette devine la face attendue d'après l'adresse : un réel ou une story est un portrait. */
-const SKELETON_PORTRAIT_HEIGHT = 260;
-const SKELETON_HEIGHT = 160;
+const SKELETON_PORTRAIT_HEIGHT = 420;
+const SKELETON_HEIGHT = 210;
 
 const INK_2 = 'var(--color-ios-ink-2)';
 
@@ -268,8 +269,8 @@ function cardLabelOf(model: ContentCardModel, language: InterfaceLanguage): stri
   return [head, body, figures].filter((part) => part !== '').join('. ');
 }
 
-/** La réponse d'appui de la face : un voile bref sous le doigt (`content-card.css`). */
-const OPEN_PRESS_CLASS = 'content-card-press';
+/** La réponse d'appui de la face : un voile bref sous le doigt (`content-card.css`), et la carte entière qui se resserre (`content-press.css`). */
+const OPEN_PRESS_CLASS = 'content-card-press content-press-source';
 
 /** Les routes du flux qu'ouvre chaque type : le glissé du bord y reste armé tant qu'on y est (#21339). */
 const flowRoutesOf = (type: ContentCardModel['routeType']): readonly string[] =>
@@ -448,7 +449,7 @@ function ContentCard({
       data-content-card="card"
       data-content-type={model.type}
       aria-label={cardLabelOf(model, language)}
-      className="content-card mt-1.5"
+      className="content-card content-press mt-1.5"
       onClick={keepControlClicks}
     >
       <div className="content-card-face" data-content-card-face={visual.kind}>
