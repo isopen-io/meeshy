@@ -37,7 +37,7 @@ export const preloadSceneViewer = sceneViewer.preload;
  * POST. L'adresse canonique accompagne la demande pour « Plus d'options… ».
  */
 function publicationRequest(model: Pick<FeedCardModel, 'id' | 'isReel' | 'text'>, thumbUrl: string | undefined): SendSheetRequest {
-  const url = publicationShareUrl(model.id);
+  const url = publicationShareUrl(model.id, model.isReel ? 'REEL' : 'POST');
   const text = model.text?.full.trim() ?? '';
   return {
     intent: 'share',

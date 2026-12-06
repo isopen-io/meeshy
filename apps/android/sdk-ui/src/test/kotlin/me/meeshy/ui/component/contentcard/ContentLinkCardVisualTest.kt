@@ -52,7 +52,7 @@ class ContentLinkCardVisualTest {
         isVideo = video,
         durationSeconds = if (video) 12 else null,
         aspectRatio = 4f / 3f,
-        maxHeightDp = 220,
+        maxHeightDp = 350,
         extraCount = 0,
         id = id,
     )

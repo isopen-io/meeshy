@@ -206,6 +206,17 @@ final class ContentLinkCardViewModelTests: XCTestCase {
         XCTAssertEqual(storyCard.kind, .story)
     }
 
+    func test_sendSubject_carriesTheCanonicalAddressOfItsNature() throws {
+        let (mood, _) = makeSUT(cached: .fresh(.card(makeCard(type: "STATUS")), age: 1))
+        let (reel, _) = makeSUT(cached: .fresh(.card(makeCard(type: "REEL")), age: 1))
+
+        guard case .card(let moodCard)? = mood.sendSubject, case .card(let reelCard)? = reel.sendSubject else {
+            return XCTFail("une carte affichée s'envoie comme une carte")
+        }
+        XCTAssertEqual(moodCard.url?.absoluteString, "https://meeshy.me/mood/\(cardPostId)")
+        XCTAssertEqual(reelCard.url?.absoluteString, "https://meeshy.me/reel/\(cardPostId)")
+    }
+
     func test_carriesSavableMedia_onlyForAVideoOrASound() {
         let (text, _) = makeSUT(cached: .fresh(.card(makeCard(type: "POST")), age: 1))
 

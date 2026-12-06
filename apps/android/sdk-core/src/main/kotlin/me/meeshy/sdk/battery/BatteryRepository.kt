@@ -56,6 +56,12 @@ interface BatteryStore {
 
     /** Relit l'état d'une personne (`GET /relations/:userId/battery`) ; une panne ne change rien. */
     suspend fun refresh(userId: String)
+
+    /**
+     * Pose un niveau RENDU hors du fil des épisodes — la réponse à « Tu as la charge ? » : l'avatar de la personne le
+     * porte jusqu'au prochain état servi ou rattrapage. Sans effet par défaut (magasins de test, aperçus).
+     */
+    fun adopt(state: BatteryState) {}
 }
 
 /** Une lecture REST : [Served] fait foi (même `null`), [Unavailable] ne change rien. */
@@ -173,6 +179,10 @@ class BatteryRepository internal constructor(
             if ((roster.touched[userId] ?: 0L) > mark) return@reduce roster
             fetched.state?.let(roster::receive) ?: roster.clear(userId)
         }
+    }
+
+    override fun adopt(state: BatteryState) {
+        reduce { it.receive(state) }
     }
 
     internal suspend fun catchUp() {

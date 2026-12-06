@@ -9,11 +9,11 @@ protocol BatteryConsentRemembering: AnyObject {
 }
 
 /// La batterie sur la fiche d'une personne (#14147) : mon partage avec ELLE (l'offre unique à un Proche, case non
-/// cochée), puis, au Sang seulement, la demande de relevé — que la passerelle limite.
+/// cochée), puis, au Sang seulement, « Tu as la charge ? » — mon niveau joint, la cadence tenue par la passerelle.
 @MainActor
 final class ProfileBatteryViewModel: ObservableObject {
 
-    enum PullState: Equatable {
+    enum AskState: Equatable {
         case idle
         case sending
         case requested
@@ -23,10 +23,11 @@ final class ProfileBatteryViewModel: ObservableObject {
     @Published private(set) var settings: BatteryPersonSettings?
     @Published private(set) var showsConsentOffer = false
     @Published var consentChecked = false
-    @Published private(set) var pullState: PullState = .idle
+    @Published private(set) var askState: AskState = .idle
     @Published var notice: String?
 
     private let service: BatteryServiceProviding
+    private let asker: BatteryAsking
     private let consent: BatteryConsentRemembering
     private let viewerId: () -> String?
     private var settingsSubscription: AnyCancellable?
@@ -38,10 +39,12 @@ final class ProfileBatteryViewModel: ObservableObject {
         service: BatteryServiceProviding,
         consent: BatteryConsentRemembering,
         viewerId: @escaping () -> String?,
+        asker: BatteryAsking? = nil,
         settingsChanges: AnyPublisher<RelationSettingsChangedEvent, Never> = RelationEvents.settingsChanged
     ) {
         self.userId = userId
         self.service = service
+        self.asker = asker ?? BatteryAskCenter.live
         self.consent = consent
         self.viewerId = viewerId
         settingsSubscription = settingsChanges
@@ -91,21 +94,15 @@ final class ProfileBatteryViewModel: ObservableObject {
         }
     }
 
-    func requestReading() async {
-        guard pullState != .sending else { return }
-        pullState = .sending
-        switch await service.pull(userId: userId) {
-        case .requested:
-            pullState = .requested
-        case .tooSoon:
-            pullState = .requested
-            notice = String(localized: "battery.pull.tooSoon", defaultValue: "Un relevé a déjà été demandé il y a moins de 5 minutes", bundle: .main)
-        case .forbidden:
-            pullState = .idle
-            notice = String(localized: "battery.pull.forbidden", defaultValue: "Seul un Sang peut demander un relevé", bundle: .main)
-        case .rateLimited, .failed:
-            pullState = .idle
-            notice = String(localized: "battery.pull.failed", defaultValue: "Demande non envoyée, réessaie", bundle: .main)
+    /// « Tu as la charge ? » : la demande part avec mon niveau ; « déjà demandé » vaut une demande en cours.
+    func askCharge() async {
+        guard askState != .sending else { return }
+        askState = .sending
+        let outcome = await asker.ask(userId: userId)
+        switch outcome {
+        case .asked, .tooSoon: askState = .requested
+        case .forbidden, .rateLimited, .failed: askState = .idle
         }
+        notice = BatteryAskWording.notice(for: outcome)
     }
 }

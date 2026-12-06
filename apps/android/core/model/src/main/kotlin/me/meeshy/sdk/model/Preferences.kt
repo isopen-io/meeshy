@@ -171,7 +171,8 @@ enum class DndDay {
  * is OPT-OUT: every caller can ring unless the user turns the switch off, in which case only
  * accepted friends ring. The former Android alias `allowCallsFromNonContacts` is retired — the
  * gateway no longer reads it, and the tolerant decoder ([privacyPreferencesFromJson]) recognises
- * it only to leave it out. [notifyContactsOnReturn] (#8285) is opt-OUT too.
+ * it only to leave it out. [notifyContactsOnReturn] (#8285) is opt-OUT too, and so is
+ * [attachCityToPublications] (« Joindre ma ville à mes publications », announced by the CGU).
  */
 @Serializable
 data class PrivacyPreferences(
@@ -189,6 +190,7 @@ data class PrivacyPreferences(
     val blockScreenshots: Boolean = false,
     val hideProfileFromSearch: Boolean = false,
     val notifyContactsOnReturn: Boolean = true,
+    val attachCityToPublications: Boolean = true,
     val encryptionPreference: EncryptionPreference = EncryptionPreference.OPTIONAL,
     val autoEncryptNewConversations: Boolean = false,
     val showEncryptionStatus: Boolean = true,

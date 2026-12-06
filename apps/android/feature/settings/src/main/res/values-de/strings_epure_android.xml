@@ -85,6 +85,10 @@
     <string name="settings_packs_title">Shop</string>
     <string name="settings_privacy_analytics_info">Anonyme Nutzungsdaten: geöffnete Bildschirme, genutzte Funktionen, Abstürze. Niemals Nachrichteninhalte oder Kontakte.</string>
     <string name="settings_privacy_analytics_question">Was misst die Analyse?</string>
+    <string name="settings_privacy_attach_city_to_publications">Meine Stadt zu meinen Beiträgen hinzufügen</string>
+    <string name="settings_privacy_attach_city_to_publications_info">Nur die Stadt, nie deine genaue Position. Sie platziert deine Beiträge auf der Karte, wenn du keinen Ort angibst.</string>
+    <string name="settings_privacy_attach_city_to_publications_question">Was wird mit meinen Beiträgen geteilt?</string>
+    <string name="settings_privacy_attach_city_to_publications_subtitle">Deine Beiträge zeigen die Stadt, aus der sie veröffentlicht wurden.</string>
     <string name="settings_privacy_calls_non_contacts_info">Andere sehen, dass du nur Anrufe von deinen Freunden annimmst.</string>
     <string name="settings_privacy_calls_non_contacts_question">Wissen andere, dass ich Anrufe ablehne?</string>
     <string name="settings_privacy_calls_non_contacts_subtitle">Deaktiviert können nur deine Freunde dein Telefon klingeln lassen.</string>
