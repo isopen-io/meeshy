@@ -3,7 +3,7 @@ export const meta = {
   description:
     "Chantier #22411 « le (+) et la porte Ajouter d'une scène ouvrent le même panneau d'ajout, Kernel compris » (planche docs/product/panneau-d-ajout-vue-finale.md, milestone #322) : UNE chaîne par session (ios d'abord, puis serveur, android, web). Lot après lot : issue ouverte ou retrouvée, développement par meeshy-issues-dev (TDD, revue, audit des lots sensibles, preuve CI par workflow_dispatch, PR vers dev), guichet de fusion (dev fusionnée dans la branche, gardes rejouées, fusion, issue fermée avec sa preuve). Android et web ne partent sur un lot qu'une fois son jumeau iOS fusionné.",
   whenToUse:
-    "Lancer ou reprendre le panneau d'ajout et le Kernel dans une session par plateforme. Args : { plateforme ('ios' par défaut | 'serveur' | 'android' | 'web'), attribution (lignes de pied de commit de la session ; défaut aucune), seulement [clés], sauter [clés], fusionner (true), milestone (322), chantier (22411), repo ('/home/user/meeshy'), base ('dev'), essais (2) }.",
+    "Lancer ou reprendre le panneau d'ajout et le Kernel dans une session par plateforme. Args : { plateforme ('ios' par défaut | 'serveur' | 'android' | 'web'), attribution (lignes de pied de commit de la session ; défaut aucune), seulement [clés], sauter [clés], fusionner (true), milestone (322), chantier (22411), repo ('/home/user/meeshy'), base ('dev'), essais (2), qualite ('extra' par défaut : opus en effort maximal pour développer, relire, corriger et fusionner | 'standard'), syncMinutes (5) }.",
   phases: [
     { title: 'Ouvrir', detail: 'retrouve ou ouvre la sous-issue de chaque lot de la chaîne' },
     { title: 'Développer', detail: 'un lot à la fois, par le workflow meeshy-issues-dev' },
@@ -26,6 +26,8 @@ const ESSAIS = Number.isInteger(A.essais) && A.essais >= 0 ? A.essais : 2
 const ATTR = typeof A.attribution === 'string' ? A.attribution.trim() : ''
 const SAUTER = new Set(Array.isArray(A.sauter) ? A.sauter : [])
 const SEULEMENT = new Set(Array.isArray(A.seulement) ? A.seulement : [])
+const QUALITE = A.qualite === 'standard' ? 'standard' : 'extra'
+const SYNC_MIN = Number.isInteger(A.syncMinutes) && A.syncMinutes > 0 ? A.syncMinutes : 5
 
 const PLANCHE = 'docs/product/panneau-d-ajout-vue-finale'
 const DOC = `${PLANCHE}.md`
@@ -52,6 +54,7 @@ const COMMUN = `Chantier #${CHANTIER}. Lis d'abord \`${DOC}\` (ce que la directi
   `La planche du 2026-12-04 \`docs/product/kernel-attachements/\` (\`conception.md\` et \`planche/*.dc.html\`) reste en vigueur pour le Kernel (N0–N16), ses alertes (E1–E5, W1) et les destinations (D), avec les amendements du § 16 de sa conception ; l'écran F (\`${PLANCHE}/src/Fusion.dc.html\`) dit le sort de chaque idée : AUCUNE ne se perd. ` +
   `Conformité = disposition, hiérarchie, états et gestes ; polices, rayons et teintes viennent du design system de la plateforme. ` +
   `Règles : on EXTRAIT avant de créer (le jumeau le plus complet du code DEVIENT le composant) ; K56 \`MeeshyAddPanel\` est un composant de kit agnostique (aucun singleton Meeshy, l'hôte lui passe onglets, genres, plafond, verbe) ; l'orchestration (quel onglet, quelle source) reste côté app. ` +
+  `NE RÉIMPLÉMENTE RIEN DE CE QUI EXISTE : le document liste ce que le code iOS donne déjà (§ « Ce que le code iOS donne déjà », § « Le Kernel iOS aujourd'hui ») et la planche G nomme les sites à étendre (MessageActionVerb, MessageActionResolver, MessagePieceMenu, MediaSaveDestination, MediaSaveCoordinator, RecentMediaCell, KernelIncoming, KernelVaultModel, ComposerDrawerPager, ComposerAttachmentOffer, RecentMediaStrip, SourcesSheet, KernelAddView) ; vérifie aussi les lots DÉJÀ fusionnés de ce chantier sur ${BASE} (\`gh api -X GET search/issues -f q='repo:${GH} is:issue is:closed "clé de lot :" in:body'\`) et pars de ce qu'ils ont livré. ` +
   `AUCUNE RÉGRESSION DE FEATURE : ce que le code porte et que la planche ne montre pas se garde, à la place la plus sobre. Cache d'abord, optimiste, hors ligne en lecture. Rétrocompatible : un ancien client marche contre le nouveau serveur, et l'inverse.`
 
 const NOM = { ios: 'iOS', android: 'Android', web: 'Web' }
@@ -132,6 +135,7 @@ if (!CHEMINS[P]) {
 }
 const TOUS = lotsDe(P)
 const LOTS = TOUS.filter(l => !SAUTER.has(l.cle) && (!SEULEMENT.size || SEULEMENT.has(l.cle)))
+log(`Qualité « ${QUALITE} », synchronisation avec ${BASE} toutes les ~${SYNC_MIN} min, au début de chaque étape et avant chaque push`)
 log(`Chaîne « ${P} » : ${LOTS.length} lot(s) sur ${TOUS.length} — ${LOTS.map(l => l.cle).join(', ')} — ${FUSIONNER ? 'fusion lot après lot' : 'PR laissées ouvertes'}`)
 
 phase('Ouvrir')
@@ -170,11 +174,11 @@ const guichet = (l, pr) => agent(`GUICHET DE FUSION — chaîne « ${P} », lot 
 1. Relève la PR : branche de tête, état, fichiers modifiés. ${REGLE_CHEMINS(P)} Si un fichier modifié sort de ces chemins, NE FUSIONNE PAS : rends \`fusionne: false\`, la liste dans \`horsChemins\`.
 2. Dans un worktree de la branche (\`git worktree add\` sous \`${REPO.replace(/\/[^/]+$/, '')}/wt-guichet-${l.cle}\`, quatre worktrees ouverts au plus dans tout le dépôt : range d'abord s'il le faut) : \`git fetch origin ${BASE}\` puis \`git merge --no-edit origin/${BASE}\` — jamais de rebase, jamais de \`--ours\` global. Là où les deux côtés ont touché le même endroit, LA CORRECTION DÉJÀ SUR ${BASE} SE GARDE et le lot s'y adapte ; un fichier de ${BASE} ne se remplace jamais par la version entière de la branche. Un conflit que tu ne sais pas trancher sans perdre un comportement : \`git merge --abort\`, \`fusionne: false\`, dis où.
 3. Rejoue sur l'arbre FUSIONNÉ : ${PREUVE[P]} Une référence de cliquet se remesure sur un export de l'arbre fusionné (\`git archive\`). Rouge ⇒ corrige la cause racine (au plus ${ESSAIS} tours), jamais un test sauté ni désactivé ; toujours rouge ⇒ \`fusionne: false\`.
-4. Pousse (\`git push -u origin <branche>\`, 4 essais espacés sur erreur réseau). Si la fusion de ${BASE} a changé du code compilé, relance la preuve CI au nouveau SHA de tête et attends son verdict.
+4. Pousse (\`git push -u origin <branche>\`, 4 essais espacés sur erreur réseau). Si la fusion de ${BASE} a changé du code compilé, relance la preuve CI au nouveau SHA de tête et attends son verdict. JUSTE AVANT de fusionner : \`git fetch origin ${BASE}\` ; si ${BASE} a avancé depuis ta fusion, refusionne-la, rejoue les gardes de texte et, si du code compilé a changé, la preuve CI — on ne fusionne jamais une branche qui ne contient pas la tête de ${BASE}.
 5. Vert au SHA de tête : fusionne la PR (\`merge_pull_request\`, méthode \`merge\`). Puis commente l'issue #${num[l.cle].n} : la preuve (PR, SHA fusionné, gates, run CI), « ${BASE} fusionnée dans la branche au SHA <sha de ${BASE} contenu>, ses corrections gardées, gardes rejouées sur l'arbre fusionné », les dimensions mûres et celles qui restent (une issue par dimension qui reste, sous #${CHANTIER}) ; ferme l'issue si la PR ne l'a pas fermée. Termine ton commentaire par le pied « --- » puis « _Generated by [Claude Code](https://claude.ai/code)_ ».
 6. Retire le worktree du guichet s'il est propre et poussé.
 ${ATTR ? `Pied de tout commit que tu crées :\n${ATTR}` : 'Aucune ligne Co-Authored-By dans tes commits.'}
-Rends \`fusionne\`, le \`sha\` de fusion, \`devContenu\` (SHA de ${BASE} contenu dans la branche avant fusion) et la \`raison\` (une phrase).`, { label: `guichet:${l.cle}`, phase: 'Fusionner', schema: GUICHET })
+Rends \`fusionne\`, le \`sha\` de fusion, \`devContenu\` (SHA de ${BASE} contenu dans la branche avant fusion) et la \`raison\` (une phrase).`, { label: `guichet:${l.cle}`, phase: 'Fusionner', model: 'opus', effort: QUALITE === 'extra' ? 'xhigh' : 'high', schema: GUICHET })
 
 const bilan = []
 const aDevelopper = LOTS.filter(l => num[l.cle] && num[l.cle].etat === 'ouverte')
@@ -182,7 +186,7 @@ for (const l of LOTS) if (!num[l.cle]) bilan.push({ cle: l.cle, etat: 'sans issu
 for (const l of LOTS) if (num[l.cle] && num[l.cle].etat === 'fermée') bilan.push({ cle: l.cle, issue: num[l.cle].n, etat: 'déjà livré' })
 
 const enIssue = (l, apres) => ({ n: num[l.cle].n, plateforme: P, cle: l.cle, notes: `${l.notes}${l.sensible ? '\n\nLOT SENSIBLE (contrôle d\'accès) : audit par l\'agent auditeur-adversarial avant toute fusion.' : ''}`, ...(apres ? { apres } : {}) })
-const communs = { repo: REPO, base: BASE, essais: ESSAIS, ...(ATTR ? { attribution: ATTR } : {}) }
+const communs = { repo: REPO, base: BASE, essais: ESSAIS, qualite: QUALITE, syncMinutes: SYNC_MIN, ...(ATTR ? { attribution: ATTR } : {}) }
 
 if (!FUSIONNER) {
   phase('Développer')

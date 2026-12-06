@@ -29,12 +29,18 @@ Lance le workflow meeshy-panneau-d-ajout avec { "plateforme": "web" }
 | `plateforme` | `ios` | la chaîne de la session : `ios`, `serveur`, `android` ou `web` |
 | `attribution` | aucune | les lignes de pied de commit de la session |
 | `seulement` / `sauter` | tous / aucun | listes de clés de lots |
+| `qualite` | `extra` | `extra` : développement, relecture, corrections et guichet par opus en effort maximal ; `standard` : le régime économique de `meeshy-issues-dev` |
+| `syncMinutes` | 5 | `dev` est refusionnée dans la branche au début de chaque étape, avant chaque push, toutes les N minutes, et juste avant la fusion |
 | `fusionner` | `true` | `false` laisse les PR ouvertes, empilées |
 | `milestone` | 322 | le milestone des sous-issues |
 | `chantier` | 22411 | l'issue parente |
 | `essais` | 2 | le nombre de tours de correction d'un rouge |
 
 Reprise : relancer avec la même `plateforme`. Les lots fermés sont sautés, et la chaîne repart au premier lot ouvert.
+
+## Ne rien réimplémenter
+
+Avant sa première ligne, chaque lot inventorie dans `dev` ce qui fait déjà, en tout ou en partie, ce qu'il doit livrer (comportement → fichier:ligne → réutilisé, étendu, extrait ou absent). L'inventaire est commenté sur l'issue et repris dans la PR (« Existant réutilisé »). Seul l'absent s'écrit à neuf. La relecture cherche les doublons : un type, une vue, un service ou une clé qui existait sous un autre nom bloque le lot jusqu'à ce qu'il soit migré sur l'existant.
 
 ## Les lots
 
