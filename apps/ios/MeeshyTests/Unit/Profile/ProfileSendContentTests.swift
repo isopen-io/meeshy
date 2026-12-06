@@ -180,7 +180,7 @@ final class ProfileSendContentTests: XCTestCase {
             return XCTFail("un réel part comme une carte")
         }
         XCTAssertEqual(card.kind, .reel)
-        XCTAssertEqual(card.url, URL(string: "https://meeshy.me/feeds/post/r1"))
+        XCTAssertEqual(card.url, URL(string: "https://meeshy.me/reel/r1"))
     }
 
     func test_send_storyReservedToFriends_mintsNoTrackedLink() async {

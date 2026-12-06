@@ -34,6 +34,7 @@ extension ShareSubject {
     /// NOM AFFICHÉ (`FeedPost.author`, repli pseudo), comme la story et
     /// Android (#14324) — le pseudo seul y partait.
     static func publication(_ post: FeedPost, isReel: Bool? = nil) -> ShareSubject {
-        .publication(id: post.id, isReel: isReel ?? post.isReel, authorName: post.author, authorId: post.authorId)
+        .publication(id: post.id, isReel: isReel ?? post.isReel, authorName: post.author, authorId: post.authorId,
+                     type: isReel == nil ? PostType(rawValue: (post.type ?? "").uppercased()) : nil)
     }
 }
