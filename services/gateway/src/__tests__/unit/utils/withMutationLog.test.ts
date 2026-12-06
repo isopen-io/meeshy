@@ -1,4 +1,4 @@
-import { withMutationLog, withMutationOutcome, MutationResultGone } from '../../../utils/withMutationLog';
+import { withMutationLog, withMutationOutcome, withMutationVerdict, MutationResultGone } from '../../../utils/withMutationLog';
 import { MutationLogDuplicate } from '../../../services/MutationLogService';
 
 function makeRequest(cmid?: string): any {
@@ -68,7 +68,24 @@ describe('withMutationLog', () => {
         clientMutationId: cmid,
         kind,
         op: expect.any(Function),
+        onReclaimed: expect.any(Function),
       });
+    });
+
+    it('verdict : reclaimed vaut false sur une exécution neuve, true quand la réservation reprise était abandonnée (#19352)', async () => {
+      const cmid = 'cmid_550e8400-e29b-41d4-a716-446655440009';
+      const { svc, fastify } = makeMocks();
+      svc.recordOrReturn.mockResolvedValue(makeItem() as any);
+      const run = () => withMutationVerdict({
+        request: makeRequest(cmid), fastify, userId, kind, replayCost: 'converges', op: jest.fn(), onDuplicate: jest.fn(),
+      });
+      expect(await run()).toMatchObject({ replayed: false, reclaimed: false });
+
+      svc.recordOrReturn.mockImplementation((async (args: { onReclaimed?: () => void }) => {
+        args.onReclaimed?.();
+        return makeItem();
+      }) as any);
+      expect(await run()).toMatchObject({ replayed: false, reclaimed: true });
     });
   });
 
