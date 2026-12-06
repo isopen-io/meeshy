@@ -97,7 +97,7 @@ private fun LeadingRailTools(
     onEntry: (ComposerMoreEntry) -> Unit,
     onMediaSource: (ComposerMediaSource) -> Unit,
 ) {
-    ComposerLabeledRail.tools(rail.writesPostText).forEach { tool ->
+    ComposerLabeledRail.tools(rail.writesPostText, rail.cameraServed).forEach { tool ->
         MediaSourcesAnchor(ComposerSceneTools.longPressSources(tool, rail.cameraServed), onMediaSource) { press ->
             LabeledRailItem(
                 tool.glyph(), tool.label(), { onTool(tool) }, active = tool == rail.activeTool, press = press,

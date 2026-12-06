@@ -21,8 +21,6 @@ import {
   type CommunityImageKind,
   type CommunitySettingsDraft,
   type CommunitySettingsField,
-  type DeleteCommunityOutcome,
-  type UpdateSettingsOutcome,
 } from '@/lib/api/community-settings';
 import { apiDeps } from '@/lib/api/deps';
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -31,7 +29,8 @@ import { sessionStore } from '@/lib/api/session';
 import { swapPreviewForServed } from '@/lib/communities/served-image';
 import { findCachedCommunity } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
-import { translateCommunitySettings, type CommunitySettingsCatalogKey } from '@/lib/i18n-community-settings-catalog';
+import { translateCommunitySettings } from '@/lib/i18n-community-settings-catalog';
+import { noticeOfDelete, noticeOfSave, noticeText, type Notice } from '@/lib/communities/settings-notice';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { PROFILE_IMAGE_ACCEPT } from '@/lib/profile/image-upload';
@@ -74,47 +73,15 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 const FIELD_TINT = 'var(--color-ios-brand)';
 const ERROR_INK = 'var(--color-error)';
 
-type NoticeKey = Exclude<CommunitySettingsCatalogKey, 'community.settings.delete.confirm.title'>;
-type Notice = { readonly key: NoticeKey; readonly tone: 'status' | 'alert'; readonly field: CommunitySettingsField | null };
 type Previews = Readonly<Partial<Record<CommunityImageKind, string>>>;
 
-const UPLOADED: Readonly<Record<CommunityImageKind, NoticeKey>> = {
+const UPLOADED: Readonly<Record<CommunityImageKind, 'community.settings.avatar.uploaded' | 'community.settings.banner.uploaded'>> = {
   avatar: 'community.settings.avatar.uploaded',
   banner: 'community.settings.banner.uploaded',
 };
 
 const withoutKind = (previews: Previews, kind: CommunityImageKind): Previews =>
   Object.fromEntries(Object.entries(previews).filter(([key]) => key !== kind));
-
-const FIELD_ERRORS: Readonly<Record<CommunitySettingsField, NoticeKey>> = {
-  name: 'community.settings.error.name',
-  description: 'community.settings.error.description',
-};
-
-function noticeOfSave(outcome: UpdateSettingsOutcome): Notice | null {
-  switch (outcome.status) {
-    case 'saved':
-      return { key: 'community.settings.saved', tone: 'status', field: null };
-    case 'unchanged':
-      return null;
-    case 'invalid':
-      return { key: FIELD_ERRORS[outcome.field], tone: 'alert', field: outcome.field };
-    case 'refused':
-      return { key: 'community.settings.error.refused', tone: 'alert', field: null };
-    case 'gone':
-      return { key: 'community.settings.error.gone', tone: 'alert', field: null };
-    case 'offline':
-      return { key: 'community.settings.error.offline', tone: 'status', field: null };
-    case 'error':
-      return { key: 'community.settings.error.default', tone: 'alert', field: null };
-  }
-}
-
-function noticeOfDelete(outcome: Exclude<DeleteCommunityOutcome, { readonly status: 'deleted' }>): Notice {
-  if (outcome.status === 'refused') return { key: 'community.settings.error.refused', tone: 'alert', field: null };
-  if (outcome.status === 'offline') return { key: 'community.settings.error.offline', tone: 'status', field: null };
-  return { key: 'community.settings.error.default', tone: 'alert', field: null };
-}
 
 export default function CommunitySettingsScreen() {
   const { community: communityId } = useParams<'/communities/$community/settings'>();
@@ -232,7 +199,7 @@ export default function CommunitySettingsScreen() {
   };
 
   const fieldError = (field: CommunitySettingsField) =>
-    notice !== null && notice.field === field ? translateCommunitySettings(language, notice.key) : undefined;
+    notice !== null && notice.field === field ? noticeText(language, notice) : undefined;
   const general = notice !== null && notice.field === null ? notice : null;
   const uploading: UploadingImages = {
     ...(previews.avatar === undefined ? {} : { avatar: true }),
@@ -365,7 +332,7 @@ export default function CommunitySettingsScreen() {
           className="pb-2 text-center text-caption empty:hidden"
           style={{ color: general?.tone === 'alert' ? ERROR_INK : 'var(--color-ios-ink-2)' }}
         >
-          {general === null ? '' : translateCommunitySettings(language, general.key)}
+          {general === null ? '' : noticeText(language, general)}
         </p>
       </div>
       <main id="contenu" className="flex-1 overflow-y-auto pb-safe">
