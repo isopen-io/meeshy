@@ -18,10 +18,13 @@ import { logger } from '../utils/logger';
  */
 export type MediaToggleDeps = {
   readonly callService: CallService;
-  // Même raison que son voisin `call-client-reports` (#22274) : ce port passe
-  // sa dépendance à `checkSocketRateLimit` et n'en appelle aucune méthode. Il
-  // n'a aucun double aujourd'hui — c'était donc un piège armé, pas une panne.
-  readonly rateLimiter: Pick<SocketRateLimiter, 'spend'>;
+  /**
+   * La CLASSE, pas un port (#22161) : son type est NOMINAL (quatre membres
+   * privés), donc seule la vraie instance l'habite. Un `Pick<…,'spend'>`
+   * accepterait un limiteur MUET sans cast. Détail en tête de
+   * `checkSocketRateLimit`.
+   */
+  readonly rateLimiter: SocketRateLimiter;
   readonly mapMediaToggleError: (error: unknown, fallbackMessage: string) => CallError;
   readonly resolveActiveCallParticipant: (userId: string, callId: string) => Promise<any>;
 };

@@ -1294,63 +1294,115 @@ dans la portée du dessus n'est pas décidable statiquement, et deviner y
 fabriquerait des verdicts. **Les quatre autres modules de constantes pures
 doublés partiellement sont relevés et chiffrés — 118 fabriques : #22130.**
 
-#### Et la moitié la moins chère de cette garde n'est pas un balayage : c'est la LARGEUR du port (#22274)
+**Et la limite est tombée du côté où personne ne l'attendait : un double se juge
+contre le TYPE que la production DÉCLARE — mais ce qui compte dans ce type est
+ce qu'il INTERDIT, pas le nombre de méthodes qu'il nomme (#22161).**
 
-Un double partiel n'est pas toujours invisible. Le compilateur le voit — mais
-seulement quand le type qui le reçoit déclare ce qu'il UTILISE, et la cécité
-commence à un endroit précis, mesuré :
+Le lot a payé DEUX prémisses fausses, et la seconde était la sienne.
 
-| méthodes manquantes au double | code rendu | muselé par le gate A (#6160) |
-|---|---|---|
-| 1 | `TS2741` | non — **VU** |
-| 2 ou 3 | `TS2739` | non — **VU** |
-| **4 et plus** | **`TS2740`** | **OUI — MUET** |
+**Première — celle de l'issue.** #22161 avait relevé douze suites passant
+`rateLimiter: { checkLimit: async () => true }` dans un objet de dépendances —
+« deux méthodes sur sept, les cinq autres `undefined` » — et prescrit leur
+conversion à `limiterInstanceDouble`. **Mesuré FAUX pour onze d'entre elles** :
+leur production déclare un port STRUCTUREL (`Pick<SocketRateLimiter,
+'checkLimit'>` sur les dix surfaces d'appel, `CaptureRateLimiter` à une méthode
+sur la capture), contre lequel `{ checkLimit }` est COMPLET. Les convertir
+aurait élargi onze doubles au-delà de ce que leur production peut toucher, ET
+rendu INERTES leurs témoins de refus, qui pilotent `checkLimit` par
+`mockResolvedValueOnce(false)`.
 
-`CODES_MUETS` de `tsc-never-loaded-tests-ratchet.test.ts` vaut
-`{TS2322, TS2339, TS2345, TS2740}`, et ts-jest ne typechèque plus rien depuis
-#10203 (`isolatedModules`) : le gate A est le SEUL typecheck des fichiers de
-test.
+**Seconde — celle du lot.** Il en a déduit la règle inverse (« aucun champ ne
+déclare la surface complète ») et a narrowé les trois sites qui la déclaraient.
+**Faux aussi, et dans le sens qui OUVRE une porte.** `SocketRateLimiter` porte
+quatre membres PRIVÉS (`limits`, `cleanupInterval`, `localKey`, `cleanup`) :
+son type est NOMINAL, donc **aucun objet littéral ne le satisfait, même complet
+sur les sept méthodes publiques** —
 
-> **Un port qui déclare plus large que son usage convertit une erreur de
-> COMPILATION en panne d'EXÉCUTION.** Contre `Pick<X, 'a'>`, faire passer un
-> corps de `a` à `b` EXIGE d'élargir le `Pick`, et chaque double rend alors
-> `TS2741` — vu, mesuré : le compte du gate A passe de 76 à 78 et il rougit.
-> Contre la classe entière, le même changement ne touche AUCUNE déclaration :
-> zéro diagnostic, et le défaut sort au runtime.
+```
+TS2739: Type '{ checkLimit; spend; giveBack; getRateLimitInfo; reset; destroy;
+  getTrackedCount; }' is missing the following properties from type
+  'SocketRateLimiter': limits, cleanupInterval, localKey, cleanup
+```
 
-**Et la propriété est contre-intuitive, ce qui est le cœur du piège : la
-capacité du gate à voir un double partiel est INVERSEMENT proportionnelle à la
-taille de la perte.** Un double qui rate une méthode est attrapé ; un double qui
-en rate cinq passe. On ne cherche donc jamais la cécité du côté des ports les
-plus larges, qui sont justement ceux où elle est totale.
+Déclarer la classe EXIGE la vraie instance. Un `Pick<…>` est STRUCTUREL, et la
+bivariance des méthodes autorise son habitant à ignorer `config` : après le
+narrowing, `{ spend: async () => ({ allowed: true, … }) }` — un limiteur MUET
+qui autorise TOUT SEAU — passait `tsc` **sans aucun cast**.
 
-C'est l'explication de #21946 : en passant de `checkLimit` à `spend`, le lot n'a
-touché aucune déclaration — le paramètre de `checkSocketRateLimit` annonçait
-déjà les sept méthodes — et onze doubles sont tombés sans un diagnostic.
-**La muselière n'est pas le défaut à retirer** (#6160 l'a instruit : compter
-`TS2740` ferait du gate A un cliquet sur 14 000+ mocks partiels qui ne prédisent
-rien) : la réparation est la largeur du port.
+> **Un port étroit n'est pas toujours plus fort qu'une surface large.** Quand le
+> type large est NOMINAL, le déclarer INTERDIT tout double écrit à la main ; le
+> narrower échange cette interdiction contre une liste de méthodes. **Le
+> narrowing est un resserrement de CONTRAT et un relâchement de GARDE, et seul
+> le second compte sur un seau de débit.** La question à poser à un type de
+> dépendance n'est donc pas « nomme-t-il ce qu'il emploie ? » mais **« qu'est-ce
+> qu'il INTERDIT, et à qui ? »**.
 
-Règle, en cliquet à inventaire VIDE
-(`__tests__/security/socket-limiter-wide-port-ratchet.test.ts`) : **toute
-déclaration de CONSOMMATION du limiteur socket déclare
-`Pick<SocketRateLimiter, …>` sur ce qu'elle appelle.** Trois rôles tiennent
-légitimement la classe entière et sont reconnus par leur FORME, pas par leur
-fichier — la fabrique (`getSocketRateLimiter(): SocketRateLimiter`), le porteur
-du singleton (`: SocketRateLimiter | null`), l'instanciation
-(`new SocketRateLimiter()`). Deux limites écrites : un champ sans ANNOTATION
-(`private rateLimiter = getSocketRateLimiter()`) n'est pas un port — rien ne s'y
-injecte — et **un CAST d'objet de dépendances annule le port quelle que soit sa
-largeur** (`as unknown as XDeps` ; c'est la forme exacte du site qui est tombé).
-Décision :
-`decisions/2026-12-06-un-port-du-limiteur-declare-ce-qu-il-utilise-22274.md`.
+Pire : le narrowing a supprimé le FIL DE DÉCLENCHEMENT que la seconde moitié du
+cliquet existait pour être. Elle refuse un cast ; sans cast à poser, elle
+passait trivialement aux trois sites qu'elle devait garder. **Les deux moitiés,
+ensemble, autorisaient la forme qu'elles déclaraient impossible.**
 
-Corollaire de méthode, et c'est ce qui a produit le lot : **#22161 relevait
-quinze de ces doubles comme « partiels » sans avoir ouvert une seule fois la
-déclaration de la dépendance** — qui est `Pick<SocketRateLimiter, 'checkLimit'>`,
-donc leur littéral est COMPLET contre son contrat. Avant d'affirmer qu'un double
-est partiel, ouvrir le TYPE qui le reçoit : `grep` sur la propriété dans la
-PRODUCTION, jamais sur le littéral dans les tests.
+Les deux régimes du dépôt coexistent donc PAR DÉCISION, et le cliquet gèle
+lequel s'applique où :
+
+| régime | qui | ce qu'il permet | pourquoi |
+|---|---|---|---|
+| **NOMINAL** — la classe | `checkSocketRateLimit` et ses deux relais de passage (`call-media-toggle`, `call-client-reports`) | la vraie instance SEULE | ces sites ne pilotent aucun refus : ils PASSENT le limiteur |
+| **STRUCTUREL** — `Pick<…,'checkLimit'>`, `CaptureRateLimiter` | les dix surfaces d'appel, la capture | un double écrit à la main | leurs suites PILOTENT le refus, ce que la classe nominale interdirait |
+
+**Et « `tsc` le prouve » était faux sur le mécanisme.** Le lot appuyait sa
+prémisse sur un typecheck qui **ne lit aucun des onze fichiers** :
+`tsconfig.json` exclut `src/**/__tests__/**/*` et `src/**/*.test.ts`, et
+`tsconfig.jest.json` pose `isolatedModules: true`, donc ts-jest ne typecheque
+plus rien depuis #10203. Le seul typecheck des tests est le cliquet #6160
+(`tsc-never-loaded-tests-ratchet`), qui **musèle `TS2322`, `TS2339`, `TS2345` et
+`TS2740`** et plafonne le reste. Conséquence mesurée : `rateLimiter: {}`
+(`TS2741`) et `{ checkLimit }` contre un port `spend` (`TS2353`) rougissent,
+mais une divergence de SIGNATURE (`checkLimit: () => true` synchrone, `TS2322`)
+est MUETTE, et le limiteur muet ci-dessus ne produit aucun diagnostic.
+
+> **Avant d'écrire « `tsc` le prouve » d'un fichier de test, vérifier que le
+> `tsconfig` invoqué le LIT.** Trois couches se succèdent ici et deux ne
+> couvrent rien ; la troisième couvre avec quatre codes muets. Une preuve dont
+> le périmètre n'a pas été ouvert est une affirmation.
+
+Cliquet, TROIS règles dont aucune ne subsume les autres
+(`__tests__/security/socket-limiter-dependency-port-ratchet.test.ts`) :
+*le gel des NOMINAUX* (affaiblir un site en port structurel rougit), *aucun
+`indécidable`* (les sept formes d'élargissement que le balayage ne sait pas
+résoudre — `& {…}`, `interface … extends`, union, intersection, alias ambigu,
+`Pick` à `keyof` — rougissent au lieu de passer en silence), et *un double non
+TYPÉ vient d'un helper dérivé* (un cast, du champ OU de l'objet de deps entier,
+annule la vérification ; c'est le cas DOMINANT de ces suites, posé six lignes
+sous le champ). Les trois sont prouvées rouges sous la mutation qu'elles
+nomment.
+
+Trois pièges du balayage, tous mesurés en le corrigeant :
+
+- **Un discriminant qui COUPE son entrée juge une autre entrée que la sienne.**
+  Lire le type par `[^;,}]+` tronquait `Pick<SocketRateLimiter, 'checkLimit'>` à
+  sa virgule, donc publiait `indécidable` les dix sites les plus conformes du
+  dépôt. Le type se lit par ÉQUILIBRAGE des chevrons.
+- **Une PORTÉE est une affirmation.** Le dépôt porte DEUX classes de limiteur ;
+  cinq handlers déclarent `limiter: RateLimiter` (le REST), sans rapport. Les
+  publier `indécidable` les faisait rougir une règle qui ne les concerne pas.
+- **Une carte d'alias PLATE rend un verdict non déterministe.** Clé = nom nu,
+  dernier fichier gagnant, tests compris : un `export type …RateLimiter` déclaré
+  dans un harnais certifiait `structurel` une déclaration de production, et le
+  verdict dépendait de l'ordre de `readdirSync`. Un nom vu deux fois avec des
+  corps différents est AMBIGU, donc `indécidable`.
+
+> **La racine d'une largeur de surface n'est pas forcément un champ.** Le relevé
+> de #22161 cherchait des champs `readonly x: T;` et le site le plus large du
+> dépôt finissait par une VIRGULE, dans une liste de paramètres.
+
+> **Et un lot qui corrige la surgénéralisation d'une issue peut surgénéraliser
+> dans l'autre sens, dans le même commit.** C'est ce qui est arrivé ici : la
+> règle juste (« onze doubles sont complets contre leur port ») a été étendue en
+> « donc aucun champ ne doit déclarer la classe », ce qui était faux des trois
+> sites restants et ouvrait la porte que le lot prétendait fermer. Seul un audit
+> adversarial l'a vu — parce que la preuve invoquée ne lisait pas les fichiers
+> qu'elle prétendait prouver.
 
 Et **poser au moins un témoin de SURFACE** : « cette route est-elle
 enregistrée ? ». Aucun ne le demandait, et un `404` sur une route qu'un client

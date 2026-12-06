@@ -64,12 +64,14 @@ import { screenshotEndRelay, type ScreenshotEndRelay } from './call-screenshot-e
 export type CallClientReportDeps = {
   readonly prisma: PrismaClient;
   readonly callService: CallService;
-  // Ce port ne consomme RIEN lui-même : ses cinq sites passent la dépendance à
-  // `checkSocketRateLimit`, qui n'appelle que `spend`. Il déclarait la classe
-  // entière par `ReturnType<typeof getSocketRateLimiter>`, et c'est ce site-là
-  // qui est tombé dans #21946 — un double à deux méthodes sur sept rend
-  // `TS2740` dès quatre manquantes, le code que le gate A muselle (#22274).
-  readonly rateLimiter: Pick<SocketRateLimiter, 'spend'>;
+  /**
+   * La CLASSE, pas un port (#22161), et c'est la forme FORTE : son type est
+   * NOMINAL (quatre membres privés), donc seule la vraie instance l'habite —
+   * aucun littéral, même complet. Un `Pick<…,'spend'>` serait structurel et
+   * accepterait un limiteur MUET sans cast. Mesuré ; détail en tête de
+   * `checkSocketRateLimit`.
+   */
+  readonly rateLimiter: SocketRateLimiter;
   readonly resolveActiveCallParticipant: (
     userId: string,
     callId: string
