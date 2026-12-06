@@ -395,3 +395,59 @@ La fusion de #22201 dans `dev` a été **refusée par le classificateur de
 permissions** de la session. Le lot est prouvé (24 jobs verts, le seul rouge
 hérité et suivi) et l'arbre fusionné rejoué vert ; il attend une main.
 
+### CORRECTION 3 — j'ai prédit qu'un ré-essai passerait, et il a échoué
+
+La preuve rejouée sur la tête fusionnée `fe0ed1a52` rend **23 verts, 3 rouges** :
+`tranche 2` (hérité, #22168), **`tranche 4` (neuf)** et `Verdict CI`.
+
+J'ai annoncé, avant de la lancer, que la tranche 4 passerait au ré-essai, au
+motif que le code web sous test est identique à `ab2322b84` où elle est verte.
+**La prémisse était juste ; la prédiction était fausse.** J'avais confondu « non
+déterministe » avec « échoue rarement ».
+
+Ce que le ré-essai a rendu est plus probant qu'un vert ne l'aurait été :
+
+| essai | victime | valeur |
+|---|---|---|
+| attempt 1 | `clair` 320×568 | `visible:false` |
+| attempt 2 | **`sombre` 320×568** | `visible:false` |
+
+**La même assertion, une variante différente à chaque exécution** — et dans
+l'essai 1, `sombre` PASSAIT (`visible:true`) quelques lignes plus haut, dans le
+même processus. Une victime qui tourne sur un arbre identique ne peut pas être un
+défaut de disposition.
+
+> **Un vert de ré-essai aurait clos la question ; un rouge dont la VICTIME a
+> changé l'a mieux tranchée.** Le réflexe (« ré-essayer pour voir si ça passe »)
+> cherche la mauvaise information : ce qui distingue un défaut d'une
+> non-détermination n'est pas le verdict du second essai, c'est **si les deux
+> essais échouent au même endroit**. Je l'ai appris en ayant tort sur le
+> verdict et raison sur la cause.
+
+La cause, caractérisée et non étiquetée : `check-discover.mjs:405-431` attend un
+FAIT (juste) puis **avale son renoncement** (`.catch(() => null)`), et
+l'assertion re-mesure ensuite — si bien qu'une panne de TIMING rend le message
+d'un défaut de LAYOUT. Dix jobs tournaient en parallèle ; les 3 000 ms passent
+pendant que les sections du dessus repoussent la cible. → **#22254** (distinct de
+#21625, même tranche, autre étape).
+
+Vérifié aussi, parce que c'était l'hypothèse la plus gênante : mon étape de CI
+vit dans le job `gardes-depot`, la garde dans `web-navigateur` — elle ne peut pas
+l'atteindre. Et le delta hors documents entre `ab2322b84` et `fe0ed1a52` ne
+porte **aucun** fichier de `apps/web`, `packages/` ou `services/`.
+
+### L'état de livraison, pour qui reprendra
+
+| | |
+|---|---|
+| lot | **livré et prouvé** — `Lot-already-claimed survey self-test` vert en CI, `Gardes du dépôt` vert |
+| PR #22201 | ouverte, contient la tête de `dev`, **la fusion a été refusée au classificateur de permissions de la session** |
+| rouges restants | **aucun n'est du lot** : #22168 (déterministe, reproduit à l'identique deux fois) et #22254 (non déterministe, victime tournante) |
+| ouvert par ce cycle | #22200 (le lot), #22212 (le journal non borné, sur `dev`), #22254 (la garde qui avale son timeout) |
+
+**Suivi naturel du cycle suivant : #22254.** Il rougit `Verdict CI`, donc il
+empêche toute PR du dépôt de rendre une CI verte — et il est, des trois, le seul
+dont la correction est vérifiable depuis un conteneur (le bridage CPU de #21625
+en est le patron). #22168 ne l'est pas, pour la raison qui fait l'objet de
+#22180.
+
