@@ -553,8 +553,8 @@ describe('recordContentCapture — une annonce par (acteur, message, sorte), et 
     const h = harness({ messages: [flame(TIMED)], entries: [entry(TIMED)] });
     for (let i = 0; i < 40; i += 1) {
       h.clock.now = new Date(NOW.getTime() + i * 31_000);
-      h.limiter.reset(captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
-      h.limiter.reset(captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
+      await h.limiter.reset(captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+      await h.limiter.reset(captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
       // eslint-disable-next-line no-await-in-loop
       const outcome = await h.capture([TIMED], { captureId: `shot-${String(i).padStart(8, '0')}` });
       expect(outcome).toEqual({ kind: 'recorded', noticedMessageIds: [TIMED] });
@@ -601,7 +601,7 @@ describe('recordContentCapture — une annonce par (acteur, message, sorte), et 
     const last = ids[ids.length - 1];
     expect(noticesOf(h.created).map((n) => n?.capturedMessageId)).not.toContain(last);
 
-    h.limiter.reset(captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
+    await h.limiter.reset(captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
     expect(await h.capture([last])).toEqual({ kind: 'recorded', noticedMessageIds: [last] });
   });
 
@@ -766,7 +766,7 @@ describe('recordContentCapture — combien de captures, combien de temps (#18830
     const h = flameWorld();
     const max = SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY.maxRequests;
     for (let i = 0; i < max + 5; i += 1) {
-      h.limiter.reset(captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+      await h.limiter.reset(captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
       // eslint-disable-next-line no-await-in-loop
       await h.capture([TIMED], { captureId: `shot-${String(i).padStart(8, '0')}` });
     }
@@ -783,8 +783,8 @@ describe('recordContentCapture — combien de captures, combien de temps (#18830
       await h.limiter.checkLimit(key, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
     }
     expect(await h.capture([TIMED], { kind: 'recording', captureId: 'rec-0000001', recordingSeconds: 40 })).toEqual({ kind: 'recorded', noticedMessageIds: [] });
-    h.limiter.reset(key, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
-    h.limiter.reset(key, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+    await h.limiter.reset(key, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
+    await h.limiter.reset(key, SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
     await h.capture([TIMED], { kind: 'recording', captureId: 'rec-0000001', recordingSeconds: 40 });
     expect(noticesOf(h.created)[0]?.recordedSeconds).toBe(40);
   });
@@ -792,8 +792,8 @@ describe('recordContentCapture — combien de captures, combien de temps (#18830
   it(`plafonne le compte à ${MAX_CAPTURE_COUNT} (audit #18830, 3)`, async () => {
     const h = flameWorld();
     for (let i = 0; i < MAX_CAPTURE_COUNT + 3; i += 1) {
-      h.limiter.reset(captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
-      h.limiter.reset(captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
+      await h.limiter.reset(captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE);
+      await h.limiter.reset(captureRateLimitKey({ actorParticipantId: ACTOR, conversationId: CONV }), SOCKET_RATE_LIMITS.MESSAGE_CAPTURE_NOTICES_HOURLY);
       // eslint-disable-next-line no-await-in-loop
       await h.capture([TIMED], { captureId: `shot-${String(i).padStart(8, '0')}` });
     }

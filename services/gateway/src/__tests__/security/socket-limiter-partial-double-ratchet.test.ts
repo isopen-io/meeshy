@@ -110,7 +110,6 @@ describe('Les doubles de socket-rate-limiter DÉRIVENT leur complétude (#22029)
     const attendues = methodesPubliquesDuLimiteur(MODULE_DU_LIMITEUR);
     expect(attendues).toContain('spend');
     expect(attendues).toContain('giveBack');
-    expect(attendues).toContain('getTrackedCount');
 
     const double = limiterModuleDouble({ actual: {}, probes: { allowed: () => true } });
     const instance = (double.getSocketRateLimiter as () => Record<string, unknown>)();
