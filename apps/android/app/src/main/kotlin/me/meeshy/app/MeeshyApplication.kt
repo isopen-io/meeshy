@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.work.Configuration
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -18,6 +19,8 @@ import me.meeshy.app.push.DeclinedCallStore
 import me.meeshy.app.push.NotificationChannelInstaller
 import me.meeshy.app.settings.CrashDiagnosticsRecorder
 import me.meeshy.app.startup.AppInitializerRunner
+import me.meeshy.app.startup.DatabaseWarmUpEntryPoint
+import me.meeshy.app.startup.EarlyDatabaseWarmUp
 import me.meeshy.app.theme.UiLanguageBootstrap
 import me.meeshy.app.startup.AppLifecycleRunner
 import me.meeshy.sdk.lifecycle.AppLifecycleDispatcher
@@ -81,6 +84,11 @@ class MeeshyApplication : Application(), Configuration.Provider, ImageLoaderFact
     /** La langue d'interface s'écrit avant tout : locale du process posée avant l'Activity (#14731). */
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(UiLanguageBootstrap.wrap(base))
+        // #22012 : la base chiffrée s'ouvre sur son propre fil pendant que le fil principal prépare l'Application ;
+        // l'injection, qui la demandait sur le fil principal, la trouve ouverte.
+        EarlyDatabaseWarmUp.start(open = {
+            EntryPointAccessors.fromApplication(this, DatabaseWarmUpEntryPoint::class.java).localDatabaseWarmUp().open()
+        })
     }
 
     override fun onCreate() {
