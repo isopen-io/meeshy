@@ -1,0 +1,154 @@
+package me.meeshy.app.profile
+
+import com.google.common.truth.Truth.assertThat
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import me.meeshy.sdk.model.profile.InCommonAccess
+import me.meeshy.sdk.model.profile.InCommonDigest
+import me.meeshy.sdk.model.profile.InCommonList
+import me.meeshy.sdk.model.profile.InCommonMediaKind
+import me.meeshy.sdk.model.profile.InCommonMediaPart
+import me.meeshy.sdk.model.profile.UserInCommon
+import me.meeshy.sdk.net.ApiError
+import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.user.UserInCommonRepository
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ProfileInCommonViewModelTest {
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private val repository: UserInCommonRepository = mockk()
+
+    private fun viewModel() = ProfileInCommonViewModel(repository)
+
+    private fun inCommon(id: String, communities: Int) = UserInCommon(
+        id = id,
+        communities = InCommonList(InCommonAccess.Open, communities, emptyList()),
+    )
+
+    @Test
+    fun `la lecture rangee se peint aussitot sans attendre le reseau`() = runTest {
+        val gate = CompletableDeferred<NetworkResult<UserInCommon>>()
+        every { repository.cached("u2") } returns inCommon("u2", communities = 1)
+        coEvery { repository.fetch("u2") } coAnswers { gate.await() }
+        val vm = viewModel()
+
+        vm.load("u2")
+
+        assertThat(vm.state.value.inCommon?.communities?.shownTotal).isEqualTo(1)
+    }
+
+    @Test
+    fun `la lecture servie remplace la lecture rangee en silence`() = runTest {
+        every { repository.cached("u2") } returns inCommon("u2", communities = 1)
+        coEvery { repository.fetch("u2") } returns NetworkResult.Success(inCommon("u2", communities = 4))
+        val vm = viewModel()
+
+        vm.load("u2")
+
+        assertThat(vm.state.value.inCommon?.communities?.shownTotal).isEqualTo(4)
+    }
+
+    @Test
+    fun `un echec garde ce qui est a l'ecran`() = runTest {
+        every { repository.cached("u2") } returns inCommon("u2", communities = 1)
+        coEvery { repository.fetch("u2") } returns NetworkResult.Failure(ApiError(message = "offline"))
+        val vm = viewModel()
+
+        vm.load("u2")
+
+        assertThat(vm.state.value.inCommon?.communities?.shownTotal).isEqualTo(1)
+    }
+
+    @Test
+    fun `sans cache ni reseau il n'y a rien a montrer et pas de faux vide`() = runTest {
+        every { repository.cached("u2") } returns null
+        coEvery { repository.fetch("u2") } throws IOException("offline")
+        val vm = viewModel()
+
+        vm.load("u2")
+
+        assertThat(vm.state.value.inCommon).isNull()
+        assertThat(InCommonDigest.resolve(conversations = 0, inCommon = vm.state.value.inCommon)).isNull()
+    }
+
+    @Test
+    fun `la lecture d'une autre personne n'est jamais montree`() = runTest {
+        val gate = CompletableDeferred<NetworkResult<UserInCommon>>()
+        every { repository.cached("u2") } returns inCommon("u2", communities = 2)
+        every { repository.cached("u3") } returns null
+        coEvery { repository.fetch("u2") } returns NetworkResult.Success(inCommon("u2", communities = 2))
+        coEvery { repository.fetch("u3") } coAnswers { gate.await() }
+        val vm = viewModel()
+        vm.load("u2")
+
+        vm.load("u3")
+
+        assertThat(vm.state.value.userId).isEqualTo("u3")
+        assertThat(vm.state.value.inCommon).isNull()
+    }
+
+    @Test
+    fun `recharger la meme fiche ne relit pas le reseau sauf force`() = runTest {
+        every { repository.cached("u2") } returns null
+        coEvery { repository.fetch("u2") } returns NetworkResult.Success(inCommon("u2", communities = 1))
+        val vm = viewModel()
+
+        vm.load("u2")
+        vm.load("u2")
+        vm.load("u2", force = true)
+
+        coVerify(exactly = 2) { repository.fetch("u2") }
+    }
+
+    @Test
+    fun `un echec laisse la fiche relisable`() = runTest {
+        every { repository.cached("u2") } returns null
+        coEvery { repository.fetch("u2") } returnsMany listOf(
+            NetworkResult.Failure(ApiError(message = "offline")),
+            NetworkResult.Success(inCommon("u2", communities = 3)),
+        )
+        val vm = viewModel()
+
+        vm.load("u2")
+        vm.load("u2")
+
+        assertThat(vm.state.value.inCommon?.communities?.shownTotal).isEqualTo(3)
+    }
+
+    @Test
+    fun `le filtre choisi n'est garde que s'il est servi`() = runTest {
+        val media = InCommonMediaPart(
+            InCommonAccess.Open,
+            mapOf(InCommonMediaKind.IMAGE to 3, InCommonMediaKind.VIDEO to 1),
+            emptyList(),
+        )
+        val digest = checkNotNull(InCommonDigest.resolve(0, UserInCommon("u2", media = media)))
+
+        assertThat(ProfileInCommonState(filter = null).shownFilter(digest)).isEqualTo(InCommonMediaKind.IMAGE)
+        assertThat(ProfileInCommonState(filter = InCommonMediaKind.VIDEO).shownFilter(digest)).isEqualTo(InCommonMediaKind.VIDEO)
+        assertThat(ProfileInCommonState(filter = InCommonMediaKind.AUDIO).shownFilter(digest)).isEqualTo(InCommonMediaKind.IMAGE)
+    }
+}

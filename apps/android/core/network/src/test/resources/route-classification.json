@@ -418,7 +418,6 @@
     "PUT /api/v1/me/terms",
     "PUT /api/v1/messages/:messageId",
     "PUT /api/v1/user-preferences/communities/:communityId",
-    "GET /api/v1/users/:id/in-common",
     "GET /api/v1/invitations/email",
     "GET /api/v1/users/me/profile-link/stats",
     "POST /api/v1/contact-exchange/:token/accept",

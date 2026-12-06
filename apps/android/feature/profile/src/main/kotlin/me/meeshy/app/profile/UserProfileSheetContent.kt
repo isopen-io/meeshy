@@ -49,6 +49,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.appearance.AppearanceCatalog
+import me.meeshy.sdk.model.profile.InCommonDigest
+import me.meeshy.sdk.model.profile.InCommonMediaKind
 import me.meeshy.sdk.model.profile.ProfileActionPlan
 import me.meeshy.sdk.model.profile.ProfileFace
 import me.meeshy.sdk.model.profile.ProfileFaceRule
@@ -84,6 +86,8 @@ internal fun ProfileSheetLoadedContent(
     isExpanded: Boolean,
     actions: ProfileActionCallbacks,
     sharedConversations: ProfileSharedConversationsState = ProfileSharedConversationsState(),
+    inCommon: ProfileInCommonState = ProfileInCommonState(),
+    onSelectInCommonFilter: (InCommonMediaKind) -> Unit = {},
 ) {
     val profile = state.profile ?: return
     val header = remember(profile) { ProfileHeaderBuilder.build(profile, System.currentTimeMillis()) }
@@ -227,6 +231,10 @@ internal fun ProfileSheetLoadedContent(
                                     environment = environment,
                                     actions = actions,
                                     sharedConversations = sharedConversations.takeIf { it.userId == profile.id },
+                                    inCommon = inCommon.takeIf { it.userId == profile.id },
+                                    accentHex = state.accentHex,
+                                    onSelectInCommonFilter = onSelectInCommonFilter,
+                                    onOpenImage = { url -> fullscreen = ProfileFullscreenImage.opening(url, header.displayName) },
                                 )
                             }
                         }
@@ -314,12 +322,19 @@ private fun ProfileSheetTabContent(
     environment: ProfileSheetEnvironment,
     actions: ProfileActionCallbacks,
     sharedConversations: ProfileSharedConversationsState?,
+    inCommon: ProfileInCommonState?,
+    accentHex: String,
+    onSelectInCommonFilter: (InCommonMediaKind) -> Unit,
+    onOpenImage: (String) -> Unit,
 ) {
     when (tab) {
         ProfileTab.POSTS -> environment.postsContent?.invoke(profile.id)
             ?: ProfilePostsRow(onClick = { environment.onViewPosts(profile.id) })
         ProfileTab.CONVERSATIONS -> {
             val rows = sharedConversations?.rows.orEmpty()
+            val digest = inCommon?.takeIf { !state.isSelf && !isInteractionDisabled }
+                ?.let { served -> InCommonDigest.resolve(conversations = rows.size, inCommon = served.inCommon)?.let { served to it } }
+            digest?.let { (_, resolved) -> ProfileInCommonHeader(resolved) }
             ProfileConversationsTab(
                 view = ProfileConversationsView.of(
                     hasRows = rows.isNotEmpty(),
@@ -331,6 +346,16 @@ private fun ProfileSheetTabContent(
                 onOpen = environment.onOpenConversation,
                 onSendMessage = actions.onSendMessage,
             )
+            digest?.let { (served, resolved) ->
+                ProfileInCommonParts(
+                    digest = resolved,
+                    shownFilter = served.shownFilter(resolved),
+                    accentHex = accentHex,
+                    onSelectFilter = onSelectInCommonFilter,
+                    onOpenImage = onOpenImage,
+                    onOpenConversation = environment.onOpenConversation,
+                )
+            }
         }
         ProfileTab.DETAILS -> ProfileDetailsTab(details = details, accent = accent)
     }
