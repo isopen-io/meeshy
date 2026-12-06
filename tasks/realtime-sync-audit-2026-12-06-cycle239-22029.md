@@ -208,6 +208,20 @@ elle qui a trouvé le défaut d'ordre ci-dessus :
 | `...(input.module ?? {})` retiré | « `module` surcharge un export du module » |
 | réénumération par `module: { SOCKET_RATE_LIMITS: … }` | **RIEN — le défaut d'ordre**, corrigé, puis gelé par un témoin |
 
+### La valeur, MESURÉE et non déduite
+
+Un harnais jetable, monté exactement comme les convertis, interrogé sur ce que
+la suite VOIT :
+
+```
+budgets visibles : 48
+LOCATION_LIVE_START : {"maxRequests":10,"windowMs":60000,"keyPrefix":"socket:location:live-start"}
+```
+
+Avant le lot, les sept harnais de `LocationHandler` voyaient trois clés dont la
+valeur était `{}`. Le reste du tableau de bord d'un budget — plafond, fenêtre,
+préfixe de clé — n'existait pas pour eux.
+
 ### Le cliquet neuf a fait rougir un cliquet VOISIN, par son propre FIXTUR
 
 Le témoin « monter le VRAI limiteur est conforme » portait un fixtur en
