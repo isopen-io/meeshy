@@ -148,7 +148,7 @@ final class StoryPublishSourceGuardTests: XCTestCase {
                 .deletingLastPathComponent()  // …/apps/ios
                 .appendingPathComponent("Meeshy")
                 .appendingPathComponent(relativePath)
-            raw = try String(contentsOf: url, encoding: .utf8)
+            raw = try AppSourceGuard.completing(relativePath, String(contentsOf: url, encoding: .utf8))
         }
         return raw
             .components(separatedBy: "\n")

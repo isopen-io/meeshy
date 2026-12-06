@@ -65,7 +65,7 @@ final class SheetEnvironmentObjectGuardTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent(relativePath)
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.completing(relativePath, String(contentsOf: url, encoding: .utf8))
     }
 
     // MARK: - Gardes de source

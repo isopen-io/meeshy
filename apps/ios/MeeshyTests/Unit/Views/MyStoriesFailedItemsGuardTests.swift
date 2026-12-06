@@ -17,7 +17,7 @@ final class MyStoriesFailedItemsGuardTests: XCTestCase {
     func test_discardFailedItem_alsoClearsOptimisticPlaceholder() throws {
         let viewSource = try source("Meeshy/Features/Stories/Views/MyStoriesView.swift")
 
-        guard let range = viewSource.range(of: "private func discardFailedItem(_ item: StoryPublishQueueItem) {") else {
+        guard let range = viewSource.range(of: "func discardFailedItem(_ item: StoryPublishQueueItem) {") else {
             XCTFail("MyStoriesView doit définir discardFailedItem(_:)")
             return
         }

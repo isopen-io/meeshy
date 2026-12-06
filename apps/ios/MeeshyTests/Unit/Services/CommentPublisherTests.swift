@@ -216,8 +216,8 @@ final class CommentPublisherIsTheOnlyDoorGuardTests: XCTestCase {
         .appendingPathComponent("Meeshy")
 
     private func source(_ relative: String) throws -> String {
-        AppSourceGuard.stripComments(try String(
-            contentsOf: Self.appRoot.appendingPathComponent(relative), encoding: .utf8))
+        AppSourceGuard.stripComments(try AppSourceGuard.completing(relative, String(
+            contentsOf: Self.appRoot.appendingPathComponent(relative), encoding: .utf8)))
     }
 
     /// The sheet, the post detail and the story send through the shared

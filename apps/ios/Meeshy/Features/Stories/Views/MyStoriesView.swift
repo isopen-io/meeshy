@@ -47,7 +47,7 @@ struct MyStoriesView: View {
     /// with resume/retry/discard — the tray badge (`StoryUploadOverlay`) is
     /// purely informative (`allowsHitTesting(false)`, directive 2026-08-01) :
     /// this panel is the ONLY action surface for failed publishes.
-    @ObservedObject private var publishService: StoryPublishService
+    @ObservedObject var publishService: StoryPublishService
 
     /// Source de vérité des exports story → photothèque en vol
     /// (`StoryPhotoSaveService.shared`), même source que le rail du lecteur
@@ -76,15 +76,15 @@ struct MyStoriesView: View {
     @State private var exportStory: StoryItem?
     @State private var forwardStory: StoryItem?
     @State private var deleteCandidate: StoryItem?
-    @State private var isReposting = false
+    @State var isReposting = false
     @StateObject private var exportViewModel = StoryExportShareViewModel()
 
     /// Cible du picker d'audience — un SEUL état porte la story et le mode,
     /// pour qu'ils ne puissent pas se désynchroniser.
-    @State private var audienceTarget: AudienceTarget?
+    @State var audienceTarget: AudienceTarget?
 
-    @State private var isSelecting = false
-    @State private var selectedIDs: Set<String> = []
+    @State var isSelecting = false
+    @State var selectedIDs: Set<String> = []
     @State private var isBulkDeleteConfirming = false
 
     /// I9/I10 — TOUTE suppression confirme (copies : `MyStoriesDeleteConfirmation`).
@@ -94,19 +94,19 @@ struct MyStoriesView: View {
     @State private var failedDeleteCandidate: StoryPublishQueueItem?
     /// Reprise d'un échec en cours — verrouille les boutons « Reprendre »
     /// le temps de la copie des médias (une seule reprise à la fois).
-    @State private var isResumingFailedItem = false
+    @State var isResumingFailedItem = false
 
     /// Cible de la sheet de commentaires (celle des posts, réutilisée telle
     /// quelle — jamais l'overlay incrusté du reader, hors périmètre).
-    @State private var commentTarget: MyStoriesCommentTarget?
-    @State private var isResolvingComments = false
+    @State var commentTarget: MyStoriesCommentTarget?
+    @State var isResolvingComments = false
 
     /// Onglet courant. Semé une seule fois à l'apparition par
     /// `MyStoriesTabResolver` — pas à chaque évaluation du corps, sinon
     /// publier une story ramènerait l'utilisateur de force sur « Publiées ».
     @State private var tab: MyStoriesTab = .published
     @State private var hasSeededTab = false
-    @StateObject private var draftsViewModel = StoryDraftsViewModel()
+    @StateObject var draftsViewModel = StoryDraftsViewModel()
 
     private var isDark: Bool { colorScheme == .dark }
     private var accentColor: Color {
@@ -116,7 +116,7 @@ struct MyStoriesView: View {
     /// Stories de l'utilisateur, plus récentes d'abord — actives ET
     /// expirées confondues (l'archive drainée par `loadMyStoriesArchive`
     /// rejoint le même groupe, cf. `StoryViewModel.loadMyStoriesArchive`).
-    private var stories: [StoryItem] {
+    var stories: [StoryItem] {
         MyStoriesTabResolver.sentStories(viewModel.storyGroupForUser(userId: userId)?.stories ?? [])
             .sorted { $0.createdAt > $1.createdAt }
     }
@@ -150,7 +150,7 @@ struct MyStoriesView: View {
     /// `selectedIDs` filtré contre les stories réellement affichées — une
     /// story supprimée en temps réel (autre appareil) pendant la sélection
     /// disparaît de ce set sans jamais être relue brute.
-    private var selectedStoryIDs: Set<String> {
+    var selectedStoryIDs: Set<String> {
         StorySelectionResolver.liveSelection(selectedIDs: selectedIDs, liveIDs: stories.map(\.id))
     }
 
@@ -662,190 +662,4 @@ struct MyStoriesView: View {
                 onDelete: { deleteCandidate = story }))
     }
 
-    // MARK: Actions
-
-    /// `EXCEPT` / `ONLY` demandent une sélection d'utilisateurs — le picker
-    /// s'ouvre pré-coché sur la sélection actuelle. Les autres modes partent
-    /// directement au serveur.
-    private func selectVisibility(_ mode: PostVisibility, for story: StoryItem) {
-        switch StoryVisibilityMenuResolver.route(to: mode, current: story.visibility) {
-        case .ignored:
-            return
-        case .openAudiencePicker:
-            audienceTarget = AudienceTarget(story: story, mode: mode)
-        case .applyDirectly(let userIds):
-            applyVisibility(mode, for: story, userIds: userIds)
-        }
-    }
-
-    /// `userIds` n'est PAS optionnel : ce chemin envoie toujours une liste, y
-    /// compris vide, pour que le serveur nettoie une audience orpheline plutôt
-    /// que de conserver l'ancienne (`nil` serait omis du JSON — voir
-    /// `StoryVisibilityMenuResolver.Route.applyDirectly`).
-    private func applyVisibility(_ mode: PostVisibility, for story: StoryItem, userIds: [String]) {
-        HapticFeedback.medium()
-        Task {
-            let ok = await viewModel.applyVisibility(
-                storyId: story.id, visibility: mode.rawValue, userIds: userIds)
-            if ok {
-                FeedbackToastManager.shared.showSuccess(
-                    String(localized: "story.mine.visibility.success", defaultValue: "Visibilité mise à jour"))
-            } else {
-                FeedbackToastManager.shared.showError(
-                    String(localized: "story.mine.visibility.error", defaultValue: "Échec de la mise à jour"))
-            }
-        }
-    }
-
-    private func delete(_ story: StoryItem) {
-        Task {
-            let ok = await viewModel.deleteStory(storyId: story.id)
-            await MainActor.run {
-                if ok {
-                    FeedbackToastManager.shared.showSuccess(
-                        String(localized: "story.mine.delete.success", defaultValue: "Story supprimée"))
-                } else {
-                    FeedbackToastManager.shared.showError(
-                        String(localized: "story.mine.delete.error", defaultValue: "Échec de la suppression"))
-                }
-            }
-        }
-    }
-
-    private func bulkDelete() {
-        let ids = selectedStoryIDs
-        Task {
-            var failures = 0
-            for id in ids {
-                let ok = await viewModel.deleteStory(storyId: id)
-                if !ok { failures += 1 }
-            }
-            await MainActor.run {
-                // Retire uniquement les ids traités : si l'utilisateur a
-                // sélectionné une nouvelle story pendant les appels réseau,
-                // cette sélection survit au lieu d'être effacée en silence.
-                selectedIDs.subtract(ids)
-                if selectedIDs.isEmpty { isSelecting = false }
-                if failures == 0 {
-                    FeedbackToastManager.shared.showSuccess(
-                        String(localized: "story.mine.delete.selected.success", defaultValue: "Stories supprimées"))
-                } else {
-                    FeedbackToastManager.shared.showError(
-                        String(localized: "story.mine.delete.selected.error",
-                               defaultValue: "\(failures) suppression(s) ont échoué"))
-                }
-            }
-        }
-    }
-
-    private func repost(_ story: StoryItem) {
-        guard !isReposting else { return }
-        isReposting = true
-        HapticFeedback.medium()
-        Task {
-            do {
-                // `POST /posts/:id/republish` : la MÊME story repart avec une
-                // date de publication fraîche et un engagement remis à zéro.
-                // L'ancien chemin `repost` échouait STRUCTURELLEMENT ici :
-                // 404 sur toute story expirée (le repost refuse un original
-                // périmé) et 403 sur toute story FRIENDS (le repost exige
-                // PUBLIC) — le toast d'échec était le comportement nominal.
-                let post = try await StoryService.shared.republish(storyId: story.id)
-                await MainActor.run {
-                    isReposting = false
-                    viewModel.applyRepublishedStory(post)
-                    FeedbackToastManager.shared.showSuccess(
-                        String(localized: "story.mine.repost.success", defaultValue: "Story repartagée"))
-                }
-            } catch {
-                await MainActor.run {
-                    isReposting = false
-                    FeedbackToastManager.shared.showError(
-                        String(localized: "story.mine.repost.error", defaultValue: "Échec du repartage"))
-                }
-            }
-        }
-    }
-
-    // MARK: - Comments
-
-    /// Résout le `FeedPost` derrière une story pour alimenter la sheet de
-    /// commentaires des posts. Cache d'abord — une story fraîchement listée
-    /// est déjà dans `StoryService.cachedPost`, inutile de payer un
-    /// aller-retour réseau pour l'ouvrir.
-    private func openComments(for story: StoryItem) {
-        guard !isResolvingComments else { return }
-        let preferred = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
-        let cached = StoryService.shared.cachedPost(id: story.id)
-        if MyStoriesCommentsResolver.shouldUseCache(cachedPost: cached), let cached {
-            commentTarget = MyStoriesCommentTarget(post: cached.toFeedPost(preferredLanguages: preferred))
-            return
-        }
-        isResolvingComments = true
-        Task {
-            do {
-                let post = try await StoryService.shared.fetchPost(id: story.id)
-                commentTarget = MyStoriesCommentTarget(post: post.toFeedPost(preferredLanguages: preferred))
-            } catch {
-                Logger.stories.error(
-                    "openComments failed for \(story.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
-                FeedbackToastManager.shared.showError(
-                    String(localized: "story.mine.comments.error", defaultValue: "Commentaires indisponibles"))
-            }
-            isResolvingComments = false
-        }
-    }
-
-    // MARK: - Failed publish history actions
-
-    /// Libellé unique de « Reprendre » (bouton de ligne, menu contextuel,
-    /// action VoiceOver) — trois surfaces, une seule chaîne.
-    static var resumeActionTitle: String {
-        String(localized: "story.mine.failed.resume", defaultValue: "Reprendre")
-    }
-
-    /// Incrément 5 — « Reprendre » : convertit l'échec en brouillon éditable
-    /// (orchestration dans `StoryViewModel.resumeFailedItem` : médias copiés
-    /// et persistance VÉRIFIÉE avant tout retrait de l'item), puis route vers
-    /// le composer par le MÊME chemin différé que les brouillons
-    /// (`onResumeDraft` → followUp de la sheet → `openComposer(resumingDraftId:)`)
-    /// — un fullScreenCover posé pendant que la sheet est encore ouverte
-    /// entrerait en course avec elle.
-    private func resumeFailedItem(_ item: StoryPublishQueueItem) {
-        guard !isResumingFailedItem else { return }
-        isResumingFailedItem = true
-        Task {
-            if let draftId = await viewModel.resumeFailedItem(item) {
-                draftsViewModel.reload()
-                onResumeDraft(draftId)
-            }
-            isResumingFailedItem = false
-        }
-    }
-
-    private func reloadLocalQueues() async {
-        draftsViewModel.reload()
-        await publishService.refresh()
-    }
-
-    private func cancelWaitingStory(_ item: StoryPublishQueueItem) {
-        Task { await StoryWaitingCancellation.run(item, on: viewModel) { await publishService.cancelPending($0) } }
-    }
-
-    private func retryFailedItem(_ item: StoryPublishQueueItem) {
-        Task {
-            await StoryPublishService.shared.retry(item)
-        }
-    }
-
-    /// Abandons the failed item AND clears its optimistic `pending_<uuid>`
-    /// placeholder from the tray/story groups — otherwise a discarded item
-    /// would leave a dead row behind that never resolves (StoryViewModel only
-    /// removes the placeholder on a SUCCESSFUL reconciliation).
-    private func discardFailedItem(_ item: StoryPublishQueueItem) {
-        Task {
-            await StoryPublishService.shared.discard(item)
-        }
-        viewModel.removeOptimisticStories(tempStoryId: item.tempStoryId)
-    }
 }

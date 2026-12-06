@@ -19,8 +19,8 @@ final class PinnedStoryTrailComposeEntryGuardTests: XCTestCase {
     /// strip, la garde échouerait sur sa propre documentation.
     private func source(_ relativePath: String) throws -> String {
         let projectRoot = #filePath.components(separatedBy: "/MeeshyTests/").first ?? ""
-        let raw = try String(
-            contentsOfFile: "\(projectRoot)/Meeshy/\(relativePath)", encoding: .utf8)
+        let raw = try AppSourceGuard.completing(relativePath, String(
+            contentsOfFile: "\(projectRoot)/Meeshy/\(relativePath)", encoding: .utf8))
         return raw
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { line -> Substring in
@@ -67,7 +67,7 @@ final class PinnedStoryTrailComposeEntryGuardTests: XCTestCase {
 
     private func myStoryButtonSource() throws -> String {
         try XCTUnwrap(
-            block(after: "private struct MyStoryButton: View", in: try traySource()),
+            block(after: "struct MyStoryButton: View", in: try traySource()),
             "`MyStoryButton` a disparu : le grand avatar de la trail dépliée n'existe plus."
         )
     }

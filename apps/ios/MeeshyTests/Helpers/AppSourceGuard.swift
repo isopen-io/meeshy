@@ -223,10 +223,44 @@ enum AppSourceGuard {
     /// `unit(_:)` : le type a été découpé par responsabilité et une garde ne
     /// doit ni rougir ni verdir parce que du code a changé de fichier.
     static func text(at url: URL) throws -> String {
-        let urls = Self.splitUnits.contains(url.lastPathComponent) ? familyURLs(of: url) : [url]
-        return try urls
+        guard Self.splitUnits.contains(url.lastPathComponent) else {
+            return try completing(url.lastPathComponent, String(contentsOf: url, encoding: .utf8))
+        }
+        return try familyURLs(of: url)
             .map { try String(contentsOf: $0, encoding: .utf8) }
             .joined(separator: "\n")
+    }
+
+    /// **Les parties sorties par une découpe, nommées une à une** (#22170).
+    ///
+    /// Une garde qui lit `Type.swift` par son propre chemin ne voit que la
+    /// moitié restée dans le fichier : le code déplacé dans `Type+Rôle.swift`
+    /// lui échappe, et une garde NÉGATIVE passe au vert en lisant la moitié qui
+    /// ne contient pas l'interdit. `completing` rend le texte du fichier
+    /// COMPLÉTÉ de ses parties sorties — la liste est explicite, jamais un
+    /// balayage, pour qu'une garde négative ne s'élargisse pas aux autres
+    /// extensions du type.
+    private static let splitParts: [String: [String]] = [
+        "PostDetailView.swift": ["Meeshy/Features/Main/Views/PostDetailView+ActionsBar.swift"],
+        "ConversationListView.swift": ["Meeshy/Features/Main/Views/ConversationListView+RowActions.swift"],
+        "ConversationListView+Overlays.swift": [
+            "Meeshy/Features/Main/Views/ConversationListView+Overlays+PreviewMotion.swift",
+        ],
+        "FeedPostCard.swift": ["Meeshy/Features/Main/Views/FeedPostCard+Scene.swift"],
+        "FeedCommentsSheet.swift": [
+            "Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift",
+            "Meeshy/Features/Main/Views/FeedCommentsSheet+Sending.swift",
+        ],
+        "MyStoriesView.swift": ["Meeshy/Features/Stories/Views/MyStoriesView+Actions.swift"],
+        "StoryTrayView.swift": ["Meeshy/Features/Stories/Views/StoryTrayView+MyStoryButton.swift"],
+        "SyncPill.swift": ["Meeshy/Features/Main/Components/SyncPill+Visibility.swift"],
+    ]
+
+    static func completing(_ path: String, _ text: String) throws -> String {
+        guard let parts = splitParts[(path as NSString).lastPathComponent] else { return text }
+        return try ([text] + parts.map {
+            try String(contentsOf: appRoot.appendingPathComponent($0), encoding: .utf8)
+        }).joined(separator: "\n")
     }
 
     static func unit(_ relativeToAppRoot: String,

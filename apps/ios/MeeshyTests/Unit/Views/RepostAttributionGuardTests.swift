@@ -210,7 +210,8 @@ final class RepostButtonGlyphTests: XCTestCase {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
     private func repostSymbols(in relativePath: String) throws -> Set<String> {
-        let source = try String(contentsOf: Self.iosRoot.appendingPathComponent(relativePath), encoding: .utf8)
+        let source = try AppSourceGuard.completing(relativePath, String(
+            contentsOf: Self.iosRoot.appendingPathComponent(relativePath), encoding: .utf8))
         let pattern = try NSRegularExpression(pattern: "\"(arrow\\.2\\.squarepath[a-z.]*)\"")
         let range = NSRange(source.startIndex..., in: source)
         return Set(pattern.matches(in: source, range: range).compactMap { match in

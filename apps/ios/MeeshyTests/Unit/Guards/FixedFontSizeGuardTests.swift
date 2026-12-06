@@ -737,7 +737,7 @@ final class FixedFontSizeGuardTests: XCTestCase {
         EmojiSite(file: "Features/Stories/Views/StoryLanguageQuickBar.swift",
                   head: "Text(language.flag)",
                   marker: ".font(MeeshyFont.emoji(MeeshyFont.titleSize))"),
-        EmojiSite(file: "Features/Stories/Views/StoryTrayView.swift",
+        EmojiSite(file: "Features/Stories/Views/StoryTrayView+MyStoryButton.swift",
                   head: #"Text("\u{1F4AD}")"#,
                   marker: ".font(MeeshyFont.emoji(MeeshyFont.title3Size))")
     ]

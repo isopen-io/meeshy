@@ -41,7 +41,8 @@ final class EpureFeedStoriesTests: XCTestCase {
     private func kit() throws -> Catalog { try Self.catalog(Self.kitCatalogPath) }
 
     private func code(_ relativePath: String) throws -> String {
-        AppSourceGuard.stripComments(try String(contentsOf: Self.repoRoot.appendingPathComponent(relativePath), encoding: .utf8))
+        AppSourceGuard.stripComments(try AppSourceGuard.completing(relativePath, String(
+            contentsOf: Self.repoRoot.appendingPathComponent(relativePath), encoding: .utf8)))
     }
 
     private func specifiers(in text: String) -> [String] {

@@ -264,7 +264,7 @@ struct SyncPill: View {
     // `dotTimer`, not by a `repeatForever` curve — see `pulseCurve`.)
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
-    private var reduceMotion: Bool {
+    var reduceMotion: Bool {
         MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
     }
     /// Hors de la phase active, ni battement ni rotation (#17250, `SyncPillDotClock`).
@@ -303,14 +303,14 @@ struct SyncPill: View {
     /// Identifiants d'entrées déjà vus — sert à détecter l'arrivée d'une
     /// entrée NEUVE (un nouveau typing, un nouvel envoi) pour déclencher
     /// l'accentuation.
-    @State private var seenEntryIDs: Set<String> = []
+    @State var seenEntryIDs: Set<String> = []
     /// La pastille est-elle visible ? Pilotée par l'activité récente : une
     /// nouvelle entrée l'affiche, un silence de `idleHideDelay` l'efface —
     /// sauf état PERSISTANT (hors-ligne, échec), qui la garde affichée.
-    @State private var isVisible: Bool = false
+    @State var isVisible: Bool = false
     /// Effacement différé (one-shot, annulable) — réarmé à chaque nouvelle
     /// entrée. Borné, jamais `repeatForever`.
-    @State private var hideSettle = Debouncer()
+    @State var hideSettle = Debouncer()
 
     /// **La pastille est-elle en train d'enfler ?**
     ///
@@ -320,15 +320,15 @@ struct SyncPill: View {
     /// `TypingAnnouncementLaw.scale(emphasizing:)` tient
     /// l'amplitude, et `emphasisTotalDuration` le retour — les deux sortent de
     /// la même loi pour qu'ils ne puissent pas diverger.
-    @State private var isEmphasizing = false
+    @State var isEmphasizing = false
     /// Retour au repos différé (one-shot, annulable). Annulable parce qu'une
     /// SECONDE conversation qui se met à écrire pendant l'accent doit relancer
     /// la fenêtre entière, pas la laisser expirer sur l'ancien minuteur.
-    @State private var emphasisSettle = Debouncer()
+    @State var emphasisSettle = Debouncer()
 
     /// Délai sans NOUVELLE entrée après lequel la pastille s'efface — évite
     /// l'affichage permanent au repos. Réarmé à chaque arrivée.
-    private static let idleHideDelay: TimeInterval = 6.0
+    static let idleHideDelay: TimeInterval = 6.0
 
     init(
         entries: [SyncPillEntry],
@@ -411,75 +411,6 @@ struct SyncPill: View {
                 scheduleAutoHide()
             }
         )
-    }
-
-    // MARK: - Pilotage de la visibilité et de l'accent
-
-    /// Une entrée PERSISTANTE (hors-ligne, reconnexion, échec) garde la
-    /// pastille affichée : l'utilisateur doit la voir tant que l'état dure.
-    /// Les entrées transitoires (synchro, frappe, envoi) s'effacent au repos.
-    private var entriesHavePersistentState: Bool {
-        entries.contains { $0.dotStyle == .warning || $0.dotStyle == .error }
-    }
-
-    private func handleEntriesChange() {
-        let currentIDs = Set(entries.map(\.id))
-        let newIDs = currentIDs.subtracting(seenEntryIDs)
-        seenEntryIDs = currentIDs
-
-        if entries.isEmpty {
-            hideSettle.cancel()
-            isVisible = false
-            return
-        }
-
-        // La pastille porte l'annonce de frappe, et elle enfle pour
-        // le dire. L'île se tait pour la frappe : elle sert encore la qualité
-        // d'appel dégradée, montée par `CallView`.
-        if !newIDs.isEmpty { isVisible = true }
-        emphasizeIfTypingStarted(among: entries.filter { newIDs.contains($0.id) })
-        scheduleAutoHide()
-    }
-
-    /// **L'accent du début de frappe** : la pastille enfle, tient, puis
-    /// revient à sa taille.
-    ///
-    /// Ne se joue que sur une entrée de frappe NEUVE — une frappe qui continue
-    /// garde son identifiant `typing.<conv>` et ne repasse donc pas ici. C'est
-    /// `TypingAnnouncementLaw` qui tranche laquelle, pour que « seule une
-    /// frappe s'annonce » reste jouable sans écran.
-    private func emphasizeIfTypingStarted(among newEntries: [SyncPillEntry]) {
-        guard !reduceMotion else { return }
-        guard TypingAnnouncementLaw.announcement(among: newEntries) != nil else { return }
-
-        emphasisSettle.cancel()
-        withAnimation(.spring(response: TypingAnnouncementLaw.emphasisRiseDuration,
-                              dampingFraction: 0.6)) {
-            isEmphasizing = true
-        }
-
-        emphasisSettle.arm(
-            after: TypingAnnouncementLaw.emphasisRiseDuration
-                + TypingAnnouncementLaw.emphasisHoldDuration
-        ) {
-            withAnimation(.spring(response: TypingAnnouncementLaw.emphasisFallDuration,
-                                  dampingFraction: 0.8)) {
-                isEmphasizing = false
-            }
-        }
-    }
-
-    /// Programme l'effacement au repos. Un état persistant l'annule et
-    /// garde la pastille affichée. One-shot borné (jamais `repeatForever`).
-    private func scheduleAutoHide() {
-        hideSettle.cancel()
-        if entriesHavePersistentState {
-            isVisible = true
-            return
-        }
-        hideSettle.arm(after: Self.idleHideDelay) {
-            isVisible = false
-        }
     }
 
     @ViewBuilder

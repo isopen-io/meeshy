@@ -256,7 +256,8 @@ final class CommentAttachmentZoneMountingGuardTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Main/\(relative)"), encoding: .utf8)
+        let text = try AppSourceGuard.completing(relative, String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/\(relative)"), encoding: .utf8))
         return AppSourceGuard.stripComments(text)
     }
 
@@ -351,8 +352,8 @@ final class CommentSheetFitTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let sheet = AppSourceGuard.stripComments(try String(
-            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/FeedCommentsSheet.swift"), encoding: .utf8))
+        let sheet = AppSourceGuard.stripComments(try AppSourceGuard.completing("FeedCommentsSheet.swift", String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/FeedCommentsSheet.swift"), encoding: .utf8)))
         XCTAssertTrue(sheet.contains(".keepsComposerBelowSheetHeader(detent: $sheetDetent)"),
                       "Le composeur n'est plus sondé : il peut repasser sous l'en-tête.")
         XCTAssertTrue(sheet.contains(".commentSheetContent()"),
@@ -543,8 +544,8 @@ final class CommentCameraDoorMountingGuardTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        return AppSourceGuard.stripComments(try String(
-            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/\(relative)"), encoding: .utf8))
+        return AppSourceGuard.stripComments(try AppSourceGuard.completing(relative, String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/\(relative)"), encoding: .utf8)))
     }
 
     func test_everyCommentHost_offersTheCamera() throws {
@@ -706,8 +707,8 @@ final class CommentSendGateTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let sheet = AppSourceGuard.stripComments(try String(
-            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/FeedCommentsSheet.swift"), encoding: .utf8))
+        let sheet = AppSourceGuard.stripComments(try AppSourceGuard.completing("FeedCommentsSheet.swift", String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/FeedCommentsSheet.swift"), encoding: .utf8)))
         let gate = try XCTUnwrap(sheet.range(of: "CommentSendGate.decide("))
         let clear = try XCTUnwrap(sheet.range(of: "commentAttachments = []"))
         XCTAssertLessThan(gate.lowerBound, clear.lowerBound, "La décision précède le vidage du composeur.")

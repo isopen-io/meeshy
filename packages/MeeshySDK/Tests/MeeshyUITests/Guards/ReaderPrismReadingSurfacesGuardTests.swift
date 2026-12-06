@@ -34,7 +34,7 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     ]
     private static let stories = [
         "Stories/Views/StoryViewerView.swift", "Stories/Views/StoryViewerView+PrefetchPipeline.swift",
-        "Stories/Views/StoryViewerView+Content+Comments.swift", "Stories/Views/StoryCommentsOverlayHost.swift", "Stories/Views/MyStoriesView.swift",
+        "Stories/Views/StoryViewerView+Content+Comments.swift", "Stories/Views/StoryCommentsOverlayHost.swift", "Stories/Views/MyStoriesView+Actions.swift",
     ]
     private static let comments = [
         // La feuille et le détail de post chargent par le fil partagé (`CommentThreadViewModel`, #13133)

@@ -79,7 +79,7 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
             .deletingLastPathComponent()   // MeeshyTests
             .deletingLastPathComponent()   // apps/ios
             .appendingPathComponent(AppSourceGuard.featureViewPath(fileName))
-        let raw = try String(contentsOf: appRoot, encoding: .utf8)
+        let raw = try AppSourceGuard.completing(fileName, String(contentsOf: appRoot, encoding: .utf8))
         return strippingComments(raw)
     }
 
@@ -504,7 +504,7 @@ final class DetachedWindowsTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Meeshy")
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return try AppSourceGuard.completing(path, String(contentsOf: root.appendingPathComponent(path), encoding: .utf8))
     }
 
     func test_detachedContent_survivesSceneRestoration() throws {

@@ -39,10 +39,10 @@ final class LongPressPreviewGuardTests: XCTestCase {
     }
 
     private func source(_ relativePath: String) throws -> String {
-        try String(
+        try AppSourceGuard.completing(relativePath, String(
             contentsOf: Self.iosRoot.appendingPathComponent(relativePath),
             encoding: .utf8
-        )
+        ))
     }
 
     private func normalizedCode(_ source: String) -> String {

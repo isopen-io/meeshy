@@ -204,8 +204,8 @@ final class PostDetailSceneFramingTests: XCTestCase {
     func test_leDetail_releveSaZoneDeDefilementParLaRegleDuClavier() throws {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { url.deleteLastPathComponent() }
-        let source = try String(contentsOf: url.appendingPathComponent(
-            "Meeshy/Features/Main/Views/PostDetailView.swift"), encoding: .utf8)
+        let source = try AppSourceGuard.completing("PostDetailView.swift", String(contentsOf: url.appendingPathComponent(
+            "Meeshy/Features/Main/Views/PostDetailView.swift"), encoding: .utf8))
         XCTAssertFalse(source.contains("sceneMeasures.viewport = $0"),
                        "une affectation directe fait suivre le clavier à la scène (#8647)")
         XCTAssertTrue(source.contains("recordingViewport($0, composerIsFocused: composerIsFocused)"),

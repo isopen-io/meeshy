@@ -96,7 +96,7 @@ final class LentilleFocusElectionCadenceTests: XCTestCase {
                 "de l'élection de la focus card (réserve R-g)."
             )
         }
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.completing(relativePath, String(contentsOf: url, encoding: .utf8))
     }
 
     /// Code seul — commentaires retirés. Un commentaire qui CITE « debounce »

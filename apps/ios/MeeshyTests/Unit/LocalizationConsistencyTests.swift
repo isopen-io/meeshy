@@ -346,7 +346,9 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/FeedPostLocationView.swift",  // 3
         "apps/ios/Meeshy/Features/Stories/Views/MyStoryCard.swift",  // 3
         "apps/ios/Meeshy/Features/Stories/Views/StoryCanvasAccessibility.swift",  // 3
-        "apps/ios/Meeshy/Features/Stories/Views/StoryTrayView.swift",  // 3
+        "apps/ios/Meeshy/Features/Stories/Views/StoryTrayView.swift",  // 1
+        // Cohésion de `StoryTrayView` : le bouton « Mon story » a quitté l'hôte avec ses clés ; le cliquet suit le code (leçon 578).
+        "apps/ios/Meeshy/Features/Stories/Views/StoryTrayView+MyStoryButton.swift",  // 4
         "apps/ios/Meeshy/Features/Main/Views/iPadRootView+Navigation.swift",  // 3
         "apps/ios/Meeshy/Features/Main/Components/BrandSignature.swift",  // 2
         "apps/ios/Meeshy/Features/Main/Components/ReelFeedSoundButton.swift",  // 2
@@ -423,6 +425,8 @@ final class LocalizationConsistencyTests: XCTestCase {
         // littéral à une valeur source qui n'existe pas pour un pluriel, et
         // aucune réconciliation ne peut la satisfaire (suivi ouvert).
         "apps/ios/Meeshy/Features/Stories/Views/MyStoriesView.swift",  // 60
+        // Cohésion de `MyStoriesView` : les actions (visibilité, suppression, republication, file) ont quitté l'hôte avec leurs clés.
+        "apps/ios/Meeshy/Features/Stories/Views/MyStoriesView+Actions.swift",
         // Cohésion de `MyStoriesView` : le cliquet suit le CODE, pas le chemin (leçon 578). Les
         // alertes de suppression, le menu « ... » et les rangées de la file ont quitté l'hôte
         // avec leurs clés.

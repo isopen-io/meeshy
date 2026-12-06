@@ -27,7 +27,7 @@ final class ReduceMotionComplianceTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent(relativePath)
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.completing(relativePath, String(contentsOf: url, encoding: .utf8))
     }
 
     /// Comments are stripped before matching: a doc-comment naming the very

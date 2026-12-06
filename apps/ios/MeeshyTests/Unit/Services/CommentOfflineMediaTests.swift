@@ -315,7 +315,8 @@ final class CommentOfflineMediaWiringGuardTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Meeshy/\(relative)"), encoding: .utf8)
+        let text = try AppSourceGuard.completing(relative, String(
+            contentsOf: root.appendingPathComponent("Meeshy/\(relative)"), encoding: .utf8))
         return AppSourceGuard.stripComments(text)
     }
 
@@ -578,9 +579,9 @@ final class CommentOfflineFirstSendTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let sheet = AppSourceGuard.stripComments(try String(
-            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/FeedCommentsSheet.swift"), encoding: .utf8))
-        let submit = try XCTUnwrap(sheet.range(of: "private func submitComment("))
+        let sheet = AppSourceGuard.stripComments(try AppSourceGuard.completing("FeedCommentsSheet.swift", String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/FeedCommentsSheet.swift"), encoding: .utf8)))
+        let submit = try XCTUnwrap(sheet.range(of: "func submitComment("))
         let publish = try XCTUnwrap(sheet.range(of: "thread.deliver(", range: submit.upperBound..<sheet.endIndex))
         XCTAssertTrue(sheet[submit.upperBound..<publish.lowerBound].contains("composerText = \"\""),
                       "Sans vider la source, la remettre ne change rien et la barre reste vide.")

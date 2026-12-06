@@ -308,7 +308,7 @@ final class SceneCaptionTests: XCTestCase {
             let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("Meeshy/Features/Main/Views/\(fichier)")
-            let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.completing(fichier, String(contentsOf: url, encoding: .utf8)))
             XCTAssertTrue(source.contains("carrierFallback: false, preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)"),
                           "\(fichier) sert la légende de scène par le Prisme")
         }

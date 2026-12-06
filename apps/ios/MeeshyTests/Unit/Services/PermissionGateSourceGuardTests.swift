@@ -31,7 +31,8 @@ final class PermissionGateSourceGuardTests: XCTestCase {
             .deletingLastPathComponent()  // Unit
             .deletingLastPathComponent()  // MeeshyTests
             .deletingLastPathComponent()  // ios
-        return try String(contentsOf: root.appendingPathComponent(relativePath), encoding: .utf8)
+        return try AppSourceGuard.completing(relativePath, String(
+            contentsOf: root.appendingPathComponent(relativePath), encoding: .utf8))
     }
 
     private func body(from startMarker: String, to endMarker: String, in source: String) throws -> String {
@@ -409,7 +410,7 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// `place` avant la garde et l'inclut dans la condition de départ).
     func test_feedCommentsSheet_submitComment_capturesPlaceBeforeTheEmptyGuard() throws {
         let src = try source("Meeshy/Features/Main/Views/FeedCommentsSheet.swift")
-        let fn = try body(from: "private func submitComment(text: String, attachments: [ComposerAttachment]) {",
+        let fn = try body(from: "func submitComment(text: String, attachments: [ComposerAttachment]) {",
                           to: "// Réponse plate à 2 niveaux", in: src)
 
         XCTAssertTrue(fn.contains("let place = commentPendingPlace"),

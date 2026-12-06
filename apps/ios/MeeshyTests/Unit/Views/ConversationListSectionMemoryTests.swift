@@ -18,7 +18,7 @@ final class ConversationListSectionMemoryTests: XCTestCase {
 
     func test_theList_readsAndWritesTheMemory_andRestoresCategoriesOnMount() throws {
         let list = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView.swift"))
-        XCTAssertTrue(list.contains("@State private var expandedSections: Set<String> = ConversationListSectionMemory.shared.initial"))
+        XCTAssertTrue(list.contains("@State var expandedSections: Set<String> = ConversationListSectionMemory.shared.initial"))
         XCTAssertTrue(list.contains("ConversationListSectionMemory.shared.remember("))
         XCTAssertTrue(list.contains(".adaptiveOnChange(of: conversationViewModel.userCategories, initial: true)"),
                       "les catégories persistées se déplient AU MONTAGE, pas seulement à leur prochain changement")

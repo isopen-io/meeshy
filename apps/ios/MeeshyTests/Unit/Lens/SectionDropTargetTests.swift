@@ -76,7 +76,7 @@ final class SectionDropTargetTests: XCTestCase {
             "capturée d'un autre site ni une constante."
         )
         XCTAssertTrue(
-            code.contains("private func handleDrop(to sectionId: String, providers: [NSItemProvider]) -> Bool {"),
+            code.contains("func handleDrop(to sectionId: String, providers: [NSItemProvider]) -> Bool {"),
             "`handleDrop` doit recevoir cet id sous le nom `sectionId` — le paramètre qui " +
             "alimente `ChipDropResolver.action(droppedOn:)` juste en dessous."
         )

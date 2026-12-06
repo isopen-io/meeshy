@@ -21,6 +21,7 @@ enum MyStoriesSourceCorpus {
     /// doit pas échouer parce qu'un fichier n'existe pas ENCORE.
     static let relativePaths = [
         "Meeshy/Features/Stories/Views/MyStoriesView.swift",
+        "Meeshy/Features/Stories/Views/MyStoriesView+Actions.swift",
         "Meeshy/Features/Stories/Views/MyStoriesPublishedTab.swift",
         "Meeshy/Features/Stories/Views/MyStoriesDraftsTab.swift",
         "Meeshy/Features/Stories/Views/MyStoryCard.swift",

@@ -18,7 +18,7 @@ final class MyStoriesBulkDeleteGuardTests: XCTestCase {
         let viewSource = try source("Meeshy/Features/Stories/Views/MyStoriesView.swift")
 
         XCTAssertTrue(
-            viewSource.contains("private var selectedStoryIDs: Set<String>"),
+            viewSource.contains("var selectedStoryIDs: Set<String>"),
             "MyStoriesView doit exposer selectedStoryIDs (filtré via StorySelectionResolver.liveSelection), pas lire selectedIDs brut ailleurs."
         )
         XCTAssertTrue(
@@ -43,7 +43,7 @@ final class MyStoriesBulkDeleteGuardTests: XCTestCase {
     func test_bulkDelete_reusesExistingDeleteStory_noNewViewModelMethod() throws {
         let viewSource = try source("Meeshy/Features/Stories/Views/MyStoriesView.swift")
 
-        guard let funcRange = viewSource.range(of: "private func bulkDelete()") else {
+        guard let funcRange = viewSource.range(of: "func bulkDelete()") else {
             XCTFail("MyStoriesView doit définir bulkDelete()")
             return
         }
