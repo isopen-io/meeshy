@@ -78,4 +78,38 @@ final class MessageEnrichmentLawTests: XCTestCase {
 
         XCTAssertEqual(try actor.translations(for: "m-eph").map(\.translatedContent), ["Hello"], "le Prisme d'un éphémère vivant tient hors ligne")
     }
+
+    // MARK: - L'échéance emporte ce que l'éphémère vivant gardait
+
+    /// Un éphémère vivant garde sa traduction : son échéance doit l'emporter. Le
+    /// balayage des échus supprimait la LIGNE et laissait `message_translations`
+    /// en clair, sans plus rien qui la vise.
+    func test_deleteExpiredEphemeral_takesTheTranslationsWithTheRow() async throws {
+        let actor = try makeActor()
+        try await actor.upsertFromAPIMessages([try served(id: "m-eph-sweep", extra: #","expiresAt":"2999-01-01T00:00:00.000Z""#)])
+        XCTAssertEqual(try actor.translations(for: "m-eph-sweep").count, 1)
+
+        try await actor.deleteExpiredEphemeral(before: Date.distantFuture)
+
+        XCTAssertTrue(try actor.translations(for: "m-eph-sweep").isEmpty, "l'éphémère échu n'a plus de traduction en clair sur le disque")
+    }
+
+    /// Un message envoyé d'ici garde son identifiant optimiste ; sa traduction
+    /// arrive sous l'identifiant SERVEUR. Le balayage vise les deux.
+    func test_deleteExpiredEphemeral_takesTheTranslationsFiledUnderTheServerId() async throws {
+        let actor = try makeActor()
+        var record = MessageRecordFactory.make(localId: "local-eph")
+        record.serverId = "server-eph"
+        record.expiresAt = Date().addingTimeInterval(3_600)
+        try await actor.insertOptimistic(record)
+        try await MessageEnrichmentWriter.save([TranslationData(
+            id: "server-eph-en", messageId: "server-eph", sourceLanguage: "fr", targetLanguage: "en",
+            translatedContent: "Hello", translationModel: "nllb"
+        )], into: actor)
+        XCTAssertEqual(try actor.translations(for: "server-eph").count, 1)
+
+        try await actor.deleteExpiredEphemeral(before: Date.distantFuture)
+
+        XCTAssertTrue(try actor.translations(for: "server-eph").isEmpty)
+    }
 }
