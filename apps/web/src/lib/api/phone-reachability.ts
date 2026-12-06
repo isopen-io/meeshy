@@ -82,7 +82,7 @@ export type PhoneReachabilityPersonSettings = { readonly shared: boolean };
 
 const decodePersonSettings = (raw: unknown): PhoneReachabilityPersonSettings => ({ shared: objectOf(raw)?.shared === true });
 
-export const phoneReachabilityPersonSettingsQueryKey = (userId: string) => ['relations', 'phone-reachability-settings', userId] as const;
+export { phoneReachabilityPersonSettingsQueryKey } from './realtime-catch-up-keys';
 
 export async function loadPhoneReachabilityPersonSettings(
   deps: PhoneReachabilityDeps,

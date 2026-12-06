@@ -141,7 +141,8 @@ class FriendsTabTest {
 
         compose.onNodeWithText(TO_ANSWER).assertExists()
         compose.onNodeWithText("Friends").assertExists()
-        compose.onNodeWithText("Suggestions").assertExists()
+        // Le titre se fond dans l'arbre fusionné (#22094) : useUnmergedTree, comme ailleurs dans le module.
+        compose.onNodeWithText("Suggestions", useUnmergedTree = true).assertExists()
     }
 
     @Test
