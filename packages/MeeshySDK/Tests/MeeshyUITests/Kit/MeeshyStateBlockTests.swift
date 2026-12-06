@@ -160,6 +160,28 @@ struct MeeshyStateBlockTests {
         }
     }
 
+    @Test("un bloc sans sortie se DIT par une phrase, jamais par un plantage ; un bloc accepté ne dit rien")
+    func missingExitDiagnostic_namesOnlyTheRefusedBlocks() {
+        for kind in MeeshyStateBlockKind.allCases {
+            for size in [MeeshyStateBlockSize.regular, .compact] {
+                let accepted = Self.recipe(kind: kind, size: size, hasPrimary: false) != nil
+                let diagnostic = MeeshyStateBlockRecipe.missingExitDiagnostic(kind: kind, size: size)
+                #expect((diagnostic == nil) == accepted, "\(kind) \(size)")
+                if let diagnostic { #expect(diagnostic.contains(kind.rawValue), "\(diagnostic)") }
+            }
+        }
+        #expect(MeeshyStateBlockRecipe.missingExitDiagnostic(kind: .error, size: .compact) != nil)
+        #expect(MeeshyStateBlockRecipe.missingExitDiagnostic(kind: .empty, size: .compact) == nil)
+    }
+
+    @Test("le bloc refusé journalise un défaut au lieu de planter : aucune assertion fatale dans sa source")
+    func missingExit_isLoggedNeverFatal() throws {
+        let source = try KitAtomVectors.code("MeeshyStateBlock.swift")
+        #expect(!source.contains("assertionFailure"))
+        #expect(!source.contains("fatalError"))
+        #expect(source.contains(".fault("))
+    }
+
     @Test("garde de source : le bloc ne sait ni lien, ni fiche, ni permission, ni réseau")
     func source_isAnAgnosticAtom() throws {
         try KitAssemblyGuards.assertAgnostic(["MeeshyStateBlock.swift", "MeeshyStateBlockRecipe.swift"])

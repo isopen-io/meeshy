@@ -179,6 +179,25 @@ final class RequestsViewModelTests: XCTestCase {
         )
     }
 
+    /// Le nouvel ami rejoint le cache à SA place (#22109), pas en queue : la liste relue au lancement
+    /// suivant a le même ordre que celle que le réseau rendra.
+    func test_accept_persistsTheNewFriendInPeopleOrder() async {
+        let (sut, _) = makeSUT()
+        let key = FriendshipCache.PersistenceKeys.friendsList
+        try? await CacheCoordinator.shared.friends.save(
+            [FriendRequestUser(id: "zoe", username: "zoe"), FriendRequestUser(id: "bob", username: "bob")], for: key
+        )
+        sut.receivedRequests = [FriendRequestFixture.make(id: "req-order", senderId: "alice", receiverId: "me", senderUsername: "alice")]
+
+        await sut.accept(requestId: "req-order")
+        for _ in 0..<10 { await Task.yield() }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+
+        let cached = await CacheCoordinator.shared.friends.load(for: key)
+        XCTAssertEqual((cached.snapshot() ?? []).map(\.id), ["alice", "bob", "zoe"])
+        await CacheCoordinator.shared.friends.invalidate(for: key)
+    }
+
     /// Acceptance must also invalidate the persistent received-requests
     /// cache so the next `loadReceived()` from any consumer round-trips
     /// the gateway instead of serving the accepted request from a still-

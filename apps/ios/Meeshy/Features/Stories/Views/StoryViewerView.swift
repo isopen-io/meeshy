@@ -139,7 +139,6 @@ struct StoryViewerView: View {
     @State var playback = StoryPlaybackPipeline()
 
     @State var showFullEmojiPicker = false // internal for cross-file extension access
-    @State var showTextEmojiPicker = false // internal for cross-file extension access
     @State var selectedProfileUser: ProfileSheetUser? // internal : cause de boucle (#9821)
     @State var emojiToInject = "" // internal for cross-file extension access
     @State var composerFocusTrigger = false // internal for cross-file extension access
@@ -588,7 +587,6 @@ struct StoryViewerView: View {
             showViewersSheet: $showViewersSheet,
             showExportShareSheet: $showExportShareSheet,
             isGlobalMutedBinding: $isGlobalMuted,
-            showTextEmojiPicker: $showTextEmojiPicker,
             isComposerEngaged: $isComposerEngaged,
             hasComposerContent: $hasComposerContent,
             sharedContentWrapper: $sharedContentWrapper,
@@ -654,16 +652,7 @@ struct StoryViewerView: View {
         // `geometry.safeAreaInsets.bottom` vaut 0 sous `.ignoresSafeArea()` : l'encart mesuré tient le
         // composer au-dessus du home indicator.
         let safeBottom = max(geometry.safeAreaInsets.bottom, windowBottomInset)
-        if showTextEmojiPicker {
-            // Emoji panel is showing — just need safe area below it
-            return safeBottom
-        } else if keyboard.isVisible {
-            // Keyboard is showing — push everything above it
-            return keyboard.height
-        } else {
-            // Default — safe area + breathing room
-            return safeBottom + 20
-        }
+        return keyboard.isVisible ? keyboard.height : safeBottom + 20
     }
 
     // MARK: - Current State

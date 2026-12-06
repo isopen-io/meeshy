@@ -22,14 +22,16 @@ class TalkieReceptionPreferenceTest {
     }
 
     @Test
-    fun `la rangee se range parmi les appels, juste apres les appels entrants`() {
+    fun `la rangee se range parmi les appels, apres les appels entrants et le Bring`() {
         val descriptor = NotificationTypeCatalog.descriptors.single { it.type == NotificationType.TALKIE }
         val calls = NotificationTypeCatalog.sections(UserNotificationPreferences())
             .first { it.category == NotificationCategory.CALLS }
             .items.map { it.type }
 
         assertThat(descriptor.category).isEqualTo(NotificationCategory.CALLS)
-        assertThat(calls.take(2)).containsExactly(NotificationType.INCOMING_CALL, NotificationType.TALKIE).inOrder()
+        assertThat(calls.take(3)).containsExactly(
+            NotificationType.INCOMING_CALL, NotificationType.BRING, NotificationType.TALKIE,
+        ).inOrder()
     }
 
     @Test
