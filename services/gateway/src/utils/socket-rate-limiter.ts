@@ -699,7 +699,16 @@ export async function checkSocketRateLimit(
   socket: Socket,
   userId: string,
   config: RateLimitConfig,
-  rateLimiter: SocketRateLimiter,
+  // `Pick<…, 'spend'>` et non la classe entière : ce port déclare ce qu'il
+  // UTILISE (#22274). Il a déclaré `SocketRateLimiter` tant que son corps
+  // appelait `checkLimit`, et c'est cette largeur — non le passage à `spend` —
+  // qui a rendu #21946 invisible au compilateur : élargir une surface déjà trop
+  // large ne touche aucune déclaration, donc aucun des onze doubles injectés
+  // n'a rougi avant le runtime. Contre un port narrow, le même changement rend
+  // `TS2741` à chaque double, que le seul typecheck des tests (gate A, #6160)
+  // ne muselle PAS — mesuré : son compte passe de 76 à 78. Cliquet :
+  // `__tests__/security/socket-limiter-wide-port-ratchet.test.ts`.
+  rateLimiter: Pick<SocketRateLimiter, 'spend'>,
   errorEvent: typeof SERVER_EVENTS.CALL_ERROR = SERVER_EVENTS.CALL_ERROR
 ): Promise<boolean> {
   // `spend` plutôt que `checkLimit` + `getRateLimitInfo` : la SECONDE lecture

@@ -48,8 +48,29 @@ import {
   formeDeDeclaration,
   portsLarges,
 } from '../helpers/socket-limiter-port-sweep';
+import type { SocketRateLimiter } from '../../utils/socket-rate-limiter';
 
 const SRC = resolvePath(__dirname, '..', '..');
+
+/**
+ * LE GEL DE TYPE de la propriété que ce lot restaure, et le seul témoin de ce
+ * fichier qui s'exécute chez le COMPILATEUR plutôt qu'à l'exécution.
+ *
+ * Le balayage ci-dessous garde la LARGEUR des ports ; il ne prouve pas ce que
+ * cette largeur ACHÈTE. Celui-ci le prouve : contre un port narrow, un double
+ * écrit à la main qui n'en porte pas la méthode est une ERREUR de compilation.
+ *
+ * `@ts-expect-error` est l'instrument juste parce qu'il rougit dans les DEUX
+ * sens. Si la propriété cesse d'être vraie — un port réélargi, un `any` qui
+ * s'invite — l'erreur attendue disparaît et `TS2578` paraît, que le gate A
+ * (#6160) ne muselle pas. Un `expect()` d'exécution, lui, ne peut rien dire
+ * d'une assignation que `isolatedModules` ne typecheque plus (#10203).
+ */
+// @ts-expect-error — `spend` manque : c'est exactement TS2741, le code que le gate A VOIT.
+const doubleQuiNePorteQueCheckLimit: Pick<SocketRateLimiter, 'spend'> = {
+  checkLimit: async () => true,
+};
+void doubleQuiNePorteQueCheckLimit;
 
 describe('Un port de SocketRateLimiter déclare ce qu’il UTILISE (#22274)', () => {
   it('le balayage VOIT les déclarations de ce module — sinon la règle ne dirait rien', () => {

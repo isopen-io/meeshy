@@ -47,7 +47,7 @@ import {
   socketCallAnalyticsSchema,
   socketCallQualityFeedbackSchema
 } from '../validation/call-schemas';
-import { checkSocketRateLimit, SOCKET_RATE_LIMITS, getSocketRateLimiter } from '../utils/socket-rate-limiter';
+import { checkSocketRateLimit, SOCKET_RATE_LIMITS, type SocketRateLimiter } from '../utils/socket-rate-limiter';
 import { logger } from '../utils/logger';
 import type { CallError, CallScreenCaptureEvent, CallAnalyticsEvent, CallQualityFeedbackEvent } from '@meeshy/shared/types/video-call';
 import { screenCaptureKindOf } from '@meeshy/shared/types/call-capture';
@@ -64,7 +64,12 @@ import { screenshotEndRelay, type ScreenshotEndRelay } from './call-screenshot-e
 export type CallClientReportDeps = {
   readonly prisma: PrismaClient;
   readonly callService: CallService;
-  readonly rateLimiter: ReturnType<typeof getSocketRateLimiter>;
+  // Ce port ne consomme RIEN lui-même : ses cinq sites passent la dépendance à
+  // `checkSocketRateLimit`, qui n'appelle que `spend`. Il déclarait la classe
+  // entière par `ReturnType<typeof getSocketRateLimiter>`, et c'est ce site-là
+  // qui est tombé dans #21946 — un double à deux méthodes sur sept rend
+  // `TS2740` dès quatre manquantes, le code que le gate A muselle (#22274).
+  readonly rateLimiter: Pick<SocketRateLimiter, 'spend'>;
   readonly resolveActiveCallParticipant: (
     userId: string,
     callId: string

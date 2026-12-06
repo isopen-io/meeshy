@@ -1294,6 +1294,64 @@ dans la portée du dessus n'est pas décidable statiquement, et deviner y
 fabriquerait des verdicts. **Les quatre autres modules de constantes pures
 doublés partiellement sont relevés et chiffrés — 118 fabriques : #22130.**
 
+#### Et la moitié la moins chère de cette garde n'est pas un balayage : c'est la LARGEUR du port (#22274)
+
+Un double partiel n'est pas toujours invisible. Le compilateur le voit — mais
+seulement quand le type qui le reçoit déclare ce qu'il UTILISE, et la cécité
+commence à un endroit précis, mesuré :
+
+| méthodes manquantes au double | code rendu | muselé par le gate A (#6160) |
+|---|---|---|
+| 1 | `TS2741` | non — **VU** |
+| 2 ou 3 | `TS2739` | non — **VU** |
+| **4 et plus** | **`TS2740`** | **OUI — MUET** |
+
+`CODES_MUETS` de `tsc-never-loaded-tests-ratchet.test.ts` vaut
+`{TS2322, TS2339, TS2345, TS2740}`, et ts-jest ne typechèque plus rien depuis
+#10203 (`isolatedModules`) : le gate A est le SEUL typecheck des fichiers de
+test.
+
+> **Un port qui déclare plus large que son usage convertit une erreur de
+> COMPILATION en panne d'EXÉCUTION.** Contre `Pick<X, 'a'>`, faire passer un
+> corps de `a` à `b` EXIGE d'élargir le `Pick`, et chaque double rend alors
+> `TS2741` — vu, mesuré : le compte du gate A passe de 76 à 78 et il rougit.
+> Contre la classe entière, le même changement ne touche AUCUNE déclaration :
+> zéro diagnostic, et le défaut sort au runtime.
+
+**Et la propriété est contre-intuitive, ce qui est le cœur du piège : la
+capacité du gate à voir un double partiel est INVERSEMENT proportionnelle à la
+taille de la perte.** Un double qui rate une méthode est attrapé ; un double qui
+en rate cinq passe. On ne cherche donc jamais la cécité du côté des ports les
+plus larges, qui sont justement ceux où elle est totale.
+
+C'est l'explication de #21946 : en passant de `checkLimit` à `spend`, le lot n'a
+touché aucune déclaration — le paramètre de `checkSocketRateLimit` annonçait
+déjà les sept méthodes — et onze doubles sont tombés sans un diagnostic.
+**La muselière n'est pas le défaut à retirer** (#6160 l'a instruit : compter
+`TS2740` ferait du gate A un cliquet sur 14 000+ mocks partiels qui ne prédisent
+rien) : la réparation est la largeur du port.
+
+Règle, en cliquet à inventaire VIDE
+(`__tests__/security/socket-limiter-wide-port-ratchet.test.ts`) : **toute
+déclaration de CONSOMMATION du limiteur socket déclare
+`Pick<SocketRateLimiter, …>` sur ce qu'elle appelle.** Trois rôles tiennent
+légitimement la classe entière et sont reconnus par leur FORME, pas par leur
+fichier — la fabrique (`getSocketRateLimiter(): SocketRateLimiter`), le porteur
+du singleton (`: SocketRateLimiter | null`), l'instanciation
+(`new SocketRateLimiter()`). Deux limites écrites : un champ sans ANNOTATION
+(`private rateLimiter = getSocketRateLimiter()`) n'est pas un port — rien ne s'y
+injecte — et **un CAST d'objet de dépendances annule le port quelle que soit sa
+largeur** (`as unknown as XDeps` ; c'est la forme exacte du site qui est tombé).
+Décision :
+`decisions/2026-12-06-un-port-du-limiteur-declare-ce-qu-il-utilise-22274.md`.
+
+Corollaire de méthode, et c'est ce qui a produit le lot : **#22161 relevait
+quinze de ces doubles comme « partiels » sans avoir ouvert une seule fois la
+déclaration de la dépendance** — qui est `Pick<SocketRateLimiter, 'checkLimit'>`,
+donc leur littéral est COMPLET contre son contrat. Avant d'affirmer qu'un double
+est partiel, ouvrir le TYPE qui le reçoit : `grep` sur la propriété dans la
+PRODUCTION, jamais sur le littéral dans les tests.
+
 Et **poser au moins un témoin de SURFACE** : « cette route est-elle
 enregistrée ? ». Aucun ne le demandait, et un `404` sur une route qu'un client
 appelle depuis toujours n'était vu par personne.
