@@ -16,11 +16,11 @@ final class CirclePersonSettingsTests: XCTestCase {
     }
 
     func test_aClose_addsTheTalkieAndTheListening() {
-        XCTAssertEqual(CirclePersonSetting.offered(at: .close), [.blockBring, .talkie, .listening])
+        XCTAssertEqual(CirclePersonSetting.offered(at: .close), [.blockBring, .talkie, .together, .listening])
     }
 
     func test_aBlood_addsTheLiveLocation() {
-        XCTAssertEqual(CirclePersonSetting.offered(at: .blood), [.blockBring, .talkie, .listening, .liveLocation])
+        XCTAssertEqual(CirclePersonSetting.offered(at: .blood), [.blockBring, .talkie, .together, .listening, .liveLocation])
     }
 
     func test_belowAcquaintance_nothingIsOffered() {

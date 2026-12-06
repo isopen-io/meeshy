@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.appearance.AvatarRingDesign
 
@@ -23,8 +23,12 @@ public fun interface AvatarRingResolver {
     }
 }
 
+/**
+ * Dynamique, jamais statique : le catalogue arrive APRÈS la première image, et un local statique qui change recompose
+ * tout l'arbre posé sous lui, sans qu'aucun écran ne puisse sauter (#22233). Seuls les avatars qui le lisent repeignent.
+ */
 public val LocalAvatarRingResolver: ProvidableCompositionLocal<AvatarRingResolver> =
-    staticCompositionLocalOf { AvatarRingResolver.Absent }
+    compositionLocalOf { AvatarRingResolver.Absent }
 
 /** Le dessin du contour équipé [item] ; `null` sans contour équipé, ou tant que le catalogue n'est pas là. */
 @Composable

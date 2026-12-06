@@ -322,7 +322,7 @@
     },
     "settings-notifications-volet": {
       "total": 188,
-      "firstScreen": 47
+      "firstScreen": 50
     },
     "settings-packs": {
       "total": 34,
@@ -833,14 +833,14 @@
     "settings-notifications-volet": {
       "de": {
         "total": 188,
-        "firstScreen": 45
+        "firstScreen": 47
       },
       "a": {
         "total": 188,
-        "firstScreen": 47
+        "firstScreen": 50
       },
-      "motif": "Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
-      "issue": 22241
+      "motif": "Décision du porteur du 2026-12-06 (#22180) : le premier écran du volet passe à 50 pour absorber l'écart de rendu entre la CI (Chromium épinglé par Playwright, polices installées) et les conteneurs de session (45 mesurés, 47 en CI). Aucun mot n'est ajouté : le total reste 188. Relèvement précédent (#22241, 45 → 47) : Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
+      "issue": 22180
     },
     "settings-confidentialite": {
       "de": {

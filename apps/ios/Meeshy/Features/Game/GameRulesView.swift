@@ -28,6 +28,9 @@ import MeeshyUI
 ///
 /// `focusedConcept` (#18424) : la page s'ouvre À UNE ENTRÉE DU GLOSSAIRE — « Comment ça marche » de la fiche d'un
 /// concept mène à la sienne, qui se pose sous l'en-tête et se teinte un instant, comme une règle visée.
+///
+/// Le lecteur d'écran suit (#22021) : une ouverture à une section, une règle ou un concept pose VoiceOver sur son
+/// titre, une seule fois (`GameRulesLanding`) ; une entrée du sommaire touchée l'y pose aussi.
 struct GameRulesPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var theme: ThemeManager { ThemeManager.shared }
@@ -40,6 +43,9 @@ struct GameRulesPage: View {
     @State private var highlightedConcept: GameRulesGlossaryKey?
     /// Un seul (i) ouvert à la fois sur la page (« Pourquoi cette étape ? »).
     @State private var openNoteID: String?
+    /// Le titre où VoiceOver se pose ; `landed` : l'ouverture s'est déjà posée, une relecture ne la rejoue pas.
+    @AccessibilityFocusState private var landing: GameRulesLanding?
+    @State private var landed = false
 
     var body: some View {
         // Le lecteur de défilement ENVELOPPE le gabarit : la règle visée se trouve dans SON défilement.
@@ -54,14 +60,14 @@ struct GameRulesPage: View {
                     rules
                         .id(Self.sectionID(.regles))
                     // « Chaque concept, en clair » (#10540) : aucun concept que Progression affiche n'est absent du carnet.
-                    GameRulesGlossarySection(highlighted: highlightedConcept)
+                    GameRulesGlossarySection(highlighted: highlightedConcept, landing: $landing)
                         .id(Self.sectionID(.concepts))
                     // Les badges, dits UN par UN (#9640) : matières et seuils, ruban, empreinte, les vingt par famille.
-                    GameRulesBadgesSection()
+                    GameRulesBadgesSection(landing: $landing)
                         .id(Self.sectionID(.badges))
                     // Les éléments du jeu, DESSINÉS (#9538) : paliers, pièces, trésor, blasons, Flammes, ligues,
                     // médailles, trophées, raretés — Mee et Meo y parlent.
-                    GameRulesAtlasView()
+                    GameRulesAtlasView(landing: $landing)
                         .id(Self.sectionID(.atlas))
                     steps
                         .id(Self.sectionID(.etapes))
@@ -71,39 +77,46 @@ struct GameRulesPage: View {
         }
     }
 
-    /// Fait défiler la règle visée en haut, la teinte un instant, puis la relâche. Un tick d'attente :
-    /// la mise en page doit exister avant qu'on y défile.
+    /// Fait défiler la cible en haut, y pose le lecteur d'écran, la teinte un instant (règle, concept), puis la relâche.
+    /// Un tick d'attente : la mise en page doit exister avant qu'on y défile. L'ouverture ne se pose qu'une fois : revenir
+    /// d'une page poussée depuis le carnet ne la fait ni redéfiler, ni reprendre le lecteur d'écran.
     private func focus(on proxy: ScrollViewProxy) async {
-        if let focusedConcept {
-            await focus(onConcept: focusedConcept, with: proxy)
-            return
-        }
-        if let focusedSection {
-            _ = await cancellableSleep(for: .milliseconds(250))
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
-                proxy.scrollTo(Self.sectionID(focusedSection), anchor: Self.focusAnchor)
-            }
-            return
-        }
-        guard let focusedRule else { return }
-        _ = await cancellableSleep(for: .milliseconds(250))
+        guard let target = GameRulesLanding.onOpening(rule: focusedRule, section: focusedSection, concept: focusedConcept, landed: landed)
+        else { return }
+        // Une page quittée avant de s'être posée se posera à la prochaine ouverture.
+        guard await cancellableSleep(for: .milliseconds(250)) else { return }
+        landed = true
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
-            proxy.scrollTo(Self.rowID(focusedRule), anchor: Self.focusAnchor)
-            highlighted = focusedRule
+            proxy.scrollTo(Self.scrollID(target), anchor: Self.focusAnchor)
+            highlight(target)
         }
-        _ = await cancellableSleep(for: .milliseconds(1600))
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { highlighted = nil }
+        // Une fois le défilement posé : un focus donné pendant la montée de la page ou le défilement se perd.
+        guard await cancellableSleep(for: .milliseconds(350)) else { return }
+        landing = target
+        guard highlighted != nil || highlightedConcept != nil else { return }
+        _ = await cancellableSleep(for: .milliseconds(1250))
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) {
+            highlighted = nil
+            highlightedConcept = nil
+        }
     }
 
-    /// L'entrée du glossaire visée se pose sous l'en-tête, se teinte un instant, puis se relâche.
-    private func focus(onConcept key: GameRulesGlossaryKey, with proxy: ScrollViewProxy) async {
-        _ = await cancellableSleep(for: .milliseconds(250))
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
-            proxy.scrollTo(Self.conceptID(key), anchor: Self.focusAnchor)
-            highlightedConcept = key
+    /// Une règle ou une entrée du glossaire visée se teinte un instant ; une section, non.
+    private func highlight(_ target: GameRulesLanding) {
+        switch target {
+        case .rule(let index): highlighted = index
+        case .concept(let key): highlightedConcept = key
+        case .section: break
         }
-        _ = await cancellableSleep(for: .milliseconds(1600))
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { highlightedConcept = nil }
+    }
+
+    /// L'identifiant où une cible se pose — celui de sa ligne, de son entrée ou de sa section.
+    static func scrollID(_ target: GameRulesLanding) -> String {
+        switch target {
+        case .rule(let index): rowID(index)
+        case .concept(let key): conceptID(key)
+        case .section(let section): sectionID(section)
+        }
     }
 
     /// Une entrée du sommaire touchée : sa section se pose sous l'en-tête, sans animation sous « Réduire les animations ».
@@ -111,6 +124,7 @@ struct GameRulesPage: View {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
             proxy.scrollTo(Self.sectionID(section), anchor: Self.focusAnchor)
         }
+        landing = .section(section)
     }
 
     static func rowID(_ index: Int) -> String { "game-rule-\(index)" }
@@ -143,6 +157,7 @@ struct GameRulesPage: View {
                 .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold))
                 .foregroundStyle(theme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($landing, equals: .section(.regles))
             ForEach(GameGuideCopy.rules) { rule in
                 HStack(alignment: .top, spacing: MeeshySpacing.md) {
                     Text(GameCopy.formatCount(rule.index))
@@ -155,6 +170,7 @@ struct GameRulesPage: View {
                         Text(rule.title)
                             .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
                             .foregroundStyle(theme.textPrimary)
+                            .accessibilityFocused($landing, equals: .rule(rule.index))
                         MeeshyInfoNoted(note: rule.note, openNoteID: $openNoteID, tint: theme.textMuted) {
                             Text(rule.body)
                                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .regular))
@@ -182,6 +198,7 @@ struct GameRulesPage: View {
                 .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold))
                 .foregroundStyle(theme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($landing, equals: .section(.etapes))
             ForEach(GameGuide.onboardingSteps, id: \.key) { step in
                 let card = GameGuideCard.ofStep(step)
                 HStack(alignment: .top, spacing: MeeshySpacing.md) {
@@ -241,6 +258,8 @@ struct GameRulesPage: View {
 struct GameRulesGlossarySection: View {
     /// L'entrée visée par une ouverture à un concept, teintée un instant.
     var highlighted: GameRulesGlossaryKey?
+    /// Le titre où le lecteur d'écran se pose, tenu par la page.
+    var landing: AccessibilityFocusState<GameRulesLanding?>.Binding
 
     private var theme: ThemeManager { ThemeManager.shared }
     @State private var openNoteID: String?
@@ -253,11 +272,13 @@ struct GameRulesGlossarySection: View {
                 .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold))
                 .foregroundStyle(theme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused(landing, equals: .section(.concepts))
             ForEach(GameRulesGlossary.entries) { entry in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.name)
                         .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
                         .foregroundStyle(theme.textPrimary)
+                        .accessibilityFocused(landing, equals: .concept(entry.key))
                     MeeshyInfoNoted(note: entry.note, openNoteID: $openNoteID, tint: theme.textMuted) {
                         Text(entry.body)
                             .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .regular))
@@ -296,6 +317,22 @@ enum GameRulesSection: String, Hashable, CaseIterable {
     case badges
     case atlas
     case etapes
+}
+
+/// OÙ UNE OUVERTURE DU CARNET POSE LE LECTEUR D'ÉCRAN (#22021) — le titre de ce qu'elle fait défiler, dans le même
+/// ordre : un concept visé l'emporte sur une section, une section sur une règle. Une ouverture se pose UNE fois : à la
+/// relecture (retour depuis une page poussée), rien ne reprend le lecteur d'écran.
+enum GameRulesLanding: Hashable {
+    case section(GameRulesSection)
+    case rule(Int)
+    case concept(GameRulesGlossaryKey)
+
+    static func onOpening(rule: Int?, section: GameRulesSection?, concept: GameRulesGlossaryKey?, landed: Bool) -> GameRulesLanding? {
+        guard !landed else { return nil }
+        if let concept { return .concept(concept) }
+        if let section { return .section(section) }
+        return rule.map(GameRulesLanding.rule)
+    }
 }
 
 // MARK: - Le sommaire du carnet (#18424)
@@ -353,6 +390,8 @@ enum GameRulesBadges {
 /// éteint, et les vingt badges par famille, chacun avec SON glyphe et ce qui compte pour lui. Une page qui explique :
 /// les dessins sont décoratifs, le nom et la phrase les disent.
 struct GameRulesBadgesSection: View {
+    /// Le titre où le lecteur d'écran se pose, tenu par la page.
+    var landing: AccessibilityFocusState<GameRulesLanding?>.Binding
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
@@ -361,6 +400,7 @@ struct GameRulesBadgesSection: View {
                 .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold))
                 .foregroundStyle(theme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused(landing, equals: .section(.badges))
             paragraph(GameBadgeGuideText.rulesIntro, muted: false)
             paragraph(GameBadgeGuideText.rulesLadder, muted: false)
             materials

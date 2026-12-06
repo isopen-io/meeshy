@@ -31,7 +31,13 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
                 } else if filtered.isEmpty && !viewModel.isLoading {
                     emptyState
                 } else {
-                    conversationList
+                    VStack(spacing: 0) {
+                        if let message = viewModel.errorMessage {
+                            CommunityInviteNoticeRow(text: message)
+                                .padding(.top, MeeshySpacing.sm)
+                        }
+                        conversationList
+                    }
                 }
             }
             .navigationTitle(String(localized: "community.addChannel.title", defaultValue: "Ajouter une conversation", bundle: .module))

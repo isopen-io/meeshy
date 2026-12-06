@@ -34,6 +34,7 @@ extension MeeshyApp {
         #endif
         MeeshyConfig.shared.restoreEnvironment()
         ApplicationExecutionLeasing.attach(UIApplication.shared)
+        AppearanceCatalog.prewarm()
     }
 
     func wireNotificationToasts() async {
