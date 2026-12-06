@@ -24,6 +24,7 @@ struct ConversationBackgroundView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     /// #16264 — le fond d'un pack non embarqué se repeint dès son contrat arrivé.
     @StateObject private var servedAppearance = ServedAppearanceRefresh()
+    @State private var firstRender = ConversationFirstRenderMark()
 
     init(
         conversationId: String,
@@ -46,7 +47,9 @@ struct ConversationBackgroundView: View {
     }
 
     var body: some View {
+        let _ = firstRender.begin()
         content
+            .onAppear { firstRender.end() }
             .animation(.easeInOut(duration: 0.18), value: resolution)
             // Le store relaie depuis son acteur : l'état de la vue ne se touche que sur le fil principal.
             .onReceive(NotificationCenter.default.publisher(for: ConversationAppearanceChange.notification).receive(on: DispatchQueue.main)) { note in

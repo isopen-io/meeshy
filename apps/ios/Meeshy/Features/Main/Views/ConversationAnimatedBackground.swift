@@ -13,6 +13,64 @@
 import SwiftUI
 import MeeshySDK
 import MeeshyUI
+import os
+
+// MARK: - Mesure (#22107)
+
+/// Ce que le fond coûte à l'ouverture du fil, lisible dans Instruments (Points of Interest) :
+/// un événement par évaluation du décor, un intervalle de la création de l'écran à son apparition.
+nonisolated enum ConversationBackgroundSignposts {
+    static let signposter = OSSignposter(subsystem: "me.meeshy.app", category: .pointsOfInterest)
+    static let body: StaticString = "ConversationBackground.body"
+    static let firstRender: StaticString = "Conversation.firstRender"
+}
+
+/// Qui entend chaque évaluation du décor : le signpost en production, un compteur sous test.
+struct ConversationDecorEvaluationProbe {
+    let record: () -> Void
+
+    static let signpost = ConversationDecorEvaluationProbe {
+        ConversationBackgroundSignposts.signposter.emitEvent(ConversationBackgroundSignposts.body)
+        Logger.ui.debug("perf:ios.background.decor")
+    }
+}
+
+private struct ConversationDecorEvaluationProbeKey: EnvironmentKey {
+    static let defaultValue = ConversationDecorEvaluationProbe.signpost
+}
+
+extension EnvironmentValues {
+    var conversationDecorProbe: ConversationDecorEvaluationProbe {
+        get { self[ConversationDecorEvaluationProbeKey.self] }
+        set { self[ConversationDecorEvaluationProbeKey.self] = newValue }
+    }
+}
+
+/// L'intervalle `Conversation.firstRender` : ouvert à la première évaluation du fond, fermé à son
+/// apparition, une seule fois par écran.
+@MainActor
+final class ConversationFirstRenderMark {
+    private var interval: OSSignpostIntervalState?
+    private var startedAt: CFTimeInterval = 0
+    private var settled = false
+
+    nonisolated deinit {}
+
+    func begin() {
+        guard interval == nil, !settled else { return }
+        startedAt = CACurrentMediaTime()
+        interval = ConversationBackgroundSignposts.signposter.beginInterval(ConversationBackgroundSignposts.firstRender)
+    }
+
+    func end() {
+        guard let interval else { return }
+        ConversationBackgroundSignposts.signposter.endInterval(ConversationBackgroundSignposts.firstRender, interval)
+        let ms = Int(((CACurrentMediaTime() - startedAt) * 1000).rounded())
+        Logger.ui.info("perf:ios.conversation.firstRender durationMs=\(ms, privacy: .public)")
+        self.interval = nil
+        settled = true
+    }
+}
 
 // MARK: - Configuration
 
@@ -130,6 +188,7 @@ struct ConversationAnimatedBackground: View {
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
+    @Environment(\.conversationDecorProbe) private var decorProbe
     /// Honour both the OS Reduce Motion switch and the in-app override, exactly
     /// as `SkeletonView` does. When set, the four continuous `repeatForever`
     /// background animations never start — the conversation keeps a calm static
@@ -149,6 +208,7 @@ struct ConversationAnimatedBackground: View {
     // VoiceOver ne lise jamais les symboles/drapeaux ambiants.
     var body: some View {
         GeometryReader { geo in
+            let _ = decorProbe.record()
             ZStack {
                 // Plancher opaque, sous le dégradé lui-même : les cinq calques
                 // de décor empilés au-dessus sont tous en `opacity(0.12)`, et
