@@ -26,7 +26,6 @@
     <string name="location_precision_footnote">Quartiere e Città: viene condivisa solo la zona, non l\'indirizzo esatto.</string>
     <string name="pack_shop_state_embedded">Incluso</string>
     <string name="privacy_encryption_summary">La crittografia end-to-end si sceglie per conversazione e non si annulla.</string>
-    <string name="privacy_encryption_status_soon">Presto disponibile</string>
     <string name="privacy_read_receipts_subtitle">Reciproco: senza conferma inviata, nessuna conferma ricevuta.</string>
     <string name="purge_limitation_question">Perché non posso svuotare %1$s?</string>
     <string name="purge_unattributed_note">File ancora sul dispositivo il cui post, storia o conversazione di origine non è più in cache. Non è possibile associarli a un ambito.</string>
@@ -71,7 +70,6 @@
     <string name="settings_media_capture_rendered_note">Automaticamente quando confermi la modifica. Altrimenti, la freccia della modifica la salva su richiesta.</string>
     <string name="settings_media_capture_rendered_question">Quando viene salvata?</string>
     <string name="settings_media_capture_rendered_title">Salva la versione ritoccata</string>
-    <string name="settings_notif_more_options">Altro</string>
     <string name="privacy_save_media">Salva in Foto</string>
     <string name="sessions_revoke_error">Disconnessione non riuscita</string>
     <string name="sessions_revoke_all_error">Non è stato possibile disconnettere gli altri dispositivi.</string>
@@ -101,8 +99,6 @@
     <string name="settings_privacy_online_status_question">Chi vede che sono online?</string>
     <string name="settings_privacy_online_status_subtitle">I tuoi amici vedono un pallino verde quando sei attivo.</string>
     <string name="settings_security_orientation">Password, 2FA, sessioni, dispositivi cifrati.</string>
-    <string name="settings_share_links_orientation">Invita con un link: scegli cosa possono fare, per quanto tempo e quante persone possono unirsi.</string>
-    <string name="settings_tools_progression_orientation">Gioco, stagioni e leghe.</string>
     <string name="settings_transcription_orientation">I vocali ricevuti vengono trascritti e poi tradotti nella tua lingua.</string>
     <string name="settings_voice_orientation">La tua voce clonata traduce i tuoi vocali. Richiede il tuo consenso.</string>
     <string name="support_link_email">E-mail</string>

@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_display_language">Lingua di visualizzazione</string>
-    <string name="settings_regional_language_search">Cerca lingue</string>
-    <string name="settings_regional_language_empty">Nessuna lingua corrisponde alla ricerca</string>
     <string name="settings_notif_show_preview">Anteprima del messaggio</string>
     <string name="settings_notif_badge_enabled">Badge sull\'icona dell\'app</string>
     <string name="settings_dnd_start">Dalle</string>
@@ -63,7 +61,6 @@
     <!-- Data export (GDPR) -->
     <string name="data_export_format_json">JSON</string>
     <string name="data_export_format_csv">CSV</string>
-    <string name="data_export_content_profile">Profilo (sempre incluso)</string>
     <string name="data_export_ready_title">Esportazione pronta</string>
 
     <!-- Media cache management -->
