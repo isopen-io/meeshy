@@ -62,6 +62,7 @@ fun BatteryTone.color(): Color = when (this) {
     BatteryTone.LOW -> MeeshyPalette.Warning
     BatteryTone.CHARGING -> MeeshyPalette.Success
     BatteryTone.OFF -> MeeshyPalette.Neutral500
+    BatteryTone.OK -> MeeshyPalette.Success
 }
 
 /** Ce que l'icône peint : deux primitives, pour qu'une feuille ne se recompose que sur un vrai changement. */
