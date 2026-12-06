@@ -168,8 +168,10 @@ class RouteManifestRatchetTest {
          * un SOS et sa position à ses Sangs et à son Atome), servies par la passerelle avant leur écran Android.
          * 182 : moins les cinq routes des sondages, que porte `PollApi` (#21277 : sur Android, on compose un sondage,
          * on vote dans le fil et « Voir les résultats » ouvre ses résultats en direct).
+         * 184 : plus `POST /relations/:userId/battery/ask` et `POST /relations/battery/asks/:askId/answer` (« Tu as la charge ? »,
+         * 1a3f8eeeb), servies par la passerelle ; leurs chemins sont dans `ApiRoutesRelations` mais aucune interface Retrofit ne les vise encore.
          */
-        const val TO_PORT_CEILING = 182
+        const val TO_PORT_CEILING = 184
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

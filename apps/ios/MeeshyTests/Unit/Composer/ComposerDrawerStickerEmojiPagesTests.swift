@@ -28,6 +28,20 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
         XCTAssertTrue(ComposerDrawerPageMount.isMounted(.stickers, current: .plus, visited: [.stickers]))
     }
 
+    /// Un balayage depuis Récents sautait Stickers et
+    /// tombait sur Emoji — la page se construisait PENDANT le défilement, ce
+    /// qui relançait la pagination. La voisine se construit dès que le tiroir
+    /// est posé, avant tout balayage.
+    func test_isMounted_theNeighbourPage_isBuiltOnceTheDrawerHasSettled() {
+        let tabs: [ComposerDrawerTab] = [.recents, .stickers, .emoji, .plus]
+        XCTAssertTrue(ComposerDrawerPageMount.isMounted(.stickers, current: .recents, visited: [], neighboursReady: true, tabs: tabs))
+        XCTAssertFalse(ComposerDrawerPageMount.isMounted(.stickers, current: .recents, visited: [], neighboursReady: false, tabs: tabs),
+                       "à l'ouverture, la feuille des stickers ne se construit pas")
+        XCTAssertFalse(ComposerDrawerPageMount.isMounted(.emoji, current: .recents, visited: [], neighboursReady: true, tabs: tabs),
+                       "une page à deux crans attend")
+        XCTAssertTrue(ComposerDrawerPageMount.isMounted(.emoji, current: .stickers, visited: [], neighboursReady: true, tabs: tabs))
+    }
+
     func test_isMounted_lightPages_areAlwaysBuilt_soTheSwipeShowsThem() {
         XCTAssertTrue(ComposerDrawerPageMount.isMounted(.recents, current: .plus, visited: []))
         XCTAssertTrue(ComposerDrawerPageMount.isMounted(.plus, current: .recents, visited: []))
