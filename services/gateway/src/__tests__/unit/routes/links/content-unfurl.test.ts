@@ -496,10 +496,19 @@ describe('Le lien SUIVI que frappe la feuille de partage se déplie en carte du 
 });
 
 describe('Le robot ne reçoit aucune autre balise que celles d’un aperçu', () => {
-  it('une seule image, une seule description, et l’instruction de ne pas indexer', async () => {
+  it('l’image large puis la carrée (#22422), une seule description, et — sur un déploiement qui ne se déclare pas indexable — l’instruction de ne pas indexer', async () => {
     const { reponse, html } = await deplier();
-    expect(metas(html, 'og:image')).toHaveLength(1);
+    const images = metas(html, 'og:image');
+    expect(images).toHaveLength(2);
+    expect(images[0]).toMatch(imageComposee());
+    expect(images[1]).toBe(`${images[0]}&amp;f=square`);
     expect(metas(html, 'og:description')).toHaveLength(1);
+    expect(meta(html, 'robots')).toBe('noindex, nofollow');
     expect(reponse.headers['x-robots-tag']).toBe('noindex, nofollow');
+  });
+
+  it('le générique n’annonce qu’une image', async () => {
+    const { html } = await deplier({ ligne: null });
+    expect(metas(html, 'og:image')).toHaveLength(1);
   });
 });

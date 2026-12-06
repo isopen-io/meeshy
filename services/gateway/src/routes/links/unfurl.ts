@@ -36,6 +36,8 @@ import {
   LINK_UNFURL_OPEN_QUERY,
   loadLinkUnfurlSource,
   renderLinkUnfurlPage,
+  unfurlRobotsDirective,
+  UNFURL_ROBOTS_NOINDEX,
   type LinkUnfurl,
   type LinkUnfurlSource
 } from '../../services/linkUnfurl/page';
@@ -66,6 +68,7 @@ import {
   type ContentUnfurlSource
 } from '../../services/linkUnfurl/content';
 import { unfurlLanguageOf } from '../../services/linkUnfurl/catalog';
+import { isStagingEnvironment } from '../../services/email/staging-marker';
 import { LINK_UNFURL_IMAGE } from '../../services/linkUnfurl/page';
 import { composeOgImage } from '../../services/linkUnfurl/ogImage/compose';
 import { createOgImageCache, ogCardVersion, type OgImageCache } from '../../services/linkUnfurl/ogImage/cache';
@@ -86,10 +89,40 @@ export const CONTENT_UNFURL_MAX_AGE_SECONDS = 60;
 const RESPONSE_HEADERS = {
   'cache-control': `public, max-age=${LINK_UNFURL_CACHE_TTL_MS / 1000}`,
   'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src https:",
-  'x-robots-tag': 'noindex, nofollow',
+  'x-robots-tag': UNFURL_ROBOTS_NOINDEX,
   'referrer-policy': 'no-referrer',
   vary: 'Accept-Language, User-Agent'
 } as const;
+
+/**
+ * Les en-têtes d'une page d'aperçu : `X-Robots-Tag` dit ce que la balise `robots` de CETTE
+ * page dit, lu au même endroit (`unfurlRobotsDirective`) — jamais deux décisions (#22422).
+ */
+const pageHeaders = (base: Readonly<Record<string, string>>, unfurl: LinkUnfurl): Readonly<Record<string, string>> => ({
+  ...base,
+  'x-robots-tag': unfurlRobotsDirective(unfurl)
+});
+
+const LOCAL_HOST = /^(?:localhost|\[[0-9a-f:]+\]|\d{1,3}(?:\.\d{1,3}){3})$/i;
+
+/**
+ * Les contenus publics de CE déploiement s'indexent-ils (#22422, directive #21168) ? Oui pour
+ * une origine publique en `https` hors staging — `MEESHY_ENV=staging` ou un hôte `staging.…`,
+ * dont nginx ferme déjà tout aux moteurs (#10123). Tout le reste (local, adresse nue, origine
+ * illisible) reste `noindex`.
+ */
+export function contentIndexingEnabled(params: {
+  readonly origin: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}): boolean {
+  if (isStagingEnvironment((params.env ?? process.env).MEESHY_ENV)) return false;
+  try {
+    const url = new URL(params.origin);
+    return url.protocol === 'https:' && !LOCAL_HOST.test(url.hostname) && !/^staging\./i.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
 
 const CONTENT_RESPONSE_HEADERS = {
   ...RESPONSE_HEADERS,
@@ -132,9 +165,12 @@ export function publicAppOrigin(raw: string | undefined = process.env.FRONTEND_U
  */
 const OG_IMAGE_HEADERS = {
   'cache-control': `public, max-age=${CONTENT_UNFURL_MAX_AGE_SECONDS}`,
-  'x-content-type-options': 'nosniff',
-  'x-robots-tag': 'noindex, nofollow'
+  'x-content-type-options': 'nosniff'
 } as const;
+
+/** L'image suit la page (#22422) : indexable avec elle — un `noindex` la retirerait de `max-image-preview` —, fermée sinon. */
+const ogImageHeaders = (indexable: boolean): Readonly<Record<string, string>> =>
+  indexable ? OG_IMAGE_HEADERS : { ...OG_IMAGE_HEADERS, 'x-robots-tag': UNFURL_ROBOTS_NOINDEX };
 
 /** Le cache de l'image composée du processus : le stockage des médias, et le fichier désigné par sa clé. */
 export function processOgImageCache(): OgImageCache {
@@ -151,9 +187,12 @@ export function registerLinkUnfurlRoute(
     readonly origin: string;
     readonly namedPersonCard?: boolean;
     readonly ogImages?: () => OgImageCache;
+    /** Les contenus publics s'indexent à leur adresse (#22422). Absent : `noindex` partout. */
+    readonly indexableContent?: boolean;
   }
 ): void {
   const { prisma, origin } = deps;
+  const indexableContent = deps.indexableContent === true;
   let ogImages: OgImageCache | undefined;
   const ogImageCache = (): OgImageCache => {
     ogImages ??= (deps.ogImages ?? processOgImageCache)();
@@ -214,7 +253,7 @@ export function registerLinkUnfurlRoute(
     });
     return reply
       .code(200)
-      .headers(RESPONSE_HEADERS)
+      .headers(pageHeaders(RESPONSE_HEADERS, unfurl))
       .type('text/html; charset=utf-8')
       .send(renderLinkUnfurlPage(unfurl));
   });
@@ -292,17 +331,18 @@ export function registerLinkUnfurlRoute(
     }
 
     if (decision.kind === 'content') {
-      const content = composeContentUnfurl({
+      const content = atTrackingAddress(composeContentUnfurl({
         source: await readContent(decision.postId),
         acceptLanguage: request.headers['accept-language'],
         origin,
-        now
-      });
+        now,
+        indexable: indexableContent
+      }), { origin, token });
       return reply
         .code(200)
-        .headers(CONTENT_RESPONSE_HEADERS)
+        .headers(pageHeaders(CONTENT_RESPONSE_HEADERS, content))
         .type('text/html; charset=utf-8')
-        .send(renderLinkUnfurlPage(atTrackingAddress(content, { origin, token })));
+        .send(renderLinkUnfurlPage(content));
     }
 
     const source = decision.kind === 'invitation'
@@ -311,18 +351,18 @@ export function registerLinkUnfurlRoute(
           return null;
         })
       : null;
-    const unfurl = composeLinkUnfurl({
+    const unfurl = atTrackingAddress(composeLinkUnfurl({
       source,
       identifier: decision.kind === 'invitation' ? decision.identifier : '',
       acceptLanguage: request.headers['accept-language'],
       origin,
       now
-    });
+    }), { origin, token });
     return reply
       .code(200)
-      .headers(RESPONSE_HEADERS)
+      .headers(pageHeaders(RESPONSE_HEADERS, unfurl))
       .type('text/html; charset=utf-8')
-      .send(renderLinkUnfurlPage(atTrackingAddress(unfurl, { origin, token })));
+      .send(renderLinkUnfurlPage(unfurl));
   });
 
   const affiliateRows = new BoundedTtlCache<string, AffiliateUnfurlSource | null>({
@@ -376,7 +416,7 @@ export function registerLinkUnfurlRoute(
     });
     return reply
       .code(200)
-      .headers(RESPONSE_HEADERS)
+      .headers(pageHeaders(RESPONSE_HEADERS, unfurl))
       .type('text/html; charset=utf-8')
       .send(renderLinkUnfurlPage(unfurl));
   });
@@ -433,7 +473,7 @@ export function registerLinkUnfurlRoute(
     });
     return reply
       .code(200)
-      .headers(RESPONSE_HEADERS)
+      .headers(pageHeaders(RESPONSE_HEADERS, unfurl))
       .type('text/html; charset=utf-8')
       .send(renderLinkUnfurlPage(unfurl));
   });
@@ -465,11 +505,12 @@ export function registerLinkUnfurlRoute(
       source: await readContent(request.params.postId),
       acceptLanguage: request.headers['accept-language'],
       origin,
-      now: new Date()
+      now: new Date(),
+      indexable: indexableContent
     });
     return reply
       .code(200)
-      .headers(CONTENT_RESPONSE_HEADERS)
+      .headers(pageHeaders(CONTENT_RESPONSE_HEADERS, unfurl))
       .type('text/html; charset=utf-8')
       .send(renderLinkUnfurlPage(unfurl));
   });
@@ -512,7 +553,7 @@ export function registerLinkUnfurlRoute(
     if (source === null || card === null) return sendNotFound(reply, 'Preview image not found', { code: 'NOT_FOUND' });
     const format: OgFormat = request.query.f === 'square' ? 'square' : 'wide';
     const etag = `"${ogCardVersion(card)}-${format}"`;
-    reply.headers(OG_IMAGE_HEADERS).header('etag', etag);
+    reply.headers(ogImageHeaders(indexableContent)).header('etag', etag);
     if (ifNoneMatchMatches(request.headers['if-none-match'], etag)) return reply.code(304).send();
     const png = await ogImageCache().get({ postId: source.id, card, format }).catch((error: unknown) => {
       logWarn(fastify.log, 'Content preview image composition failed — redirecting to the brand image', error);
@@ -530,9 +571,12 @@ export function registerLinkUnfurlRoute(
  * Une invitation dépliée par son lien SUIVI garde l'adresse suivie : la carte
  * d'une messagerie ouvre `og:url`, et c'est `/l/<jeton>` qui compte le clic.
  * Le générique, lui, ne nomme aucune adresse.
+ *
+ * Une page servie à `/l/<jeton>` ne s'indexe JAMAIS (#22422) : un lien suivi compte ses
+ * ouvertures. Elle garde l'adresse canonique du contenu, que les moteurs indexent, elle.
  */
 function atTrackingAddress(unfurl: LinkUnfurl, params: { readonly origin: string; readonly token: string }): LinkUnfurl {
-  if (unfurl.url === `${params.origin}/`) return unfurl;
+  if (unfurl.url === `${params.origin}/`) return { ...unfurl, indexable: false };
   const url = `${params.origin}/l/${encodeURIComponent(params.token)}`;
-  return { ...unfurl, url, openUrl: `${url}?${LINK_UNFURL_OPEN_QUERY}` };
+  return { ...unfurl, url, openUrl: `${url}?${LINK_UNFURL_OPEN_QUERY}`, indexable: false };
 }

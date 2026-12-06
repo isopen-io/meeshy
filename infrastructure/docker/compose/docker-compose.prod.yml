@@ -555,7 +555,12 @@ services:
       # /reel/<id>, /story/<id>, /mood/<id>, /feeds/post/<id> (et les formes anciennes /p/<id>, /s/<id>),
       # reçoivent sa carte (GET /api/v1/posts/<id>/og) : type et auteur, texte, média, si un lecteur
       # sans compte peut lire ce contenu ; sinon l'aperçu générique. Le motif n'admet qu'un ObjectId.
-      - "traefik.http.routers.frontend-content-unfurl.rule=(Host(`${DOMAIN:-localhost}`) || Host(`www.${DOMAIN:-localhost}`)) && PathRegexp(`^/(post|reel|story|mood|feeds/post|p|s)/[0-9a-fA-F]{24}/?$$`) && !Query(`open`, `1`) && HeaderRegexp(`User-Agent`, `(?i)(facebookexternalhit|facebot|whatsapp|twitterbot|slackbot|telegrambot|discordbot|linkedinbot|skypeuripreview|embedly|iframely|redditbot|pinterestbot|vkshare|mastodon|bluesky|cardyb|google-pagerenderer|kakaotalk-scrap|bitlybot|mattermost|synapse)`)"
+      # #22422 (directive #21168) — ce routeur, ET LUI SEUL, prend aussi les MOTEURS de recherche
+      # (googlebot, google-inspectiontool, bingbot, applebot, duckduckbot, yandexbot, baiduspider) :
+      # la page de la passerelle dit elle-même si le contenu s'indexe (index pour un contenu lisible
+      # sans compte en production, noindex sinon et sur tout le staging). Invitation, lien suivi /l/,
+      # affiliation et fiche gardent la seule liste des robots d'aperçu.
+      - "traefik.http.routers.frontend-content-unfurl.rule=(Host(`${DOMAIN:-localhost}`) || Host(`www.${DOMAIN:-localhost}`)) && PathRegexp(`^/(post|reel|story|mood|feeds/post|p|s)/[0-9a-fA-F]{24}/?$$`) && !Query(`open`, `1`) && HeaderRegexp(`User-Agent`, `(?i)(facebookexternalhit|facebot|whatsapp|twitterbot|slackbot|telegrambot|discordbot|linkedinbot|skypeuripreview|embedly|iframely|redditbot|pinterestbot|vkshare|mastodon|bluesky|cardyb|google-pagerenderer|kakaotalk-scrap|bitlybot|mattermost|synapse|googlebot|google-inspectiontool|bingbot|applebot|duckduckbot|yandexbot|baiduspider)`)"
       - "traefik.http.routers.frontend-content-unfurl.priority=100"
       - "traefik.http.routers.frontend-content-unfurl.entrypoints=websecure"
       - "traefik.http.routers.frontend-content-unfurl.tls.certresolver=letsencrypt"
