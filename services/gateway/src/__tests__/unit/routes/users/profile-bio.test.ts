@@ -65,6 +65,14 @@ describe('#19395 — withServedBio', () => {
     expect(trigger).toHaveBeenCalledWith({ userId: '507f1f77bcf86cd799439011', bio: BIO, source: 'fr', targets: ['es'] });
   });
 
+  it('un cache indisponible ne coûte jamais la fiche : la demande échoue en silence, l’original est servi', async () => {
+    setnx.mockImplementationOnce(() => { throw new Error('cache store not initialized'); });
+    const servi = await withServedBio(passerelle({ systemLanguage: 'de' }), requete(LECTEUR), fiche()) as Record<string, unknown>;
+    await flush();
+    expect(servi.bio).toBe(BIO);
+    expect(servi.bioTranslation).toBeNull();
+  });
+
   it('lecteur anonyme : l’original et sa langue, aucune demande', async () => {
     trigger.mockClear();
     const servi = await withServedBio(passerelle({}), requete(null), fiche()) as Record<string, unknown>;
