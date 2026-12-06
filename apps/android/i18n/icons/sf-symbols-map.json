@@ -1589,7 +1589,10 @@
    "symbol": "rectangle.on.rectangle",
    "status": "mapped",
    "role": "FlipToFront",
-   "reason": "Icons.Filled.FlipToFront"
+   "reason": "Icons.Filled.FlipToFront ; alias Sticker = Icons.Filled.Style, les cartes inclinées de rectangle.portrait.on.rectangle.portrait.angled (porte Sticker du composeur, non littéral côté iOS)",
+   "aliases": [
+    "Sticker"
+   ]
   },
   {
    "symbol": "rectangle.portrait.and.arrow.forward",
@@ -2451,6 +2454,10 @@
    "directional": false
   },
   "EmojiFilled": {
+   "origin": "material",
+   "directional": false
+  },
+  "Sticker": {
    "origin": "material",
    "directional": false
   },

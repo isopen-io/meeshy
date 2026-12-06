@@ -35,7 +35,7 @@ import { applyCommunityAdmission, planCommunityAdmission } from '../../services/
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
 import { newMemberRefusal } from '../../services/conversations/newMemberAdmission';
 import { spendCommunitySalonAdmission } from '../../services/conversations/communitySalonAdmissionBudget';
-import { refuseCommunityAddition } from '../../utils/community-addition-budget';
+import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
 
 const logger = enhancedLogger.child({ module: 'CommunitiesCoreRoutes' });
 
@@ -701,6 +701,7 @@ const community = await fastify.prisma.community.findFirst({
         401: { description: 'User not authenticated', ...errorResponseSchema },
         403: { description: 'Insufficient permissions', ...errorResponseSchema },
         404: { description: 'Community or conversation not found', ...errorResponseSchema },
+        409: { description: 'More people than one gesture may add (COMMUNITY_ADDITION_TOO_MANY_ENTRANTS, #20704)', ...communityAdditionTooManySchema },
         429: { description: 'Too many people added to communities without their consent', ...errorResponseSchema },
         500: { description: 'Internal server error', ...errorResponseSchema }
       }
@@ -862,7 +863,7 @@ const community = await fastify.prisma.community.findFirst({
       }
       // #20694 — faire entrer les participants, c'est inviter : le budget de #19812 se paie avant toute écriture.
       const budget = admission ? await spendCommunitySalonAdmission(fastify, userId, admission) : null;
-      if (budget && !budget.allowed) return refuseCommunityAddition(reply, budget.retryAfter);
+      if (budget && !budget.allowed) return refuseCommunityAddition(reply, budget);
       if (admission?.kind === 'refused') {
         return sendForbidden(reply, 'Some participants cannot join this private community', { code: 'COMMUNITY_PARTICIPANT_NOT_ADDABLE' });
       }

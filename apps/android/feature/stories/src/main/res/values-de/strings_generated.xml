@@ -126,6 +126,7 @@
     <string name="composer_publish_as_storyPostAndReel">Story, Beitrag und Reel veröffentlichen</string>
     <string name="composer_publish_format_unsupported">Dieses Format kann von hier noch nicht veröffentlicht werden</string>
     <string name="composer_rail_background">Hintergrund wählen</string>
+    <string name="composer_rail_camera">Kamera</string>
     <string name="composer_rail_hashtag">Hashtag hinzufügen</string>
     <string name="composer_rail_media">Medien hinzufügen</string>
     <string name="composer_rail_mention">Jemanden erwähnen</string>
@@ -166,6 +167,7 @@
     <string name="composer_socle_audience">Publikum</string>
     <string name="composer_socle_blocked_audience">Wähle mindestens eine Person aus, um zu veröffentlichen</string>
     <string name="composer_socle_publish">Veröffentlichen</string>
+    <string name="composer_socle_publish_in_progress">Wird veröffentlicht</string>
     <string name="composer_sound_background_a11y">Hintergrundton</string>
     <string name="composer_text_frame_cloud">Wolke</string>
     <string name="composer_text_frame_diamond">Raute</string>
@@ -338,6 +340,7 @@
     <string name="stories_viewer_close">Schließen</string>
     <string name="stories_viewer_fullscreen_enter">Vollbild</string>
     <string name="stories_viewer_fullscreen_exit">Vollbild verlassen</string>
+    <string name="stories_viewer_loading">Wird geladen…</string>
     <string name="stories_viewer_mute">Hintergrundton stummschalten</string>
     <string name="stories_viewer_next">Nächste Story</string>
     <string name="stories_viewer_not_found_title">Story nicht gefunden</string>
