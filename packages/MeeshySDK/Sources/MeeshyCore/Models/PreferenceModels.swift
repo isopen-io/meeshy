@@ -19,6 +19,9 @@ public struct PrivacyPreferences: Codable, Equatable, Sendable {
     /// Meeshy (« X était sur Meeshy récemment », #8285). Activé par défaut ; la
     /// passerelle ne l'émet jamais si `showOnlineStatus` est coupé.
     public var notifyContactsOnReturn: Bool
+    /// Joindre la VILLE d'origine à mes publications (spec du 2026-12-06 § 1, `privacy.attachCityToPublications`).
+    /// Activé par défaut, annoncé par les CGU ; coupé, le client n'envoie rien et la passerelle ignore toute origine.
+    public var attachCityToPublications: Bool
     public var encryptionPreference: EncryptionPreference
     public var autoEncryptNewConversations: Bool
     public var showEncryptionStatus: Bool
@@ -30,7 +33,7 @@ public struct PrivacyPreferences: Codable, Equatable, Sendable {
         showTypingIndicator: true, allowContactRequests: true, allowGroupInvites: true,
         acceptCallsFromNonContacts: true, saveMediaToGallery: false, allowAnalytics: false,
         shareUsageData: false, blockScreenshots: false, hideProfileFromSearch: false,
-        notifyContactsOnReturn: true,
+        notifyContactsOnReturn: true, attachCityToPublications: true,
         encryptionPreference: .optional, autoEncryptNewConversations: false,
         showEncryptionStatus: true, warnOnUnencrypted: false, extras: [:]
     )
@@ -40,7 +43,7 @@ public struct PrivacyPreferences: Codable, Equatable, Sendable {
         showTypingIndicator: Bool = true, allowContactRequests: Bool = true, allowGroupInvites: Bool = true,
         acceptCallsFromNonContacts: Bool = true, saveMediaToGallery: Bool = false, allowAnalytics: Bool = false,
         shareUsageData: Bool = false, blockScreenshots: Bool = false, hideProfileFromSearch: Bool = false,
-        notifyContactsOnReturn: Bool = true,
+        notifyContactsOnReturn: Bool = true, attachCityToPublications: Bool = true,
         encryptionPreference: EncryptionPreference = .optional, autoEncryptNewConversations: Bool = false,
         showEncryptionStatus: Bool = true, warnOnUnencrypted: Bool = false, extras: [String: CodableValue] = [:]
     ) {
@@ -51,6 +54,7 @@ public struct PrivacyPreferences: Codable, Equatable, Sendable {
         self.allowAnalytics = allowAnalytics; self.shareUsageData = shareUsageData
         self.blockScreenshots = blockScreenshots; self.hideProfileFromSearch = hideProfileFromSearch
         self.notifyContactsOnReturn = notifyContactsOnReturn
+        self.attachCityToPublications = attachCityToPublications
         self.encryptionPreference = encryptionPreference; self.autoEncryptNewConversations = autoEncryptNewConversations
         self.showEncryptionStatus = showEncryptionStatus; self.warnOnUnencrypted = warnOnUnencrypted
         self.extras = extras
@@ -60,7 +64,7 @@ public struct PrivacyPreferences: Codable, Equatable, Sendable {
         case showOnlineStatus, showLastSeen, showReadReceipts, showTypingIndicator
         case allowContactRequests, allowGroupInvites, acceptCallsFromNonContacts
         case saveMediaToGallery, allowAnalytics, shareUsageData
-        case blockScreenshots, hideProfileFromSearch, notifyContactsOnReturn
+        case blockScreenshots, hideProfileFromSearch, notifyContactsOnReturn, attachCityToPublications
         case encryptionPreference, autoEncryptNewConversations, showEncryptionStatus, warnOnUnencrypted
         case extras
     }
@@ -80,6 +84,7 @@ public struct PrivacyPreferences: Codable, Equatable, Sendable {
         blockScreenshots = try c.decodeIfPresent(Bool.self, forKey: .blockScreenshots) ?? Self.defaults.blockScreenshots
         hideProfileFromSearch = try c.decodeIfPresent(Bool.self, forKey: .hideProfileFromSearch) ?? Self.defaults.hideProfileFromSearch
         notifyContactsOnReturn = try c.decodeIfPresent(Bool.self, forKey: .notifyContactsOnReturn) ?? Self.defaults.notifyContactsOnReturn
+        attachCityToPublications = try c.decodeIfPresent(Bool.self, forKey: .attachCityToPublications) ?? Self.defaults.attachCityToPublications
         encryptionPreference = try c.decodeIfPresent(EncryptionPreference.self, forKey: .encryptionPreference) ?? Self.defaults.encryptionPreference
         autoEncryptNewConversations = try c.decodeIfPresent(Bool.self, forKey: .autoEncryptNewConversations) ?? Self.defaults.autoEncryptNewConversations
         showEncryptionStatus = try c.decodeIfPresent(Bool.self, forKey: .showEncryptionStatus) ?? Self.defaults.showEncryptionStatus

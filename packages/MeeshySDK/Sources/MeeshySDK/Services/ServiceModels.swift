@@ -162,8 +162,12 @@ public struct CreatePostRequest: Encodable {
     /// actifs et son créateur (`mayPublishInCommunity`). `nil` OMET la clé :
     /// une publication hors communauté, ce que tout client antérieur publie.
     public let communityId: String?
+    /// La VILLE d'où part la publication (spec du 2026-12-06 § 1), déjà ramenée à la grille CITY par
+    /// `PostOriginPosition`. `nil` OMET la clé : pas d'autorisation de position, réglage coupé, ou position lente.
+    public let originPosition: PostOriginPosition?
 
-    public init(content: String? = nil, type: String = "POST", visibility: String = "PUBLIC", moodEmoji: String? = nil, visibilityUserIds: [String]? = nil, mediaIds: [String]? = nil, audioUrl: String? = nil, audioDuration: Int? = nil, originalLanguage: String? = nil, mobileTranscription: MobileTranscriptionPayload? = nil, repostOfId: String? = nil, location: SharedPlace? = nil, storyEffects: StoryEffects? = nil, allowSoundExtraction: Bool? = nil, mentions: [PostMentionInput]? = nil, mediaAlt: [String: String]? = nil, mediaCaption: [String: String]? = nil, discoverabilityPrecision: DiscoverabilityPrecision? = nil, commentsDisabled: Bool? = nil, communityId: String? = nil) {
+    public init(content: String? = nil, type: String = "POST", visibility: String = "PUBLIC", moodEmoji: String? = nil, visibilityUserIds: [String]? = nil, mediaIds: [String]? = nil, audioUrl: String? = nil, audioDuration: Int? = nil, originalLanguage: String? = nil, mobileTranscription: MobileTranscriptionPayload? = nil, repostOfId: String? = nil, location: SharedPlace? = nil, storyEffects: StoryEffects? = nil, allowSoundExtraction: Bool? = nil, mentions: [PostMentionInput]? = nil, mediaAlt: [String: String]? = nil, mediaCaption: [String: String]? = nil, discoverabilityPrecision: DiscoverabilityPrecision? = nil, commentsDisabled: Bool? = nil, communityId: String? = nil, originPosition: PostOriginPosition? = nil) {
+        self.originPosition = originPosition
         self.commentsDisabled = commentsDisabled
         self.communityId = communityId
         self.content = content; self.type = type; self.visibility = visibility
@@ -469,8 +473,11 @@ public struct CreateStoryRequest: Encodable {
     /// COPIÉS, ou rien (`REEL_NOT_QUALIFIED`). `nil` = clé absente du corps —
     /// ce que tout client antérieur envoie.
     public let alsoAsReel: Bool?
+    /// La VILLE d'où part la publication — même clé top-level que `CreatePostRequest.originPosition`, même route.
+    public let originPosition: PostOriginPosition?
 
-    public init(type: String = PostType.story.rawValue, content: String? = nil, storyEffects: StoryEffects? = nil, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, originalLanguage: String? = nil, mediaIds: [String]? = nil, repostOfId: String? = nil, mentions: [PostMentionInput]? = nil, allowSoundExtraction: Bool? = nil, mediaAlt: [String: String]? = nil, mediaCaption: [String: String]? = nil, alsoAsReel: Bool? = nil) {
+    public init(type: String = PostType.story.rawValue, content: String? = nil, storyEffects: StoryEffects? = nil, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, originalLanguage: String? = nil, mediaIds: [String]? = nil, repostOfId: String? = nil, mentions: [PostMentionInput]? = nil, allowSoundExtraction: Bool? = nil, mediaAlt: [String: String]? = nil, mediaCaption: [String: String]? = nil, alsoAsReel: Bool? = nil, originPosition: PostOriginPosition? = nil) {
+        self.originPosition = originPosition
         self.alsoAsReel = alsoAsReel
         self.type = type
         self.content = content; self.storyEffects = storyEffects; self.visibility = visibility
