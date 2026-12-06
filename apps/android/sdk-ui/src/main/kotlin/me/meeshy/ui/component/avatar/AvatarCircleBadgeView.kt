@@ -17,9 +17,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.sdk.model.avatar.AvatarCircleBadge
@@ -89,8 +89,7 @@ internal fun AvatarCircleBadgeGlyph(level: RelationLevel, avatarSize: Float, fra
             .size(diameter.dp)
             .background(MeeshyPalette.Indigo500, CircleShape)
             .border(MeeshyBorder.strong, MeeshyTheme.tokens.backgroundPrimary, CircleShape)
-            .testTag(AvatarCircleBadgeTestTag)
-            .clearAndSetSemantics {},
+            .clearAndSetSemantics { testTag = AvatarCircleBadgeTestTag },
     ) {
         Icon(
             imageVector = level.circleBadgeIcon(),
