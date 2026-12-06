@@ -1,10 +1,11 @@
 import SwiftUI
 import MeeshyUI
 
-/// La place du micro dans la rangée de la barre, relevée dans l'espace de la
-/// zone de maintien : seul un appui qui y COMMENCE démarre une prise.
+/// La place du micro à l'écran : seul un appui qui y COMMENCE démarre une
+/// prise. Mesurée dans l'espace GLOBAL, comme le doigt : la plaque qui remplace
+/// la rangée est plus haute qu'elle, et un espace local qui grandit vers le
+/// haut sous le doigt mangerait la translation du verrou.
 struct ComposerMicHoldFrameKey: PreferenceKey {
-    static let space = "composer.recordingHold"
     static var defaultValue: CGRect? = nil
     static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
         value = nextValue() ?? value
@@ -39,7 +40,7 @@ struct ComposerMicHoldDoor: View {
             .background {
                 GeometryReader { proxy in
                     Color.clear.preference(key: ComposerMicHoldFrameKey.self,
-                                           value: proxy.frame(in: .named(ComposerMicHoldFrameKey.space)))
+                                           value: proxy.frame(in: .global))
                 }
             }
             .accessibilityElement()
@@ -76,11 +77,10 @@ struct ComposerRecordingHoldArea: ViewModifier {
             .adaptiveOnChange(of: isRecording) { _, recording in
                 if !recording { track.recordingEnded() }
             }
-            .coordinateSpace(name: ComposerMicHoldFrameKey.space)
     }
 
     private var hold: some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .named(ComposerMicHoldFrameKey.space))
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($isTouching) { _, touching, _ in touching = true }
             .onChanged { value in
                 guard track.isFingerDown else {

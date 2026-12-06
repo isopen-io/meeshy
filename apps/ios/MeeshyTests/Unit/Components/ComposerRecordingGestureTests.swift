@@ -140,7 +140,9 @@ final class ComposerRecordingGestureTests: XCTestCase {
         XCTAssertFalse(bar.contains("startRecording()\n                } label:"), "le micro n'est plus un simple bouton")
         XCTAssertTrue(layout.contains(".modifier(ComposerRecordingHoldArea("), "la zone de maintien enveloppe la rangée ET la plaque")
         XCTAssertTrue(hold.contains("RecordingGestureTrack"), "la zone joue la machine du maintien")
-        XCTAssertTrue(hold.contains("DragGesture(minimumDistance: 0"), "le micro se maintient, il ne se touche pas")
+        XCTAssertTrue(hold.contains("DragGesture(minimumDistance: 0, coordinateSpace: .global)"),
+                      "le doigt se lit à l'écran : la plaque qui grandit sous lui ne mange pas la translation du verrou")
+        XCTAssertTrue(hold.contains("proxy.frame(in: .global)"), "le micro se mesure dans le même espace que le doigt")
         XCTAssertTrue(hold.contains(".accessibilityAction"), "le lecteur d'écran démarre une prise mains libres")
     }
 
