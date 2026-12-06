@@ -33,6 +33,9 @@ nonisolated enum ComposerPanelHandleLaw {
     static let closeThreshold: CGFloat = 44
     /// La translation prédite (position + vélocité projetée) compte double.
     private static let predictionFactor: CGFloat = 2
+    /// Le tiroir replié sous le doigt garde une rangée de vignettes : c'est
+    /// aussi le plancher du panneau qui cède à son hôte (`ComposerPanelFrame`).
+    static let minimumHeight: CGFloat = 96
 
     static func outcome(translation: CGFloat, predicted: CGFloat) -> ComposerPanelHandleOutcome {
         if translation <= openThreshold || (predicted <= openThreshold * predictionFactor && translation < 0) {
@@ -42,6 +45,44 @@ nonisolated enum ComposerPanelHandleLaw {
             return .closePanel
         }
         return .ignore
+    }
+}
+
+/// **La poignée suit le doigt** (#21963) : pendant le geste, le tiroir grandit
+/// vers le haut ou se replie vers le bas sous le doigt ; au relâcher, la loi
+/// décide, et tout ce qui reste en deçà du seuil revient à zéro par le ressort
+/// du kit. Machine pure, comme `RecordingGestureTrack` pour le micro.
+nonisolated struct ComposerPanelHandleTrack: Equatable, Sendable {
+    private(set) var translation: CGFloat = 0
+
+    /// La part du chemin vers la décision, de -1 (ouvrir la photothèque) à 1
+    /// (refermer le tiroir) : 1 au seuil, jamais au-delà.
+    var progress: CGFloat {
+        min(max(translation / ComposerPanelHandleLaw.closeThreshold, -1), 1)
+    }
+
+    mutating func drag(_ translation: CGFloat) {
+        self.translation = translation
+    }
+
+    /// Décide, puis rend la poignée à zéro : en deçà du seuil le tiroir revient
+    /// à sa hauteur, au-delà l'étirement ou la fermeture prend le relais.
+    mutating func release(translation: CGFloat, predicted: CGFloat) -> ComposerPanelHandleOutcome {
+        self.translation = 0
+        return ComposerPanelHandleLaw.outcome(translation: translation, predicted: predicted)
+    }
+
+    /// Le système a repris le doigt : le tiroir reprend sa hauteur.
+    mutating func interrupt() {
+        translation = 0
+    }
+
+    /// Ce que le tiroir gagne (ou perd) sous le doigt : 1 pour 1, entre la
+    /// hauteur étirée de la photothèque et une rangée de vignettes.
+    func heightDelta(resting: CGFloat, expanded: CGFloat) -> CGFloat {
+        let shrink = max(resting - ComposerPanelHandleLaw.minimumHeight, 0)
+        let grow = max(expanded - resting, 0)
+        return min(max(-translation, -shrink), grow)
     }
 }
 
@@ -64,8 +105,8 @@ nonisolated enum ComposerPanelHandleLaw {
 /// recouvre en premier.
 nonisolated enum ComposerLibraryHandoff {
     /// Délai entre le début de l'étirement et la présentation du picker.
-    /// Identique au délai que `fire(_:)` observait déjà pour laisser retomber le
-    /// panneau : le raccourci n'est pas devenu plus lent, son temps d'attente
+    /// Identique au délai qu'observait la fermeture du tiroir avant d'ouvrir une
+    /// feuille : le raccourci n'est pas devenu plus lent, son temps d'attente
     /// est simplement devenu visible.
     static let expandDelay: TimeInterval = 0.2
 

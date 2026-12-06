@@ -32,9 +32,9 @@ extension View {
     /// story et les commentaires. Le ⌄ s'efface pendant qu'on écrit ou enregistre,
     /// une saisie qui commence rouvre la barre ; une réponse en cours survit au
     /// repli. Le repli se RETIENT par conversation (`memoryKey`, #16341).
-    func foldableConversationComposer(isComposing: Bool, memoryKey: String? = nil, onFold: @escaping () -> Void) -> some View {
+    func foldableConversationComposer(isComposing: Bool, memoryKey: String? = nil) -> some View {
         modifier(CommentComposerFoldModifier(
-            isReplying: false, isComposing: isComposing, wording: .conversation, onFold: onFold,
+            isReplying: false, isComposing: isComposing, wording: .conversation,
             memoryKey: memoryKey, memory: memoryKey == nil ? nil : ConversationComposerFoldMemory.shared))
     }
 }
