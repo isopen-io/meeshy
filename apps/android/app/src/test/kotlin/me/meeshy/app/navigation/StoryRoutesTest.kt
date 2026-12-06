@@ -2,6 +2,7 @@ package me.meeshy.app.navigation
 
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import me.meeshy.app.navigation.graph.StoryRoutes
 import org.junit.Test
 
 /**
@@ -27,5 +28,22 @@ class StoryRoutesTest {
             .map { it.name }
 
         assertThat(declaring).containsExactly("StoryNavGraph.kt")
+    }
+
+    @Test
+    fun `les App Links d'une story ouvrent le lecteur sur cette story, sur les deux hotes`() {
+        val expected = listOf("meeshy.me", "www.meeshy.me").flatMap { host ->
+            listOf("story", "stories").map { segment -> "https://$host/$segment/{storyId}" }
+        }
+
+        assertThat(StoryRoutes.STORY_LINKS).containsExactlyElementsIn(expected)
+    }
+
+    @Test
+    fun `la fiche du post ne lit plus aucun lien de story`() {
+        val feedGraph = File(graphDir, "FeedNavGraph.kt").readText()
+
+        assertThat(feedGraph).contains("deepLinks = Routes.POST_SHARE_DEEP_LINKS.map")
+        assertThat(feedGraph).doesNotContain("STORY_SHARE_DEEP_LINKS")
     }
 }

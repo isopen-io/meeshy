@@ -167,7 +167,7 @@
                 <data android:scheme="https" android:host="www.meeshy.me" android:pathPrefix="/post/" />
             </intent-filter>
             <!-- App Link : un reel (/reel/{id}) et une story (/story/{id}) partages. Connecte, ils ouvrent les reels /
-                 le detail du post ; sans session, l'ecran visiteur montre leur contenu public (VisitorLinkGate). Jamais
+                 la visionneuse sur cette story ; sans session, l'ecran visiteur montre leur contenu public (VisitorLinkGate). Jamais
                  /stories/ : /stories/new et /stories/mine sont des pages du web, et iOS ne revendique que /story/*. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
