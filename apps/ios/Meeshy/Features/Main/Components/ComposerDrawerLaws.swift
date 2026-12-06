@@ -1,24 +1,6 @@
 import SwiftUI
 import MeeshyUI
 
-/// **Le tiroir du (+) reste ouvert pendant qu'on choisit** (#22110, tranche de
-/// #21962). Une tuile qui rend une pièce — directement ou au retour d'un
-/// sélecteur du système — laisse le tiroir ouvert : la pièce rejoint la zone
-/// d'attachement et l'on peut en choisir une autre. Seule la tuile qui PREND
-/// la place du tiroir le referme : la prise vocale occupe la rangée. Stickers
-/// et emojis se choisissent dans leurs onglets, sans le quitter (#22112).
-/// Testée dans `ComposerDrawerAfterPickTests`.
-nonisolated enum ComposerDrawerAfterPick {
-    static func keepsOpen(tile: ComposerAttachmentTileKind) -> Bool {
-        switch tile {
-        case .voice:
-            return false
-        case .photo, .camera, .file, .sources, .contact, .poll, .location:
-            return true
-        }
-    }
-}
-
 /// **Le (+) porte le nombre de pièces jointes** (#22110). Le compte réunit les
 /// pièces que la barre tient et celles que l'hôte garde chez lui (la
 /// conversation rend les siennes dans sa propre zone). Zéro : aucune pastille,

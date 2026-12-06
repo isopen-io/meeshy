@@ -64,8 +64,8 @@ nonisolated enum ComposerPanelHandleLaw {
 /// recouvre en premier.
 nonisolated enum ComposerLibraryHandoff {
     /// Délai entre le début de l'étirement et la présentation du picker.
-    /// Identique au délai que `fire(_:)` observait déjà pour laisser retomber le
-    /// panneau : le raccourci n'est pas devenu plus lent, son temps d'attente
+    /// Identique au délai qu'observait la fermeture du tiroir avant d'ouvrir une
+    /// feuille : le raccourci n'est pas devenu plus lent, son temps d'attente
     /// est simplement devenu visible.
     static let expandDelay: TimeInterval = 0.2
 

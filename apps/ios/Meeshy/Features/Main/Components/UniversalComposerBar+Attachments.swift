@@ -219,47 +219,31 @@ extension UniversalComposerBar {
         ComposerAttachmentOffer(
             photoLibrary: onPhotoLibrary != nil,
             recentMediaStrip: onRecentMediaSelected != nil,
-            camera: resolvedOnCamera != nil,
             file: onFilePicker != nil,
             sources: onSourcesRequest != nil,
             contact: onContactPicker != nil,
             poll: onPollRequest != nil,
             location: showLocation && onLocationRequest != nil,
-            voice: resolvedShowVoice,
             emoji: showEmoji,
             sticker: resolvedStickerDrawer != nil
         )
     }
 
+    /// Une tuile laisse le tiroir ouvert : la feuille du système monte par-dessus et, à son retour, le tiroir
+    /// est là (#22110).
     private func drawerTile(for kind: ComposerAttachmentTileKind) -> ComposerDrawerTile {
-        ComposerDrawerTile(kind: kind, action: carouselAction(for: kind))
-    }
-
-    /// Une tuile qui rend une pièce laisse le tiroir ouvert : la feuille du système monte par-dessus et, à son
-    /// retour, le tiroir est là (#22110). Celle qui prend sa place (le vocal) le referme d'abord.
-    private func carouselAction(for kind: ComposerAttachmentTileKind) -> () -> Void {
-        let open = carouselDoor(for: kind)
-        return ComposerDrawerAfterPick.keepsOpen(tile: kind) ? open : { fire(open) }
+        ComposerDrawerTile(kind: kind, action: carouselDoor(for: kind))
     }
 
     private func carouselDoor(for kind: ComposerAttachmentTileKind) -> () -> Void {
         switch kind {
         case .photo: return { onPhotoLibrary?() }
-        case .camera: return { resolvedOnCamera?() }
         case .file: return { onFilePicker?() }
         case .sources: return { onSourcesRequest?() }
         case .contact: return { onContactPicker?() }
         case .poll: return { onPollRequest?() }
         case .location: return { onLocationRequest?() }
-        case .voice: return { startRecording() }
         }
-    }
-
-    /// Closes the carousel then runs `action` on the next runloop tick so the
-    /// dismissal animation and any presented picker sheet don't fight.
-    private func fire(_ action: @escaping () -> Void) {
-        closeAttachMenu()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { action() }
     }
 
     // MARK: - Attach / Keyboard Toggle Button

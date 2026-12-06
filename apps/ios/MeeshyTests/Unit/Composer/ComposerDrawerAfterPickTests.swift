@@ -2,26 +2,20 @@ import XCTest
 @testable import Meeshy
 
 /// **Le tiroir du (+) reste ouvert pendant qu'on choisit** (#22110, tranche de
-/// #21962). Un choix fait dans le tiroir ou rendu par un sélecteur du système
-/// rejoint la zone d'attachement SANS refermer le tiroir ; seule la tuile
-/// qui prend la place du tiroir (la prise vocale) le referme. Stickers et
-/// emojis se choisissent dans leurs onglets, sans tuile (#22112).
+/// #21962). Depuis que le vocal a quitté les tuiles (#22113, loi 1 : il garde
+/// le micro du champ), AUCUNE tuile ne prend la place du tiroir : chacune
+/// branche sa porte telle quelle, sans le refermer.
 final class ComposerDrawerAfterPickTests: XCTestCase {
 
-    func test_keepsOpen_systemPickerTiles_keepTheDrawer() {
-        let pickers: [ComposerAttachmentTileKind] = [.photo, .camera, .file, .sources, .contact, .poll, .location]
-        for tile in pickers {
-            XCTAssertTrue(ComposerDrawerAfterPick.keepsOpen(tile: tile), "\(tile) rend sa pièce au tiroir ouvert")
-        }
-    }
-
-    func test_keepsOpen_voice_closesTheDrawer_recordingTakesTheRow() {
-        XCTAssertFalse(ComposerDrawerAfterPick.keepsOpen(tile: .voice))
-    }
-
-    func test_keepsOpen_everyTile_hasAnAnswer_onlyVoiceCloses() {
-        let closing = ComposerAttachmentTileKind.allCases.filter { !ComposerDrawerAfterPick.keepsOpen(tile: $0) }
-        XCTAssertEqual(Set(closing), [.voice])
+    func test_everyTile_opensItsDoorWithoutClosingTheDrawer() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Components/UniversalComposerBar+Attachments.swift")
+        let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        XCTAssertTrue(code.contains("ComposerDrawerTile(kind: kind, action: carouselDoor(for: kind))"),
+                      "La tuile ouvre sa porte, le tiroir reste là.")
+        XCTAssertFalse(code.contains("ComposerDrawerAfterPick"), "Plus aucune tuile ne referme le tiroir.")
     }
 }
 
