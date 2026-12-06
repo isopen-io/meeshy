@@ -285,6 +285,13 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     localStream = null;
   };
 
+  /** Le micro obtenu par un appel déjà raccroché : rendu aussitôt, jamais adopté (#3575). */
+  const releaseStale = (stream: MediaStream): void => {
+    for (const track of stream.getVideoTracks()) effects.release(track);
+    stopStream(stream);
+    if (localStream === stream) localStream = null;
+  };
+
   const resetToIdle = (): void => {
     endedTimer = clear(endedTimer);
     stopTimers();
@@ -606,6 +613,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session.telemetry = createTelemetry(deps.now());
     write(baseCall(callRequest, 'outgoing', { kind: 'outgoing' }));
     const [stream, liveId] = await Promise.all([acquire(callRequest.media === 'video', 'user'), deps.fetchActiveCallId(callRequest.conversationId).catch(() => null)]);
+    if (stream !== null && token !== generation) releaseStale(stream);
     if (stream === null || token !== generation) return;
     update((call) => ({ ...call, localStream: stream, cameraOn: stream.getVideoTracks().length > 0 }));
     if (liveId !== null) {
@@ -620,7 +628,12 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
         settings: mediaSettings(stream),
       }),
     );
-    if (token !== generation || read()?.phase.kind === 'ended') return;
+    const abandoned = read();
+    if (token !== generation || abandoned === null || abandoned.phase.kind === 'ended') {
+      /* Raccroché avant l'accusé (#3575) : la session que l'accusé nomme sonne chez l'appelé, on la ferme UNE fois. */
+      if (ack.ok && typeof ack.data.callId === 'string') void request(CLIENT_EVENTS.CALL_END, { callId: ack.data.callId });
+      return;
+    }
     if (!ack.ok) {
       if (ack.code === 'CALL_ALREADY_ACTIVE') {
         const activeId = ack.activeCallId ?? (await deps.fetchActiveCallId(callRequest.conversationId).catch(() => null));
