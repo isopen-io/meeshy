@@ -3075,3 +3075,21 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   inchangée ; gardes partagées `__tests__/ci` 234/234 (parité de plateforme : iOS et Android inscrits en retard).
 - Reste : #22123 (lecteurs iOS et Android).
 - Prochain lot : #22123, sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-06 — réveil de 01 h 13 UTC : iOS et Android relisent un réglage changé sur un autre de mes appareils (#22123)
+
+- Reprise : aucune PR de la routine ouverte (#22124 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #22123, qu'aucune branche n'écrivait.
+- Lot : `relation:settings-changed` a ses lecteurs natifs. iOS — `SocketEvent.relationSettingsChanged`,
+  `RelationSettingsChangedEvent` (famille inconnue lue `nil`, `concerns(userId:scope:)`), `RelationEvents.settingsChanged` ;
+  `CircleReceptionBlockViewModel` (`person`, ignoré pendant une écriture d'ici), `ProfileBatteryViewModel` (`battery`) et
+  `ProfilePhoneReachabilityViewModel` (`phone-reachability`) relisent la route de leur famille pour CETTE personne ; un
+  partage devenu actif retire l'offre au Proche. Android — `RelationSettingsChanged.kt` (`:core:model`, `rereadOnChange`),
+  `RelationSocketEventsManager.settingsChanged`, le ViewModel de la fiche et les sections batterie / injoignabilité par
+  `LocalRelationSettingsChanges` (fourni par `MainActivity`).
+- Garde de parité : l'entrée `relation:settings-changed` quitte `ASYMETRIES` ; cliquets des formes de charge relevés
+  (Android 164, iOS 194, décodeurs manuels 53 et 17).
+- Témoins : SDK (fil, famille inconnue, `concerns`), app iOS (bonne personne + bonne famille relit, autre non, l'abonnement
+  atteint la fiche), Android (`:core:model`, `RelationSocketEventsManagerTest`, `CircleReceptionBlockViewModelTest`).
+  Swift et l'Android hors `:core:model` se prouvent par la CI de la PR.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.

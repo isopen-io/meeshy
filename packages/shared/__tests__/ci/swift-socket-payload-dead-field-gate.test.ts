@@ -123,6 +123,7 @@ describe("ce que le miroir SWIFT DÉCLARE et que le contrat ne porte nulle part"
         return mirror !== undefined && mirror.customDecoder && mirror.file.includes('/Sockets/');
       })
       .sort();
-    expect(manual.length, `types de fil à init(from:) manuel : ${manual.join(', ')}`).toBe(16);
+    // 17 le 2026-12-06 : RelationSettingsChangedEvent (#22123), famille inconnue lue `nil`.
+    expect(manual.length, `types de fil à init(from:) manuel : ${manual.join(', ')}`).toBe(17);
   });
 });
