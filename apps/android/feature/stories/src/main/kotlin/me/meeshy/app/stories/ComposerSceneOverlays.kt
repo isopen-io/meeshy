@@ -213,6 +213,8 @@ internal fun ScenePublishSocle(
     canPublish: Boolean,
     onPublish: () -> Unit,
     chevron: (@Composable () -> Unit)?,
+    isPublishing: Boolean = false,
+    showsPublish: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -302,6 +304,7 @@ internal fun ComposerSceneTool.glyph(): ImageVector = when (this) {
     ComposerSceneTool.STICKER -> MeeshyIcons.EmojiFilled
     ComposerSceneTool.SOUND -> MeeshyIcons.MusicNote
     ComposerSceneTool.DRAWING -> MeeshyIcons.Scribble
+    ComposerSceneTool.CAMERA -> MeeshyIcons.Camera
     ComposerSceneTool.BACKGROUND -> MeeshyIcons.Palette
     ComposerSceneTool.MENTION -> MeeshyIcons.Mention
     ComposerSceneTool.PLACE -> MeeshyIcons.Location
@@ -316,6 +319,7 @@ internal fun ComposerSceneTool.labelRes(): Int? = when (this) {
     ComposerSceneTool.STICKER -> R.string.composer_rail_sticker
     ComposerSceneTool.SOUND -> R.string.composer_rail_sound
     ComposerSceneTool.DRAWING -> R.string.stories_composer_draw
+    ComposerSceneTool.CAMERA -> R.string.composer_rail_camera
     ComposerSceneTool.BACKGROUND -> R.string.composer_rail_background
     ComposerSceneTool.MENTION -> R.string.composer_rail_mention
     ComposerSceneTool.PLACE -> R.string.composer_rail_place
@@ -330,6 +334,7 @@ internal fun ComposerSceneTool.railTitleRes(): Int? = when (this) {
     ComposerSceneTool.STICKER -> R.string.composer_rail_title_sticker
     ComposerSceneTool.SOUND -> R.string.composer_rail_title_sound
     ComposerSceneTool.DRAWING -> R.string.composer_rail_title_drawing
+    ComposerSceneTool.CAMERA -> R.string.composer_rail_camera
     ComposerSceneTool.BACKGROUND -> R.string.composer_rail_title_background
     ComposerSceneTool.MENTION -> R.string.composer_rail_title_mention
     ComposerSceneTool.PLACE -> R.string.composer_rail_title_place

@@ -509,6 +509,7 @@ private fun rememberSceneToolAction(
             ComposerSceneTool.STICKER -> openStickers()
             ComposerSceneTool.SOUND -> doors.onOpenSoundShelf()
             ComposerSceneTool.DRAWING -> viewModel.onEnterDrawingMode()
+            ComposerSceneTool.CAMERA -> Unit
             ComposerSceneTool.BACKGROUND -> viewModel.onBackgroundTool()
             ComposerSceneTool.MENTION -> more.onOpenSheet(StoryComposerSheet.MENTION)
             ComposerSceneTool.PLACE -> more.onOpenSheet(StoryComposerSheet.PLACE)

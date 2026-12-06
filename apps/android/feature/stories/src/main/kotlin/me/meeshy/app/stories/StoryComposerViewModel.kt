@@ -784,6 +784,7 @@ class StoryComposerViewModel @Inject constructor(
         const val REPOSITIONED_BANNER_MILLIS = 4_000L
         /** Plafond de la passerelle (`mentions.max(50)`) : au-delà, toute la story serait refusée. */
         const val MAX_MENTIONS = 50
+        const val PUBLISH_FAILED = "publish-failed"
         const val MEDIA_FAILED = "Couldn't attach that media"
         const val MEDIA_UNUSABLE = "That media couldn't be attached"
         const val MEDIA_LIMIT = "You can attach up to ${StoryComposerDraft.MAX_MEDIA} items"

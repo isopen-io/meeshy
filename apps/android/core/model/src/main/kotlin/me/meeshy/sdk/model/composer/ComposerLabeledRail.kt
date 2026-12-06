@@ -12,5 +12,6 @@ object ComposerLabeledRail {
     val tools: List<ComposerSceneTool> = tools(writesPostText = false)
 
     /** Les outils du rail d'un format : ceux de sa colonne, sans le « ⋯ » que « Plus » remplace (#14457). */
-    fun tools(writesPostText: Boolean): List<ComposerSceneTool> = ComposerSceneTools.column(writesPostText) - ComposerSceneTool.MORE
+    fun tools(writesPostText: Boolean, cameraServed: Boolean = false): List<ComposerSceneTool> =
+        ComposerSceneTools.column(writesPostText, cameraServed) - ComposerSceneTool.MORE
 }

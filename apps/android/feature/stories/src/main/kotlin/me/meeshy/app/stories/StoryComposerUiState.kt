@@ -197,6 +197,8 @@ data class StoryComposerUiState(
             !awaitsSoundUpload &&
             !(editing && uploadProgress.isNotEmpty())
 
+    val showsPublish: Boolean get() = true
+
     /** Le plafond qui bloque la publication, ou `null` : l'écran en dit la raison, il ne grise pas le bouton en silence. */
     internal val publishBlock: StoryPublishBlock?
         get() = deck.publishBlock(StoryComposerDraft.MAX_CHARS, isRepost = !draft.repostOfId.isNullOrBlank())
