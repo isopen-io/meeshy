@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -12,11 +13,11 @@ import androidx.core.view.WindowCompat
 import me.meeshy.ui.component.chrome.StatusBarIconsOverDark
 
 /**
- * **Sous Android 9 et 10, la fenêtre d'un dialogue ne descend pas sous les barres système** (#21926, mesuré sur le S8,
- * API 28) : malgré `FLAG_LAYOUT_NO_LIMITS`, son cadre s'arrête sous la barre d'état et au-dessus de la barre de
- * navigation, et ce qu'on y voit est l'ACTIVITÉ — le fil, son composeur — sous des icônes sombres. Ce que la visionneuse
- * ne peut pas couvrir, l'activité le peint : ses deux barres passent au noir et leurs icônes au clair, le temps que la
- * visionneuse est montée, puis reprennent ce qu'elles étaient.
+ * **Sous Android 9 et 10, la fenêtre d'un dialogue ne couvre pas tout l'écran** (#21926, mesuré sur le S8, API 28) :
+ * malgré `FLAG_LAYOUT_NO_LIMITS`, son cadre s'arrête sous la barre d'état (une bande du fil restait visible au-dessus
+ * de la visionneuse) et au-dessus de la barre de navigation (le composeur transparaissait). Ce que la visionneuse ne peut
+ * pas couvrir, l'activité le voile : sa vue racine reçoit un premier plan noir — qui recouvre aussi le fond de ses barres —
+ * et ses icônes passent au clair, le temps que la visionneuse est montée ; tout reprend ensuite ce qu'il était.
  */
 internal object ViewerHostBars {
     fun paintsHostBars(sdkInt: Int): Boolean = sdkInt < Build.VERSION_CODES.R
@@ -29,22 +30,14 @@ internal fun HostBarsBlackUnderViewer() {
     val view = LocalView.current
     val window = view.context.findHostActivity()?.window ?: return
     DisposableEffect(window) {
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        @Suppress("DEPRECATION")
-        val statusBefore = window.statusBarColor
-        @Suppress("DEPRECATION")
-        val navigationBefore = window.navigationBarColor
+        val decor = window.decorView
+        val controller = WindowCompat.getInsetsController(window, decor)
+        val foregroundBefore = decor.foreground
         val lightNavigationBefore = controller.isAppearanceLightNavigationBars
-        @Suppress("DEPRECATION")
-        window.statusBarColor = Color.BLACK
-        @Suppress("DEPRECATION")
-        window.navigationBarColor = Color.BLACK
+        decor.foreground = ColorDrawable(Color.BLACK)
         controller.isAppearanceLightNavigationBars = false
         onDispose {
-            @Suppress("DEPRECATION")
-            window.statusBarColor = statusBefore
-            @Suppress("DEPRECATION")
-            window.navigationBarColor = navigationBefore
+            decor.foreground = foregroundBefore
             controller.isAppearanceLightNavigationBars = lightNavigationBefore
         }
     }

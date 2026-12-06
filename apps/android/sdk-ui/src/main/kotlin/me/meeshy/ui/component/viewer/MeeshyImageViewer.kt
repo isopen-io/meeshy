@@ -120,7 +120,7 @@ public fun MeeshyImageViewer(
         val shareTitle = stringResource(R.string.viewer_share_outside)
         val positionLabel = stringResource(R.string.viewer_position, pagerState.settledPage + 1, imageUrls.size)
 
-        SystemBarsForViewer(immersive = !chrome.showsChrome)
+        SystemBarsForViewer(immersive = chrome.isImmersive)
 
         LaunchedEffect(pagerState.settledPage, imageUrls) {
             val loader = context.imageLoader
@@ -283,7 +283,7 @@ public fun MeeshyImageViewer(
             }
             if (actions != null) {
                 ImageViewerReactionStrip(
-                    visible = reactionsOpen && chromeVisible,
+                    visible = reactionsOpen && dragProgress == 0f,
                     quickEmojis = actions.quickReactions(),
                     ownReactions = actions.ownReactions(page),
                     onReact = { emoji ->
