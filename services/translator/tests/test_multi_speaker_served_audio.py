@@ -87,3 +87,13 @@ def test_the_multi_speaker_name_passes_the_served_name_guard():
     from utils.audio_file_guard import AUDIO_FILE_NAME_PATTERN
 
     assert AUDIO_FILE_NAME_PATTERN.fullmatch(MULTI_NAME) is not None
+
+
+def test_without_output_dir_the_served_root_stays_the_translator_outputs_audio(monkeypatch):
+    from utils.served_audio_root import served_audio_root, served_translated_audio_dir
+
+    monkeypatch.delenv("OUTPUT_DIR", raising=False)
+    translator_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+    assert os.path.abspath(served_audio_root()) == os.path.join(translator_root, "outputs", "audio")
+    assert served_translated_audio_dir() == served_audio_root() / "translated"
