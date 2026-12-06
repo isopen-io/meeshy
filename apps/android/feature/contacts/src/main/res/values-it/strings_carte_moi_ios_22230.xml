@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ma carte de configuration et ma poignée, iso iOS #22230 (#22199) : clés reprises de Localizable.xcstrings. -->
+<resources>
+    <string name="map_self_status_nobody">Nessuno può vederti</string>
+    <string name="map_self_locating">Ricerca della tua posizione…</string>
+    <string name="map_self_askable">Attiva la posizione per vederti sulla mappa</string>
+    <string name="map_self_refused">Posizione non autorizzata · attivala nelle Impostazioni</string>
+    <string name="map_self_enable">Attiva la mia posizione</string>
+    <string name="map_self_fold">Comprimi la mia scheda</string>
+    <string name="map_self_open">Apri la mia scheda</string>
+    <string name="map_self_battery_level">La mia batteria: %1$s</string>
+    <string name="map_self_settings_action">Impostazioni</string>
+    <string name="map_self_manage">Gestisci</string>
+    <plurals name="map_self_status_seen_by">
+        <item quantity="one">Visibile a %d persona</item>
+        <item quantity="other">Visibile a %d persone</item>
+    </plurals>
+</resources>
