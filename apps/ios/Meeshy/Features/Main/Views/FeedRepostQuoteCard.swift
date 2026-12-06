@@ -96,7 +96,7 @@ struct FeedRepostQuoteCard: View {
             .padding(.vertical, MeeshySpacing.smPlus)
             .background(quoteBackground)
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(ElasticPressButtonStyle())
         .accessibilityLabel(String(localized: "feed.post.original.label", defaultValue: "Publication originale de \(repost.author)", bundle: .main))
         .accessibilityHint(String(localized: "feed.post.original.hint", defaultValue: "Ouvre la publication originale", bundle: .main))
     }

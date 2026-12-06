@@ -111,4 +111,31 @@ final class FloatingDiscsClearanceTests: XCTestCase {
         XCTAssertGreaterThan(FloatingDiscsClearance.topInset(listTop: 220, discs: [disc], leadZone: 200), 0,
                              "en grand texte, la première ligne descend : un disque plus bas la recouvre")
     }
+
+    // MARK: - Après le défilement, les disques cèdent la place (#22115)
+
+    func test_discsYield_whenTheListIsScrolledUnderThem() {
+        XCTAssertTrue(FloatingDiscsClearance.discsYield(listIsAtRest: false, discs: defaultDiscs))
+    }
+
+    func test_discsStay_whenTheListRestsBelowThem() {
+        XCTAssertFalse(FloatingDiscsClearance.discsYield(listIsAtRest: true, discs: defaultDiscs))
+    }
+
+    func test_discsYield_nothing_whenNoDiscFloatsOverTheList() {
+        XCTAssertFalse(FloatingDiscsClearance.discsYield(listIsAtRest: false, discs: []))
+    }
+
+    func test_yieldSignal_holdsWhileAnyListIsAway_andReleasesWhenTheLastComesBack() {
+        let signal = FloatingDiscsYield()
+        let friends = UUID(), circles = UUID()
+
+        signal.list(friends, yields: true)
+        signal.list(circles, yields: true)
+        signal.list(friends, yields: false)
+        XCTAssertTrue(signal.isYielding)
+
+        signal.list(circles, yields: false)
+        XCTAssertFalse(signal.isYielding)
+    }
 }
