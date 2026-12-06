@@ -1,10 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 
 import { closeConversationPreview, conversationPreviewStore, openConversationPreview } from './conversation-preview';
-import { BATTERY_NOTIFICATION_TYPE } from '@meeshy/shared/types/battery-constants';
+import { BATTERY_ASK_NOTIFICATION_TYPE, BATTERY_NOTIFICATION_TYPE } from '@meeshy/shared/types/battery-constants';
 import { PHONE_REACHABILITY_NOTIFICATION_TYPE } from '@meeshy/shared/types/phone-reachability-constants';
 
-import { handBatteryAnnouncer, handPhoneReachabilityAnnouncer, IN_APP_BATTERY_TYPE, IN_APP_PHONE_REACHABILITY_TYPE, inAppBannerStore, offerInAppBanner, shouldShowBanner } from './in-app-banner';
+import {
+  handBatteryAnnouncer,
+  handBatteryAskOpener,
+  handPhoneReachabilityAnnouncer,
+  IN_APP_BATTERY_ASK_TYPE,
+  IN_APP_BATTERY_TYPE,
+  openBatteryAskNotification, IN_APP_PHONE_REACHABILITY_TYPE, inAppBannerStore, offerInAppBanner, shouldShowBanner } from './in-app-banner';
 import { announceBatteryNotification } from '@/lib/battery/battery-pill';
 import { announcePhoneReachabilityNotification } from '@/lib/phone-reachability/phone-reachability-pill';
 import { bannerPresentation, bannerSwipeOutcome } from './in-app-banner-view';
@@ -197,5 +203,35 @@ describe('le téléphone injoignable d’un Proche, onglet ouvert (#18737)', () 
     offerInAppBanner(unreachable(), { pathname: '/c' });
     expect(inAppBannerStore.getState().current).toBeNull();
     expect(pillAnnouncementStore.getState().queue).toEqual([]);
+  });
+});
+
+describe('« Tu as la charge ? », onglet ouvert (spec 2026-12-06)', () => {
+  test('le type écrit dans la première peinture est celui que la passerelle sert', () => {
+    expect(IN_APP_BATTERY_ASK_TYPE).toBe(BATTERY_ASK_NOTIFICATION_TYPE);
+  });
+
+  const ask = (partial: Partial<NotificationRecord> = {}) =>
+    record({ type: 'device_battery_ask', title: 'Ada demande si tu as la charge', content: '', context: {}, metadata: { batteryKind: 'ask', askId: 'a'.repeat(32) }, ...partial });
+
+  test('ne descend pas en bannière : elle ouvre la modale Oui / Non', () => {
+    inAppBannerStore.getState().dismiss();
+    const opened: NotificationRecord[] = [];
+    const release = handBatteryAskOpener((notification) => void opened.push(notification));
+    offerInAppBanner(ask(), { pathname: '/' });
+    release();
+    expect(inAppBannerStore.getState().current).toBeNull();
+    expect(opened).toHaveLength(1);
+  });
+
+  test('déjà lue, elle n’ouvre rien en arrivant ; touchée dans la cloche, elle ouvre la modale', () => {
+    const opened: NotificationRecord[] = [];
+    const release = handBatteryAskOpener((notification) => void opened.push(notification));
+    offerInAppBanner(ask({ state: { isRead: true, createdAt: NOW.toISOString() } }), { pathname: '/' });
+    expect(opened).toHaveLength(0);
+    expect(openBatteryAskNotification(ask({ state: { isRead: true, createdAt: NOW.toISOString() } }))).toBe(true);
+    expect(openBatteryAskNotification(record({}))).toBe(false);
+    release();
+    expect(opened).toHaveLength(1);
   });
 });

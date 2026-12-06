@@ -52,7 +52,7 @@ export type BatteryBadge = {
   readonly spoken: string;
 };
 
-export function batteryBadgeOf(state: BatteryReaderState, language: InterfaceLanguage): BatteryBadge {
+export function batteryBadgeOf(state: Pick<BatteryReaderState, 'phase' | 'level' | 'charging'>, language: InterfaceLanguage): BatteryBadge {
   const tone = batteryToneOf(state);
   const level = String(state.level);
   const spoken =
