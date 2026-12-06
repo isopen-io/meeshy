@@ -10,8 +10,12 @@ import {
   type StoryReactionPlan,
 } from '@/lib/stories/reaction';
 
+import { translate } from '@/lib/i18n-catalog';
+import type { InterfaceLanguage } from '@/lib/interface-language';
+
 import { newClientMessageId } from './client-message-id';
 import type { DataSource } from './config';
+import { dailyGestureLimitOf, dailyGestureLimitText, type DailyGestureLimit } from './daily-gesture-limit';
 import type { ApiResult, HttpTransport } from './http';
 import { outcomeOf } from './outcome';
 import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
@@ -36,6 +40,8 @@ import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './s
  *
  * ISSUES, même grammaire que les gestes du fil :
  *  - succès : l'optimiste reflète déjà la réalité ;
+ *  - LIMITE DU JOUR (`429` + `DAILY_REACTION_LIMIT`, #22300) : l'optimiste est
+ *    DÉFAIT et la limite DITE avec son heure — même refus que le cœur du Flux ;
  *  - panne PASSAGÈRE (réseau, 5xx, 408/425/429 — `outcomeOf`) : l'optimiste
  *    RESTE, ANNONCÉ. Aucune promesse de rejeu (la file de reprise est #5868) ;
  *  - refus PERMANENT : l'optimiste est DÉFAIT et l'échec annoncé.
@@ -48,14 +54,16 @@ export type StoryReactionDeps = {
 
 /** Une CLÉ de catalogue, jamais un texte traduit — seule la surface qui
  * annonce connaît la langue d'interface. */
-export type StoryReactionMessageKey = 'feed.like.error' | 'feed.gesture.pending';
+export type StoryReactionMessageKey = 'feed.like.error' | 'feed.gesture.pending' | 'post.daily_limit.reaction.untimed';
 
 export const STORY_REACTION_FAILED: StoryReactionMessageKey = 'feed.like.error';
 export const STORY_REACTION_PENDING: StoryReactionMessageKey = 'feed.gesture.pending';
+/** La limite du jour SANS heure — la phrase juste pour qui ne lit que la clé. */
+export const STORY_REACTION_DAILY_LIMIT: StoryReactionMessageKey = 'post.daily_limit.reaction.untimed';
 
 export type StoryReactionResult =
   | { readonly ok: true; readonly notice?: StoryReactionMessageKey }
-  | { readonly ok: false; readonly message: StoryReactionMessageKey };
+  | { readonly ok: false; readonly message: StoryReactionMessageKey; readonly dailyLimit?: DailyGestureLimit };
 
 /** UN geste à la fois par story ET par emoji — un second tap pendant l'appel
  * enverrait un `DELETE` qui croiserait le `POST` encore en route (miroir
@@ -138,6 +146,11 @@ export async function performStoryReaction(params: {
     const result = await sendStoryReaction(deps, { storyId, emoji, plan }).catch(() => null);
     if (result === null) return { ok: true, notice: STORY_REACTION_PENDING };
     if (result.ok) return { ok: true };
+    const dailyLimit = dailyGestureLimitOf(result);
+    if (dailyLimit !== null) {
+      apply(plan === 'add' ? 'remove' : 'add');
+      return { ok: false, message: STORY_REACTION_DAILY_LIMIT, dailyLimit };
+    }
     if (outcomeOf(result) !== 'permanent') return { ok: true, notice: STORY_REACTION_PENDING };
 
     /* UN RETRAIT REFUSÉ EN 404 EST UNE RÉCONCILIATION, pas un échec : la
@@ -182,6 +195,13 @@ export function viewerReactedToStory(
 export function storyReactionAnnouncement(result: StoryReactionResult): StoryReactionMessageKey | null {
   if (!result.ok) return result.message;
   return result.notice ?? null;
+}
+
+/** La PHRASE de l'annonce : la limite du jour avec son heure de reprise (#22300), sinon celle de la clé. */
+export function storyReactionAnnouncementText(language: InterfaceLanguage, result: StoryReactionResult): string | null {
+  if (!result.ok && result.dailyLimit !== undefined) return dailyGestureLimitText(language, result.dailyLimit);
+  const key = storyReactionAnnouncement(result);
+  return key === null ? null : translate(language, key);
 }
 
 /*

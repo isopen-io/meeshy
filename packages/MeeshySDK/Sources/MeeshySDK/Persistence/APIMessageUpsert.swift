@@ -76,15 +76,19 @@ enum APIMessageUpsert {
             quotedDeletedAt: try MessagePersistenceActor.deletedAtOfQuotedMessage(api.replyToId, in: db)
         )
         let changedConversationId: String?
+        let settled: MessageRecord
         if let existing = try existingRecord(for: api, in: db) {
             let updated = merged(existing, api: api, columns: incoming, reply: reply, pending: pending)
             let written = try persistMerged(updated, before: existing, api: api, in: db)
             changedConversationId = written ? api.conversationId : nil
+            settled = updated
         } else {
-            try persistInserted(inserted(api: api, columns: incoming, reply: reply), api: api, in: db)
+            let record = inserted(api: api, columns: incoming, reply: reply)
+            try persistInserted(record, api: api, in: db)
             changedConversationId = api.conversationId
+            settled = record
         }
-        try persistTranslations(for: api, in: db)
+        try persistTranslations(for: api, row: settled, in: db)
         return changedConversationId
     }
 
