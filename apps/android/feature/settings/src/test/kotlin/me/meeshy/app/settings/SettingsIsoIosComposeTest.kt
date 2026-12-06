@@ -45,6 +45,22 @@ class SettingsIsoIosComposeTest {
     }
 
     @Test
+    fun `la rangee notifications se lit sans phrase d explication, comme iOS`() {
+        val rows = me.meeshy.sdk.model.settings.SettingsHubCatalog.sections()
+            .first { it.id == me.meeshy.sdk.model.settings.SettingsHubSectionId.NOTIFICATIONS }.rows
+        compose.setContent { MeeshyTheme { SettingsNotificationsSection(rows) {} } }
+
+        compose.onNodeWithText("Sounds, vibrations and what you're notified about").assertDoesNotExist()
+    }
+
+    @Test
+    fun `l epure garde les explications du hub sous leur budget - aucune cle d aide pour notifications ni suppression`() {
+        val keys = Tree.entriesOf(null).keys
+        assertThat(keys).doesNotContain("settings_notifications_open_hint")
+        assertThat(keys).doesNotContain("settings_delete_account_hint")
+    }
+
+    @Test
     fun `supprimer le compte est un bouton seul qui ouvre la suppression`() {
         var opened = 0
         compose.setContent { MeeshyTheme { SettingsDeleteAccountButton(enabled = true) { opened++ } } }
