@@ -85,6 +85,13 @@ struct ProfileQuickComposer: View {
             externalHasContent: !model.pieces.isEmpty,
             onPhotoLibrary: model.offersAttachments ? { picksPhotos = true } : nil,
             onFilePicker: model.offersAttachments ? { importsFiles = true } : nil,
+            onIngest: { ingests in
+                guard model.offersAttachments else { return }
+                for ingest in ingests {
+                    guard case .file(let url, _, _) = ingest else { continue }
+                    if let piece = ProfileQuickPieceImport.piece(from: url) { model.add(piece) }
+                }
+            },
             injectedEmoji: $emojiToInject,
             hideEphemeral: true,
             hideBlur: true,
