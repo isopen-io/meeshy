@@ -1447,3 +1447,8 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Chaînes : 12 clés iOS adoptées, 3 android-only (`community_report_menu`, `_title`, `_not_found`), sept langues ; `xcstrings_to_android.py --check` vert. Le jour où iOS (#21974) crée ses clés, ces trois-là passent en `adopted`.
 - Témoins : `CommunityAccessTest` (+2, 1 réécrit), `ReportRepositoryTest` (+2), `CommunityDetailViewModelTest` (+5), `CommunityFrenchLabelsTest` (+1). Preuve par `android.yml` seulement (`jvm-check` bloqué en conteneur par le proxy sur `build-artifacts.signal.org`).
 - PR #22063.
+
+## 2026-12-06 — réveil 09:37 UTC
+
+- Début du run : une PR de la routine ouverte, #22089 (#21975, web), qui n'attend plus que le feu vert du porteur (rouges étrangers) : non touchée. #21974 (iOS) cédé : la branche vivante `claude/ios-ui-feed` retire le menu du détail que ce lot devait étendre.
+- Lot : #20704, passerelle seule — un geste groupé plus gros que le plafond horaire ou journalier de l'acteur n'est plus refusé par un 429 qui promet un réessai impossible.
