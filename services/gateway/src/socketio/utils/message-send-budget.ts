@@ -71,7 +71,7 @@ import type { MessageRateLimitScope } from './message-ack-shaping.js';
  */
 export type MessageSendBudgetLimiter = {
   spend(key: string, config: RateLimitConfig): Promise<RateLimitSpend>;
-  giveBack(key: string, config: RateLimitConfig, spentWindow: number): Promise<void>;
+  giveBack(key: string, config: RateLimitConfig, spent: RateLimitSpend): Promise<void>;
 };
 
 export type MessageSendBudgetRefusal = {
@@ -143,11 +143,11 @@ export async function spendMessageSendBudget(input: {
       const replay = await limiter.spend(actorKey, SOCKET_RATE_LIMITS.MESSAGE_SEND_REPLAY);
       if (!replay.allowed) return;
 
-      await limiter.giveBack(actorKey, SOCKET_RATE_LIMITS.MESSAGE_SEND, account.window);
+      await limiter.giveBack(actorKey, SOCKET_RATE_LIMITS.MESSAGE_SEND, account);
       await limiter.giveBack(
         conversationKey,
         SOCKET_RATE_LIMITS.MESSAGE_SEND_PER_CONVERSATION,
-        conversation.window
+        conversation
       );
     }),
   };

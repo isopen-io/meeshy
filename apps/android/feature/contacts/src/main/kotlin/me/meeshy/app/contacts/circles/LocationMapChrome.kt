@@ -41,6 +41,9 @@ import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
 import me.meeshy.ui.component.kit.MeeshyGlassButtonRecipe
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyNote
+import me.meeshy.ui.component.kit.MeeshyNoteKind
+import me.meeshy.ui.component.kit.MeeshyNoteLead
 import me.meeshy.ui.component.kit.LocalMeeshyGlassTone
 import me.meeshy.ui.component.kit.inkColor
 import me.meeshy.ui.component.meeshyPresenceDotColor
@@ -66,6 +69,8 @@ internal fun UnifiedMapChrome(
     plan: LocationMapStagePlan,
     pins: List<SharedLocationPin>,
     isLayered: Boolean,
+    isLocationRefused: Boolean,
+    notices: List<UnifiedMapNotice>,
     onClose: () -> Unit,
     onToggleKind: (PublicationKind) -> Unit,
     onCycleMode: () -> Unit,
@@ -80,6 +85,7 @@ internal fun UnifiedMapChrome(
                 Icon(MeeshyIcons.ChevronDown, null, Modifier.size(size))
             }
             MapKindChips(enabled = publications.enabled, onToggle = onToggleKind)
+            MapNotices(notices)
         }
         if (plan.rail.isNotEmpty()) {
             MapPeopleRail(plan.rail, pins, onMe, onPerson, Modifier.align(Alignment.CenterStart))
@@ -94,9 +100,28 @@ internal fun UnifiedMapChrome(
                 onClick = onLayers,
                 kind = if (isLayered) MeeshyGlassButtonKind.Active else null,
             ) { size -> Icon(MeeshyIcons.Layers, null, Modifier.size(size)) }
-            MeeshyGlassButton(label = stringResource(R.string.location_map_recenter), onClick = onLocate) { size ->
-                Icon(MeeshyIcons.MyLocation, null, Modifier.size(size))
-            }
+            MeeshyGlassButton(
+                label = stringResource(if (isLocationRefused) R.string.map_locate_refused else R.string.map_locate),
+                onClick = onLocate,
+            ) { size -> Icon(if (isLocationRefused) MeeshyIcons.LocationOff else MeeshyIcons.MyLocation, null, Modifier.size(size)) }
+        }
+    }
+}
+
+/**
+ * LES BANNIÈRES D'ÉTAT, iso `UnifiedMapNoticeStack` (iOS) : elles disent et s'annoncent, la carte reste dessous, entière.
+ * Ici, l'accès à ma position refusé ; la carte marche sans lui.
+ */
+@Composable
+internal fun MapNotices(notices: List<UnifiedMapNotice>) {
+    notices.forEach { notice ->
+        when (notice) {
+            UnifiedMapNotice.LOCATION_REFUSED -> MeeshyNote(
+                text = stringResource(R.string.map_notice_location_refused),
+                kind = MeeshyNoteKind.Info,
+                lead = MeeshyNoteLead.Icon(MeeshyIcons.LocationOff),
+                announces = true,
+            )
         }
     }
 }
