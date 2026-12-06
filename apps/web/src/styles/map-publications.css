@@ -78,7 +78,7 @@
   padding: 2px 8px;
   overflow: hidden;
   border-radius: 9999px;
-  background: color-mix(in srgb, var(--color-ios-surface) 88%, transparent);
+  background: var(--color-ios-surface);
   color: var(--color-ios-ink);
   font-size: 12px;
   font-weight: 700;

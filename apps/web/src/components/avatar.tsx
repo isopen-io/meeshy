@@ -22,6 +22,7 @@ import type { ListeningBand } from '@/lib/now-playing/listening-band';
 import { ListeningMarquee } from './listening-marquee';
 import type { BatteryBadge } from '@/lib/battery/battery-view';
 import type { PhoneUnreachableBadge } from '@/lib/phone-reachability/phone-reachability-view';
+import { AvatarCircleBadge, type AvatarCircle } from './avatar-circle-badge';
 import { AvatarBatteryBadge } from './battery-glyph';
 import { AvatarPhoneUnreachableBadge } from './phone-reachability-glyph';
 
@@ -253,6 +254,12 @@ type AvatarProps = {
    * d'écran l'entend avec le nom. Absent (le téléphone répond, non partagé) : rien.
    */
   unreachable?: PhoneUnreachableBadge;
+  /**
+   * **SON CERCLE** (spec 2026-12-06 § 3, iso iOS #20178) — le niveau servi de mon lien avec la personne
+   * (`useAvatarCircle`) : une pastille EN BAS À GAUCHE, que le lecteur d'écran entend avec le nom. Absent (hors
+   * cercle, soi, un groupe) : rien.
+   */
+  circle?: AvatarCircle;
 };
 
 /**
@@ -319,6 +326,7 @@ function renderAvatar({
   listening,
   battery,
   unreachable,
+  circle,
 }: Omit<AvatarProps, 'ring'>, storyRingSeparated = false) {
   const showsImage = src !== undefined && src !== '';
   const resolvedSrc = showsImage ? attachmentSrc(src) : undefined;
@@ -341,7 +349,8 @@ function renderAvatar({
     name === undefined || humeur === undefined
       ? name
       : translate(currentInterfaceLanguage(), 'a11y.avatar.mood', { name, mood: humeur });
-  const heard = named === undefined || listening === undefined ? named : `${named}, ${listening.spoken}`;
+  const circled = named === undefined || circle === undefined ? named : `${named}, ${circle.spoken}`;
+  const heard = circled === undefined || listening === undefined ? circled : `${circled}, ${listening.spoken}`;
   const device = unreachable?.spoken ?? battery?.spoken;
   const spoken = heard === undefined || device === undefined ? heard : `${heard}, ${device}`;
 
@@ -399,6 +408,7 @@ function renderAvatar({
       </span>
       {listening === undefined ? null : <ListeningMarquee band={listening} size={size} />}
       {unreachable !== undefined ? <AvatarPhoneUnreachableBadge size={size} /> : battery === undefined ? null : <AvatarBatteryBadge badge={battery} size={size} />}
+      {circle === undefined ? null : <AvatarCircleBadge circle={circle} size={size} />}
       {humeur === undefined ? (
         /* `data-presence` — L'ANCRE de la pastille (revue #5935) : elle porte
            l'ÉTAT servi (`here`/`online`/`away`/`idle`), donc « point VERT » se

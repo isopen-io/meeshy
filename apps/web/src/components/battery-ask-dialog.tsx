@@ -14,7 +14,7 @@ import { DIALOG_MOTION_STYLE, useDialogExit } from '@/lib/view/dialog-exit';
 import { initialsOf } from '@/lib/view/conversation';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
-import { Avatar } from './avatar';
+import { PeerAvatar } from './peer-avatar';
 
 /**
  * **« X DEMANDE SI TU AS LA CHARGE »** (spec 2026-12-06 § 2) — la modale du destinataire : l'avatar du demandeur
@@ -88,7 +88,9 @@ export function BatteryAskDialog({
         >
           <span aria-hidden="true">×</span>
         </button>
-        <Avatar
+        <PeerAvatar
+          presenceKey={ask.asker.id}
+          ringRef={null}
           initials={initialsOf(name)}
           color={authorAccentColor(ask.asker.id, name)}
           size={ASKER_AVATAR}
