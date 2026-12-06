@@ -18,6 +18,7 @@ enum class EmptyStateCopy {
     ColdTitle,
     NewConversation,
     SearchNoResultsTitle,
+    SearchEverywhere,
 }
 
 /**

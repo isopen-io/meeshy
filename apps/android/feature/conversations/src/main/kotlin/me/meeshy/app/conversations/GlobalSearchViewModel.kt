@@ -269,6 +269,10 @@ class GlobalSearchViewModel @Inject constructor(
         setQuery(query)
     }
 
+    fun submit() {}
+
+    fun startWith(query: String) {}
+
     fun onResultTapped() {
         _effects.trySend(GlobalSearchEffect.Haptic)
     }

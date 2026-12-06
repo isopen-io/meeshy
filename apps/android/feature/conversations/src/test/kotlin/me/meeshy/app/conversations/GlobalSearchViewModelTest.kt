@@ -158,21 +158,106 @@ class GlobalSearchViewModelTest {
         verify(exactly = 1) { repository.search(any(), any(), any(), any()) }
     }
 
-    // Seule une recherche COMMISE (debounce ecoule, requete partie) entre dans
-    // l'historique — les frappes intermediaires n'y laissent aucune trace.
+    // #22357 — comme iOS (`GlobalSearchView` :94-97, :452, :586-620), l'historique ne retient que ce que
+    // l'utilisateur a VALIDE : la touche Rechercher, un resultat touche, une recherche recente relancee. Une pause
+    // de frappe n'y laisse rien, sinon « bel » puis « belva » s'y empilent.
     @Test
-    fun `only committed searches enter the recent history`() = runTest(dispatcher) {
+    fun `a pause while typing never enters the recent history`() = runTest(dispatcher) {
         stubSearch(GlobalSearchResults())
         val vm = viewModel()
         vm.setQuery("bel")
-        advanceTimeBy(100)
+        advanceUntilIdle()
         vm.setQuery("belva")
         advanceUntilIdle()
-        assertThat(vm.state.value.recentSearches).containsExactly("belva")
+        assertThat(vm.state.value.recentSearches).isEmpty()
+    }
 
+    @Test
+    fun `the keyboard search key records the trimmed query`() = runTest(dispatcher) {
+        stubSearch(GlobalSearchResults())
+        val vm = viewModel()
+        vm.setQuery("  belva ")
+        vm.submit()
+        advanceUntilIdle()
+        assertThat(vm.state.value.recentSearches).containsExactly("belva")
+        verify(exactly = 1) { repository.search(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `submitting a query below the threshold records nothing`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.setQuery("b")
+        vm.submit()
+        advanceUntilIdle()
+        assertThat(vm.state.value.recentSearches).isEmpty()
+    }
+
+    @Test
+    fun `tapping a result records the query that found it`() = runTest(dispatcher) {
+        stubSearch(GlobalSearchResults())
+        val vm = viewModel()
+        vm.setQuery("belva")
+        advanceUntilIdle()
+        vm.onResultTapped()
+        advanceUntilIdle()
+        assertThat(vm.state.value.recentSearches).containsExactly("belva")
+    }
+
+    @Test
+    fun `tapping a user records the query that found them`() = runTest(dispatcher) {
+        stubSearch(GlobalSearchResults())
+        val vm = viewModel()
+        vm.setQuery("belva")
+        advanceUntilIdle()
+        vm.onUserTapped("u1")
+        advanceUntilIdle()
+        assertThat(vm.state.value.recentSearches).containsExactly("belva")
+    }
+
+    @Test
+    fun `a recent search relaunched goes back to the top of the history`() = runTest(dispatcher) {
+        stubSearch(GlobalSearchResults())
+        val vm = viewModel()
+        listOf("alpha", "belva").forEach { vm.setQuery(it); vm.submit(); advanceUntilIdle() }
+        vm.relaunchRecentSearch("alpha")
+        advanceUntilIdle()
+        assertThat(vm.state.value.recentSearches.first()).isEqualTo("alpha")
+    }
+
+    @Test
+    fun `a removed recent search leaves the history`() = runTest(dispatcher) {
+        stubSearch(GlobalSearchResults())
+        val vm = viewModel()
+        vm.setQuery("belva")
+        vm.submit()
+        advanceUntilIdle()
         vm.removeRecentSearch("belva")
         advanceUntilIdle()
         assertThat(vm.state.value.recentSearches).isEmpty()
+    }
+
+    // #22357 — « Chercher partout » depuis la liste transmet la saisie (iOS `GlobalSearchView` :44-46) : la
+    // recherche s'ouvre deja lancee, sans retaper. Une saisie deja presente (retour d'un resultat) n'est pas ecrasee.
+    @Test
+    fun `an initial query from the list runs at once`() = runTest(dispatcher) {
+        stubSearch(GlobalSearchResults())
+        val vm = viewModel()
+        vm.startWith("belva")
+        advanceUntilIdle()
+        assertThat(vm.state.value.query).isEqualTo("belva")
+        assertThat(vm.state.value.resultsQuery).isEqualTo("belva")
+        verify(exactly = 1) { repository.search(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `an initial query never overwrites what is already typed`() = runTest(dispatcher) {
+        stubSearch(GlobalSearchResults())
+        val vm = viewModel()
+        vm.setQuery("alpha")
+        advanceUntilIdle()
+        vm.startWith("belva")
+        advanceUntilIdle()
+        assertThat(vm.state.value.query).isEqualTo("alpha")
     }
 
     // Cache-first : re-chercher un terme deja vu dans la fenetre TTL ressert le

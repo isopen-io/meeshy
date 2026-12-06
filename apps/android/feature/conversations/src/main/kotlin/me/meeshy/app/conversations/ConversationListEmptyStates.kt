@@ -72,6 +72,7 @@ internal fun EmptyStateCard(
     visual: EmptyStateVisual,
     onRetry: () -> Unit,
     onNewConversation: () -> Unit = {},
+    onSearchEverywhere: () -> Unit = {},
 ) {
     val size = visual.stateBlockSize
     val compact = size == MeeshyStateBlockSize.Compact
@@ -108,6 +109,7 @@ private fun EmptyStateGlyph.icon() = when (this) {
 private fun EmptyStateCopy.resId(): Int = when (this) {
     EmptyStateCopy.ErrorMessage -> R.string.conversations_error_subtitle
     EmptyStateCopy.Retry -> R.string.conversations_retry
+    EmptyStateCopy.SearchEverywhere -> R.string.conversations_search_everywhere
     EmptyStateCopy.FilteredTitle -> R.string.conversations_no_results
     EmptyStateCopy.ColdTitle -> R.string.conversations_empty
     EmptyStateCopy.NewConversation -> R.string.empty_states_new_conversation

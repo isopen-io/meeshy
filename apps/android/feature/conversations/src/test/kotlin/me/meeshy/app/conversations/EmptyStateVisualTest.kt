@@ -45,7 +45,7 @@ class EmptyStateVisualTest {
         ).map { EmptyStateVisual.of(it) }
 
         assertThat(EmptyStateVisual::class.java.declaredFields.map { it.name }).doesNotContain("subtitle")
-        assertThat(states.map { it?.cta }).containsExactly(EmptyStateCopy.Retry, null, EmptyStateCopy.NewConversation, null).inOrder()
+        assertThat(states.map { it?.cta }).containsExactly(EmptyStateCopy.Retry, null, EmptyStateCopy.NewConversation, EmptyStateCopy.SearchEverywhere).inOrder()
     }
 
     @Test
@@ -75,14 +75,14 @@ class EmptyStateVisualTest {
     }
 
     @Test
-    fun `search-no-results arm is a compact no-results card with no CTA`() {
+    fun `search-no-results arm is a compact no-results card that offers to search everywhere, like iOS`() {
         val visual = EmptyStateVisual.of(ConversationListContent.SearchNoResults)
 
         assertThat(visual).isEqualTo(
             EmptyStateVisual(
                 glyph = EmptyStateGlyph.SearchNoResults,
                 title = EmptyStateCopy.SearchNoResultsTitle,
-                cta = null,
+                cta = EmptyStateCopy.SearchEverywhere,
                 compact = true,
             ),
         )
