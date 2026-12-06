@@ -26,7 +26,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "attachment-status:updated", "attachment:deleted", "attachment:reaction-added", "attachment:reaction-removed",
         "audio:transcription-failed", "audio:transcription-ready", "audio:translation-failed",
         "audio:translation-ready", "audio:translations-completed", "audio:translations-progressive",
-        "auth:session-revoked", "auth:token-expired", "battery:changed", "battery:cleared", "battery:pull-requested",
+        "auth:session-revoked", "auth:token-expired", "battery:ask-answered", "battery:asked", "battery:changed", "battery:cleared", "battery:pull-requested",
         "blood-distance:cleared", "blood-distance:updated",
         "bring:ring", "bring:stopped", "call-availability:cleared", "call-availability:updated", "call:already-answered", "call:conversation-changed", "call:ended", "call:error",
         "call:force-leave", "call:frame-selected", "call:ice-servers-refreshed", "call:initiated",

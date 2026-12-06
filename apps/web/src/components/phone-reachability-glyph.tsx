@@ -18,7 +18,7 @@ export function PhoneReachabilityGlyph({ reachable, size = 16, ink = 'currentCol
 }
 
 /**
- * **LE TÉLÉPHONE INJOIGNABLE SUR L'AVATAR** (#18737) — à la place de l'icône batterie, en haut côté fin de ligne :
+ * **LE TÉLÉPHONE INJOIGNABLE SUR L'AVATAR** (#18737) — à la place de l'icône batterie, en haut à gauche (début de ligne) :
  * quand les deux sont servis, l'injoignable l'emporte (un téléphone qui ne répond plus en dit plus que sa batterie).
  * Caché tant que le téléphone répond (l'hôte ne le pose que si un état est servi).
  */
@@ -32,7 +32,7 @@ export function AvatarPhoneUnreachableBadge({ size }: { readonly size: number })
       className="pointer-events-none absolute grid place-items-center rounded-chip"
       style={{
         top: -Math.round(size * 0.04),
-        insetInlineEnd: -Math.round(size * 0.1),
+        insetInlineStart: -Math.round(size * 0.1),
         padding: 2,
         background: 'var(--color-ios-surface)',
         boxShadow: '0 0 0 1px color-mix(in srgb, var(--color-ios-ink-3) 30%, transparent)',

@@ -21,6 +21,8 @@ import {
   zonePublications,
   viewRadiusKm,
   type MapPublication,
+  originZones,
+  placePublications,
 } from './publications';
 
 /**
@@ -34,6 +36,8 @@ const publication = (id: string, latitude: number, longitude: number, kind: MapP
   point: { latitude, longitude },
   distanceMeters: null,
   post: { id, type: kind, createdAt: '2026-12-01T00:00:00.000Z' },
+  geoSource: 'PLACE',
+  originCity: null,
 });
 
 describe('quand les épingles de publication se montrent', () => {
@@ -187,5 +191,22 @@ describe('la distance d’une ligne', () => {
     expect(formatDistance('en', 114)).toBe('110 m');
     expect(formatDistance('en', 2_340)).toBe('2.3 km');
     expect(formatDistance('en', 23_400)).toBe('23 km');
+  });
+});
+
+describe('le LIEU et la VILLE d’origine (spec 2026-12-06)', () => {
+  const origin = (id: string, latitude: number, longitude: number, city: string | null): MapPublication => ({ ...publication(id, latitude, longitude), geoSource: 'ORIGIN', originCity: city });
+
+  test('les épingles précises ne portent que les publications plantées à leur lieu', () => {
+    const items = [publication('p1', 48.85, 2.35), origin('o1', 48.9, 2.3, 'Courbevoie')];
+    expect(placePublications(items).map((item) => item.id)).toEqual(['p1']);
+  });
+
+  test('les publications d’une même ville se regroupent en UNE zone, libellée par sa ville', () => {
+    const zones = originZones([origin('o1', 48.9, 2.3, null), publication('p1', 48.85, 2.35), origin('o2', 48.9, 2.3, 'Courbevoie'), origin('o3', 45.8, 4.8, 'Lyon')]);
+    expect(zones.map((zone) => [zone.city, zone.publications.map((item) => item.id)])).toEqual([
+      ['Courbevoie', ['o1', 'o2']],
+      ['Lyon', ['o3']],
+    ]);
   });
 });
