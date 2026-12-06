@@ -11,6 +11,7 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { duoReward } from '@meeshy/shared/utils/game/duo';
 import { levelForUnlocks } from '@meeshy/shared/utils/game/levels';
 import { DUO_INVITES_PER_WEEK, DuoService, roundedPartnerProgress } from '../DuoService';
+import type { CreditGamePoints } from '../GameCredit';
 import { fakeGameDb, seedUser, USER, OTHER, type FakeGameDb } from './fakeGameDb';
 
 const privacy = new Map<string, Record<string, unknown>>();
@@ -30,7 +31,7 @@ const setup = () => {
   const db = fakeGameDb();
   for (const id of [USER, OTHER]) seedUser(db, { engagementScore: SCORE, levelRecord: 20 }, id);
   db.friendRequest.rows.push({ id: 'f', status: 'accepted', senderId: USER, receiverId: OTHER });
-  const creditPoints = jest.fn<(userId: string, points: number, axis: string) => Promise<void>>().mockResolvedValue(undefined);
+  const creditPoints = jest.fn<CreditGamePoints>().mockResolvedValue(undefined);
   const addStars = jest.fn<(userId: string, source: string, now?: Date) => Promise<void>>().mockResolvedValue(undefined);
   const service = new DuoService(db.prisma, { creditPoints, seasons: { addStars: addStars as never } });
   return { db, service, creditPoints, addStars };
@@ -233,7 +234,7 @@ describe('DuoService.expireOld', () => {
     expect(await ctx.service.expireOld(AFTER)).toBe(1);
 
     const solo = duoReward({ level: levelForUnlocks(SCORE), flameDays: 0, mineDone: true, partnerDone: false });
-    expect(ctx.creditPoints.mock.calls).toEqual([[USER, solo.points, 'content.text_message']]);
+    expect(ctx.creditPoints.mock.calls).toEqual([[USER, solo.points, 'content.text_message', { seal: expect.any(Function) }]]);
     expect(ctx.db.gameDuo.rows[0]!.status).toBe('expired');
     expect(ctx.db.gameDuoSlot.rows).toHaveLength(0);
   });
@@ -258,6 +259,53 @@ describe('DuoService.expireOld', () => {
     await ctx.service.expireOld(AFTER);
 
     expect(ctx.db.gameDuo.rows[0]!.inviterPaidAt).toBeNull();
+  });
+
+  /** Le crédit s'écrit, sceau compris, puis sa confirmation se perd (issue de commit incertaine). */
+  const writtenThenLost = (ctx: ReturnType<typeof setup>) =>
+    ctx.creditPoints.mockImplementationOnce(async (_userId, _points, _axis, options) => {
+      await ctx.db.prisma.$transaction(async (tx) => {
+        if (options?.seal && !(await options.seal(tx))) throw new Error('scellé deux fois');
+      });
+      throw new Error('issue de commit incertaine');
+    });
+
+  it('un crédit ÉCRIT dont la confirmation se perd garde sa réclamation : la part reste payée (#22237)', async () => {
+    const ctx = setup();
+    const { signal, target } = await started(ctx);
+    await advance(ctx.service, USER, signal, target);
+    writtenThenLost(ctx);
+
+    await ctx.service.expireOld(AFTER);
+
+    expect(ctx.db.gameDuo.rows[0]!.inviterPaidAt).toEqual(AFTER);
+    expect(ctx.db.gameDuo.rows[0]!.inviterCreditedAt).toEqual(AFTER);
+  });
+
+  it('un passage interrompu après un crédit écrit ne repaie pas la part au passage suivant (#22237)', async () => {
+    const ctx = setup();
+    const { signal, target } = await started(ctx);
+    await advance(ctx.service, USER, signal, target);
+    writtenThenLost(ctx);
+    await ctx.service.expireOld(AFTER);
+    ctx.db.gameDuo.rows[0]!.status = 'active';
+
+    await ctx.service.expireOld(AFTER);
+
+    expect(ctx.creditPoints).toHaveBeenCalledTimes(1);
+  });
+
+  it('le sceau d’une part ne passe qu’une fois : un crédit rejoué ne trouve plus rien à sceller (#22237)', async () => {
+    const ctx = setup();
+    const { signal, target } = await started(ctx);
+    await advance(ctx.service, USER, signal, target);
+    await ctx.service.expireOld(AFTER);
+    const seal = ctx.creditPoints.mock.calls[0]?.[3]?.seal;
+
+    expect(seal).toEqual(expect.any(Function));
+    expect(await ctx.db.prisma.$transaction((tx) => seal!(tx))).toBe(true);
+    expect(await ctx.db.prisma.$transaction((tx) => seal!(tx))).toBe(false);
+    expect(ctx.db.gameDuo.rows[0]!.inviteeCreditedAt ?? null).toBeNull();
   });
 });
 
