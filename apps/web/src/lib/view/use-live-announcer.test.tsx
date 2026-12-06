@@ -215,3 +215,91 @@ describe('useLiveAnnouncer — une région, la dernière annonce gagne (#5814, d
     expect(ANNOUNCEMENT_DURATION_MS).toBe(1500);
   });
 });
+
+/**
+ * LA PORTE QUE LE NETTOYAGE DE DÉMONTAGE NE FERME PAS (#22298).
+ *
+ * `useEffect(() => () => clearTimeout(timerRef.current))` annule le minuteur
+ * d'EXPIRATION — et c'est tout ce qu'il peut annuler. Il ne dit rien de
+ * l'entrée d'ANNONCE : `announce()` est une fermeture que l'hôte a distribuée
+ * à ses sources (`useSend`, `useMessageMenu`, `use-admin-action`, une
+ * quarantaine d'hôtes), et une promesse en vol la tient encore APRÈS que
+ * l'écran a changé. Elle appelle alors `setCurrent` sur un composant disparu
+ * **et réarme un minuteur que plus aucun nettoyage ne viendra annuler** : la
+ * rétention que le doc-comment du nettoyage déclare interdite entre par la
+ * porte voisine, douze lignes au-dessus de lui.
+ *
+ * C'est ce que la CI a mesuré sur « Tests · web » le 2026-12-06 (runs
+ * 47633678199 et 47659054578, `39256 pass, 0 fail, 1 error`, RC=1) :
+ *
+ * ```
+ * ReferenceError: window is not defined
+ *   at resolveUpdatePriority (react-dom-client.development.js:1498)
+ *   at dispatchSetState (react-dom-client.development.js:9512)
+ *   at <anonymous> (apps/web/src/lib/view/use-live-announcer.ts:90:7)
+ * ```
+ *
+ * **La ligne 90 est `setCurrent` du chemin d'ANNONCE, pas l'expiration** — le
+ * relevé de #22298 lisait « un minuteur appelle un setState après le
+ * démontage » et prescrivait de l'annuler : il l'était déjà. Le second run a
+ * de plus emporté un témoin INNOCENT d'un autre fichier
+ * (`components/admin/entity-list.test.tsx`, le lien de la colonne primaire
+ * rendu sans `href`), le rendu abandonné retombant au milieu de ses `act()`.
+ *
+ * Les deux témoins ci-dessous mesurent les deux moitiés du défaut : ce qui
+ * RESTE (un minuteur armé sans propriétaire) et ce qui PART (un rendu
+ * programmé sur un global qui n'a plus de `window`).
+ */
+describe('useLiveAnnouncer — une annonce TARDIVE, arrivée après le démontage, n’existe pas (#22298)', () => {
+  test('une annonce tardive n’arme AUCUN minuteur — rien ne survit à l’écran qui l’a distribuée', () => {
+    const { announce } = monter();
+
+    /* Même registre en mémoire que le témoin de réarmement ci-dessus : le
+       minuteur se lit à ce qui est PROGRAMMÉ, jamais à un temps écoulé. Il est
+       posé APRÈS le montage pour ne compter que les minuteurs de l'annonce. */
+    const pending = new Map<number, () => void>();
+    let nextId = 0;
+    const realSetTimeout = globalThis.setTimeout;
+    const realClearTimeout = globalThis.clearTimeout;
+    globalThis.setTimeout = ((cb: () => void) => {
+      nextId += 1;
+      pending.set(nextId, cb);
+      return nextId;
+    }) as unknown as typeof setTimeout;
+    globalThis.clearTimeout = ((id?: number) => {
+      if (id !== undefined) pending.delete(id);
+    }) as unknown as typeof clearTimeout;
+
+    try {
+      act(() => {
+        root.unmount();
+      });
+      announce('Lien copié'); // La promesse d'une source, résolue trop tard.
+      expect(pending.size).toBe(0);
+    } finally {
+      globalThis.setTimeout = realSetTimeout;
+      globalThis.clearTimeout = realClearTimeout;
+    }
+  });
+
+  test('une annonce tardive ne programme AUCUN rendu — même quand l’environnement DOM a déjà été retiré (la trace exacte de la CI)', () => {
+    const { announce } = monter();
+    act(() => {
+      root.unmount();
+    });
+
+    /* REPRODUCTION FIDÈLE de la condition de la CI, et la seule qui distingue
+       « React abandonne poliment » de « React n'est jamais appelé » : entre la
+       fin d'un fichier de témoins et le suivant, `releaseHappyDomIfRegistered`
+       a retiré `window` du global. Un `setCurrent` qui atteint quand même
+       `dispatchSetState` y lit `window.event` et lève — l'erreur non gérée
+       que bun compte en `error` sans l'attribuer à personne. */
+    const realWindow = globalThis.window;
+    delete (globalThis as { window?: unknown }).window;
+    try {
+      expect(() => announce('Message copié')).not.toThrow();
+    } finally {
+      (globalThis as { window?: unknown }).window = realWindow;
+    }
+  });
+});
