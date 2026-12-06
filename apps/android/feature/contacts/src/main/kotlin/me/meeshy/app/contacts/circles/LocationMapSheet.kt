@@ -7,12 +7,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,10 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import me.meeshy.feature.contacts.R
-import me.meeshy.sdk.model.relation.NearbyCircleFilter
-import me.meeshy.sdk.model.relation.NearbyPlacement
-import me.meeshy.sdk.model.relation.NearbyRules
-import me.meeshy.sdk.model.relation.NearbySort
 import me.meeshy.sdk.model.relation.SharedLocationFreshness
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
@@ -47,12 +43,15 @@ import me.meeshy.ui.component.kit.MeeshyStateBlock
 import me.meeshy.ui.component.kit.MeeshyStateBlockKind
 import me.meeshy.ui.component.kit.MeeshyStateBlockSize
 import me.meeshy.ui.component.kit.MeeshyStateArt
+import me.meeshy.ui.component.meeshyPresenceDotColor
+import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 
 /**
  * LA FEUILLE BASSE de la carte (#18890) : la personne regardée (lieu, fraîcheur, temps restant, itinéraire, partager la
- * mienne), un vide dessiné quand elle ne partage pas, ou — sans personne ciblée — « Autour de toi », du plus près. La feuille
+ * mienne), ou un vide dessiné quand la personne attendue ne partage pas. Sans personne choisie, aucune feuille : le rail
+ * de la carte unifiée tient l'index des personnes (#21929). La feuille
  * est opaque et ancrée (K15) ; le toucher hors d'elle traverse jusqu'à la carte.
  */
 @Composable
@@ -60,12 +59,10 @@ import me.meeshy.ui.theme.MeeshyPalette
 internal fun LocationMapSheet(
     focusUserId: String?,
     displayName: String?,
-    pins: List<SharedLocationPin>,
     selected: SharedLocationPin?,
     updatedAtMillis: Long?,
     actions: LocationMapActions,
     onDirections: (String) -> Unit,
-    onSelect: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val label = selected?.name ?: displayName ?: stringResource(R.string.circles_locations_title)
@@ -80,9 +77,7 @@ internal fun LocationMapSheet(
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             when {
                 selected != null -> PersonSheet(selected, updatedAtMillis, actions, onDirections)
-                focusUserId != null -> NotSharing(displayName.orEmpty(), actions.onShareMine)
-                pins.isEmpty() -> NearbyEmpty()
-                else -> NearbyList(pins, onSelect)
+                else -> NotSharing(displayName.orEmpty(), actions.onShareMine)
             }
         }
     }
@@ -103,7 +98,7 @@ private fun PersonSheet(
             subtitle = withMotion(pin, now, stringResource(precisionRes(pin.precision))),
             size = MeeshyPersonRowSize.Header,
             showsDivider = false,
-            avatar = { InitialsBubble(pin.initials) },
+            avatar = { InitialsBubble(pin.initials, presenceDot = meeshyPresenceDotColor(rememberPresence(pin.userId))) },
         )
         plan.freshness?.let { Freshness(it) }
         Countdown(plan.window, plan.isUrgent)
@@ -197,53 +192,17 @@ private fun NotSharing(name: String, onShareMine: (() -> Unit)?) {
 }
 
 @Composable
-private fun NearbyEmpty() {
-    MeeshyStateBlock(
-        kind = MeeshyStateBlockKind.Empty,
-        title = stringResource(R.string.location_map_nearby_empty),
-        message = stringResource(R.string.location_map_nearby_empty_message),
-        glyph = MeeshyIcons.LocationOff,
-        art = MeeshyStateArt.Glyph,
-        size = MeeshyStateBlockSize.Compact,
-    )
-}
-
-/** « Autour de toi » : les épingles servies, rangées par la règle partagée ; un toucher cadre la personne. */
-@Composable
-private fun NearbyList(pins: List<SharedLocationPin>, onSelect: (String) -> Unit) {
-    val now = rememberNowMillis()
-    val placements = remember(pins, now) {
-        pins.map { NearbyPlacement(it.userId, it.circle, distanceMeters = null, remainingMillis = it.deadlineMillis - now) }
-    }
-    val ordered = remember(placements) {
-        NearbyRules.arranged(placements, NearbyCircleFilter.ALL, NearbySort.ENDING_SOON)
-    }
-    val byId = remember(pins) { pins.associateBy { it.userId } }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            stringResource(R.string.location_map_nearby_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        ordered.mapNotNull { byId[it.id] }.forEach { pin ->
-            val window = SharedLocationWindow.of(pin.deadlineMillis, now)
-            MeeshyPersonRow(
-                title = pin.name ?: stringResource(R.string.circles_locations_someone),
-                subtitle = withMotion(pin, now, stringResource(precisionRes(pin.precision))),
-                meta = remainingText(window),
-                size = MeeshyPersonRowSize.Regular,
-                showsDivider = false,
-                onPress = { onSelect(pin.userId) },
-                avatar = { InitialsBubble(pin.initials) },
+private fun InitialsBubble(initials: String, presenceDot: Color?) {
+    Box(Modifier.size(40.dp)) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(MeeshyPalette.Indigo500), contentAlignment = Alignment.Center) {
+            Text(initials, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+        }
+        presenceDot?.let { dot ->
+            Box(
+                Modifier.align(Alignment.BottomEnd).size(12.dp).clip(CircleShape).background(dot)
+                    .border(2.dp, Color.White, CircleShape),
             )
         }
-    }
-}
-
-@Composable
-private fun InitialsBubble(initials: String) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(MeeshyPalette.Indigo500), contentAlignment = Alignment.Center) {
-        Text(initials, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
     }
 }
 

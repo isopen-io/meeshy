@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,7 +43,13 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
+import me.meeshy.sdk.model.fullscreen.FullscreenOverlay
+import me.meeshy.sdk.model.fullscreen.MediaGalleryAction
+import me.meeshy.sdk.model.fullscreen.MediaGalleryActions
+import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
+import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.R
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
@@ -54,9 +62,12 @@ import me.meeshy.ui.haptics.rememberMeeshyHaptics
  *
  * - The black stage covers the whole screen, system bars included; in immersion (a tap on the
  *   media, [FullscreenChromeState.tappingMedia]) the chrome and the system bars leave.
- * - The chrome is the kit's: the close disc, the ⋯ menu of exits (save, share outside Meeshy —
- *   absent for a protected page, [ImageViewerExits]), the readability scrims, then at the bottom
- *   the author line, the folding caption and the filmstrip that shows the position.
+ * - The chrome is the kit's: the close disc, the ⋯ menu (iOS order: save, picture it, forward, share outside Meeshy —
+ *   absent for a protected page, [ImageViewerExits]) drawn inside the viewer ([ImageViewerMenuHost]), the readability
+ *   scrims, then at the bottom the author line and the folding caption with, on their right, the column of [actions]
+ *   (react, reply, save, forward, picture it — [MediaGalleryActions.rail]), and the filmstrip that shows the position.
+ * - React opens the emoji row in place; reply and picture it close the viewer to reach the composer or the workshop;
+ *   forward lays its sheet over the viewer.
  * - Each page zooms up to ×5 and closes on a swipe down at rest ([ZoomableImagePage]); a page
  *   change gives a light haptic.
  */
@@ -85,6 +96,8 @@ public fun MeeshyImageViewer(
     onImageSaved: ((Result<Unit>) -> Unit)? = null,
     /** Un contenu protégé : fenêtre exclue des captures, aucune copie dans le cache disque d'images. */
     secure: Boolean = false,
+    /** Réagir, Répondre, Transférer, Imager sur la page (#21926) ; `null` : aucune colonne, le menu ⋯ seul porte les sorties. */
+    actions: ImageViewerActions? = null,
 ) {
     if (imageUrls.isEmpty()) return
     ViewerDialog(
@@ -100,14 +113,14 @@ public fun MeeshyImageViewer(
         var chrome by remember { mutableStateOf(FullscreenChromeState.Initial) }
         var dragProgress by remember { mutableFloatStateOf(0f) }
         var busy by remember { mutableStateOf(false) }
-        var menuOpen by remember { mutableStateOf(false) }
+        val menu = rememberImageViewerMenu()
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val haptics = rememberMeeshyHaptics()
         val shareTitle = stringResource(R.string.viewer_share_outside)
         val positionLabel = stringResource(R.string.viewer_position, pagerState.settledPage + 1, imageUrls.size)
 
-        SystemBarsForViewer(immersive = !chrome.showsChrome)
+        SystemBarsForViewer(immersive = chrome.isImmersive)
 
         LaunchedEffect(pagerState.settledPage, imageUrls) {
             val loader = context.imageLoader
@@ -131,6 +144,11 @@ public fun MeeshyImageViewer(
             canSave = onImageSaved != null && GalleryImageSaver.isSupported,
             canShare = true,
         )
+        val offer = actions?.offer(page) ?: AudioFullscreenOffer.None
+        val canSave = ImageViewerExit.Save in exits
+        val railActions = if (actions == null) emptyList() else MediaGalleryActions.rail(offer, canSave = canSave)
+        val menuEntries = MediaGalleryActions.menu(offer, canSave = canSave, canShare = ImageViewerExit.Share in exits)
+        val reactionsOpen = chrome.isOpen(FullscreenOverlay.Reactions) && offer.react
         fun runExit(exit: ImageViewerExit) {
             if (busy) return
             busy = true
@@ -148,6 +166,27 @@ public fun MeeshyImageViewer(
                         if (result.isFailure) haptics.error()
                     }
                 }
+            }
+        }
+
+        fun runAction(action: MediaGalleryAction) {
+            val host = actions
+            when (action) {
+                MediaGalleryAction.REACT -> {
+                    haptics.light()
+                    chrome = chrome.toggling(FullscreenOverlay.Reactions)
+                }
+                MediaGalleryAction.REPLY -> if (host != null) {
+                    haptics.light()
+                    host.reply(page)
+                    leave()
+                }
+                MediaGalleryAction.FORWARD -> host?.forward(page)
+                MediaGalleryAction.IMAGER -> if (host != null) {
+                    host.imager(page)
+                    leave()
+                }
+                MediaGalleryAction.SAVE, MediaGalleryAction.SHARE -> action.asExit()?.let(::runExit)
             }
         }
 
@@ -175,9 +214,9 @@ public fun MeeshyImageViewer(
                     onDismiss = leave,
                     secure = secure,
                     onLongPress = {
-                        if (exits.isNotEmpty()) {
+                        if (menuEntries.isNotEmpty()) {
                             chrome = chrome.revealing()
-                            menuOpen = true
+                            menu.isOpen = true
                         }
                     },
                 )
@@ -195,11 +234,8 @@ public fun MeeshyImageViewer(
             ) {
                 ImageViewerTopBar(
                     onClose = leave,
-                    exits = exits,
+                    menu = menu.takeIf { menuEntries.isNotEmpty() },
                     isBusy = busy,
-                    onExit = ::runExit,
-                    menuOpen = menuOpen,
-                    onMenuOpenChange = { menuOpen = it },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding(),
@@ -213,13 +249,30 @@ public fun MeeshyImageViewer(
                         .navigationBarsPadding(),
                 ) {
                     Column {
-                        ImageViewerMetadataBlock(
-                            author = authors.getOrNull(page)?.takeIf { it.isNotBlank() },
-                            timestamp = timestamps.getOrNull(page)?.takeIf { it.isNotBlank() },
-                            caption = captions.getOrNull(page)?.takeIf { it.isNotBlank() },
-                            captionKey = page,
-                            identity = authorIdentities.getOrNull(page),
-                        )
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Box(Modifier.weight(1f)) {
+                                ImageViewerMetadataBlock(
+                                    author = authors.getOrNull(page)?.takeIf { it.isNotBlank() },
+                                    timestamp = timestamps.getOrNull(page)?.takeIf { it.isNotBlank() },
+                                    caption = captions.getOrNull(page)?.takeIf { it.isNotBlank() },
+                                    captionKey = page,
+                                    identity = authorIdentities.getOrNull(page),
+                                )
+                            }
+                            AnimatedVisibility(
+                                visible = !reactionsOpen,
+                                enter = meeshyReducedFadeIn(),
+                                exit = meeshyReducedFadeOut(),
+                            ) {
+                                ImageViewerActionRail(
+                                    actions = railActions,
+                                    reactionsOpen = reactionsOpen,
+                                    isBusy = busy,
+                                    onAction = ::runAction,
+                                    modifier = Modifier.padding(end = FullscreenChromeDimens.edgeInset, bottom = MeeshySpacing.sm),
+                                )
+                            }
+                        }
                         ImageViewerFilmstrip(
                             thumbnails = imageUrls.indices.map { thumbnailUrls.getOrNull(it) ?: imageUrls[it] },
                             current = page,
@@ -228,6 +281,19 @@ public fun MeeshyImageViewer(
                     }
                 }
             }
+            if (actions != null) {
+                ImageViewerReactionStrip(
+                    visible = reactionsOpen && dragProgress == 0f,
+                    quickEmojis = actions.quickReactions(),
+                    ownReactions = actions.ownReactions(page),
+                    onReact = { emoji ->
+                        actions.react(page, emoji)
+                        haptics.success()
+                        chrome = chrome.closingOverlay()
+                    },
+                )
+            }
+            ImageViewerMenuHost(menu = menu, entries = menuEntries, onSelect = ::runAction)
         }
     }
 }
@@ -241,7 +307,7 @@ private const val STAGE_FADE_ON_DRAG = 0.6f
  */
 @Composable
 internal fun SystemBarsForViewer(immersive: Boolean) {
-    FullScreenDialogWindow()
+    ViewerWindowCoversBars()
     val view = LocalView.current
     val window = (view.parent as? DialogWindowProvider)?.window ?: return
     LaunchedEffect(window, immersive) {
