@@ -101,6 +101,8 @@ private struct FloatingDiscsListTopKey: PreferenceKey {
 /// La dernière mesure du haut de liste, gardée HORS de l'état : la lire à chaque image ne refait aucun rendu.
 private final class FloatingDiscsListTopProbe {
     var measured: CGFloat?
+
+    nonisolated deinit {}
 }
 
 private struct FloatingDiscsClearanceModifier: ViewModifier {

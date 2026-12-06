@@ -248,8 +248,8 @@ final class EpureCerclesContactsTests: XCTestCase {
     func test_personSettings_shown_areOnlyTheOnesWithAnEffect() {
         XCTAssertTrue(CirclePersonSetting.shown(at: .acquaintance).isEmpty, "rien à régler : la section n'est pas rendue")
         XCTAssertEqual(CirclePersonSetting.shown(at: .friend), [.blockBring])
-        XCTAssertEqual(CirclePersonSetting.shown(at: .close), [.blockBring, .talkie, .listening])
-        XCTAssertEqual(CirclePersonSetting.shown(at: .blood), [.blockBring, .talkie, .listening], "la position en direct attend son lot")
+        XCTAssertEqual(CirclePersonSetting.shown(at: .close), [.blockBring, .talkie, .together, .listening])
+        XCTAssertEqual(CirclePersonSetting.shown(at: .blood), [.blockBring, .talkie, .together, .listening], "la position en direct attend son lot")
     }
 
     func test_listeningSetting_saysItsOneSentenceAtRest_andTheDetailBehindAQuestion() throws {

@@ -90,7 +90,7 @@ struct ComposerRecordingPlate: View {
             .foregroundStyle(textColor.opacity(0.65))
             .frame(maxWidth: .infinity, alignment: .leading)
             .offset(x: holdHintShift)
-            .opacity(1 - cancelProgress * 0.6)
+            .opacity(1 - Double(cancelProgress) * 0.6)
             .transition(.opacity)
     }
 
