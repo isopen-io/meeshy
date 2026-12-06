@@ -44,17 +44,28 @@ fun PersonLocationMapRoute(
 @Composable
 internal fun rememberOwnFramePoint(): GeoPoint? {
     val context = LocalContext.current
-    return remember(context) { context.lastKnownOwnPoint() }
+    return remember(context) {
+        context.lastKnownOwnFix()?.let { SharedLocationsMap.ownIfFresh(GeoPoint(it.latitude, it.longitude), it.time, System.currentTimeMillis()) }
+    }
+}
+
+/**
+ * Ma dernière position connue, MÊME ANCIENNE (#21929) : elle ne cadre jamais une personne, mais elle pose la carte
+ * d'ouverture plus près de moi que la région de l'appareil quand rien d'autre n'est connu.
+ */
+@Composable
+internal fun rememberOwnLastKnownPoint(): GeoPoint? {
+    val context = LocalContext.current
+    return remember(context) { context.lastKnownOwnFix()?.let { GeoPoint(it.latitude, it.longitude) } }
 }
 
 @SuppressLint("MissingPermission")
-private fun Context.lastKnownOwnPoint(): GeoPoint? {
+private fun Context.lastKnownOwnFix(): android.location.Location? {
     val granted = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         .any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
     if (!granted) return null
     val manager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
-    val latest = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+    return listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
         .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
-        .maxByOrNull { it.time } ?: return null
-    return SharedLocationsMap.ownIfFresh(GeoPoint(latest.latitude, latest.longitude), latest.time, System.currentTimeMillis())
+        .maxByOrNull { it.time }
 }
