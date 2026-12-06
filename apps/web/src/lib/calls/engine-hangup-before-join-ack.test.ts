@@ -73,7 +73,7 @@ const PATHS: readonly Path[] = [
   },
 ];
 
-describe.each(PATHS)('raccroché pendant l’attente de l’accusé de call:join — $name', (path) => {
+for (const path of PATHS) describe(`raccroché pendant l’attente de l’accusé de call:join — ${path.name}`, () => {
   test('aucun départ avant l’accusé, UN seul départ après, micro et caméra rendus, aucun battement', async () => {
     const ack = deferred<unknown>();
     const { microphone, camera, acquireMedia } = media();

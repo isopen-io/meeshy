@@ -200,6 +200,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   let incomingTimer: unknown = null;
   let generation = 0;
   let screenPicking = false;
+  /** La jointure qui attend l'accusé de `call:join` : un raccroché pendant l'attente lui DOIT son départ (#22196). */
+  let joinInFlight: { readonly callId: string; owed: string | null } | null = null;
 
   const read = (): ActiveCall | null => store.getState().call;
   const write = (call: ActiveCall | null): void => store.setState({ call });
@@ -293,6 +295,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   };
 
   const resetToIdle = (): void => {
+    joinInFlight = null;
     endedTimer = clear(endedTimer);
     stopTimers();
     teardownMedia();
@@ -305,6 +308,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null): void => {
     const call = read();
     if (call === null || call.phase.kind === 'ended') return;
+    joinInFlight = null;
     const retry = session.retry;
     if (call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
     stopTimers();
@@ -455,6 +459,11 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const preview = createEnginePreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => session.iceServers, silenceRing: deps.tones.stop });
 
   const leaveServer = (event: string = CLIENT_EVENTS.CALL_END): void => {
+    if (joinInFlight !== null) {
+      joinInFlight.owed = event;
+      joinInFlight = null;
+      return;
+    }
     const callId = read()?.callId ?? null;
     if (callId === null) return;
     void request(event, { callId });
@@ -583,6 +592,25 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     return true;
   };
 
+  /**
+   * `call:join` attendu ; `null` quand l'appel a été abandonné pendant l'attente (#22196). Le départ
+   * dû part alors UNE fois, après l'accusé, si la passerelle a pu admettre la jointure — jamais avant,
+   * où il croiserait la participation qu'elle crée, ni sur une nouvelle jointure du même appel.
+   */
+  const requestJoin = async (callId: string, stream: MediaStream): Promise<ReturnType<typeof decodeAck> | null> => {
+    const flight: { readonly callId: string; owed: string | null } = { callId, owed: null };
+    joinInFlight = flight;
+    const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings: mediaSettings(stream) }));
+    if (joinInFlight === flight) {
+      joinInFlight = null;
+      return ack;
+    }
+    const current = read();
+    const rejoined = joinInFlight?.callId === callId || (current?.callId === callId && isCallLive(current));
+    if (flight.owed !== null && !rejoined && (ack.ok || ack.code === 'NO_ACK')) void request(flight.owed, { callId });
+    return null;
+  };
+
   const joinExisting = async (request_: JoinCallRequest, callId: string): Promise<void> => {
     const token = generation;
     session.telemetry = markNegotiating(session.telemetry, deps.now());
@@ -590,15 +618,15 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     if (stream !== null && token !== generation) releaseStale(stream);
     if (stream === null || token !== generation) return;
     update((call) => ({ ...call, callId, localStream: stream, cameraOn: stream.getVideoTracks().length > 0, phase: { kind: 'connecting' } }));
-    const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings: mediaSettings(stream) }));
-    if (token !== generation) return;
+    const ack = await requestJoin(callId, stream);
+    if (ack === null || token !== generation) return;
     if (afterJoinAck(ack)) startHeartbeat(callId);
   };
 
   /** « Appeler » une conversation dont l'appel est en cours le REJOINT (#9111) — sans force-leave, qui quitterait sa propre ligne. */
   const joinLive = async (callId: string, stream: MediaStream, token: number): Promise<void> => {
-    const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings: mediaSettings(stream) }));
-    if (token !== generation) return;
+    const ack = await requestJoin(callId, stream);
+    if (ack === null || token !== generation) return;
     update((call) => ({ ...call, callId, phase: { kind: 'connecting' } }));
     if (afterJoinAck(ack)) startHeartbeat(callId);
   };
@@ -741,8 +769,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       return;
     }
     update((current) => ({ ...current, localStream: stream, cameraOn: stream.getVideoTracks().length > 0 }));
-    const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings: mediaSettings(stream) }));
-    if (token !== generation) return;
+    const ack = await requestJoin(callId, stream);
+    if (ack === null || token !== generation) return;
     if (afterJoinAck(ack)) startHeartbeat(callId);
   };
 
