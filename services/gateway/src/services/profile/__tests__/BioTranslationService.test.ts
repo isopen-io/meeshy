@@ -17,9 +17,12 @@ import { bioSourceHash } from '../bioTranslation';
 const AUTEUR = '507f1f77bcf86cd799439011';
 const BIO = 'Je suis une designeuse et je vis à Lyon.';
 
-const monter = () => {
+const monter = (bioActuelle: string | null = BIO) => {
   const zmq = Object.assign(new EventEmitter(), { translateToMultipleLanguages: jest.fn<any>(async () => 'task-1') });
-  const prisma = { $runCommandRaw: jest.fn<any>(async () => ({ ok: 1, n: 1 })) };
+  const prisma = {
+    user: { findUnique: jest.fn<any>(async () => (bioActuelle === null ? null : { bio: bioActuelle })) },
+    $runCommandRaw: jest.fn<any>(async () => ({ ok: 1, n: 1 })),
+  };
   const annonce = jest.fn<any>();
   const service = BioTranslationService.init(prisma as never, zmq as never, annonce);
   return { zmq, prisma, annonce, service };
@@ -48,6 +51,28 @@ describe('#19395 — traduire la bio vers le Prisme d’un lecteur', () => {
     expect(commande).toContain('Sono una designer.');
     expect(commande).toContain(bioSourceHash(BIO));
     expect(annonce).toHaveBeenCalledWith(AUTEUR);
+  });
+
+  it('n’écrit la traduction que sur la bio qu’elle traduit : la garde voyage dans le filtre de l’écriture', async () => {
+    const { zmq, prisma } = monter();
+    zmq.emit('translationCompleted', {
+      type: 'translation_completed', taskId: 't', targetLanguage: 'it', timestamp: 0,
+      result: { messageId: `user-bio:${AUTEUR}:${bioSourceHash(BIO)}`, translatedText: 'Sono una designer.' },
+    });
+    await flush();
+    const [{ updates: [{ q }] }] = prisma.$runCommandRaw.mock.calls[0] as [{ updates: [{ q: Record<string, unknown> }] }];
+    expect(q).toEqual({ _id: { $oid: AUTEUR }, bio: BIO });
+  });
+
+  it('une traduction revenue APRÈS un changement de bio n’écrase rien et n’annonce rien', async () => {
+    const { zmq, prisma, annonce } = monter('Nouvelle bio, réécrite pendant la traduction.');
+    zmq.emit('translationCompleted', {
+      type: 'translation_completed', taskId: 't', targetLanguage: 'it', timestamp: 0,
+      result: { messageId: `user-bio:${AUTEUR}:${bioSourceHash(BIO)}`, translatedText: 'Sono una designer.' },
+    });
+    await flush();
+    expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
+    expect(annonce).not.toHaveBeenCalled();
   });
 
   it('ignore les traductions d’une autre famille', async () => {
