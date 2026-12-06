@@ -88,13 +88,13 @@ final class UnifiedMapScreenActions: ObservableObject {
     private var leave: () -> Void = {}
     private var located: () -> Void = {}
     private let reach: PersonMapReach
-    private let battery: BatteryServiceProviding
+    private let asker: BatteryAsking
 
     nonisolated deinit {}
 
-    init(reach: PersonMapReach = .live, battery: BatteryServiceProviding = BatteryService.shared) {
+    init(reach: PersonMapReach = .live, asker: BatteryAsking? = nil) {
         self.reach = reach
-        self.battery = battery
+        self.asker = asker ?? BatteryAskCenter.live
     }
 
     /// L'écran se présente : ses sources, sa manière de partir, et ce que « autoriser ma position » déclenche.
@@ -171,11 +171,11 @@ final class UnifiedMapScreenActions: ObservableObject {
     }
 
     private func pullBattery(of personId: String) {
-        let battery = battery
+        let asker = asker
         Task {
-            switch await battery.pull(userId: personId) {
-            case .requested, .tooSoon:
-                FeedbackToastManager.shared.showSuccess(BatteryProfileWording.pullRequested)
+            switch await asker.ask(userId: personId) {
+            case .asked, .tooSoon:
+                FeedbackToastManager.shared.showSuccess(BatteryAskWording.requested)
             case .forbidden, .rateLimited, .failed:
                 FeedbackToastManager.shared.showError(UnifiedMapScreenCopy.batteryNotAsked)
             }

@@ -417,7 +417,7 @@ struct FriendRow: View, Equatable {
         // Sa batterie pendant un épisode (#14147) : la capsule en haut à gauche, rien hors épisode.
         .overlay(alignment: .topLeading) {
             if let battery = live.battery {
-                BatteryGlyph(state: battery, size: BatteryLiveGlyph.glyphSize(avatarSize: FriendRowLayout.avatarSize))
+                BatteryGlyph(state: battery, size: BatteryGlyph.size(onAvatar: FriendRowLayout.avatarSize))
                     .equatable()
                     .modifier(AvatarBatteryPlacement(avatarSize: FriendRowLayout.avatarSize))
             }

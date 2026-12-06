@@ -5,7 +5,7 @@ import MeeshySDK
 import MeeshyUI
 
 /// La ligne d'un ami, en valeurs (vue Amis v2, #22468) : la flamme d'amitié, la ligne de détail, ce que VoiceOver en
-/// dit, la place de l'orbite d'écoute ; la flamme à tenir du bouton Amis ; le renommage « Charge de la batterie ».
+/// dit, la place de l'orbite d'écoute ; la flamme à tenir du bouton Amis ; « Demander un relevé » ne s'écrit plus.
 /// Chaque règle se vérifie sans vue : un élément ne paraît que si sa donnée est servie.
 @MainActor
 final class FriendRowContentTests: XCTestCase {
@@ -234,18 +234,20 @@ final class FriendRowContentTests: XCTestCase {
 
     // MARK: - Catalogue
 
-    /// B3 : « Demander un relevé » devient « Charge de la batterie », dans toutes les langues.
-    func test_batteryPullAction_isRenamedInEveryLanguage() throws {
-        XCTAssertEqual(try catalogValue("battery.pull.action", "fr"), "Charge de la batterie")
+    /// B3 : « Demander un relevé » ne s'écrit plus nulle part. `dev` a remplacé l'action par « Tu as la charge ? »
+    /// (la demande visible, mon niveau joint) : la clé du relevé quitte le catalogue, et l'action qui la remplace est
+    /// traduite dans toutes les langues.
+    func test_batteryAction_noLongerSaysRequestAReading_inAnyLanguage() throws {
+        XCTAssertNil(try catalogEntry("battery.pull.action"), "le relevé retiré quitte le catalogue")
+        XCTAssertEqual(try catalogValue("battery.ask.action", "fr"), "Tu as la charge ?")
         let old = ["ar": "طلب قراءة", "de": "Messung anfordern", "en": "Request a reading", "es": "Pedir una lectura",
-                   "it": "Chiedi una lettura", "pt-BR": "Pedir uma leitura"]
+                   "fr": "Demander un relevé", "it": "Chiedi una lettura", "pt-BR": "Pedir uma leitura"]
         for (language, before) in old {
-            let value = try catalogValue("battery.pull.action", language)
+            let value = try catalogValue("battery.ask.action", language)
             XCTAssertFalse(value.isEmpty, language)
             XCTAssertNotEqual(value, before, language)
         }
         let row = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Battery/ProfileBatteryRow.swift"))
-        XCTAssertTrue(row.contains("defaultValue: \"Charge de la batterie\""))
         XCTAssertFalse(row.contains("Demander un relevé"))
     }
 

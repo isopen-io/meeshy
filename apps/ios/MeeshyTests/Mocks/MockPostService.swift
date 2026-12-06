@@ -82,6 +82,9 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     /// et laisse tomber le champ en silence — un test comptant les appels
     /// resterait vert pendant que le consentement disparaît.
     var lastCreateDiscoverabilityPrecision: DiscoverabilityPrecision?
+    /// La ville d'origine remise au terminal complet (spec du 2026-12-06 § 1).
+    var lastCreateOriginPosition: PostOriginPosition?
+    var lastCreateCanvasOriginPosition: PostOriginPosition?
     /// La LÉGENDE par média, observée pour elle-même. L'enregistrer n'est pas
     /// du zèle : un paramètre qu'aucun observatoire ne lit se perd au premier
     /// élargissement suivant, exactement comme celui-ci s'est perdu.
@@ -353,6 +356,27 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
                                 repostOfId: repostOfId, location: location, mentions: mentions)
     }
 
+    /// La ville d'origine : sans cette surcharge, le défaut du protocole la jetterait et elle serait inobservable.
+    func create(content: String?, type: String, visibility: String, visibilityUserIds: [String]?,
+                moodEmoji: String?, mediaIds: [String]?, audioUrl: String?, audioDuration: Int?,
+                originalLanguage: String?,
+                mobileTranscription: MobileTranscriptionPayload?,
+                repostOfId: String?, location: SharedPlace?,
+                mentions: [PostMentionInput]?,
+                allowSoundExtraction: Bool?, mediaAlt: [String: String]?,
+                mediaCaption: [String: String]?,
+                discoverabilityPrecision: DiscoverabilityPrecision?,
+                originPosition: PostOriginPosition?) async throws -> APIPost {
+        lastCreateOriginPosition = originPosition
+        return try await create(content: content, type: type, visibility: visibility,
+                                visibilityUserIds: visibilityUserIds, moodEmoji: moodEmoji,
+                                mediaIds: mediaIds, audioUrl: audioUrl, audioDuration: audioDuration,
+                                originalLanguage: originalLanguage, mobileTranscription: mobileTranscription,
+                                repostOfId: repostOfId, location: location, mentions: mentions,
+                                allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt,
+                                mediaCaption: mediaCaption, discoverabilityPrecision: discoverabilityPrecision)
+    }
+
     /// Surcharge de l'audience NOMMÉE : même raison que ci-dessous — sans
     /// elle, le défaut du protocole rabat l'appel sur la signature sans liste
     /// et `visibilityUserIds` deviendrait inobservable.
@@ -606,6 +630,22 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
                                           repostOfId: repostOfId, mentions: mentions,
                                           allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt,
                                           mediaCaption: mediaCaption)
+    }
+
+    func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?,
+                          visibility: String, visibilityUserIds: [String]?, originalLanguage: String?,
+                          mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?,
+                          allowSoundExtraction: Bool?, mediaAlt: [String: String]?,
+                          mediaCaption: [String: String]?, alsoAsReel: Bool?,
+                          clientMutationId: String?, originPosition: PostOriginPosition?) async throws -> APIPost {
+        lastCreateCanvasOriginPosition = originPosition
+        return try await createCanvasPost(type: type, content: content, storyEffects: storyEffects,
+                                          visibility: visibility, visibilityUserIds: visibilityUserIds,
+                                          originalLanguage: originalLanguage, mediaIds: mediaIds,
+                                          repostOfId: repostOfId, mentions: mentions,
+                                          allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt,
+                                          mediaCaption: mediaCaption, alsoAsReel: alsoAsReel,
+                                          clientMutationId: clientMutationId)
     }
 
     func createWithType(_ type: PostType, content: String, visibility: String,

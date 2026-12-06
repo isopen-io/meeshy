@@ -167,8 +167,8 @@ describe('publishStudioPlan — annulable en vol, idempotent au rejeu (#10316)',
     const gateway = heldGateway();
     const cancel = new AbortController();
     const outcome = publishStudioPlan({ plan, api: gateway.api, kind: 'STORY', visibility: null, language: 'fr', signal: cancel.signal, requestSignal: cancel.signal });
-    await Promise.resolve();
-    await Promise.resolve();
+    /* La ville d'origine se résout avant le départ (spec 2026-12-06) : quelques tours de file, jamais un délai. */
+    for (let turn = 0; turn < 20 && gateway.calls.length === 0; turn += 1) await Promise.resolve();
     expect(gateway.calls).toHaveLength(1);
     cancel.abort();
     expect(await outcome).toEqual({ kind: 'aborted', published: 0, total: 1 });

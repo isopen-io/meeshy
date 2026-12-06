@@ -23,7 +23,7 @@ nonisolated enum PhoneUnreachableLasting {
     }
 }
 
-/// « Charge de la batterie » (batterie, au Sang) : il réveille le téléphone de la personne. Un téléphone qu'on SAIT
+/// « Tu as la charge ? » (batterie, au Sang) : il réveille le téléphone de la personne. Un téléphone qu'on SAIT
 /// injoignable ne répondra pas : la rangée ne se propose pas (rien de non actionnable).
 nonisolated enum ProfileBatteryPullOffer {
     static func offers(canPull: Bool, unreachable: PhoneReachabilityState?, now: Date) -> Bool {
