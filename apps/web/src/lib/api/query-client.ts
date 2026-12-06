@@ -337,7 +337,7 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
      * ne la résout jamais (`http.ts`, `identity`). Les seaux du service worker
      * ne sont plus purgés ici : le seau `api` range chaque réponse sous
      * l'identité qui l'a demandée (`net/api-cache-identity.ts`), et ce qui les
-     * vide est la FIN d'un compte (`account-caches.ts#forgetAccountCaches`).
+     * vide est la FIN d'un compte (`account-end.ts#forgetAccountCaches`).
      */
     session.subscribe((state) => {
       const identity = sessionIdentityKey(state.session);

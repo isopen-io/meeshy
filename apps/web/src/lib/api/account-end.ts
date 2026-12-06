@@ -33,7 +33,6 @@ function forgetTusCheckpoints(factory: IndexedDbEraser | null): void {
   }
 }
 
-
 /**
  * LA FIN D'UN COMPTE SUR L'APPAREIL (#8674) — déconnexion, session révoquée ou
  * expirée : son cache rangé part, son journal réseau d'appels (#8698) aussi,

@@ -43,8 +43,6 @@ export function followDeviceSession(store: SessionStoreApi, shelf: AccountCacheS
   const state = store.getState();
   const current = state.session;
   const device = state.deviceSession();
-  /* Une entrée que l'appareil a refusé d'écrire n'a jamais quitté l'onglet (Q1) : rien à suivre. */
-  if (device.status === 'anonymous' && state.holdsDeviceSession()) return;
   const next = followedSession(current, device);
   if (JSON.stringify(next) === JSON.stringify(current)) return;
   const leaving = current.status === 'authenticated' ? current.user.id : null;

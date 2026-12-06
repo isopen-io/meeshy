@@ -210,7 +210,9 @@ export type SessionStoreState = {
    * CE QUE L'APPAREIL TIENT (#19132) — l'entrée `meeshy.session` telle qu'un
    * rechargement la restaurerait, lue sans rien y écrire : `anonymous` si elle
    * est absente, corrompue ou échue. Un autre onglet a pu la remplacer depuis
-   * que celui-ci tient la sienne.
+   * que celui-ci tient la sienne. Une session que l'appareil a refusé d'écrire
+   * (stockage plein, Q1) est celle qu'il tient pour CET onglet, tant que
+   * l'entrée reste absente.
    */
   deviceSession(): SessionState;
   /**
@@ -670,7 +672,13 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
       if ((persisted.origin ?? origin) !== origin) return;
       set({ session: sessionOf(persisted) });
     },
-    deviceSession,
+    deviceSession: () => {
+      /* L'entrée refusée (Q1) : l'appareil tient, pour cet onglet, le compte que l'onglet tient. Sans cela, mettre son
+         compte de côté ne le rangeait ni ne fermait sa session, et le service worker accusait sans crédential. */
+      const held = get().session;
+      if (unwritten !== null && unwritten === heldSessionKey(held) && readPersisted(storage) === 'absent') return heldAccountOf(held) ?? held;
+      return deviceSession();
+    },
     holdsDeviceSession: () => holdsDevice(get().session),
     clearSession: (options) => {
       if (options?.device === true || holdsDevice(get().session)) purge(storage);

@@ -266,7 +266,7 @@ followServedProfile(appProfileActionDeps());
 /* LA SESSION SUIT L'APPAREIL (#19132) — un autre onglet qui se reconnecte,
    change de compte ou se déconnecte écrit `meeshy.session` : celui-ci le suit
    au lieu de le contredire (`session-follow.ts`) — et une session refusée que
-   l'appareil ne tient plus le suit aussi (`account-caches.ts`). */
+   l'appareil ne tient plus le suit aussi (`account-end.ts`). */
 bindDeviceFollow(sessionStore, { shelf: createAccountCacheShelf(safeLocalStorage()) });
 /* LE CLIENT SE DÉCLARE (#9611) — appris après la première peinture, publié
    pour le flux de connexion (`auth.ts`) ; la socket le relit elle-même. */

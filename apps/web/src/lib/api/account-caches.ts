@@ -1,7 +1,6 @@
 import { SW_ACCOUNT_CACHE_NAMES } from '../sw-caches';
 import type { SafeStorage } from '../storage';
 
-
 /**
  * L'ÉTAGÈRE DES CACHES DE COMPTE (#8674) — le cache de requêtes d'un compte
  * QUITTÉ, rangé sous SA clé, pour qu'y revenir repeigne ses écrans à
@@ -18,7 +17,7 @@ import type { SafeStorage } from '../storage';
  * part le premier ; un stockage plein fait de la place en retirant les
  * autres plutôt que d'échouer à ranger le compte qu'on quitte. Effacée à la
  * DÉCONNEXION du compte et à la RÉVOCATION de sa session
- * ({@link forgetAccountCaches}) — changer de compte, lui, la garde.
+ * (`account-end.ts#forgetAccountCaches`) — changer de compte, lui, la garde.
  */
 
 export const ACCOUNT_CACHE_PREFIX = 'meeshy.query-cache.u_';
@@ -127,7 +126,7 @@ export type CacheStorageLike = {
  * demandée (`net/api-cache-identity.ts`) : un compte ne peut plus y lire la
  * réponse d'un autre, et changer de compte ne le purge donc plus. Ce qui le
  * purge est la FIN d'un compte sur l'appareil — sa déconnexion, la révocation
- * de sa session ({@link forgetAccountCaches}). Best-effort et silencieuse :
+ * de sa session (`account-end.ts#forgetAccountCaches`). Best-effort et silencieuse :
  * une purge qui échoue ne doit pas empêcher la déconnexion, qui a déjà retiré
  * le jeton.
  */

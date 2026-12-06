@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
+import { watchDeliveryReceiptCredential } from '../notifications/delivery-receipt-credential';
+
 import { createAccountCacheShelf } from './account-caches';
+import { createAccountSwitcher, createAccountVault, type PreservedSession } from './accounts';
 import { endRevokedSession, setDeviceFollower } from './account-end';
 import { createSessionStore, type SessionStorage, type SessionUser } from './session';
 import { followDeviceSession, watchDeviceSession } from './session-follow';
@@ -57,5 +60,33 @@ describe('une session que l’appareil n’a pas pu écrire tient pour l’ongle
 
     expect(tab.getState().session.status).toBe('anonymous');
     expect(erased).toEqual(['u-ada']);
+  });
+});
+
+describe('ce que l’appareil tient pour cet onglet, quand son entrée n’a pas pu s’écrire (Q1, revue de la reprise #19352)', () => {
+  test('le service worker accuse sous le compte que l’onglet tient — jamais sans crédential', () => {
+    const storage = fullStorage();
+    const tab = createSessionStore({ storage, now: () => NOW });
+    tab.getState().establish({ user: ADA, token: 'jwt', sessionToken: 'sess', expiresIn: 3600 });
+    const written: unknown[] = [];
+
+    watchDeliveryReceiptCredential({ sessionStore: tab, write: async (read) => void written.push(read()) });
+
+    expect(written.at(-1)).toMatchObject({ credential: { kind: 'registered', token: 'jwt' }, userId: 'u-ada' });
+  });
+
+  test('mettre de côté un compte qu’on ne garde pas ferme sa session côté passerelle', () => {
+    const storage = fullStorage();
+    const tab = createSessionStore({ storage, now: () => NOW });
+    const vault = createAccountVault({ storage, now: () => NOW });
+    const ended: PreservedSession[] = [];
+    const switcher = createAccountSwitcher({ vault, store: tab, now: () => NOW, endServerSession: (session) => void ended.push(session) });
+    tab.getState().establish({ user: ADA, token: 'jwt', sessionToken: 'sess', expiresIn: 3600 });
+    vault.noteActive(ADA, false);
+
+    switcher.suspend();
+
+    expect(tab.getState().session.status).toBe('anonymous');
+    expect(ended).toEqual([{ token: 'jwt', sessionToken: 'sess', expiresAt: NOW + 3600 * 1000 }]);
   });
 });
