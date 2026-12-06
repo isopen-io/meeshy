@@ -13,6 +13,7 @@ import { describe, it, expect, jest, beforeAll, afterAll } from '@jest/globals';
 import { DEFAULT_ENGAGEMENT_SCALE } from '@meeshy/shared/types/engagement-scale';
 import { EngagementService } from '../../engagement/EngagementService';
 import { takeBackPoints } from '../../engagement/EngagementReceipts';
+import type { GameCreditSeal } from '../GameCredit';
 import { fakeGameDb, seedUser, USER, type FakeGameDb } from './fakeGameDb';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -117,6 +118,37 @@ describe('creditGamePoints — missions, coffre, réponse reçue', () => {
 
     expect(row(db).sparksSincePrestige).toBe(2_147_483_700);
     expect(row(db).sparksEarnedLifetime).toBe(4_000_000_100);
+  });
+
+  it('un crédit SCELLÉ ne s’écrit qu’une fois : rejoué, son sceau ne passe plus et rien n’est crédité (#13375)', async () => {
+    const db = fakeGameDb();
+    seedUser(db, { engagementScore: 200, sparksSincePrestige: 9000, sparksEarnedLifetime: 12_000, levelRecord: 9, levelMaxLifetime: 9 });
+    let sealed = 0;
+    const seal = async () => {
+      sealed += 1;
+      return sealed === 1;
+    };
+
+    await service(db).creditGamePoints(USER, 100, 'content.text_message', { seal });
+    await service(db).creditGamePoints(USER, 100, 'content.text_message', { seal });
+
+    expect(sealed).toBe(2);
+    expect(row(db)).toMatchObject({ engagementScore: 300, sparksSincePrestige: 9100, sparksEarnedLifetime: 12_100 });
+  });
+
+  it('le sceau s’écrit DANS la transaction du crédit : un crédit qui tombe n’a rien scellé (#13375)', async () => {
+    const db = fakeGameDb();
+    seedUser(db, { engagementScore: 200 });
+    db.gameDay.rows.push({ id: 'jour', userId: USER, dayKey: '2026-10-10', rerollCount: 0, chestClaimedAt: FROZEN_NOW });
+    const seal: GameCreditSeal = async (tx) => {
+      await tx.gameDay.updateMany({ where: { id: 'jour' }, data: { chestCreditedAt: FROZEN_NOW } });
+      throw new Error('écriture tombée');
+    };
+
+    await expect(service(db).creditGamePoints(USER, 100, 'content.text_message', { seal })).rejects.toThrow('écriture tombée');
+
+    expect(db.gameDay.rows[0]!.chestCreditedAt).toBeUndefined();
+    expect(row(db).engagementScore).toBe(200);
   });
 });
 

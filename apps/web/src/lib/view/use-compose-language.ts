@@ -109,13 +109,22 @@ export function useComposeLanguage(params: {
    * l'overload DOM (`number`) et l'overload Node (`Timeout`) de `setTimeout`. */
   const cancelTimerRef = useRef<(() => void) | null>(null);
 
-  useEffect(
-    () => () => {
+  /** **LE DRAPEAU SE RÉARME DANS LE CORPS** (#22343). `main.tsx` monte
+   * l'application sous `<StrictMode>`, qui joue MONTAGE → NETTOYAGE →
+   * REMONTAGE sur chaque effet : le nettoyage posait `false` avant la première
+   * frappe et rien ne le relevait, donc la garde de péremption ci-dessous
+   * était vraie pour le reste de la session et JETAIT chaque verdict du
+   * détecteur — pastille immobile, verrou jamais posé, langue jamais adoptée,
+   * en développement seulement. `useRef(true)` ne s'initialise qu'une fois ;
+   * le nettoyage peut se jouer plusieurs fois. La valeur initiale n'est pas
+   * une ré-initialisation. */
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
       mountedRef.current = false;
       cancelTimerRef.current?.();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const setText = useCallback(
     (value: string) => {

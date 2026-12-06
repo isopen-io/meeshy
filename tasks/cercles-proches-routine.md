@@ -3137,3 +3137,22 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates sur l'arbre fusionné : `i18n --check` à jour, verbosité native 252 familles sous budget. `Android natif`
   relancé sur 859c04fc4 (run 47653986709) : vert. `dev` refusionnée avant la fusion (41 commits, aucun sous `apps/android`).
 - Prochain lot : #17988 / #17989 (« ensemble »), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.
+
+## 2026-12-06 — réveil de 15 h 13 UTC : on coupe les invitations « ensemble » sur iOS (#17988)
+
+- Reprise : aucune PR de la routine ouverte (#22203 fusionnée). #19682, #18351 et #19419 attendent toujours une
+  décision du porteur : lot pris, #17988, qu'aucune branche n'écrivait.
+- Lot : le serveur sert `togetherBlocked` (fiche) et `notification.togetherEnabled` (global) depuis #17023 ; le web les
+  propose ; iOS ne les portait pas. SDK : `RelationReceptionSetting.together` (corps strict `togetherBlocked`),
+  `RelationPersonSettings.togetherBlocked` (absent = ouvert, toujours servi) ; `UserNotificationPreferences.togetherEnabled`
+  (`nil` = jamais appris, jamais renvoyé) et `receivesTogether`. App : « Couper ses invitations « ensemble » » sur la fiche
+  d'un Proche ou d'un Sang, juste après « Couper son talkie », optimiste et rendu sur refus (même modèle de vue) ; rangée
+  « Recevoir les invitations « ensemble » » après le talkie dans les réglages de notification, sept langues.
+- Écart assumé : la phrase longue du web (« Une séance en cours continue… ») passe derrière un (i) — le cliquet de
+  verbosité de `ios:Meeshy/circles` (12 longs, 8 explications) la refusait au repos.
+- Témoins : SDK `TogetherReceptionPreferenceTests` (4), `BringServiceTests` (PUT d'un seul champ, décodage et vieux
+  serveur) ; app `CircleReceptionBlockViewModelTests` (écriture, retour arrière, place après le talkie), listes de
+  `CirclePersonSettingsTests` / `EpureCerclesContactsTests`. Swift se prouve par la CI de la PR.
+- Gates locaux : `check_house_rules` 42 règles, `check_cohesion_budget`, `check_test_registration`, `check_localization`,
+  couleurs d'accent : verts. Verbosité native : seul `ios:Meeshy/composer` échoue, déjà sur `dev`.
+- Prochain lot : #17989 (Android, même lot), sinon le jalon 2 dès que #19682 / #18351 sont tranchées.

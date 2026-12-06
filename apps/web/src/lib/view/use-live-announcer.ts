@@ -83,9 +83,16 @@ export type Announcer = {
 export function useLiveAnnouncer(durationMs: number = ANNOUNCEMENT_DURATION_MS): Announcer {
   const [current, setCurrent] = useState<{ readonly text: string; readonly tone: AnnouncementTone; readonly quiet: boolean }>(SILENT);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** `announce` est une fermeture DISTRIBUÉE : l'hôte la remet à ses sources
+   * (`useSend`, `useMessageMenu`, `use-admin-action`…), et une promesse en vol
+   * la tient encore après que l'écran a changé. Le nettoyage de démontage ne
+   * peut rien contre un appel qui n'a pas encore eu lieu — d'où ce drapeau,
+   * qui rend l'entrée elle-même inerte. */
+  const mountedRef = useRef(true);
 
   const announce = useCallback(
     (message: string, tone: AnnouncementTone = 'neutral', presentation: AnnouncementPresentation = 'toast') => {
+      if (!mountedRef.current) return;
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       setCurrent({ text: message, tone, quiet: presentation === 'quiet' });
       timerRef.current = setTimeout(() => setCurrent(SILENT), durationMs);
@@ -93,13 +100,40 @@ export function useLiveAnnouncer(durationMs: number = ANNOUNCEMENT_DURATION_MS):
     [durationMs],
   );
 
-  /** LE MINUTEUR NE SURVIT PAS AU DÉMONTAGE — sans ce nettoyage, un
-   * `setText('')` tardif après démontage (l'écran change avant les 1,5 s)
-   * appelle un `setState` sur un composant disparu : rétention et
-   * avertissement React, exactement ce que « Zero Unnecessary Re-render »
-   * (CLAUDE.md § Instant App Principles) interdit. */
-  useEffect(() => () => {
-    if (timerRef.current !== null) clearTimeout(timerRef.current);
+  /** NI LE MINUTEUR NI L'ENTRÉE NE SURVIVENT AU DÉMONTAGE — deux portes, pas
+   * une (#22298).
+   *
+   * Le `clearTimeout` ferme celle de l'EXPIRATION : sans lui, un
+   * `setCurrent(SILENT)` tardif (l'écran change avant les 1,5 s) appelle un
+   * `setState` sur un composant disparu.
+   *
+   * Le drapeau ferme celle de l'ANNONCE, et elle était restée ouverte : une
+   * source dont la promesse se résout trop tard appelait `setCurrent` **et
+   * réarmait un minuteur que ce nettoyage, déjà joué, ne verrait jamais**. La
+   * rétention que le paragraphe ci-dessus déclare interdite entrait donc par
+   * la porte voisine — mesuré sur « Tests · web » (runs 47633678199,
+   * 47659054578 : `0 fail, 1 error`, RC=1, et un témoin innocent d'un autre
+   * fichier emporté par le rendu abandonné).
+   *
+   * Une annonce est une parole adressée à une région `role="status"` qui
+   * n'existe plus : la jeter est la seule issue juste, et la jeter ICI
+   * dispense les quarante hôtes d'y penser (CLAUDE.md § 12 — la complexité se
+   * paie dans le code).
+   *
+   * **LE DRAPEAU SE RÉARME DANS LE CORPS, et ce n'est pas une précaution** :
+   * `main.tsx` monte l'application sous `<StrictMode>`, qui joue délibérément
+   * MONTAGE → NETTOYAGE → REMONTAGE sur chaque effet. Un drapeau posé à
+   * `false` et jamais relevé resterait `false` pour le reste de la session —
+   * `announce` inerte sur un composant vivant, et plus un lecteur d'écran
+   * n'entendrait ni « Message envoyé », ni « Message copié », ni un seul refus,
+   * sur les quarante hôtes à la fois. Un défaut PIRE que l'erreur de CI qu'on
+   * vient de corriger. */
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+    };
   }, []);
 
   return { text: current.text, tone: current.tone, quiet: current.quiet, announce };

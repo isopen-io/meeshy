@@ -111,8 +111,11 @@ public struct MeeshySegmented<ID: Hashable & Sendable>: View {
     }
 
     public var body: some View {
+        // La hauteur proposée ne touche jamais la piste : sous une page qui
+        // prend tout (le tiroir du (+)), sa représentation d'accessibilité
+        // s'étirait à 150 pt et chaque onglet chevauchait la grille.
         if MeeshySegmentedLaw.isRenderable(count: options.count) {
-            track
+            track.fixedSize(horizontal: false, vertical: true)
         }
     }
 

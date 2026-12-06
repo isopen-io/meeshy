@@ -100,6 +100,20 @@ final class BringServiceTests: XCTestCase {
         XCTAssertFalse(served.isBlocked(.bring))
     }
 
+    func test_setTogetherBlocked_putsOnlyThatField() async throws {
+        let (service, api) = makeSUT()
+        api.stub("/relations/u1/settings", result: APIResponse<RelationPersonSettings>(
+            success: true, data: RelationPersonSettings(userId: "u1", bringBlocked: false, togetherBlocked: true), error: nil))
+
+        let served = try await service.setReceptionBlocked(.together, userId: "u1", blocked: true)
+
+        XCTAssertEqual(api.lastRequest?.method, "PUT")
+        XCTAssertEqual(api.lastRequest?.bodyJSON?.keys.sorted(), ["togetherBlocked"])
+        XCTAssertEqual(api.lastRequest?.bodyJSON?["togetherBlocked"] as? Bool, true)
+        XCTAssertTrue(served.isBlocked(.together))
+        XCTAssertFalse(served.isBlocked(.talkie))
+    }
+
     func test_grantListeningCategory_putsOnlyThatField() async throws {
         let (service, api) = makeSUT()
         api.stub("/relations/u1/settings", result: APIResponse<RelationPersonSettings>(
@@ -128,6 +142,16 @@ final class BringServiceTests: XCTestCase {
         let decoded = try JSONDecoder().decode(
             RelationPersonSettings.self, from: Data(#"{"userId":"u1","bringBlocked":false,"talkieBlocked":true}"#.utf8))
         XCTAssertTrue(decoded.talkieBlocked)
+    }
+
+    func test_personSettings_readsTogetherBlocked_andAnOldServerLeavesItOpen() throws {
+        let served = try JSONDecoder().decode(
+            RelationPersonSettings.self, from: Data(#"{"userId":"u1","bringBlocked":false,"togetherBlocked":true}"#.utf8))
+        XCTAssertTrue(served.togetherBlocked)
+        XCTAssertTrue(served.isServed(.together))
+
+        let old = try JSONDecoder().decode(RelationPersonSettings.self, from: Data(#"{"userId":"u1","bringBlocked":false}"#.utf8))
+        XCTAssertFalse(old.isBlocked(.together))
     }
 
     func test_personSettings_aMissingFieldIsTheDefault() throws {

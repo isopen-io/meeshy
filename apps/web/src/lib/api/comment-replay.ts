@@ -5,10 +5,9 @@ import { forgetUploadedCommentMedia } from '@/lib/comments/comment-media';
 import { unsentComments, unsentOf, type UnsentComment } from '@/lib/comments/unsent-comments';
 
 import { commentRepliesQueryKey, dropReply, settleReply } from './comment-replies';
-import { outcomeOf } from './outcome';
 import type { OwnerCredential } from './owner-session';
 import {
-  commentStillInFlight,
+  commentFailureIsFinal,
   commentsQueryKey,
   dropComment,
   insertComment,
@@ -118,8 +117,9 @@ export async function replayUnsentComment(deps: ReplayDeps, tempId: string): Pro
     }
     return 'sent';
   }
-  /* 409 `MUTATION_IN_FLIGHT` : la première tentative se crée encore — elle attend, rien n'est défait. */
-  if (result !== null && outcomeOf(result) === 'permanent' && !commentStillInFlight(result)) {
+  /* 409 `MUTATION_IN_FLIGHT` : la première tentative se crée encore — elle attend, rien n'est défait. Une LIMITE DU JOUR
+     (#9670) ne se lève pas avant minuit : refusée pour de bon, comme un 403. */
+  if (result !== null && !result.ok && commentFailureIsFinal(result)) {
     store.remove(tempId);
     /* L'auteur parti, rien ne se réécrit : ni le cache du lecteur courant, ni un brouillon sous sa portée. */
     if (stillOwner) {
