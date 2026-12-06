@@ -28,6 +28,11 @@ struct ConversationComposerState {
     var showOptions = false
     /// Le refus d'un fichier choisi (#22103) : l'alerte le nomme et rouvre le sélecteur.
     var fileImportIssue: FileImportIssue? = nil
+    /// Les imports de fichiers en file, copiés un à un hors du fil principal (#22103).
+    var pendingFileImports: [FileImportRequest] = []
+    /// Vrai de l'apparition d'une feuille d'attachement (Sources, invité) à la
+    /// FIN de sa fermeture : l'alerte d'un refus ne se présente pas dessous.
+    var attachmentSheetOnScreen = false
     @Indirect var forwardMessage: Message? = nil
     /// **Transfert groupé (#4005).** Vide pour les DEUX sites d'ouverture
     /// historiques (longpress simple, swipe) — `forwardMessage` seul porte

@@ -110,8 +110,10 @@ struct ConversationComposerPickers: ViewModifier {
             .sheet(isPresented: $composerState.showPollComposer) {
                 PollComposeSheet(context: poll, accentColor: accentColor)
             }
-            .sheet(isPresented: $composerState.showSourcesSheet) {
+            .sheet(isPresented: $composerState.showSourcesSheet,
+                   onDismiss: { composerState.attachmentSheetOnScreen = false }) {
                 SourcesSheet { urls in onFileImport(.success(urls)) }
+                    .onAppear { composerState.attachmentSheetOnScreen = true }
             }
             .adaptiveOnChange(of: composerState.selectedPhotoItems) { _, items in
                 onPhotos(items)

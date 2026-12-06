@@ -50,6 +50,7 @@ struct ConversationBodySheets<Anchor: View, Picker: View>: ViewModifier {
     let accentColor: String
     let messages: [Message]
     let router: Router
+    let fileDoorAllowance: GuestAttachmentAllowance
     let onConversationUpdated: (Conversation) -> Void
     let onVoiceConsentAccept: () -> Void
     let onVoiceConsentLater: () -> Void
@@ -63,7 +64,7 @@ struct ConversationBodySheets<Anchor: View, Picker: View>: ViewModifier {
                 isPresented: $composerState.showConversationInfo, scrollState: $scrollState,
                 conversation: conversation, accentColor: accentColor, messages: messages,
                 router: router, onConversationUpdated: onConversationUpdated))
-            .modifier(FileImportIssueAlert(issue: $composerState.fileImportIssue) { composerState.showFilePicker = true })
+            .modifier(FileImportIssueAlert(composerState: $composerState, host: .conversation, allowance: fileDoorAllowance))
             .modifier(ConversationVoiceConsentAlert(
                 isPresented: $composerState.showVoiceAutoTranslateConsent,
                 onAccept: onVoiceConsentAccept,

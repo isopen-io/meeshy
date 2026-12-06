@@ -29,14 +29,33 @@ nonisolated struct FileImportReport: Sendable {
     let issues: [FileImportIssue]
 }
 
+/// Un import demandé par une porte (sélecteur, Sources, feuille de l'invité),
+/// mis en file par la conversation : sa copie vit et meurt avec l'écran.
+nonisolated struct FileImportRequest: Identifiable, Sendable {
+    let id = UUID()
+    let urls: [URL]
+}
+
 nonisolated enum ComposerFileImporter {
 
     /// Le même rapport que `importFiles`, la lecture et la copie faites HORS du
     /// fil principal (`@concurrent`) : un fichier lourd ne gèle plus l'app
     /// pendant sa copie, et l'appelant reprend sur son acteur pour l'ajout.
     @concurrent
-    static func importFilesInBackground(_ urls: [URL]) async -> FileImportReport {
-        importFiles(urls)
+    static func importFilesInBackground(
+        _ urls: [URL],
+        using importer: @Sendable ([URL]) -> FileImportReport = { importFiles($0) }
+    ) async -> FileImportReport {
+        importer(urls)
+    }
+
+    /// Ce que la conversation reçoit d'un import terminé : rien si elle est
+    /// partie pendant la copie (`isCancelled`), et alors ses copies sont
+    /// retirées du dossier temporaire — une vidéo de plusieurs Go n'y reste pas.
+    static func settle(_ report: FileImportReport, isCancelled: Bool) -> FileImportReport? {
+        guard isCancelled else { return report }
+        report.copies.forEach { try? FileManager.default.removeItem(at: $0.tempURL) }
+        return nil
     }
 
     /// Mesure chaque fichier AVANT de le copier : au-delà de son plafond
@@ -90,23 +109,26 @@ nonisolated enum ComposerFileImporter {
 // MARK: - Ce que l'alerte dit d'un refus (catalogue, 7 langues)
 
 nonisolated extension FileImportIssue {
-    var title: String {
+    var title: String { title(bundle: .main) }
+    var message: String { message(bundle: .main, locale: .current) }
+
+    func title(bundle: Bundle) -> String {
         switch self {
         case .tooLarge:
-            String(localized: "attachment.import.too_large.title", defaultValue: "Fichier trop lourd", bundle: .main)
+            String(localized: "attachment.import.too_large.title", defaultValue: "Fichier trop lourd", bundle: bundle)
         case .unreadable:
-            String(localized: "attachment.import.unreadable.title", defaultValue: "Import impossible", bundle: .main)
+            String(localized: "attachment.import.unreadable.title", defaultValue: "Import impossible", bundle: bundle)
         }
     }
 
-    var message: String {
+    func message(bundle: Bundle, locale: Locale) -> String {
         switch self {
         case .tooLarge(let fileName, let maxMB):
-            String(format: String(localized: "attachment.import.too_large.message", defaultValue: "« %1$@ » dépasse %2$@ Mo, la taille maximale pour ce type de fichier.", bundle: .main), fileName, maxMB.formatted())
+            String(format: String(localized: "attachment.import.too_large.message", defaultValue: "« %1$@ » dépasse %2$@ Mo, la taille maximale pour ce type de fichier.", bundle: bundle), fileName, maxMB.formatted(.number.locale(locale)))
         case .unreadable(let fileName?):
-            String(format: String(localized: "attachment.import.unreadable.message", defaultValue: "« %@ » n'a pas pu être lu.", bundle: .main), fileName)
+            String(format: String(localized: "attachment.import.unreadable.message", defaultValue: "« %@ » n'a pas pu être lu.", bundle: bundle), fileName)
         case .unreadable(nil):
-            String(localized: "attachment.import.picker_failed.message", defaultValue: "Le fichier choisi n'a pas pu être ouvert.", bundle: .main)
+            String(localized: "attachment.import.picker_failed.message", defaultValue: "Le fichier choisi n'a pas pu être ouvert.", bundle: bundle)
         }
     }
 

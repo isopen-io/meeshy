@@ -379,7 +379,7 @@ struct ConversationView: View {
             .modifier(ConversationBodySheets(
                 headerState: $headerState, overlayState: $overlayState, composerState: $composerState,
                 scrollState: $scrollState, conversation: liveConversation, accentColor: accentColor,
-                messages: viewModel.messages, router: router,
+                messages: viewModel.messages, router: router, fileDoorAllowance: guestAttachmentAllowance,
                 onConversationUpdated: { admitRepainted($0) },
                 onVoiceConsentAccept: {
                     viewModel.grantVoiceAutoTranslationConsent()

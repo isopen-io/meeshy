@@ -290,14 +290,7 @@ extension ConversationView {
     func handleFileImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
-            Task {
-                let report = await ComposerFileImporter.importFilesInBackground(urls)
-                report.copies.forEach { copy in
-                    appendPendingFileAttachment(tempURL: copy.tempURL, fileName: copy.fileName, mimeType: copy.mimeType, fileSize: copy.fileSize)
-                }
-                if !report.copies.isEmpty { HapticFeedback.light() }
-                if let issue = report.issues.first { composerState.fileImportIssue = issue }
-            }
+            composerState.pendingFileImports.append(FileImportRequest(urls: urls))
         case .failure:
             composerState.fileImportIssue = .unreadable(fileName: nil)
         }
@@ -314,6 +307,15 @@ extension ConversationView {
     /// documents (`handleFileImport`) et l'ingestion par dépôt / collage
     /// (`handleComposerIngest`) : une seule voie vers `pendingAttachments` /
     /// `pendingMediaFiles`, pas de variante qui divergerait.
+    /// Le rapport d'un import terminé, remis par `ConversationFileImportPipeline`.
+    func admitFileImportReport(_ report: FileImportReport) {
+        report.copies.forEach { copy in
+            appendPendingFileAttachment(tempURL: copy.tempURL, fileName: copy.fileName, mimeType: copy.mimeType, fileSize: copy.fileSize)
+        }
+        if !report.copies.isEmpty { HapticFeedback.light() }
+        if let issue = report.issues.first { composerState.fileImportIssue = issue }
+    }
+
     func appendPendingFileAttachment(tempURL: URL, fileName: String, mimeType: String, fileSize: Int, origin: ContentOrigin = .imported) {
         let attachmentId = UUID().uuidString
         let attachment = MessageAttachment(

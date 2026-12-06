@@ -42,6 +42,7 @@ extension ConversationView {
         .modifier(ConversationComposerGuestSheet(
             composerState: $composerState, conversationTitle: liveConversation?.name ?? "",
             allowance: guestAttachmentAllowance, onAccepted: { handleFileImport(.success($0)) }))
+        .modifier(ConversationFileImportPipeline(composerState: $composerState, onReport: { admitFileImportReport($0) }))
         .modifier(ConversationComposerStickerSheet(
             composerState: $composerState, accentColor: accentColor, onChoice: { sendStickerChoice($0) }))
         .modifier(ConversationComposerEditingCovers(

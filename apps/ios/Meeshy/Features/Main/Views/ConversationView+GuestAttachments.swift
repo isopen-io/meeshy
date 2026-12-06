@@ -58,10 +58,7 @@ extension ConversationView {
 
     /// La porte « Fichier » : le sélecteur du système en UN geste, ou la feuille de l'invité (#22001).
     func openFileDoor() {
-        switch ConversationFileDoor.target(allowance: guestAttachmentAllowance) {
-        case .systemPicker: composerState.showFilePicker = true
-        case .guestSheet: composerState.showGuestAttachmentSheet = true
-        }
+        composerState.openFileDoor(allowance: guestAttachmentAllowance)
     }
 
     /// Dépôt et collage suivent la MÊME loi que la feuille : un fichier hors
@@ -116,12 +113,15 @@ struct ConversationComposerGuestSheet: ViewModifier {
     let onAccepted: ([URL]) -> Void
 
     func body(content: Content) -> some View {
-        content.sheet(isPresented: $composerState.showGuestAttachmentSheet) {
+        content.sheet(isPresented: $composerState.showGuestAttachmentSheet,
+                      onDismiss: { composerState.attachmentSheetOnScreen = false }) {
             GuestAttachmentSheet(
                 conversationTitle: conversationTitle,
                 allowance: allowance,
                 onAccepted: onAccepted
             )
+            .onAppear { composerState.attachmentSheetOnScreen = true }
+            .modifier(FileImportIssueAlert(composerState: $composerState, host: .attachmentSheet, allowance: allowance))
         }
     }
 }

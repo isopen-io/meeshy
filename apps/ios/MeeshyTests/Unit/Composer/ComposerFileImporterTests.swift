@@ -1,4 +1,5 @@
 import XCTest
+import MeeshySDK
 @testable import Meeshy
 
 /// Un fichier remis par la feuille Sources vit dans NOTRE bac à sable : il n'a pas de portée de sécurité,
@@ -111,13 +112,130 @@ final class ComposerFileImporterTests: XCTestCase {
         XCTAssertTrue(report.issues.isEmpty)
     }
 
-    func test_issueMessage_namesTheFile_inAnyLanguage() {
+    func test_importFilesInBackground_copiesOffTheMainThread() async throws {
+        let source = try writeLooseFile(named: "lourd.mov")
+        let probe = MainThreadProbe()
+
+        let report = await ComposerFileImporter.importFilesInBackground([source]) { urls in
+            probe.record(Thread.isMainThread)
+            return ComposerFileImporter.importFiles(urls)
+        }
+        report.copies.forEach { copy in addTeardownBlock { try? FileManager.default.removeItem(at: copy.tempURL) } }
+
+        XCTAssertEqual(probe.observations, [false])
+    }
+
+    // MARK: - La conversation partie pendant la copie ne garde rien en tmp
+
+    func test_settle_whenTheConversationLeftDuringTheCopy_removesTheCopies() throws {
+        let report = ComposerFileImporter.importFiles([try writeLooseFile(named: "film.mp4")])
+        let copy = try XCTUnwrap(report.copies.first)
+
+        let settled = ComposerFileImporter.settle(report, isCancelled: true)
+
+        XCTAssertNil(settled)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.tempURL.path))
+    }
+
+    func test_settle_whenTheConversationIsStillThere_handsTheCopiesOver() throws {
+        let report = ComposerFileImporter.importFiles([try writeLooseFile(named: "film.mp4")])
+        report.copies.forEach { copy in addTeardownBlock { try? FileManager.default.removeItem(at: copy.tempURL) } }
+
+        let settled = ComposerFileImporter.settle(report, isCancelled: false)
+
+        XCTAssertEqual(settled?.copies.map(\.tempURL), report.copies.map(\.tempURL))
+        XCTAssertTrue(report.copies.allSatisfy { FileManager.default.fileExists(atPath: $0.tempURL.path) })
+    }
+
+    // MARK: - Le refus se dit dans les sept langues du catalogue
+
+    private static let catalogLanguages = ["fr", "en", "es", "de", "it", "pt-BR", "ar"]
+
+    private func bundle(for language: String) throws -> Bundle {
+        let path = try XCTUnwrap(
+            Bundle.main.path(forResource: language, ofType: "lproj"),
+            "localisation « \(language) » absente du bundle"
+        )
+        return try XCTUnwrap(Bundle(path: path))
+    }
+
+    func test_issueMessage_namesTheFileAndTheCeiling_inEachCatalogLanguage() throws {
         let tooLarge = FileImportIssue.tooLarge(fileName: "archive.pdf", maxMB: 500)
         let unreadable = FileImportIssue.unreadable(fileName: "scan.pdf")
+        let pickerFailed = FileImportIssue.unreadable(fileName: nil)
 
-        XCTAssertTrue(tooLarge.message.contains("archive.pdf"))
-        XCTAssertTrue(unreadable.message.contains("scan.pdf"))
-        XCTAssertFalse(tooLarge.title.isEmpty)
-        XCTAssertNotEqual(tooLarge.title, unreadable.title)
+        for language in Self.catalogLanguages {
+            let bundle = try bundle(for: language)
+            let locale = Locale(identifier: language)
+            let tooLargeMessage = tooLarge.message(bundle: bundle, locale: locale)
+            XCTAssertTrue(tooLargeMessage.contains("archive.pdf"), language)
+            XCTAssertTrue(tooLargeMessage.contains(500.formatted(.number.locale(locale))), language)
+            XCTAssertTrue(unreadable.message(bundle: bundle, locale: locale).contains("scan.pdf"), language)
+            XCTAssertFalse(pickerFailed.message(bundle: bundle, locale: locale).isEmpty, language)
+            XCTAssertNotEqual(tooLarge.title(bundle: bundle), unreadable.title(bundle: bundle), language)
+            XCTAssertFalse(tooLargeMessage.contains("%"), language)
+        }
     }
+
+    // MARK: - « Choisir un autre fichier » repasse par la porte Fichier
+
+    func test_chooseAnotherFile_forAnAccount_opensTheSystemPicker() {
+        var state = ConversationComposerState()
+        state.fileImportIssue = .unreadable(fileName: "scan.pdf")
+
+        state.chooseAnotherFile(allowance: .unrestricted)
+
+        XCTAssertNil(state.fileImportIssue)
+        XCTAssertTrue(state.showFilePicker)
+        XCTAssertFalse(state.showGuestAttachmentSheet)
+    }
+
+    func test_chooseAnotherFile_forARestrictedGuest_reopensTheScreeningSheet_neverTheUnfilteredPicker() {
+        for allowance in [GuestAttachmentAllowance(kinds: [.image]), GuestAttachmentAllowance.closed] {
+            var state = ConversationComposerState()
+            state.fileImportIssue = .unreadable(fileName: "scan.pdf")
+
+            state.chooseAnotherFile(allowance: allowance)
+
+            XCTAssertFalse(state.showFilePicker)
+            XCTAssertTrue(state.showGuestAttachmentSheet)
+        }
+    }
+
+    // MARK: - L'alerte ne se présente jamais sous une feuille encore à l'écran
+
+    func test_presentedIssue_waitsForTheAttachmentSheetToFinishClosing() {
+        var state = ConversationComposerState()
+        state.fileImportIssue = .unreadable(fileName: "scan.pdf")
+        state.attachmentSheetOnScreen = true
+        state.showSourcesSheet = false
+
+        XCTAssertNil(state.presentedFileImportIssue(on: .conversation))
+        XCTAssertNil(state.presentedFileImportIssue(on: .attachmentSheet))
+
+        state.attachmentSheetOnScreen = false
+
+        XCTAssertEqual(state.presentedFileImportIssue(on: .conversation), .unreadable(fileName: "scan.pdf"))
+    }
+
+    func test_presentedIssue_whileTheGuestSheetStaysOpen_isPresentedOnIt() {
+        var state = ConversationComposerState()
+        state.fileImportIssue = .tooLarge(fileName: "clip.mov", maxMB: 500)
+        state.showGuestAttachmentSheet = true
+        state.attachmentSheetOnScreen = true
+
+        XCTAssertEqual(state.presentedFileImportIssue(on: .attachmentSheet), .tooLarge(fileName: "clip.mov", maxMB: 500))
+        XCTAssertNil(state.presentedFileImportIssue(on: .conversation))
+    }
+}
+
+private final class MainThreadProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [Bool] = []
+
+    func record(_ isMainThread: Bool) {
+        lock.withLock { recorded.append(isMainThread) }
+    }
+
+    var observations: [Bool] { lock.withLock { recorded } }
 }
