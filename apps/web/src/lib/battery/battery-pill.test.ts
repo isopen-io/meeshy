@@ -78,7 +78,8 @@ describe('la réponse à « Tu as la charge ? » reçue en notification', () => 
       { store, now: T0 },
     );
     expect(told).toBe(true);
-    expect(store.getState().queue).toEqual([expect.objectContaining({ key: `battery:${ADA}`, tone: 'good', text: 'Ada a de la charge · Batterie à 64 %', icon: { kind: 'battery', level: 64, charging: true } })]);
+    expect(store.getState().queue).toHaveLength(1);
+    expect(store.getState().queue[0]).toMatchObject({ key: `battery:${ADA}`, tone: 'good', text: 'Ada a de la charge · Batterie à 64 %', icon: { kind: 'battery', level: 64, charging: true } });
   });
 
   test('Non se dit en teinte d’attention', () => {
