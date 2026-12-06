@@ -1,0 +1,282 @@
+package me.meeshy.app.contacts.circles
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import me.meeshy.feature.contacts.R
+import me.meeshy.sdk.model.avatar.AvatarContext
+import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyLabeledAction
+import me.meeshy.ui.component.kit.MeeshyMapPin
+import me.meeshy.ui.component.kit.MeeshyMapPinKind
+import me.meeshy.ui.component.kit.MeeshyMapPinRecipe
+import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.theme.hexColor
+
+private const val FOLD_DISTANCE_DP = 40f
+private const val CARD_MAX_WIDTH_DP = 560
+private const val CARD_AVATAR_DP = 48f
+private const val HANDLE_AVATAR_DP = 28f
+private const val BADGE_FILL_ALPHA = 0.62f
+private val BADGE_GAP = 22.dp
+
+/**
+ * MON épingle, iso `LocationMapPinsLayer` (iOS #22230) : mon avatar COMPLET — photo, couleur du nom, et mon humeur en bas à
+ * droite quand mon statut en porte une (rien sinon, comme pour un ami) —, vivante quand quelqu'un me voit ; sans compte connu,
+ * le glyphe « à moi ». Ma batterie, lue sur l'appareil, se pose SOUS l'épingle (#22199).
+ */
+@Composable
+internal fun OwnPin(face: OwnMapFace?, battery: OwnPinBattery?, isLive: Boolean, isSelected: Boolean, onOpen: () -> Unit) {
+    val label = stringResource(R.string.map_self_pin)
+    Box(contentAlignment = Alignment.Center) {
+        if (face == null) {
+            MeeshyMapPin(label = label, kind = MeeshyMapPinKind.Own, isSelected = isSelected, onPress = onOpen) {
+                Icon(MeeshyIcons.PersonFilled, null, Modifier.size(18.dp), tint = Color.White)
+            }
+        } else {
+            MeeshyMapPin(label = label, isLive = isLive, isSelected = isSelected, onPress = onOpen) {
+                OwnAvatar(face, if (isSelected) MeeshyMapPinRecipe.SELECTED_DP else MeeshyMapPinRecipe.CONTENT_DP)
+            }
+        }
+        battery?.let { OwnBatteryBadge(it, Modifier.align(Alignment.BottomCenter).offset(y = BADGE_GAP)) }
+    }
+}
+
+@Composable
+private fun OwnAvatar(face: OwnMapFace, sizeDp: Float) {
+    MeeshyAvatar(
+        name = face.name,
+        context = AvatarContext.Custom(sizeDp),
+        containerColor = hexColor(DynamicColorGenerator.colorForName(face.name)),
+        imageUrl = face.avatarUrl,
+        userId = face.userId,
+        moodEmoji = face.moodEmoji,
+    )
+}
+
+/** La pastille de MA batterie, iso `UnifiedMapSelfBatteryBadge` : sombre et arrondie, la pile puis le pourcentage. */
+@Composable
+private fun OwnBatteryBadge(battery: OwnPinBattery, modifier: Modifier = Modifier) {
+    val percent = "${battery.level} %"
+    val spoken = stringResource(R.string.map_self_battery_level, percent)
+    Row(
+        modifier = modifier
+            .background(Color.Black.copy(alpha = BADGE_FILL_ALPHA), CircleShape)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .clearAndSetSemantics { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        BatteryPile(battery)
+        Text(percent, color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+/** La pile : contour blanc, remplie à son niveau dans la teinte de son état. */
+@Composable
+private fun BatteryPile(battery: OwnPinBattery) {
+    val fill = batteryTint(battery.tone)
+    Canvas(Modifier.size(width = 20.dp, height = 10.dp)) {
+        val stroke = size.height * 0.14f
+        val nub = size.width * 0.08f
+        val body = Size(size.width - nub - stroke, size.height - stroke)
+        val origin = Offset(stroke / 2, stroke / 2)
+        val radius = CornerRadius(size.height * 0.28f)
+        drawRoundRect(Color.White.copy(alpha = 0.9f), origin, body, radius, style = Stroke(width = stroke))
+        drawRect(Color.White.copy(alpha = 0.9f), Offset(size.width - nub, size.height * 0.3f), Size(nub, size.height * 0.4f))
+        val inset = stroke * 1.5f
+        val width = (body.width - 2 * inset).coerceAtLeast(0f) * battery.fill
+        if (width > 0f) drawRoundRect(fill, Offset(inset + stroke / 2, inset + stroke / 2), Size(width, body.height - 2 * inset), radius)
+    }
+}
+
+private fun batteryTint(tone: OwnBatteryTone): Color = when (tone) {
+    OwnBatteryTone.CHARGING -> MeeshyPalette.Success
+    OwnBatteryTone.CRITICAL -> MeeshyPalette.Error
+    OwnBatteryTone.LOW -> MeeshyPalette.Warning
+    OwnBatteryTone.NORMAL -> Color.White
+}
+
+/** La ligne sous « Ma position », dans les sept langues. */
+@Composable
+internal fun ownStatusText(status: OwnCardStatus): String = when (status) {
+    OwnCardStatus.Nobody -> stringResource(R.string.map_self_status_nobody)
+    is OwnCardStatus.SeenBy -> pluralStringResource(R.plurals.map_self_status_seen_by, status.count, status.count)
+    is OwnCardStatus.Access -> stringResource(
+        when (status.access) {
+            OwnMapAccess.LOCATING -> R.string.map_self_locating
+            OwnMapAccess.ASKABLE -> R.string.map_self_askable
+            OwnMapAccess.REFUSED, OwnMapAccess.LOCATED -> R.string.map_self_refused
+        },
+    )
+}
+
+/** Ce que ma carte sait faire : l'hôte fournit chaque geste. */
+internal class OwnCardActions(
+    val onShare: () -> Unit,
+    val onStopAll: () -> Unit,
+    val onSettings: () -> Unit,
+    val onEnable: () -> Unit,
+    val onViewer: (String) -> Unit,
+    val onFold: () -> Unit,
+)
+
+/**
+ * MA CARTE DE CONFIGURATION, iso `UnifiedMapSelfCard` (iOS #22230) : un panneau de verre clair, arrondi, décollé des bords,
+ * posé d'office en bas de la carte. En tête mon avatar, « Ma position » et la ligne d'état ; puis, si quelqu'un me voit, qui
+ * et jusqu'à quand ; puis une rangée d'actions en icônes libellées. Elle se replie par son chevron ou d'un glissé vers le bas.
+ */
+@Composable
+internal fun OwnLocationCard(
+    face: OwnMapFace?,
+    status: OwnCardStatus,
+    access: OwnMapAccess,
+    sharing: OwnLocationSharingState,
+    actions: OwnCardActions,
+    modifier: Modifier = Modifier,
+) {
+    val title = stringResource(R.string.map_self_title)
+    MeeshyGlass(
+        modifier
+            .widthIn(max = CARD_MAX_WIDTH_DP.dp)
+            .fillMaxWidth()
+            .pointerInput(Unit) { foldOnDrag(downward = true, onFold = actions.onFold) },
+        shape = RoundedCornerShape(24.dp),
+        tone = MeeshyGlassTone.Theme,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                face?.let { OwnAvatar(it, CARD_AVATAR_DP) }
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary, maxLines = 1)
+                    Text(ownStatusText(status), style = MaterialTheme.typography.bodySmall, color = MeeshyPalette.Indigo500, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                MeeshyGlassButton(label = stringResource(R.string.map_self_fold), onClick = actions.onFold) { size ->
+                    Icon(MeeshyIcons.ChevronDown, null, Modifier.size(size))
+                }
+            }
+            sharing.viewers.forEachIndexed { index, viewer ->
+                ViewerRow(viewer, showsDivider = index < sharing.viewers.lastIndex, onPress = { actions.onViewer(viewer.userId) })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                val shared = sharing.viewers.isNotEmpty()
+                MeeshyLabeledAction(
+                    title = stringResource(if (shared) R.string.map_self_manage else R.string.map_self_share),
+                    icon = MeeshyIcons.LocationFilled,
+                    onClick = actions.onShare,
+                    tint = MeeshyPalette.Indigo500,
+                )
+                if (shared) {
+                    MeeshyLabeledAction(
+                        title = stringResource(R.string.map_self_stop_all),
+                        icon = MeeshyIcons.StopCircle,
+                        onClick = actions.onStopAll,
+                        tint = MeeshyPalette.Error,
+                    )
+                }
+                MeeshyLabeledAction(
+                    title = stringResource(R.string.map_self_settings_action),
+                    icon = MeeshyIcons.SettingsFilled,
+                    onClick = actions.onSettings,
+                    tint = MeeshyPalette.Indigo500,
+                )
+                if (access.offersToEnable) {
+                    MeeshyLabeledAction(
+                        title = stringResource(R.string.map_self_enable),
+                        icon = MeeshyIcons.MyLocation,
+                        onClick = actions.onEnable,
+                        tint = MeeshyPalette.Indigo500,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * MA CARTE REPLIÉE, iso `UnifiedMapSelfHandle` (iOS #22230) : une poignée — mon avatar, « Ma position », ce qu'elle dit — qui
+ * la rouvre d'un toucher ou d'un glissé vers le haut. Elle ne couvre rien de plus que sa hauteur.
+ */
+@Composable
+internal fun OwnLocationHandle(face: OwnMapFace?, status: OwnCardStatus, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val title = stringResource(R.string.map_self_title)
+    val line = ownStatusText(status)
+    val hint = stringResource(R.string.map_self_open)
+    MeeshyGlass(
+        modifier
+            .heightIn(min = 44.dp)
+            .clickable(role = Role.Button, onClickLabel = hint, onClick = onOpen)
+            .pointerInput(Unit) { foldOnDrag(downward = false, onFold = onOpen) }
+            .clearAndSetSemantics { contentDescription = "$title, $line" },
+        shape = CircleShape,
+        tone = MeeshyGlassTone.Theme,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            face?.let { OwnAvatar(it, HANDLE_AVATAR_DP) }
+            Column {
+                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary, maxLines = 1)
+                Text(line, style = MaterialTheme.typography.labelSmall, color = MeeshyTheme.tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(MeeshyIcons.ChevronUp, null, Modifier.size(16.dp), tint = MeeshyTheme.tokens.textSecondary)
+        }
+    }
+}
+
+/** Un glissé vertical au-delà de la distance d'iOS (`foldDistance`, 40 pt) replie ([downward]) ou rouvre la carte. */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.foldOnDrag(downward: Boolean, onFold: () -> Unit) {
+    val threshold = FOLD_DISTANCE_DP * density
+    var travelled = 0f
+    detectVerticalDragGestures(
+        onDragStart = { travelled = 0f },
+        onDragEnd = {
+            val passed = if (downward) travelled > threshold else travelled < -threshold
+            if (passed) onFold()
+        },
+        onVerticalDrag = { _, delta -> travelled += delta },
+    )
+}
