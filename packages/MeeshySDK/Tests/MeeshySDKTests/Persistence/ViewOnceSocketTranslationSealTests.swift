@@ -42,7 +42,8 @@ final class ViewOnceSocketTranslationSealTests: XCTestCase {
 
         let row = try XCTUnwrap(try actor.messages(for: Self.conversationId, limit: 10).first)
         XCTAssertEqual(row.toMessage(currentUserId: Self.reader).content, "", "le texte est scelle")
-        XCTAssertEqual(try db.read { try TranslationRecord.fetchCount($0) }, 0,
+        let remaining = try await db.read { try TranslationRecord.fetchCount($0) }
+        XCTAssertEqual(remaining, 0,
                        "la traduction d'une vue unique ouverte ne survit pas au texte qu'elle double")
     }
 }
