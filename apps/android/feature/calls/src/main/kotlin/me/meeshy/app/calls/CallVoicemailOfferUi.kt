@@ -8,7 +8,9 @@ import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -35,6 +38,7 @@ import me.meeshy.sdk.model.call.CallVoicemailOffer
 import me.meeshy.sdk.model.call.CallVoicemailOfferLaw
 import me.meeshy.sdk.model.call.EndedCallFacts
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshySpacing
 
 /** Le pont de l'écran de fin vers [PendingVoicemailStore] : la demande survit à l'écran et rejoint la conversation. */
@@ -80,12 +84,17 @@ internal fun rememberShownVoicemailOffer(offer: CallVoicemailOffer?): CallVoicem
 /** « Laisser un message » et « Raccrocher », côte à côte (iOS `CallVoicemailPanel.offerRow`). */
 @Composable
 internal fun CallVoicemailOfferRow(onLeave: () -> Unit, onHangUp: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         CallEndedGlassCapsule(
             label = stringResource(R.string.call_action_leave_voicemail),
             icon = MeeshyIcons.Mic,
             tint = CallPalette.Accept,
             onClick = onLeave,
+            modifier = Modifier.weight(1f, fill = false),
         )
         CallEndedGlassCapsule(
             label = stringResource(R.string.call_action_hang_up),
@@ -98,31 +107,43 @@ internal fun CallVoicemailOfferRow(onLeave: () -> Unit, onHangUp: () -> Unit) {
 
 /**
  * Une capsule de la fin d'appel (iOS `meeshyGlass(in: Capsule(), tint:, isInteractive: true)`) : le verre de l'appel
- * teinté, icône et libellé blancs, 48 dp de haut, lue comme un bouton par TalkBack.
+ * teinté, icône et libellé blancs, 48 dp de haut, lue comme un bouton par TalkBack. Le libellé est à 14 sp : iOS part de 16 pt
+ * et descend jusqu'à 12,8 (`minimumScaleFactor(0.8)`) ; à 14 sp, les deux capsules tiennent côte à côte sur 360 dp.
  */
 @Composable
-internal fun CallEndedGlassCapsule(label: String, icon: ImageVector, tint: Color, onClick: () -> Unit) {
+internal fun CallEndedGlassCapsule(
+    label: String,
+    icon: ImageVector,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     CallGlassPlate(
         shape = CircleShape,
         tint = tint,
         liquid = true,
-        modifier = Modifier
+        modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+            modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = CallPalette.Ink)
+            Icon(icon, contentDescription = null, tint = CallPalette.Ink, modifier = Modifier.size(CAPSULE_ICON))
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
+                fontSize = MeeshyFontSize.label,
                 fontWeight = FontWeight.SemiBold,
                 color = CallPalette.Ink,
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
+
+private val CAPSULE_ICON = 20.dp
