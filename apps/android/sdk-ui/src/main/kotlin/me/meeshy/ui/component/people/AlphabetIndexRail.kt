@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.friend.AlphabetIndex
@@ -81,7 +82,7 @@ public fun AlphabetIndexRail(
     var height by remember { mutableFloatStateOf(0f) }
     val label = stringResource(R.string.alphabet_index_label)
     val spokenCurrent = current?.let { alphabetLetterSpoken(it) }.orEmpty()
-    val currentIndex = current?.let(filled::indexOf)?.takeIf { it >= 0 } ?: 0
+    val currentIndex = current?.let { filled.indexOf(it) }?.takeIf { it >= 0 } ?: 0
     val isDark = MeeshyTheme.isDark
     val density = LocalDensity.current
     // Taille figée, quelle que soit la police du système : `Dp.toSp()` divise par l'échelle que le rendu remultiplie.
@@ -220,7 +221,7 @@ private fun railTint(isFilled: Boolean, isDark: Boolean): Color = when {
 }
 
 /** La place que la liste laisse au rail, à droite : ses lignes gardent leur propre marge sous lui. */
-public val AlphabetIndexRailListInset = MeeshyControlSize.minTouchTarget - MeeshySpacing.lg
+public val AlphabetIndexRailListInset: Dp = MeeshyControlSize.minTouchTarget - MeeshySpacing.lg
 
 private val RAIL_LETTER_SIZE = 11.dp
 private val RAIL_LETTER_SLOT = 16.dp

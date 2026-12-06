@@ -121,7 +121,7 @@ fun ContactsListTab(
                 friend = previewing,
                 gestures = FriendPreviewGestures(
                     onOpenProfile = onOpenProfile,
-                    onWrite = if (onOpenConversation != null) { id -> writeViewModel.write(id) } else null,
+                    onWrite = if (onOpenConversation != null) ({ id: String -> writeViewModel.write(id) }) else null,
                     onRename = { renamingId = it },
                 ),
                 onDismiss = { previewing = null },
@@ -272,7 +272,7 @@ private fun FriendList(
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val index = remember(friends, isSearching, locale) {
-        if (isSearching) LetterIndex.none() else LetterIndex.of(friends, locale, leading = 0, isSearching = false) { it.shownName }
+        if (isSearching) LetterIndex.none<FriendRequestUser>() else LetterIndex.of(friends, locale, leading = 0, isSearching = false) { it.shownName }
     }
     val scope = rememberCoroutineScope()
     val row: @Composable LazyItemScope.(FriendRequestUser) -> Unit = { friend ->

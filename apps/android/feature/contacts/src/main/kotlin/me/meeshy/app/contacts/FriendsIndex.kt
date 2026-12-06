@@ -58,7 +58,7 @@ internal fun rememberFriendsIndex(
     val alphabetizes = sections.alphabetizesFriends(rail, isSearching)
     return remember(sections.friends, alphabetizes, locale, invites, isSearching) {
         if (!alphabetizes) {
-            LetterIndex.none()
+            LetterIndex.none<FriendRequestUser>()
         } else {
             LetterIndex.of(sections.friends, locale, leading = invites + 1, isSearching = isSearching) { it.shownName }
         }
