@@ -2,6 +2,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { registerCallClientReportEvents, type CallClientReportDeps } from '../call-client-reports';
 import { createScreenshotEndRelay } from '../call-screenshot-end';
+import { limiterInstanceDouble } from '../../__tests__/helpers/socket-rate-limiter-double';
 
 /**
  * #16665 — `call:screen-capture-detected` porte un `kind` optionnel que la
@@ -32,7 +33,11 @@ const harness = () => {
   const deps = {
     prisma: {},
     callService: {},
-    rateLimiter: { checkLimit: async () => true, getRateLimitInfo: () => ({ resetIn: 0 }) },
+    // Le double ne RÉÉNUMÈRE pas la surface du limiteur (#21946) : il énumérait
+    // `checkLimit` et `getRateLimitInfo`, et il est tombé le jour où
+    // `checkSocketRateLimit` est passé à `spend`. C'est l'angle mort ÉCRIT du
+    // cliquet de #22029 — un double INJECTÉ n'a pas de fabrique à reconnaître.
+    rateLimiter: limiterInstanceDouble({ allowed: async () => true, resetIn: () => ({ resetIn: 0 }) }),
     resolveActiveCallParticipant: async () => ({ participantId: 'p-karim', userId: 'u-karim' }),
     resolveActiveCallParticipantId: async () => 'p-karim',
     resolveEverCallParticipantId: async () => 'p-karim',
