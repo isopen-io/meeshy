@@ -353,9 +353,10 @@ struct MeeshyApp: App {
 
     /// Drains the queue of crash/hang reports captured since the last
     /// foreground and shows a single toast describing the most recent one.
-    /// Each report is also logged via `Logger.crash` so the full call stack
-    /// is grep-able in Console.app under subsystem `me.meeshy.app` /
-    /// category `crash`.
+    /// Each report is also logged via `Logger.crash` (subsystem `me.meeshy.app`
+    /// / category `crash`) as its summary and size only: the raw MetricKit
+    /// JSON weighs up to 10 MB and is shared in full from `CrashReportSheet`
+    /// (#22106).
     func surfacePendingCrashReports() {
         guard !hasSurfacedCrashReports else { return }
         hasSurfacedCrashReports = true
@@ -368,8 +369,8 @@ struct MeeshyApp: App {
             Logger.crash.error("""
                 [\(report.kind.rawValue, privacy: .public)] \
                 \(when, privacy: .public) — \
-                \(report.summary, privacy: .public)
-                \(report.details, privacy: .public)
+                \(report.summary, privacy: .public) \
+                (\(report.details.utf8.count, privacy: .public) octets)
                 """)
         }
 
