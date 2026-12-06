@@ -320,7 +320,7 @@ final class BookmarksViewModelTests: XCTestCase {
 
         let link = await sut.shareLink(for: "saved")
 
-        XCTAssertEqual(link?.url.absoluteString, "https://meeshy.me/feeds/post/saved")
+        XCTAssertEqual(link?.url.absoluteString, "https://meeshy.me/post/saved")
         XCTAssertEqual(sut.posts[0].shareCount, 0)
     }
 }

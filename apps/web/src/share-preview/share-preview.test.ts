@@ -9,8 +9,11 @@ import {
   SHARE_PREVIEW_FAMILIES,
   SHARE_PREVIEW_LANGUAGE_RULES,
   SHARE_PREVIEW_ROUTES,
+  CONTENT_UNFURL_BOT_AGENTS,
+  SEARCH_ENGINE_BOT_AGENTS,
   SHARE_PREVIEW_BOT_AGENTS,
   SHELL_TITLE,
+  isSearchEngineBot,
   isSharePreviewBot,
   sharePreviewFamily,
   sharePreviewFile,
@@ -190,11 +193,20 @@ describe('nginx.conf — la famille et la langue sont des MIROIRS de ce module',
 });
 
 describe('les robots d’aperçu — la liste des routeurs Traefik *-unfurl', () => {
-  test('la liste est celle des routeurs de la passerelle, staging et production', () => {
+  const routeurs = (compose: string): ReadonlyArray<{ readonly router: string; readonly agents: string }> =>
+    [...compose.matchAll(/traefik\.http\.routers\.([a-z-]+)\.rule=[^\n]*HeaderRegexp\(`User-Agent`, `\(\?i\)\(([^`]+)\)`\)/g)]
+      .map((m) => ({ router: m[1] as string, agents: m[2] as string }));
+
+  test('DEUX listes nommées (#22422) : les robots d’aperçu partout, les moteurs sur le seul routeur des contenus', () => {
+    expect(CONTENT_UNFURL_BOT_AGENTS).toBe(`${SHARE_PREVIEW_BOT_AGENTS}|${SEARCH_ENGINE_BOT_AGENTS}`);
     for (const compose of TRAEFIK) {
-      const agents = [...compose.matchAll(/HeaderRegexp\(`User-Agent`, `\(\?i\)\(([^`]+)\)`\)/g)].map((m) => m[1]);
-      expect(agents.length).toBeGreaterThanOrEqual(2);
-      expect(new Set(agents)).toEqual(new Set([SHARE_PREVIEW_BOT_AGENTS]));
+      const tous = routeurs(compose);
+      const contenus = tous.filter(({ router }) => router.endsWith('content-unfurl'));
+      const autres = tous.filter(({ router }) => !router.endsWith('content-unfurl'));
+      expect(contenus).toHaveLength(1);
+      expect(autres.length).toBeGreaterThanOrEqual(4);
+      expect(contenus.map(({ agents }) => agents)).toEqual([CONTENT_UNFURL_BOT_AGENTS]);
+      expect(new Set(autres.map(({ agents }) => agents))).toEqual(new Set([SHARE_PREVIEW_BOT_AGENTS]));
     }
   });
 
@@ -218,6 +230,102 @@ describe('les robots d’aperçu — la liste des routeurs Traefik *-unfurl', ()
   test('reconnaît les robots des messageries, jamais un navigateur ni un navigateur intégré', () => {
     expect(ROBOTS.filter((agent) => !isSharePreviewBot(agent))).toEqual([]);
     expect(HUMAINS.filter((agent) => isSharePreviewBot(agent))).toEqual([]);
+  });
+});
+
+describe('les moteurs de recherche — la page d’un contenu public, et elle seule (#22422)', () => {
+  const MOTEURS = [
+    'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+    'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)',
+    'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/116.0.1938.76 Safari/537.36',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.1.1 Safari/605.1.15 (Applebot/0.1; +http://www.apple.com/go/applebot)',
+    'DuckDuckBot/1.1; (+http://duckduckgo.com/duckduckbot.html)',
+    'Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)',
+    'Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)',
+  ];
+  const HUMAINS = [
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 YaBrowser/24.6.0.0 Safari/537.36',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 DuckDuckGo/7 Safari/605.1.15',
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36 GSA/15.26.33',
+  ];
+  const WHATSAPP = 'WhatsApp/2.23.20.0 A';
+  const POST = '66f0c0ffee0000000000c0de';
+
+  const mapLines = (variable: string): readonly string[] =>
+    (new RegExp(`map [^\\n]* \\$${variable} \\{\\n([\\s\\S]*?)\\n\\s*\\}`).exec(NGINX)?.[1] ?? '')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith('#'));
+
+  /** Évalue une `map` de nginx sur une clé : la première expression qui correspond, sinon `default`. */
+  const evaluate = (variable: string, key: string): string => {
+    const lines = mapLines(variable).map((line) => /^("[^"]*"|\S+)\s+(.*);$/.exec(line)).filter((m): m is RegExpExecArray => m !== null);
+    const rules = lines.map((m) => ({ source: (m[1] as string).replace(/^"|"$/g, ''), value: (m[2] as string).replace(/^"|"$/g, '') }));
+    for (const { source, value } of rules) {
+      if (!source.startsWith('~')) continue;
+      const insensitive = source.startsWith('~*');
+      const match = new RegExp(source.slice(insensitive ? 2 : 1), insensitive ? 'i' : '').exec(key);
+      if (match !== null) return value.replace(/\$([a-z_]+)/g, (whole, name: string) => match.groups?.[name] ?? whole);
+    }
+    return rules.find(({ source }) => source === 'default')?.value ?? '';
+  };
+
+  /** Le chemin de la passerelle que nginx relaie pour cet agent et cette adresse ; vide : l’application. */
+  const relayed = (userAgent: string, requestUri: string, open = ''): string => {
+    const key = `${evaluate('meeshy_preview_bot', userAgent)}${evaluate('meeshy_search_bot', userAgent)}|${open}`;
+    const chosen = evaluate('meeshy_unfurl_path', key);
+    return chosen.startsWith('$') ? evaluate(chosen.slice(1), requestUri) : chosen;
+  };
+
+  test('reconnaît les moteurs, jamais un navigateur — ni celui de Yandex, de DuckDuckGo ou de Google', () => {
+    expect(MOTEURS.filter((agent) => !isSearchEngineBot(agent))).toEqual([]);
+    expect(HUMAINS.filter((agent) => isSearchEngineBot(agent))).toEqual([]);
+    expect(MOTEURS.filter((agent) => isSharePreviewBot(agent))).toEqual([]);
+  });
+
+  test('nginx tient la liste des moteurs en miroir de ce module', () => {
+    expect(mapLines('meeshy_search_bot')).toEqual(['default 0;', `~*(${SEARCH_ENGINE_BOT_AGENTS}) 1;`]);
+    expect(mapLines('meeshy_unfurl_path')).toEqual([
+      'default "";',
+      '~^1[01][|](?!1$) $meeshy_unfurl_candidate;',
+      '~^01[|](?!1$) $meeshy_content_unfurl_candidate;',
+    ]);
+    expect(NGINX).toContain('map "$meeshy_preview_bot$meeshy_search_bot|$arg_open" $meeshy_unfurl_path {');
+  });
+
+  test('un moteur reçoit la page de la passerelle sur l’adresse d’un contenu', () => {
+    for (const agent of MOTEURS) {
+      for (const chemin of ['post', 'reel', 'story', 'mood', 'feeds/post']) {
+        expect(relayed(agent, `/${chemin}/${POST}`)).toBe(`/api/v1/posts/${POST}/og`);
+        expect(relayed(agent, `/${chemin}/${POST}/?utm=x`)).toBe(`/api/v1/posts/${POST}/og`);
+      }
+    }
+  });
+
+  test('un moteur n’est JAMAIS relayé sur un lien suivi, une invitation ni une autre adresse', () => {
+    for (const agent of MOTEURS) {
+      expect(relayed(agent, '/l/Ab3xYz')).toBe('');
+      expect(relayed(agent, '/chat/mshy_abc')).toBe('');
+      expect(relayed(agent, '/u/amani')).toBe('');
+      expect(relayed(agent, `/post/${POST}/comments`)).toBe('');
+      expect(relayed(agent, `/post/${POST}`, '1')).toBe('');
+    }
+  });
+
+  test('un robot d’aperçu garde ses deux relais, un navigateur n’en a aucun', () => {
+    expect(relayed(WHATSAPP, '/l/Ab3xYz')).toBe('/api/v1/tracking-links/Ab3xYz/og');
+    expect(relayed(WHATSAPP, `/reel/${POST}`)).toBe(`/api/v1/posts/${POST}/og`);
+    expect(relayed(WHATSAPP, `/reel/${POST}`, '1')).toBe('');
+    for (const agent of HUMAINS) {
+      expect(relayed(agent, `/post/${POST}`)).toBe('');
+      expect(relayed(agent, '/l/Ab3xYz')).toBe('');
+    }
+  });
+
+  test('un moteur ne reçoit pas la coquille habillée des robots d’aperçu : hors contenu, l’application', () => {
+    expect(mapLines('meeshy_app_document')).toEqual(['default /index.html;', '1 /shell-og/$meeshy_og_family/$meeshy_og_lang.html;']);
+    expect(NGINX).toContain('map $meeshy_preview_bot $meeshy_app_document {');
   });
 });
 

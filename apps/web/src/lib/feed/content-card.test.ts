@@ -117,6 +117,11 @@ describe('contentCardModelOf — le bloc média', () => {
     expect(portrait).toMatchObject({ aspectRatio: 9 / 16, maxHeight: CONTENT_CARD_PORTRAIT_MAX_HEIGHT });
   });
 
+  test('la carte s’allonge : un 4:5 entier à 280 de large, un 2:3 pour le portrait (#22421)', () => {
+    expect(CONTENT_CARD_MEDIA_MAX_HEIGHT).toBe(350);
+    expect(CONTENT_CARD_PORTRAIT_MAX_HEIGHT).toBe(420);
+  });
+
   test('sans média visuel (un vocal seul), aucun bloc média', () => {
     expect(contentCardModelOf(post({ media: [media({ mimeType: 'audio/mp4', thumbnailUrl: null })] }), params).media).toBeUndefined();
     expect(contentCardModelOf(post(), params).media).toBeUndefined();

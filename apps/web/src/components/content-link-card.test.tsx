@@ -186,6 +186,17 @@ describe('la carte d’un contenu — cache d’abord', () => {
     expect(calls()[0]?.headers).toEqual({ 'X-Canvas-Caps': '3' });
   });
 
+  test('le squelette devine une face allongée : 420 pour un réel ou une story, 210 sinon (#22421)', async () => {
+    const heightOf = async (type: 'POST' | 'REEL' | 'STORY' | 'STATUS') => {
+      const { host } = await mount({ candidates: [direct(type)], replies: { [`GET ${POST_PATH}`]: 'pending' } });
+      return host.querySelector<HTMLElement>('[data-content-card-skeleton-face]')?.style.height;
+    };
+    expect(await heightOf('REEL')).toBe('420px');
+    expect(await heightOf('STORY')).toBe('420px');
+    expect(await heightOf('POST')).toBe('210px');
+    expect(await heightOf('STATUS')).toBe('210px');
+  });
+
   test('la passerelle répond : la carte remplace le squelette', async () => {
     const { host } = await mount({ candidates: [direct()], replies: { [`GET ${POST_PATH}`]: { ok: true, data: reel() } } });
     expect(host.querySelector('[data-content-card="card"]')).not.toBeNull();
@@ -268,6 +279,7 @@ describe('la carte d’un contenu — ce qu’elle montre', () => {
     expect(imager?.getAttribute('data-content-card-imager')).toBe(PUBLICATION_VISUAL_PALETTE_COLORS[seed.paletteIndex]!.id);
     expect(imager?.getAttribute('data-motif')).toBe(seed.motif);
     expect(imager?.textContent).toContain('🌞');
+    expect(imager?.style.height).toBe('350px');
     expect(imager?.querySelector('[data-content-card-text]')).toBeNull();
     expect(host.querySelectorAll('[data-content-card-text]')).toHaveLength(1);
     expect(host.querySelector('[data-content-card-body] [data-content-card-text]')?.textContent).toBe('Grand soleil');
@@ -295,6 +307,8 @@ describe('la carte d’un contenu — le geste et l’accessibilité', () => {
     const open = cardOf(host);
     expect(open?.getAttribute('href')).toBe(`/reel/${POST_ID}?from=link_preview`);
     expect(open?.closest('[data-content-card-face]')).not.toBeNull();
+    expect(open?.classList.contains('content-press-source')).toBe(true);
+    expect(open?.closest('[data-content-card="card"]')?.classList.contains('content-press')).toBe(true);
     expect(open?.getAttribute('aria-label')).toBe('Open');
     expect(open?.hasAttribute('tabindex')).toBe(false);
     expect(open?.hasAttribute('aria-hidden')).toBe(false);
@@ -489,6 +503,7 @@ describe('la carte d’un contenu — le bloc visuel suit ce que le contenu est 
     const play = sound?.querySelector<HTMLButtonElement>('[data-banner-audio-toggle]');
     expect(play?.getAttribute('aria-label')).toBe('Play audio');
     expect(play?.closest('a')).toBeNull();
+    expect(host.querySelector<HTMLElement>('[data-content-card-imager]')?.style.height).toBe('280px');
     expect(host.querySelector('[data-content-card-media]')).toBeNull();
     expect(cardOf(host)?.getAttribute('href')).toBe(`/mood/${POST_ID}?from=link_preview`);
   });
