@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -103,7 +100,7 @@ public fun ComposerRecordingPlate(
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus),
         ) {
             MeeshyGlassButton(
-                icon = Icons.Filled.Close,
+                icon = MeeshyIcons.Close,
                 label = stringResource(R.string.composer_recording_cancel),
                 kind = MeeshyGlassButtonKind.Destructive,
                 size = MeeshyGlassButtonSize.S44,
@@ -111,7 +108,7 @@ public fun ComposerRecordingPlate(
             )
             Spacer(Modifier.weight(1f))
             MeeshyGlassButton(
-                icon = Icons.Filled.Stop,
+                icon = MeeshyIcons.Stop,
                 label = stringResource(R.string.composer_recording_stop_and_attach),
                 size = MeeshyGlassButtonSize.S44,
                 haptic = MeeshyGlassButtonHaptic.None,
