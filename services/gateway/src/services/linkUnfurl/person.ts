@@ -9,7 +9,8 @@
  * (`GET /directory/people/:handle?via=link`), jamais par cette page.
  *
  * Drapeau allumé : `/u/<pseudo>` et `/@<pseudo>` se déplient en carte de profil : « Amani Diallo (@amani) sur Meeshy »,
- * sa bannière pour image, sinon son avatar, sinon l'image de marque, sa bio pour texte.
+ * son IMAGE COMPOSÉE pour image (`GET /people/:username/og.png`, #19396 : avatar ou initiales, nom, pseudo,
+ * bio, adresse courte, QR du profil, à la couleur d'accent — niveau PUBLIC seulement), sa bio pour texte.
  *
  * Le robot est un lecteur ANONYME, lisible par n'importe qui : la carte ne porte JAMAIS plus
  * que le niveau PUBLIC. Ce que la fiche réserve à un cercle (présence, pays, fuseau, adresses
@@ -29,9 +30,14 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { usernamePatternSource } from '@meeshy/shared/types';
 import { servedCity } from '@meeshy/shared/utils/profile-city';
+import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
+import { servedProfileAccentColor } from '@meeshy/shared/utils/profile-accent';
+import { createHash } from 'node:crypto';
 import { loadPrivacyPreferencesCached } from '../preferences/privacy-cache';
 import { publicMediaUrlFromEnv } from '../attachments/publicMediaUrl';
 import { UNFURL_COPY } from './catalog';
+import { OG_FRAMES, type OgImageRef } from './ogImage/faces';
+import { storageKeyOfMediaUrl } from './ogImage/storedImage';
 import { cleanUserText, composeLinkUnfurl, LINK_UNFURL_OPEN_QUERY, unfurlLanguage, type LinkUnfurl } from './page';
 
 const USERNAME = new RegExp(usernamePatternSource);
@@ -52,6 +58,7 @@ export function isPersonHandle(handle: string): boolean {
 }
 
 export type PersonUnfurlSource = {
+  readonly id: string;
   readonly username: string;
   readonly displayName: string | null;
   readonly avatar: string | null;
@@ -59,6 +66,7 @@ export type PersonUnfurlSource = {
   readonly bio: string | null;
   readonly city: string | null;
   readonly cityCircle: string | null;
+  readonly profileAccentColor: string | null;
   readonly isActive: boolean;
   readonly deletedAt: Date | null;
   readonly deactivatedAt: Date | null;
@@ -75,6 +83,7 @@ const personUnfurlSelect = {
   bio: true,
   city: true,
   cityCircle: true,
+  profileAccentColor: true,
   isActive: true,
   deletedAt: true,
   deactivatedAt: true
@@ -96,6 +105,7 @@ export async function loadPersonUnfurlSource(prisma: PrismaClient, handle: strin
   });
   if (row === null) return null;
   return {
+    id: String(row.id),
     username: row.username,
     displayName: row.displayName ?? null,
     avatar: row.avatar ?? null,
@@ -103,6 +113,7 @@ export async function loadPersonUnfurlSource(prisma: PrismaClient, handle: strin
     bio: row.bio ?? null,
     city: row.city ?? null,
     cityCircle: row.cityCircle ?? null,
+    profileAccentColor: row.profileAccentColor ?? null,
     isActive: row.isActive !== false,
     deletedAt: row.deletedAt ?? null,
     deactivatedAt: row.deactivatedAt ?? null,
@@ -112,14 +123,6 @@ export async function loadPersonUnfurlSource(prisma: PrismaClient, handle: strin
 
 const isNameable = (source: PersonUnfurlSource): boolean =>
   source.isActive && source.deletedAt === null && source.deactivatedAt === null && !source.hidesFromSearch;
-
-/** Une image qu'un robot peut aller chercher : absolue et en `https`. */
-function publicImage(value: string | null): string | null {
-  const trimmed = value?.trim() ?? '';
-  if (trimmed.length === 0) return null;
-  const url = publicMediaUrlFromEnv(trimmed);
-  return /^https:\/\//i.test(url) ? url : null;
-}
 
 /** La ville que lit un lecteur ANONYME — PUBLIC, la loi `servedCity`, nettoyée. */
 const publicCity = (source: PersonUnfurlSource): string | null =>
@@ -159,9 +162,73 @@ export function composePersonUnfurl(params: {
     linkLabel: copy.openProfile
   };
 
-  const banner = publicImage(source.banner);
-  const avatar = banner === null ? publicImage(source.avatar) : null;
-  const image = banner ?? avatar;
-  if (image === null) return named;
-  return { ...named, imageUrl: image, imageAlt: name, imageMeta: null, card: banner === null ? 'summary' : 'summary_large_image' };
+  const ogCard = personOgCard({ source, origin, theme: 'light' });
+  if (ogCard === null) return named;
+  return {
+    ...named,
+    imageUrl: publicMediaUrlFromEnv(personOgImageUrl({ card: ogCard })),
+    imageAlt: name,
+    imageMeta: { type: 'image/png', width: OG_FRAMES.wide.width, height: OG_FRAMES.wide.height },
+    card: 'summary_large_image'
+  };
+}
+
+export type PersonOgTheme = 'light' | 'dark';
+
+/**
+ * LA LISTE FERMÉE de ce que l'image composée d'une personne montre (#19396) : le niveau PUBLIC,
+ * jamais la présence, le pays, le fuseau, ni la ville d'un autre cercle. Un champ que cette carte
+ * n'a pas ne peut pas fuir ; l'empreinte (`personOgVersion`) la couvre en entier.
+ */
+export type PersonOgCard = {
+  readonly userId: string;
+  readonly name: string;
+  readonly username: string;
+  readonly bio: string | null;
+  readonly city: string | null;
+  readonly accent: string;
+  /** L'avatar, par sa CLÉ de stockage : une adresse tierce n'en a pas, et rien ne part chercher. */
+  readonly avatar: OgImageRef | null;
+  readonly address: string;
+  readonly profileUrl: string;
+  readonly theme: PersonOgTheme;
+};
+
+/** À monter dès que le dessin change : toutes les empreintes changent avec elle. */
+export const PERSON_OG_RECIPE = 1;
+
+export function personOgCard(params: {
+  readonly source: PersonUnfurlSource | null;
+  readonly origin: string;
+  readonly theme: PersonOgTheme;
+}): PersonOgCard | null {
+  const { source, origin, theme } = params;
+  if (source === null || !isPersonHandle(source.username) || !isNameable(source)) return null;
+  const username = cleanUserText(source.username, NAME_MAX);
+  const name = cleanUserText(source.displayName, NAME_MAX) ?? username;
+  if (username === null || name === null) return null;
+  const key = storageKeyOfMediaUrl(source.avatar);
+  const base = origin.replace(/\/+$/, '');
+  return {
+    userId: source.id,
+    name,
+    username,
+    bio: cleanUserText(source.bio, BIO_MAX),
+    city: publicCity(source),
+    accent: servedProfileAccentColor(source.profileAccentColor) ?? authorAccentColor(source.id, name),
+    avatar: key === null ? null : { key, width: null, height: null },
+    address: `${base.replace(/^https?:\/\//i, '')}/@${username}`,
+    profileUrl: `${base}/u/${encodeURIComponent(username)}`,
+    theme
+  };
+}
+
+export const personOgVersion = (card: PersonOgCard): string =>
+  createHash('sha256').update(JSON.stringify({ recipe: PERSON_OG_RECIPE, card })).digest('hex').slice(0, 16);
+
+/** L'adresse (relative à la passerelle) de l'image composée : la route, le thème, l'empreinte de ce qu'elle montre. */
+export function personOgImageUrl(params: { readonly card: PersonOgCard }): string {
+  const { card } = params;
+  const theme = card.theme === 'dark' ? 'theme=dark&' : '';
+  return `/api/v1/people/${encodeURIComponent(card.username)}/og.png?${theme}v=${personOgVersion(card)}`;
 }

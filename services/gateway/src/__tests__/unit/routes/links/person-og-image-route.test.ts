@@ -180,6 +180,7 @@ describe('Drapeau allumé : l’image composée au niveau Public', () => {
 
 describe('Ce qui ne se montre pas rend le MÊME 404 qu’un inconnu', () => {
   const refus = async (ligne: Ligne, options: { readonly hides?: boolean; readonly username?: string } = {}) => {
+    clearPrivacyPreferencesCache();
     const { app, compose } = await monter({ ligne, hides: options.hides });
     const reponse = await demander(app, `/people/${encodeURIComponent(options.username ?? 'amani')}/og.png`);
     await app.close();
