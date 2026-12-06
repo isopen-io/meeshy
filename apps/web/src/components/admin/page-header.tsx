@@ -76,10 +76,8 @@ export function AdminPageHeader({
             </p>
           )}
         </div>
-        {/* `*:whitespace-normal` : un bouton du kit ne passe pas à la ligne, et « Créer un compte »
-            sortait de la colonne à 195 px (#22164). Dans l'en-tête, son libellé passe à la ligne. */}
         {actions === undefined ? null : (
-          <div data-admin-page-actions className="flex min-w-0 max-w-full flex-wrap items-center gap-2 *:whitespace-normal">
+          <div data-admin-page-actions className="flex flex-wrap items-center gap-2">
             {actions}
           </div>
         )}
