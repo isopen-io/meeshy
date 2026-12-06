@@ -16,22 +16,27 @@
     <string name="profile_incommon_friend_circle">%1$s, %2$s</string>
     <plurals name="profile_incommon_summary_conversations">
         <item quantity="one">%1$d conversation</item>
+        <item quantity="many">%1$d conversations</item>
         <item quantity="other">%1$d conversations</item>
     </plurals>
     <plurals name="profile_incommon_summary_communities">
         <item quantity="one">%1$d communauté</item>
+        <item quantity="many">%1$d communautés</item>
         <item quantity="other">%1$d communautés</item>
     </plurals>
     <plurals name="profile_incommon_summary_friends">
         <item quantity="one">%1$d ami</item>
+        <item quantity="many">%1$d amis</item>
         <item quantity="other">%1$d amis</item>
     </plurals>
     <plurals name="profile_incommon_members">
         <item quantity="one">%1$d membre</item>
+        <item quantity="many">%1$d membres</item>
         <item quantity="other">%1$d membres</item>
     </plurals>
     <plurals name="profile_incommon_friend_lead">
         <item quantity="one">%1$s et %2$d autre</item>
+        <item quantity="many">%1$s et %2$d autres</item>
         <item quantity="other">%1$s et %2$d autres</item>
     </plurals>
 </resources>
