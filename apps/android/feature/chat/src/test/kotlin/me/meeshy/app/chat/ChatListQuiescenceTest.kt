@@ -30,11 +30,12 @@ class ChatListQuiescenceTest {
     }
 
     @Test
-    fun `le mode de lecture de la liste vaut Bulles par defaut`() {
-        assertThat(ChatReadingMode.Default).isEqualTo(ChatReadingMode.Bubbles)
-        ConversationReadingMode.entries.forEach {
-            assertThat(ChatReadingMode.of(it)).isEqualTo(ChatReadingMode.Bubbles)
-        }
+    fun `#21928 la liste couverte porte le mode servi, et changer de mode n est jamais une passe inutile`() {
+        val script = CoveredListInputs(covered = true, mode = ConversationReadingMode.SCRIPT)
+        val focal = script.copy(mode = ConversationReadingMode.FOCAL)
+        assertThat(CoveredListInputs(covered = true).mode).isNull()
+        assertThat(ChatListQuiescence.skipsUpdate(script, focal)).isFalse()
+        assertThat(ChatListQuiescence.skipsUpdate(script, script.copy())).isTrue()
     }
 
     @Test
