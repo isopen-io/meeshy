@@ -2,6 +2,7 @@ package me.meeshy.app.push
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import me.meeshy.app.battery.BatteryAskActionProvider
 import me.meeshy.app.battery.BatteryPushHandler
 import me.meeshy.app.bring.BringPushHandler
 import me.meeshy.app.callavailability.CallAvailabilityPushHandler
@@ -34,8 +35,9 @@ import javax.inject.Singleton
  *  4. a **Bring** ring or stop (`bring` / `bring_stopped`, #13936) ([BringPushHandler]) — before the message path,
  *     which would render it as an ordinary banner ;
  *  5. a **talkie wake** (`talkie_incoming`, #17144) ([TalkieWakeHandler]) — a foreground service, never a banner ;
- *  6. a **battery** push (`battery_pull`, `device_battery` app open — #14147) ([BatteryPushHandler]) — a silent reading,
- *     or the SyncPill instead of the banner ;
+ *  6. a **battery** push (`battery_pull`, `device_battery` app open — #14147 ; `device_battery_ask` app open, « Tu as la
+ *     charge ? ») ([BatteryPushHandler]) — a silent reading, the SyncPill, or the in-app ask sheet instead of the banner ;
+ *     app closed, `device_battery_ask` reaches the pipeline, which adds « Oui » / « Non » ([BatteryAskActionProvider]) ;
  *  7. a **phone reachability** push (`device_probe`, `device_unreachable` app open — #18737)
  *     ([PhoneReachabilityPushHandler]) — a silent `POST /me/device/alive`, or the SyncPill instead of the banner ;
  *  8. an **inactivity alert** (`inactivity_alert` app open — #18738) ([InactivityPushHandler]) — the SyncPill instead of

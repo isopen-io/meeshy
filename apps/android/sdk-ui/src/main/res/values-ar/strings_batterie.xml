@@ -43,4 +43,13 @@
     <string name="battery_receive_pill">داخل التطبيق فقط</string>
     <string name="battery_receive_none">لا شيء</string>
     <string name="battery_unavailable">إعدادات البطارية غير متاحة.</string>
+    <string name="battery_ask">هل لديك شحن؟</string>
+    <string name="battery_ask_sent">تم السؤال. سيصل الرد هنا.</string>
+    <string name="battery_ask_forbidden">وحدهم أهل الدم يمكنهم السؤال.</string>
+    <string name="battery_ask_question">%1$s يسأل إن كان لديك شحن</string>
+    <string name="battery_ask_yes">نعم</string>
+    <string name="battery_ask_no">لا</string>
+    <string name="battery_ask_answered_yes">%1$s لديه شحن</string>
+    <string name="battery_ask_answered_no">%1$s ليس لديه شحن</string>
+    <string name="battery_ask_close">إغلاق</string>
 </resources>

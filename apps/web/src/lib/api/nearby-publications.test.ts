@@ -25,6 +25,13 @@ describe('une publication proche', () => {
     expect(decoded?.distanceMeters).toBe(120);
   });
 
+  test('`geoSource` et `originCity` : la ville d’origine se lit, absent veut dire LIEU (spec 2026-12-06)', () => {
+    const row = { id: 'a1', type: 'POST', createdAt: '2026-12-01T00:00:00.000Z', geoPoint: { type: 'Point', coordinates: [2.3, 48.9] } };
+    expect(decodeNearbyPublication({ ...row, geoSource: 'ORIGIN', originCity: ' Courbevoie ' })).toMatchObject({ geoSource: 'ORIGIN', originCity: 'Courbevoie' });
+    expect(decodeNearbyPublication(row)).toMatchObject({ geoSource: 'PLACE', originCity: null });
+    expect(decodeNearbyPublication({ ...row, geoSource: 'AILLEURS' })?.geoSource).toBe('PLACE');
+  });
+
   test('sans point lisible, ou d’un type que la carte ne peint pas, elle ne se pose pas', () => {
     expect(decodeNearbyPublication({ id: 'a', type: 'POST', createdAt: 'x' })).toBeNull();
     expect(decodeNearbyPublication({ id: 'a', type: 'STATUS', createdAt: 'x', geoPoint: { coordinates: [0, 0] } })).toBeNull();
