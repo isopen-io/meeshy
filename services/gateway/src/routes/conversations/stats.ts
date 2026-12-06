@@ -6,6 +6,7 @@ import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { historyReaderFromAuthContext, loadReaderHistoryFloor } from '../../services/historyFloor';
 import { readerShareLinkHasExpired, refuseExpiredShareLink } from '../../services/shareLinkReadGate';
 import { loadPersonalHistoryHiding, NO_PERSONAL_HIDING } from '../../services/personalHistoryFilter';
+import { enrichParticipantStats } from './utils/stats-participants';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { sendSuccess, sendInternalError } from '../../utils/response';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
@@ -201,28 +202,10 @@ export function registerStatsRoutes(
         ? await conversationMessageStatsService.getStatsUnderFloor(prisma, conversationId, floor, hiding)
         : await conversationMessageStatsService.getStats(prisma, conversationId);
 
-      const participantStats = (stats.participantStats ?? {}) as Record<string, unknown>;
-      const participantIds = Object.keys(participantStats);
-
-      let enrichedParticipants: Array<Record<string, unknown>> = [];
-      if (participantIds.length > 0) {
-        const users = await prisma.user.findMany({
-          where: { id: { in: participantIds } },
-          select: { id: true, username: true, displayName: true, avatar: true }
-        });
-        const userMap = new Map(users.map(u => [u.id, u]));
-
-        for (const [userId, stat] of Object.entries(participantStats)) {
-          const user = userMap.get(userId);
-          enrichedParticipants.push({
-            userId,
-            ...(stat as Record<string, unknown>),
-            username: user?.username ?? null,
-            displayName: user?.displayName ?? null,
-            avatar: user?.avatar ?? null,
-          });
-        }
-      }
+      const enrichedParticipants = await enrichParticipantStats(prisma, {
+        conversationId,
+        participantStats: (stats.participantStats ?? {}) as Record<string, unknown>,
+      });
 
       const dailyActivity = (stats.dailyActivity ?? {}) as Record<string, number>;
       const dailyActivityArray = Object.entries(dailyActivity)
