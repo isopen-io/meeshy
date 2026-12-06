@@ -13,7 +13,7 @@ import { stopBringsOnBlock } from '../../services/bring/bringService';
 import { cutTalkiesOnBlock, talkieCutDepsOf } from '../../services/talkie/talkieCut';
 import { logError } from '../../utils/logger';
 import { captureNowPlayingBefore, refreshNowPlayingAfter } from '../../services/nowPlaying/nowPlayingDeps';
-import { relationIoOf } from '../../socketio/relationEvents';
+import { emitRelationSettingsChanged, relationIoOf } from '../../socketio/relationEvents';
 import { refreshInactivityServedAfter } from '../../services/inactivityCheck/inactivityDeps';
 import { refreshBloodDistanceBetweenOf } from '../../services/bloodDistance/bloodDistanceDeps';
 import { sendBadRequest, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
@@ -302,7 +302,10 @@ export function registerRelationSettings(fastify: FastifyInstance): void {
         await refreshBloodDistanceBetweenOf({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Blood distance not refreshed after relation settings:', error) }, { userA: ownerId, userB: userId });
       }
 
-      return sendSuccess(reply, await serve(fastify.prisma, ownerId, userId));
+      const served = await serve(fastify.prisma, ownerId, userId);
+      // #19397 — mes autres appareils relisent ; l'autre n'en sait rien.
+      emitRelationSettingsChanged(relationIoOf(fastify), { actorId: ownerId, otherId: userId, scope: 'person', at: now });
+      return sendSuccess(reply, served);
     } catch (error) {
       logError(fastify.log, 'Update relation settings error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

@@ -15,6 +15,7 @@ import {
   type ReceptionBlock,
   type ReceptionSettings,
 } from '@/lib/relations/person-settings';
+import { useRelationSettingsLive } from '@/lib/relations/settings-changed-live';
 
 /**
  * **COUPER CE QUE JE REÇOIS D'UNE PERSONNE, SUR LA FICHE D'UN LIEN** — iso
@@ -114,6 +115,7 @@ export function CircleReceptionBlockSwitch({
   const spec = SPECS[block];
   const opens = reaches(level, spec.minLevel);
   const key = personSettingsQueryKey(userId);
+  useRelationSettingsLive({ client: appQueryClient, watched: { userId, scope: 'person' }, enabled: opens });
   const settings = useQuery(
     {
       queryKey: key,

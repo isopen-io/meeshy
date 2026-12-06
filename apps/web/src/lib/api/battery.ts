@@ -132,7 +132,7 @@ const decodePersonSettings = (raw: unknown): BatteryPersonSettings => {
   };
 };
 
-export const batteryPersonSettingsQueryKey = (userId: string) => ['relations', 'battery-settings', userId] as const;
+export { batteryPersonSettingsQueryKey } from './realtime-catch-up-keys';
 
 export async function loadBatteryPersonSettings(deps: BatteryDeps, userId: string, signal?: AbortSignal): Promise<ApiResult<BatteryPersonSettings>> {
   if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: { shared: false, receive: BATTERY_DEFAULT_RECEIVE_MODE } };
