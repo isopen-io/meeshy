@@ -1,0 +1,272 @@
+# Cycle 241 — Deux sessions ont livré #21946 en parallèle, et « ce lot est-il pris ? » n'était pas une commande (#22200)
+
+**Date** : 2026-12-06 · **Branche** : `claude/exciting-planck-r7hy95` ·
+**Issue** : #22200 · **Instruit par** : #5243, #5242, #21126, #21946
+
+## Comment ce cycle a choisi son lot — et pourquoi il a CÉDÉ le lot désigné
+
+Cinquième fois de suite que la routine n'a pas eu à chercher : le cycle 239 avait
+**désigné** #21946 nommément, en disant pourquoi il venait après (*« un lot dont
+la preuve dépend d'un instrument cassé répare l'instrument d'abord »*).
+
+Le relevé de terrain a trouvé le lot déjà fait **deux fois**.
+
+| PR | branche | 1er commit poussé | état |
+|---|---|---|---|
+| #22162 | `claude/exciting-planck-hsesii` | **02:54:51Z** | ouverte, 22 fichiers, 14 commits |
+| #22179 | `claude/exciting-planck-ug6ftu` | **05:52:06Z** | ouverte, 22 fichiers, 8 commits |
+
+Les deux ferment #21946. Les deux viennent de cette routine. Les deux portent un
+journal intitulé « Cycle 240 ». **`git merge` des deux rend neuf conflits**, dont
+`socket-rate-limiter.ts`, `MeeshySocketIOHandler.ts`, `MessageHandler.ts`, le
+harnais partagé `socket-rate-limiter-double.ts` et le journal (add/add).
+
+Le corollaire d'asymétrie (#5243) ne laisse aucune latitude ici — *« une session
+qui découvre, au relevé, qu'une branche vivante écrit déjà ses chemins cède ce
+travail et en prend un autre : elle ne négocie pas, **ne fusionne pas en
+avance**, ne double pas »*. Ce cycle n'avait écrit **aucune ligne** sur ce
+terrain. Il a donc cédé, et pris la collision elle-même comme lot.
+
+> **Et il a cédé l'ARBITRAGE aussi, pas seulement le code.** La tentation était
+> de trancher entre les deux conceptions et de fusionner la gagnante — c'est
+> littéralement ce que « ne fusionne pas en avance » interdit, sur deux branches
+> que d'autres sessions pilotaient encore (`run_attempt: 2` sur les deux, PR
+> mises à jour dans les quinze minutes du relevé).
+
+### Le CI ne tranchait pas, et le croire aurait été une erreur de plus
+
+Le premier discriminant trouvé semblait décisif : **#22179 verte sur les 22 jobs
+de passerelle, #22162 rouge sur `Tests · gateway · tranche 2/3` et
+`couverture fusionnée`** — un rouge dans son propre terrain, contre un vert dans
+le même.
+
+Ouvert job par job (règle du cycle 238, et la leçon du 2026-12-06 sur la portée
+d'un relevé de rouges), le rouge de #22162 est :
+
+```
+##[error]The runner has received a shutdown signal.
+error: script "test:coverage" was terminated by signal SIGTERM (Polite quit request)
+```
+
+**Une annulation d'infrastructure, pas un témoin rouge.** Et la `couverture
+fusionnée` en dépend. Le discriminant n'existait pas.
+
+> C'est `dev-verte.mjs` qui a raison pour les runs — *« une ANNULATION n'est pas
+> un verdict rouge, c'est l'ABSENCE de verdict »* — et la même règle vaut un
+> cran plus bas, **au JOB**. Un job `failure` dont la cause est un SIGTERM de
+> runner n'accuse personne. Sans l'ouvrir, ce cycle aurait recommandé une
+> conception sur la foi d'un rouge qui n'était pas un rouge.
+
+Symétriquement, les rouges de #22179 (`Web · gardes navigateur · tranche 2`,
+`Tests · web`) portent sur un diff qui touche **zéro fichier de `apps/` ou
+`packages/`** (mesuré) : hérités de la base, pas du lot.
+
+### Le rouge de `dev` était périmé — quatrième fois que la routine le mesure
+
+`dev-verte.mjs` ouvrait sur un **ROUGE** de 215 minutes, **16 commits depuis**,
+sur `Web · gardes navigateur (Playwright) · tranche 2` + `Verdict CI`. Cause
+unique, lue dans le journal du job :
+
+```
+ECHEC settings-notifications-volet : 47 mots au premier écran pour un budget de 45
+```
+
+Rejoué sur la tête de `dev` (artefacts préparés — `shared` reconstruit, client
+Prisma généré — puis `bun run build`, `capture-verbosity.mjs`,
+`check-verbosity.mjs`) :
+
+| mesure sur `dev` 4d8b735a2 | résultat |
+|---|---|
+| `settings-notifications-volet` | **188 mots · 45 au premier écran** — exactement au budget |
+| `check-verbosity.mjs` | **`ok 93 vues sous leur budget`**, code 0 |
+
+La cause avait été réparée par une fusion. `dev` n'était pas mon lot non plus.
+
+## Le défaut retenu, et ce qui le rend instructif
+
+La cause de la collision **n'est pas l'absence d'outil**.
+`scripts/releve-branches-vivantes.mjs` (#5242) existe, il est bon, et il aurait
+vu le conflit — la branche de #22162 poussait le chemin disputé depuis trois
+heures. La règle de tranchage est dans le `CLAUDE.md` racine depuis #5243. Et la
+leçon était **déjà écrite**, jusqu'aux deux commandes à jouer :
+
+> « **Deux commandes au démarrage d'un lot** (l'état de l'issue, les branches
+> distantes récentes sur les chemins visés) **contre une heure de lot** :
+> l'asymétrie est le cœur de la règle. »
+> — `tasks/lessons/un-element-de-travail-se-reconfirme-quand-on-l-attaque…`
+
+**Règle écrite, outil écrit, précédent écrit. Collision quand même.**
+
+Ce que les journaux des deux sessions montrent, et c'est la mesure du cycle :
+
+| étape du relevé de terrain | sa forme | jouée au cycle 240 |
+|---|---|---|
+| « `dev` est-elle verte ? » | **une commande, un code de sortie**, citée dans `CLAUDE.md` | **les deux sessions** |
+| « ce lot est-il pris ? » | une **enquête manuelle**, en prose, citée nulle part | **une sur deux** |
+
+#22162 l'a jouée à la main (« Six PR ouvertes, aucune ne touche
+`services/gateway/src/{utils,socketio,handlers}` — mesuré fichier par fichier »),
+correctement, et rien n'existait à 02:54. Le journal de #22179 ne porte **aucune**
+mention de PR ouverte, de #5243 ni de branche vivante — vérifié par grep sur les
+deux journaux.
+
+> **Une étape sautée est indiscernable d'une étape propre.** C'est #21126 — *une
+> suite sautée est VERTE*, déjà dans le `CLAUDE.md` racine — portée du test au
+> protocole de réservation : un relevé non joué ne rougit pas, il rend le
+> **silence**, et le silence a exactement la forme d'une autorisation.
+>
+> **Une leçon qui nomme une commande n'est pas une commande.** Ce qui fait jouer
+> `dev-verte.mjs` n'est pas qu'il soit sage : c'est qu'il tient en une
+> invocation, qu'il rend un code de sortie, et qu'il est écrit comme un **bloc de
+> commande** dans `CLAUDE.md`.
+
+### Le second défaut est de MOMENT, pas de justesse
+
+`releve-branches-vivantes.mjs --chemins` réclame les chemins qu'on s'apprête à
+écrire. Or #5243 exige la décision **avant la première ligne** — instant où l'on
+connaît son numéro d'issue et pas encore son terrain. L'outil juste demandait de
+**deviner le terrain pour pouvoir demander qui l'occupe**.
+
+> **Un outil peut être correct et arriver trop tard dans la décision qu'il
+> sert.** La question à lui poser n'est pas « répond-il juste ? » mais « a-t-on
+> déjà l'entrée qu'il réclame, au moment où l'on doit décider ? ».
+
+## Ce que le lot fait
+
+`scripts/ci/lot-libre.mjs` — une commande, un code de sortie (**0** tu écris ·
+**1** tu cèdes · **2** lecture impossible), dans l'idiome de `dev-verte.mjs`
+(fonctions pures exportées, `--self-test`, `--json`) :
+
+1. **L'ANNONCE** : les PR ouvertes réclamant l'issue par un mot-clé de clôture de
+   GitHub, ou par l'issue en **fin de titre** (la convention du dépôt).
+2. **Le CONTENU** : délégué à `releve-branches-vivantes.mjs` sur `--chemins` —
+   jamais réimplémenté, le relevé portant déjà le piège du squash et celui de la
+   base dépassée.
+3. **Il dit QUI cède** : la réclamation la plus ANCIENNE garde, ce qui mécanise
+   le corollaire d'asymétrie au lieu de le laisser à l'appréciation de celui qui
+   a le plus investi.
+4. Le bloc de commande entre dans `CLAUDE.md` § « La branche poussée tôt », **là
+   où #5243 vit déjà** — c'est ce qui fait qu'une étape se joue.
+
+### Pourquoi ce n'est PAS un gate de PR
+
+Deux PR ouvertes sur une même issue est **toujours** un défaut — contrairement à
+la contention de chemins, qui est l'état normal d'un dépôt à vingt sessions. Un
+gate serait donc défendable, et il pourrait ne rougir que la plus **récente**, ce
+qui serait #5243 mécanisé. Mais il rendrait rouge une PR dont l'auteur n'a rien
+fait de mal, le temps que l'arbitrage se fasse, et il demande le contexte de PR
+en CI. **Suivi assumé (→ #22200 le dit), pas ce lot.** Seul `--self-test` entre
+en CI, à côté de son jumeau par chemins — l'endroit du dépôt pour les instruments
+qui ne sont pas des invariants.
+
+## Trois pièges rencontrés en l'écrivant, chacun déjà une règle du dépôt
+
+**1. La regex ratait la PR de la collision qui motive l'outil.** Le gabarit de PR
+du dépôt écrit `- **Closes**: #21946`, et la première forme
+(`\b(?:close[sd]?|…)\b[^\S\n]*:?[^\S\n]*#(\d+)`) ne tolérait pas l'emphase
+markdown. C'est le self-test qui l'a dit, sur un cas copié du corps réel de
+#22179.
+
+> **Un faux négatif d'un outil de réservation rend « libre ».** La forme d'une
+> autorisation, une fois de plus — même défaut que l'étape sautée, dans
+> l'instrument écrit pour la fermer. D'où `[*_]*`, et seulement l'emphase :
+> « Closes the door, see #21946 » n'est pas une réclamation, et c'est un cas du
+> self-test.
+
+**2. La délégation avalait son propre signal.** `releve-branches-vivantes.mjs`
+sort **non nul quand il TROUVE** de la contention — c'est l'information qu'on
+vient chercher. Mon `execFileSync` le lisait comme une panne et n'affichait
+qu'« indisponible », donc la moitié « contenu » de l'outil était muette
+exactement dans le cas utile.
+
+> **Un code de sortie non nul n'est pas une panne quand le rouge EST
+> l'information.** On ne conclut à l'indisponibilité que si rien n'est venu sur
+> la sortie standard.
+
+**3. La frontière réclamer / citer.** Les PR de ce dépôt citent couramment trois
+ou quatre issues voisines (`Relates to`, « instruit par »). Les compter aurait
+rendu l'outil bavard, **donc ignoré** — le défaut même qui tient
+`releve-branches-vivantes.mjs` hors de la CI, écrit dans son propre en-tête.
+Seuls les mots-clés de clôture comptent ; la frontière est celle de GitHub.
+
+## Preuve
+
+| porte | mesure |
+|---|---|
+| `lot-libre.mjs --self-test` | **28 cas tenus**, code 0 |
+| rejoué sur la collision RÉELLE, sans `--moi` | `PRISE — 2 PR`, nomme #22162 comme gardienne, code **1** |
+| rejoué comme la SECONDE session (`--moi …ug6ftu`) | `TU CÈDES au profit de #22162`, code **1** |
+| rejoué comme la PREMIÈRE (`--moi …hsesii`) | `TU GARDES`, + « 1 autre PR réclame après toi », code **0** |
+| sur une issue libre (#22200, `--moi` ma branche) | `LIBRE`, code **0** |
+| usage invalide | code **2** — une panne de lecture n'est jamais un verdict |
+| délégation `--chemins services/gateway/src/utils` | rend les **2 branches vivantes** et leurs 6 fichiers |
+| `claude-md-paths-exist-guard` | **11 témoins** verts — le chemin neuf existe, dette déclarée inchangée (7) |
+| `journal-one-file-per-entry-guard` + `lessons-numbering-single-key-guard` | **22 / 22** |
+| `check-ci-build-order`, `check-ci-summary-coverage`, `check-makefile-workspaces` | verts |
+| `ci.yml` | YAML valide (`yaml.safe_load`) |
+| `check-verbosity.mjs` sur la tête de `dev` | `ok 93 vues`, code 0 — le rouge hérité était périmé |
+
+**La preuve rejouée APRÈS la dernière écriture**, et non avant : c'est la règle
+que le cycle 239 s'est écrite en se faisant prendre à citer un gate vert mesuré
+sur un arbre que sa propre suite avait remplacé.
+
+### Le lot a été dog-fooded
+
+`node scripts/ci/lot-libre.mjs 22200 --moi claude/exciting-planck-r7hy95` →
+`LIBRE`, code 0. L'outil ne se contente pas de passer son self-test : il a été
+interrogé sur son propre lot, sur les données vivantes du dépôt.
+
+## Suivis ouverts
+
+- **#21946 n'est PAS livrée par ce cycle** — deux PR concurrentes l'implémentent
+  (#22162, #22179), elles ne peuvent pas fusionner ensemble, et **l'arbitrage
+  reste à faire**. Il porte sur la dégradation, et les deux réponses sont
+  défendables :
+
+  | | #22162 | #22179 |
+  |---|---|---|
+  | magasin | module neuf `socket-rate-limit-cluster.ts` (325 l.) **+ la `Map` locale gardée** | délégation à `RateLimiter`, `Map` retirée |
+  | Redis muet | **dégrade** vers le seau du processus — jamais plus faible qu'avant | aucun hôte ⇒ `MemoryStore` du processus ; Redis joignable en PANNE ⇒ **fail-open** |
+  | doctrine | « un fail-open pur échange *le plafond est celui du processus* contre *il n'y a plus aucun plafond* » | « un débit est une borne d'ABUS, pas une garde d'autorisation » — l'arbitrage des **quatre** budgets jumeaux du dépôt (#21078) |
+
+  La seconde est alignée sur « UNE source de vérité » (§ Single Source of Truth)
+  et sur ses quatre jumeaux ; la première est strictement plus forte sur
+  `SOCKET_AUTH` (bourrage d'identifiants par WS) pendant une panne Redis. **Ce
+  cycle ne tranche pas** : ce n'est pas à un instrument de décider une
+  conception, et les deux branches étaient pilotées par d'autres sessions
+  pendant le relevé.
+- **L'audit adversarial de #22179 rend un BLOQUANT, et il ne porte pas sur la
+  conception** (lancé parce que la directive l'exige pour tout lot de contrôle
+  d'accès ou de protocole). Il est consigné ici parce que personne d'autre ne
+  l'a demandé, et qu'une PR éligible à la fusion automatique le porte :
+
+  | | constat |
+  |---|---|
+  | **F1, bloquant** | `RateLimiter.consume/peek/release` journalisent chaque échec en `logger.error`, et l'échantillonnage de `logger-enhanced` ne couvre que `trace`/`debug`. Le lot y branche **56 budgets Socket.IO** dont `CALL_ICE_CANDIDATE` (un débit **par candidat**) : un Redis qui redémarre (`LOADING`/`READONLY`/OOM, client en `enableOfflineQueue: false` donc rejet immédiat par commande) rend **des milliers de lignes `error` par minute**. Staging et production partageant le serveur physique (#9232), l'amplification d'un incident de staging atteint la production **par le disque**. Le lot a vu la famille et l'a bornée (`constructionSignalee`) au seul endroit où elle ne mord pas. |
+  | **F2** | l'identité de fenêtre est une **heuristique**, pas une identité : sous `RedisStore`, `resetAt` est recomposé à chaque lecture (`now` avant l'aller-retour, `ttl` après), donc `Math.ceil(resetAt / 1000)` peut retomber sur la même seconde pour deux fenêtres consécutives à `windowMs = 1000` — et le cliquet gèle précisément `>= 1000`. Latent (aucun appelant de `giveBack` sur un budget d'une seconde), mais le commentaire affirme « jamais de collision ». |
+  | **F3** | le régime de fail-open est **plus large que le corps de la PR ne le dit** : `CacheStore` garde un client non nul même quand la connexion échoue, donc « Redis injoignable » — le redémarrage ordinaire — tombe dans le fail-open et non dans le repli mémoire. Et **`SOCKET_AUTH`** (anti-bourrage d'identifiants) est parmi les 56 budgets ouverts. Aucun témoin ne garde ce régime, alors que le budget jumeau de #21078 en a un. |
+  | **F4** | l'inventaire « 56 budgets » est **faux** : un 57e, `REQUEST_TRANSLATION` (`MeeshySocketIOManager.ts:1817`), porte le même défaut et est invisible aux deux cliquets du lot. |
+
+  **Non-défauts, soupçons retirés par l'audit** — et deux d'entre eux étaient des
+  suivis que cette routine traînait depuis des cycles : aucun site d'appel laissé
+  synchrone (41 vérifiés), le repli mémoire tient bien un plafond,
+  `RATE_LIMIT_DISABLED` est sans portée en staging comme en production, aucun
+  `socket:undefined` atteignable, et **la divergence de clé
+  `ReactionHandler` / `AttachmentReactionHandler` N'EXISTE PAS** (chaîne vérifiée :
+  `realUserId === userIdOrToken` toujours) — le commentaire de
+  `AttachmentReactionHandler.ts:106-111` qui la décrit est trompeur, et aurait
+  envoyé un prochain lot réparer un défaut absent.
+
+  **Ce cycle ne porte pas ces corrections** : elles vivent sur la branche d'une
+  autre session, et #5243 lui interdit d'y écrire autant que de fusionner en
+  avance. Le constat est remonté au porteur.
+
+- **Un gate de PR sur la double réclamation** — rougir la PR la plus récente,
+  #5243 mécanisé. Écrit dans #22200, hors de ce lot.
+- **#22130** — les 118 doubles partiels de `api-schemas` (62), `socketio-events`
+  (30), `message-limits` (16), `video-call` (10). Terrain non disputé, candidat
+  naturel du cycle suivant.
+- **#22060**, **#21993**, **#21683**, **#21625 point 2** — hérités, intacts.
+- **`LOCATION_LIVE_STOP` idempotent sans le savoir** et **la divergence de clé**
+  entre `ReactionHandler` (`userId`) et `AttachmentReactionHandler`
+  (`userIdOrToken`) : terrain des deux PR en cours, **cédés** au titre de #5243.

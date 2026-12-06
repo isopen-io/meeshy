@@ -1,9 +1,9 @@
-# Une leçon qui NOMME une commande en prose n'est pas une commande
+## Une leçon qui NOMME une commande en prose n'est pas une commande
 
 **Date** : 2026-12-06 · **Issues** : #22200, #21946, #5243, #5242, #21126
 **Cycle** : 241 de la routine de messagerie temps réel
 
-## Le fait
+### Le fait
 
 Deux sessions ont livré **#21946** en parallèle, chacune un cycle complet :
 
@@ -17,7 +17,7 @@ Deux sessions ont livré **#21946** en parallèle, chacune un cycle complet :
 de cycle (add/add). Au moment où la seconde a poussé sa première ligne, la
 première avait une **PR ouverte depuis 2 h 32 portant `Closes #21946`**.
 
-## Ce qui rend le cas instructif : la leçon était DÉJÀ écrite
+### Ce qui rend le cas instructif : la leçon était DÉJÀ écrite
 
 Ce n'est pas un angle mort du dépôt. `tasks/lessons/` porte déjà
 **« Un élément de travail se reconfirme quand on l'ATTAQUE, pas quand on l'a
@@ -35,7 +35,7 @@ Et la règle de tranchage est dans le `CLAUDE.md` racine depuis #5243.
 **Règle écrite, outil écrit, précédent écrit. Et la collision a quand même eu
 lieu, trois mois plus tard, sur la même routine.**
 
-## Pourquoi — l'asymétrie de FORME, pas de sagesse
+### Pourquoi — l'asymétrie de FORME, pas de sagesse
 
 Les deux sessions ont joué le même rituel de terrain. Elles ont divergé sur une
 étape, et la raison n'est pas l'attention :
@@ -66,7 +66,7 @@ dont la réponse avait été un cliquet. Ici la réponse est une **commande**, p
 que l'état mesuré (deux lots sur une issue) n'est pas un invariant du dépôt mais
 une question qu'une session pose avant d'écrire.
 
-## Le second défaut : la question se pose par ISSUE avant de se poser par CHEMIN
+### Le second défaut : la question se pose par ISSUE avant de se poser par CHEMIN
 
 `releve-branches-vivantes.mjs --chemins` demande les chemins qu'on s'apprête à
 écrire. Or #5243 exige la décision **avant la première ligne** — instant où l'on
@@ -77,7 +77,7 @@ donc de **deviner le terrain pour pouvoir demander qui l'occupe**.
 > La question à lui poser n'est pas « répond-il juste ? » mais « a-t-on déjà
 > l'entrée qu'il réclame, au moment où l'on doit décider ? ».
 
-## Ce qui a été fait
+### Ce qui a été fait
 
 `scripts/ci/lot-libre.mjs` (#22200) : une commande, un code de sortie
 (0 tu écris · 1 tu cèdes · 2 lecture impossible), qui lit les DEUX substrats —
@@ -89,7 +89,7 @@ Et il **dit qui cède** : la réclamation la plus ancienne garde, ce qui mécani
 corollaire d'asymétrie au lieu de le laisser à l'appréciation de celui qui a le
 plus investi.
 
-## Trois pièges rencontrés en l'écrivant, chacun déjà une règle du dépôt
+### Trois pièges rencontrés en l'écrivant, chacun déjà une règle du dépôt
 
 1. **La frontière entre réclamer et citer.** Les PR de ce dépôt citent trois ou
    quatre issues voisines (`Relates to`, « instruit par ») ; les compter aurait
@@ -108,7 +108,7 @@ plus investi.
    non nul n'est pas une panne quand le rouge EST l'information** — on ne conclut
    à l'indisponibilité que si rien n'est venu sur la sortie standard.
 
-## Et le périmètre de ce lot, dit explicitement
+### Et le périmètre de ce lot, dit explicitement
 
 Il **n'arbitre pas** #22162 contre #22179 : deux conceptions de la dégradation
 (deux couches gardées contre délégation à `RateLimiter`), c'est une décision de
