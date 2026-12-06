@@ -102,11 +102,15 @@ const presenceDots = (page) => page.$$eval('[data-presence]', (els) => els.filte
  * une raison ÉCRITE, comptée par `resumeExclusions()`.
  */
 
-const expectReach = (label, where, rest, minimum) => {
+/** `extra` : les contrôles mesurés à part, au même critère (les puces du rail, dont la cible vit dans `::before`). */
+const expectReach = (label, where, rest, minimum, extra = 0) => {
   const blocked = rest.controls.filter((c) => !c.ok);
   const stolen = rest.texts.filter((t) => !t.ok);
   const small = rest.controls.filter((c) => c.hauteur < TAP_FLOOR);
-  check(rest.controls.length >= minimum, `${label} : ${where} — au moins ${minimum} contrôles mesurés au repos (${rest.controls.length}, ${resumeExclusions(rest)})`);
+  check(
+    rest.controls.length + extra >= minimum,
+    `${label} : ${where} — au moins ${minimum} contrôles mesurés au repos (${rest.controls.length} + ${extra} mesurés à part, ${resumeExclusions(rest)})`,
+  );
   check(blocked.length === 0, `${label} : ${where} — aucun contrôle volé à son centre — ${JSON.stringify(blocked)}`);
   check(rest.texts.length >= 1 && stolen.length === 0, `${label} : ${where} — aucun texte volé à son centre (${rest.texts.length}) — ${JSON.stringify(stolen)}`);
   check(small.length === 0, `${label} : ${where} — chaque contrôle fait au moins ${TAP_FLOOR} de haut — ${JSON.stringify(small)}`);
@@ -262,6 +266,30 @@ try {
       await capture(page, `amis-${slug}`);
 
       // ------------------------------------------------ 2. atteignabilité au repos
+      /* LES PUCES DU RAIL : une pastille du kit porte sa cible dans son `::before`, élargi au plancher (`--target-min`) —
+         le cadre peint fait 36, la zone qu'un doigt touche 44 (même mesure que `check-profile.mjs`). Chacune retombe sur
+         elle-même à son centre ; celle que le rail, qui défile de côté, écrête à son bord est écartée et comptée. */
+      const chipReach = await page.$$eval('[data-friends-chip]', (els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const y = r.top + r.height / 2;
+          const row = el.closest('.kit-chip-row')?.getBoundingClientRect();
+          const clipped = row === undefined || x < row.left || x > row.right || x < 0 || x > innerWidth;
+          const hit = clipped ? null : document.elementFromPoint(x, y);
+          return {
+            puce: el.getAttribute('data-friends-chip'),
+            ecrete: clipped,
+            ok: clipped || (hit !== null && (hit === el || el.contains(hit))),
+            hauteur: Math.max(r.height, Number.parseFloat(getComputedStyle(el, '::before').height) || 0),
+          };
+        }),
+      );
+      const chipsAtRest = chipReach.filter((chip) => !chip.ecrete);
+      check(
+        chipReach.length === 4 && chipsAtRest.length >= 2 && chipReach.every((chip) => chip.ok && chip.hauteur >= TAP_FLOOR),
+        `${label} : chaque puce du rail retombe sur elle-même et offre une cible de ${TAP_FLOOR} (${JSON.stringify(chipReach)})`,
+      );
       expectReach(
         label,
         'Amis',
@@ -271,25 +299,7 @@ try {
           texts: 'header h1, [data-friends-section] [role="heading"], [data-request] [data-person-name]',
         }),
         4,
-      );
-
-      /* LES PUCES DU RAIL : une pastille du kit porte sa cible dans son `::before`, élargi au plancher (`--target-min`) —
-         le cadre peint fait 36, la zone qu'un doigt touche 44 (même mesure que `check-profile.mjs`). Chacune retombe sur
-         elle-même à son centre. */
-      const chipReach = await page.$$eval('[data-friends-chip]', (els) =>
-        els.map((el) => {
-          const r = el.getBoundingClientRect();
-          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          return {
-            puce: el.getAttribute('data-friends-chip'),
-            ok: hit !== null && (hit === el || el.contains(hit)),
-            hauteur: Math.max(r.height, Number.parseFloat(getComputedStyle(el, '::before').height) || 0),
-          };
-        }),
-      );
-      check(
-        chipReach.length === 4 && chipReach.every((chip) => chip.ok && chip.hauteur >= TAP_FLOOR),
-        `${label} : chaque puce du rail retombe sur elle-même et offre une cible de ${TAP_FLOOR} (${JSON.stringify(chipReach)})`,
+        chipsAtRest.length,
       );
 
       // ------------------------------------------------ 3. la recherche rend chaque relation par son geste

@@ -75,7 +75,9 @@ export function friendRowModelOf(params: {
 }): FriendRowModel {
   const { language, person, level, presence } = params;
   const name = personNameOf(person, translate(language, 'discover.unknown'));
-  const seen = params.lastActiveAt === null ? null : lastSeenLabel(new Date(params.lastActiveAt), params.now, language);
+  /* « Vu il y a … » dès la première minute : avant, `lastSeenLabel` dirait « En ligne », que la ligne n'écrit pas (A7). */
+  const seenAt = params.lastActiveAt === null ? Number.NaN : Date.parse(params.lastActiveAt);
+  const seen = Number.isNaN(seenAt) || params.now.getTime() - seenAt < 60_000 ? null : lastSeenLabel(new Date(seenAt), params.now, language);
   const detail = friendDetailOf({
     level,
     distance: params.distance?.text,

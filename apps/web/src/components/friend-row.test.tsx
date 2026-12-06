@@ -68,8 +68,14 @@ describe('la ligne d’un ami (A1–A9)', () => {
     const html = dessiner({ presence: 'offline', lastActiveAt: '2026-12-06T11:48:00.000Z' });
     expect(html).not.toContain('data-presence=');
     const seen = /data-friend-detail="seen">([^<]*)</.exec(html)?.[1] ?? '';
-    expect(seen).toStartWith('Vu');
+    expect(seen.startsWith('Vu')).toBe(true);
     expect(nomAccessible(html)).toContain(seen);
+  });
+
+  test('A7 : hors ligne depuis moins d’une minute, rien au détail — jamais « En ligne » écrit', () => {
+    const html = dessiner({ presence: 'offline', lastActiveAt: '2026-12-06T11:59:30.000Z' });
+    expect(html).not.toContain('data-friend-detail="seen"');
+    expect(texteVisible(html).toLowerCase()).not.toContain('en ligne');
   });
 
   test('A6 : le cercle au détail et en bas à gauche de l’avatar ; la distance seulement pour un Sang', () => {
