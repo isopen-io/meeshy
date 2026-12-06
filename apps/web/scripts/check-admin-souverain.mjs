@@ -810,7 +810,18 @@ async function main() {
       const { titre: titreEtroit, depasse } = await enTete();
       check(titreEtroit === 'Conversations', `195 px : la liste des conversations se peint (« ${titreEtroit} »)`);
       check(depasse === 0, `195 px : aucun élément de l’en-tête ne dépasse sa colonne (débord ${depasse} px)`);
+      // Et le CONTENU de la liste avec lui (#22164) : la recherche, les
+      // sélecteurs et la carte d'erreur sont ceux de toutes les listes.
+      check(await attendre(async () => (await deborde()) === 0), `195 px : la liste des conversations, en erreur, tient dans l’écran (débord ${await deborde()} px)`);
       await cliche(page, 'nav-zoom-200-conversations');
+
+      await page.goto(`${base}/adm/users`, { waitUntil: 'load' });
+      check(
+        await attendre(() => present(page, '[data-admin-users-panel] [data-admin-toolbar] [data-admin-search]')),
+        '195 px : la liste des comptes a peint sa barre de recherche',
+      );
+      check(await attendre(async () => (await deborde()) === 0), `195 px : la liste des comptes, remplie, tient dans l’écran (débord ${await deborde()} px)`);
+      await cliche(page, 'nav-zoom-200-comptes');
       await page.setViewportSize(VIEWPORT);
 
       // BUREAU (1280 px) : le fil dans la page, plus de barre de retour en double.
