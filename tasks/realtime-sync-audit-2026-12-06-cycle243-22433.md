@@ -183,12 +183,35 @@ La preuve finale reste le run de CI.
   `settings-packs`, `settings-medias`) sont hors plafond par construction.
   Si l'épure veut un plafond pour les écrans nés après elle, c'est une décision
   produit, pas un défaut — et elle n'a pas de mécanisme aujourd'hui.
-- **Aucun cliquet ne confronte les deux fichiers de `releves`.** Le défaut
-  `login` est né de deux entrées décrivant le MÊME relèvement avec deux
-  chiffres d'arrivée différents. L'invariant d'état l'attrape désormais par ses
-  conséquences, mais rien ne compare `verbosity-budgets.json:releves[x].a` à
-  `verbosity-socle.json:releves[x].a` quand les deux portent la même issue.
-  Petit, syntaxique, et il aurait trouvé celui-ci à la source.
+- **SUIVI RETIRÉ, ET C'EST LA MESURE QUI L'A RETIRÉ.** La première rédaction de
+  ce journal proposait un cliquet confrontant les deux fichiers de `releves` :
+  « rien ne compare `verbosity-budgets.json:releves[x].a` à
+  `verbosity-socle.json:releves[x].a` quand les deux portent la même issue —
+  petit, syntaxique, il aurait trouvé `login` à la source ». Mesuré avant
+  d'ouvrir le lot, ce cliquet rend **six faux positifs** :
+
+  | vue | issue | budget `a` | plafond `a` |
+  |---|---|---|---|
+  | `child-safety` | #21170 | 751/**152** | 751/**156** |
+  | `discover` | #21589 | 122/**56** | 122/**70** |
+  | `download` | #21170 | 75/**31** | 75/**32** |
+  | `me` | #18743 | 548/**56** | 548/**69** |
+  | `privacy` | #22384 | 1796/**70** | 1796/**98** |
+  | `terms` | #22384 | 734/**97** | 734/**120** |
+
+  Dans les six, le budget est **plus serré** que le plafond au premier écran —
+  ce qui est exactement ce qu'on veut. Un budget sous son plafond n'est pas une
+  incohérence : c'est l'état NORMAL. Le défaut de `login` n'était pas « deux
+  chiffres différents », c'était « budget AU-DESSUS du plafond », et
+  l'invariant d'état de ce lot le couvre déjà entièrement. **Il n'y a pas de
+  second cliquet à écrire.**
+
+  > **Une proposition de cliquet porte une affirmation cachée — « il serait
+  > vert sur l'arbre d'aujourd'hui » — et elle ne se vérifie qu'en le
+  > mesurant.** C'est la leçon 261 (« une énumération porte DEUX affirmations »)
+  > appliquée à un suivi plutôt qu'à une liste de sites : j'avais déduit la
+  > règle d'UN cas, et le cas était le seul de sa forme. Six entrées de
+  > l'inventaire disaient le contraire, à deux commandes de distance.
 - **Quatrième cycle de suite où le premier travail utile a été de vérifier ce
   que le rouge AFFIRMAIT** (240 : un bandeau périmé ; 241 : la prémisse, deux
   fois ; 242 : la porte désignée ; 243 : trois rouges sur quatre déjà morts, et
