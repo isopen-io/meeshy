@@ -112,27 +112,17 @@ class RecentWindowPruneTest {
         assertThat(gone).isEmpty()
     }
 
+    /**
+     * #22313 — the rule takes no claim about the history: below the cut an absence cannot tell a deletion from a live
+     * message the reader's history floor (`historyVisibleFrom`) withholds from the page, its count and any read before it.
+     * A8 (#19423), which pruned below the cut of a page said to serve the WHOLE history, cannot be written against this rule
+     * any more: its return is guarded at the source, by `ServedPlaintextErasureTest` (« a window serving the whole history
+     * keeps the older held sealed row and its plaintext »), ADR-038.
+     */
     @Test
     fun `a row older than the page is outside what it covers`() {
         val gone = RecentWindowPrune.gone(
             held = listOf(held("old", 5), held("a1", 10)),
-            heldBefore = setOf("old", "a1"),
-            page = listOf(served("a1", 10)),
-        )
-
-        assertThat(gone).isEmpty()
-    }
-
-    /**
-     * #22313 — returned: #19423 (A8) let a page said to serve the WHOLE history declare gone the held rows below its cut.
-     * Below the cut an absence cannot tell a deletion from a live message the gateway no longer serves: the reader's history
-     * floor (`historyVisibleFrom`) withholds it from the page, from its count and from any read before it. No longer served
-     * is not deleted, so the rule no longer takes a claim about the history: only what ranks above the cut can be gone.
-     */
-    @Test
-    fun `a page that is all the reader is served declares no held row below its cut gone, no longer served is not deleted`() {
-        val gone = RecentWindowPrune.gone(
-            held = listOf(held("old", 5), held("a1", 10), held("written-during", 3)),
             heldBefore = setOf("old", "a1"),
             page = listOf(served("a1", 10)),
         )

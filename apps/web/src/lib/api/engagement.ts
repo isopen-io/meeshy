@@ -89,12 +89,13 @@ export async function loadEngagementProgress(params: {
 }): Promise<ApiResult<EngagementWithGame>> {
   if (__FIXTURES__ && params.source === 'fixtures') {
     const { ENGAGEMENT_PROGRESS_FIXTURE } = await import('./engagement-fixture');
-    const { gameBlockWithExtrasFixture } = await import('./game-fixture');
     /* Un gate qui mesure les débordements arme les valeurs LONGUES (`game-fixture-long.ts`, #9563). */
     const long = await import('./game-fixture-long');
     const armed = long.gameLongArmed();
+    /* Un gate qui mesure la pastille de l'acte (#19761) fait avancer les actes à chaque envoi. */
+    const acts = await import('./game-fixture-act-advance');
     const payload = armed ? long.ENGAGEMENT_LONG_FIXTURE : ENGAGEMENT_PROGRESS_FIXTURE;
-    const game = armed ? long.gameBlockLongFixture() : gameBlockWithExtrasFixture();
+    const game = armed ? long.gameBlockLongFixture() : acts.fixtureGameBlock();
     return {
       ok: true,
       data: withGame(resolveEngagementProgress(payload), game, mintBadgeImpact(payload.counters, game.mint.price)),
