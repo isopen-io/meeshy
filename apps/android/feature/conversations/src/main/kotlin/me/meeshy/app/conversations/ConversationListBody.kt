@@ -20,6 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
+import me.meeshy.ui.component.chrome.FloatingRestingHead
+import me.meeshy.ui.component.chrome.floatingRestingHead
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -148,6 +150,7 @@ private fun LazyListScope.populatedItems(
     messages: LazyListScope.() -> Unit,
 ) {
     val showsHeaders = ConversationSections.showsHeaders(sections)
+    val firstShownId = ConversationRowMetrics.firstShownRowId(sections, expandedSections)
     sections.forEachIndexed { index, section ->
         val key = section.categoryId?.let { "section-cat-$it" } ?: "section-${section.kind}"
         val expanded = !showsHeaders || section.sectionId in expandedSections
@@ -178,7 +181,8 @@ private fun LazyListScope.populatedItems(
                     Modifier
                         .animateItem(placementSpec = placementSpec)
                         .sectionRowEntry(animate = section.sectionId == enteringSection)
-                        .conversationDragSource(drag, conversation.id, section.sectionId),
+                        .conversationDragSource(drag, conversation.id, section.sectionId)
+                        .then(if (conversation.id == firstShownId) Modifier.floatingRestingHead(FloatingRestingHead.FIRST_ROW + conversation.id) else Modifier),
                 ) {
                     ConversationListRow(
                         state, conversation, viewModel, nowMillis, signals, rowNavigation,

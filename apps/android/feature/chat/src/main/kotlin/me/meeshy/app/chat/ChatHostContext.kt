@@ -262,6 +262,8 @@ internal class ChatHostActions(
     val pieceOverlayFor: (String, String) -> PieceOverlayModel?,
     /** Les pièces d'un message chargé, telles que le serveur les sert : la fiche Transcription les lit (#13779). */
     val attachmentsOf: (String) -> List<ApiMessageAttachment> = { emptyList() },
+    /** Le message accusé de la fenêtre qui porte une page du plein écran image ; `null` hors fenêtre ou en cours d'envoi (#21926). */
+    val galleryCarrierOf: (String) -> me.meeshy.sdk.model.ApiMessage? = { null },
     /** La piste parlée d'une traduction se joue protégée : message protégé, inconnu ou conversation chiffrée. */
     val transcriptionPlaybackProtected: (String) -> Boolean = { true },
     val onPieceReact: (String, String, String) -> Unit,
@@ -407,6 +409,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     onPieceSave = this::onPieceSave,
     pieceOverlayFor = this::pieceOverlayFor,
     attachmentsOf = { messageId -> messageOf(messageId)?.attachments.orEmpty() },
+    galleryCarrierOf = { messageId -> controllers.find<me.meeshy.app.chat.audio.AudioFullscreenReplyController>()?.carrierOf(messageId) },
     transcriptionPlaybackProtected = { messageId ->
         MessageTranscriptionFiche.playbackIsProtected(messageOf(messageId), state.value.isEndToEnd)
     },

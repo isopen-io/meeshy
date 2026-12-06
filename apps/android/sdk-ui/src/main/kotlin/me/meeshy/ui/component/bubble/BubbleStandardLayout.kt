@@ -249,7 +249,7 @@ private fun BubbleBody(
                         )
                     }
                     BubbleAttachmentSections(content, onColor, callbacks, audioPlayback, accent = options.accentColor)
-                    BubbleTextBody(content, onColor, options.decor)
+                    BubbleTextBody(content, onColor, options.decor, hasBodyAccessory = options.bodyAccessory != null)
                     if (!content.isDeleted) {
                         BubbleSecondaryContent(
                             panel = remember(content.openSecondaryCode, content.secondaryTexts, content.languageStrip) {
@@ -368,7 +368,9 @@ private fun BubbleReactionsAnchor(
                 .align(if (content.isOutgoing) Alignment.BottomStart else Alignment.BottomEnd)
                 .offset(
                     x = if (content.isOutgoing) (-4).dp else 4.dp,
-                    y = if (showsAdd) ReactionsRestingOffset - AddHitOverflow else ReactionsRestingOffset,
+                    // La cible de 40 dp du smiley grandit la bande d'autant au-dessus ET au-dessous : la descendre de
+                    // ce surplus garde son centre là où iOS le pose (7 dp sous le bord), sous l'heure (#21927).
+                    y = if (showsAdd) ReactionsRestingOffset + AddHitOverflow else ReactionsRestingOffset,
                 ),
         )
     }
