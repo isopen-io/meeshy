@@ -3,7 +3,7 @@
 **Date** : 2026-12-06 · **Issue** : #21946 · **Instruit par** : #21078 (le budget
 jumeau), #21945 et #22029 (qui ont rendu la preuve possible)
 
-## Le défaut
+### Le défaut
 
 `SocketRateLimiter` comptait dans une `Map` d'INSTANCE. Le plafond annoncé était
 donc celui d'un PROCESSUS, et le fichier affirmait trois fois le contraire :
@@ -23,9 +23,9 @@ que le dépôt déploie. Conséquences, les deux déterministes :
   ne voyait le débit de l'autre ;
 - **redéploiement** — chaque redémarrage remettait tous les seaux à zéro.
 
-## Les trois décisions
+### Les trois décisions
 
-### 1. Les 48 budgets, pas les deux d'envoi
+#### 1. Les 48 budgets, pas les deux d'envoi
 
 L'issue autorisait de ne porter que `MESSAGE_SEND` et
 `MESSAGE_SEND_PER_CONVERSATION`. Deux raisons de ne pas s'y tenir :
@@ -38,7 +38,7 @@ L'issue autorisait de ne porter que `MESSAGE_SEND` et
   d'AUTHENTIFICATION, et 10·N tentatives par minute n'est pas moins grave que
   20·N envois.
 
-### 2. Redis muet DÉGRADE vers la fenêtre locale — il n'ouvre pas la porte
+#### 2. Redis muet DÉGRADE vers la fenêtre locale — il n'ouvre pas la porte
 
 **C'est la divergence assumée avec #21078, qui est FAIL-OPEN.** Elle tient à la
 nature du seau : le budget de notification d'une paire borne du SPAM (laisser
@@ -65,7 +65,7 @@ l'issue anticipait.** Ce drapeau fait taire `RateLimiter.consume`, donc il ne
 retire que le plafond de grappe ; le limiteur socket y est immune aujourd'hui et
 le reste.
 
-### 3. La fenêtre est FIXE et ALIGNÉE SUR L'ÉPOQUE, et c'est structurel
+#### 3. La fenêtre est FIXE et ALIGNÉE SUR L'ÉPOQUE, et c'est structurel
 
 La `Map` faisait commencer la fenêtre au PREMIER geste. Deux processus ne peuvent
 pas s'accorder sur une telle fenêtre : chacun en ouvrirait une à son propre
@@ -84,7 +84,7 @@ n'ouvre rien : la propriété de bordure existait déjà, dans les deux régimes
 (#21945) : la clé porte le début de fenêtre, donc une fenêtre qui a roulé n'a
 plus de clé à créditer — `RedisStore.decrement` ne touche jamais une clé absente.
 
-## Ce que le lot change au contrat
+### Ce que le lot change au contrat
 
 | méthode | avant | après |
 |---|---|---|
@@ -109,7 +109,7 @@ consommante de la fenêtre, et c'est à ce titre qu'elle est gardée — la preu
 inter-instances en a besoin, et sonder un seau plein par un `checkLimit`
 falsifierait l'arithmétique d'un rendu.
 
-## La clé, MESURÉE contre un Redis réel
+### La clé, MESURÉE contre un Redis réel
 
 Deux instances indépendantes, un débit chacune, et le magasin ne porte **qu'une
 clé** :
@@ -129,7 +129,7 @@ débit arrive tard dans sa fenêtre vit jusqu'à 2·`windowMs`. Sans conséquenc
 une clé de fenêtre n'est adressée que pendant SA fenêtre, et personne ne la relit
 après. Le coût est une clé résiduelle par (sujet × budget) actif.
 
-## Preuve
+### Preuve
 
 - `socket-rate-limiter-cross-instance-21946.test.ts` — deux instances
   INDÉPENDANTES sur un `redis-server` RÉEL, sous `describeWithRedisServer`

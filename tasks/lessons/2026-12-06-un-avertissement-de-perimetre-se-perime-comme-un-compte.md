@@ -20,7 +20,7 @@ Ce bandeau avait déjà, légitimement, fait choisir un autre lot au cycle 239 �
 il aurait pu le faire une fois de plus, sur une phrase que deux lots avaient
 invalidée entre-temps.
 
-## La règle
+### La règle
 
 Le dépôt sait déjà qu'un **compte** (cycle 93), un **tri** (cycle 86 bis), un
 **suivi hérité** (cycle 107) et un **commentaire qui énonce une contrainte**
@@ -37,7 +37,7 @@ Ici : trois `grep` sur les appelants de `checkLimit`, `getRateLimitInfo`, `reset
 et `getTrackedCount`, et la vraie surface est apparue — 2 appelants de production
 pour l'un, zéro pour les deux autres.
 
-## Le cas symétrique, dans le même lot
+### Le cas symétrique, dans le même lot
 
 Un avertissement périmé fait SURESTIMER. Une prescription recopiée fait
 SOUS-ESTIMER : le journal du lot a d'abord écrit « la fenêtre devient fixe, c'est
