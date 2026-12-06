@@ -112,19 +112,23 @@ class ServedPlaintextErasureTest {
     }
 
     /**
-     * #18915 (M4) — an empty page says the conversation no longer serves any of the rows held before it: they are pruned,
-     * and the plaintext of each sealed one leaves the vault with its row instead of surviving it.
+     * #22313 — returned: #18915 (M4) read an empty page as the deletion of every row held before it, and recorded the
+     * erasure of each sealed one. An empty page only says the gateway no longer SERVES them, and it stops serving live
+     * messages as soon as the reader's history floor (`historyVisibleFrom`, set by an admin of the conversation) passes
+     * the newest. No longer served is not deleted: the vault is the only copy of a sealed message's plaintext, so the rows
+     * and their plaintext stay — my own message included — until the gateway serves a positive proof of deletion (#19423).
      */
     @Test
-    fun `an empty page records the erasure of the sealed rows held before it`() = runHarnessTest { harness ->
+    fun `an empty window keeps the sealed rows held before it and their plaintext, no longer served is not deleted`() = runHarnessTest { harness ->
         harness.seedSynced(sealed("m1", "alice", at = "2026-11-01T09:00:00Z"))
         harness.seedSynced(sealed("m2", "me", cid = "cid_2", at = "2026-11-01T09:05:00Z"))
         val erasures = ledger(harness)
 
         source(harness, pageServing(), erasures).revalidate()
 
-        assertThat(harness.database.messageDao().find("m2")).isNull()
-        assertThat(erasures.keys()).containsExactly("m1", "m2", "cid_2")
+        assertThat(harness.database.messageDao().find("m1")).isNotNull()
+        assertThat(harness.database.messageDao().find("m2")).isNotNull()
+        assertThat(erasures.keys()).isEmpty()
     }
 
     /**
@@ -186,19 +190,25 @@ class ServedPlaintextErasureTest {
     )
 
     /**
-     * #19423 (A8) — the recent window serves EVERY message of the thread (`hasMore == false`): a message held older than its
-     * oldest no longer exists on the server. The prune used to stop at the oldest served, and kept that row and its plaintext.
+     * #22313 — returned: #19423 (A8) read a short window served whole (`hasMore == false`, its `total` served, under its
+     * `limit`) followed by an empty read BEFORE its oldest as the deletion of every older held message, and recorded the
+     * erasure of its plaintext. Neither proves a deletion: the gateway stops serving live messages below the reader's
+     * history floor (`historyVisibleFrom`, set by an admin of the conversation), and the same floor bounds the `before`
+     * read. No longer served is not deleted: the older sealed row — my own message — and its plaintext stay, the vault being
+     * their only copy, until the gateway serves a positive proof of deletion (#19423).
      */
     @Test
-    fun `a window serving the whole history takes the older held sealed row and its plaintext with it`() = runHarnessTest { harness ->
+    fun `a window serving the whole history keeps the older held sealed row and its plaintext, no longer served is not deleted`() = runHarnessTest { harness ->
         harness.holdOlderThanTheWindow()
         val erasures = ledger(harness)
+        val api = theWholeHistory(hasMore = false)
+        coEvery { api.list("c1", any(), any(), any()) } returns ApiResponse(success = true, data = emptyList())
 
-        source(harness, theWholeHistory(hasMore = false), erasures).revalidate()
+        source(harness, api, erasures).revalidate()
 
-        assertThat(harness.database.messageDao().find("m0")).isNull()
+        assertThat(harness.database.messageDao().find("m0")).isNotNull()
         assertThat(harness.database.messageDao().find("m1")).isNotNull()
-        assertThat(erasures.keys()).containsExactly("m0", "cid_0")
+        assertThat(erasures.keys()).isEmpty()
     }
 
     /**

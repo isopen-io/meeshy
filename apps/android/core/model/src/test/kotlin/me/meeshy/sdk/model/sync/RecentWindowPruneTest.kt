@@ -83,15 +83,20 @@ class RecentWindowPruneTest {
         assertThat(gone).isEmpty()
     }
 
+    /**
+     * #22313 — returned: #18915 declared every row held before an empty page gone. An empty page has no cut, and its
+     * absence proves no deletion: the gateway stops SERVING live messages once the reader's history floor
+     * (`historyVisibleFrom`) passes the newest. No longer served is not deleted.
+     */
     @Test
-    fun `an empty page declares every row held before it gone`() {
+    fun `an empty page declares nothing gone, no longer served is not deleted`() {
         val gone = RecentWindowPrune.gone(
             held = listOf(held("a1", 10), held("arrived", 20)),
             heldBefore = setOf("a1"),
             page = emptyList(),
         )
 
-        assertThat(gone).containsExactly("a1")
+        assertThat(gone).isEmpty()
     }
 
     @Test
