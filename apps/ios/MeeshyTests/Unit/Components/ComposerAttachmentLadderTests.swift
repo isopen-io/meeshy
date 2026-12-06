@@ -1,4 +1,5 @@
 import XCTest
+import MeeshySDK
 @testable import Meeshy
 
 /// Loi du panneau du (+) : QUELLES tuiles, dans QUEL ordre. L'ordre est celui
@@ -13,6 +14,7 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         recentMediaStrip: Bool = false,
         camera: Bool = true,
         file: Bool = true,
+        sources: Bool = true,
         contact: Bool = true,
         poll: Bool = true,
         location: Bool = true,
@@ -25,6 +27,7 @@ final class ComposerAttachmentLadderTests: XCTestCase {
             recentMediaStrip: recentMediaStrip,
             camera: camera,
             file: file,
+            sources: sources,
             contact: contact,
             poll: poll,
             location: location,
@@ -43,13 +46,13 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tiles_everyDoorOpen_listsAllTilesInWebOrder() {
         XCTAssertEqual(
             tiles(makeOffer()),
-            [.photo, .camera, .file, .contact, .poll, .location, .voice, .emoji, .sticker]
+            [.photo, .camera, .file, .sources, .contact, .poll, .location, .voice, .emoji, .sticker]
         )
     }
 
     func test_tiles_noDoorOpen_isEmpty() {
         let closed = makeOffer(
-            photoLibrary: false, camera: false, file: false, contact: false,
+            photoLibrary: false, camera: false, file: false, sources: false, contact: false,
             poll: false, location: false, voice: false, emoji: false, sticker: false
         )
         XCTAssertEqual(tiles(closed), [])
@@ -58,7 +61,7 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     /// Un hôte qui ne câble que photo, fichier et vocal (les commentaires) ne
     /// montre aucune tuile morte, et l'ordre relatif tient.
     func test_tiles_commentHost_listsOnlyWiredDoorsInOrder() {
-        let comment = makeOffer(camera: false, contact: false, poll: false, location: false, emoji: false, sticker: false)
+        let comment = makeOffer(camera: false, sources: false, contact: false, poll: false, location: false, emoji: false, sticker: false)
         XCTAssertEqual(tiles(comment), [.photo, .file, .voice])
     }
 
@@ -67,35 +70,35 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tiles_cameraDoorClosed_removesCameraOnly() {
         XCTAssertEqual(
             tiles(makeOffer(camera: false)),
-            [.photo, .file, .contact, .poll, .location, .voice, .emoji, .sticker]
+            [.photo, .file, .sources, .contact, .poll, .location, .voice, .emoji, .sticker]
         )
     }
 
     func test_tiles_stickerDoorClosed_removesStickerOnly() {
         XCTAssertEqual(
             tiles(makeOffer(sticker: false)),
-            [.photo, .camera, .file, .contact, .poll, .location, .voice, .emoji]
+            [.photo, .camera, .file, .sources, .contact, .poll, .location, .voice, .emoji]
         )
     }
 
     func test_tiles_fileDoorClosed_removesFileOnly() {
         XCTAssertEqual(
             tiles(makeOffer(file: false)),
-            [.photo, .camera, .contact, .poll, .location, .voice, .emoji, .sticker]
+            [.photo, .camera, .sources, .contact, .poll, .location, .voice, .emoji, .sticker]
         )
     }
 
     func test_tiles_contactDoorClosed_removesContactOnly() {
         XCTAssertEqual(
             tiles(makeOffer(contact: false)),
-            [.photo, .camera, .file, .poll, .location, .voice, .emoji, .sticker]
+            [.photo, .camera, .file, .sources, .poll, .location, .voice, .emoji, .sticker]
         )
     }
 
     func test_tiles_pollDoorClosed_removesPollOnly() {
         XCTAssertEqual(
             tiles(makeOffer(poll: false)),
-            [.photo, .camera, .file, .contact, .location, .voice, .emoji, .sticker]
+            [.photo, .camera, .file, .sources, .contact, .location, .voice, .emoji, .sticker]
         )
     }
 
@@ -110,28 +113,28 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tiles_locationDoorClosed_removesLocationOnly() {
         XCTAssertEqual(
             tiles(makeOffer(location: false)),
-            [.photo, .camera, .file, .contact, .poll, .voice, .emoji, .sticker]
+            [.photo, .camera, .file, .sources, .contact, .poll, .voice, .emoji, .sticker]
         )
     }
 
     func test_tiles_voiceDoorClosed_removesVoiceOnly() {
         XCTAssertEqual(
             tiles(makeOffer(voice: false)),
-            [.photo, .camera, .file, .contact, .poll, .location, .emoji, .sticker]
+            [.photo, .camera, .file, .sources, .contact, .poll, .location, .emoji, .sticker]
         )
     }
 
     func test_tiles_emojiDoorClosed_removesEmojiOnly() {
         XCTAssertEqual(
             tiles(makeOffer(emoji: false)),
-            [.photo, .camera, .file, .contact, .poll, .location, .voice, .sticker]
+            [.photo, .camera, .file, .sources, .contact, .poll, .location, .voice, .sticker]
         )
     }
 
     func test_tiles_photoLibraryDoorClosed_removesPhotoOnly() {
         XCTAssertEqual(
             tiles(makeOffer(photoLibrary: false)),
-            [.camera, .file, .contact, .poll, .location, .voice, .emoji, .sticker]
+            [.camera, .file, .sources, .contact, .poll, .location, .voice, .emoji, .sticker]
         )
     }
 
@@ -140,13 +143,56 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tiles_recentMediaStripPresent_removesPhotoTile() {
         XCTAssertEqual(
             tiles(makeOffer(recentMediaStrip: true)),
-            [.camera, .file, .contact, .poll, .location, .voice, .emoji, .sticker]
+            [.camera, .file, .sources, .contact, .poll, .location, .voice, .emoji, .sticker]
         )
     }
 
     /// La bande ne remplace que la tuile Photos : la caméra reste offerte.
     func test_tiles_recentMediaStripPresent_keepsCameraTile() {
         XCTAssertTrue(tiles(makeOffer(recentMediaStrip: true)).contains(.camera))
+    }
+
+    // MARK: - Fichier et Sources : deux portes, deux tuiles (#22001)
+
+    /// « Fichier » ouvre le sélecteur du système en un geste ; la feuille
+    /// Sources (Scènes, Conversations, Kernel) a SA tuile, juste après.
+    func test_tiles_sourcesDoorOpen_isDistinctTileRightAfterFile() {
+        let all = tiles(makeOffer())
+        let file = all.firstIndex(of: .file)
+        XCTAssertEqual(file.map { all[$0 + 1] }, .sources)
+        XCTAssertNotEqual(ComposerAttachmentTileKind.sources.label, ComposerAttachmentTileKind.file.label)
+        XCTAssertNotEqual(ComposerAttachmentTileKind.sources.symbol, ComposerAttachmentTileKind.file.symbol)
+    }
+
+    func test_tiles_sourcesDoorClosed_removesSourcesOnly() {
+        XCTAssertEqual(
+            tiles(makeOffer(sources: false)),
+            [.photo, .camera, .file, .contact, .poll, .location, .voice, .emoji, .sticker]
+        )
+    }
+
+    // MARK: - Où mène la tuile Fichier de la conversation (#22001)
+
+    func test_fileDoor_unrestrictedAccount_opensSystemPicker() {
+        XCTAssertEqual(ConversationFileDoor.target(allowance: .unrestricted), .systemPicker)
+    }
+
+    func test_fileDoor_restrictedGuest_opensGuestSheet() {
+        let worldWide = GuestAttachmentAllowance(kinds: [.audio])
+        XCTAssertEqual(ConversationFileDoor.target(allowance: worldWide), .guestSheet)
+    }
+
+    func test_sourcesDoor_account_isOffered() {
+        XCTAssertTrue(ConversationFileDoor.offersSources(allowance: .unrestricted, isGuest: false))
+    }
+
+    func test_sourcesDoor_guest_isNotOffered() {
+        XCTAssertFalse(ConversationFileDoor.offersSources(allowance: .unrestricted, isGuest: true))
+    }
+
+    /// Une conversation chiffrée scelle les pièces (`sealing`) : la feuille ne s'offre pas non plus.
+    func test_sourcesDoor_sealedConversation_isNotOffered() {
+        XCTAssertFalse(ConversationFileDoor.offersSources(allowance: .closed, isGuest: false))
     }
 
     // MARK: - Identité stable des tuiles

@@ -140,7 +140,7 @@ struct ConversationComposerState {
     var showContactPicker = false
     /// La feuille « Nouveau sondage » (#12640), ouverte par la tuile du (+).
     var showPollComposer = false
-    /// Feuille « Sources » : Scènes, Pellicule, Conversations et My Kernel.
+    /// Feuille « Sources » : Scènes, Conversations et Kernel, ouverte par sa tuile du (+) (#22001).
     var showSourcesSheet = false
     var showTextEmojiPicker = false
     var emojiToInject = ""

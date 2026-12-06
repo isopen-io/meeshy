@@ -1,21 +1,20 @@
 import MeeshySDK
 import MeeshyUI
-import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// S2 — la feuille « Sources » : une sélection, quatre origines.
-/// Scènes (mes stories, réels, publications), Pellicule, Conversations, Kernel.
+/// S2 — la feuille « Sources » : une sélection, trois origines.
+/// Scènes (mes stories, réels, publications), Conversations, Kernel. La pellicule a
+/// sa porte dans le (+) : la feuille ne la redouble pas (#22001).
 /// Chaque choix arrive à l'hôte sous forme de fichiers temporaires prêts à
 /// joindre ; l'hôte les fait passer par son pipeline habituel.
 struct SourcesSheet: View {
     enum Source: String, CaseIterable, Identifiable {
-        case scenes, cameraRoll, conversations, kernel
+        case scenes, conversations, kernel
         var id: String { rawValue }
         var title: String {
             switch self {
             case .scenes: return String(localized: "sources.scenes", defaultValue: "Scènes")
-            case .cameraRoll: return String(localized: "sources.cameraRoll", defaultValue: "Pellicule")
             case .conversations: return String(localized: "sources.conversations", defaultValue: "Conversations")
             case .kernel: return String(localized: "sources.kernel", defaultValue: "Kernel")
             }
@@ -60,7 +59,6 @@ struct SourcesSheet: View {
     @ViewBuilder private var content: some View {
         switch source {
         case .scenes: SceneSourceView(onPick: finish, exits: exits)
-        case .cameraRoll: CameraRollSourceView(onPick: finish)
         case .conversations: ConversationSourceView(onPick: finish, exits: exits)
         case .kernel:
             KernelRootView(model: kernel, mode: .pick { item in
@@ -70,7 +68,7 @@ struct SourcesSheet: View {
     }
 
     private var exits: SourcesExits {
-        SourcesExits(browseFiles: { importingFiles = true }, cameraRoll: { source = .cameraRoll })
+        SourcesExits(browseFiles: { importingFiles = true })
     }
 
     private func finish(_ urls: [URL]) {
@@ -129,11 +127,10 @@ nonisolated enum SourcesFetch {
 nonisolated extension SourcesPhase: Equatable where Item: Equatable {}
 nonisolated extension SourcesPhase: Sendable where Item: Sendable {}
 
-/// Les sorties d'un bloc : relancer, ouvrir les Fichiers du système, passer à la pellicule.
+/// Les sorties d'un bloc : relancer, ou ouvrir les Fichiers du système.
 nonisolated enum SourcesExit: Equatable, Sendable {
     case retry
     case browseFiles
-    case cameraRoll
 }
 
 /// Le bloc d'état d'une origine : son genre, sa forme et ses sorties — la primaire toujours présente.
@@ -161,7 +158,7 @@ nonisolated enum SourcesBlockPlan: Equatable, Sendable {
         case .failed(let isOffline):
             return .block(SourcesBlock(kind: isOffline ? .offline : .error, size: .regular, primary: .retry, secondary: nil))
         case .loaded(let items) where items.isEmpty:
-            return .block(SourcesBlock(kind: .empty, size: .regular, primary: .browseFiles, secondary: .cameraRoll))
+            return .block(SourcesBlock(kind: .empty, size: .regular, primary: .browseFiles, secondary: nil))
         case .loaded:
             return .content
         }
@@ -171,7 +168,6 @@ nonisolated enum SourcesBlockPlan: Equatable, Sendable {
 /// Les gestes que la feuille confie à ses origines.
 struct SourcesExits {
     let browseFiles: () -> Void
-    let cameraRoll: () -> Void
 }
 
 /// Le bloc d'état d'une origine, dessiné par le kit : chaque sortie nommée a son effet.
@@ -206,9 +202,6 @@ private struct SourcesStateBlock: View {
         case .browseFiles:
             return MeeshyStateBlockAction(title: String(localized: "sources.browseFiles", defaultValue: "Parcourir les fichiers"),
                                           systemImage: "folder", perform: exits.browseFiles)
-        case .cameraRoll:
-            return MeeshyStateBlockAction(title: String(localized: "sources.cameraRoll", defaultValue: "Pellicule"),
-                                          systemImage: "photo.on.rectangle", perform: exits.cameraRoll)
         }
     }
 }
@@ -386,35 +379,6 @@ private struct SceneTile: View {
         .frame(minWidth: 104, minHeight: 140)
         .clipped()
         .accessibilityLabel(String(localized: "sources.scenes.tile", defaultValue: "Média du \(media.origin.createdAt.formatted(date: .abbreviated, time: .omitted))"))
-    }
-}
-
-/// S4 — la pellicule, par la photothèque système.
-struct CameraRollSourceView: View {
-    let onPick: ([URL]) -> Void
-    @State private var selection: [PhotosPickerItem] = []
-
-    var body: some View {
-        VStack(spacing: 16) {
-            PhotosPicker(selection: $selection, maxSelectionCount: 10, matching: .any(of: [.images, .videos]),
-                         preferredItemEncoding: .current) {
-                Label(String(localized: "sources.cameraRoll.open", defaultValue: "Choisir dans la pellicule"), systemImage: "photo.on.rectangle")
-            }
-            .buttonStyle(.borderedProminent)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .adaptiveOnChange(of: selection) { _, items in Task { await load(items) } }
-    }
-
-    private func load(_ items: [PhotosPickerItem]) async {
-        var urls: [URL] = []
-        for item in items {
-            let declared = item.supportedContentTypes.first
-            guard let staged = await ComposerPhotoLibraryStaging.file(for: item, declaredType: declared) else { continue }
-            if let url = SourceFiles.move(staged, name: "pellicule.\(staged.pathExtension)") { urls.append(url) }
-        }
-        selection = []
-        onPick(urls)
     }
 }
 

@@ -137,6 +137,7 @@ extension ConversationView {
             onPhotoLibrary: guestDoor(guestAttachmentAllowance.offersVisualMedia) { openPhotoLibraryPreselecting([]) },
             onCamera: guestDoor(guestAttachmentAllowance.offersVisualMedia) { composerState.showCamera = true },
             onFilePicker: guestDoor(guestAttachmentAllowance.offersFiles) { openFileDoor() },
+            onSourcesRequest: guestDoor(ConversationFileDoor.offersSources(allowance: guestAttachmentAllowance, isGuest: anonymousSession != nil)) { composerState.showSourcesSheet = true },
             onContactPicker: guestDoor(guestAttachmentAllowance.offersContactsAndPlaces) { composerState.showContactPicker = true },
             onShowAttachments: { closeComposerEmojiPanel() },
             onRequestTextEmoji: { toggleComposerEmojiPanel() },

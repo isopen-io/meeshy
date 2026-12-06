@@ -56,13 +56,12 @@ extension ConversationView {
         }
     }
 
-    /// La porte « Fichier » : le sélecteur libre, ou la feuille de l'invité.
+    /// La porte « Fichier » : le sélecteur du système en UN geste, ou la feuille de l'invité (#22001).
     func openFileDoor() {
-        guard guestAttachmentAllowance.isRestricted else {
-            composerState.showSourcesSheet = true
-            return
+        switch ConversationFileDoor.target(allowance: guestAttachmentAllowance) {
+        case .systemPicker: composerState.showFilePicker = true
+        case .guestSheet: composerState.showGuestAttachmentSheet = true
         }
-        composerState.showGuestAttachmentSheet = true
     }
 
     /// Dépôt et collage suivent la MÊME loi que la feuille : un fichier hors
@@ -89,6 +88,22 @@ extension ConversationView {
         }
         guard !screened.kept.isEmpty else { return }
         handleComposerIngest(screened.kept, origin: origin)
+    }
+}
+
+/// Où mène la tuile « Fichier » de la conversation (#22001) : le sélecteur du système pour un compte ou un
+/// invité sans restriction, la feuille qui dit ce qui passe pour un invité restreint.
+nonisolated enum ConversationFileDoor: Equatable {
+    case systemPicker
+    case guestSheet
+
+    static func target(allowance: GuestAttachmentAllowance) -> ConversationFileDoor {
+        allowance.isRestricted ? .guestSheet : .systemPicker
+    }
+
+    /// Scènes, Conversations et Kernel sont ceux d'un COMPTE : ni un invité, ni des pièces scellées (E2EE).
+    static func offersSources(allowance: GuestAttachmentAllowance, isGuest: Bool) -> Bool {
+        !isGuest && !allowance.isRestricted
     }
 }
 

@@ -40,11 +40,12 @@ final class SourcesSheetPhaseTests: XCTestCase {
         XCTAssertNotNil(recipe(of: offline))
     }
 
-    func test_emptyResult_leadsToFiles_thenCameraRoll() throws {
+    /// La pellicule a sa porte dans le (+) : la feuille n'en a plus (#22001), le vide ne mène qu'aux Fichiers.
+    func test_emptyResult_leadsToFilesOnly() throws {
         let empty = try XCTUnwrap(block(SourcesBlockPlan.resolve(phase: SourcesPhase<Int>.loaded([]))))
         XCTAssertEqual(empty.kind, .empty)
         XCTAssertEqual(empty.primary, .browseFiles)
-        XCTAssertEqual(empty.secondary, .cameraRoll)
+        XCTAssertNil(empty.secondary)
         XCTAssertNotNil(recipe(of: empty))
     }
 

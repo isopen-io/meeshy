@@ -44,12 +44,9 @@ extension UniversalComposerBar {
 
     // MARK: - Attachment Carousel Panel
     //
-    // Replaces the legacy vertical ladder that dropped out of the (+) button.
-    // When the user taps (+), the keyboard resigns and this horizontal carousel
-    // of attachment types slides up *in the keyboard's place* (sized to the last
-    // known keyboard height by the parent). Tapping the now-keyboard-icon swaps
-    // it back for the system keyboard. See `attachButton` and the panel host in
-    // `UniversalComposerBar.swift`.
+    // (+) resigns the keyboard and this carousel slides up in its place (sized to
+    // the last keyboard height by the parent); the keyboard icon swaps it back.
+    // See `attachButton` and the panel host in `UniversalComposerBar.swift`.
 
     var attachmentCarouselPanel: some View {
         let tiles = carouselTiles
@@ -212,6 +209,7 @@ extension UniversalComposerBar {
             recentMediaStrip: onRecentMediaSelected != nil,
             camera: resolvedOnCamera != nil,
             file: onFilePicker != nil,
+            sources: onSourcesRequest != nil,
             contact: onContactPicker != nil,
             poll: onPollRequest != nil,
             location: showLocation && onLocationRequest != nil,
@@ -230,6 +228,7 @@ extension UniversalComposerBar {
         case .photo: return { fire { onPhotoLibrary?() } }
         case .camera: return { fire { resolvedOnCamera?() } }
         case .file: return { fire { onFilePicker?() } }
+        case .sources: return { fire { onSourcesRequest?() } }
         case .contact: return { fire { onContactPicker?() } }
         case .poll: return { fire { onPollRequest?() } }
         case .location: return { fire { onLocationRequest?() } }

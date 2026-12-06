@@ -7,6 +7,7 @@ nonisolated enum ComposerAttachmentTileKind: String, Hashable, CaseIterable {
     case photo
     case camera
     case file
+    case sources
     case contact
     case poll
     case location
@@ -23,6 +24,8 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
     var recentMediaStrip: Bool
     var camera: Bool
     var file: Bool
+    /// La feuille Sources (Scènes, Conversations, Kernel) — un compte seulement (#22001).
+    var sources: Bool
     var contact: Bool
     /// Fermée en conversation chiffrée de bout en bout et pour un invité
     /// restreint (`PollComposeDoor`).
@@ -38,7 +41,8 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
 ///
 /// L'ordre est celui du web (`composer-attachment-panel.tsx`) et de l'Android
 /// (`ComposerAttachmentLadder.kt`) : photo, caméra, fichier, contact,
-/// sondage, position, vocal, emoji, sticker. Caméra et Sticker sont revenus dans le
+/// sondage, position, vocal, emoji, sticker. « Sources » suit « Fichier » : le
+/// sélecteur du système s'ouvre en un geste, la feuille Sources a sa tuile (#22001). Caméra et Sticker sont revenus dans le
 /// panneau (#21998, qui revient sur #9173) ; leurs portes de la barre du haut
 /// restent. Testée dans `ComposerAttachmentLadderTests`.
 nonisolated enum ComposerAttachmentLadder {
@@ -51,6 +55,7 @@ nonisolated enum ComposerAttachmentLadder {
         case .photo: return offer.photoLibrary && !offer.recentMediaStrip
         case .camera: return offer.camera
         case .file: return offer.file
+        case .sources: return offer.sources
         case .contact: return offer.contact
         case .poll: return offer.poll
         case .location: return offer.location
@@ -69,6 +74,7 @@ nonisolated extension ComposerAttachmentTileKind {
         case .photo: return "photo.fill"
         case .camera: return "camera.fill"
         case .file: return "doc.fill"
+        case .sources: return "tray.full.fill"
         case .contact: return "person.crop.circle.fill"
         case .poll: return "chart.bar.fill"
         case .location: return "location.fill"
@@ -83,6 +89,7 @@ nonisolated extension ComposerAttachmentTileKind {
         case .photo: return MeeshyColors.tileAmethystHex
         case .camera: return MeeshyColors.tileSaffronHex
         case .file: return MeeshyColors.tileSkyHex
+        case .sources: return MeeshyColors.tileBlueHex
         case .contact: return "5B8DEF"
         case .poll: return MeeshyColors.tileTealHex
         case .location: return MeeshyColors.tileEmeraldHex
@@ -97,6 +104,7 @@ nonisolated extension ComposerAttachmentTileKind {
         case .photo: return String(localized: "composer.attach.photo", defaultValue: "Photos", bundle: .main)
         case .camera: return String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main)
         case .file: return String(localized: "composer.attach.file", defaultValue: "Fichier", bundle: .main)
+        case .sources: return String(localized: "composer.attach.sources", defaultValue: "Sources", bundle: .main)
         case .contact: return String(localized: "composer.attach.contact", defaultValue: "Contact", bundle: .main)
         case .poll: return String(localized: "composer.attach.poll", defaultValue: "Sondage", bundle: .main)
         case .location: return String(localized: "composer.attach.location", defaultValue: "Position", bundle: .main)
