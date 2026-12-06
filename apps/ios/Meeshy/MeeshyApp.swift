@@ -133,7 +133,7 @@ struct MeeshyApp: App {
     /// demi-seconde après son apparition (#17397).
     private static var debugPreviewReplacesLogin: Bool {
         #if DEBUG
-        OnboardingPreviewLaunch.isActive || KitCatalogLaunch.isActive
+        OnboardingPreviewLaunch.isActive || KitCatalogLaunch.isActive || ComposerBarPreviewLaunch.isActive
         #else
         false
         #endif

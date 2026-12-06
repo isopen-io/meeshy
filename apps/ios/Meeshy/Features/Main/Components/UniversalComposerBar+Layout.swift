@@ -324,11 +324,6 @@ extension UniversalComposerBar {
                     typeWave = false
                 }
             }
-            if !newValue.isEmpty && showAttachOptions {
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                    showAttachOptions = false
-                }
-            }
             // Collage : fichier `file://` → pièce jointe ; au-delà de la limite → `.txt` (#9037)
             handleClipboardCheck(newValue, previous: oldValue)
         }

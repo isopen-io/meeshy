@@ -307,6 +307,8 @@ struct UniversalComposerBar: View {
     var externalAttachments: [ComposerAttachment] = []
     /// Le retrait d'une pièce de `externalAttachments` : l'hôte la tient, l'hôte la retire (#21921).
     var onRemoveExternalAttachment: ((String) -> Void)? = nil
+    /// Les pièces que l'hôte garde dans SA zone (la conversation) : le (+) les compte (#22110).
+    var hostAttachmentCount: Int = 0
 
     // MARK: - Story-aware draft management
 

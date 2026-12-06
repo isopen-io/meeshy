@@ -163,9 +163,9 @@ extension UniversalComposerBar {
     /// Le panneau s'étire vers le haut pendant le délai qui précède la
     /// présentation, au lieu de se refermer vers le bas : la feuille système
     /// prolonge alors le geste au lieu de le contredire (cf.
-    /// `ComposerLibraryHandoff`). Il est ensuite retiré SOUS la feuille qui
-    /// monte — au retour du picker le composer est propre, exactement comme
-    /// avec l'ancien chemin `fire(_:)`.
+    /// `ComposerLibraryHandoff`). Il reprend sa hauteur SOUS la feuille qui
+    /// monte et reste ouvert : au retour du picker, le tiroir est là et les
+    /// photos choisies sont dans la zone d'attachement (#22110).
     ///
     /// Reduce Motion garde le chemin direct : l'étirement est une animation
     /// décorative, pas une information.
@@ -178,7 +178,7 @@ extension UniversalComposerBar {
             }
         }
         guard !reduceMotion else {
-            fire(present)
+            present()
             return
         }
         // Deux déclencheurs (poignée puis tuile « + ») ne doivent pas empiler
@@ -189,7 +189,6 @@ extension UniversalComposerBar {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + ComposerLibraryHandoff.expandDelay) {
             present()
-            closeAttachMenu()
             isExpandingToLibrary = false
         }
     }
@@ -216,24 +215,25 @@ extension UniversalComposerBar {
         }
     }
 
+    /// Une tuile qui rend une pièce laisse le tiroir ouvert : la feuille du système monte par-dessus et, à son
+    /// retour, le tiroir est là (#22110). Celle qui prend sa place (vocal, emoji) le referme d'abord.
     private func carouselAction(for kind: ComposerAttachmentTileKind) -> () -> Void {
+        let open = carouselDoor(for: kind)
+        return ComposerDrawerAfterPick.keepsOpen(tile: kind) ? open : { fire(open) }
+    }
+
+    private func carouselDoor(for kind: ComposerAttachmentTileKind) -> () -> Void {
         switch kind {
-        case .photo: return { fire { onPhotoLibrary?() } }
-        case .camera: return { fire { resolvedOnCamera?() } }
-        case .file: return { fire { onFilePicker?() } }
-        case .sources: return { fire { onSourcesRequest?() } }
-        case .contact: return { fire { onContactPicker?() } }
-        case .poll: return { fire { onPollRequest?() } }
-        case .location: return { fire { onLocationRequest?() } }
-        case .voice:
-            // Voice records inline (the recording bar takes over the row),
-            // so the carousel must step aside immediately.
-            return {
-                closeAttachMenu()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { startRecording() }
-            }
-        case .emoji: return { fire { onRequestTextEmoji?() } }
-        case .sticker: return { fire { resolvedOnStickerPicker?() } }
+        case .photo: return { onPhotoLibrary?() }
+        case .camera: return { resolvedOnCamera?() }
+        case .file: return { onFilePicker?() }
+        case .sources: return { onSourcesRequest?() }
+        case .contact: return { onContactPicker?() }
+        case .poll: return { onPollRequest?() }
+        case .location: return { onLocationRequest?() }
+        case .voice: return { startRecording() }
+        case .emoji: return { onRequestTextEmoji?() }
+        case .sticker: return { resolvedOnStickerPicker?() }
         }
     }
 
@@ -318,12 +318,13 @@ extension UniversalComposerBar {
                 .rotationEffect(.degrees(showAttachOptions ? 0 : attachRotation))
                 .frame(width: 44, height: 44)
                 .adaptiveLiquidGlass(in: Circle(), interactive: true)
+                .overlay(alignment: .topTrailing) { ComposerPlusBadgeView(count: plusCount, tint: servedAccent) }
                 .meeshyMotion(.rise, value: showAttachOptions)
         }
-        .accessibilityLabel(showAttachOptions
-            ? String(localized: "composer.a11y.showKeyboard", defaultValue: "Afficher le clavier", bundle: .main)
-            : String(localized: "composer.a11y.openAttachMenu", defaultValue: "Ouvrir le menu des pièces jointes", bundle: .main))
+        .accessibilityLabel(ComposerPlusBadge.buttonLabel(drawerOpen: showAttachOptions, count: plusCount))
     }
+
+    var plusCount: Int { ComposerPlusBadge.count(allAttachments: allAttachments, hostPieces: hostAttachmentCount) }
 
     // MARK: - Carousel <-> Keyboard switching
 

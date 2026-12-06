@@ -160,7 +160,7 @@ extension ConversationView {
             hideViewOnce: isEditing,
             imposedProtection: isEditing ? .none : viewModel.replyImposedProtection,
             pendingEffects: $viewModel.pendingEffects,
-            hideEffects: isEditing,
+            hideEffects: isEditing, hostAttachmentCount: composerState.liveAttachmentIds.count,
             focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested
         )
     }
