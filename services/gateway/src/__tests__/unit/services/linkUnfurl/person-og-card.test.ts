@@ -27,6 +27,9 @@ const source = (o: Partial<PersonUnfurlSource> = {}): PersonUnfurlSource => ({
   deletedAt: null,
   deactivatedAt: null,
   hidesFromSearch: false,
+  systemLanguage: 'fr',
+  regionalLanguage: 'wo',
+  customDestinationLanguage: null,
   ...o
 });
 
@@ -39,7 +42,7 @@ const carte = (o: Partial<PersonUnfurlSource> = {}, theme: 'light' | 'dark' = 'l
 describe('La carte ne porte que le niveau Public', () => {
   it('les entrées sont fermées : nom, pseudo, bio, ville Public, accent, avatar, adresse, thème', () => {
     const card = carte();
-    expect(Object.keys(card).sort()).toEqual(['accent', 'address', 'avatar', 'bio', 'city', 'name', 'profileUrl', 'theme', 'userId', 'username']);
+    expect(Object.keys(card).sort()).toEqual(['accent', 'address', 'avatar', 'bio', 'city', 'languages', 'name', 'profileUrl', 'theme', 'userId', 'username']);
     expect(card).toMatchObject({
       name: 'Amani Diallo',
       username: 'amani',
@@ -48,8 +51,14 @@ describe('La carte ne porte que le niveau Public', () => {
       accent: '#FF6B6B',
       address: 'meeshy.me/@amani',
       profileUrl: 'https://meeshy.me/u/amani',
-      avatar: { key: '2026/10/66f0c0ffee0000000000aaaa/avatar.png' }
+      avatar: { key: '2026/10/66f0c0ffee0000000000aaaa/avatar.png' },
+      languages: ['fr', 'wo']
     });
+  });
+
+  it('les langues déclarées, dans l’ordre du Prisme, normalisées et sans doublon — jamais la locale appareil', () => {
+    expect(carte({ systemLanguage: 'FR', regionalLanguage: 'en-US', customDestinationLanguage: 'fr' }).languages).toEqual(['fr', 'en']);
+    expect(carte({ systemLanguage: null, regionalLanguage: null, customDestinationLanguage: null }).languages).toEqual([]);
   });
 
   it('la ville d’un cercle autre que Public ne part pas', () => {
@@ -91,7 +100,8 @@ describe('L’empreinte nomme tout ce que l’image montre', () => {
     ['le nom', { displayName: 'Amani D.' }],
     ['l’avatar', { avatar: '2026/11/66f0c0ffee0000000000aaaa/neuf.png' }],
     ['l’accent', { profileAccentColor: '#3498DB' }],
-    ['la ville Public', { city: 'Thiès' }]
+    ['la ville Public', { city: 'Thiès' }],
+    ['les langues', { regionalLanguage: 'en' }]
   ])('%s change ⇒ une autre empreinte', (_, change) => {
     expect(personOgVersion(carte(change))).not.toBe(personOgVersion(carte()));
   });
@@ -102,6 +112,18 @@ describe('L’empreinte nomme tout ce que l’image montre', () => {
 
   it('un champ que l’image ne montre pas ne la renouvelle pas (la bannière, le cercle de la ville)', () => {
     expect(personOgVersion(carte({ banner: 'autre/banniere.jpg' }))).toBe(personOgVersion(carte()));
+  });
+});
+
+describe('Un pseudo long reste ENTIER là où il sert d’adresse', () => {
+  const long = 'aissa_ndiaye-designer_sonore_dakar_2019_x';
+
+  it('le QR, l’adresse courte et l’adresse de l’image portent le pseudo entier, jamais une forme raccourcie', () => {
+    const card = carte({ username: long });
+    expect(card.username).toBe(long);
+    expect(card.profileUrl).toBe(`https://meeshy.me/u/${long}`);
+    expect(card.address).toBe(`meeshy.me/@${long}`);
+    expect(personOgImageUrl({ card })).toBe(`/api/v1/people/${long}/og.png?v=${personOgVersion(card)}`);
   });
 });
 

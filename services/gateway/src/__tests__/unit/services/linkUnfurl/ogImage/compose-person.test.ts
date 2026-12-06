@@ -7,7 +7,7 @@
 
 import { describe, it, expect, jest } from '@jest/globals';
 import sharp from 'sharp';
-import { composePersonOgImage } from '../../../../../services/linkUnfurl/ogImage/composePerson';
+import { composePersonOgImage, personLanguagesLine } from '../../../../../services/linkUnfurl/ogImage/composePerson';
 import type { OgImageLoader } from '../../../../../services/linkUnfurl/ogImage/compose';
 import type { PersonOgCard } from '../../../../../services/linkUnfurl/person';
 
@@ -23,6 +23,7 @@ const carte = (o: Partial<PersonOgCard> = {}): PersonOgCard => ({
   avatar: null,
   address: 'meeshy.me/@amani',
   profileUrl: 'https://meeshy.me/u/amani',
+  languages: ['fr', 'wo', 'en'],
   theme: 'light',
   ...o
 });
@@ -75,6 +76,18 @@ describe('L’image d’une personne', () => {
       card: carte({ name: 'Ñandú Ibrahim al-Qahtani de la Vega y Montenegro-Smith', bio: 'مرحبا '.repeat(60), city: 'تونس' }),
       loadImage: sansImage
     });
+    expect(await sharp(png).metadata()).toMatchObject({ width: 1200, height: 630 });
+  });
+
+  it('ses langues se lisent chacune dans sa propre langue, de la planche « Langues »', () => {
+    expect(personLanguagesLine(['fr', 'wo', 'en'])).toBe('Français · Wolof · English');
+    expect(personLanguagesLine(['ar'])).toBe('العربية');
+    expect(personLanguagesLine(['qq'])).toBe('QQ');
+    expect(personLanguagesLine([])).toBeNull();
+  });
+
+  it('sans langue déclarée, l’image compose encore', async () => {
+    const png = await composePersonOgImage({ card: carte({ languages: [] }), loadImage: sansImage });
     expect(await sharp(png).metadata()).toMatchObject({ width: 1200, height: 630 });
   });
 });

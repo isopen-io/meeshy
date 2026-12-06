@@ -37,6 +37,10 @@ const fiche = (o: Record<string, unknown> = {}) => ({
   city: 'Dakar',
   cityCircle: 'PUBLIC',
   profileAccentColor: '#FF6B6B',
+  systemLanguage: 'fr',
+  regionalLanguage: 'wo',
+  customDestinationLanguage: null,
+  deviceLocale: 'pt-BR',
   isActive: true,
   deletedAt: null,
   deactivatedAt: null,
@@ -127,7 +131,17 @@ describe('Drapeau allumé : l’image composée au niveau Public', () => {
     await app.close();
     const card = compose.mock.calls[0]?.[0] as PersonOgCard;
     expect(card.city).toBeNull();
-    expect(JSON.stringify(card)).not.toMatch(/Dakar|example\.org|isOnline/);
+    expect(card.languages).toEqual(['fr', 'wo']);
+    expect(JSON.stringify(card)).not.toMatch(/Dakar|example\.org|isOnline|pt-BR|"pt"/);
+  });
+
+  it('la lecture ne demande ni la locale appareil, ni la présence, ni le contact', async () => {
+    const { app, findFirst } = await monter();
+    await demander(app, '/people/amani/og.png');
+    await app.close();
+    const select = (findFirst.mock.calls[0]?.[0] as unknown as { select: Record<string, unknown> }).select;
+    expect(Object.keys(select)).toEqual(expect.arrayContaining(['systemLanguage', 'regionalLanguage', 'customDestinationLanguage']));
+    for (const cle of ['deviceLocale', 'isOnline', 'lastActiveAt', 'email', 'phoneNumber', 'timezone', 'registrationCountry']) expect(select).not.toHaveProperty(cle);
   });
 
   it('If-None-Match qui correspond ⇒ 304 sans composer', async () => {
@@ -220,6 +234,17 @@ describe('La page annonce l’image composée quand la décision est prise', () 
     expect(meta(page.body, 'og:image:width')).toBe('1200');
     expect(meta(page.body, 'og:image:height')).toBe('630');
     expect(meta(page.body, 'twitter:card')).toBe('summary_large_image');
+  });
+
+  it('un pseudo plus long que le nom affichable : l’image annoncée par la page se sert', async () => {
+    const long = 'aissa_ndiaye-designer_sonore_dakar_2019_x';
+    const { app } = await monter({ ligne: fiche({ username: long }) });
+    const page = await demander(app, `/people/${long}/og`);
+    const url = new URL(meta(page.body, 'og:image') ?? 'https://x.invalid/');
+    const image = await demander(app, `${url.pathname.replace(/^\/api\/v1/, '')}${url.search}`);
+    await app.close();
+    expect(url.pathname).toBe(`/api/v1/people/${long}/og.png`);
+    expect(image.statusCode).toBe(200);
   });
 
   it('drapeau éteint : la page garde l’image de marque', async () => {
