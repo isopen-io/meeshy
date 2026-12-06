@@ -1,0 +1,136 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderToReadableStream } from 'react-dom/server';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+
+import type { FeedPost } from '@/lib/api/feed-pages';
+import { REEL_STUDIO } from '@/lib/api/fixtures-reels';
+import { postQueryKey } from '@/lib/api/publication-detail';
+import { resolveFeedCardModel } from '@/lib/feed/card-model';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+
+import { ReelPage } from './reel-page';
+
+/**
+ * **LA LÉGENDE D'UN RÉEL SUIT LA LOI DE CELLE D'UNE STORY (#19363, décision
+ * #21305).** Le lien d'un contenu Meeshy écrit dans la légende devient sa
+ * carte sous la légende, et son adresse quitte le texte lu. La carte prend
+ * ses gestes : la toucher ne met pas le réel en pause. Les autres liens
+ * restent touchables, chacun à sa place (dans l'app, ou dans un nouvel onglet).
+ */
+
+beforeAll(async () => {
+  ensureHappyDomRegistered();
+  await loadInterfaceCatalog('fr');
+});
+
+afterAll(async () => {
+  await releaseHappyDomIfRegistered();
+});
+
+const NOW = new Date('2026-09-14T09:00:00.000Z');
+const SHARED_ID = '66f0c0ffee0000000000c0de';
+const REEL_ID = '66f0c0ffee0000000000feed';
+
+const SHARED: FeedPost = {
+  id: SHARED_ID,
+  type: 'POST',
+  createdAt: '2026-09-14T08:00:00.000Z',
+  content: 'La recette du mafé',
+  originalLanguage: 'fr',
+  author: { id: 'u-kofi', username: 'kofi', displayName: 'Kofi Mensah', avatar: null },
+  viewCount: 40,
+};
+
+async function reelWithCaption(content: string): Promise<HTMLElement> {
+  const client = new QueryClient();
+  client.setQueryData(postQueryKey(SHARED_ID), SHARED);
+  const model = resolveFeedCardModel({ ...REEL_STUDIO, id: REEL_ID, content }, { preferredLanguages: ['fr'], now: NOW });
+  const stream = await renderToReadableStream(
+    <QueryClientProvider client={client}>
+      <ReelPage
+        model={model}
+        index={0}
+        count={1}
+        mode="warm"
+        soundOn={false}
+        language="fr"
+        preferredLanguages={['fr']}
+        onToggleSound={() => undefined}
+        onGesture={() => undefined}
+        onShare={() => undefined}
+        onSoundBlocked={() => undefined}
+      />
+    </QueryClientProvider>,
+  );
+  await stream.allReady;
+  const container = document.createElement('div');
+  container.innerHTML = await new Response(stream).text();
+  return container;
+}
+
+const captionOf = (el: ParentNode) => el.querySelector<HTMLElement>('[data-reel-caption]');
+const cardSlotOf = (el: ParentNode) => el.querySelector<HTMLElement>('[data-reel-content-card]');
+
+describe('le lien d’un contenu dans la légende d’un réel devient sa carte', () => {
+  test('la carte du post paraît sous la légende, et l’adresse quitte le texte lu', async () => {
+    const el = await reelWithCaption(`La recette de Kofi https://meeshy.me/post/${SHARED_ID}`);
+    const slot = cardSlotOf(el);
+    expect(slot?.querySelector('[data-content-card="card"]') ?? null).not.toBeNull();
+    expect(captionOf(el)?.textContent).toBe('La recette de Kofi');
+    expect(el.querySelector('[data-reel-chrome]')?.textContent).not.toContain(`/post/${SHARED_ID}`);
+  });
+
+  test('la carte prend ses gestes : la toucher ne met pas le réel en pause', async () => {
+    const el = await reelWithCaption(`La recette de Kofi https://meeshy.me/post/${SHARED_ID}`);
+    const slot = cardSlotOf(el);
+    expect(slot?.hasAttribute('data-claims-gesture')).toBe(true);
+    expect(slot?.className).toContain('pointer-events-auto');
+    expect(slot?.closest('[data-reel-surface]')).toBeNull();
+  });
+
+  test('la carte suit la légende, sous elle, dans la colonne du chrome', async () => {
+    const el = await reelWithCaption(`La recette de Kofi https://meeshy.me/post/${SHARED_ID}`);
+    const caption = captionOf(el);
+    const slot = cardSlotOf(el);
+    expect(caption === null || slot === null ? 0 : caption.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(slot?.closest('[data-reel-chrome]')).not.toBeNull();
+  });
+
+  test('un partage nu n’est plus que sa carte : aucune légende vide ne reste', async () => {
+    const el = await reelWithCaption(`https://meeshy.me/post/${SHARED_ID}`);
+    expect(cardSlotOf(el)?.querySelector('[data-content-card="card"]') ?? null).not.toBeNull();
+    expect(captionOf(el)).toBeNull();
+  });
+
+  test('le réel ne se cite pas lui-même', async () => {
+    const el = await reelWithCaption(`Mon réel https://meeshy.me/reel/${REEL_ID}`);
+    expect(cardSlotOf(el)).toBeNull();
+    expect(el.querySelector('[data-content-card]')).toBeNull();
+  });
+
+  test('une légende sans lien de contenu ne monte aucune carte', async () => {
+    const el = await reelWithCaption('Premier essai de la chorégraphie.');
+    expect(captionOf(el)?.textContent).toBe('Premier essai de la chorégraphie.');
+    expect(cardSlotOf(el)).toBeNull();
+  });
+});
+
+describe('les autres liens de la légende d’un réel restent touchables', () => {
+  test('un lien externe s’ouvre dans un nouvel onglet, sans prise sur la page', async () => {
+    const el = await reelWithCaption('Le tuto https://example.com/mafe');
+    const link = captionOf(el)?.querySelector<HTMLAnchorElement>('a[href="https://example.com/mafe"]');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toContain('noopener');
+    expect(link?.hasAttribute('data-claims-gesture')).toBe(true);
+    expect(cardSlotOf(el)).toBeNull();
+  });
+
+  test('un lien meeshy.me qui n’est pas un contenu s’ouvre dans l’app', async () => {
+    const el = await reelWithCaption('Mon profil https://meeshy.me/u/kofi');
+    const link = captionOf(el)?.querySelector<HTMLAnchorElement>('a');
+    expect(link?.getAttribute('href')).toBe('/u/kofi');
+    expect(link?.hasAttribute('target')).toBe(false);
+    expect(cardSlotOf(el)).toBeNull();
+  });
+});
