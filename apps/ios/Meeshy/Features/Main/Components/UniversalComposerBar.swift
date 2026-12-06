@@ -370,8 +370,10 @@ struct UniversalComposerBar: View {
     @State var recentStripSelectionIds: [String] = []
     /// La tête de photothèque du panneau (+), tenue AU-DESSUS de lui (#22104) :
     /// le rouvrir sert la dernière tête aussitôt, puis la revalide une fois,
-    /// hors du fil principal. Non-`private` : lue depuis `+Attachments`.
-    @StateObject var recentMediaModel = RecentMediaStripModel()
+    /// hors du fil principal. Tenue dans une boîte qui ne publie rien : la
+    /// barre ne se réévalue pas quand la tête change, seul le strip l'observe.
+    /// Non-`private` : lue depuis `+Attachments`.
+    @StateObject var recentMediaHolder = RecentMediaStripModelHolder()
     /// `true` pendant l'étirement qui précède la présentation de la photothèque
     /// complète — cf. `ComposerLibraryHandoff`. Non-`private` : muté depuis
     /// `UniversalComposerBar+Attachments.swift`.

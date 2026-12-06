@@ -71,7 +71,7 @@ extension UniversalComposerBar {
             if let onRecentMediaSelected {
                 Divider().opacity(0.4).padding(.horizontal, MeeshySpacing.mdPlus)
                 RecentMediaStrip(
-                    model: recentMediaModel,
+                    model: recentMediaHolder.model,
                     accentColor: servedAccentHex,
                     onOpenLibrary: { openFullPhotoLibrary(preselecting: $0) },
                     onSelect: onRecentMediaSelected,

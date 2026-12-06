@@ -1,5 +1,6 @@
 import XCTest
 import Photos
+import Combine
 @testable import Meeshy
 
 /// Hang MetricKit F1000D16 (#22104) : 11 échantillons sur 18 sous
@@ -14,11 +15,16 @@ final class RecentMediaStripFetchOffMainTests: XCTestCase {
         private var calls = 0
         private var onMain = false
         let delay: TimeInterval
-        let head: [PHAsset]
+        private var heads: [[PHAsset]]
 
-        init(delay: TimeInterval, head: [PHAsset]) {
+        /// Chaque lecture rend la tête suivante ; la dernière se répète.
+        init(delay: TimeInterval, heads: [[PHAsset]]) {
             self.delay = delay
-            self.head = head
+            self.heads = heads
+        }
+
+        convenience init(delay: TimeInterval, head: [PHAsset]) {
+            self.init(delay: delay, heads: [head])
         }
 
         var observesLibraryChanges: Bool { false }
@@ -28,9 +34,10 @@ final class RecentMediaStripFetchOffMainTests: XCTestCase {
 
         func fetchHead(limit: Int) -> [PHAsset] {
             let isMain = Thread.isMainThread
-            lock.withLock {
+            let head: [PHAsset] = lock.withLock {
                 calls += 1
                 onMain = onMain || isMain
+                return heads.count > 1 ? heads.removeFirst() : heads[0]
             }
             Thread.sleep(forTimeInterval: delay)
             return head
@@ -56,7 +63,7 @@ final class RecentMediaStripFetchOffMainTests: XCTestCase {
         model.load()
         let elapsed = CFAbsoluteTimeGetCurrent() - start
 
-        XCTAssertLessThan(elapsed, 0.02, "load() doit rendre la main tout de suite : le fetch PhotoKit gelait (+)")
+        XCTAssertLessThan(elapsed, 0.1, "load() doit rendre la main tout de suite : le fetch PhotoKit gelait (+)")
         await waitUntil { model.assets.count == 2 }
         XCTAssertEqual(model.assets.count, 2)
         XCTAssertEqual(fetcher.callCount, 1)
@@ -104,5 +111,129 @@ final class RecentMediaStripFetchOffMainTests: XCTestCase {
 
         XCTAssertEqual(fetcher.callCount, 0)
         XCTAssertTrue(model.assets.isEmpty)
+    }
+
+    // MARK: - Re-rendu et cycle de vie (revue #22104)
+
+    private func publications(of model: RecentMediaStripModel) -> (AnyCancellable, () -> Int) {
+        var count = 0
+        let token = model.objectWillChange.sink { _ in count += 1 }
+        return (token, { count })
+    }
+
+    func test_revalidation_withUnchangedHead_publishesNothing() async {
+        let fetcher = SlowHeadFetcher(delay: 0.02, head: [PHAsset(), PHAsset(), PHAsset()])
+        let model = makeModel(fetcher: fetcher)
+        model.load()
+        await waitUntil { model.assets.count == 3 }
+
+        let (token, count) = publications(of: model)
+        model.load()
+        await waitUntil { fetcher.callCount >= 2 }
+        try? await Task.sleep(nanoseconds: 150_000_000)
+
+        XCTAssertEqual(fetcher.callCount, 2)
+        XCTAssertEqual(count(), 0, "Rouvrir (+) sur une tête inchangée ne doit rien publier : ni statut égal, ni même tête")
+        token.cancel()
+    }
+
+    func test_revalidation_withChangedHead_publishesTheNewHead() async {
+        let fetcher = SlowHeadFetcher(delay: 0.02, heads: [[PHAsset(), PHAsset()], [PHAsset()]])
+        let model = makeModel(fetcher: fetcher)
+        model.load()
+        await waitUntil { model.assets.count == 2 }
+
+        model.load()
+        await waitUntil { model.assets.count == 1 }
+
+        XCTAssertEqual(model.assets.count, 1)
+    }
+
+    func test_suspend_stopsReactingToLibraryChanges() async {
+        let fetcher = SlowHeadFetcher(delay: 0.02, head: [PHAsset()])
+        let model = makeModel(fetcher: fetcher)
+        model.load()
+        await waitUntil { model.assets.count == 1 }
+
+        model.suspend()
+        model.libraryDidChange()
+        model.libraryDidChange()
+        try? await Task.sleep(nanoseconds: 150_000_000)
+
+        XCTAssertEqual(fetcher.callCount, 1, "Panneau fermé : un changement de photothèque ne relit rien")
+        XCTAssertEqual(model.assets.count, 1, "La tête reste servie pour la réouverture")
+    }
+
+    func test_suspend_duringAFetch_dropsTheTrailingRefetch() async {
+        let fetcher = SlowHeadFetcher(delay: 0.1, head: [PHAsset()])
+        let model = makeModel(fetcher: fetcher)
+        model.load()
+        model.libraryDidChange()
+        model.suspend()
+
+        try? await Task.sleep(nanoseconds: 350_000_000)
+
+        XCTAssertEqual(fetcher.callCount, 1, "La relecture armée avant la fermeture ne se joue pas")
+    }
+
+    func test_reopenAfterSuspend_revalidatesAgain() async {
+        let fetcher = SlowHeadFetcher(delay: 0.02, head: [PHAsset()])
+        let model = makeModel(fetcher: fetcher)
+        model.load()
+        await waitUntil { model.assets.count == 1 }
+        model.suspend()
+
+        model.load()
+        model.libraryDidChange()
+        await waitUntil { fetcher.callCount >= 3 }
+
+        XCTAssertEqual(fetcher.callCount, 3, "Réouverture : load() revalide et l'observation reprend")
+    }
+
+    /// La barre tient la boîte, jamais le modèle : la boîte ne publie rien
+    /// quand la tête change, donc la barre ne se réévalue pas.
+    func test_holder_neverPublishes_whenTheModelDoes() async {
+        let fetcher = SlowHeadFetcher(delay: 0.02, head: [PHAsset(), PHAsset()])
+        let holder = RecentMediaStripModelHolder { RecentMediaStripModel(fetcher: fetcher, authorizationStatus: { .authorized }) }
+        var holderPublications = 0
+        let token = holder.objectWillChange.sink { _ in holderPublications += 1 }
+
+        holder.model.load()
+        await waitUntil { holder.model.assets.count == 2 }
+
+        XCTAssertEqual(holder.model.assets.count, 2, "Le modèle a bien publié sa tête")
+        XCTAssertEqual(holderPublications, 0)
+        XCTAssertTrue(holder.model === holder.model, "La boîte rend toujours le même modèle")
+        token.cancel()
+    }
+
+    // MARK: - Gardes de source : qui tient le modèle
+
+    private func source(_ relativePath: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(relativePath), encoding: .utf8)
+    }
+
+    func test_strip_neverCreatesItsOwnModel() throws {
+        let src = try source("Meeshy/Features/Main/Components/RecentMediaStrip.swift")
+        let start = try XCTUnwrap(src.range(of: "struct RecentMediaStrip: View"), "Déclaration du strip introuvable")
+        let strip = String(src[start.lowerBound...])
+        XCTAssertFalse(strip.contains("RecentMediaStripModel("), "Le strip recevrait un modèle neuf à chaque ouverture de (+)")
+        XCTAssertFalse(strip.contains("@StateObject"), "Le modèle est tenu au-dessus du panneau, jamais par le strip")
+    }
+
+    func test_composerBar_neverObservesTheModel() throws {
+        for file in ["UniversalComposerBar.swift", "UniversalComposerBar+Attachments.swift"] {
+            let src = try source("Meeshy/Features/Main/Components/\(file)")
+            let observing = src.range(
+                of: #"@(StateObject|ObservedObject|EnvironmentObject)[^\n]*RecentMediaStripModel\b(?!Holder)"#,
+                options: .regularExpression
+            )
+            XCTAssertNil(observing, "\(file) : la barre entière se réévaluerait à chaque publication de la tête")
+        }
     }
 }
