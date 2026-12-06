@@ -44,7 +44,7 @@ export const stream = (tracks: readonly FakeTrack[]): MediaStream => {
 
 export type FakeLink = PeerLink & { readonly deps: PeerLinkDeps; offers: number; restarts: number; closed: boolean; received: string[]; sent: unknown[] };
 
-export function harness(options: { readonly acks?: Record<string, unknown>; readonly activeCallId?: string | null; readonly mediaError?: Error; readonly videoRefused?: Error; readonly displayError?: Error; readonly quality?: () => QualityTick | null; readonly random?: number; readonly cameraEffects?: CameraEffectsPort; readonly acquireCamera?: CallEngineDeps['acquireCamera']; readonly acquireCameraDevice?: CallEngineDeps['acquireCameraDevice']; readonly onJoinRefusedEnded?: CallEngineDeps['onJoinRefusedEnded']; readonly reports?: CallReports } = {}) {
+export function harness(options: { readonly acks?: Record<string, unknown>; readonly activeCallId?: string | null; readonly mediaError?: Error; readonly videoRefused?: Error; readonly displayError?: Error; readonly quality?: () => QualityTick | null; readonly random?: number; readonly cameraEffects?: CameraEffectsPort; readonly acquireMedia?: CallEngineDeps['acquireMedia']; readonly acquireCamera?: CallEngineDeps['acquireCamera']; readonly acquireCameraDevice?: CallEngineDeps['acquireCameraDevice']; readonly onJoinRefusedEnded?: CallEngineDeps['onJoinRefusedEnded']; readonly reports?: CallReports } = {}) {
   resetCallTransportForTests();
   let qualityDeps: QualityLoopDeps | null = null;
   const store: CallStoreApi = createCallStore();
@@ -81,14 +81,14 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
     transport: () => transport,
     viewerId: () => ME,
     fetchActiveCallId: async () => options.activeCallId ?? null,
-    acquireMedia: async ({ video, onCameraFailed }) => {
+    acquireMedia: options.acquireMedia ?? (async ({ video, onCameraFailed }) => {
       if (options.mediaError !== undefined) throw options.mediaError;
       if (video && options.videoRefused !== undefined) {
         onCameraFailed?.(mediaFailureOf(options.videoRefused));
         return stream([track('audio')]);
       }
       return stream(video ? [track('audio'), track('video')] : [track('audio')]);
-    },
+    }),
     acquireCamera:
       options.acquireCamera ??
       (async () => {
