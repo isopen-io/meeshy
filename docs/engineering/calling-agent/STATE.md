@@ -3731,39 +3731,3 @@ socket jusqu'au client.
 0. Si la PR du cycle 111 n'est pas fusionnée, lire son run `ci.yml`. Le job « Traducteur · tests Python » doit être vert et non sauté.
 1. #16615 attend toujours la validation du porteur. Ne pas ouvrir les issues de livraison avant.
 2. Sinon : #21677, #21536, #22078 (avec #21466, même nature), #21467, #21628, puis #16681.
-
-## Cycle 115 — 2026-12-06
-
-- **Base** : `origin/dev` @ `4d8b735a2`.
-- **Branche** : `claude/determined-volta-c115`.
-- **PR des cycles 112, 113 et 114** (#22129, #22158, #22189) : toutes trois rouges sur un seul job, « Web · gardes navigateur (Playwright) · tranche 2 » (cliquet des mots, `settings-notifications-volet` à 47 pour un budget de 45). `dev` est rouge sur le même job (run 47611870041). Le rouge est suivi par #22168 et attend une décision du porteur (#22180). Il est étranger au traducteur. Ces PR restent ouvertes.
-- **Objectif** : **#3575**. Un raccroché avant l'accusé de `call:initiate` émet un seul `call:end`.
-- **Constat** :
-  - Le défaut existait côté web (`apps/web/src/lib/calls/engine.ts`, `start`). `leaveServer` ne fait rien sans `callId`, et l'accusé tardif était abandonné en silence. L'appelé sonnait donc jusqu'au délai du serveur.
-  - La passerelle était déjà correcte : `call:end` sur une session en sonnerie la termine (statut `missed`), et un second `call:end` lève `CallAlreadyEndedError`.
-  - iOS est déjà correct (`CallOutgoingDial.swift:274-280`). Android a le même défaut : **#22195**.
-- **Livré** (web seulement, aucun événement ni aucune charge ne change) :
-  - Un accusé qui nomme une session abandonnée la ferme par un seul `call:end { callId }`, sans relancer la sonnerie de retour, le battement ni le minuteur.
-  - `acquire` n'adopte plus le flux d'un appel abandonné pendant l'attente, et son échec tardif ne termine plus l'appel suivant.
-  - `start`, `joinExisting` et `accept` rendent ce flux tardif par `releaseStale` : micro coupé, pistes vidéo rendues au port d'effets.
-  - Un décroché déjà raccroché n'émet plus de second `call:end {reason:'rejected'}`.
-- **Tests** :
-  - Commits : rouge `5aec77ba6` (3 échecs sur 5), vert `74be17016`, caractérisation passerelle `5a71cf41d` (vraies sockets Socket.IO, un seul `call:ended` chez l'appelé). Témoins de la QA `339a69d75`, rouges des réserves `366f43b7b` et `3d70f7782` (5 échecs sur 9), vert `3fe1f1e42`.
-  - Rejoué par l'orchestrateur : `bun test src/lib/calls src/components/call-` donne `3605 pass, 0 fail` (243 fichiers), sous bun 1.4.4.
-  - La QA a joué les suites d'appel web sous bun 1.3.14, avant le correctif des réserves : `3600 pass, 0 fail`. Côté passerelle : `22 suites, 443 tests` verts.
-  - `tsc --noEmit` vert. `engine.ts` fait 1168 lignes, et le chunk `call_engine` pèse 14,93 Ko.
-- **QA** (`qa-regression`, indépendante) : **favorable avec réserves**.
-  - 12 mutations : 4 survivaient au lot (M3, M6, M8, M10), et les témoins `339a69d75` les tuent. M7 est présumée équivalente. M11 n'est pas observable seule.
-  - Réserve 1 : course où le micro tardif de A écrasait celui de B, si bien que B ne se connectait jamais. Le lot l'aggravait. Corrigée.
-  - Réserve 2 : un échec tardif de A terminait B. Antérieure au lot, corrigée aussi.
-- **Limites** :
-  - Raccroché avant l'accusé de `call:join`, et accusé de `call:initiate` jamais reçu : **#22196**, en partie seulement (la partie micro est réglée ici).
-  - Le statut terminal d'un appel jamais décroché est `missed`, pas `ended` comme le dit le critère de l'issue (choix existant de `CallService.endCall`).
-  - Pas de test en navigateur réel.
-
-### Cycle suivant : par où reprendre
-
-0. Une fois #22168 réglée (décision #22180), faire fusionner, dans l'ordre : #22129, #22158, #22189, puis la PR de ce cycle. Chacune doit d'abord refusionner `dev`, car toutes touchent `STATE.md`.
-1. **#22195** (Android, même défaut, appel fantôme et médias lancés après raccroché) : à prouver par `android.yml` en `workflow_dispatch`.
-2. **#22196** (web, raccroché avant l'accusé de `call:join`).
-3. #16615 attend toujours le porteur. Sinon : #22175, #22176, #22178, #22078 (avec #21466), #21628, puis #16681.
