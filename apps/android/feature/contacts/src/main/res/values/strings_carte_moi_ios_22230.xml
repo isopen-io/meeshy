@@ -12,7 +12,7 @@
     <string name="map_self_settings_action">Settings</string>
     <string name="map_self_manage">Manage sharing</string>
     <plurals name="map_self_status_seen_by">
-        <item quantity="one">Visible to %d person</item>
-        <item quantity="other">Visible to %d people</item>
+        <item quantity="one">Visible to %1$d person</item>
+        <item quantity="other">Visible to %1$d people</item>
     </plurals>
 </resources>

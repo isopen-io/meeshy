@@ -12,7 +12,8 @@
     <string name="map_self_settings_action">Impostazioni</string>
     <string name="map_self_manage">Gestisci</string>
     <plurals name="map_self_status_seen_by">
-        <item quantity="one">Visibile a %d persona</item>
-        <item quantity="other">Visibile a %d persone</item>
+        <item quantity="one">Visibile a %1$d persona</item>
+        <item quantity="many">Visibile a %1$d persone</item>
+        <item quantity="other">Visibile a %1$d persone</item>
     </plurals>
 </resources>

@@ -12,11 +12,11 @@
     <string name="map_self_settings_action">الإعدادات</string>
     <string name="map_self_manage">إدارة المشاركة</string>
     <plurals name="map_self_status_seen_by">
-        <item quantity="zero">مرئي لـ%d شخص</item>
-        <item quantity="one">مرئي لـ%d شخص</item>
-        <item quantity="two">مرئي لـ%d شخص</item>
-        <item quantity="few">مرئي لـ%d شخص</item>
-        <item quantity="many">مرئي لـ%d شخص</item>
-        <item quantity="other">مرئي لـ%d شخص</item>
+        <item quantity="zero">مرئي لـ%1$d شخص</item>
+        <item quantity="one">مرئي لـ%1$d شخص</item>
+        <item quantity="two">مرئي لـ%1$d شخص</item>
+        <item quantity="few">مرئي لـ%1$d شخص</item>
+        <item quantity="many">مرئي لـ%1$d شخص</item>
+        <item quantity="other">مرئي لـ%1$d شخص</item>
     </plurals>
 </resources>
