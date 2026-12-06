@@ -219,6 +219,7 @@ class ContactsListViewModel @Inject constructor(
      */
     private suspend fun paintFromCache() {
         if (_state.value.friends.isNotEmpty()) return
+        _state.update { it.copy(isLoading = true) }
         val ticket = friendListRepository.ticket()
         val cached = friendListRepository.cachedSnapshot()
         if (cached != null) {

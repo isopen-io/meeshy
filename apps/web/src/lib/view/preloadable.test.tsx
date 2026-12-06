@@ -1,6 +1,6 @@
 import { Suspense, act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -28,10 +28,28 @@ function Greeting({ name }: { readonly name: string }) {
   return <span data-greeting>{`bonjour ${name}`}</span>;
 }
 
+let mounted: { readonly container: HTMLDivElement; readonly root: Root } | null = null;
+
+afterEach(() => {
+  act(() => mounted?.root.unmount());
+  mounted?.container.remove();
+  mounted = null;
+});
+
+/**
+ * JAMAIS DÉMONTÉ (#22147) — sans `afterEach`, les deux racines de ce fichier
+ * restaient abonnées pour le reste du process : inertes ici (ni `Greeting`
+ * ni `Suspense` ne touchent un store global), mais une racine qui survit à
+ * son fichier survit aussi au `happy-dom` qu'elle a connu — le prochain qui
+ * la force à se rendre trouve un document déjà déchiré.
+ */
 function mount(node: React.ReactElement): HTMLDivElement {
+  act(() => mounted?.root.unmount());
+  mounted?.container.remove();
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
+  mounted = { container, root };
   act(() => {
     root.render(node);
   });
