@@ -3,7 +3,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 
 /**
  * **LA VILLE D'ORIGINE D'UNE PUBLICATION** (spec `2026-12-06-ville-des-publications-et-tu-as-la-charge-design.md` § 1) —
- * ce que `POST /api/v1/posts` reçoit en `originPosition` : la position de l'appareil ARRONDIE à 0,1° (grille CITY,
+ * ce que `posts.root` reçoit en `originPosition` : la position de l'appareil ARRONDIE à 0,1° (grille CITY,
  * ~10 km) — la position précise ne quitte jamais l'appareil. Le web omet `city` et `countryCode` (pas de géocodage
  * inverse ici) ; le serveur ré-arrondit en défense.
  *
