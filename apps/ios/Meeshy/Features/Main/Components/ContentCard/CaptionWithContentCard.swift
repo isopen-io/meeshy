@@ -25,11 +25,18 @@ struct CaptionWithContentCard<Caption: View>: View {
         if let match = CaptionContentLink.match(in: caption, excludingPostId: excludedPostId) {
             CaptionLinkedContent(caption: caption, match: match, excludedPostId: excludedPostId,
                                  horizontalInset: horizontalInset, captionView: captionView)
-                .id(match)
+                .id(CaptionCardIdentity(match: match, excludedPostId: excludedPostId))
         } else {
             captionView(caption)
         }
     }
+}
+
+/// Le modèle d'une carte exclut le contenu légendé : deux stories qui portent
+/// le même lien suivi n'en partagent donc pas un.
+private struct CaptionCardIdentity: Hashable {
+    let match: ContentLinkMatch
+    let excludedPostId: String?
 }
 
 /// La légende dont un lien est élu : le modèle de la carte de bulle, cache

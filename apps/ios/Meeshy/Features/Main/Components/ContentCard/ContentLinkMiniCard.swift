@@ -13,7 +13,8 @@ import MeeshyUI
 ///
 /// Le seul geste qu'elle prend est le toucher d'un `Button`, borné à son cadre :
 /// glisser, toucher pour avancer, appui long et double toucher restent au
-/// lecteur partout ailleurs.
+/// lecteur partout ailleurs — et sur le squelette comme sur la ligne
+/// « indisponible », qui n'ouvrent rien et laissent passer le doigt.
 struct ContentLinkMiniCard: View {
     let phase: ContentLinkCardViewModel.Phase
     let onOpen: () -> Void
@@ -172,6 +173,7 @@ private struct ContentLinkMiniCardSkeleton: View {
             Spacer(minLength: 0)
         }
         .modifier(ContentLinkMiniCardSurface())
+        .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ContentLinkCardCopy.loading)
     }
@@ -193,6 +195,7 @@ private struct ContentLinkMiniCardUnavailable: View {
         }
         .foregroundStyle(MeeshyColors.mediaChromeSecondary)
         .modifier(ContentLinkMiniCardSurface())
+        .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("caption-content-card-unavailable")
     }
