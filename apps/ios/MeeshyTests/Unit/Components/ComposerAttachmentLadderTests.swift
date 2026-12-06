@@ -201,4 +201,86 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         let all = tiles(makeOffer())
         XCTAssertEqual(Set(all).count, all.count)
     }
+
+    // MARK: - Les onglets du tiroir (#22111, tranche de #21962)
+
+    private func tabs(_ offer: ComposerAttachmentOffer) -> [ComposerDrawerTab] {
+        ComposerDrawerTabs.tabs(offer: offer)
+    }
+
+    private func plus(_ offer: ComposerAttachmentOffer) -> [ComposerAttachmentTileKind] {
+        ComposerDrawerTabs.plusTiles(offer: offer)
+    }
+
+    /// Conversation : toutes les portes câblées, la bande des récents comprise.
+    private var conversationOffer: ComposerAttachmentOffer { makeOffer(recentMediaStrip: true) }
+
+    /// Fil de commentaires (`FeedCommentsSheet`) : photothèque avec récents,
+    /// fichier, position et vocal — ni sticker, ni emoji, ni contact, ni sondage.
+    private var commentsOffer: ComposerAttachmentOffer {
+        makeOffer(recentMediaStrip: true, camera: false, sources: false, contact: false,
+                  poll: false, emoji: false, sticker: false)
+    }
+
+    /// Story (`StoryViewerView+CanvasComposerBar`) : photothèque sans bande,
+    /// fichier, position, emoji.
+    private var storyOffer: ComposerAttachmentOffer {
+        makeOffer(camera: false, sources: false, contact: false, poll: false, sticker: false)
+    }
+
+    /// Profil (`ProfileQuickComposer`) : photothèque sans bande et fichier.
+    private var profileOffer: ComposerAttachmentOffer {
+        makeOffer(camera: false, sources: false, contact: false, poll: false,
+                  location: false, voice: false, emoji: false, sticker: false)
+    }
+
+    func test_tabs_conversation_servesRecentsStickersEmojiPlus() {
+        XCTAssertEqual(tabs(conversationOffer), [.recents, .stickers, .emoji, .plus])
+    }
+
+    /// Plus réunit les sélecteurs du système et les feuilles : fichier,
+    /// Sources, contact, sondage, position. Ni caméra (elle vit à l'angle de
+    /// la plaque, loi 3), ni vocal (le micro du champ, loi 1).
+    func test_plusTiles_conversation_areFileSourcesContactPollLocation() {
+        XCTAssertEqual(plus(conversationOffer), [.file, .sources, .contact, .poll, .location])
+    }
+
+    func test_tabs_comments_servesRecentsAndPlusOnly() {
+        XCTAssertEqual(tabs(commentsOffer), [.recents, .plus])
+        XCTAssertEqual(plus(commentsOffer), [.file, .location])
+    }
+
+    /// Sans bande des récents, la photothèque garde son chemin : une tuile de Plus.
+    func test_tabs_story_servesEmojiAndPlusWithPhotoTile() {
+        XCTAssertEqual(tabs(storyOffer), [.emoji, .plus])
+        XCTAssertEqual(plus(storyOffer), [.photo, .file, .location])
+    }
+
+    func test_tabs_profile_servesPlusOnly() {
+        XCTAssertEqual(tabs(profileOffer), [.plus])
+        XCTAssertEqual(plus(profileOffer), [.photo, .file])
+    }
+
+    func test_tabs_noDoorOpen_isEmpty() {
+        let closed = makeOffer(
+            photoLibrary: false, camera: false, file: false, sources: false, contact: false,
+            poll: false, location: false, voice: false, emoji: false, sticker: false
+        )
+        XCTAssertEqual(tabs(closed), [])
+    }
+
+    /// Aucun onglet Caméra (loi 4 de la vue cible) : la caméra n'est pas une tuile du tiroir.
+    func test_tabs_neverServeCameraOrVoiceInsidePlus() {
+        let all = plus(conversationOffer)
+        XCTAssertFalse(all.contains(.camera))
+        XCTAssertFalse(all.contains(.voice))
+        XCTAssertFalse(all.contains(.emoji))
+        XCTAssertFalse(all.contains(.sticker))
+    }
+
+    func test_tabs_haveDistinctNonEmptyLabels() {
+        let labels = ComposerDrawerTab.allCases.map(\.label)
+        XCTAssertEqual(Set(labels).count, labels.count)
+        XCTAssertFalse(labels.contains(where: \.isEmpty))
+    }
 }

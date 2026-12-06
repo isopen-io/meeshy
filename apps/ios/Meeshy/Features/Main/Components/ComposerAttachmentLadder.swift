@@ -114,3 +114,47 @@ nonisolated extension ComposerAttachmentTileKind {
         }
     }
 }
+
+/// Un onglet du tiroir du (+) (vue cible, écran 3). Pas d'onglet Caméra : la
+/// caméra vit à l'angle de la plaque (loi 3).
+nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable {
+    case recents
+    case stickers
+    case emoji
+    case plus
+
+    var label: String {
+        switch self {
+        case .recents: return String(localized: "composer.drawer.tab.recents", defaultValue: "Récents", bundle: .main)
+        case .stickers: return String(localized: "composer.drawer.tab.stickers", defaultValue: "Stickers", bundle: .main)
+        case .emoji: return String(localized: "composer.drawer.tab.emoji", defaultValue: "Emoji", bundle: .main)
+        case .plus: return String(localized: "composer.drawer.tab.plus", defaultValue: "Plus", bundle: .main)
+        }
+    }
+}
+
+/// **Les onglets du tiroir du (+)** (#22111, tranche de #21962) : Récents ·
+/// Stickers · Emoji · Plus, chacun servi seulement si l'hôte a câblé sa porte
+/// (loi 8). Plus réunit ce qui ouvre une feuille : photothèque (sans bande des
+/// récents), fichier, Sources, contact, sondage, position — dans l'ordre de
+/// `ComposerAttachmentLadder`. Le vocal garde le micro du champ (loi 1).
+nonisolated enum ComposerDrawerTabs {
+    static let plusKinds: Set<ComposerAttachmentTileKind> = [.photo, .file, .sources, .contact, .poll, .location]
+
+    static func tabs(offer: ComposerAttachmentOffer) -> [ComposerDrawerTab] {
+        ComposerDrawerTab.allCases.filter { isServed($0, by: offer) }
+    }
+
+    static func plusTiles(offer: ComposerAttachmentOffer) -> [ComposerAttachmentTileKind] {
+        ComposerAttachmentLadder.tiles(offer).filter(plusKinds.contains)
+    }
+
+    private static func isServed(_ tab: ComposerDrawerTab, by offer: ComposerAttachmentOffer) -> Bool {
+        switch tab {
+        case .recents: return offer.recentMediaStrip
+        case .stickers: return offer.sticker
+        case .emoji: return offer.emoji
+        case .plus: return !plusTiles(offer: offer).isEmpty
+        }
+    }
+}

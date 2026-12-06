@@ -49,39 +49,11 @@ extension UniversalComposerBar {
     // See `attachButton` and the panel host in `UniversalComposerBar.swift`.
 
     var attachmentCarouselPanel: some View {
-        let tiles = carouselTiles
-
+        let offer = drawerOffer
         return VStack(spacing: 0) {
             mediaPanelGrabHandle
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Self.carouselTileSpacing) {
-                    ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
-                        carouselTile(tile, index: index)
-                    }
-                }
-                .padding(.horizontal, MeeshySpacing.lg)
-                .padding(.vertical, MeeshySpacing.md)
-            }
-
-            // Inline recent photos/videos — selectable straight into the
-            // attachment tray, with a leading "+" to open the full library. The
-            // scrollable grid fills the remaining panel height on every idiom;
-            // only hosts WITHOUT it need the trailing spacer.
-            if let onRecentMediaSelected {
-                Divider().opacity(0.4).padding(.horizontal, MeeshySpacing.mdPlus)
-                RecentMediaStrip(
-                    model: recentMediaHolder.model,
-                    accentColor: servedAccentHex,
-                    onOpenLibrary: { openFullPhotoLibrary(preselecting: $0) },
-                    onSelect: onRecentMediaSelected,
-                    onEdit: onRecentMediaEdit,
-                    onSelectionChanged: { recentStripSelectionIds = $0 },
-                    onSelectAsset: onRecentLibraryAssetSelected,
-                    attachedAssetIds: recentAttachedAssetIds
-                )
-            } else {
-                Spacer(minLength: 0)
+            ComposerDrawerPager(tabs: ComposerDrawerTabs.tabs(offer: offer)) { tab in
+                drawerPage(tab, offer: offer)
             }
         }
         // Top-aligned and filling the height its host gives it: centred, the
@@ -92,6 +64,49 @@ extension UniversalComposerBar {
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main))
+    }
+
+    /// La page d'un onglet du tiroir (#22111). Stickers et Emoji ouvrent encore
+    /// leur sélecteur ; leur contenu rejoint le tiroir au lot suivant (#21962).
+    @ViewBuilder
+    private func drawerPage(_ tab: ComposerDrawerTab, offer: ComposerAttachmentOffer) -> some View {
+        switch tab {
+        case .recents:
+            recentMediaPage
+        case .stickers:
+            drawerTileGrid([.sticker])
+        case .emoji:
+            drawerTileGrid([.emoji])
+        case .plus:
+            drawerTileGrid(ComposerDrawerTabs.plusTiles(offer: offer))
+        }
+    }
+
+    /// La grille des récents, à sélection multiple numérotée : ce qu'on choisit
+    /// rejoint la zone d'attachement et le tiroir reste ouvert.
+    @ViewBuilder
+    private var recentMediaPage: some View {
+        if let onRecentMediaSelected {
+            RecentMediaStrip(
+                model: recentMediaHolder.model,
+                accentColor: servedAccentHex,
+                onOpenLibrary: { openFullPhotoLibrary(preselecting: $0) },
+                onSelect: onRecentMediaSelected,
+                onEdit: onRecentMediaEdit,
+                onSelectionChanged: { recentStripSelectionIds = $0 },
+                onSelectAsset: onRecentLibraryAssetSelected,
+                attachedAssetIds: recentAttachedAssetIds
+            )
+        }
+    }
+
+    private func drawerTileGrid(_ kinds: [ComposerAttachmentTileKind]) -> some View {
+        ComposerDrawerTileGrid(
+            tiles: kinds.map(drawerTile(for:)),
+            labelColor: style == .dark ? Color.white.opacity(0.85) : theme.textSecondary,
+            isShown: showAttachOptions,
+            onInteraction: onAnyInteraction
+        )
     }
 
     // MARK: - Grab Handle
@@ -193,10 +208,11 @@ extension UniversalComposerBar {
         }
     }
 
-    /// WHICH tiles, in WHAT order, is `ComposerAttachmentLadder` (pure, tested) :
-    /// this view only wires the action, and an unwired door shows no tile.
-    private var carouselTiles: [CarouselTile] {
-        let offer = ComposerAttachmentOffer(
+    /// Les portes que l'hôte a câblées : `ComposerDrawerTabs` (pure, testée) en
+    /// tire les onglets et les tuiles de Plus ; une porte non câblée n'a ni
+    /// onglet ni tuile (loi 8).
+    private var drawerOffer: ComposerAttachmentOffer {
+        ComposerAttachmentOffer(
             photoLibrary: onPhotoLibrary != nil,
             recentMediaStrip: onRecentMediaSelected != nil,
             camera: resolvedOnCamera != nil,
@@ -209,10 +225,10 @@ extension UniversalComposerBar {
             emoji: showEmoji && onRequestTextEmoji != nil,
             sticker: resolvedOnStickerPicker != nil
         )
-        return ComposerAttachmentLadder.tiles(offer).map { kind in
-            CarouselTile(id: kind.rawValue, icon: kind.symbol, color: kind.colorHex,
-                         label: kind.label, action: carouselAction(for: kind))
-        }
+    }
+
+    private func drawerTile(for kind: ComposerAttachmentTileKind) -> ComposerDrawerTile {
+        ComposerDrawerTile(kind: kind, action: carouselAction(for: kind))
     }
 
     /// Une tuile qui rend une pièce laisse le tiroir ouvert : la feuille du système monte par-dessus et, à son
@@ -244,52 +260,11 @@ extension UniversalComposerBar {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { action() }
     }
 
-    struct CarouselTile: Identifiable {
-        let id: String
-        let icon: String
-        let color: String
-        let label: String
-        let action: () -> Void
-    }
-
     /// Le disque d'une tuile d'action du (+) : 58 pt réduits de 20 %
     /// la gouttière dans la même proportion.
     /// Avec son libellé, la tuile garde une cible tactile au-dessus de 44 pt.
     static let carouselTileDiameter: CGFloat = 46
     static let carouselTileSpacing: CGFloat = 11
-
-    func carouselTile(_ tile: CarouselTile, index: Int) -> some View {
-        Button {
-            onAnyInteraction?()
-            HapticFeedback.light()
-            tile.action()
-        } label: {
-            VStack(spacing: MeeshySpacing.xsPlus) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(hex: tile.color), Color(hex: tile.color).opacity(0.7)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: Self.carouselTileDiameter, height: Self.carouselTileDiameter)
-                        .shadow(color: Color(hex: tile.color).opacity(0.4), radius: 6, y: 2)
-
-                    Image(systemName: tile.icon)
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                }
-                Text(tile.label)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(style == .dark ? Color.white.opacity(0.85) : theme.textSecondary)
-                    .lineLimit(1)
-            }
-        }
-        .menuAnimation(showMenu: showAttachOptions, delay: Double(index) * 0.04)
-        .accessibilityLabel(tile.label)
-    }
 
     // MARK: - Attach / Keyboard Toggle Button
 
@@ -413,3 +388,108 @@ struct ComposerPanelGrabCapsule: View {
             .padding(.bottom, MeeshySpacing.xs)
     }
 }
+
+/// **Le tiroir du (+) à onglets** (#22111) : les onglets du kit en tête
+/// (`MeeshySegmented`, rôle onglets), les pages en dessous, balayables — le
+/// glissement horizontal suit le doigt et change d'onglet (loi 6). Un seul
+/// onglet servi : pas d'en-tête, la page seule.
+struct ComposerDrawerPager<Page: View>: View {
+    let tabs: [ComposerDrawerTab]
+    @ViewBuilder let page: (ComposerDrawerTab) -> Page
+
+    @State private var chosen: ComposerDrawerTab?
+
+    private var current: ComposerDrawerTab {
+        chosen.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs.first ?? .plus
+    }
+
+    private var selection: Binding<ComposerDrawerTab> {
+        Binding(get: { current }, set: { chosen = $0 })
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            MeeshySegmented(
+                String(localized: "composer.a11y.drawerTabs", defaultValue: "Onglets du tiroir", bundle: .main),
+                selection: selection,
+                options: tabs.map { MeeshySegmentedOption(id: $0, title: $0.label) },
+                role: .tabs,
+                tone: .theme
+            )
+            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.bottom, MeeshySpacing.xs)
+
+            TabView(selection: selection) {
+                ForEach(tabs, id: \.self) { tab in
+                    page(tab)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .tag(tab)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+        }
+    }
+}
+
+/// Une tuile du tiroir : ce qu'elle ouvre et l'action déjà branchée par la barre.
+struct ComposerDrawerTile: Identifiable {
+    let kind: ComposerAttachmentTileKind
+    let action: () -> Void
+
+    var id: ComposerAttachmentTileKind { kind }
+}
+
+/// La grille des tuiles d'une page du tiroir (Plus, et Stickers / Emoji tant
+/// que leur contenu n'y vit pas) : quatre colonnes, disques du (+).
+struct ComposerDrawerTileGrid: View {
+    let tiles: [ComposerDrawerTile]
+    let labelColor: Color
+    let isShown: Bool
+    let onInteraction: (() -> Void)?
+
+    static let columnCount = 4
+
+    var body: some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: UniversalComposerBar.carouselTileSpacing),
+                            count: Self.columnCount)
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVGrid(columns: columns, alignment: .center, spacing: MeeshySpacing.lg) {
+                ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
+                    tileButton(tile, index: index)
+                }
+            }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .padding(.vertical, MeeshySpacing.md)
+        }
+    }
+
+    private func tileButton(_ tile: ComposerDrawerTile, index: Int) -> some View {
+        let tint = Color(hex: tile.kind.colorHex)
+        let diameter = UniversalComposerBar.carouselTileDiameter
+        return Button {
+            onInteraction?()
+            HapticFeedback.light()
+            tile.action()
+        } label: {
+            VStack(spacing: MeeshySpacing.xsPlus) {
+                ZStack {
+                    Circle()
+                        .fill(LinearGradient(colors: [tint, tint.opacity(0.7)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: diameter, height: diameter)
+                        .shadow(color: tint.opacity(0.4), radius: 6, y: 2)
+                    Image(systemName: tile.kind.symbol)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                }
+                Text(tile.kind.label)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(labelColor)
+                    .lineLimit(1)
+            }
+        }
+        .menuAnimation(showMenu: isShown, delay: Double(index) * 0.04)
+        .accessibilityLabel(tile.kind.label)
+    }
+}
+
