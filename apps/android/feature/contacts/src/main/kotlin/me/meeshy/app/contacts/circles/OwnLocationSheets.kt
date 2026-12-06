@@ -4,13 +4,19 @@ import android.Manifest
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -23,30 +29,41 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Date
 import me.meeshy.feature.contacts.R
+import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.relation.OwnLocationCandidate
 import me.meeshy.sdk.model.relation.OwnLocationViewer
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.SharedLocationShareDuration
 import me.meeshy.sdk.relation.SharedLocationShareProblem
+import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.battery.BatteryGlyph
+import me.meeshy.ui.component.battery.BatteryGlyphModel
+import me.meeshy.ui.component.battery.color
 import me.meeshy.ui.component.circles.levelIcon
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheet
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheetOutside
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheetSurface
 import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
 import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyMapPin
 import me.meeshy.ui.component.kit.MeeshyMapPinKind
+import me.meeshy.ui.component.kit.MeeshyMapPinRecipe
 import me.meeshy.ui.component.kit.MeeshyPersonRow
 import me.meeshy.ui.component.kit.MeeshyPersonRowSelection
 import me.meeshy.ui.component.kit.MeeshySegmented
@@ -55,19 +72,73 @@ import me.meeshy.ui.component.people.PersonAvatar
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.sharing.OwnSharingSettings
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.hexColor
 
 /** Ce que la carte ouvre pour MA position : ma fiche, la feuille de partage, la feuille des réglages. */
-internal enum class OwnLocationPanel { CARD, SHARE, SETTINGS }
+internal enum class OwnLocationPanel {
+    CARD,
+    SHARE,
+    SETTINGS,
+    ;
 
-/** MON épingle : toujours dessinée quand l'appareil connaît ma position ; la toucher ouvre ma fiche (#21573). */
+    companion object {
+        /**
+         * Ce qui s'ouvre avec la carte (directive porteur du 2026-12-06, #22199) : la carte de tous pose ma fiche d'office ;
+         * l'entrée « partager ma position » ouvre le partage ; la carte d'UNE personne laisse le bas à sa feuille.
+         */
+        fun atOpening(focusUserId: String?, opensSharing: Boolean): OwnLocationPanel? = when {
+            opensSharing -> SHARE
+            focusUserId == null -> CARD
+            else -> null
+        }
+    }
+}
+
+/**
+ * MON épingle : toujours dessinée quand l'appareil connaît ma position ; la toucher ouvre ma fiche (#21573). Iso
+ * `LocationMapPinsLayer` (iOS) : mon avatar COMPLET quand le compte est connu — photo, décor, humeur lue par mon identifiant
+ * (rien de servi, aucun emplacement, comme pour un ami sans humeur) —, vivant quand quelqu'un me voit ; sinon le glyphe de
+ * l'épingle « à moi ». Ma batterie, lue sur l'appareil, se pose en petit badge en haut de l'épingle (directive porteur du
+ * 2026-12-06, #22199) : l'humeur garde le coin bas de l'avatar.
+ */
 @Composable
-internal fun OwnPin(onOpen: () -> Unit) {
-    MeeshyMapPin(
-        label = stringResource(R.string.map_self_pin),
-        kind = MeeshyMapPinKind.Own,
-        onPress = onOpen,
+internal fun OwnPin(face: OwnMapFace?, battery: OwnPinBattery?, isLive: Boolean, isSelected: Boolean, onOpen: () -> Unit) {
+    val label = stringResource(R.string.map_self_pin)
+    Box {
+        if (face == null) {
+            MeeshyMapPin(label = label, kind = MeeshyMapPinKind.Own, isSelected = isSelected, onPress = onOpen) {
+                Icon(MeeshyIcons.PersonFilled, null, Modifier.size(18.dp), tint = Color.White)
+            }
+        } else {
+            MeeshyMapPin(label = label, isLive = isLive, isSelected = isSelected, onPress = onOpen) {
+                MeeshyAvatar(
+                    name = face.name,
+                    context = AvatarContext.Custom(if (isSelected) MeeshyMapPinRecipe.SELECTED_DP else MeeshyMapPinRecipe.CONTENT_DP),
+                    containerColor = hexColor(DynamicColorGenerator.colorForName(face.name)),
+                    imageUrl = face.avatarUrl,
+                    userId = face.userId,
+                )
+            }
+        }
+        battery?.let { OwnBatteryBadge(it, name = face?.name ?: label, modifier = Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-6).dp)) }
+    }
+}
+
+/** Le petit badge de MA batterie : le glyphe teinté et le pourcentage, sur une capsule claire lisible sur toute carte. */
+@Composable
+private fun OwnBatteryBadge(battery: OwnPinBattery, name: String, modifier: Modifier = Modifier) {
+    val description = stringResource(me.meeshy.ui.R.string.battery_a11y, name, battery.level)
+    Row(
+        modifier = modifier
+            .background(Color.White, CircleShape)
+            .border(1.dp, battery.tone.color(), CircleShape)
+            .padding(horizontal = 5.dp, vertical = 2.dp)
+            .clearAndSetSemantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Icon(MeeshyIcons.PersonFilled, null, Modifier.size(18.dp), tint = Color.White)
+        BatteryGlyph(BatteryGlyphModel(battery.fill, battery.tone), width = 14.dp)
+        Text("${battery.level} %", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F2937))
     }
 }
 
@@ -112,7 +183,12 @@ internal fun OwnLocationSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (panel) {
-                OwnLocationPanel.CARD -> OwnCard(state, onShare = { onPanel(OwnLocationPanel.SHARE) }, onPerson = { onPanel(OwnLocationPanel.SHARE) })
+                OwnLocationPanel.CARD -> OwnCard(
+                    state,
+                    onShare = { onPanel(OwnLocationPanel.SHARE) },
+                    onPerson = { onPanel(OwnLocationPanel.SHARE) },
+                    onStopAll = { state.viewers.forEach { onStop(it.userId) } },
+                )
                 OwnLocationPanel.SHARE -> ShareMine(state, onShare, onStop)
                 OwnLocationPanel.SETTINGS -> OwnSharingSettings()
             }
@@ -121,7 +197,7 @@ internal fun OwnLocationSheet(
 }
 
 @Composable
-private fun OwnCard(state: OwnLocationSharingState, onShare: () -> Unit, onPerson: (String) -> Unit) {
+private fun OwnCard(state: OwnLocationSharingState, onShare: () -> Unit, onPerson: (String) -> Unit, onStopAll: () -> Unit) {
     Text(stringResource(R.string.map_self_viewers_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     if (state.viewers.isEmpty()) {
         Text(stringResource(R.string.map_self_viewers_empty), style = MaterialTheme.typography.bodyMedium)
@@ -135,6 +211,14 @@ private fun OwnCard(state: OwnLocationSharingState, onShare: () -> Unit, onPerso
         icon = MeeshyIcons.Share,
         width = MeeshyButtonWidth.Fill,
     )
+    if (state.viewers.isNotEmpty()) {
+        MeeshyButton(
+            title = stringResource(R.string.map_self_stop_all),
+            onClick = onStopAll,
+            kind = MeeshyButtonKind.Danger,
+            width = MeeshyButtonWidth.Fill,
+        )
+    }
 }
 
 /** Une personne qui me voit : son avatar décoré, son nom, ce qu'elle voit, jusqu'à quand, et son cercle. */

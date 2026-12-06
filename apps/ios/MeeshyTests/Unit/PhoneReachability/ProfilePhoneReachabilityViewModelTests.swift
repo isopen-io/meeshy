@@ -124,6 +124,30 @@ final class ProfilePhoneReachabilityViewModelTests: XCTestCase {
         XCTAssertEqual(sut.settings?.isShared, true)
         XCTAssertEqual(sut.settings?.alertsMe, true)
     }
+
+    // MARK: - Un partage changé sur un autre de mes appareils (#22123)
+
+    func test_settingsChanged_forThisPersonsReachability_rereadsTheServedShare() async {
+        let (sut, service, _) = makeSUT(shared: true)
+        await sut.load(asksConsent: false)
+        service.personSettingsResult = .success(PhoneReachabilityPersonSettings(userId: "peer", isShared: false))
+
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .phoneReachability, at: nil))
+
+        XCTAssertEqual(sut.settings?.isShared, false)
+        XCTAssertFalse(sut.showsConsentOffer)
+    }
+
+    func test_settingsChanged_forAnotherPersonOrFamily_rereadsNothing() async {
+        let (sut, service, _) = makeSUT(shared: true)
+        await sut.load(asksConsent: false)
+        service.personSettingsResult = .success(PhoneReachabilityPersonSettings(userId: "peer", isShared: false))
+
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "other", scope: .phoneReachability, at: nil))
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .battery, at: nil))
+
+        XCTAssertEqual(sut.settings?.isShared, true)
+    }
 }
 
 /// Le réglage global de l'émetteur : prévenir mes Proches si mon téléphone est injoignable.

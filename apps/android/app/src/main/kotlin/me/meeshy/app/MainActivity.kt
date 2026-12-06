@@ -96,12 +96,14 @@ import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.ConversationViewingBinding
 import me.meeshy.sdk.socket.PresenceStore
+import me.meeshy.sdk.socket.RelationSocketEventsManager
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.LocalConversationViewers
 import me.meeshy.ui.component.LocalPresenceStore
 import me.meeshy.ui.component.battery.LocalBatteryConsentLedger
 import me.meeshy.ui.component.battery.LocalBatterySettings
 import me.meeshy.ui.component.battery.LocalBatteryStore
+import me.meeshy.ui.component.circles.LocalRelationSettingsChanges
 import me.meeshy.ui.component.fall.LocalFallSettings
 import me.meeshy.ui.component.fall.LocalFallStore
 import me.meeshy.ui.component.inactivity.LocalInactivitySettings
@@ -175,6 +177,10 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var batteryConsent: BatteryConsentLedger
+
+    /** Un réglage accordé à une personne a changé sur un autre de mes appareils (#22123) : la fiche ouverte le relit. */
+    @Inject
+    lateinit var relationSockets: RelationSocketEventsManager
 
     /** Le téléphone injoignable des Proches (#18737) : [LocalPhoneReachabilityStore] le fournit à l'en-tête, aux avatars, aux fiches. */
     @Inject
@@ -409,6 +415,7 @@ class MainActivity : ComponentActivity() {
                         LocalBatteryStore provides batteryStore,
                         LocalBatterySettings provides batterySettings,
                         LocalBatteryConsentLedger provides batteryConsent,
+                        LocalRelationSettingsChanges provides relationSockets.settingsChanged,
                         LocalPhoneReachabilityStore provides phoneReachabilityStore,
                         LocalPhoneReachabilitySettings provides phoneReachabilitySettings,
                         LocalPhoneReachabilityConsentLedger provides phoneReachabilityConsent,

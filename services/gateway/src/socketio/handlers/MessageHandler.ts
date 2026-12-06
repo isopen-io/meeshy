@@ -683,10 +683,10 @@ export class MessageHandler {
 
       const { userId } = userContext;
 
-      const editRateLimitAllowed = await this.rateLimiter.checkLimit(userId, SOCKET_RATE_LIMITS.MESSAGE_EDIT);
-      if (!editRateLimitAllowed) {
-        const info = this.rateLimiter.getRateLimitInfo(userId, SOCKET_RATE_LIMITS.MESSAGE_EDIT);
-        this._sendGenericError(callback, `Rate limit exceeded. Please wait ${Math.ceil(info.resetIn / 1000)} seconds.`, socket);
+      const editBudget = await this.rateLimiter.spend(userId, SOCKET_RATE_LIMITS.MESSAGE_EDIT);
+      if (!editBudget.allowed) {
+        const secondes = Math.max(1, Math.ceil(editBudget.resetInMs / 1000));
+        this._sendGenericError(callback, `Rate limit exceeded. Please wait ${secondes} seconds.`, socket);
         return;
       }
 
@@ -1046,10 +1046,10 @@ export class MessageHandler {
 
       const { userId } = userContext;
 
-      const deleteRateLimitAllowed = await this.rateLimiter.checkLimit(userId, SOCKET_RATE_LIMITS.MESSAGE_DELETE);
-      if (!deleteRateLimitAllowed) {
-        const info = this.rateLimiter.getRateLimitInfo(userId, SOCKET_RATE_LIMITS.MESSAGE_DELETE);
-        this._sendGenericError(callback, `Rate limit exceeded. Please wait ${Math.ceil(info.resetIn / 1000)} seconds.`, socket);
+      const deleteBudget = await this.rateLimiter.spend(userId, SOCKET_RATE_LIMITS.MESSAGE_DELETE);
+      if (!deleteBudget.allowed) {
+        const secondes = Math.max(1, Math.ceil(deleteBudget.resetInMs / 1000));
+        this._sendGenericError(callback, `Rate limit exceeded. Please wait ${secondes} seconds.`, socket);
         return;
       }
 

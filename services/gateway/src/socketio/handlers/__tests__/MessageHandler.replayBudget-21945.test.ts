@@ -195,7 +195,14 @@ describe('MessageHandler — le rendu du budget sur un rejeu (#21945)', () => {
     await world.handler.handleMessageSend(world.socket as never, TEXT_PAYLOAD as never, () => undefined);
 
     // Sans elle, un jeton se rendrait dans une fenêtre qui ne l'a jamais compté.
-    expect(mockGiveBack.mock.calls.every((c: any[]) => c[2] === WINDOW)).toBe(true);
+    //
+    // Le TROISIÈME argument est le DÉBIT entier depuis #21946, plus seulement
+    // son numéro de fenêtre : un rendu doit savoir non seulement DANS QUELLE
+    // fenêtre il crédite, mais si le magasin PARTAGÉ a compté ce jeton —
+    // relâcher la grappe là où rien n'a été compté crédite le jeton d'une AUTRE
+    // passerelle. Ce témoin pin donc les DEUX moitiés de la même propriété.
+    expect(mockGiveBack.mock.calls.every((c: any[]) => c[2].window === WINDOW)).toBe(true);
+    expect(mockGiveBack.mock.calls.every((c: any[]) => 'clusterCounted' in c[2])).toBe(true);
   });
 
   it('un envoi NEUF ne rend rien', async () => {

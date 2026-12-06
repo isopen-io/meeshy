@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 import MeeshySDK
 @testable import Meeshy
@@ -218,5 +219,50 @@ final class CircleReceptionBlockViewModelTests: XCTestCase {
         await sut.load()
 
         XCTAssertTrue(sut.isServed)
+    }
+
+    // MARK: - Un réglage changé sur un autre de mes appareils (#22123)
+
+    func test_settingsChanged_forThisPerson_rereadsTheServedSetting() async {
+        let service = MockBringService()
+        service.settingsResult = .success(RelationPersonSettings(userId: "bob", bringBlocked: false, talkieBlocked: false))
+        let sut = CircleReceptionBlockViewModel(userId: "bob", setting: .talkie, service: service)
+        await sut.load()
+        service.settingsResult = .success(RelationPersonSettings(userId: "bob", bringBlocked: false, talkieBlocked: true))
+
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "bob", scope: .person, at: nil))
+
+        XCTAssertTrue(sut.isOn)
+    }
+
+    func test_settingsChanged_forAnotherPersonOrFamily_rereadsNothing() async {
+        let service = MockBringService()
+        service.settingsResult = .success(RelationPersonSettings(userId: "bob", bringBlocked: false, talkieBlocked: false))
+        let sut = CircleReceptionBlockViewModel(userId: "bob", setting: .talkie, service: service)
+        await sut.load()
+        service.settingsResult = .success(RelationPersonSettings(userId: "bob", bringBlocked: false, talkieBlocked: true))
+
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "alice", scope: .person, at: nil))
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "bob", scope: .battery, at: nil))
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "bob", scope: nil, at: nil))
+
+        XCTAssertFalse(sut.isOn)
+    }
+
+    func test_settingsChanged_arrivingOnTheSocket_reachesTheOpenSheet() async {
+        let service = MockBringService()
+        service.settingsResult = .success(RelationPersonSettings(userId: "bob", bringBlocked: false))
+        let changes = PassthroughSubject<RelationSettingsChangedEvent, Never>()
+        let sut = CircleReceptionBlockViewModel(
+            userId: "bob", personSwitch: .reception(.bring), service: service,
+            settingsChanges: changes.eraseToAnyPublisher()
+        )
+        await sut.load()
+        service.settingsResult = .success(RelationPersonSettings(userId: "bob", bringBlocked: true))
+
+        changes.send(RelationSettingsChangedEvent(userId: "bob", scope: .person, at: nil))
+
+        for _ in 0..<200 where !sut.isOn { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(sut.isOn)
     }
 }
