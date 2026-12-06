@@ -332,24 +332,29 @@ private fun ProfileSheetTabContent(
             ?: ProfilePostsRow(onClick = { environment.onViewPosts(profile.id) })
         ProfileTab.CONVERSATIONS -> {
             val rows = sharedConversations?.rows.orEmpty()
-            val digest = inCommon?.takeIf { !state.isSelf && !isInteractionDisabled }
-                ?.let { served -> InCommonDigest.resolve(conversations = rows.size, inCommon = served.inCommon)?.let { served to it } }
-            digest?.let { (_, resolved) -> ProfileInCommonHeader(resolved) }
+            val served = inCommon?.takeIf { !state.isSelf && !isInteractionDisabled }
+            val digest = remember(rows.size, served?.inCommon) {
+                served?.let { InCommonDigest.resolve(conversations = rows.size, inCommon = it.inCommon) }
+            }
+            digest?.let { ProfileInCommonHeader(it) }
             ProfileConversationsTab(
                 view = ProfileConversationsView.of(
                     hasRows = rows.isNotEmpty(),
                     interactionsDisabled = isInteractionDisabled,
                     canMessage = !state.isSelf && plan?.canMessage == true,
+                    isNothingInCommon = digest?.isNothingInCommon == true && sharedConversations?.isLoaded == true,
                 ),
                 rows = rows,
                 isOpeningConversation = isOpeningConversation,
                 onOpen = environment.onOpenConversation,
                 onSendMessage = actions.onSendMessage,
             )
-            digest?.let { (served, resolved) ->
+            if (served != null && digest != null) {
+                val shownFilter = served.shownFilter(digest)
                 ProfileInCommonParts(
-                    digest = resolved,
-                    shownFilter = served.shownFilter(resolved),
+                    digest = digest,
+                    shownFilter = shownFilter,
+                    shownMedia = shownFilter?.let { served.media(it, digest) }.orEmpty(),
                     accentHex = accentHex,
                     onSelectFilter = onSelectInCommonFilter,
                     onOpenImage = onOpenImage,

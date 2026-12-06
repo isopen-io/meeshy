@@ -89,6 +89,7 @@ internal fun ProfileInCommonHeader(digest: InCommonDigest, modifier: Modifier = 
 internal fun ProfileInCommonParts(
     digest: InCommonDigest,
     shownFilter: InCommonMediaKind?,
+    shownMedia: List<InCommonMedia>,
     accentHex: String,
     onSelectFilter: (InCommonMediaKind) -> Unit,
     onOpenImage: (String) -> Unit,
@@ -99,7 +100,7 @@ internal fun ProfileInCommonParts(
         if (digest.communities.isNotEmpty()) ProfileInCommonCommunities(digest.communities, accentHex)
         if (digest.friends.isNotEmpty()) ProfileInCommonFriends(digest, accentHex)
         if (shownFilter != null) {
-            ProfileInCommonMedia(digest, shownFilter, onSelectFilter, onOpenImage, onOpenConversation)
+            ProfileInCommonMedia(digest, shownFilter, shownMedia, onSelectFilter, onOpenImage, onOpenConversation)
         }
     }
 }
@@ -202,12 +203,13 @@ private fun ProfileInCommonFriendRow(friend: InCommonFriend, accentHex: String) 
 private fun ProfileInCommonMedia(
     digest: InCommonDigest,
     kind: InCommonMediaKind,
+    shown: List<InCommonMedia>,
     onSelectFilter: (InCommonMediaKind) -> Unit,
     onOpenImage: (String) -> Unit,
     onOpenConversation: (String) -> Unit,
 ) {
     val chips = digest.mediaFilters.map { MeeshyChip(id = it, title = stringResource(it.titleRes()), icon = it.glyph()) }
-    val items = remember(digest, kind) { digest.media(kind).take(SHOWN_MEDIA) }
+    val items = remember(shown) { shown.take(SHOWN_MEDIA) }
     Column(Modifier.fillMaxWidth().testTag(PROFILE_IN_COMMON_MEDIA_TAG), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
         MeeshySectionHeader(
             title = stringResource(R.string.profile_incommon_media),

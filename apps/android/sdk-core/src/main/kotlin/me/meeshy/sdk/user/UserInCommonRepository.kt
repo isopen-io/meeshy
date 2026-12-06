@@ -7,6 +7,8 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import javax.inject.Singleton
+import me.meeshy.sdk.model.profile.InCommonMedia
+import me.meeshy.sdk.model.profile.InCommonMediaKind
 import me.meeshy.sdk.model.profile.UserInCommon
 import me.meeshy.sdk.model.profile.UserInCommonParser
 import me.meeshy.sdk.net.NetworkResult
@@ -52,6 +54,18 @@ class UserInCommonRepository internal constructor(
             }
         }
     }
+
+    /**
+     * La page de médias d'un seul [kind] (miroir de `fetchInCommon(mediaKind:)` iOS) : la première page mêle les types,
+     * un filtre qu'elle ne couvre pas se demande au serveur. La page ne se range pas : elle complète l'écran ouvert.
+     */
+    suspend fun fetchMediaPage(userId: String, kind: InCommonMediaKind): NetworkResult<List<InCommonMedia>> =
+        when (val result = apiCall { api.inCommon(userId, UserInCommonApi.MEDIA_PART, kind.wire) }) {
+            is NetworkResult.Failure -> result
+            is NetworkResult.Success -> NetworkResult.Success(
+                UserInCommonParser.parse(userId, result.data).media?.shownItems.orEmpty().filter { it.kind == kind },
+            )
+        }
 
     override suspend fun clear() = synchronized(lock) { entries.clear() }
 
