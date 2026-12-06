@@ -8,8 +8,17 @@ import me.meeshy.sdk.model.SharedPlace
  */
 sealed interface MediaPresentation {
     data class Image(val messageId: String, val index: Int) : MediaPresentation
-    /** [mayLeave] : la vidéo offre Enregistrer et Partager ; fermé par défaut. */
-    data class Video(val url: String, val secure: Boolean, val mayLeave: Boolean = false) : MediaPresentation
+    /**
+     * [mayLeave] : la vidéo offre Enregistrer et Partager ; fermé par défaut. [messageId] et [attachmentId] nomment la
+     * pièce quand l'hôte la connaît : le plein écran y porte Réagir, Répondre et Transférer (#22125).
+     */
+    data class Video(
+        val url: String,
+        val secure: Boolean,
+        val mayLeave: Boolean = false,
+        val messageId: String? = null,
+        val attachmentId: String? = null,
+    ) : MediaPresentation
     data class Audio(val attachmentId: String) : MediaPresentation
     data class Document(val attachmentId: String) : MediaPresentation
     data class Code(val attachmentId: String) : MediaPresentation
