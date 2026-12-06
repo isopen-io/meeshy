@@ -3058,3 +3058,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates locaux sur l'arbre fusionné : `check_house_rules` 42/42, `check_cohesion_budget`, `check_test_registration`,
   couleurs d'accent conformes.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
+
+## 2026-12-05 — réveil de 23 h 13 UTC : ce que j'accorde à une personne suit sur mes autres appareils (#19397)
+
+- Reprise : aucune PR de la routine ouverte (#22083 fusionnée par Jacques). Ses runs `ios` et `sdk-tests` sur le dernier
+  commit sont rouges pour des causes étrangères au lot (deinit isolée au MainActor de `StoryPrivateReplyDesk` /
+  `ConversationPollStores`, rouge aussi sur `dev` 2d73b695e, corrigée par la PR #22093 ; un test SDK de préchargement
+  réseau). #19682, #18351 et #19419 attendent toujours le porteur : lot pris, #19397, qu'aucune branche n'écrivait.
+- Lot : `relation:settings-changed { userId, scope, at }` (contrat partagé, `emitRelationSettingsChanged`) part vers la
+  SEULE room de l'acteur après chaque écriture ACCEPTÉE de `PUT /relations/:userId/settings` (`person`),
+  `…/battery/settings` (`battery`) et `…/phone-reachability/settings` (`phone-reachability`). Aucune valeur de réglage
+  dans la charge ; jamais vers l'autre ; rien sur un 400, un 404 ni un 409 de verrou du Sang. Le web le lit
+  (`lib/relations/settings-changed-live.ts`) : la fiche ouverte de CETTE personne relit la route de SA famille.
+- Témoins : passerelle 9 (4 rouges sur le code d'avant, 9/9 verts), web 5/5.
+- Gates : passerelle 439 suites relations / socketio / sécurité, 5 348/5 348 ; `tsc` passerelle et web 0 ; dette `any`
+  inchangée ; gardes partagées `__tests__/ci` 234/234 (parité de plateforme : iOS et Android inscrits en retard).
+- Reste : #22123 (lecteurs iOS et Android).
+- Prochain lot : #22123, sinon le jalon 2 dès que #19682 / #18351 sont tranchées.

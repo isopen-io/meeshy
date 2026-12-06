@@ -3187,9 +3187,9 @@ class ChatViewModelTest {
         assertThat(h.vm.state.value.imageViewer).isEqualTo(
             ConversationGallery(
                 pages = listOf(
-                    GalleryPage("https://cdn/1.jpg"),
-                    GalleryPage("https://cdn/2.jpg"),
-                    GalleryPage("https://cdn/3.jpg"),
+                    GalleryPage("https://cdn/1.jpg", messageId = "m1", attachmentId = "m1-a0"),
+                    GalleryPage("https://cdn/2.jpg", messageId = "m1", attachmentId = "m1-a1"),
+                    GalleryPage("https://cdn/3.jpg", messageId = "m2", attachmentId = "m2-a0"),
                 ),
                 startIndex = 2,
             ),

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_reply_hint_thread">Quotes the message carrying this media and returns to the composer.</string>
+</resources>

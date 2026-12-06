@@ -58,3 +58,20 @@ export const STICKERS_QUERY_KEY = ['me', 'stickers'] as const;
  * `attachmentStatusDetailsQueryKey` de cette racine.
  */
 export const ATTACHMENT_STATUS_DETAILS_QUERY_ROOT = ['attachment-status-details'] as const;
+
+/**
+ * CE QUE J'ACCORDE À UNE PERSONNE (#19397) — trois familles de réglages par
+ * personne, périmées par `relation:settings-changed` (`settings-changed-live.ts`)
+ * quand je les change sur un autre appareil : la fiche d'un lien (Bring,
+ * talkie, ensemble, partages du rituel), la batterie et l'injoignabilité. Une
+ * coupure de socket perd ce signal : la reconnexion les relit par préfixe.
+ * `person-settings.ts`, `battery.ts` et `phone-reachability.ts` réexportent
+ * leurs fabriques.
+ */
+export const RELATION_PERSON_SETTINGS_QUERY_ROOT = ['relations', 'settings'] as const;
+export const RELATION_BATTERY_SETTINGS_QUERY_ROOT = ['relations', 'battery-settings'] as const;
+export const RELATION_PHONE_REACHABILITY_SETTINGS_QUERY_ROOT = ['relations', 'phone-reachability-settings'] as const;
+
+export const personSettingsQueryKey = (userId: string) => [...RELATION_PERSON_SETTINGS_QUERY_ROOT, userId] as const;
+export const batteryPersonSettingsQueryKey = (userId: string) => [...RELATION_BATTERY_SETTINGS_QUERY_ROOT, userId] as const;
+export const phoneReachabilityPersonSettingsQueryKey = (userId: string) => [...RELATION_PHONE_REACHABILITY_SETTINGS_QUERY_ROOT, userId] as const;

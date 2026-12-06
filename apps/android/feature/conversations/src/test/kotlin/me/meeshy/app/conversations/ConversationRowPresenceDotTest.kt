@@ -162,10 +162,17 @@ class ConversationRowPresenceDotTest {
         )
         compose.onNodeWithText("Last seen 5min ago", useUnmergedTree = true).assertDoesNotExist()
 
-        compose.mainClock.autoAdvance = false
+        // La bulle naît dans une fenêtre Popup qui n'existe pas encore : la laisser s'attacher et son
+        // entrée se régler sous l'horloge VIVANTE (comme PostReactionPaletteExitTest, dont la fenêtre
+        // existe déjà au moment où elle gèle l'horloge). La geler AVANT ce premier montage ne le mène
+        // pas à bout (CI : `assertExists` échouait, la bulle inexistante à 300 ms simulées).
+        // `waitForIdle()` ne fait pas fuir le délai de deux secondes : il n'attend que la composition et
+        // les animations en cours, jamais une coroutine endormie sur un `delay()` lointain.
         target().performClick()
-        compose.mainClock.advanceTimeBy(300L)
+        compose.waitForIdle()
         compose.onNodeWithText("Last seen 5min ago", useUnmergedTree = true).assertExists()
+
+        compose.mainClock.autoAdvance = false
         compose.mainClock.advanceTimeBy(1_500L)
         compose.onNodeWithText("Last seen 5min ago", useUnmergedTree = true).assertExists()
         compose.mainClock.advanceTimeBy(1_500L)
