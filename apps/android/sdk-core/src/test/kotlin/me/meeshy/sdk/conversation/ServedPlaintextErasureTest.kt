@@ -25,8 +25,10 @@ import retrofit2.Response
 
 /**
  * #14655, #14656 — ce que le SERVEUR dit parti s'inscrit dans la file durable, quel que soit le chemin, fil ouvert ou
- * non : une page qui porte une pierre tombale, une ligne que la page ne sert plus (élagage), une trame servie. Ce que CET
- * appareil supprime n'y entre qu'une fois la suppression confirmée : refusée, elle se rétablit, et le clair se relit.
+ * non : une page qui porte une pierre tombale, une ligne que la page ne sert plus au-dessus de sa coupe (élagage), une
+ * trame servie. Ce que CET appareil supprime n'y entre qu'une fois la suppression confirmée : refusée, elle se rétablit,
+ * et le clair se relit. Sous la coupe, ou sur une page vide, une ligne que la passerelle ne sert plus n'est pas supprimée
+ * (#22313, plancher d'historique du lecteur) : elle garde son clair.
  */
 @RunWith(RobolectricTestRunner::class)
 class ServedPlaintextErasureTest {
@@ -43,7 +45,6 @@ class ServedPlaintextErasureTest {
     /** A server holding exactly [messages]: the recent window serves them all, the forward sweep those after its cursor. */
     private fun pageServing(vararg messages: ApiMessage): MessageApi = mockk<MessageApi>().also { api ->
         coEvery { api.listConditional("c1", any()) } returns Response.success(ApiResponse(success = true, data = messages.toList()))
-        coEvery { api.list("c1", any(), any(), any()) } returns ApiResponse(success = true, data = emptyList())
         coEvery { api.listAfter("c1", any(), any()) } answers {
             val after = isoToEpochMillis(secondArg<String>())
             MessagesApiResponse(
@@ -213,8 +214,9 @@ class ServedPlaintextErasureTest {
 
     /**
      * #19423 — the page's counts say « nothing older » (19 counted, 19 served, under its limit) yet the read was cut: the
-     * gateway withdrew a due ephemeral message from the page it had counted. The confirming read before the oldest served
-     * finds the live older message, and the held row keeps its plaintext.
+     * gateway withdrew a due ephemeral message from the page it had counted, and a read before the oldest served would find
+     * the live older message. Since #22313 the window takes no read before it as proof, whatever it answers — a message, a
+     * failure, or nothing under the reader's history floor: the older held row keeps its plaintext.
      */
     @Test
     fun `a window whose counts claim the whole history keeps the older held row when a read before it finds one`() = runHarnessTest { harness ->
@@ -231,7 +233,7 @@ class ServedPlaintextErasureTest {
     }
 
     @Test
-    fun `a window whose confirming read fails keeps the older held row (fail-closed)`() = runHarnessTest { harness ->
+    fun `a window whose counts claim the whole history keeps the older held row when a read before it fails`() = runHarnessTest { harness ->
         harness.holdOlderThanTheWindow()
         val erasures = ledger(harness)
         val api = theWholeHistory(hasMore = false)
@@ -257,7 +259,7 @@ class ServedPlaintextErasureTest {
     /**
      * #19423 — the gateway counts `total` and reads the page in two queries that share no snapshot: a message written
      * between them lets a FULL page (its `limit` reached) claim `hasMore == false` while an older message still exists
-     * behind it. Only a page shorter than its limit proves, by its own read, that nothing older remains.
+     * behind it. A shorter page proves no more (#22313): the reader's history floor bounds its count too.
      */
     @Test
     fun `a full window claiming no older message keeps the older held row and its plaintext`() = runHarnessTest { harness ->
@@ -283,8 +285,8 @@ class ServedPlaintextErasureTest {
 
     /**
      * #19423 — `hasMore` DECODES to `false` when the pagination leaves it out: a pagination that counts more messages than
-     * the page serves (`total` 5, three served) proves that older ones remain, whatever it fails to say. Only a page that
-     * serves its own `total` proves the whole history.
+     * the page serves (`total` 5, three served) says that older ones remain, whatever it fails to say. Since #22313 no
+     * pagination proves the whole history, one that serves its own `total` included: below the cut, nothing is erased.
      */
     @Test
     fun `a window counting more messages than it serves keeps the older held row, its hasMore left out`() = runHarnessTest { harness ->
