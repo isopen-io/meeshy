@@ -45,18 +45,13 @@ jest.mock('../../../config/message-limits', () => ({
 
 const mockCheckLimit = jest.fn() as jest.Mock<any>;
 const mockGetRateLimitInfo = jest.fn() as jest.Mock<any>;
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  getSocketRateLimiter: () => ({
-    checkLimit: (...a: any[]) => mockCheckLimit(...a),
-    getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
-  }),
-  SOCKET_RATE_LIMITS: {
-    MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    MESSAGE_SEND_PER_CONVERSATION: { maxRequests: 10, windowMs: 10000, keyPrefix: 'socket:message:send-conv' },
-    MESSAGE_EDIT: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:edit' },
-    MESSAGE_DELETE: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:delete' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: any[]) => mockCheckLimit(...a), resetIn: (...a: any[]) => mockGetRateLimitInfo(...a) },
+  });
+});
 
 const mockIsBlockedBetween = jest.fn() as jest.Mock<any>;
 jest.mock('../../../utils/blocking', () => ({

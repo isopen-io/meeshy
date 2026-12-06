@@ -26,51 +26,6 @@ final class ProfileQuickComposerModelTests: XCTestCase {
                           bytes: 2_048, name: "\(id).pdf")
     }
 
-    // MARK: - Le dépôt et le collage (ComposerIngestWiringParityTests)
-
-    private func ingestedFile(named name: String, bytes: Int) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appendingPathComponent(name)
-        try Data(repeating: 7, count: bytes).write(to: url)
-        return url
-    }
-
-    func test_ingest_pastedText_joinsTheTypedText() async {
-        let (sut, _) = makeSUT(writesARequest: false)
-        await sut.resolveRoute()
-        sut.text = "Bonjour "
-
-        sut.ingest([.text("Rui")])
-
-        XCTAssertEqual(sut.text, "Bonjour Rui")
-    }
-
-    func test_ingest_droppedFile_towardOurDirect_becomesAPiece() async throws {
-        let (sut, _) = makeSUT(writesARequest: false)
-        await sut.resolveRoute()
-        let url = try ingestedFile(named: "devis.pdf", bytes: 512)
-
-        sut.ingest([.file(url: url, name: "devis.pdf", mime: "application/pdf")])
-
-        XCTAssertEqual(sut.pieces.count, 1)
-        XCTAssertEqual(sut.pieces.first?.fileURL, url)
-        XCTAssertEqual(sut.pieces.first?.name, "devis.pdf")
-        XCTAssertEqual(sut.pieces.first?.mimeType, "application/pdf")
-        XCTAssertEqual(sut.pieces.first?.bytes, 512)
-    }
-
-    func test_ingest_droppedFile_towardARequest_isRefused_andItsCopyRemoved() async throws {
-        let (sut, _) = makeSUT(writesARequest: true)
-        await sut.resolveRoute()
-        let url = try ingestedFile(named: "photo.jpg", bytes: 64)
-
-        sut.ingest([.file(url: url, name: "photo.jpg", mime: "image/jpeg")])
-
-        XCTAssertTrue(sut.pieces.isEmpty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "La copie déposée appartient à l'hôte : il la retire.")
-    }
-
     // MARK: - La route
 
     func test_resolveRoute_belowAcquaintance_writesARequest_andOffersNoAttachment() async {
@@ -120,6 +75,52 @@ final class ProfileQuickComposerModelTests: XCTestCase {
         sut.add(makePiece())
 
         XCTAssertTrue(sut.pieces.isEmpty)
+    }
+
+    // MARK: - Le dépôt et le collage (onIngest)
+
+    private func makeIngestedFile(named name: String = "note.pdf", mime: String = "application/pdf") throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("profile-ingest-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name)
+        try Data(repeating: 7, count: 512).write(to: url)
+        return url
+    }
+
+    func test_ingest_aDroppedFile_towardOurDirect_becomesAPiece() async throws {
+        let (sut, _) = makeSUT(writesARequest: false)
+        await sut.resolveRoute()
+        let url = try makeIngestedFile()
+
+        sut.ingest([.file(url: url, name: "note.pdf", mime: "application/pdf")])
+
+        XCTAssertEqual(sut.pieces.map(\.name), ["note.pdf"])
+        XCTAssertEqual(sut.pieces.first?.mimeType, "application/pdf")
+        XCTAssertEqual(sut.pieces.first?.bytes, 512)
+        XCTAssertEqual(sut.pieces.first?.fileURL, url)
+    }
+
+    func test_ingest_aDroppedFile_towardARequest_isRefused_andItsCopyRemoved() async throws {
+        let (sut, _) = makeSUT(writesARequest: true)
+        await sut.resolveRoute()
+        let url = try makeIngestedFile()
+
+        sut.ingest([.file(url: url, name: "note.pdf", mime: "application/pdf")])
+
+        XCTAssertTrue(sut.pieces.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path),
+                       "la copie déposée appartient à l'hôte : refusée, elle ne reste pas dans le conteneur")
+    }
+
+    func test_ingest_pastedTexts_joinTheFieldOnALineEach() async {
+        let (sut, _) = makeSUT(writesARequest: false)
+        await sut.resolveRoute()
+        sut.text = "Bonjour"
+
+        sut.ingest([.text("première"), .text("seconde")])
+
+        XCTAssertEqual(sut.text, "Bonjour\npremière\nseconde")
     }
 
     // MARK: - L'envoi

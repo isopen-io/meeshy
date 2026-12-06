@@ -505,6 +505,24 @@ class ContactsListViewModelTest {
     }
 
     @Test
+    fun `while the cache is still being read the list shows the skeleton, never the empty message (#21930)`() = runTest {
+        val cacheGate = CompletableDeferred<List<FriendRequestUser>?>()
+        val networkGate = CompletableDeferred<NetworkResult<FriendshipPages>>()
+        coEvery { listRepository.cachedSnapshot() } coAnswers { cacheGate.await() }
+        coEvery { repository.friendshipGraph(any()) } coAnswers { networkGate.await() }
+
+        val vm = ContactsListViewModel(repository, listRepository, FriendshipCache(), session(), statusBarCache(), socketManager())
+
+        assertThat(vm.state.value.isEmpty).isFalse()
+        assertThat(vm.state.value.showSkeleton).isTrue()
+
+        cacheGate.complete(listOf(user("cachedFriend")))
+
+        assertThat(vm.state.value.friends.map { it.id }).containsExactly("cachedFriend")
+        assertThat(vm.state.value.showSkeleton).isFalse()
+    }
+
+    @Test
     fun `persists the assembled roster after a successful load`() = runTest {
         viewModel(
             received = listOf(

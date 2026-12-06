@@ -54,6 +54,12 @@ describe('SocketRateLimiter', () => {
 
   beforeEach(() => {
     jest.useFakeTimers();
+    // La fenêtre est ALIGNÉE SUR L'ÉPOQUE depuis #21946 : son début est
+    // `floor(now / windowMs) · windowMs`. Épingler l'horloge à l'époque la
+    // fait commencer à 0 pour TOUTE durée de fenêtre, si bien que
+    // `advanceTimersByTime` compte depuis le début de la fenêtre et que les
+    // attendus de ce fichier restent EXACTS — plutôt que relâchés.
+    jest.setSystemTime(0);
     limiter = new SocketRateLimiter();
   });
 
@@ -132,16 +138,16 @@ describe('SocketRateLimiter', () => {
   });
 
   describe('getRateLimitInfo', () => {
-    it('returns zero count and full remaining for an unknown user', () => {
-      const info = limiter.getRateLimitInfo('unknown-user', FAST_CONFIG);
+    it('returns zero count and full remaining for an unknown user', async () => {
+      const info = await limiter.getRateLimitInfo('unknown-user', FAST_CONFIG);
       expect(info.count).toBe(0);
       expect(info.remaining).toBe(FAST_CONFIG.maxRequests);
       expect(info.resetIn).toBe(FAST_CONFIG.windowMs);
     });
 
-    it('falls back to socket prefix when keyPrefix is absent', () => {
+    it('falls back to socket prefix when keyPrefix is absent', async () => {
       const configNoPrefix = { maxRequests: 5, windowMs: 60_000 } as any;
-      const info = limiter.getRateLimitInfo('u-no-prefix', configNoPrefix);
+      const info = await limiter.getRateLimitInfo('u-no-prefix', configNoPrefix);
       expect(info.count).toBe(0);
       expect(info.remaining).toBe(5);
     });
@@ -149,7 +155,7 @@ describe('SocketRateLimiter', () => {
     it('reflects the correct count and remaining after requests', async () => {
       await limiter.checkLimit('user6', FAST_CONFIG);
       await limiter.checkLimit('user6', FAST_CONFIG);
-      const info = limiter.getRateLimitInfo('user6', FAST_CONFIG);
+      const info = await limiter.getRateLimitInfo('user6', FAST_CONFIG);
       expect(info.count).toBe(2);
       expect(info.remaining).toBe(FAST_CONFIG.maxRequests - 2);
     });
@@ -158,13 +164,13 @@ describe('SocketRateLimiter', () => {
       for (let i = 0; i <= FAST_CONFIG.maxRequests + 2; i++) {
         await limiter.checkLimit('user7', FAST_CONFIG);
       }
-      const info = limiter.getRateLimitInfo('user7', FAST_CONFIG);
+      const info = await limiter.getRateLimitInfo('user7', FAST_CONFIG);
       expect(info.remaining).toBe(0);
     });
 
-    it('returns fresh window info after entry expires', () => {
+    it('returns fresh window info after entry expires', async () => {
       jest.advanceTimersByTime(FAST_CONFIG.windowMs + 1);
-      const info = limiter.getRateLimitInfo('expired-user', FAST_CONFIG);
+      const info = await limiter.getRateLimitInfo('expired-user', FAST_CONFIG);
       expect(info.count).toBe(0);
       expect(info.remaining).toBe(FAST_CONFIG.maxRequests);
     });
@@ -177,19 +183,19 @@ describe('SocketRateLimiter', () => {
       }
       expect(await limiter.checkLimit('user8', FAST_CONFIG)).toBe(false);
 
-      limiter.reset('user8', FAST_CONFIG);
+      await limiter.reset('user8', FAST_CONFIG);
       expect(await limiter.checkLimit('user8', FAST_CONFIG)).toBe(true);
     });
 
-    it('is a no-op when no entry exists', () => {
-      expect(() => limiter.reset('nonexistent', FAST_CONFIG)).not.toThrow();
+    it('is a no-op when no entry exists', async () => {
+      await expect(limiter.reset('nonexistent', FAST_CONFIG)).resolves.toBeUndefined();
     });
 
     it('falls back to socket prefix when keyPrefix is absent', async () => {
       const configNoPrefix = { maxRequests: 1, windowMs: 60_000 } as any;
       await limiter.checkLimit('u-reset-no-pfx', configNoPrefix);
       expect(await limiter.checkLimit('u-reset-no-pfx', configNoPrefix)).toBe(false);
-      limiter.reset('u-reset-no-pfx', configNoPrefix);
+      await limiter.reset('u-reset-no-pfx', configNoPrefix);
       expect(await limiter.checkLimit('u-reset-no-pfx', configNoPrefix)).toBe(true);
     });
   });
@@ -262,6 +268,12 @@ describe('checkSocketRateLimit', () => {
 
   beforeEach(() => {
     jest.useFakeTimers();
+    // La fenêtre est ALIGNÉE SUR L'ÉPOQUE depuis #21946 : son début est
+    // `floor(now / windowMs) · windowMs`. Épingler l'horloge à l'époque la
+    // fait commencer à 0 pour TOUTE durée de fenêtre, si bien que
+    // `advanceTimersByTime` compte depuis le début de la fenêtre et que les
+    // attendus de ce fichier restent EXACTS — plutôt que relâchés.
+    jest.setSystemTime(0);
     limiter = new SocketRateLimiter();
   });
 

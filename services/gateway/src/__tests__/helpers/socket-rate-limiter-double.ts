@@ -63,8 +63,13 @@ export type LimiterDoubleProbes = {
    * Le reste de fenêtre, quand la suite le pilote (son `mockGetRateLimitInfo`).
    * En SECONDES-vers-millisecondes comme `getRateLimitInfo` : la clé lue est
    * `resetIn`, en millisecondes, exactement comme le vrai limiteur la rend.
+   *
+   * Si la suite y joint un `resetTime`, c'est lui que `spend` rend comme
+   * IDENTITÉ de fenêtre (#22029) : une suite qui pin « la fenêtre chargée
+   * voyage avec le rendu » a besoin de la voir, et la lui imposer depuis une
+   * constante rendrait son témoin inerte.
    */
-  readonly resetIn?: (...args: unknown[]) => { resetIn: number };
+  readonly resetIn?: (...args: unknown[]) => { resetIn: number; resetTime?: number };
 };
 
 /**
@@ -76,11 +81,20 @@ export function limiterSpendPortFrom(probes: LimiterDoubleProbes): {
   giveBack: (...args: unknown[]) => Promise<void>;
 } {
   return {
-    spend: async (...args: unknown[]): Promise<RateLimitSpend> => ({
-      allowed: await probes.allowed(...args),
-      window: DOUBLE_SPEND_WINDOW,
-      resetInMs: probes.resetIn ? probes.resetIn(...args).resetIn : DOUBLE_RESET_IN_MS,
-    }),
+    spend: async (...args: unknown[]): Promise<RateLimitSpend> => {
+      const info = probes.resetIn?.(...args);
+      return {
+        allowed: await probes.allowed(...args),
+        window: info?.resetTime ?? DOUBLE_SPEND_WINDOW,
+        resetInMs: info ? info.resetIn : DOUBLE_RESET_IN_MS,
+        // Le double ne porte pas de magasin partagé : il déclare donc que la
+        // grappe N'A PAS compté (#21946). C'est le sens SÛR — un rendu saute
+        // alors la grappe, qu'aucun double ne simule, au lieu de relâcher une
+        // fenêtre inexistante. La propriété « un rendu ne relâche la grappe
+        // que si elle a compté » se garde contre le VRAI limiteur.
+        clusterCounted: false,
+      };
+    },
     giveBack: async (): Promise<void> => undefined,
   };
 }
@@ -107,21 +121,62 @@ export function limiterModuleDouble(input: {
   readonly probes: LimiterDoubleProbes;
   /** Ce que la suite veut exposer en plus ou à la place (son propre `checkLimit` espionné). */
   readonly instance?: Record<string, unknown>;
+  /**
+   * Ce que la suite surcharge au niveau du MODULE, pas de l'instance —
+   * `checkSocketRateLimit` pour l'essentiel, que 49 harnais pilotent.
+   *
+   * Il est distinct d'`instance` parce que les deux niveaux ont perdu des
+   * choses différentes (#22029) : la TABLE au module, une MÉTHODE à l'instance.
+   * Les fondre en un seul paramètre rendrait indécidable, au site d'appel,
+   * lequel des deux on prolonge.
+   */
+  readonly module?: Record<string, unknown>;
 }): Record<string, unknown> {
-  const instance = {
-    checkLimit: async (...args: unknown[]): Promise<boolean> => input.probes.allowed(...args),
-    getRateLimitInfo: (...args: unknown[]): { resetIn: number } =>
-      input.probes.resetIn ? input.probes.resetIn(...args) : { resetIn: DOUBLE_RESET_IN_MS },
-    reset: (): void => undefined,
-    destroy: (): void => undefined,
-    ...limiterSpendPortFrom(input.probes),
-    ...(input.instance ?? {}),
-  };
+  const instance = limiterInstanceDouble(input.probes, input.instance);
   return {
     ...input.actual,
     SocketRateLimiter: function SocketRateLimiterDouble() {
       return instance;
     } as unknown as new () => typeof instance,
     getSocketRateLimiter: () => instance,
+    ...(input.module ?? {}),
+  };
+}
+
+/**
+ * LE DOUBLE D'UNE INSTANCE, pour les suites qui INJECTENT un limiteur au lieu
+ * de doubler son module (#21946).
+ *
+ * C'est l'angle mort ÉCRIT du cliquet de #22029 — « il juge la FABRIQUE, pas le
+ * fichier ». Une douzaine de suites d'appel passent
+ * `rateLimiter: { checkLimit: async () => true }` dans un objet de
+ * dépendances : aucun `jest.mock` du limiteur, donc rien à reconnaître, et le
+ * double réénumère quand même la surface d'une classe qui en a sept.
+ *
+ * Elles sont tombées le jour où `checkSocketRateLimit` est passé de `checkLimit`
+ * à `spend` — soit exactement la panne que #22029 prédisait pour la forme qu'il
+ * ferme, arrivée par la forme qu'il ne voit pas.
+ *
+ * > **Un double se reconnaît à ce qu'il DOUBLE, pas au mécanisme par lequel il
+ * > arrive.** `jest.mock` et l'injection de dépendance produisent le même objet
+ * > partiel ; seul le premier a une fabrique qu'un balayage peut nommer.
+ */
+export function limiterInstanceDouble(
+  probes: LimiterDoubleProbes,
+  surcharges?: Record<string, unknown>
+): Record<string, unknown> {
+  return {
+    checkLimit: async (...args: unknown[]): Promise<boolean> => probes.allowed(...args),
+    // ASYNCHRONES depuis #21946, comme la vraie classe : elles lisent le
+    // magasin PARTAGÉ. Un double qui les rendrait encore synchrones serait de
+    // nouveau un double divergent — le défaut même que ce helper ferme, une
+    // SIGNATURE plus bas que le niveau où #22029 l'avait trouvé.
+    getRateLimitInfo: async (...args: unknown[]): Promise<{ resetIn: number }> =>
+      probes.resetIn ? probes.resetIn(...args) : { resetIn: DOUBLE_RESET_IN_MS },
+    reset: async (): Promise<void> => undefined,
+    destroy: (): void => undefined,
+    getTrackedCount: (): number => 0,
+    ...limiterSpendPortFrom(probes),
+    ...(surcharges ?? {}),
   };
 }

@@ -35,6 +35,11 @@ final class UnifiedMapViewModel: ObservableObject {
     @Published private(set) var myPosition: UnifiedMapPoint?
     /// L'accès à la position est refusé : le bouton « ma position » le dit au lieu de redemander.
     @Published private(set) var isLocationRefused = false
+    /// Où en est l'accès à ma position, pour ma carte de configuration (#22199). Relu à chaque publication du modèle :
+    /// ma position et le refus en sont, et ce sont eux qui le font changer.
+    var selfAccess: UnifiedMapSelfAccess {
+        UnifiedMapSelfAccess.make(status: location.authorizationStatus, hasPosition: myPosition != nil)
+    }
     @Published private(set) var isOffline: Bool
     @Published private(set) var peopleState: LoadState = .idle
     /// Le cadre vers lequel la carte vole quand une personne est choisie : elle, et moi si ma position est connue.

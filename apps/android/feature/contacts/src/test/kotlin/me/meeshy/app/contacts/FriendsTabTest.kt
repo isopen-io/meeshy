@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -97,6 +98,20 @@ class FriendsTabTest {
     private val withPending get() = requests(received = listOf(received("r1", "alice")), sent = listOf(sent("r2", "bob")))
 
     @Test
+    fun `a suggestion holds on one line like iOS - write, add and dismiss beside the name (#21930)`() {
+        show(requests(), suggesting("zoe"))
+
+        val name = compose.onNodeWithText("zoe", useUnmergedTree = true).getBoundsInRoot()
+        val write = compose.onNodeWithContentDescription("Message zoe").getBoundsInRoot()
+        val dismiss = compose.onNodeWithContentDescription("Dismiss zoe").getBoundsInRoot()
+
+        assertThat(write.top).isLessThan(name.bottom)
+        assertThat(write.bottom).isGreaterThan(name.top)
+        assertThat(dismiss.top).isLessThan(name.bottom)
+        assertThat(write.left).isGreaterThan(name.right)
+    }
+
+    @Test
     fun `the view opens on the friends chip, its sent requests under Pending`() {
         show(withPending, suggesting("zoe"), friends = listOf(friend("carl")))
 
@@ -141,7 +156,8 @@ class FriendsTabTest {
 
         compose.onNodeWithText(TO_ANSWER).assertExists()
         compose.onNodeWithText("Friends").assertExists()
-        compose.onNodeWithText("Suggestions").assertExists()
+        // Le titre se fond dans l'arbre fusionné (#22094) : useUnmergedTree, comme ailleurs dans le module.
+        compose.onNodeWithText("Suggestions", useUnmergedTree = true).assertExists()
     }
 
     @Test

@@ -132,14 +132,6 @@ nonisolated enum ProfileQuickPieceImport {
         return make(copy, type: type, name: url.lastPathComponent)
     }
 
-    /// Un fichier déposé ou collé est DÉJÀ copié dans notre conteneur par la barre : il devient une pièce sans recopie.
-    static func piece(ingested url: URL, name: String, mime: String) -> ProfileQuickPiece {
-        let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber
-        return ProfileQuickPiece(id: UUID().uuidString, fileURL: url,
-                                 mimeType: mime.isEmpty ? "application/octet-stream" : mime,
-                                 bytes: bytes?.intValue ?? 0, name: name)
-    }
-
     static func piece(data: Data, type: UTType) -> ProfileQuickPiece? {
         let name = "\(UUID().uuidString).\(type.preferredFilenameExtension ?? "jpg")"
         let destination = folder().appendingPathComponent(name)

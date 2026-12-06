@@ -19,6 +19,7 @@ import me.meeshy.sdk.category.CategoryRepository
 import me.meeshy.sdk.chat.ConversationDraftStore
 import me.meeshy.sdk.chat.StarredMessagesStore
 import me.meeshy.sdk.conversation.ConversationLivePatcher
+import me.meeshy.sdk.conversation.ConversationOpeningMemory
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.lang.ReaderPrism
@@ -26,6 +27,7 @@ import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ConversationFilter
+import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.conversationlist.ChipDropAction
 import me.meeshy.sdk.model.conversationlist.ChipDropResolver
 import me.meeshy.sdk.model.conversationlist.ConversationAvatarRoute
@@ -84,9 +86,19 @@ class ConversationListViewModel @Inject constructor(
     private val sectionExpansion: ConversationSectionExpansionStore = ConversationSectionExpansionStore(),
     /** #18930 — the realtime mood deltas the row moods follow. */
     socialSocketManager: SocialSocketManager? = null,
+    private val openingMemory: ConversationOpeningMemory = ConversationOpeningMemory(),
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(ConversationListUiState())
+    /**
+     * #22174 — la liste que le cache a déjà décodée : la première image la peint, sans attendre le flux. Elle attend
+     * seulement le lecteur — un direct se titre par son pair, jamais « Conversation » —, et arrive avec lui sinon.
+     */
+    private val firstReader: MeeshyUser? = sessionRepository.currentUser.value
+    private val firstFrame: List<ApiConversation> = if (firstReader == null) emptyList() else openingMemory.list()
+
+    private val _state = MutableStateFlow(
+        ConversationListUiState(currentUserId = firstReader?.id, currentUser = firstReader).seededFrom(firstFrame),
+    )
     val state: StateFlow<ConversationListUiState> = _state.asStateFlow()
 
     /**
@@ -110,7 +122,7 @@ class ConversationListViewModel @Inject constructor(
     val avatarEffects: Flow<ConversationAvatarEffect> = avatarEffectRequests.receiveAsFlow()
 
     /** Liste brute faisant autorite ; [ConversationListUiState.conversations] en est la vue filtree. */
-    private var rawConversations: List<ApiConversation> = emptyList()
+    private var rawConversations: List<ApiConversation> = firstFrame
 
     private val lock: ConversationListLockCoordinator = ConversationListLockCoordinator(
         state = _state,
@@ -238,8 +250,10 @@ class ConversationListViewModel @Inject constructor(
 
         viewModelScope.launch {
             sessionRepository.currentUser.collect { user ->
+                val remembered = if (user != null && rawConversations.isEmpty()) openingMemory.list() else emptyList()
+                if (remembered.isNotEmpty()) rawConversations = remembered
                 _state.update {
-                    it.copy(currentUserId = user?.id, currentUser = user).withVisible(rawConversations)
+                    it.copy(currentUserId = user?.id, currentUser = user).seededFrom(remembered).withVisible(rawConversations)
                 }
             }
         }

@@ -201,11 +201,11 @@ internal fun ContentLinkCardView(
 @Composable
 private fun ContentLinkCardTextZone(card: ContentCard, language: String?) {
     val text = card.textIn(language).takeIf { it.isNotEmpty() } ?: return
-    val tokens = MeeshyTheme.tokens
+    // iOS `ContentLinkCardCaption` : 14 pt, encre indigo 950 sur clair, indigo 100 sur sombre (#21927).
     Text(
         text,
-        color = tokens.textPrimary,
-        fontSize = MeeshyFontSize.subhead,
+        color = if (MeeshyTheme.isDark) MeeshyPalette.Indigo100 else MeeshyPalette.Indigo950,
+        fontSize = MeeshyFontSize.label,
         maxLines = if (card.visual is ContentCardVisual.None) TextLinesWithoutMedia else TextLinesUnderMedia,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
@@ -256,7 +256,8 @@ internal fun ContentLinkCardUnavailable(type: PostType?, modifier: Modifier = Mo
 
 private fun Modifier.cardSurface(tokens: MeeshyThemeTokens): Modifier {
     val shape = RoundedCornerShape(MeeshyRadius.lg)
-    return padding(top = MeeshySpacing.sm)
+    // iOS `BubbleLinkEmbed` pose la carte à 4 sous ce qui la précède (`MeeshySpacing.xs`, #21927).
+    return padding(top = MeeshySpacing.xs)
         .widthIn(max = CardMaxWidth)
         .fillMaxWidth()
         .clip(shape)

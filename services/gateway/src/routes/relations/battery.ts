@@ -11,7 +11,7 @@ import { batteryPullDepsOf, batteryRelayDepsOf } from '../../services/battery/ba
 import { requestBatteryPull } from '../../services/battery/batteryPull';
 import { batterySnapshotFor, batteryStateFor, captureBatteryAccess, refreshBatteryBetween } from '../../services/battery/batteryRelay';
 import { readBatteryPersonSettings, writeBatteryPersonSettings } from '../../services/battery/batterySettings';
-import { relationIoOf } from '../../socketio/relationEvents';
+import { emitRelationSettingsChanged, relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
 import { errorResponses, otherUserOf, relationLimiter, sendCoded, userIdParams } from './shared';
@@ -186,7 +186,10 @@ export function registerRelationBattery(fastify: FastifyInstance): void {
       const settings = await writeBatteryPersonSettings(fastify.prisma, { ownerId, otherId, update: parsed.data, now: new Date() });
       await refreshBatteryBetween(relay, { userA: ownerId, userB: otherId, before })
         .catch((error: unknown) => logError(fastify.log, 'Battery not refreshed after settings:', error));
-      return sendSuccess(reply, { ...settings, ...(await bloodLockFieldsOf(fastify.prisma, ownerId, otherId)) });
+      const lockFields = await bloodLockFieldsOf(fastify.prisma, ownerId, otherId);
+      // #19397 — mes autres appareils relisent ; l'autre n'en sait rien.
+      emitRelationSettingsChanged(relationIoOf(fastify), { actorId: ownerId, otherId, scope: 'battery', at: new Date() });
+      return sendSuccess(reply, { ...settings, ...lockFields });
     } catch (error) {
       logError(fastify.log, 'Battery settings write error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

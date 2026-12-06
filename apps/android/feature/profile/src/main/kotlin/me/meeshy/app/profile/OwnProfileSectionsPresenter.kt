@@ -110,7 +110,7 @@ object OwnProfileSectionsPresenter {
     fun present(input: OwnProfileSectionsInput): OwnProfileSectionsPresentation {
         val user = input.user
         return OwnProfileSectionsPresentation(
-            sections = ORDER,
+            sections = if (input.isEditing) ORDER else ORDER - OwnProfileSection.CONTACT,
             email = contactLine(user.email, flag = null, verifiedAt = user.emailVerifiedAt),
             phone = user.phoneNumber.let { contactLine(it, CountryCatalog.flagForPhoneNumber(it), user.phoneVerifiedAt) },
             languages = listOf(

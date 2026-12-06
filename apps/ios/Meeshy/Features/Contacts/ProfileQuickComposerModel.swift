@@ -84,16 +84,21 @@ final class ProfileQuickComposerModel: ObservableObject {
         pieces.append(piece)
     }
 
-    /// Le dépôt et le collage de la barre : le texte rejoint la saisie ; un fichier devient une pièce vers notre
-    /// directe, et sa copie est retirée là où aucune pièce ne s'offre (elle appartient à l'hôte).
+    /// Ce que la barre a reçu par dépôt ou collage. Chaque fichier est une copie qui nous appartient : vers notre
+    /// directe elle devient une pièce, sinon elle est supprimée — une demande ne porte aucun média.
     func ingest(_ ingests: [ComposerIngest]) {
-        if let block = CommentComposerIngestion.mergedText(from: ingests) { text += block }
-        let files = CommentComposerIngestion.files(from: ingests)
-        guard offersAttachments else {
-            files.forEach { try? FileManager.default.removeItem(at: $0.url) }
-            return
+        if let block = CommentComposerIngestion.mergedText(from: ingests) {
+            text = text.isEmpty ? block : text + "\n" + block
         }
-        files.map { ProfileQuickPieceImport.piece(ingested: $0.url, name: $0.name, mime: $0.mime) }.forEach(add)
+        CommentComposerIngestion.files(from: ingests).forEach { file in
+            guard offersAttachments else {
+                try? FileManager.default.removeItem(at: file.url)
+                return
+            }
+            let bytes = (try? FileManager.default.attributesOfItem(atPath: file.url.path))?[.size] as? NSNumber
+            add(ProfileQuickPiece(id: UUID().uuidString, fileURL: file.url, mimeType: file.mime,
+                                  bytes: bytes?.intValue ?? 0, name: file.name))
+        }
     }
 
     func remove(id: String) {

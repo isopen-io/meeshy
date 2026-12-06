@@ -406,7 +406,13 @@ describe('ScenePlayer — le sol d’un fond AJUSTÉ, peint DANS le moteur (revu
         />,
       );
       expect(el.querySelector('[data-scene-letterbox]')).not.toBeNull();
+      // Chaque tour REMPLACE `root`/`container` : sans démonter ici, les
+      // quatre premiers tours restent montés pour toujours (#22147) — `afterEach`
+      // ne voit jamais que le DERNIER. Un montage neuf suit, pour `afterEach`.
+      act(() => root.unmount());
+      container.remove();
     }
+    mount(<span />);
   });
 });
 
@@ -993,15 +999,17 @@ describe('ScenePlayer — la géométrie rendue est identique pour les CINQ mode
           root.unmount();
         });
         container.remove();
-        // `afterEach` démonte la DERNIÈRE racine ; on la remonte vide pour
-        // qu'il trouve toujours quelque chose à démonter.
-        mount(<span />);
         return measured;
       });
       const first = geometries[0];
       expect(first?.objets.length).toBe(4);
       for (const geometry of geometries) expect(geometry).toEqual(first);
     }
+    // `afterEach` démonte la DERNIÈRE racine ; chaque tour venant de
+    // démonter la sienne (ci-dessus), un remontage NEUF lui laisse toujours
+    // quelque chose — un remontage PAR TOUR fuyait (#22147) : rien ne
+    // démontait celui du tour précédent avant le `mount(…)` suivant.
+    mount(<span />);
   });
 });
 

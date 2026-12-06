@@ -58,15 +58,17 @@ const mockGiveBack = jest.fn(async () => undefined) as jest.Mock<any>;
 // silence tout ce que le module GAGNE ») : énumérer les budgets à la main
 // laisserait `MESSAGE_SEND_REPLAY` à `undefined`, et le seul symptôme serait un
 // rendu qui ne se produit JAMAIS — vert.
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  ...(jest.requireActual('../../../utils/socket-rate-limiter') as Record<string, unknown>),
-  getSocketRateLimiter: () => ({
-    checkLimit: async () => true,
-    getRateLimitInfo: () => ({ resetIn: 30000, resetTime: WINDOW }),
-    spend: async () => ({ allowed: true, window: WINDOW, resetInMs: 30000 }),
-    giveBack: (...a: unknown[]) => mockGiveBack(...a),
-  }),
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: async () => true, resetIn: () => ({ resetIn: 30000, resetTime: WINDOW }) },
+    // Le rendu est ce que CETTE suite observe : la forme à la racine fournit un
+    // `giveBack` no-op, qui SILENCERAIT l'espion. `instance` existe pour cela —
+    // un port complet qui écrase un espion rend le témoin inerte sans rougir.
+    instance: { giveBack: (...a: unknown[]) => mockGiveBack(...a) },
+  });
+});
 
 jest.mock('../../../utils/blocking', () => ({ isBlockedBetween: async () => false }));
 
@@ -193,7 +195,14 @@ describe('MessageHandler — le rendu du budget sur un rejeu (#21945)', () => {
     await world.handler.handleMessageSend(world.socket as never, TEXT_PAYLOAD as never, () => undefined);
 
     // Sans elle, un jeton se rendrait dans une fenêtre qui ne l'a jamais compté.
-    expect(mockGiveBack.mock.calls.every((c: any[]) => c[2] === WINDOW)).toBe(true);
+    //
+    // Le TROISIÈME argument est le DÉBIT entier depuis #21946, plus seulement
+    // son numéro de fenêtre : un rendu doit savoir non seulement DANS QUELLE
+    // fenêtre il crédite, mais si le magasin PARTAGÉ a compté ce jeton —
+    // relâcher la grappe là où rien n'a été compté crédite le jeton d'une AUTRE
+    // passerelle. Ce témoin pin donc les DEUX moitiés de la même propriété.
+    expect(mockGiveBack.mock.calls.every((c: any[]) => c[2].window === WINDOW)).toBe(true);
+    expect(mockGiveBack.mock.calls.every((c: any[]) => 'clusterCounted' in c[2])).toBe(true);
   });
 
   it('un envoi NEUF ne rend rien', async () => {
