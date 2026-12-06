@@ -51,6 +51,9 @@ class SessionRepository @Inject constructor(
      */
     internal var restoreOn: CoroutineDispatcher = Dispatchers.IO
 
+    /** Changer de génération et écrire l'identité, ou vérifier la génération et publier l'identité gardée : jamais entrelacés. */
+    private val identityTransition = Any()
+
     private var lastRevalidatedAtMillis: Long? = null
 
     private val _currentUser = MutableStateFlow<MeeshyUser?>(null)
@@ -82,8 +85,10 @@ class SessionRepository @Inject constructor(
      * startup flow) reads back.
      */
     fun adopt(user: MeeshyUser, origin: SessionOrigin = SessionOrigin.LOGIN) {
-        if (tokenStore.userId != user.id) transition.bumpGeneration()
-        _currentUser.value = user
+        synchronized(identityTransition) {
+            if (tokenStore.userId != user.id) transition.bumpGeneration()
+            _currentUser.value = user
+        }
         tokenStore.userId = user.id
         identities.remember(user)
         _sessionOrigin.value = origin
@@ -223,14 +228,12 @@ class SessionRepository @Inject constructor(
         if (_currentUser.value != null) return
         val userId = tokenStore.userId?.takeIf { it.isNotBlank() } ?: return
         val remembered = identities.recall(userId) ?: return
-        if (generation != transition.generation || remembered.id != userId) return
-        if (!_currentUser.compareAndSet(null, remembered)) return
-        // Publiée hors du fil principal : une sortie de session passée entre la vérification et la publication la retire.
-        if (generation != transition.generation) {
-            _currentUser.compareAndSet(remembered, null)
-            return
+        val published = synchronized(identityTransition) {
+            val current = generation == transition.generation && _currentUser.value == null && remembered.id == userId
+            if (current) _currentUser.value = remembered
+            current
         }
-        _hasResolvedStoredSession.value = true
+        if (published) _hasResolvedStoredSession.value = true
     }
 
     /** Efface du coffre le profil gardé pour [userId], le compte qui quitte l'appareil ; les autres comptes gardent le leur. */
@@ -238,8 +241,10 @@ class SessionRepository @Inject constructor(
 
     /** Drop the identity on logout / account switch. */
     fun clear() {
-        transition.bumpGeneration()
-        _currentUser.value = null
+        synchronized(identityTransition) {
+            transition.bumpGeneration()
+            _currentUser.value = null
+        }
         _sessionOrigin.value = null
         tokenStore.userId = null
     }
