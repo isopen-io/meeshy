@@ -3,7 +3,6 @@ package me.meeshy.app.chat
 import androidx.activity.compose.BackHandler
 import me.meeshy.sdk.model.media.MediaPresentation
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
@@ -52,7 +51,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
-import me.meeshy.sdk.model.reading.focal.FocalMetrics
 import me.meeshy.sdk.model.reading.mode.ConversationReadingMode
 import me.meeshy.app.chat.piece.MessagePieceOverlay
 import me.meeshy.ui.component.bubble.LocalBubbleFileTransfers
@@ -252,12 +250,7 @@ internal fun ChatListHost(
     // La pilule jour·heure, la révélation de l'heure des rangées plates (loi des 900 ms) et le clavier d'abord.
     val timePill = rememberScrollTimePillDriver(listState, renderedItems, host.chrome, readingLinePx)
     val scrollConnection = rememberKeyboardFirstScrollConnection(listState, host.chrome.threadScroll)
-    val metaAlphaState = animateFloatAsState(
-        targetValue = if (timePill.reveal.isRevealed && flatRows) 1f else 0f,
-        animationSpec = tween(FocalMetrics.Pill.FADE_DURATION_MS.toInt()),
-        label = "flat-meta",
-    )
-    val metaAlpha = remember(metaAlphaState) { { metaAlphaState.value } }
+    val metaAlpha = rememberFlatMetaAlpha { timePill.reveal.isRevealed && flatRows }
     var scrollAffordance by remember { mutableStateOf(ScrollAffordanceState()) }
     val media = rememberChatMediaHost(actions.dismissImageViewer)
     LaunchedEffect(audioPlayer, media) { audioPlayer?.fullscreenRequests?.collect { id -> media.open(MediaPresentation.Audio(id)) } }

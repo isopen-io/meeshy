@@ -25,6 +25,15 @@ import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
+ * La pastille effacée pendant le geste qui fait défiler le fil : [advance] et [hidden] ne sont lus qu'ici, l'écran de la
+ * conversation ne recompose pas au début ni à la fin de chaque geste (#21924).
+ */
+@Composable
+internal fun ChatActAdvancePill(advance: () -> GameActAdvance?, hidden: () -> Boolean, modifier: Modifier = Modifier) {
+    ChatActAdvancePill(advance = advance().takeUnless { hidden() }, modifier = modifier)
+}
+
+/**
  * La pastille « Acte II · 3 sur 5 » (#17367, tranche Android #19717), posée sous la bande de l'en-tête de la
  * conversation — miroir d'iOS `ConversationActAdvancePill` et du web `ActAdvancePill`. Capsule de verre neutre du kit, jamais
  * sur la zone de saisie ni à la couleur d'accent, sans toucher. TalkBack la lit une fois à son arrivée (région vivante

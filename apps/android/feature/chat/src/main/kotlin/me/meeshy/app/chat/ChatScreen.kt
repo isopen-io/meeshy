@@ -239,7 +239,11 @@ fun ChatScreen(
                 // Pendant le geste du doigt l'en-tête et la barre de saisie glissent vers leur bord en se
                 // fondant, et reviennent doigt levé (iOS `EdgeHiddenChrome`, `FocalChromeReturn`) ; sauf
                 // recherche ouverte ou suggestions de mention.
-                val chromeHidden = host.chrome.threadScroll.chromeHidden && !state.search.isActive && !state.mention.isActive
+                // Lu par les modificateurs seuls : le début et la fin d'un geste ne recomposent pas l'écran (#21924).
+                val searchOrMention = state.search.isActive || state.mention.isActive
+                val chromeHidden: () -> Boolean = remember(host, searchOrMention) {
+                    { host.chrome.threadScroll.chromeHidden && !searchOrMention }
+                }
                 Box(
                     Modifier
                         .onSizeChanged { headerHeightPx = it.height }
@@ -255,7 +259,8 @@ fun ChatScreen(
                 )
                 // L'acte du Rêve qui avance (#17367) : sous la bande de l'en-tête, jamais sur la saisie.
                 ChatActAdvancePill(
-                    advance = actAdvance.takeUnless { chromeHidden },
+                    advance = { actAdvance },
+                    hidden = chromeHidden,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = headerHeight + MeeshySpacing.sm),
                 )
                 // Ce que le fil dit d'un geste fait près de la saisie se pose juste au-dessus du composeur.
