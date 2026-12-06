@@ -418,6 +418,8 @@
     "PUT /api/v1/me/terms",
     "PUT /api/v1/messages/:messageId",
     "PUT /api/v1/user-preferences/communities/:communityId",
+    "POST /api/v1/relations/:userId/battery/ask",
+    "POST /api/v1/relations/battery/asks/:askId/answer",
     "GET /api/v1/users/:id/in-common",
     "GET /api/v1/invitations/email",
     "GET /api/v1/users/me/profile-link/stats",

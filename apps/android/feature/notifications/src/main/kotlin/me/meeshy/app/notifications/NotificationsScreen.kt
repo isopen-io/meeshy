@@ -4,6 +4,9 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -166,33 +170,54 @@ fun NotificationsScreen(
         }
     }
 
+    NotificationsFrame(
+        header = {
+            NotificationListHeader(
+                scrollOffsetDp = scrollOffsetDp,
+                unreadCount = state.unreadCount,
+                onBack = onBack,
+                onMarkAllRead = onMarkAllRead,
+            )
+        },
+    ) {
+        NotificationCategoryBar(selected = state.selectedCategory, onSelect = onSelectCategory)
+        MeeshyRefreshableBox(
+            onRefresh = viewModel::pullRefresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            NotificationPanes(
+                state = state,
+                listState = listState,
+                onOpen = onOpen,
+                onMarkRead = onMarkRead,
+                onDelete = onDelete,
+                onQuickAction = onQuickAction,
+                onRetry = onRetry,
+                onLoadMore = viewModel::loadMore,
+            )
+        }
+    }
+}
+
+/**
+ * La page de la cloche : le fond de marque, l'en-tête qui porte la barre d'état, puis le corps. L'en-tête repliable
+ * se pose SOUS la barre d'état et la porte lui-même (iOS `CollapsibleHeader` sous la zone sûre) : la page ne la
+ * reprend pas, sinon une bande vide de sa hauteur précède le titre (#22323).
+ */
+@Composable
+internal fun NotificationsFrame(
+    header: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     MeeshyBackground {
         Scaffold(
             containerColor = Color.Transparent,
+            contentWindowInsets = ScaffoldDefaults.contentWindowInsets
+                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
         ) { padding ->
             Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-                NotificationListHeader(
-                    scrollOffsetDp = scrollOffsetDp,
-                    unreadCount = state.unreadCount,
-                    onBack = onBack,
-                    onMarkAllRead = onMarkAllRead,
-                )
-                NotificationCategoryBar(selected = state.selectedCategory, onSelect = onSelectCategory)
-                MeeshyRefreshableBox(
-                    onRefresh = viewModel::pullRefresh,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    NotificationPanes(
-                        state = state,
-                        listState = listState,
-                        onOpen = onOpen,
-                        onMarkRead = onMarkRead,
-                        onDelete = onDelete,
-                        onQuickAction = onQuickAction,
-                        onRetry = onRetry,
-                        onLoadMore = viewModel::loadMore,
-                    )
-                }
+                header()
+                content()
             }
         }
     }

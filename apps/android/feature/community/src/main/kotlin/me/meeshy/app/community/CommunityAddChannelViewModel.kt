@@ -17,6 +17,7 @@ import me.meeshy.sdk.community.CommunityCacheRepository
 import me.meeshy.sdk.community.CommunityRepository
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.CommunityAdditionBudget
 import me.meeshy.sdk.model.CommunityChannelPicker
 import me.meeshy.sdk.model.CommunityPaging
 import me.meeshy.sdk.net.NetworkResult
@@ -35,6 +36,7 @@ data class CommunityAddChannelUiState(
     val addingId: String? = null,
     val pendingMove: CommunityChannelCandidate? = null,
     val errorMessage: String? = null,
+    val additionRefusal: CommunityAdditionBudget.Refusal? = null,
     val pages: Int = 1,
 ) {
     private val matching: List<CommunityChannelCandidate>
@@ -85,7 +87,7 @@ class CommunityAddChannelViewModel @Inject constructor(
 
     fun onQuery(value: String) = _state.update { it.copy(query = value, pages = 1) }
     fun loadMore() = _state.update { if (it.hasMore) it.copy(pages = it.pages + 1) else it }
-    fun dismissError() = _state.update { it.copy(errorMessage = null) }
+    fun dismissError() = _state.update { it.copy(errorMessage = null, additionRefusal = null) }
     fun cancelMove() = _state.update { it.copy(pendingMove = null) }
 
     fun onPick(candidate: CommunityChannelCandidate) {
@@ -105,7 +107,7 @@ class CommunityAddChannelViewModel @Inject constructor(
     }
 
     private fun add(candidate: CommunityChannelCandidate) {
-        _state.update { it.copy(addingId = candidate.id) }
+        _state.update { it.copy(addingId = candidate.id, errorMessage = null, additionRefusal = null) }
         viewModelScope.launch {
             when (val result = repository.addConversation(communityId, candidate.id)) {
                 is NetworkResult.Success -> {
@@ -115,7 +117,10 @@ class CommunityAddChannelViewModel @Inject constructor(
                     _state.update { s -> s.copy(addingId = null, candidates = s.candidates.filterNot { it.id == candidate.id }) }
                     _effects.send(CommunityAddChannelEffect.Added)
                 }
-                is NetworkResult.Failure -> _state.update { it.copy(addingId = null, errorMessage = result.error.message) }
+                is NetworkResult.Failure -> {
+                    val refusal = result.error.communityAdditionRefusal()
+                    _state.update { it.copy(addingId = null, additionRefusal = refusal, errorMessage = result.error.message.takeIf { refusal == null }) }
+                }
             }
         }
     }
