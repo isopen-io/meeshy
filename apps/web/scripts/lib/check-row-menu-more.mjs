@@ -19,7 +19,7 @@
  * Extrait dès sa naissance : l'hôte (`check-list-actions.mjs`) est au seuil
  * de découpage de 1000 lignes. `check` est REMIS par l'hôte.
  */
-import { awaitCondition } from './await-fact.mjs';
+import { FACT_CEILING_MS, awaitCondition } from './await-fact.mjs';
 import { revealRow } from './reveal-row.mjs';
 
 const GROUP = 'c-deploiement';
@@ -33,6 +33,25 @@ const openMenuOf = async (page, row) => {
   await page.evaluate(({ row, button }) => document.querySelector(`[data-row="${row}"] ${button}`)?.focus(), { row, button: BUTTON });
   await page.keyboard.press('Enter');
   await page.waitForSelector('[role="menu"]');
+};
+
+/**
+ * La section d'une rangée, lue APRÈS l'avoir ramenée à l'écran (#22244) : déplacée vers sa catégorie, la rangée peut
+ * quitter le champ, et la liste virtualisée la démonte. Une attente qui exige la rangée MONTÉE expirait alors, puis la
+ * lecture levait — un rouge du témoin, pas de l'écran. Ne lève jamais : rend la dernière section lue, ou `null`.
+ */
+const sectionOnceSettled = async (page, row, expected) => {
+  const readSection = () =>
+    page.$eval(`[data-row="${row}"]`, (el) => el.closest('[data-section]')?.getAttribute('data-section') ?? null).catch(() => null);
+  const deadline = Date.now() + FACT_CEILING_MS;
+  let section = null;
+  while (Date.now() < deadline) {
+    await revealRow(page, row);
+    section = await readSection();
+    if (section === expected) return section;
+    await page.waitForTimeout(25);
+  }
+  return section;
 };
 
 const pick = async (page, label) => {
@@ -67,8 +86,7 @@ export async function checkRowMenuMore({ browser, base, check }) {
   await openMenuOf(page, GROUP);
   await pick(page, 'Déplacer vers…');
   await pick(page, 'Proches');
-  await awaitCondition(page, (row) => document.querySelector(`[data-row="${row}"]`)?.closest('[data-section]')?.getAttribute('data-section') === 'category:cat-proches', GROUP);
-  const section = await page.$eval(`[data-row="${GROUP}"]`, (row) => row.closest('[data-section]')?.getAttribute('data-section') ?? null);
+  const section = await sectionOnceSettled(page, GROUP, 'category:cat-proches');
   check(section === 'category:cat-proches', `« Déplacer vers… › Proches » range la ligne dans la section de la catégorie (${section})`);
 
   // c. un membre ne renomme pas, il quitte (#11211) ; le créateur renomme, puis rend le nom d'origine

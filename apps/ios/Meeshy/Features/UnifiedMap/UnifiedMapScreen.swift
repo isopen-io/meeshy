@@ -61,12 +61,15 @@ struct UnifiedMapStageView: View {
     @StateObject private var actions = UnifiedMapScreenActions()
     @State private var viewport = UnifiedMapViewportHolder()
     @State private var camera = UnifiedMapCamera()
-    @State private var selfIsOpen = false
+    @StateObject private var battery = UnifiedMapSelfBatteryMonitor()
+    @State private var selfPanel = UnifiedMapSelfPanel.atOpening
     @State private var viewerPeople: [String: CirclePerson] = [:]
     @State private var circleLinks: [RelationLink] = []
     @Environment(\.dismiss) private var dismiss
     @Environment(\.avatarCircleLevels) private var circleLevels
     @Environment(\.routerCommands) private var router
+    @Environment(\.openURL) private var openURL
+    @Environment(\.locale) private var locale
 
     static let zoneListMaximumHeight: CGFloat = 280
     static let railVisibleEntries = 7
@@ -88,6 +91,7 @@ struct UnifiedMapStageView: View {
             }
         }
         .task { await appear() }
+        .onDisappear { battery.stop() }
         .task(id: recipientIds) { await loadSharingPeople() }
         .adaptiveOnChange(of: model.peopleFocus, initial: true) { _, flight in camera.personChosen(flight) }
         .adaptiveOnChange(of: cameraInputs, initial: true) { _, inputs in settle(inputs) }
@@ -118,7 +122,8 @@ struct UnifiedMapStageView: View {
             UnifiedMapPeoplePins(
                 holder: viewport, pins: people.pins, selectedId: model.selectedPersonId, me: myFix,
                 meShare: LocationMapOwnShare.resolve(recipientIds: recipientIds, focusedUserId: model.selectedPersonId),
-                meFace: myFace, meId: myId, meIsSelected: mounted.showsSelfCard, isOffline: model.isOffline,
+                meFace: myFace, meId: myId, meIsSelected: mounted.showsSelfCard, meBattery: battery.battery,
+                isOffline: model.isOffline,
                 dress: LocationMapPinDress(storyState: storyState, ring: { _ in nil }),
                 onSelect: { choose($0, by: .person) }, onSelectMe: { openSelf() })
         }
@@ -160,7 +165,7 @@ struct UnifiedMapStageView: View {
         VStack(spacing: MeeshySpacing.sm) {
             UnifiedMapFloatingButtons(mode: model.publicationMode, style: model.style,
                                       isLocationRefused: model.isLocationRefused,
-                                      onCycleMode: { model.cyclePublicationMode() },
+                                      onCycleMode: { cyclePublicationMode() },
                                       onCycleStyle: { model.cycleStyle() }, onLocate: { locate() })
             if let onStaffTool {
                 MeeshyGlassButton(systemImage: "binoculars.fill", label: UnifiedMapScreenCopy.staffDiscover,
@@ -171,7 +176,7 @@ struct UnifiedMapStageView: View {
         .padding(.trailing, MeeshySpacing.lg)
     }
 
-    // MARK: - Le bas : ma fiche, les fiches, la liste des zones — ou rien
+    // MARK: - Le bas : ma carte de configuration (ouverte d'office), les fiches, la liste des zones, ou ma poignée
 
     @ViewBuilder
     private var bottom: some View {
@@ -181,14 +186,19 @@ struct UnifiedMapStageView: View {
             zoneList
         } else if mounted.showsCards {
             cards
+        } else if mounted.showsSelfHandle {
+            UnifiedMapSelfHandle(userId: myId ?? "", face: selfFace, status: selfStatus,
+                                 onOpen: { openSelf() })
+                .padding(MeeshySpacing.lg)
         }
     }
 
-    /// Ma fiche : ce que je partage et avec qui, ce qui part avec, et les réglages sous le pouce.
+    /// Ma carte de configuration : ce que je partage et avec qui, ce qui part avec, les réglages sous le pouce, et
+    /// sans ma position de quoi l'activer (#22199).
     private var selfCard: some View {
         LivePresence {
             UnifiedMapSelfCard(
-                model: selfModel, userId: myId ?? "", face: myFace ?? UnifiedMapPersonFace(name: UnifiedMapSelfCopy.title),
+                model: selfModel, access: model.selfAccess, userId: myId ?? "", face: selfFace,
                 faces: UnifiedMapPersonFace.viewerFaces(
                     ids: recipientIds, directory: viewerPeople, onMap: faces, storyState: storyState,
                     presence: { PresenceManager.shared.knownPresenceState(for: $0) }),
@@ -199,7 +209,8 @@ struct UnifiedMapStageView: View {
                     },
                     onStopAll: { stopSharingWithEveryone() },
                     onSettings: { actions.sheet = .settings },
-                    onClose: { selfIsOpen = false }))
+                    onFold: { selfPanel = .folded },
+                    onEnableLocation: { enableLocation() }))
         }
     }
 
@@ -303,16 +314,30 @@ struct UnifiedMapStageView: View {
                                         circle: { circleLevels.level(for: $0) })
     }
 
-    /// Toucher ma position (épingle ou tête du rail) : ma fiche, et la carte vient sur moi. Sans position connue, le
-    /// toucher la demande d'abord.
+    /// Toucher ma position (épingle, tête du rail, poignée) : ma carte de configuration, et la carte vient sur moi.
+    /// Sans position connue, le toucher la demande d'abord.
     private func openSelf() {
+        model.deselect()
+        selfPanel = .open
         guard let me = model.myPosition else {
             locate()
             return
         }
-        model.deselect()
-        selfIsOpen = true
-        camera.located(me)
+        camera.located(me, bottomClearance: selfCardClearance)
+    }
+
+    /// « Activer ma position » : l'accès refusé ne se rend que dans les réglages du système ; sinon, la demande.
+    private func enableLocation() {
+        guard model.selfAccess == .refused else { return locate() }
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        openURL(url)
+    }
+
+    /// Passer en liste replie ma carte : la liste est ce que je viens de demander.
+    private func cyclePublicationMode() {
+        model.cyclePublicationMode()
+        guard model.publicationMode == .list else { return }
+        selfPanel = .folded
     }
 
     private func stopSharingWithEveryone() {
@@ -323,7 +348,6 @@ struct UnifiedMapStageView: View {
     }
 
     private func touched(_ touch: UnifiedMapCanvasTouch) {
-        selfIsOpen = false
         switch touch {
         case .map(let point):
             model.touchedMap(at: point)
@@ -338,7 +362,6 @@ struct UnifiedMapStageView: View {
     }
 
     private func choose(_ personId: String, by touch: UnifiedMapTouch) {
-        selfIsOpen = false
         model.touched(touch, personId: personId)
     }
 
@@ -353,7 +376,7 @@ struct UnifiedMapStageView: View {
         Task {
             await model.locateMe()
             guard let me = model.myPosition else { return }
-            camera.located(me)
+            camera.located(me, bottomClearance: selfCardClearance)
         }
     }
 
@@ -372,17 +395,18 @@ struct UnifiedMapStageView: View {
     private func appear() async {
         actions.bind(model: model, asks: asks, entryReach: entryReach, isPresented: isPresented,
                      leave: { dismiss() }, located: { locate() })
+        battery.start()
         if let personId = opening.personId { await asks.prepare(personId) }
         await model.appeared()
         guard opening.opensSharing else { return }
         await loadSharingPeople()
-        if model.myPosition != nil { openSelf() }
+        selfPanel = .open
         openSharing()
     }
 
     private func settle(_ inputs: UnifiedMapCameraInputs) {
         camera.settle(opening: opening, me: inputs.me, people: inputs.people,
-                      peopleAreSettled: inputs.peopleAreSettled)
+                      peopleAreSettled: inputs.peopleAreSettled, bottomClearance: selfCardClearance)
     }
 
     private var cameraInputs: UnifiedMapCameraInputs {
@@ -401,8 +425,20 @@ struct UnifiedMapStageView: View {
         UnifiedMapStage.make(mode: model.publicationMode, focus: model.focus, selectedPersonId: model.selectedPersonId,
                              rail: model.rail, railEntryCount: railEntries.filter { $0.kind != .me }.count,
                              zoneCount: model.zones.count, publicationCount: model.listPublications.count,
-                             selfIsOpen: selfIsOpen,
-                             hasMyPosition: model.myPosition != nil)
+                             selfPanel: selfPanel)
+    }
+
+    /// Ma carte ouverte couvre le bas : le cadrage se pose au-dessus, pour qu'elle ne masque pas mon épingle.
+    private var selfCardClearance: Double {
+        selfPanel == .open ? UnifiedMapCamera.selfCardClearance : 0
+    }
+
+    private var selfFace: UnifiedMapPersonFace {
+        myFace ?? UnifiedMapPersonFace(name: UnifiedMapSelfCopy.title)
+    }
+
+    private var selfStatus: String {
+        UnifiedMapSelfCopy.access(model.selfAccess) ?? UnifiedMapSelfCopy.status(selfModel, locale: locale)
     }
 
     private var myId: String? { AuthManager.shared.currentUser?.id }
