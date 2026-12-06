@@ -8,6 +8,8 @@ const esContactDiscovery = {
   'settings.privacy.notify_contacts_on_return': 'Anunciar mi regreso',
   'settings.privacy.notify_contacts_on_return.info':
     'Tus amigos y quienes tienen tu número o tu correo ven «estuvo en Meeshy hace poco», como máximo cada 3 horas.',
+  'settings.privacy.attach_city': 'Adjuntar mi ciudad a mis publicaciones',
+  'settings.privacy.attach_city.info': 'Solo la ciudad acompaña tus publicaciones, nunca tu ubicación exacta.',
   'settings.notif.contact_activity': 'Regreso de un contacto',
   'settings.notif.contact_activity.info': 'Una notificación cuando un contacto vuelve a Meeshy.',
   'settings.notif.blood_proximity': 'Alguien de mi Sangre cerca',

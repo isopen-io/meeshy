@@ -8,6 +8,8 @@ const arContactDiscovery = {
   'settings.privacy.notify_contacts_on_return': 'الإعلان عن عودتي',
   'settings.privacy.notify_contacts_on_return.info':
     'يرى أصدقاؤك ومن لديهم رقمك أو بريدك الإلكتروني «كان على Meeshy مؤخرًا»، كل 3 ساعات على الأكثر.',
+  'settings.privacy.attach_city': 'إرفاق مدينتي بمنشوراتي',
+  'settings.privacy.attach_city.info': 'تُرفق المدينة فقط بمنشوراتك، وليس موقعك الدقيق أبدًا.',
   'settings.notif.contact_activity': 'عودة جهة اتصال',
   'settings.notif.contact_activity.info': 'إشعار عند عودة أحد جهات اتصالك إلى Meeshy.',
   'settings.notif.blood_proximity': 'أحد من دمي قريب',

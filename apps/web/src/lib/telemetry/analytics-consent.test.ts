@@ -58,6 +58,7 @@ const preferencesWire = (allowAnalytics: boolean | undefined) => ({
     hideProfileFromSearch: false,
     acceptCallsFromNonContacts: true,
     notifyContactsOnReturn: true,
+    attachCityToPublications: true,
     ...(allowAnalytics === undefined ? {} : { allowAnalytics }),
   },
 });
