@@ -155,7 +155,7 @@ const PRIVACY_TOGGLES = [
   {
     key: 'attachCityToPublications',
     label: 'settings.privacy.attach_city',
-    caption: 'settings.privacy.attach_city.info',
+    note: { question: 'settings.privacy.attach_city.question', text: 'settings.privacy.attach_city.info' },
     icon: { set: 'ecran', name: 'globe' },
     tint: 'var(--color-ios-brand)',
   },

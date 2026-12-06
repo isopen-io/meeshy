@@ -10,6 +10,7 @@ const enContactDiscovery = {
     'Your friends and anyone who has your number or email see “was on Meeshy recently”, at most every 3 hours.',
   'settings.privacy.attach_city': 'Attach my city to my posts',
   'settings.privacy.attach_city.info': 'Only the city goes with your posts, never your precise location.',
+  'settings.privacy.attach_city.question': 'What goes out with my posts?',
   'settings.notif.contact_activity': 'Contact is back',
   'settings.notif.contact_activity.info': 'A notification when a contact comes back to Meeshy.',
   'settings.notif.blood_proximity': 'One of my Blood nearby',
