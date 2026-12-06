@@ -259,7 +259,7 @@ class ExhaustedMessageGestureTest {
     }
 
     @Test
-    fun `a deletion refused in 410 of a message the server no longer serves stays deleted, and its plaintext erasure is recorded`() =
+    fun `a deletion the gateway refused as gone, of a message its page no longer serves, stays deleted, and its plaintext erasure is recorded`() =
         runHarnessTest { harness ->
             harness.seedSynced(sealed("m1", T1))
             harness.seedSynced(sealed("m9", T9))
@@ -267,11 +267,50 @@ class ExhaustedMessageGestureTest {
             val repo = harness.repository(gatewayAnswering("m1", sealed("m9", T9)), erasures)
             repo.deleteOptimistic("m1")
 
-            DeleteMessageHandler(mockk(relaxed = true), repo).onExhausted(harness.exhausted(OutboxLanes.forMessage(CONVERSATION)))
+            DeleteMessageHandler(mockk(relaxed = true), repo)
+                .onExhausted(harness.exhausted(OutboxLanes.forMessage(CONVERSATION), reason = "Refused: HTTP 404 MESSAGE_NOT_FOUND"))
 
             assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
             assertThat(harness.cachedMessage("m1").content).isEmpty()
             assertThat(erasures.keys()).containsExactly("m1")
+        }
+
+    /**
+     * Audit D1 (#22316) — a demoted moderator's deletion of another's message is refused (403), and the page the gateway
+     * serves under the history floor does not carry it: « absent » is no proof, the live message comes back and its
+     * plaintext stays in the vault — an erasure is irreversible.
+     */
+    @Test
+    fun `a deletion refused 403 whose read back is a page without the message gives it back, and erases nothing`() =
+        runHarnessTest { harness ->
+            harness.seedSynced(sealed("m1", T1))
+            harness.seedSynced(sealed("m9", T9))
+            val erasures = harness.erasures()
+            val repo = harness.repository(gatewayAnswering("m1", sealed("m9", T9)), erasures)
+            repo.deleteOptimistic("m1")
+
+            DeleteMessageHandler(mockk(relaxed = true), repo)
+                .onExhausted(harness.exhausted(OutboxLanes.forMessage(CONVERSATION), reason = "Refused: HTTP 403 FORBIDDEN"))
+
+            assertThat(harness.cachedMessage("m1").deletedAt).isNull()
+            assertThat(erasures.keys()).isEmpty()
+        }
+
+    /** Audit A6 — the word « gone » is the gateway's CODE: a 410 coded for another reason erases nothing. */
+    @Test
+    fun `a deletion refused in 410 coded for another reason, whose read back fails, gives the message back and erases nothing`() =
+        runHarnessTest { harness ->
+            harness.seedSynced(sealed("m1", T1))
+            val erasures = harness.erasures()
+            val api = mockk<MessageApi> { coEvery { listAround(CONVERSATION, "m1", any()) } throws IOException("offline") }
+            val repo = harness.repository(api, erasures)
+            repo.deleteOptimistic("m1")
+
+            DeleteMessageHandler(mockk(relaxed = true), repo)
+                .onExhausted(harness.exhausted(OutboxLanes.forMessage(CONVERSATION), reason = "Refused: HTTP 410 CONVERSATION_CLOSED"))
+
+            assertThat(harness.cachedMessage("m1").deletedAt).isNull()
+            assertThat(erasures.keys()).isEmpty()
         }
 
     @Test

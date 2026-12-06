@@ -483,13 +483,17 @@ class OutboxRepository @Inject constructor(
      * Retire les lignes terminales JETABLES dont la fenêtre ([OutboxTerminalRetention.windowFor]) est écoulée depuis leur
      * renoncement (`updatedAt`). Une ligne qui porte le texte de l'utilisateur n'a pas de fenêtre : elle reste.
      *
+     * [holds] retient une ligne dont l'effet n'est PAS encore défait localement, même fenêtre écoulée : la ligne est encore
+     * la seule trace de ce qu'il reste à régler (une suppression refusée dont le règlement n'a pas fini, audit F1 de #18909).
+     * Une rétention sans cette garde supposait « effet déjà défait » — faux tant que le règlement n'est pas marqué.
+     *
      * @return combien de lignes sont sorties.
      */
-    suspend fun purgeDiscardableTerminalRows(nowMs: Long = now()): Int {
+    suspend fun purgeDiscardableTerminalRows(nowMs: Long = now(), holds: suspend (OutboxEntity) -> Boolean = { false }): Int {
         val doomed = outboxDao.exhaustedOlderThan(nowMs)
             .filter { row ->
                 val window = row.kindEnum?.let(OutboxTerminalRetention::windowFor) ?: return@filter false
-                row.updatedAt < nowMs - window
+                row.updatedAt < nowMs - window && !holds(row)
             }
             .map { it.cmid }
         if (doomed.isNotEmpty()) outboxDao.deleteAll(doomed)

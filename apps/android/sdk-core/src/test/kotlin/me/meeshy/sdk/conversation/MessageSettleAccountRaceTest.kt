@@ -127,7 +127,7 @@ class MessageSettleAccountRaceTest {
         val sessionAlreadyOnB = PlaintextErasureLedger(db, clock) { "B" }
         val api = mockk<MessageApi> { coEvery { listAround("c1", "m1", any()) } returns ApiResponse(success = true, data = emptyList()) }
 
-        repository(api, sessionAlreadyOnB).settleRefusedDeletion("c1", "m1")
+        repository(api, sessionAlreadyOnB).settleRefusedDeletion("c1", "m1", refusedAsGone = true)
 
         assertThat(sessionAlreadyOnB.pending("A", 10)).isNotEmpty()
         assertThat(sessionAlreadyOnB.pending("B", 10)).isEmpty()

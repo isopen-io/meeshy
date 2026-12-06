@@ -1075,7 +1075,7 @@ Ce que la décision rouvre, assumé :
 
 Un clair qui s'attarde se rattrape par la preuve positive ; un clair vivant perdu ne se rattrape pas.
 
-## ADR-039 — Une suppression refusée n'efface le clair que d'un message marqué supprimé ; « absent » ne prouve rien, le 404 de la passerelle n'agit qu'avec son code (#18909, reprise de #19352)
+## ADR-039 — Une suppression refusée n'efface le clair que d'un message marqué supprimé ; « absent » ne prouve rien, le 404 de la passerelle n'agit qu'avec son code, la rétention ne purge pas un règlement en attente (#18909, reprise de #19352)
 
 Audit du 2026-12-06 sur le report Android de #19352 (rejeu A1, A6). L'effacement du clair E2EE est irréversible
 (`PlaintextErasureLedger`, concierge, `wasErased`) : ce qui l'inscrit se décide sur une preuve, pas sur un silence.
@@ -1098,5 +1098,25 @@ Audit du 2026-12-06 sur le report Android de #19352 (rejeu A1, A6). L'effacement
   hors de dev). Le client l'attend sans le supposer ; avec le code, le 404 de `findFirst({id, deletedAt: null})` est une preuve
   positive défendable, et seulement alors. Témoin : `DeleteMessageGoneRefusalTest` pose le 404 sans code (transitoire) et
   celui avec code (définitif).
-- **Reste, par issues** : la marque positive de purge d'un fil, au lieu de deux absences, pour A2 (D4) ; la preuve positive de
-  #22316 avant que `Absent` décide quoi que ce soit, y compris pour une ligne encore marquée supprimée.
+- **« Absent » ne décide plus rien, même pour une ligne encore marquée supprimée** (D1, #22316, tour 2). Le scénario nommé par
+  #22313 est un REFUS : un modérateur rétrogradé voit sa suppression du message d'autrui refusée (403), son plancher
+  d'historique a avancé, `listAround` sert la page récente sans le message — et la pierre tombale est toujours posée par
+  `deleteOptimistic`, donc « encore marqué supprimé » ne prouvait rien. `settleRefusedDeletion` traite `Absent` comme `Unknown` :
+  seule la parole de la passerelle (A6) ou un message servi supprimé efface le clair ; sinon le drainer rend le message vivant
+  (clair gardé dans le coffre) et le rejeu ne décide rien. La décision « encore marqué supprimé ? » se prend DANS l'écriture
+  (`commitUnder`), pas avant.
+- **A6 se lie au CODE, pas au statut** : `refusedAsGone` exige `MESSAGE_NOT_FOUND` ; un 404 ou un 410 codé pour une autre
+  raison (`CONVERSATION_CLOSED` sur la route d'édition) n'efface rien. Témoins : `SendFailureClassifierTest`,
+  `ExhaustedMessageGestureTest`.
+- **La rétention terminale ne collecte pas une suppression dont le règlement n'est pas marqué** (F1). `DELETE_MESSAGE` est
+  jetable (10 min) sur l'hypothèse « effet déjà défait » — fausse tant que le règlement n'a pas fini : `OutboxBootRecovery`
+  (priorité -100) purgeait la ligne avant que la session n'attache le rejeu, et la pierre tombale d'un message vivant restait
+  pour toujours. `purgeDiscardableTerminalRows(holds)` retient ces lignes (`RefusedDeletionMarks.awaitsSettlement`) jusqu'à une
+  borne longue (`UNSETTLED_DELETION_BOUND_MS`, 30 jours) qui évite que la file ne grossisse. Témoin :
+  `RefusedDeletionSurvivesRetentionTest` (le temps passe, `OutboxBootRecoveryHook` joue).
+- **Les règlements d'UNE ligne se suivent** : un verrou par cmid (16 bandes, process-wide) sérialise le drainer et le rejeu ;
+  le second entrant retrouve la ligne marquée et ne relit ni ne décide.
+- **Reste, par issues** : la marque positive de purge d'un fil, au lieu de deux absences, pour A2 (D4) ; le drainer qui laisse
+  la ligne non marquée sur `Unknown` (un budget de 15 s dépassé rend aujourd'hui le message vivant mais VIDE jusqu'au
+  rafraîchissement) ; `keepOnly` qui efface une marque posée entre l'instantané et l'écriture, et `markSettled` non borné par le
+  ticket de compte (une clé orpheline, balayée ensuite).

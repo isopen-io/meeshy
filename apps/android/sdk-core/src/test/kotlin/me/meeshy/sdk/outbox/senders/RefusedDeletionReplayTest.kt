@@ -121,11 +121,61 @@ class RefusedDeletionReplayTest {
             assertThat(replay.replay()).isEqualTo(0)
             assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
 
-            coEvery { api.listAround(CONVERSATION, "m1", any()) } returns ApiResponse(success = true, data = emptyList())
+            coEvery { api.listAround(CONVERSATION, "m1", any()) } returns ApiResponse(success = true, data = listOf(message("m1")))
             assertThat(replay.replay()).isEqualTo(1)
-            assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+            assertThat(harness.cachedMessage("m1").deletedAt).isNull()
             assertThat(replay.replay()).isEqualTo(0)
         }
+
+    /**
+     * Audit D1 (#22316) — a page that does not carry the message is no proof it is gone (a history floor, #22313): the
+     * replay decides nothing, keeps the tombstone and the plaintext, and waits for a read that proves something.
+     */
+    @Test
+    fun `a replay whose read is a page without the message decides nothing, and waits for a read that proves something`() =
+        runHarnessTest { harness ->
+            harness.seedSynced(message("m1"))
+            val api = mockk<MessageApi> {
+                coEvery { listAround(CONVERSATION, "m1", any()) } returns ApiResponse(success = true, data = emptyList())
+            }
+            val queue = harness.queueOf("me")
+            val repo = harness.repository(api, queue)
+            repo.deleteOptimistic("m1")
+            diedWhileSettling(queue)
+            val replay = harness.replay(repo, signedIn = "me")
+
+            assertThat(replay.replay()).isEqualTo(0)
+            assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+
+            coEvery { api.listAround(CONVERSATION, "m1", any()) } returns ApiResponse(success = true, data = listOf(message("m1")))
+            assertThat(replay.replay()).isEqualTo(1)
+            assertThat(harness.cachedMessage("m1").deletedAt).isNull()
+        }
+
+    /**
+     * The drainer settles a row and the replay reaches it: the settlements of one row run one after the other, and the one
+     * entering second finds the row marked — it neither reads nor decides again.
+     */
+    @Test
+    fun `a replay entering after the drainer settled the row neither reads nor decides again`() = runHarnessTest { harness ->
+        harness.seedSynced(message("m1"))
+        val api = mockk<MessageApi> {
+            coEvery { listAround(CONVERSATION, "m1", any()) } returns ApiResponse(success = true, data = listOf(message("m1")))
+        }
+        val queue = harness.queueOf("me")
+        val repo = harness.repository(api, queue)
+        repo.deleteOptimistic("m1")
+        diedWhileSettling(queue)
+        val marks = SyncMetaRefusedDeletionMarks(harness.database.syncMetaDao(), harness.clock)
+        val handler = DeleteMessageHandler(mockk(relaxed = true), repo, settledMarks = marks)
+        val row = harness.database.outboxDao().byKind("DELETE_MESSAGE").single()
+
+        handler.onExhausted(row)
+        val replayed = handler.replaySettlement(row)
+
+        assertThat(replayed).isFalse()
+        coVerify(exactly = 1) { api.listAround(CONVERSATION, "m1", any()) }
+    }
 
     private companion object {
         const val CONVERSATION = "c1"

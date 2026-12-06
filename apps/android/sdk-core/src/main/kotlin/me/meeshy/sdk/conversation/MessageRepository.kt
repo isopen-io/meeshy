@@ -390,11 +390,10 @@ class MessageRepository internal constructor(
      * message deleted on the device never shows again, not even for the time of the read:
      * - served alive ⇒ the tombstone falls and the server's message takes its place (#18915); served deleted ⇒ the
      *   read's own ingestion applied the deletion, and erased a sealed message's plaintext;
-     * - answered WITHOUT it ⇒ the server no longer knows it: the deletion is confirmed, its end-to-end plaintext erased —
-     *   never a row revived out of the window for good, its plaintext kept in the vault;
-     * - a read that proves nothing (offline, refused) ⇒ a refusal that already said the target is gone ([refusedAsGone]:
-     *   404, 410 answered by the gateway) is the proof: the deletion is confirmed, its plaintext erased (audit A6); any
-     *   other refusal gives it back.
+     * - answered WITHOUT it, or not answered at all (offline, refused) ⇒ nothing is proven (#22316: an absent message may be
+     *   a live one hidden under the reader's history floor): a refusal that already said the target is gone
+     *   ([refusedAsGone]: the gateway's own `MESSAGE_NOT_FOUND`) is the only proof — the deletion is confirmed, its
+     *   plaintext erased (audit A6); any other refusal gives the message back, its plaintext kept in the vault.
      *
      * #19422 — what the read decides belongs to the account that ASKED for it: its ticket is taken before the request, and
      * the settlement lands only while that account is still the current one — never in the same message id of the next
@@ -408,10 +407,11 @@ class MessageRepository internal constructor(
      * in REAL time ([readBackBudgetMillis], on an IO thread: a virtual clock never ends it early) — an answer that never
      * comes proves nothing ([MessageReadBack.Unknown]).
      *
-     * Audit D1 — « absent » is not a proof of deletion: the gateway looks the message up under the reader's history floor and
-     * serves the newest page when it finds nothing (a live message hidden from this reader, #22313). An erasure is
-     * irreversible, so nothing confirms one — neither an absent read nor a refusal that said the target gone — for a message
-     * that is not marked deleted in the cache: it was given back alive, and it stays so.
+     * Audit D1 (#22316) — « absent » is not a proof of deletion: the gateway looks the message up under the reader's history
+     * floor and serves the newest page when it finds nothing (a live message hidden from this reader, #22313; a demoted
+     * moderator whose deletion of another's message is refused, 403). An erasure is irreversible, so an absent read decides
+     * nothing, exactly like a read that failed. And nothing confirms one — not even a refusal that said the target gone —
+     * for a message that is not marked deleted in the cache: it was given back alive, and it stays so.
      *
      * Returns whether the settlement was DECIDED: `false` when it was refused (another account queued it, the account
      * changed during the read) — the row then still waits for its own account ([me.meeshy.sdk.outbox.senders.RefusedDeletionReplay]).
@@ -432,19 +432,21 @@ class MessageRepository internal constructor(
         if (!authorId.isNullOrBlank() && ticket != null && ticket.ownerId != authorId) return@withContext false
         val read = conversationId?.let { readBackWithin(it, messageId, readBackBudgetMillis) } ?: MessageReadBack.Unknown
         if (!mutations.isCurrent(ticket)) return@withContext false
-        if (read == MessageReadBack.Unknown && !refusedAsGone && !givesBackUnproven) return@withContext false
-        val mayErase = mutations.isTombstoned(messageId) != false
+        val proven = read is MessageReadBack.Served
+        if (!proven && !refusedAsGone && !givesBackUnproven) return@withContext false
         when (read) {
             is MessageReadBack.Served -> if (read.message.deletedAt == null) mutations.markUndeleted(ticket, messageId, read.message)
-            MessageReadBack.Absent -> if (mayErase) confirmUnder(ticket, messageId)
-            MessageReadBack.Unknown ->
-                if (!refusedAsGone) mutations.markUndeleted(ticket, messageId, null) else if (mayErase) confirmUnder(ticket, messageId)
+            MessageReadBack.Absent, MessageReadBack.Unknown ->
+                if (refusedAsGone) confirmUnder(ticket, messageId) else mutations.markUndeleted(ticket, messageId, null)
         }
         true
     }
 
+    /** Whether the message is still marked deleted is decided INSIDE the write: a give-back landing meanwhile keeps its plaintext. */
     private suspend fun confirmUnder(ticket: AccountTicket?, messageId: String) {
-        mutations.commitUnder(ticket) { withAccountTicket(ticket) { confirmDeletion(messageId) } }
+        mutations.commitUnder(ticket) {
+            withAccountTicket(ticket) { if (mutations.isTombstoned(messageId) != false) confirmDeletion(messageId) }
+        }
     }
 
     /** Only the request is bounded (audit D2): the ingestion of a page already served is never cut by the deadline. */

@@ -15,8 +15,8 @@ import java.io.IOException
  *
  * Un geste idempotent qui lit un 404 de la passerelle ou un 410 comme « déjà fait » (supprimer un commentaire, archiver une
  * conversation…) le décide dans son sender, avant ce classeur. Pas la suppression pour tous d'un message (`DELETE_MESSAGE`,
- * #19047) : le 404 que la passerelle y sert (`MESSAGE_NOT_FOUND`) est un refus définitif dont la raison garde le statut, et
- * [refusedAsGone] le relit quand la ligne s'épuise pour ne jamais faire revenir le message.
+ * #19047) : le 404 que la passerelle y sert (`MESSAGE_NOT_FOUND`) est un refus définitif dont la raison garde le statut et le code, et
+ * [refusedAsGone] le relit (par le code, jamais par le statut seul) quand la ligne s'épuise pour ne jamais faire revenir le message.
  */
 public object SendFailureClassifier {
 
@@ -24,8 +24,13 @@ public object SendFailureClassifier {
 
     private val PERMANENT_STATUSES = setOf(400, 403, 404, 410, 413, 415, 422)
 
-    /** The gateway's own word that the target is gone: unknown (404) or already removed (410). */
     private val GONE_STATUSES = setOf(404, 410)
+
+    /**
+     * The gateway's own word that the target is gone, by CODE and not by status (audit A6): a 404 or a 410 coded for another
+     * reason (`CONVERSATION_CLOSED`…) says nothing about the message, and erasing a plaintext on it is irreversible.
+     */
+    private val GONE_CODES = setOf("MESSAGE_NOT_FOUND")
 
     /** How a definitive refusal names its status in the reason it leaves ([refusedAsGone] reads it back). */
     private const val REFUSED_PREFIX = "Refused: HTTP "
@@ -48,12 +53,13 @@ public object SendFailureClassifier {
     }
 
     /**
-     * #19047 — whether a row was refused because the gateway itself said its target is gone (404, 410), read back from the
+     * #19047 — whether a row was refused because the gateway itself said its target is gone (`MESSAGE_NOT_FOUND`), read back from the
      * reason [classify] wrote: the only trace of the refusal an exhausted row keeps (`OutboxEntity.lastError`).
      */
     public fun refusedAsGone(reason: String?): Boolean {
-        val status = reason?.takeIf { it.startsWith(REFUSED_PREFIX) }?.removePrefix(REFUSED_PREFIX)?.substringBefore(' ')
-        return status?.toIntOrNull()?.let { it in GONE_STATUSES } == true
+        val refusal = reason?.takeIf { it.startsWith(REFUSED_PREFIX) }?.removePrefix(REFUSED_PREFIX) ?: return false
+        val status = refusal.substringBefore(' ').toIntOrNull() ?: return false
+        return status in GONE_STATUSES && refusal.substringAfter(' ', "").trim() in GONE_CODES
     }
 
     public fun classify(failure: Throwable): SendResult = when (failure) {

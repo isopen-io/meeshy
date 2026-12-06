@@ -6,6 +6,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoMap
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import me.meeshy.core.database.entity.OutboxEntity
@@ -220,15 +222,29 @@ public class DeleteMessageHandler @Inject constructor(
      * decide, and a read that served nothing (a history floor, #22313) must not erase a live message's plaintext nor lift
      * the newer deletion's tombstone. Not a decided settlement: `false`.
      */
-    internal suspend fun replaySettlement(row: OutboxEntity, newerDeletionPending: Boolean = false): Boolean {
-        if (newerDeletionPending || messageRepository.isMarkedDeleted(row.targetId) == false) {
-            settledMarks.markSettled(row.cmid)
-            return false
+    internal suspend fun replaySettlement(row: OutboxEntity, newerDeletionPending: Boolean = false): Boolean =
+        withContext(NonCancellable) {
+            settlementLock(row.cmid).withLock {
+                when {
+                    settledMarks.isSettled(row.cmid) -> false
+                    newerDeletionPending || messageRepository.isMarkedDeleted(row.targetId) == false -> {
+                        settledMarks.markSettled(row.cmid)
+                        false
+                    }
+                    else -> settleLocked(row, givesBackUnproven = false)
+                }
+            }
         }
-        return settle(row, givesBackUnproven = false)
+
+    /**
+     * The drainer (a row exhausted a moment ago) and the replay (the session opening) can reach the same row together: the
+     * settlements of ONE row run one after the other, and the replay, entering second, finds the row marked.
+     */
+    private suspend fun settle(row: OutboxEntity, givesBackUnproven: Boolean): Boolean = withContext(NonCancellable) {
+        settlementLock(row.cmid).withLock { settleLocked(row, givesBackUnproven) }
     }
 
-    private suspend fun settle(row: OutboxEntity, givesBackUnproven: Boolean): Boolean = withContext(NonCancellable) {
+    private suspend fun settleLocked(row: OutboxEntity, givesBackUnproven: Boolean): Boolean {
         val settled = messageRepository.settleRefusedDeletion(
             PlaintextRefusal.laneConversation(row.lane),
             row.targetId,
@@ -237,7 +253,14 @@ public class DeleteMessageHandler @Inject constructor(
             givesBackUnproven = givesBackUnproven,
         )
         if (settled) settledMarks.markSettled(row.cmid)
-        settled
+        return settled
+    }
+
+    private companion object {
+        /** Striped by cmid, process-wide: the drainer's handler and the replay's may be two instances, the lock is not. */
+        val SETTLEMENT_LOCKS = Array(16) { Mutex() }
+
+        fun settlementLock(cmid: String): Mutex = SETTLEMENT_LOCKS[Math.floorMod(cmid.hashCode(), SETTLEMENT_LOCKS.size)]
     }
 }
 

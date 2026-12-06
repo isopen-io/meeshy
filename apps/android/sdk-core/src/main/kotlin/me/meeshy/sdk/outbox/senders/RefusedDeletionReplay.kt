@@ -22,6 +22,7 @@ import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxOwnerSource
 import me.meeshy.sdk.outbox.OutboxState
+import me.meeshy.sdk.outbox.OutboxTerminalRetention
 import me.meeshy.sdk.socket.RealtimeBinding
 import timber.log.Timber
 
@@ -134,3 +135,13 @@ internal abstract class RefusedDeletionModule {
     @IntoSet
     abstract fun replay(binding: RefusedDeletionReplay): RealtimeBinding
 }
+
+/**
+ * Audit F1 (#18909) — a refused deletion whose settlement is not marked still has its message tombstoned on this device,
+ * and its row is the only thing that tells the replay so: the terminal retention keeps it, up to a long bound
+ * ([OutboxTerminalRetention.UNSETTLED_DELETION_BOUND_MS]), instead of collecting it after its ten minutes.
+ */
+internal suspend fun RefusedDeletionMarks.awaitsSettlement(row: OutboxEntity, nowMs: Long): Boolean =
+    row.kind == OutboxKind.DELETE_MESSAGE.name &&
+        row.updatedAt >= nowMs - OutboxTerminalRetention.UNSETTLED_DELETION_BOUND_MS &&
+        !isSettled(row.cmid)

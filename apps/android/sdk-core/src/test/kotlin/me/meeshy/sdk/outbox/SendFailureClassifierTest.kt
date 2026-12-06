@@ -56,7 +56,11 @@ class SendFailureClassifierTest {
         fun reason(error: ApiError) = (SendFailureClassifier.classify(error) as SendResult.PermanentFailure).reason
 
         assertThat(SendFailureClassifier.refusedAsGone(reason(gateway(404, "MESSAGE_NOT_FOUND")))).isTrue()
-        assertThat(SendFailureClassifier.refusedAsGone(reason(gateway(410, "")))).isTrue()
+        assertThat(SendFailureClassifier.refusedAsGone(reason(gateway(410, "MESSAGE_NOT_FOUND")))).isTrue()
+        // Audit A6 : le mot « disparu » est le CODE de la passerelle, jamais le statut seul.
+        listOf(gateway(404, "CONVERSATION_NOT_FOUND"), gateway(410, "CONVERSATION_CLOSED"), gateway(410, "")).forEach { error ->
+            assertThat(SendFailureClassifier.refusedAsGone(reason(error))).isFalse()
+        }
         listOf(400, 403, 413, 415, 422).forEach { status ->
             assertThat(SendFailureClassifier.refusedAsGone(reason(gateway(status)))).isFalse()
         }
