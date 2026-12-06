@@ -55,3 +55,35 @@
   font-weight: 700;
   line-height: 1;
 }
+
+/* LA VILLE D'ORIGINE (spec 2026-12-06) : une zone diffuse, jamais une épingle — la ville, pas un point. */
+.map-origin-zone {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+}
+
+.map-origin-zone__halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1.5px dashed color-mix(in srgb, var(--color-ios-ink-2) 35%, transparent);
+}
+
+.map-origin-zone__label {
+  position: relative;
+  max-width: 100%;
+  padding: 2px 8px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-ios-surface) 88%, transparent);
+  color: var(--color-ios-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px var(--ios-scrim-soft);
+}
