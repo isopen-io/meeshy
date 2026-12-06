@@ -85,3 +85,39 @@ quelque chose.
   de fenêtre, qui est juste. Il a fallu **laisser la fenêtre expirer** (1 300 ms
   de vraie attente) pour modéliser le fait. *Avant d'accuser le code, vérifier que
   le témoin reproduit le mécanisme et pas seulement le symptôme.*
+
+## Deux fois dans le même cycle, le défaut était dans le TÉMOIN — et il se présentait en VERT
+
+La mutation systématique n'a pas seulement mesuré la portée du témoin
+inter-instances. Elle a trouvé **deux défauts du cliquet d'identité de fenêtre**,
+écrit par le même lot, le même jour.
+
+### 1. La TABLE n'est pas la POPULATION
+
+Le cliquet balayait `SOCKET_RATE_LIMITS`. Il portait donc les deux affirmations
+de la leçon 261 : « ces budgets tiennent l'invariant » (vérifiable) et « ce sont
+les budgets du dépôt » — **faux**. **Huit** budgets de production vivent hors de
+la table, déclarés chez leur handler (`socket:comment:*`, `socket:post:*`,
+`socket:e2ee:*`), et ils passent par le MÊME `spend`.
+
+> **J'ai écrit le cliquet d'un lot sur la table que le lot avait sous les yeux,
+> pas sur la population que le lot gouverne.** Le code porté était juste ; la
+> garde était trop étroite — et une garde trop étroite est VERTE.
+
+### 2. L'instrument dédoublonnait par la clé dont il testait l'unicité
+
+Une fois élargi au balayage du source, le cliquet a reçu deux mutations. « Un
+budget hors table sous la seconde » l'a fait rougir. « Un budget hors table qui
+reprend le préfixe d'un budget de la table » **est passée VERTE** : le relevé
+était une `Map` clé par `keyPrefix`, donc la collision **écrasait** l'entrée
+qu'elle devait révéler, et le survivant appartenait au fichier que le filtre
+excluait.
+
+> **Un instrument qui NORMALISE la propriété qu'il mesure ne la mesure plus.**
+> Un relevé qui cherche des doublons est une LISTE dédoublonnée par SITE, jamais
+> une carte clé par la propriété cherchée.
+
+C'est l'argument le plus concret pour la mutation systématique : **elle est le
+seul instrument qui interroge l'instrument.** Les deux défauts ci-dessus étaient
+invisibles à la relecture — ils rendaient des verts sur un code juste, ce qui est
+exactement ce qu'on espère voir.
