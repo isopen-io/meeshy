@@ -1,7 +1,8 @@
-# Cycle 242 — `dev` était rouge depuis quatre heures pour un `if` de trois mots, et l'issue désignait la mauvaise porte (#22298)
+# Cycle 242 — `dev` était rouge depuis quatre heures pour un `if` de trois mots ; l'issue désignait la mauvaise porte, et mon correctif en ouvrait une pire (#22298, #22343)
 
 **Date** : 2026-12-06 · **Branche** : `claude/exciting-planck-5rssij` ·
-**Issue** : #22298 · **Milestone** : #321 · **Suivi ouvert** : #22338 ·
+**Issues** : #22298, #22343 (trouvée par ce lot) · **Milestone** : #321 ·
+**PR** : #22342 · **Suivi ouvert** : #22338 ·
 **Instruit par** : cycles 240 et 241 (vérifier ce que l'issue AFFIRME), #5888
 (l'autre porte du même hook), #9509 (les fuites inter-fichiers)
 
@@ -108,6 +109,52 @@ région `role="status"` qui n'existe plus n'a pas de destinataire, la jeter est
 la seule issue juste, et la jeter ici dispense les hôtes d'y penser
 (CLAUDE.md § 12 — la complexité se paie dans le code).
 
+## Le correctif, tel qu'il était écrit, ouvrait une porte PIRE (#22343)
+
+Première rédaction : `useRef(true)`, drapeau posé à `false` par le nettoyage.
+`apps/web/src/main.tsx:165` monte l'application sous **`<StrictMode>`**, qui
+joue délibérément MONTAGE → NETTOYAGE → REMONTAGE sur chaque effet.
+
+Le nettoyage passait donc le drapeau à `false` **avant la première
+interaction**, et rien ne le relevait :
+
+```
+(fail) sous StrictMode, une annonce se lit toujours
+  Expected: "Message envoyé" · Received: ""
+```
+
+**`announce` inerte sur un composant VIVANT : plus un lecteur d'écran
+n'entendait « Message envoyé », « Message copié » ni un seul refus, sur les
+quarante hôtes à la fois.** Un défaut pire que l'erreur de CI corrigée, et
+invisible en production — où `StrictMode` est absent.
+
+> **`useRef(true)` ne s'initialise qu'UNE fois dans la vie du composant ; le
+> nettoyage, lui, peut se jouer plusieurs fois. La valeur initiale n'est donc
+> pas une ré-initialisation.** Un drapeau de montage a DEUX écritures, et le
+> corps de l'effet est le site de celle qui compte. Détail :
+> `tasks/lessons/un-drapeau-de-montage-a-deux-ecritures-et-la-valeur-initiale-n-en-est-pas-une.md`.
+
+### Et le même mécanisme cassait déjà un AUTRE site, en silence
+
+`grep -rln 'mountedRef.current = false' apps/web/src` rend **deux** fichiers de
+production. Le second, `use-compose-language.ts`, portait le défaut
+**préexistant**, avec le symptôme OPPOSÉ : sa garde de péremption
+(`if (!mountedRef.current || generationRef.current !== generation) return`)
+jetait **chaque** verdict du détecteur. En développement, la pastille de langue
+du composeur ne bougeait **jamais**, le verrou de `COMPOSE_LOCK_WORDS` ne se
+posait jamais, la langue détectée n'était jamais adoptée.
+
+Pourquoi il a tenu : **le défaut n'existe que dans le régime où personne ne
+mesure.** Les 16 témoins du fichier montaient leur hôte NU et étaient tous
+verts ; la suite entière du web (39 256 témoins) ne portait, mesuré, **aucun**
+montage sous `StrictMode`. Un régime de rendu est une colonne de la matrice
+cas × plateforme (CLAUDE.md § 13), et cette colonne était vide. **Une colonne
+vide ne rougit jamais.**
+
+Trouvé non par balayage mais en posant au correctif la question du cycle 125 :
+**« qu'est-ce qu'il casse à côté ? »** — deuxième fois dans ce cycle que c'est
+elle qui rend le défaut.
+
 ## Les deux témoins, et pourquoi il en faut deux
 
 Le défaut a deux moitiés : ce qui **RESTE** et ce qui **PART**.
@@ -128,8 +175,9 @@ lecture de trace, que la porte était l'annonce et non l'expiration.
 
 | gate | verdict |
 |---|---|
-| les deux témoins neufs | **rouges sur `dev` nu, verts après le correctif** |
-| `use-live-announcer.test.tsx` | **7/7** (5 témoins hérités intacts) |
+| les **trois** témoins neufs | **rouges chacun sous la mutation qu'il nomme, verts sur l'arbre** |
+| `use-live-announcer.test.tsx` | **8/8** (5 témoins hérités intacts) |
+| `use-compose-language.test.tsx` | **17/17** (16 témoins hérités intacts) |
 | `components/admin/entity-list.test.tsx` — la victime | **19/19** |
 | `tsc --noEmit` (`apps/web`) | **exit 0** |
 | suite ENTIÈRE `apps/web` (`bun test`) | voir § ci-dessous |
@@ -158,6 +206,13 @@ mesuré au cycle 231 — et la preuve finale reste le run `workflow_dispatch`.
   que l'issue AFFIRMAIT** (240 : un bandeau de périmètre périmé ; 241 : la
   prémisse entière, deux fois ; 242 : la porte désignée). Ce n'est plus un
   accident, c'est le coût normal d'un relevé écrit sans ouvrir la ligne.
+- **Aucun autre site de drapeau de montage dans `apps/web`** : les deux
+  fichiers de production que `grep` rend sont tous deux corrigés ici. Mais
+  **la colonne « monté sous `StrictMode` » reste vide partout ailleurs** —
+  aucun autre témoin du web ne monte son hôte sous `StrictMode`, et c'est la
+  dimension qui a laissé passer #22343. Un cliquet y serait plus facile que
+  pour #22338 (le motif est syntaxique : `mountedRef.current = false` sans
+  `= true` dans le même effet) ; à trancher avec #22338, même milestone.
 - **Suivis du cycle 241 intacts** : la divergence de SIGNATURE des doubles
   (`TS2322` musclé par #6160), les deux cliquets du limiteur hors voie de
   parité, **#22130** (à relire sous la règle du cycle 241), C5–C7 de l'audit,
