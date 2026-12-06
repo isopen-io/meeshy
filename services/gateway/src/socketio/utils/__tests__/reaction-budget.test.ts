@@ -21,8 +21,9 @@ const ACTOR = 'user_a';
 const BUDGET = SOCKET_RATE_LIMITS.REACTION_ADD;
 const ALLOWANCE = SOCKET_RATE_LIMITS.REACTION_ADD_REPLAY;
 
-const countOf = (limiter: SocketRateLimiter, config: RateLimitConfig): number =>
-  limiter.getRateLimitInfo(ACTOR, config).count;
+// `getRateLimitInfo` est ASYNCHRONE depuis #21946 : elle lit le magasin partagé.
+const countOf = async (limiter: SocketRateLimiter, config: RateLimitConfig): Promise<number> =>
+  (await limiter.getRateLimitInfo(ACTOR, config)).count;
 
 describe('spendReactionBudget — le débit d\'un geste de réaction et son rendu (#22036)', () => {
   let limiter: SocketRateLimiter;
@@ -42,16 +43,16 @@ describe('spendReactionBudget — le débit d\'un geste de réaction et son rend
     const budget = await spend();
 
     expect(budget.allowed).toBe(true);
-    expect(countOf(limiter, BUDGET)).toBe(1);
+    expect(await countOf(limiter, BUDGET)).toBe(1);
   });
 
   it('UN GESTE IDEMPOTENT REND SON JETON : le seau retombe à zéro', async () => {
     const budget = await spend();
-    expect(countOf(limiter, BUDGET)).toBe(1);
+    expect(await countOf(limiter, BUDGET)).toBe(1);
 
     await budget.rendre();
 
-    expect(countOf(limiter, BUDGET)).toBe(0);
+    expect(await countOf(limiter, BUDGET)).toBe(0);
   });
 
   it('un geste ÉCRIVANT ne rend rien — le rendu n\'est pas automatique', async () => {
@@ -59,7 +60,7 @@ describe('spendReactionBudget — le débit d\'un geste de réaction et son rend
 
     // Pas d'appel à `rendre()` : c'est le site qui SAIT que la base n'a pas
     // bougé qui le décide, jamais ce module.
-    expect(countOf(limiter, BUDGET)).toBe(1);
+    expect(await countOf(limiter, BUDGET)).toBe(1);
   });
 
   it('LE SEAU ENTIER EN GESTES IDEMPOTENTS LAISSE PASSER LE GESTE SUIVANT, qui est NEUF', async () => {
@@ -85,10 +86,10 @@ describe('spendReactionBudget — le débit d\'un geste de réaction et son rend
     const refuse = await spend();
     expect(refuse.allowed).toBe(false);
 
-    const avant = countOf(limiter, BUDGET);
+    const avant = await countOf(limiter, BUDGET);
     await refuse.rendre();
 
-    expect(countOf(limiter, BUDGET)).toBe(avant);
+    expect(await countOf(limiter, BUDGET)).toBe(avant);
   });
 
   it('LE RENDU EST BORNÉ PAR L\'ALLOCATION — au-delà, un geste idempotent paie', async () => {
@@ -98,27 +99,27 @@ describe('spendReactionBudget — le débit d\'un geste de réaction et son rend
       await replay.rendre();
     }
 
-    expect(countOf(limiter, BUDGET)).toBe(0);
-    expect(countOf(limiter, ALLOWANCE)).toBe(ALLOWANCE.maxRequests);
+    expect(await countOf(limiter, BUDGET)).toBe(0);
+    expect(await countOf(limiter, ALLOWANCE)).toBe(ALLOWANCE.maxRequests);
 
     // Allocation épuisée : le comportement redevient EXACTEMENT celui d'avant
     // ce lot — la dégradation est monotone.
     const auDela = await spend();
     await auDela.rendre();
 
-    expect(countOf(limiter, BUDGET)).toBe(1);
+    expect(await countOf(limiter, BUDGET)).toBe(1);
   });
 
   it('un rendu demandé DEUX fois ne rend qu\'un jeton', async () => {
     const a = await spend();
     const b = await spend();
-    expect(countOf(limiter, BUDGET)).toBe(2);
+    expect(await countOf(limiter, BUDGET)).toBe(2);
 
     await a.rendre();
     await a.rendre();
 
     // Le second appel ne doit pas rendre le jeton de `b`.
-    expect(countOf(limiter, BUDGET)).toBe(1);
+    expect(await countOf(limiter, BUDGET)).toBe(1);
   });
 
   /**
@@ -133,20 +134,20 @@ describe('spendReactionBudget — le débit d\'un geste de réaction et son rend
     try {
       jest.setSystemTime(new Date('2026-12-05T12:00:00.000Z'));
       const budget = await spend();
-      expect(countOf(limiter, BUDGET)).toBe(1);
+      expect(await countOf(limiter, BUDGET)).toBe(1);
 
       // La fenêtre expire entre le débit et le rendu : le magasin n'a plus
       // l'entrée qui portait ce jeton.
       jest.setSystemTime(new Date('2026-12-05T12:01:01.000Z'));
       const apresRoulement = await spend();
       expect(apresRoulement.allowed).toBe(true);
-      expect(countOf(limiter, BUDGET)).toBe(1);
+      expect(await countOf(limiter, BUDGET)).toBe(1);
 
       await budget.rendre();
 
       // Créditer ici volerait un jeton à une fenêtre qui ne l'a jamais compté :
       // un rendu échoue en rendant MOINS, jamais en rendant plus.
-      expect(countOf(limiter, BUDGET)).toBe(1);
+      expect(await countOf(limiter, BUDGET)).toBe(1);
     } finally {
       jest.useRealTimers();
     }
@@ -164,6 +165,6 @@ describe('spendReactionBudget — le débit d\'un geste de réaction et son rend
     );
     await retrait.rendre();
 
-    expect(countOf(limiter, SOCKET_RATE_LIMITS.REACTION_REMOVE)).toBe(0);
+    expect(await countOf(limiter, SOCKET_RATE_LIMITS.REACTION_REMOVE)).toBe(0);
   });
 });
