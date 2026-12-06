@@ -227,6 +227,7 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case relationRitualCompleted = "relation:ritual-completed"
     case relationRitualProgress = "relation:ritual-progress"
     case relationRitualStarted = "relation:ritual-started"
+    case relationSettingsChanged = "relation:settings-changed"
     case sleepCleared = "sleep:cleared"
     case sleepUpdated = "sleep:updated"
     case statusCreated = "status:created"
