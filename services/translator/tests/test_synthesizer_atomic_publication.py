@@ -317,3 +317,21 @@ async def test_a_cancelled_resynthesis_leaves_the_served_file_intact_and_no_work
 
     assert os.listdir(_translated(synth)) == ["msg123_en.wav"]
     assert served.read_bytes() == OLD_WAV
+
+
+class SilentBackend:
+    async def synthesize(self, text, language, output_path, **kwargs):
+        return output_path
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("output_format", ["wav", "opus"])
+async def test_a_backend_that_writes_nothing_fails_the_synthesis_and_keeps_the_served_file(synth, output_format):
+    served = _translated(synth) / f"msg123_en.{output_format}"
+    served.write_bytes(OLD_WAV)
+
+    with pytest.raises(RuntimeError):
+        await _resynthesize(synth, SilentBackend(), output_format)
+
+    assert os.listdir(_translated(synth)) == [served.name]
+    assert served.read_bytes() == OLD_WAV
