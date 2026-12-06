@@ -85,7 +85,7 @@ final class ContentLinkCardViewModel: ObservableObject {
                           imageURL: card.media?.imageURL)
         case .post, .reel, .status:
             return .publication(id: card.postId, isReel: card.kind == .reel, authorName: card.author.name,
-                                authorId: card.ownerId, imageURL: card.media?.imageURL)
+                                authorId: card.ownerId, imageURL: card.media?.imageURL, type: card.kind)
         }
     }
 

@@ -75,6 +75,7 @@ import me.meeshy.ui.format.RelativeTimeFormat
 import me.meeshy.ui.format.rememberReaderLocale
 import me.meeshy.ui.format.rememberRelativeTimeStrings
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.elasticPress
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -151,7 +152,7 @@ internal fun ContentLinkCardView(
                 surface.combinedClickable(onClickLabel = hint, onLongClick = onLongPress, onClick = onOpen)
             }
         }
-    Column(modifier = modifier.cardSurface(tokens)) {
+    Column(modifier = modifier.elasticPress().cardSurface(tokens)) {
         Box(Modifier.fillMaxWidth()) {
             Box(
                 modifier = opens.clearAndSetSemantics {
@@ -233,8 +234,8 @@ internal fun ContentLinkCardSkeleton(modifier: Modifier = Modifier, type: PostTy
     }
 }
 
-/** La hauteur de la face attendue, devinée d'après le lien (planche § 7.5) : 260 pour un réel ou une story, sinon 160. */
-internal fun skeletonFaceHeight(type: PostType?): Dp = if (type == PostType.REEL || type == PostType.STORY) 260.dp else 160.dp
+/** La hauteur de la face attendue, devinée d'après le lien (planche § 7.5) : 420 pour un réel ou une story, sinon 210 (#22421). */
+internal fun skeletonFaceHeight(type: PostType?): Dp = if (type == PostType.REEL || type == PostType.STORY) 420.dp else 210.dp
 
 /** Le contenu n'est plus servi au lecteur : une ligne atténuée, sans porte, qui ne répète jamais le lien. */
 @Composable

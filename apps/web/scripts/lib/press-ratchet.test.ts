@@ -87,7 +87,7 @@ const sourcesOfTree = () =>
  * « rôle · membres » d'une communauté s'enfoncent à l'appui : 749 sur l'arbre fusionné avec dev (30fd292773).
  * Les liens (#21955) réunis à dev : 718 et 11 sur l'arbre fusionné avec dev (b81bce3a2c).
  */
-const PLAFOND = { mute: 718, durations: 11 } as const;
+const PLAFOND = { mute: 717, durations: 11 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
