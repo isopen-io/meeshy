@@ -3,8 +3,6 @@
 <resources>
     <string name="game_concept_use_question">Come usarlo?</string>
     <string name="game2_showcase_empty">Ancora nessun trofeo: qui si sistemano coppe, Rinascita e Fiamma.</string>
-    <string name="game2_showcase_visibility_hint">Un visitatore vede solo il mese in cui l’hai ottenuto, mai la data esatta.</string>
-    <string name="game2_atlas_empty">Ancora nessun timbro: scrivi in un’altra lingua.</string>
     <string name="game2_atlas_privacy">Privato per impostazione predefinita: il gioco conserva la lingua e la data, mai l’interlocutore né la conversazione.</string>
     <string name="game2_league_pseudonym_invalid">Non valido.</string>
     <string name="game_rules_2_body">Il tuo livello si legge sulla tua luce: un milione di scintille fanno il livello 100.</string>
@@ -23,14 +21,12 @@
     <string name="game_notebook_empty">Ogni segno dei tuoi antenati può diventare qui una foto.</string>
     <string name="game_error_league_pseudonym_invalid">Non valido.</string>
     <string name="game2_league_pseudonym_hint_change">Da 3 a 20 caratteri (lettere, cifre, . - _). Né il tuo nome né il tuo nome utente.</string>
-    <string name="game_concept_level_what">Il tuo livello è il numero al centro del tuo anello: si legge sulla tua luce.</string>
     <string name="game_concept_flame_use">Una Lucerna la custodisce per un giorno di assenza.</string>
     <string name="game_concept_missions_use">Apri un atto per vedere a che punto sei. Puoi cambiarne uno al giorno con una Meesh.</string>
     <string name="game2_prestige_confirm_access">Il tuo torneo e la tua alleanza restano aperti.</string>
     <string name="game2_league_pseudonym_drawn">Il tuo nome di torneo è estratto a sorte e cambia a ogni viaggio.</string>
     <string name="game2_league_snapshot">Classifica fissata ogni giorno alle 4: nessuno vede chi sta giocando ora. Solo la tua riga è in diretta.</string>
     <string name="game2_season_how">Atti e alleanze ti fanno avanzare di qualche passo. Tutto il viaggio è gratuito.</string>
-    <string name="game2_settings_celebrations_switch">Segni degli antenati</string>
     <string name="game_guide_step_welcome_what">Il gioco in sette carte</string>
     <string name="game_guide_more">Cosa significa questo momento?</string>
     <string name="game_progression_empty">La tua prima medaglia si accende al primo gesto.</string>
@@ -38,7 +34,6 @@
     <string name="game_photo_camera_unsupported">Questo dispositivo non consente la fotocamera qui.</string>
     <string name="game_photo_camera_unavailable">La fotocamera non è disponibile.</string>
     <string name="game_mint_blocked_debt_plain">Un’ombra vela la tua luce: le tue prossime scintille la dissiperanno, poi potrai coniare.</string>
-    <string name="game_sparks_cumul_record">%1$s in quest’Era · %2$s in tutto</string>
     <string name="game2_settings_hidden_body">Il gioco sparisce da questo dispositivo e si chiude agli altri.</string>
     <string name="game2_settings_hidden_question">Cosa chiude il nascondere?</string>
     <string name="game2_settings_hidden_effects">Nasconde il gioco su questo dispositivo, chiude trofei, rango, Eredità e Atlante agli altri, ti toglie dal torneo pubblico. Scintille e trofei restano custoditi.</string>

@@ -126,6 +126,7 @@
     <string name="composer_publish_as_storyPostAndReel">Pubblica storia, post e reel</string>
     <string name="composer_publish_format_unsupported">Questo formato non può ancora essere pubblicato da qui</string>
     <string name="composer_rail_background">Scegli uno sfondo</string>
+    <string name="composer_rail_camera">Fotocamera</string>
     <string name="composer_rail_hashtag">Aggiungi un hashtag</string>
     <string name="composer_rail_media">Aggiungi un media</string>
     <string name="composer_rail_mention">Menziona qualcuno</string>
@@ -166,6 +167,7 @@
     <string name="composer_socle_audience">Pubblico</string>
     <string name="composer_socle_blocked_audience">Scegli almeno una persona per pubblicare</string>
     <string name="composer_socle_publish">Pubblica</string>
+    <string name="composer_socle_publish_in_progress">Pubblicazione in corso</string>
     <string name="composer_sound_background_a11y">Suono di sottofondo</string>
     <string name="composer_text_frame_cloud">Nuvola</string>
     <string name="composer_text_frame_diamond">Rombo</string>

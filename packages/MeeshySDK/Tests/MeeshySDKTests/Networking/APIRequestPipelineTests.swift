@@ -288,6 +288,21 @@ final class APIRequestPipelineTests: XCTestCase {
         XCTAssertEqual(rejection.code, CommunityAdditionBudget.refusalCode)
     }
 
+    func test_classify_409_communityAdditionTooMany_keepsItsCodeAndLimit_onAnOpaqueAddress() {
+        let body = #"{"success":false,"error":"Un même geste ne peut pas ajouter plus de 30 personnes","code":"COMMUNITY_ADDITION_TOO_MANY_ENTRANTS","limit":30}"#
+        guard case MeeshyError.rejected(let rejection)? = thrown(classify(status: 409, body: body)) else {
+            return XCTFail("le refus d'un geste trop gros doit garder son code et son plafond (#22208)")
+        }
+        XCTAssertEqual(rejection.statusCode, 409)
+        XCTAssertEqual(rejection.code, CommunityAdditionBudget.tooManyCode)
+        XCTAssertEqual(rejection.limit, 30)
+    }
+
+    func test_classify_409_otherCode_onAnOpaqueAddress_staysAServerError() {
+        let body = #"{"success":false,"error":"Identifiant déjà pris","code":"IDENTIFIER_TAKEN"}"#
+        XCTAssertEqual(serverParts(thrown(classify(status: 409, body: body)))?.status, 409)
+    }
+
     func test_classify_bare429_isTooManyRequests() {
         let error = thrown(classify(status: 429))
         XCTAssertEqual(serverParts(error)?.status, 429)

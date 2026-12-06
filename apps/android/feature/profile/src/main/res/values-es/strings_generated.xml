@@ -60,11 +60,14 @@
     <string name="profile_report_quick_reason_violence">Violencia</string>
     <string name="profile_save">Guardar</string>
     <string name="profile_save_error">Error al guardar</string>
+    <string name="profile_saved_content_bookmarks">Publicaciones guardadas</string>
+    <string name="profile_saved_content_starred">Mensajes destacados</string>
     <string name="profile_section_actions">Acciones</string>
     <string name="profile_section_contact">CONTACTO</string>
     <string name="profile_section_identity">IDENTIDAD</string>
     <string name="profile_section_member_since">MIEMBRO DESDE</string>
     <string name="profile_section_requests">SOLICITUDES</string>
+    <string name="profile_section_saved_content">MIS CONTENIDOS</string>
     <string name="profile_section_stats">ESTADÍSTICAS</string>
     <string name="profile_share_send">Compartir</string>
     <string name="profile_stat_conversations">Conversaciones</string>

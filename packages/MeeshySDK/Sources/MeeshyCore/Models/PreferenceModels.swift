@@ -294,6 +294,14 @@ public struct UserNotificationPreferences: Codable, Equatable, Sendable {
         get { talkieEnabled ?? true }
         set { talkieEnabled = newValue }
     }
+    /// « Recevoir les invitations « ensemble » » (`notification.togetherEnabled`, #17023, #17988) — `togetherReception`
+    /// refuse les invitations à regarder ou écouter ensemble quand il est `false`. `nil` = jamais appris, absent du corps
+    /// envoyé (même règle que `bringEnabled`). L'écran lit `receivesTogether`.
+    public var togetherEnabled: Bool?
+    public var receivesTogether: Bool {
+        get { togetherEnabled ?? true }
+        set { togetherEnabled = newValue }
+    }
     /// « Batterie de mes proches » (`notification.deviceBatteryEnabled`, #14147) — le push `device_battery`.
     /// `nil` = jamais appris, absent du corps envoyé (même règle que `bringEnabled`). L'écran lit
     /// `receivesDeviceBattery`. Ne coupe que le PUSH : la SyncPill et l'icône d'état suivent le mode de chaque
@@ -356,7 +364,7 @@ public struct UserNotificationPreferences: Codable, Equatable, Sendable {
         postLikeEnabled: Bool = true, postCommentEnabled: Bool = true, postRepostEnabled: Bool = true,
         storyReactionEnabled: Bool = true, commentReplyEnabled: Bool = true, commentLikeEnabled: Bool = true,
         friendContentEnabled: Bool = true, contactActivityEnabled: Bool = true, gameEnabled: Bool = true,
-        bringEnabled: Bool? = nil, talkieEnabled: Bool? = nil, deviceBatteryEnabled: Bool? = nil, deviceUnreachableEnabled: Bool? = nil, bloodProximityEnabled: Bool? = nil, dndEnabled: Bool = false, dndStartTime: String = "22:00", dndEndTime: String = "08:00", dndDays: [DndDay] = [],
+        bringEnabled: Bool? = nil, talkieEnabled: Bool? = nil, togetherEnabled: Bool? = nil, deviceBatteryEnabled: Bool? = nil, deviceUnreachableEnabled: Bool? = nil, bloodProximityEnabled: Bool? = nil, dndEnabled: Bool = false, dndStartTime: String = "22:00", dndEndTime: String = "08:00", dndDays: [DndDay] = [],
         dndUtcOffsetMinutes: Int = 0,
         showPreview: Bool = true, showSenderName: Bool = true, groupNotifications: Bool = true,
         notificationBadgeEnabled: Bool = true, extras: [String: CodableValue] = [:]
@@ -378,6 +386,7 @@ public struct UserNotificationPreferences: Codable, Equatable, Sendable {
         self.gameEnabled = gameEnabled
         self.bringEnabled = bringEnabled
         self.talkieEnabled = talkieEnabled
+        self.togetherEnabled = togetherEnabled
         self.deviceBatteryEnabled = deviceBatteryEnabled
         self.deviceUnreachableEnabled = deviceUnreachableEnabled
         self.bloodProximityEnabled = bloodProximityEnabled
@@ -395,7 +404,7 @@ public struct UserNotificationPreferences: Codable, Equatable, Sendable {
         case contactRequestEnabled, groupInviteEnabled, memberJoinedEnabled, memberLeftEnabled
         case postLikeEnabled, postCommentEnabled, postRepostEnabled, storyReactionEnabled
         case commentReplyEnabled, commentLikeEnabled, friendContentEnabled, contactActivityEnabled, gameEnabled
-        case bringEnabled, talkieEnabled, deviceBatteryEnabled, deviceUnreachableEnabled, bloodProximityEnabled
+        case bringEnabled, talkieEnabled, togetherEnabled, deviceBatteryEnabled, deviceUnreachableEnabled, bloodProximityEnabled
         case dndEnabled, dndStartTime, dndEndTime, dndDays, dndUtcOffsetMinutes
         case showPreview, showSenderName, groupNotifications, notificationBadgeEnabled
         case extras
@@ -431,6 +440,7 @@ public struct UserNotificationPreferences: Codable, Equatable, Sendable {
         gameEnabled = try c.decodeIfPresent(Bool.self, forKey: .gameEnabled) ?? Self.defaults.gameEnabled
         bringEnabled = try c.decodeIfPresent(Bool.self, forKey: .bringEnabled)
         talkieEnabled = try c.decodeIfPresent(Bool.self, forKey: .talkieEnabled)
+        togetherEnabled = try c.decodeIfPresent(Bool.self, forKey: .togetherEnabled)
         deviceBatteryEnabled = try c.decodeIfPresent(Bool.self, forKey: .deviceBatteryEnabled)
         deviceUnreachableEnabled = try c.decodeIfPresent(Bool.self, forKey: .deviceUnreachableEnabled)
         bloodProximityEnabled = try c.decodeIfPresent(Bool.self, forKey: .bloodProximityEnabled)

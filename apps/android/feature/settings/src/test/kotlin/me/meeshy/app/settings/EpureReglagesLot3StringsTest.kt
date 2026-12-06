@@ -48,16 +48,9 @@ class EpureReglagesLot3StringsTest {
     }
 
     @Test
-    fun `the share links row says what a link is for at rest`() {
-        assertThat(Tree.entriesOf(null).getValue("settings_share_links_orientation").text)
-            .isEqualTo("Invite people with a link: choose what they can do, for how long and how many can join.")
-        assertThat(fr("settings_share_links_orientation"))
-            .isEqualTo("Invitez avec un lien : choisissez ce que les invités peuvent faire, pour combien de temps et combien peuvent rejoindre.")
-        Tree.locales.filter { it != "fr" }.forEach { locale ->
-            assertWithMessage("orientation copiée du français en $locale")
-                .that(Tree.entriesOf(locale).getValue("settings_share_links_orientation").text)
-                .isNotEqualTo(Tree.entriesOf("fr").getValue("settings_share_links_orientation").text)
-        }
+    fun `the share links row left the Settings with its sentence - the links live in the Links hub (#22322)`() {
+        assertThat(Tree.entriesOf(null).keys).doesNotContain("settings_share_links_orientation")
+        assertThat(Tree.entriesOf(null).keys).doesNotContain("settings_share_links")
     }
 
     @Test

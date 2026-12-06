@@ -70,6 +70,7 @@ const arCommunityMembership = {
   'community.conversations.add.empty': 'لا توجد محادثة لإضافتها.',
   'community.conversations.add.done': 'تمت إضافة المحادثة.',
   'community.conversations.add.failed': 'تعذّرت الإضافة. حاول مرة أخرى.',
+  'community.conversations.add.tooMany': 'يمكن أن ينضم {limit} شخصًا على الأكثر إلى مجتمع دفعة واحدة.',
   'community.conversations.add.refused': 'لا يمكنك إضافة هذه المحادثة.',
   'community.conversations.add.search': 'ابحث عن محادثة',
   'community.conversations.add.otherCommunity': 'مجتمع آخر',
@@ -100,6 +101,9 @@ const arCommunityMembership = {
   'community.members.requests.gone': "تمت معالجة هذا الطلب بالفعل.",
   'community.members.requests.accepted': "أصبح {name} عضوًا في المجتمع.",
   'community.members.requests.more': "عرض المزيد من الطلبات",
+  'community.report.open': "الإبلاغ عن المجتمع",
+  'community.report.title': "لماذا تبلغ عن هذا المجتمع؟",
+  'community.report.notFound': "تعذّر العثور على هذا المجتمع.",
 } as const satisfies CommunityMembershipCatalog;
 
 export default arCommunityMembership;

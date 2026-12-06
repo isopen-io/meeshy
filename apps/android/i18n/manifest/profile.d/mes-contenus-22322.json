@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:profile": {
+      "resDir": "feature/profile/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "profile.section.saved_content",
+          "androidName": "profile_section_saved_content",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.tools.starred",
+          "androidName": "profile_saved_content_starred",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.tools.bookmarks",
+          "androidName": "profile_saved_content_bookmarks",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

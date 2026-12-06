@@ -70,6 +70,7 @@ const esCommunityMembership = {
   'community.conversations.add.empty': 'No hay ninguna conversación que añadir.',
   'community.conversations.add.done': 'Conversación añadida.',
   'community.conversations.add.failed': 'No se pudo añadir. Inténtalo de nuevo.',
+  'community.conversations.add.tooMany': 'Como máximo {limit} personas pueden entrar a la vez en una comunidad.',
   'community.conversations.add.refused': 'No puedes añadir esta conversación.',
   'community.conversations.add.search': 'Buscar una conversación',
   'community.conversations.add.otherCommunity': 'Otra comunidad',
@@ -100,6 +101,9 @@ const esCommunityMembership = {
   'community.members.requests.gone': "Esta solicitud ya fue atendida.",
   'community.members.requests.accepted': "{name} ya forma parte de la comunidad.",
   'community.members.requests.more': "Ver más solicitudes",
+  'community.report.open': "Denunciar la comunidad",
+  'community.report.title': "¿Por qué denuncias esta comunidad?",
+  'community.report.notFound': "No se encuentra esta comunidad.",
 } as const satisfies CommunityMembershipCatalog;
 
 export default esCommunityMembership;

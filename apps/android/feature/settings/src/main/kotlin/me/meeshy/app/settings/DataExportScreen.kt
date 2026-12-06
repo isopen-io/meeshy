@@ -112,7 +112,7 @@ fun DataExportScreen(
             ) {
                 InfoCard()
                 FormatSection(selected = state.format, onSelect = viewModel::setFormat)
-                ContentSection(
+                DataExportContentSection(
                     includeMessages = state.includeMessages,
                     includeContacts = state.includeContacts,
                     onToggleMessages = viewModel::toggleMessages,
@@ -257,8 +257,9 @@ private fun FormatSection(selected: ExportFormat, onSelect: (ExportFormat) -> Un
     }
 }
 
+/** Le contenu de l'export (iOS `DataExportView`) : le profil part toujours, sans interrupteur figé. */
 @Composable
-private fun ContentSection(
+internal fun DataExportContentSection(
     includeMessages: Boolean,
     includeContacts: Boolean,
     onToggleMessages: () -> Unit,
@@ -266,12 +267,6 @@ private fun ContentSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         SectionLabel(stringResource(R.string.data_export_section_content))
-        ToggleRow(
-            label = stringResource(R.string.data_export_content_profile),
-            checked = true,
-            enabled = false,
-            onToggle = {},
-        )
         ToggleRow(
             label = stringResource(R.string.data_export_content_messages),
             checked = includeMessages,

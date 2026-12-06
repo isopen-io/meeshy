@@ -7,6 +7,7 @@ import type { PickedSticker } from '@/components/composer-sticker-sheet';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { MentionFieldPanel } from '@/components/mention-suggestions';
+import { dailyGestureLimitText, type DailyGestureLimit } from '@/lib/api/daily-gesture-limit';
 import { COMMENT_MAX_LENGTH } from '@/lib/api/publication-comments';
 import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
 
@@ -96,7 +97,16 @@ function useComposerWriting(
   return writing;
 }
 
-export type CommentComposerResult = { readonly ok: boolean; readonly message?: InterfaceCatalogKey | undefined };
+export type CommentComposerResult = {
+  readonly ok: boolean;
+  readonly message?: InterfaceCatalogKey | undefined;
+  /** La limite du jour atteinte (#9670) : sa phrase porte l'heure de reprise, que `message` (sans heure) ne dit pas. */
+  readonly dailyLimit?: DailyGestureLimit | undefined;
+};
+
+/** Ce que le composeur DIT d'une issue — la limite du jour avec son heure, sinon la clé servie. */
+const noticeTextOf = (language: InterfaceLanguage, message: InterfaceCatalogKey, dailyLimit: DailyGestureLimit | undefined): string =>
+  dailyLimit === undefined ? translate(language, message as 'comment.send.error') : dailyGestureLimitText(language, dailyLimit);
 
 /** CE QUE LE COMPOSEUR A À DIRE, et de quelle encre — `refused` a perdu le
  * texte (il est rendu au champ) ; `unconfirmed` l'a posé sans confirmation. */
@@ -308,7 +318,7 @@ export function CommentComposer({
     setSending(false);
     if (result.message !== undefined) {
       setNotice({
-        text: translate(language, result.message as 'comment.send.error'),
+        text: noticeTextOf(language, result.message, result.dailyLimit),
         issue: result.ok ? 'unconfirmed' : 'refused',
       });
     }
@@ -341,7 +351,7 @@ export function CommentComposer({
       setNotice(null);
       const result = await onSendSticker(picked);
       if (result.message === undefined) return;
-      setNotice({ text: translate(language, result.message), issue: result.ok ? 'unconfirmed' : 'refused' });
+      setNotice({ text: noticeTextOf(language, result.message, result.dailyLimit), issue: result.ok ? 'unconfirmed' : 'refused' });
     },
     [onSendSticker, language],
   );

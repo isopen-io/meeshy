@@ -54,7 +54,7 @@
     <string name="feed_notice_translation_failed">Übersetzungsfehler</string>
     <string name="feed_pending_already_sent">Dieser Beitrag wurde gerade gesendet. Lösche ihn, sobald er online ist.</string>
     <string name="feed_pending_cancel_send">Senden abbrechen</string>
-    <string name="feed_pending_chip">Ausstehend</string>
+    <string name="feed_pending_chip">Wartet</string>
     <string name="feed_pending_retry_failed">Dieser Vorgang konnte nicht wiederholt werden.</string>
     <string name="feed_pending_retry_started">Neuer Versuch …</string>
     <string name="feed_pending_waiting">Wartet auf Versand</string>
