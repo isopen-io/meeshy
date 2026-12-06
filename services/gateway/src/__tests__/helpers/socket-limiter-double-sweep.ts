@@ -75,7 +75,7 @@ const SPECIFICATEUR = /socket-rate-limiter(?:\.js)?$/;
 
 const APPEL_JEST_MOCK = /jest\.mock\(\s*(['"])([^'"]+)\1\s*,/g;
 
-export type VerdictDouble = 'conforme' | 'reenumere';
+export type VerdictDouble = 'conforme' | 'table-reenumeree' | 'instance-reenumeree';
 
 export type SiteDouble = {
   readonly fichier: string;
@@ -136,16 +136,71 @@ export function balayerDoublesDuLimiteur(racine: string): SiteDouble[] {
       sites.push({
         fichier: relative(racine, fichier),
         specificateur,
-        verdict: corps.includes('limiterModuleDouble') ? 'conforme' : 'reenumere',
+        verdict: verdictDeFabrique(corps),
       });
     }
   }
   return sites;
 }
 
+/**
+ * Le verdict d'UNE fabrique, sur un discriminant en DEUX parties — une par
+ * niveau de perte.
+ *
+ * ## Ce qui est CONFORME, et pourquoi ce n'est pas « seulement la forme à la racine »
+ *
+ * Le premier jet de ce balayage n'admettait que `limiterModuleDouble`, et il
+ * s'est trompé sur le site le plus intéressant du dépôt :
+ * `reaction-replay-budget-22036.test.ts` monte le VRAI limiteur
+ * (`new actual.SocketRateLimiter()`, partagé par les quatre handlers) pour
+ * prouver le comportement de budget réel. Il ne réénumère RIEN — c'est la forme
+ * la plus fidèle qui existe — et la règle d'avant lui ordonnait de passer à un
+ * faux.
+ *
+ * > **Un cliquet qui prescrit une FORME au lieu d'interdire un DÉFAUT finit par
+ * > interdire mieux que ce qu'il prescrit.** Le défaut est la RÉÉNUMÉRATION, pas
+ * > l'absence d'un helper : le discriminant nomme donc les deux objets écrits à
+ * > la main, et laisse passer tout ce qui dérive du module réel.
+ *
+ * ## Sa limite, écrite parce qu'un cliquet dont la limite ne l'est pas se lit comme complet
+ *
+ * Il juge la FABRIQUE, pas le fichier. Une instance écrite à la main dans la
+ * portée du dessus (`const faux = jest.fn(() => ({ checkLimit … }))`, rendue par
+ * `getSocketRateLimiter: () => faux()`) échappe au second volet : ce que la
+ * fabrique rend n'est alors pas décidable statiquement, et deviner y
+ * fabriquerait des verdicts (§ CLAUDE.md, « il PUBLIE ce qu'il ne sait pas
+ * juger »). Les deux sites du dépôt qui avaient cette forme sont convertis par
+ * #22029 ; le jour où un troisième apparaît, c'est la relecture de la PR qui
+ * l'attrape, pas ce balayage.
+ */
+export function verdictDeFabrique(corps: string): VerdictDouble {
+  // L'ORDRE compte, et c'est une mutation de ce lot qui l'a montré : tester
+  // d'abord `limiterModuleDouble` rendait `conforme` AVANT de regarder la
+  // table, si bien qu'une réénumération passée par le point d'extension
+  // `module:` restait invisible. Un cliquet qui reconnaît une forme CONFORME
+  // avant de chercher le DÉFAUT se laisse contourner par sa propre échappatoire.
+  if (/SOCKET_RATE_LIMITS\s*:\s*\{/.test(corps)) return 'table-reenumeree';
+  // Le VRAI limiteur, instancié depuis `requireActual`, est la forme la plus
+  // fidèle qui existe : elle ne modélise rien, elle EST le limiteur. Elle nomme
+  // pourtant les deux fabriques — pour leur faire rendre le même objet partagé
+  // — donc l'exemption est explicite, et bornée à `new …SocketRateLimiter()`.
+  if (/new\s+[A-Za-z_][A-Za-z0-9_.]*\.SocketRateLimiter\s*\(/.test(corps)) return 'conforme';
+  // Le second volet nomme les deux FABRIQUES, pas la méthode `checkLimit` : un
+  // premier jet cherchait `checkLimit:` et accusait les quatre suites de #22036,
+  // qui exposent un `checkLimit` ESPIONNÉ par le point d'extension `instance:`.
+  // Surcharger UN membre d'une instance dérivée n'est pas la réénumérer — seul
+  // un objet qui se SUBSTITUE à l'instance l'est, et cela se voit à ce que la
+  // fabrique nomme elle-même `getSocketRateLimiter` ou `SocketRateLimiter`,
+  // que `limiterModuleDouble` pose à sa place.
+  if (/(?<![A-Za-z0-9_])(?:getSocketRateLimiter|SocketRateLimiter)\s*:/.test(corps)) {
+    return 'instance-reenumeree';
+  }
+  return 'conforme';
+}
+
 /** Les sites qui réénumèrent — l'inventaire que le cliquet exige VIDE. */
 export function doublesQuiReenumerent(racine: string): readonly SiteDouble[] {
-  return balayerDoublesDuLimiteur(racine).filter((s) => s.verdict === 'reenumere');
+  return balayerDoublesDuLimiteur(racine).filter((s) => s.verdict !== 'conforme');
 }
 
 /**
@@ -161,10 +216,16 @@ export function methodesPubliquesDuLimiteur(cheminDuModule: string): readonly st
   const source = readFileSync(cheminDuModule, 'utf8');
   const debut = source.indexOf('export class SocketRateLimiter');
   if (debut < 0) throw new Error('classe SocketRateLimiter introuvable — le balayage regarde le mauvais fichier');
-  const corps = source.slice(debut);
+  // Borné à la ligne `}` de colonne 0 qui FERME la classe : sans elle, le
+  // balayage lit les fonctions de module qui la suivent et compte `if` parmi
+  // les méthodes (mesuré en écrivant ce fichier).
+  const apres = source.slice(debut);
+  const fin = apres.search(/^\}/m);
+  const corps = fin < 0 ? apres : apres.slice(0, fin);
+  const MOTS_DE_CONTROLE = new Set(['constructor', 'if', 'for', 'while', 'switch', 'catch', 'return']);
   const noms = new Set<string>();
   for (const m of corps.matchAll(/^ {2}(?!private |static |\/)(?:public )?(?:async )?([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/gm)) {
-    if (m[1] !== 'constructor') noms.add(m[1]);
+    if (!MOTS_DE_CONTROLE.has(m[1])) noms.add(m[1]);
   }
   return [...noms].sort();
 }

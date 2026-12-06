@@ -48,6 +48,7 @@ import {
   balayerDoublesDuLimiteur,
   doublesQuiReenumerent,
   methodesPubliquesDuLimiteur,
+  verdictDeFabrique,
 } from '../helpers/socket-limiter-double-sweep';
 import { limiterModuleDouble } from '../helpers/socket-rate-limiter-double';
 
@@ -70,6 +71,33 @@ describe('Les doubles de socket-rate-limiter DÉRIVENT leur complétude (#22029)
   it('AUCUNE fabrique ne réénumère la table ni l’instance — inventaire VIDE', () => {
     const fautifs = doublesQuiReenumerent(SRC).map((s) => s.fichier);
     expect(fautifs).toEqual([]);
+  });
+
+  it('une réénumération passée par le point d’extension `module:` est VUE', () => {
+    // Trouvé par une mutation de ce lot : le discriminant rendait `conforme`
+    // dès qu'il voyait `limiterModuleDouble`, AVANT de chercher la table. Un
+    // cliquet qui reconnaît une forme conforme avant de chercher le défaut se
+    // laisse contourner par sa propre échappatoire.
+    const corps = `limiterModuleDouble({ module: { SOCKET_RATE_LIMITS: { MESSAGE_SEND: {} } } })`;
+    expect(verdictDeFabrique(corps)).toBe('table-reenumeree');
+  });
+
+  it('surcharger UN membre espionné par `instance:` n’est PAS une réénumération', () => {
+    // Un premier jet cherchait `checkLimit:` et accusait les quatre suites de
+    // #22036, qui exposent légitimement un `checkLimit` espionné.
+    const corps = `limiterModuleDouble({ probes: { allowed: f }, instance: { checkLimit: espion } })`;
+    expect(verdictDeFabrique(corps)).toBe('conforme');
+  });
+
+  it('monter le VRAI limiteur est conforme — c’est la forme la plus fidèle', () => {
+    const corps = `const a = jest.requireActual('x'); const shared = new a.SocketRateLimiter();
+      return { ...a, SocketRateLimiter: jest.fn(() => shared), getSocketRateLimiter: () => shared };`;
+    expect(verdictDeFabrique(corps)).toBe('conforme');
+  });
+
+  it('un objet qui se SUBSTITUE à l’instance est vu, dans les deux fabriques', () => {
+    expect(verdictDeFabrique(`({ getSocketRateLimiter: () => ({ checkLimit: f }) })`)).toBe('instance-reenumeree');
+    expect(verdictDeFabrique(`({ SocketRateLimiter: jest.fn(() => ({ checkLimit: f })) })`)).toBe('instance-reenumeree');
   });
 
   it('le double rend TOUTES les méthodes publiques du limiteur, dérivées de sa source', () => {
