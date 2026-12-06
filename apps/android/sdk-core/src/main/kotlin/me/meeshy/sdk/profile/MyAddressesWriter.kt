@@ -1,8 +1,12 @@
 package me.meeshy.sdk.profile
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import me.meeshy.sdk.model.profile.MY_ADDRESS_MAX_COUNT
@@ -17,6 +21,10 @@ import me.meeshy.sdk.net.apiCall
 import me.meeshy.sdk.net.routes.ApiRoutesUsers
 import me.meeshy.sdk.outbox.OutboxFailureClass
 import me.meeshy.sdk.outbox.OutboxResultClassifier
+import me.meeshy.sdk.session.AccountClosedException
+import me.meeshy.sdk.session.AccountFence
+import me.meeshy.sdk.session.AccountTicket
+import me.meeshy.sdk.session.withAccountTicket
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -46,9 +54,15 @@ sealed interface MyAddressWrite {
     data class Refused(val reason: MyAddressRefusal) : MyAddressWrite
 }
 
-/** Où part une écriture quand le réseau manque (l'outbox en production) : `key` distingue deux créations du même couple. */
+/**
+ * Où part une écriture quand le réseau manque (l'outbox en production) : `key` distingue deux créations du même couple. Elle
+ * part sous le compte du ticket ambiant ; un compte fermé entre-temps la refuse ([AccountClosedException]).
+ */
 fun interface MyAddressWriteQueue {
     suspend fun enqueue(method: String, endpoint: String, body: JsonObject, key: String)
+
+    /** Émet chaque fois que la file vient de rendre sa dernière écriture d'adresse (livrée ou abandonnée). */
+    fun settled(): Flow<Unit> = emptyFlow()
 }
 
 /**
@@ -59,20 +73,33 @@ fun interface MyAddressWriteQueue {
  * l'instantané ([Refused][MyAddressWrite.Refused]). Les gestes sont sérialisés : un retour arrière n'écrase jamais l'effet d'un
  * geste plus récent. Une ligne créée hors ligne porte un identifiant provisoire (`pending_…`) : tant que le serveur ne lui en
  * a pas donné, elle ne se modifie, ne se supprime ni ne se réordonne (le serveur ne connaît pas son identifiant).
+ *
+ * Un geste commencé va au bout même si l'écran qui l'a lancé disparaît ([NonCancellable]) : sinon la ligne optimiste resterait
+ * peinte sans être ni envoyée, ni mise en file, ni retirée. Et il appartient au compte sous lequel il a commencé
+ * ([AccountTicket]) : tombé hors ligne après une déconnexion, il n'entre jamais dans la file du compte suivant.
  */
 @Singleton
 class MyAddressesWriter @Inject constructor(
     private val api: MyAddressesApi,
     private val repository: MyAddressesRepository,
     private val queue: MyAddressWriteQueue,
+    private val fence: AccountFence,
 ) {
     private val gestures = Mutex()
     private val json = Json { encodeDefaults = true }
 
-    suspend fun add(draft: MyAddressDraft): MyAddressWrite = gestures.withLock {
-        val body = MyAddressBody.of(draft) ?: return@withLock MyAddressWrite.Refused(MyAddressRefusal.INVALID)
+    /** Émet quand l'outbox a rendu ses écritures d'adresses : la liste du serveur fait de nouveau foi. */
+    val settled: Flow<Unit> get() = queue.settled()
+
+    private suspend fun gesture(block: suspend (AccountTicket) -> MyAddressWrite): MyAddressWrite {
+        val ticket = fence.currentTicket()
+        return gestures.withLock { withContext(NonCancellable) { block(ticket) } }
+    }
+
+    suspend fun add(draft: MyAddressDraft): MyAddressWrite = gesture { ticket ->
+        val body = MyAddressBody.of(draft) ?: return@gesture MyAddressWrite.Refused(MyAddressRefusal.INVALID)
         val before = repository.cached().orEmpty()
-        if (before.size >= MY_ADDRESS_MAX_COUNT) return@withLock MyAddressWrite.Refused(MyAddressRefusal.LIMIT_REACHED)
+        if (before.size >= MY_ADDRESS_MAX_COUNT) return@gesture MyAddressWrite.Refused(MyAddressRefusal.LIMIT_REACHED)
         val epoch = repository.epoch()
         val pendingId = MyAddresses.PENDING_PREFIX + UUID.randomUUID()
         val provisional = MyAddress(
@@ -86,17 +113,17 @@ class MyAddressesWriter @Inject constructor(
                 if (served == null) repository.refresh() else swap(pendingId, served, epoch)
                 MyAddressWrite.Applied
             }
-            is NetworkResult.Failure -> failed(result, before, epoch) {
+            is NetworkResult.Failure -> failed(result, before, epoch, ticket) {
                 queue.enqueue("POST", ApiRoutesUsers.ME_ADDRESSES, bodyOf(body), pendingId)
             }
         }
     }
 
-    suspend fun edit(id: String, draft: MyAddressDraft): MyAddressWrite = gestures.withLock {
-        if (MyAddresses.isPending(id)) return@withLock MyAddressWrite.Refused(MyAddressRefusal.STILL_SENDING)
-        val body = MyAddressBody.of(draft) ?: return@withLock MyAddressWrite.Refused(MyAddressRefusal.INVALID)
+    suspend fun edit(id: String, draft: MyAddressDraft): MyAddressWrite = gesture { ticket ->
+        if (MyAddresses.isPending(id)) return@gesture MyAddressWrite.Refused(MyAddressRefusal.STILL_SENDING)
+        val body = MyAddressBody.of(draft) ?: return@gesture MyAddressWrite.Refused(MyAddressRefusal.INVALID)
         val before = repository.cached().orEmpty()
-        val current = before.firstOrNull { it.id == id } ?: return@withLock MyAddressWrite.Refused(MyAddressRefusal.REJECTED)
+        val current = before.firstOrNull { it.id == id } ?: return@gesture MyAddressWrite.Refused(MyAddressRefusal.REJECTED)
         val epoch = repository.epoch()
         val edited = current.copy(
             title = body.title, url = body.url, glyph = draft.glyph, circle = draft.circle, isShown = draft.isShown,
@@ -107,7 +134,7 @@ class MyAddressesWriter @Inject constructor(
                 MyAddresses.decode(listOf(result.data)).firstOrNull()?.let { swap(id, it, epoch) }
                 MyAddressWrite.Applied
             }
-            is NetworkResult.Failure -> failed(result, before, epoch) {
+            is NetworkResult.Failure -> failed(result, before, epoch, ticket) {
                 queue.enqueue("PATCH", "${ApiRoutesUsers.ME_ADDRESSES}/$id", bodyOf(body), "")
             }
         }
@@ -120,25 +147,25 @@ class MyAddressesWriter @Inject constructor(
         return edit(id, MyAddressDraft.of(current).copy(isShown = shown))
     }
 
-    suspend fun remove(id: String): MyAddressWrite = gestures.withLock {
-        if (MyAddresses.isPending(id)) return@withLock MyAddressWrite.Refused(MyAddressRefusal.STILL_SENDING)
+    suspend fun remove(id: String): MyAddressWrite = gesture { ticket ->
+        if (MyAddresses.isPending(id)) return@gesture MyAddressWrite.Refused(MyAddressRefusal.STILL_SENDING)
         val before = repository.cached().orEmpty()
-        if (before.none { it.id == id }) return@withLock MyAddressWrite.Refused(MyAddressRefusal.REJECTED)
+        if (before.none { it.id == id }) return@gesture MyAddressWrite.Refused(MyAddressRefusal.REJECTED)
         val epoch = repository.epoch()
         repository.put(before.filterNot { it.id == id }, epoch)
         when (val result = apiCall { api.delete(id) }) {
             is NetworkResult.Success -> MyAddressWrite.Applied
-            is NetworkResult.Failure -> failed(result, before, epoch, alreadyDone = result.error.httpStatus == NOT_FOUND) {
+            is NetworkResult.Failure -> failed(result, before, epoch, ticket, alreadyDone = result.error.httpStatus == NOT_FOUND) {
                 queue.enqueue("DELETE", "${ApiRoutesUsers.ME_ADDRESSES}/$id", JsonObject(emptyMap()), "")
             }
         }
     }
 
-    suspend fun move(from: Int, to: Int): MyAddressWrite = gestures.withLock {
+    suspend fun move(from: Int, to: Int): MyAddressWrite = gesture { ticket ->
         val before = repository.cached().orEmpty()
-        if (before.any { MyAddresses.isPending(it.id) }) return@withLock MyAddressWrite.Refused(MyAddressRefusal.STILL_SENDING)
+        if (before.any { MyAddresses.isPending(it.id) }) return@gesture MyAddressWrite.Refused(MyAddressRefusal.STILL_SENDING)
         val moved = MyAddresses.moved(before, from, to)
-        if (moved == before) return@withLock MyAddressWrite.Applied
+        if (moved == before) return@gesture MyAddressWrite.Applied
         val epoch = repository.epoch()
         repository.put(moved, epoch)
         val order = MyAddressOrderBody(moved.map { it.id })
@@ -148,7 +175,7 @@ class MyAddressesWriter @Inject constructor(
                 if (served.size == moved.size) repository.put(served, epoch)
                 MyAddressWrite.Applied
             }
-            is NetworkResult.Failure -> failed(result, before, epoch) {
+            is NetworkResult.Failure -> failed(result, before, epoch, ticket) {
                 queue.enqueue("PUT", ApiRoutesUsers.ME_ADDRESSES_ORDER, orderOf(order), "")
             }
         }
@@ -171,12 +198,13 @@ class MyAddressesWriter @Inject constructor(
         failure: NetworkResult.Failure,
         before: List<MyAddress>,
         epoch: Long,
+        ticket: AccountTicket,
         alreadyDone: Boolean = false,
         enqueue: suspend () -> Unit,
     ): MyAddressWrite {
         if (failure.error.code == LIMIT_CODE) return rollback(before, epoch, limit = true)
         return when (OutboxResultClassifier.classify(failure)) {
-            OutboxFailureClass.Transient -> park(before, epoch, enqueue)
+            OutboxFailureClass.Transient -> park(before, epoch) { withAccountTicket(ticket) { enqueue() } }
             is OutboxFailureClass.Definitive -> if (alreadyDone) MyAddressWrite.Applied else rollback(before, epoch, limit = false)
             is OutboxFailureClass.DailyLimit -> rollback(before, epoch, limit = false)
         }
@@ -186,6 +214,8 @@ class MyAddressesWriter @Inject constructor(
         try {
             enqueue()
             MyAddressWrite.Queued
+        } catch (_: AccountClosedException) {
+            rollback(before, epoch, limit = false)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

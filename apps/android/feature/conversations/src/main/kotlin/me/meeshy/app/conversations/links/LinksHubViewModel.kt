@@ -76,6 +76,7 @@ class LinksHubViewModel @Inject constructor(
         viewModelScope.launch {
             addresses.addresses.collect { list -> _state.update { it.copy(addresses = list.orEmpty()) } }
         }
+        viewModelScope.launch { writer.settled.collect { addresses.refresh() } }
         viewModelScope.launch {
             session.currentUser
                 .map { LinksProfileLink.from(it?.username) }
