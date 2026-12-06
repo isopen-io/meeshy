@@ -7,7 +7,6 @@
     <string name="licenses_meeshy_body_mit">O código-fonte do Meeshy é publicado sob a licença MIT.</string>
     <string name="privacy_section_contacts">Contatos</string>
     <string name="privacy_section_media">Mídia e dados</string>
-    <string name="settings_privacy_encryption_coming_soon_a11y">Criptografia — em breve, atualmente desativada</string>
     <string name="settings_transcription_engine">Motor de transcrição</string>
     <string name="settings_transcription_engine_a11y">Motor de transcrição</string>
 </resources>

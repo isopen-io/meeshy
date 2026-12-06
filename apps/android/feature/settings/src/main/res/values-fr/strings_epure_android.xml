@@ -26,7 +26,6 @@
     <string name="location_precision_footnote">Quartier et Ville : seule la zone est transmise, pas l\'adresse exacte.</string>
     <string name="pack_shop_state_embedded">Inclus</string>
     <string name="privacy_encryption_summary">Le chiffrement de bout en bout se choisit par conversation et ne se défait pas.</string>
-    <string name="privacy_encryption_status_soon">Bientôt disponible</string>
     <string name="privacy_read_receipts_subtitle">Réciproque : sans accusé envoyé, pas d\'accusé reçu.</string>
     <string name="purge_limitation_question">Pourquoi ne puis-je pas vider %1$s ?</string>
     <string name="purge_unattributed_note">Fichiers encore sur l\'appareil dont la publication, la story ou la conversation d\'origine n\'est plus en cache. Impossible de les rattacher à un domaine.</string>
@@ -71,7 +70,6 @@
     <string name="settings_media_capture_rendered_note">Automatiquement en validant la retouche. Sinon, la flèche de la retouche l\'enregistre à la demande.</string>
     <string name="settings_media_capture_rendered_question">Quand est-elle enregistrée ?</string>
     <string name="settings_media_capture_rendered_title">Enregistrer la version retouchée</string>
-    <string name="settings_notif_more_options">Plus</string>
     <string name="privacy_save_media">Enregistrer dans Photos</string>
     <string name="sessions_revoke_error">Déconnexion impossible</string>
     <string name="sessions_revoke_all_error">Les autres appareils n\'ont pas pu être déconnectés.</string>
@@ -101,8 +99,6 @@
     <string name="settings_privacy_online_status_question">Qui voit que je suis en ligne ?</string>
     <string name="settings_privacy_online_status_subtitle">Vos amis voient une pastille verte quand vous êtes actif.</string>
     <string name="settings_security_orientation">Mot de passe, 2FA, sessions, appareils chiffrés.</string>
-    <string name="settings_share_links_orientation">Invitez avec un lien : choisissez ce que les invités peuvent faire, pour combien de temps et combien peuvent rejoindre.</string>
-    <string name="settings_tools_progression_orientation">Jeu, saisons et ligues.</string>
     <string name="settings_transcription_orientation">Les vocaux reçus sont transcrits, puis traduits dans votre langue.</string>
     <string name="settings_voice_orientation">Votre voix clonée traduit vos vocaux. Elle demande votre consentement.</string>
     <string name="support_link_email">E-mail</string>
