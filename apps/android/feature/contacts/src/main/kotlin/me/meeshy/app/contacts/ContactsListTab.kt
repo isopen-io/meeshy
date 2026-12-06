@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.People
@@ -39,6 +41,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.ui.component.MeeshySkeletonBox
 import androidx.compose.runtime.getValue
@@ -49,6 +52,7 @@ import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,13 +60,15 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.FriendRequestUser
-import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.friend.ConnectionActionRender
 import me.meeshy.ui.component.ConnectionActionChip
 import me.meeshy.ui.component.ConnectionFeedbackHost
 import me.meeshy.ui.component.FeedbackKind
 import me.meeshy.ui.component.FeedbackToastHost
 import me.meeshy.ui.component.FeedbackToastRequest
+import me.meeshy.ui.component.people.AlphabetIndexRail
+import me.meeshy.ui.component.people.AlphabetIndexRailListInset
+import me.meeshy.ui.component.people.AlphabetLetterHeader
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -93,6 +99,7 @@ fun ContactsListTab(
     val openConversation by rememberUpdatedState(onOpenConversation)
     LaunchedEffect(writeViewModel) { writeViewModel.opened.collect { openConversation?.invoke(it) } }
     var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewing by remember { mutableStateOf<FriendRequestUser?>(null) }
     val renameToasts = remember(viewModel) {
         viewModel.renameFailures.map { FeedbackToastRequest(R.string.contacts_rename_failed, FeedbackKind.Error) }
     }
@@ -107,8 +114,17 @@ fun ContactsListTab(
                 onOpenStatus = onOpenStatus ?: onOpenProfile,
                 isActive = isActive,
                 onCollapseProgressChange = onCollapseProgressChange,
-                onRename = { renamingId = it },
+                onPreview = { previewing = it },
                 onWrite = if (onOpenConversation != null) writeViewModel::write else null,
+            )
+            FriendPreviewHost(
+                friend = previewing,
+                gestures = FriendPreviewGestures(
+                    onOpenProfile = onOpenProfile,
+                    onWrite = if (onOpenConversation != null) { id -> writeViewModel.write(id) } else null,
+                    onRename = { renamingId = it },
+                ),
+                onDismiss = { previewing = null },
             )
         }
         ConnectionFeedbackHost(feedback = connectionViewModel.feedback)
@@ -137,7 +153,7 @@ internal fun ContactsListContent(
     onOpenStatus: (String) -> Unit,
     isActive: Boolean = true,
     onCollapseProgressChange: (Float) -> Unit = {},
-    onRename: ((userId: String) -> Unit)? = null,
+    onPreview: ((FriendRequestUser) -> Unit)? = null,
     onWrite: ((userId: String, launch: ComposerLaunch?) -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
@@ -165,12 +181,13 @@ internal fun ContactsListContent(
                     EmptyMessage(Icons.Filled.SearchOff, stringResource(R.string.contacts_list_filtered_empty))
                 else -> FriendList(
                     friends = state.visibleFriends,
+                    isSearching = state.query.isNotBlank(),
                     listState = listState,
                     nowMillis = now,
                     moodEmojiFor = state::moodEmojiFor,
                     onOpenProfile = onOpenProfile,
                     onOpenStatus = onOpenStatus,
-                    onRename = onRename,
+                    onPreview = onPreview,
                     onWrite = onWrite,
                 )
             }
@@ -237,40 +254,70 @@ private fun RosterSkeleton() {
 
 private const val SKELETON_ROWS = 8
 
+/**
+ * « Sur Meeshy », rangés par lettre sous leurs en-têtes (vue Amis v2, C3 et E2), l'index alphabétique à droite quand la
+ * liste est assez longue pour défiler et qu'aucune recherche ne court ; pendant une recherche, l'ordre servi.
+ */
 @Composable
 private fun FriendList(
     friends: List<FriendRequestUser>,
+    isSearching: Boolean,
     listState: androidx.compose.foundation.lazy.LazyListState,
     nowMillis: Long,
     moodEmojiFor: (String) -> String?,
     onOpenProfile: (String) -> Unit,
     onOpenStatus: (String) -> Unit,
-    onRename: ((userId: String) -> Unit)? = null,
+    onPreview: ((FriendRequestUser) -> Unit)? = null,
     onWrite: ((userId: String, launch: ComposerLaunch?) -> Unit)? = null,
 ) {
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 8.dp),
-    ) {
-        items(friends, key = { it.id }, contentType = { "friend" }) { friend ->
-            FriendRow(
-                friend,
-                moodEmoji = moodEmojiFor(friend.id),
-                onClick = { onOpenProfile(friend.id) },
-                onMoodClick = { onOpenStatus(friend.id) },
-                nowMillis = nowMillis,
-                modifier = Modifier.animateItem(),
-                onRename = onRename?.let { rename -> { rename(friend.id) } },
-                trailing = onWrite?.let { write ->
-                    @Composable {
-                        FriendRowActions(
-                            name = friend.resolvedName.ifBlank { friend.username.ifBlank { "?" } },
-                            enabled = friend.id.isNotBlank(),
-                            onWrite = { launch -> write(friend.id, launch) },
-                        )
+    val locale = LocalConfiguration.current.locales[0]
+    val index = remember(friends, isSearching, locale) {
+        if (isSearching) LetterIndex.none() else LetterIndex.of(friends, locale, leading = 0, isSearching = false) { it.shownName }
+    }
+    val scope = rememberCoroutineScope()
+    val row: @Composable LazyItemScope.(FriendRequestUser) -> Unit = { friend ->
+        FriendRow(
+            friend,
+            moodEmoji = moodEmojiFor(friend.id),
+            onClick = { onOpenProfile(friend.id) },
+            onMoodClick = { onOpenStatus(friend.id) },
+            nowMillis = nowMillis,
+            modifier = Modifier.animateItem(),
+            onPreview = onPreview?.let { preview -> { preview(friend) } },
+            trailing = onWrite?.let { write ->
+                @Composable {
+                    FriendRowActions(
+                        name = friend.shownName,
+                        enabled = friend.id.isNotBlank(),
+                        onWrite = { launch -> write(friend.id, launch) },
+                    )
+                }
+            },
+        )
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp, end = if (index.showsRail) AlphabetIndexRailListInset else 0.dp),
+        ) {
+            val groups = index.groups
+            if (groups == null) {
+                items(friends, key = { it.id }, contentType = { "friend" }) { row(it) }
+            } else {
+                groups.forEach { group ->
+                    item(key = "letter-${group.letter}", contentType = "letter") {
+                        AlphabetLetterHeader(letter = group.letter, modifier = Modifier.animateItem())
                     }
-                },
+                    items(group.items, key = { it.id }, contentType = { "friend" }) { row(it) }
+                }
+            }
+        }
+        if (index.showsRail) {
+            AlphabetIndexRail(
+                filled = index.filled,
+                onSelect = { letter -> index.headers[letter]?.let { scope.launch { listState.scrollToItem(it) } } },
+                modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
     }

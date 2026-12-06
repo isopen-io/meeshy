@@ -11,16 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -38,7 +33,6 @@ import me.meeshy.sdk.model.ServedProfileDecor
 import me.meeshy.sdk.model.avatar.AvatarCircleBadge
 import me.meeshy.sdk.model.friend.FriendRowDetailPart
 import me.meeshy.sdk.model.friend.FriendRowLaw
-import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.friend.servedPresence
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.theme.DynamicColorGenerator
@@ -58,6 +52,7 @@ import me.meeshy.ui.component.chrome.friendFlameSpoken
 import me.meeshy.ui.component.circles.levelIcon
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.rememberPresence
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
@@ -69,7 +64,8 @@ internal const val FriendRowDetailTestTag: String = "friend-row-detail"
 
 /**
  * LA LIGNE D'UN AMI (vue Amis v2, #22466) — la ligne ouvre le profil, l'humeur ouvre le statut, un appui long ouvre
- * « Renommer » (#21419) quand [onRename] est là ; [trailing] porte les deux boutons à glyphe (A8), un chevron sinon.
+ * l'aperçu de l'ami (B1–B2) avec une haptique quand [onPreview] est là — « Renommer » (#21419) vit dans son menu ;
+ * [trailing] porte les deux boutons à glyphe (A8), un chevron sinon.
  *
  * - A1–A3 : l'avatar complet ([FriendAvatar]) — contour équipé, humeur en haut à droite, présence en bas à droite,
  *   pastille de cercle en bas à gauche, capsule de batterie pendant un épisode, orbite d'écoute autour.
@@ -91,12 +87,12 @@ internal fun FriendRow(
     modifier: Modifier = Modifier,
     onMoodClick: (() -> Unit)? = null,
     nowMillis: Long = System.currentTimeMillis(),
-    onRename: (() -> Unit)? = null,
+    onPreview: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val renameLabel = stringResource(R.string.contacts_rename_action)
-    val name = friend.resolvedName.ifBlank { friend.username.ifBlank { "?" } }
+    val previewLabel = stringResource(R.string.contacts_preview_a11y)
+    val haptics = rememberMeeshyHaptics()
+    val name = friend.shownName
     val signals = LocalFriendRowSignals.current
     val social = LocalSocialChrome.current
     val level = signals.levelOf(friend.id)
@@ -128,8 +124,13 @@ internal fun FriendRow(
                     .combinedClickable(
                         enabled = friend.id.isNotBlank(),
                         role = Role.Button,
-                        onLongClickLabel = renameLabel.takeIf { onRename != null },
-                        onLongClick = onRename?.let { { menuOpen = true } },
+                        onLongClickLabel = previewLabel.takeIf { onPreview != null },
+                        onLongClick = onPreview?.let { preview ->
+                            {
+                                haptics.medium()
+                                preview()
+                            }
+                        },
                         onClick = onClick,
                     )
                     .semantics(mergeDescendants = true) { contentDescription = speech }
@@ -168,18 +169,6 @@ internal fun FriendRow(
                 }
             }
             trailing?.invoke()
-        }
-        if (onRename != null) {
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(renameLabel) },
-                    leadingIcon = { Icon(MeeshyIcons.EditFilled, contentDescription = null) },
-                    onClick = {
-                        menuOpen = false
-                        onRename()
-                    },
-                )
-            }
         }
     }
 }

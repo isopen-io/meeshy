@@ -4,6 +4,7 @@ import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.friend.ConnectAction
 import me.meeshy.sdk.model.rail.RailSection
+import me.meeshy.sdk.model.rail.SectionRailState
 
 /**
  * La vue Amis (#21317, #22022) : UNE liste en trois sections, chacune masquée quand elle est vide.
@@ -35,6 +36,20 @@ internal data class FriendsSections(
             RailSection(FRIENDS, friends.size + pending.size, counted = friends.isNotEmpty(), tally = friends.size),
             RailSection(SUGGESTIONS, suggestions.size, counted = false),
         )
+
+    /**
+     * Mes amis se rangent par lettre (vue Amis v2, C3) quand la section « Amis » est seule à l'écran, hors recherche —
+     * iso `FriendsSections.alphabetizesFriends` (iOS) : sous « Tout » avec d'autres sections, l'ordre servi reste.
+     */
+    fun alphabetizesFriends(rail: SectionRailState<String>, isSearching: Boolean): Boolean {
+        if (isSearching || friends.isEmpty()) return false
+        val visible = listOfNotNull(
+            TO_ANSWER.takeIf { toAnswer.isNotEmpty() && rail.shows(it) },
+            FRIENDS.takeIf { rail.shows(it) },
+            SUGGESTIONS.takeIf { suggestions.isNotEmpty() && rail.shows(it) },
+        )
+        return visible == listOf(FRIENDS)
+    }
 
     companion object {
         /** Les clés des sections, stables : la puce gardée par l'écran les retient. */
