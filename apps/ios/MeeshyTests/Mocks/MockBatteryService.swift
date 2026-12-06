@@ -70,6 +70,8 @@ final class MockBatteryService: BatteryServiceProviding, @unchecked Sendable {
 final class MockBatteryReporter: BatteryReportingProviding {
     var isAvailable = true
     var reportNowResult: BatteryReportOutcome = .tracked
+    var currentReportResult: BatteryReport? = BatteryReport(level: 64, charging: false, lowPower: false,
+                                                            measuredAt: Date(timeIntervalSince1970: 0))
     private(set) var startCallCount = 0
     private(set) var stopCallCount = 0
     private(set) var reportNowCallCount = 0
@@ -83,6 +85,8 @@ final class MockBatteryReporter: BatteryReportingProviding {
         reportNowCallCount += 1
         return reportNowResult
     }
+
+    func currentReport() -> BatteryReport? { currentReportResult }
 }
 
 /// La persistance du store, en mémoire.
@@ -103,4 +107,40 @@ final class MemoryBatteryConsent: BatteryConsentRemembering {
 
     func wasOffered(viewerId: String, peerId: String) -> Bool { offered.contains("\(viewerId)|\(peerId)") }
     func markOffered(viewerId: String, peerId: String) { offered.insert("\(viewerId)|\(peerId)") }
+}
+
+/// `BatteryAsking` en mémoire : « Tu as la charge ? » rend ce qu'on lui dit et retient qui a été demandé.
+@MainActor
+final class MockBatteryAsker: BatteryAsking {
+    var result: BatteryAskOutcome = .asked(askId: "a1", at: Date(timeIntervalSince1970: 0))
+    private(set) var askedUserIds: [String] = []
+
+    nonisolated deinit {}
+
+    func ask(userId: String) async -> BatteryAskOutcome {
+        askedUserIds.append(userId)
+        return result
+    }
+}
+
+/// `BatteryAskSending` en mémoire : la socket de « Tu as la charge ? ».
+final class MockBatteryAskSender: BatteryAskSending, @unchecked Sendable {
+    private let lock = NSLock()
+    var askResult: BatteryAskOutcome = .asked(askId: "a1", at: Date(timeIntervalSince1970: 0))
+    var answerResult: BatteryAskAnswerOutcome = .answered(at: Date(timeIntervalSince1970: 0))
+    private var storedAsks: [(userId: String, own: BatteryReport?)] = []
+    private var storedAnswers: [(askId: String, answer: BatteryAskAnswer, report: BatteryReport)] = []
+
+    var asks: [(userId: String, own: BatteryReport?)] { lock.withLock { storedAsks } }
+    var answers: [(askId: String, answer: BatteryAskAnswer, report: BatteryReport)] { lock.withLock { storedAnswers } }
+
+    func ask(userId: String, own: BatteryReport?) async -> BatteryAskOutcome {
+        lock.withLock { storedAsks.append((userId, own)) }
+        return askResult
+    }
+
+    func answer(askId: String, answer: BatteryAskAnswer, report: BatteryReport) async -> BatteryAskAnswerOutcome {
+        lock.withLock { storedAnswers.append((askId, answer, report)) }
+        return answerResult
+    }
 }
