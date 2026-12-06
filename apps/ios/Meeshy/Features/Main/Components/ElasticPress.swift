@@ -1,0 +1,92 @@
+import SwiftUI
+import MeeshyUI
+
+/// **Le toucher élastique d'une carte** (#22421) : elle s'enfonce au contact et
+/// dépasse au relâché avant de se poser. Sous « Réduire les animations », aucune
+/// échelle : la carte s'estompe à l'appui et revient.
+nonisolated enum ElasticPressLaw {
+    static let pressScale: CGFloat = 0.96
+    static let reducedPressOpacity: Double = 0.85
+    static let pressResponse: Double = 0.18
+    static let pressDamping: Double = 0.8
+    static let releaseResponse: Double = 0.34
+    static let releaseDamping: Double = 0.5
+    static let reducedFadeDuration: Double = 0.12
+    /// Au-delà, le doigt défile ou balaie : l'appui se relâche.
+    static let travelSlop: CGFloat = 10
+
+    static func scale(pressed: Bool, reduceMotion: Bool, pressedScale: CGFloat = ElasticPressLaw.pressScale) -> CGFloat {
+        pressed && !reduceMotion ? pressedScale : 1
+    }
+
+    static func opacity(pressed: Bool, reduceMotion: Bool) -> Double {
+        pressed && reduceMotion ? reducedPressOpacity : 1
+    }
+
+    static func holds(translation: CGSize) -> Bool {
+        abs(translation.width) <= travelSlop && abs(translation.height) <= travelSlop
+    }
+
+    static func settle(pressed: Bool) -> Animation {
+        pressed
+            ? .spring(response: pressResponse, dampingFraction: pressDamping)
+            : .spring(response: releaseResponse, dampingFraction: releaseDamping)
+    }
+
+    static var reducedAnimation: Animation {
+        .easeOut(duration: reducedFadeDuration)
+    }
+}
+
+/// La réponse rendue, pilotée par un état pressé venu d'un geste ou d'un bouton.
+private struct ElasticPressResponse: ViewModifier {
+    let isPressed: Bool
+    let scale: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
+
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(ElasticPressLaw.scale(pressed: isPressed, reduceMotion: reduceMotion, pressedScale: scale))
+            .opacity(ElasticPressLaw.opacity(pressed: isPressed, reduceMotion: reduceMotion))
+            .meeshyAnimation(ElasticPressLaw.settle(pressed: isPressed),
+                             reduced: ElasticPressLaw.reducedAnimation, value: isPressed)
+    }
+}
+
+/// L'appui observé par un geste SIMULTANÉ : il ne consomme ni le toucher, ni
+/// l'appui long, ni le défilement, et se relâche seul quand un autre geste
+/// prend la main.
+struct ElasticPress: ViewModifier {
+    let scale: CGFloat
+    @GestureState private var isPressed = false
+
+    init(scale: CGFloat = ElasticPressLaw.pressScale) {
+        self.scale = scale
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(ElasticPressResponse(isPressed: isPressed, scale: scale))
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($isPressed) { value, pressed, _ in
+                        pressed = ElasticPressLaw.holds(translation: value.translation)
+                    }
+            )
+    }
+}
+
+/// La même réponse pour un `Button` : l'état pressé est celui du système.
+struct ElasticPressButtonStyle: ButtonStyle {
+    var scale: CGFloat = ElasticPressLaw.pressScale
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .modifier(ElasticPressResponse(isPressed: configuration.isPressed, scale: scale))
+    }
+}

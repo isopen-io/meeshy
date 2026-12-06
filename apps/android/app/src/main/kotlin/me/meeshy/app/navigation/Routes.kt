@@ -108,8 +108,8 @@ object Routes {
     const val POST_DETAIL = "feed/post/{${PostDetailViewModel.POST_ID_ARG}}?${PostDetailViewModel.SHOW_COMMENTS_ARG}={${PostDetailViewModel.SHOW_COMMENTS_ARG}}&${PostDetailViewModel.COMMENT_ID_ARG}={${PostDetailViewModel.COMMENT_ID_ARG}}&${PostDetailViewModel.PARENT_COMMENT_ID_ARG}={${PostDetailViewModel.PARENT_COMMENT_ID_ARG}}"
 
     /**
-     * The receiving half of [PostShareLink]: the canonical `/feeds/post/{id}` link every
-     * client shares, and the legacy `/post/{id}` the gateway's tracked links still mint —
+     * The receiving half of [PostShareLink]: the canonical `/post/{id}` link every client
+     * shares (#22422), and the former `/feeds/post/{id}` shape links already sent still carry —
      * on both hosts. Before these, a shared post link opened the browser, never the app.
      */
     val POST_SHARE_DEEP_LINKS: List<String> =

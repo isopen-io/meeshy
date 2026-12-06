@@ -201,8 +201,8 @@ internal object ImagerRgba {
 }
 
 internal object ImagerFaceLayout {
-    val faceHeight: Dp = 220.dp
-    val soundFaceHeight: Dp = 180.dp
+    val faceHeight: Dp = 350.dp
+    val soundFaceHeight: Dp = 280.dp
     /** La face d'un contenu dont le texte vit dans la zone du bas (#21338) : assez haute pour l'en-tête et les compteurs. */
     val textlessFaceHeight: Dp = 132.dp
     val horizontalInset: Dp = 22.dp
