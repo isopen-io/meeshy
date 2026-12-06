@@ -10,7 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.work.Configuration
 import coil.ImageLoader
 import coil.ImageLoaderFactory
-import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.EntryPoints
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -85,9 +85,10 @@ class MeeshyApplication : Application(), Configuration.Provider, ImageLoaderFact
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(UiLanguageBootstrap.wrap(base))
         // #22012 : la base chiffrée s'ouvre sur son propre fil pendant que le fil principal prépare l'Application ;
-        // l'injection, qui la demandait sur le fil principal, la trouve ouverte.
+        // l'injection, qui la demandait sur le fil principal, la trouve ouverte. `EntryPoints.get(this)` et non
+        // `EntryPointAccessors.fromApplication` : celui-ci passe par getApplicationContext(), encore nul ici.
         EarlyDatabaseWarmUp.start(open = {
-            EntryPointAccessors.fromApplication(this, DatabaseWarmUpEntryPoint::class.java).localDatabaseWarmUp().open()
+            EntryPoints.get(this, DatabaseWarmUpEntryPoint::class.java).localDatabaseWarmUp().open()
         })
     }
 
