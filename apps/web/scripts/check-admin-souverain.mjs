@@ -770,6 +770,22 @@ async function main() {
           const main = document.querySelector('#contenu');
           return main === null ? -1 : main.scrollWidth - main.clientWidth;
         });
+      // `scrollWidth` ne voit pas ce qui déborde DANS la marge intérieure de
+      // `#contenu` (#22164) : l'en-tête et la liste se mesurent contre leur
+      // colonne, celle où le titre tient. Le texte réservé aux lecteurs
+      // d'écran (1 px) n'a pas de largeur à tenir.
+      const horsColonne = (liste) =>
+        page.evaluate((sel) => {
+          const colonne = document.querySelector('[data-admin-page-header]')?.parentElement?.getBoundingClientRect();
+          if (colonne === undefined) return { px: -1, qui: '' };
+          const pire = [...document.querySelectorAll(`[data-admin-page-header], [data-admin-page-header] *, ${sel} *`)]
+            .map((el) => ({ el, r: el.getBoundingClientRect() }))
+            .filter(({ r }) => r.width > 1 && r.height > 1)
+            .map(({ el, r }) => ({ el, px: Math.ceil(Math.max(r.right - colonne.right, colonne.left - r.left)) }))
+            .reduce((a, b) => (b.px > a.px ? b : a), { el: null, px: 0 });
+          const quoi = pire.el === null ? '' : `${pire.el.tagName.toLowerCase()} « ${(pire.el.textContent ?? '').trim().slice(0, 40)} »`;
+          return { px: pire.px, qui: quoi };
+        }, liste);
 
       // TÉLÉPHONE (430 px) : la barre nomme le parent, la page ne répète pas le fil.
       await page.goto(`${base}/adm/users/${MEMBRE_ID}`, { waitUntil: 'load' });
@@ -813,6 +829,8 @@ async function main() {
       // Et le CONTENU de la liste avec lui (#22164) : la recherche, les
       // sélecteurs et la carte d'erreur sont ceux de toutes les listes.
       check(await attendre(async () => (await deborde()) === 0), `195 px : la liste des conversations, en erreur, tient dans l’écran (débord ${await deborde()} px)`);
+      const erreurDepasse = await horsColonne('[data-admin-list="conversations"]');
+      check(erreurDepasse.px === 0, `195 px : aucun élément de l’en-tête ni de la liste des conversations ne sort de sa colonne (débord ${erreurDepasse.px} px ${erreurDepasse.qui})`);
       await cliche(page, 'nav-zoom-200-conversations');
 
       await page.goto(`${base}/adm/users`, { waitUntil: 'load' });
@@ -820,7 +838,10 @@ async function main() {
         await attendre(() => present(page, '[data-admin-users-panel] [data-admin-toolbar] [data-admin-search]')),
         '195 px : la liste des comptes a peint sa barre de recherche',
       );
+      check(await attendre(() => present(page, '[data-admin-list="users"] [data-admin-list-range]')), '195 px : la liste des comptes a peint ses rangées');
       check(await attendre(async () => (await deborde()) === 0), `195 px : la liste des comptes, remplie, tient dans l’écran (débord ${await deborde()} px)`);
+      const listeDepasse = await horsColonne('[data-admin-users-panel]');
+      check(listeDepasse.px === 0, `195 px : aucun élément de l’en-tête ni de la liste des comptes ne sort de sa colonne (débord ${listeDepasse.px} px ${listeDepasse.qui})`);
       await cliche(page, 'nav-zoom-200-comptes');
       await page.setViewportSize(VIEWPORT);
 

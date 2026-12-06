@@ -125,7 +125,7 @@ export function AdminEmptyState({
   readonly data?: Readonly<Record<`data-${string}`, string>>;
 }) {
   return (
-    <div {...data} data-admin-empty className="grid justify-items-center gap-3 rounded-card p-8 text-center" style={CARD}>
+    <div {...data} data-admin-empty className="grid justify-items-center gap-3 rounded-card px-3 py-6 text-center sm:p-8" style={CARD}>
       {glyph === undefined ? null : (
         <span className="grid size-12 place-items-center rounded-full" style={{ backgroundColor: toneBackground('neutral'), color: INK2 }}>
           <AdminGlyph name={glyph} size={24} />
@@ -155,7 +155,7 @@ export function AdminErrorState({
   readonly onRetry: () => void;
 }) {
   return (
-    <div role="alert" data-admin-error className="grid justify-items-center gap-3 rounded-card p-8 text-center" style={CARD}>
+    <div role="alert" data-admin-error className="grid justify-items-center gap-3 rounded-card px-3 py-6 text-center sm:p-8" style={CARD}>
       <span className="grid size-12 place-items-center rounded-full" style={{ backgroundColor: toneBackground('danger'), color: TONE_COLOR.danger }}>
         <AdminGlyph name="warningCircle" size={24} />
       </span>
@@ -166,7 +166,7 @@ export function AdminErrorState({
         type="button"
         data-admin-retry
         onClick={onRetry}
-        className={`inline-flex items-center gap-2 rounded-chip px-5 text-body font-semibold text-ios-on-brand ${FOCUS}`}
+        className={`inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-chip px-3 text-body font-semibold text-ios-on-brand sm:px-5 ${FOCUS}`}
         style={{ minHeight: 44, backgroundColor: BRAND, outlineColor: BRAND }}
       >
         <AdminGlyph name="arrowClockwise" size={16} />
