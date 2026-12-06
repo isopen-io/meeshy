@@ -84,7 +84,6 @@ internal fun SettingsLogoutConfirmation(onConfirm: () -> Unit, onDismiss: () -> 
 @Composable
 internal fun SettingsDeleteAccountButton(enabled: Boolean, onClick: () -> Unit) {
     val error = MeeshyPalette.Error
-    val hint = stringResource(R.string.settings_delete_account_hint)
     val shape = RoundedCornerShape(MeeshyRadius.lg)
     Row(
         modifier = Modifier
@@ -92,7 +91,6 @@ internal fun SettingsDeleteAccountButton(enabled: Boolean, onClick: () -> Unit) 
             .clip(shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .border(1.dp, error.copy(alpha = 0.25f), shape)
-            .semantics { stateDescription = hint }
             .padding(vertical = MeeshySpacing.md),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
