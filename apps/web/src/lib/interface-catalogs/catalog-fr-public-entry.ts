@@ -18,6 +18,8 @@ const frPublicEntry = {
   'login.error.rateLimited': 'Trop de tentatives de connexion. Réessayez dans quelques minutes.',
   'login.error.invalidCredentials': 'Identifiants invalides.',
   'login.error.generic': 'La connexion a échoué — réessayez dans un instant. ({code})',
+  'forgotPassword.error.rateLimited': 'Trop de demandes. Réessayez dans quelques minutes.',
+  'forgotPassword.error.generic': 'L’envoi a échoué — réessayez dans un instant. ({code})',
   'login.twoFactor.title': 'Double authentification',
   'login.twoFactor.lead': 'Entrez le code de votre application d’authentification.',
   'login.twoFactor.code': 'Code à 6 chiffres',

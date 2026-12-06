@@ -18,7 +18,8 @@ import type { VerifyEmailData } from '../api/verify-email';
  * les poser au bon endroit. La CONNEXION (101w) puis l'INSCRIPTION (102w)
  * servent désormais leur prose depuis le catalogue i18n (`login.error.*`,
  * `signup.error.*`), suivant la langue d'interface comme le reste de l'écran ;
- * les flux encore non migrés (lien magique, mot de passe oublié, vérification,
+ * Le lien magique (103w) puis le mot de passe oublié (104w) servent à leur tour
+ * leur prose depuis le catalogue ; les flux encore non migrés (vérification,
  * réinitialisation) gardent leurs littéraux français, à traiter un écran par
  * lot. Un refus qu'aucun champ ne porte ne rend JAMAIS `failure.error` brut au
  * bandeau (#5325) : ce champ porte, sur la passerelle réelle, soit un nom de
@@ -283,10 +284,9 @@ export type ForgotPasswordData = { readonly message?: string } | undefined;
 export type ForgotPasswordOutcome =
   | { readonly kind: 'sent' }
   | { readonly kind: 'invalid-email' }
+  | { readonly kind: 'rate-limited' }
   | { readonly kind: 'offline' }
-  | { readonly kind: 'failed'; readonly message: string };
-
-const FORGOT_PASSWORD_RATE_LIMITED_MESSAGE = 'Trop de demandes. Réessayez dans quelques minutes.';
+  | { readonly kind: 'failed'; readonly code: string };
 
 /**
  * `200` ET `404` rendent la MÊME issue — la route ne sert jamais de 404
@@ -294,13 +294,22 @@ const FORGOT_PASSWORD_RATE_LIMITED_MESSAGE = 'Trop de demandes. Réessayez dans 
  * texte distinct révélerait l'existence du compte le jour où un proxy ou une
  * version en introduirait un. Cette garde de NON-RÉVÉLATION est le sens du
  * critère (2) : « le MÊME écran pour 200 et 404 ».
+ *
+ * i18n (104w) : ce résolveur rend des KINDS purs — l'écran traduit, suivant la
+ * langue d'interface, comme il le fait déjà pour `offline` et `invalid-email`.
+ * Le 429 devient le kind `rate-limited` (COHÉRENCE avec `resolveVerifyEmailOutcome`
+ * / `resolveResetPasswordOutcome`, qui distinguent déjà ce kind — ici il était
+ * replié dans `failed` avec un littéral français bespoke), et `failed` ne
+ * transporte plus que le `code` d'assistance, jamais une phrase française :
+ * l'écran compose `forgotPassword.error.generic` avec `{code}`. Les flux verify
+ * et reset gardent leur `failed` à message brut, à migrer au lot suivant (105w).
  */
 export function resolveForgotPasswordOutcome(result: ApiResult<ForgotPasswordData>): ForgotPasswordOutcome {
   if (result.ok || result.status === 404) return { kind: 'sent' };
   if (result.status === 400) return { kind: 'invalid-email' };
-  if (result.status === 429) return { kind: 'failed', message: FORGOT_PASSWORD_RATE_LIMITED_MESSAGE };
+  if (result.status === 429) return { kind: 'rate-limited' };
   if (result.status === 0) return { kind: 'offline' };
-  return { kind: 'failed', message: `${AUTH_GENERIC_FAILURE_MESSAGE} (${result.code ?? result.status})` };
+  return { kind: 'failed', code: String(result.code ?? result.status) };
 }
 
 // --- Validation d'un lien magique (#5816, T5b) --------------------------
