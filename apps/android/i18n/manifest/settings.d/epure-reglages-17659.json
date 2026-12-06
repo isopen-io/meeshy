@@ -105,10 +105,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "privacy_encryption_status_soon",
-          "status": "android-only"
-        },
-        {
           "androidName": "privacy_encryption_summary",
           "status": "android-only"
         },
@@ -289,10 +285,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "settings_notif_more_options",
-          "status": "android-only"
-        },
-        {
           "androidName": "privacy_save_media",
           "status": "android-only"
         },
@@ -386,14 +378,6 @@
         },
         {
           "androidName": "settings_security_orientation",
-          "status": "android-only"
-        },
-        {
-          "androidName": "settings_share_links_orientation",
-          "status": "android-only"
-        },
-        {
-          "androidName": "settings_tools_progression_orientation",
           "status": "android-only"
         },
         {

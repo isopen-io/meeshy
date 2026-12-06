@@ -305,7 +305,7 @@ export function CommentThread({
       if (!result.ok && result.message === 'comments.closed') setRefusedFor(postId);
       return result.ok
         ? { ok: true, ...(result.notice === undefined ? {} : { message: result.notice }) }
-        : { ok: false, message: result.message };
+        : { ok: false, message: result.message, ...(result.dailyLimit === undefined ? {} : { dailyLimit: result.dailyLimit }) };
     },
     [postId, viewer.id, viewer.displayName, viewer.handle, viewer.avatar, language, replyTarget],
   );

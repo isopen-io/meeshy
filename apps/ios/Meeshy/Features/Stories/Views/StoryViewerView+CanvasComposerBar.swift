@@ -281,7 +281,7 @@ struct StoryComposerBarView: View {
         )
         .fileImporter(
             isPresented: $showCommentFilePicker,
-            allowedContentTypes: [.item],
+            allowedContentTypes: CommentAttachmentIntake.pickableContentTypes,
             allowsMultipleSelection: false
         ) { result in
             if case .success(let urls) = result {

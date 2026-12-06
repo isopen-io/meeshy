@@ -13,10 +13,11 @@ import {
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import { performJoinCommunity, performLeaveCommunity } from '@/lib/api/community-actions';
+import { reportCommunity } from '@/lib/api/reports';
 import { canEditSettingsOf } from '@/lib/api/community-settings';
 import { sessionStore } from '@/lib/api/session';
 import { takeInviteStatus } from '@/lib/communities/invite-status';
-import { arrivesThroughLink, canAddConversationsTo, canInviteOf, canPublishIn, findCachedCommunity, membershipActionOf, membershipNoticeOf } from '@/lib/communities/view';
+import { arrivesThroughLink, canAddConversationsTo, canInviteOf, canPublishIn, canReportCommunity, findCachedCommunity, membershipActionOf, membershipNoticeOf } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
@@ -36,7 +37,7 @@ import {
   CommunityRefused,
   CommunityRowsSkeleton,
 } from '@/routes/communities-parts';
-import { CommunityActionTiles, CommunityStats } from '@/routes/community-detail-parts';
+import { CommunityActionTiles, CommunityMoreButton, CommunityStats } from '@/routes/community-detail-parts';
 import { CommunityMembershipAction, type MembershipFailure, type MembershipGesture } from '@/routes/community-membership';
 import { CommunityDetailPages, CommunityDetailTabs, type CommunityDetailTab } from '@/routes/community-tabs';
 import { href, navigate } from '@/routes/route-table';
@@ -85,6 +86,10 @@ import { href, navigate } from '@/routes/route-table';
  * avant lui quand le détail sert `joinLinkPaused`, au refus
  * `COMMUNITY_LINK_PAUSED` sinon (`membershipNoticeOf`).
  *
+ * **« Plus »** (#21975), en haut à droite sur la bannière, mène à « Signaler
+ * la communauté » pour tout lecteur sauf le créateur (`canReportCommunity`,
+ * la règle de #21973) — feuilles chargées à la demande (`community-report.tsx`).
+ *
  * 403 et 404 rendent le MÊME refus (D-6) : un identifiant ne dit pas si une
  * communauté privée existe.
  */
@@ -92,6 +97,7 @@ import { href, navigate } from '@/routes/route-table';
 const CommunityInviteSheet = lazy(() => import('@/routes/community-invite'));
 const CommunityAddConversationSheet = lazy(() => import('@/routes/community-add-conversation'));
 const CommunityPostsPanel = lazy(() => import('@/routes/community-posts'));
+const CommunityMoreSheet = lazy(() => import('@/routes/community-report'));
 
 const JOIN_FAILURE = { refused: 'refused', cooldown: 'cooldown', linkPaused: 'linkPaused', offline: 'offline', error: 'join' } as const satisfies Readonly<Record<string, MembershipFailure>>;
 
@@ -107,6 +113,7 @@ export default function CommunityScreen() {
   const [membershipFailure, setMembershipFailure] = useState<MembershipFailure | null>(null);
   const [inviting, setInviting] = useState(false);
   const [addingConversation, setAddingConversation] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [tab, setTab] = useState<CommunityDetailTab>('channels');
   const [handedStatus] = useState<string | null>(() => takeInviteStatus(communityId));
   const announcer = useLiveAnnouncer();
@@ -270,7 +277,25 @@ export default function CommunityScreen() {
           />
         </Suspense>
       ) : null}
+      {moreOpen && community !== undefined ? (
+        <Suspense fallback={null}>
+          <CommunityMoreSheet
+            community={community}
+            language={language}
+            report={(reason) => reportCommunity({ communityId: community.id, reason, deps: apiDeps })}
+            onClose={() => setMoreOpen(false)}
+            onSettled={(text, tone) => announce(text, tone)}
+          />
+        </Suspense>
+      ) : null}
       <LiveAnnouncement text={announcer.text} tone={announcer.tone} marker="communityDetail" />
+      {community !== undefined && canReportCommunity(community, viewerId) ? (
+        <div className="absolute end-0 top-0 px-2 pt-safe">
+          <div className="pt-2.5">
+            <CommunityMoreButton language={language} onOpen={() => setMoreOpen(true)} />
+          </div>
+        </div>
+      ) : null}
       <div className="absolute start-0 top-0 px-2 pt-safe">
         <div className="pt-2.5">
           <BackLink to="communities" label={translate(language, 'community.detail.back')} overMedia={community !== undefined} />

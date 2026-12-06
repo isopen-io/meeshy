@@ -3,8 +3,16 @@ Réponse qui sert le descripteur admis par `audio_file_guard` (#21468).
 
 Le corps est lu sur CE descripteur, jamais en rouvrant un chemin, et la longueur
 annoncée est celle du `fstat` de l'admission : la lecture s'arrête à `size` octets
-même si le fichier a grandi depuis, ou à sa fin s'il a rétréci (#21535). Le
-descripteur est fermé UNE fois : quand la réponse se termine, qu'elle ait été
+même si le fichier a grandi depuis, ou à sa fin s'il a rétréci (#21535).
+
+Un fichier qui rétrécit après l'admission rend un corps plus court que le
+`Content-Length` déjà parti (le serveur HTTP doit alors couper, non mesuré) : inhérent une fois les
+en-têtes envoyés, et rien ne bourre la différence (#21677). La première lecture
+courte termine le corps, qui reste donc un préfixe contigu du contenu admis, même
+si le fichier regrandit ensuite. Un corps complet n'est garanti que par des
+producteurs qui n'écrivent jamais en place (temporaire puis `os.replace`).
+
+Le descripteur est fermé UNE fois : quand la réponse se termine, qu'elle ait été
 envoyée en entier ou que le client ait coupé, ou quand une réponse jamais appelée
 est ramassée. Après la fin d'une réponse, rien ne referme ce numéro, que le
 processus a pu réattribuer à un autre fichier.

@@ -93,6 +93,7 @@ struct PostDetailView: View {
     @State var prefilledMention: String? = nil
     // Comment attachments + real voice capture (parity with feed/reels composer).
     @State var commentAttachments: [ComposerAttachment] = []
+    @State var commentLibrary = CommentLibraryLink()
     @State var showCommentPhotoPicker: Bool = false
     @State var commentPhotoItems: [PhotosPickerItem] = []
     @State var showCommentFilePicker: Bool = false

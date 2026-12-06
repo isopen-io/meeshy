@@ -30,6 +30,7 @@ import asyncio
 from typing import List, Dict, Any, Optional, Tuple
 from dataclasses import dataclass
 
+from utils.served_audio_root import served_translated_audio_dir
 from utils.voice_cache_guard import VoiceCacheIdRejected
 
 logger = logging.getLogger(__name__)
@@ -920,11 +921,10 @@ async def _concatenate_turns_in_order(
         # Concaténer avec ffmpeg - RE-ENCODAGE pour éviter les glitchs
         from .translation_stage import TranslatedAudioVersion
         import subprocess
-        from pathlib import Path
 
-        # Utiliser un chemin absolu pour éviter les problèmes de répertoire de travail
-        output_path = os.path.abspath(f"generated/audios/translated/{message_id}_{attachment_id}_{target_lang}_multi.mp3")
-        Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+        served_dir = served_translated_audio_dir()
+        served_dir.mkdir(parents=True, exist_ok=True)
+        output_path = str(served_dir / f"{message_id}_{attachment_id}_{target_lang}_multi.mp3")
 
         # Créer liste de concaténation
         concat_list_path = f"/tmp/concat_list_{message_id}_{target_lang}.txt"

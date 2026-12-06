@@ -16,6 +16,7 @@ import frShellLabels from './catalog-fr-shell-labels';
 import frStudioChrome from './catalog-fr-studio-chrome';
 import frEphemeral from './catalog-fr-ephemeral';
 import frWriteRestriction from './catalog-fr-write-restriction';
+import frDailyLimit from './catalog-fr-daily-limit';
 import frConversationCard from './catalog-fr-conversation-card';
 import frContentCard from './catalog-fr-content-card';
 import frContentOrigin from './catalog-fr-content-origin';
@@ -1056,6 +1057,7 @@ const fr = {
   ...frStudioChrome,
   ...frEphemeral,
   ...frWriteRestriction,
+  ...frDailyLimit,
   ...frGallery,
   ...frMessageCard,
   ...frConversationCard,

@@ -101,29 +101,13 @@ extension CommentsSheetView {
     /// Un média de la grille entre dans la zone AVEC son identifiant : sa
     /// tuile se marque, et ne se reprend pas tant que la pièce y reste.
     func ingestCommentLibraryAsset(_ asset: RecentMediaAsset) {
-        guard !attachedCommentAssetIds.contains(asset.assetId) else {
-            if case .video(let url) = asset.payload { try? FileManager.default.removeItem(at: url) }
-            return
-        }
-        guard let piece = CommentAttachmentIntake.stage(asset, into: $commentAttachments) else { return }
-        linkCommentAsset(asset.assetId, to: piece.id)
+        CommentAttachmentIntake.stageLinked(asset, into: $commentAttachments, library: &commentLibrary)
     }
 
     /// Le résultat de la scène (« Éditer » sur un média récent) rejoint la
     /// zone : c'est une image neuve, sans asset.
     func ingestCommentRecentMedia(_ pick: RecentMediaPick) {
-        switch pick {
-        case .image(let image):
-            guard let data = image.jpegData(compressionQuality: 0.9) else { return }
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("comment_\(UUID().uuidString).jpg")
-            guard (try? data.write(to: url)) != nil else { return }
-            stageCommentAttachments([ComposerAttachment.image(url: url)])
-        case .video(let url):
-            var piece = CommentAttachmentIntake.placeholder(isVideo: true)
-            piece.url = url
-            stageCommentAttachments([piece])
-        }
+        CommentAttachmentIntake.ingest(pick, into: &commentAttachments)
     }
 
     /// "Éditer" from the strip's long-press menu: opens the media editor on the

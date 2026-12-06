@@ -27,17 +27,17 @@ import me.meeshy.sdk.model.settings.SettingsHubRow
 import me.meeshy.sdk.model.settings.SettingsHubRowId
 import me.meeshy.ui.component.LanguagePickerDialog
 import me.meeshy.ui.component.LanguagePickerOption
-import me.meeshy.ui.component.settings.SettingsSeparator
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 
-/** Apparence (iOS `appearanceSection`) : thème, langue d'interface, langue régionale (ajout Android du Prisme), interrupteurs d'interface. */
+/** Apparence (iOS bloc `.appearance`) : thème, langue de l'interface, Boutique. La langue régionale vit dans les Langues du Profil. */
 @Composable
 internal fun SettingsAppearanceSection(
     rows: List<SettingsHubRow>,
     state: SettingsUiState,
     viewModel: SettingsViewModel,
+    onOpenShop: () -> Unit,
 ) {
     val tint = MeeshyPalette.Warning
     SettingsGroup(
@@ -46,7 +46,7 @@ internal fun SettingsAppearanceSection(
         tint,
         orientation = stringResource(R.string.settings_languages_orientation),
     ) {
-        SettingsRows(rows, tint, separatedBefore = { it.id != SettingsHubRowId.INTERFACE_FEATURES }) { row ->
+        SettingsRows(rows, tint) { row ->
             when (row.id) {
                 SettingsHubRowId.THEME -> ThemePickerRow(
                     label = stringResource(R.string.settings_theme),
@@ -58,15 +58,7 @@ internal fun SettingsAppearanceSection(
                     selected = state.interfaceLanguage,
                     onSelect = viewModel::setInterfaceLanguage,
                 )
-                SettingsHubRowId.REGIONAL_LANGUAGE -> RegionalLanguageRow(
-                    label = stringResource(R.string.settings_regional_language),
-                    regionalLanguage = state.regionalLanguage,
-                    systemLanguage = state.systemLanguage,
-                    query = state.regionalLanguageQuery,
-                    onQueryChange = viewModel::setRegionalLanguageQuery,
-                    onSelect = viewModel::setRegionalLanguage,
-                )
-                SettingsHubRowId.INTERFACE_FEATURES -> InterfaceFeatureRows(separatorTint = tint)
+                SettingsHubRowId.PACKS -> SettingsChevronRow(MeeshyIcons.Shopping, stringResource(R.string.settings_packs_title), tint, onOpenShop)
                 else -> Unit
             }
         }
@@ -173,64 +165,4 @@ private fun InterfaceLanguageDialog(
     )
 }
 
-@Composable
-private fun RegionalLanguageRow(
-    label: String,
-    regionalLanguage: String?,
-    systemLanguage: String?,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSelect: (String) -> Unit,
-) {
-    var showDialog by remember { mutableStateOf(false) }
-    val presentation = RegionalLanguageSelection.build(regionalLanguage, systemLanguage, query)
-    val detail = presentation.selectedLabel ?: stringResource(R.string.settings_regional_language_none)
-
-    SettingsChevronRow(
-        icon = MeeshyIcons.Language,
-        title = label,
-        color = MeeshyPalette.Success,
-        value = detail,
-        onClick = {
-            onQueryChange("")
-            showDialog = true
-        },
-    )
-
-    if (showDialog) {
-        RegionalLanguageDialog(
-            options = presentation.options,
-            query = query,
-            onQueryChange = onQueryChange,
-            onSelect = {
-                onSelect(it)
-                showDialog = false
-            },
-            onDismiss = { showDialog = false },
-        )
-    }
-}
-
-@Composable
-private fun RegionalLanguageDialog(
-    options: List<RegionalLanguageOption>,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    LanguagePickerDialog(
-        titleText = stringResource(R.string.settings_regional_language),
-        options = options.map {
-            LanguagePickerOption(code = it.code, label = "${it.flag}  ${it.nativeName}", isSelected = it.isSelected)
-        },
-        onSelect = { code -> code?.let(onSelect) },
-        onDismiss = onDismiss,
-        dismissButtonLabel = stringResource(R.string.settings_language_dialog_close),
-        searchQuery = query,
-        onSearchQueryChange = onQueryChange,
-        searchPlaceholder = stringResource(R.string.settings_regional_language_search),
-        emptyStateText = stringResource(R.string.settings_regional_language_empty),
-    )
-}
 

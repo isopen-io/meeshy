@@ -28,6 +28,9 @@ struct ConversationComposerState {
     var showOptions = false
     /// Le refus d'un fichier choisi (#22103) : l'alerte le nomme et rouvre le sélecteur.
     var fileImportIssue: FileImportIssue? = nil
+    /// « Choisir un autre fichier » touché : la porte Fichier attend que
+    /// l'alerte ait quitté l'écran (`alertHasLeft`).
+    var fileDoorAfterAlert = false
     /// Les imports de fichiers en file, copiés un à un hors du fil principal (#22103).
     var pendingFileImports: [FileImportRequest] = []
     /// Vrai de l'apparition d'une feuille d'attachement (Sources, invité) à la
@@ -71,6 +74,9 @@ struct ConversationComposerState {
     var pendingAttachments: [MessageAttachment] = []
     var pendingMediaFiles: [String: URL] = [:]
     var pendingThumbnails: [String: UIImage] = [:]
+    /// Les stickers choisis dans le tiroir (#21962) : chacun part comme son
+    /// propre message-sticker quand on envoie, jamais comme une photo.
+    var pendingStickers: [PendingSticker] = []
     var isLoadingMedia = false
 
     /// In-flight attachment preparations (decompression → compression →
@@ -182,6 +188,19 @@ extension ConversationComposerState {
     /// Les pièces de la zone d'attachement, prêtes puis en préparation.
     var liveAttachmentIds: [String] {
         pendingAttachments.map(\.id) + preparingAttachments.map(\.id)
+    }
+
+    /// Ce que porte la zone et que le (+) compte : les pièces, et les stickers
+    /// choisis dans le tiroir.
+    var zonePieceCount: Int {
+        liveAttachmentIds.count + pendingStickers.count
+    }
+
+    /// Les stickers de la zone, dans l'ordre du choix, remis à l'envoi : la
+    /// zone se vide dans le même geste.
+    mutating func takePendingStickers() -> [PendingSticker] {
+        defer { pendingStickers = [] }
+        return pendingStickers
     }
 
     /// Les assets de la photothèque déjà dans la zone (#9683), DÉRIVÉS d'elle :

@@ -148,7 +148,7 @@ private fun AttachmentTileButton(
     }
 }
 
-private fun AttachmentTileKind.icon(): ImageVector = when (this) {
+internal fun AttachmentTileKind.icon(): ImageVector = when (this) {
     AttachmentTileKind.Photo -> Icons.Filled.PhotoLibrary
     AttachmentTileKind.Camera -> Icons.Filled.PhotoCamera
     AttachmentTileKind.File -> Icons.AutoMirrored.Filled.InsertDriveFile
@@ -157,7 +157,7 @@ private fun AttachmentTileKind.icon(): ImageVector = when (this) {
     AttachmentTileKind.Location -> Icons.Filled.LocationOn
     AttachmentTileKind.Voice -> Icons.Filled.Mic
     AttachmentTileKind.Emoji -> Icons.Filled.EmojiEmotions
-    AttachmentTileKind.Sticker -> MeeshyIcons.EmojiFilled
+    AttachmentTileKind.Sticker -> MeeshyIcons.Sticker
 }
 
 private fun AttachmentTileKind.labelRes(): Int = when (this) {

@@ -126,6 +126,7 @@
     <string name="composer_publish_as_storyPostAndReel">Publier la story, le post et le réel</string>
     <string name="composer_publish_format_unsupported">Ce format ne peut pas encore être publié d\'ici</string>
     <string name="composer_rail_background">Choisir un fond</string>
+    <string name="composer_rail_camera">Caméra</string>
     <string name="composer_rail_hashtag">Ajouter un hashtag</string>
     <string name="composer_rail_media">Ajouter un média</string>
     <string name="composer_rail_mention">Nommer quelqu\'un</string>
@@ -166,6 +167,7 @@
     <string name="composer_socle_audience">Audience</string>
     <string name="composer_socle_blocked_audience">Choisissez au moins une personne pour publier</string>
     <string name="composer_socle_publish">Publier</string>
+    <string name="composer_socle_publish_in_progress">Publication en cours</string>
     <string name="composer_sound_background_a11y">Son de fond</string>
     <string name="composer_text_frame_cloud">Nuage</string>
     <string name="composer_text_frame_diamond">Losange</string>
@@ -339,6 +341,7 @@
     <string name="stories_viewer_close">Fermer</string>
     <string name="stories_viewer_fullscreen_enter">Plein écran</string>
     <string name="stories_viewer_fullscreen_exit">Quitter le plein écran</string>
+    <string name="stories_viewer_loading">Chargement…</string>
     <string name="stories_viewer_mute">Couper le son de fond</string>
     <string name="stories_viewer_next">Story suivante</string>
     <string name="stories_viewer_not_found_title">Story introuvable</string>

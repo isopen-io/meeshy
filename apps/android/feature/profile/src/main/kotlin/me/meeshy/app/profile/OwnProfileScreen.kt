@@ -96,6 +96,8 @@ fun OwnProfileScreen(
     onOpenStats: (() -> Unit)? = null,
     onOpenProgression: (() -> Unit)? = null,
     onOpenDecor: (() -> Unit)? = null,
+    onOpenStarred: (() -> Unit)? = null,
+    onOpenSaved: (() -> Unit)? = null,
     onMoodTap: (() -> Unit)? = null,
     viewModel: OwnProfileViewModel = hiltViewModel(),
     uploadViewModel: AvatarBannerUploadViewModel = hiltViewModel(),
@@ -152,6 +154,8 @@ fun OwnProfileScreen(
                     onOpenStats = onOpenStats,
                     onOpenProgression = onOpenProgression,
                     onOpenDecor = onOpenDecor,
+                    onOpenStarred = onOpenStarred,
+                    onOpenSaved = onOpenSaved,
                     onOpenFriendRequests = onOpenFriendRequests,
                     onViewPosts = onViewPosts,
                 ),
@@ -287,9 +291,11 @@ internal fun OwnProfileBody(
             val canOpenStats = destinations.onOpenStats != null
             val canOpenProgression = destinations.onOpenProgression != null
             val canOpenDecor = destinations.onOpenDecor != null
+            val canOpenSavedContent = destinations.onOpenStarred != null || destinations.onOpenSaved != null
             val presentation = remember(
                 user, state.isEditing, state.systemLanguage, state.regionalLanguage, state.customDestinationLanguage,
                 state.stats, state.pendingFriendRequests, canOpenStats, canOpenProgression, canOpenDecor,
+                canOpenSavedContent,
             ) {
                 OwnProfileSectionsPresenter.present(
                     OwnProfileSectionsInput(
@@ -303,6 +309,7 @@ internal fun OwnProfileBody(
                         canOpenStats = canOpenStats,
                         canOpenProgression = canOpenProgression,
                         canOpenDecor = canOpenDecor,
+                        canOpenSavedContent = canOpenSavedContent,
                     ),
                 )
             }

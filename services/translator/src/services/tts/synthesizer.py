@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from utils.audio_format import export_options, mime_type_for
+from utils.served_file_publication import discard, private_twin, publish
 from services.task_privacy import shown
 
 logger = logging.getLogger(__name__)
@@ -361,7 +362,10 @@ class Synthesizer:
         # tous les conteneurs de livraison (opus en particulier, cf. D1). La
         # synthèse se fait donc toujours en WAV ; `_convert_format()` produit
         # ensuite le format demandé via ffmpeg/libopus.
-        synth_path = output_path if output_format == "wav" else output_path.rsplit(".", 1)[0] + ".wav"
+        # Aucune étape n'écrit sous le nom servi (#22128) : elles travaillent sur
+        # un jumeau privé, publié à la fin par un seul `os.replace`.
+        synth_path = private_twin(output_path, "wav")
+        work_paths = [synth_path, synth_path.rsplit(".", 1)[0] + f".{output_format}"]
 
         # Convertir text en string si nécessaire
         text_str = str(text) if not isinstance(text, str) else text
@@ -458,7 +462,6 @@ class Synthesizer:
                     await self._concatenate_audios(segment_paths, temp_concat_path)
                     # Déplacer vers la destination finale
                     shutil.move(temp_concat_path, synth_path)
-                    output_path = synth_path
                 else:
                     raise RuntimeError("Aucun segment audio généré")
             else:
@@ -471,18 +474,24 @@ class Synthesizer:
                     conditionals=conditionals,
                     **kwargs
                 )
-                output_path = synth_path
+
+            work_path = synth_path
 
             # Ajuster la vitesse de l'audio (ralentir de 10% par défaut)
             if AUDIO_SPEED_FACTOR != 1.0:
-                output_path = await self._adjust_speed(output_path, AUDIO_SPEED_FACTOR)
+                work_path = await self._adjust_speed(work_path, AUDIO_SPEED_FACTOR)
 
-            # Convertir le format si nécessaire
+            # Convertir le format si nécessaire (repli : le WAV, servi en .wav)
             if output_format != "wav":
-                output_path = await self._convert_format(output_path, output_format)
+                work_path = await self._convert_format(work_path, output_format)
 
             # Calculer la durée et le temps de traitement
-            duration_ms = await self._get_duration_ms(output_path)
+            duration_ms = await self._get_duration_ms(work_path)
+            published_extension = work_path.rsplit(".", 1)[-1]
+            output_path = publish(
+                work_path,
+                str(self.output_dir / "translated" / f"{file_id}_{target_language}.{published_extension}"),
+            )
             processing_time = int((time.time() - start_time) * 1000)
 
             # D2: pas d'encodage base64 — le handler ZMQ lit les octets depuis
@@ -515,6 +524,8 @@ class Synthesizer:
             import traceback
             traceback.print_exc()
             raise RuntimeError(f"Échec de la synthèse TTS: {e}")
+        finally:
+            discard(*work_paths)
 
     async def _convert_format(self, input_path: str, target_format: str) -> str:
         """

@@ -70,6 +70,7 @@ const deCommunityMembership = {
   'community.conversations.add.empty': 'Keine Unterhaltung zum Hinzufügen.',
   'community.conversations.add.done': 'Unterhaltung hinzugefügt.',
   'community.conversations.add.failed': 'Hinzufügen fehlgeschlagen. Versuche es erneut.',
+  'community.conversations.add.tooMany': 'Höchstens {limit} Personen können einer Community auf einmal beitreten.',
   'community.conversations.add.refused': 'Du kannst diese Unterhaltung nicht hinzufügen.',
   'community.conversations.add.search': 'Unterhaltung suchen',
   'community.conversations.add.otherCommunity': 'Andere Community',
@@ -100,6 +101,9 @@ const deCommunityMembership = {
   'community.members.requests.gone': "Diese Anfrage wurde bereits bearbeitet.",
   'community.members.requests.accepted': "{name} gehört jetzt zur Community.",
   'community.members.requests.more': "Weitere Anfragen anzeigen",
+  'community.report.open': "Community melden",
+  'community.report.title': "Warum meldest du diese Community?",
+  'community.report.notFound': "Diese Community wurde nicht gefunden.",
 } as const satisfies CommunityMembershipCatalog;
 
 export default deCommunityMembership;

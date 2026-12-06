@@ -77,6 +77,16 @@ final class ComposerSendButtonAccentSourceGuardTests: XCTestCase {
         )
     }
 
+    /// « Envoyer le message » se suffit : un hint qui le paraphrase fait dire
+    /// deux fois la même chose à VoiceOver, et le cliquet du texte natif le compte.
+    func test_sendButton_hasNoHintThatRepeatsItsLabel() throws {
+        let block = try Self.sendButtonBlock()
+        XCTAssertTrue(block.contains("composer.send.label"), "le bouton d'envoi se nomme")
+        XCTAssertFalse(block.contains("composer.send.hint"), "le hint « Envoie le texte saisi » répète le libellé")
+        let thread = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ThreadView.swift"))
+        XCTAssertFalse(thread.contains("composer.send.hint"), "le fil de réponses ne répète pas non plus le libellé d'envoi")
+    }
+
     // MARK: - Contre-épreuve du scanner
 
     /// **Une garde NÉGATIVE meurt en silence** : elle passe au vert dès qu'elle

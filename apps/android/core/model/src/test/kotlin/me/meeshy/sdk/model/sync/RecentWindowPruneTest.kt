@@ -8,6 +8,8 @@ import org.junit.Test
 /**
  * #19046 — what a recent-window page may declare gone by its absence. The gateway orders by `(createdAt desc, id desc)`
  * and cuts at its limit: only what ranks above that cut, and was held BEFORE the request, can be missing from it.
+ * #22313 — below the cut, and on an empty page, an absence proves nothing: the gateway stops serving live messages under
+ * the reader's history floor, and no longer served is not deleted.
  */
 class RecentWindowPruneTest {
 
@@ -83,15 +85,20 @@ class RecentWindowPruneTest {
         assertThat(gone).isEmpty()
     }
 
+    /**
+     * #22313 — returned: #18915 declared every row held before an empty page gone. An empty page has no cut, and its
+     * absence proves no deletion: the gateway stops SERVING live messages once the reader's history floor
+     * (`historyVisibleFrom`) passes the newest. No longer served is not deleted.
+     */
     @Test
-    fun `an empty page declares every row held before it gone`() {
+    fun `an empty page declares nothing gone, no longer served is not deleted`() {
         val gone = RecentWindowPrune.gone(
             held = listOf(held("a1", 10), held("arrived", 20)),
             heldBefore = setOf("a1"),
             page = emptyList(),
         )
 
-        assertThat(gone).containsExactly("a1")
+        assertThat(gone).isEmpty()
     }
 
     @Test
@@ -116,26 +123,29 @@ class RecentWindowPruneTest {
         assertThat(gone).isEmpty()
     }
 
-    /** #19423 — the page serves the WHOLE history: what is held below its cut no longer exists, an unreadable date still proves nothing. */
+    /**
+     * #22313 — returned: #19423 (A8) let a page said to serve the WHOLE history declare gone the held rows below its cut.
+     * Below the cut an absence cannot tell a deletion from a live message the gateway no longer serves: the reader's history
+     * floor (`historyVisibleFrom`) withholds it from the page, from its count and from any read before it. No longer served
+     * is not deleted, so the rule no longer takes a claim about the history: only what ranks above the cut can be gone.
+     */
     @Test
-    fun `a page that reaches the oldest message takes the held rows older than it, never a row it serves or one written during the flight`() {
+    fun `a page that is all the reader is served declares no held row below its cut gone, no longer served is not deleted`() {
         val gone = RecentWindowPrune.gone(
             held = listOf(held("old", 5), held("a1", 10), held("written-during", 3)),
             heldBefore = setOf("old", "a1"),
             page = listOf(served("a1", 10)),
-            reachesOldest = true,
         )
 
-        assertThat(gone).containsExactly("old")
+        assertThat(gone).isEmpty()
     }
 
     @Test
-    fun `a page that reaches the oldest message but carries an unreadable date still prunes nothing`() {
+    fun `a page carrying an unreadable date prunes nothing, a held row below it included`() {
         val gone = RecentWindowPrune.gone(
             held = listOf(held("old", 5)),
             heldBefore = setOf("old"),
             page = listOf(served("a1", null)),
-            reachesOldest = true,
         )
 
         assertThat(gone).isEmpty()
