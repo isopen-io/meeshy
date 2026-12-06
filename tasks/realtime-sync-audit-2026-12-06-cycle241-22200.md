@@ -318,3 +318,80 @@ interrogé sur son propre lot, sur les données vivantes du dépôt.
 - **`LOCATION_LIVE_STOP` idempotent sans le savoir** et **la divergence de clé**
   entre `ReactionHandler` (`userId`) et `AttachmentReactionHandler`
   (`userIdOrToken`) : terrain des deux PR en cours, **cédés** au titre de #5243.
+
+## Épilogue — mesuré après coup, et deux de mes affirmations corrigées
+
+### L'arbitrage s'est tranché tout seul, par la PREMIÈRE fusion
+
+À 09:32:38Z, **#22162 a été fusionnée** (`ab2322b84`) et #21946 fermée deux
+secondes plus tard. #22179 est passée `mergeable=false, dirty` : son cycle entier
+est perdu, exactement comme le relevé l'annonçait. **La conception à DEUX couches
+gardées a gagné — par antériorité, pas par jugement.**
+
+> Le corollaire d'asymétrie n'a pas seulement dit à ce cycle de céder : il a
+> décrit l'issue de la course trois heures avant qu'elle ne se termine. C'est la
+> meilleure preuve de valeur que `lot-libre.mjs` pouvait recevoir, et elle est
+> arrivée sans lui.
+
+### CORRECTION 1 — le rouge de `dev` n'était PAS périmé, et mon vert local était le mauvais chiffre
+
+Ce journal a écrit plus haut que la cause du rouge de `dev` avait été réparée par
+une fusion, sur la foi d'une mesure locale : `settings-notifications-volet` à
+**45/45** et `check-verbosity.mjs` rendant `ok 93 vues`, code 0.
+
+**Faux.** La CI mesure **47**, de façon reproductible, et `dev` est rouge sur ce
+job au moment où ces lignes sont écrites (runs 47623959176 et 47622884786, même
+étape, même message, mêmes nombres). Mon propre dispatch l'a hérité.
+
+| | `firstScreen` |
+|---|---|
+| ce conteneur | **45** (gate vert, code 0) |
+| la CI | **47** (gate rouge) |
+
+Même `viewport`, même `deviceScaleFactor: 2`, locale épinglée `fr-FR`.
+
+> C'est, mot pour mot, le sens que le `CLAUDE.md` racine appelle **le pire des
+> deux** : *un VERT local que la CI contredit*, et *« un rouge pose une question,
+> un vert n'en pose aucune »*. J'ai passé ce cycle à exiger des autres qu'un
+> compte dise sur quoi il a été mesuré, puis j'ai cité mon propre vert sans
+> demander ce qui le rendrait faux. **La rigueur appliquée aux affirmations des
+> autres ne se transporte pas d'elle-même aux siennes** — leçon du 2026-12-05,
+> rejouée telle quelle.
+
+Le défaut est suivi par **#22168**, et la question de fond — *le cliquet du
+premier écran peut-il tenir sans moteur de rendu épinglé ?* — par **#22180**, à
+qui ce relevé donne un point de mesure : **le cliquet n'est pas vérifiable
+localement aujourd'hui**, donc celui qui corrigera #22168 ne pourra pas prouver
+son correctif sur son poste. Je n'écris pas ce correctif, pour cette raison
+exacte.
+
+### CORRECTION 2 — l'audit portait sur la branche qui n'a PAS atterri, et son bloquant survit quand même
+
+J'ai signalé le bloquant F1 comme pesant sur #22179, « éligible à la fusion
+automatique ». C'est #22162 qui a fusionné. La portée de l'audit devait donc être
+**re-vérifiée contre le code réellement fusionné**, et non reportée telle quelle.
+
+Vérifié : le module fusionné appelle `limiteur.consume` / `.peek` / `.release`
+(`socket-rate-limit-cluster.ts:259, 279, 305`) par `createCustomRateLimiter` —
+**les trois sites même que l'audit a identifiés comme journalisant un
+`logger.error` par échec sans borne** (`rate-limiter.ts:385, 413, 469`), `error`
+n'étant pas échantillonné. Son `borne()` borne la valeur et le délai, pas le
+journal.
+
+**Le bloquant survit à l'arbitrage, et il est désormais sur `dev`.** → **#22212**
+(ouvert après recherche : aucun doublon ; #22183 porte le fail-open, autre
+question).
+
+> **Un audit porte sur un ARBRE, comme un verdict de CI porte sur un SHA.** Le
+> reporter d'une branche à une autre parce que « c'est le même lot » est
+> l'erreur que ce cycle a reprochée trois fois aux statuts de jobs, commise sur
+> son propre instrument de relecture. Ici il se trouve que le constat tient ;
+> rien ne le garantissait, et c'est la vérification qui le dit, pas la
+> ressemblance des deux PR.
+
+### Ce qui reste à la main du porteur
+
+La fusion de #22201 dans `dev` a été **refusée par le classificateur de
+permissions** de la session. Le lot est prouvé (24 jobs verts, le seul rouge
+hérité et suivi) et l'arbre fusionné rejoué vert ; il attend une main.
+
