@@ -285,6 +285,13 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     localStream = null;
   };
 
+  /** Le micro obtenu par un appel déjà raccroché : rendu aussitôt, jamais adopté (#3575). */
+  const releaseStale = (stream: MediaStream): void => {
+    for (const track of stream.getVideoTracks()) effects.release(track);
+    stopStream(stream);
+    if (localStream === stream) localStream = null;
+  };
+
   const resetToIdle = (): void => {
     endedTimer = clear(endedTimer);
     stopTimers();
@@ -547,15 +554,17 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const micMuted = (): boolean => read()?.micMuted === true;
   const mediaSettings = (stream: MediaStream) => ({ audioEnabled: !micMuted(), videoEnabled: stream.getVideoTracks().length > 0 });
 
+  /** Le flux d'un appel abandonné pendant l'attente n'est jamais adopté ni son échec rendu : l'appelant le rend (#3575). */
   const acquire = async (video: boolean, facing: Facing): Promise<MediaStream | null> => {
+    const token = generation;
     try {
       const stream = await deps.acquireMedia({ video, facing, onCameraFailed: (failure) => showNotice(controlState.notices, { kind: 'camera-failed', failure }) });
       for (const track of stream.getAudioTracks()) track.enabled = !micMuted();
       for (const camera of stream.getVideoTracks()) swapTrack(stream, camera, await withEffects(camera));
-      localStream = stream;
+      if (token === generation) localStream = stream;
       return stream;
     } catch (error) {
-      finish(mediaFailureOf(error) === 'permission' ? 'permission' : 'failed', 'media');
+      if (token === generation) finish(mediaFailureOf(error) === 'permission' ? 'permission' : 'failed', 'media');
       return null;
     }
   };
@@ -578,6 +587,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const token = generation;
     session.telemetry = markNegotiating(session.telemetry, deps.now());
     const stream = await acquire(request_.media === 'video', 'user');
+    if (stream !== null && token !== generation) releaseStale(stream);
     if (stream === null || token !== generation) return;
     update((call) => ({ ...call, callId, localStream: stream, cameraOn: stream.getVideoTracks().length > 0, phase: { kind: 'connecting' } }));
     const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings: mediaSettings(stream) }));
@@ -606,6 +616,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session.telemetry = createTelemetry(deps.now());
     write(baseCall(callRequest, 'outgoing', { kind: 'outgoing' }));
     const [stream, liveId] = await Promise.all([acquire(callRequest.media === 'video', 'user'), deps.fetchActiveCallId(callRequest.conversationId).catch(() => null)]);
+    if (stream !== null && token !== generation) releaseStale(stream);
     if (stream === null || token !== generation) return;
     update((call) => ({ ...call, localStream: stream, cameraOn: stream.getVideoTracks().length > 0 }));
     if (liveId !== null) {
@@ -620,7 +631,12 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
         settings: mediaSettings(stream),
       }),
     );
-    if (token !== generation || read()?.phase.kind === 'ended') return;
+    const abandoned = read();
+    if (token !== generation || abandoned === null || abandoned.phase.kind === 'ended') {
+      /* Raccroché avant l'accusé (#3575) : la session que l'accusé nomme sonne chez l'appelé, on la ferme UNE fois. */
+      if (ack.ok && typeof ack.data.callId === 'string') void request(CLIENT_EVENTS.CALL_END, { callId: ack.data.callId });
+      return;
+    }
     if (!ack.ok) {
       if (ack.code === 'CALL_ALREADY_ACTIVE') {
         const activeId = ack.activeCallId ?? (await deps.fetchActiveCallId(callRequest.conversationId).catch(() => null));
@@ -718,11 +734,12 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     write({ ...call, phase: { kind: 'connecting' }, micMuted: options?.micMuted === true });
     const video = call.media === 'video' && options?.audioOnly !== true;
     const stream = await acquire(video, 'user');
+    if (stream !== null && token !== generation) releaseStale(stream);
+    if (token !== generation) return;
     if (stream === null) {
       void request(CLIENT_EVENTS.CALL_END, { callId, reason: 'rejected' });
       return;
     }
-    if (token !== generation) return;
     update((current) => ({ ...current, localStream: stream, cameraOn: stream.getVideoTracks().length > 0 }));
     const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, settings: mediaSettings(stream) }));
     if (token !== generation) return;
