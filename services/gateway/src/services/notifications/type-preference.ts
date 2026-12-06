@@ -31,7 +31,8 @@ export function isNotificationTypeEnabledByPreference(
     case 'contact_joined':
     case 'relation_acquaintance': return prefs.contactRequestEnabled;
     case 'contact_recently_active': return prefs.contactActivityEnabled ?? true;
-    case 'device_battery':    return prefs.deviceBatteryEnabled ?? true;
+    case 'device_battery':
+    case 'device_battery_ask': return prefs.deviceBatteryEnabled ?? true;
     case 'device_unreachable': return prefs.deviceUnreachableEnabled ?? true;
     case 'location_share_started':
     case 'location_share_requested': return prefs.locationShareEnabled ?? true;

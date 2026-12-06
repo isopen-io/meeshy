@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import me.meeshy.sdk.model.MemberRole
 import me.meeshy.sdk.util.resolveServedImageUrl
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.theme.MeeshyMotion
@@ -116,11 +115,3 @@ internal fun CommunityRoundButton(
         }
     }
 }
-
-internal val MemberRole.communityRoleColor: Color
-    get() = when (this) {
-        MemberRole.CREATOR -> Color(0xFFF59E0B)
-        MemberRole.ADMIN -> Color(0xFFEF4444)
-        MemberRole.MODERATOR -> Color(0xFF6366F1)
-        MemberRole.MEMBER -> Color.Unspecified
-    }

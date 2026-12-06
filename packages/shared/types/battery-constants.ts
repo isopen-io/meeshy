@@ -94,6 +94,8 @@ export const BATTERY_ERROR_CODES = {
   PULL_FORBIDDEN: 'BATTERY_PULL_FORBIDDEN',
   /** Un relevé à la demande a déjà été demandé pour cette paire il y a moins de 5 min. */
   PULL_TOO_SOON: 'BATTERY_PULL_TOO_SOON',
+  /** « Tu as la charge ? » : la demande n'existe plus (expirée, déjà répondue, pas la tienne). */
+  ASK_GONE: 'BATTERY_ASK_GONE',
 } as const;
 export type BatteryErrorCode = (typeof BATTERY_ERROR_CODES)[keyof typeof BATTERY_ERROR_CODES];
 
@@ -114,3 +116,15 @@ export const BATTERY_NOTIFICATION_TYPE = 'device_battery' as const;
 
 /** Le `data.type` du push SILENCIEUX qui demande un relevé au téléphone de l'émetteur. */
 export const BATTERY_PULL_PUSH_TYPE = 'battery_pull' as const;
+
+/**
+ * « Tu as la charge ? » — une demande VISIBLE (le demandeur est nommé), que le destinataire
+ * accepte ou refuse : sa réponse, OUI ou NON, envoie son niveau UNE fois au demandeur. Fermer la
+ * notification n'envoie rien. La demande vit `BATTERY_ASK_TTL_SECONDS` puis disparaît.
+ */
+export const BATTERY_ASK_TTL_SECONDS = 15 * 60;
+export const BATTERY_ASK_ANSWERS = ['yes', 'no'] as const;
+export type BatteryAskAnswer = (typeof BATTERY_ASK_ANSWERS)[number];
+/** La catégorie de notification à deux actions (« Oui » / « Non ») que les trois clients déclarent. */
+export const BATTERY_ASK_NOTIFICATION_CATEGORY = 'MEESHY_BATTERY_ASK' as const;
+export const BATTERY_ASK_NOTIFICATION_TYPE = 'device_battery_ask' as const;

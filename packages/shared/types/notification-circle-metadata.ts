@@ -38,7 +38,14 @@ export interface RelationAcquaintanceNotificationMetadata extends BaseNotificati
 export interface DeviceBatteryNotificationMetadata extends BaseNotificationMetadata {
   readonly action: 'view_profile';
   readonly userId: string;
-  readonly batteryKind: 'critical' | 'probably-off' | 'back-on' | 'charging' | 'recharged';
+  readonly batteryKind: 'critical' | 'probably-off' | 'back-on' | 'charging' | 'recharged' | 'ask' | 'answer';
+  /** « Tu as la charge ? » (`batteryKind: 'ask'`) : la demande à laquelle répondre (Oui / Non). */
+  readonly askId?: string;
+  /** `ask` : le niveau du DEMANDEUR, posé sur son avatar dans la modale. `answer` : celui du destinataire. */
+  readonly level?: number;
+  readonly charging?: boolean;
+  /** `answer` : ce que le destinataire a répondu. */
+  readonly answer?: 'yes' | 'no';
 }
 
 /**
