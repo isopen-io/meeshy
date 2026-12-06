@@ -32,6 +32,7 @@ import deShellLabels from './catalog-de-shell-labels';
 import deStudioChrome from './catalog-de-studio-chrome';
 import deEphemeral from './catalog-de-ephemeral';
 import deWriteRestriction from './catalog-de-write-restriction';
+import deDailyLimit from './catalog-de-daily-limit';
 import deConversationCard from './catalog-de-conversation-card';
 import deContentCard from './catalog-de-content-card';
 import deContentOrigin from './catalog-de-content-origin';
@@ -1073,6 +1074,7 @@ const de = {
   ...deStudioChrome,
   ...deEphemeral,
   ...deWriteRestriction,
+  ...deDailyLimit,
   ...deGallery,
   ...deMessageCard,
   ...deConversationCard,
