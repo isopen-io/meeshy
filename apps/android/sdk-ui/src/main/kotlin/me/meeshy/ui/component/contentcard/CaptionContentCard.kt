@@ -41,6 +41,7 @@ import me.meeshy.sdk.model.contentcard.CaptionContentCardPhase
 import me.meeshy.sdk.model.contentcard.ContentCard
 import me.meeshy.sdk.model.contentcard.ContentTextLink
 import me.meeshy.sdk.model.media.DecodeBudget
+import me.meeshy.sdk.model.text.LinkDisplay
 import me.meeshy.sdk.util.resolveMediaUrl
 import me.meeshy.ui.R
 import me.meeshy.ui.component.LocalMediaBaseUrl
@@ -95,20 +96,26 @@ internal fun rememberCaptionContentLink(caption: String, scope: CaptionContentCa
  * ([ContentLinkCards] : la mémoire d'abord, revalidée en silence) ; la forme est la variante compacte (vignette 40,
  * genre et auteur, une ligne) parce que la carte pleine cacherait la scène qu'on regarde. Toucher la carte ouvre le FLUX
  * du contenu par le routeur de l'application. Elle ne prend le doigt que dans son cadre : à côté, le lecteur garde son
- * toucher, son appui long et son glissé. Ses états tiennent dans un cadre de hauteur fixe.
+ * toucher, son appui long et son glissé. Ses états tiennent dans un cadre de hauteur fixe. [trackedLinks] : les liens
+ * suivis de la légende — l'adresse qui en a un s'ouvre par lui, pour que le clic compte.
  */
 @Composable
-internal fun CaptionContentCard(link: ContentTextLink, cards: ContentLinkCards, excludedPostId: String?, modifier: Modifier = Modifier) {
+internal fun CaptionContentCard(
+    link: ContentTextLink,
+    cards: ContentLinkCards,
+    excludedPostId: String?,
+    trackedLinks: Map<String, String>?,
+    modifier: Modifier = Modifier,
+) {
     key(link.target) {
         val state = contentLinkCardState(link.target, cards)
         val phase = remember(state, excludedPostId) { CaptionContentCardPhase.of(state, excludedPostId) }
         val frame = modifier.compactFrame()
         when (phase) {
-            is CaptionContentCardPhase.Card -> CompactCard(phase.card, frame) { cards.open(phase.card, link.target) }
+            is CaptionContentCardPhase.Card -> CompactCard(phase.card, frame) { cards.open(phase.card, link.openedTarget(trackedLinks)) }
             CaptionContentCardPhase.Loading -> CompactSkeleton(frame)
             is CaptionContentCardPhase.Unavailable -> CompactUnavailable(phase.type, frame)
-            CaptionContentCardPhase.Link -> CompactLink(link.url, frame)
-            CaptionContentCardPhase.Hidden -> Unit
+            CaptionContentCardPhase.Link -> CompactLink(remember(link, trackedLinks) { link.display(trackedLinks) }, frame)
         }
     }
 }
@@ -227,14 +234,17 @@ private fun CompactUnavailable(type: PostType?, frame: Modifier) {
     }
 }
 
-/** Une panne à froid, ou un lien suivi qui mène ailleurs : l'adresse revient, et la toucher l'ouvre comme avant. */
+/**
+ * L'adresse que la carte ne remplace pas : lue et ouverte comme le texte l'aurait fait ([LinkDisplay] — une adresse
+ * suivie se lit `m+<jeton>` et s'ouvre par son lien suivi, qui compte le clic).
+ */
 @Composable
-private fun CompactLink(url: String, frame: Modifier) {
+private fun CompactLink(link: LinkDisplay, frame: Modifier) {
     val uris = LocalUriHandler.current
-    CompactRow(frame.fullscreenTappable(onClickLabel = stringResource(R.string.content_card_a11y_open)) { uris.openUri(url) }) {
+    CompactRow(frame.fullscreenTappable(onClickLabel = stringResource(R.string.content_card_a11y_open)) { uris.openUri(link.url) }) {
         CompactGlyph(MeeshyIcons.Link)
         Text(
-            url,
+            link.text,
             color = MeeshyPalette.White,
             fontSize = MeeshyFontSize.subhead,
             maxLines = 1,

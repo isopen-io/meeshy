@@ -136,7 +136,7 @@ public fun MediaCaptionOverlay(
                     onClick = onToggle,
                 )
             }
-            link?.let { CaptionLinkCard(it, contentCard?.ownerPostId) }
+            link?.let { CaptionLinkCard(it, contentCard?.ownerPostId, trackedLinks) }
         }
     }
 }
@@ -160,9 +160,9 @@ private fun ExpandedCaptionBackdrop(dims: Boolean, onToggle: () -> Unit) {
 
 /** La carte du lien élu, sous le texte et son invite (#19363) ; elle ne se pose que si l'application monte les cartes. */
 @Composable
-private fun CaptionLinkCard(link: ContentTextLink, ownerPostId: String?) {
+private fun CaptionLinkCard(link: ContentTextLink, ownerPostId: String?, trackedLinks: Map<String, String>?) {
     val cards = LocalContentLinkCards.current ?: return
-    CaptionContentCard(link, cards, ownerPostId, Modifier.padding(top = MeeshySpacing.sm))
+    CaptionContentCard(link, cards, ownerPostId, trackedLinks, Modifier.padding(top = MeeshySpacing.sm))
 }
 
 @Composable
