@@ -305,13 +305,14 @@ private fun SharedTransitionScope.MapStage(
         val pinned = remember(layer.pins) { layer.pins.associateBy { it.point } }
         val zoned = remember(layer.zonePins) { layer.zonePins.associateBy { it.point } }
         val stage = remember(placed, pinned, zoned, own, center, layer.showsDensity) {
-            buildList {
-                if (layer.showsDensity) add(center)
-                addAll(zoned.keys.reversed())
-                addAll(pinned.keys)
-                own?.let(::add)
-                addAll(placed.map { it.first })
-            }
+            LocationMapMarkers.points(
+                center = center,
+                showsDensity = layer.showsDensity,
+                zones = zoned.keys.reversed(),
+                publications = pinned.keys.toList(),
+                own = own,
+                people = placed.map { it.first },
+            )
         }
         val now = rememberNowMillis()
         TileMapView(
@@ -324,24 +325,28 @@ private fun SharedTransitionScope.MapStage(
             onInteractionChange = { touching -> if (touching) userMoved = true },
             markers = stage,
             marker = { point ->
-                when {
-                    layer.showsDensity && point == center -> MapDensityLayer(layer, center, zoom, widthDp, heightDp, onTapMap)
-                    point == own -> OwnPin(self.face, isLive = selfIsLive, isSelected = selfIsSelected, onOpen = onOpenMine)
-                    else -> {
-                        zoned[point]?.let { zone -> ZonePin(zone) { onOpenZone(zone) } }
-                        pinned[point]?.let { PublicationPin(it) { onOpenPublication(it) } }
+                Box(contentAlignment = Alignment.Center) {
+                    LocationMapMarkers.carries(point, center = center, showsDensity = layer.showsDensity, own = own).forEach { carried ->
+                        when (carried) {
+                            LocationMapMarker.DENSITY -> MapDensityLayer(layer, center, zoom, widthDp, heightDp, onTapMap)
+                            LocationMapMarker.OWN -> OwnPin(self.face, isLive = selfIsLive, isSelected = selfIsSelected, onOpen = onOpenMine)
+                            LocationMapMarker.OTHERS -> {
+                                zoned[point]?.let { zone -> ZonePin(zone) { onOpenZone(zone) } }
+                                pinned[point]?.let { PublicationPin(it) { onOpenPublication(it) } }
+                            }
+                        }
                     }
-                }
-                byPoint[point]?.let { pin ->
-                    PersonPin(
-                        pin = pin,
-                        zoom = zoom,
-                        nowMillis = now,
-                        isSelected = pin.userId == selectedId,
-                        travels = pin.userId == focusUserId,
-                        arrived = arrived,
-                        onPress = { onSelect(pin.userId) },
-                    )
+                    byPoint[point]?.let { pin ->
+                        PersonPin(
+                            pin = pin,
+                            zoom = zoom,
+                            nowMillis = now,
+                            isSelected = pin.userId == selectedId,
+                            travels = pin.userId == focusUserId,
+                            arrived = arrived,
+                            onPress = { onSelect(pin.userId) },
+                        )
+                    }
                 }
             },
             modifier = Modifier.fillMaxSize(),
