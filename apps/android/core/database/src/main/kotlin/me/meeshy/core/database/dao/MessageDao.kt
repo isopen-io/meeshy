@@ -145,8 +145,9 @@ public interface MessageDao {
 
     /**
      * #18915 — prunes the server rows a recent-window page no longer serves, inside the span the caller HELD
-     * before its request only: [fromMillis] (the page's oldest row, [Long.MIN_VALUE] under an empty page) through
-     * [throughMillis] (the newest server row held before the request), both included. Older paginated history
+     * before its request only: [fromMillis] (the page's oldest row) through [throughMillis] (the newest server
+     * row held before the request), both included. An empty page prunes nothing (#22313: the reader's history
+     * floor withholds live messages, and no longer served is not deleted). Older paginated history
      * lies outside the page; a row newer than what was held arrived while the page was in flight (socket, send
      * acknowledgement) — neither can be declared deleted by its absence. Optimistic local rows (`sendState`
      * non-null) are never pruned: the server does not know them yet.
