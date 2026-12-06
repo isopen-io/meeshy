@@ -1,7 +1,7 @@
 {
   "composant": "MeeshyAddPanel",
   "cle": "K56",
-  "note": "Vecteurs de parité de K56 (planche docs/product/panneau-d-ajout-vue-finale.md, lois 1, 3, 4, 8 ; écran Main). Un panneau, deux présentations ; onglets en bas, filtres en haut ; pages lourdes construites à la première visite ou, une fois le panneau posé, comme voisines ; sélection cumulée numérotée (la zone de l'hôte d'abord, puis l'ordre du choix) jusqu'au plafond de l'hôte ; poignée de défilement rapide : repère sous le doigt, position du curseur, pas de VoiceOver. iOS est la référence, Android et le web lisent ces lignes.",
+  "note": "Vecteurs de parité de K56 (planche docs/product/panneau-d-ajout-vue-finale.md, lois 1, 3, 4, 8 ; écran Main). Un panneau, deux présentations ; onglets en bas, filtres en haut ; pages lourdes construites à la première visite ou, une fois le panneau posé, comme voisines ; sélection cumulée numérotée (la zone de l'hôte d'abord, puis l'ordre du choix) jusqu'au plafond de l'hôte ; poignée de défilement rapide : repère sous le doigt, position du curseur, pas de VoiceOver, et le repère montré — celui sous le doigt tant qu'il existe encore, sinon celui de la liste (les repères peuvent changer pendant le geste). iOS est la référence, Android et le web lisent ces lignes.",
   "courant": [
     {
       "choisi": null,
@@ -515,6 +515,38 @@
         "reperes": 0,
         "sens": "suivant",
         "resultat": null
+      }
+    ],
+    "repere_montre": [
+      {
+        "tire": 2,
+        "courant": 0,
+        "reperes": 5,
+        "montre": 2
+      },
+      {
+        "tire": null,
+        "courant": 1,
+        "reperes": 5,
+        "montre": 1
+      },
+      {
+        "tire": 4,
+        "courant": 1,
+        "reperes": 3,
+        "montre": 1
+      },
+      {
+        "tire": 3,
+        "courant": null,
+        "reperes": 3,
+        "montre": null
+      },
+      {
+        "tire": null,
+        "courant": null,
+        "reperes": 0,
+        "montre": null
       }
     ],
     "mesures": {

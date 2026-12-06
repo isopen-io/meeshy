@@ -154,6 +154,26 @@ struct MeeshyAddPanelTests {
         }
     }
 
+    /// Les repères d'une liste peuvent changer pendant le geste (la photothèque
+    /// change, une section se vide) : un repère tiré qui n'existe plus ne se lit
+    /// pas, sans quoi la valeur VoiceOver lisait hors du tableau.
+    @Test("le repère montré : celui sous le doigt s'il existe encore, sinon celui de la liste")
+    func shownMark_followsTheVectors() throws {
+        for row in try #require(try Self.scroll()["repere_montre"] as? [[String: Any]]) {
+            let count = try #require(row["reperes"] as? Int)
+            let shown = MeeshyAddPanelScrollRule.shown(dragged: row["tire"] as? Int, current: row["courant"] as? Int,
+                                                       count: count)
+            #expect(shown == row["montre"] as? Int, "\(row)")
+        }
+    }
+
+    @Test("la poignée ne lit le repère tiré qu'à travers la loi")
+    func scroller_readsTheDraggedMarkThroughTheRule() throws {
+        let source = try KitAtomVectors.code("MeeshyAddPanelScroller.swift")
+        #expect(source.contains("MeeshyAddPanelScrollRule.shown("))
+        #expect(!source.contains("dragged ?? currentIndex"))
+    }
+
     @Test("les mesures de la poignée viennent des vecteurs")
     func metrics_followTheVectors() throws {
         let metrics = try #require(try Self.scroll()["mesures"] as? [String: Any])

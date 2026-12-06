@@ -40,16 +40,15 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
     /// pagination. La voisine se construit dès que le panneau est posé, avant
     /// tout balayage.
     func test_isMounted_theNeighbourPage_isBuiltOnceThePanelHasSettled() {
-        XCTAssertTrue(isMounted(.gallery, current: .recents, settled: true))
-        XCTAssertFalse(isMounted(.gallery, current: .recents, settled: false),
-                       "à l'ouverture, la seconde bande ne se construit pas")
+        XCTAssertFalse(isMounted(.stickers, current: .files, settled: false),
+                       "à l'ouverture, la feuille des stickers ne se construit pas")
         XCTAssertFalse(isMounted(.stickers, current: .recents, settled: true), "une page à trois crans attend")
         XCTAssertTrue(isMounted(.stickers, current: .files, settled: true))
         XCTAssertTrue(isMounted(.emoji, current: .contact, settled: true))
     }
 
     func test_isMounted_doorPages_areAlwaysBuilt_soTheSwipeShowsThem() {
-        for tab in [ComposerDrawerTab.recents, .files, .poll, .location, .contact, .meeshy] {
+        for tab in [ComposerDrawerTab.recents, .gallery, .files, .poll, .location, .contact, .meeshy] {
             XCTAssertTrue(isMounted(tab, current: .emoji), "\(tab)")
         }
     }

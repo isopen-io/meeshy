@@ -74,6 +74,20 @@ final class RecentMediaSelectionTests: XCTestCase {
         XCTAssertFalse(selection.isActive)
         XCTAssertTrue(selection.isEmpty)
     }
+
+    /// Le basculement de la bande EST celui du panneau d'ajout (K56,
+    /// `MeeshyAddPanelSelection.toggled`) : une loi pour tout onglet qui
+    /// choisit, que la bande lit au lieu de la réécrire (revue de #22444).
+    func test_toggle_isThePanelToggle() {
+        let cases: [([String], String)] = [(["a"], "b"), (["a", "b"], "a"), (["a", "b", "c"], "b"), (["a"], "a")]
+        for (picked, id) in cases {
+            var selection = RecentMediaSelection()
+            picked.forEach { selection.begin(with: $0) }
+            selection.toggle(id)
+            let panel = MeeshyAddPanelSelection(picked: picked).toggled(id).selection?.picked
+            XCTAssertEqual(selection.ids, panel, "\(picked) puis \(id)")
+        }
+    }
 }
 
 // MARK: - Lien galerie ↔ zone d'attachement (#9683)

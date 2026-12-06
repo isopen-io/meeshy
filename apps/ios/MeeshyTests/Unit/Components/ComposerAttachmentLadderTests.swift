@@ -167,11 +167,11 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         XCTAssertFalse(glyphs.contains(where: \.isEmpty))
     }
 
-    /// Les pages lourdes (une feuille entière, une seconde bande) attendent
-    /// leur première visite ; les portes se construisent tout de suite.
+    /// Les pages lourdes (une feuille entière) attendent leur première visite ;
+    /// les portes, la Galerie comprise, se construisent tout de suite.
     func test_panelTab_defersOnlyTheHeavyPages() {
         let deferred = ComposerDrawerTab.allCases.filter { $0.panelTab.defersMount }
-        XCTAssertEqual(deferred, [.gallery, .stickers, .emoji])
+        XCTAssertEqual(deferred, [.stickers, .emoji])
         XCTAssertEqual(ComposerDrawerTab.emoji.panelTab.id, .emoji)
         XCTAssertEqual(ComposerDrawerTab.emoji.panelTab.chip.title, ComposerDrawerTab.emoji.label)
         XCTAssertEqual(ComposerDrawerTab.emoji.panelTab.chip.systemImage, ComposerDrawerTab.emoji.systemImage)

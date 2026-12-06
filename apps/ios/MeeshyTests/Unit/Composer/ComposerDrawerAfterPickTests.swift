@@ -6,14 +6,38 @@ import XCTest
 /// chaque onglet-porte branche sa porte telle quelle, sans refermer le panneau.
 final class ComposerDrawerAfterPickTests: XCTestCase {
 
-    func test_everyDoorTab_opensItsDoorWithoutClosingThePanel() throws {
+    private func attachmentsCode() throws -> String {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Meeshy/Features/Main/Components/UniversalComposerBar+Attachments.swift")
-        let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        return AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+    }
+
+    private func occurrences(of needle: String, in code: String) -> Int {
+        code.components(separatedBy: needle).count - 1
+    }
+
+    func test_everyDoorTab_opensItsDoorWithoutClosingThePanel() throws {
+        let code = try attachmentsCode()
         XCTAssertTrue(code.contains("carouselDoor(for: tab)"), "L'onglet ouvre sa porte, le panneau reste là.")
         XCTAssertFalse(code.contains("ComposerDrawerAfterPick"), "Plus aucune tuile ne referme le tiroir.")
+    }
+
+    /// **Une bande des récents, pas deux** (revue de #22444). La Galerie montait
+    /// une seconde `RecentMediaStrip` sur le MÊME modèle : la page qui sortait
+    /// suspendait la photothèque (`model.suspend()` à sa disparition) pendant
+    /// que l'autre la montrait, et chaque bande tenait SA sélection — trois
+    /// photos choisies dans Récents, puis la Galerie, et tout repartait de zéro
+    /// (loi 4 : la sélection se cumule entre onglets). La bande n'est montée que
+    /// par Récents ; la Galerie ouvre la photothèque par le point unique, la
+    /// sélection des récents comprise, comme la poignée et la tuile « + ».
+    func test_theRecentStrip_isMountedByRecentsOnly_andTheGalleryCarriesItsSelection() throws {
+        let code = try attachmentsCode()
+        XCTAssertEqual(occurrences(of: "RecentMediaStrip(", in: code), 1, "une seule bande construite")
+        XCTAssertEqual(occurrences(of: "recentMediaPage", in: code), 2, "déclarée une fois, montée par Récents seul")
+        XCTAssertEqual(occurrences(of: "openFullPhotoLibrary(preselecting: recentStripSelectionIds)", in: code), 2,
+                       "la poignée et la Galerie reprennent la sélection des récents")
     }
 }
 
