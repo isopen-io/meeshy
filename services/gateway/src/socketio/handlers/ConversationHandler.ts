@@ -18,6 +18,8 @@ import type { MessageReadStatusService } from '../../services/MessageReadStatusS
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import { bridgeComputed } from '../unreadBridgeField.js';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import type { HistoryReader } from '../../services/historyFloor';
+import { resolveLiveStatsWindow } from '../../services/conversations/liveStatsReaderWindow';
 
 const logger = enhancedLogger.child({ module: 'ConversationHandler' });
 
@@ -488,6 +490,16 @@ export class ConversationHandler {
    */
   async sendConversationStatsToSocket(socket: Socket, conversationId: string): Promise<void> {
     try {
+      // **LA PORTE de `GET /conversations/:id/stats`, avant tout calcul** (#19573) :
+      // un lien échu n'émet rien, un plancher d'historique borne les compteurs
+      // qui comptent l'historique. Une porte illisible lève, et le `catch`
+      // ci-dessous n'émet rien — fail-closed.
+      const window = await resolveLiveStatsWindow(this.prisma, {
+        conversationId,
+        reader: this._historyReaderOf(socket),
+      });
+      if (window.kind === 'closed') return;
+
       // Read-only refresh on join: getOrCompute returns cached-or-freshly-computed
       // stats WITHOUT mutating them. Using updateOnNewMessage here (the per-new-message
       // increment path) bumped messagesPerLanguage['fr'] by one on every warm-cache
@@ -500,13 +512,33 @@ export class ConversationHandler {
       );
       if (!stats) return;
 
+      const messagesPerLanguage = window.kind === 'floored'
+        ? await conversationStatsService.messagesPerLanguageUnderFloor(this.prisma, conversationId, window.floor, window.hiding)
+        : stats.messagesPerLanguage;
+
       socket.emit(SERVER_EVENTS.CONVERSATION_STATS, {
         conversationId,
-        stats: { ...stats, onlineUsers: await this._onlineUsersVisibleTo(socket, stats.onlineUsers) },
+        stats: { ...stats, messagesPerLanguage, onlineUsers: await this._onlineUsersVisibleTo(socket, stats.onlineUsers) },
       });
     } catch (error) {
       logger.error('conversation stats emit failed', { error });
     }
+  }
+
+  /**
+   * Le lecteur que la porte des statistiques interroge : l'inscrit par son
+   * `User.id`, l'invité de lien par son `Participant.id` — jamais la clé de
+   * `connectedUsers`, qui est un jeton de session. `null` quand le socket n'est
+   * plus connu : la porte n'a alors rien à relire.
+   */
+  private _historyReaderOf(socket: Socket): HistoryReader | null {
+    const key = this.socketToUser.get(socket.id);
+    const connectedUser = key ? this.connectedUsers.get(key) : undefined;
+    if (!connectedUser) return null;
+    if (connectedUser.isAnonymous) {
+      return connectedUser.participantId ? { kind: 'anonymous', participantId: connectedUser.participantId } : null;
+    }
+    return connectedUser.userId ? { kind: 'user', userId: connectedUser.userId } : null;
   }
 
   /**

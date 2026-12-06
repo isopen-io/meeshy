@@ -2,6 +2,7 @@ import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
 import { guardedInterval } from '../utils/guarded-timer';
 import { enhancedLogger } from '../utils/logger-enhanced';
+import { applyPersonalHistoryHiding, NO_PERSONAL_HIDING, type PersonalHistoryHiding } from './personalHistoryFilter';
 
 /**
  * Canonicalise un code de langue avant qu'il ne serve de CLÉ à un compteur.
@@ -106,6 +107,38 @@ export class ConversationStatsService {
       expiresAt: Date.now() + this.ttlMs
     });
     return stats;
+  }
+
+  /**
+   * `messagesPerLanguage` sur la FENÊTRE d'un lecteur à plancher (#19573) —
+   * jamais celui de toute la vie de la conversation, que `getOrCompute` partage
+   * entre tous.
+   *
+   * La borne part dans la REQUÊTE (`createdAt.gte`), et le masquage personnel du
+   * lecteur la resserre encore, comme sur la route REST. Elle n'ÉCRIT rien dans
+   * le cache partagé : un compteur de fenêtre servi à tous est le défaut qu'on
+   * corrige. Et elle n'avale aucune erreur — le recalcul nominal peut dégrader
+   * en `[]` parce qu'il sert un agrégat de confort, celui-ci est une garde de
+   * confidentialité qui échoue en n'émettant rien.
+   */
+  public async messagesPerLanguageUnderFloor(
+    prisma: PrismaClient,
+    conversationId: string,
+    floor: Date,
+    hiding: PersonalHistoryHiding = NO_PERSONAL_HIDING,
+  ): Promise<Record<string, number>> {
+    const rows = await prisma.message.groupBy({
+      by: ['originalLanguage'],
+      where: applyPersonalHistoryHiding({ conversationId, deletedAt: null, createdAt: { gte: floor } }, hiding),
+      _count: { _all: true },
+    });
+
+    const messagesPerLanguage: Record<string, number> = {};
+    for (const row of rows) {
+      const lang = canonicalStatLanguage(row.originalLanguage);
+      messagesPerLanguage[lang] = (messagesPerLanguage[lang] || 0) + row._count._all;
+    }
+    return messagesPerLanguage;
   }
 
   public async updateOnNewMessage(

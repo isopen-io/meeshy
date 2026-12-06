@@ -1,0 +1,64 @@
+/**
+ * **LA FENÊTRE QU'UN LECTEUR A LE DROIT DE VOIR dans `conversation:stats`**
+ * (#19573) — la même porte que `GET /conversations/:id/stats`, posée sur
+ * l'émission temps réel.
+ *
+ * La route REST pose deux questions avant de servir un agrégat : le lien par
+ * lequel le lecteur est entré est-il ÉCHU (la porte), et depuis quand a-t-il le
+ * droit de lire (le plancher, #17076). L'événement poussé à la jonction ne
+ * posait que le contrôle d'appartenance : un inscrit admis par un lien
+ * `allowViewHistory: false`, ou dont le lien a expiré, recevait à chaque
+ * ouverture le volume total de messages par langue, y compris d'avant son
+ * arrivée et d'après l'expiration — ce que la route lui refuse.
+ *
+ * Les helpers sont CEUX de la route (`readerShareLinkHasExpired`,
+ * `loadReaderHistoryFloor`, `loadPersonalHistoryHiding`) : un second énoncé de
+ * la règle dériverait. Ils PROPAGENT leurs erreurs — une porte illisible n'est
+ * pas une porte ouverte — et l'appelant n'émet rien.
+ */
+
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { loadReaderHistoryFloor, type HistoryReader } from '../historyFloor';
+import { readerShareLinkHasExpired } from '../shareLinkReadGate';
+import {
+  loadPersonalHistoryHiding,
+  NO_PERSONAL_HIDING,
+  type PersonalHistoryHiding,
+} from '../personalHistoryFilter';
+
+export type LiveStatsWindow =
+  /** La porte est fermée : rien n'est émis. */
+  | { readonly kind: 'closed' }
+  /** Aucun plancher : l'agrégat de toute la conversation est celui du lecteur. */
+  | { readonly kind: 'whole' }
+  /** Un plancher : les compteurs d'HISTORIQUE se calculent sur sa fenêtre. */
+  | { readonly kind: 'floored'; readonly floor: Date; readonly hiding: PersonalHistoryHiding };
+
+const WHOLE: LiveStatsWindow = { kind: 'whole' };
+const CLOSED: LiveStatsWindow = { kind: 'closed' };
+
+/**
+ * La conversation globale `meeshy` n'a pas de ligne `Participant` : ni lien, ni
+ * plancher, et son identifiant n'est pas un ObjectId qu'une requête sur
+ * `Participant` accepterait.
+ */
+const GLOBAL_CONVERSATION = 'meeshy';
+
+export async function resolveLiveStatsWindow(
+  prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'userConversationPreferences' | 'userMessageDeletion'>,
+  params: { readonly conversationId: string; readonly reader: HistoryReader | null },
+): Promise<LiveStatsWindow> {
+  const { conversationId, reader } = params;
+  if (conversationId === GLOBAL_CONVERSATION || !reader) return WHOLE;
+
+  if (await readerShareLinkHasExpired(prisma, { conversationId, reader })) return CLOSED;
+
+  const floor = await loadReaderHistoryFloor(prisma, { conversationId, reader });
+  if (!floor) return WHOLE;
+
+  const hiding = await loadPersonalHistoryHiding(prisma as PrismaClient, {
+    userId: reader.kind === 'user' ? reader.userId : null,
+    conversationId,
+  });
+  return { kind: 'floored', floor, hiding: hiding ?? NO_PERSONAL_HIDING };
+}
