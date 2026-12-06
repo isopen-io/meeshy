@@ -77,9 +77,29 @@ import { execFileSync } from 'node:child_process';
 export const CLOTURE =
   /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[*_]*[^\S\n]*:?[^\S\n]*#(\d+)(?!\d)/gi;
 
+// CE QUI EST DANS DU CODE EST CITÉ, PAS DÉCLARÉ.
+//
+// Mesuré sur cet outil lui-même, et c'est le défaut le plus coûteux qu'il
+// pouvait avoir : le corps de la PR #22201 — celle qui livre cet outil —
+// RACONTE la collision et cite le texte `Closes #21946` dans un passage de
+// code. Le balayage y a lu une réclamation, et a rangé sa propre PR parmi les
+// prétendantes à #21946.
+//
+// Toute PR qui PARLE d'une réservation aurait donc été accusée d'en faire une.
+// Et un faux positif sur une PR juste coûte la créance de l'outil entier :
+// personne ne cède sur un verdict qu'il a déjà vu se tromper.
+//
+// C'est la forme de la leçon du cycle 239 — *le fixtur d'une garde est du
+// SOURCE que les autres balayages lisent* — portée du test à la PROSE : un
+// outil qui lit du texte libre doit distinguer ce que le texte DIT de ce qu'il
+// MONTRE. Les blocs clôturés d'abord (ils peuvent contenir des accents graves),
+// les passages en ligne ensuite.
+export const sansCode = (texte) =>
+  typeof texte === 'string' ? texte.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`]*`/g, ' ') : '';
+
 export const declareCloture = (texte, issue) => {
   if (typeof texte !== 'string') return false;
-  for (const [, n] of texte.matchAll(CLOTURE)) if (Number(n) === Number(issue)) return true;
+  for (const [, n] of sansCode(texte).matchAll(CLOTURE)) if (Number(n) === Number(issue)) return true;
   return false;
 };
 
@@ -154,6 +174,10 @@ const selfTest = () => {
   assert.equal(declareCloture('Fixes #21946', 21946), true, 'Fixes');
   assert.equal(declareCloture('Resolved #21946', 21946), true, 'Resolved');
   assert.equal(declareCloture('Closes the door, see #21946', 21946), false, 'de la PROSE entre le mot-clé et le # n’est pas une réclamation');
+  assert.equal(declareCloture('une PR portant `Closes #21946`', 21946), false, 'CITÉ dans un passage de code : raconté, pas déclaré');
+  assert.equal(declareCloture('exemple :\n```\nCloses #21946\n```\n', 21946), false, 'cité dans un bloc clôturé');
+  assert.equal(declareCloture('ferme vraiment.\n\nCloses #21946', 21946), true, 'hors code, la réclamation tient toujours');
+  assert.equal(declareCloture('`Closes #21078` puis Closes #21946', 21946), true, 'un passage cité ne masque pas une vraie déclaration voisine');
   assert.equal(declareCloture('Relates to #21946', 21946), false, 'une RÉFÉRENCE n’est pas une réclamation');
   assert.equal(declareCloture('instruit par #21946', 21946), false, 'une mention de contexte non plus');
   assert.equal(declareCloture('Closes #21946', 21078), false, 'une autre issue ne compte pas');
@@ -201,7 +225,7 @@ const selfTest = () => {
   const seul = resume({ issue: 21946, reclams: [r[0]], moi: 'claude/exciting-planck-hsesii' });
   assert.equal(seul.code, 0, 'ma seule réclamation ne me bloque pas');
 
-  console.log('lot-libre --self-test : 28 cas tenus');
+  console.log('lot-libre --self-test : 32 cas tenus');
 };
 
 const depot = () => {
@@ -281,9 +305,18 @@ const main = () => {
   process.exit(verdict.code);
 };
 
-if (process.argv.includes('--self-test')) {
-  selfTest();
-  process.exit(0);
+// LE MODULE DOIT ÊTRE IMPORTABLE SANS S'EXÉCUTER.
+//
+// Ce bloc n'était pas gardé, et `main()` partait au premier `import` : les
+// fonctions pures exportées juste au-dessus — exportées précisément pour être
+// relues et réutilisées — ne l'étaient pas en pratique. Trouvé en voulant
+// balayer les PR ouvertes avec `reclamations()` depuis un script jetable, qui
+// n'a rendu que la ligne d'usage de l'outil. C'est le patron de ses deux
+// voisins (`dev-verte.mjs`, `needs-verdict.mjs`).
+if (import.meta.url === `file://${process.argv[1]}`) {
+  if (process.argv.includes('--self-test')) {
+    selfTest();
+    process.exit(0);
+  }
+  main();
 }
-
-main();

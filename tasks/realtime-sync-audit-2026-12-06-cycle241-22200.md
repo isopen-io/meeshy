@@ -193,7 +193,8 @@ Seuls les mots-clés de clôture comptent ; la frontière est celle de GitHub.
 
 | porte | mesure |
 |---|---|
-| `lot-libre.mjs --self-test` | **28 cas tenus**, code 0 |
+| `lot-libre.mjs --self-test` | **32 cas tenus**, code 0 |
+| balayage des 59 issues citées par les 13 PR ouvertes | **1 double** (la collision réelle), 14 simples, **0 faux positif** |
 | rejoué sur la collision RÉELLE, sans `--moi` | `PRISE — 2 PR`, nomme #22162 comme gardienne, code **1** |
 | rejoué comme la SECONDE session (`--moi …ug6ftu`) | `TU CÈDES au profit de #22162`, code **1** |
 | rejoué comme la PREMIÈRE (`--moi …hsesii`) | `TU GARDES`, + « 1 autre PR réclame après toi », code **0** |
@@ -210,7 +211,54 @@ Seuls les mots-clés de clôture comptent ; la frontière est celle de GitHub.
 que le cycle 239 s'est écrite en se faisant prendre à citer un gate vert mesuré
 sur un arbre que sa propre suite avait remplacé.
 
-### Le lot a été dog-fooded
+### Le dog-fooding a trouvé DEUX défauts de l'outil, dont un qui l'aurait discrédité
+
+`node scripts/ci/lot-libre.mjs 22200 --moi claude/exciting-planck-r7hy95` →
+`LIBRE`, code 0. Mais l'interrogation utile n'était pas celle-là : c'est le
+**balayage des 59 issues citées par les 13 PR ouvertes**, lancé pour chercher des
+faux POSITIFS — la moitié de la vérification d'un détecteur qui ne se mécanise
+pas (« les faux positifs se cherchent en OUVRANT ce qu'il accuse »).
+
+**1. Le module n'était pas importable.** Le balayage devait appeler
+`reclamations()` depuis un script jetable ; il n'a rendu que la ligne d'usage de
+l'outil. `main()` partait au premier `import`, faute du garde
+`import.meta.url === file://${process.argv[1]}` que portent ses deux voisins.
+Les fonctions pures exportées juste au-dessus — exportées précisément pour être
+relues et réutilisées — ne l'étaient pas.
+
+> Le défaut a été trouvé par la seule chose qui importe réellement le module :
+> rien dans le dépôt ne l'important, le `--self-test` tournant en CLI, **aucun
+> témoin ne pouvait le voir.**
+
+**2. L'outil accusait SA PROPRE PR**, et c'est le défaut le plus coûteux qu'il
+pouvait avoir :
+
+```
+DOUBLE  #21946 <- #22162(…hsesii)  #22179(…ug6ftu)  #22201(…r7hy95)
+```
+
+#22201 est la PR qui livre cet outil. Son corps **raconte** la collision et cite
+le texte `` `Closes #21946` `` dans un passage de code. Le balayage y a lu une
+réclamation.
+
+> **Toute PR qui PARLE d'une réservation aurait été accusée d'en faire une** — et
+> **un faux positif sur une PR juste coûte la créance de l'outil entier** :
+> personne ne cède sur un verdict qu'il a déjà vu se tromper. C'est la forme de
+> la leçon du cycle 239 — *le fixtur d'une garde est du SOURCE que les autres
+> balayages lisent* — portée du test à la **PROSE** : un outil qui lit du texte
+> libre doit distinguer ce que le texte **DIT** de ce qu'il **MONTRE**.
+
+`sansCode()` retire les blocs clôturés (d'abord : ils peuvent contenir des
+accents graves) puis les passages en ligne, avant toute recherche. Quatre témoins
+neufs, dont celui qui interdit l'excès inverse : `` `Closes #21078` puis Closes
+#21946 `` **est** une réclamation — un passage cité ne masque pas une vraie
+déclaration voisine.
+
+**Après correction, le balayage rend exactement UN double sur 59 issues citées**
+(14 réclamations simples, toutes justes) : la collision réelle, #22162 contre
+#22179, et plus rien d'autre.
+
+### Le verdict de dog-fooding
 
 `node scripts/ci/lot-libre.mjs 22200 --moi claude/exciting-planck-r7hy95` →
 `LIBRE`, code 0. L'outil ne se contente pas de passer son self-test : il a été

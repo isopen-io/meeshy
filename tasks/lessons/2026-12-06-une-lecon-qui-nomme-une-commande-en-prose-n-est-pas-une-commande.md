@@ -108,6 +108,32 @@ plus investi.
    non nul n'est pas une panne quand le rouge EST l'information** — on ne conclut
    à l'indisponibilité que si rien n'est venu sur la sortie standard.
 
+### Le quatrième piège, trouvé en cherchant les faux POSITIFS
+
+Les trois ci-dessus sont tombés au self-test. Le quatrième demandait l'autre
+moitié de la vérification d'un détecteur, celle qui ne se mécanise pas : **ouvrir
+ce qu'il accuse.** Un balayage des 59 issues citées par les 13 PR ouvertes a
+rendu ceci —
+
+```
+DOUBLE  #21946 <- #22162  #22179  #22201
+```
+
+— où **#22201 est la PR qui livre l'outil**. Son corps raconte la collision et
+cite `` `Closes #21946` `` dans un passage de code.
+
+> **Un outil qui lit du texte libre doit distinguer ce que le texte DIT de ce
+> qu'il MONTRE.** Toute PR qui PARLE d'une réservation aurait été accusée d'en
+> faire une, et un faux positif sur une PR juste coûte la créance de l'outil
+> entier : personne ne cède sur un verdict qu'il a déjà vu se tromper.
+
+C'est la leçon du cycle 239 — *le fixtur d'une garde est du SOURCE que les autres
+balayages lisent* — portée du TEST à la PROSE. Et le balayage qui l'a trouvée a
+d'abord buté sur un second défaut : **le module n'était pas importable**, faute
+du garde `import.meta.url`, si bien que ses fonctions pures exportées pour être
+réutilisées ne l'étaient pas. Aucun témoin ne pouvait le voir — rien dans le
+dépôt n'importait le module, et le `--self-test` tourne en CLI.
+
 ### Et le périmètre de ce lot, dit explicitement
 
 Il **n'arbitre pas** #22162 contre #22179 : deux conceptions de la dégradation
