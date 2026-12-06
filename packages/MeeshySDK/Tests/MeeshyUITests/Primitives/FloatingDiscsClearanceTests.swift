@@ -84,6 +84,27 @@ final class FloatingDiscsClearanceTests: XCTestCase {
         XCTAssertFalse(FloatingDiscsClearance.isAtRest(scrollOffset: 12), "tirer pour rafraîchir n'est pas le repos")
     }
 
+    /// Recette du 2026-12-06 : le Menu (anneau TU) en haut, le Flux posé plus
+    /// bas à gauche. La réserve sous le premier faisait descendre la première
+    /// ligne SOUS le second, et son avatar disparaissait sous le disque.
+    func test_theReserve_neverPushesTheFirstRowUnderTheNextDisc() {
+        let ring = CGRect(x: 330, y: 230, width: 52, height: 52)
+        let lowerDisc = CGRect(x: 20, y: 392, width: 52, height: 52)
+        let listTop: CGFloat = 220
+        let inset = FloatingDiscsClearance.topInset(listTop: listTop, discs: [ring, lowerDisc])
+        let firstRow = CGRect(x: 0, y: listTop + inset, width: 402, height: FloatingDiscsClearance.leadZone)
+
+        XCTAssertFalse(firstRow.intersects(ring), "la première ligne reste sous l'anneau")
+        XCTAssertFalse(firstRow.intersects(lowerDisc), "la réserve a poussé la première ligne sous le disque suivant")
+    }
+
+    func test_aDiscFarBelowTheShiftedFirstRow_stillReservesNothingMore() {
+        let ring = CGRect(x: 330, y: 230, width: 52, height: 52)
+        let farDisc = CGRect(x: 20, y: 700, width: 52, height: 52)
+        XCTAssertEqual(FloatingDiscsClearance.topInset(listTop: 220, discs: [ring, farDisc]),
+                       FloatingDiscsClearance.topInset(listTop: 220, discs: [ring]))
+    }
+
     func test_aLargerLeadZone_reservesForADiscFurtherDown() {
         let disc = CGRect(x: 20, y: 380, width: 52, height: 52)
         XCTAssertEqual(FloatingDiscsClearance.topInset(listTop: 220, discs: [disc]), 0)
