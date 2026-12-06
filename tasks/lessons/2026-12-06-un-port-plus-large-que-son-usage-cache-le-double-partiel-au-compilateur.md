@@ -89,6 +89,36 @@ qui ne prédisent rien. **La réparation est la largeur du port.**
    qui a réellement cassé #21946, parce que `getSocketRateLimiter` CONTIENT
    `SocketRateLimiter` en sous-chaîne sans en être une référence.
 
+### Un corollaire payé dans le même lot : ma mesure « dans les deux sens » portait sur une autre forme
+
+Le gel de type livré ici a échoué au premier jet, et il a échoué en ajoutant
+deux erreurs au gate A — exactement la propriété que le lot répare. J'avais
+écrit `Pick<SocketRateLimiter, 'spend'>` ← `{ checkLimit }` et vérifié
+l'instrument par un sondage isolé qui rendait `TS2741` sur l'assignation fautive
+et `TS2578` sur l'assignation correcte : une vérification bidirectionnelle, et
+juste.
+
+Mais le sondage assignait `{ a }` à `Pick<Full, 'a' | 'b'>` — un `Pick` qui
+CHEVAUCHE le double, donc `a` est connue, seule `b` manque, `TS2741` sur la
+DÉCLARATION. Le site n'avait aucun chevauchement : `checkLimit` y est une
+propriété EXCÉDENTAIRE, `TS2353`, posée sur la ligne de la PROPRIÉTÉ. La
+directive couvre la ligne suivante, pas l'intérieur du littéral.
+
+> **Un code d'erreur et sa POSITION dépendent de la forme exacte de
+> l'assignation, pas de la famille à laquelle on la range** — et une directive
+> de suppression est posée sur une LIGNE, donc une erreur qui change de ligne
+> échappe à une garde restée en place. « Vérifié dans les deux sens » était
+> vrai, d'une forme voisine.
+
+Deux choses à en garder. La première : **une mesure a une portée, et une mesure
+JUSTE sur une forme voisine est le pire des cas** — elle donne la confiance sans
+la couverture, là où une mesure absente laisse au moins la question ouverte. La
+seconde est l'instrument qui l'a attrapée : la suite complète rendait 7 suites
+rouges pour 18 témoins quand le `CLAUDE.md` en documente 6 pour 17, et les six
+documentées rejouées seules rendent exactement 17. **C'est l'écart d'UN qui a
+nommé le coupable** — un compte écrit avec sa portée (« mesuré sur la suite
+ENTIÈRE ») valait ici un diagnostic.
+
 ### Et la leçon qui vaut plus que le lot : j'ai écrit l'issue que je viens de réfuter
 
 #22161 est de ma main, écrite au cycle 240, avec son relevé de onze sites, sa

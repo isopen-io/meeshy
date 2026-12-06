@@ -65,12 +65,32 @@ const SRC = resolvePath(__dirname, '..', '..');
  * s'invite — l'erreur attendue disparaît et `TS2578` paraît, que le gate A
  * (#6160) ne muselle pas. Un `expect()` d'exécution, lui, ne peut rien dire
  * d'une assignation que `isolatedModules` ne typecheque plus (#10203).
+ *
+ * La forme modélise le scénario RÉEL — un port narrow élargi d'une méthode,
+ * contre un double qui satisfaisait l'ancien — donc le `Pick` CHEVAUCHE le
+ * double : `checkLimit` est une propriété connue, seule `spend` manque, et le
+ * diagnostic est `TS2741` à la ligne de la DÉCLARATION.
+ *
+ * La première rédaction écrivait `Pick<SocketRateLimiter, 'spend'>` ← `{
+ * checkLimit }`, sans chevauchement : TypeScript y rend `TS2353` (propriété
+ * EXCÉDENTAIRE) à la ligne de la PROPRIÉTÉ, que la directive ne couvrait pas —
+ * deux erreurs au gate A au lieu de zéro, dont un `TS2578`. Le sondage isolé
+ * qui avait « vérifié l'instrument dans les deux sens » portait, lui, sur un
+ * `Pick` chevauchant : il mesurait une AUTRE forme que celle écrite ici.
+ *
+ * > **Un code d'erreur et sa POSITION dépendent de la forme exacte de
+ * > l'assignation, pas de la famille à laquelle on la range** — et une
+ * > directive de suppression est posée sur une LIGNE, donc une erreur qui
+ * > change de ligne échappe à une garde qui, elle, n'a pas bougé. Une mesure
+ * > faite sur une forme voisine n'atteste pas celle qu'on écrit.
+ *
+ * La déclaration tient donc sur UNE ligne : il n'y a alors aucune ligne
+ * intérieure où un diagnostic puisse atterrir hors de la portée de la
+ * directive.
  */
-// @ts-expect-error — `spend` manque : c'est exactement TS2741, le code que le gate A VOIT.
-const doubleQuiNePorteQueCheckLimit: Pick<SocketRateLimiter, 'spend'> = {
-  checkLimit: async () => true,
-};
-void doubleQuiNePorteQueCheckLimit;
+// @ts-expect-error — `spend` manque : exactement TS2741, que le gate A VOIT (et jamais TS2740, qu'il muselle).
+const doubleAuPortElargiDUneMethode: Pick<SocketRateLimiter, 'checkLimit' | 'spend'> = { checkLimit: async () => true };
+void doubleAuPortElargiDUneMethode;
 
 describe('Un port de SocketRateLimiter déclare ce qu’il UTILISE (#22274)', () => {
   it('le balayage VOIT les déclarations de ce module — sinon la règle ne dirait rien', () => {

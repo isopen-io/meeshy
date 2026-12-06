@@ -127,6 +127,54 @@ qui sont justement ceux où elle est totale.
   cliquet se contournerait en mettant les deux sur la même ligne, exactement
   l'échappatoire que #22029 avait trouvée par mutation.
 
+## Et le gel de type a échoué d'abord — sur une mesure que j'avais faite « dans les deux sens »
+
+Le premier jet du gel écrivait `Pick<SocketRateLimiter, 'spend'>` ←
+`{ checkLimit }`, et j'avais vérifié l'instrument par un sondage isolé qui
+rendait bien `TS2741` sur l'assignation fautive et `TS2578` sur l'assignation
+correcte. **Mesuré dans le projet, il ajoutait DEUX erreurs au gate A** — 76 →
+78, et c'était le septième rouge de la suite complète :
+
+```
+socket-limiter-wide-port-ratchet.test.ts(69,1): error TS2578: Unused '@ts-expect-error' directive.
+socket-limiter-wide-port-ratchet.test.ts(71,3): error TS2353: Object literal may only specify
+  known properties, and 'checkLimit' does not exist in type 'Pick<SocketRateLimiter, "spend">'.
+```
+
+La cause est une différence de FORME entre le sondage et le site. Le sondage
+assignait `{ a }` à `Pick<Full, 'a' | 'b'>` — un `Pick` qui CHEVAUCHE le double,
+donc `a` est une propriété connue, seule `b` manque, et le diagnostic est
+`TS2741` posé sur la **déclaration**. Le site écrivait `{ checkLimit }` à
+`Pick<…, 'spend'>` — aucun chevauchement, donc `checkLimit` est une propriété
+**excédentaire** : `TS2353`, posée sur la ligne de la **propriété**. La
+directive, elle, n'avait pas bougé : elle couvre la ligne suivante, pas
+l'intérieur du littéral.
+
+> **Un code d'erreur et sa POSITION dépendent de la forme exacte de
+> l'assignation, pas de la famille à laquelle on la range.** Et une directive de
+> suppression est posée sur une LIGNE : une erreur qui change de ligne échappe à
+> une garde qui, elle, est restée en place. « Vérifié dans les deux sens » était
+> vrai — d'une forme voisine.
+
+C'est la règle du dépôt sur la PORTÉE d'une mesure (« un compte est une
+affirmation, et sa portée en est une aussi »), rencontrée là où elle est le plus
+facile à manquer : j'avais une mesure, elle était juste, et elle ne portait pas
+sur ce que j'écrivais. La réparation modélise désormais le scénario RÉEL — un
+port narrow élargi d'une méthode, contre un double qui satisfaisait l'ancien —
+donc le `Pick` chevauche, le code est `TS2741`, et la déclaration tient sur UNE
+ligne pour qu'aucun diagnostic ne puisse atterrir hors de la portée de la
+directive. Remesuré : **76, et zéro erreur imputable à mes deux fichiers.**
+
+Le discriminant qui a permis de le trancher vaut d'être noté. La suite complète
+rendait **7 suites rouges pour 18 témoins**, là où le `CLAUDE.md` en documente
+**6 pour 17** (les binaires `heif-convert` / `avifenc` / `jpegtran`, absents du
+conteneur). Les six documentées, rejouées seules, rendent exactement 17.
+**C'est l'écart d'UN qui a nommé le coupable** — sans le compte écrit dans le
+`CLAUDE.md`, et sans sa PORTÉE (« mesuré sur la suite ENTIÈRE »), le septième
+rouge se serait fondu dans « les rouges connus du conteneur ». Le cycle 240
+avait remesuré ce compte de « trois suites, 4 rouges » à « six suites, 17 » en
+disant pourquoi ; c'est ce qui l'a rendu utilisable ici.
+
 ## Ce que ce lot ne fait PAS
 
 - **Il ne retire pas `TS2740` de la muselière.** #6160 l'a instruit : le compter
