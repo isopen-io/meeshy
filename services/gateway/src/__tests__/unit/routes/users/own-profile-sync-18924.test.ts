@@ -251,12 +251,12 @@ describe('#18924 — la charge PROPRE de mon profil : l’instantané de ce que 
   });
 });
 
-describe('#18924 — « a changé » : la ligne écrite comparée à la ligne lue AVANT l’écriture, sur les neuf champs de l’instantané', () => {
+describe('#18924 — « a changé » : la ligne écrite comparée à la ligne lue AVANT l’écriture, sur les dix champs de l’instantané', () => {
   it.each(OWN_PROFILE_FIELDS.map((field) => [field]))('un %s différent est un changement', (field) => {
     expect(ownProfileSnapshotChanged(aliceRow(), aliceRow({ [field]: 'autre-valeur' }))).toBe(true);
   });
 
-  it('les neuf champs identiques ne sont pas un changement, quoi que la ligne porte d’autre — et un champ absent vaut null', () => {
+  it('les dix champs identiques ne sont pas un changement, quoi que la ligne porte d’autre — et un champ absent vaut null', () => {
     const { regionalLanguage: _absent, ...withoutRegional } = aliceRow();
 
     expect(ownProfileSnapshotChanged(aliceRow(), aliceRow({ bio: 'Nouvelle bio', city: 'Paris', updatedAt: new Date() }))).toBe(false);

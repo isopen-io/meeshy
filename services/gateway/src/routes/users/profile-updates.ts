@@ -45,7 +45,7 @@ import { refreshParticipantNameSnapshots } from '../../services/participantNameS
 import { EngagementService } from '../../services/engagement/EngagementService';
 import type { EngagementOperationKey } from '@meeshy/shared/types/engagement-operations';
 import { announceConversationLanguageChange } from '../../services/message-translation/conversationLanguageChanges';
-import { announceOwnProfileUpdated, OWN_PROFILE_SELECT, ownProfileSnapshotChanged } from './own-profile-sync';
+import { announceOwnProfileUpdated, omitUnchangedSnapshotFields, OWN_PROFILE_SELECT, ownProfileSnapshotChanged } from './own-profile-sync';
 
 /**
  * Le seuil d'une bio qui « compte » (#8959) : le MÊME que l'anneau de
@@ -247,6 +247,15 @@ export async function updateUserProfile(fastify: FastifyInstance) {
         updateData.customDestinationLanguage = body.customDestinationLanguage === '' ? null : body.customDestinationLanguage;
       }
 
+      // Seuls les champs de l'instantané qui DIFFÈRENT de la ligne lue s'écrivent
+      // (#19352). L'iOS publié renvoie prénom, nom et nom affiché inchangés à
+      // chaque enregistrement : les écrire écraserait un renommage fait entre
+      // la lecture et l'écriture par un autre appareil du compte, et la
+      // comparaison « avant / après » de l'annonce ne verrait rien partir.
+      // Écrire seulement ce qui change rend la comparaison fidèle à ce que
+      // l'écriture a réellement fait.
+      const writtenUpdate = omitUnchangedSnapshotFields(updateData, current);
+
       // Le VERDICT (`replayed`), pas seulement la ligne : `profile:updated`
       // ci-dessous ne part que d'une écriture qui vient d'avoir lieu (règle de
       // `utils/withMutationLog.ts`). Le reste de la suite se REJOUE sur un rejeu,
@@ -254,7 +263,8 @@ export async function updateUserProfile(fastify: FastifyInstance) {
       // sont ce qu'une reprise après un 500 doit refaire — elles convergent,
       // `user:updated` rediffuse un état ABSOLU sans crédit ni notification
       // (suivi #9623), et les crédits de profil se paient une fois par compte.
-      const { result: updatedUser, replayed } = await withMutationVerdict({
+      let announcedInOp = false;
+      const { result: updatedUser, reclaimed } = await withMutationVerdict({
         request,
         fastify,
         userId: userId!,
@@ -274,11 +284,24 @@ export async function updateUserProfile(fastify: FastifyInstance) {
         // que retirer l'`include` d'un SEUL des deux sites fait perdre la
         // relation au type et `resolveAutoTranslateEnabled` refuse l'argument
         // (TS2559) — le témoin de projection en nomme l'intention.
-        op: () => fastify.prisma.user.update({
-          where: { id: userId },
-          data: updateData,
-          include: AUTO_TRANSLATE_PREFERENCE_SELECT,
-        }),
+        //
+        // L'annonce #18924 part DANS l'op, juste après l'écriture (#19352) :
+        // un rejeu ne rejoue pas l'op, donc « jamais d'annonce sur un rejeu »
+        // tient sans test de verdict, et une conclusion du journal qui lève
+        // après une écriture faite (500) ne fait plus perdre l'annonce.
+        op: async () => {
+          const written = await fastify.prisma.user.update({
+            where: { id: userId },
+            data: writtenUpdate,
+            include: AUTO_TRANSLATE_PREFERENCE_SELECT,
+          });
+          try { await getCacheStore().del(authUserCacheKey(userId!)); } catch { /* best-effort */ }
+          if (ownProfileSnapshotChanged(current, written)) {
+            announcedInOp = true;
+            announceOwnProfileUpdated(fastify, written);
+          }
+          return written;
+        },
         onDuplicate: (resultId) => fastify.prisma.user.findUnique({
           where: { id: resultId },
           include: AUTO_TRANSLATE_PREFERENCE_SELECT,
@@ -290,13 +313,18 @@ export async function updateUserProfile(fastify: FastifyInstance) {
       // #18924 — MES autres appareils : la charge PROPRE (langues comprises), sur
       // `user:<moi>` seulement. Les partenaires ont `user:updated` plus bas, et sa
       // charge publique. Seule une écriture qui A EU LIEU et qui CHANGE
-      // l'instantané diffuse — la ligne écrite comparée à la ligne lue avant
-      // elle : une bio, une ville, un réglage, ou des noms renvoyés à l'identique
-      // par l'iOS publié ne diffusent rien. Elle part ICI, avant les écritures
-      // voisines (traduction automatique, profil vocal) : l'une d'elles peut
-      // lever et répondre 500 sur une ligne DÉJÀ écrite, et la reprise du client,
-      // qui ne change plus rien, ne diffuserait plus.
-      if (!replayed && ownProfileSnapshotChanged(current, updatedUser)) {
+      // l'instantané diffuse, et elle part DANS l'op journalisée (voir plus
+      // haut) : la ligne écrite comparée à la ligne lue avant elle, une bio, une
+      // ville, un réglage, ou des noms renvoyés à l'identique par l'iOS publié
+      // ne diffusent rien, et un rejeu n'annonce rien.
+      //
+      // Reste la reprise d'une réservation ABANDONNÉE (#19352) : l'écrivain
+      // précédent est mort entre l'écriture et l'annonce, la ligne lue porte
+      // peut-être déjà son écriture, et la comparaison ne verrait aucun
+      // changement. L'annonce est un état ABSOLU arbitré par `updatedAt` : la
+      // refaire sans comparer ne coûte qu'un message, la perdre laisse mes
+      // autres appareils sur l'ancien instantané jusqu'au prochain `GET /me`.
+      if (reclaimed && !announcedInOp) {
         announceOwnProfileUpdated(fastify, updatedUser);
       }
 

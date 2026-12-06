@@ -243,6 +243,7 @@ beforeEach(() => {
 describe('PATCH /users/me — customDestinationLanguage empty string (line 151)', () => {
   it('maps empty string to null in updateData', async () => {
     const prisma = makePrisma();
+    prisma.user.findUnique.mockResolvedValue({ ...mockUser, customDestinationLanguage: 'en' });
     const app = await buildApp({ prisma });
     const res = await app.inject({
       method: 'PATCH', url: '/users/me',
@@ -285,6 +286,20 @@ describe('PATCH /users/me — regionalLanguage empty string (clear)', () => {
     expect(prisma.user.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ regionalLanguage: null }) })
     );
+    await app.close();
+  });
+
+  it('n’écrit pas une langue renvoyée à l’identique de la ligne lue (#19352)', async () => {
+    const prisma = makePrisma();
+    const app = await buildApp({ prisma });
+    const res = await app.inject({
+      method: 'PATCH', url: '/users/me',
+      payload: { customDestinationLanguage: '', bio: 'Nouvelle bio' },
+    });
+    expect(res.statusCode).toBe(200);
+    const written = prisma.user.update.mock.calls[0][0].data;
+    expect(written).not.toHaveProperty('customDestinationLanguage');
+    expect(written).toHaveProperty('bio', 'Nouvelle bio');
     await app.close();
   });
 

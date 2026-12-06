@@ -75,6 +75,25 @@ export function ownProfileSnapshotChanged(before: OwnProfileColumns | null | und
   return OWN_PROFILE_FIELDS.some((field) => (before[field] ?? null) !== (after[field] ?? null));
 }
 
+/**
+ * Ce que l'écriture doit réellement poser : le corps privé des champs de
+ * l'instantané qui valent déjà la ligne lue (#19352). Une valeur renvoyée à
+ * l'identique n'est pas une écriture : l'écrire écraserait ce qu'un AUTRE
+ * appareil du compte a posé entre la lecture et l'écriture, sans qu'aucune
+ * comparaison ultérieure ne le voie. Les champs hors instantané (bio, ville,
+ * taux de complétion…) passent tels quels ; sans ligne lue, rien n'est retiré.
+ */
+export function omitUnchangedSnapshotFields<T extends Record<string, unknown>>(
+  data: T,
+  current: OwnProfileColumns | null | undefined,
+): T {
+  if (!current) return data;
+  const unchanged = new Set<string>(
+    OWN_PROFILE_FIELDS.filter((field) => field in data && (data[field] ?? null) === (current[field] ?? null)),
+  );
+  return Object.fromEntries(Object.entries(data).filter(([key]) => !unchanged.has(key))) as T;
+}
+
 /** L'instantané servi à mes appareils, ou `null` quand la ligne ne permet pas de le composer selon le contrat. */
 export function ownProfileUpdatedPayload(row: OwnProfileRow): ProfileUpdatedEventData | null {
   const parsed = profileUpdatedEventDataSchema.safeParse({

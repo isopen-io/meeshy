@@ -106,7 +106,7 @@ describe('PATCH /users/me — la couleur d’accent', () => {
   });
 
   it('`null` rend l’accent calculé : écrit `null`, servi `null`', async () => {
-    const { res, prisma } = await patch({ profileAccentColor: null }, { profileAccentColor: null });
+    const { res, prisma } = await patch({ profileAccentColor: null }, { profileAccentColor: null }, { profileAccentColor: '#FF6B6B' });
     expect(res.statusCode).toBe(200);
     expect(prisma.user.update.mock.calls[0][0].data).toMatchObject({ profileAccentColor: null });
     expect(res.json().data.user.profileAccentColor).toBeNull();
