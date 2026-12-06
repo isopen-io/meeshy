@@ -171,6 +171,30 @@ describe('performUpdateCommunitySettings', () => {
     expect([...calls, ...offline.calls]).toHaveLength(0);
   });
 
+  test('un geste plus gros que le plafond (409 COMMUNITY_ADDITION_TOO_MANY_ENTRANTS) rend le plafond servi et le cache d’avant (#22208)', async () => {
+    const { deps, queryClient } = depsReplying({
+      status: 409,
+      body: { success: false, error: 'Un même geste ne peut pas ajouter plus de 30 personnes à une communauté.', code: 'COMMUNITY_ADDITION_TOO_MANY_ENTRANTS', limit: 30 },
+    });
+    seed(queryClient, summary());
+    expect(await performUpdateCommunitySettings({ community: summary(), draft: { ...draft, isPrivate: true }, deps })).toEqual({ status: 'tooMany', limit: 30 });
+    expect(listNames(queryClient)).toEqual(['Club', 'Autre']);
+    expect(queryClient.getQueryData<CommunitySummary>(communityQueryKey('m-club'))?.isPrivate).toBe(false);
+  });
+
+  test('le même code sans plafond lisible reste une panne : aucun nombre n’est inventé (#22208)', async () => {
+    const { deps, queryClient } = depsReplying({ status: 409, body: { success: false, error: 'x', code: 'COMMUNITY_ADDITION_TOO_MANY_ENTRANTS' } });
+    seed(queryClient, summary());
+    expect(await performUpdateCommunitySettings({ community: summary(), draft: { ...draft, isPrivate: true }, deps })).toEqual({ status: 'error' });
+  });
+
+  test('le budget d’ajouts épuisé (429 COMMUNITY_ADDITION_BUDGET_EXCEEDED) se dit pour lui-même, pas comme une panne (#22208)', async () => {
+    const { deps, queryClient } = depsReplying({ status: 429, body: { success: false, error: 'Trop d’ajouts', code: 'COMMUNITY_ADDITION_BUDGET_EXCEEDED' } });
+    seed(queryClient, summary());
+    expect(await performUpdateCommunitySettings({ community: summary(), draft: { ...draft, isPrivate: true }, deps })).toEqual({ status: 'throttled' });
+    expect(listNames(queryClient)).toEqual(['Club', 'Autre']);
+  });
+
   test('une panne se dit comme une panne, et rend le cache', async () => {
     const { deps, queryClient } = depsReplying({ status: 500, body: { success: false, error: 'boom' } });
     seed(queryClient, summary());
