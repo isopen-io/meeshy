@@ -1498,3 +1498,11 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - App : `CommunitySettingsViewModel.save` et `CommunityAddChannelViewModel` disent le refus ; le rattachement efface l'avis précédent à chaque geste.
 - Témoins : SDK `CommunityAdditionBudgetTests` (+4), `APIRequestPipelineTests` (+2) ; app `CommunitySettingsViewModelTests` (+2), `CommunityAddChannelViewModelTests` (+2). iOS ne compile pas en conteneur : preuve par `ios.yml` et `sdk-tests.yml`. Gardes de texte iOS vertes (house rules 42, inscription des tests, couleurs, catalogue Swift 324).
 - Reste de #22208 : Android (`CommunityAdditionBudget.kt`).
+
+## 2026-12-06 — réveil 19:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#22337, moitié iOS de #22208, et #22089 fusionnées). Les dispatches iOS et SDK de vérification sur `dev` (47687304062, 47687306527) ont été annulés, pas jugés : les témoins iOS de #22337 restent à prouver par le prochain passage iOS sur `dev`.
+- Lot : #22208, moitié Android, la dernière. `node scripts/ci/lot-libre.mjs 22208` : libre.
+- `CommunityAdditionBudget.refusalOf` (`core/model`) : miroir de `communityAdditionRefusalOf` web et de `CommunityAdditionBudget.Refusal` iOS. 409 `COMMUNITY_ADDITION_TOO_MANY_ENTRANTS` + `limit` ⇒ `TooMany(limit)` ; 429 du budget ⇒ `Throttled` ; un 409 sans plafond lisible n'invente aucun nombre.
+- Réglages (bascule en privée) et « Ajouter une conversation » : le refus se dit dans un dialogue (« Au plus N personnes peuvent entrer d’un coup dans une communauté. », clé iOS `community.addition.tooMany` adoptée, sept langues ; le refus horaire reprend `community_invite_throttled`), au lieu de la phrase française de la passerelle. Le rattachement efface l'avis précédent à chaque geste, comme iOS.
+- Témoins : `CommunityAdditionBudgetTest` (+4), `CommunitySettingsViewModelTest` (+2), `CommunityAddChannelViewModelTest` (+2). Preuve par `android.yml` (pas de compilateur Android en conteneur). `xcstrings_to_android.py --check`, verbosité native et budget de fichiers verts.
