@@ -89,4 +89,16 @@ describe('createTextPost', () => {
     expect(requests[0]?.path).toBe('/api/v1/posts');
     expect(requests[0]?.body).toEqual({ type: 'POST', content: 'Bonjour https://meeshy.me/x' });
   });
+
+  test('la ville d’origine, quand elle est connue, part arrondie avec la publication (spec 2026-12-06)', async () => {
+    const { deps, requests } = recording();
+    await createTextPost({ ...deps, type: 'POST', content: 'Ici', origin: async () => ({ originPosition: { latitude: 48.9, longitude: 2.3 } }) });
+    expect(requests[0]?.body).toEqual({ type: 'POST', content: 'Ici', originPosition: { latitude: 48.9, longitude: 2.3 } });
+  });
+
+  test('sans ville connue, aucune clé `originPosition`', async () => {
+    const { deps, requests } = recording();
+    await createTextPost({ ...deps, type: 'POST', content: 'Ici', origin: async () => ({}) });
+    expect(requests[0]?.body).toEqual({ type: 'POST', content: 'Ici' });
+  });
 });

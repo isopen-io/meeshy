@@ -425,9 +425,55 @@
     }
    }
   },
+  "lib.es5.d.ts#Partial<Readonly<Record<\"charging\", boolean>>>": {
+   "object": {
+    "charging": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "false"
+       },
+       {
+        "primitive": "true"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    }
+   }
+  },
   "lib.es5.d.ts#Partial<Readonly<Record<MetadataField, string>>>": {
    "object": {
     "achievementKey": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "answer": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "askId": {
      "optional": true,
      "type": {
       "union": [
@@ -3484,6 +3530,9 @@
      "optional": false,
      "type": {
       "intersection": [
+       {
+        "named": "lib.es5.d.ts#Partial<Readonly<Record<\"charging\", boolean>>>"
+       },
        {
         "named": "lib.es5.d.ts#Partial<Readonly<Record<MetadataField, string>>>"
        },

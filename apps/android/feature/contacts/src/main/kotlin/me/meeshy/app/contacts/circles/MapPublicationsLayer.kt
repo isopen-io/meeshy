@@ -48,16 +48,21 @@ import me.meeshy.sdk.model.relation.MapPublication
 import me.meeshy.sdk.model.relation.MapPublicationLink
 import me.meeshy.sdk.model.relation.MapPublicationMode
 import me.meeshy.sdk.model.relation.PublicationKind
+import me.meeshy.sdk.model.relation.SharedLocationsMap
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheet
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheetOutside
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheetSurface
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
 import me.meeshy.ui.component.kit.MeeshyMapPin
+import me.meeshy.ui.component.kit.MeeshyMapPinPrecision
 import me.meeshy.ui.component.kit.MeeshyPersonRow
 import me.meeshy.ui.icons.MeeshyIcons
 
 private const val KILOMETERS_PER_DEGREE = 111.32
+
+/** Le rayon au-delà duquel la zone d'une ville cesse de grandir : elle reste un lieu, jamais un voile sur l'écran. */
+private const val MAX_ZONE_RADIUS_DP = 4_000f
 
 /**
  * LA DENSITÉ DES PUBLICATIONS (#21570), posée comme le premier marqueur de la carte, centré sur le centre de la vue : elle
@@ -156,12 +161,30 @@ internal fun MapZoneSheet(state: MapPublicationsState, onOpen: (MapPublication) 
     }
 }
 
-/** Une publication du cadre, à la couleur de son type ; la toucher l'ouvre. */
+/**
+ * Une publication du cadre, à la couleur de son type ; la toucher l'ouvre. Placée par son LIEU, une épingle précise ;
+ * placée par sa VILLE d'origine (`geoSource = ORIGIN`), une zone diffuse au rayon de la cellule et le nom de la ville
+ * dessous — jamais une pointe qui prétendrait un endroit exact.
+ */
 @Composable
-internal fun PublicationPin(publication: MapPublication, onOpen: () -> Unit) {
+internal fun PublicationPin(publication: MapPublication, zoom: Int, onOpen: () -> Unit) {
+    val open = stringResource(openRes(publication.kind))
+    val zoneRadius = publication.zoneRadiusMeters
+    val precision = if (zoneRadius == null) {
+        MeeshyMapPinPrecision.Exact
+    } else {
+        MeeshyMapPinPrecision.Wide(
+            SharedLocationsMap.radiusPixels(zoneRadius, publication.point.latitude, zoom, SlippyMap.TILE_SIZE)
+                .toFloat()
+                .coerceAtMost(MAX_ZONE_RADIUS_DP),
+        )
+    }
+    val city = publication.zoneLabel
     MeeshyMapPin(
-        label = stringResource(openRes(publication.kind)),
+        label = city?.let { "$open · $it" } ?: open,
         tint = kindColor(publication.kind),
+        precision = precision,
+        caption = city,
         onPress = onOpen,
     ) {
         Icon(kindIcon(publication.kind), null, Modifier.size(18.dp), tint = Color.White)

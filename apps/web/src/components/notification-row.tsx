@@ -18,6 +18,7 @@ import {
   type RowFooter,
 } from '@/lib/notifications/row-presentation';
 import { answerWellnessCheck } from '@/lib/inactivity/wellness-answer';
+import { openBatteryAskNotification } from '@/lib/notifications/in-app-banner';
 import { notificationTarget, type NotificationTarget } from '@/lib/notifications/target';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
@@ -358,6 +359,8 @@ function NotificationRowView({
     onClick: () => {
       /* « Tout va bien ? » (#18738) : la toucher, c'est répondre « Je vais bien ». */
       void answerWellnessCheck(notification);
+      /* « Tu as la charge ? » (spec 2026-12-06) : la toucher ouvre la modale Oui / Non. */
+      openBatteryAskNotification(notification);
       onOpen(id);
     },
     draggable: false,
