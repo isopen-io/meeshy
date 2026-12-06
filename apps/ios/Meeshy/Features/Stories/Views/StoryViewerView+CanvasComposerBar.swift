@@ -39,7 +39,6 @@ struct StoryComposerBarView: View {
     @Binding var commentEffects: MessageEffects
     @Binding var commentBlurEnabled: Bool
     @Binding var isComposerEngaged: Bool
-    @Binding var showTextEmojiPicker: Bool
     @Binding var hasComposerContent: Bool
     @Binding var emojiToInject: String
     @Binding var composerFocusTrigger: Bool
@@ -59,7 +58,6 @@ struct StoryComposerBarView: View {
     let sendComment: (_ text: String, _ effectFlags: Int?, _ parentId: String?, _ pendingMedia: PendingCommentMedia?, _ place: SharedPlace?) -> Void
 
     // Comment attachments + real voice capture (parity with feed/reels composer).
-    @State private var delays = DelayedActions()
     @State private var commentAttachments: [ComposerAttachment] = []
     @State private var showCommentPhotoPicker: Bool = false
     @State private var commentPhotoItems: [PhotosPickerItem] = []
@@ -216,20 +214,7 @@ struct StoryComposerBarView: View {
             onLanguageChange: { composerLanguage = $0 },
             onFocusChange: { focused in
                 composerIsFocused = focused
-                if focused {
-                    isComposerEngaged = true
-                    // Keyboard opening → dismiss emoji panel
-                    if showTextEmojiPicker {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            showTextEmojiPicker = false
-                        }
-                    }
-                } else {
-                    // Only disengage if emoji panel isn't showing
-                    if !showTextEmojiPicker {
-                        isComposerEngaged = false
-                    }
-                }
+                isComposerEngaged = focused
             },
             // La ZONE de la story fait foi, jamais la copie interne de la barre,
             // qui reste vide : la photo partait sans elle (#9743).
@@ -256,28 +241,8 @@ struct StoryComposerBarView: View {
             externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || pendingPlace != nil,
             onPhotoLibrary: { showCommentPhotoPicker = true },
             onFilePicker: { showCommentFilePicker = true },
-            onShowAttachments: {
-                attachmentPanelOpen = true
-                // Attachment carousel opening → dismiss the emoji panel so the
-                // two bottom surfaces never stack.
-                if showTextEmojiPicker {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        showTextEmojiPicker = false
-                    }
-                }
-            },
+            onShowAttachments: { attachmentPanelOpen = true },
             onAttachmentsVisibilityChange: { open in attachmentPanelOpen = open },
-            onRequestTextEmoji: {
-                isComposerEngaged = true
-                // Dismiss keyboard first, then show emoji panel
-                UIApplication.shared.sendAction(
-                    #selector(UIResponder.resignFirstResponder),
-                    to: nil, from: nil, for: nil
-                )
-                delays.run(after: .milliseconds(100)) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { showTextEmojiPicker = true }
-                }
-            },
             injectedEmoji: $emojiToInject,
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,

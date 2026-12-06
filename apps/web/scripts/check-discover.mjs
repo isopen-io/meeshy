@@ -48,6 +48,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { awaitCondition } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { contrastOf } from './lib/contrast.mjs';
@@ -190,6 +191,11 @@ try {
       // ------------------------------------------------ 1 bis. la porte « Amis » de la liste porte les demandes reçues (#6321, #21315)
       await page.goto(`${BASE}/chats`, { waitUntil: 'load' });
       await page.waitForSelector(`${FRIENDS_DOOR} [data-unread]`);
+      /* Le duo vient d'une AUTRE lecture que les demandes (la progression du jeu, `use-friends-attention.ts`) : la
+         pastille peut paraître avant lui. Lire l'étiquette dès la pastille rendait « Amis, 3 demandes reçues » sous
+         charge (#22264). On attend que l'annonce dise le duo, sans lever : si elle ne le dit jamais, le témoin
+         ci-dessous nomme le défaut. */
+      await awaitCondition(page, (selector) => document.querySelector(selector)?.getAttribute('aria-label')?.endsWith('ton duo t’attend') === true, FRIENDS_DOOR);
       const doorAtStart = await friendsDoor(page);
       /* L'ÉTIQUETTE EST UNE CONCATÉNATION, PAS UNE PHRASE (#21712, depuis #21586).
          `friendsDoorLabel` (`src/components/friends-door.tsx`) compose

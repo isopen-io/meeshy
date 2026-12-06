@@ -21,8 +21,20 @@ final class ConversationDerivedCache {
     var mentionDisplayNames: [String: String]?
     var mentionCandidates: [MentionCandidate]?
     var topActiveMembers: [ConversationActiveMember]?
+    /// Ce que le fil affiche du bout en bout, gardé jusqu'à la révision suivante de `messages` (#22105).
+    private var endToEndTrail: EndToEndTrailSummary?
+    /// La lecture du fil en une passe ; injectable pour compter les parcours.
+    var summarizeTrail: ([Message]) -> EndToEndTrailSummary = { EndToEndTrailSummary(trail: $0) }
 
-    /// Un changement de `messages` n'invalide que ce qu'il peut avoir changé : la STRUCTURE (nombre,
+    func endToEndTrailSummary(of messages: [Message]) -> EndToEndTrailSummary {
+        if let endToEndTrail { return endToEndTrail }
+        let summary = summarizeTrail(messages)
+        endToEndTrail = summary
+        return summary
+    }
+
+    /// Un changement de `messages` n'invalide que ce qu'il peut avoir changé : le résumé du bout en bout
+    /// tombe à CHAQUE révision (une mutation en place peut chiffrer un message, #12949) ; la STRUCTURE (nombre,
     /// premier, dernier) gouverne les mentions et les membres actifs ; les médias, keyés par pièce, se
     /// vident aussi quand une confirmation d'envoi remplace les pièces locales sans toucher à la structure (#10690).
     func invalidate(previous: [Message]?, current: [Message]) {
@@ -30,6 +42,7 @@ final class ConversationDerivedCache {
         let mediaChanged = structureChanged || !Self.sameAttachmentIdentities(current, previous ?? [])
 
         messageIdIndex = nil
+        endToEndTrail = nil
         lastReceivedIndex = .uncomputed
         lastSentIndex = .uncomputed
         if structureChanged {

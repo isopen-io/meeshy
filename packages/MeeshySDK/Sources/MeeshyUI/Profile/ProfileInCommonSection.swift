@@ -71,18 +71,28 @@ struct ProfileInCommonSection<Conversations: View>: View {
         .padding(.horizontal, MeeshySpacing.xl)
     }
 
-    /// Rien en commun : trois tuiles fantômes, la phrase, et écrire le premier message quand c'est possible.
-    private func nothingInCommon(_ digest: ProfileInCommonDigest) -> some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+    /// Rien en commun : trois tuiles fantômes, la phrase, et écrire le premier message quand c'est possible. Sans
+    /// premier message à offrir, la bande compacte seule : un vide plein écran sans sortie ne se dessine pas (#22100).
+    @ViewBuilder
+    private func nothingInCommonBlock() -> some View {
+        if let onFirstMessage {
             MeeshyStateBlock(
                 kind: .empty,
                 title: ProfileInCommonCopy.nothingInCommon,
-                primary: onFirstMessage.map { open in
-                    MeeshyStateBlockAction(title: ProfileInCommonCopy.firstMessage, systemImage: "bubble.left") { open() }
+                primary: MeeshyStateBlockAction(title: ProfileInCommonCopy.firstMessage, systemImage: "bubble.left") {
+                    onFirstMessage()
                 },
                 art: .ghost(.tile, count: 3),
                 tint: tint
             )
+        } else {
+            MeeshyStateBlock(kind: .empty, title: ProfileInCommonCopy.nothingInCommon, size: .compact, tint: tint)
+        }
+    }
+
+    private func nothingInCommon(_ digest: ProfileInCommonDigest) -> some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+            nothingInCommonBlock()
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .accessibilityIdentifier("profile.inCommon.empty")

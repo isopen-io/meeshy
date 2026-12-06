@@ -100,7 +100,7 @@ final class ComposerActionSlotTests: XCTestCase {
 
     @MainActor
     func test_lesTuilesDuPlus_sontReduitesDeVingtPourcent() {
-        XCTAssertEqual(UniversalComposerBar.carouselTileDiameter, 46, "58 pt × 0,8, arrondi")
-        XCTAssertEqual(UniversalComposerBar.carouselTileSpacing, 11, "14 pt × 0,8, arrondi")
+        XCTAssertEqual(ComposerDrawerTileGrid.tileDiameter, 46, "58 pt × 0,8, arrondi")
+        XCTAssertEqual(ComposerDrawerTileGrid.tileSpacing, 11, "14 pt × 0,8, arrondi")
     }
 }

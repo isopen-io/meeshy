@@ -22,6 +22,7 @@ internal fun StoryViewerCanvas(
     muted: Boolean,
     lap: Int,
     viewModel: StoryViewerViewModel,
+    onVideoFirstFrame: () -> Unit = {},
 ) {
     var trackMute by remember(slide.id) { mutableStateOf(StoryAudioMuteState()) }
     StorySceneBackground(
@@ -34,6 +35,7 @@ internal fun StoryViewerCanvas(
         onAudioFocusLostForGood = viewModel.interruption::onFocusLostForGood,
         onImageResolved = viewModel::onImageResolved,
         onBackgroundPlayer = viewModel.mediaSignal::onBackgroundPlayer,
+        onVideoFirstFrame = onVideoFirstFrame,
     )
     StorySceneOverlays(
         slide = slide,

@@ -2,13 +2,13 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - Le dock du composeur : suggestions, zone de saisie, panneau emoji
+// MARK: - Le dock du composeur : suggestions et zone de saisie
 //
 // Extrait de `ConversationView.swift` (cohésion). Le dock empile, au bas de
-// l'écran, trois choses qui partagent un même sol (la pastille de
+// l'écran, deux choses qui partagent un même sol (la pastille de
 // synchronisation) : les suggestions de mention, la ZONE (composeur, barre de
-// sélection ou zone « débloquer » — choisie par l'hôte, qui connaît l'état) et
-// le panneau emoji. La zone est un `@ViewBuilder`, pas un `AnyView` : la
+// sélection ou zone « débloquer » — choisie par l'hôte, qui connaît l'état).
+// Les emojis vivent dans le tiroir du (+) de la barre (#22112). La zone est un `@ViewBuilder`, pas un `AnyView` : la
 // structure de la branche choisie reste celle que SwiftUI suivait avant.
 
 struct ConversationComposerDock<Zone: View>: View {
@@ -16,7 +16,6 @@ struct ConversationComposerDock<Zone: View>: View {
     let composerText: ConversationComposerTextModel
     @Binding var composerState: ConversationComposerState
     let accentColor: String
-    let isDark: Bool
     let onHeightChange: (CGFloat) -> Void
     let zone: Zone
 
@@ -25,7 +24,6 @@ struct ConversationComposerDock<Zone: View>: View {
         composerText: ConversationComposerTextModel,
         composerState: Binding<ConversationComposerState>,
         accentColor: String,
-        isDark: Bool,
         onHeightChange: @escaping (CGFloat) -> Void,
         @ViewBuilder zone: () -> Zone
     ) {
@@ -33,7 +31,6 @@ struct ConversationComposerDock<Zone: View>: View {
         self.composerText = composerText
         self._composerState = composerState
         self.accentColor = accentColor
-        self.isDark = isDark
         self.onHeightChange = onHeightChange
         self.zone = zone()
     }
@@ -51,21 +48,6 @@ struct ConversationComposerDock<Zone: View>: View {
                 // sélectionner des anciens messages sont deux intentions qui ne
                 // coexistent pas.
                 zone
-                // Panneau emoji inline — glisse vers le haut À LA PLACE DU
-                // CLAVIER, donc EN DESSOUS de la barre de composition (jamais
-                // au-dessus). Même placement que le carrousel de pièces
-                // jointes et que le composer story, pour une bascule
-                // clavier ⇄ emoji sans saut visuel.
-                if composerState.showTextEmojiPicker {
-                    EmojiKeyboardPanel(
-                        style: isDark ? .dark : .light,
-                        onSelect: { emoji in
-                            composerState.emojiToInject = emoji
-                        }
-                    )
-                    .frame(height: 260)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
             }
             // Composer transparent, sans fond (#3920): le seul état qui dépendait de ce matériau
             // PARTAGÉ était le composer nu — `MentionSuggestionOverlay`,

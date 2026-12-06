@@ -62,6 +62,7 @@ struct ProfileQuickComposer: View {
     private var bar: some View {
         UniversalComposerBar(
             style: .light,
+            onIngest: { model.ingest($0) },
             placeholder: ProfileQuickComposerCopy.placeholder,
             accentColor: accentHex,
             secondaryColor: DynamicColorGenerator.hueShiftedHex(accentHex, degrees: 30),

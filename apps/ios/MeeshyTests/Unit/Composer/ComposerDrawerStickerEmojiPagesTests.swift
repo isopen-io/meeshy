@@ -1,0 +1,158 @@
+import XCTest
+import SwiftUI
+@testable import Meeshy
+
+/// **Les onglets Stickers et Emoji du tiroir du (+)** (#22112, tranche de
+/// #21962). On y choisit sans quitter le tiroir ; dans une conversation, le
+/// sticker part comme un vrai message-sticker (Mee animé, pack, défi), comme
+/// depuis la porte de la barre du haut ; les pages lourdes ne se construisent
+/// qu'à leur première visite, pour que le (+) ouvre le tiroir sans gel.
+@MainActor
+final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
+
+    // MARK: - Montage paresseux des pages
+
+    func test_isMounted_stickersPage_isNotBuiltWhenTheDrawerOpensOnRecents() {
+        XCTAssertFalse(ComposerDrawerPageMount.isMounted(.stickers, current: .recents, visited: []))
+    }
+
+    func test_isMounted_emojiPage_isNotBuiltBeforeItsFirstVisit() {
+        XCTAssertFalse(ComposerDrawerPageMount.isMounted(.emoji, current: .stickers, visited: [.stickers]))
+    }
+
+    func test_isMounted_stickersPage_isBuiltOnceItIsTheCurrentTab() {
+        XCTAssertTrue(ComposerDrawerPageMount.isMounted(.stickers, current: .stickers, visited: []))
+    }
+
+    func test_isMounted_stickersPage_staysBuiltAfterItsFirstVisit() {
+        XCTAssertTrue(ComposerDrawerPageMount.isMounted(.stickers, current: .plus, visited: [.stickers]))
+    }
+
+    func test_isMounted_lightPages_areAlwaysBuilt_soTheSwipeShowsThem() {
+        XCTAssertTrue(ComposerDrawerPageMount.isMounted(.recents, current: .plus, visited: []))
+        XCTAssertTrue(ComposerDrawerPageMount.isMounted(.plus, current: .recents, visited: []))
+    }
+
+    // MARK: - Onglet Stickers : le tiroir reste ouvert, l'hôte reçoit le choix
+
+    func test_stickerPage_choice_reachesTheHost_andNeverClosesTheDrawer() {
+        var received: [String] = []
+        var picked = 0
+        var closed = 0
+        let page = ComposerDrawerStickerPage(
+            destination: StickerSheetDestination(diesCut: true) { choice in
+                if case .emoji(let emoji) = choice { received.append(emoji) }
+            },
+            accentColor: "#6366F1",
+            onPicked: { picked += 1 },
+            onClose: { closed += 1 }
+        )
+
+        page.servedDestination.onChoice(.emoji("🎉"))
+
+        XCTAssertEqual(received, ["🎉"])
+        XCTAssertEqual(picked, 1, "Le choix donne son retour (haptique, interaction).")
+        XCTAssertEqual(closed, 0, "Choisir un sticker ne referme pas le tiroir.")
+    }
+
+    func test_stickerPage_keepsTheHostFlags_soTheShopLinkFollowsTheHost() {
+        let page = ComposerDrawerStickerPage(
+            destination: StickerSheetDestination(diesCut: true, leadsToVitrine: true) { _ in },
+            accentColor: "#6366F1", onPicked: {}, onClose: {}
+        )
+        XCTAssertTrue(page.servedDestination.leadsToVitrine)
+        XCTAssertTrue(page.servedDestination.diesCut)
+    }
+
+    func test_stickerPage_isEmbedded_soItImposesNoDetentOnTheHostSheet() {
+        XCTAssertNil(ComposerDrawerStickerPage.presentation.detents,
+                     "Monté dans le tiroir d'une feuille (commentaires), il ne pose pas ses crans.")
+        XCTAssertEqual(StickerSheetPresentation.sheet.detents, [.medium, .large])
+    }
+
+    // MARK: - Conversation : le sticker du tiroir part comme un message-sticker
+
+    func test_conversationDrawer_sendsTheChoice_likeTheTopBarDoor() {
+        var sent: [String] = []
+        let drawer = ConversationStickerDestination.drawer(offersVisualMedia: true) { choice in
+            if case .emoji(let emoji) = choice { sent.append(emoji) }
+        }
+        drawer?.onChoice(.emoji("🔥"))
+        XCTAssertEqual(sent, ["🔥"], "Le choix part par l'envoi du sticker, jamais comme une photo préparée.")
+    }
+
+    func test_conversationDrawer_leadsToTheShop_likeTheConversationSheet() {
+        let drawer = ConversationStickerDestination.drawer(offersVisualMedia: true) { _ in }
+        let sheet = ConversationStickerDestination.make { _ in }
+        XCTAssertEqual(drawer?.leadsToVitrine, true)
+        XCTAssertEqual(drawer?.leadsToVitrine, sheet.leadsToVitrine, "Même feature, même lien vers la boutique, quelle que soit la porte.")
+        XCTAssertEqual(drawer?.diesCut, sheet.diesCut)
+    }
+
+    func test_conversationDrawer_isAbsent_whenVisualMediaIsNotOffered() {
+        XCTAssertNil(ConversationStickerDestination.drawer(offersVisualMedia: false) { _ in },
+                     "Invité ou conversation qui refuse l'image : pas d'onglet Stickers (loi 8).")
+    }
+
+    // MARK: - Commentaires : l'onglet suit la feuille des commentaires
+
+    func test_commentsDrawer_stagesTheChoice_andMatchesTheCommentsSheet() {
+        var staged: [String] = []
+        let drawer = CommentStickerDestination.make { choice in
+            if case .emoji(let emoji) = choice { staged.append(emoji) }
+        }
+        drawer.onChoice(.emoji("✨"))
+        XCTAssertEqual(staged, ["✨"])
+        XCTAssertFalse(drawer.leadsToVitrine, "La feuille des commentaires ne mène pas à la vitrine : l'onglet non plus.")
+        XCTAssertTrue(drawer.diesCut)
+    }
+
+    // MARK: - Onglet Emoji : l'emoji entre dans les récents
+
+    func test_emojiPage_pick_writesTheEmoji_andRecordsItInTheRecents() throws {
+        let suite = "ComposerDrawerEmojiPageTests.\(UUID().uuidString)"
+        let recents = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { recents.removePersistentDomain(forName: suite) }
+        var written: [String] = []
+        let page = ComposerDrawerEmojiPage(isDark: false, onPick: { written.append($0) }, recents: recents)
+
+        page.pick("🙂")
+
+        XCTAssertEqual(written, ["🙂"])
+        XCTAssertEqual(RecentEmojiStore.load(from: recents).first, "🙂",
+                       "Comme le sticker-emoji, l'emoji de l'onglet rejoint la rangée rapide.")
+    }
+
+    // MARK: - Plus de panneau emoji de l'hôte (#22193)
+
+    private static var appRoot: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Meeshy")
+    }
+
+    private func appFiles(containing pattern: String) -> [String] {
+        guard let walker = FileManager.default.enumerator(at: Self.appRoot, includingPropertiesForKeys: nil) else { return [] }
+        return walker.compactMap { $0 as? URL }
+            .filter { $0.pathExtension == "swift" }
+            .compactMap { url in
+                guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+                return AppSourceGuard.stripComments(raw).contains(pattern) ? url.lastPathComponent : nil
+            }
+            .sorted()
+    }
+
+    /// L'onglet Emoji du tiroir est la seule grille d'une barre : la
+    /// conversation et la story ne gardent ni panneau sous la barre, ni l'état
+    /// qui l'ouvrait — il entrait encore dans la mise en page et dans la pause
+    /// de la story alors que plus rien ne l'ouvrait.
+    func test_hostEmojiPanels_areGone_theDrawerTabIsTheOnlyGrid() {
+        XCTAssertEqual(appFiles(containing: "showTextEmojiPicker"), [])
+        XCTAssertEqual(appFiles(containing: "closeComposerEmojiPanel"), [])
+        XCTAssertEqual(appFiles(containing: "EmojiKeyboardPanel("),
+                       ["ComposerDrawerPages.swift", "UniversalComposerBar+Send.swift"])
+    }
+}
