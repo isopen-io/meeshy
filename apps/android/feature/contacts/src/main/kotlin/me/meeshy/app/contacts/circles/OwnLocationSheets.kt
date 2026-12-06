@@ -31,12 +31,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Date
 import me.meeshy.feature.contacts.R
+import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.relation.OwnLocationCandidate
 import me.meeshy.sdk.model.relation.OwnLocationViewer
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.SharedLocationShareDuration
 import me.meeshy.sdk.relation.SharedLocationShareProblem
+import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.circles.levelIcon
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheet
@@ -47,6 +50,7 @@ import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyMapPin
 import me.meeshy.ui.component.kit.MeeshyMapPinKind
+import me.meeshy.ui.component.kit.MeeshyMapPinRecipe
 import me.meeshy.ui.component.kit.MeeshyPersonRow
 import me.meeshy.ui.component.kit.MeeshyPersonRowSelection
 import me.meeshy.ui.component.kit.MeeshySegmented
@@ -55,19 +59,33 @@ import me.meeshy.ui.component.people.PersonAvatar
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.sharing.OwnSharingSettings
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.hexColor
 
 /** Ce que la carte ouvre pour MA position : ma fiche, la feuille de partage, la feuille des réglages. */
 internal enum class OwnLocationPanel { CARD, SHARE, SETTINGS }
 
-/** MON épingle : toujours dessinée quand l'appareil connaît ma position ; la toucher ouvre ma fiche (#21573). */
+/**
+ * MON épingle : toujours dessinée quand l'appareil connaît ma position ; la toucher ouvre ma fiche (#21573). Iso
+ * `LocationMapPinsLayer` (iOS) : mon avatar COMPLET quand le compte est connu — photo, décor, humeur lue par mon identifiant
+ * —, vivant quand quelqu'un me voit ; sinon le glyphe de l'épingle « à moi ».
+ */
 @Composable
-internal fun OwnPin(onOpen: () -> Unit) {
-    MeeshyMapPin(
-        label = stringResource(R.string.map_self_pin),
-        kind = MeeshyMapPinKind.Own,
-        onPress = onOpen,
-    ) {
-        Icon(MeeshyIcons.PersonFilled, null, Modifier.size(18.dp), tint = Color.White)
+internal fun OwnPin(face: OwnMapFace?, isLive: Boolean, isSelected: Boolean, onOpen: () -> Unit) {
+    val label = stringResource(R.string.map_self_pin)
+    if (face == null) {
+        MeeshyMapPin(label = label, kind = MeeshyMapPinKind.Own, isSelected = isSelected, onPress = onOpen) {
+            Icon(MeeshyIcons.PersonFilled, null, Modifier.size(18.dp), tint = Color.White)
+        }
+        return
+    }
+    MeeshyMapPin(label = label, isLive = isLive, isSelected = isSelected, onPress = onOpen) {
+        MeeshyAvatar(
+            name = face.name,
+            context = AvatarContext.Custom(if (isSelected) MeeshyMapPinRecipe.SELECTED_DP else MeeshyMapPinRecipe.CONTENT_DP),
+            containerColor = hexColor(DynamicColorGenerator.colorForName(face.name)),
+            imageUrl = face.avatarUrl,
+            userId = face.userId,
+        )
     }
 }
 

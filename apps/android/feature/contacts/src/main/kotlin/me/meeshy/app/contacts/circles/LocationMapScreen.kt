@@ -1,9 +1,12 @@
 package me.meeshy.app.contacts.circles
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -130,11 +133,22 @@ internal fun LocationMapScreen(
     viewModel: SharedLocationsMapViewModel = hiltViewModel(),
     publications: MapPublicationsViewModel = hiltViewModel(),
     own: OwnLocationSharingViewModel = hiltViewModel(),
+    self: OwnMapPositionViewModel = hiltViewModel(),
 ) {
     val pins by viewModel.pins.collectAsStateWithLifecycle()
     val layer by publications.state.collectAsStateWithLifecycle()
     val mine by own.state.collectAsStateWithLifecycle()
     LaunchedEffect(own) { own.appeared() }
+    val me by self.state.collectAsStateWithLifecycle()
+    LaunchedEffect(self) { self.appeared() }
+    val askAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        self.accessResolved(granted = answers.values.any { it })
+    }
+    val locate: () -> Unit = {
+        if (self.locate() == OwnMapLocate.ASK_ACCESS) {
+            askAccess.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }
+    }
     var panel by rememberSaveable { mutableStateOf(initialPanel) }
     val openPublication = rememberOpenPublication(onClose)
     val updatedAt by viewModel.updatedAt.collectAsStateWithLifecycle()
@@ -148,13 +162,12 @@ internal fun LocationMapScreen(
         arrived = true
     }
     var style by rememberSaveable { mutableStateOf(SharedMapStyle.STANDARD) }
-    var recenter by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val selected = pins.firstOrNull { it.userId == selectedId }
     val plan = remember(pins, focusUserId, selectedId) { LocationMapStagePlan.of(pins, focusUserId, selectedId) }
     var flight by remember { mutableStateOf<LocationMapFlight?>(null) }
-    val myPoint = rememberOwnLastKnownPoint()
     val fly: (GeoPoint) -> Unit = { point -> flight = LocationMapFlight(point, (flight?.token ?: 0) + 1) }
+    LaunchedEffect(me.flight) { if (me.flight > 0) me.point?.let(fly) }
     Box(Modifier.fillMaxSize()) {
         SharedTransitionLayout {
             MapStage(
@@ -163,8 +176,10 @@ internal fun LocationMapScreen(
                 selectedId = selectedId,
                 arrived = arrived,
                 style = style,
-                recenter = recenter,
                 flight = flight,
+                self = me,
+                selfIsLive = mine.viewers.isNotEmpty(),
+                selfIsSelected = panel == OwnLocationPanel.CARD,
                 onSelect = { selectedId = it; panel = null },
                 onViewport = { bounds ->
                     viewModel.regionChanged(bounds)
@@ -182,12 +197,23 @@ internal fun LocationMapScreen(
             plan = plan,
             pins = pins,
             isLayered = style == SharedMapStyle.HYBRID,
+            isLocationRefused = me.isRefused,
+            notices = me.notices,
             onClose = onClose,
             onToggleKind = publications::toggle,
             onCycleMode = publications::cycleMode,
             onLayers = { style = if (style == SharedMapStyle.STANDARD) SharedMapStyle.HYBRID else SharedMapStyle.STANDARD },
-            onLocate = { recenter += 1 },
-            onMe = { selectedId = null; panel = OwnLocationPanel.CARD; myPoint?.let(fly) },
+            onLocate = locate,
+            onMe = {
+                val point = me.point
+                if (point == null) {
+                    locate()
+                } else {
+                    selectedId = null
+                    panel = OwnLocationPanel.CARD
+                    fly(point)
+                }
+            },
             onPerson = { id ->
                 selectedId = id
                 panel = null
@@ -230,8 +256,10 @@ private fun SharedTransitionScope.MapStage(
     selectedId: String?,
     arrived: Boolean,
     style: SharedMapStyle,
-    recenter: Int,
     flight: LocationMapFlight?,
+    self: OwnMapPositionState,
+    selfIsLive: Boolean,
+    selfIsSelected: Boolean,
     onSelect: (String) -> Unit,
     onViewport: (SharedLocationBounds?) -> Unit,
     layer: MapPublicationsState,
@@ -243,7 +271,8 @@ private fun SharedTransitionScope.MapStage(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthDp = maxWidth.value.toInt()
         val heightDp = maxHeight.value.toInt()
-        val own = rememberOwnFramePoint()
+        val recentlyKnown = rememberOwnFramePoint()
+        val own = self.point ?: recentlyKnown
         val lastKnown = rememberOwnLastKnownPoint()
         val country = remember { deviceCountry() }
         val framed = remember(pins, focusUserId, own) { SharedLocationsMap.framed(pins, focusUserId, own) }
@@ -252,11 +281,8 @@ private fun SharedTransitionScope.MapStage(
         var zoom by remember { mutableIntStateOf(opening.zoom) }
         var rank by remember { mutableStateOf<LocationMapFrameRank?>(opening.rank) }
         var userMoved by remember { mutableStateOf(false) }
-        var lastRecenter by remember { mutableIntStateOf(recenter) }
-        LaunchedEffect(opening, recenter) {
-            val asked = recenter != lastRecenter
-            if (!asked && !LocationMapOpening.replaces(rank, opening, userMoved)) return@LaunchedEffect
-            lastRecenter = recenter
+        LaunchedEffect(opening) {
+            if (!LocationMapOpening.replaces(rank, opening, userMoved)) return@LaunchedEffect
             center = opening.center
             zoom = opening.zoom
             rank = opening.rank
@@ -300,7 +326,7 @@ private fun SharedTransitionScope.MapStage(
             marker = { point ->
                 when {
                     layer.showsDensity && point == center -> MapDensityLayer(layer, center, zoom, widthDp, heightDp, onTapMap)
-                    point == own -> OwnPin(onOpenMine)
+                    point == own -> OwnPin(self.face, isLive = selfIsLive, isSelected = selfIsSelected, onOpen = onOpenMine)
                     else -> {
                         zoned[point]?.let { zone -> ZonePin(zone) { onOpenZone(zone) } }
                         pinned[point]?.let { PublicationPin(it) { onOpenPublication(it) } }

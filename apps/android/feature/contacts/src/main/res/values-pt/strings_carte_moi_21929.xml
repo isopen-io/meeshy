@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Moi sur la carte unifiée, iso iOS (#21929) : la bannière d'accès refusé et le bouton « ma position ». -->
+<resources>
+    <string name="map_notice_location_refused">Localização não autorizada · o mapa funciona sem ela</string>
+    <string name="map_locate">Ir para a minha localização</string>
+    <string name="map_locate_refused">A minha localização, acesso não autorizado</string>
+</resources>
