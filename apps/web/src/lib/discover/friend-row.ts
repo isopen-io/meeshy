@@ -139,3 +139,12 @@ export function flamesToKeepToday<C extends DirectConversation>(params: {
   }
   return count;
 }
+
+/**
+ * **D2 — LA FLAMME DE LA PORTE « AMIS »** : rien n'attend (ni demande, ni invitation en duo) et au moins une flamme
+ * d'amitié est à garder aujourd'hui → la porte pose la flamme ambre, sans chiffre. Le duo en cours pose déjà la sienne :
+ * une seule flamme.
+ */
+export function doorShowsKeepFlame({ pending, play, toKeep }: { readonly pending: number; readonly play: boolean; readonly toKeep: number }): boolean {
+  return pending === 0 && !play && toKeep > 0;
+}

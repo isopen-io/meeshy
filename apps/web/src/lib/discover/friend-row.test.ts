@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { ConversationEngagementSnapshot } from '@meeshy/shared/types/engagement-scale';
 
-import { directsByPeer, flamesToKeepToday, flameToKeepToday, friendDetailOf, friendFlameDays, friendPresenceWordOf, friendSpeechOf, hasFriendDetail } from './friend-row';
+import { directsByPeer, doorShowsKeepFlame, flamesToKeepToday, flameToKeepToday, friendDetailOf, friendFlameDays, friendPresenceWordOf, friendSpeechOf, hasFriendDetail } from './friend-row';
 
 /** La ligne d'un ami (#22495, A4, A6, A7, A9, D2) : ce qu'elle montre et ce qu'elle dit. */
 
@@ -127,5 +127,23 @@ describe('la phrase lue (A9)', () => {
 
   test('seulement ce qui est montré', () => {
     expect(friendSpeechOf({ name: 'Yuki Chen', circle: 'cercle Connaissance', seen: 'Vu hier à 18:02' })).toBe('Yuki Chen, cercle Connaissance, Vu hier à 18:02');
+  });
+});
+
+describe('la flamme de la porte « Amis » (D2)', () => {
+  test('rien n’attend et une flamme est à garder : la porte la pose', () => {
+    expect(doorShowsKeepFlame({ pending: 0, play: false, toKeep: 2 })).toBe(true);
+  });
+
+  test('une demande ou une invitation attend : le chiffre suffit', () => {
+    expect(doorShowsKeepFlame({ pending: 1, play: false, toKeep: 2 })).toBe(false);
+  });
+
+  test('le duo pose déjà sa flamme : une seule', () => {
+    expect(doorShowsKeepFlame({ pending: 0, play: true, toKeep: 2 })).toBe(false);
+  });
+
+  test('aucune flamme à garder : rien', () => {
+    expect(doorShowsKeepFlame({ pending: 0, play: false, toKeep: 0 })).toBe(false);
   });
 });

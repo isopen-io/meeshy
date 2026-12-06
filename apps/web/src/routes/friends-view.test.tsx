@@ -148,6 +148,45 @@ describe('la vue Amis est une liste, sans onglets', () => {
   });
 });
 
+describe('la section « Amis » (#22495, A, B, C)', () => {
+  test('les amis rangés sous leur lettre, chaque ligne la sienne, « Écrire » au bout', async () => {
+    await ouvrir('/discover');
+    await attendre(() => section('friends') !== null);
+    const letter = section('friends')?.querySelector('[data-alpha-letter="B"]');
+    expect(letter?.getAttribute('role')).toBe('heading');
+    expect(letter?.getAttribute('aria-level')).toBe('3');
+    const row = section('friends')?.querySelector('[data-alpha-group="B"] [data-my-friend] [data-friend-row]');
+    expect(row).not.toBeNull();
+    expect(row?.querySelector('button[data-friend-row-hit]')?.getAttribute('aria-label')).toContain('Bruno');
+    expect(row?.querySelector('button[data-friend-write]')).not.toBeNull();
+    expect(row?.textContent).not.toContain('En ligne');
+  });
+
+  test('un ami seul : pas d’index A…Z, la liste ne défile pas', async () => {
+    await ouvrir('/discover');
+    await attendre(() => section('friends') !== null);
+    expect(container.querySelector('[data-alpha-index]')).toBeNull();
+  });
+
+  test('le clic droit ouvre l’aperçu de l’ami et son menu, dans l’ordre, « Bloquer » à part et en dernier', async () => {
+    await ouvrir('/discover');
+    await attendre(() => section('friends')?.querySelector('[data-friend-row]') !== null);
+    const row = section('friends')?.querySelector<HTMLElement>('[data-friend-row]');
+    await act(async () => {
+      row?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    });
+    await attendre(() => document.querySelector('[data-friend-preview] [data-friend-menu]') !== null);
+    const preview = document.querySelector('[data-friend-preview]');
+    expect(preview?.textContent).toContain('Bruno');
+    const items = [...(preview?.querySelectorAll('[data-friend-menu-item]') ?? [])].map((el) => el.getAttribute('data-friend-menu-item'));
+    expect(items.slice(0, 3)).toEqual(['profile', 'write', 'call']);
+    expect(items.at(-1)).toBe('block');
+    const order = ['profile', 'write', 'call', 'circle', 'directions', 'battery', 'rename', 'block'];
+    expect([...items].sort((a, b) => order.indexOf(a ?? '') - order.indexOf(b ?? ''))).toEqual(items);
+    expect([...(preview?.querySelectorAll<HTMLElement>('[data-friend-menu-item]') ?? [])].every((el) => el.style.minHeight === '44px')).toBe(true);
+  });
+});
+
 describe('les lignes entrent en montée décalée, comme iOS', () => {
   test('les listes de demandes et de suggestions portent l’entrée en montée, sur les jetons du kit', async () => {
     await ouvrir('/discover');
