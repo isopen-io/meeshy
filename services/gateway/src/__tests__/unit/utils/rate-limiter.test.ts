@@ -75,30 +75,8 @@ class MockPipeline {
   }
 }
 
-/**
- * LE DOUBLE MODÉLISAIT UN `INCR` QUI POSE UNE DURÉE DE VIE — ET REDIS N'EN POSE
- * AUCUNE (#21946).
- *
- * `incrementAndGetCount` créait une clé neuve DÉJÀ pourvue d'une échéance
- * (`expiresAt: now + 60000`), si bien que `getPttl` rendait un ttl POSITIF pour
- * une clé que `INCR` venait de créer. Le vrai Redis rend **-1** — « la clé
- * existe, sans durée de vie » — et c'est précisément sur ce `-1` que
- * `RedisStore.increment` reconnaît une fenêtre neuve.
- *
- * Le double cachait donc l'état central du magasin, et avec lui le défaut que
- * #21946 a mesuré sous un vrai `redis-server` : la condition de pose portait
- * `count === amount`, vraie aussi quand un rendu avait ramené le compte à zéro,
- * de sorte que la fenêtre était RALLONGÉE et que l'identité rendue à l'appelant
- * ne décrivait plus la fenêtre armée. Sous ce double, le témoin « pose une
- * durée de vie au premier appel » passait par `count === 1` et ne pouvait pas
- * distinguer les deux conditions.
- *
- * > **Un double se construit depuis la sortie RÉELLE du collaborateur, pas
- * > depuis celle qu'on lui prête.** Ici la fiction tenait en un champ, et elle
- * > a rendu un défaut de production invisible à soixante-douze témoins.
- *
- * `expiresAt: null` dit désormais « pas de durée de vie », comme Redis.
- */
+// `INCR` ne pose aucune durée de vie : `PTTL` rend `-1`, et `RedisStore` lit ce
+// `-1` pour reconnaître une fenêtre neuve (#21946 — ce double la créait pourvue).
 class MockRedis {
   private counters = new Map<string, { count: number; expiresAt: number | null }>();
   public shouldFailPipeline = false;
@@ -114,26 +92,21 @@ class MockRedis {
   incrementAndGetCount(key: string): number {
     const now = Date.now();
     const existing = this.counters.get(key);
-
-    // Une clé SANS durée de vie (`expiresAt: null`) est vivante : `INCR` ne
-    // l'expire jamais tout seul. Une clé échue est remplacée.
     if (existing && (existing.expiresAt === null || existing.expiresAt > now)) {
       existing.count++;
       return existing.count;
     }
 
-    // Clé neuve ou échue : `INCR` la crée SANS durée de vie, comme Redis.
     this.counters.set(key, { count: 1, expiresAt: null });
     return 1;
   }
 
   getPttl(key: string): number {
     const existing = this.counters.get(key);
-    if (!existing) return -2; // la clé n'existe pas
-    if (existing.expiresAt === null) return -1; // elle existe, sans durée de vie
+    if (!existing) return -2; // absente
+    if (existing.expiresAt === null) return -1; // présente, sans durée de vie
     const ttl = existing.expiresAt - Date.now();
-    if (ttl <= 0) return -2;
-    return ttl;
+    return ttl <= 0 ? -2 : ttl;
   }
 
   async pexpire(key: string, milliseconds: number): Promise<number> {
