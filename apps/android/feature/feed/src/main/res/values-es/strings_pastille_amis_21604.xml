@@ -2,4 +2,5 @@
 <resources>
     <string name="feed_header_friends_duo_invited">, una invitación a dúo</string>
     <string name="feed_header_friends_duo_play">, tu dúo te espera</string>
+    <string name="feed_header_friends_streak">, una llama de amistad que mantener hoy</string>
 </resources>

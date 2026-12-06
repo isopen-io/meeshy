@@ -8,6 +8,7 @@ import me.meeshy.sdk.model.PresenceState
 import me.meeshy.sdk.model.interlocutor
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.sdk.model.relation.RelationLink
 
 /** Un élément de la ligne de détail d'un ami (vue Amis v2, A6), dans l'ordre où il se lit. */
 public sealed interface FriendRowDetailPart {
@@ -144,4 +145,27 @@ public object FriendStreaks {
     private fun ranksAbove(candidate: ConversationEngagementSnapshot, kept: ConversationEngagementSnapshot): Boolean =
         candidate.streakDays > kept.streakDays ||
             (candidate.streakDays == kept.streakDays && candidate.isFresherThan(kept))
+}
+
+/**
+ * Ce que l'écran des amis sait de chaque ami EN PLUS de la personne servie (vue Amis v2) : le niveau de cercle (le cache
+ * des liens, `GET /relations`) et la série de notre conversation directe ([FriendStreaks.byFriend]). Lu une fois pour
+ * toute la liste, jamais par ligne. Vide (cache froid, aperçu, test) : la ligne se rend sans pastille ni flamme.
+ */
+public data class FriendRowSignals(
+    val levels: Map<String, RelationLevel> = emptyMap(),
+    val streaks: Map<String, ConversationEngagementSnapshot> = emptyMap(),
+) {
+    public fun levelOf(userId: String): RelationLevel? = levels[userId]
+
+    /** Les jours de flamme à montrer à côté du nom (A4), ou `null` : aucune série en cours. */
+    public fun flameDays(userId: String): Int? = FriendStreaks.shownDays(streaks[userId])
+
+    public companion object {
+        public val None: FriendRowSignals = FriendRowSignals()
+
+        /** Le niveau EFFECTIF de chaque lien, par personne. */
+        public fun levelsOf(links: List<RelationLink>): Map<String, RelationLevel> =
+            links.associate { it.userId to it.effectiveLevel }
+    }
 }

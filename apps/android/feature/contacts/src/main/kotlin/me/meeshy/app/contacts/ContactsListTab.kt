@@ -1,9 +1,5 @@
 package me.meeshy.app.contacts
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,10 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.IconButton
@@ -44,14 +38,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.delay
-import me.meeshy.sdk.model.PresenceLastSeen
 import me.meeshy.sdk.model.composer.ComposerLaunch
-import me.meeshy.sdk.model.avatar.AvatarContext
-import me.meeshy.sdk.model.friend.ContactList
-import me.meeshy.sdk.model.friend.ContactPresenceCaption
 import me.meeshy.ui.component.MeeshySkeletonBox
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,18 +56,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.FriendRequestUser
-import me.meeshy.sdk.model.friend.servedPresence
 import me.meeshy.sdk.model.friend.resolvedName
-import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.sdk.model.friend.ConnectionActionRender
 import me.meeshy.ui.component.ConnectionActionChip
 import me.meeshy.ui.component.ConnectionFeedbackHost
 import me.meeshy.ui.component.FeedbackKind
 import me.meeshy.ui.component.FeedbackToastHost
 import me.meeshy.ui.component.FeedbackToastRequest
-import me.meeshy.ui.component.MeeshyAvatar
-import me.meeshy.ui.component.rememberPresence
-import me.meeshy.ui.theme.hexColor
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -103,8 +86,10 @@ fun ContactsListTab(
     viewModel: ContactsListViewModel = hiltViewModel(),
     connectionViewModel: ConnectionActionViewModel = hiltViewModel(),
     writeViewModel: SuggestionWriteViewModel = hiltViewModel(),
+    signalsViewModel: FriendRowSignalsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val signals by signalsViewModel.signals.collectAsStateWithLifecycle()
     val openConversation by rememberUpdatedState(onOpenConversation)
     LaunchedEffect(writeViewModel) { writeViewModel.opened.collect { openConversation?.invoke(it) } }
     var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -112,18 +97,20 @@ fun ContactsListTab(
         viewModel.renameFailures.map { FeedbackToastRequest(R.string.contacts_rename_failed, FeedbackKind.Error) }
     }
     Box(modifier = Modifier.fillMaxSize()) {
-        ContactsListContent(
-            state = state,
-            onSearch = viewModel::search,
-            onRefresh = viewModel::refresh,
-            onRetry = viewModel::load,
-            onOpenProfile = onOpenProfile,
-            onOpenStatus = onOpenStatus ?: onOpenProfile,
-            isActive = isActive,
-            onCollapseProgressChange = onCollapseProgressChange,
-            onRename = { renamingId = it },
-            onWrite = if (onOpenConversation != null) writeViewModel::write else null,
-        )
+        CompositionLocalProvider(LocalFriendRowSignals provides signals) {
+            ContactsListContent(
+                state = state,
+                onSearch = viewModel::search,
+                onRefresh = viewModel::refresh,
+                onRetry = viewModel::load,
+                onOpenProfile = onOpenProfile,
+                onOpenStatus = onOpenStatus ?: onOpenProfile,
+                isActive = isActive,
+                onCollapseProgressChange = onCollapseProgressChange,
+                onRename = { renamingId = it },
+                onWrite = if (onOpenConversation != null) writeViewModel::write else null,
+            )
+        }
         ConnectionFeedbackHost(feedback = connectionViewModel.feedback)
         FeedbackToastHost(toasts = renameToasts)
     }
@@ -286,126 +273,6 @@ private fun FriendList(
                 },
             )
         }
-    }
-}
-
-/**
- * A contact row — iOS `ContactRow`: the row opens the profile, the mood emoji opens the
- * status, the caption says « En ligne » (green) or « Vu il y a… » (muted), a chevron ends it.
- * A presence the server did not serve draws no dot and no caption. With [onRename], a long press
- * opens the row menu and its « Renommer » (#21419) ; the name shown is the contact name when the
- * reader gave one (`resolvedName`).
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun FriendRow(
-    friend: FriendRequestUser,
-    moodEmoji: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onMoodClick: (() -> Unit)? = null,
-    nowMillis: Long = System.currentTimeMillis(),
-    onRename: (() -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val renameLabel = stringResource(R.string.contacts_rename_action)
-    val name = friend.resolvedName.ifBlank { friend.username.ifBlank { "?" } }
-    val presence = rememberPresence(friend.id, friend.servedPresence())
-    val caption = ContactList.caption(presence, friend.lastActiveAt, nowMillis)
-    val statusText = captionText(caption)
-    val a11y = stringResource(
-        R.string.contacts_list_row_a11y,
-        name,
-        friend.username,
-        statusText ?: stringResource(R.string.contacts_list_offline_lower),
-    )
-    Box(modifier = modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .combinedClickable(
-                        enabled = friend.id.isNotBlank(),
-                        role = Role.Button,
-                        onLongClickLabel = renameLabel.takeIf { onRename != null },
-                        onLongClick = onRename?.let { { menuOpen = true } },
-                        onClick = onClick,
-                    )
-                    .semantics(mergeDescendants = true) { contentDescription = a11y }
-                    .padding(start = 16.dp, end = if (trailing == null) 16.dp else 4.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MeeshyAvatar(
-                    name = name,
-                    context = AvatarContext.UserListItem,
-                    containerColor = hexColor(DynamicColorGenerator.colorForName(friend.id.ifBlank { name })),
-                    presence = presence,
-                    moodEmoji = moodEmoji,
-                    onMoodTap = onMoodClick,
-                    imageUrl = friend.avatar,
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    friend.username.takeIf { it.isNotBlank() }?.let {
-                        Text(
-                            text = "@$it",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MeeshyTheme.tokens.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    statusText?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (caption == ContactPresenceCaption.Online) MeeshyTheme.tokens.success
-                            else MeeshyTheme.tokens.textMuted,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                if (trailing == null) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MeeshyTheme.tokens.textSecondary,
-                    )
-                }
-            }
-            trailing?.invoke()
-        }
-        if (onRename != null) {
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(renameLabel) },
-                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                    onClick = {
-                        menuOpen = false
-                        onRename()
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun captionText(caption: ContactPresenceCaption): String? = when (caption) {
-    ContactPresenceCaption.None -> null
-    ContactPresenceCaption.Online -> stringResource(R.string.contacts_list_online)
-    is ContactPresenceCaption.LastSeen -> when (val since = caption.since) {
-        PresenceLastSeen.Online -> stringResource(R.string.contacts_list_online)
-        is PresenceLastSeen.MinutesAgo -> stringResource(R.string.contacts_list_last_seen_minutes, since.value)
-        is PresenceLastSeen.HoursAgo -> stringResource(R.string.contacts_list_last_seen_hours, since.value)
-        is PresenceLastSeen.DaysAgo -> stringResource(R.string.contacts_list_last_seen_days, since.value)
     }
 }
 

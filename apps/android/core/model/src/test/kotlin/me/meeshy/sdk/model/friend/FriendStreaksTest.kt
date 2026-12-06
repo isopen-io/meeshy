@@ -4,6 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiParticipant
 import me.meeshy.sdk.model.ConversationEngagementSnapshot
+import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.sdk.model.relation.RelationLink
 import org.junit.Test
 
 /** La flamme d'amitié (A4) et la flamme à tenir aujourd'hui (D2), lues du cache des conversations directes. */
@@ -96,5 +98,25 @@ class FriendStreaksTest {
         val held = FriendStreaks.byFriend(listOf(direct("c2", "karim", snap("c2", 4, yesterday))), me, today)
         assertThat(FriendStreaks.anyDueToday(held, friendIds = setOf("karim"), today = today)).isTrue()
         assertThat(FriendStreaks.anyDueToday(held, friendIds = setOf("ines"), today = today)).isFalse()
+    }
+
+    @Test
+    fun `les signaux de la liste disent le niveau et la flamme de chaque ami, rien pour un inconnu`() {
+        val links = listOf(
+            RelationLink(
+                userId = "ines",
+                effectiveLevel = RelationLevel.BLOOD,
+                grantedByMe = RelationLevel.BLOOD,
+            ),
+        )
+        val signals = FriendRowSignals(
+            levels = FriendRowSignals.levelsOf(links),
+            streaks = FriendStreaks.byFriend(listOf(direct("c1", "ines", snap("c1", 12, today))), me, today),
+        )
+        assertThat(signals.levelOf("ines")).isEqualTo(RelationLevel.BLOOD)
+        assertThat(signals.flameDays("ines")).isEqualTo(12)
+        assertThat(signals.levelOf("yuki")).isNull()
+        assertThat(signals.flameDays("yuki")).isNull()
+        assertThat(FriendRowSignals.None.flameDays("ines")).isNull()
     }
 }

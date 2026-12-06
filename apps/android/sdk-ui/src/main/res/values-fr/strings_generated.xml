@@ -73,6 +73,7 @@
     <string name="auth_password_strength_strong">Fort</string>
     <string name="auth_password_strength_veryWeak">Trop faible</string>
     <string name="auth_password_strength_weak">Faible</string>
+    <string name="avatar_a11y_circle">cercle %1$s</string>
     <string name="avatar_a11y_mood">humeur %1$s</string>
     <string name="avatar_menu_view_profile">Voir le profil</string>
     <string name="avatar_menu_view_story">Voir la story</string>
@@ -280,6 +281,8 @@
     <string name="frame_usage_rankDivisionOnly">Rang %1$s %2$s uniquement</string>
     <string name="frame_usage_rankOnly">Rang %1$s uniquement</string>
     <string name="frame_usage_videoOnly">Vidéo uniquement</string>
+    <string name="friend_flame_days">Flamme de %1$s jours</string>
+    <string name="friend_flame_days_one">Flamme de %1$s jour</string>
     <string name="fullscreen_back">Retour</string>
     <string name="fullscreen_close">Fermer</string>
     <string name="fullscreen_pause">Pause</string>
@@ -313,6 +316,10 @@
     <string name="kit_progress_ring_countdown_over">terminé</string>
     <string name="language_strip_more">Autres langues</string>
     <string name="lentille_mode_menu_selected">sélectionné</string>
+    <string name="listening_category_browsing">Navigue</string>
+    <string name="listening_category_music">Écoute de la musique</string>
+    <string name="listening_category_video">Regarde une vidéo</string>
+    <string name="listening_spoken">En ce moment : %1$s</string>
     <string name="live_location_sharing_by">%1$s partage sa position</string>
     <string name="live_location_stop">Arrêter</string>
     <string name="location_fullscreen_directions">Itinéraire</string>

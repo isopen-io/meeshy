@@ -43,6 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -116,8 +117,10 @@ fun FriendsTab(
     discoverViewModel: DiscoverViewModel = hiltViewModel(),
     contactsViewModel: ContactsListViewModel = hiltViewModel(),
     writeViewModel: SuggestionWriteViewModel = hiltViewModel(),
+    signalsViewModel: FriendRowSignalsViewModel = hiltViewModel(),
 ) {
     val requests by requestsViewModel.state.collectAsStateWithLifecycle()
+    val signals by signalsViewModel.signals.collectAsStateWithLifecycle()
     val discover by discoverViewModel.state.collectAsStateWithLifecycle()
     val contacts by contactsViewModel.state.collectAsStateWithLifecycle()
     val friends = remember(contacts.friends, contacts.filter, contacts.query) { contacts.visibleFriends }
@@ -139,41 +142,43 @@ fun FriendsTab(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        FriendsContent(
-            requests = requests,
-            discover = discover,
-            friends = friends,
-            inviteOpen = inviteOpen,
-            actions = FriendsTabActions(
-                onQueryChanged = discoverViewModel::onQueryChanged,
-                onToggleInvite = { inviteOpen = !inviteOpen },
-                onEmailChanged = discoverViewModel::onEmailTextChanged,
-                onSendEmail = discoverViewModel::sendEmailInvitation,
-                onPhoneChanged = discoverViewModel::onPhoneTextChanged,
-                onSendSms = {
-                    if (discover.canSendSms && !sendSmsInvite(context, discover.phoneText, discover.smsInviteLink)) {
-                        discoverViewModel.onSmsUnavailable()
-                    }
-                },
-                onRefresh = {
-                    requestsViewModel.load()
-                    discoverViewModel.refresh()
-                    contactsViewModel.refresh()
-                },
-                onRetry = discoverViewModel::retry,
-                onAcceptRequest = { requestsViewModel.accept(it) },
-                onDeclineRequest = { requestsViewModel.decline(it) },
-                onCancelRequest = { requestsViewModel.cancel(it) },
-                onAdd = discoverViewModel::connect,
-                onAcceptUser = discoverViewModel::acceptReceived,
-                onDeclineUser = discoverViewModel::decline,
-                onCancelUser = discoverViewModel::cancel,
-                onDismissSuggestion = discoverViewModel::dismissSuggestion,
-                onWrite = { writeViewModel.write(it) },
-                onOpenProfile = onOpenProfile,
-                onWriteFriend = writeViewModel::write,
-            ),
-        )
+        CompositionLocalProvider(LocalFriendRowSignals provides signals) {
+            FriendsContent(
+                requests = requests,
+                discover = discover,
+                friends = friends,
+                inviteOpen = inviteOpen,
+                actions = FriendsTabActions(
+                    onQueryChanged = discoverViewModel::onQueryChanged,
+                    onToggleInvite = { inviteOpen = !inviteOpen },
+                    onEmailChanged = discoverViewModel::onEmailTextChanged,
+                    onSendEmail = discoverViewModel::sendEmailInvitation,
+                    onPhoneChanged = discoverViewModel::onPhoneTextChanged,
+                    onSendSms = {
+                        if (discover.canSendSms && !sendSmsInvite(context, discover.phoneText, discover.smsInviteLink)) {
+                            discoverViewModel.onSmsUnavailable()
+                        }
+                    },
+                    onRefresh = {
+                        requestsViewModel.load()
+                        discoverViewModel.refresh()
+                        contactsViewModel.refresh()
+                    },
+                    onRetry = discoverViewModel::retry,
+                    onAcceptRequest = { requestsViewModel.accept(it) },
+                    onDeclineRequest = { requestsViewModel.decline(it) },
+                    onCancelRequest = { requestsViewModel.cancel(it) },
+                    onAdd = discoverViewModel::connect,
+                    onAcceptUser = discoverViewModel::acceptReceived,
+                    onDeclineUser = discoverViewModel::decline,
+                    onCancelUser = discoverViewModel::cancel,
+                    onDismissSuggestion = discoverViewModel::dismissSuggestion,
+                    onWrite = { writeViewModel.write(it) },
+                    onOpenProfile = onOpenProfile,
+                    onWriteFriend = writeViewModel::write,
+                ),
+            )
+        }
         ConnectionFeedbackHost(feedback = requestsViewModel.feedback)
         ConnectionFeedbackHost(feedback = discoverViewModel.connectionFeedback)
     }

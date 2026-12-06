@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "listening.category.music",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "listening.category.video",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "listening.category.browsing",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "listening.spoken",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "achievement.streak.hold.count",
+          "androidName": "friend_flame_days",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "achievement.streak.hold.count.one",
+          "androidName": "friend_flame_days_one",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "avatar.a11y.circle",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

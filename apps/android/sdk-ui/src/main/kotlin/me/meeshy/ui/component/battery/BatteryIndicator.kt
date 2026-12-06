@@ -34,6 +34,7 @@ import me.meeshy.sdk.model.battery.BatteryPresentation
 import me.meeshy.sdk.model.battery.BatteryState
 import me.meeshy.sdk.model.battery.BatteryTone
 import me.meeshy.ui.R
+import me.meeshy.ui.theme.MeeshyFriendRowColors
 import me.meeshy.ui.theme.MeeshyPalette
 
 /**
@@ -72,18 +73,22 @@ data class BatteryGlyphModel(val fill: Float, val tone: BatteryTone) {
     }
 }
 
-/** La pile dessinée : un contour, un téton, un remplissage à la teinte de la phase. */
+/**
+ * La pile dessinée : un contour, un téton, un remplissage à la teinte de la phase. [outline] peint le contour et le
+ * téton d'une autre encre (la capsule sombre de la ligne d'ami les veut blancs) ; absent, tout prend la teinte.
+ */
 @Composable
-fun BatteryGlyph(model: BatteryGlyphModel, modifier: Modifier = Modifier, width: Dp = 18.dp) {
+fun BatteryGlyph(model: BatteryGlyphModel, modifier: Modifier = Modifier, width: Dp = 18.dp, outline: Color? = null) {
     val tint = model.tone.color()
+    val edge = outline ?: tint
     Canvas(modifier = modifier.size(width = width, height = width / 2)) {
         val stroke = size.height * STROKE_RATIO
         val nub = size.width * NUB_RATIO
         val body = Size(size.width - nub - stroke, size.height - stroke)
         val origin = Offset(stroke / 2, stroke / 2)
         val radius = CornerRadius(size.height * CORNER_RATIO)
-        drawRoundRect(tint, origin, body, radius, style = Stroke(width = stroke))
-        drawRect(tint, Offset(size.width - nub, size.height * NUB_INSET), Size(nub, size.height * (1 - 2 * NUB_INSET)))
+        drawRoundRect(edge, origin, body, radius, style = Stroke(width = stroke))
+        drawRect(edge, Offset(size.width - nub, size.height * NUB_INSET), Size(nub, size.height * (1 - 2 * NUB_INSET)))
         val inner = stroke * 1.5f
         val innerWidth = (body.width - 2 * inner).coerceAtLeast(0f) * model.fill.coerceIn(0f, 1f)
         if (innerWidth > 0f) {
@@ -113,6 +118,22 @@ fun BatteryAvatarBadge(userId: String?, name: String, modifier: Modifier = Modif
         contentAlignment = Alignment.Center,
     ) {
         BatteryGlyph(BatteryGlyphModel.of(state), width = 12.dp)
+    }
+}
+
+/**
+ * La capsule de la ligne d'ami (vue Amis v2, A2), en haut à gauche de l'avatar : une capsule sombre, la pile en blanc
+ * remplie à la teinte de la phase. Rien hors épisode servi ; décorative, la phrase de la ligne dit la batterie.
+ */
+@Composable
+fun BatteryAvatarCapsule(state: BatteryState, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .background(MeeshyFriendRowColors.BatteryCapsule, CircleShape)
+            .padding(horizontal = 3.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BatteryGlyph(BatteryGlyphModel.of(state), width = 12.dp, outline = MeeshyPalette.White)
     }
 }
 

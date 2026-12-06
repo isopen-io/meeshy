@@ -1,0 +1,247 @@
+package me.meeshy.app.contacts
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import me.meeshy.feature.contacts.R
+import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.PresenceLastSeen
+import me.meeshy.sdk.model.PresenceState
+import me.meeshy.sdk.model.ServedProfileDecor
+import me.meeshy.sdk.model.avatar.AvatarCircleBadge
+import me.meeshy.sdk.model.friend.FriendRowDetailPart
+import me.meeshy.sdk.model.friend.FriendRowLaw
+import me.meeshy.sdk.model.friend.resolvedName
+import me.meeshy.sdk.model.friend.servedPresence
+import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.ui.component.avatar.FriendAvatar
+import me.meeshy.ui.component.avatar.LocalSocialChrome
+import me.meeshy.ui.component.avatar.circleSpoken
+import me.meeshy.ui.component.avatar.listeningOrbitText
+import me.meeshy.ui.component.avatar.listeningSpoken
+import me.meeshy.ui.component.avatar.rememberListening
+import me.meeshy.ui.component.battery.batteryDescription
+import me.meeshy.ui.component.battery.rememberBattery
+import me.meeshy.ui.component.blooddistance.BloodDistanceWords
+import me.meeshy.ui.component.blooddistance.bloodDistanceWords
+import me.meeshy.ui.component.blooddistance.rememberBloodDistance
+import me.meeshy.ui.component.chrome.FriendFlamePill
+import me.meeshy.ui.component.chrome.friendFlameSpoken
+import me.meeshy.ui.component.circles.levelIcon
+import me.meeshy.ui.component.circles.levelTitle
+import me.meeshy.ui.component.rememberPresence
+import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.theme.hexColor
+import me.meeshy.ui.R as UiR
+
+/** Étiquettes de test de la ligne d'ami : sa partie touchable (qui porte la phrase TalkBack) et sa ligne de détail. */
+internal const val FriendRowTestTag: String = "friend-row"
+internal const val FriendRowDetailTestTag: String = "friend-row-detail"
+
+/**
+ * LA LIGNE D'UN AMI (vue Amis v2, #22466) — la ligne ouvre le profil, l'humeur ouvre le statut, un appui long ouvre
+ * « Renommer » (#21419) quand [onRename] est là ; [trailing] porte les deux boutons à glyphe (A8), un chevron sinon.
+ *
+ * - A1–A3 : l'avatar complet ([FriendAvatar]) — contour équipé, humeur en haut à droite, présence en bas à droite,
+ *   pastille de cercle en bas à gauche, capsule de batterie pendant un épisode, orbite d'écoute autour.
+ * - A4 : la flamme ambre de notre conversation directe à côté du nom, tant qu'une série court.
+ * - A5 : le @pseudo. A6 : glyphe et nom du lien · distance (un Sang qui la partage) · « Vu il y a … » hors ligne.
+ * - A7 : plus de texte « En ligne » ; A9 : la phrase TalkBack dit nom, cercle, présence, flamme, distance, batterie,
+ *   écoute — seulement ce qui est montré ([FriendRowLaw.speech]).
+ *
+ * Le niveau et la série viennent des signaux de la liste ([LocalFriendRowSignals]), la présence, la batterie, la
+ * distance et l'écoute de leurs magasins, chacun lu au plus bas : aucune requête par ligne. Sans [moodEmoji] fourni,
+ * l'humeur vient de l'environnement social de l'app, comme pour tout avatar.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun FriendRow(
+    friend: FriendRequestUser,
+    moodEmoji: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onMoodClick: (() -> Unit)? = null,
+    nowMillis: Long = System.currentTimeMillis(),
+    onRename: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val renameLabel = stringResource(R.string.contacts_rename_action)
+    val name = friend.resolvedName.ifBlank { friend.username.ifBlank { "?" } }
+    val signals = LocalFriendRowSignals.current
+    val social = LocalSocialChrome.current
+    val level = signals.levelOf(friend.id)
+    val flameDays = signals.flameDays(friend.id)
+    val presence = rememberPresence(friend.id, friend.servedPresence())
+    val battery = rememberBattery(friend.id)
+    val listening = rememberListening(friend.id)
+    val distance = rememberBloodDistance(friend.id)?.let { bloodDistanceWords(it, name) }
+    val detail = FriendRowLaw.detail(level, distance != null, presence, friend.lastActiveAt, nowMillis)
+    val lastSeen = detail.firstNotNullOfOrNull { (it as? FriendRowDetailPart.LastSeen)?.since }?.let { lastSeenText(it) }
+    val badgeLevel = AvatarCircleBadge.shownLevel(level)
+    val speech = FriendRowLaw.speech(
+        name = name,
+        circle = badgeLevel?.let { circleSpoken(it) },
+        presence = presenceSpoken(presence),
+        lastSeen = lastSeen,
+        flame = flameDays?.let { friendFlameSpoken(it) },
+        distance = distance?.takeIf { FriendRowDetailPart.Distance in detail }?.spoken,
+        battery = battery?.let { batteryDescription(it, name) },
+        listening = listening?.let { listeningSpoken(it) },
+    )
+    val decorRing = remember(friend.profileDecor) { ServedProfileDecor.of(friend.profileDecor).avatarRing }
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = MIN_ROW_HEIGHT.dp)
+                    .combinedClickable(
+                        enabled = friend.id.isNotBlank(),
+                        role = Role.Button,
+                        onLongClickLabel = renameLabel.takeIf { onRename != null },
+                        onLongClick = onRename?.let { { menuOpen = true } },
+                        onClick = onClick,
+                    )
+                    .semantics(mergeDescendants = true) { contentDescription = speech }
+                    .testTag(FriendRowTestTag)
+                    .padding(start = 16.dp, end = if (trailing == null) 16.dp else 4.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FriendAvatar(
+                    name = name,
+                    imageUrl = friend.avatar,
+                    containerColor = hexColor(DynamicColorGenerator.colorForName(friend.id.ifBlank { name })),
+                    presence = presence,
+                    level = level,
+                    decorRing = decorRing,
+                    moodEmoji = moodEmoji ?: social.moodFor(friend.id),
+                    onMoodTap = onMoodClick ?: social.moodTapFor(friend.id),
+                    battery = battery,
+                    listening = listening?.let { listeningOrbitText(it) },
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    FriendNameLine(name = name, flameDays = flameDays)
+                    friend.username.takeIf { it.isNotBlank() }?.let {
+                        Text(
+                            text = "@$it",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MeeshyTheme.tokens.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    FriendDetailLine(detail = detail, distance = distance, lastSeen = lastSeen)
+                }
+                if (trailing == null) {
+                    Icon(imageVector = MeeshyIcons.ChevronForward, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary)
+                }
+            }
+            trailing?.invoke()
+        }
+        if (onRename != null) {
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(renameLabel) },
+                    leadingIcon = { Icon(MeeshyIcons.EditFilled, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onRename()
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Le nom, et la flamme ambre à sa suite tant qu'une série court (A4) ; le nom cède sa place, jamais la flamme. */
+@Composable
+private fun FriendNameLine(name: String, flameDays: Int?) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        flameDays?.let { FriendFlamePill(days = it) }
+    }
+}
+
+/** La ligne de détail (A6) : « 🩸 Sang · à 3,2 km · Vu il y a 2 h », seulement ce qui est servi ; rien sinon. */
+@Composable
+private fun FriendDetailLine(detail: List<FriendRowDetailPart>, distance: BloodDistanceWords?, lastSeen: String?) {
+    if (detail.isEmpty()) return
+    val parts = detail.mapNotNull { part ->
+        when (part) {
+            is FriendRowDetailPart.Link -> linkText(part.level)
+            FriendRowDetailPart.Distance -> distance?.shown
+            is FriendRowDetailPart.LastSeen -> lastSeen
+        }
+    }
+    if (parts.isEmpty()) return
+    Text(
+        text = parts.joinToString(DETAIL_SEPARATOR),
+        style = MaterialTheme.typography.labelSmall,
+        color = MeeshyTheme.tokens.textMuted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.testTag(FriendRowDetailTestTag),
+    )
+}
+
+@Composable
+private fun linkText(level: RelationLevel): String = levelIcon(level, null) + " " + levelTitle(level, null)
+
+@Composable
+private fun lastSeenText(since: PresenceLastSeen): String? = when (since) {
+    PresenceLastSeen.Online -> null
+    is PresenceLastSeen.MinutesAgo -> stringResource(R.string.contacts_list_last_seen_minutes, since.value)
+    is PresenceLastSeen.HoursAgo -> stringResource(R.string.contacts_list_last_seen_hours, since.value)
+    is PresenceLastSeen.DaysAgo -> stringResource(R.string.contacts_list_last_seen_days, since.value)
+}
+
+/** La présence DITE (A7, A9) : le point le montre, TalkBack le dit ; hors ligne, « Vu il y a … » le dit à sa place. */
+@Composable
+private fun presenceSpoken(presence: PresenceState?): String? = when (presence) {
+    PresenceState.ONLINE -> stringResource(UiR.string.presence_online)
+    PresenceState.AWAY -> stringResource(UiR.string.presence_away)
+    PresenceState.IDLE -> stringResource(UiR.string.presence_idle)
+    PresenceState.OFFLINE, null -> null
+}
+
+private const val DETAIL_SEPARATOR = " · "
+
+/** La cible d'une ligne : 48 dp au moins, même sans pseudo ni détail. */
+private const val MIN_ROW_HEIGHT = 48

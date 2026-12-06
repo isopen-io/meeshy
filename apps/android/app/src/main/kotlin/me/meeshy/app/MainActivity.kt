@@ -81,6 +81,7 @@ import me.meeshy.sdk.motion.MotionActivitySource
 import me.meeshy.sdk.motion.MotionSettingsGateway
 import me.meeshy.sdk.motion.MotionStore
 import me.meeshy.sdk.blooddistance.BloodDistanceStore
+import me.meeshy.sdk.listening.ListeningStore
 import me.meeshy.sdk.phonecall.PhoneCallSettingsGateway
 import me.meeshy.sdk.phonecall.PhoneCallStore
 import me.meeshy.sdk.phonereachability.PhoneReachabilityConsentLedger
@@ -124,6 +125,7 @@ import me.meeshy.ui.component.motion.LocalMotionActivitySource
 import me.meeshy.ui.component.motion.LocalMotionSettings
 import me.meeshy.ui.component.motion.LocalMotionStore
 import me.meeshy.ui.component.blooddistance.LocalBloodDistanceStore
+import me.meeshy.ui.component.avatar.LocalListeningStore
 import me.meeshy.ui.component.phonecall.LocalPhoneCallSettings
 import me.meeshy.ui.component.phonecall.LocalPhoneCallStore
 import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilityConsentLedger
@@ -234,6 +236,10 @@ class MainActivity : ComponentActivity() {
     /** La distance des Sangs (#18752) : [LocalBloodDistanceStore] la fournit à l'en-tête d'un direct, aux fiches, au profil. */
     @Inject
     lateinit var bloodDistanceStore: BloodDistanceStore
+
+    /** L'écoute partagée des Proches et des Sangs (vue Amis v2, A3) : [LocalListeningStore] la fournit à l'orbite des lignes d'ami. */
+    @Inject
+    lateinit var listeningStore: ListeningStore
 
     /** La chute détectée des Sangs (#18748) : [LocalFallStore] la fournit à l'en-tête, aux fiches, au profil. */
     @Inject
@@ -424,6 +430,7 @@ class MainActivity : ComponentActivity() {
                         LocalMotionSettings provides motionSettings,
                         LocalMotionActivitySource provides motionActivitySource,
                         LocalBloodDistanceStore provides bloodDistanceStore,
+                        LocalListeningStore provides listeningStore,
                         LocalFallStore provides fallStore,
                         LocalFallSettings provides fallSettings,
                         LocalUnwellStore provides unwellStore,

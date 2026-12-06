@@ -73,6 +73,7 @@
     <string name="auth_password_strength_strong">قوية</string>
     <string name="auth_password_strength_veryWeak">ضعيفة جدًا</string>
     <string name="auth_password_strength_weak">ضعيفة</string>
+    <string name="avatar_a11y_circle">الدائرة %1$s</string>
     <string name="avatar_a11y_mood">المزاج %1$s</string>
     <string name="avatar_menu_view_profile">عرض الملف الشخصي</string>
     <string name="avatar_menu_view_story">عرض القصة</string>
@@ -289,6 +290,8 @@
     <string name="frame_usage_rankDivisionOnly">الرتبة ⁦%1$s %2$s⁩ فقط</string>
     <string name="frame_usage_rankOnly">الرتبة ⁦%1$s⁩ فقط</string>
     <string name="frame_usage_videoOnly">الفيديو فقط</string>
+    <string name="friend_flame_days">لهب %1$s يومًا</string>
+    <string name="friend_flame_days_one">لهب %1$s يوم</string>
     <string name="fullscreen_back">رجوع</string>
     <string name="fullscreen_close">إغلاق</string>
     <string name="fullscreen_pause">إيقاف مؤقت</string>
@@ -322,6 +325,10 @@
     <string name="kit_progress_ring_countdown_over">انتهى</string>
     <string name="language_strip_more">لغات أخرى</string>
     <string name="lentille_mode_menu_selected">محدد</string>
+    <string name="listening_category_browsing">يتصفح</string>
+    <string name="listening_category_music">يستمع إلى الموسيقى</string>
+    <string name="listening_category_video">يشاهد فيديو</string>
+    <string name="listening_spoken">الآن: %1$s</string>
     <string name="live_location_sharing_by">يشارك %1$s موقعه</string>
     <string name="live_location_stop">إيقاف</string>
     <string name="location_fullscreen_directions">المسار</string>
