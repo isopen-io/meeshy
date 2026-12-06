@@ -355,7 +355,7 @@ private fun SharedTransitionScope.MapStage(
                             LocationMapMarker.OWN -> OwnPin(self.face, OwnPinBattery.of(self.battery), isLive = selfIsLive, isSelected = selfIsSelected, onOpen = onOpenMine)
                             LocationMapMarker.OTHERS -> {
                                 zoned[point]?.let { zone -> ZonePin(zone) { onOpenZone(zone) } }
-                                pinned[point]?.let { PublicationPin(it) { onOpenPublication(it) } }
+                                pinned[point]?.let { PublicationPin(it, zoom) { onOpenPublication(it) } }
                             }
                         }
                     }

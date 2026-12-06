@@ -197,17 +197,6 @@ const SANS_EMETTEUR: readonly {
   },
   {
     raison:
-      "ÉCOUTEUR VIVANT, aucun appelant — « Tu as la charge ? » (#19566). `BatteryHandler.ts` branche "
-      + "`socket.on(CLIENT_EVENTS.BATTERY_ASK)` et `socket.on(CLIENT_EVENTS.BATTERY_ASK_ANSWER)`, tous "
-      + "deux validés et débités, mais le client qui les appellera n'existe pas encore : le REST "
-      + "équivalent (`POST /relations/:userId/battery/ask`, `POST /relations/battery/asks/:askId/answer`) "
-      + "est déjà inventorié sous la même issue dans `scripts/check-ts-catalog-dead-entries.mjs` "
-      + "(`PENDING_CLIENT_ENTRIES`). Sort de l'inventaire quand le lot client (web d'abord, #19566) "
-      + "appelle l'un des deux chemins.",
-    events: ['battery:ask', 'battery:ask-answer'],
-  },
-  {
-    raison:
       "ÉCOUTEUR VIVANT, aucun appelant — l'abonnement d'une console d'administration au flux d'un "
       + "agent. Aucune des trois plateformes ne le cite : si une console existe, elle n'est pas dans ce "
       + "dépôt, et c'est précisément ce qu'un inventaire doit faire dire à voix haute plutôt que laisser "
@@ -349,8 +338,6 @@ describe('the twelve served-without-caller channels are what makes this gate dis
     'admin:agent-subscribe',
     'admin:agent-unsubscribe',
     'authenticate',
-    'battery:ask',
-    'battery:ask-answer',
     'e2ee:send-signal',
     'e2ee:send-verification',
     'message:delete',

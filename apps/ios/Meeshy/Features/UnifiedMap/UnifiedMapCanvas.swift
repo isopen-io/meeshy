@@ -49,6 +49,7 @@ struct UnifiedMapCanvas: UIViewRepresentable {
                      forAnnotationViewWithReuseIdentifier: MKMapViewDefaultAnnotationViewReuseIdentifier)
         map.register(MKMarkerAnnotationView.self,
                      forAnnotationViewWithReuseIdentifier: MKMapViewDefaultClusterAnnotationViewReuseIdentifier)
+        map.register(UnifiedMapOriginZoneView.self, forAnnotationViewWithReuseIdentifier: UnifiedMapOriginZoneView.reuseIdentifier)
         let tap = UITapGestureRecognizer(target: context.coordinator,
                                          action: #selector(UnifiedMapCanvasCoordinator.handleTap(_:)))
         tap.cancelsTouchesInView = false
@@ -75,11 +76,16 @@ nonisolated final class UnifiedMapPublicationAnnotation: NSObject, MKAnnotation 
     let publicationId: String
     let kind: PublicationKind
     let coordinate: CLLocationCoordinate2D
+    /// Une VILLE d'origine : une zone nommée, jamais une épingle.
+    let isOrigin: Bool
+    let cityLabel: String?
 
     init(pin: UnifiedMapPublicationPin) {
         self.publicationId = pin.id
         self.kind = pin.kind
         self.coordinate = CLLocationCoordinate2D(latitude: pin.point.latitude, longitude: pin.point.longitude)
+        self.isOrigin = pin.isOrigin
+        self.cityLabel = pin.cityLabel
     }
 }
 
@@ -180,6 +186,8 @@ nonisolated final class UnifiedMapDensityCloudRenderer: MKOverlayRenderer {
 
 final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
     static let clusteringIdentifier = "unified-publication"
+    /// Les zones de ville se regroupent entre elles, jamais avec les épingles précises.
+    static let originClusteringIdentifier = "unified-origin"
 
     nonisolated deinit {}
 
@@ -194,6 +202,8 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
     private var densityOpacity: Double = 1
     private var densityOverlays: [MKOverlay] = []
     private var haloOverlays: [MKCircle] = []
+    /// Les halos des villes d'origine : une zone diffuse pleine, là où un lieu arrondi garde son trait tireté.
+    private var originHalos: Set<ObjectIdentifier> = []
     /// La pose de la région est celle de `LocationMapCanvas` : même jeton, même première pose sans animation.
     private let camera = LocationMapCanvas.Coordinator(onViewport: { _ in })
 
@@ -260,7 +270,9 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
     }
 
     func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-        if let halo = overlay as? MKCircle { return Self.haloRenderer(halo) }
+        if let halo = overlay as? MKCircle {
+            return originHalos.contains(ObjectIdentifier(halo)) ? Self.originZoneRenderer(halo) : Self.haloRenderer(halo)
+        }
         guard let cloud = overlay as? UnifiedMapDensityCloud else { return MKOverlayRenderer(overlay: overlay) }
         let renderer = UnifiedMapDensityCloudRenderer(
             overlay: cloud, tint: cloud.tint, halos: cloud.halos, reach: cloud.reach,
@@ -278,23 +290,26 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
         map.removeAnnotations(map.annotations)
         map.removeOverlays(haloOverlays)
         haloOverlays = []
+        originHalos = []
         map.addAnnotations(zonePins.map { UnifiedMapZoneAnnotation(pin: $0) })
         guard !pins.isEmpty else { return }
         map.addAnnotations(pins.map { UnifiedMapPublicationAnnotation(pin: $0) })
-        haloOverlays = Self.halos(of: pins)
+        let halos = Self.halos(of: pins)
+        haloOverlays = halos.map { $0.circle }
+        originHalos = Set(halos.filter { $0.isOrigin }.map { ObjectIdentifier($0.circle) })
         map.addOverlays(haloOverlays, level: .aboveRoads)
     }
 
-    /// Un cercle par point arrondi et par grain : des épingles empilées partagent le leur.
-    private static func halos(of pins: [UnifiedMapPublicationPin]) -> [MKCircle] {
+    /// Un cercle par point arrondi, par grain et par source : des épingles empilées partagent le leur.
+    private static func halos(of pins: [UnifiedMapPublicationPin]) -> [(circle: MKCircle, isOrigin: Bool)] {
         let blurred = pins.compactMap { pin in
             pin.haloRadiusMeters.map { radius in
-                HaloKey(latitude: pin.point.latitude, longitude: pin.point.longitude, radius: radius)
+                HaloKey(latitude: pin.point.latitude, longitude: pin.point.longitude, radius: radius, isOrigin: pin.isOrigin)
             }
         }
         return Set(blurred).map { key in
-            MKCircle(center: CLLocationCoordinate2D(latitude: key.latitude, longitude: key.longitude),
-                     radius: key.radius)
+            (MKCircle(center: CLLocationCoordinate2D(latitude: key.latitude, longitude: key.longitude),
+                      radius: key.radius), key.isOrigin)
         }
     }
 
@@ -302,6 +317,7 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
         let latitude: Double
         let longitude: Double
         let radius: Double
+        let isOrigin: Bool
     }
 
     /// Le cercle dit « quelque part là-dedans » : trait tireté, remplissage à peine perceptible.
@@ -314,10 +330,28 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
         return renderer
     }
 
+    /// La zone d'une ville : un disque diffus, sans trait — « quelque part dans cette ville », jamais une adresse.
+    private static func originZoneRenderer(_ halo: MKCircle) -> MKCircleRenderer {
+        let renderer = MKCircleRenderer(circle: halo)
+        renderer.fillColor = UIColor(MeeshyColors.indigo500).withAlphaComponent(originZoneFillAlpha)
+        renderer.strokeColor = UIColor(MeeshyColors.indigo500).withAlphaComponent(originZoneStrokeAlpha)
+        renderer.lineWidth = 2
+        return renderer
+    }
+
+    private static let originZoneFillAlpha: CGFloat = 0.16
+    private static let originZoneStrokeAlpha: CGFloat = 0.22
     private static let haloFillAlpha: CGFloat = 0.10
     private static let haloStrokeAlpha: CGFloat = 0.55
 
     func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+        if let cluster = annotation as? MKClusterAnnotation, let zone = Self.originZone(of: cluster) {
+            let view = mapView.dequeueReusableAnnotationView(
+                withIdentifier: UnifiedMapOriginZoneView.reuseIdentifier, for: annotation
+            ) as? UnifiedMapOriginZoneView
+            view?.configure(city: zone.city, count: zone.count)
+            return view
+        }
         if annotation is MKClusterAnnotation {
             let view = mapView.dequeueReusableAnnotationView(
                 withIdentifier: MKMapViewDefaultClusterAnnotationViewReuseIdentifier, for: annotation
@@ -337,6 +371,14 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
             return view
         }
         guard let publication = annotation as? UnifiedMapPublicationAnnotation else { return nil }
+        if publication.isOrigin {
+            let view = mapView.dequeueReusableAnnotationView(
+                withIdentifier: UnifiedMapOriginZoneView.reuseIdentifier, for: annotation
+            ) as? UnifiedMapOriginZoneView
+            view?.clusteringIdentifier = Self.originClusteringIdentifier
+            view?.configure(city: publication.cityLabel, count: 1)
+            return view
+        }
         let view = mapView.dequeueReusableAnnotationView(
             withIdentifier: MKMapViewDefaultAnnotationViewReuseIdentifier, for: annotation
         ) as? MKMarkerAnnotationView
@@ -362,6 +404,15 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
         guard let publication = view.annotation as? UnifiedMapPublicationAnnotation else { return }
         mapView.deselectAnnotation(publication, animated: false)
         onTouch?(.publication(id: publication.publicationId))
+    }
+
+    /// Une pastille faite des seules zones de ville : son nom et son nombre ; `nil` dès qu'une épingle précise s'y mêle.
+    private static func originZone(of cluster: MKClusterAnnotation) -> (city: String?, count: Int)? {
+        let members = cluster.memberAnnotations.compactMap { $0 as? UnifiedMapPublicationAnnotation }
+        guard !members.isEmpty, members.count == cluster.memberAnnotations.count, members.allSatisfy(\.isOrigin) else {
+            return nil
+        }
+        return (members.lazy.compactMap(\.cityLabel).first, members.count)
     }
 
     /// Le nombre d'une zone, abrégé au-delà de 999 pour tenir dans l'épingle.

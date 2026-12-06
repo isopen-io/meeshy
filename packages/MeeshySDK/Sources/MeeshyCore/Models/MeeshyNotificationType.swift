@@ -49,6 +49,9 @@ public enum MeeshyNotificationType: String, Codable, CaseIterable, Sendable {
     /// La batterie d'un Proche ou d'un Sang (#14147) : un palier, la zone critique, l'extinction probable, la
     /// recharge. L'acteur est la personne ; le toucher ouvre son profil. App ouverte, la SyncPill la dit à la place.
     case deviceBattery = "device_battery"
+    /// « Tu as la charge ? » : un Sang demande si j'ai de la batterie, son niveau joint. L'acteur est le demandeur ;
+    /// les actions Oui / Non (catégorie `MEESHY_BATTERY_ASK`) répondent, le toucher ouvre la modale de réponse.
+    case deviceBatteryAsk = "device_battery_ask"
     /// Le téléphone d'un Proche ou d'un Sang est injoignable, ou répond de nouveau (#18737). L'acteur est la personne ;
     /// le toucher ouvre son profil. App ouverte, la SyncPill la dit à la place.
     case deviceUnreachable = "device_unreachable"
@@ -205,6 +208,7 @@ public enum MeeshyNotificationType: String, Codable, CaseIterable, Sendable {
         case .contactRecentlyActive: return "person.crop.circle.badge.clock"
         case .relationAcquaintance: return "person.crop.circle.badge.checkmark"
         case .deviceBattery: return "battery.25"
+        case .deviceBatteryAsk: return "battery.100.bolt"
         case .deviceUnreachable: return "iphone.slash"
         case .wellnessCheck: return "hand.wave.fill"
         case .inactivityAlert: return "person.fill.questionmark"
@@ -266,7 +270,7 @@ public enum MeeshyNotificationType: String, Codable, CaseIterable, Sendable {
         case .userMentioned, .mention, .legacyMention:
             return "9B59B6"
         case .friendRequest, .contactRequest, .legacyFriendRequest, .friendAccepted, .contactAccepted, .legacyFriendAccepted, .legacyStatusUpdate,
-             .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceUnreachable, .wellnessCheck, .bloodProximity:
+             .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceBatteryAsk, .deviceUnreachable, .wellnessCheck, .bloodProximity:
             return "4ECDC4"
         case .communityInvite, .communityJoined, .communityLeft, .memberJoined, .memberLeft, .memberRemoved, .memberPromoted, .memberDemoted, .memberRoleChanged, .legacyGroupInvite, .legacyGroupJoined, .legacyGroupLeft:
             return "F8B500"

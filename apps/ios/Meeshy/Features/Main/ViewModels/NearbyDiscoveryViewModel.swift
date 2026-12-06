@@ -199,7 +199,8 @@ final class NearbyDiscoveryViewModel: ObservableObject {
                     post: post,
                     latitude: placement.latitude,
                     longitude: placement.longitude,
-                    precision: placement.precision
+                    precision: placement.precision,
+                    originCity: placement.originCity
                 )
             }
             guard let badge = post.location else { return nil }
@@ -580,7 +581,8 @@ final class NearbyDiscoveryViewModel: ObservableObject {
             partial[item.id] = NearbyMapPin.Placement(
                 latitude: point.latitude,
                 longitude: point.longitude,
-                precision: item.geoPrecision
+                precision: item.geoSource == .origin ? .city : item.geoPrecision,
+                originCity: item.geoSource == .origin ? (item.originCity ?? UnifiedMapOriginZoneCopy.unnamedCity) : nil
             )
         }
     }

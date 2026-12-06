@@ -27,6 +27,21 @@ public enum class PublicationKind(public val wire: String) {
     }
 }
 
+/**
+ * D'où vient le point d'une publication sur la carte (`geoSource` servi, `postOriginPosition.ts`) : le LIEU que l'auteur a
+ * nommé ([PLACE], une épingle précise) ou la VILLE d'où elle est partie ([ORIGIN], une zone diffuse et le nom de la ville,
+ * jamais une épingle précise). Absent ou inconnu (publications antérieures) : [PLACE].
+ */
+public enum class PublicationGeoSource(public val wire: String) {
+    PLACE("PLACE"),
+    ORIGIN("ORIGIN"),
+    ;
+
+    public companion object {
+        public fun of(wire: String?): PublicationGeoSource = entries.firstOrNull { it.wire == wire } ?: PLACE
+    }
+}
+
 /** Ce que la couche publications montre ; le bouton d'affichage la fait tourner (iso `UnifiedMapPublicationMode`). */
 public enum class MapPublicationMode {
     DENSITY,
@@ -59,9 +74,25 @@ public data class MapPublication(
     val haloRadiusMeters: Double?,
     /** La distance servie par la passerelle au point cherché ; `null` si elle ne l'a pas dite (jamais 0). */
     val distanceMeters: Double?,
+    /** Le lieu nommé ou la ville d'origine : décide d'une épingle précise ou d'une zone. */
+    val geoSource: PublicationGeoSource = PublicationGeoSource.PLACE,
+    /** La ville d'origine servie (`originCity`), rognée ; `null` si le serveur ne la connaît pas. */
+    val originCity: String? = null,
+    /** Le pays d'origine servi (`originCountryCode`, ISO alpha-2). */
+    val originCountryCode: String? = null,
 ) {
+    /** Une publication placée par sa VILLE : elle se dessine en zone, jamais en épingle précise. */
+    public val isOriginZone: Boolean get() = geoSource == PublicationGeoSource.ORIGIN
+
+    /** Le libellé posé sous la zone : la ville, seulement pour une origine. */
+    public val zoneLabel: String? get() = originCity.takeIf { isOriginZone }
+
+    /** Le rayon de la zone d'une origine : le grain servi, sinon la cellule CITY (~5,6 km de demi-côté). */
+    public val zoneRadiusMeters: Double? get() = if (isOriginZone) haloRadiusMeters ?: CITY_HALF_CELL_METERS else null
+
     public companion object {
         private const val METERS_PER_DEGREE = 111_320.0
+        private const val CITY_HALF_CELL_METERS = 0.1 / 2 * METERS_PER_DEGREE
 
         /**
          * Une publication de `GET /social/posts?scope=nearby`, ou `null` sans point consenti lisible ou pour un type sans
@@ -81,8 +112,15 @@ public data class MapPublication(
                 point = GeoPoint(latitude, longitude),
                 haloRadiusMeters = gridDegrees((served["geoPrecision"] as? JsonPrimitive)?.content)?.let { it / 2 * METERS_PER_DEGREE },
                 distanceMeters = (served["distanceMeters"] as? JsonPrimitive)?.doubleOrNull,
+                geoSource = PublicationGeoSource.of(served.text("geoSource")),
+                originCity = served.text("originCity"),
+                originCountryCode = served.text("originCountryCode")?.takeIf { it.length == 2 }?.uppercase(),
             )
         }
+
+        /** Une chaîne servie, rognée ; `null` pour une clé absente, nulle, vide ou d'un autre type. */
+        private fun JsonObject.text(key: String): String? =
+            (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
 
         private fun gridDegrees(precision: String?): Double? = when (precision) {
             "NEIGHBORHOOD" -> 0.01

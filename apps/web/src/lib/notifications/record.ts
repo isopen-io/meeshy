@@ -68,7 +68,9 @@ const CONVERSATION_TYPES: readonly ConversationType[] = ['direct', 'group', 'pub
  * sans texte, la clé du palier d'engagement, la section du jeu (`gameSection`,
  * #9490), le MOTIF d'un retrait par la modération (`reason`, #11150), le palier de la
  * batterie (`batteryKind`, #14147), le pas du téléphone injoignable (`reachabilityKind`, #18737) et
- * l'autre Sang d'une alerte de proximité (`userId`, #20540), dont la carte s'ouvre — jamais la prose du corps.
+ * l'autre Sang d'une alerte de proximité (`userId`, #20540), dont la carte s'ouvre, et « Tu as la charge ? » (`askId`,
+ * la demande à laquelle répondre ; `answer`, la réponse reçue ; `charging`, la charge du niveau joint) — jamais la
+ * prose du corps.
  */
 type MetadataField =
   | 'postType'
@@ -87,7 +89,9 @@ type MetadataField =
   | 'reason'
   | 'batteryKind'
   | 'reachabilityKind'
-  | 'userId';
+  | 'userId'
+  | 'askId'
+  | 'answer';
 
 const METADATA_FIELDS: readonly MetadataField[] = [
   'postType',
@@ -107,6 +111,8 @@ const METADATA_FIELDS: readonly MetadataField[] = [
   'batteryKind',
   'reachabilityKind',
   'userId',
+  'askId',
+  'answer',
 ];
 
 /** `tierRank` (#10298) : présent ⇒ le palier est composé par le serveur, titre et corps compris. */
@@ -123,8 +129,13 @@ type MediaField = 'contentDetail' | 'firstAttachmentUrl' | 'firstAttachmentMimeT
 
 export type NotificationRecordContext = Pick<NotificationContext, ContextStringField | 'conversationType' | MediaField>;
 
+type MetadataBooleanField = 'charging';
+
+const METADATA_BOOLEAN_FIELDS: readonly MetadataBooleanField[] = ['charging'];
+
 export type NotificationRecordMetadata = Partial<Readonly<Record<MetadataField, string>>> &
-  Partial<Readonly<Record<MetadataNumberField, number>>>;
+  Partial<Readonly<Record<MetadataNumberField, number>>> &
+  Partial<Readonly<Record<MetadataBooleanField, boolean>>>;
 
 export type NotificationRecordActor = Pick<NotificationActor, 'id' | 'username'> & {
   readonly displayName: string | null;
@@ -161,6 +172,12 @@ function pickStrings<K extends string>(source: Json | null, keys: readonly K[]):
       return value === null ? [] : [[key, value] as const];
     }),
   ) as Partial<Readonly<Record<K, string>>>;
+}
+
+/** Les champs BOOLÉENS d'un objet — toute autre valeur est retirée. */
+function pickBooleans<K extends string>(source: Json | null, keys: readonly K[]): Partial<Readonly<Record<K, boolean>>> {
+  if (source === null) return {};
+  return Object.fromEntries(keys.flatMap((key) => (typeof source[key] === 'boolean' ? [[key, source[key]] as const] : []))) as Partial<Readonly<Record<K, boolean>>>;
 }
 
 /** Les champs NUMÉRIQUES finis d'un objet — un palier servi en chaîne ou en `NaN` est retiré. */
@@ -244,6 +261,7 @@ export function decodeNotification(raw: unknown): NotificationRecord | null {
       ...(contextReason === null ? {} : { reason: contextReason }),
       ...pickStrings(metadata, METADATA_FIELDS),
       ...pickNumbers(metadata, METADATA_NUMBER_FIELDS),
+      ...pickBooleans(metadata, METADATA_BOOLEAN_FIELDS),
     },
     state: { isRead: state.isRead === true, createdAt },
   };

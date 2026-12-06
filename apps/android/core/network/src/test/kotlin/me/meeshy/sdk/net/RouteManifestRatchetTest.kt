@@ -170,10 +170,11 @@ class RouteManifestRatchetTest {
          * on vote dans le fil et « Voir les résultats » ouvre ses résultats en direct).
          * 184 : plus `POST /relations/:userId/battery/ask` et `POST /relations/battery/asks/:askId/answer` (« Tu as la charge ? »,
          * 1a3f8eeeb), servies par la passerelle ; leurs chemins sont dans `ApiRoutesRelations` mais aucune interface Retrofit ne les vise encore.
-         * 183 : moins `GET /users/:id/in-common`, que porte `UserInCommonApi` (#19414 : la Vitrine d'un autre dit ses
-         * conversations, communautés, amis et médias en commun).
+         * 181 : moins `GET /users/:id/in-common`, que porte `UserInCommonApi` (#19414 : la Vitrine d'un autre dit ses
+         * conversations, communautés, amis et médias en commun), et moins ces deux routes de batterie, que porte `BatteryApi`
+         * (#19566 : « Tu as la charge ? » sur Android, demande et réponse Oui / Non).
          */
-        const val TO_PORT_CEILING = 183
+        const val TO_PORT_CEILING = 181
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 
