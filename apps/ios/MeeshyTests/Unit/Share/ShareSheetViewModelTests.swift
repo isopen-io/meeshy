@@ -378,7 +378,7 @@ final class ShareSheetViewModelTests: XCTestCase {
         await sut.load()
 
         guard case .card(let card) = sut.subject else { return XCTFail("la publication reste une carte") }
-        XCTAssertEqual(card.url?.absoluteString, "https://meeshy.me/feeds/post/p1")
+        XCTAssertEqual(card.url?.absoluteString, "https://meeshy.me/post/p1")
     }
 
     func test_theSheetOpening_mintsOnce_andSendingReusesTheLink() async {

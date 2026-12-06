@@ -12,6 +12,7 @@ import me.meeshy.sdk.model.NearbyDensityByType
 import me.meeshy.sdk.model.NearbyDensityCell
 import me.meeshy.sdk.model.NearbyDensityCellSize
 import me.meeshy.sdk.model.PostShareLink
+import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.location.GeoPoint
 
 /** Les types de publication que la carte teinte (iso `PublicationKind` du SDK iOS) : un statut n'a pas de couche. */
@@ -294,12 +295,12 @@ public object MapDensityDiffusion {
  */
 public object MapPublicationLink {
     public fun of(publication: MapPublication): String {
-        val segment = when (publication.kind) {
-            PublicationKind.POST -> PostShareLink.CANONICAL_SEGMENT
-            PublicationKind.REEL -> "reel"
-            PublicationKind.STORY -> "story"
+        val type = when (publication.kind) {
+            PublicationKind.POST -> PostType.POST
+            PublicationKind.REEL -> PostType.REEL
+            PublicationKind.STORY -> PostType.STORY
         }
-        return "https://${PostShareLink.WEB_HOST}/$segment/${publication.id}"
+        return PostShareLink.webLink(publication.id, type)
     }
 }
 

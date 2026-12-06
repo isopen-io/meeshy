@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.meeshy.feature.feed.R
 import me.meeshy.sdk.model.PostShareLink
+import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.share.ShareCard
 import me.meeshy.sdk.model.share.ShareCards
 import me.meeshy.sdk.model.share.ShareSubject
@@ -363,9 +364,13 @@ internal fun FeedPostPresentation.feedContentType(): String = if (showsReelCard)
 private const val FEED_STORY_RAIL_KEY = "feed_story_rail"
 private const val FEED_COMPOSER_HEAD_KEY = "feed_composer_head"
 
-/** La carte d'un post pour ses deux gestes de partage : « 🔗 Publication de X : lien », la forme de la story. */
+/**
+ * La carte d'un post pour ses deux gestes de partage : « 🔗 Publication de X : lien », la forme de la story. Le lien est
+ * l'adresse canonique du genre (#22422) : un réel du fil part à `/reel/<id>`, un post à `/post/<id>`.
+ */
 internal fun FeedPostPresentation.shareCard(context: android.content.Context): ShareCard {
-    val link = PostShareLink.webLink(id)
+    val link = PostShareLink.webLink(id, if (isReel) PostType.REEL else PostType.POST)
     val sentence = authorName?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.share_post_text, it, link) } ?: link
+    if (isReel) return ShareCards.reel(id, title = content, authorId = authorId, messageText = sentence)
     return ShareCards.post(id, title = content, authorId = authorId, messageText = sentence)
 }
