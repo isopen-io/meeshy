@@ -3731,3 +3731,8 @@ socket jusqu'au client.
 0. Si la PR du cycle 111 n'est pas fusionnée, lire son run `ci.yml`. Le job « Traducteur · tests Python » doit être vert et non sauté.
 1. #16615 attend toujours la validation du porteur. Ne pas ouvrir les issues de livraison avant.
 2. Sinon : #21677, #21536, #22078 (avec #21466, même nature), #21467, #21628, puis #16681.
+
+## Cycle 113 — 2026-12-06 (en cours)
+
+- **Base** : `origin/dev` @ `b556a82b7`. La PR #22129 du cycle 112 attend sa CI (`dev` fusionnée dans sa branche, `ci.yml` relancé ; les rouges web du run précédent, `StoryComposeScreen`, sont étrangers au lot).
+- **Branche** : `claude/determined-volta-c113`. **Objectif** : **#21467**, l'audio multi-locuteurs s'écrit sous la racine que la route audio sert.
