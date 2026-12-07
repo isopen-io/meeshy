@@ -247,7 +247,11 @@ final class PublishChainCensusTests: XCTestCase {
         // de l'onglet Publications) → `PublishIntent.document` →
         // `enqueuePostMedia` → `CreatePostPayload.communityId`, recopié par
         // `withUploadedMedia`.
-        XCTAssertEqual(champs(voieEnLigne()).count, 20,
+        // **21 depuis la ville d'origine : `originPosition`.** Il traverse aussi
+        // la voie DURABLE : `CreatePostPayload.originPosition` →
+        // `OutboxDispatcher+Publications` (`PublicationOriginRule.resolved`) →
+        // `CreatePostBody.originPosition`.
+        XCTAssertEqual(champs(voieEnLigne()).count, 21,
                        "`CreatePostRequest` (voie EN LIGNE) a changé de taille — ce champ neuf "
                        + "traverse-t-il la voie DURABLE ?")
         // 17 depuis le 2026-09-05 : `mediaAlt`. Il ne NAÎT pas ici — il vient
