@@ -128,13 +128,21 @@ describe('Un contenu servable rend son image composée', () => {
     expect(await sharp(reponse.rawPayload).metadata()).toMatchObject({ width: 1200, height: 1200 });
   });
 
-  it('la carte ne porte que la graine, l’auteur, le type et la face : aucun compteur, aucune date', async () => {
+  it('la carte ne porte que la graine, l’auteur (nom, avatar, humeur, décoration), le type et la face : aucun compteur, aucune date (#22628)', async () => {
     const { app, compose } = await monter();
     await demander(app, `/posts/${POST_ID}/og.png?l=fr`);
     await app.close();
     const card = carteComposee(compose);
-    expect(Object.keys(card).sort()).toEqual(['authorName', 'face', 'kindLabel', 'seedId']);
-    expect(card).toEqual({ seedId: POST_ID, authorName: 'Amani Diallo', kindLabel: 'Publication', face: { kind: 'text', text: 'Coucher de soleil sur la Petite Côte.' } });
+    expect(Object.keys(card).sort()).toEqual(['authorAvatar', 'authorMood', 'authorName', 'authorRing', 'face', 'kindLabel', 'seedId']);
+    expect(card).toEqual({
+      seedId: POST_ID,
+      authorName: 'Amani Diallo',
+      authorAvatar: null,
+      authorMood: null,
+      authorRing: null,
+      kindLabel: 'Publication',
+      face: { kind: 'text', text: 'Coucher de soleil sur la Petite Côte.' }
+    });
     expect(JSON.stringify(card)).not.toMatch(/1234|56|2026/);
   });
 

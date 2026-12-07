@@ -13,19 +13,21 @@ sealed interface ContentCardFlow {
     /** Le lecteur de réels, sur ce réel. */
     data class Reels(val postId: String) : ContentCardFlow
 
-    /** Le groupe de stories de son auteur, sur cette story. */
-    data class Stories(val authorId: String, val postId: String) : ContentCardFlow
+    /**
+     * Le lecteur de stories, sur cette story : dans le groupe de son auteur quand il est servi, sinon ouvert par l'id de
+     * la story seule, l'auteur se déduisant du plateau ou de sa relecture (#22630, iOS `.stories(postId:)`).
+     */
+    data class Stories(val authorId: String?, val postId: String) : ContentCardFlow
 
     /** L'écran de l'humeur. */
     data class Mood(val postId: String) : ContentCardFlow
 
     companion object {
-        /** Une story dont l'auteur n'est pas servi n'a pas de groupe à ouvrir : elle se place dans le Feed. */
         fun destination(type: PostType, postId: String, authorId: String?): ContentCardFlow = when (type) {
             PostType.POST -> Feed(postId)
             PostType.REEL -> Reels(postId)
             PostType.STATUS -> Mood(postId)
-            PostType.STORY -> authorId?.takeIf { it.isNotBlank() }?.let { Stories(it, postId) } ?: Feed(postId)
+            PostType.STORY -> Stories(authorId?.takeIf { it.isNotBlank() }, postId)
         }
     }
 }

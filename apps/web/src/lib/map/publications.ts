@@ -125,19 +125,47 @@ export type DensityPaint = { readonly kind: 'neutral' } | { readonly kind: 'type
 
 const NEUTRAL_ALPHA = 0.22;
 
-const typedSum = (cell: NearbyDensityCell): number => (cell.byType === undefined ? 0 : NEARBY_DENSITY_TYPES.reduce((sum, type) => sum + (cell.byType?.[type] ?? 0), 0));
+/** Les types allumés par les puces (#22650) : tous, tant qu'aucun filtre n'est posé. */
+export const ALL_PUBLICATION_KINDS: ReadonlySet<PublicationKind> = new Set(NEARBY_DENSITY_TYPES);
 
-/** Le compte le plus fourni parmi les cellules typées : l'intensité d'une zone s'y mesure. */
-export const densityPeak = (cells: readonly NearbyDensityCell[]): number => cells.reduce((peak, cell) => Math.max(peak, typedSum(cell)), 0);
+type KindCounts = Readonly<Record<PublicationKind, number>>;
 
-/** `null` : la cellule ne se peint pas (typée mais vide). */
-export function densityPaint(cell: NearbyDensityCell, peak: number): DensityPaint | null {
-  if (cell.byType === undefined) return { kind: 'neutral' };
-  const sum = typedSum(cell);
-  if (sum <= 0) return null;
+/** Les comptes des types allumés, les éteints à zéro ; `null` pour une cellule servie sans types. */
+const litCounts = (cell: NearbyDensityCell, enabled: ReadonlySet<PublicationKind>): KindCounts | null => {
   const byType = cell.byType;
-  const shares = Object.fromEntries(NEARBY_DENSITY_TYPES.map((type) => [type, byType[type] / sum])) as DensityShares;
+  if (byType === undefined) return null;
+  return { POST: enabled.has('POST') ? Math.max(0, byType.POST) : 0, REEL: enabled.has('REEL') ? Math.max(0, byType.REEL) : 0, STORY: enabled.has('STORY') ? Math.max(0, byType.STORY) : 0 };
+};
+
+const sumOf = (counts: KindCounts | null): number => (counts === null ? 0 : counts.POST + counts.REEL + counts.STORY);
+
+const allLit = (enabled: ReadonlySet<PublicationKind>): boolean => NEARBY_DENSITY_TYPES.every((type) => enabled.has(type));
+
+/** Le compte le plus fourni parmi les cellules typées, sur les types allumés seulement : l'intensité se renormalise au filtre. */
+export const densityPeak = (cells: readonly NearbyDensityCell[], enabled: ReadonlySet<PublicationKind> = ALL_PUBLICATION_KINDS): number =>
+  cells.reduce((peak, cell) => Math.max(peak, sumOf(litCounts(cell, enabled))), 0);
+
+/**
+ * `null` : la cellule ne se peint pas (plus rien d'allumé). Une cellule servie sans types n'en a aucun : elle ne se
+ * montre que lorsque tous les types sont allumés, et se retire dès qu'un filtre est posé (elle ne peut se réclamer
+ * d'aucun).
+ */
+export function densityPaint(cell: NearbyDensityCell, peak: number, enabled: ReadonlySet<PublicationKind> = ALL_PUBLICATION_KINDS): DensityPaint | null {
+  const counts = litCounts(cell, enabled);
+  if (counts === null) return allLit(enabled) ? { kind: 'neutral' } : null;
+  const sum = sumOf(counts);
+  if (sum <= 0) return null;
+  const shares: DensityShares = { POST: counts.POST / sum, REEL: counts.REEL / sum, STORY: counts.STORY / sum };
   return { kind: 'typed', shares, intensity: peak > 0 ? Math.min(1, sum / peak) : 1 };
+}
+
+/** Le type qui nomme la zone (« surtout des réels ») ; `null` à égalité ou sous le seuil : la zone est mêlée. */
+export function dominantKind(cell: NearbyDensityCell, enabled: ReadonlySet<PublicationKind> = ALL_PUBLICATION_KINDS): PublicationKind | null {
+  const counts = litCounts(cell, enabled);
+  if (counts === null) return null;
+  const [first, second] = NEARBY_DENSITY_TYPES.filter((type) => counts[type] > 0).sort((left, right) => counts[right] - counts[left]);
+  if (first === undefined) return null;
+  return second !== undefined && counts[second] === counts[first] ? null : first;
 }
 
 /** L'opacité d'une zone typée : plus elle compte de publications, plus elle est vive, de 0,2 à 0,95. */
@@ -164,6 +192,9 @@ function mixedTint(shares: DensityShares): string {
 }
 
 /** La teinte d'une zone : le mélange de ses types, ou le neutre d'une zone servie sans types. */
+/** La teinte d'un type, la même pour sa nappe, ses épingles et sa puce. */
+export const publicationKindTint = (kind: PublicationKind): string => TOKEN[kind];
+
 export const densityTint = (paint: DensityPaint): string => (paint.kind === 'neutral' ? TOKEN.neutral : mixedTint(paint.shares));
 
 /** Le fond d'un halo : un dégradé radial, sa teinte au cœur, éteint au bord. */
@@ -177,10 +208,10 @@ export function densityHaloBackground(paint: DensityPaint): string {
 /** Une épingle de zone : `count` nul pour une cellule servie sans compte — « quelque chose ici », sans chiffre inventé. */
 export type ZonePin = { readonly cell: NearbyDensityCell; readonly count: number | null };
 
-export const zonePins = (cells: readonly NearbyDensityCell[]): readonly ZonePin[] =>
+export const zonePins = (cells: readonly NearbyDensityCell[], enabled: ReadonlySet<PublicationKind> = ALL_PUBLICATION_KINDS): readonly ZonePin[] =>
   cells
-    .filter((cell) => densityPaint(cell, 0) !== null)
-    .map((cell) => ({ cell, count: cell.byType === undefined ? null : typedSum(cell) }))
+    .filter((cell) => densityPaint(cell, 0, enabled) !== null)
+    .map((cell) => ({ cell, count: cell.byType === undefined ? null : sumOf(litCounts(cell, enabled)) }))
     .sort((a, b) => (b.count ?? 0) - (a.count ?? 0));
 
 /** Une zone : la cellule servie (centrée sur `cellLat`/`cellLng`, la passerelle arrondit) et sa maille, en degrés. */
@@ -192,8 +223,8 @@ export const cellContains = (point: GeoPoint, cell: NearbyDensityCell, degrees: 
 };
 
 /** La zone qu'un toucher ouvre : toute cellule peinte, y compris servie sans compte. */
-export const zoneAt = (point: GeoPoint, cells: readonly NearbyDensityCell[], degrees: number): NearbyDensityCell | null =>
-  cells.find((cell) => densityPaint(cell, 0) !== null && cellContains(point, cell, degrees)) ?? null;
+export const zoneAt = (point: GeoPoint, cells: readonly NearbyDensityCell[], degrees: number, enabled: ReadonlySet<PublicationKind> = ALL_PUBLICATION_KINDS): NearbyDensityCell | null =>
+  cells.find((cell) => densityPaint(cell, 0, enabled) !== null && cellContains(point, cell, degrees)) ?? null;
 
 /** La demi-diagonale d'une maille d'un degré, là où elle est la plus large (l'équateur), avec une marge (iso `UnifiedMapZone`). */
 const ZONE_RADIUS_KM_PER_DEGREE = ((KILOMETERS_PER_DEGREE * Math.SQRT2) / 2) * 1.02;

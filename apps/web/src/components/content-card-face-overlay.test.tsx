@@ -61,7 +61,7 @@ const post = (overrides: Partial<FeedPost> = {}): FeedPost => ({
 const modelOf = (overrides: Partial<FeedPost> = {}) =>
   contentCardModelOf(post(overrides), { preferredLanguages: ['fr'], now: new Date('2026-11-30T12:00:00.000Z'), linkType: null, language: 'fr' });
 
-const mount = (params: { readonly overrides?: Partial<FeedPost>; readonly onViewers?: () => void }) => {
+const mount = (params: { readonly overrides?: Partial<FeedPost>; readonly onViewers?: () => void; readonly onSend?: () => void }) => {
   const toggled: PostToggleKind[] = [];
   const bubbled: string[] = [];
   const host = document.createElement('div');
@@ -74,7 +74,7 @@ const mount = (params: { readonly overrides?: Partial<FeedPost>; readonly onView
         <ContentCardStatsBand
           model={modelOf(params.overrides)}
           language="fr"
-          actions={{ onToggle: (kind) => toggled.push(kind), ...(params.onViewers === undefined ? {} : { onViewers: params.onViewers }) }}
+          actions={{ onToggle: (kind) => toggled.push(kind), ...(params.onViewers === undefined ? {} : { onViewers: params.onViewers }), ...(params.onSend === undefined ? {} : { onSend: params.onSend }) }}
         />
       </div>,
     );
@@ -144,5 +144,36 @@ describe('les voiles tiennent le contraste du blanc', () => {
       const worst = mixHex('#FFFFFF', '#000000', opacityOf(edge));
       expect(contrastRatio('#FFFFFF', worst)).toBeGreaterThanOrEqual(4.5);
     });
+  });
+});
+
+describe('la rangée du bas est petite, sa cible reste de 44 px (#22629)', () => {
+  const sheet = readFileSync(fileURLToPath(new URL('../styles/content-card.css', import.meta.url)), 'utf8');
+  const ruleOf = (selector: string): string => sheet.match(new RegExp(`(?:^|\\n)${selector.replace(/[.[\]()]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  const declared = (rule: string, property: string): string => rule.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`))?.[1]?.trim() ?? '';
+
+  test('les glyphes des vues, du j’aime, de l’envoi et du favori se dessinent à 14 px', () => {
+    const { host } = mount({ onSend: () => undefined });
+    const glyphs = ['views', 'likes', 'send', 'favorites'].map((name) => host.querySelector(`[data-stat="${name}"] svg`));
+    glyphs.forEach((svg) => {
+      expect(svg?.getAttribute('width')).toBe('14');
+      expect(svg?.getAttribute('height')).toBe('14');
+    });
+    const svg = ruleOf('.content-card-stat svg');
+    expect(declared(svg, 'width')).toBe('14px');
+    expect(declared(svg, 'height')).toBe('14px');
+  });
+
+  test('le chiffre prend la petite taille de légende du thème, glyphe et chiffre se resserrent', () => {
+    const stat = ruleOf('.content-card-stat');
+    expect(declared(stat, 'font')).toBe('600 var(--ios-font-footnote)/1 var(--font-native, system-ui)');
+    expect(declared(stat, 'gap')).toBe('3px');
+    expect(declared(stat, 'padding')).toBe('0 4px');
+  });
+
+  test('la zone de toucher reste de 44 × 44, le dessin plus petit qu’elle', () => {
+    const stat = ruleOf('.content-card-stat');
+    expect(declared(stat, 'min-width')).toBe('44px');
+    expect(declared(stat, 'height')).toBe('44px');
   });
 });

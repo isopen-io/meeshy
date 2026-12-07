@@ -1324,3 +1324,42 @@ emit({
   constant: 'PACK_PREVIEW_GLYPHS',
   role: "LE JEU du plein ecran d'une decoration de la boutique (#16267) : zoom et element suivant, charge avec le plein ecran, jamais dans le socle.",
 });
+
+/**
+ * LE JEU DE LA CARTE UNIFIÉE (#22651, iso `UnifiedMapFloatingButtons` d'iOS) — chargé avec la carte, jamais dans le
+ * socle :
+ *
+ * | iOS | phosphor |
+ * |---|---|
+ * | affichage densité (`circle.hexagongrid.fill`) | `dots-nine` |
+ * | affichage épingles (`mappin`) | `map-pin` |
+ * | affichage liste (`list.bullet`) | `list-bullets` |
+ * | fond plan (`map`) | `map-trifold` |
+ * | fond satellite (`globe.europe.africa.fill`) | `globe-hemisphere-west` |
+ * | ma position (`location.fill`) | `navigation-arrow` |
+ */
+const UNIFIED_MAP = [
+  'dots-nine',
+  'map-pin',
+  'list-bullets',
+  'map-trifold',
+  'globe-hemisphere-west',
+  'navigation-arrow',
+  // La fiche d'une personne (#22652) : écrire (`bubble.left`), talkie (`dot.radiowaves`), Bring, ⋯, temps restant, déplacements.
+  'chat-circle',
+  'broadcast',
+  'bell-ringing',
+  'dots-three',
+  'hourglass',
+  'person-simple-walk',
+  'person-simple-run',
+  'bicycle',
+  'car',
+];
+
+emit({
+  ids: UNIFIED_MAP,
+  output: join(HERE, '../src/components/glyphs-unified-map.ts'),
+  constant: 'UNIFIED_MAP_GLYPHS',
+  role: 'LE JEU de la carte unifiee (#22651) : les boutons flottants, charge avec la carte, jamais dans le socle.',
+});

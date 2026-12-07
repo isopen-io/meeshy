@@ -25,7 +25,6 @@ const en = {
   'myFriends.menu.block': 'Block',
   'myFriends.block.title': 'Block {name}?',
   'myFriends.block.body': 'This person will no longer be able to write to you.',
-  'myFriends.door.flame': ', a flame to keep today',
 } satisfies MyFriendsCatalog;
 
 export default en;

@@ -10,16 +10,16 @@ struct KernelPinPad: View {
     var subtitle: String?
     var warning: String?
     var minimumLength: Int = 6
+    /// À la création d'un code (N1), l'alphanumérique est dit « recommandé ».
+    var recommendsAlphanumeric = false
     var isWorking: Bool = false
     /// Incrémenté par l'hôte à chaque refus : déclenche secousse et haptique.
     var rejection: Int = 0
     let onSubmit: (String) -> Void
 
-    @State private var code = ""
+    @State private var entry = KernelPinEntry()
     @State private var alphanumeric = false
     @State private var shake: CGFloat = 0
-
-    private let pinLength = 6
 
     var body: some View {
         VStack(spacing: 20) {
@@ -36,8 +36,10 @@ struct KernelPinPad: View {
             if alphanumeric { submitButton } else { pad }
             Button(alphanumeric
                    ? String(localized: "kernel.pin.useDigits", defaultValue: "Code à chiffres")
-                   : String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")) {
-                code = ""
+                   : recommendsAlphanumeric
+                       ? String(localized: "kernel.pin.useAlphanumeric.recommended", defaultValue: "Utiliser un code alphanumérique (recommandé)")
+                       : String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")) {
+                entry.clear()
                 alphanumeric.toggle()
             }
             .font(.footnote)
@@ -45,7 +47,7 @@ struct KernelPinPad: View {
         .padding(MeeshySpacing.xxl)
         .modifier(KernelShake(amount: shake))
         .adaptiveOnChange(of: rejection) { _, _ in
-            code = ""
+            entry.clear()
             HapticFeedback.error()
             withAnimation(.default) { shake += 1 }
         }
@@ -64,19 +66,19 @@ struct KernelPinPad: View {
 
     private var dots: some View {
         HStack(spacing: 14) {
-            ForEach(0..<max(pinLength, code.count), id: \.self) { index in
+            ForEach(0..<max(KernelPinEntry.pinLength, entry.code.count), id: \.self) { index in
                 Circle()
                     .strokeBorder(Color.primary.opacity(0.4), lineWidth: 1.5)
-                    .background(Circle().fill(index < code.count ? Color.primary : Color.clear))
+                    .background(Circle().fill(index < entry.code.count ? Color.primary : Color.clear))
                     .frame(width: 14, height: 14)
             }
         }
         .accessibilityElement()
-        .accessibilityLabel(String(localized: "kernel.pin.count", defaultValue: "\(code.count) chiffres saisis"))
+        .accessibilityLabel(String(localized: "kernel.pin.count", defaultValue: "\(entry.code.count) chiffres saisis"))
     }
 
     private var alphanumericField: some View {
-        MeeshyPasswordField(String(localized: "kernel.pin.placeholder", defaultValue: "Code"), text: $code, role: .current)
+        MeeshyPasswordField(String(localized: "kernel.pin.placeholder", defaultValue: "Code"), text: $entry.code, role: .current)
             .submitLabel(.go)
             .onSubmit(submit)
             .padding(MeeshySpacing.md)
@@ -86,7 +88,7 @@ struct KernelPinPad: View {
     private var submitButton: some View {
         MeeshyButton(String(localized: "kernel.pin.submit", defaultValue: "Valider"),
                      width: .fill, isPending: isWorking,
-                     disabledReason: code.count < minimumLength ? String(localized: "kernel.pin.tooShort", defaultValue: "Code trop court") : nil,
+                     disabledReason: entry.code.count < minimumLength ? String(localized: "kernel.pin.tooShort", defaultValue: "Code trop court") : nil,
                      action: submit)
     }
 
@@ -104,7 +106,8 @@ struct KernelPinPad: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(key == "⌫"
                         ? String(localized: "kernel.pin.delete", defaultValue: "Effacer")
-                        : String(localized: "kernel.pin.digit", defaultValue: "Chiffre"))
+                        : key)
+                    .accessibilityHint(key == "⌫" ? "" : String(localized: "kernel.pin.digit", defaultValue: "Chiffre"))
                 }
             }
         }
@@ -112,20 +115,67 @@ struct KernelPinPad: View {
 
     private func tap(_ key: String) {
         HapticFeedback.light()
-        if key == "⌫" {
-            if !code.isEmpty { code.removeLast() }
-            return
+        let submitted = entry.tap(key, minimumLength: minimumLength)
+        if key != "⌫" {
+            UIAccessibility.post(notification: .announcement,
+                                 argument: String(localized: "kernel.pin.entered", defaultValue: "Chiffre saisi"))
         }
-        code.append(key)
-        UIAccessibility.post(notification: .announcement,
-                             argument: String(localized: "kernel.pin.entered", defaultValue: "Chiffre saisi"))
-        if code.count >= pinLength { submit() }
+        submitted.map(onSubmit)
     }
 
     private func submit() {
-        guard code.count >= minimumLength else { return }
-        let value = code
-        onSubmit(value)
+        entry.submit(minimumLength: minimumLength).map(onSubmit)
+    }
+}
+
+/// La saisie du pavé, sans vue : un code soumis est REMIS À ZÉRO (#22695).
+/// Sans cela, la confirmation d'un nouveau code repartait des six chiffres du
+/// premier, et la frappe suivante soumettait un septième : « Les deux codes
+/// diffèrent » à chaque essai, sur la création comme dans les réglages.
+struct KernelPinEntry: Equatable {
+    static let pinLength = 6
+    var code = ""
+
+    mutating func tap(_ key: String, minimumLength: Int) -> String? {
+        if key == "⌫" {
+            if !code.isEmpty { code.removeLast() }
+            return nil
+        }
+        code.append(key)
+        return code.count >= Self.pinLength ? submit(minimumLength: minimumLength) : nil
+    }
+
+    mutating func submit(minimumLength: Int) -> String? {
+        guard code.count >= minimumLength else { return nil }
+        defer { code = "" }
+        return code
+    }
+
+    mutating func clear() { code = "" }
+}
+
+/// Saisie puis confirmation d'un nouveau code (N1, N2, N9) : la loi partagée par
+/// la création du coffre et par les réglages (« Nouveau code », « Code de … »).
+struct KernelNewCodeFlow: Equatable {
+    enum Step: Equatable {
+        case confirm
+        case rejected(String)
+        case save(String)
+    }
+
+    private(set) var first: String?
+
+    mutating func receive(_ code: String) -> Step {
+        if let rule = KernelCodeRule.rejection(for: code) { return .rejected(rule) }
+        guard let first else {
+            self.first = code
+            return .confirm
+        }
+        self.first = nil
+        guard first == code else {
+            return .rejected(String(localized: "kernel.create.mismatch", defaultValue: "Les deux codes diffèrent. Recommence."))
+        }
+        return .save(code)
     }
 }
 
@@ -142,7 +192,9 @@ struct KernelShake: GeometryEffect {
     }
 }
 
-/// Codes refusés à la création (N1) : trop courts, triviaux, répétitifs.
+/// Codes refusés à la création (N1) : trop courts, triviaux, répétitifs, ou
+/// en forme de date — une date de naissance se devine, et l'appareil ne la
+/// connaît pas : toute date plausible est refusée.
 enum KernelCodeRule {
     static func rejection(for code: String) -> String? {
         if code.count < 6 {
@@ -156,6 +208,34 @@ enum KernelCodeRule {
         if ascending.contains(code) || descending.contains(code) {
             return String(localized: "kernel.code.sequence", defaultValue: "Une suite comme 123456 se devine trop vite.")
         }
+        if isDateShaped(code) {
+            return String(localized: "kernel.code.date", defaultValue: "Une date, comme une date de naissance, se devine trop vite.")
+        }
         return nil
+    }
+
+    /// JJMMAA, MMJJAA, AAMMJJ, JJMMAAAA, MMJJAAAA ou AAAAMMJJ d'un jour qui existe.
+    static func isDateShaped(_ code: String) -> Bool {
+        guard code.allSatisfy({ $0.isASCII && $0.isNumber }), code.count == 6 || code.count == 8 else { return false }
+        let n = Array(code).map { Int(String($0)) ?? 0 }
+        func number(_ range: Range<Int>) -> Int { range.reduce(0) { $0 * 10 + n[$1] } }
+        let thisYear = Calendar(identifier: .gregorian).component(.year, from: Date())
+        let candidates: [(day: Int, month: Int, year: Int)] = code.count == 6
+            ? [(number(0..<2), number(2..<4), 1900 + number(4..<6)),
+               (number(2..<4), number(0..<2), 1900 + number(4..<6)),
+               (number(4..<6), number(2..<4), 1900 + number(0..<2))]
+            : [(number(0..<2), number(2..<4), number(4..<8)),
+               (number(2..<4), number(0..<2), number(4..<8)),
+               (number(6..<8), number(4..<6), number(0..<4))]
+        return candidates.contains { candidate in
+            let years = code.count == 6 ? [candidate.year, candidate.year + 100] : [candidate.year]
+            return years.contains { year in
+                guard (1900...thisYear).contains(year), (1...12).contains(candidate.month), candidate.day >= 1 else { return false }
+                let components = DateComponents(year: year, month: candidate.month, day: candidate.day)
+                return Calendar(identifier: .gregorian).date(from: components).map {
+                    Calendar(identifier: .gregorian).component(.day, from: $0) == candidate.day
+                } ?? false
+            }
+        }
     }
 }
