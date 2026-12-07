@@ -108,7 +108,7 @@ extension UniversalComposerBar {
                         // there is no overlay, so the TextField keeps its native tap-to-place-cursor behaviour.
                         textInputField
                             .overlay(alignment: .bottomTrailing) { // (@) en verre, par-dessus un texte long (#22484)
-                                if mentionSource != nil { ComposerMentionDoor(tint: iconTint) { text = ComposerMentionTrigger.opening(text); focusTextField() } }
+                                if mentionSource != nil { ComposerMentionDoor(accent: servedAccent) { text = ComposerMentionTrigger.opening(text); focusTextField() } }
                             }
                             .overlay {
                                 if showAttachOptions {
