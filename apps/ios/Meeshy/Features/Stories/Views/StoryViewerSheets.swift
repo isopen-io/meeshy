@@ -75,6 +75,14 @@ struct StoryViewerSheets: ViewModifier {
         resumeTimer()
     }
 
+    /// « Enregistrer » de la feuille Meeshy (#22723) : la story habillée —
+    /// prélude, générique de fin — rangée dans Photos sous l'anneau du rail.
+    private func saveCurrentStory() -> (() -> Void)? {
+        guard let story = currentStory else { return nil }
+        let author = currentGroup.map { StoryExportAuthor.served(from: $0) }
+        return { saveService.save(story: story, author: author) }
+    }
+
     func body(content: Content) -> some View {
         content
         .sheet(isPresented: $showViewersSheet, onDismiss: {
@@ -125,7 +133,8 @@ struct StoryViewerSheets: ViewModifier {
                     subject: wrapper.subject,
                     actions: ShareSheetHostActions(
                         onOpenConversation: { router.navigateToConversation($0) },
-                        onCompose: composeCurrentStory()
+                        onCompose: composeCurrentStory(),
+                        onSave: saveCurrentStory()
                     ),
                     onDismiss: { sharedContentWrapper = nil }
                 )

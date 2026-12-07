@@ -626,3 +626,68 @@ private final class JoinedParts: @unchecked Sendable {
 private final class JoinedHandles: @unchecked Sendable {
     var values: [String?] = []
 }
+
+// MARK: - « Enregistrer » dans la fiche Meeshy d'un post ou d'un réel (#22723)
+
+@MainActor
+final class MeeshySendSaveTests: XCTestCase {
+
+    private func composedReel() -> FeedPost {
+        var post = FeedPost(id: "post-\(UUID().uuidString)", author: "Grace", authorId: "u-grace",
+                            authorUsername: "grace", type: "REEL", content: "Bonjour")
+        post.storyEffects = StoryEffects(textObjects: [StoryTextObject(text: "Bonjour", duration: 3)])
+        return post
+    }
+
+    func test_publicationWrapper_carriesThePostToSave() {
+        let post = composedReel()
+        XCTAssertEqual(SharedContentWrapper.publication(post).savedPost?.id, post.id)
+    }
+
+    /// La fiche d'un réel composé offre « Enregistrer », et l'enregistrement
+    /// passe par le rendu signé — l'anneau du post s'allume.
+    func test_action_ofAComposedReel_savesItThroughTheSignedRender() async {
+        let exporter = ScriptedStoryExporter()
+        let service = StoryPhotoSaveService(exporter: exporter, photoSaver: StubPhotoSaver(), toasts: MockFeedbackToast(),
+                                            preferredLanguages: { [] }, intro: { nil }, authorIntro: { _ in nil },
+                                            watermark: { _ in nil })
+        let post = composedReel()
+
+        let action = MeeshySendSave.action(for: .publication(post), coordinator: MediaSaveCoordinator(exitGate: .open),
+                                           service: service)
+        XCTAssertNotNil(action, "la fiche propose « Enregistrer »")
+        action?()
+        for _ in 0..<200 where service.progress(for: post.id) != nil { await Task.yield() }
+
+        XCTAssertEqual(exporter.prepareCallCount, 1)
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true, "avec le générique de l'auteur (#22721)")
+    }
+
+    func test_action_ofATextOnlyPost_isAbsent() {
+        let post = FeedPost(author: "grace", type: "POST", content: "Juste du texte")
+        XCTAssertNil(MeeshySendSave.action(for: .publication(post), coordinator: MediaSaveCoordinator(exitGate: .open)),
+                     "rien à enregistrer : la fiche ne propose pas l'action (loi 4)")
+    }
+
+    func test_action_withoutAPublication_isAbsent() {
+        let wrapper = SharedContentWrapper(subject: .story(id: "s1", authorName: "grace", authorId: "u-grace", isPublic: true))
+        XCTAssertNil(MeeshySendSave.action(for: wrapper, coordinator: MediaSaveCoordinator(exitGate: .open)))
+    }
+
+    func test_action_closedExitGate_offersNothing() {
+        XCTAssertNil(MeeshySendSave.action(for: .publication(composedReel()), coordinator: MediaSaveCoordinator()),
+                     "la loi de sortie gagne sur tout")
+    }
+
+    /// La feuille Meeshy de la visionneuse et de « Mes stories » offre aussi
+    /// « Enregistrer » : la story habillée, rangée dans Photos.
+    func test_storySheets_offerSave() throws {
+        let viewer = MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryViewerSheets.swift"))
+        XCTAssertTrue(viewer.contains("onSave: saveCurrentStory()"))
+        XCTAssertTrue(viewer.contains("saveService.save(story: story, author: author)"))
+        let mine = MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/MyStoriesView.swift"))
+        XCTAssertTrue(mine.contains("onSave: { StoryPhotoSaveService.shared.save(story: story) }"))
+    }
+}
