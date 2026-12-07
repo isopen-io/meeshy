@@ -300,7 +300,7 @@ class PrivacyPreferencesTest {
             PrivacyToggle.ALLOW_ANALYTICS,
         )
         assertThat(PrivacyInfoTopic.entries.map { it.name }).doesNotContain("READ_RECEIPTS")
-        assertThat(PrivacyInfoTopic.entries.map { it.name }).doesNotContain("ATTACH_CITY_TO_PUBLICATIONS")
+        assertThat(PrivacyCatalog.infoTopic(PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS)).isNull()
         assertThat(PrivacyCatalog.infoTopic(PrivacyToggle.ALLOW_ANALYTICS)).isEqualTo(PrivacyInfoTopic.ANALYTICS)
     }
 

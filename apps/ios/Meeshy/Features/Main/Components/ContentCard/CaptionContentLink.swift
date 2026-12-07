@@ -51,6 +51,7 @@ enum CaptionContentLink {
     }
 
     private final class Election {
+        nonisolated deinit {}
         let match: ContentLinkMatch?
 
         init(_ match: ContentLinkMatch?) {
