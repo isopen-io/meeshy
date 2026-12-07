@@ -150,7 +150,9 @@ class OwnLocationSharingViewModel internal constructor(
     ) {
         userIds.forEachIndexed { index, id ->
             when (val answer = sharing.share(id, precision, duration, replacing)) {
-                null -> recents.value = recentsStore.remember(listOf(id))
+                null -> {
+                    recents.value = recentsStore.remember(listOf(id))
+                }
                 is SharedLocationShareProblem.ReplacesChosenPoint -> {
                     this.replacing.value = OwnLocationPendingShare(userIds.drop(index), precision, duration, answer.asked)
                     return
