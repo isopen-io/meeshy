@@ -283,7 +283,7 @@ class SharedLocationsMapViewModelTest {
     }
 
     @Test
-    fun `hors ligne, l'ouverture ne rattrape rien et ne dit aucun echec, le reseau revenu rattrape le monde (#22678)`() = scope.runTest {
+    fun `hors ligne, l'ouverture ne rattrape rien et ne dit aucun echec, puis le reseau revenu rattrape le monde (#22678)`() = scope.runTest {
         val live = FakeLive()
         val online = MutableStateFlow(false)
         val vm = SharedLocationsMapViewModel(live, { emptyMap() }, 300L, online = online)

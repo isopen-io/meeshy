@@ -28,7 +28,6 @@ const fr = {
   'myFriends.menu.block': 'Bloquer',
   'myFriends.block.title': 'Bloquer {name} ?',
   'myFriends.block.body': 'Cette personne ne pourra plus t’écrire.',
-  'myFriends.door.flame': ', une flamme à garder aujourd’hui',
 } as const;
 
 export default fr;
