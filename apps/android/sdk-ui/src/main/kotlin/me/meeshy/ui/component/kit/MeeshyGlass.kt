@@ -106,7 +106,7 @@ public fun MeeshyGlass(
         reduceTransparency = reduceTransparency,
         hasBackdrop = backdrop != null,
     )
-    val glass = MeeshyGlassMaterial.resolve(tone = tone, rendering = rendering, reduceTransparency = reduceTransparency)
+    val glass = MeeshyGlassMaterial.resolve(rendering = rendering, reduceTransparency = reduceTransparency)
     val isInteractive = interactionSource != null || pressed != null
     val isTinted = tint != null
     val rest = remember(tone, density, isTinted, glass, isDark, isNested) {

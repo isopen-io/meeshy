@@ -21,13 +21,13 @@ public enum class MeeshyGlassMaterial {
 
     internal companion object {
         /**
-         * Un verre de ton est plein quand l'utilisateur demande moins de transparence ; avant l'API 31 il reste dessiné
-         * (seul le flou manque). Le ton [MeeshyGlassTone.Theme] garde la règle de `MeeshyGlassSurface` : plein quand le
-         * rendu l'est.
+         * Un verre est plein quand l'utilisateur demande moins de transparence, et quand le rendu l'est (avant l'API 31,
+         * aucun flou) : sans flou, le remplissage d'un ton n'est qu'un voile, qui laisse lire ce qu'il recouvre et voir
+         * son ombre au travers (#22558). Le ton [MeeshyGlassTone.Theme] y retrouve la règle de `MeeshyGlassSurface`.
          */
-        fun resolve(tone: MeeshyGlassTone, rendering: GlassRendering, reduceTransparency: Boolean): MeeshyGlassMaterial = when {
+        fun resolve(rendering: GlassRendering, reduceTransparency: Boolean): MeeshyGlassMaterial = when {
             reduceTransparency -> Opaque
-            tone == MeeshyGlassTone.Theme && rendering == GlassRendering.Opaque -> Opaque
+            rendering == GlassRendering.Opaque -> Opaque
             else -> Drawn
         }
     }
