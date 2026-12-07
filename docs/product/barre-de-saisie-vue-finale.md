@@ -1,6 +1,6 @@
 # Barre de saisie : la vue cible
 
-> **Proposition du 2026-12-05, révisée par le porteur le 2026-12-06** (lois 9 à 13, loi 4 remplacée). Elle porte sur la barre de saisie des messages (`UniversalComposerBar` sur iOS, ses miroirs Android et web). L'ÉTAT des tâches vit dans les issues du jalon [#312](https://github.com/isopen-io/meeshy/milestone/312), jamais ici. La référence est iOS.
+> **Proposition du 2026-12-05, révisée par le porteur le 2026-12-06** (lois 9 à 13, loi 4 remplacée), **complétée par ses décisions du 2026-12-06** (section ci-dessous, lois 14 et 15, écrans 3 bis, 13 et 14). Elle porte sur la barre de saisie des messages (`UniversalComposerBar` sur iOS, ses miroirs Android et web). L'ÉTAT des tâches vit dans les issues du jalon [#312](https://github.com/isopen-io/meeshy/milestone/312), jamais ici. La référence est iOS.
 
 - Sources des planches (une par écran) : [`barre-de-saisie-vue-finale/src/`](barre-de-saisie-vue-finale/src/)
 - Captures : [`barre-de-saisie-vue-finale/vues/`](barre-de-saisie-vue-finale/vues/). Elles se régénèrent, aucune n'est posée à la main : `python3 docs/product/barre-de-saisie-vue-finale/build.py` puis `node docs/product/barre-de-saisie-vue-finale/capture.js`.
@@ -33,6 +33,9 @@
 12. **Le détail d'une protection armée s'affiche quelques secondes, puis disparaît** (#22489) — « Vue unique armée », durée de l'éphémère, flou. Ensuite seul le code couleur de l'outil, dans la rangée, dit que la protection est armée. Sous « Réduire les animations », il disparaît sans animation.
 13. **Le compteur de caractères n'apparaît qu'à 50 caractères de la limite** (#22490) et compte ce qui reste. Dépasser la limite ne bloque jamais la frappe : rien n'est tronqué ni refusé, seul l'envoi se désactive, et le compteur passe en négatif, dans la couleur d'erreur, jusqu'à ce que le texte repasse sous la limite.
 
+14. **Toucher une chip de mention insère la mention, et la rangée met les membres de la conversation d'abord** (décision du 2026-12-06, précise la loi 10 sans la changer). « @Ma » devient le jeton « @Maman » suivi d'une espace, la bande se rend aux emojis du texte. La chip est dessinée par le composant d'avatar CENTRAL de chaque plateforme (`MeeshyAvatar` sur iOS), pour que la loi de taille des décorations s'y applique sans rognage ; elle ne montre que la présence et le cercle que le serveur sert (loi de visibilité de la présence : un Ami est « en ligne » ou rien, hors amitié rien).
+15. **« Ajouter à mon Kernel » se pose dans le menu d'appui long de TOUT média, partout où « Enregistrer » est permis, et nulle part ailleurs** (décision du 2026-12-06, #21480). Pièce jointe de message, post, story, réel, commentaire, média de profil, visionneuse plein écran : l'entrée suit « Enregistrer dans Photos » dans le menu existant de la surface. Elle est ABSENTE sur un contenu protégé (vue unique, éphémère, flouté, capture interdite) — la loi qui gouverne « Enregistrer » (`CaptureSaveLaw` et ses jumelles) en décide, aucune règle parallèle — et absente quand le serveur ne sert pas le Kernel (#22601). Le média se chiffre SUR L'APPAREIL puis rejoint la catégorie déduite de son type ; coffre verrouillé ⇒ le code est demandé, puis l'ajout reprend sans autre geste.
+
 **Priorité de la bande au-dessus du champ** : les mentions ouvertes, puis les emojis du texte, puis le détail temporaire d'une protection. Une seule chose l'occupe à la fois.
 
 ## Les écrans
@@ -41,7 +44,8 @@
 |---|---|---|---|
 | 1 | Repos | [`vues/Main.png`](barre-de-saisie-vue-finale/vues/Main.png) | deux rangées ; caméra en haut à droite ; micro dans le champ, (@) juste avant (FR) ; un sticker (le plus récent) à droite du champ |
 | 2 | Écriture | [`vues/Ecriture.png`](barre-de-saisie-vue-finale/vues/Ecriture.png) | bande d'emojis tirés du texte (loi 9) ; protection armée rappelée par la seule couleur de l'outil ; sticker suggéré ; envoi |
-| 3 | Mentions | [`vues/Mentions.png`](barre-de-saisie-vue-finale/vues/Mentions.png) | chips horizontales dans la bande : avatar décoré et cerclé, présence, nom des contacts ; « @Ma » filtre (loi 10) |
+| 3 | Mentions | [`vues/Mentions.png`](barre-de-saisie-vue-finale/vues/Mentions.png) | chips horizontales dans la bande : MEMBRES d'abord, puis contacts ; avatar décoré et cerclé, présence servie, nom des contacts ; « @Ma » filtre (lois 10 et 14) |
+| 3 bis | Mention insérée | [`vues/MentionInseree.png`](barre-de-saisie-vue-finale/vues/MentionInseree.png) | la chip touchée devient le jeton « @Maman » ; la bande revient aux emojis du texte (loi 14) |
 | 4 | Texte long | [`vues/TexteLong.png`](barre-de-saisie-vue-finale/vues/TexteLong.png) | (@) et (FR) posés en verre par-dessus le texte (loi 10) ; compteur encore caché |
 | 5 | Protection armée, détail | [`vues/ProtectionDetail.png`](barre-de-saisie-vue-finale/vues/ProtectionDetail.png) | le détail de l'éphémère dans la bande, quelques secondes (loi 12) |
 | 6 | Protection armée, après | [`vues/ProtectionApres.png`](barre-de-saisie-vue-finale/vues/ProtectionApres.png) | détail disparu ; seule la couleur de la flamme le rappelle |
@@ -51,6 +55,22 @@
 | 10 | Panneau d'ajout | [`vues/Panneau.png`](barre-de-saisie-vue-finale/vues/Panneau.png) | filtres en haut, neuf onglets en bas, poignée de défilement rapide, sélection numérotée, zone d'attachement, compte sur (+) (loi 4) |
 | 11 | Panneau sur Stickers | [`vues/PanneauStickers.png`](barre-de-saisie-vue-finale/vues/PanneauStickers.png) | l'onglet Stickers ouvert par le sticker suggéré, filtres et poignée par pack |
 | 12 | Enregistrement | [`vues/Enregistrement.png`](barre-de-saisie-vue-finale/vues/Enregistrement.png) | plaque entière, trois issues |
+| 13 | Ajouter à mon Kernel | [`vues/AjouterKernel.png`](barre-de-saisie-vue-finale/vues/AjouterKernel.png) | menu d'appui long d'un média : l'entrée suit « Enregistrer dans Photos » ; absente sur un contenu protégé (loi 15) |
+| 14 | Kernel verrouillé | [`vues/KernelVerrouille.png`](barre-de-saisie-vue-finale/vues/KernelVerrouille.png) | le code est demandé, le média en attente est montré avec sa catégorie, l'ajout reprend seul (loi 15) |
+
+## Décisions du 2026-12-06
+
+Demandes du porteur relayées le 2026-12-06. **La révision du même jour (lois 9 à 13, commit `a9e346879e`) prime là où elles divergent** ; elles ne la réécrivent pas, elles la complètent.
+
+| # | Demande | Ce qui est retenu |
+|---|---|---|
+| 1 | Dans le CHAMP, au même titre que le micro : le micro, le choix de langue et un bouton « @ » | **Retenu tel quel** : c'est la loi 10 — micro à gauche dans le champ, (@) juste avant (FR). |
+| 2 | « @ » (ou le bouton) ouvre au-dessus de la zone une liste horizontale de chips : membres d'abord, filtrés par ce qui suit « @ » ; avatar avec présence, cercle et décoration par le composant d'avatar central ; toucher insère la mention ; la chip n'affiche que ce que le serveur sert | **Retenu** : loi 10 (bande, chips, filtre, présence servie) **précisée par la loi 14** (membres d'abord, insertion en jeton, avatar central pour la loi de taille des décorations — `docs/product/decorations-tailles.md` quand il existe). Écrans 3 et 3 bis. |
+| 3 | La bande d'emojis rapides, aujourd'hui à DROITE, passe EN HAUT par défaut et défile horizontalement | **Retenu sous la forme de la loi 9** : la bande au-dessus du champ, défilable, porte les emojis TIRÉS DU TEXTE (sinon les plus récents) pendant la saisie ; au repos elle est vide et la plaque reste à deux rangées (écran 1). La place à droite revient au sticker (loi 11). |
+| 4 | À GAUCHE du champ, un seul sticker qui change avec le texte (suggestion locale, rien n'est envoyé au serveur en conversation E2EE) ; un toucher ouvre l'onglet Stickers du panneau en mode « instant », avec Récents, Favoris… | **La loi 11 prime sur la place : le sticker est à DROITE du champ.** Retenus de la demande : la suggestion se calcule SUR L'APPAREIL, à partir du texte en cours, sans aucun appel réseau dans une conversation chiffrée (ni dans une autre : la règle est la même partout, plus simple à prouver) ; le toucher ouvre le panneau d'ajout (#22411) sur Stickers, filtre « Suggérés » actif, Récents et Favoris en filtres voisins (écran 11). L'onglet appartient au panneau : la barre l'appelle par son API, elle ne le redessine pas. |
+| 6 | « Ajouter à mon Kernel » par appui long sur n'importe quel média, jamais sur un contenu protégé ; chiffré sur l'appareil ; coffre verrouillé ⇒ code puis reprise ; serveur sans Kernel ⇒ absent | **Retenu : loi 15**, écrans 13 et 14. Lot de cryptographie : il passe par l'agent `auditeur-adversarial` avant d'être retenu. |
+
+**Rétrocompatibilité des sources (demande 5, hors barre, consignée pour mémoire).** Une passerelle de production plus ancienne que le 2026-12-04 rend `404` sur `GET /api/v1/me/media-library` et `/api/v1/me/kernel/*`. Le client le mémorise par serveur, sans requête de plus : l'onglet Scènes, l'onglet Kernel et l'entrée Kernel (réglages, appui long) sont alors ABSENTS — jamais grisés ni « bientôt ». Un vrai échec réseau, lui, dit l'erreur avec « Réessayer ». La feuille Sources et les onglets du panneau appartiennent à #22411 : leur part s'y fait.
 
 ## Les issues
 
@@ -67,6 +87,9 @@
 | #22485 | Un seul sticker suggéré à la place des emojis rapides |
 | #22489 | Le détail d'une protection armée s'efface après quelques secondes |
 | #22490 | Compteur à 50 caractères de la limite ; dépasser désactive l'envoi sans bloquer la frappe |
+| #22601 | iOS : une passerelle sans Scènes ni Kernel ne les fait pas voir ; un vrai échec propose « Réessayer » (demande 5) |
+| #22602 | iOS : « Ajouter à mon Kernel » par appui long sur tout média enregistrable (loi 15) |
+| #22603 | Web et Android : « Ajouter à mon Kernel » et rétrocompatibilité Scènes/Kernel (après #21489) |
 
 ## Ce qui reste ouvert
 
