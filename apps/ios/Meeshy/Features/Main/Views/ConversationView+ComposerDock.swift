@@ -6,8 +6,9 @@ import MeeshyUI
 //
 // Extrait de `ConversationView.swift` (cohésion). Le dock empile, au bas de
 // l'écran, deux choses qui partagent un même sol (la pastille de
-// synchronisation) : les suggestions de mention, la ZONE (composeur, barre de
-// sélection ou zone « débloquer » — choisie par l'hôte, qui connaît l'état).
+// synchronisation) : la ZONE (composeur, barre de sélection ou zone
+// « débloquer » — choisie par l'hôte, qui connaît l'état). Les mentions vivent
+// dans la bande au-dessus du champ de la barre (#22484).
 // Les emojis vivent dans le tiroir du (+) de la barre (#22112). La zone est un `@ViewBuilder`, pas un `AnyView` : la
 // structure de la branche choisie reste celle que SwiftUI suivait avant.
 
@@ -39,10 +40,6 @@ struct ConversationComposerDock<Zone: View>: View {
         VStack {
             Spacer()
             VStack(spacing: 0) {
-                MentionSuggestionOverlay(controller: viewModel.mentionController,
-                                         accentColor: accentColor) { candidate in
-                    composerText.text = viewModel.insertMention(candidate, into: composerText.text)
-                }
                 // #4005 — la barre de sélection REMPLACE le composer, jamais un
                 // troisième bandeau au-dessus : composer un nouveau message et
                 // sélectionner des anciens messages sont deux intentions qui ne

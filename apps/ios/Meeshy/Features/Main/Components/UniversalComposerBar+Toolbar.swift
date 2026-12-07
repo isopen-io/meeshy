@@ -65,14 +65,13 @@ extension UniversalComposerBar {
             // sous les portes de droite dès que la rangée débordait.
             languageSelectorPill
         } trailing: {
-            if let maxLen = maxLength {
-                let count = text.count
-                if count > Int(Double(maxLen) * 0.8) {
-                    Text("\(count)/\(maxLen)")
-                        .font(.system(.caption2, design: .monospaced)).fontWeight(.semibold)
-                        .foregroundColor(count >= maxLen ? MeeshyColors.error : mutedColor)
-                        .transition(.opacity)
-                }
+            // Loi 13 (#22490) : visible à 50 restants, négatif et rouge au-delà.
+            let budget = characterBudget
+            if let compte = budget.label {
+                Text(compte).font(.system(.caption2, design: .monospaced)).fontWeight(.semibold)
+                    .foregroundColor(budget.blocksSend ? MeeshyColors.error : mutedColor)
+                    .accessibilityLabel(budget.spoken() ?? compte)
+                    .transition(.opacity)
             }
 
             // **La caméra à l'angle droit du verre** (#9082), juste avant le ⌄ ;
@@ -146,38 +145,15 @@ extension UniversalComposerBar {
     // MARK: - Language Selector Pill
     // ========================================================================
 
-    private func languageChoice(_ lang: LanguageOption) -> some View {
-        Button {
-            currentLanguage = lang.code
-            onLanguageChange?(lang.code)
-            if let detected = DetectedLanguage.find(code: lang.code) {
-                textAnalyzer.lockToLanguage(detected)
-            }
-        } label: {
-            HStack {
-                Text("\(lang.flag) \(lang.name)")
-                if lang.code == currentLanguage {
-                    Image(systemName: "checkmark")
-                }
-            }
-        }
+    private var languageSelectorPill: some View {
+        ComposerLanguageMenu(options: availableLanguages, current: currentLangOption, tint: iconTint,
+                             glassTint: style == .dark ? nil : iconTint.opacity(0.18), onChoose: chooseLanguage)
     }
 
-    /// La pastille ferme la bande d'outils, donc vit dans les candidats du
-    /// `ViewThatFits` de `ComposerToolbarStrip` : ses choix sont construits ici,
-    /// le `ForEach` ne fait que les relire (#9456, `AsyncRenderRow`).
-    private var languageSelectorPill: some View {
-        let choices = availableLanguages.map { AsyncRenderRow(id: $0.id, content: languageChoice($0)) }
-        return Menu {
-            ForEach(choices, content: asyncRenderRowContent)
-        } label: {
-            ComposerLanguagePillLabel(flag: currentLangOption.flag, code: currentLangOption.code)
-                .adaptiveLiquidGlass(in: Capsule(), tint: style == .dark ? nil : iconTint.opacity(0.18))
-                .foregroundColor(iconTint)
-        }
-        .accessibilityLabel(String(localized: "a11y.composer.language", defaultValue: "Langue du message", bundle: .main))
-        .accessibilityValue(currentLangOption.name)
-        .accessibilityHint(String(localized: "a11y.composer.language.hint", defaultValue: "Choisir la langue d'envoi du message", bundle: .main))
+    private func chooseLanguage(_ lang: LanguageOption) {
+        currentLanguage = lang.code
+        onLanguageChange?(lang.code)
+        if let detected = DetectedLanguage.find(code: lang.code) { textAnalyzer.lockToLanguage(detected) }
     }
 
     // ========================================================================

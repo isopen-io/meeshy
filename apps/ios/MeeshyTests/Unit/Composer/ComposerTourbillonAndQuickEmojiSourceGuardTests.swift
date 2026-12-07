@@ -132,7 +132,7 @@ final class ComposerTourbillonAndQuickEmojiSourceGuardTests: XCTestCase {
     /// > défaut (un contenu qui apparaît sec) et qui survit au contenu suivant.
     func test_actionButtonBlock_appliesTourbillonTransitionToEveryBranch() throws {
         let block = try Self.actionButtonBlock()
-        let transitions = block.components(separatedBy: "transition(tourbillonTransition)").count - 1
+        let transitions = block.components(separatedBy: "transition(.composerTourbillon)").count - 1
         // Les branches du `ZStack` : le `if` d'ouverture, puis chaque `else`.
         let branches = 1 + (block.components(separatedBy: "} else").count - 1)
         XCTAssertGreaterThan(branches, 1, "le slot doit bien BASCULER entre plusieurs contenus")
@@ -144,7 +144,7 @@ final class ComposerTourbillonAndQuickEmojiSourceGuardTests: XCTestCase {
     }
 
     func test_tourbillonTransition_isAsymmetricWithOppositeRotationSigns() throws {
-        let block = try Self.propertyBlock(anchor: "var tourbillonTransition: AnyTransition {")
+        let block = try Self.propertyBlock(anchor: "static var composerTourbillon: AnyTransition {", in: Self.tourbillonSource())
         XCTAssertTrue(block.contains(".asymmetric("), "l'apparition et la disparition doivent être des animations DISTINCTES (grossir en tournant / rétrécir en tournant en sens inverse)")
         XCTAssertTrue(block.contains("insertion:"), "insertion manquante")
         XCTAssertTrue(block.contains("removal:"), "removal manquante")
@@ -169,7 +169,7 @@ final class ComposerTourbillonAndQuickEmojiSourceGuardTests: XCTestCase {
     }
 
     func test_tourbillonEffect_scalesRotatesAndFadesTheContent() throws {
-        let source = try Self.strippedSource()
+        let source = try Self.tourbillonSource()
         guard let structRange = source.range(of: "struct TourbillonEffect: ViewModifier {") else {
             return XCTFail("`TourbillonEffect` introuvable — le tourbillon doit être un ViewModifier réutilisable")
         }
@@ -327,8 +327,13 @@ final class ComposerTourbillonAndQuickEmojiSourceGuardTests: XCTestCase {
         try propertyBlock(anchor: "var actionButton: some View {")
     }
 
-    private static func propertyBlock(anchor: String) throws -> String {
-        let source = try strippedSource()
+    /// Le tourbillon est un type à part (#22484) : la barre ne fait que l'employer.
+    private static func tourbillonSource() throws -> String {
+        AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerTourbillon.swift"))
+    }
+
+    private static func propertyBlock(anchor: String, in given: String? = nil) throws -> String {
+        let source = try given ?? strippedSource()
         guard let anchorRange = source.range(of: anchor) else {
             throw GuardIsBlind(description: "Ancre « \(anchor) » introuvable : la garde ne garde plus rien")
         }
