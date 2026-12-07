@@ -15,6 +15,8 @@ export type UnifiedMapChoices = {
   readonly touched: (touch: UnifiedMapTouch) => void;
   readonly mode: PublicationMode;
   readonly cycleMode: () => void;
+  /** Choisir un affichage d'un coup (1, 2, 3 au clavier, #22715) : comme le faire tourner, un toucher côté publications. */
+  readonly chooseMode: (mode: PublicationMode) => void;
   readonly style: MapStyle;
   readonly cycleStyle: () => void;
   readonly kinds: ReadonlySet<PublicationKind>;
@@ -27,16 +29,17 @@ export function useUnifiedMapChoices({ initialFocus, preferences }: { readonly i
   const [mode, setMode] = useState<PublicationMode>(stored.mode);
   const [style, setStyle] = useState<MapStyle>(stored.style);
   const [kinds, setKinds] = useState<ReadonlySet<PublicationKind>>(ALL_PUBLICATION_KINDS);
+  const chooseMode = (next: PublicationMode): void => {
+    setMode(next);
+    setFocus('publications');
+    preferences.writeMode(next);
+  };
   return {
     focus,
     touched: (touch) => setFocus((current) => focusAfter(current, touch)),
     mode,
-    cycleMode: () => {
-      const next = nextPublicationMode(mode);
-      setMode(next);
-      setFocus('publications');
-      preferences.writeMode(next);
-    },
+    cycleMode: () => chooseMode(nextPublicationMode(mode)),
+    chooseMode,
     style,
     cycleStyle: () => {
       const next = nextMapStyle(style, WEB_MAP_STYLES);

@@ -16,6 +16,7 @@ import { Glyph, GlyphSvg } from './glyph';
 import { FLOATING_GLYPHS } from './glyphs-floating';
 import { MeeshyBadge } from './kit/meeshy-badge';
 import { MeeshyPersonRow } from './kit/meeshy-person-row';
+import { useUnifiedMapPull } from './use-unified-map-pull';
 
 /**
  * **MA FICHE SUR LA CARTE** (#21568, #21569 ; iso `UnifiedMapSelfCard` d'iOS, commit 8af4d076cb) — ouverte en
@@ -29,6 +30,9 @@ import { MeeshyPersonRow } from './kit/meeshy-person-row';
  * #21420 (#22653) : ma fiche ne dit jamais « personne ». Sans partage, elle offre de partager et de régler ; avec, elle
  * résume « Visible par N · précision au plus fin · jusqu'à l'échéance la plus proche », dit ce que je montre (précision,
  * point choisi, batterie), et offre Gérer et Tout arrêter ; sans ma position, elle le dit et propose de l'activer.
+ *
+ * Tirer son en-tête vers le bas (#22715, iso `UnifiedMapSelfCard.foldGesture`) : elle suit le doigt, et relâchée
+ * au-delà des trois quarts de sa course, elle se replie (le web n'a pas de poignée : elle se referme).
  */
 
 export type ViewerFace = {
@@ -158,6 +162,7 @@ export const MapSelfCard = memo(function MapSelfCard({
 }) {
   const titleId = useId();
   const viewersId = useId();
+  const pull = useUnifiedMapPull({ onCommit: onClose });
   const summary = selfSummary(viewers);
   const status = located ? statusOf(language, summary, viewers.length) : translateCircles(language, 'map.self.askable');
   return (
@@ -170,9 +175,9 @@ export const MapSelfCard = memo(function MapSelfCard({
         onClose();
       }}
       className="grid gap-2 rounded-card pb-2"
-      style={{ backgroundColor: 'var(--color-ios-surface)', color: 'var(--color-ios-ink)', border: '1px solid var(--color-border)' }}
+      style={{ backgroundColor: 'var(--color-ios-surface)', color: 'var(--color-ios-ink)', border: '1px solid var(--color-border)', ...pull.style }}
     >
-      <div className="flex items-center gap-1 px-4 pt-2">
+      <div data-map-self-header="" {...pull.handlers} className="flex items-center gap-1 px-4 pt-2" style={{ touchAction: 'pan-x' }}>
         <div className="grid min-w-0 flex-1 gap-0.5">
           <h2 id={titleId} className="text-title font-bold" style={{ color: 'var(--color-ios-ink)' }}>
             {translateCircles(language, 'map.self.title')}

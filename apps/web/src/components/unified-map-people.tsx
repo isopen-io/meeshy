@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { useStore } from 'zustand/react';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
@@ -5,6 +7,8 @@ import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 import { askBatteryCharge, readOwnBattery } from '@/lib/api/battery-ask';
 import { createDirectConversation } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
+import { appQueryClient } from '@/lib/api/query-client';
+import type { BringDeps } from '@/lib/bring/bring-api';
 import { requestSharedLocation, type SharedLocation, type SharedLocationDeps, type SharedLocationRequestOutcome } from '@/lib/api/shared-locations';
 import { useBatteryBadge } from '@/lib/battery/use-battery';
 import { callActions } from '@/lib/calls/call-actions';
@@ -14,13 +18,13 @@ import { translate } from '@/lib/i18n-catalog';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { GeoPoint } from '@/lib/map/slippy';
-import { cardOverflow, cardSignalsOpen, type CardOverflow } from '@/lib/map/unified-map-people';
-import { offeredPersonActions, resolveDistance, type RailDirection } from '@/lib/map/unified-map-rules';
+import { bringOffered, cardOverflow, cardSignalsOpen, type CardOverflow } from '@/lib/map/unified-map-people';
+import { circleOpens, offeredPersonActions, resolveDistance, type RailDirection } from '@/lib/map/unified-map-rules';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
 import { directionsHref } from '@/lib/shared-locations/position-card';
 import { bringStore } from '@/lib/bring/bring-live';
 import { href, navigate } from '@/routes/route-table';
-import { BringSendConfirm, usePersonBring } from '@/routes/user-profile-bring';
+import { bringAvailabilityQueryOptions, BringSendConfirm, usePersonBring } from '@/routes/user-profile-bring';
 
 import type { SharedLocationsMapTalkie } from './shared-locations-map-view';
 import { UnifiedMapPersonCard, type PersonCardHandlers, type PersonCardModel } from './unified-map-person-card';
@@ -57,6 +61,7 @@ export function usePersonCardModel({
   shareOffered,
   ringRef = null,
   presence,
+  bringDeps = apiDeps,
 }: {
   readonly language: InterfaceLanguage;
   readonly location: SharedLocation;
@@ -71,10 +76,15 @@ export function usePersonCardModel({
   readonly ringRef?: ServedProfileDecorItem | null;
   /** Sa présence, servie ou absente : jamais déduite d'ici. */
   readonly presence?: UserPresenceStatus | undefined;
+  /** Le port de `GET /bring/:userId` : la disponibilité que la passerelle décide (#22711) ; celui de l'app par défaut. */
+  readonly bringDeps?: BringDeps;
 }): PersonCardModel {
   const opens = cardSignalsOpen(circle);
   const battery = useBatteryBadge(location.userId, language);
   const listening = useListeningBand(location.userId, language);
+  const asksBring = !offline && circleOpens(circle, 'bring');
+  const availability = useQuery({ ...bringAvailabilityQueryOptions(bringDeps, location.userId), enabled: asksBring }, appQueryClient);
+  const ringing = useStore(bringStore, (state) => state.outgoing[location.userId] !== undefined);
   return {
     id: location.userId,
     name,
@@ -86,7 +96,7 @@ export function usePersonCardModel({
     expiresAt: location.expiresAt,
     motion: location.motion,
     distance: resolveDistance({ from: me, to: location, precision: location.precision }),
-    actions: offeredPersonActions({ circle, offline, bringAvailable: true }),
+    actions: offeredPersonActions({ circle, offline, bringAvailable: asksBring && bringOffered({ availability: availability.data ?? null, ringing }) }),
     overflow: cardOverflow({ circle, offline, sharesMineByDefault: !shareOffered, canAskExtend: true }),
     battery: opens.battery ? battery : undefined,
     listening: opens.listening ? listening : undefined,
@@ -95,8 +105,23 @@ export function usePersonCardModel({
 }
 
 /** Le Bring d'une personne : la confirmation d'abord, puis l'envoi ; son issue se dit, le hook du profil la tient. */
-export function UnifiedMapBringFlow({ language, personId, name, onNotice, onDone }: { readonly language: InterfaceLanguage; readonly personId: string; readonly name: string; readonly onNotice: (text: string) => void; readonly onDone: () => void }) {
-  const bring = usePersonBring({ language, personId, name, offered: true, onNotice, store: bringStore, deps: apiDeps });
+export function UnifiedMapBringFlow({
+  language,
+  personId,
+  name,
+  onNotice,
+  onDone,
+  deps = apiDeps,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly personId: string;
+  readonly name: string;
+  readonly onNotice: (text: string) => void;
+  readonly onDone: () => void;
+  /** Le même port que la fiche : l'envoi met à jour la disponibilité qu'elle lit. */
+  readonly deps?: BringDeps;
+}) {
+  const bring = usePersonBring({ language, personId, name, offered: true, onNotice, store: bringStore, deps });
   return (
     <BringSendConfirm
       language={language}
