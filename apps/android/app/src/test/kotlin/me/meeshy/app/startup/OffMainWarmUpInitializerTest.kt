@@ -29,11 +29,11 @@ class OffMainWarmUpInitializerTest {
     }
 
     @Test
-    fun `initialize leaves the locale data to the background dispatcher`() {
+    fun `initialize leaves the plural rules to the background dispatcher`() {
         val io = StandardTestDispatcher()
         var warmed = 0
 
-        OffMainWarmUpInitializer(lockStore(), io, warmLocaleData = { warmed++ }).initialize()
+        OffMainWarmUpInitializer(lockStore(), io, warmPluralRules = { warmed++ }).initialize()
 
         assertThat(warmed).isEqualTo(0)
         io.scheduler.advanceUntilIdle()
@@ -41,14 +41,14 @@ class OffMainWarmUpInitializerTest {
     }
 
     @Test
-    fun `unreadable locale data never escapes the warm-up nor stops the vault`() {
+    fun `unreadable plural rules never escape the warm-up nor stop the vault`() {
         val io = StandardTestDispatcher()
         val locks = lockStore()
         val escaped = mutableListOf<Throwable>()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { _, failure -> escaped += failure }
         try {
-            OffMainWarmUpInitializer(locks, io, warmLocaleData = { throw IllegalStateException("icu") }).initialize()
+            OffMainWarmUpInitializer(locks, io, warmPluralRules = { throw IllegalStateException("icu") }).initialize()
             io.scheduler.advanceUntilIdle()
         } finally {
             Thread.setDefaultUncaughtExceptionHandler(previous)
