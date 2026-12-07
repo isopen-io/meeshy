@@ -96,8 +96,9 @@ import {
   resolveAutoTranslateEnabled,
 } from '../../utils/auto-translate-preference';
 import { sendSuccess, sendUnauthorized, sendNotFound } from '../../utils/response.js';
-import { publicMediaUrlFromEnv } from '../../services/attachments/publicMediaUrl';
+import { deriveOwnVoiceFields, OWN_VOICE_COLUMNS, OWN_VOICE_KEYS } from './own-voice';
 import { formatUserResponse, type UserResponseData } from '../auth/types';
+export { deriveOwnVoiceFields, type OwnVoiceFields } from './own-voice';
 import { OWN_CITY_COLUMNS, OWN_CITY_KEYS, ownCity, ownCityJsonSchemaProperties } from './own-city';
 import { parseFieldList, parseTokenList, restrictFields } from '../../utils/sparse-fieldset';
 import type { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
@@ -385,41 +386,6 @@ async function withOwnProfileColumns(
   }
 }
 
-/**
- * « Ma voix » (#19374) — l'échantillon du TITULAIRE, public OU privé.
- *
- * `deriveVoiceFields` (`routes/users/public-profile.ts`) est la loi des AUTRES
- * portes : elle ne sert l'échantillon que si `voicePublicAt` est posé, au
- * titulaire comme aux tiers. Un échantillon privé n'était donc lisible nulle
- * part par son propriétaire, et la vitrine ne pouvait ni le jouer ni dire
- * « Privée ». Cette lecture-ci est LOCALE à la lecture de soi — la seule route
- * dont l'appelant est, par construction, le titulaire — et ne remplace pas la
- * loi des autres portes.
- *
- * Le `select` ne demande que les trois colonnes servies : `qualityScore`,
- * `referenceAudioId`, l'empreinte et ses chemins ne quittent jamais la base par
- * ici. Comme le décor, la lecture ne s'ouvre que si une clé de voix est SERVIE,
- * et une panne n'affirme rien (aucune clé plutôt qu'un « privée » inventé).
- */
-const OWN_VOICE_KEYS = ['voicePublic', 'voiceSampleUrl', 'voiceSampleDurationMs'] as const;
-
-export type OwnVoiceFields = {
-  readonly voicePublic: boolean;
-  readonly voiceSampleUrl?: string;
-  readonly voiceSampleDurationMs?: number;
-};
-
-export function deriveOwnVoiceFields(
-  row: { voicePublicAt: Date | null; referenceAudioUrl: string | null; totalDurationMs: number | null } | null
-): OwnVoiceFields {
-  if (!row?.referenceAudioUrl) return { voicePublic: false };
-  return {
-    voicePublic: row.voicePublicAt !== null,
-    voiceSampleUrl: publicMediaUrlFromEnv(row.referenceAudioUrl),
-    ...(row.totalDurationMs !== null ? { voiceSampleDurationMs: row.totalDurationMs } : {}),
-  };
-}
-
 async function withOwnVoiceSample(
   request: FastifyRequest,
   authContext: UnifiedAuthContext,
@@ -432,7 +398,7 @@ async function withOwnVoiceSample(
   try {
     const row = await request.server.prisma.userVoiceModel.findUnique({
       where: { userId: authContext.userId },
-      select: { voicePublicAt: true, referenceAudioUrl: true, totalDurationMs: true },
+      select: OWN_VOICE_COLUMNS,
     });
     const voice = deriveOwnVoiceFields(row);
     return { ...served, ...(wanted === null ? voice : pickFields(voice, wanted)) };

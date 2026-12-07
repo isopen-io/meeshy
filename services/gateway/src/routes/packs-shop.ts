@@ -23,14 +23,15 @@ import { gloryFramePackSpec } from '../services/packs/gloryFramePackSpec';
 import { captureFramePackSpec } from '../services/packs/captureFramePackSpec';
 import { stickerPackSpec } from '../services/packs/stickerPackSpec';
 import { builtinStickerPackNames } from '../services/packs/stickerPackNames';
+import type { ShopCatalog, ShopCatalogs } from '../services/packs/myPacksCount';
 import { sendSuccess } from '../utils/response.js';
 import { packEnvelope, packRouteGuard } from './pack-routes';
 import { lensPackCatalog } from './packs-lens';
 
-export type ShopCatalog = { catalogue(userId: string): Promise<readonly object[]> };
+export type { ShopCatalog } from '../services/packs/myPacksCount';
 
 export type PacksShopRoutesOptions = {
-  readonly catalogs?: Readonly<Partial<Record<PackDomain, ShopCatalog>>>;
+  readonly catalogs?: ShopCatalogs;
   readonly balance?: (userId: string) => Promise<number>;
   readonly index?: PackIndex;
 };
@@ -65,9 +66,13 @@ export const parseShopDomains = (raw: string | undefined): readonly PackDomain[]
   return raw.split(',').map((part) => part.trim()).filter(isPackDomain);
 };
 
-export async function packsShopRoutes(fastify: FastifyInstance, options: PacksShopRoutesOptions = {}) {
-  const index = options.index ?? startupPackIndex();
-  const defaults = (): Readonly<Partial<Record<PackDomain, ShopCatalog>>> => ({
+/**
+ * Les vitrines servies par `GET /packs/shop`, une par domaine. Exportées parce
+ * que « Mes packs » (#19398) compte ce que CETTE vitrine liste installé : la
+ * même source, jamais une copie.
+ */
+export function defaultShopCatalogs(fastify: FastifyInstance, index: PackIndex): ShopCatalogs {
+  return {
     sticker: new PackCatalog({ prisma: fastify.prisma, spec: stickerPackSpec(fastify.prisma) }),
     'glory-frame': new PackCatalog({ prisma: fastify.prisma, spec: gloryFramePackSpec({ index }) }),
     'capture-frame': new PackCatalog({ prisma: fastify.prisma, spec: captureFramePackSpec({ index }) }),
@@ -78,8 +83,12 @@ export async function packsShopRoutes(fastify: FastifyInstance, options: PacksSh
       ]),
     ),
     lens: lensPackCatalog(fastify).catalog,
-  });
-  const catalogs = options.catalogs ?? defaults();
+  };
+}
+
+export async function packsShopRoutes(fastify: FastifyInstance, options: PacksShopRoutesOptions = {}) {
+  const index = options.index ?? startupPackIndex();
+  const catalogs = options.catalogs ?? defaultShopCatalogs(fastify, index);
   const balance = options.balance ?? ((userId: string) => new MeeshSpend(fastify.prisma).balance(userId));
   const guard = packRouteGuard(fastify, { internalErrorMessage: 'Error handling the pack shop' });
 
