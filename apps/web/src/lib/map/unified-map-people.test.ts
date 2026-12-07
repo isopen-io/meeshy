@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { cardOverflow, cardRowMetrics, cardSignalsOpen, mountedAround, RAIL_ME, railEntries, railHandle, remainingMinutes, settledIndex, shownMotion } from './unified-map-people';
+import { bringOffered, cardOverflow, cardRowMetrics, cardSignalsOpen, mountedAround, personTrace, RAIL_ME, railEntries, railHandle, remainingMinutes, settledIndex, shownMotion } from './unified-map-people';
 
 /**
  * LE RAIL ET LA RANGÉE DE FICHES (#22652, miroir de `UnifiedMapRailModel`, `UnifiedMapCardRow` et
@@ -80,5 +80,47 @@ describe('derrière ⋯', () => {
 
   test('hors ligne, rien qui parte au réseau : l’itinéraire et le partage restent', () => {
     expect(cardOverflow({ circle: 'BLOOD', offline: true, sharesMineByDefault: false, canAskExtend: true })).toEqual(['directions', 'shareMine']);
+  });
+});
+
+describe('le trait de moi à la personne choisie (#22711, miroir de `UnifiedMapPersonTrace`)', () => {
+  const me = { latitude: 48.85, longitude: 2.35 };
+  const exact = { latitude: 48.86, longitude: 2.36, precision: 'exact' as const };
+
+  test('de ma position à la sienne telle que servie, la distance calculée sur l’appareil', () => {
+    const trace = personTrace({ person: exact, me });
+    expect(trace?.from).toEqual(me);
+    expect(trace?.to).toEqual({ latitude: 48.86, longitude: 2.36 });
+    expect(trace?.meters).toBeGreaterThan(1_300);
+    expect(trace?.meters).toBeLessThan(1_360);
+  });
+
+  test('sans ma position, ou sans personne choisie, aucun trait', () => {
+    expect(personTrace({ person: exact, me: null })).toBeNull();
+    expect(personTrace({ person: null, me })).toBeNull();
+  });
+
+  test('un partage flou n’a pas de trait : un chemin vers un point arrondi le ferait passer pour exact', () => {
+    expect(personTrace({ person: { ...exact, precision: 'neighborhood' }, me })).toBeNull();
+    expect(personTrace({ person: { ...exact, precision: 'city' }, me })).toBeNull();
+  });
+});
+
+describe('Bring sur la fiche (#22711, miroir de `UnifiedMapCardBring.isShown`)', () => {
+  const open = { available: true, perDay: 3, remainingToday: 2, resetsAt: null };
+
+  test('servi et disponible : offert ; illimité (Atome) : offert', () => {
+    expect(bringOffered({ availability: open, ringing: false })).toBe(true);
+    expect(bringOffered({ availability: { ...open, perDay: null, remainingToday: null }, ringing: false })).toBe(true);
+  });
+
+  test('épuisé : absent, sauf pendant que le Bring envoyé sonne encore', () => {
+    expect(bringOffered({ availability: { ...open, remainingToday: 0 }, ringing: false })).toBe(false);
+    expect(bringOffered({ availability: { ...open, remainingToday: 0 }, ringing: true })).toBe(true);
+  });
+
+  test('non servi, ou fermé par la passerelle : absent, sans cadenas', () => {
+    expect(bringOffered({ availability: null, ringing: false })).toBe(false);
+    expect(bringOffered({ availability: { ...open, available: false }, ringing: true })).toBe(false);
   });
 });

@@ -43,12 +43,7 @@ struct KernelHomeView: View {
                 .accessibilityHidden(true)
             Text(KernelCategoryLabel.title(category))
             Spacer()
-            if model.mode(of: category) == .ownCode && !model.isReadable(category) {
-                Image(systemName: "lock.fill").foregroundStyle(.secondary)
-                    .accessibilityLabel(String(localized: "kernel.category.ownCode", defaultValue: "Code propre"))
-            } else {
-                Text("\(model.count(of: category))").foregroundStyle(.secondary).monospacedDigit()
-            }
+            Text("\(model.count(of: category))").foregroundStyle(.secondary).monospacedDigit()
         }
     }
 }
@@ -61,11 +56,12 @@ struct KernelCategoryView: View {
     @State private var viewing: KernelEntry?
     @State private var leaving: KernelEntry?
     @State private var adding = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Group {
             if !model.isReadable(category) {
-                KernelUnlockView(model: model, info: KernelLockInfo(failures: 0, attemptsBeforeNextConsequence: 0, nextConsequenceIsDestroy: false, nextPause: 0, nextFailureDestroys: false), category: category) {
+                KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { dismiss() }) {
                     Task { await model.loadEntries(category) }
                 }
             } else if (model.entries[category] ?? []).isEmpty {
@@ -81,12 +77,12 @@ struct KernelCategoryView: View {
         .task { if model.isReadable(category) { await model.loadEntries(category) } }
         .sheet(item: $viewing) { KernelViewerView(model: model, entry: $0) }
         .sheet(isPresented: $adding, onDismiss: { Task { await model.loadEntries(category) } }) { KernelAddView(model: model) }
-        .confirmationDialog(String(localized: "kernel.leave.title", defaultValue: "Ce fichier quitte ton Kernel"),
+        .confirmationDialog(exitNotice?.title ?? "",
                             isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
                             titleVisibility: .visible) {
             Button(String(localized: "kernel.leave.confirm", defaultValue: "Envoyer une copie")) { pick() }
         } message: {
-            Text(String(localized: "kernel.leave.body", defaultValue: "Ton correspondant en recevra une copie. Dans une conversation qui n'est pas chiffrée de bout en bout, le serveur Meeshy pourra la lire."))
+            Text(exitNotice?.body ?? "")
         }
     }
 
@@ -124,12 +120,21 @@ struct KernelCategoryView: View {
         if case .pick = mode { leaving = entry } else { viewing = entry }
     }
 
+    private var exitNotice: KernelExitNotice? {
+        guard case .pick(let exit, _) = mode else { return nil }
+        return exit
+    }
+
     private func pick() {
-        guard let entry = leaving, case .pick(let onPick) = mode else { return }
+        guard let entry = leaving, case .pick(_, let onPick) = mode else { return }
         leaving = nil
         Task {
-            guard let data = try? await model.content(of: entry) else { return }
-            onPick(KernelPickedItem(data: data, name: entry.manifest.name, mimeType: entry.manifest.mimeType))
+            do {
+                let data = try await model.content(of: entry)
+                onPick(KernelPickedItem(data: data, name: entry.manifest.name, mimeType: entry.manifest.mimeType))
+            } catch {
+                model.handle(error)
+            }
         }
     }
 }

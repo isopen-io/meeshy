@@ -47,7 +47,7 @@ export const TYPE_GLYPH: Readonly<Record<ContentKind, GlyphShape>> = {
 };
 
 const AVATAR_SIDE = 20;
-const STAT_GLYPH_SIDE = 17;
+const STAT_GLYPH_SIDE = 14;
 
 const contained = (event: MouseEvent) => event.stopPropagation();
 

@@ -1,17 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import type { RelationLevel } from '@meeshy/shared/types/relation';
 
 import { nearbyDensityQueryOptions, nearbyPublicationsQueryOptions, nearbyRequestFrame, type NearbyDeps } from '@/lib/api/nearby-publications';
 import { appQueryClient } from '@/lib/api/query-client';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { densityCellSize, loadsPublications, publicationsNearestFirst, viewRadiusKm, type PublicationKind, type PublicationMode, type PublicationRow } from '@/lib/map/publications';
+import { densityCellSize, formatDistance, loadsPublications, publicationsNearestFirst, viewRadiusKm, type PublicationKind, type PublicationMode, type PublicationRow } from '@/lib/map/publications';
 import { screenPoint, type GeoPoint, type MapView } from '@/lib/map/slippy';
+import type { PersonTrace } from '@/lib/map/unified-map-people';
+import { relationLevelTint } from '@/lib/relations/level-labels';
 import { browserOwnLastPosition, type OwnLastPosition } from '@/lib/shared-locations/own-last-position';
 import { initialsOf } from '@/lib/view/conversation';
 
 import { Avatar } from './avatar';
+import { GlyphSvg } from './glyph';
+import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
 import { MeeshyMapPin } from './kit/meeshy-map-pin';
+import { MeeshyMapTrace } from './kit/meeshy-map-trace';
 
 /**
  * **LES COUCHES DE LA CARTE AU-DELÀ DES PERSONNES** (#21566, #21568) — les publications proches (densité, épingles,
@@ -74,6 +80,27 @@ export function useOwnPosition(locate: () => Promise<OwnLastPosition | null> = b
     };
   }, [locate]);
   return state;
+}
+
+/**
+ * Le trait de moi à la personne choisie (#22711, iso `UnifiedMapPeoplePins.traceLayer` d'iOS) : sous les épingles, de
+ * mon point au sien tel que servi, sa distance dite dans la langue de l'APPLICATION. Muet au lecteur d'écran : la
+ * fiche la dit déjà. Ne reçoit le toucher d'aucune épingle.
+ */
+export function MapPersonTrace({ language, trace, view, circle }: { readonly language: InterfaceLanguage; readonly trace: PersonTrace; readonly view: MapView; readonly circle: RelationLevel | undefined }) {
+  const label = translateCircles(language, 'map.zone.fromMe', { distance: formatDistance(language, trace.meters) });
+  return (
+    <span aria-hidden="true" data-unified-map-trace="" className="pointer-events-none absolute inset-0">
+      <MeeshyMapTrace
+        label={label}
+        kind="link"
+        tint={circle === undefined ? 'var(--color-brand)' : relationLevelTint(circle)}
+        points={[screenPoint(trace.from, view), screenPoint(trace.to, view)]}
+        midCaption={label}
+        midGlyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={14} />}
+      />
+    </span>
+  );
 }
 
 const SELF_PIN_SIZE = 48;
