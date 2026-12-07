@@ -236,7 +236,7 @@ private struct ProfilePhoneSection: View {
                                             tint: request.tint)
             }
             if circle.offersBattery {
-                // « Demander un relevé » réveille son téléphone : injoignable depuis plusieurs minutes, il ne
+                // « Tu as la charge ? » réveille son téléphone : injoignable depuis plusieurs minutes, il ne
                 // répondrait pas, la rangée ne se propose pas (#20241).
                 ProfileBatteryRow(userId: request.userId, displayName: request.displayName,
                                   canPull: ProfileBatteryPullOffer.offers(canPull: circle.offersBatteryPull,

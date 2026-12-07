@@ -11,6 +11,12 @@ import MeeshyUI
 struct RootNotificationNavigator {
     let router: Router
     let conversationOpener: RootConversationOpener
+    /// « Tu as la charge ? » touchée dans la liste : la modale de réponse (ou « Cette demande n'existe plus »).
+    var openBatteryAsk: @MainActor (BatteryAsked) -> Void = { RootNotificationNavigator.openLiveBatteryAsk($0) }
+
+    static func openLiveBatteryAsk(_ ask: BatteryAsked) {
+        Task { await BatteryAskCenter.live.open(ask) }
+    }
 
     typealias NotificationNavContext = RootView.NotificationNavContext
 
@@ -123,7 +129,7 @@ struct RootNotificationNavigator {
              .friendAccepted, .contactAccepted, .legacyFriendAccepted,
              .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceBatteryAsk, .deviceUnreachable,
              .inactivityAlert, .legacyStatusUpdate:
-            if let senderId = ctx.senderId {
+            if let ask = ctx.batteryAsk { openBatteryAsk(ask) } else if let senderId = ctx.senderId {
                 router.presentProfileSheet(ProfileSheetUser(userId: senderId, username: ctx.senderUsername ?? senderId))
             }
 

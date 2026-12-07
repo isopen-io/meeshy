@@ -65,6 +65,15 @@ export interface RecordOrReturnArgs<T> {
    * can refetch it on replay.
    */
   readonly op: () => Promise<T & { id: string }>;
+  /**
+   * Appelée juste avant `op()` quand la réservation REPRISE était abandonnée :
+   * un écrivain précédent est mort (ou a échoué à conclure) sans rendre de
+   * résultat, et ce qu'il a pu écrire AVANT de disparaître est inconnu. Une
+   * route dont l'annonce suit l'écriture ne peut alors pas conclure d'une
+   * comparaison « avant / après » que rien n'a changé : la ligne lue porte
+   * peut-être déjà l'écriture de l'écrivain mort.
+   */
+  readonly onReclaimed?: () => void;
 }
 
 /**
@@ -171,7 +180,7 @@ export class MutationLogService {
   async recordOrReturn<T>(
     args: RecordOrReturnArgs<T>
   ): Promise<T & { id: string }> {
-    const { userId, clientMutationId, kind, op } = args;
+    const { userId, clientMutationId, kind, op, onReclaimed } = args;
     const where = { userId_clientMutationId: { userId, clientMutationId } };
     const select = { resultId: true, kind: true, createdAt: true } as const;
 
@@ -181,12 +190,14 @@ export class MutationLogService {
       if (verdict === 'inFlight') throw new MutationInFlight(existing.kind);
       if (verdict === 'concluded') throw new MutationLogDuplicate(existing.resultId, existing.kind);
       await this.reclaim(where, kind);
+      onReclaimed?.();
     } else {
       // RÉSERVATION. L'index unique `(userId, clientMutationId)` est l'arbitre :
       // de deux requêtes concurrentes, une seule sort d'ici, l'autre part sur le
       // chemin doublon. C'est ce que la lecture seule ne pouvait pas garantir.
       const reserved = await this.reserve({ userId, clientMutationId, kind, where, select });
-      if (!reserved) {
+      if (reserved === 'reclaimed') onReclaimed?.();
+      if (reserved === 'lost') {
         const winner = await this.prisma.mutationLog.findUnique({ where, select });
         if (winner && MutationLogService.verdict(winner) === 'inFlight') throw new MutationInFlight(winner.kind);
         throw new MutationLogDuplicate(winner?.resultId ?? null, winner?.kind ?? kind);
@@ -209,8 +220,9 @@ export class MutationLogService {
   }
 
   /**
-   * Rend `true` si CETTE requête a posé la réservation, `false` si une
-   * jumelle l'avait déjà posée. Toute autre erreur remonte.
+   * Rend `'created'` si CETTE requête a posé la réservation, `'reclaimed'` si
+   * elle a repris une réservation abandonnée, `'lost'` si une jumelle l'avait
+   * déjà posée. Toute autre erreur remonte.
    */
   private async reserve(args: {
     userId: string;
@@ -218,7 +230,7 @@ export class MutationLogService {
     kind: string;
     where: { userId_clientMutationId: { userId: string; clientMutationId: string } };
     select: { resultId: true; kind: true; createdAt: true };
-  }): Promise<boolean> {
+  }): Promise<'created' | 'reclaimed' | 'lost'> {
     try {
       await this.prisma.mutationLog.create({
         data: {
@@ -227,7 +239,7 @@ export class MutationLogService {
           kind: args.kind,
         },
       });
-      return true;
+      return 'created';
     } catch (err) {
       if (!isUniqueViolation(err)) throw err;
       // Une réservation ABANDONNÉE se reprend : sans cela, un processus mort
@@ -236,9 +248,9 @@ export class MutationLogService {
       const row = await this.prisma.mutationLog.findUnique({ where: args.where, select: args.select });
       if (row && MutationLogService.verdict(row) === 'abandoned') {
         await this.reclaim(args.where, args.kind);
-        return true;
+        return 'reclaimed';
       }
-      return false;
+      return 'lost';
     }
   }
 

@@ -7,9 +7,19 @@ private final class MemoryBatteryPersistence: BatteryStatePersisting, @unchecked
 
     init(_ states: [BatteryReaderState] = []) { stored = states }
 
+    private var storedAnswers: [BatteryReaderState] = []
+
     var saved: [BatteryReaderState] { lock.withLock { stored } }
+    var savedAnswers: [BatteryReaderState] { lock.withLock { storedAnswers } }
     func load() -> [BatteryReaderState] { lock.withLock { stored } }
     func save(_ states: [BatteryReaderState]) { lock.withLock { stored = states } }
+    func loadAnswered() -> [BatteryReaderState] { lock.withLock { storedAnswers } }
+    func saveAnswered(_ states: [BatteryReaderState]) { lock.withLock { storedAnswers = states } }
+}
+
+private final class StepClock: @unchecked Sendable {
+    var now: Date
+    init(_ now: Date) { self.now = now }
 }
 
 /// L'état de la batterie des autres, cache d'abord (#14147) : servi tout de suite, effacé par `battery:cleared`,
@@ -69,5 +79,89 @@ final class BatteryStateStoreTests: XCTestCase {
         sut.reset()
         XCTAssertTrue(sut.states.isEmpty)
         XCTAssertTrue(persistence.saved.isEmpty)
+    }
+
+    // MARK: - Niveau répondu (« Tu as la charge ? »)
+
+    private func makeClockedSUT() -> (BatteryStateStore, MemoryBatteryPersistence, StepClock) {
+        let persistence = MemoryBatteryPersistence()
+        let clock = StepClock(self.clock)
+        return (BatteryStateStore(persistence: persistence, now: { clock.now }), persistence, clock)
+    }
+
+    func test_reconcile_answeredLevelAbsentFromSnapshot_staysOnTheAvatar() {
+        let (sut, _, _) = makeClockedSUT()
+        sut.applyAnswered(state("u1", level: 64))
+        sut.reconcile(with: [])
+        XCTAssertEqual(sut.state(for: "u1")?.level, 64)
+    }
+
+    func test_cleared_answeredLevelWithinHold_isErasedToo() {
+        let (sut, _, _) = makeClockedSUT()
+        sut.applyAnswered(state("u1", level: 64))
+        sut.apply(BatteryCleared(userId: "u1"))
+        XCTAssertNil(sut.state(for: "u1"))
+    }
+
+    func test_replace_withNothing_keepsTheAnsweredLevel() {
+        let (sut, _, _) = makeClockedSUT()
+        sut.applyAnswered(state("u1", level: 64))
+        sut.replace(userId: "u1", with: nil)
+        XCTAssertEqual(sut.state(for: "u1")?.level, 64)
+    }
+
+    func test_reconcile_fresherStateForThatUser_replacesTheAnsweredLevel() {
+        let (sut, _, _) = makeClockedSUT()
+        sut.applyAnswered(state("u1", level: 64))
+        sut.reconcile(with: [state("u1", level: 12, at: 60)])
+        XCTAssertEqual(sut.state(for: "u1")?.level, 12)
+        sut.reconcile(with: [])
+        XCTAssertNil(sut.state(for: "u1"))
+    }
+
+    func test_reconcile_olderStateForThatUser_keepsTheAnsweredLevel() {
+        let (sut, _, _) = makeClockedSUT()
+        sut.applyAnswered(state("u1", level: 64))
+        sut.reconcile(with: [state("u1", level: 12, at: -60)])
+        XCTAssertEqual(sut.state(for: "u1")?.level, 64)
+    }
+
+    func test_changed_fresherState_releasesTheAnsweredLevel() {
+        let (sut, _, _) = makeClockedSUT()
+        sut.applyAnswered(state("u1", level: 64))
+        sut.apply(BatteryChanged(userId: "u1", state: state("u1", level: 18, at: 30)))
+        sut.apply(BatteryCleared(userId: "u1"))
+        XCTAssertNil(sut.state(for: "u1"))
+    }
+
+    func test_reconcile_answeredLevelPastThirtyMinutes_isErased() {
+        let (sut, _, clock) = makeClockedSUT()
+        sut.applyAnswered(state("u1", level: 64))
+        clock.now = self.clock.addingTimeInterval(BatteryStateStore.answeredHold - 1)
+        sut.reconcile(with: [])
+        XCTAssertEqual(sut.state(for: "u1")?.level, 64)
+        clock.now = self.clock.addingTimeInterval(BatteryStateStore.answeredHold + 1)
+        XCTAssertNil(sut.state(for: "u1"))
+        sut.reconcile(with: [])
+        XCTAssertNil(sut.states["u1"])
+    }
+
+    func test_init_answeredLevelSurvivesAColdStart_thenAResync() {
+        let (first, persistence, _) = makeClockedSUT()
+        first.applyAnswered(state("u1", level: 64))
+        let clock = self.clock
+        let relaunched = BatteryStateStore(persistence: persistence, now: { clock })
+        relaunched.reconcile(with: [])
+        XCTAssertEqual(relaunched.state(for: "u1")?.level, 64)
+        XCTAssertEqual(persistence.savedAnswers.map(\.userId), ["u1"])
+    }
+
+    func test_reset_forgetsTheAnsweredLevelToo() {
+        let (sut, persistence, _) = makeClockedSUT()
+        sut.applyAnswered(state("u1", level: 64))
+        sut.reset()
+        sut.reconcile(with: [])
+        XCTAssertNil(sut.state(for: "u1"))
+        XCTAssertTrue(persistence.savedAnswers.isEmpty)
     }
 }

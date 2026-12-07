@@ -311,6 +311,9 @@ extension UserProfileSheet {
             ProfileHeroSignals(userId: isIdentityMuted || isCurrentUser ? nil : resolvedUserId, avatarSize: size,
                                tint: accentTint)
         }
+        .overlay(alignment: .topLeading) {
+            ProfileHeroBatteryBadge(userId: isIdentityMuted || isCurrentUser ? nil : resolvedUserId, avatarSize: size)
+        }
         .bounceOnAppear()
         .onTapGesture {
             openFullscreenImage(url: shownAvatarURL, fallback: avatarName)

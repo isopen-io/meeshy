@@ -47,6 +47,74 @@ final class BatteryAskContractTests: XCTestCase {
         XCTAssertNil(event.askerBattery)
     }
 
+    // MARK: - La ligne de la liste des notifications
+
+    private func listRow(metadata: String, actor: String = #"{"id":"aaaaaaaaaaaaaaaaaaaaaaaa","username":"jacques","displayName":"Jacques","avatar":"https://x/a.png"}"#,
+                         type: String = "device_battery_ask") throws -> APINotification {
+        try decode(APINotification.self, """
+        {"id":"n1","userId":"me","type":"\(type)","priority":"high","title":"Jacques demande si tu as la charge",
+         "content":"Réponds oui ou non","actor":\(actor),"context":{},
+         "metadata":\(metadata),
+         "state":{"isRead":false,"readAt":null,"createdAt":"2026-12-06T10:00:00.000Z","expiresAt":"2026-12-06T10:15:00.000Z"}}
+        """)
+    }
+
+    func test_listRow_decodesTheAsk_theAskerAndHisBattery() throws {
+        let row = try listRow(metadata: """
+        {"action":"view_profile","userId":"aaaaaaaaaaaaaaaaaaaaaaaa","batteryKind":"ask","askId":"\(askId)","level":42,"charging":true}
+        """)
+
+        let ask = try XCTUnwrap(BatteryAsked(notification: row))
+
+        XCTAssertEqual(ask.askId, askId)
+        XCTAssertEqual(ask.asker.id, "aaaaaaaaaaaaaaaaaaaaaaaa")
+        XCTAssertEqual(ask.asker.name, "Jacques")
+        XCTAssertEqual(ask.asker.avatar, "https://x/a.png")
+        XCTAssertEqual(ask.askedAt, WireDate.date(from: "2026-12-06T10:00:00.000Z"))
+        XCTAssertEqual(ask.askerBattery?.level, 42)
+        XCTAssertEqual(ask.askerBattery?.charging, true)
+    }
+
+    func test_listRow_withoutLevel_hasNoBattery_andChargingAsTextIsRead() throws {
+        let bare = try listRow(metadata: #"{"userId":"aaaaaaaaaaaaaaaaaaaaaaaa","askId":"\#(askId)"}"#)
+        let textual = try listRow(metadata: #"{"userId":"aaaaaaaaaaaaaaaaaaaaaaaa","askId":"\#(askId)","level":10,"charging":"true"}"#)
+
+        XCTAssertNil(BatteryAsked(notification: bare)?.askerBattery)
+        XCTAssertEqual(BatteryAsked(notification: textual)?.askerBattery?.charging, true)
+    }
+
+    func test_listRow_withoutAskId_orOfAnotherType_isNotAnAsk() throws {
+        let noAsk = try listRow(metadata: #"{"userId":"aaaaaaaaaaaaaaaaaaaaaaaa","level":42}"#)
+        let answer = try listRow(metadata: #"{"userId":"aaaaaaaaaaaaaaaaaaaaaaaa","askId":"\#(askId)"}"#, type: "device_battery")
+
+        XCTAssertNil(BatteryAsked(notification: noAsk))
+        XCTAssertNil(BatteryAsked(notification: answer))
+    }
+
+    func test_listRow_isExpiredAfterTheTtlFromItsCreation() throws {
+        let row = try listRow(metadata: #"{"userId":"aaaaaaaaaaaaaaaaaaaaaaaa","askId":"\#(askId)"}"#)
+        let ask = try XCTUnwrap(BatteryAsked(notification: row))
+        let created = try XCTUnwrap(WireDate.date(from: "2026-12-06T10:00:00.000Z"))
+
+        XCTAssertFalse(ask.isExpired(at: created.addingTimeInterval(60)))
+        XCTAssertTrue(ask.isExpired(at: created.addingTimeInterval(BatteryContract.askTtl + 1)))
+    }
+
+    func test_socketRow_readsTheSameAsk() throws {
+        let event = try decode(SocketNotificationEvent.self, """
+        {"id":"n1","userId":"me","type":"device_battery_ask","title":"t","content":"c",
+         "actor":{"id":"aaaaaaaaaaaaaaaaaaaaaaaa","username":"jacques","displayName":"Jacques","avatar":null},
+         "metadata":{"userId":"aaaaaaaaaaaaaaaaaaaaaaaa","askId":"\(askId)","level":30,"charging":false},
+         "state":{"isRead":false,"readAt":null,"createdAt":"2026-12-06T10:00:00.000Z"}}
+        """)
+
+        let ask = try XCTUnwrap(BatteryAsked(notification: event.toAPINotification(createdAt: "2026-12-06T09:00:00.000Z")))
+
+        XCTAssertEqual(ask.askId, askId)
+        XCTAssertEqual(ask.askerBattery?.level, 30)
+        XCTAssertEqual(ask.askedAt, WireDate.date(from: "2026-12-06T10:00:00.000Z"))
+    }
+
     func test_asked_withoutAskId_isRefused() {
         XCTAssertThrowsError(try decode(BatteryAsked.self, """
         {"askId":"","askedAt":"2026-12-06T10:00:00.000Z","asker":{"id":"a","username":"j"},"askerBattery":null}
