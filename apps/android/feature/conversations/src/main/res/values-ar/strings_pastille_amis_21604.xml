@@ -2,4 +2,5 @@
 <resources>
     <string name="conversations_header_friends_duo_invited">، دعوة ثنائية</string>
     <string name="conversations_header_friends_duo_play">، ثنائيك بانتظارك</string>
+    <string name="conversations_header_friends_streak">، شعلة صداقة تنتظرك اليوم</string>
 </resources>

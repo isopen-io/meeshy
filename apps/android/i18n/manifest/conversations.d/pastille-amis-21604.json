@@ -11,6 +11,10 @@
         {
           "androidName": "conversations_header_friends_duo_play",
           "status": "android-only"
+        },
+        {
+          "androidName": "conversations_header_friends_streak",
+          "status": "android-only"
         }
       ]
     }

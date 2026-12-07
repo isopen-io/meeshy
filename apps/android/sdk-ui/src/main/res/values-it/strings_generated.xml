@@ -281,6 +281,8 @@
     <string name="frame_usage_rankDivisionOnly">Solo rango %1$s %2$s</string>
     <string name="frame_usage_rankOnly">Solo rango %1$s</string>
     <string name="frame_usage_videoOnly">Solo video</string>
+    <string name="friend_flame_days">Fiamma di %1$s giorni</string>
+    <string name="friend_flame_days_one">Fiamma di %1$s giorno</string>
     <string name="fullscreen_back">Indietro</string>
     <string name="fullscreen_close">Chiudi</string>
     <string name="fullscreen_pause">Pausa</string>
@@ -314,6 +316,10 @@
     <string name="kit_progress_ring_countdown_over">terminato</string>
     <string name="language_strip_more">Altre lingue</string>
     <string name="lentille_mode_menu_selected">selezionato</string>
+    <string name="listening_category_browsing">Naviga</string>
+    <string name="listening_category_music">Ascolta musica</string>
+    <string name="listening_category_video">Guarda un video</string>
+    <string name="listening_spoken">In questo momento: %1$s</string>
     <string name="live_location_sharing_by">%1$s sta condividendo la posizione</string>
     <string name="live_location_stop">Interrompi</string>
     <string name="location_fullscreen_directions">Itinerario</string>

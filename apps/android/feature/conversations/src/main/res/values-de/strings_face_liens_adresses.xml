@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_face_address_new_title">Neue Adresse</string>
+    <string name="links_face_address_edit_title">Adresse bearbeiten</string>
+    <string name="links_face_address_field_title">Titel</string>
+    <string name="links_face_address_field_title_placeholder">Meine Musik</string>
+    <string name="links_face_address_field_url">Adresse</string>
+    <string name="links_face_address_field_url_placeholder">deine-seite.de</string>
+    <string name="links_face_address_url_invalid">Eine öffentliche Webadresse, http oder https</string>
+    <string name="links_face_address_title_invalid">1 bis 24 Zeichen, ohne Markup</string>
+    <string name="links_face_address_glyph">Symbol</string>
+    <string name="links_face_address_circle">Wer sie sieht</string>
+    <string name="links_face_address_shown">Auf meinem Profil anzeigen</string>
+    <string name="links_face_address_save">Speichern</string>
+    <string name="links_face_address_add">Adresse hinzufügen</string>
+    <string name="links_face_address_manage">Meine Adressen bearbeiten</string>
+    <string name="links_face_address_done">Fertig</string>
+    <string name="links_face_address_empty">Füge deine Website, deine Musik, deine Fotos hinzu</string>
+    <string name="links_face_address_pending">wird gesendet…</string>
+    <string name="links_face_address_hide_a11y">%1$s auf meinem Profil ausblenden</string>
+    <string name="links_face_address_show_a11y">%1$s auf meinem Profil anzeigen</string>
+    <string name="links_face_address_edit_a11y">%1$s bearbeiten</string>
+    <string name="links_face_address_delete_a11y">%1$s löschen</string>
+    <string name="links_face_address_delete">Löschen</string>
+    <string name="links_face_address_delete_confirm">„%1$s“ von deinem Profil entfernen?</string>
+    <string name="links_face_address_move_up">Nach oben</string>
+    <string name="links_face_address_move_down">Nach unten</string>
+    <string name="links_face_address_move_to_start">Ganz nach oben</string>
+    <string name="links_face_address_move_to_end">Ganz nach unten</string>
+    <string name="links_face_address_moved">%1$s, Position %2$d von %3$d</string>
+    <string name="links_face_address_error_invalid">Diese Adresse oder dieser Titel ist ungültig.</string>
+    <string name="links_face_address_error_still_sending">Diese Adresse wird noch gesendet. Versuche es gleich noch einmal.</string>
+    <string name="links_face_address_error_limit">Du kannst höchstens 12 Adressen haben.</string>
+    <string name="links_face_address_error_rejected">Das hat nicht geklappt. Deine Adressen sind wie vorher.</string>
+    <string name="links_face_glyph_site">Website</string>
+    <string name="links_face_glyph_music">Musik</string>
+    <string name="links_face_glyph_photos">Fotos</string>
+    <string name="links_face_glyph_videos">Videos</string>
+    <string name="links_face_glyph_shop">Shop</string>
+    <string name="links_face_glyph_contact">Kontakt</string>
+    <string name="links_face_glyph_agenda">Agenda</string>
+    <string name="links_face_glyph_favorite">Favorit</string>
+</resources>
