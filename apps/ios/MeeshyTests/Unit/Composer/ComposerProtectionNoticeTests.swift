@@ -74,7 +74,10 @@ final class ComposerProtectionNoticeTests: XCTestCase {
 
     func test_laBande_estMonteeAuDessusDuChamp() throws {
         let layout = try Self.source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
-        guard let band = layout.range(of: "ComposerProtectionNoticeBand("),
+        let fieldBand = try Self.source("Meeshy/Features/Main/Components/ComposerFieldBand.swift")
+        XCTAssertTrue(fieldBand.contains("ComposerProtectionNoticeBand(armed: armed"),
+                      "La bande au-dessus du champ porte le détail de protection.")
+        guard let band = layout.range(of: "ComposerFieldBand("),
               let field = layout.range(of: "                        textInputField\n") else {
             return XCTFail("La bande du détail n'est pas montée dans la rangée du champ.")
         }
