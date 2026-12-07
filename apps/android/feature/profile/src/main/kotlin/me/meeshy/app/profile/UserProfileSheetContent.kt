@@ -60,6 +60,7 @@ import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.profile.ProfileFullscreenImage
 import me.meeshy.ui.profile.ProfileFullscreenImageViewer
 import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.layout.VisibleSpacedColumn
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -194,12 +195,12 @@ internal fun ProfileSheetLoadedContent(
                     return@LazyColumn
                 }
                 item(key = "tab-content", contentType = "tab-content") {
-                    Column(
+                    VisibleSpacedColumn(
+                        space = MeeshySpacing.lg,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = MeeshySpacing.xl)
                             .padding(top = MeeshySpacing.lg),
-                        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
                     ) {
                         // La Vitrine ne lit que les épisodes en direct de la personne (batterie, injoignable) ; ses
                         // interrupteurs de partage vivent sur la face Actions, comme sur iOS (#21930).

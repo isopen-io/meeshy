@@ -3,6 +3,12 @@ import type { ComposerAttachCatalogSlice } from './catalog-fr-composer-attach';
 /** The composer's attachment drawer and « Mes stickers » (#7938) — see `catalog-fr-composer-attach.ts`. */
 const ptComposerAttach = {
   'composer.attach.group': 'Tipos de anexo',
+  'composer.refused.right': '“{name}”: você não pode enviar este tipo de anexo aqui',
+  'composer.refused.tooLarge': '“{name}” passa de {max} MB, pesado demais para enviar',
+  'composer.refused.count': 'No máximo {max} anexos por mensagem',
+  'composer.refused.duplicate': '“{name}” já está anexado — o mesmo arquivo não é enviado duas vezes',
+  'composer.attach.count.one': '{count} anexo',
+  'composer.attach.count.other': '{count} anexos',
   'composer.attach.photo': 'Fotos',
   'composer.attach.photo.action': 'Escolher fotos',
   'composer.attach.camera': 'Câmera',
