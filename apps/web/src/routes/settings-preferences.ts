@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { performPreferenceEdit, type PreferenceActionDeps } from '@/lib/api/app-preferences-actions';
-import { appPreferencesQueryOptions, type PreferencesPatch } from '@/lib/api/app-preferences';
+import { appPreferencesQueryOptions, withPreferenceDefaults, type PreferencesPatch } from '@/lib/api/app-preferences';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore, type SessionUser } from '@/lib/api/session';
@@ -47,7 +47,7 @@ export function useSettingsPreferences(language: InterfaceLanguage) {
   }, [notice]);
 
   const view: PreferencesView =
-    query.data !== undefined ? { kind: 'ready', preferences: query.data } : query.status === 'error' ? { kind: 'error' } : { kind: 'loading' };
+    query.data !== undefined ? { kind: 'ready', preferences: withPreferenceDefaults(query.data) } : query.status === 'error' ? { kind: 'error' } : { kind: 'loading' };
 
   const reportOutcome = (outcome: PreferenceOutcome) => {
     if (outcome.status !== 'saved') setNotice(translate(language, notices[outcome.status]));
