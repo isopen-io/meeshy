@@ -105,9 +105,20 @@ struct AvatarBatteryOverlay: ViewModifier {
         content.overlay(alignment: .topLeading) {
             if userId != nil {
                 BatteryLiveGlyph(userId: userId, avatarSize: avatarSize)
-                    .offset(x: -avatarSize * 0.08, y: -avatarSize * 0.04)
-                    .allowsHitTesting(false)
+                    .modifier(AvatarBatteryPlacement(avatarSize: avatarSize))
             }
         }
+    }
+}
+
+/// La place de l'icône sur un avatar : le coin haut de début, débordant un peu du cercle, sans prendre le toucher.
+/// Partagée par l'icône qui s'abonne elle-même et par celle d'une ligne qui reçoit l'état en valeur (ligne d'ami).
+struct AvatarBatteryPlacement: ViewModifier {
+    let avatarSize: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: -avatarSize * 0.08, y: -avatarSize * 0.04)
+            .allowsHitTesting(false)
     }
 }

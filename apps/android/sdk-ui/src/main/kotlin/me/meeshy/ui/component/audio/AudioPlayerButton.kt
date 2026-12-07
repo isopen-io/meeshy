@@ -1,6 +1,6 @@
 package me.meeshy.ui.component.audio
 
-import androidx.compose.animation.AnimatedContent
+import me.meeshy.ui.motion.QuietAnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -91,7 +91,7 @@ public fun AudioPlayerButton(
                 glyphTint = Color.White,
                 enabled = availability !is AudioAvailability.Downloading,
             ) { glyphSize ->
-                AnimatedContent(
+                QuietAnimatedContent(
                     targetState = glyph,
                     transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
                     contentAlignment = Alignment.Center,

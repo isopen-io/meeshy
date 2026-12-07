@@ -336,6 +336,16 @@ class ContactsListViewModelTest {
     }
 
     @Test
+    fun `the roster is unsettled before any answer and settled once the network has answered, even empty (#22531)`() = runTest {
+        assertThat(ContactsListUiState().rosterSettled).isFalse()
+
+        val vm = viewModel(received = emptyList())
+
+        assertThat(vm.state.value.friends).isEmpty()
+        assertThat(vm.state.value.rosterSettled).isTrue()
+    }
+
+    @Test
     fun `loads accepted friends online-first on init`() = runTest {
         val vm = viewModel(
             received = listOf(
