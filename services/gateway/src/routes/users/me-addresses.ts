@@ -63,7 +63,8 @@ export async function meAddressRoutes(fastify: FastifyInstance) {
   const announced = <T>(userId: string, outcome: Outcome<T>): Outcome<T> => {
     if (outcome.ok === true) {
       // #19399 — mes AUTRES appareils relisent mes adresses : `profile:updated` sur `user:<moi>` seulement.
-      void announceOwnProfileExtras(fastify, { userId, addressesUpdatedAt: new Date().toISOString() });
+      void announceOwnProfileExtras(fastify, { userId, addressesUpdatedAt: new Date().toISOString() })
+        .catch((error: unknown) => logWarn(fastify.log, '[me/addresses] profile:updated announce failed', error));
       void announceProfileChanged(fastify, { userId })
         .catch((error: unknown) => logWarn(fastify.log, '[me/addresses] profile-changed announce failed', error));
     }
