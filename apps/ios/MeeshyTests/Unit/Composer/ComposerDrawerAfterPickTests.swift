@@ -1,4 +1,5 @@
 import XCTest
+import MeeshyUI
 @testable import Meeshy
 
 /// **Le panneau du (+) reste ouvert pendant qu'on choisit** (#22110, tranche de
@@ -24,6 +25,53 @@ final class ComposerDrawerAfterPickTests: XCTestCase {
         XCTAssertFalse(code.contains("ComposerDrawerAfterPick"), "Plus aucune tuile ne referme le tiroir.")
     }
 
+    // MARK: - Ce qu'un onglet montre (#22694)
+
+    /// Un hôte qui sert l'onglet en ligne le montre dans le panneau, avant toute porte.
+    func test_route_tabServedInline_showsTheInlinePage() {
+        for tab in [ComposerDrawerTab.gallery, .files, .poll, .location, .contact, .meeshy] {
+            XCTAssertEqual(ComposerDrawerPageRoute.route(tab, servedInline: true), .inline, "\(tab)")
+        }
+    }
+
+    /// Un hôte sans vues en ligne (commentaires, story, réponse à un média) garde chaque porte.
+    func test_route_hostWithoutInlinePages_keepsEveryDoor() {
+        for tab in [ComposerDrawerTab.gallery, .files, .poll, .location, .contact, .meeshy] {
+            XCTAssertEqual(ComposerDrawerPageRoute.route(tab, servedInline: false), .door, "\(tab)")
+        }
+    }
+
+    func test_route_recentsStickersEmoji_carryTheirOwnContent() {
+        for tab in [ComposerDrawerTab.recents, .stickers, .emoji] {
+            XCTAssertEqual(ComposerDrawerPageRoute.route(tab, servedInline: true), .content, "\(tab)")
+            XCTAssertEqual(ComposerDrawerPageRoute.route(tab, servedInline: false), .content, "\(tab)")
+        }
+    }
+
+    /// Sondage et Position gardent leur porte tant que le panneau ne cède pas
+    /// au clavier qu'ouvrent leurs champs : en ligne, le clavier montait
+    /// par-dessus le panneau et la question ne se tapait plus.
+    func test_conversation_servesContactAndMeeshyInline_andKeepsTheDoorForPollAndLocation() {
+        XCTAssertEqual(ComposerDrawerInlinePages.conversationTabs, [.contact, .meeshy])
+    }
+
+    /// Une vue en ligne se ferme vers le panneau, jamais vers l'écran qui le porte.
+    @MainActor
+    func test_inlineClose_withAPanelHost_closesThePanel_notTheScreen() {
+        var panelClosed = false
+        var screenDismissed = false
+        MeeshySheetClose.perform(host: { panelClosed = true }, system: { screenDismissed = true })
+        XCTAssertTrue(panelClosed)
+        XCTAssertFalse(screenDismissed)
+    }
+
+    @MainActor
+    func test_inlineClose_withoutAHost_dismissesTheSheet() {
+        var screenDismissed = false
+        MeeshySheetClose.perform(host: nil, system: { screenDismissed = true })
+        XCTAssertTrue(screenDismissed)
+    }
+
     /// **Une bande des récents, pas deux** (revue de #22444). La Galerie montait
     /// une seconde `RecentMediaStrip` sur le MÊME modèle : la page qui sortait
     /// suspendait la photothèque (`model.suspend()` à sa disparition) pendant
@@ -31,9 +79,9 @@ final class ComposerDrawerAfterPickTests: XCTestCase {
     /// photos choisies dans Récents, puis la Galerie, et tout repartait de zéro
     /// (loi 4 : la sélection se cumule entre onglets). La bande n'est montée que
     /// par Récents ; la Galerie ouvre la photothèque par le point unique, la
-    /// sélection des récents comprise, comme la poignée et la tuile « + ». La
-    /// poignée et la Galerie partagent UN relais : la sélection ne se compose
-    /// qu'à un endroit, et la photothèque garde ses deux appelants dans la
+    /// sélection des récents comprise, comme la tuile « + ». La
+    /// Galerie a UN relais : la sélection ne se compose
+    /// qu’à un endroit, et la photothèque garde ses deux appelants dans la
     /// barre (`ComposerPanelHandleLawTests`).
     func test_theRecentStrip_isMountedByRecentsOnly_andTheGalleryCarriesItsSelection() throws {
         let code = try attachmentsCode()
@@ -41,8 +89,8 @@ final class ComposerDrawerAfterPickTests: XCTestCase {
         XCTAssertEqual(occurrences(of: "recentMediaPage", in: code), 2, "déclarée une fois, montée par Récents seul")
         XCTAssertEqual(occurrences(of: "openFullPhotoLibrary(preselecting: recentStripSelectionIds)", in: code), 1,
                        "un seul relais reprend la sélection des récents")
-        XCTAssertEqual(occurrences(of: "{ openFullPhotoLibraryKeepingRecentSelection() }", in: code), 2,
-                       "la poignée et la Galerie passent par ce relais")
+        XCTAssertEqual(occurrences(of: "{ openFullPhotoLibraryKeepingRecentSelection() }", in: code), 1,
+                       "la Galerie passe par ce relais ; la poignée ne fait plus que porter le panneau (#22694)")
     }
 }
 
@@ -70,6 +118,14 @@ final class ComposerPlusBadgeTests: XCTestCase {
 
     func test_count_negativeHostPieces_neverLowerTheCount() {
         XCTAssertEqual(ComposerPlusBadge.count(allAttachments: pieces(2), hostPieces: -5), 2)
+    }
+
+    /// Ouvert, le (+) devient × (écran P) : son nom dit qu'il ferme le panneau.
+    func test_buttonLabel_openPanel_saysItClosesThePanel_andKeepsTheCount() {
+        let close = String(localized: "composer.a11y.closeAttachPanel", bundle: .main)
+        XCTAssertNotEqual(close, "composer.a11y.closeAttachPanel", "la clé existe au catalogue")
+        XCTAssertEqual(ComposerPlusBadge.buttonLabel(drawerOpen: true, count: 0), close)
+        XCTAssertTrue(ComposerPlusBadge.buttonLabel(drawerOpen: true, count: 2).hasPrefix(close + ", "))
     }
 
     func test_accessibilityLabel_noPiece_isTheActionAlone() {
