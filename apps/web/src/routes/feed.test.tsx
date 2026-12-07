@@ -104,19 +104,31 @@ describe('les quatre états du fil sont DESSINÉS, jamais un écran blanc', () =
   });
 
   /**
-   * LA PORTE « AMIS » (#21315) — la même que sur Chats, entre le titre et la
-   * création. AUCUNE porte « carte » : la carte des publications n'existe pas
-   * sur le web (#6397), et un contrôle n'existe que s'il a un effet.
+   * LA PORTE « AMIS » (#21315) — la même que sur Chats, entre la carte et la
+   * création.
    */
-  test('l’en-tête ouvre la vue Amis, cible 44, et ne porte aucune carte', () => {
+  test('l’en-tête ouvre la vue Amis, cible 44, après la porte de la carte', () => {
     const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_PLEIN} />);
     const anchor = html.match(/<a [^>]*data-friends-door[^>]*>/)?.[0] ?? '';
     expect(anchor).toContain('href="/discover"');
     expect(anchor).toContain('aria-label="Amis"');
     expect(anchor).toContain('size-11');
-    expect(html.indexOf('data-friends-door')).toBeGreaterThan(html.indexOf('>Feed</h1>'));
+    expect(html.indexOf('data-friends-door')).toBeGreaterThan(html.indexOf('data-feed-map'));
     expect(html.indexOf('data-friends-door')).toBeLessThan(html.indexOf('data-feed-create'));
-    expect(html).not.toContain('href="/positions"');
+  });
+
+  /**
+   * LA PORTE DE LA CARTE (#22651, iso la porte du Feed d'iOS) — la carte unifiée
+   * existe sur le web : depuis le Feed, elle s'ouvre côté publications.
+   */
+  test('l’en-tête ouvre la carte unifiée côté publications, cible 44, juste après le titre', () => {
+    const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_PLEIN} />);
+    const anchor = html.match(/<a [^>]*data-feed-map[^>]*>/)?.[0] ?? '';
+    expect(anchor).toContain('href="/positions?focus=publications"');
+    expect(anchor).toContain('aria-label="Carte des publications"');
+    expect(anchor).toContain('size-11');
+    expect(html.indexOf('data-feed-map')).toBeGreaterThan(html.indexOf('>Feed</h1>'));
+    expect(html.split('href="/positions').length - 1).toBe(1);
   });
 
   /**

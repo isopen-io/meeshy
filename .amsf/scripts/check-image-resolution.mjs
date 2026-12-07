@@ -9,6 +9,7 @@
 // Usage :
 //   node .amsf/scripts/check-image-resolution.mjs gateway
 //   BUN=/chemin/vers/bun node .amsf/scripts/check-image-resolution.mjs agent web
+//   node .amsf/scripts/check-image-resolution.mjs --self-test
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,9 +20,21 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BUN = process.env.BUN ?? 'bun';
 
 const IMAGES = {
-  gateway: { manifest: 'services/gateway/package.json', workspaces: ['packages/shared'] },
-  agent: { manifest: 'services/agent/package.json', workspaces: ['packages/shared'] },
-  web: { manifest: 'apps/web/package.json', workspaces: ['packages/design-tokens', 'packages/shared'] },
+  gateway: { dockerfile: 'services/gateway/Dockerfile', manifest: 'services/gateway/package.json', workspaces: ['packages/shared'] },
+  agent: { dockerfile: 'services/agent/Dockerfile', manifest: 'services/agent/package.json', workspaces: ['packages/shared'] },
+  web: { dockerfile: 'apps/web/Dockerfile', manifest: 'apps/web/package.json', workspaces: ['packages/design-tokens', 'packages/shared'] },
+};
+
+// Une image dont CHAQUE installation porte `--frozen-lockfile` ne résout rien :
+// elle installe ce que le lockfile racine a figé, épingles comprises (#11546).
+// Il n'y a alors rien à rejouer. `--no-frozen-lockfile` est l'inverse, d'où la garde.
+export const installsFromFrozenLockfile = (dockerfile) => {
+  const installs = dockerfile
+    .replace(/\\\n/g, ' ')
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('#'))
+    .flatMap((line) => line.match(/\b(?:bun|pnpm|npm) (?:install|ci)\b[^;&|]*/g) ?? []);
+  return installs.length > 0 && installs.every((install) => /(?<!no-)frozen-lockfile/.test(install));
 };
 
 const tracked = (dir) =>
@@ -60,6 +73,7 @@ const pins = Object.entries(JSON.parse(readFileSync(join(ROOT, 'package.json'), 
 );
 
 const check = (image) => {
+  if (installsFromFrozenLockfile(readFileSync(join(ROOT, IMAGES[image].dockerfile), 'utf8'))) return [];
   const dir = stage(image);
   try {
     execFileSync(BUN, ['install', '--no-save', '--ignore-scripts'], { cwd: dir, stdio: 'ignore' });
@@ -72,6 +86,24 @@ const check = (image) => {
     rmSync(dir, { recursive: true, force: true });
   }
 };
+
+const selfTest = () => {
+  const cases = [
+    ['RUN bun install --frozen-lockfile --filter @meeshy/gateway', true],
+    ['RUN if [ "$PM" = "bun" ]; then bun install --frozen-lockfile; else pnpm install --frozen-lockfile --prod; fi', true],
+    ['RUN pnpm install --no-frozen-lockfile', false],
+    ['RUN bun install --ignore-scripts --no-save', false],
+    ['RUN bun install --frozen-lockfile\nRUN bun install --production', false],
+    ['# bun install --frozen-lockfile\nRUN bun install --no-save', false],
+    ['RUN echo rien', false],
+  ];
+  const wrong = cases.filter(([dockerfile, expected]) => installsFromFrozenLockfile(dockerfile) !== expected);
+  wrong.forEach(([dockerfile]) => console.error(`sonde fausse : ${JSON.stringify(dockerfile)}`));
+  console.log(`self-test : ${cases.length - wrong.length}/${cases.length} sondes correctes.`);
+  process.exit(wrong.length === 0 ? 0 : 1);
+};
+
+if (process.argv.includes('--self-test')) selfTest();
 
 const requested = process.argv.slice(2);
 const unknown = requested.filter((image) => !(image in IMAGES));

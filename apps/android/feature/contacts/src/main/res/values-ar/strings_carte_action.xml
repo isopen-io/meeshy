@@ -15,8 +15,6 @@
     <string name="location_map_write">مراسلة</string>
     <string name="location_map_call">اتصال</string>
     <string name="location_map_share_mine">مشاركة موقعي</string>
-    <string name="location_map_not_sharing">%1$s لا يشارك موقعه</string>
-    <string name="location_map_not_sharing_message">سترى الموقع هنا فور مشاركته معك.</string>
     <string name="location_map_nearby_open">خريطة المقربين</string>
     <string name="location_map_nearby_title">من حولك</string>
     <string name="location_map_nearby_empty">لا أحد يشارك موقعه معك</string>

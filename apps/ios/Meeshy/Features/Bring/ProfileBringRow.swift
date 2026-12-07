@@ -9,10 +9,17 @@ struct ProfileBringAction: View {
     @ObservedObject var viewModel: ProfileBringViewModel
     let displayName: String
     let tint: Color
+    /// La fiche de la carte retire Bring épuisé (loi 7) ; le profil le garde grisé, avec son compteur.
+    var hidesWhenExhausted = false
     @State private var confirming = false
 
+    private var isShown: Bool {
+        guard hidesWhenExhausted else { return viewModel.availability?.available == true }
+        return UnifiedMapCardBring.isShown(viewModel.availability, isRinging: viewModel.ringing != nil)
+    }
+
     var body: some View {
-        if let availability = viewModel.availability, availability.available {
+        if isShown, let availability = viewModel.availability {
             MeeshyLabeledAction(
                 title: ProfileBringWording.action,
                 systemImage: "bell.and.waves.left.and.right",
