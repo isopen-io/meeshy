@@ -77,12 +77,12 @@ struct FriendsSectionList: View {
     @ViewBuilder
     private var friendRows: some View {
         if let friendGroups {
-            ForEach(friendGroups, id: \.letter) { group in
+            ForEach(AlphabetIndex.anchored(friendGroups, in: indexScope)) { anchored in
                 VStack(alignment: .leading, spacing: 0) {
-                    AlphabetLetterHeader(letter: group.letter).equatable()
-                    ForEach(group.items, id: \.id) { friendRow($0) }
+                    AlphabetLetterHeader(letter: anchored.group.letter).equatable()
+                    ForEach(anchored.group.items, id: \.id) { friendRow($0) }
                 }
-                .id(AlphabetIndex.anchor(group.letter, in: indexScope))
+                .id(anchored.id)
             }
         } else {
             ForEach(sections.friends, id: \.id) { friendRow($0) }

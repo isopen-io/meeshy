@@ -163,6 +163,52 @@ final class FriendPreviewTests: XCTestCase {
         XCTAssertTrue(facts.hasChips)
     }
 
+    // MARK: - La mini-carte (B1)
+
+    func test_map_withoutMyPosition_framesHisPositionAlone() throws {
+        let pin = FriendPreviewPlace.pin(of: friend(), entry: entry())
+        let spots = FriendPreviewMapFrame.spots(pin: pin, me: nil)
+        XCTAssertEqual(spots.count, 1)
+        XCTAssertEqual(spots[0].latitude, pin.latitude)
+        XCTAssertEqual(spots[0].longitude, pin.longitude)
+        let region = try XCTUnwrap(FriendPreviewMapFrame.region(pin: pin, me: nil))
+        XCTAssertEqual(region.centerLatitude, pin.latitude, accuracy: 1e-9)
+        XCTAssertEqual(region.centerLongitude, pin.longitude, accuracy: 1e-9)
+    }
+
+    /// Ma position connue : la carte nous cadre tous les deux, et le trait entre nous tient dedans.
+    func test_map_withMyPosition_framesUsBoth() throws {
+        let pin = FriendPreviewPlace.pin(of: friend(), entry: entry())
+        let me = try XCTUnwrap(SharedLocationFix(latitude: 48.87, longitude: 2.33))
+        let spots = FriendPreviewMapFrame.spots(pin: pin, me: me)
+        XCTAssertEqual(spots.count, 2)
+        XCTAssertEqual(spots[1].latitude, me.latitude)
+        XCTAssertEqual(spots[1].radiusMeters, 0, "ma position n'a pas de flou")
+        let region = try XCTUnwrap(FriendPreviewMapFrame.region(pin: pin, me: me))
+        for (latitude, longitude) in [(pin.latitude, pin.longitude), (me.latitude, me.longitude)] {
+            XCTAssertLessThan(abs(latitude - region.centerLatitude), region.latitudeDelta / 2)
+            XCTAssertLessThan(abs(longitude - region.centerLongitude), region.longitudeDelta / 2)
+        }
+    }
+
+    func test_map_reframesOnlyWhenAPositionMoves() throws {
+        let pin = FriendPreviewPlace.pin(of: friend(), entry: entry())
+        let me = try XCTUnwrap(SharedLocationFix(latitude: 48.87, longitude: 2.33))
+        let moved = try XCTUnwrap(SharedLocationFix(latitude: 48.80, longitude: 2.33))
+        XCTAssertEqual(FriendPreviewMapFrame.token(pin: pin, me: me), FriendPreviewMapFrame.token(pin: pin, me: me))
+        XCTAssertNotEqual(FriendPreviewMapFrame.token(pin: pin, me: me), FriendPreviewMapFrame.token(pin: pin, me: moved))
+        XCTAssertNotEqual(FriendPreviewMapFrame.token(pin: pin, me: nil), FriendPreviewMapFrame.token(pin: pin, me: me))
+    }
+
+    /// La mini-carte de l'aperçu est la sienne : son repère, le mien et le trait entre nous — pas la miniature de la
+    /// fiche, qui ne pose que lui.
+    func test_card_drawsThePreviewMap_onlyWithASharedPosition() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/FriendPreview.swift"))
+        XCTAssertTrue(source.contains("FriendPreviewMap(pin: pin, me: me, height: Self.mapHeight)"))
+        XCTAssertFalse(source.contains("ProfileWhereMiniature(pin:"))
+        XCTAssertTrue(source.contains("LocationMapPinsLayer(viewport: viewport, pins: [pin], selectedId: pin.id, me: me)"))
+    }
+
     // MARK: - Sa position, telle que servie
 
     func test_pin_isThePositionAsServed_underTheNameISeeHim() {

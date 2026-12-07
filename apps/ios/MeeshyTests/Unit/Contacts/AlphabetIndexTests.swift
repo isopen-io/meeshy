@@ -38,6 +38,14 @@ final class AlphabetIndexTests: XCTestCase {
         XCTAssertEqual(AlphabetIndex.letter(of: "zoé"), "Z")
     }
 
+    func test_letterOf_foldsLatinLigaturesAndBarredLetters_toTheirBase() {
+        XCTAssertEqual(AlphabetIndex.letter(of: "Œdipe"), "O")
+        XCTAssertEqual(AlphabetIndex.letter(of: "œuvre"), "O")
+        XCTAssertEqual(AlphabetIndex.letter(of: "Ærø"), "A")
+        XCTAssertEqual(AlphabetIndex.letter(of: "Øystein"), "O")
+        XCTAssertEqual(AlphabetIndex.letter(of: "Łukasz"), "L")
+    }
+
     func test_letterOf_ignoresLeadingSpaces() {
         XCTAssertEqual(AlphabetIndex.letter(of: "  bruno"), "B")
     }
@@ -172,6 +180,22 @@ final class AlphabetIndexTests: XCTestCase {
     func test_anchor_isScopedToItsList() {
         XCTAssertEqual(AlphabetIndex.anchor("B", in: "friends"), "friends.letter.B")
         XCTAssertNotEqual(AlphabetIndex.anchor("B", in: "phonebook.on"), AlphabetIndex.anchor("B", in: "phonebook.invite"))
+    }
+
+    /// La ligne d'une lettre est identifiée par son ancre : `scrollTo` la rejoint même hors de l'écran.
+    func test_anchored_identifiesEachGroupByItsAnchor_inRailOrder() {
+        let groups = AlphabetIndex.groups(["zoé", "42", "Bruno", "anna"], locale: french) { $0 }
+        let anchored = AlphabetIndex.anchored(groups, in: "friends")
+        XCTAssertEqual(anchored.map(\.id), ["A", "B", "Z", "#"].map { AlphabetIndex.anchor($0, in: "friends") })
+        XCTAssertEqual(anchored.map(\.group), groups)
+    }
+
+    func test_lists_identifyTheirLetterRows_byTheirAnchor() throws {
+        for file in ["FriendsSectionList.swift", "PhonebookListView.swift"] {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/\(file)"))
+            XCTAssertTrue(source.contains("ForEach(AlphabetIndex.anchored("), file)
+            XCTAssertTrue(source.contains(".id(anchored.id)"), file)
+        }
     }
 
     // MARK: - La vue Amis range ses amis

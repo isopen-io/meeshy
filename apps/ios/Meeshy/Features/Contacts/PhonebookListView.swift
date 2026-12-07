@@ -170,14 +170,14 @@ struct PhonebookListView: View {
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.top, MeeshySpacing.md)
             }
-            ForEach(groups, id: \.letter) { group in
+            ForEach(AlphabetIndex.anchored(groups, in: scope)) { anchored in
                 VStack(alignment: .leading, spacing: 0) {
-                    AlphabetLetterHeader(letter: group.letter).equatable()
-                    ForEach(group.items) { contact in
+                    AlphabetLetterHeader(letter: anchored.group.letter).equatable()
+                    ForEach(anchored.group.items) { contact in
                         row(contact)
                     }
                 }
-                .id(AlphabetIndex.anchor(group.letter, in: scope))
+                .id(anchored.id)
             }
         }
     }

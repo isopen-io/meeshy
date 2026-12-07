@@ -15,6 +15,14 @@ nonisolated struct AlphabetGroup<Item> {
 
 nonisolated extension AlphabetGroup: Equatable where Item: Equatable {}
 
+/// Un groupe posé dans une liste : son ancre de défilement (`AlphabetIndex.anchor`) est AUSSI son identité dans le
+/// `ForEach`. Une pile paresseuse (`LazyVStack`) ne mène `scrollTo` sûrement qu'à une identité qu'elle connaît avant
+/// d'avoir construit la vue : une lettre encore hors de l'écran se rejoint ainsi du premier coup.
+nonisolated struct AnchoredAlphabetGroup<Item>: Identifiable {
+    let id: String
+    let group: AlphabetGroup<Item>
+}
+
 nonisolated enum AlphabetIndex {
     /// La lettre de ce qui ne commence pas par une lettre latine.
     static let other = "#"
@@ -29,7 +37,8 @@ nonisolated enum AlphabetIndex {
     /// La clé de rangement : la casse et les accents repliés, les chiffres lus comme des nombres.
     private static let comparison: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive, .numeric]
 
-    /// La lettre d'un nom : sa première lettre sans accent ni casse (« Émile » → E, « Ça » → C) ; « # » pour un chiffre,
+    /// La lettre d'un nom : sa première lettre sans accent ni casse (« Émile » → E, « Ça » → C), ligatures et lettres
+    /// barrées latines ramenées à leur base (« Œdipe » → O, « Ærø » → A, « Łukasz » → L) ; « # » pour un chiffre,
     /// un signe, un emoji, une écriture non latine ou un nom vide.
     static func letter(of name: String) -> String {
         let posix = Locale(identifier: "en_US_POSIX")
@@ -37,9 +46,19 @@ nonisolated enum AlphabetIndex {
         let folded = String(first)
             .folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: posix)
             .uppercased(with: posix)
-        guard let head = folded.first.map(String.init), letters.dropLast().contains(head) else { return other }
+        if let head = folded.first.map(String.init), letters.dropLast().contains(head) { return head }
+        // Œ, Æ, Ø, Ł, ß… n'ont pas d'accent à replier : la translittération latine les ramène à leur base. Elle ne
+        // touche qu'à l'écriture latine : le cyrillique, l'arabe restent sous « # ».
+        guard first.isLetter,
+              let ascii = String(first).applyingTransform(StringTransform(rawValue: latinToASCII), reverse: false)?
+                  .uppercased(with: posix),
+              let head = ascii.first.map(String.init),
+              letters.dropLast().contains(head) else { return other }
         return head
     }
+
+    /// La translittération ICU de l'écriture latine vers l'ASCII.
+    private static let latinToASCII = "Latin-ASCII"
 
     /// Les groupes de la liste, dans l'ordre du rail ; un groupe vide n'existe pas. Dans un groupe, l'ordre de la
     /// langue, accents repliés ; deux noms égaux gardent l'ordre servi.
@@ -102,6 +121,11 @@ nonisolated enum AlphabetIndex {
     /// confondent pas.
     static func anchor(_ letter: String, in scope: String) -> String {
         "\(scope).letter.\(letter)"
+    }
+
+    /// Les groupes d'une liste, chacun identifié par son ancre, dans l'ordre du rail.
+    static func anchored<Item>(_ groups: [AlphabetGroup<Item>], in scope: String) -> [AnchoredAlphabetGroup<Item>] {
+        groups.map { AnchoredAlphabetGroup(id: anchor($0.letter, in: scope), group: $0) }
     }
 }
 

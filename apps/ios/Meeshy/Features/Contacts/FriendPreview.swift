@@ -135,8 +135,86 @@ enum FriendPreviewPlace {
     }
 
     /// Ma position, telle que l'appareil la connaît déjà (jamais de demande d'autorisation ici).
-    static func me() -> UnifiedMapPoint? {
-        LocationMapOwnPosition.lastKnown().map { UnifiedMapPoint(latitude: $0.latitude, longitude: $0.longitude) }
+    static func me() -> SharedLocationFix? {
+        LocationMapOwnPosition.lastKnown()
+    }
+
+    /// Ma position, pour la distance de la fiche (`UnifiedMapPersonCardModel`).
+    static func point(of fix: SharedLocationFix) -> UnifiedMapPoint {
+        UnifiedMapPoint(latitude: fix.latitude, longitude: fix.longitude)
+    }
+}
+
+// MARK: - La mini-carte (B1)
+
+/// Ce que la mini-carte de l'aperçu cadre, en valeurs : sa position servie, et la mienne quand l'appareil la connaît
+/// déjà — le trait entre nous relie alors les deux repères. Sans ma position, la carte ne cadre que la sienne.
+enum FriendPreviewMapFrame {
+    /// L'air autour des repères : son avatar (et l'orbite de ce qu'il écoute) et le mien tiennent dans la carte.
+    static let margin: Double = 2.4
+
+    static func spots(pin: SharedLocationPin, me: SharedLocationFix?) -> [LocationMapSpot] {
+        let his: LocationMapSpot = (latitude: pin.latitude, longitude: pin.longitude, radiusMeters: pin.radiusMeters)
+        guard let me else { return [his] }
+        return [his, (latitude: me.latitude, longitude: me.longitude, radiusMeters: 0)]
+    }
+
+    static func region(pin: SharedLocationPin, me: SharedLocationFix?) -> LocationMapRegion? {
+        LocationMapRegion.fitting(spots(pin: pin, me: me), margin: margin)
+    }
+
+    /// La carte se recadre quand l'une des deux positions bouge, jamais à chaque image.
+    static func token(pin: SharedLocationPin, me: SharedLocationFix?) -> Int {
+        var hasher = Hasher()
+        hasher.combine(ProfileWhereMiniature.token(of: pin))
+        if let me {
+            hasher.combine((me.latitude * 10_000).rounded())
+            hasher.combine((me.longitude * 10_000).rounded())
+        }
+        return hasher.finalize()
+    }
+}
+
+/// La mini-carte de l'aperçu (B1) : son avatar en repère là où sa position est servie (ce qu'il écoute en orbite,
+/// comme sur la carte), ma position quand l'appareil la connaît déjà, et le trait pointillé entre nous. Rien ne s'y
+/// touche, et VoiceOver lit la distance dans les pastilles.
+struct FriendPreviewMap: View {
+    let pin: SharedLocationPin
+    let me: SharedLocationFix?
+    let height: CGFloat
+
+    @State private var viewport: LocationMapViewport?
+
+    var body: some View {
+        let focus = FriendPreviewMapFrame.region(pin: pin, me: me).map {
+            LocationMapFocus(region: $0, token: FriendPreviewMapFrame.token(pin: pin, me: me), animated: false)
+        }
+        return ZStack {
+            LocationMapCanvas(focus: focus, onViewport: { viewport = $0 })
+            if let viewport, let me {
+                FriendPreviewLink(from: viewport.point(latitude: me.latitude, longitude: me.longitude),
+                                  to: viewport.point(latitude: pin.latitude, longitude: pin.longitude))
+            }
+            LocationMapPinsLayer(viewport: viewport, pins: [pin], selectedId: pin.id, me: me)
+        }
+        .allowsHitTesting(false)
+        .frame(height: height)
+        .clipped()
+        .accessibilityHidden(true)
+    }
+}
+
+/// Le trait pointillé entre ma position et la sienne, à l'encre de la marque.
+private struct FriendPreviewLink: View {
+    let from: CGPoint
+    let to: CGPoint
+
+    var body: some View {
+        Path { path in
+            path.move(to: from)
+            path.addLine(to: to)
+        }
+        .stroke(MeeshyColors.indigo600, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [5, 5]))
     }
 }
 
@@ -284,12 +362,14 @@ struct FriendPreviewCard: View {
     let live: FriendLiveSignals
 
     @StateObject private var places = LocationPlaceNamer()
-    @State private var me: UnifiedMapPoint?
+    /// Ma position, telle que l'appareil la connaît déjà : la distance « de moi » et le trait de la mini-carte.
+    @State private var me: SharedLocationFix?
     @Environment(\.locale) private var locale
 
     static let width: CGFloat = 300
     static let avatarSize: CGFloat = 56
-    static let mapHeight: CGFloat = 132
+    /// La hauteur de la mini-carte de la maquette.
+    static let mapHeight: CGFloat = 150
 
     private var theme: ThemeManager { ThemeManager.shared }
     private var tint: Color { LocationMapTint.color(for: circle) }
@@ -308,10 +388,10 @@ struct FriendPreviewCard: View {
     var body: some View {
         let pin = self.pin
         let facts = FriendPreviewFacts.make(circle: circle, live: live, pin: pin, place: pin.flatMap(places.name(for:)),
-                                            me: me, now: Date(), locale: locale)
+                                            me: me.map(FriendPreviewPlace.point(of:)), now: Date(), locale: locale)
         VStack(alignment: .leading, spacing: 0) {
             if let pin {
-                ProfileWhereMiniature(pin: pin, height: Self.mapHeight)
+                FriendPreviewMap(pin: pin, me: me, height: Self.mapHeight)
             }
             VStack(alignment: .leading, spacing: MeeshySpacing.md) {
                 identity(facts)
@@ -388,26 +468,27 @@ struct FriendPreviewCard: View {
         }
     }
 
-    /// Les pastilles servies, et elles seules : distance, déplacement, batterie, écoute.
+    /// Les pastilles servies, et elles seules : distance, déplacement, batterie — teintées du cercle —, puis l'écoute,
+    /// seule en contour (maquette).
     private func chips(_ facts: FriendPreviewFacts) -> some View {
         FlowLayout(itemSpacing: MeeshySpacing.sm, lineSpacing: MeeshySpacing.sm) {
             if let distance = facts.distance {
                 MeeshyBadge(.label(distance), leading: .systemImage(BloodDistanceWording.iconName),
-                            surface: .outline, tint: tint, size: .s28)
+                            surface: .tonal, tint: tint, size: .s28)
             }
             if let motion = facts.motion, let symbol = LocationMotionGlyph.symbol(for: motion) {
                 MeeshyBadge(.label(LocationMotionGlyph.label(for: motion)), leading: .systemImage(symbol),
-                            surface: .outline, tint: tint, size: .s28)
+                            surface: .tonal, tint: tint, size: .s28)
             }
             if let battery = facts.battery {
                 MeeshyBadge(.label(UnifiedMapPeopleCopy.battery(battery, locale: locale)),
                             leading: .systemImage(BatteryAnnouncementWording.iconName(for: battery)),
-                            surface: .outline, tint: tint, size: .s28)
-                    .accessibilityLabel(BloodLocationCopy.battery(level: battery.level))
+                            surface: .tonal, tint: tint, size: .s28,
+                            label: BloodLocationCopy.battery(level: battery.level))
             }
             if let listening = facts.listening {
-                MeeshyBadge(.label("\(listening.glyph) \(listening.text)"), surface: .outline, tint: tint, size: .s28)
-                    .accessibilityLabel(listening.spoken)
+                MeeshyBadge(.label("\(listening.glyph) \(listening.text)"), surface: .outline, tint: tint, size: .s28,
+                            label: listening.spoken)
             }
         }
     }

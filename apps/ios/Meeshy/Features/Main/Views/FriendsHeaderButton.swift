@@ -137,7 +137,8 @@ struct FriendsHeaderButton: View {
         .task(id: gamePrefs.prefs.hidden) { @MainActor in
             await game.activate(hidden: gamePrefs.prefs.hidden)
         }
-        .task { await flames.load() }
+        // Relue quand mes amis changent : un nouvel ami amène sa conversation directe, donc sa série.
+        .task(id: friendship.friendIds) { await flames.load() }
     }
 
     /// Une flamme d'amitié à tenir aujourd'hui, parmi mes amis.
