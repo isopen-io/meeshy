@@ -276,7 +276,19 @@ internal fun LocationMapScreen(
                 onStop = own::stop,
                 onClose = { panel = OwnLocationPanel.CARD },
             )
-            layer.zone != null -> MapZoneSheet(layer, openPublication, publications::closeZone)
+            layer.zone != null -> MapZoneSheet(
+                state = layer,
+                pins = pins,
+                me = me.point,
+                onOpen = openPublication,
+                onPickPerson = { id ->
+                    publications.closeZone()
+                    selectedId = id
+                    touched(UnifiedMapTouch.PERSON)
+                    pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
+                },
+                onClose = publications::closeZone,
+            )
             bottom == OwnSelfBottom.CARD -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
                 OwnLocationCard(
                     face = me.face,
