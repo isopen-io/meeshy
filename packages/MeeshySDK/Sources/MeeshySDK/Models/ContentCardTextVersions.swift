@@ -29,12 +29,20 @@ extension ContentCard {
         }
 
         init(shown: ShownContent, servedText: String?) {
-            let original = ContentCard.nonBlank(shown.content)
-            let translations = (shown.translations ?? [:]).reduce(into: [String: String]()) { result, entry in
-                guard let text = ContentCard.nonBlank(entry.value.text) else { return }
+            self.init(content: shown.content, originalLanguage: shown.originalLanguage,
+                      translationTexts: (shown.translations ?? [:]).mapValues(\.text), servedText: servedText)
+        }
+
+        /// Les versions d'un texte, lues sur l'original, sa langue et ses traductions `langue → texte` — que le
+        /// contenu vienne de la réponse de l'API ou du cache du fil (#19365).
+        init(content: String?, originalLanguage rawOriginalLanguage: String?, translationTexts: [String: String],
+             servedText: String?) {
+            let original = ContentCard.nonBlank(content)
+            let translations = translationTexts.reduce(into: [String: String]()) { result, entry in
+                guard let text = ContentCard.nonBlank(entry.value) else { return }
                 result[entry.key.lowercased()] = text
             }
-            let originalLanguage = shown.originalLanguage?.lowercased()
+            let originalLanguage = rawOriginalLanguage?.lowercased()
             let served = servedText.flatMap { text in
                 text == original ? originalLanguage : translations.first { $0.value == text }?.key
             }

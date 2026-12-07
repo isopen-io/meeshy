@@ -304,7 +304,7 @@ final class SceneCaptionTests: XCTestCase {
     }
 
     func test_feedSurfaces_passTheReaderPrismToTheSceneCaption() throws {
-        for fichier in ["FeedPostCard.swift", "PostSceneMosaic.swift"] {
+        for fichier in ["FeedPostCard+Scene.swift", "PostSceneMosaic.swift"] {
             let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("Meeshy/Features/Main/Views/\(fichier)")

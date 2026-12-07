@@ -90,10 +90,10 @@ class UniversalComposerHostTest {
         compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).assertDoesNotExist()
     }
 
-    @Test fun `en commentaire, le champ dit Commenter, la photothèque, la caméra et le vocal sont là`() {
+    @Test fun `en commentaire, le champ dit Commenter, la caméra et le vocal sont là, la photothèque dans l'appui long de la caméra`() {
         show(spec(ComposerConfiguration.COMMENT))
         compose.onNodeWithText("Commenter...").assertIsDisplayed()
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_photo)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_photo)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).assertIsDisplayed()
     }
@@ -167,7 +167,7 @@ class UniversalComposerHostTest {
         assertThat(quick).containsExactly("❤️")
     }
 
-    @Test fun `#14384 photothèque, caméra et chevron tiennent l'angle droit de la rangée d'outils, comme la barre de message`() {
+    @Test fun `#14384 caméra et chevron tiennent l'angle droit de la rangée d'outils, comme la barre de message`() {
         show(spec(ComposerConfiguration.COMMENT).served())
         val root = compose.onRoot().getBoundsInRoot()
         val camera = compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).getBoundsInRoot()

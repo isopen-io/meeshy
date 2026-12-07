@@ -84,7 +84,7 @@ export function verifyEmailErrorText(outcome: VerifyEmailOutcome): string | null
   if (outcome.kind === 'invalid-code') return translate(language, 'verifyEmail.error.invalid');
   if (outcome.kind === 'offline') return translate(language, 'verifyEmail.error.offline');
   if (outcome.kind === 'rate-limited') return translate(language, 'verifyEmail.error.rateLimited');
-  if (outcome.kind === 'failed') return outcome.message;
+  if (outcome.kind === 'failed') return translate(language, 'verifyEmail.error.generic', { code: outcome.code });
   return null;
 }
 

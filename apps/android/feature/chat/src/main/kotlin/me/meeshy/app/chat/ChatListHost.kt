@@ -60,6 +60,7 @@ import me.meeshy.ui.component.permission.rememberPermissionFlow
 import me.meeshy.ui.component.permission.PermissionFlowHost
 import me.meeshy.sdk.model.PermissionNature
 import me.meeshy.app.chat.piece.PieceOverlayModel
+import me.meeshy.app.chat.piece.PieceSaveRoute
 import me.meeshy.app.chat.river.RiverPaneState
 import me.meeshy.app.chat.river.RiverScreen
 import me.meeshy.sdk.model.reading.river.RiverModeGate
@@ -294,7 +295,9 @@ internal fun ChatListHost(
                 val opening = if (bubble != null && file != null) ThreadPieceOpener.of(bubble, file) else ThreadPieceOpening.ExternalFile
                 when (opening) {
                     // Une vidéo du fil se regarde dans le lecteur de Meeshy, avec son PiP (#13822) ; un autre fichier sort par ACTION_VIEW.
-                    is ThreadPieceOpening.Video -> media.open(MediaPresentation.Video(opening.url, opening.secure, opening.mayLeave))
+                    is ThreadPieceOpening.Video -> media.open(
+                        MediaPresentation.Video(opening.url, opening.secure, opening.mayLeave, opening.messageId, opening.attachmentId),
+                    )
                     ThreadPieceOpening.ExternalFile -> actions.onFileAttachmentTap(messageId, attachmentId)
                     ThreadPieceOpening.Nothing -> Unit
                 }
@@ -395,6 +398,7 @@ internal fun ChatListHost(
 
     val storageAccess = rememberPermissionFlow()
     PermissionFlowHost(storageAccess)
+    val saveToGallery = rememberSaveToGallery()
     pieceOverlay?.let { overlay ->
         MessagePieceOverlay(
             model = overlay,
@@ -405,7 +409,11 @@ internal fun ChatListHost(
                 // Dès l'API 29 la porte ne demande rien ; en 26–28 elle obtient WRITE_EXTERNAL_STORAGE avant d'écrire.
                 scope.launch {
                     if (storageAccess.ensure(PermissionNature.PHOTO_LIBRARY_ADD, announcesRefusal = true)) {
-                        actions.onPieceSave(overlay.messageId, attachmentId)
+                        val page = overlay.pages.firstOrNull { it.attachmentId == attachmentId }
+                        when (val route = page?.let(PieceSaveRoute::of) ?: PieceSaveRoute.Download) {
+                            is PieceSaveRoute.Gallery -> saveToGallery(GallerySource(route.url, route.mimeHint))
+                            PieceSaveRoute.Download -> actions.onPieceSave(overlay.messageId, attachmentId)
+                        }
                     }
                 }
             },
@@ -428,7 +436,13 @@ internal fun ChatListHost(
     }
     when (val presented = media.active) {
         is MediaPresentation.Video ->
-            ChatVideoViewer(mediaUrl = presented.url, secure = presented.secure, mayLeave = presented.mayLeave, onDismiss = media::close)
+            ChatVideoViewer(
+                mediaUrl = presented.url,
+                secure = presented.secure,
+                mayLeave = presented.mayLeave,
+                onDismiss = media::close,
+                actions = rememberVideoPieceActions(presented, host),
+            )
         is MediaPresentation.Place -> LocationFullscreen(
             place = presented.place,
             accentColor = state.accentColorHex ?: DEFAULT_PLACE_ACCENT,

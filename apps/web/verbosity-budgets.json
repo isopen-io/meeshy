@@ -141,8 +141,8 @@
       "firstScreen": 22
     },
     "discover": {
-      "total": 122,
-      "firstScreen": 56
+      "total": 29,
+      "firstScreen": 29
     },
     "download": {
       "total": 66,
@@ -289,7 +289,7 @@
       "firstScreen": 70
     },
     "privacy": {
-      "total": 1796,
+      "total": 1901,
       "firstScreen": 70
     },
     "reels": {
@@ -748,15 +748,15 @@
     },
     "privacy": {
       "de": {
-        "total": 1743,
-        "firstScreen": 70
-      },
-      "a": {
         "total": 1796,
         "firstScreen": 70
       },
-      "motif": "Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 1725 → 1781) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 22384
+      "a": {
+        "total": 1901,
+        "firstScreen": 70
+      },
+      "motif": "La politique de confidentialité (§ « Utilisation de vos données », version 2026-12-07) nomme les jours d'activité des trente premiers jours (`User.signupActiveDays`, #20620) : ce qui est gardé, pourquoi, sur quelle base, combien de temps, ce qui en sort et comment s'y opposer — une information due à l'utilisateur (RGPD art. 13(1)(c) et (d)), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 1743 → 1796) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 1725 → 1781) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 20637
     },
     "terms": {
       "de": {

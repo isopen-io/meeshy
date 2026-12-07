@@ -83,6 +83,7 @@ import me.meeshy.sdk.motion.MotionActivitySource
 import me.meeshy.sdk.motion.MotionSettingsGateway
 import me.meeshy.sdk.motion.MotionStore
 import me.meeshy.sdk.blooddistance.BloodDistanceStore
+import me.meeshy.sdk.listening.ListeningStore
 import me.meeshy.sdk.phonecall.PhoneCallSettingsGateway
 import me.meeshy.sdk.phonecall.PhoneCallStore
 import me.meeshy.sdk.phonereachability.PhoneReachabilityConsentLedger
@@ -106,6 +107,8 @@ import me.meeshy.ui.component.battery.BatteryAskHost
 import me.meeshy.ui.component.battery.LocalBatteryAsk
 import me.meeshy.ui.component.battery.LocalBatterySettings
 import me.meeshy.ui.component.battery.LocalBatteryStore
+import me.meeshy.ui.component.avatar.LocalAvatarCircleStore
+import me.meeshy.sdk.relation.AvatarCircleStore
 import me.meeshy.ui.component.circles.LocalRelationSettingsChanges
 import me.meeshy.ui.component.fall.LocalFallSettings
 import me.meeshy.ui.component.fall.LocalFallStore
@@ -128,6 +131,7 @@ import me.meeshy.ui.component.motion.LocalMotionActivitySource
 import me.meeshy.ui.component.motion.LocalMotionSettings
 import me.meeshy.ui.component.motion.LocalMotionStore
 import me.meeshy.ui.component.blooddistance.LocalBloodDistanceStore
+import me.meeshy.ui.component.avatar.LocalListeningStore
 import me.meeshy.ui.component.phonecall.LocalPhoneCallSettings
 import me.meeshy.ui.component.phonecall.LocalPhoneCallStore
 import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilityConsentLedger
@@ -243,6 +247,10 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var bloodDistanceStore: BloodDistanceStore
 
+    /** L'écoute partagée des Proches et des Sangs (vue Amis v2, A3) : [LocalListeningStore] la fournit à l'orbite des lignes d'ami. */
+    @Inject
+    lateinit var listeningStore: ListeningStore
+
     /** La chute détectée des Sangs (#18748) : [LocalFallStore] la fournit à l'en-tête, aux fiches, au profil. */
     @Inject
     lateinit var fallStore: FallStore
@@ -289,6 +297,10 @@ class MainActivity : ComponentActivity() {
     /** Le toucher de « Tout va bien ? » répond « Je vais bien » (#18738). */
     @Inject
     lateinit var wellnessTapAnswer: WellnessTapAnswer
+
+    /** Les cercles de mes liens (#20178) : [LocalAvatarCircleStore] pose la pastille en bas à gauche des avatars. */
+    @Inject
+    lateinit var avatarCircles: AvatarCircleStore
 
     /** Le toucher de « Tu as la charge ? » ouvre la modale de la demande. */
     @Inject
@@ -417,6 +429,7 @@ class MainActivity : ComponentActivity() {
                         LocalMediaBaseUrl provides config.apiBaseUrl,
                         LocalPresenceStore provides presenceStore,
                         LocalBatteryStore provides batteryStore,
+                        LocalAvatarCircleStore provides avatarCircles,
                         LocalBatterySettings provides batterySettings,
                         LocalBatteryAsk provides batteryAsk,
                         LocalBatteryConsentLedger provides batteryConsent,
@@ -437,6 +450,7 @@ class MainActivity : ComponentActivity() {
                         LocalMotionSettings provides motionSettings,
                         LocalMotionActivitySource provides motionActivitySource,
                         LocalBloodDistanceStore provides bloodDistanceStore,
+                        LocalListeningStore provides listeningStore,
                         LocalFallStore provides fallStore,
                         LocalFallSettings provides fallSettings,
                         LocalUnwellStore provides unwellStore,

@@ -55,10 +55,11 @@ fun rememberBloodDistance(userId: String?): BloodDistanceState? {
 }
 
 /** Ce que l'écran affiche et ce que TalkBack lit : « à 3,2 km » / « Awa est à 3,2 kilomètres ». */
-private data class BloodDistanceWords(val shown: String, val spoken: String)
+data class BloodDistanceWords(val shown: String, val spoken: String)
 
+/** Les mots d'une distance servie, pour une surface qui la pose elle-même (la ligne d'ami de la vue Amis v2). */
 @Composable
-private fun bloodDistanceWords(state: BloodDistanceState, name: String): BloodDistanceWords {
+fun bloodDistanceWords(state: BloodDistanceState, name: String): BloodDistanceWords {
     val locale = LocalConfiguration.current.locales[0]
     val text = remember(state.distance, locale) { BloodDistancePresentation.of(state.distance, locale) }
     return when (text) {

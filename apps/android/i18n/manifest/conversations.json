@@ -57,10 +57,8 @@
           "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "story.viewer.action.mute",
           "androidName": "conversations_action_mute",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "catalog": "app",
@@ -91,10 +89,8 @@
           "status": "adopted"
         },
         {
-          "catalog": "ui",
-          "iosKey": "media.video.unmute",
           "androidName": "conversations_action_unmute",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "catalog": "app",

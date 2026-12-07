@@ -37,11 +37,13 @@
     <string name="chat_action_save_media">Guardar</string>
     <string name="chat_action_share">Compartir</string>
     <string name="chat_action_share_file">Compartir</string>
-    <string name="chat_action_star">Estrella</string>
+    <string name="chat_action_star">Favorito</string>
     <string name="chat_action_thread">Conversación</string>
     <string name="chat_action_transcription">Transcripción</string>
     <string name="chat_action_translate">Traducir</string>
     <string name="chat_action_unpin">Desfijar</string>
+    <string name="chat_action_unstar">Quitar de favoritos</string>
+    <string name="chat_action_views">Quién lo ha visto</string>
     <string name="chat_back">Atrás</string>
     <string name="chat_call_audio">Llamada de audio</string>
     <string name="chat_call_rejoin">Volver a unirse</string>
@@ -177,12 +179,10 @@
     <string name="composer_a11y_selectedState">Seleccionado</string>
     <string name="composer_attach_camera">Cámara</string>
     <string name="composer_attach_contact">Contacto</string>
-    <string name="composer_attach_emoji">Emoji</string>
     <string name="composer_attach_file_tile">Archivo</string>
     <string name="composer_attach_location">Ubicación</string>
     <string name="composer_attach_photo">Fotos</string>
     <string name="composer_attach_sticker">Sticker</string>
-    <string name="composer_attach_voice">Voz</string>
     <string name="composer_chip_kind_location">LUGAR</string>
     <string name="composer_drop_unnamedItem">elemento sin nombre</string>
     <string name="composer_recent_accessDenied">Acceso a las fotos denegado</string>
@@ -603,6 +603,7 @@
     <string name="message_detail_views_read_all">Leído por todos</string>
     <string name="message_detail_views_read_empty">Nadie ha leído este mensaje</string>
     <string name="message_detail_views_sent">Enviado</string>
+    <string name="message_menu_more">Más…</string>
     <string name="message_translation_e2ee_serverRefused">Cifrada de extremo a extremo: traducida en tu dispositivo, nunca por el servidor.</string>
     <string name="participant_profile_capabilities">En esta conversación</string>
     <string name="participant_profile_entry_link_expires">Caduca el</string>

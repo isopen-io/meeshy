@@ -20,11 +20,11 @@
     <string name="battery_measured_ago">منذ %1$d د</string>
     <string name="battery_measured_now">الآن</string>
     <string name="battery_off">الهاتف مُطفأ على الأرجح</string>
-    <string name="battery_pull">طلب قراءة</string>
+    <string name="battery_pull">شحن البطارية</string>
     <string name="battery_pull_sent">تم طلب القراءة</string>
     <string name="battery_pull_episode_only">تم الطلب. لا يظهر المستوى إلا عندما ينخفض.</string>
     <string name="battery_pull_too_soon">طُلبت بالفعل. أعد المحاولة بعد بضع دقائق.</string>
-    <string name="battery_pull_forbidden">وحدهم أهل الدم يمكنهم طلب قراءة.</string>
+    <string name="battery_pull_forbidden">لا يمكن أن يسأل ذلك إلا الدم.</string>
     <string name="battery_pull_unavailable">الطلب غير متاح حاليًا.</string>
     <string name="battery_a11y">بطارية %1$s: %2$d %%</string>
     <string name="battery_a11y_charging">بطارية %1$s: %2$d %%، قيد الشحن</string>

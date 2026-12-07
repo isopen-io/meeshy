@@ -15,6 +15,7 @@ import { sendBadRequest, sendConflict, sendNotFound, sendSuccess, sendUnauthoriz
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 import { announceProfileChanged } from '../../services/notifications/profile-changed';
 import type { AuthenticatedRequest } from './types';
+import { announceOwnProfileExtras } from './own-profile-sync';
 
 const addressSchema = {
   type: 'object',
@@ -61,6 +62,9 @@ export async function meAddressRoutes(fastify: FastifyInstance) {
   // #19384 — une adresse acceptée change la fiche de ses lecteurs : ils la revalident.
   const announced = <T>(userId: string, outcome: Outcome<T>): Outcome<T> => {
     if (outcome.ok === true) {
+      // #19399 — mes AUTRES appareils relisent mes adresses : `profile:updated` sur `user:<moi>` seulement.
+      void announceOwnProfileExtras(fastify, { userId, addressesUpdatedAt: new Date().toISOString() })
+        .catch((error: unknown) => logWarn(fastify.log, '[me/addresses] profile:updated announce failed', error));
       void announceProfileChanged(fastify, { userId })
         .catch((error: unknown) => logWarn(fastify.log, '[me/addresses] profile-changed announce failed', error));
     }

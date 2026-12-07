@@ -84,4 +84,27 @@ class FriendsAttentionTest {
         assertThat(both.spoken("Amis, 2", ", invitation", ", a jouer")).isEqualTo("Amis, 2, invitation, a jouer")
         assertThat(both.copy(duoInvitation = false).spoken("Amis, 2", ", invitation", ", a jouer")).isEqualTo("Amis, 2, a jouer")
     }
+
+    @Test
+    fun `une flamme d'amitie a tenir se montre sans chiffre quand rien n'attend de reponse`() {
+        val due = FriendsAttention.None.copy(streakDue = true)
+        assertThat(due.count).isEqualTo(0)
+        assertThat(due.showsStreakFlame).isTrue()
+        assertThat(FriendsAttention.None.showsStreakFlame).isFalse()
+    }
+
+    @Test
+    fun `une demande en attente l'emporte sur la flamme a tenir - le chiffre seul`() {
+        val pending = FriendsAttention(requests = 1, duoInvitation = false, play = false, streakDue = true)
+        assertThat(pending.count).isEqualTo(1)
+        assertThat(pending.showsStreakFlame).isFalse()
+        assertThat(pending.copy(requests = 0, duoInvitation = true).showsStreakFlame).isFalse()
+    }
+
+    @Test
+    fun `la phrase dit la flamme a tenir seulement quand elle se montre`() {
+        val due = FriendsAttention.None.copy(streakDue = true)
+        assertThat(due.spoken("Amis", ", invitation", ", a jouer", ", flamme a tenir")).isEqualTo("Amis, flamme a tenir")
+        assertThat(due.copy(requests = 2).spoken("Amis, 2", ", invitation", ", a jouer", ", flamme a tenir")).isEqualTo("Amis, 2")
+    }
 }

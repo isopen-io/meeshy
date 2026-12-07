@@ -12,7 +12,7 @@ import { STORY_READER_GLYPHS } from '@/components/glyphs-story-reader';
 import type { SoundCreditControl } from '@/components/background-sound-credit';
 import { prismToggleLabel } from '@/components/message-blocks';
 import { VIEWER_GLASS, ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from '@/components/viewer-chrome';
-import { ViewerCaption } from '@/components/viewer-caption';
+import { mayCarryLink, ViewerCaption } from '@/components/viewer-caption';
 import { ViewerMenu } from '@/components/viewer-chrome-menu';
 import { usePopsOn } from '@/lib/view/use-pops';
 import type { CanvasDocument } from '@/lib/canvas/document';
@@ -375,7 +375,6 @@ export function StoryBottomBar({
  * lecteur de stories garde son plafond de première peinture.
  */
 const StoryCaptionWithCard = lazy(() => import('@/components/caption-content-card'));
-const MAY_CARRY_LINK = /https?:\/\//i;
 
 function StoryContentCaption({
   caption,
@@ -389,7 +388,7 @@ function StoryContentCaption({
   readonly style: CSSProperties;
 }) {
   const plain = <ViewerCaption text={caption.text} trackingLinks={trackingLinks} className="text-body" style={style} lang={caption.language} />;
-  if (!MAY_CARRY_LINK.test(caption.text)) return plain;
+  if (!mayCarryLink(caption.text)) return plain;
   return (
     <Suspense fallback={plain}>
       <StoryCaptionWithCard caption={caption} trackingLinks={trackingLinks} style={style} {...(storyId === undefined ? {} : { storyId })} />

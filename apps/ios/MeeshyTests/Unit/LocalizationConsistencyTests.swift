@@ -347,6 +347,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Stories/Views/MyStoryCard.swift",  // 3
         "apps/ios/Meeshy/Features/Stories/Views/StoryCanvasAccessibility.swift",  // 3
         "apps/ios/Meeshy/Features/Stories/Views/StoryTrayView.swift",  // 3
+        "apps/ios/Meeshy/Features/Stories/Views/StoryTrayView+PinnedBand.swift",
         "apps/ios/Meeshy/Features/Main/Views/iPadRootView+Navigation.swift",  // 3
         "apps/ios/Meeshy/Features/Main/Components/BrandSignature.swift",  // 2
         "apps/ios/Meeshy/Features/Main/Components/ReelFeedSoundButton.swift",  // 2
@@ -423,6 +424,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         // littéral à une valeur source qui n'existe pas pour un pluriel, et
         // aucune réconciliation ne peut la satisfaire (suivi ouvert).
         "apps/ios/Meeshy/Features/Stories/Views/MyStoriesView.swift",  // 60
+        "apps/ios/Meeshy/Features/Stories/Views/MyStoriesView+Tabs.swift",
         // Cohésion de `MyStoriesView` : le cliquet suit le CODE, pas le chemin (leçon 578). Les
         // alertes de suppression, le menu « ... » et les rangées de la file ont quitté l'hôte
         // avec leurs clés.
@@ -610,6 +612,13 @@ final class LocalizationConsistencyTests: XCTestCase {
         // quitté `UserStatsView.swift` avec leurs clés (leçon 578).
         "apps/ios/Meeshy/Features/Profile/Views/UserActivityCards.swift",
         "apps/ios/Meeshy/Features/Contacts/ContactsListTab.swift",  // 9
+        // Vue Amis v2 (#22468) — la parole et la ligne de détail de la ligne d'ami ont quitté `ContactsListTab.swift`
+        // avec leurs clés (dernière vue, présence) : le cliquet suit le code.
+        "apps/ios/Meeshy/Features/Contacts/FriendRowContent.swift",
+        // Vue Amis v2 (#22468), lot 2 — l'index alphabétique naît épinglé avec ses deux clés.
+        "apps/ios/Meeshy/Features/Contacts/AlphabetIndexRail.swift",
+        // … et l'aperçu au long press : « Renommer » a quitté `ContactsListTab.swift` pour son menu, avec sa clé.
+        "apps/ios/Meeshy/Features/Contacts/FriendPreview.swift",
         "apps/ios/Meeshy/Features/Main/Components/MessageDetail/MessageReportDetailView.swift",  // 9
         "apps/ios/Meeshy/Features/Main/Views/BookmarksView.swift",  // 9
         "apps/ios/Meeshy/Features/Settings/Views/PrivacyPolicyView.swift",  // 9

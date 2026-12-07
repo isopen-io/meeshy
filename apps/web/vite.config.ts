@@ -8,6 +8,7 @@ import { defineConfig, type Plugin } from 'vite';
 
 import { INLINE_INTERFACE_LANGUAGE_BOOTSTRAP } from './src/lib/inline-interface-language-bootstrap.js';
 import { INLINE_APP_SCHEME_BOOTSTRAP } from './src/lib/inline-scheme-bootstrap.js';
+import { withoutDocumentComments } from './src/lib/build-document-comments.js';
 import { declaredBuildFlag } from './src/lib/build-flag.js';
 import { loadedPreloadDeps } from './src/lib/build-preload-deps.js';
 import { shellApiOrigin, withApiPreconnect } from './src/lib/net/shell-preconnect.js';
@@ -59,6 +60,17 @@ const inlineInterfaceLanguageBootstrap = (): Plugin => ({
     }
     return html.replace(INTERFACE_LANGUAGE_BOOTSTRAP_MARKER, INLINE_INTERFACE_LANGUAGE_BOOTSTRAP);
   },
+});
+
+/**
+ * Le document construit ne porte plus les commentaires d'`index.html` (#22544) —
+ * voir `src/lib/build-document-comments.ts`. `post` : il passe après les greffons
+ * qui écrivent dans le document, donc rien de ce qu'ils y laissent ne repart.
+ */
+const documentWithoutComments = (): Plugin => ({
+  name: 'meeshy-document-without-comments',
+  apply: 'build',
+  transformIndexHtml: { order: 'post', handler: (html) => withoutDocumentComments(html) },
 });
 
 /**
@@ -530,6 +542,7 @@ export default defineConfig({
     tailwind(),
     inlineSchemeBootstrap(),
     inlineInterfaceLanguageBootstrap(),
+    documentWithoutComments(),
     prerenderInstitutionalPages(),
     ...(forCapacitor ? [] : [prerenderLanding()]),
     ...(forCapacitor ? [] : [runtimeConfigPrefetch()]),

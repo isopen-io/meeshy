@@ -10,8 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.CheckCircle
@@ -26,11 +24,11 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -188,12 +186,12 @@ internal fun MessageActionsSheet(
                 onClick = onPin,
             )
             MessageAction.Star -> OverlayRowSpec(
-                icon = Icons.Filled.BookmarkBorder,
+                icon = MeeshyIcons.Star,
                 label = stringResource(R.string.chat_action_star),
                 onClick = onStar,
             )
             MessageAction.Unstar -> OverlayRowSpec(
-                icon = Icons.Filled.Bookmark,
+                icon = MeeshyIcons.StarSlash,
                 label = stringResource(R.string.chat_action_unstar),
                 onClick = onStar,
             )
@@ -311,6 +309,9 @@ internal fun MessageActionsSheet(
             )
         }
     }
+    val heroAudio = bubble.audios.firstOrNull { it.isPlayable }?.let { audio ->
+        rememberOverlayHeroAudio(audio, isProtected = ChatVoiceQueue.isProtected(bubble, audio))
+    }
     val offersMore = !showAllActions && tiers.more.isNotEmpty()
     val notices = endToEndMenuNotices(
         serverFeaturesAbsent = MessageMenuEntries.saysServerFeaturesAbsent(entryFacts),
@@ -335,19 +336,10 @@ internal fun MessageActionsSheet(
         } else {
             null
         },
-        hero = hero,
+        hero = {
+            CompositionLocalProvider(LocalOverlayHeroAudio provides heroAudio, content = hero)
+        },
         menu = {
-            // Interactive audio preview for a playable voice/audio attachment, driven by the pure
-            // [OverlayMediaTransport]. Mirrors the iOS overlay audio player.
-            bubble.audios.firstOrNull { it.isPlayable }?.let { audio ->
-                OverlayMediaPreview(
-                    audio = audio,
-                    isProtected = ChatVoiceQueue.isProtected(bubble, audio),
-                    accentColor = accentColor,
-                    modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
-                )
-                HorizontalDivider(color = MeeshyTheme.tokens.backgroundTertiary)
-            }
             rows.forEachIndexed { index, row ->
                 OverlayActionRow(
                     icon = row.icon,
@@ -361,7 +353,7 @@ internal fun MessageActionsSheet(
             if (offersMore) {
                 OverlayActionRow(
                     icon = MeeshyIcons.MoreHorizontal,
-                    label = stringResource(R.string.action_more),
+                    label = stringResource(R.string.message_menu_more),
                     accentColor = accentColor,
                     onClick = { showAllActions = true },
                     isMore = true,

@@ -62,64 +62,64 @@ extension StoryCardView {
                 } else {
                     Spacer(minLength: 0)
                 }
-                // 20 pt — le retrait des couches voisines de ce canvas (la
-                // transcription vocale juste au-dessus le pose aussi). Il
-                // était en dur dans la couche ; il est désormais DIT ici,
-                // pour que le lecteur de réel puisse aligner la sienne sur
-                // sa propre colonne (directive porteur 2026-09-01).
-                MediaCaptionOverlay(caption: description, isExpanded: isCaptionExpanded,
-                                    // #9075 — une adresse de la légende s'ouvre par
-                                    // le lien suivi `/l/<token>` de la carte servie.
-                                    // Le lien est rendu par le `Text` de la légende,
-                                    // montée AU-DESSUS de la couche de gestes
-                                    // (`zIndex(60)`) : le toucher qui l'ouvre n'avance
-                                    // pas la story.
-                                    trackedLinks: currentStory?.trackedLinkMap ?? [:],
-                                    validUsernames: currentStory?.validMentionUsernames,
-                                    horizontalInset: 20,
-                                    // Le rail d'actions occupe la bande droite
-                                    // (x ≈ 318 → 386 sur un écran de 402).
-                                    // Repliée la légende ne l'atteint pas ;
-                                    // dépliée elle monte sous lui. Mesuré à
-                                    // l'écran : texte et icônes superposés,
-                                    // les deux illisibles.
-                                    //
-                                    // Le dégagement est RENDU au repère de
-                                    // l'écran : 68 pt de colonne n'en valent
-                                    // que 24 à l'écran quand le canvas
-                                    // déborde de 44,7 pt de chaque côté, et
-                                    // le texte repassait sous les icônes.
-                                    expandedTrailingInset: CaptionExpansionSpace.railClearanceInset(
-                                        columnWidth: captionColumn,
-                                        viewportWidth: geometry.size.width),
-                                    scrollToTopToken: captionScrollToTopToken,
-                                    // **La story refuse le voile**. Elle a mieux: sa
-                                    // scène s'efface à 0,28 et laisse remonter
-                                    // le fond naturel de la slide. Le voile du
-                                    // composant s'y AJOUTAIT — deux mécanismes
-                                    // pour un seul effet, dont l'un venait
-                                    // remplacer l'autre.
-                                    dimsBackgroundWhenExpanded: false,
-                                    onToggle: onCaptionExpansionToggled)
-                    // **Le bord SUPÉRIEUR de la zone défilante, publié au
-                    // lecteur** (#4831) — c'est lui qui sépare « geste né
-                    // dans le corpus » (au défilement) de « geste né dans la
-                    // story visible au-dessus » (au drag parent, qui navigue
-                    // encore).
-                    //
-                    // Posé sur la COUCHE, jamais à l'intérieur de son
-                    // défilement : ce qu'on publie doit être un cadre de
-                    // LAYOUT. Une valeur pilotée par le scroll ne serait plus
-                    // republiée sous iOS 18+, et la garde de point de départ
-                    // travaillerait sur une mesure périmée.
-                    //
-                    // Uniquement DÉPLIÉE : repliée, la légende n'a pas de
-                    // zone défilante, et publier son cadre ferait céder le
-                    // drag parent sur toute la bande basse pour rien —
-                    // `StoryReaderScrollableSurfaceTopKey` retenant le minY
-                    // le plus HAUT, une mesure de trop élargit la zone
-                    // interdite au lieu de la préciser.
-                    .background(captionScrollableSurfaceProbe)
+                // 20 pt, le retrait des couches voisines, DIT ici (directive porteur 2026-09-01).
+                // #19363 : la mini-carte du contenu cité se pose dessous, jamais celle de la story.
+                CaptionWithContentCard(caption: description, excludedPostId: currentStory?.id,
+                                       horizontalInset: 20) { shown in
+                    MediaCaptionOverlay(caption: shown, isExpanded: isCaptionExpanded,
+                                        // #9075 — une adresse de la légende s'ouvre par
+                                        // le lien suivi `/l/<token>` de la carte servie.
+                                        // Le lien est rendu par le `Text` de la légende,
+                                        // montée AU-DESSUS de la couche de gestes
+                                        // (`zIndex(60)`) : le toucher qui l'ouvre n'avance
+                                        // pas la story.
+                                        trackedLinks: currentStory?.trackedLinkMap ?? [:],
+                                        validUsernames: currentStory?.validMentionUsernames,
+                                        horizontalInset: 20,
+                                        // Le rail d'actions occupe la bande droite
+                                        // (x ≈ 318 → 386 sur un écran de 402).
+                                        // Repliée la légende ne l'atteint pas ;
+                                        // dépliée elle monte sous lui. Mesuré à
+                                        // l'écran : texte et icônes superposés,
+                                        // les deux illisibles.
+                                        //
+                                        // Le dégagement est RENDU au repère de
+                                        // l'écran : 68 pt de colonne n'en valent
+                                        // que 24 à l'écran quand le canvas
+                                        // déborde de 44,7 pt de chaque côté, et
+                                        // le texte repassait sous les icônes.
+                                        expandedTrailingInset: CaptionExpansionSpace.railClearanceInset(
+                                            columnWidth: captionColumn,
+                                            viewportWidth: geometry.size.width),
+                                        scrollToTopToken: captionScrollToTopToken,
+                                        // **La story refuse le voile**. Elle a mieux: sa
+                                        // scène s'efface à 0,28 et laisse remonter
+                                        // le fond naturel de la slide. Le voile du
+                                        // composant s'y AJOUTAIT — deux mécanismes
+                                        // pour un seul effet, dont l'un venait
+                                        // remplacer l'autre.
+                                        dimsBackgroundWhenExpanded: false,
+                                        onToggle: onCaptionExpansionToggled)
+                        // **Le bord SUPÉRIEUR de la zone défilante, publié au
+                        // lecteur** (#4831) — c'est lui qui sépare « geste né
+                        // dans le corpus » (au défilement) de « geste né dans la
+                        // story visible au-dessus » (au drag parent, qui navigue
+                        // encore).
+                        //
+                        // Posé sur la COUCHE, jamais à l'intérieur de son
+                        // défilement : ce qu'on publie doit être un cadre de
+                        // LAYOUT. Une valeur pilotée par le scroll ne serait plus
+                        // republiée sous iOS 18+, et la garde de point de départ
+                        // travaillerait sur une mesure périmée.
+                        //
+                        // Uniquement DÉPLIÉE : repliée, la légende n'a pas de
+                        // zone défilante, et publier son cadre ferait céder le
+                        // drag parent sur toute la bande basse pour rien —
+                        // `StoryReaderScrollableSurfaceTopKey` retenant le minY
+                        // le plus HAUT, une mesure de trop élargit la zone
+                        // interdite au lieu de la préciser.
+                        .background(captionScrollableSurfaceProbe)
+                }
             }
             // **La légende tient la colonne du CANVAS, pas celle de l'hôte**
             // (#4762). Ce conteneur déborde volontairement le viewport pour

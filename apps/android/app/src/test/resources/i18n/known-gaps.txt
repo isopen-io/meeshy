@@ -50,7 +50,6 @@ missing-key :feature:chat ar chat_file_open_failed
 missing-key :feature:chat ar chat_action_show_original
 missing-key :feature:chat ar chat_action_show_translation
 missing-key :feature:chat ar chat_action_explore_languages
-missing-key :feature:chat ar chat_action_unstar
 missing-key :feature:chat ar chat_encryption_notice
 missing-key :feature:chat ar chat_date_day_before_yesterday
 missing-key :feature:chat ar chat_scroll_to_bottom
@@ -118,7 +117,6 @@ missing-key :feature:chat de chat_file_open_failed
 missing-key :feature:chat de chat_action_show_original
 missing-key :feature:chat de chat_action_show_translation
 missing-key :feature:chat de chat_action_explore_languages
-missing-key :feature:chat de chat_action_unstar
 missing-key :feature:chat de chat_encryption_notice
 missing-key :feature:chat de chat_date_day_before_yesterday
 missing-key :feature:chat de chat_scroll_to_bottom
@@ -186,7 +184,6 @@ missing-key :feature:chat it chat_file_open_failed
 missing-key :feature:chat it chat_action_show_original
 missing-key :feature:chat it chat_action_show_translation
 missing-key :feature:chat it chat_action_explore_languages
-missing-key :feature:chat it chat_action_unstar
 missing-key :feature:chat it chat_encryption_notice
 missing-key :feature:chat it chat_date_day_before_yesterday
 missing-key :feature:chat it chat_scroll_to_bottom

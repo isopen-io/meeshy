@@ -49,6 +49,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.appearance.AppearanceCatalog
+import me.meeshy.sdk.model.profile.InCommonDigest
+import me.meeshy.sdk.model.profile.InCommonMediaKind
 import me.meeshy.sdk.model.profile.ProfileActionPlan
 import me.meeshy.sdk.model.profile.ProfileFace
 import me.meeshy.sdk.model.profile.ProfileFaceRule
@@ -59,7 +61,10 @@ import me.meeshy.sdk.model.profile.ProfileTab
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.profile.ProfileFullscreenImage
 import me.meeshy.ui.profile.ProfileFullscreenImageViewer
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.ProvideMeeshyGlassTone
 import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.layout.VisibleSpacedColumn
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -84,6 +89,8 @@ internal fun ProfileSheetLoadedContent(
     isExpanded: Boolean,
     actions: ProfileActionCallbacks,
     sharedConversations: ProfileSharedConversationsState = ProfileSharedConversationsState(),
+    inCommon: ProfileInCommonState = ProfileInCommonState(),
+    onSelectInCommonFilter: (InCommonMediaKind) -> Unit = {},
 ) {
     val profile = state.profile ?: return
     val header = remember(profile) { ProfileHeaderBuilder.build(profile, System.currentTimeMillis()) }
@@ -194,40 +201,48 @@ internal fun ProfileSheetLoadedContent(
                     return@LazyColumn
                 }
                 item(key = "tab-content", contentType = "tab-content") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = MeeshySpacing.xl)
-                            .padding(top = MeeshySpacing.lg),
-                        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
-                    ) {
-                        // La Vitrine ne lit que les épisodes en direct de la personne (batterie, injoignable) ; ses
-                        // interrupteurs de partage vivent sur la face Actions, comme sur iOS (#21930).
-                        if (!state.isSelf) {
-                            ProfilePersonTools.VITRINE.forEach { tool ->
-                                ProfilePersonToolSection(tool = tool, userId = profile.id, name = header.displayName)
+                    // La fiche se pose sur le THÈME, comme `ProfileView` iOS (#19925) : sans ce ton, le kit prend celui du
+                    // verre sombre des médias, et ses disques virent au gris sous une encre claire (#22558).
+                    ProvideMeeshyGlassTone(MeeshyGlassTone.Theme) {
+                        VisibleSpacedColumn(
+                            space = MeeshySpacing.lg,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = MeeshySpacing.xl)
+                                .padding(top = MeeshySpacing.lg),
+                        ) {
+                            // La Vitrine ne lit que les épisodes en direct de la personne (batterie, injoignable) ; ses
+                            // interrupteurs de partage vivent sur la face Actions, comme sur iOS (#21930).
+                            if (!state.isSelf) {
+                                ProfilePersonTools.VITRINE.forEach { tool ->
+                                    ProfilePersonToolSection(tool = tool, userId = profile.id, name = header.displayName)
+                                }
                             }
-                        }
-                        AnimatedContent(
-                            targetState = tabs.selected,
-                            transitionSpec = { profileTabTransition(initialState, targetState, reduceMotion) },
-                            label = "profile-tab-content",
-                        ) { tab ->
-                            Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg)) {
-                                ProfileSheetTabContent(
-                                    tab = tab,
-                                    state = state,
-                                    profile = profile,
-                                    header = header,
-                                    details = details,
-                                    accent = accent,
-                                    plan = plan,
-                                    isOpeningConversation = actionsState.isOpeningConversation,
-                                    isInteractionDisabled = isBlockedByMe || state.isBlockedByTarget,
-                                    environment = environment,
-                                    actions = actions,
-                                    sharedConversations = sharedConversations.takeIf { it.userId == profile.id },
-                                )
+                            AnimatedContent(
+                                targetState = tabs.selected,
+                                transitionSpec = { profileTabTransition(initialState, targetState, reduceMotion) },
+                                label = "profile-tab-content",
+                            ) { tab ->
+                                Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg)) {
+                                    ProfileSheetTabContent(
+                                        tab = tab,
+                                        state = state,
+                                        profile = profile,
+                                        header = header,
+                                        details = details,
+                                        accent = accent,
+                                        plan = plan,
+                                        isOpeningConversation = actionsState.isOpeningConversation,
+                                        isInteractionDisabled = isBlockedByMe || state.isBlockedByTarget,
+                                        environment = environment,
+                                        actions = actions,
+                                        sharedConversations = sharedConversations.takeIf { it.userId == profile.id },
+                                        inCommon = inCommon.takeIf { it.userId == profile.id },
+                                        accentHex = state.accentHex,
+                                        onSelectInCommonFilter = onSelectInCommonFilter,
+                                        onOpenImage = { url -> fullscreen = ProfileFullscreenImage.opening(url, header.displayName) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -314,23 +329,45 @@ private fun ProfileSheetTabContent(
     environment: ProfileSheetEnvironment,
     actions: ProfileActionCallbacks,
     sharedConversations: ProfileSharedConversationsState?,
+    inCommon: ProfileInCommonState?,
+    accentHex: String,
+    onSelectInCommonFilter: (InCommonMediaKind) -> Unit,
+    onOpenImage: (String) -> Unit,
 ) {
     when (tab) {
         ProfileTab.POSTS -> environment.postsContent?.invoke(profile.id)
             ?: ProfilePostsRow(onClick = { environment.onViewPosts(profile.id) })
         ProfileTab.CONVERSATIONS -> {
             val rows = sharedConversations?.rows.orEmpty()
+            val served = inCommon?.takeIf { !state.isSelf && !isInteractionDisabled }
+            val digest = remember(rows.size, served?.inCommon) {
+                served?.let { InCommonDigest.resolve(conversations = rows.size, inCommon = it.inCommon) }
+            }
+            digest?.let { ProfileInCommonHeader(it) }
             ProfileConversationsTab(
                 view = ProfileConversationsView.of(
                     hasRows = rows.isNotEmpty(),
                     interactionsDisabled = isInteractionDisabled,
                     canMessage = !state.isSelf && plan?.canMessage == true,
+                    isNothingInCommon = digest?.isNothingInCommon == true && sharedConversations?.isLoaded == true,
                 ),
                 rows = rows,
                 isOpeningConversation = isOpeningConversation,
                 onOpen = environment.onOpenConversation,
                 onSendMessage = actions.onSendMessage,
             )
+            if (served != null && digest != null) {
+                val shownFilter = served.shownFilter(digest)
+                ProfileInCommonParts(
+                    digest = digest,
+                    shownFilter = shownFilter,
+                    shownMedia = shownFilter?.let { served.media(it, digest) }.orEmpty(),
+                    accentHex = accentHex,
+                    onSelectFilter = onSelectInCommonFilter,
+                    onOpenImage = onOpenImage,
+                    onOpenConversation = environment.onOpenConversation,
+                )
+            }
         }
         ProfileTab.DETAILS -> ProfileDetailsTab(details = details, accent = accent)
     }

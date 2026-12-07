@@ -78,6 +78,9 @@ public fun LottieLayerView(
         isPlaying = mode is LottiePlaybackMode.Playing,
         iterations = if (mode is LottiePlaybackMode.Playing && !mode.loops) 1 else LottieConstants.IterateForever,
         restartOnPlay = false,
+        // #22542 — une couche ne se redessine qu'aux images que le film déclare (24 ou 30 par seconde), jamais à chaque
+        // vsync : un contour d'avatar en boucle occupait le fil principal du S8 à 60 images par seconde au repos.
+        useCompositionFrameRate = true,
     )
     val still = mode == LottiePlaybackMode.FirstFrame
     LottieAnimation(

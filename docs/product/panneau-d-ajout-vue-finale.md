@@ -113,6 +113,27 @@ Les écrans N0 à N16 (Kernel), E1 à E5 et W1 (alertes) et D (destinations) de 
 
 Défauts transverses : la source « Kernel » de la feuille Sources écrit le fichier déchiffré dans `tmp/sources/` (contraire à N10 et à la loi 7) ; fermer les Réglages efface les clés locales sans révoquer la session serveur ; la feuille Sources ne verrouille rien en disparaissant ; `reRegister` ignore le client injecté ; `delete()` vide toutes les vignettes ; le délai vit dans un `@AppStorage` d'`ObservableObject` et le verrou d'arrière-plan part dans une `Task` non attendue ; aucun test de `KernelVaultModel`.
 
+## Créer et configurer le Kernel (ajout du 2026-12-07)
+
+La planche du 4 décembre décrivait l'ouverture du Kernel, pas sa **création** ni sa **configuration**. Quatre planches les fixent, avec un bouton **(i)** sur chaque écran qui ouvre son explication en feuille (planches interactives).
+
+| Id | Écran | Source | Ce qu'il fixe |
+|---|---|---|---|
+| N0 | Bienvenue | `src/Setup-1.dc.html` | trois promesses (chiffré sur l'appareil, le code est la clé, protégé contre les essais), montré une fois |
+| N1a | Type de code | `src/Setup-1.dc.html` | alphanumérique recommandé, 6 chiffres minimum, jauge de solidité |
+| N1b | Créer le code | `src/Setup-1.dc.html` | règles cochées pendant la frappe (longueur, suite, date de naissance, nom) |
+| N1c | Confirmer | `src/Setup-1.dc.html` | erreur sans compter d'échec (le Kernel n'existe pas encore) |
+| N2a | Avant de valider | `src/Setup-2.dc.html` | échelle 3/5/7/10, adresse des alertes masquée, case « personne ne peut récupérer mon code » obligatoire |
+| N2b | Catégories | `src/Setup-2.dc.html` | hériter ou code propre, réglable plus tard, « Passer » |
+| N2c | Prêt | `src/Setup-2.dc.html` | ce qui a été créé, premiers ajouts (Galerie, Fichiers, Caméra) |
+| N2d | Interrompu | `src/Setup-2.dc.html` | sans réseau rien n'est créé (tout ou rien), reprise à l'étape |
+| R0 | Réglages (remplace N12) | `src/Config-1.dc.html` | code, type, catégories, journal, appareils, GPS des alertes, stockage, destruction ; aucun délai de verrouillage |
+| C1 à C3 | Changer le code | `src/Config-1.dc.html` | code actuel (compte comme un essai), nouveau code, terminé : aucun fichier rechiffré, autres appareils verrouillés, mail de confirmation |
+| K-cat1 à K-cat4 | Code propre d'une catégorie | `src/Config-2.dc.html` | activer (autre code ou même code), créer et confirmer, actif, retirer en saisissant le code de la catégorie |
+| R1 | Appareils et sessions | `src/Config-2.dc.html` | verrouiller un autre appareil ou partout (`kernel:state`) |
+
+Règles : une décision par écran ; barre de progression ; retour arrière sans perte jusqu'à la fermeture ; aucune erreur de création ou de confirmation ne compte comme un échec ; tout ce qui touche à un code existant suit l'échelle d'échecs.
+
 ## Ce qui reste ouvert
 
 - **Onglet Contact** : la directive ne le nomme pas. Il est ajouté pour ne pas perdre la tuile Contact ; le porteur confirme sa place.

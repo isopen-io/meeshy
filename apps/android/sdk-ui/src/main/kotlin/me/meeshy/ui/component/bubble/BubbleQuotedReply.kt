@@ -7,9 +7,11 @@ import me.meeshy.sdk.model.deeplink.ContentLinkTarget
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.isEndToEndBlob
 import me.meeshy.sdk.model.ApiMessageReplyPreview
+import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.QuotedNoticeText
 import me.meeshy.sdk.model.isProtected
+import me.meeshy.sdk.model.link.MessageLinkExposure
 import me.meeshy.sdk.model.media.QuotedMediaFace
 import me.meeshy.sdk.util.resolveMediaUrl
 
@@ -111,15 +113,24 @@ internal object BubbleQuotedReplyBuilder {
 
     /**
      * Le premier lien de contenu Meeshy du texte ORIGINAL du cité, et son adresse. Jamais pour un média cité (il garde
-     * sa face) ni pour un auteur sans compte (ses adresses restent du texte) ; un cité protégé n'arrive pas jusqu'ici.
+     * sa face), et seulement quand la loi de la bulle ([MessageLinkExposure], #19120) laisse sortir ses liens : un
+     * auteur sans compte ou un cité de bout en bout garde son adresse en texte, et le serveur n'apprend pas quel contenu
+     * il citait. Un cité protégé n'arrive pas jusqu'ici.
      */
     private fun quotedContentLink(
         reply: ApiMessageReplyPreview,
         representative: ApiMessageAttachment?,
     ): Pair<String, ContentLinkTarget>? {
-        if (representative != null || reply.sender?.isAnonymous == true) return null
+        if (representative != null || reply.linkExposure != MessageLinkExposure.OPEN) return null
         return LinkPreviewParser.urls(reply.content).firstNotNullOfOrNull { url -> ContentLinkTarget.of(url)?.let { url to it } }
     }
+
+    /** Fermé par défaut, comme la bulle et iOS (`authorIsAnonymous`) : sans auteur servi ni type prouvé, le cité est inerte. */
+    private val ApiMessageReplyPreview.linkExposure: MessageLinkExposure
+        get() = MessageLinkExposure.of(
+            senderHasAccount = sender?.hasAccount == true,
+            readOnlyOnDevice = isEncrypted == true || EndToEndRegime.isEndToEnd(encryptionMode),
+        )
 
     /**
      * Le vocal cité qu'on peut jouer depuis la citation : la pièce représentative, si elle est un vocal ORDINAIRE d'un

@@ -4,11 +4,12 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
 import { getCacheStore } from '../../services/CacheStore';
 import { getPushNotificationService } from '../../services/PushNotificationService';
-import { bringAvailability, sendBring, stopBring, stopBringsOnBlock, type BringDeps, type BringOutcome, type BringQuota } from '../../services/bring/bringService';
+import { bringAvailability, sendBring, stopBring, stopBringsOnBlock, stopBringsOnReceptionCut, type BringDeps, type BringOutcome, type BringQuota } from '../../services/bring/bringService';
+import { bringRecipientsOf } from '../../services/bring/bringRecipients';
 import { bringServiceEnabled, criticalAlertsGranted } from '../../services/bring/bringPush';
 import { thresholdsNow } from '../../services/relations/relationRequestGate';
 import { relationIoOf } from '../../socketio/relationEvents';
-import { createCustomRateLimiter, type RateLimiter } from '../../utils/rate-limiter.js';
+import { createCustomRateLimiter, rateLimitDisabled, type RateLimiter } from '../../utils/rate-limiter.js';
 import { logError } from '../../utils/logger';
 import { sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, otherUserOf, relationLimiter, sendCoded, userIdParams } from '../relations/shared';
@@ -22,6 +23,8 @@ const QUOTA_WINDOW_MS = 26 * 3_600_000;
 /**
  * Un limiteur par plafond (1, 3, 30…), tous sur le MÊME préfixe : le compteur d'une
  * paire et d'un jour est unique, seul le plafond qui le juge suit le niveau du moment.
+ * La limitation coupée hors production (`RATE_LIMIT_DISABLED`) compte comme illimitée :
+ * ce n'est pas une panne du compteur, qui seule ferme le Bring (#14475).
  */
 export function bringQuotaOf(fastify: { redis?: unknown }): BringQuota {
   const limiters = new Map<number, RateLimiter>();
@@ -37,6 +40,7 @@ export function bringQuotaOf(fastify: { redis?: unknown }): BringQuota {
   };
   return {
     consume: async (perDay, key, cost) => {
+      if (rateLimitDisabled()) return { remaining: perDay, exceeded: false };
       const info = await limiterFor(perDay).consume(key, cost);
       return info === null ? null : { remaining: info.remaining, exceeded: info.retryAfter !== undefined };
     },
@@ -45,9 +49,11 @@ export function bringQuotaOf(fastify: { redis?: unknown }): BringQuota {
 }
 
 export function bringDepsOf(fastify: FastifyInstance, quota: BringQuota): BringDeps {
+  const cache = getCacheStore();
   return {
     prisma: fastify.prisma,
-    cache: getCacheStore(),
+    cache,
+    recipients: bringRecipientsOf(cache),
     quota,
     thresholds: thresholdsNow(),
     io: relationIoOf(fastify),
@@ -184,4 +190,16 @@ export async function bringRoutes(fastify: FastifyInstance): Promise<void> {
 export function stopBringsAfterUserBlock(fastify: FastifyInstance, blockerId: string, blockedId: string): void {
   const stop = async () => stopBringsOnBlock(bringDepsOf(fastify, bringQuotaOf(fastify)), { blockerId, blockedId, scope: 'user' });
   stop().catch((error: unknown) => logError(fastify.log, 'Bring not stopped after block:', error));
+}
+
+/**
+ * Les préférences de notification de `userId` viennent d'être écrites (#14474) : si
+ * « Recevoir des Bring » y est coupé, les Brings en vol vers lui s'arrêtent sur tous ses
+ * appareils, sans rien apprendre à leurs expéditeurs. Best-effort : l'écriture est faite ;
+ * service éteint ⇒ aucun Bring ne peut sonner, rien à relire.
+ */
+export function stopBringsAfterReceptionWrite(fastify: FastifyInstance, userId: string): void {
+  if (!bringServiceEnabled()) return;
+  const stop = async () => stopBringsOnReceptionCut(bringDepsOf(fastify, bringQuotaOf(fastify)), userId);
+  stop().catch((error: unknown) => logError(fastify.log, 'Bring not stopped after reception cut:', error));
 }

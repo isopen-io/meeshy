@@ -20,7 +20,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
@@ -71,24 +73,52 @@ private fun SegmentRow(count: Int, index: Int, currentProgress: () -> Float, mod
                     modifier = Modifier
                         .fillMaxSize()
                         .drawBehind {
-                            val fill = when {
-                                i < index -> 1f
-                                i == index -> currentProgress().coerceIn(0f, 1f)
-                                else -> 0f
+                            val paint = StoryProgressPaint.of(segment = i, current = index)
+                            val fill = when (paint) {
+                                StoryProgressPaint.Read -> 1f
+                                StoryProgressPaint.Active -> currentProgress().coerceIn(0f, 1f)
+                                StoryProgressPaint.Unread -> 0f
                             }
-                            if (fill <= 0f) return@drawBehind
-                            val filled = size.width * fill
-                            val left = if (layoutDirection == LayoutDirection.Rtl) size.width - filled else 0f
-                            drawRoundRect(
-                                color = MeeshyPalette.White,
-                                topLeft = Offset(left, 0f),
-                                size = Size(filled, size.height),
-                                cornerRadius = CornerRadius(size.height / 2f),
-                            )
+                            drawProgressFill(fill, active = paint == StoryProgressPaint.Active)
                         },
                 )
             }
         }
+    }
+}
+
+/**
+ * La peinture d'un segment, celle d'iOS (`StoryProgressBarsView.activeFill`) : le segment EN COURS porte le dégradé
+ * Meeshy indigo → rouge → indigo, les segments lus restent blancs, ceux à venir sont vides (#22261).
+ */
+internal enum class StoryProgressPaint {
+    Read, Active, Unread;
+
+    companion object {
+        val ActiveColors: List<Color> = listOf(MeeshyPalette.Indigo500, MeeshyPalette.Error, MeeshyPalette.Indigo400)
+
+        fun of(segment: Int, current: Int): StoryProgressPaint = when {
+            segment < current -> Read
+            segment == current -> Active
+            else -> Unread
+        }
+    }
+}
+
+/** Remplit [fill] de la piste depuis son début de lecture (droite en RTL), en dégradé si [active], en blanc sinon. */
+internal fun DrawScope.drawProgressFill(fill: Float, active: Boolean) {
+    if (fill <= 0f) return
+    val filled = size.width * fill
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val left = if (rtl) size.width - filled else 0f
+    val colors = if (rtl) StoryProgressPaint.ActiveColors.reversed() else StoryProgressPaint.ActiveColors
+    val topLeft = Offset(left, 0f)
+    val area = Size(filled, size.height)
+    val corner = CornerRadius(size.height / 2f)
+    if (active) {
+        drawRoundRect(Brush.horizontalGradient(colors, startX = left, endX = left + filled), topLeft, area, corner)
+    } else {
+        drawRoundRect(MeeshyPalette.White, topLeft, area, corner)
     }
 }
 

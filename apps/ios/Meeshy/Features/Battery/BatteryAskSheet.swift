@@ -49,17 +49,22 @@ struct BatteryAskSheet: View {
         .accessibilityIdentifier("battery.ask.sheet")
     }
 
+    /// La présence du demandeur est celle que la passerelle sert déjà au lecteur (#10944), lue comme la carte des
+    /// demandes de relevé la lit (`BatteryPullRequestsCard`) : sans présence servie, aucun point.
     private var avatar: some View {
-        MeeshyAvatar(name: ask.asker.name, context: .profileSheet, avatarURL: ask.asker.avatar,
-                     isDark: colorScheme == .dark)
-            .overlay(alignment: .topLeading) {
-                if let battery = ask.askerBattery {
-                    BatteryGlyph(state: battery.readerState(of: ask.asker.id),
-                                 size: BatteryGlyph.size(onAvatar: avatarSize)).equatable()
-                        .offset(x: -avatarSize * 0.08, y: -avatarSize * 0.04)
-                }
+        LivePresence {
+            MeeshyAvatar(name: ask.asker.name, context: .profileSheet, avatarURL: ask.asker.avatar,
+                         presenceState: PresenceManager.shared.knownPresenceState(for: ask.asker.id),
+                         isDark: colorScheme == .dark)
+        }
+        .overlay(alignment: .topLeading) {
+            if let battery = ask.askerBattery {
+                BatteryGlyph(state: battery.readerState(of: ask.asker.id),
+                             size: BatteryGlyph.size(onAvatar: avatarSize)).equatable()
+                    .offset(x: -avatarSize * 0.08, y: -avatarSize * 0.04)
             }
-            .accessibilityElement(children: .combine)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func answerButton(_ value: BatteryAskAnswer, kind: MeeshyButtonKind) -> some View {
@@ -136,7 +141,7 @@ nonisolated enum BatteryAskWording {
         }
     }
     static var gone: String {
-        String(localized: "battery.ask.gone", defaultValue: "Cette demande a expiré", bundle: .main)
+        String(localized: "battery.ask.gone", defaultValue: "Cette demande n'existe plus", bundle: .main)
     }
     static var answerFailed: String {
         String(localized: "battery.ask.answerFailed", defaultValue: "Réponse non envoyée, réessaie", bundle: .main)

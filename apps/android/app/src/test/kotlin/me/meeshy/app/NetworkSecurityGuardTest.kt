@@ -50,11 +50,11 @@ class NetworkSecurityGuardTest {
     }
 
     @Test
-    fun `device extraction rules exclude database, preferences and files from cloud and transfer`() {
+    fun `device extraction rules exclude every domain from cloud and transfer`() {
         val xml = File(root, "app/src/main/res/xml/data_extraction_rules.xml").readText()
         listOf("cloud-backup", "device-transfer").forEach { section ->
             val body = Regex("<$section>(.*?)</$section>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1).orEmpty()
-            listOf("database", "sharedpref", "file", "root").forEach { domain ->
+            listOf("database", "sharedpref", "file", "root", "external").forEach { domain ->
                 assertThat(body).contains("<exclude domain=\"$domain\"")
             }
             assertThat(body).doesNotContain("<include")

@@ -28,6 +28,8 @@ describe('own-profile-sync-order — le module que le web importe ne tire pas zo
   });
 
   it('le schéma de la passerelle décrit exactement les champs du module sans zod', () => {
-    expect(Object.keys(contract.ownProfileSnapshotSchema.shape).sort()).toEqual([...order.OWN_PROFILE_FIELDS].sort());
+    expect(Object.keys(contract.ownProfileSnapshotSchema.shape).sort()).toEqual(
+      [...order.OWN_PROFILE_FIELDS, ...order.OWN_PROFILE_DERIVED_FIELDS].sort(),
+    );
   });
 });

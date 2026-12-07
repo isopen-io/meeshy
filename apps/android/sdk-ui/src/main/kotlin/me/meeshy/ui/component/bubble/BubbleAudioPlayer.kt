@@ -210,7 +210,8 @@ internal fun RevealTranscriptionCta(onColor: Color, onReveal: () -> Unit) {
 
 /**
  * #21749 — la place de « Transcrire » : en bas à DROITE du lecteur, le texte seul (aucune icône devant), l'indicateur
- * d'attente restant à sa gauche.
+ * d'attente restant à sa gauche. #21928 — sa seule marge est celle d'iOS (`transcriptionCTAButton`, `xsPlus` en
+ * vertical) : aucune bande vide de plus entre le disque et lui.
  */
 @Composable
 internal fun TranscriptionActionRow(
@@ -219,14 +220,14 @@ internal fun TranscriptionActionRow(
     content: @Composable RowScope.() -> Unit,
 ) {
     Box(
-        modifier = Modifier.fillMaxWidth().padding(top = MeeshySpacing.xs),
+        modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.CenterEnd,
     ) {
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(MeeshyRadius.sm))
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(vertical = MeeshySpacing.xs),
+                .padding(vertical = MeeshySpacing.xsPlus),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
             content = content,

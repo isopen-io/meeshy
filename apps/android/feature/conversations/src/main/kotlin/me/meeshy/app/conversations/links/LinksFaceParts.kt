@@ -1,25 +1,13 @@
 package me.meeshy.app.conversations.links
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.links.LinksHubEntry
 import me.meeshy.sdk.model.links.LinksProfileLink
-import me.meeshy.sdk.model.profile.MyAddress
-import me.meeshy.sdk.model.profile.MyAddresses
 import me.meeshy.ui.component.kit.MeeshyActionGrid
 import me.meeshy.ui.component.kit.MeeshyCodeCard
 import me.meeshy.ui.component.kit.MeeshyCodeCardSize
@@ -27,11 +15,9 @@ import me.meeshy.ui.component.kit.MeeshyCodeCardStyle
 import me.meeshy.ui.component.kit.MeeshyCodeCardTilt
 import me.meeshy.ui.component.kit.MeeshyLabeledAction
 import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
-import me.meeshy.ui.component.kit.MeeshySectionHeader
 import me.meeshy.ui.component.kit.MeeshyTicket
 import me.meeshy.ui.component.kit.MeeshyTicketSize
 import me.meeshy.ui.icons.MeeshyIcons
-import me.meeshy.ui.theme.MeeshySpacing
 
 /**
  * Le billet « Mon lien de profil » de la face Liens : le lien, son QR (K31) et les trois gestes — copier, montrer le QR, envoyer —
@@ -101,38 +87,4 @@ internal fun LinksQrDialog(link: LinksProfileLink, onDismiss: () -> Unit) {
 /** Le nom du fichier du QR : le pseudo, réduit à ce que tout système de fichiers accepte. */
 internal object QrFileName {
     fun of(handle: String): String = "meeshy-" + handle.replace(Regex("[^A-Za-z0-9_-]"), "_")
-}
-
-/**
- * « Mes adresses » : une rangée de billets compacts, chacun ouvre son site hors de Meeshy. La section n'est posée par l'hôte que
- * si le serveur en sert ; une adresse masquée sur la fiche reste ici, dite en toutes lettres — son propriétaire la retrouve.
- */
-@Composable
-internal fun LinksAddressesSection(addresses: List<MyAddress>, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val hidden = stringResource(R.string.links_face_address_hidden)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-        MeeshySectionHeader(title = stringResource(R.string.links_face_addresses_title), count = addresses.size)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 4.dp)) {
-            items(addresses, key = { it.id }) { address ->
-                val host = MyAddresses.host(address.url)
-                MeeshyTicket(
-                    title = address.title,
-                    code = host,
-                    tint = linkAccent(LinksHubEntry.TRACKING.accentHex),
-                    size = MeeshyTicketSize.Compact,
-                    figureCaption = if (address.isShown) null else hidden,
-                    statusLabel = if (address.isShown) null else hidden,
-                    label = stringResource(R.string.links_face_address_a11y, address.title, host),
-                    onPress = { openOutside(context, address.url) },
-                )
-            }
-        }
-    }
-}
-
-private fun openOutside(context: Context, url: String) {
-    runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
 }

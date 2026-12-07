@@ -4,6 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.friend.ConnectAction
+import me.meeshy.sdk.model.rail.RailChoice
+import me.meeshy.sdk.model.rail.SectionRailState
 import me.meeshy.sdk.net.api.UserSearchResult
 import org.junit.Test
 
@@ -97,8 +99,18 @@ class FriendsSectionsTest {
         val cold = requests(synced = false)
 
         assertThat(FriendsSections.showsSkeleton(cold, suggesting(isLoading = true))).isTrue()
-        assertThat(FriendsSections.showsSkeleton(requests(), suggesting(isLoading = true))).isFalse()
         assertThat(FriendsSections.showsSkeleton(cold, suggesting(row("zoe"), isLoading = false))).isFalse()
+    }
+
+    @Test
+    fun `an empty list is said only once the three sources have answered, never before (#22531)`() {
+        val settled = suggesting()
+
+        assertThat(FriendsSections.showsSkeleton(requests(), suggesting(isLoading = true))).isTrue()
+        assertThat(FriendsSections.showsSkeleton(requests(), DiscoverUiState())).isTrue()
+        assertThat(FriendsSections.showsSkeleton(requests(), settled, friendsSettled = false)).isTrue()
+        assertThat(FriendsSections.showsSkeleton(requests(), settled, friendsSettled = true)).isFalse()
+        assertThat(FriendsSections.showsSkeleton(requests(), DiscoverUiState(errorMessage = "x"), friendsSettled = true)).isFalse()
     }
 
     @Test
@@ -125,5 +137,20 @@ class FriendsSectionsTest {
 
         assertThat(friendsChip.isEmpty).isFalse()
         assertThat(friendsChip.count).isNull()
+    }
+
+    private fun railOn(choice: RailChoice<String>) = SectionRailState<String>(sections = emptyList(), active = choice)
+
+    @Test
+    fun `friends are sorted by letter when their section is alone on screen, outside a search`() {
+        val withOthers = FriendsSections.of(requests(received = listOf(received("r1", "eve"))), suggesting(row("zoe")), listOf(friend("bob")))
+        val alone = FriendsSections.of(requests(), suggesting(), listOf(friend("bob")))
+
+        assertThat(withOthers.alphabetizesFriends(railOn(RailChoice.Section(FriendsSections.FRIENDS)), isSearching = false)).isTrue()
+        assertThat(withOthers.alphabetizesFriends(railOn(RailChoice.All), isSearching = false)).isFalse()
+        assertThat(alone.alphabetizesFriends(railOn(RailChoice.All), isSearching = false)).isTrue()
+        assertThat(alone.alphabetizesFriends(railOn(RailChoice.All), isSearching = true)).isFalse()
+        assertThat(FriendsSections.of(requests(sent = listOf(sent("r2", "bob"))), suggesting()).alphabetizesFriends(railOn(RailChoice.All), false))
+            .isFalse()
     }
 }
