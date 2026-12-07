@@ -126,9 +126,7 @@ enum PresentationSettling {
     }
 
     private static func presentationChain() -> [PresentationLink] {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
+        DeviceLayout.allVisibleWindows
             .flatMap { window in
                 sequence(first: window.rootViewController) { $0?.presentedViewController }.compactMap { $0 }
             }

@@ -1,6 +1,6 @@
 package me.meeshy.ui.component.bubble
 
-import androidx.compose.animation.AnimatedContent
+import me.meeshy.ui.motion.QuietAnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
@@ -72,9 +72,12 @@ public fun MessageBubble(
         isOutgoing = content.isOutgoing,
         seedKey = content.messageId,
         modifier = modifier,
+        mortal = content.expiresAtIso != null,
     ) {
         val reduce = LocalReduceMotion.current
-        AnimatedContent(
+        // #22542 — la transition ne se compose que pendant un changement de surface (suppression, vue unique
+        // consommée) : au repos, chaque rangée du fil la payait.
+        QuietAnimatedContent(
             targetState = renderKind,
             contentKey = { it.surface },
             transitionSpec = {
