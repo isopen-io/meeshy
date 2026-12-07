@@ -132,12 +132,16 @@ async function buildApp(params: {
   readonly stored: Record<string, unknown>;
   readonly served?: Record<string, unknown>;
   readonly voiceRows?: number;
+  readonly voiceModel?: { voicePublicAt: Date | null; referenceAudioUrl: string | null; totalDurationMs: number | null } | null;
 }) {
   const app = Fastify({ logger: false });
   const prisma = {
     userPreferences: { findMany: jest.fn(async () => []), upsert: jest.fn(async () => ({ id: 'p' })) },
     userPreference: { findMany: jest.fn(async () => []) },
-    userVoiceModel: { updateMany: jest.fn(async () => ({ count: params.voiceRows ?? 0 })) },
+    userVoiceModel: {
+      updateMany: jest.fn(async () => ({ count: params.voiceRows ?? 0 })),
+      findUnique: jest.fn(async () => params.voiceModel ?? null),
+    },
     participant: { updateMany: jest.fn(async () => ({ count: 0 })) },
     user: {
       findUnique: jest.fn(async () => params.stored),
@@ -170,6 +174,16 @@ describe('#19399 — la charge propre porte la bio, la ville et son cercle, rien
     expect(payload?.profile).toMatchObject({ bio: 'Bonjour', city: 'Lyon', cityCircle: 'FRIEND' });
     expect(JSON.stringify(payload)).not.toMatch(/alice@example|\+33600|password/);
     expect(profileUpdatedEventDataSchema.parse(payload)).toEqual(payload);
+  });
+
+  it('la ville et son cercle partent tels que GET /me les sert : ville rognée, cercle hors échelle ⇒ moi seul', () => {
+    const payload = ownProfileUpdatedPayload(aliceRow({ city: '  Lyon  ', cityCircle: 'EVERYONE' }));
+
+    expect(payload?.profile).toMatchObject({ city: 'Lyon', cityCircle: null });
+  });
+
+  it('une ville faite de blancs part effacée, comme GET /me la sert', () => {
+    expect(ownProfileUpdatedPayload(aliceRow({ city: '   ', cityCircle: 'FRIEND' }))?.profile).toMatchObject({ city: null, cityCircle: 'FRIEND' });
   });
 
   it.each([['bio', 'Autre bio'], ['city', 'Paris'], ['cityCircle', 'CLOSE']])('un %s différent est un changement', (field, value) => {
@@ -230,13 +244,51 @@ describe('#19399 — PATCH /users/me : bio, ville, cercle, voix publique atteign
     const { io, clients } = await liveSockets([ALICE, ALICE, BOB]);
     const a2 = record(clients[1]);
     const b = record(clients[2]);
-    const { app } = await buildApp({ route: updateUserProfile, io, stored: aliceRow(), voiceRows: 1 });
+    const { app } = await buildApp({
+      route: updateUserProfile,
+      io,
+      stored: aliceRow(),
+      voiceRows: 1,
+      voiceModel: { voicePublicAt: WRITTEN_AT, referenceAudioUrl: 'voices/alice.wav', totalDurationMs: 4200 },
+    });
 
     await app.inject({ method: 'PATCH', url: '/users/me', payload: { voicePublic: true } });
     await settle();
 
-    expect(a2().map((event) => event.profile.voicePublic)).toContain(true);
+    expect(a2().map((event) => event.profile.voicePublic)).toEqual([true]);
     expect(b()).toHaveLength(0);
+  });
+
+  it('une voix rendue publique SANS échantillon part « privée », comme GET /me la sert — jamais la valeur du corps', async () => {
+    const { io, clients } = await liveSockets([ALICE, ALICE]);
+    const a2 = record(clients[1]);
+    const { app } = await buildApp({
+      route: updateUserProfile,
+      io,
+      stored: aliceRow(),
+      voiceRows: 1,
+      voiceModel: { voicePublicAt: WRITTEN_AT, referenceAudioUrl: null, totalDurationMs: null },
+    });
+
+    await app.inject({ method: 'PATCH', url: '/users/me', payload: { voicePublic: true } });
+    await settle();
+
+    expect(a2().map((event) => event.profile.voicePublic)).toEqual([false]);
+  });
+
+  it('un modèle vocal illisible après l’écriture n’affirme rien : rien ne part, jamais la valeur du corps', async () => {
+    const { io, clients } = await liveSockets([ALICE, ALICE]);
+    const a2 = record(clients[1]);
+    const { app, prisma } = await buildApp({ route: updateUserProfile, io, stored: aliceRow(), voiceRows: 1 });
+    prisma.userVoiceModel.findUnique.mockImplementation(async () => {
+      throw new Error('lecture perdue');
+    });
+
+    const res = await app.inject({ method: 'PATCH', url: '/users/me', payload: { voicePublic: true } });
+    await settle();
+
+    expect(res.statusCode).toBe(200);
+    expect(a2()).toHaveLength(0);
   });
 
   it('une voix publique sans modèle vocal (0 ligne touchée) n’annonce rien', async () => {

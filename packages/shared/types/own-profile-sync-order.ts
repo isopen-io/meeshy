@@ -1,6 +1,6 @@
 /**
  * L'ARBITRAGE DE MON PROFIL SYNCHRONISÉ, ISOLÉ DE `own-profile-sync.ts` (#18924)
- * — les dix champs de l'instantané `profile:updated`, leurs types et la règle
+ * — les champs de l'instantané `profile:updated`, leurs types et la règle
  * « jamais plus ancien » : tout ce qu'un client WEB importe à l'exécution pour
  * appliquer l'événement. `own-profile-sync.ts` porte en plus le schéma `zod`
  * CLASSIQUE que la passerelle valide, et RÉEXPORTE ces symboles : l'importer
@@ -10,7 +10,7 @@
  *
  * @see schema.prisma model User (`systemLanguage`, `regionalLanguage`,
  * `customDestinationLanguage`, `displayName`, `firstName`, `lastName`,
- * `username`, `avatar`, `banner`, `profileAccentColor`, `updatedAt`)
+ * `username`, `avatar`, `banner`, `profileAccentColor`, `bio`, `city`, `cityCircle`, `updatedAt`)
  */
 
 /** Les champs de l'instantané, dans l'ordre où le Prisme puis l'affichage les lisent. */

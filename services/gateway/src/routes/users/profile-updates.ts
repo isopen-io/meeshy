@@ -47,8 +47,8 @@ import type { EngagementOperationKey } from '@meeshy/shared/types/engagement-ope
 import { announceConversationLanguageChange } from '../../services/message-translation/conversationLanguageChanges';
 import {
   announceIfWrittenDespiteFailure,
-  announceOwnProfileExtras,
   announceOwnProfileUpdated,
+  announceOwnVoicePublic,
   omitUnchangedSnapshotFields,
   OWN_PROFILE_SELECT,
   ownProfileSnapshotChanged,
@@ -329,9 +329,9 @@ export async function updateUserProfile(fastify: FastifyInstance) {
       // `user:<moi>` seulement. Les partenaires ont `user:updated` plus bas, et sa
       // charge publique. Seule une écriture qui A EU LIEU et qui CHANGE
       // l'instantané diffuse, et elle part DANS l'op journalisée (voir plus
-      // haut) : la ligne écrite comparée à la ligne lue avant elle, une bio, une
-      // ville, un réglage, ou des noms renvoyés à l'identique par l'iOS publié
-      // ne diffusent rien, et un rejeu n'annonce rien.
+      // haut) : la ligne écrite comparée à la ligne lue avant elle. Un réglage,
+      // ou des noms et une bio renvoyés à l'identique par l'iOS publié ne
+      // diffusent rien, et un rejeu n'annonce rien.
       //
       // Reste la reprise d'une réservation ABANDONNÉE (#19352) : l'écrivain
       // précédent est mort entre l'écriture et l'annonce, la ligne lue porte
@@ -381,7 +381,7 @@ export async function updateUserProfile(fastify: FastifyInstance) {
           data: { voicePublicAt: body.voicePublic ? new Date() : null },
         }).then(async ({ count }) => {
           // #19399 — mes autres appareils : seule une écriture qui a touché un modèle vocal change quoi que ce soit.
-          if (count > 0) await announceOwnProfileExtras(fastify, { userId: userId!, voicePublic: body.voicePublic });
+          if (count > 0) await announceOwnVoicePublic(fastify, userId!);
         });
       }
 

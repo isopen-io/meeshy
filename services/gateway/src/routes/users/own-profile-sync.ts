@@ -7,7 +7,7 @@
  * | événement | audience | charge |
  * |---|---|---|
  * | `user:updated` | les PARTENAIRES (`emitUserUpdatedToPartners`) | le profil PUBLIC, filtré par `publicProfileChanges` |
- * | `profile:updated` | MES appareils (`user:<moi>`) | l'instantané PROPRE : langues, nom, photo, bannière, accent |
+ * | `profile:updated` | MES appareils (`user:<moi>`) | l'instantané PROPRE : langues, nom, photo, bannière, accent, bio, ville et son cercle (+ voix publique, adresses : #19399) |
  *
  * La charge propre se compose ICI, champ par champ, depuis la ligne écrite :
  * un appelant qui passerait la ligne `User` entière (`email`, `phoneNumber`,
@@ -27,6 +27,9 @@ import {
 } from '@meeshy/shared/types/own-profile-sync';
 
 import { servedProfileAccentColor } from '@meeshy/shared/utils/profile-accent';
+
+import { ownCity } from '../me/own-city';
+import { loadOwnVoicePublic } from '../me/own-voice';
 
 import { logError } from '../../utils/logger';
 import { broadcastToUser } from '../../utils/socket-broadcast';
@@ -70,7 +73,7 @@ type OwnProfileColumns = { readonly [Field in OwnProfileField]?: string | null }
 
 /**
  * L'écriture a-t-elle CHANGÉ l'instantané ? La ligne écrite comparée à la ligne
- * lue avant l'écriture, sur les dix champs — un champ absent vaut `null`, comme
+ * lue avant l'écriture, sur les champs de `OWN_PROFILE_FIELDS` — un champ absent vaut `null`, comme
  * dans la charge. Un champ PRÉSENT dans le corps n'en est pas un : l'iOS publié
  * renvoie prénom, nom et nom affiché inchangés à chaque enregistrement (#13825),
  * et une langue se réécrit à l'identique. Sans ligne lue avant, rien ne prouve un
@@ -86,8 +89,8 @@ export function ownProfileSnapshotChanged(before: OwnProfileColumns | null | und
  * l'instantané qui valent déjà la ligne lue (#19352). Une valeur renvoyée à
  * l'identique n'est pas une écriture : l'écrire écraserait ce qu'un AUTRE
  * appareil du compte a posé entre la lecture et l'écriture, sans qu'aucune
- * comparaison ultérieure ne le voie. Les champs hors instantané (bio, ville,
- * taux de complétion…) passent tels quels ; sans ligne lue, rien n'est retiré.
+ * comparaison ultérieure ne le voie. Les champs hors instantané (taux de
+ * complétion…) passent tels quels ; sans ligne lue, rien n'est retiré.
  */
 export function omitUnchangedSnapshotFields<T extends Record<string, unknown>>(
   data: T,
@@ -124,8 +127,7 @@ export function ownProfileUpdatedPayload(row: OwnProfileRow, extras: OwnProfileE
       banner: row.banner ?? null,
       profileAccentColor: servedProfileAccentColor(row.profileAccentColor),
       bio: row.bio ?? '',
-      city: row.city ?? null,
-      cityCircle: row.cityCircle ?? null,
+      ...ownCity(row),
       ...(extras.voicePublic === undefined ? {} : { voicePublic: extras.voicePublic }),
     },
     ...(extras.addressesUpdatedAt === undefined ? {} : { addressesUpdatedAt: extras.addressesUpdatedAt }),
@@ -187,7 +189,7 @@ export async function announceIfWrittenDespiteFailure(
  */
 export async function announceOwnProfileExtras(
   fastify: FastifyInstance,
-  params: { readonly userId: string } & OwnProfileExtras,
+  params: { readonly userId: string; readonly addressesUpdatedAt?: string },
 ): Promise<boolean> {
   try {
     const { userId, ...extras } = params;
@@ -196,6 +198,25 @@ export async function announceOwnProfileExtras(
       select: { ...OWN_PROFILE_SELECT, id: true, updatedAt: true },
     });
     return row !== null && announceOwnProfileUpdated(fastify, row, extras);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * #19399 — ma voix publique a changé : elle part telle que `GET /me` la sert (`deriveOwnVoiceFields` relu
+ * en base), jamais la valeur du corps — une voix « publique » sans échantillon se sert « privée ». Un
+ * modèle vocal illisible n'affirme rien : rien ne part.
+ */
+export async function announceOwnVoicePublic(fastify: FastifyInstance, userId: string): Promise<boolean> {
+  try {
+    const voicePublic = await loadOwnVoicePublic(fastify.prisma, userId);
+    if (voicePublic === undefined) return false;
+    const row = await fastify.prisma.user.findUnique({
+      where: { id: userId },
+      select: { ...OWN_PROFILE_SELECT, id: true, updatedAt: true },
+    });
+    return row !== null && announceOwnProfileUpdated(fastify, row, { voicePublic });
   } catch {
     return false;
   }
