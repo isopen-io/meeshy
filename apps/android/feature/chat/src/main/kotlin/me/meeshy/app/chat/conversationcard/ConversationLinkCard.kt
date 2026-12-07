@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.sdk.model.conversationcard.ConversationCardActions
 import me.meeshy.sdk.model.conversationcard.ConversationCardJoinAccount
 import me.meeshy.sdk.model.conversationcard.ConversationLinkCardState.CardError
@@ -50,6 +51,7 @@ import me.meeshy.sdk.model.conversationcard.ConversationLinkCardState.Pending
 import me.meeshy.sdk.model.conversationcard.ConversationLinkCardState.Phase
 import me.meeshy.sdk.model.deeplink.ConversationCardTarget
 import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.ui.component.banner.entityBanner
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
@@ -195,7 +197,13 @@ private fun ConversationLinkCardSkeleton(accent: Color) {
             .padding(MeeshySpacing.sm)
             .semantics { contentDescription = spoken },
     ) {
-        Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(MeeshyRadius.smPlus)).background(accent.copy(alpha = 0.25f)))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .entityBanner(EntityBannerSurface.LINK)
+                .clip(RoundedCornerShape(MeeshyRadius.smPlus))
+                .background(accent.copy(alpha = 0.25f)),
+        )
         Box(Modifier.width(140.dp).height(14.dp).clip(RoundedCornerShape(MeeshyRadius.xxs)).background(placeholder))
         Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(MeeshyRadius.xxs)).background(placeholder))
         Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(MeeshyRadius.sm)).background(placeholder))

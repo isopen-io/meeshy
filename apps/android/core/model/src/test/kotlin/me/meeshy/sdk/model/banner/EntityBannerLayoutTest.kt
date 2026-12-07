@@ -30,6 +30,7 @@ class EntityBannerLayoutTest {
     @Test
     fun `la carte d'une conversation suit sa largeur entre 64 et 96`() {
         assertThat(height(EntityBannerSurface.LINK, 240f)).isEqualTo(80f)
+        assertThat(height(EntityBannerSurface.LINK, 284f)).isWithin(TOLERANCE).of(94.6667f)
         assertThat(height(EntityBannerSurface.LINK, 150f)).isEqualTo(64f)
         assertThat(height(EntityBannerSurface.LINK, 390f)).isEqualTo(96f)
     }
@@ -62,7 +63,7 @@ class EntityBannerLayoutTest {
 
     @Test
     fun `l'avatar mord sur la banniere de la moitie de son empreinte`() {
-        mapOf(90f to 45f, 80f to 40f, 76f to 38f, 72f to 36f, 64f to 32f, 56f to 28f, 52f to 26f).forEach { (avatar, bite) ->
+        mapOf(96f to 48f, 90f to 45f, 80f to 40f, 76f to 38f, 72f to 36f, 64f to 32f, 56f to 28f, 52f to 26f).forEach { (avatar, bite) ->
             assertThat(EntityBannerLayout.avatarOverlap(avatar)).isEqualTo(bite)
         }
     }

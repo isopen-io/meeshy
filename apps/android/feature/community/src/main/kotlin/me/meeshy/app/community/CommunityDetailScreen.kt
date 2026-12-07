@@ -68,6 +68,7 @@ import me.meeshy.sdk.model.CommunityJoinRefusal
 import me.meeshy.sdk.model.CommunityLoadFailure
 import me.meeshy.sdk.model.CommunityDetailAction
 import me.meeshy.sdk.model.ShareLinkDateFormat
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.FeedbackKind
 import me.meeshy.ui.component.FeedbackToastHost
@@ -75,12 +76,17 @@ import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyEmptyState
 import me.meeshy.ui.component.MeeshySkeletonBox
+import me.meeshy.ui.component.banner.entityBanner
+import me.meeshy.ui.component.banner.entityBannerAvatarOverlap
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 import java.time.Instant
+
+/** L'empreinte de l'avatar de la communauté, qui mord sur sa bannière de la morsure de la loi. */
+private val DetailAvatar = 72.dp
 
 /** Ce que l'hôte sait faire depuis le détail ; une destination absente (`null`) retire son bouton plutôt que de le laisser inerte. */
 data class CommunityDetailNavigation(
@@ -328,9 +334,10 @@ private fun HeaderMenuEntry(
 private fun DetailHeader(community: Community, accentHex: String, emoji: String?) {
     val tokens = MeeshyTheme.tokens
     val accent = remember(accentHex) { hexColor(accentHex) }
+    val bite = entityBannerAvatarOverlap(DetailAvatar)
     Column {
         Box {
-            CommunityBanner(community.banner, accentHex, Modifier.fillMaxWidth().height(190.dp))
+            CommunityBanner(community.banner, accentHex, Modifier.fillMaxWidth().entityBanner(EntityBannerSurface.CARD))
             Box(
                 Modifier.matchParentSize().background(
                     androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.3f))),
@@ -339,17 +346,17 @@ private fun DetailHeader(community: Community, accentHex: String, emoji: String?
             emoji?.let { CommunityEmojiMark(it, Modifier.align(Alignment.TopEnd)) }
             MeeshyAvatar(
                 name = community.name,
-                size = 72.dp,
+                size = DetailAvatar,
                 containerColor = accent,
                 imageUrl = community.avatar,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 16.dp)
-                    .offset(y = 36.dp)
+                    .offset(y = bite)
                     .border(3.dp, tokens.backgroundPrimary, CircleShape),
             )
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 44.dp, bottom = 16.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = bite + 8.dp, bottom = 16.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(community.name, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = tokens.textPrimary)
                 community.description?.takeIf { it.isNotBlank() }?.let {
@@ -675,8 +682,8 @@ private fun ChannelRow(channel: CommunityChannelRow, onClick: () -> Unit, modifi
 @Composable
 private fun DetailSkeleton() {
     Column(Modifier.fillMaxSize()) {
-        MeeshySkeletonBox(Modifier.fillMaxWidth().height(190.dp), RoundedCornerShape(0.dp))
-        Spacer(Modifier.height(52.dp))
+        MeeshySkeletonBox(Modifier.fillMaxWidth().entityBanner(EntityBannerSurface.CARD), RoundedCornerShape(0.dp))
+        Spacer(Modifier.height(entityBannerAvatarOverlap(DetailAvatar) + 16.dp))
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MeeshySkeletonBox(Modifier.width(180.dp).height(24.dp))
             MeeshySkeletonBox(Modifier.fillMaxWidth().height(14.dp))

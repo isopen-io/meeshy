@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,12 +49,15 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import java.util.Locale
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.sdk.model.conversationcard.ConversationCard
 import me.meeshy.sdk.model.conversationcard.ConversationCardInviter
 import me.meeshy.sdk.model.conversationcard.ConversationCardKind
 import me.meeshy.sdk.model.conversationcard.ConversationCardStats
 import me.meeshy.sdk.model.format.CompactCountFormat
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.banner.entityBanner
+import me.meeshy.ui.component.banner.entityBannerBite
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyPalette
@@ -63,15 +65,15 @@ import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-private val BannerHeight = 76.dp
 private val AvatarSide = 52.dp
 /** Les pastilles de langue cèdent la place avant les nombres : 4, puis 2, puis aucune (iOS `ViewThatFits`). */
 internal val LanguagePillSteps = listOf(4, 2, 0)
 
 /**
  * Le contenu de la carte, sans ses boutons (iOS `ConversationLinkCardBody`) : la CITATION de
- * l'invitation (lien de partage) puis la carte du groupe — bannière, avatar en chevauchement, titre,
- * description courte, statistiques. TalkBack la lit d'un seul tenant.
+ * l'invitation (lien de partage) puis la carte du groupe — bannière à la hauteur que la loi donne à une
+ * carte de lien (`link`), avatar qui y mord de la morsure de la loi, titre, description courte,
+ * statistiques. TalkBack la lit d'un seul tenant.
  */
 @Composable
 internal fun ConversationLinkCardBody(card: ConversationCard, accent: Color) {
@@ -100,8 +102,8 @@ private fun GroupCard(card: ConversationCard, accent: Color) {
             .padding(bottom = MeeshySpacing.sm)
             .clearAndSetSemantics { contentDescription = spoken },
     ) {
-        Box(Modifier.fillMaxWidth().height(BannerHeight + AvatarSide / 2)) {
-            Box(Modifier.fillMaxWidth().height(BannerHeight).background(gradient)) {
+        Column {
+            Box(Modifier.fillMaxWidth().entityBanner(EntityBannerSurface.LINK).background(gradient)) {
                 card.bannerUrl?.let { url ->
                     AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
@@ -109,7 +111,7 @@ private fun GroupCard(card: ConversationCard, accent: Color) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
+                    .entityBannerBite(AvatarSide)
                     .padding(start = MeeshySpacing.sm)
                     .size(AvatarSide)
                     .clip(RoundedCornerShape(MeeshyRadius.md))

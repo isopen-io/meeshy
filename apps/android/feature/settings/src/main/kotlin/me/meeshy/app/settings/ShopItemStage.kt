@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -31,6 +30,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import me.meeshy.feature.settings.R
+import me.meeshy.sdk.model.banner.EntityBannerLayout
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.sdk.util.resolveServedImageUrl
 import me.meeshy.ui.appearance.AppearanceDesignView
 import me.meeshy.ui.appearance.AvatarRingLayer
@@ -38,6 +39,8 @@ import me.meeshy.ui.appearance.BannerDesignView
 import me.meeshy.ui.appearance.BannerFrameView
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.banner.entityBanner
+import me.meeshy.ui.component.banner.entityBannerBite
 import me.meeshy.ui.component.lottie.PackLottieLayer
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
@@ -48,9 +51,9 @@ import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 import me.meeshy.ui.theme.meeshyText
 
-private const val BANNER_ASPECT = 3f
 private const val WALLPAPER_ASPECT = 9f / 16f
 private const val RING_ROOM = 1.3f
+private val StageAvatar = 64.dp
 
 /**
  * Un élément de la boutique POSÉ sur ce qu'il décore (#16269) : mon avatar pour un contour, ma bannière pour une bannière
@@ -75,7 +78,7 @@ internal fun ShopItemStage(
                 BannerDesignView(art.design, MeeshyTheme.isDark, me.accentHex, mod, animates = animates)
             }
             is ShopItemArt.BannerFrame -> ProfileHeaderStage(me, compact) { mod ->
-                Box(mod.aspectRatio(BANNER_ASPECT)) {
+                Box(mod) {
                     MyBanner(me, Modifier.fillMaxSize())
                     BannerFrameView(art.design, Modifier.fillMaxSize(), animates = animates)
                 }
@@ -95,22 +98,25 @@ private fun RingStage(art: ShopItemArt.Ring, me: ShopViewerMe, compact: Boolean,
     }
 }
 
-/** La bannière 3:1 ; hors vignette, sous elle mon avatar et mon nom, comme sur ma fiche. */
+/**
+ * En vignette, la bannière au rapport natif de la loi (celui où l'art est dessiné) ; hors vignette, la bannière d'une
+ * fiche (`card`) et, sous elle, mon avatar qui y mord et mon nom, comme sur ma fiche.
+ */
 @Composable
 private fun ProfileHeaderStage(me: ShopViewerMe, compact: Boolean, banner: @Composable (Modifier) -> Unit) {
     val shape = RoundedCornerShape(if (compact) MeeshyRadius.sm else MeeshyRadius.md)
     if (compact) {
-        banner(Modifier.fillMaxWidth().clip(shape))
+        banner(Modifier.fillMaxWidth().aspectRatio(EntityBannerLayout.FRAME_ASPECT).clip(shape))
         return
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg), horizontalAlignment = Alignment.Start) {
-        banner(Modifier.fillMaxWidth().clip(shape))
+        banner(Modifier.fillMaxWidth().entityBanner(EntityBannerSurface.CARD).clip(shape))
         Row(
-            Modifier.offset(y = (-28).dp).padding(start = MeeshySpacing.lg),
+            Modifier.entityBannerBite(StageAvatar).padding(start = MeeshySpacing.lg),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
-            MeeshyAvatar(name = me.name, size = 64.dp, imageUrl = resolveServedImageUrl(me.avatarUrl, LocalMediaBaseUrl.current))
+            MeeshyAvatar(name = me.name, size = StageAvatar, imageUrl = resolveServedImageUrl(me.avatarUrl, LocalMediaBaseUrl.current))
             Text(me.name, style = meeshyText(MeeshyFontSize.body, FontWeight.SemiBold), color = MeeshyTheme.tokens.textPrimary)
         }
     }

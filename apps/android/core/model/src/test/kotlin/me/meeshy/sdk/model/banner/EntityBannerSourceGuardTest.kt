@@ -40,7 +40,8 @@ class EntityBannerSourceGuardTest {
     /** Ce qui peint une bannière sans en décider la hauteur, ou ce qui n'est pas la bannière d'une entité. */
     private val notABannerBlock: Map<String, String> = mapOf(
         "sdk-ui/src/main/kotlin/me/meeshy/ui/appearance/BannerDesignView.kt" to
-            "dessine le design équipé à la taille que son hôte lui remet ; ses hôtes (`BannerDesignView(`) sont dans la garde",
+            "dessine le design équipé au rapport natif du cadre (`BannerSourceResolver.ASPECT_RATIO`, lu dans la loi), dans la " +
+                "boîte que son hôte lui remet ; ses hôtes (`BannerDesignView(`) sont dans la garde",
         "sdk-ui/src/main/kotlin/me/meeshy/ui/appearance/BannerFrameView.kt" to
             "dessine le cadre équipé à la taille que son hôte lui remet ; ses hôtes (`BannerFrameView(`) sont dans la garde",
         "sdk-ui/src/main/kotlin/me/meeshy/ui/component/people/FriendSuggestionFaceViews.kt" to
@@ -51,6 +52,9 @@ class EntityBannerSourceGuardTest {
             "kit K27 : peint à la hauteur que son hôte lui remet ; ses trois hauteurs nommées sont des points de la loi (témoin ci-dessous)",
         "feature/community/src/main/kotlin/me/meeshy/app/community/CommunityListScreen.kt" to
             "tuile de communauté dont la bannière est le FOND, pas un bloc de bannière (comme la tuile de recherche du web)",
+        "feature/contacts/src/main/kotlin/me/meeshy/app/contacts/FriendsTab.kt" to
+            "ligne de suggestion dont la bannière est le FOND de toute la ligne, pas un bloc ; iOS n'en peint aucune et le " +
+                "web un ruban de 44 : la forme commune se décide dans #22746",
         "feature/feed/src/main/kotlin/me/meeshy/app/feed/MoodSpotlightScreen.kt" to
             "fond PLEIN ÉCRAN de la page d'humeur : la bannière y est un décor, pas un bloc",
         "feature/stories/src/main/kotlin/me/meeshy/app/stories/StoryAuthorIdentityCard.kt" to
@@ -62,7 +66,11 @@ class EntityBannerSourceGuardTest {
     )
 
     /** Une hauteur en dur voisine du mot « banner » qui n'est PAS celle d'une bannière. */
-    private val notABannerHeight: Map<String, String> = emptyMap()
+    private val notABannerHeight: Map<String, String> = mapOf(
+        "feature/community/src/main/kotlin/me/meeshy/app/community/CommunityDetailScreen.kt: " +
+            "MeeshySkeletonBox(Modifier.width(180.dp).height(24.dp))" to
+            "ligne de TITRE du squelette de la fiche, deux lignes sous la morsure de l'avatar : un texte en attente, pas la bannière",
+    )
 
     /** Une cote nommée d'après un bandeau qui n'est PAS la bannière d'une entité. */
     private val notAnEntityBanner: Map<String, String> = mapOf(
@@ -116,7 +124,6 @@ class EntityBannerSourceGuardTest {
             "feature/auth/src/main/kotlin/me/meeshy/app/auth/invite/InviteGroupCard.kt",
             "feature/auth/src/main/kotlin/me/meeshy/app/onboarding/OnboardingProfileStepCard.kt",
             "feature/conversations/src/main/kotlin/me/meeshy/app/conversations/FriendSuggestionStripBand.kt",
-            "feature/contacts/src/main/kotlin/me/meeshy/app/contacts/FriendsTab.kt",
             "feature/chat/src/main/kotlin/me/meeshy/app/chat/ConversationInfoHero.kt",
             "feature/chat/src/main/kotlin/me/meeshy/app/chat/conversationcard/ConversationLinkCardBody.kt",
         )
@@ -152,15 +159,20 @@ class EntityBannerSourceGuardTest {
     }
 
     @Test
-    fun `les trois hauteurs nommees du kit K27 sont des points de la loi`() {
-        val recipe = production.single { it.path == KIT_RECIPE }.text
-        fun named(name: String): Float =
-            Regex("""const val $name: Double = (\d+(?:\.\d+)?)""").find(recipe)?.groupValues?.get(1)?.toFloat()
-                ?: error("$name introuvable dans $KIT_RECIPE")
+    fun `les hauteurs nommees du kit K27 et K28 sont des points de la loi`() {
+        fun named(path: String, name: String): Float {
+            val recipe = production.single { it.path == path }.text
+            return Regex("""const val $name: Double = (\d+(?:\.\d+)?)""").find(recipe)?.groupValues?.get(1)?.toFloat()
+                ?: error("$name introuvable dans $path")
+        }
+        val bar = EntityBannerLayout.minHeight(EntityBannerSurface.CARD)
+        val hero = EntityBannerLayout.height(EntityBannerSurface.HERO, REFERENCE_PHONE_WIDTH)
 
-        assertThat(named("HEIGHT_BAR")).isEqualTo(EntityBannerLayout.minHeight(EntityBannerSurface.CARD))
-        assertThat(named("HEIGHT_CARD")).isEqualTo(EntityBannerLayout.height(EntityBannerSurface.CARD, REFERENCE_PHONE_WIDTH))
-        assertThat(named("HEIGHT_HERO")).isEqualTo(EntityBannerLayout.height(EntityBannerSurface.HERO, REFERENCE_PHONE_WIDTH))
+        assertThat(named(KIT_RECIPE, "HEIGHT_BAR")).isEqualTo(bar)
+        assertThat(named(KIT_RECIPE, "HEIGHT_CARD")).isEqualTo(EntityBannerLayout.height(EntityBannerSurface.CARD, REFERENCE_PHONE_WIDTH))
+        assertThat(named(KIT_RECIPE, "HEIGHT_HERO")).isEqualTo(hero)
+        assertThat(named(KIT_HERO_RECIPE, "COLLAPSED_HEIGHT")).isEqualTo(bar)
+        assertThat(named(KIT_HERO_RECIPE, "EXPANDED_HEIGHT")).isEqualTo(hero)
     }
 
     @Test
@@ -214,6 +226,7 @@ class EntityBannerSourceGuardTest {
     private companion object {
         const val PROJECTION = "core/model/src/main/kotlin/me/meeshy/sdk/model/banner/EntityBannerLayout.kt"
         const val KIT_RECIPE = "sdk-ui/src/main/kotlin/me/meeshy/ui/component/kit/MeeshyLivingBannerRecipe.kt"
+        const val KIT_HERO_RECIPE = "sdk-ui/src/main/kotlin/me/meeshy/ui/component/kit/MeeshyCollapsingHeroRecipe.kt"
         const val GENERATED_LAW_CALL = "EntityBanner.resolve("
         const val REFERENCE_PHONE_WIDTH = 390f
         const val NEAR = 2

@@ -57,8 +57,8 @@ internal object OwnProfileHeaderMetrics {
 /**
  * L'en-tête de MA page : bannière à la hauteur que la loi donne à une fiche (`card`, coins lg) avec l'emplacement
  * niveau / rang, avatar 90 dp qui y mord de la morsure de la loi avec un anneau de fond de 4 dp, mon humeur, puis nom
- * et @pseudo. En édition, la bannière porte
- * la capsule « Modifier » et l'avatar son crayon ; l'humeur et le nom s'effacent, comme sur iOS.
+ * et @pseudo. En édition, la bannière porte la capsule « Modifier » et l'avatar son crayon ; l'humeur et le nom
+ * s'effacent, comme sur iOS.
  * [banner] peint le fond (photo, design équipé, cadre) — un emplacement, pour que l'en-tête reste testable.
  */
 @Composable

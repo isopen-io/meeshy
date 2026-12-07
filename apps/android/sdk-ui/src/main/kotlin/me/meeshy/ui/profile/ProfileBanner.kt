@@ -61,8 +61,9 @@ public sealed interface ProfileBannerPaint {
 
 /**
  * La bannière d'un profil, à la hauteur que la loi des bannières donne à une fiche (`card`) pour sa largeur. Photo via
- * Coil (échec silencieux → dégradé), sinon [design] puis dégradé d'accent et deux orbes décoratifs. [decor] (cadre, contour) se pose par-dessus sans capter le toucher ; le niveau / rang
- * vient de [LocalProfileGameSlot]. Toucher la bannière appelle [onOpenImage] seulement s'il y a une photo.
+ * Coil (échec silencieux → dégradé), sinon [design] puis dégradé d'accent et deux orbes décoratifs. [decor] (cadre,
+ * contour) se pose par-dessus sans capter le toucher ; le niveau / rang vient de [LocalProfileGameSlot]. Toucher la
+ * bannière appelle [onOpenImage] seulement s'il y a une photo.
  */
 @Composable
 public fun ProfileBanner(

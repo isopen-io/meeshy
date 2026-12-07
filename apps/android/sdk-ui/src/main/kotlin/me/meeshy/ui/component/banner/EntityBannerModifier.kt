@@ -14,14 +14,16 @@ import me.meeshy.sdk.model.banner.EntityBannerSurface
  * contraintes : aucun écran ne la fixe ni ne mesure rien. Une largeur non bornée rend le plancher de la surface.
  *
  * [shown] rend la hauteur AFFICHÉE à partir de celle de la loi : l'en-tête qui se replie y branche son plan de repli,
- * sans redéclarer la hauteur dépliée.
+ * sans redéclarer la hauteur dépliée. Une hauteur affichée qui n'est pas un nombre fini retombe sur celle de la loi.
  */
 public fun Modifier.entityBanner(
     surface: EntityBannerSurface,
     shown: (lawHeight: Float) -> Float = { it },
 ): Modifier = layout { measurable, constraints ->
     val widthDp = if (constraints.hasBoundedWidth) constraints.maxWidth.toDp().value else 0f
-    val height = constraints.constrainHeight(shown(EntityBannerLayout.height(surface, widthDp)).dp.roundToPx())
+    val lawHeight = EntityBannerLayout.height(surface, widthDp)
+    val shownHeight = shown(lawHeight).takeIf { it.isFinite() } ?: lawHeight
+    val height = constraints.constrainHeight(shownHeight.dp.roundToPx())
     val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
     layout(placeable.width, height) { placeable.place(0, 0) }
 }

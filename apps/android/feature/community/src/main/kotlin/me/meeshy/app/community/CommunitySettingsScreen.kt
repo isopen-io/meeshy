@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableSharedFlow
 import me.meeshy.feature.community.R
 import me.meeshy.sdk.model.ImageUploadTarget
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.ui.component.retouch.EntityImageRetouchHost
 import me.meeshy.ui.component.retouch.rememberEntityImagePicker
 import me.meeshy.ui.component.retouch.rememberEntityImageRetouch
@@ -64,6 +65,8 @@ import me.meeshy.ui.component.FeedbackKind
 import me.meeshy.ui.component.FeedbackToastHost
 import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.banner.entityBanner
+import me.meeshy.ui.component.banner.entityBannerBite
 import me.meeshy.ui.component.MeeshyEmptyState
 import me.meeshy.ui.component.chrome.MeeshyBackButton
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -72,6 +75,9 @@ import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
+
+/** L'empreinte de l'avatar de la communauté, qui mord sur sa bannière de la morsure de la loi. */
+private val SettingsAvatar = 80.dp
 
 private val PresetColors = listOf(
     "FF2E63", "A855F7", "08D9D6", "FF6B6B", "4ECDC4", "45B7D1",
@@ -159,45 +165,47 @@ fun CommunitySettingsScreen(
                 ) {
                     val fields = draft.current
                     val accent = remember(fields.color) { hexColor(fields.color) }
-                    Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp))) {
-                        CommunityBanner(fields.bannerUrl.ifEmpty { null }, fields.color, Modifier.fillMaxSize())
-                        Row(
-                            Modifier
-                                .align(Alignment.BottomEnd).padding(10.dp)
-                                .clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
-                                .pressableScale(onClick = { pick(ImageUploadTarget.BANNER) }, enabled = state.uploading == null)
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(MeeshyIcons.PhotoLibrary, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                            Text(stringResource(R.string.community_settings_banner_edit), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        }
-                        if (state.uploading == ImageUploadTarget.BANNER) UploadScrim()
-                    }
-                    Column(Modifier.fillMaxWidth().offset(y = (-40).dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box {
-                            MeeshyAvatar(
-                                name = fields.name, size = 80.dp, containerColor = accent,
-                                imageUrl = fields.avatarUrl.ifEmpty { null },
-                                modifier = Modifier.border(4.dp, tokens.backgroundPrimary, CircleShape),
-                            )
-                            Box(
-                                Modifier.align(Alignment.BottomEnd).size(48.dp).offset(x = 8.dp, y = 8.dp)
-                                    .pressableScale(onClick = { pick(ImageUploadTarget.AVATAR) }, enabled = state.uploading == null)
-                                    .semantics { contentDescription = fields.name },
-                                contentAlignment = Alignment.Center,
+                    Column {
+                        Box(Modifier.fillMaxWidth().entityBanner(EntityBannerSurface.CARD).clip(RoundedCornerShape(16.dp))) {
+                            CommunityBanner(fields.bannerUrl.ifEmpty { null }, fields.color, Modifier.fillMaxSize())
+                            Row(
+                                Modifier
+                                    .align(Alignment.BottomEnd).padding(10.dp)
+                                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+                                    .pressableScale(onClick = { pick(ImageUploadTarget.BANNER) }, enabled = state.uploading == null)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Box(Modifier.size(28.dp).clip(CircleShape).background(accent).border(2.dp, tokens.backgroundPrimary, CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(MeeshyIcons.EditFilled, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                }
+                                Icon(MeeshyIcons.PhotoLibrary, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Text(stringResource(R.string.community_settings_banner_edit), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             }
-                            if (state.uploading == ImageUploadTarget.AVATAR) Box(Modifier.matchParentSize().clip(CircleShape)) { UploadScrim() }
+                            if (state.uploading == ImageUploadTarget.BANNER) UploadScrim()
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Text(fields.name, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = tokens.textPrimary, maxLines = 1)
+                        Column(Modifier.fillMaxWidth().entityBannerBite(SettingsAvatar), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box {
+                                MeeshyAvatar(
+                                    name = fields.name, size = SettingsAvatar, containerColor = accent,
+                                    imageUrl = fields.avatarUrl.ifEmpty { null },
+                                    modifier = Modifier.border(4.dp, tokens.backgroundPrimary, CircleShape),
+                                )
+                                Box(
+                                    Modifier.align(Alignment.BottomEnd).size(48.dp).offset(x = 8.dp, y = 8.dp)
+                                        .pressableScale(onClick = { pick(ImageUploadTarget.AVATAR) }, enabled = state.uploading == null)
+                                        .semantics { contentDescription = fields.name },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(Modifier.size(28.dp).clip(CircleShape).background(accent).border(2.dp, tokens.backgroundPrimary, CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(MeeshyIcons.EditFilled, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                                if (state.uploading == ImageUploadTarget.AVATAR) Box(Modifier.matchParentSize().clip(CircleShape)) { UploadScrim() }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(fields.name, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = tokens.textPrimary, maxLines = 1)
+                        }
                     }
-                    Column(Modifier.offset(y = (-40).dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         SettingsCard(stringResource(R.string.community_settings_color)) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 PresetColors.forEachIndexed { index, hex ->

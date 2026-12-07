@@ -26,8 +26,9 @@ internal const val PROFILE_SHEET_SKELETON_TAG = "profile-sheet-skeleton"
 
 /**
  * La fiche sur cache VIDE (miroir de `loadingPlaceholder` iOS, étendu à l'en-tête) : bannière à la
- * hauteur de la loi (`card`, celle de la fiche chargée), avatar, nom, pseudo, puis la barre d'onglets et un bloc de contenu. Jamais un spinner plein écran ;
- * dès qu'un profil existe, en cache ou du réseau, la fiche le peint.
+ * hauteur de la loi (`card`, celle de la fiche chargée), avatar, nom, pseudo, puis la barre d'onglets
+ * et un bloc de contenu. Jamais un spinner plein écran ; dès qu'un profil existe, en cache ou du
+ * réseau, la fiche le peint.
  */
 @Composable
 internal fun ProfileSheetSkeleton(modifier: Modifier = Modifier) {

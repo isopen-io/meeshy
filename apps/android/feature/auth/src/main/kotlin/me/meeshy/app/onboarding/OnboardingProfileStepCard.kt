@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -39,11 +38,14 @@ import coil.compose.AsyncImage
 import java.io.File
 import me.meeshy.feature.auth.R
 import me.meeshy.sdk.model.ImageUploadTarget
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.sdk.model.onboarding.OnboardingProfilePrimary
 import me.meeshy.sdk.model.onboarding.OnboardingProfileSlot
 import me.meeshy.sdk.util.resolveServedImageUrl
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.banner.entityBanner
+import me.meeshy.ui.component.banner.entityBannerAvatarOverlap
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyGradients
@@ -54,13 +56,13 @@ import me.meeshy.ui.theme.meeshyText
 
 private val AvatarSize = 96.dp
 private val BannerRadius = 16.dp
-private const val BANNER_RATIO = 3f
 
 /**
- * « Montre-toi » (#17238) : l'aperçu du profil tel que les autres le verront — bannière 3:1, avatar rond qui la chevauche,
- * nom et pseudo. Toucher la bannière ou l'avatar ouvre le sélecteur et l'éditeur PARTAGÉS avec l'écran Profil ; l'image
- * s'affiche aussitôt pendant son envoi. Aucune image choisie : un seul bouton, « Plus tard » ; une image posée ou en cours
- * d'envoi : « Continuer », et « Plus tard » passe en second (iOS `OnboardingProfileCard`, règle de « Trouve ta bande »).
+ * « Montre-toi » (#17238) : l'aperçu du profil tel que les autres le verront — bannière d'une fiche (`card`, à la hauteur
+ * de la loi), avatar rond qui y mord de la morsure de la loi, nom et pseudo. Toucher la bannière ou l'avatar ouvre le
+ * sélecteur et l'éditeur PARTAGÉS avec l'écran Profil ; l'image s'affiche aussitôt pendant son envoi. Aucune image
+ * choisie : un seul bouton, « Plus tard » ; une image posée ou en cours d'envoi : « Continuer », et « Plus tard » passe en
+ * second (iOS `OnboardingProfileCard`, règle de « Trouve ta bande »).
  */
 @Composable
 internal fun OnboardingProfileStepCard(state: OnboardingUiState, actions: OnboardingCardActions) {
@@ -95,16 +97,17 @@ internal fun OnboardingProfileStepCard(state: OnboardingUiState, actions: Onboar
 @Composable
 private fun ProfilePreview(state: OnboardingUiState, actions: OnboardingCardActions) {
     val card = state.profileCard
+    val bite = entityBannerAvatarOverlap(AvatarSize)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
             BannerSlot(card.banner) { actions.chooseProfileImage(ImageUploadTarget.BANNER) }
             AvatarSlot(
                 slot = card.avatar,
                 name = state.userDisplayName,
-                modifier = Modifier.offset(y = AvatarSize / 2),
+                modifier = Modifier.offset(y = bite),
             ) { actions.chooseProfileImage(ImageUploadTarget.AVATAR) }
         }
-        Box(Modifier.heightIn(min = AvatarSize / 2 + MeeshySpacing.sm))
+        Box(Modifier.heightIn(min = bite + MeeshySpacing.sm))
         Text(
             text = state.userDisplayName,
             color = MeeshyTheme.tokens.textPrimary,
@@ -133,7 +136,7 @@ private fun BannerSlot(slot: OnboardingProfileSlot, onChoose: () -> Unit) {
         modifier = Modifier
             .testTag("onboarding.profile.banner")
             .fillMaxWidth()
-            .aspectRatio(BANNER_RATIO)
+            .entityBanner(EntityBannerSurface.CARD)
             .clip(shape)
             .background(MeeshyGradients.brand)
             .clickable(enabled = !slot.isUploading, role = Role.Button, onClick = onChoose)
