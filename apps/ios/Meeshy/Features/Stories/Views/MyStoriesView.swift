@@ -267,7 +267,7 @@ struct MyStoriesView: View {
                     authorName: AuthManager.shared.currentUser?.displayName
                         ?? AuthManager.shared.currentUser?.username ?? ""
                 ),
-                actions: ShareSheetHostActions(onOpenConversation: { router.navigateToConversation($0) }),
+                actions: ShareSheetHostActions(onOpenConversation: { router.navigateToConversation($0) }, onSave: { StoryPhotoSaveService.shared.save(story: story) }),
                 onDismiss: { forwardStory = nil }
             )
             .presentationDetents([.medium, .large])

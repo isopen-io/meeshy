@@ -529,7 +529,7 @@ struct ProfileUserPostsList: View {
     /// Meeshy (#21306) — comme le fil (`RootViewComponents.sendPost`).
     private func send(_ postId: String) {
         guard let post = viewModel.posts.first(where: { $0.id == postId }) else { return }
-        sentPost = SharedContentWrapper(subject: .publication(post))
+        sentPost = SharedContentWrapper.publication(post)
     }
 
     // MARK: - End of content

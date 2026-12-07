@@ -215,8 +215,7 @@ struct StoryViewerView: View {
     /// de départ retombe sur son comportement conservateur.
     @State var scrollableSurfaceTopY: CGFloat? // internal for cross-file extension access
     @State var showViewersSheet = false
-    @State var showExportShareSheet = false
-    @StateObject var exportShareViewModel = StoryExportShareViewModel()
+    @State var storySaveRequested = false
     @State var showCommentsOverlay = false
     /// The current story's reaction count and this viewer's emojis, the
     /// optimistic append and its rollback (`StoryReactionLedger`, #13135).
@@ -468,12 +467,12 @@ struct StoryViewerView: View {
         .modifier(StoryViewerSheets(
             currentStory: currentStory,
             currentGroup: currentGroup,
-            exportShareViewModel: exportShareViewModel,
             showViewersSheet: $showViewersSheet,
-            showExportShareSheet: $showExportShareSheet,
+            storySaveRequested: $storySaveRequested,
             sharedContentWrapper: $sharedContentWrapper,
             readerFullscreenPlace: $readerFullscreenPlace,
             selectedProfileUser: $selectedProfileUser,
+            saveService: .shared,
             resumeTimer: { resumeTimer() }
         ))
     }
@@ -585,7 +584,7 @@ struct StoryViewerView: View {
             showLanguageOptions: $showLanguageOptions,
             showFullLanguagePicker: $showFullLanguagePicker,
             showViewersSheet: $showViewersSheet,
-            showExportShareSheet: $showExportShareSheet,
+            storySaveRequested: $storySaveRequested,
             isGlobalMutedBinding: $isGlobalMuted,
             isComposerEngaged: $isComposerEngaged,
             hasComposerContent: $hasComposerContent,

@@ -70,6 +70,8 @@ nonisolated struct GallerySceneItem: Equatable {
     var timeline: TimeInterval? = nil
     /// L'auteur du post, que le filigrane d'un enregistrement nomme.
     var authorUsername: String? = nil
+    /// L'auteur que la carte de fin d'un enregistrement peint (#22721).
+    var author: StoryExportAuthor? = nil
     /// La couleur d'auteur sur laquelle une scène sans fond se lit (#14258).
     var sceneFloorHex: String? = nil
 
@@ -415,6 +417,7 @@ nonisolated struct PostGalleryLot {
             thumbnailURL: media.flatMap(thumbnailURL(of:))
         )
         item.authorUsername = post.authorUsername
+        item.author = post.savedWorkAuthor
         item.sceneFloorHex = post.storyAccentHex
         item.timeline = GallerySceneTimeline.duration(moves: item.moves) { [item] in
             item.renderableSlide(preferredLanguages: []).computedTotalDuration()

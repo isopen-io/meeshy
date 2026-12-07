@@ -87,7 +87,7 @@ extension StoryCardView {
                 selectedProfileUser: $selectedProfileUser,
                 showReportSheet: $showReportSheet,
                 sharedContentWrapper: $sharedContentWrapper,
-                showExportShareSheet: $showExportShareSheet,
+                storySaveRequested: $storySaveRequested,
                 deleteCurrentStory: storyWithdrawal.delete, makeCurrentStoryPrivate: storyWithdrawal.makePrivate, toggleComments: storyWithdrawal.toggleComments,
                 pauseTimer: pauseTimer,
                 dismissViewer: dismissViewer,
