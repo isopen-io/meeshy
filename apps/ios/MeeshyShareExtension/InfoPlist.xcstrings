@@ -47,6 +47,54 @@
           }
         }
       }
+    },
+    "NSPhotoLibraryAddUsageDescription": {
+      "comment": "Privacy - Photo Library Additions Usage Description — « Enregistrer » de la feuille de partage (#22723)",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحتاج Meeshy إلى إذن لحفظ الصور ومقاطع الفيديو في مكتبتك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeshy benötigt die Erlaubnis, Fotos und Videos in Ihrer Bibliothek zu speichern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeshy needs permission to save photos and videos to your library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeshy necesita permiso para guardar fotos y videos en tu biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeshy a besoin de l'autorisation pour enregistrer des photos et vidéos dans votre bibliothèque."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeshy ha bisogno del permesso di salvare foto e video nella tua libreria."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Meeshy precisa de permissão para salvar fotos e vídeos na sua biblioteca."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

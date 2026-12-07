@@ -30,9 +30,6 @@ extension UniversalComposerBar {
             } else {
                 expandedComposer
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .offset(y: dragOffsetY)
-                    .modifier(ComposerSwipeDownArea(fieldSelecting: selectedCharacterRange != nil, onChanged: swipeDownChanged,
-                                                    onEnded: swipeDownEnded))
             }
         }
         .meeshyMotion(.rise, value: isMinimized)
@@ -45,29 +42,13 @@ extension UniversalComposerBar {
             isMinimized = startMinimized
             ownKeyboard.adopt(host: hostKeyboard)
         }
+        // Le fil cache le panneau comme le clavier (`KeyboardFirstScrollGate`).
+        .adaptiveOnChange(of: showAttachOptions) { _, open in ComposerAddPanelPresence.announce(isOpen: open) }
+        .onReceive(NotificationCenter.default.publisher(for: ComposerAddPanelPresence.close)) { _ in
+            if showAttachOptions { closeAttachMenu() }
+        }
+        .onDisappear { if showAttachOptions { ComposerAddPanelPresence.announce(isOpen: false) } }
         // La prise vocale appartient au parent, qui possède son `AVAudioRecorder` (#4560).
-    }
-
-    /// Le glissé vers le bas (`ComposerSwipeDownLaw`), du verre comme de la rangée.
-    func swipeDownChanged(_ translation: CGSize) {
-        dragOffsetY = ComposerSwipeDownLaw.offset(for: translation)
-    }
-
-    /// Au-delà du seuil : ferme le clavier ou le panneau du (+), réduit la barre.
-    func swipeDownEnded(_ translation: CGSize) {
-        guard ComposerSwipeDownLaw.dismisses(translation) else {
-            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { dragOffsetY = 0 }
-            return
-        }
-        isFocused = false
-        if showAttachOptions {
-            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showAttachOptions = false }
-        }
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            if startMinimized { isMinimized = true }
-            dragOffsetY = 0
-        }
-        if startMinimized { onCollapse?() }
     }
 
     /// Clavier fermé, au moins un bouton d'air sous la barre (#11565).
@@ -104,7 +85,6 @@ extension UniversalComposerBar {
                         // the keyboard back (the field isn't focused then). When the keyboard is already up
                         // there is no overlay, so the TextField keeps its native tap-to-place-cursor behaviour.
                         textInputField
-                            .modifier(ComposerFieldHoldFrame())
                             .overlay(alignment: .bottomTrailing) { // (@) en verre, par-dessus un texte long (#22484)
                                 if mentionSource != nil { ComposerMentionDoor(accent: servedAccent) { text = ComposerMentionTrigger.opening(text); focusTextField() } }
                             }
@@ -129,17 +109,13 @@ extension UniversalComposerBar {
             }
         }
         .modifier(ComposerRecordingHoldArea(isRecording: effectiveIsRecording, recordedDuration: effectiveDuration,
-                                            onStart: startRecording, onCancel: cancelRecording, onSend: sendRecording,
-                                            onSwipeChanged: swipeDownChanged, onSwipeEnded: swipeDownEnded,
-                                            fieldSelecting: selectedCharacterRange != nil))
+                                            onStart: startRecording, onCancel: cancelRecording, onSend: sendRecording))
     }
 
-    private var expandedComposer: some View {
+    /// La barre au-dessus du panneau — zone d'attachement, bande, outils,
+    /// champ —, MESURÉE : la grande hauteur du panneau la laisse visible (#22694).
+    private var composerChrome: some View {
         VStack(spacing: 0) {
-            if startMinimized {
-                swipeHandle
-            }
-
             // Ce qui accompagne le message — réponse, édition, pièces
             // jointes, presse-papiers — vit DANS le verre (#8417).
             panelHeader
@@ -174,14 +150,24 @@ extension UniversalComposerBar {
             }
 
             composerRow
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerChromeHeight = $0 }
+    }
+
+    private var expandedComposer: some View {
+        VStack(spacing: 0) {
+            composerChrome
 
             // Attachment carousel — slides up in the keyboard's place when
             // the (+) toggle is active. Sized to the last known keyboard
             // height so swapping keyboard <-> carousel keeps the input row
             // perfectly still.
             if showAttachOptions && !effectiveIsRecording {
+                let detents = attachmentPanelDetents
                 attachmentCarouselPanel
-                    .modifier(ComposerPanelFrame(resting: attachmentPanelHeight, yields: panelYieldsToHost))
+                    .modifier(ComposerPanelSizedFrame(drag: panelDrag, detent: panelDetent, detents: detents,
+                                                      libraryExpansion: libraryExpansionHeight(in: detents),
+                                                      yields: panelYieldsToHost))
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }

@@ -225,6 +225,11 @@ final class ComposerPanelHeightLawTests: XCTestCase {
             contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Components/UniversalComposerBar.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(src.contains("ComposerPanelHeightLaw.restingHeight"))
+        XCTAssertTrue(src.contains("ComposerPanelDetents.forComposer"))
+        let detents = try String(
+            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Components/ComposerPanelDetents.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(detents.contains("ComposerPanelHeightLaw.restingHeight"))
     }
 }

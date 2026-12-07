@@ -117,6 +117,7 @@ describe('VideoMetadataStrip — remux sans ré-encodage (#9746)', () => {
     const hdr = path.join(workDir, 'hdr.mov');
     execFileSync('ffmpeg', [
       '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=64x64:rate=10',
+      '-vf', 'setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc',
       '-c:v', 'libx265', '-x265-params', 'log-level=none', '-tag:v', 'hvc1',
       '-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc',
       '-metadata', `com.apple.quicktime.location.ISO6709=${LOCATION}`, '-movflags', 'use_metadata_tags',

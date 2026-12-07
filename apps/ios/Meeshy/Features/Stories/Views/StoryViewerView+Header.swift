@@ -27,7 +27,7 @@ import MeeshyUI
 /// geste n'est pas disponible (VoiceOver, Switch Control).
 ///
 /// Le même menu pour TOUT lecteur, sa story ou celle d'un autre : la lecture
-/// (plein écran, transcription ▸ langue), « Composer », « Exporter en vidéo »,
+/// (plein écran, transcription ▸ langue), « Composer », « Enregistrer »,
 /// l'action sur la story (signaler, ou supprimer la sienne), puis « Fermer ».
 ///
 /// **Le menu ne double pas le rail** (porteur, #12644). « Envoyer » ouvre la
@@ -47,9 +47,10 @@ nonisolated enum StoryOptionsMenuEntry: Hashable {
     /// hors de Meeshy.
     case share
     case compose
-    /// La feuille d'export au choix de la LANGUE (`StoryExportShareSheet`) :
-    /// une vidéo avec tous les objets de la scène, son intro et sa sortie.
-    case exportVideo
+    /// « Enregistrer » (#22722) : la story rendue avec son
+    /// prélude et son générique de fin, puis la feuille du SYSTÈME aussitôt —
+    /// Enregistrer la vidéo, Messages, AirDrop… Aucune feuille intermédiaire.
+    case save
     /// « Imager » (#13871) : la même vidéo, rangée dans Photos, à la longueur
     /// choisie au-delà d'une minute.
     case imager
@@ -71,9 +72,9 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
 
     var entries: [StoryOptionsMenuEntry] { sections.flatMap { $0 } }
 
-    /// L'export vidéo est offert sur toute story — comme l'était « Enregistrer »
-    /// (#8823) : le fichier ne quitte l'appareil que par le geste de l'auteur
-    /// de l'export, et la feuille Meeshy garde la loi d'audience du lien.
+    /// « Enregistrer » est offert sur toute story (#8823, #22722) : le fichier ne
+    /// quitte l'appareil que par le geste de celui qui l'enregistre, et la
+    /// feuille Meeshy garde la loi d'audience du lien.
     static func resolve(
         hasStory: Bool,
         isOwnStory: Bool,
@@ -90,7 +91,7 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
         guard !isPending else {
             return StoryOptionsMenuPlan(sections: [reading, [.cancelSend], [.close]])
         }
-        let making: [StoryOptionsMenuEntry] = canCompose ? [.share, .compose, .exportVideo, .imager] : [.share, .exportVideo, .imager]
+        let making: [StoryOptionsMenuEntry] = canCompose ? [.share, .compose, .save, .imager] : [.share, .save, .imager]
         let moderation: [StoryOptionsMenuEntry] = isOwnStory ? [.delete] : (canRemove ? [.report, .makePrivate, .remove] : [.report])
         let acting = (canToggleComments ? [StoryOptionsMenuEntry.commentSettings] : []) + moderation
         return StoryOptionsMenuPlan(sections: [reading, making, acting, [.close]])
@@ -154,9 +155,9 @@ struct StoryHeaderView: View {
     /// Meeshy (#14311), la feuille du système portée par `outgoing`.
     @Binding var sharedContentWrapper: SharedContentWrapper?
 
-    /// « Exporter en vidéo » (#9953) : la feuille d'export au choix
-    /// de la langue, présentée par le lecteur.
-    @Binding var showExportShareSheet: Bool
+    /// « Enregistrer » (#22722) : l'en-tête DEMANDE, le conteneur rend la story
+    /// sous l'anneau du rail puis présente la feuille du système.
+    @Binding var storySaveRequested: Bool
 
     /// `nil` : l'auteur supprime ; un motif : la modération retire (#11151).
     let deleteCurrentStory: (_ reason: String?) -> Void
@@ -507,14 +508,16 @@ struct StoryHeaderView: View {
             if let story = currentStory, let group = currentGroup {
                 sendButton(story: story, group: group)
             }
-        case .exportVideo:
-            // La feuille d'export EXISTANTE, au choix de la langue, présentée
-            // par le lecteur. Posée SUR la story : elle boucle (#9821).
+        case .save:
+            // L'en-tête DEMANDE (#6085) ; `StoryViewerSheets` rend la story
+            // habillée — prélude, générique de fin —, puis présente la feuille
+            // du système. La story boucle jusque-là (#9821).
             Button {
                 HapticFeedback.light()
-                showExportShareSheet = true
+                storySaveRequested = true
             } label: {
-                Label(String(localized: "story.export.share.title", defaultValue: "Exporter en vidéo", bundle: .main), systemImage: "film")
+                Label(String(localized: "story.viewer.action.save", defaultValue: "Enregistrer", bundle: .main),
+                      systemImage: "square.and.arrow.down")
             }
         case .imager:
             if let story = currentStory {
@@ -580,7 +583,7 @@ struct StoryHeaderView: View {
             }
         // Exhaustif, sans `default:` : une entrée nouvelle (#11535 a ajouté
         // `.makePrivate`) ne disparaît plus du menu en silence (#11151).
-        case .fullscreen, .transcript, .share, .compose, .exportVideo, .imager, .close:
+        case .fullscreen, .transcript, .share, .compose, .save, .imager, .close:
             EmptyView()
         }
     }

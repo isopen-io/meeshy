@@ -9,7 +9,7 @@ import Foundation
 /// (`SWIFT_DEFAULT_ACTOR_ISOLATION`), et sans cette sortie explicite les
 /// tests synchrones non isolés (`ScrollActivityVectorTests`) ne peuvent ni
 /// construire ces cas ni les comparer (même précédent que
-/// `ComposerPanelHandleOutcome`).
+/// `ComposerPanelSettle`).
 nonisolated enum ScrollActivityEvent: Equatable, Sendable {
     /// L'utilisateur fait défiler — réarme le timer (le dernier gagne).
     case scrolled(at: Double)

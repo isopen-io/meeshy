@@ -25,6 +25,7 @@ import type { GameNotificationEvent, GameNotifyResult } from './GameNotifier';
 import { MISSION_PROFILE_USER_SELECT, activeHoursOf, isMultilingual, missionProfileOf, usageOf } from './MissionHabits';
 import { replaceImpossibleMissionRows, type MissionDay, type MissionService } from './MissionService';
 import { dayKeyOf, instantOfLocal, minuteOfDayInTimezone } from './gameClock';
+import { stampGameRevisionAfterWrite } from './GameRevision';
 
 const log = enhancedLogger.child({ module: 'PersonalMissionService' });
 
@@ -111,7 +112,7 @@ export class PersonalMissionService {
     if (draw === null) return null;
 
     try {
-      return await this.prisma.dailyMission.create({
+      const drawn = await this.prisma.dailyMission.create({
         data: {
           userId,
           dayKey: today.dayKey,
@@ -134,6 +135,9 @@ export class PersonalMissionService {
           notifiedAt: null,
         },
       });
+      // « Pour toi » est servie dans le bloc : la lecture qui la tire écrit, la révision monte (#22730).
+      await stampGameRevisionAfterWrite(this.prisma, userId);
+      return drawn;
     } catch (err) {
       // Un accès concurrent a tiré le même emplacement : sa ligne fait foi.
       if (!isP2002(err)) throw err;

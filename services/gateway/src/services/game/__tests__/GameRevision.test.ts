@@ -18,7 +18,7 @@ import { MeeshService } from '../../meesh/MeeshService';
 import { MeeshSpend } from '../MeeshSpend';
 import { PrestigeService } from '../PrestigeService';
 import { GloryService } from '../GloryService';
-import { MissionService } from '../MissionService';
+import { MissionService, READ_ONLY_CREDIT } from '../MissionService';
 import { EngagementService } from '../../engagement/EngagementService';
 import { writeEngagementScore } from '../../engagement/EngagementScoreWrite';
 import { takeBackPoints } from '../../engagement/EngagementReceipts';
@@ -159,6 +159,19 @@ describe('chaque écrivain du jeu grave la révision avec l\'état (#10912)', ()
     await onGateway(BEHIND, () => new PrestigeService(db.prisma).pass({ userId: USER, requestId: 'prestige-1' }));
 
     expect(await graved(db)).toBeGreaterThan(AHEAD);
+  });
+
+  it('le TIRAGE du jour, une lecture qui écrit, grave la révision ; relire la même journée ne la remonte pas (#22730)', async () => {
+    const db = fakeGameDb();
+    seedUser(db, { engagementScore: 100 * 20 * 20, levelRecord: 20, gameRevision: BigInt(AHEAD) });
+    const missions = new MissionService(db.prisma, { creditPoints: READ_ONLY_CREDIT });
+
+    const day = await onGateway(BEHIND, () => missions.ensureToday(USER, new Date(BEHIND)));
+    expect(day.rows.length).toBeGreaterThan(0);
+    expect(await graved(db)).toBe(AHEAD + 1);
+
+    await onGateway(BEHIND, () => missions.ensureToday(USER, new Date(BEHIND)));
+    expect(await graved(db)).toBe(AHEAD + 1);
   });
 });
 

@@ -321,6 +321,30 @@ final class ShareMediaStagingTests: XCTestCase {
         XCTAssertEqual(ShareExtensionIncoming.shortfalls(from: []), [])
     }
 
+    // MARK: - Enregistrer dans Photos (#22723)
+
+    func test_photoLibraryItems_keepsImagesAndVideosInOrder_andLeavesTheRest() {
+        let root = URL(fileURLWithPath: "/tmp/share-root", isDirectory: true)
+        let media = [
+            ShareStagedMedia(relPath: "s/1.jpg", ext: "jpg", mime: "image/jpeg", bytes: 10),
+            ShareStagedMedia(relPath: "s/2.pdf", ext: "pdf", mime: "application/pdf", bytes: 10),
+            ShareStagedMedia(relPath: "s/3.mov", ext: "mov", mime: "video/quicktime", bytes: 10),
+            ShareStagedMedia(relPath: "s/4.m4a", ext: "m4a", mime: "audio/m4a", bytes: 10),
+        ]
+
+        let items = ShareExtensionIncoming.photoLibraryItems(media, mediaRoot: root)
+
+        XCTAssertEqual(items, [
+            SharePhotoLibraryItem(fileURL: root.appendingPathComponent("s/1.jpg"), isVideo: false),
+            SharePhotoLibraryItem(fileURL: root.appendingPathComponent("s/3.mov"), isVideo: true),
+        ])
+    }
+
+    func test_photoLibraryItems_withoutTheAppGroup_offersNothing() {
+        let media = [ShareStagedMedia(relPath: "s/1.jpg", ext: "jpg", mime: "image/jpeg", bytes: 10)]
+        XCTAssertEqual(ShareExtensionIncoming.photoLibraryItems(media, mediaRoot: nil), [])
+    }
+
     func test_requiredFreeBytes_addsTheSafetyMargin() {
         XCTAssertEqual(ShareMediaStaging.requiredFreeBytes(for: 1_000),
                        1_000 + ShareUploadBudget.freeSpaceMarginBytes)

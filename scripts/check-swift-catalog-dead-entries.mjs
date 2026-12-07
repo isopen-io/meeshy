@@ -624,6 +624,8 @@ const PENDING_CLIENT_ENTRIES = {
   // « Mes contenus » (#19398, passerelle `34ae83d847`, adresses régénérées `9cd01090e5`) : la passerelle sert les
   // trois comptes avant que les tuiles iOS de la face Actions (#18590, posées sans chiffre) ne les lisent.
   'UsersEndpoint.meContentsSummary': { issue: 19398, reason: 'GET /users/me/contents/summary — les comptes des tuiles « Mes contenus » de la face Actions (iOS)' },
+  // Vue Amis v3 (#22743) : la passerelle sert la relance d'une demande d'ami avant le geste « Relancer » d'iOS (#22740).
+  'DirectoryEndpoint.friendRequestsByIdRemind': { issue: 22740, reason: 'POST /directory/friend-requests/:id/remind — relancer une demande d’ami envoyée (vue Amis v3, lot client iOS)' },
 };
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation

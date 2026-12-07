@@ -107,8 +107,9 @@ extension ConversationView {
         let isEditing = composerState.editingMessageId != nil
         let pieceRefusal = viewModel.endToEndPieceRefusal
         let allowance = guestAttachmentAllowance(sealing: pieceRefusal)
-        let doors = ComposerAttachmentOffer.conversation(allowance: allowance, endToEndRefusal: pieceRefusal, isGuest: anonymousSession != nil)
-        return UniversalComposerBar(
+        let seed = ComposerAddPanelSeed.conversation(allowance: allowance, endToEndRefusal: pieceRefusal, isGuest: anonymousSession != nil)
+        let doors = seed.offer
+        var bar = UniversalComposerBar(
             style: .light,
             mode: .message,
             onIngest: { items in ingestRespectingGuestAllowance(items) },
@@ -162,6 +163,8 @@ extension ConversationView {
             focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested,
             mentionSource: ComposerMentionHost.conversation(isPreview: previewMode, isGuest: anonymousSession != nil).source { .conversation(viewModel, text: composerText) }
         )
+        bar.addPanelSeed = seed
+        return bar
     }
 
     private var showsPendingAttachmentsRow: Bool {

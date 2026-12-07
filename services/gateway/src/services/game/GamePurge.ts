@@ -91,7 +91,7 @@ export type GamePurgeSummary = {
   readonly mythicSeatsReleased: number;
 };
 
-type PurgeDb = Pick<PrismaClient, (typeof GAME_PURGED_MODELS)[number] | 'gameDuo' | 'user' | 'leagueGroupWeek' | 'affiliateVisitSession' | 'notification' | 'mythicSeat' | 'mythicEdition'>;
+type PurgeDb = Pick<PrismaClient, (typeof GAME_PURGED_MODELS)[number] | 'gameDuo' | 'user' | 'leagueGroupWeek' | 'affiliateVisitSession' | 'notification' | 'mythicSeat' | 'mythicEdition' | '$runCommandRaw'>;
 
 /** Les notifications de jeu qui NOMMENT un autre joueur (`actor`) : celles d'un duo. */
 const DUO_NOTIFICATION_TYPES = ['game_duo_invited', 'game_duo_accepted'] as const;

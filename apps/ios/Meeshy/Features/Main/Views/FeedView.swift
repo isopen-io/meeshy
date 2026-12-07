@@ -312,7 +312,7 @@ struct FeedView: View {
     private func sendPost(postId: String) {
         guard let post = viewModel.posts.first(where: { $0.id == postId }) else { return }
         HapticFeedback.light()
-        sentPost = SharedContentWrapper(subject: .publication(post))
+        sentPost = SharedContentWrapper.publication(post)
     }
 
     /// Ce que les cartes du fil déclenchent chez l'hôte (l'état optimiste et les

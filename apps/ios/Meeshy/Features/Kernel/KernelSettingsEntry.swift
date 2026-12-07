@@ -84,6 +84,20 @@ enum KernelEntryAvailability {
         return memory.verdict(.kernel, origin: origin)
     }
 
+    /// #22453 — « Ajouter au Kernel » suit la MÊME loi que l'entrée des réglages :
+    /// un serveur CONNU pour servir le Kernel, et un build qui embarque le client.
+    /// Lu de la mémoire, sans requête : un menu d'appui long n'attend pas le réseau.
+    static func offersKeep(_ verdict: GatewayCapabilityVerdict, hasClient: Bool) -> Bool {
+        isShown(verdict, hasClient: hasClient)
+    }
+
+    @MainActor
+    static func offersKeep(memory: GatewayCapabilityMemory = .shared,
+                           origin: String = GatewayCapabilityMemory.currentOrigin,
+                           hasClient: Bool = KernelOpaqueProvider.isEmbedded) -> Bool {
+        offersKeep(memory.verdict(.kernel, origin: origin), hasClient: hasClient)
+    }
+
     /// Les onglets de la feuille Sources : celui du Kernel suit la MÊME loi que
     /// l'entrée des réglages (serveur ET client), jamais le seul client.
     static func sources(_ verdict: GatewayCapabilityVerdict, hasClient: Bool) -> [SourcesSheet.Source] {
