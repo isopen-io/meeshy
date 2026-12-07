@@ -24,8 +24,8 @@ export function PhoneReachabilityGlyph({ reachable, size = 16, ink = 'currentCol
  * quand les deux sont servis, l'injoignable l'emporte (un téléphone qui ne répond plus en dit plus que sa batterie).
  * Caché tant que le téléphone répond (l'hôte ne le pose que si un état est servi).
  */
-export function AvatarPhoneUnreachableBadge({ size, nominal = size }: { readonly size: number; readonly nominal?: number }) {
-  const { phone } = resolveAvatarAdornments({ nominal, face: size });
+export function AvatarPhoneUnreachableBadge({ size }: { readonly size: number }) {
+  const { phone } = resolveAvatarAdornments({ nominal: size });
   if (!phone.drawn) return null;
   const glyph = Math.round(phone.glyph);
   return (

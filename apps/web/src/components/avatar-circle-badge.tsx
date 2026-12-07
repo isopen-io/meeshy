@@ -17,11 +17,10 @@ export const AVATAR_CIRCLE_MIN_SIZE = AVATAR_ADORNMENT_LAW.circle.minAvatar;
 export const avatarCircleDiameter = (size: number): number => resolveAvatarAdornments({ nominal: size }).circle.diameter;
 
 /**
- * Le miroir du point de présence : posé sur le visage, à 45° en bas à GAUCHE. Sa taille suit la taille DEMANDÉE
- * (`nominal`), son ancre le visage peint (`size`).
+ * Le miroir du point de présence : posé sur le cercle de l'empreinte, à 45° en bas à GAUCHE.
  */
-export function AvatarCircleBadge({ circle, size, nominal = size }: { readonly circle: AvatarCircle; readonly size: number; readonly nominal?: number }) {
-  const { circle: badge, rim } = resolveAvatarAdornments({ nominal, face: size });
+export function AvatarCircleBadge({ circle, size }: { readonly circle: AvatarCircle; readonly size: number }) {
+  const { circle: badge, rim } = resolveAvatarAdornments({ nominal: size });
   if (!badge.drawn) return null;
   const diameter = badge.diameter;
   const top = badge.center.y - diameter / 2;

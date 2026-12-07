@@ -1,6 +1,6 @@
 {
   "law": "packages/shared/utils/avatar-adornments.ts",
-  "units": "px = pt = dp ; origine : coin haut, côté début de ligne, de la boîte du visage ; valeurs arrondies à 1e-4",
+  "units": "px = pt = dp ; origine : coin haut, côté début de ligne, de l’empreinte ; valeurs arrondies à 1e-4",
   "cases": [
     {
       "name": "nu 20",
@@ -17,9 +17,9 @@
           }
         },
         "mood": {
-          "drawn": false,
-          "side": 14,
-          "glyph": 9.1,
+          "drawn": true,
+          "side": 12,
+          "glyph": 7.8,
           "overhang": 1.2
         },
         "circle": {
@@ -73,9 +73,9 @@
           }
         },
         "mood": {
-          "drawn": false,
-          "side": 14,
-          "glyph": 9.1,
+          "drawn": true,
+          "side": 12,
+          "glyph": 7.8,
           "overhang": 1.44
         },
         "circle": {
@@ -787,75 +787,18 @@
       }
     },
     {
-      "name": "contour dans l'empreinte 32",
-      "input": {
-        "nominal": 32,
-        "face": 26
-      },
-      "expected": {
-        "rim": 1.5,
-        "presence": {
-          "diameter": 8.32,
-          "center": {
-            "x": 22.1924,
-            "y": 22.1924
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 14,
-          "glyph": 9.1,
-          "overhang": 1.92
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 14,
-          "glyph": 8.4,
-          "center": {
-            "x": 3.8076,
-            "y": 22.1924
-          }
-        },
-        "battery": {
-          "drawn": false,
-          "iconWidth": 18,
-          "iconHeight": 8.5714,
-          "showsLevel": false,
-          "offset": {
-            "x": -2.56,
-            "y": -1.28
-          }
-        },
-        "phone": {
-          "drawn": false,
-          "glyph": 12,
-          "offset": {
-            "x": -2.56,
-            "y": -1.28
-          }
-        },
-        "orbit": {
-          "drawn": false,
-          "fontSize": 8,
-          "radius": 24,
-          "side": 64,
-          "reach": 12
-        }
-      }
-    },
-    {
-      "name": "contour dans l'empreinte 44",
+      "name": "décoration qui déborde 44",
       "input": {
         "nominal": 44,
-        "face": 36
+        "outerRadius": 36.5
       },
       "expected": {
         "rim": 2,
         "presence": {
           "diameter": 11.44,
           "center": {
-            "x": 30.7279,
-            "y": 30.7279
+            "x": 37.5563,
+            "y": 37.5563
           }
         },
         "mood": {
@@ -869,8 +812,8 @@
           "diameter": 15.84,
           "glyph": 9.504,
           "center": {
-            "x": 5.2721,
-            "y": 30.7279
+            "x": 6.4437,
+            "y": 37.5563
           }
         },
         "battery": {
@@ -894,82 +837,25 @@
         "orbit": {
           "drawn": true,
           "fontSize": 8,
-          "radius": 29,
-          "side": 74,
-          "reach": 11
+          "radius": 42,
+          "side": 100,
+          "reach": 24
         }
       }
     },
     {
-      "name": "contour dans l'empreinte 52",
-      "input": {
-        "nominal": 52,
-        "face": 43
-      },
-      "expected": {
-        "rim": 2.5,
-        "presence": {
-          "diameter": 13.52,
-          "center": {
-            "x": 36.7028,
-            "y": 36.7028
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 21.84,
-          "glyph": 14.196,
-          "overhang": 3.12
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 18.72,
-          "glyph": 11.232,
-          "center": {
-            "x": 6.2972,
-            "y": 36.7028
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 23.92,
-          "iconHeight": 11.3905,
-          "showsLevel": true,
-          "offset": {
-            "x": -4.16,
-            "y": -2.08
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 15.6,
-          "offset": {
-            "x": -4.16,
-            "y": -2.08
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 9,
-          "radius": 33,
-          "side": 84,
-          "reach": 11.5
-        }
-      }
-    },
-    {
-      "name": "contour dans l'empreinte 88",
+      "name": "décoration qui déborde 88",
       "input": {
         "nominal": 88,
-        "face": 73
+        "outerRadius": 73.5
       },
       "expected": {
         "rim": 3,
         "presence": {
           "diameter": 18.304,
           "center": {
-            "x": 62.3094,
-            "y": 62.3094
+            "x": 75.1127,
+            "y": 75.1127
           }
         },
         "mood": {
@@ -983,8 +869,8 @@
           "diameter": 25.344,
           "glyph": 15.2064,
           "center": {
-            "x": 10.6906,
-            "y": 62.3094
+            "x": 12.8873,
+            "y": 75.1127
           }
         },
         "battery": {
@@ -1008,123 +894,66 @@
         "orbit": {
           "drawn": true,
           "fontSize": 12,
-          "radius": 51.5,
-          "side": 127,
-          "reach": 13.5
+          "radius": 81,
+          "side": 186,
+          "reach": 43
         }
       }
     },
     {
-      "name": "contour et anneau de story 44",
+      "name": "décoration qui déborde 112",
       "input": {
-        "nominal": 44,
-        "face": 30
-      },
-      "expected": {
-        "rim": 2,
-        "presence": {
-          "diameter": 11.44,
-          "center": {
-            "x": 25.6066,
-            "y": 25.6066
-          }
-        },
-        "mood": {
-          "drawn": true,
-          "side": 18.48,
-          "glyph": 12.012,
-          "overhang": 2.64
-        },
-        "circle": {
-          "drawn": true,
-          "diameter": 15.84,
-          "glyph": 9.504,
-          "center": {
-            "x": 4.3934,
-            "y": 25.6066
-          }
-        },
-        "battery": {
-          "drawn": true,
-          "iconWidth": 20.24,
-          "iconHeight": 9.6381,
-          "showsLevel": false,
-          "offset": {
-            "x": -3.52,
-            "y": -1.76
-          }
-        },
-        "phone": {
-          "drawn": true,
-          "glyph": 13.2,
-          "offset": {
-            "x": -3.52,
-            "y": -1.76
-          }
-        },
-        "orbit": {
-          "drawn": true,
-          "fontSize": 8,
-          "radius": 27.5,
-          "side": 71,
-          "reach": 9.5
-        }
-      }
-    },
-    {
-      "name": "contour et anneau de story 88",
-      "input": {
-        "nominal": 88,
-        "face": 67
+        "nominal": 112,
+        "outerRadius": 93.5
       },
       "expected": {
         "rim": 3,
         "presence": {
-          "diameter": 18.304,
+          "diameter": 21.112,
           "center": {
-            "x": 57.1881,
-            "y": 57.1881
+            "x": 95.598,
+            "y": 95.598
           }
         },
         "mood": {
           "drawn": true,
-          "side": 29.568,
-          "glyph": 19.2192,
-          "overhang": 4.224
+          "side": 34.104,
+          "glyph": 22.1676,
+          "overhang": 4.872
         },
         "circle": {
           "drawn": true,
-          "diameter": 25.344,
-          "glyph": 15.2064,
+          "diameter": 29.232,
+          "glyph": 17.5392,
           "center": {
-            "x": 9.8119,
-            "y": 57.1881
+            "x": 16.402,
+            "y": 95.598
           }
         },
         "battery": {
           "drawn": true,
-          "iconWidth": 32.384,
-          "iconHeight": 15.421,
+          "iconWidth": 34,
+          "iconHeight": 16.1905,
           "showsLevel": true,
           "offset": {
-            "x": -5.632,
-            "y": -2.816
+            "x": -6.496,
+            "y": -3.248
           }
         },
         "phone": {
           "drawn": true,
-          "glyph": 21.12,
+          "glyph": 22,
           "offset": {
-            "x": -5.632,
-            "y": -2.816
+            "x": -6.496,
+            "y": -3.248
           }
         },
         "orbit": {
           "drawn": true,
-          "fontSize": 12,
-          "radius": 51.5,
-          "side": 127,
-          "reach": 13.5
+          "fontSize": 14,
+          "radius": 102,
+          "side": 232,
+          "reach": 53
         }
       }
     },
@@ -1144,9 +973,9 @@
           }
         },
         "mood": {
-          "drawn": false,
-          "side": 14,
-          "glyph": 9.1,
+          "drawn": true,
+          "side": 12,
+          "glyph": 7.8,
           "overhang": 1.2
         },
         "circle": {

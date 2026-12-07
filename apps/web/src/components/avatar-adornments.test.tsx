@@ -22,6 +22,7 @@ beforeAll(async () => {
 });
 
 const filet = BUILTIN_RING_PACKS[0]!.items[0]!;
+const masque = BUILTIN_RING_PACKS.find((pack) => pack.slug === 'cadres-illustres')!.items.find((item) => item.key === 'masque-felin')!;
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 const worn = {
@@ -75,11 +76,8 @@ describe('ce que porte un avatar a la même taille avec ou sans contour (#22621)
     expect(bare.orbit).toBe(String(law.orbit.fontSize));
   });
 
-  test('sur un avatar de 24, l’humeur ne se lirait pas : le point de présence reste, et l’humeur se DIT encore', () => {
-    const html = render({ size: 24, mood: '🌙', presence: 'online' });
-    expect(html).not.toContain('data-mood=');
-    expect(html).toContain('data-presence="online"');
-    expect(html).toContain('🌙');
+  test('sur l’avatar d’une cellule de frappe (22), l’humeur se pose encore (#9065), jamais sous 12', () => {
+    expect(styleOf(render({ size: 22, mood: '🌙', presence: 'online' }), 'data-mood=', 'width')).toBe('12px');
   });
 
   test('un petit avatar ne porte que l’essentiel : ni batterie ni cercle ni orbite à 24', () => {
@@ -88,11 +86,22 @@ describe('ce que porte un avatar a la même taille avec ou sans contour (#22621)
     expect(['data-avatar-battery', 'data-avatar-circle', 'data-listening-orbit'].filter((mark) => html.includes(mark))).toEqual([]);
   });
 
-  test('sous le contour, les badges restent accrochés au visage peint', () => {
-    const left = styleOf(render({ ...worn, ring: filet }), 'data-presence=', 'left');
-    const face = Math.floor(44 * 0.84);
-    const law = resolveAvatarAdornments({ nominal: 44, face });
-    expect(Number.parseFloat(left)).toBeCloseTo(law.presence.center.x - law.presence.diameter / 2, 3);
+  test('sous une décoration, les badges sont une couche posée par le cadre, à la place de l’empreinte', () => {
+    const html = render({ ...worn, ring: filet });
+    const layer = html.slice(html.indexOf('data-avatar-adornments'));
+    expect(html).toContain('data-avatar-adornments');
+    expect(['data-presence=', 'data-avatar-circle=', 'data-avatar-battery=', 'data-listening-orbit'].filter((mark) => !layer.includes(mark))).toEqual([]);
+    const law = resolveAvatarAdornments({ nominal: 44 });
+    expect(Number.parseFloat(styleOf(html, 'data-presence=', 'left'))).toBeCloseTo(law.presence.center.x - law.presence.diameter / 2, 3);
+    expect(styleOf(html, 'data-presence=', 'left')).toBe(styleOf(render(worn), 'data-presence=', 'left'));
+  });
+
+  test('sous un cadre illustré animé, rien ne passe sous le film ni ne rétrécit avec le visage', () => {
+    const html = render({ ...worn, ring: masque });
+    const front = html.indexOf('data-ring-decor="front"');
+    expect(front).toBeGreaterThan(-1);
+    expect(html.indexOf('data-avatar-adornments')).toBeGreaterThan(front);
+    expect(measured(html)).toEqual(measured(render(worn)));
   });
 });
 

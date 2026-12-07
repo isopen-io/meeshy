@@ -18,19 +18,16 @@ export const BATTERY_LEVEL_MIN_WIDTH = 22;
  * **L'ICÔNE BATTERIE SUR L'AVATAR** (#14147, spec 2026-12-06 § 3) — EN HAUT À GAUCHE (côté début de ligne), posée
  * par-dessus l'avatar : la présence garde le bas côté fin de ligne, le niveau de cercle le bas côté début. Le chiffre
  * du niveau s'écrit DANS l'icône quand elle est assez grande. Cachée hors épisode (l'hôte ne la pose que si un état
- * est servi). Sa taille est celle de la loi partagée (#22621), lue sur la taille DEMANDÉE (`nominal`) : un contour
- * qui réduit le visage ne réduit pas l'icône.
+ * est servi). Sa taille et sa place sont celles de la loi partagée (#22621), lues sur l'EMPREINTE de l'avatar.
  */
 export function AvatarBatteryBadge({
   badge,
   size,
-  nominal = size,
 }: {
   readonly badge: { readonly tone: BatteryTone; readonly level: number; readonly charging: boolean };
   readonly size: number;
-  readonly nominal?: number;
 }) {
-  const { battery } = resolveAvatarAdornments({ nominal, face: size });
+  const { battery } = resolveAvatarAdornments({ nominal: size });
   if (!battery.drawn) return null;
   return (
     <span

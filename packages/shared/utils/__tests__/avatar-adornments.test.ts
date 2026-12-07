@@ -5,7 +5,7 @@ import { avatarBadgeScale, resolveAvatarAdornments, type AvatarAdornments } from
 
 type Fixture = {
   readonly name: string;
-  readonly input: { readonly nominal: number; readonly face?: number; readonly here?: boolean };
+  readonly input: { readonly nominal: number; readonly outerRadius?: number; readonly here?: boolean };
   readonly expected: AvatarAdornments;
 };
 
@@ -16,23 +16,20 @@ const FIXTURES: readonly Fixture[] = JSON.parse(
 const SIZES = [20, 24, 28, 32, 36, 40, 44, 52, 56, 72, 80, 88, 90, 112] as const;
 
 describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () => {
-  it('avec ou sans contour, les TAILLES sont celles de la taille nominale', () => {
-    const bare = resolveAvatarAdornments({ nominal: 44 });
-    const ringed = resolveAvatarAdornments({ nominal: 44, face: 36 });
-    expect(ringed.presence.diameter).toBe(bare.presence.diameter);
-    expect(ringed.mood.side).toBe(bare.mood.side);
-    expect(ringed.circle.diameter).toBe(bare.circle.diameter);
-    expect(ringed.battery.iconWidth).toBe(bare.battery.iconWidth);
-    expect(ringed.orbit.fontSize).toBe(bare.orbit.fontSize);
-    expect(ringed.orbit.drawn).toBe(true);
+  it('les ancres se posent sur le cercle de l’EMPREINTE, à 45° : la décoration ne les déplace pas', () => {
+    const { presence, circle } = resolveAvatarAdornments({ nominal: 44 });
+    expect(presence.center.x).toBeCloseTo(44 * 0.853553, 4);
+    expect(presence.center.y).toBeCloseTo(44 * 0.853553, 4);
+    expect(circle.center.x).toBeCloseTo(44 * 0.146447, 4);
+    expect(circle.center.y).toBeCloseTo(presence.center.y, 6);
   });
 
-  it('les ANCRES se posent sur le disque du visage, à 45°', () => {
-    const { presence, circle } = resolveAvatarAdornments({ nominal: 44, face: 36 });
-    expect(presence.center.x).toBeCloseTo(36 * 0.853553, 4);
-    expect(presence.center.y).toBeCloseTo(36 * 0.853553, 4);
-    expect(circle.center.x).toBeCloseTo(36 * 0.146447, 4);
-    expect(circle.center.y).toBeCloseTo(presence.center.y, 6);
+  it('une décoration qui déborde de l’empreinte ne change que l’orbite, qui passe au-delà', () => {
+    const bare = resolveAvatarAdornments({ nominal: 100 });
+    const framed = resolveAvatarAdornments({ nominal: 100, outerRadius: 70 });
+    expect({ ...framed, orbit: bare.orbit }).toEqual(bare);
+    expect(framed.orbit.radius).toBeCloseTo(70 + 1.5 + framed.orbit.fontSize / 2, 6);
+    expect(resolveAvatarAdornments({ nominal: 100, outerRadius: 20 }).orbit).toEqual(bare.orbit);
   });
 
   it('jusqu’à 56 un badge suit l’avatar ; au-delà il ne prend que 45 % de ce que l’avatar gagne', () => {
@@ -53,9 +50,8 @@ describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () 
     expect([24, 44, 52, 112].map((nominal) => resolveAvatarAdornments({ nominal }).rim)).toEqual([1.5, 2, 2.5, 3]);
   });
 
-  it('l’humeur : 42 %, jamais sous 14 de côté, absente sous 28 — elle ne se lirait pas', () => {
-    expect(resolveAvatarAdornments({ nominal: 24 }).mood.drawn).toBe(false);
-    expect(resolveAvatarAdornments({ nominal: 28 }).mood).toMatchObject({ drawn: true, side: 14 });
+  it('l’humeur : 42 %, jamais sous 12 de côté, posée à toutes les tailles — la cellule de frappe la porte (#9065)', () => {
+    expect(resolveAvatarAdornments({ nominal: 22 }).mood).toMatchObject({ drawn: true, side: 12 });
     const row = resolveAvatarAdornments({ nominal: 52 }).mood;
     expect(row.side).toBeCloseTo(21.84, 6);
     expect(row.glyph).toBeCloseTo(21.84 * 0.65, 6);
@@ -102,8 +98,6 @@ describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () 
     expect(bare.side).toBeCloseTo(2 * (bare.radius + 8), 6);
     expect(bare.reach).toBeCloseTo(bare.radius + 4 - 22, 6);
     expect(resolveAvatarAdornments({ nominal: 112 }).orbit.fontSize).toBe(14);
-    const framed = resolveAvatarAdornments({ nominal: 100, face: 60 }).orbit;
-    expect(framed.radius).toBeCloseTo(50 + 1.5 + framed.fontSize / 2, 6);
   });
 
   it.each(SIZES)('à %i, la hiérarchie tient : le point est le plus discret, l’humeur la plus expressive', (nominal) => {
