@@ -15,46 +15,32 @@
  * oublie une. `__tests__/avatar-adornments-mirrors.test.ts` exige que les fichiers committés soient égaux au rendu ;
  * les fixtures prouvent que les trois formules rendent les mêmes nombres. Modèle : `generate-lens-format-swift.ts`.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments, type AvatarAdornmentInput } from '../utils/avatar-adornments.js';
+import {
+  LAW_MIRROR_REPO_ROOT,
+  assertTemplateMatchesLaw,
+  decimal,
+  lawConstants,
+  renderFixtures,
+  roundDeep,
+  runMirrorCli,
+  screamLawReferences,
+  screaming,
+  type GeneratedMirror,
+} from './law-mirror-kit.js';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-export const AVATAR_ADORNMENTS_REPO_ROOT = resolve(HERE, '../../..');
+export type { GeneratedMirror };
+
+export const AVATAR_ADORNMENTS_REPO_ROOT = LAW_MIRROR_REPO_ROOT;
 
 export const AVATAR_ADORNMENTS_SWIFT_PATH = 'packages/MeeshySDK/Sources/MeeshySDK/Appearance/AvatarAdornments.swift';
 export const AVATAR_ADORNMENTS_KOTLIN_PATH = 'apps/android/core/model/src/main/kotlin/me/meeshy/sdk/model/avatar/AvatarAdornments.kt';
 export const AVATAR_ADORNMENTS_FIXTURES_PATH = 'packages/shared/design/appearance/avatar-adornments-fixtures.json';
 
-export type GeneratedMirror = { readonly path: string; readonly content: string };
+const constants = lawConstants(AVATAR_ADORNMENT_LAW);
 
-type Constant = { readonly name: string; readonly value: number };
-
-const capitalize = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
-
-/** `battery.offsetXRatio` → `batteryOffsetXRatio` : le nom d'une constante est son chemin dans la loi. */
-const constants: readonly Constant[] = Object.entries(AVATAR_ADORNMENT_LAW).flatMap(([group, values]) =>
-  Object.entries(values).map(([key, value]) => ({ name: `${group}${capitalize(key)}`, value })),
-);
-
-const decimal = (value: number): string => (Number.isInteger(value) ? `${value}.0` : `${value}`);
-
-/** `batteryOffsetXRatio` → `BATTERY_OFFSET_X_RATIO` : la convention des constantes Kotlin. */
-const screaming = (name: string): string => name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2').toUpperCase();
-
-const assertTemplateMatchesLaw = (language: string, template: string): void => {
-  const cited = new Set([...template.matchAll(/\bLaw\.([A-Za-z0-9]+)/g)].map((match) => match[1]));
-  const declared = new Set(constants.map((constant) => constant.name));
-  const unknown = [...cited].filter((name) => !declared.has(name ?? ''));
-  const unused = [...declared].filter((name) => !cited.has(name));
-  if (unknown.length > 0 || unused.length > 0) {
-    throw new Error(
-      `gabarit ${language} désaccordé de AVATAR_ADORNMENT_LAW — constantes inconnues : [${unknown.join(', ')}], constantes non lues : [${unused.join(', ')}]`,
-    );
-  }
-};
+const matchesLaw = (language: string, template: string): void =>
+  assertTemplateMatchesLaw({ law: 'AVATAR_ADORNMENT_LAW', language, template, constants });
 
 const HEADER_LINES = [
   'GÉNÉRÉ — ne pas éditer ; source : packages/shared/utils/avatar-adornments.ts',
@@ -198,7 +184,7 @@ const KOTLIN_FORMULA = `        /** La taille PERÇUE d'un avatar, sur laquelle 
         }`;
 
 export function renderAvatarAdornmentsSwift(): GeneratedMirror {
-  assertTemplateMatchesLaw('Swift', SWIFT_FORMULA);
+  matchesLaw('Swift', SWIFT_FORMULA);
   const content = [
     ...HEADER_LINES.map((line) => `// ${line}`),
     '',
@@ -283,8 +269,8 @@ export function renderAvatarAdornmentsSwift(): GeneratedMirror {
 }
 
 export function renderAvatarAdornmentsKotlin(): GeneratedMirror {
-  assertTemplateMatchesLaw('Kotlin', KOTLIN_FORMULA);
-  const formula = KOTLIN_FORMULA.replace(/\bLaw\.([A-Za-z0-9]+)/g, (_, name: string) => `Law.${screaming(name)}`);
+  matchesLaw('Kotlin', KOTLIN_FORMULA);
+  const formula = screamLawReferences(KOTLIN_FORMULA);
   const content = [
     ...HEADER_LINES.map((line) => `// ${line}`),
     '',
@@ -376,30 +362,16 @@ const fixtureInputs = (): readonly { readonly name: string; readonly input: Avat
   ...INVALID_SIZES.map((nominal) => ({ name: `taille invalide ${nominal}`, input: { nominal } })),
 ];
 
-const roundDeep = (value: unknown): unknown => {
-  if (typeof value === 'number') {
-    const rounded = Math.round(value * 10_000) / 10_000;
-    return rounded === 0 ? 0 : rounded;
-  }
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, roundDeep(inner)]));
-  }
-  return value;
-};
-
 export function renderAvatarAdornmentsFixtures(): GeneratedMirror {
   const cases = fixtureInputs().map((entry) => ({ ...entry, expected: roundDeep(resolveAvatarAdornments(entry.input)) }));
-  const content = [
-    '{',
-    '  "law": "packages/shared/utils/avatar-adornments.ts",',
-    '  "generator": "packages/shared/scripts/generate-avatar-adornments-mirrors.ts",',
-    '  "units": "px = pt = dp ; origine : coin haut, côté début de ligne, de l\'empreinte ; valeurs arrondies à 1e-4",',
-    '  "cases": [',
-    cases.map((entry) => `    ${JSON.stringify(entry)}`).join(',\n'),
-    '  ]',
-    '}',
-    '',
-  ].join('\n');
+  const content = renderFixtures({
+    header: {
+      law: 'packages/shared/utils/avatar-adornments.ts',
+      generator: 'packages/shared/scripts/generate-avatar-adornments-mirrors.ts',
+      units: 'px = pt = dp ; origine : coin haut, côté début de ligne, de l\'empreinte ; valeurs arrondies à 1e-4',
+    },
+    cases,
+  });
   return { path: AVATAR_ADORNMENTS_FIXTURES_PATH, content };
 }
 
@@ -409,23 +381,4 @@ export const renderAvatarAdornmentsMirrors = (): readonly GeneratedMirror[] => [
   renderAvatarAdornmentsFixtures(),
 ];
 
-const readOrEmpty = (path: string): string => {
-  try {
-    return readFileSync(path, 'utf8');
-  } catch {
-    return '';
-  }
-};
-
-const isMain = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
-  const drifted = renderAvatarAdornmentsMirrors().filter(
-    (mirror) => readOrEmpty(resolve(AVATAR_ADORNMENTS_REPO_ROOT, mirror.path)) !== mirror.content,
-  );
-  if (process.argv.includes('--check')) {
-    drifted.forEach((mirror) => console.error(`${mirror.path} a dérivé de la loi — bun run avatar-adornments:generate`));
-    process.exit(drifted.length === 0 ? 0 : 1);
-  }
-  drifted.forEach((mirror) => writeFileSync(resolve(AVATAR_ADORNMENTS_REPO_ROOT, mirror.path), mirror.content));
-  console.log(drifted.length === 0 ? 'miroirs à jour' : `régénérés : ${drifted.map((mirror) => mirror.path).join(', ')}`);
-}
+runMirrorCli({ moduleUrl: import.meta.url, render: renderAvatarAdornmentsMirrors, command: 'bun run avatar-adornments:generate' });

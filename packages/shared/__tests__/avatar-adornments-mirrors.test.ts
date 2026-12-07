@@ -9,6 +9,7 @@ import {
   AVATAR_ADORNMENTS_SWIFT_PATH,
   renderAvatarAdornmentsMirrors,
 } from '../scripts/generate-avatar-adornments-mirrors';
+import { assertTemplateMatchesLaw, lawConstants } from '../scripts/law-mirror-kit';
 import { AVATAR_ADORNMENT_LAW } from '../utils/avatar-adornments';
 
 const read = (path: string): string => readFileSync(join(AVATAR_ADORNMENTS_REPO_ROOT, path), 'utf8');
@@ -45,5 +46,14 @@ describe('la loi des ornements d’avatar — ses miroirs Swift et Kotlin sont G
       expect(existsSync(join(AVATAR_ADORNMENTS_REPO_ROOT, path)), path).toBe(true);
       expect(read(path), path).toContain('avatar-adornments-fixtures.json');
     });
+  });
+
+  it('un gabarit qui cite une constante absente de la loi, ou en oublie une, est refusé : le garde-fou PEUT tomber', () => {
+    const constants = lawConstants(AVATAR_ADORNMENT_LAW);
+    const complete = constants.map((constant) => `Law.${constant.name}`).join(' ');
+    const refuse = (template: string) => () => assertTemplateMatchesLaw({ law: 'AVATAR_ADORNMENT_LAW', language: 'témoin', template, constants });
+    expect(refuse(complete)).not.toThrow();
+    expect(refuse(`${complete} Law.moodMaxSide`)).toThrow(/constantes inconnues : \[moodMaxSide\]/);
+    expect(refuse(complete.replace('Law.rimRatio', ''))).toThrow(/constantes non lues : \[rimRatio\]/);
   });
 });
