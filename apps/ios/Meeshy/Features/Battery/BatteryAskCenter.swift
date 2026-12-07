@@ -31,6 +31,7 @@ final class BatteryAskCenter: ObservableObject, BatteryAsking {
     private let viewerId: () -> String?
     private let displayName: @Sendable @concurrent (String) async -> String?
     private let now: () -> Date
+    private let notice: @MainActor (String) -> Void
     private var cancellables = Set<AnyCancellable>()
 
     nonisolated deinit {}
@@ -44,6 +45,7 @@ final class BatteryAskCenter: ObservableObject, BatteryAsking {
         viewerId: @escaping () -> String?,
         displayName: @escaping @Sendable @concurrent (String) async -> String?,
         now: @escaping () -> Date = { Date() },
+        notice: @escaping @MainActor (String) -> Void = { FeedbackToastManager.shared.showError($0) },
         asked: AnyPublisher<BatteryAsked, Never> = BatteryEvents.asked,
         answered: AnyPublisher<BatteryAskAnswered, Never> = BatteryEvents.askAnswered
     ) {
@@ -55,6 +57,7 @@ final class BatteryAskCenter: ObservableObject, BatteryAsking {
         self.viewerId = viewerId
         self.displayName = displayName
         self.now = now
+        self.notice = notice
         let lane = OrderedEventLane()
         asked
             .relay(through: lane) { [weak self] event in await self?.receive(event) }
@@ -74,7 +77,7 @@ final class BatteryAskCenter: ObservableObject, BatteryAsking {
     /// `battery:ask-answered` : le niveau de l'autre se pose sur son avatar, et la réponse se dit une fois.
     func receive(_ event: BatteryAskAnswered) async {
         guard event.userId != viewerId() else { return }
-        store.apply(BatteryChanged(userId: event.userId, state: event.battery.readerState(of: event.userId)))
+        store.applyAnswered(event.battery.readerState(of: event.userId))
         let name = await displayName(event.userId) ?? BatteryAnnouncementWording.someoneClose
         announcer.announce(CloseOneToast(userId: event.userId, name: name,
                                          label: BatteryAskWording.answered(event.answer, name: name),
@@ -134,6 +137,13 @@ extension BatteryAskCenter {
     /// La notification `device_battery_ask` touchée, ou reçue app ouverte : la modale, sans bannière.
     func present(pushUserInfo userInfo: [AnyHashable: Any]) async {
         guard let ask = BatteryAsked(pushUserInfo: userInfo, now: now()) else { return }
+        await present(ask)
+    }
+
+    /// La ligne `device_battery_ask` de la liste des notifications touchée : la modale, ou « Cette demande n'existe
+    /// plus » quand elle a expiré — jamais la fiche du demandeur.
+    func open(_ ask: BatteryAsked) async {
+        guard !ask.isExpired(at: now()) else { return notice(BatteryAskWording.gone) }
         await present(ask)
     }
 

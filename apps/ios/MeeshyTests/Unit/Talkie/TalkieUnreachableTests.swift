@@ -5,7 +5,7 @@ import MeeshySDK
 
 /// Le talkie d'un proche au téléphone injoignable (#20241) : quand la passerelle me sert que son téléphone ne répond
 /// plus depuis plusieurs minutes, le même geste laisse un MESSAGE VOCAL dans notre conversation directe au lieu d'ouvrir
-/// un direct qui n'arrivera pas, et « Demander un relevé » disparaît (il ne peut pas aboutir). Sans état servi, rien
+/// un direct qui n'arrivera pas, et « Tu as la charge ? » disparaît (il ne peut pas aboutir). Sans état servi, rien
 /// ne change.
 @MainActor
 final class TalkieUnreachableTests: XCTestCase {
@@ -54,7 +54,7 @@ final class TalkieUnreachableTests: XCTestCase {
                                               delivery: .voiceMessage), .recordingCopy)
     }
 
-    // MARK: - « Demander un relevé »
+    // MARK: - « Tu as la charge ? »
 
     func test_batteryPull_disappears_whenThePhoneIsKnownUnreachable() {
         XCTAssertTrue(ProfileBatteryPullOffer.offers(canPull: true, unreachable: nil, now: Self.now))

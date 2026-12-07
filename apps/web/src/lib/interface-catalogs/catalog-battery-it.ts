@@ -47,7 +47,7 @@ const it = {
   'battery.ask.no': 'No',
   'battery.ask.close': 'Chiudi',
   'battery.ask.unavailable': 'Questo browser non può leggere la batteria: rispondi dall’app Meeshy del tuo telefono.',
-  'battery.ask.gone': 'Questa richiesta è scaduta o ha già una risposta.',
+  'battery.ask.gone': 'Questa richiesta non esiste più.',
   'battery.ask.answerOffline': 'Offline: la risposta non è partita.',
   'battery.ask.answerFailed': 'Non è stato possibile inviare la risposta.',
   'battery.answered.yes': '{name} ha batteria · batteria al {level} %',

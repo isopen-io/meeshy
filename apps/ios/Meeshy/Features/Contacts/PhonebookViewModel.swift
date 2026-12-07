@@ -34,6 +34,9 @@ final class PhonebookViewModel: ObservableObject {
     /// l'annuaire.
     @Published private(set) var visibleContacts: [DirectoryContact] = []
     @Published private(set) var meeshyCount = 0
+    /// Hors recherche, le carnet visible rangé par lettre — « Sur Meeshy » puis « À inviter » (vue Amis v2, E2) ;
+    /// `nil` pendant une recherche, où la liste garde l'ordre servi. Recalculé avec les autres dérivés, jamais au rendu.
+    @Published private(set) var letters: PhonebookLetters?
 
     private let directoryService: ContactDirectoryServiceProviding
     private let contactSync: ContactSyncProviding
@@ -90,10 +93,12 @@ final class PhonebookViewModel: ObservableObject {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !query.isEmpty else {
             visibleContacts = result
+            letters = PhonebookLetters(result)
             return
         }
 
         visibleContacts = result.filter { Self.matches($0, query: query) }
+        letters = nil
     }
 
     /// Un contact répond à une requête déjà normalisée (sans blancs, en minuscules) : par son nom,
@@ -111,6 +116,9 @@ final class PhonebookViewModel: ObservableObject {
     }
 
     var isEmpty: Bool { contacts.isEmpty }
+
+    /// Une recherche est en cours : la liste garde l'ordre servi, sans lettres ni index (vue Amis v2, E2).
+    var isSearching: Bool { !normalizedQuery.isEmpty }
 
     /// Requête normalisée. Sous 2 caractères, une recherche plateforme
     /// ramènerait la moitié de l'annuaire — on ne relaie pas.
