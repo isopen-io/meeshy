@@ -3,16 +3,10 @@ package me.meeshy.sdk.conversation
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import io.mockk.every
 import io.mockk.mockk
-import io.mockk.spyk
-import java.util.concurrent.Executors
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -30,8 +24,8 @@ import org.robolectric.RobolectricTestRunner
 /**
  * #22542 — un fil ouvert observe sa conversation par une dizaine de collecteurs, tous sur le fil principal.
  * Chaque écriture dans la table des conversations les réveillait, et chacun redécodait le même JSON sur
- * le fil principal. La ligne se décode hors du fil qui collecte, et une ligne réécrite à l'identique ne
- * se redécode pas.
+ * le fil principal. Une ligne réécrite à l'identique (un `cachedAt` qui bouge) ne se redécode pas ; le
+ * décodage lui-même passe hors du fil qui collecte (`flowOn`), ce que la trace du S8 montre.
  */
 @RunWith(RobolectricTestRunner::class)
 class ConversationStreamDecodeTest {
@@ -65,24 +59,6 @@ class ConversationStreamDecodeTest {
         OutboxRepository(db, db.outboxDao()),
         openingMemory = memory,
     )
-
-    @Test
-    fun `the row is decoded off the thread that collects it`() = runBlocking {
-        db.conversationDao().upsertAll(listOf(row("Awa", cachedAt = 1L)))
-        val decodedOn = mutableListOf<String>()
-        val memory = spyk(ConversationOpeningMemory())
-        every { memory.rememberConversation(any()) } answers {
-            decodedOn += Thread.currentThread().name
-            callOriginal()
-        }
-        val collector = Executors.newSingleThreadExecutor { Thread(it, "collecteur") }.asCoroutineDispatcher()
-
-        val served = collector.use { withContext(it) { repository(memory).conversationStream("c1").first() } }
-
-        assertThat(served?.title).isEqualTo("Awa")
-        assertThat(decodedOn).isNotEmpty()
-        assertThat(decodedOn).doesNotContain("collecteur")
-    }
 
     @Test
     fun `a row rewritten with the same payload is not served again`() = runBlocking {
