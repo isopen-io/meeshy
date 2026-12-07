@@ -162,9 +162,10 @@ const ASYMETRIES: readonly {
   {
     absents: ['android'],
     raison:
-      "features dont le miroir Kotlin n'a pas encore sa moitié : la sonnerie de Bring et l'écoute partagée "
-      + "(« en train d'écouter »). Le dégel du Kotlin natif (#11570) les rend portables ; aucune issue ne les réclame encore.",
-    events: ['bring:ring', 'now-playing:changed', 'now-playing:cleared'],
+      "feature dont le miroir Kotlin n'a pas encore sa moitié : la sonnerie de Bring. Le dégel du Kotlin "
+      + "natif (#11570) la rend portable ; aucune issue ne la réclame encore. L'écoute partagée en est sortie "
+      + "avec la ligne d'ami v2 d'Android (#22466).",
+    events: ['bring:ring'],
   },
   {
     absents: ['web', 'android'],

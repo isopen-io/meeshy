@@ -11,9 +11,9 @@ import { pageText } from './text';
  * promettrait moins qu'elle ne fait.
  */
 describe.each([
-  ['Conditions d’utilisation', PAGE_TERMS],
-  ['Politique de confidentialité', PAGE_PRIVACY],
-] as const)('%s — la règle de l’âge', (_name, page) => {
+  ['Conditions d’utilisation', PAGE_TERMS, 'Dernière mise à jour : 6 décembre 2026'],
+  ['Politique de confidentialité', PAGE_PRIVACY, 'Dernière mise à jour : 7 décembre 2026'],
+] as const)('%s — la règle de l’âge', (_name, page, mention) => {
   const text = pageText(page);
 
   test('l’âge minimum est de 13 ans', () => {
@@ -29,7 +29,7 @@ describe.each([
   });
 
   test('la date de mise à jour suit le changement', () => {
-    expect(page.mention).toBe('Dernière mise à jour : 6 décembre 2026');
+    expect(page.mention).toBe(mention);
 
   });
 });

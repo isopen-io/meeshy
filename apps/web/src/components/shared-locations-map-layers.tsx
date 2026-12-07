@@ -5,15 +5,7 @@ import { nearbyDensityQueryOptions, nearbyPublicationsQueryOptions, nearbyReques
 import { appQueryClient } from '@/lib/api/query-client';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import {
-  DEFAULT_PUBLICATION_MODE,
-  densityCellSize,
-  loadsPublications,
-  publicationsNearestFirst,
-  viewRadiusKm,
-  type PublicationMode,
-  type PublicationRow,
-} from '@/lib/map/publications';
+import { densityCellSize, loadsPublications, publicationsNearestFirst, viewRadiusKm, type PublicationKind, type PublicationMode, type PublicationRow } from '@/lib/map/publications';
 import { screenPoint, type GeoPoint, type MapView } from '@/lib/map/slippy';
 import { browserOwnLastPosition, type OwnLastPosition } from '@/lib/shared-locations/own-last-position';
 import { initialsOf } from '@/lib/view/conversation';
@@ -33,19 +25,35 @@ import { MeeshyMapPin } from './kit/meeshy-map-pin';
  *   point « moi » n'est fabriqué.
  */
 
-export function useMapPublications({ deps, calmView, mode, enabled }: { readonly deps: NearbyDeps; readonly calmView: MapView; readonly mode: PublicationMode; readonly enabled: boolean }) {
+export function useMapPublications({
+  deps,
+  calmView,
+  mode,
+  enabled,
+  kinds,
+}: {
+  readonly deps: NearbyDeps;
+  readonly calmView: MapView;
+  readonly mode: PublicationMode;
+  readonly enabled: boolean;
+  /** Les types allumés : la liste ne garde que les leurs. */
+  readonly kinds: ReadonlySet<PublicationKind>;
+}) {
   const radiusKm = viewRadiusKm(calmView);
   const frame = nearbyRequestFrame(calmView.center, radiusKm);
   const loads = loadsPublications(mode, radiusKm);
   const density = useQuery({ ...nearbyDensityQueryOptions(deps, frame), enabled, placeholderData: (previous) => previous }, appQueryClient);
   const page = useQuery({ ...nearbyPublicationsQueryOptions(deps, frame), enabled: enabled && loads, placeholderData: (previous) => previous }, appQueryClient);
   const publications = loads ? (page.data ?? []) : [];
-  const rows = useMemo<readonly PublicationRow[]>(() => (mode === 'list' ? publicationsNearestFirst(publications, calmView.center) : []), [mode, publications, calmView.center.latitude, calmView.center.longitude]);
-  return { radiusKm, cellDegrees: densityCellSize(frame.radiusKm).degrees, cells: density.data ?? [], publications, rows, settled: page.isSuccess || page.isError, failed: page.isError };
-}
-
-export function usePublicationMode(): readonly [PublicationMode, (mode: PublicationMode) => void] {
-  return useState<PublicationMode>(DEFAULT_PUBLICATION_MODE);
+  const rows = useMemo<readonly PublicationRow[]>(
+    () => (mode === 'list' ? publicationsNearestFirst(publications.filter((publication) => kinds.has(publication.kind)), calmView.center) : []),
+    [mode, publications, kinds, calmView.center.latitude, calmView.center.longitude],
+  );
+  const retry = (): void => {
+    void density.refetch();
+    if (loads) void page.refetch();
+  };
+  return { radiusKm, cellDegrees: densityCellSize(frame.radiusKm).degrees, cells: density.data ?? [], publications, rows, failed: density.isError || (loads && page.isError), retry };
 }
 
 /** Ma dernière position connue, lue une fois par ouverture, sans jamais demander la permission. */

@@ -291,7 +291,9 @@ describe('ROUTE_TABLE (#4278)', () => {
     // le manifeste gagne exactement ses deux routes.
     // 104 : #21416 ajoute `directory-contact-name` — le nom personnel d'un contact
     // (`PUT /api/v1/directory/people/:userId/contact-name`). Aucun alias, aucune route retirée ni renommée.
-    expect(ROUTE_TABLE.length).toBe(104);
+    // 105 : #19398 ajoute `me-contents-summary` — les trois comptes de « Mes contenus »
+    // (`GET /api/v1/users/me/contents/summary`). Aucun alias, aucune route retirée ni renommée.
+    expect(ROUTE_TABLE.length).toBe(105);
   });
 });
 

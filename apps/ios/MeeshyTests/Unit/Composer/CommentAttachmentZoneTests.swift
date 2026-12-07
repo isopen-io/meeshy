@@ -275,7 +275,7 @@ final class CommentAttachmentZoneMountingGuardTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Main/\(relative)"), encoding: .utf8)
+        let text = try AppSourceGuard.text(at: root.appendingPathComponent("Meeshy/Features/Main/\(relative)"))
         return AppSourceGuard.stripComments(text)
     }
 
@@ -395,8 +395,8 @@ final class CommentSheetFitTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let sheet = AppSourceGuard.stripComments(try String(
-            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/FeedCommentsSheet.swift"), encoding: .utf8))
+        let sheet = AppSourceGuard.stripComments(try AppSourceGuard.text(
+            at: root.appendingPathComponent("Meeshy/Features/Main/Views/FeedCommentsSheet.swift")))
         XCTAssertTrue(sheet.contains(".keepsComposerBelowSheetHeader(detent: $sheetDetent)"),
                       "Le composeur n'est plus sondé : il peut repasser sous l'en-tête.")
         XCTAssertTrue(sheet.contains(".commentSheetContent()"),
@@ -587,8 +587,8 @@ final class CommentCameraDoorMountingGuardTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        return AppSourceGuard.stripComments(try String(
-            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/\(relative)"), encoding: .utf8))
+        return AppSourceGuard.stripComments(try AppSourceGuard.text(
+            at: root.appendingPathComponent("Meeshy/Features/Main/\(relative)")))
     }
 
     func test_everyCommentHost_offersTheCamera() throws {
@@ -688,8 +688,8 @@ final class CommentStickerDoorMountingGuardTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        return AppSourceGuard.stripComments(try String(
-            contentsOf: root.appendingPathComponent("Meeshy/Features/Main/\(relative)"), encoding: .utf8))
+        return AppSourceGuard.stripComments(try AppSourceGuard.text(
+            at: root.appendingPathComponent("Meeshy/Features/Main/\(relative)")))
     }
 
     func test_theBar_readsTheStickerDoorFromTheEnvironment() throws {

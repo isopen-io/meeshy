@@ -185,7 +185,8 @@ final class ComposerGlassDoorsTests: XCTestCase {
         let attachments = try source("UniversalComposerBar+Attachments.swift")
         let toolbar = try source("UniversalComposerBar+Toolbar.swift")
         XCTAssertTrue(attachments.contains("ComposerDrawerTabs.tabs(offer: offer)"), "Le (+) lit la loi des onglets.")
-        XCTAssertTrue(attachments.contains("ComposerDrawerTabs.plusTiles(offer: offer)"), "L'onglet Plus lit la loi de ses tuiles.")
+        XCTAssertTrue(attachments.contains("MeeshyAddPanel("), "Le (+) déplie le panneau d'ajout du kit (K56, #22444).")
+        XCTAssertFalse(attachments.contains("plusTiles"), "Plus d'onglet Plus : chaque tuile est devenue un onglet (loi 2).")
         XCTAssertTrue(attachments.contains("sticker: resolvedStickerDrawer != nil"), "L'onglet Stickers suit la destination de l'hôte.")
         XCTAssertTrue(attachments.contains("emoji: showEmoji,"), "L'onglet Emoji suit la seule bascule emoji de la barre.")
         XCTAssertFalse(attachments.contains("case .camera:"), "Plus de tuile Caméra : la porte de l'angle suffit (loi 1).")
@@ -470,16 +471,19 @@ final class ComposerLanguagePillLabelTests: XCTestCase {
     }
 
     func test_toolbar_opensTheLanguageMenuOnTouch() throws {
-        let code = try sourceOf("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift")
-        guard let start = code.range(of: "private var languageSelectorPill: some View {") else {
-            return XCTFail("languageSelectorPill introuvable")
+        let toolbar = try sourceOf("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift")
+        XCTAssertTrue(toolbar.contains("ComposerLanguageMenu(options: availableLanguages, current: currentLangOption"),
+                      "La barre monte la pastille de langue avec la langue courante.")
+        let code = try sourceOf("Meeshy/Features/Main/Components/ComposerLanguageMenu.swift")
+        guard let start = code.range(of: "struct ComposerLanguageMenu: View {") else {
+            return XCTFail("ComposerLanguageMenu introuvable")
         }
-        let body = code[start.upperBound...].prefix(900)
+        let body = code[start.upperBound...].prefix(1400)
         XCTAssertTrue(body.contains("return Menu {"),
                       "Le toucher ouvre directement le menu des langues (Menu natif, #10366).")
-        XCTAssertTrue(body.contains("ComposerLanguagePillLabel(flag: currentLangOption.flag, code: currentLangOption.code)"),
+        XCTAssertTrue(body.contains("ComposerLanguagePillLabel(flag: current.flag, code: current.code)"),
                       "La pastille de la barre pose le drapeau et son code.")
-        XCTAssertTrue(body.contains(".accessibilityValue(currentLangOption.name)"),
+        XCTAssertTrue(body.contains(".accessibilityValue(current.name)"),
                       "VoiceOver lit le NOM de la langue, pas le code.")
     }
 }

@@ -107,6 +107,7 @@ extension ConversationView {
         let isEditing = composerState.editingMessageId != nil
         let pieceRefusal = viewModel.endToEndPieceRefusal
         let allowance = guestAttachmentAllowance(sealing: pieceRefusal)
+        let doors = ComposerAttachmentOffer.conversation(allowance: allowance, endToEndRefusal: pieceRefusal, isGuest: anonymousSession != nil)
         return UniversalComposerBar(
             style: .light,
             mode: .message,
@@ -119,8 +120,8 @@ extension ConversationView {
             selectedLanguage: composerState.selectedLanguage,
             onLanguageChange: { composerState.selectedLanguage = $0 },
             onFocusChange: { composerFocusChanged($0) },
-            onLocationRequest: guestDoor(allowance.offersContactsAndPlaces) { composerState.showLocationPicker = true },
-            onPollRequest: guestDoor(PollComposeDoor.isOffered(allowance: allowance, endToEndRefusal: pieceRefusal)) { composerState.showPollComposer = true },
+            onLocationRequest: guestDoor(doors.location) { composerState.showLocationPicker = true },
+            onPollRequest: guestDoor(doors.poll) { composerState.showPollComposer = true },
             textBinding: textBinding,
             editBanner: isEditing ? ComposerBarSlot.erase(composerEditBanner) : nil,
             replyBanner: isEditing ? nil : composerState.pendingReplyReference.map { ComposerBarSlot.erase(composerReplyBanner($0)) },
@@ -137,11 +138,11 @@ extension ConversationView {
             externalAudioLevels: audioLevels, recordingLimit: CaptureLimits.voiceRecordingMax,
             externalHasContent: !composerState.pendingAttachments.isEmpty || !composerState.pendingStickers.isEmpty
                 || isRecording || composerState.pendingPlace != nil,
-            onPhotoLibrary: guestDoor(allowance.offersVisualMedia) { openPhotoLibraryPreselecting([]) },
+            onPhotoLibrary: guestDoor(doors.photoLibrary) { openPhotoLibraryPreselecting([]) },
             onCamera: guestDoor(allowance.offersVisualMedia) { composerState.showCamera = true },
-            onFilePicker: guestDoor(allowance.offersFiles) { openFileDoor() },
-            onSourcesRequest: guestDoor(ConversationFileDoor.offersSources(allowance: allowance, isGuest: anonymousSession != nil)) { composerState.showSourcesSheet = true },
-            onContactPicker: guestDoor(allowance.offersContactsAndPlaces) { composerState.showContactPicker = true },
+            onFilePicker: guestDoor(doors.file) { openFileDoor() },
+            onSourcesRequest: guestDoor(doors.sources) { composerState.showSourcesSheet = true },
+            onContactPicker: guestDoor(doors.contact) { composerState.showContactPicker = true },
             onRequestStickerPicker: guestDoor(allowance.offersVisualMedia) { composerState.showStickerPicker = true },
             stickerDrawer: ConversationStickerDestination.drawer(offersVisualMedia: allowance.offersVisualMedia) { stageStickerChoice($0) },
             onSendTextSticker: textStickerDoor(allowance),
@@ -150,8 +151,7 @@ extension ConversationView {
             onRecentLibraryAssetSelected: recentLibraryAssetDoor(allowance),
             recentAttachedAssetIds: composerState.attachedLibraryAssetIds,
             onPhotoLibraryPreselecting: photoLibraryPreselectingDoor(allowance),
-            ephemeralChoice: $viewModel.composerEphemeralChoice,
-            hideEphemeral: isEditing,
+            ephemeralChoice: $viewModel.composerEphemeralChoice, hideEphemeral: isEditing,
             isBlurEnabled: $viewModel.composerBlurEnabled,
             hideBlur: isEditing,
             isViewOnceEnabled: $viewModel.composerViewOnceEnabled,
@@ -159,7 +159,8 @@ extension ConversationView {
             imposedProtection: isEditing ? .none : viewModel.replyImposedProtection,
             pendingEffects: $viewModel.pendingEffects,
             hideEffects: isEditing, hostAttachmentCount: composerState.zonePieceCount,
-            focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested
+            focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested,
+            mentionSource: .conversation(viewModel, text: composerText, accent: composerAccent)
         )
     }
 

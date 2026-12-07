@@ -11,6 +11,7 @@ const enFriends = {
   'friends.door.duo.invited': ', a duo invitation',
   'friends.door.duo.play': ', your duo is waiting',
   'list.header.map': 'Friends map',
+  'feed.header.map': 'Publications map',
   'friends.back': 'Back to friends',
   'friends.section.toAnswer': 'To answer',
   'friends.section.suggestions': 'Suggestions',

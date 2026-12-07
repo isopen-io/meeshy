@@ -90,6 +90,9 @@ export const meContactsMatch = '/api/v1/users/me/contacts/match';
 /** POST /api/v1/users/me/contacts/sync */
 export const meContactsSync = '/api/v1/users/me/contacts/sync';
 
+/** GET /api/v1/users/me/contents/summary */
+export const meContentsSummary = '/api/v1/users/me/contents/summary';
+
 /** GET /api/v1/users/me/dashboard-stats */
 export const meDashboardStats = '/api/v1/users/me/dashboard-stats';
 

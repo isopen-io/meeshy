@@ -101,12 +101,49 @@ final class ContentLinkCardActionTests: XCTestCase {
         XCTAssertTrue(embed.contains("chosenLanguage: text.contentLinkLanguage"))
     }
 
+    /// Depuis #19363, la carte de bulle et la mini-carte d'une légende ouvrent par
+    /// UNE porte, `ContentLinkCardViewModel.openFlow(using:)` : c'est elle qui
+    /// passe par le flux, jamais par l'adresse de détail.
     func test_card_openGoesThroughTheFlow_neverThroughTheDetailURL() throws {
         let card = try AppSourceGuard.unit("Meeshy/Features/Main/Components/ContentCard/ContentLinkCard.swift")
         let open = try XCTUnwrap(card.components(separatedBy: "private func open()").last)
+        let flow = try AppSourceGuard.unit("Meeshy/Features/Main/Components/ContentCard/ContentCardFlow.swift")
+        let door = try XCTUnwrap(flow.components(separatedBy: "func openFlow(using router: RouterCommands)").last)
 
-        XCTAssertTrue(open.contains("openContentFlow("))
+        XCTAssertTrue(flow.contains("func openFlow(using router: RouterCommands)"), "la porte commune existe")
+        XCTAssertTrue(open.contains("model.openFlow(using: router)"), "la carte ouvre par la porte commune")
         XCTAssertFalse(open.contains("openURL("))
+        XCTAssertTrue(door.contains("openContentFlow("), "la porte commune ouvre le flux")
+        XCTAssertFalse(door.contains("openURL("), "jamais l'adresse de détail")
+    }
+
+    // MARK: - La carte d'une légende ouvre son flux DEVANT le lecteur (#19363)
+
+    /// Touchée sous la légende d'une story, la carte d'une publication ouvrait le
+    /// fil DERRIÈRE la story, qui continuait de jouer : le toucher semblait sans effet.
+    func test_openContentFlow_postFromTheStoryViewer_closesTheViewerThenFocusesTheFeed() {
+        let registry = PresentedSurfaceRegistry()
+        let router = Router(surfaces: registry, surfaceHandoff: .zero)
+        var closed = 0
+        _ = registry.declare(.storyViewer, answer: { .closes }) { closed += 1 }
+
+        router.openContentFlow(.feed(postId: "66f0c0ffee0000000000f00d"))
+
+        XCTAssertEqual(closed, 1, "la story reste devant le fil qu'on vient d'ouvrir")
+        XCTAssertEqual(router.pendingFeedFocusPostId, "66f0c0ffee0000000000f00d")
+    }
+
+    /// Même défaut sous la légende d'un réel, pour une humeur.
+    func test_openContentFlow_moodFromTheReelsPlayer_closesThePlayerThenOpensTheMood() {
+        let registry = PresentedSurfaceRegistry()
+        let router = Router(surfaces: registry, surfaceHandoff: .zero)
+        var closed = 0
+        _ = registry.declare(.reels, answer: { .closes }) { closed += 1 }
+
+        router.openContentFlow(.moods(postId: "66f0c0ffee0000000000d00d"))
+
+        XCTAssertEqual(closed, 1, "le lecteur de réels reste devant l'humeur qu'on vient d'ouvrir")
+        XCTAssertEqual(router.path.last, .moodSpotlight(statusId: "66f0c0ffee0000000000d00d"))
     }
 
     /// La vue d'envoi porte un bouton « Partager » visible, en tête des outils : la sortie de Meeshy.

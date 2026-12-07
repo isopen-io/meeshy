@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Les fiches de la carte unifiée défilent en rangée, ajustable au lecteur d'écran (#22647). -->
+<resources>
+    <string name="map_card_next_person">Next person</string>
+    <string name="map_card_previous_person">Previous person</string>
+</resources>

@@ -71,6 +71,12 @@ enum UnifiedMapPublicationCopy {
         String(localized: "unifiedMap.zone.title", defaultValue: "Dans cette zone", bundle: .main)
     }
 
+    /// Le titre de la feuille : le lieu de la zone dès qu'il est nommé (#22641), sinon « Dans cette zone ».
+    static func zoneTitle(place: String?) -> String {
+        guard let place = place?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty else { return zoneTitle }
+        return place
+    }
+
     static var zoneClose: String {
         String(localized: "unifiedMap.zone.close", defaultValue: "Fermer la zone", bundle: .main)
     }
@@ -102,23 +108,6 @@ enum UnifiedMapPublicationCopy {
             return String(localized: "unifiedMap.zone.headline.story", defaultValue: "surtout des stories", bundle: .main)
         case .mixed:
             return String(localized: "unifiedMap.zone.headline.mixed", defaultValue: "zone mêlée", bundle: .main)
-        }
-    }
-
-    static func empty(_ tab: UnifiedMapZoneTab) -> String {
-        switch tab {
-        case .publications:
-            return String(localized: "unifiedMap.zone.empty.publications",
-                          defaultValue: "Aucune publication à montrer ici.", bundle: .main)
-        case .friends:
-            return String(localized: "unifiedMap.zone.empty.friends",
-                          defaultValue: "Aucun ami ne partage sa position.", bundle: .main)
-        case .close:
-            return String(localized: "unifiedMap.zone.empty.close",
-                          defaultValue: "Aucun proche ne partage sa position.", bundle: .main)
-        case .blood:
-            return String(localized: "unifiedMap.zone.empty.blood",
-                          defaultValue: "Personne de ton sang ne partage sa position.", bundle: .main)
         }
     }
 

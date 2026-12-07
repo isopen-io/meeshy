@@ -141,6 +141,7 @@ import { userGameShowcaseRoutes } from './users/game-showcase';
 import { meOnboardingRoutes } from './me/onboarding';
 import { meBirthDateRoutes } from './me/birth-date';
 import { meStarredMessagesRoutes } from './me/starred-messages';
+import { meContentsSummaryRoutes } from './me/contents-summary';
 import { meStickersRoutes } from './me/stickers';
 import { stickerPacksRoutes } from './sticker-packs';
 import { gloryFramePacksRoutes } from './packs-glory-frame';
@@ -363,6 +364,8 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // liste et sa pose/son retrait. Montage AUTONOME, même patron que
   // `me-engagement` juste au-dessus.
   { name: 'me-starred-messages', prefix: `${API_PREFIX}/me`, module: meStarredMessagesRoutes },
+  // « Mes contenus » (#19398) — les trois comptes de la fiche de SOI, en un appel.
+  { name: 'me-contents-summary', prefix: `${API_PREFIX}/users`, module: meContentsSummaryRoutes },
   // « Mes stickers » (#7938) — la bibliothèque de stickers créés depuis une
   // image ou un collage. Montage AUTONOME, même patron que
   // `me-starred-messages` juste au-dessus.

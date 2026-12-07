@@ -385,14 +385,14 @@ private fun spokenLabel(card: ContentCard, language: String?): String {
     return listOfNotNull(byAuthor, text, counts).joinToString(". ")
 }
 
-private fun PostType.icon(): ImageVector = when (this) {
+internal fun PostType.icon(): ImageVector = when (this) {
     PostType.POST -> MeeshyIcons.GridViewFilled
     PostType.REEL -> MeeshyIcons.Movie
     PostType.STORY -> MeeshyIcons.Slideshow
     PostType.STATUS -> MeeshyIcons.EmojiFilled
 }
 
-private fun PostType.labelRes(): Int = when (this) {
+internal fun PostType.labelRes(): Int = when (this) {
     PostType.POST -> R.string.content_card_kind_post
     PostType.REEL -> R.string.content_card_kind_reel
     PostType.STORY -> R.string.content_card_kind_story

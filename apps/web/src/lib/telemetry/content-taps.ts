@@ -14,8 +14,15 @@ export type ContentTap = Extract<InteractionAction, 'profile_tap' | 'hashtag_tap
 const PROFILE = compile(ROUTES.userProfile.pattern);
 const HASHTAG = compile(ROUTES.hashtag.pattern);
 
+/**
+ * La CARTE d'un contenu cité (`data-content-card`, #19334) porte l'identité
+ * d'un AUTRE contenu : un tap sur son auteur n'est pas un tap d'identité du
+ * contenu hôte (réel, publication du fil) qui l'affiche.
+ */
+const CITED_CONTENT = '[data-content-card]';
+
 export function contentTapOf(target: EventTarget | null): ContentTap | null {
-  if (!(target instanceof Element)) return null;
+  if (!(target instanceof Element) || target.closest(CITED_CONTENT) !== null) return null;
   const link = target.closest('a[href]');
   const path = link?.getAttribute('href')?.split(/[?#]/)[0];
   if (link === null || link === undefined || path === undefined) return null;

@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,16 +32,23 @@ import me.meeshy.app.conversations.FriendSuggestionStripViewModel
 import me.meeshy.app.navigation.Routes
 import me.meeshy.app.navigation.pushFrom
 import me.meeshy.sdk.cache.valueOrNull
+import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.engagement.ConversationEngagementStore
 import me.meeshy.sdk.engagement.EngagementProgressRepository
 import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.game.GameDevicePrefsStore
+import me.meeshy.sdk.model.ConversationEngagementSnapshot
+import me.meeshy.sdk.model.friend.FriendStreaks
 import me.meeshy.sdk.model.game.FriendsAttention
+import me.meeshy.sdk.model.relation.UnifiedMapEntry
 import me.meeshy.sdk.model.game.GameDuoBlock
+import me.meeshy.sdk.session.SessionRepository
 
 /**
  * La pastille du bouton Amis des en-têtes Chats et Feed (#21316, #21604) : ce qui attend dans la vue Amis.
- * Les demandes d'amis REÇUES viennent du cache d'amitié partagé ; le duo vient du bloc `game` du cache de la
- * progression (cache d'abord, jamais lu sous « Jeu masqué »). La loi est [FriendsAttention].
+ * Les demandes d'amis REÇUES viennent du cache d'amitié partagé (une montée de cercle proposée y compte, D1) ; le duo
+ * vient du bloc `game` du cache de la progression (cache d'abord, jamais lu sous « Jeu masqué ») ; la flamme d'amitié à
+ * tenir, des conversations directes en cache (D2). La loi est [FriendsAttention].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -48,8 +56,27 @@ class FriendsEntryViewModel @Inject constructor(
     friendshipCache: FriendshipCache,
     engagement: EngagementProgressRepository,
     gamePrefs: GameDevicePrefsStore,
+    conversations: ConversationRepository,
+    engagementStore: ConversationEngagementStore,
+    session: SessionRepository,
 ) : ViewModel() {
     private val pendingReceived = friendshipCache.version.map { friendshipCache.pendingReceivedCount }
+
+    /**
+     * Une flamme d'amitié à tenir aujourd'hui (vue Amis v2, D2) : lue du cache des conversations directes et de ce que
+     * le socket a poussé au magasin d'engagement, pour mes seuls amis ([FriendStreaks]). Aucune requête.
+     */
+    private val streakDue = combine(
+        friendshipCache.version,
+        conversations.cachedConversations(),
+        engagementStore.snapshots,
+    ) { _, cached, held ->
+        val today = ConversationEngagementSnapshot.dayString(LocalDate.now())
+        val byFriend = FriendStreaks.byFriend(cached, session.currentUserId, today, held)
+        FriendStreaks.anyDueToday(byFriend, friendshipCache.currentFriendIds, today)
+    }
+        .onStart { emit(false) }
+        .distinctUntilChanged()
 
     /** Le duo servi, `null` sous « Jeu masqué » : les demandes se peignent sans attendre la progression. */
     private val shownDuo = gamePrefs.prefs
@@ -61,7 +88,9 @@ class FriendsEntryViewModel @Inject constructor(
         .onStart { emit(null) }
 
     val attention: StateFlow<FriendsAttention> =
-        combine(pendingReceived, shownDuo) { pending, duo -> FriendsAttention.of(pending, duo, gameHidden = false) }
+        combine(pendingReceived, shownDuo, streakDue) { pending, duo, due ->
+            FriendsAttention.of(pending, duo, gameHidden = false).copy(streakDue = due)
+        }
             .distinctUntilChanged()
             .stateIn(
                 viewModelScope,
@@ -96,7 +125,7 @@ internal fun conversationListFriendsEntry(
     val strip by stripViewModel.state.collectAsStateWithLifecycle()
     var friendsMapOpen by rememberSaveable { mutableStateOf(false) }
     if (friendsMapOpen) {
-        LocationMapDialog(focusUserId = null, displayName = null, onClose = { friendsMapOpen = false })
+        LocationMapDialog(focusUserId = null, displayName = null, onClose = { friendsMapOpen = false }, entry = UnifiedMapEntry.Chats)
     }
     val openFriends = { navController.pushFrom(entry, FRIENDS_VIEW_ROUTE) }
     val cards = strip.cards

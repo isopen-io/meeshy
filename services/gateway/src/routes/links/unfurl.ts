@@ -63,6 +63,9 @@ import {
   composePersonUnfurl,
   isPersonHandle,
   loadPersonUnfurlSource,
+  personOgCard,
+  personOgVersion,
+  type PersonOgCard,
   type PersonUnfurlSource
 } from '../../services/linkUnfurl/person';
 import {
@@ -76,7 +79,8 @@ import { unfurlLanguageOf } from '../../services/linkUnfurl/catalog';
 import { isStagingEnvironment } from '../../services/email/staging-marker';
 import { LINK_UNFURL_IMAGE } from '../../services/linkUnfurl/page';
 import { composeOgImage } from '../../services/linkUnfurl/ogImage/compose';
-import { createOgImageCache, ogCardVersion, type OgImageCache } from '../../services/linkUnfurl/ogImage/cache';
+import { createKeyedPngCache, createOgImageCache, ogCardVersion, type KeyedPngCache, type OgImageCache } from '../../services/linkUnfurl/ogImage/cache';
+import { composePersonOgImage } from '../../services/linkUnfurl/ogImage/composePerson';
 import { storedMediaImageLoader } from '../../services/linkUnfurl/ogImage/storedImage';
 import type { OgFormat } from '../../services/linkUnfurl/ogImage/faces';
 import { processMediaObjectStores } from '../../services/storage/objects/mediaObjectStoreFactory';
@@ -185,6 +189,15 @@ export function processOgImageCache(): OgImageCache {
   });
 }
 
+/** Le cache de l'image composée d'une PERSONNE (#19396) : sous `og-images/people/<id>/<empreinte>.png`. */
+export function processPersonOgImageCache(): KeyedPngCache<PersonOgCard> {
+  return createKeyedPngCache<PersonOgCard>({
+    store: () => processMediaObjectStores().store,
+    compose: (card) => composePersonOgImage({ card, loadImage: storedMediaImageLoader() }),
+    keyOf: (card, version) => `og-images/people/${card.userId}/${version}.png`
+  });
+}
+
 export function registerLinkUnfurlRoute(
   fastify: FastifyInstance,
   deps: {
@@ -192,6 +205,7 @@ export function registerLinkUnfurlRoute(
     readonly origin: string;
     readonly namedPersonCard?: boolean;
     readonly ogImages?: () => OgImageCache;
+    readonly personOgImages?: () => KeyedPngCache<PersonOgCard>;
     /** Les contenus publics s'indexent à leur adresse (#22422). Absent : `noindex` partout. */
     readonly indexableContent?: boolean;
   }
@@ -202,6 +216,11 @@ export function registerLinkUnfurlRoute(
   const ogImageCache = (): OgImageCache => {
     ogImages ??= (deps.ogImages ?? processOgImageCache)();
     return ogImages;
+  };
+  let personImages: KeyedPngCache<PersonOgCard> | undefined;
+  const personOgImageCache = (): KeyedPngCache<PersonOgCard> => {
+    personImages ??= (deps.personOgImages ?? processPersonOgImageCache)();
+    return personImages;
   };
   const namedPersonCard = deps.namedPersonCard === true;
   const rows = new BoundedTtlCache<string, LinkUnfurlSource | null>({
@@ -481,6 +500,64 @@ export function registerLinkUnfurlRoute(
       .headers(pageHeaders(RESPONSE_HEADERS, unfurl))
       .type('text/html; charset=utf-8')
       .send(renderLinkUnfurlPage(unfurl));
+  });
+
+  /**
+   * `GET /people/:username/og.png` — l'image que la page d'aperçu d'une fiche annonce en `og:image`
+   * (#19396) : composée par la passerelle, au niveau PUBLIC, puis gardée sous son empreinte.
+   * Drapeau `PERSON_UNFURL_NAMED_CARD` éteint : l'image de marque, SANS lire `User`. Un pseudo
+   * inconnu, un compte désactivé ou supprimé, une personne cachée de la recherche rendent le MÊME 404.
+   * La fiche est relue à chaque requête : ce qui cesse d'être public cesse de se montrer aussitôt.
+   */
+  fastify.get<{ Params: { username: string }; Querystring: { theme?: string; v?: string } }>('/people/:username/og.png', {
+    schema: {
+      description: 'Image d’aperçu (PNG 1200 × 630) d’une fiche pour les robots d’aperçu des messageries (#19396) : avatar ou initiales, nom, pseudo, bio, adresse courte et QR du profil, à la couleur d’accent de la personne — le niveau PUBLIC seulement. `theme=dark` : la variante sombre. `v` : l’empreinte de ce que l’image montre, que la page pose pour renouveler les caches. Drapeau PERSON_UNFURL_NAMED_CARD éteint : redirection vers l’image de marque. 404 identique pour un pseudo inconnu, désactivé ou caché de la recherche.',
+      tags: ['links'],
+      summary: 'Image d’aperçu d’une fiche pour les robots',
+      params: {
+        type: 'object',
+        required: ['username'],
+        properties: { username: { type: 'string' } }
+      },
+      querystring: {
+        type: 'object',
+        properties: {
+          theme: { type: 'string', maxLength: 16 },
+          v: { type: 'string', maxLength: 64 }
+        }
+      },
+      response: {
+        200: { description: 'Les octets du PNG', type: 'string', format: 'binary' },
+        404: errorResponseSchema,
+        429: errorResponseSchema
+      }
+    },
+    config: { rateLimit: unfurlRateLimit('person-og-image') }
+  }, async (request, reply: FastifyReply) => {
+    const brand = `${origin}${LINK_UNFURL_IMAGE.path}`;
+    if (!namedPersonCard) return reply.header('cache-control', 'public, max-age=60').redirect(brand, 302);
+    const source = isPersonHandle(request.params.username)
+      ? await loadPersonUnfurlSource(prisma, request.params.username).catch((error: unknown) => {
+          logWarn(fastify.log, 'Person preview image read failed — serving the brand image', error);
+          return undefined;
+        })
+      : null;
+    if (source === undefined) return reply.header('cache-control', 'no-store').redirect(brand, 302);
+    const card = personOgCard({ source, origin, theme: request.query.theme === 'dark' ? 'dark' : 'light' });
+    if (card === null) return sendNotFound(reply, 'Preview image not found', { code: 'NOT_FOUND' });
+    const version = personOgVersion(card);
+    const etag = `"${version}"`;
+    reply.headers(ogImageHeaders(false)).header('etag', etag);
+    if (ifNoneMatchMatches(request.headers['if-none-match'], etag)) return reply.code(304).send();
+    const png = await personOgImageCache().get({ card, version }).catch((error: unknown) => {
+      logWarn(fastify.log, 'Person preview image composition failed — redirecting to the brand image', error);
+      return null;
+    });
+    if (png === null) {
+      reply.removeHeader('etag');
+      return reply.header('cache-control', 'no-store').redirect(brand, 302);
+    }
+    return reply.code(200).type('image/png').send(png);
   });
 
   /**

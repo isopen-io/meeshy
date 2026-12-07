@@ -105,6 +105,7 @@ final class PresenceManagerTests: XCTestCase {
         "Main/Views/RootViewComponents.swift": "soi — l'avatar du compte connecté",
         "Settings/Views/SettingsView.swift": "soi — l'avatar du compte connecté",
         "Stories/Views/StoryTrayView.swift": "soi — l'avatar du compte connecté",
+        "Stories/Views/StoryTrayView+PinnedBand.swift": "soi — l'avatar du compte connecté",
         "MeeshyUI/Profile/UserProfileSheet+ConversationsTab.swift": "entité — groupe, communauté, conversation, message sans compte",
         "Main/Components/ContactCard/ContactCardDetailSheet.swift": "contexte qui ne peint aucun point (showsOnlineDot == false) ou carte de présence séparée",
         "Stories/Views/StoryAuthorIdentityCard.swift": "contexte qui ne peint aucun point (showsOnlineDot == false) ou carte de présence séparée",

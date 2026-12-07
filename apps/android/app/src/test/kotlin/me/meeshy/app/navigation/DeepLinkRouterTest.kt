@@ -4,8 +4,12 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.app.navigation.graph.CommunityRoutes
 import me.meeshy.app.navigation.graph.GameRoutes
 import me.meeshy.app.navigation.graph.LinksRoutes
+import me.meeshy.app.navigation.graph.StoryRoutes
+import me.meeshy.sdk.model.ResolvedTrackedLink
 import me.meeshy.sdk.model.deeplink.DeepLinkDestination as D
 import me.meeshy.sdk.model.deeplink.GameLink
+import me.meeshy.sdk.model.link.TrackedLinkOutcome
+import me.meeshy.sdk.model.link.TrackedLinkOutcomes
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -26,7 +30,7 @@ class DeepLinkRouterTest {
         D.TrackedLink("AbC123") to DeepLinkAction.ResolveTrackedLink("AbC123"),
         D.Post("p1") to navigate(Routes.postDetail("p1")),
         D.PostDetail("p1") to navigate(Routes.postDetail("p1")),
-        D.StoryDetail("s1") to navigate(Routes.postDetail("s1")),
+        D.StoryDetail("s1") to navigate(StoryRoutes.storyPost("s1")),
         D.Mood("m1") to navigate(Routes.moodSpotlight("m1")),
         D.Reel("r1") to navigate("reels?seed=r1"),
         D.Community("k1") to navigate(CommunityRoutes.detail("k1")),
@@ -53,6 +57,28 @@ class DeepLinkRouterTest {
     }
 
     @Test
+    fun `every story link opens the viewer on that story, never the post detail`() {
+        listOf(
+            "https://meeshy.me/story/s1", "https://meeshy.me/stories/s1", "https://meeshy.me/s/s1",
+            "https://www.meeshy.me/story/s1", "https://www.meeshy.me/s/s1?utm_source=whatsapp", "meeshy://s/s1",
+        ).forEach { link ->
+            assertThat(DeepLinkRouter.action(link)).isEqualTo(navigate("story/post/s1"))
+        }
+    }
+
+    @Test
+    fun `a tracked story link opens the viewer on that story`() {
+        val outcome = TrackedLinkOutcomes.outcome(
+            ResolvedTrackedLink(targetType = "STORY", targetId = "s9"),
+            "tok123",
+            DeepLinkRouter.WEB_ORIGIN,
+        )
+        val destination = (outcome as TrackedLinkOutcome.Open).destination
+
+        assertThat(DeepLinkRouter.action(destination)).isEqualTo(navigate("story/post/s9"))
+    }
+
+    @Test
     fun `links the graph does not read belong to the root`() {
         listOf(
             "https://meeshy.me/hashtag/paris", "https://meeshy.me/community/k1", "https://meeshy.me/c/abc",
@@ -68,7 +94,7 @@ class DeepLinkRouterTest {
     fun `links the graph reads, e-mail links, calls and foreign links stay out of the root`() {
         listOf(
             "meeshy://conversation/abc", "https://meeshy.me/u/bob", "https://meeshy.me/feeds/post/p1",
-            "https://meeshy.me/story/s1", "https://meeshy.me/reel/r1", "https://meeshy.me/links", "https://meeshy.me/join/abc",
+            "https://meeshy.me/story/s1", "https://meeshy.me/stories/s1", "https://www.meeshy.me/stories/s1", "https://meeshy.me/reel/r1", "https://meeshy.me/links", "https://meeshy.me/join/abc",
             "https://meeshy.me/chat/abc", "meeshy://settings/packs?domaine=sticker",
             "https://meeshy.me/auth/magic-link?token=abc", "meeshy://call?contactId=c1&type=video", "https://example.org/x",
         ).forEach { assertThat(DeepLinkRouter.ownsLink(it)).isFalse() }
