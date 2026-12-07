@@ -87,6 +87,18 @@ class MeeshyGlassToneTest {
     }
 
     @Test
+    fun `sans flou, une surface dont l'hote ne declare aucun ton prend celui du theme (#22558)`() {
+        assertThat(defaultGlassTone(sdkInt = 28)).isEqualTo(MeeshyGlassTone.Theme)
+        assertThat(defaultGlassTone(sdkInt = 30)).isEqualTo(MeeshyGlassTone.Theme)
+    }
+
+    @Test
+    fun `avec le flou, le ton par defaut reste le verre sombre, comme iOS`() {
+        assertThat(defaultGlassTone(sdkInt = 31)).isEqualTo(MeeshyGlassTone.Deep)
+        assertThat(defaultGlassTone(sdkInt = 35)).isEqualTo(MeeshyGlassTone.Deep)
+    }
+
+    @Test
     fun `un verre plein ne laisse passer ni le contenu ni son ombre (#22558)`() {
         MeeshyGlassTone.entries.forEach { tone ->
             val opaque = recipe(tone, material = MeeshyGlassMaterial.Opaque)

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toIntSize
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.model.chrome.GLASS_BLUR_MIN_SDK
 import me.meeshy.sdk.model.chrome.GlassRendering
 import me.meeshy.sdk.model.chrome.resolveGlassRendering
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -60,10 +61,20 @@ import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * Le ton posé par l'hôte : toutes les surfaces dessous qui n'en déclarent pas le prennent. Défaut [MeeshyGlassTone.Deep].
+ * Le ton posé par l'hôte : toutes les surfaces dessous qui n'en déclarent pas le prennent. Défaut [defaultGlassTone].
  * `compositionLocalOf` et non `static` : seuls les lecteurs du ton se recomposent quand il change.
  */
-public val LocalMeeshyGlassTone: ProvidableCompositionLocal<MeeshyGlassTone> = compositionLocalOf { MeeshyGlassTone.Deep }
+public val LocalMeeshyGlassTone: ProvidableCompositionLocal<MeeshyGlassTone> =
+    compositionLocalOf { defaultGlassTone(Build.VERSION.SDK_INT) }
+
+/**
+ * Le ton d'une surface dont l'hôte n'a rien déclaré. Avec le flou (API 31 et plus), [MeeshyGlassTone.Deep], comme iOS : le
+ * verre fond ce qu'il recouvre en un ton moyen, sous une encre claire. Sans flou, rien ne se fond : la surface est pleine et
+ * se pose sur le thème, donc elle en prend le ton, son fond comme son encre — sinon elle vire au gris sous une encre
+ * claire (#22558). Un hôte de média déclare son ton et le garde.
+ */
+public fun defaultGlassTone(sdkInt: Int): MeeshyGlassTone =
+    if (sdkInt < GLASS_BLUR_MIN_SDK) MeeshyGlassTone.Theme else MeeshyGlassTone.Deep
 
 /** Posé par un verre sur son contenu : jamais de verre sur du verre. */
 internal val LocalMeeshyGlassNested: ProvidableCompositionLocal<Boolean> = compositionLocalOf { false }
