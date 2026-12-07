@@ -6,7 +6,7 @@ import MeeshyUI
 /// Une section vide ne se dessine pas — ni son titre, ni un état vide. Sous une puce du rail, seule sa
 /// section se dessine (`shown`).
 ///
-/// « Amis » porte mes amis (`FriendRow` : écrire, la caméra), puis les demandes que j'ai envoyées sous le
+/// « Amis » porte mes amis (`LiveFriendRow` : écrire, la caméra), puis les demandes que j'ai envoyées sous le
 /// sous-titre « En attente ». Une demande, reçue ou envoyée, a la ligne plate d'un ami (`FriendRequestRow`, #22108).
 struct FriendsSectionList: View {
     let sections: FriendsSections
@@ -20,7 +20,14 @@ struct FriendsSectionList: View {
     var onOpenFriend: (FriendRequestUser) -> Void = { _ in }
     /// Écrire à un ami (`nil`), ou ouvrir la caméra ou le plateau des pièces jointes de la conversation.
     var onReachFriend: (FriendRequestUser, ConversationComposerDoor?) -> Void = { _, _ in }
-    @EnvironmentObject private var statusViewModel: StatusViewModel
+    /// « Renommer » au menu de l'aperçu d'un ami ; `nil` : l'hôte ne le sait pas faire, l'action n'y paraît pas.
+    var onRenameFriend: ((FriendRequestUser) -> Void)?
+    /// Les amis rangés par lettre (C3), quand l'hôte les range ; `nil` : l'ordre servi, sans en-tête de lettre.
+    var friendGroups: [AlphabetGroup<FriendRequestUser>]?
+    /// Ce qui distingue les ancres de lettre de cette liste (`AlphabetIndex.anchor`).
+    var indexScope = FriendsSectionList.indexScope
+    /// La conversation directe de chaque ami, lue une fois dans le cache : sa flamme, sans requête par ligne.
+    @StateObject private var flames = FriendFlameDirectory()
     /// La personne dont une demande de Sang attend le rituel : c'est le seul chemin vers ce niveau.
     @State private var ritualTarget: CircleRitualTarget?
 
@@ -40,6 +47,7 @@ struct FriendsSectionList: View {
                 suggestionRows
             }
         }
+        .task { await flames.load() }
         .sheet(item: $ritualTarget) { target in
             BloodRitualView(target: target) {
                 Task { await requestsViewModel.loadReceived(forceNetwork: true) }
@@ -61,19 +69,35 @@ struct FriendsSectionList: View {
         shown.contains(section) && !sections.isEmpty(of: section)
     }
 
+    /// Les ancres de lettre de la section Amis de la vue Amis.
+    static let indexScope = "friends"
+
+    /// Mes amis : rangés par lettre sous leurs en-têtes quand l'hôte les range (chaque groupe porte l'ancre où l'index
+    /// mène), dans l'ordre servi sinon.
+    @ViewBuilder
     private var friendRows: some View {
-        ForEach(sections.friends, id: \.id) { friend in
-            LivePresence { FriendRow(
-                user: friend,
-                moodEmoji: statusViewModel.statusForUser(userId: friend.id)?.moodEmoji,
-                presence: PresenceManager.shared.resolvedState(userId: friend.id, isOnline: friend.isOnline, lastActiveAt: friend.lastActiveAt),
-                isDark: isDark,
-                onOpen: { onOpenFriend(friend) },
-                onMoodTap: statusViewModel.moodTapHandler(for: friend.id),
-                onReach: { onReachFriend(friend, $0) }
-            )
-            .equatable() }
+        if let friendGroups {
+            ForEach(AlphabetIndex.anchored(friendGroups, in: indexScope)) { anchored in
+                VStack(alignment: .leading, spacing: 0) {
+                    AlphabetLetterHeader(letter: anchored.group.letter).equatable()
+                    ForEach(anchored.group.items, id: \.id) { friendRow($0) }
+                }
+                .id(anchored.id)
+            }
+        } else {
+            ForEach(sections.friends, id: \.id) { friendRow($0) }
         }
+    }
+
+    private func friendRow(_ friend: FriendRequestUser) -> some View {
+        LiveFriendRow(
+            friend: friend,
+            flameDays: FriendRowFlame.days(flames.snapshot(for: friend.id)),
+            isDark: isDark,
+            onOpen: { onOpenFriend(friend) },
+            onRename: onRenameFriend.map { rename -> () -> Void in { rename(friend) } },
+            onReach: { onReachFriend(friend, $0) }
+        )
     }
 
     /// Les demandes envoyées, sous leur sous-titre et leur compte, après les amis.

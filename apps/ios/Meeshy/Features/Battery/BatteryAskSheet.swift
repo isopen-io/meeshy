@@ -136,7 +136,7 @@ nonisolated enum BatteryAskWording {
         }
     }
     static var gone: String {
-        String(localized: "battery.ask.gone", defaultValue: "Cette demande a expiré", bundle: .main)
+        String(localized: "battery.ask.gone", defaultValue: "Cette demande n'existe plus", bundle: .main)
     }
     static var answerFailed: String {
         String(localized: "battery.ask.answerFailed", defaultValue: "Réponse non envoyée, réessaie", bundle: .main)
