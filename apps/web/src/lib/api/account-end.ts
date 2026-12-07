@@ -2,6 +2,7 @@ import { forgetCallJournal } from '../calls/call-network-journal-keys';
 import { safeLocalStorage, type SafeStorage } from '../storage';
 
 import { createAccountCacheShelf, PENDING_ACCOUNT_ENDS_KEY, purgeReaderCaches, type AccountCacheShelf, type CacheStorageLike } from './account-caches';
+import { createAccountVault } from './accounts';
 import { heldAccountOf, heldSessionKey, type SessionStoreApi } from './session';
 
 /**
@@ -79,7 +80,9 @@ export function forgetAccountCaches({
  * LA FIN RESTÉE À FAIRE (audit #19352) — les comptes notés par le repli de
  * `client.ts` quand ce morceau n'a pas pu se charger : ce qu'ils laissent sur
  * l'appareil part maintenant, sauf pour le compte que l'appareil tient de
- * nouveau (il s'est reconnecté entre-temps).
+ * nouveau (il s'est reconnecté entre-temps), et pour celui dont le coffre garde
+ * la session : reconnecté puis mis de côté, il n'a pas fini — ses publications
+ * non envoyées et ses reprises d'envoi l'attendent (audit, F1).
  */
 function takePendingAccountEnds(storage: SafeStorage): readonly string[] {
   try {
@@ -91,12 +94,23 @@ function takePendingAccountEnds(storage: SafeStorage): readonly string[] {
   }
 }
 
-export function forgetPendingAccountEnds(store: SessionStoreApi, deps: Omit<Parameters<typeof forgetAccountCaches>[0], 'userId'> = {}): void {
-  const storage = deps.storage ?? safeLocalStorage();
+export type AccountEndDeps = Omit<Parameters<typeof forgetAccountCaches>[0], 'userId'> & {
+  readonly origin?: string;
+  readonly now?: () => number;
+};
+
+/** Le coffre garde la session de ce compte : il est mis de côté, il n'a pas fini. */
+export function accountIsSetAside(userId: string, { storage, origin, now = Date.now }: AccountEndDeps): boolean {
+  return createAccountVault({ storage: storage ?? safeLocalStorage(), now, ...(origin === undefined ? {} : { origin }) }).hasPreservedSession(userId);
+}
+
+export function forgetPendingAccountEnds(store: SessionStoreApi, deps: AccountEndDeps = {}): void {
+  const { origin: _origin, now: _now, ...purge } = deps;
+  const storage = purge.storage ?? safeLocalStorage();
   const held = heldAccountOf(store.getState().deviceSession())?.user.id ?? null;
   takePendingAccountEnds(storage)
-    .filter((userId) => userId !== held)
-    .forEach((userId) => forgetAccountCaches({ ...deps, userId, storage }));
+    .filter((userId) => userId !== held && !accountIsSetAside(userId, { ...deps, storage }))
+    .forEach((userId) => forgetAccountCaches({ ...purge, userId, storage }));
 }
 
 /**
@@ -107,7 +121,7 @@ export function forgetPendingAccountEnds(store: SessionStoreApi, deps: Omit<Para
  * que l'appareil tient (audit #19352, S2) — la pose du suivi relit l'appareil
  * et la fait converger.
  */
-export type DeviceFollower = (store: SessionStoreApi, shelf: AccountCacheShelf) => void;
+export type DeviceFollower = (store: SessionStoreApi, shelf: AccountCacheShelf, end?: AccountEndDeps) => void;
 
 let deviceFollower: DeviceFollower | null = null;
 
@@ -129,7 +143,7 @@ export function setDeviceFollower(next: DeviceFollower | null): void {
  */
 export function endRevokedSession(
   store: SessionStoreApi,
-  deps: { readonly storage?: SafeStorage; readonly cacheStorage?: CacheStorageLike; readonly publications?: PublicationsEraser } = {},
+  deps: AccountEndDeps = {},
 ): void {
   const state = store.getState();
   const current = state.session;
@@ -139,7 +153,7 @@ export function endRevokedSession(
     state.dropAnonymous(current.guest.conversationId);
     return;
   }
-  const follow = (): void => deviceFollower?.(store, createAccountCacheShelf(deps.storage ?? safeLocalStorage()));
+  const follow = (): void => deviceFollower?.(store, createAccountCacheShelf(deps.storage ?? safeLocalStorage()), deps);
   if (current.status === 'authenticated' && !state.holdsDeviceSession()) {
     follow();
     if (heldSessionKey(store.getState().session) !== heldSessionKey(current)) return;
@@ -148,9 +162,14 @@ export function endRevokedSession(
      ou le suivi n'est pas encore posé (audit #19352, S2) : elle finit, sans
      effacer une entrée qu'il ne tient pas, et ce que le compte laisse sur
      l'appareil part si l'appareil ne le tient plus. Puis l'onglet suit le
-     compte que l'appareil tient, s'il en tient un (N4). */
+     compte que l'appareil tient, s'il en tient un (N4). Quand le suivi a
+     déjà fait quitter ce compte à l'onglet, il l'a effacé lui-même si
+     l'appareil n'en tient aucun (audit, F2) : on ne revient pas ici. */
   const userId = current.status === 'authenticated' ? current.user.id : null;
   state.clearSession();
-  if (userId !== null && heldAccountOf(state.deviceSession())?.user.id !== userId) forgetAccountCaches({ userId, ...deps });
+  if (userId !== null && heldAccountOf(state.deviceSession())?.user.id !== userId && !accountIsSetAside(userId, deps)) {
+    const { origin: _origin, now: _now, ...purge } = deps;
+    forgetAccountCaches({ userId, ...purge });
+  }
   follow();
 }

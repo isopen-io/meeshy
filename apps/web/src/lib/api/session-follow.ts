@@ -1,5 +1,5 @@
 import { type AccountCacheShelf } from './account-caches';
-import { forgetPendingAccountEnds, setDeviceFollower } from './account-end';
+import { accountIsSetAside, forgetAccountCaches, forgetPendingAccountEnds, setDeviceFollower, type AccountEndDeps } from './account-end';
 import { heldAccountOf, heldSessionKey, SESSION_STORAGE_KEY, type SessionState, type SessionStoreApi } from './session';
 
 /**
@@ -38,8 +38,14 @@ function followedSession(current: SessionState, device: SessionState): SessionSt
  * rangé, celui qui s'est déconnecté l'a effacé. L'onglet qui SUIT ne laisse
  * donc pas d'entrée que l'autre n'a pas laissée : rien d'un compte déconnecté
  * ne revient sur l'appareil par lui.
+ *
+ * MAIS L'APPAREIL QUI NE TIENT PLUS AUCUN COMPTE, sans que le coffre en garde
+ * la session, dit que ce compte a FINI (entrée échue purgée par un autre
+ * onglet, 401 ailleurs) : l'onglet qui le quitte efface alors ce qu'il laisse
+ * sur l'appareil, comme la fin d'une session refusée (audit #19352, F2). Un
+ * compte mis de côté (session au coffre) reste intact.
  */
-export function followDeviceSession(store: SessionStoreApi, shelf: AccountCacheShelf): void {
+export function followDeviceSession(store: SessionStoreApi, shelf: AccountCacheShelf, end: AccountEndDeps = {}): void {
   const state = store.getState();
   const current = state.session;
   const device = state.deviceSession();
@@ -49,6 +55,10 @@ export function followDeviceSession(store: SessionStoreApi, shelf: AccountCacheS
   const shelvedElsewhere = leaving !== null && shelf.list().includes(leaving);
   store.setState({ session: next });
   if (leaving !== null && !shelvedElsewhere) shelf.forget(leaving);
+  if (leaving !== null && heldAccountOf(device) === null && !accountIsSetAside(leaving, end)) {
+    const { origin: _origin, now: _now, ...purge } = end;
+    forgetAccountCaches({ ...purge, userId: leaving });
+  }
 }
 
 type DeviceEvent = { readonly key?: string | null };
@@ -64,15 +74,15 @@ export type DeviceSessionTarget = {
  * peinture sans en détacher `account-caches.ts`. */
 export function watchDeviceSession(
   store: SessionStoreApi,
-  options: { readonly shelf: AccountCacheShelf; readonly target?: DeviceSessionTarget },
+  options: { readonly shelf: AccountCacheShelf; readonly target?: DeviceSessionTarget; readonly purge?: AccountEndDeps },
 ): () => void {
   const target = options.target ?? (typeof window === 'undefined' ? undefined : window);
   const follow = (event: DeviceEvent): void => {
-    if (event.key === undefined || event.key === null || event.key === SESSION_STORAGE_KEY) followDeviceSession(store, options.shelf);
+    if (event.key === undefined || event.key === null || event.key === SESSION_STORAGE_KEY) followDeviceSession(store, options.shelf, options.purge);
   };
   target?.addEventListener('storage', follow);
   target?.addEventListener('pageshow', follow);
-  followDeviceSession(store, options.shelf);
+  followDeviceSession(store, options.shelf, options.purge);
   return () => {
     target?.removeEventListener('storage', follow);
     target?.removeEventListener('pageshow', follow);
@@ -86,9 +96,9 @@ export function watchDeviceSession(
  */
 export function bindDeviceFollow(
   store: SessionStoreApi,
-  options: { readonly shelf: AccountCacheShelf; readonly target?: DeviceSessionTarget; readonly purge?: Parameters<typeof forgetPendingAccountEnds>[1] },
+  options: { readonly shelf: AccountCacheShelf; readonly target?: DeviceSessionTarget; readonly purge?: AccountEndDeps },
 ): () => void {
-  setDeviceFollower(followDeviceSession);
+  setDeviceFollower((followed, shelf, end) => followDeviceSession(followed, shelf, end ?? options.purge));
   /* Ce qu'une fin restée à faire laisse sur l'appareil part maintenant (audit #19352). */
   forgetPendingAccountEnds(store, options.purge);
   const unwatch = watchDeviceSession(store, options);
