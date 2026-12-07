@@ -44,11 +44,11 @@ import { OG_QUOTE_FONT, OG_TYPEFACE_FONTS, ogFontFile, ogUiFont, preparePangoFon
 
 export type OgImageLoader = (ref: OgImageRef) => Promise<Buffer | null>;
 
-type Layer = { readonly input: Buffer; readonly left: number; readonly top: number };
+export type Layer = { readonly input: Buffer; readonly left: number; readonly top: number };
 
-type TextImage = { readonly buffer: Buffer; readonly width: number; readonly height: number };
+export type TextImage = { readonly buffer: Buffer; readonly width: number; readonly height: number };
 
-type TextSpec = {
+export type TextSpec = {
   readonly text: string;
   readonly font: OgFont;
   readonly sizePx: number;
@@ -61,7 +61,7 @@ type TextSpec = {
 const escapeMarkup = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
-async function renderText(spec: TextSpec): Promise<TextImage> {
+export async function renderText(spec: TextSpec): Promise<TextImage> {
   const alpha = spec.opacity === undefined ? '' : ` alpha="${Math.round(spec.opacity * 100)}%"`;
   const buffer = await sharp({
     text: {
@@ -81,7 +81,7 @@ async function renderText(spec: TextSpec): Promise<TextImage> {
 }
 
 /** Un texte d'habillage sur une seule ligne : raccourci avec « … » jusqu'à tenir. */
-async function renderLine(spec: TextSpec, maxWidth: number): Promise<TextImage> {
+export async function renderLine(spec: TextSpec, maxWidth: number): Promise<TextImage> {
   const attempt = async (text: string, tries: number): Promise<TextImage> => {
     const image = await renderText({ ...spec, text });
     const chars = Array.from(text);
@@ -92,9 +92,9 @@ async function renderLine(spec: TextSpec, maxWidth: number): Promise<TextImage> 
   return attempt(spec.text, 4);
 }
 
-const svgBuffer = (svg: string): Buffer => Buffer.from(svg);
+export const svgBuffer = (svg: string): Buffer => Buffer.from(svg);
 
-async function loadSafely(loadImage: OgImageLoader, ref: OgImageRef): Promise<Buffer | null> {
+export async function loadSafely(loadImage: OgImageLoader, ref: OgImageRef): Promise<Buffer | null> {
   const bytes = await loadImage(ref).catch(() => null);
   if (bytes === null) return null;
   const decodable = await sharp(bytes).metadata().then((meta) => (meta.width ?? 0) > 0, () => false);

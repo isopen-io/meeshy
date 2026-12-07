@@ -14,6 +14,7 @@ const frVerifyEmail = {
   'verifyEmail.error.invalid': 'Code invalide ou expiré',
   'verifyEmail.error.offline': 'Pas de connexion. Vérifiez votre réseau et réessayez.',
   'verifyEmail.error.rateLimited': 'Trop de tentatives — réessayez dans quelques minutes.',
+  'verifyEmail.error.generic': 'La vérification a échoué — réessayez dans un instant. ({code})',
   'verifyEmail.link.checking': 'Vérification du lien…',
   'verifyEmail.proven': 'Adresse confirmée ✓ — saisissez le code reçu pour vous connecter ici.',
   'emailSent.codeOrLink': 'Entrez le code à 6 chiffres reçu à {email}, ou ouvrez le lien du même e-mail.',

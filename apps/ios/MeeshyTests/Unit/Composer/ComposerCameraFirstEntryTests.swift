@@ -94,6 +94,7 @@ final class ComposerCameraFirstEntryTests: XCTestCase {
         wait(for: [attendue], timeout: 1)
 
         let trail = try ComposerCaptureTakesTests.code("Meeshy/Features/Stories/Views/StoryTrayView.swift")
+            + "\n" + ComposerCaptureTakesTests.code("Meeshy/Features/Stories/Views/StoryTrayView+PinnedBand.swift")
         XCTAssertEqual(trail.components(separatedBy: "StoryCameraFirstRule.createItems").count - 1, 2,
                        "la grande trail et la trail épinglée")
     }

@@ -296,7 +296,7 @@ export default function AdminUsersScreen() {
             actions={
               /* CRÉER UN COMPTE (#8217) — en haut à droite de l'en-tête (#8289) ; le compte créé
                  s'ouvre aussitôt dans sa fiche. */
-              <AdminButton tone="primary" data={{ 'data-admin-create-open': '' }} onClick={() => setCreation(true)}>
+              <AdminButton tone="primary" wrap data={{ 'data-admin-create-open': '' }} onClick={() => setCreation(true)}>
                 {translateAdmin(language, 'admin.create.open')}
               </AdminButton>
             }

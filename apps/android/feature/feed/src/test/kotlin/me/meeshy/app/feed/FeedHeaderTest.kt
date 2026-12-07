@@ -13,6 +13,7 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.feed.R
 import me.meeshy.sdk.model.game.FriendsAttention
 import me.meeshy.ui.component.chrome.FRIENDS_PLAY_MARK_TAG
+import me.meeshy.ui.component.chrome.FRIENDS_STREAK_MARK_TAG
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -90,6 +91,43 @@ class FeedHeaderTest {
                 context.getString(R.string.feed_header_friends_duo_invited) +
                 context.getString(R.string.feed_header_friends_duo_play),
         ).assertExists()
+    }
+
+    @Test
+    fun `une flamme d'amitie a tenir, sans rien a repondre, pose la flamme ambre sans chiffre et TalkBack la dit (D2)`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        compose.setContent {
+            MeeshyTheme {
+                FeedHeader(
+                    listState = rememberLazyListState(),
+                    onOpenReels = {},
+                    onOpenNearby = {},
+                    friendsAttention = FriendsAttention(requests = 0, duoInvitation = false, play = false, streakDue = true),
+                )
+            }
+        }
+
+        compose.onNodeWithTag(FRIENDS_STREAK_MARK_TAG, useUnmergedTree = true).assertExists()
+        compose.onNodeWithContentDescription(
+            context.getString(R.string.feed_header_friends) + context.getString(R.string.feed_header_friends_streak),
+        ).assertExists()
+    }
+
+    @Test
+    fun `une demande en attente l'emporte sur la flamme a tenir - le chiffre seul (D2)`() {
+        compose.setContent {
+            MeeshyTheme {
+                FeedHeader(
+                    listState = rememberLazyListState(),
+                    onOpenReels = {},
+                    onOpenNearby = {},
+                    friendsAttention = FriendsAttention(requests = 1, duoInvitation = false, play = false, streakDue = true),
+                )
+            }
+        }
+
+        compose.onNodeWithText("1").assertExists()
+        compose.onNodeWithTag(FRIENDS_STREAK_MARK_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

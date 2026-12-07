@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L'aperçu d'un ami au long press et son menu (vue Amis v2, B1–B2, #22466) : android-only tant que friends.preview.* n'est pas au catalogue iOS de dev. -->
+<resources>
+    <string name="contacts_preview_a11y">معاينة</string>
+    <string name="contacts_preview_profile">عرض الملف الشخصي</string>
+    <string name="contacts_preview_circle">عرض دائرتنا</string>
+    <string name="contacts_block_action">حظر</string>
+    <string name="contacts_block_confirm_title">حظر هذا المستخدم</string>
+    <string name="contacts_block_confirm_message">لن تصلك رسائل من %1$s بعد الآن. يمكنك إلغاء الحظر من الإعدادات.</string>
+    <string name="contacts_block_fallback_name">هذا الشخص</string>
+    <string name="contacts_block_cancel">إلغاء</string>
+    <string name="contacts_block_done">تم حظر المستخدم</string>
+    <string name="contacts_block_failed">تعذّر الحظر</string>
+</resources>

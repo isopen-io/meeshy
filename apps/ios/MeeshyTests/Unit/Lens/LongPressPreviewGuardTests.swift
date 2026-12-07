@@ -39,7 +39,8 @@ final class LongPressPreviewGuardTests: XCTestCase {
     }
 
     private func source(_ relativePath: String) throws -> String {
-        try String(
+        if relativePath == Self.overlayPath { return try AppSourceGuard.unit(relativePath) }
+        return try String(
             contentsOf: Self.iosRoot.appendingPathComponent(relativePath),
             encoding: .utf8
         )
