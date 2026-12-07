@@ -130,10 +130,9 @@ describe('la Flamme, les missions, la ligue, la saison : l’étape où l’on e
     expect(state('missions', early)).not.toContain('Le rêve s’ouvre au niveau 5');
   });
 
-  test('avant le niveau 5 devant un serveur antérieur, les missions disent où elles s’ouvrent et où tu en es', () => {
+  test('avant le niveau 5 devant un serveur antérieur, la porte dit son seul seuil : le niveau est dans le fait touchable (#18179)', () => {
     const early = withFacts({ score: 400, levelRecord: 2, missions: [] });
-    expect(state('missions', early)).toContain('Le rêve s’ouvre au niveau 5');
-    expect(state('missions', early)).toContain('tu es au niveau 2');
+    expect(state('missions', early)).toBe('Le rêve s’ouvre au niveau 5.');
   });
 
   test('la ligue dit la place, les points de la semaine et la zone', () => {

@@ -422,6 +422,7 @@
     <string name="game_concept_fact_rank">الرتبة</string>
     <string name="game_concept_fact_record">الذروة</string>
     <string name="game_concept_fact_remaining">لم تُنل بعد</string>
+    <string name="game_concept_fact_required">المطلوب</string>
     <string name="game_concept_fact_seal">الختم</string>
     <string name="game_concept_fact_state">الحالة</string>
     <string name="game_concept_fact_tier">حالة نورك</string>
@@ -927,7 +928,8 @@
     <string name="game_mission_write_someone_new_one">راسل شخصًا لأول مرة</string>
     <string name="game_mission_write_someone_new_other">راسل %1$s أشخاص لأول مرة</string>
     <string name="game_missions_full_dream_in">يصل حلمك الكامل الأول بعد %1$s.</string>
-    <string name="game_missions_locked">يُفتح الحلم عند المستوى 5 · أنت في المستوى %1$s.</string>
+    <string name="game_missions_locked">يُفتح الحلم عند المستوى 5.</string>
+    <string name="game_missions_locked_what">كل ليلة يرسل إليك أجدادك حلمًا من ثلاثة فصول، وعطيّة.</string>
     <string name="game_missions_prism_day">يوم المنشور: أحد الفصول يُؤدّى بلغة غير لغتك.</string>
     <string name="game_missions_prism_hour">ساعة المنشور: %1$s – %2$s — كل فصل يُحتسب مضاعفًا.</string>
     <string name="game_missions_title">حلم هذه الليلة</string>

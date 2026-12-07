@@ -34,6 +34,7 @@ internal object GameStringIds {
         "game2_banner_separator" to R.string.game2_banner_separator,
         "game_treasury_next" to R.string.game_treasury_next,
         "game_missions_locked" to R.string.game_missions_locked,
+        "game_missions_locked_what" to R.string.game_missions_locked_what,
         "game_meeshes_none" to R.string.game_meeshes_none,
         "game_meeshes_one" to R.string.game_meeshes_one,
         "game_meeshes_other" to R.string.game_meeshes_other,
