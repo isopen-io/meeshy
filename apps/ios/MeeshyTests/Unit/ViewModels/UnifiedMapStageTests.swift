@@ -311,6 +311,27 @@ final class UnifiedMapStageTests: XCTestCase {
         XCTAssertEqual(UnifiedMapLayout.make(width: 1024), .column)
     }
 
+    // MARK: - La zone : une feuille, ou un panneau à droite quand la carte garde sa place (#22663)
+
+    func test_zone_phone_isASheet() {
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: 393), .sheet)
+    }
+
+    func test_zone_wideLandscape_isAPanel() {
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: 1194), .panel)
+    }
+
+    func test_zone_columnWithoutRoomForTheMap_staysASheet() {
+        XCTAssertEqual(UnifiedMapLayout.make(width: 834), .column)
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: 834), .sheet, "la carte garderait moins que sa largeur minimale")
+    }
+
+    func test_zone_panelLeavesTheMapItsMinimumWidth() {
+        let narrowest = UnifiedMapLayout.columnWidth + UnifiedMapLayout.zonePanelWidth + UnifiedMapLayout.mapMinimumWidth
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: narrowest), .panel)
+        XCTAssertEqual(UnifiedMapLayout.zonePlacement(width: narrowest - 1), .sheet)
+    }
+
     // MARK: - Qui voit ma position
 
     func test_viewers_none_noCapsule() {
