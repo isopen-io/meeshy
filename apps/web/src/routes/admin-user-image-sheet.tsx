@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { entityBannerBox } from '@/lib/view/entity-banner';
 import { useRef, useState } from 'react';
 
 import { AdminButton } from '@/components/admin/button';
@@ -176,8 +177,8 @@ export function AdminUserImageSheet({
   return (
     <AdminFormSheet language={language} title={translateAdmin(language, TITRES[kind])} onClose={onClose} data={{ 'data-admin-image-sheet': kind }}>
       <figure
-        className={`m-0 grid place-items-center overflow-hidden ${kind === 'avatar' ? 'mx-auto size-24 rounded-full' : 'aspect-[3/1] w-full rounded-card'}`}
-        style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 12%, transparent)' }}
+        className={`m-0 grid place-items-center overflow-hidden ${kind === 'avatar' ? 'mx-auto size-24 rounded-full' : 'rounded-card'}`}
+        style={{ ...(kind === 'avatar' ? {} : entityBannerBox('card')), backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 12%, transparent)' }}
         data-admin-image-current={actuelle === '' ? '' : actuelle}
       >
         {actuelle === '' ? (

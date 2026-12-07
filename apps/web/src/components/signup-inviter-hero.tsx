@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { entityBannerAvatarOverlap, entityBannerBox } from '@/lib/view/entity-banner';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
 import { Avatar } from '@/components/avatar';
@@ -29,7 +30,10 @@ export type InviterHero =
 
 const CARD = 'var(--color-ios-card)';
 const FRAME = 'mb-5 overflow-hidden rounded-[28px]';
-const BANNER = 'relative h-[104px]';
+const BANNER = 'relative';
+const BANNER_BOX = entityBannerBox('card');
+const AVATAR_SIDE = 56;
+const AVATAR_BITE = { marginTop: -entityBannerAvatarOverlap(AVATAR_SIDE) } as const;
 const ROW = 'flex min-h-[72px] items-start gap-3.5 px-5 pb-4';
 const FRAME_STYLE = { backgroundColor: CARD, boxShadow: '0 18px 40px color-mix(in srgb, var(--ios-indigo-600) 16%, transparent)' } as const;
 
@@ -63,14 +67,14 @@ function InviterHeroCard({ language, card }: { readonly language: InterfaceLangu
   const color = colorForName(card.name);
   return (
     <section data-signup-inviter="shown" aria-labelledby="signup-inviter-title" lang={language} className={FRAME} style={FRAME_STYLE}>
-      <div data-signup-inviter-banner={banner === null ? 'gradient' : 'image'} className={BANNER} style={{ background: accentGradient(color) }}>
+      <div data-signup-inviter-banner={banner === null ? 'gradient' : 'image'} className={BANNER} style={{ ...BANNER_BOX, background: accentGradient(color) }}>
         {banner === null ? null : (
           <img src={attachmentSrc(banner)} alt="" onError={() => setFailedBanner(banner)} className="absolute inset-0 size-full object-cover" />
         )}
       </div>
       <div className={ROW}>
-        <span className="relative -mt-7 shrink-0 rounded-full p-[3px]" style={{ backgroundColor: CARD }}>
-          <Avatar initials={initialsOf(card.name)} color={color} size={56} name={card.name} {...(card.avatar === null ? {} : { src: card.avatar })} />
+        <span className="relative shrink-0 rounded-full p-[3px]" style={{ ...AVATAR_BITE, backgroundColor: CARD }}>
+          <Avatar initials={initialsOf(card.name)} color={color} size={AVATAR_SIDE} name={card.name} {...(card.avatar === null ? {} : { src: card.avatar })} />
         </span>
         <div className="grid min-w-0 gap-0.5 pt-2.5">
           <p id="signup-inviter-title" className="break-words text-thread font-extrabold tracking-tight" style={{ color: 'var(--color-ios-ink)' }}>
@@ -91,9 +95,9 @@ function InviterHeroPending() {
   const bone = 'color-mix(in srgb, var(--color-ios-ink-3) 22%, transparent)';
   return (
     <div data-signup-inviter="pending" aria-busy="true" className={FRAME} style={FRAME_STYLE}>
-      <span aria-hidden="true" className={`block ${BANNER}`} style={{ backgroundColor: bone }} />
+      <span aria-hidden="true" className={`block ${BANNER}`} style={{ ...BANNER_BOX, backgroundColor: bone }} />
       <span aria-hidden="true" className={ROW}>
-        <span className="-mt-7 block size-[62px] shrink-0 rounded-full" style={{ backgroundColor: bone, border: `3px solid ${CARD}` }} />
+        <span className="block size-[62px] shrink-0 rounded-full" style={{ ...AVATAR_BITE, backgroundColor: bone, border: `3px solid ${CARD}` }} />
         <span className="mt-3.5 block h-4 w-2/3 rounded-full" style={{ backgroundColor: bone }} />
       </span>
     </div>

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { entityBannerAvatarOverlap, entityBannerBox } from '@/lib/view/entity-banner';
 
 import type { AppearanceScheme } from '@meeshy/shared/utils/appearance-svg';
 
@@ -84,12 +85,14 @@ function MyBannerPaint({ profile, mine, accent, scheme }: Omit<StageProps, 'item
   return <span aria-hidden="true" className="block size-full" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--color-ios-brand) 30%, transparent), color-mix(in srgb, var(--color-i300) 20%, transparent))' }} />;
 }
 
+const STAGE_AVATAR = 80;
+
 function ProfileCard({ banner, profile, mine, accent }: { readonly banner: ReactNode; readonly profile: MyProfile | undefined; readonly mine: DecorDesigns; readonly accent: string }) {
   return (
     <div className="grid w-[min(36rem,100%)] justify-items-center overflow-hidden rounded-card pb-4" style={{ backgroundColor: 'var(--color-ios-card)' }}>
-      <div className="relative aspect-[3/1] w-full overflow-hidden">{banner}</div>
-      <div style={{ marginTop: -40 }}>
-        <MyAvatar profile={profile} accent={accent} size={80} ring={mine.ring} />
+      <div className="relative overflow-hidden" style={entityBannerBox('card')}>{banner}</div>
+      <div style={{ marginTop: -entityBannerAvatarOverlap(STAGE_AVATAR) }}>
+        <MyAvatar profile={profile} accent={accent} size={STAGE_AVATAR} ring={mine.ring} />
       </div>
       <p className="mt-1 text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
         {nameOf(profile)}

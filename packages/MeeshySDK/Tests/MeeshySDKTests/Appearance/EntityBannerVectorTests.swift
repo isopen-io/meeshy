@@ -63,7 +63,7 @@ struct EntityBannerVectorTests {
 
     @Test("chaque surface de la loi a son cas Swift, et le héros ne dépend pas de la largeur")
     func surfacesAreComplete() {
-        #expect(EntityBannerSurface.allCases.map(\.rawValue) == ["strip", "link", "card", "hero"])
+        #expect(EntityBannerSurface.allCases.map(\.rawValue) == ["ribbon", "strip", "link", "card", "hero"])
         #expect(EntityBanner.resolve(surface: .hero, width: 320).height == EntityBanner.resolve(surface: .hero, width: 1024).height)
     }
 }

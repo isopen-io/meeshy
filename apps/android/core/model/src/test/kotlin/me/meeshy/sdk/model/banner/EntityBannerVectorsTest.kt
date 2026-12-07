@@ -70,7 +70,7 @@ class EntityBannerVectorsTest {
 
     @Test
     fun `every surface of the law has its Kotlin case and the hero ignores the width`() {
-        assertThat(EntityBannerSurface.entries.map { it.wire }).containsExactly("strip", "link", "card", "hero").inOrder()
+        assertThat(EntityBannerSurface.entries.map { it.wire }).containsExactly("ribbon", "strip", "link", "card", "hero").inOrder()
         assertThat(EntityBanner.resolve(EntityBannerSurface.HERO, 320.0).height)
             .isEqualTo(EntityBanner.resolve(EntityBannerSurface.HERO, 1024.0).height)
     }

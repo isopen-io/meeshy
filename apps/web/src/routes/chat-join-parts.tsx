@@ -1,4 +1,6 @@
 import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
+import { ENTITY_BANNER_LAW } from '@meeshy/shared/utils/entity-banner';
+import { entityBannerBox } from '@/lib/view/entity-banner';
 import '@/styles/link-page-motion.css';
 import { useId, useState } from 'react';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
@@ -181,14 +183,18 @@ export function InviterBlock({ language, invitation }: { readonly language: Inte
 /** Le logo du groupe — son image, sinon ses initiales sur le dégradé de la marque. */
 /** Le logo du groupe — son image tant qu'elle se CHARGE ; absente, vide ou en
  * échec, les initiales sur le dégradé de la marque (jamais un carré vide). */
+/** Le logo mord sur la bannière de ce que la loi dit d'un avatar : la moitié de son empreinte, à ses deux tailles. */
+const LOGO_BITE = `calc(var(--invite-logo) * -${ENTITY_BANNER_LAW.avatar.bite})`;
+
 function GroupLogo({ language, title, avatar }: { readonly language: InterfaceLanguage; readonly title: string; readonly avatar: string | null }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const shown = avatar !== null && avatar !== failedSrc ? avatar : null;
   return (
     <span
       data-invite-logo
-      className="relative -mt-[34px] grid size-[76px] shrink-0 place-items-center overflow-hidden rounded-field-ios md:-mt-10 md:size-[88px] md:rounded-sheet"
+      className="relative grid size-[var(--invite-logo)] shrink-0 place-items-center overflow-hidden rounded-field-ios [--invite-logo:76px] md:rounded-sheet md:[--invite-logo:88px]"
       style={{
+        marginTop: LOGO_BITE,
         border: '4px solid var(--color-ios-card)',
         background: 'linear-gradient(135deg, var(--ios-indigo-800), var(--ios-indigo-500))',
         boxShadow: '0 8px 20px color-mix(in srgb, var(--ios-indigo-900) 25%, transparent)',
@@ -238,7 +244,7 @@ export function GroupCard({
       className="overflow-hidden rounded-[28px]"
       style={{ backgroundColor: 'var(--color-ios-card)', boxShadow: '0 18px 40px color-mix(in srgb, var(--ios-indigo-600) 16%, transparent)' }}
     >
-      <div data-invite-banner={group.banner === null ? 'gradient' : 'image'} className="relative h-[132px] md:h-[150px]" style={{ background: BANNER_GRADIENT }}>
+      <div data-invite-banner={group.banner === null ? 'gradient' : 'image'} className="relative" style={{ ...entityBannerBox('card'), background: BANNER_GRADIENT }}>
         {group.banner === null ? null : <img src={attachmentSrc(group.banner)} alt="" className="absolute inset-0 size-full object-cover" />}
       </div>
       {/* Le logo MORD sur la bannière ; le nom, lui, commence SOUS elle — un nom

@@ -7,6 +7,7 @@ package me.meeshy.sdk.model.banner
 
 /** La classe de surface qui porte la bannière : elle ne fixe que les bornes de sa hauteur. */
 public enum class EntityBannerSurface(public val wire: String) {
+    RIBBON("ribbon"),
     STRIP("strip"),
     LINK("link"),
     CARD("card"),
@@ -19,9 +20,9 @@ public enum class EntityBannerSurface(public val wire: String) {
  * Une personne, une communauté, une conversation se présentent sous une bannière, et elle s'AFFICHE au rapport où
  * elle est RECADRÉE, 3:1 (`EntityImageFormat`) : sa hauteur est le tiers de sa LARGEUR, et la surface ne fixe que les
  * bornes entre lesquelles ce tiers reste lisible. `strip` : en-tête d'une petite carte d'entité ; `link` : carte de
- * profil, de groupe ou de lien dans une conversation ; `card` : bannière d'une fiche, posée en bloc ; `hero` : héros
- * immersif du profil, où la bannière est un FOND à la hauteur du kit. L'avatar qui chevauche une bannière y mord de
- * la moitié de son empreinte.
+ * profil, de groupe ou de lien dans une conversation ; `card` : bannière d'une fiche, posée en bloc. Aux deux bouts
+ * la bannière est un FOND, à hauteur fixe : `ribbon`, le ruban en tête d'une ligne de liste, et `hero`, le héros
+ * immersif du profil, à la hauteur du kit. L'avatar qui chevauche une bannière y mord de la moitié de son empreinte.
  */
 public data class EntityBanner(
     val height: Double,
@@ -36,6 +37,8 @@ public data class EntityBanner(
     public object Law {
         public const val FRAME_ASPECT: Double = 3.0
         public const val AVATAR_BITE: Double = 0.5
+        public const val RIBBON_MIN: Double = 44.0
+        public const val RIBBON_MAX: Double = 44.0
         public const val STRIP_MIN: Double = 44.0
         public const val STRIP_MAX: Double = 64.0
         public const val LINK_MIN: Double = 64.0
@@ -60,6 +63,7 @@ public data class EntityBanner(
         }
 
         private fun bounds(surface: EntityBannerSurface): Pair<Double, Double> = when (surface) {
+            EntityBannerSurface.RIBBON -> Law.RIBBON_MIN to Law.RIBBON_MAX
             EntityBannerSurface.STRIP -> Law.STRIP_MIN to Law.STRIP_MAX
             EntityBannerSurface.LINK -> Law.LINK_MIN to Law.LINK_MAX
             EntityBannerSurface.CARD -> Law.CARD_MIN to Law.CARD_MAX

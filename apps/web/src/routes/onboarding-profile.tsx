@@ -1,4 +1,5 @@
 import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
+import { entityBannerAvatarOverlap, entityBannerBox } from '@/lib/view/entity-banner';
 import { useEffect, useRef, useState } from 'react';
 
 import '@/styles/onboarding-profile.css';
@@ -63,6 +64,8 @@ const idle = (url: string | null): Slot => ({ url, pending: null, failed: null }
 const PREVIEW_PENDING = '';
 
 const KINDS = ['banner', 'avatar'] as const satisfies readonly ProfileImageKind[];
+/** L'empreinte de l'avatar de l'aperçu (`.onb-profile-avatar`), qui mord sur la bannière. */
+const PREVIEW_AVATAR = 96;
 
 export async function localPreview(file: Blob): Promise<string | null> {
   if (file instanceof File && (await needsServedPreview(file))) return null;
@@ -165,6 +168,7 @@ export function ProfileCard({
         <button
           type="button"
           className="onb-profile-banner"
+          style={entityBannerBox('card')}
           data-onb-profile-pick="banner"
           aria-label={translateOnboardingProfile(lang, 'onboarding.profile.pickBanner')}
           aria-busy={slots.banner.pending !== null || undefined}
@@ -185,6 +189,7 @@ export function ProfileCard({
         <button
           type="button"
           className="onb-profile-avatar"
+          style={{ marginTop: -entityBannerAvatarOverlap(PREVIEW_AVATAR) }}
           data-onb-profile-pick="avatar"
           aria-label={translateOnboardingProfile(lang, 'onboarding.profile.pickAvatar')}
           aria-busy={slots.avatar.pending !== null || undefined}

@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { entityBannerBox } from '@/lib/view/entity-banner';
 import { useEffect, useRef, useState } from 'react';
 
 import { AdminButton } from '@/components/admin/button';
@@ -123,7 +124,7 @@ function Banniere({ url, language }: { readonly url: string; readonly language: 
   const [echec, setEchec] = useState<string | null>(null);
   const montre = url !== '' && echec !== url;
   return (
-    <div className="aspect-[3/1] w-full overflow-hidden rounded-card" data-admin-member-banner={montre ? url : ''} style={{ minHeight: 96 }}>
+    <div className="overflow-hidden rounded-card" data-admin-member-banner={montre ? url : ''} style={entityBannerBox('card')}>
       {montre ? (
         <img
           src={attachmentSrc(url)}

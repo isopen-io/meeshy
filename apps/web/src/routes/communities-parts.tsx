@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { entityBannerAvatarOverlap, entityBannerBox } from '@/lib/view/entity-banner';
 
 import { Avatar, avatarPhotoEvents } from '@/components/avatar';
 import '@/styles/avatar.css';
@@ -47,7 +48,8 @@ export const COMMUNITIES_SEARCH_HEIGHT = 56;
 /** Au repos, la première carte commence sous les disques flottants (`floating-corridor.ts`). */
 export const COMMUNITIES_TOP_RESERVE = FLOATING_CORRIDOR_BOTTOM - COMMUNITIES_HEADER_HEIGHT - COMMUNITIES_SEARCH_HEIGHT;
 export const COMMUNITY_CARD_HEIGHT = 180;
-export const COMMUNITY_BANNER_HEIGHT = 190;
+/** L'empreinte de l'avatar d'une communauté, qui mord sur sa bannière. */
+export const ENTITY_AVATAR_SIDE = 72;
 
 const INK = SECTION_INK;
 const INK_2 = SECTION_INK_2;
@@ -330,7 +332,7 @@ export function EntityAvatar({ name, avatar, accent }: { readonly name: string; 
     <span
       aria-hidden="true"
       className="relative block shrink-0 overflow-hidden font-bold"
-      style={{ width: 72, height: 72, borderRadius: 18, boxShadow: '0 0 0 3px var(--color-ios-card)' }}
+      style={{ width: ENTITY_AVATAR_SIDE, height: ENTITY_AVATAR_SIDE, borderRadius: 18, boxShadow: '0 0 0 3px var(--color-ios-card)' }}
     >
       {src === undefined ? null : (
         <img
@@ -358,12 +360,12 @@ export function CommunityHero({ language, community }: { readonly language: Inte
   const accent = communityAccent(community.name);
   return (
     <div data-community-hero>
-      <div className="relative overflow-hidden" style={{ height: COMMUNITY_BANNER_HEIGHT }}>
+      <div className="relative overflow-hidden" style={entityBannerBox('card')}>
         <CommunityBanner accent={accent} banner={community.banner} />
         <span aria-hidden="true" className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, var(--color-scrim-soft), transparent 40%, var(--color-scrim-soft))' }} />
       </div>
       <div className="mx-auto max-w-xl px-4">
-        <div style={{ marginTop: -36 }}>
+        <div style={{ marginTop: -entityBannerAvatarOverlap(ENTITY_AVATAR_SIDE) }}>
           <EntityAvatar name={community.name} avatar={community.avatar} accent={accent} />
         </div>
         <div className="mt-3 flex items-start gap-3">
@@ -481,7 +483,7 @@ export function CommunityRowsSkeleton({ rows = 2 }: { readonly rows?: number }) 
 export function CommunityDetailSkeleton({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div data-community-skeleton aria-busy="true" aria-label={translate(language, 'community.detail.loading')} className="grid gap-4">
-      <span className="block" style={{ height: COMMUNITY_BANNER_HEIGHT - 64 }}>
+      <span className="block" style={entityBannerBox('card')}>
         <MeeshySkeleton shape={{ kind: 'card', aspect: 3, radius: 16 }} className="h-full" />
       </span>
       <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.5, height: 20 }} />

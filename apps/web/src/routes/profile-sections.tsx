@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { entityBannerAvatarOverlap, entityBannerBox } from '@/lib/view/entity-banner';
 
 import { returnToOrigin } from '@/lib/view/header-back';
 export { MembershipLine } from './profile-membership-line';
@@ -323,7 +324,7 @@ export function ProfileHero({
       <div
         data-profile-banner
         className="relative w-full overflow-hidden rounded-card"
-        style={{ height: 120 }}
+        style={entityBannerBox('card')}
         aria-busy={pending.banner === undefined ? undefined : true}
       >
         {paint.kind === 'design' ? (
@@ -361,7 +362,7 @@ export function ProfileHero({
         ) : null}
         {pending.banner === undefined ? null : <UploadVeil language={language} kind="banner" round={false} onCancel={onCancelUpload} />}
       </div>
-      <div className="relative" style={{ marginTop: -45 - ringExtra, marginBottom: decorSpill }} aria-busy={pending.avatar === undefined ? undefined : true}>
+      <div className="relative" style={{ marginTop: -entityBannerAvatarOverlap(90) - ringExtra, marginBottom: decorSpill }} aria-busy={pending.avatar === undefined ? undefined : true}>
         <span className="block rounded-chip" style={{ padding: 4, backgroundColor: 'var(--color-ios-surface)' }}>
           <AvatarRing ring={decor.ring} size={90} room={decorSpill}>
             {viewable('avatar') ? (
@@ -852,8 +853,8 @@ export function ProfileSectionsSkeleton({ language }: { readonly language: Inter
 export function ProfileHeroSkeleton() {
   return (
     <div aria-hidden="true" className="grid justify-items-center">
-      <span className="block w-full rounded-card" style={{ ...CARD_STYLE, height: 120 }} />
-      <span className="block rounded-chip" style={{ marginTop: -45, width: 98, height: 98, backgroundColor: 'var(--color-ios-card)' }} />
+      <span className="block w-full rounded-card" style={{ ...CARD_STYLE, ...entityBannerBox('card') }} />
+      <span className="block rounded-chip" style={{ marginTop: -entityBannerAvatarOverlap(90), width: 98, height: 98, backgroundColor: 'var(--color-ios-card)' }} />
       <span className="mt-3 block h-4 w-32 rounded-chip" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 25%, transparent)' }} />
     </div>
   );

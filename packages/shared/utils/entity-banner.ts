@@ -8,15 +8,17 @@
  * approchaient chacun à la main : 130 pour une bannière pleine largeur d'un téléphone de 390, 120 pour la même en
  * retrait de 16, 76 pour une carte de lien, 56 pour l'en-tête d'une carte de 168, 48 pour celui d'une carte de 160.
  *
- * | surface | où                                                          | bornes    |
- * |---------|-------------------------------------------------------------|-----------|
- * | `strip` | en-tête d'une petite carte d'entité (suggestion d'ami)      | 44 à 64   |
- * | `link`  | carte de profil, de groupe ou de lien dans une conversation | 64 à 96   |
- * | `card`  | bannière d'une fiche, posée en bloc (profil, invitation)    | 96 à 176  |
- * | `hero`  | héros immersif du profil (kit K27/K28) : fond plein         | 318       |
+ * | surface  | où                                                          | bornes    |
+ * |----------|-------------------------------------------------------------|-----------|
+ * | `ribbon` | ruban en tête d'une LIGNE de liste (vue Amis)               | 44        |
+ * | `strip`  | en-tête d'une petite carte d'entité (suggestion d'ami)      | 44 à 64   |
+ * | `link`   | carte de profil, de groupe ou de lien dans une conversation | 64 à 96   |
+ * | `card`   | bannière d'une fiche, posée en bloc (profil, invitation)    | 96 à 176  |
+ * | `hero`   | héros immersif du profil (kit K27/K28) : fond plein         | 318       |
  *
- * Le héros n'est pas tenu au rapport : la bannière y est un FOND, sa hauteur est celle du kit. L'avatar qui chevauche
- * une bannière y mord de la MOITIÉ de son empreinte (`avatarOverlap`).
+ * Aux deux bouts, la bannière n'est pas tenue au rapport — elle y est un FOND : le ruban d'une ligne garde la hauteur
+ * d'une cible tactile quelle que soit la largeur de la ligne, le héros celle du kit. L'avatar qui chevauche une
+ * bannière y mord de la MOITIÉ de son empreinte (`avatarOverlap`).
  *
  * Miroirs GÉNÉRÉS : `EntityBanner.swift` (SDK iOS) et `EntityBanner.kt` (Android), qui rejouent
  * `design/appearance/entity-banner-fixtures.json`.
@@ -25,13 +27,14 @@
 export const ENTITY_BANNER_LAW = {
   frame: { aspect: 3 },
   avatar: { bite: 0.5 },
+  ribbon: { min: 44, max: 44 },
   strip: { min: 44, max: 64 },
   link: { min: 64, max: 96 },
   card: { min: 96, max: 176 },
   hero: { min: 318, max: 318 },
 } as const;
 
-export const ENTITY_BANNER_SURFACES = ['strip', 'link', 'card', 'hero'] as const;
+export const ENTITY_BANNER_SURFACES = ['ribbon', 'strip', 'link', 'card', 'hero'] as const;
 
 export type EntityBannerSurface = (typeof ENTITY_BANNER_SURFACES)[number];
 

@@ -7,6 +7,7 @@ import Foundation
 
 /// La classe de surface qui porte la bannière : elle ne fixe que les bornes de sa hauteur.
 public enum EntityBannerSurface: String, CaseIterable, Sendable {
+    case ribbon
     case strip
     case link
     case card
@@ -18,9 +19,9 @@ public enum EntityBannerSurface: String, CaseIterable, Sendable {
 /// Une personne, une communauté, une conversation se présentent sous une bannière, et elle s'AFFICHE au rapport où
 /// elle est RECADRÉE, 3:1 (`EntityImageFormat`) : sa hauteur est le tiers de sa LARGEUR, et la surface ne fixe que les
 /// bornes entre lesquelles ce tiers reste lisible. `strip` : en-tête d'une petite carte d'entité ; `link` : carte de
-/// profil, de groupe ou de lien dans une conversation ; `card` : bannière d'une fiche, posée en bloc ; `hero` : héros
-/// immersif du profil, où la bannière est un FOND à la hauteur du kit. L'avatar qui chevauche une bannière y mord de
-/// la moitié de son empreinte.
+/// profil, de groupe ou de lien dans une conversation ; `card` : bannière d'une fiche, posée en bloc. Aux deux bouts
+/// la bannière est un FOND, à hauteur fixe : `ribbon`, le ruban en tête d'une ligne de liste, et `hero`, le héros
+/// immersif du profil, à la hauteur du kit. L'avatar qui chevauche une bannière y mord de la moitié de son empreinte.
 public struct EntityBanner: Equatable, Sendable {
     public let height: Double
     public let minHeight: Double
@@ -34,6 +35,8 @@ public struct EntityBanner: Equatable, Sendable {
     public enum Law {
         public static let frameAspect: Double = 3.0
         public static let avatarBite: Double = 0.5
+        public static let ribbonMin: Double = 44.0
+        public static let ribbonMax: Double = 44.0
         public static let stripMin: Double = 44.0
         public static let stripMax: Double = 64.0
         public static let linkMin: Double = 64.0
@@ -59,6 +62,7 @@ public struct EntityBanner: Equatable, Sendable {
 
     private static func bounds(of surface: EntityBannerSurface) -> (low: Double, high: Double) {
         switch surface {
+        case .ribbon: return (Law.ribbonMin, Law.ribbonMax)
         case .strip: return (Law.stripMin, Law.stripMax)
         case .link: return (Law.linkMin, Law.linkMax)
         case .card: return (Law.cardMin, Law.cardMax)

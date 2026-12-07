@@ -23,7 +23,11 @@ describe('la bannière d’une entité a une hauteur par surface, par une seule 
     expect([320, 390, 1024].map((width) => resolveEntityBanner({ surface: 'hero', width }).height)).toEqual([318, 318, 318]);
   });
 
-  it('les surfaces s’ordonnent : une bande est plus basse qu’une carte de lien, elle-même plus basse qu’une fiche', () => {
+  it('le ruban d’une ligne de liste garde la hauteur d’une cible tactile, quelle que soit la largeur de la ligne', () => {
+    expect([160, 358, 1024].map((width) => resolveEntityBanner({ surface: 'ribbon', width }).height)).toEqual([44, 44, 44]);
+  });
+
+  it('les surfaces s’ordonnent : du ruban au héros, aucune n’est plus haute que la suivante', () => {
     const at = (width: number) => ENTITY_BANNER_SURFACES.map((surface) => resolveEntityBanner({ surface, width }).height);
     [160, 280, 390, 800].forEach((width) => {
       const heights = at(width);

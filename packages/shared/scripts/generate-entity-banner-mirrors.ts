@@ -54,9 +54,9 @@ const DOC_LINES = [
   'Une personne, une communauté, une conversation se présentent sous une bannière, et elle s\'AFFICHE au rapport où',
   'elle est RECADRÉE, 3:1 (`EntityImageFormat`) : sa hauteur est le tiers de sa LARGEUR, et la surface ne fixe que les',
   'bornes entre lesquelles ce tiers reste lisible. `strip` : en-tête d\'une petite carte d\'entité ; `link` : carte de',
-  'profil, de groupe ou de lien dans une conversation ; `card` : bannière d\'une fiche, posée en bloc ; `hero` : héros',
-  'immersif du profil, où la bannière est un FOND à la hauteur du kit. L\'avatar qui chevauche une bannière y mord de',
-  'la moitié de son empreinte.',
+  'profil, de groupe ou de lien dans une conversation ; `card` : bannière d\'une fiche, posée en bloc. Aux deux bouts',
+  'la bannière est un FOND, à hauteur fixe : `ribbon`, le ruban en tête d\'une ligne de liste, et `hero`, le héros',
+  'immersif du profil, à la hauteur du kit. L\'avatar qui chevauche une bannière y mord de la moitié de son empreinte.',
 ];
 
 const SWIFT_FORMULA = `    public static func resolve(surface: EntityBannerSurface, width: Double, avatar: Double? = nil) -> EntityBanner {
@@ -74,6 +74,7 @@ const SWIFT_FORMULA = `    public static func resolve(surface: EntityBannerSurfa
 
     private static func bounds(of surface: EntityBannerSurface) -> (low: Double, high: Double) {
         switch surface {
+        case .ribbon: return (Law.ribbonMin, Law.ribbonMax)
         case .strip: return (Law.stripMin, Law.stripMax)
         case .link: return (Law.linkMin, Law.linkMax)
         case .card: return (Law.cardMin, Law.cardMax)
@@ -94,6 +95,7 @@ const KOTLIN_FORMULA = `        public fun resolve(surface: EntityBannerSurface,
         }
 
         private fun bounds(surface: EntityBannerSurface): Pair<Double, Double> = when (surface) {
+            EntityBannerSurface.RIBBON -> Law.ribbonMin to Law.ribbonMax
             EntityBannerSurface.STRIP -> Law.stripMin to Law.stripMax
             EntityBannerSurface.LINK -> Law.linkMin to Law.linkMax
             EntityBannerSurface.CARD -> Law.cardMin to Law.cardMax
