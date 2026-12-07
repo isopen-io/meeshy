@@ -27,21 +27,35 @@ type Flight = { readonly callId: string; owed: string | null };
  * LE CYCLE DE VIE D'UNE JOINTURE (#22196) : `call:join` attendu, noté « en vol ». `join` rend `null`
  * quand la jointure a été abandonnée pendant l'attente ; le départ dû part alors UNE fois, après
  * l'accusé, si la passerelle a pu admettre la jointure — jamais avant, où il croiserait la
- * participation qu'elle crée, ni sur une nouvelle jointure du même appel.
+ * participation qu'elle crée, ni sur une nouvelle jointure du même appel. Plusieurs jointures
+ * abandonnées du même appel ne doivent qu'UN départ (#22438) : il attend le dernier de leurs accusés.
  */
 export function createJoinFlights(deps: JoinFlightDeps): JoinFlights {
   let current: Flight | null = null;
+  const pending = new Set<Flight>();
+  const dues = new Map<string, string>();
+
+  const leaveAbandoned = (flight: Flight, ack: JoinAck): void => {
+    const { callId } = flight;
+    if (flight.owed !== null && (ack.ok || ack.code === 'NO_ACK')) dues.set(callId, flight.owed);
+    if ([...pending].some((other) => other.callId === callId)) return;
+    const due = dues.get(callId);
+    dues.delete(callId);
+    if (due !== undefined && !deps.live(callId)) void deps.request(due, { callId });
+  };
 
   const join = async (callId: string, stream: MediaStream): Promise<JoinAck | null> => {
     const flight: Flight = { callId, owed: null };
     current = flight;
+    pending.add(flight);
     const ack = decodeAck(await deps.request(CLIENT_EVENTS.CALL_JOIN, { callId, settings: deps.settings(stream) }));
+    pending.delete(flight);
     if (current === flight) {
       current = null;
+      dues.delete(callId);
       return ack;
     }
-    const rejoined = current?.callId === callId || deps.live(callId);
-    if (flight.owed !== null && !rejoined && (ack.ok || ack.code === 'NO_ACK')) void deps.request(flight.owed, { callId });
+    leaveAbandoned(flight, ack);
     return null;
   };
 
