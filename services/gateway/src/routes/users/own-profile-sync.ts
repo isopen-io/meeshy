@@ -38,6 +38,9 @@ import { broadcastToUser } from '../../utils/socket-broadcast';
  */
 export type OwnProfileRow = OwnProfileSnapshot & {
   readonly profileAccentColor: string | null;
+  readonly bio: string;
+  readonly city: string | null;
+  readonly cityCircle: string | null;
   readonly id: string;
   readonly updatedAt: Date;
 };
@@ -58,6 +61,9 @@ export const OWN_PROFILE_SELECT = {
   avatar: true,
   banner: true,
   profileAccentColor: true,
+  bio: true,
+  city: true,
+  cityCircle: true,
 } as const satisfies Record<OwnProfileField, true>;
 
 type OwnProfileColumns = { readonly [Field in OwnProfileField]?: string | null };
@@ -95,7 +101,14 @@ export function omitUnchangedSnapshotFields<T extends Record<string, unknown>>(
 }
 
 /** L'instantané servi à mes appareils, ou `null` quand la ligne ne permet pas de le composer selon le contrat. */
-export function ownProfileUpdatedPayload(row: OwnProfileRow): ProfileUpdatedEventData | null {
+export type OwnProfileExtras = {
+  /** #19399 — ma voix publique, dérivée de `UserVoiceModel.voicePublicAt` : seule l'écriture qui la touche la sait. */
+  readonly voicePublic?: boolean;
+  /** #19399 — l'instant de l'écriture de mes adresses, que les appareils relisent par `GET /users/me/addresses`. */
+  readonly addressesUpdatedAt?: string;
+};
+
+export function ownProfileUpdatedPayload(row: OwnProfileRow, extras: OwnProfileExtras = {}): ProfileUpdatedEventData | null {
   const parsed = profileUpdatedEventDataSchema.safeParse({
     userId: row.id,
     updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : row.updatedAt,
@@ -110,7 +123,12 @@ export function ownProfileUpdatedPayload(row: OwnProfileRow): ProfileUpdatedEven
       avatar: row.avatar ?? null,
       banner: row.banner ?? null,
       profileAccentColor: servedProfileAccentColor(row.profileAccentColor),
+      bio: row.bio ?? '',
+      city: row.city ?? null,
+      cityCircle: row.cityCircle ?? null,
+      ...(extras.voicePublic === undefined ? {} : { voicePublic: extras.voicePublic }),
     },
+    ...(extras.addressesUpdatedAt === undefined ? {} : { addressesUpdatedAt: extras.addressesUpdatedAt }),
   });
   return parsed.success ? parsed.data : null;
 }
@@ -125,9 +143,9 @@ export function ownProfileUpdatedPayload(row: OwnProfileRow): ProfileUpdatedEven
  * c'est l'instantané qu'il tient déjà, que `ownProfileSnapshotIsStale` laisse
  * passer sans effet.
  */
-export function announceOwnProfileUpdated(fastify: FastifyInstance, row: OwnProfileRow): boolean {
+export function announceOwnProfileUpdated(fastify: FastifyInstance, row: OwnProfileRow, extras: OwnProfileExtras = {}): boolean {
   try {
-    const payload = ownProfileUpdatedPayload(row);
+    const payload = ownProfileUpdatedPayload(row, extras);
     if (payload === null) {
       logError(fastify.log, `[PROFILE_SYNC] row does not satisfy the profile:updated contract, nothing sent (userId=${row.id})`);
       return false;
@@ -156,6 +174,28 @@ export async function announceIfWrittenDespiteFailure(
       select: { ...OWN_PROFILE_SELECT, id: true, updatedAt: true },
     });
     return reread !== null && ownProfileSnapshotChanged(params.before, reread) && announceOwnProfileUpdated(fastify, reread);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * #19399 — une écriture qui ne change aucune colonne de l'instantané mais change ce que mes appareils affichent :
+ * ma voix publique (autre table) ou mes adresses (autre collection). L'instantané se RELIT (la ligne telle qu'elle
+ * est, jamais composée du corps de la requête) et part avec la clé neuve ; il est absolu, donc idempotent. Canal
+ * latéral, comme l'annonce : rien ici ne lève, et une ligne illisible ne diffuse rien.
+ */
+export async function announceOwnProfileExtras(
+  fastify: FastifyInstance,
+  params: { readonly userId: string } & OwnProfileExtras,
+): Promise<boolean> {
+  try {
+    const { userId, ...extras } = params;
+    const row = await fastify.prisma.user.findUnique({
+      where: { id: userId },
+      select: { ...OWN_PROFILE_SELECT, id: true, updatedAt: true },
+    });
+    return row !== null && announceOwnProfileUpdated(fastify, row, extras);
   } catch {
     return false;
   }

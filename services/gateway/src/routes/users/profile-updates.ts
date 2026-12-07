@@ -47,6 +47,7 @@ import type { EngagementOperationKey } from '@meeshy/shared/types/engagement-ope
 import { announceConversationLanguageChange } from '../../services/message-translation/conversationLanguageChanges';
 import {
   announceIfWrittenDespiteFailure,
+  announceOwnProfileExtras,
   announceOwnProfileUpdated,
   omitUnchangedSnapshotFields,
   OWN_PROFILE_SELECT,
@@ -211,7 +212,8 @@ export async function updateUserProfile(fastify: FastifyInstance) {
         body.customDestinationLanguage !== undefined;
       const touchesAccent = body.profileAccentColor !== undefined;
       const touchesCompletion = body.displayName !== undefined || body.bio !== undefined;
-      const current = touchesName || touchesLanguage || touchesAccent || touchesCompletion
+      const touchesCity = body.city !== undefined || body.cityCircle !== undefined;
+      const current = touchesName || touchesLanguage || touchesAccent || touchesCompletion || touchesCity
         ? await fastify.prisma.user.findUnique({
             where: { id: userId },
             select: { ...OWN_PROFILE_SELECT, bio: true, phoneNumber: true, email: true },
@@ -377,6 +379,9 @@ export async function updateUserProfile(fastify: FastifyInstance) {
         await fastify.prisma.userVoiceModel.updateMany({
           where: { userId },
           data: { voicePublicAt: body.voicePublic ? new Date() : null },
+        }).then(async ({ count }) => {
+          // #19399 — mes autres appareils : seule une écriture qui a touché un modèle vocal change quoi que ce soit.
+          if (count > 0) await announceOwnProfileExtras(fastify, { userId: userId!, voicePublic: body.voicePublic });
         });
       }
 
