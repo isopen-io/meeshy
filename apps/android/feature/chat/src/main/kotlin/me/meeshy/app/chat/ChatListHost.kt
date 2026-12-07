@@ -60,6 +60,7 @@ import me.meeshy.ui.component.permission.rememberPermissionFlow
 import me.meeshy.ui.component.permission.PermissionFlowHost
 import me.meeshy.sdk.model.PermissionNature
 import me.meeshy.app.chat.piece.PieceOverlayModel
+import me.meeshy.app.chat.piece.PieceSaveRoute
 import me.meeshy.app.chat.river.RiverPaneState
 import me.meeshy.app.chat.river.RiverScreen
 import me.meeshy.sdk.model.reading.river.RiverModeGate
@@ -397,6 +398,7 @@ internal fun ChatListHost(
 
     val storageAccess = rememberPermissionFlow()
     PermissionFlowHost(storageAccess)
+    val saveToGallery = rememberSaveToGallery()
     pieceOverlay?.let { overlay ->
         MessagePieceOverlay(
             model = overlay,
@@ -407,7 +409,11 @@ internal fun ChatListHost(
                 // Dès l'API 29 la porte ne demande rien ; en 26–28 elle obtient WRITE_EXTERNAL_STORAGE avant d'écrire.
                 scope.launch {
                     if (storageAccess.ensure(PermissionNature.PHOTO_LIBRARY_ADD, announcesRefusal = true)) {
-                        actions.onPieceSave(overlay.messageId, attachmentId)
+                        val page = overlay.pages.firstOrNull { it.attachmentId == attachmentId }
+                        when (val route = page?.let(PieceSaveRoute::of) ?: PieceSaveRoute.Download) {
+                            is PieceSaveRoute.Gallery -> saveToGallery(GallerySource(route.url, route.mimeHint))
+                            PieceSaveRoute.Download -> actions.onPieceSave(overlay.messageId, attachmentId)
+                        }
                     }
                 }
             },

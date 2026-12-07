@@ -14,7 +14,6 @@
     <string name="conversations_favorite_set_content_description">Set favorite reaction %1$s</string>
     <string name="conversations_tags_add_content_description">Add tag</string>
     <string name="conversations_row_tags_overflow" translatable="false">+%1$d</string>
-    <string name="conversations_action_move_to_category">Move to category</string>
     <string name="conversations_category_search_hint">Search or create a category…</string>
     <string name="conversations_action_discard_draft">Discard draft</string>
     <string name="conversations_delete_for_all_confirm_message">\"%1$s\" will be closed for every participant. No one will be able to write anymore.</string>
@@ -87,4 +86,7 @@
     <string name="shareLink_detail_usesUnlimited">%1$d / unlimited</string>
     <string name="share_links_copy_a11y">Copy link</string>
     <string name="conversations_badge_locked">locked</string>
+    <string name="conversations_action_mute">Mute</string>
+    <string name="conversations_action_unmute">Unmute notifications</string>
+    <string name="conversations_action_move_to_category">Move to...</string>
 </resources>
