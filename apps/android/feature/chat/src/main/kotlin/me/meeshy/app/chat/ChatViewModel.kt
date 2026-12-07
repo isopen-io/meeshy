@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onEach
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.model.ApiConversation
@@ -129,6 +130,12 @@ class ChatViewModel @Inject constructor(
     audioTranslationTracker: me.meeshy.sdk.attachment.AudioTranslationRequestTracker? = null,
     /** #21923 — la conversation et la dernière fenêtre déjà décodées : la première image du fil, sans attendre. */
     private val openingMemory: me.meeshy.sdk.conversation.ConversationOpeningMemory = me.meeshy.sdk.conversation.ConversationOpeningMemory(),
+    /**
+     * Où se projettent les bulles d'une fenêtre (#21928) : Hilt y pose `Dispatchers.Default`, hors du fil principal qui
+     * ne fait que les poser. Le défaut ne sert qu'aux constructions directes (témoins), qui gardent leur répartiteur.
+     */
+    @me.meeshy.core.common.DefaultDispatcher
+    private val projectionDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate,
 ) : ViewModel() {
 
     private val conversationId: String = checkNotNull(savedStateHandle[CONVERSATION_ID_ARG]) {
@@ -389,22 +396,33 @@ class ChatViewModel @Inject constructor(
                         .map { it == NetworkCondition.OFFLINE }
                         .distinctUntilChanged(),
                 ) { data, isOffline -> data to isOffline }
-                .collect { (data, isOffline) ->
+                .map { (data, isOffline) ->
                     val (pair, showReadReceipts) = data
                     val (triple, overrides) = pair
                     val (inputs, hidden, starredIds) = triple
                     val (result, user, own, originals, recipients) = inputs
+                    ProjectedWindow(
+                        result = result,
+                        ownReactions = own,
+                        bubbles = result.projectBubbles(
+                            user, own, originals, config.apiBaseUrl, recipients, hidden, starredIds,
+                            overrides, showReadReceipts, isOffline, bubbleMemo,
+                        ),
+                        showReadReceipts = showReadReceipts,
+                        isOffline = isOffline,
+                    )
+                }
+                .flowOn(projectionDispatcher)
+                .collect { projected ->
+                    val result = projected.result
                     latestMessages.value = result.windowOrNull() ?: latestMessages.value
                     if (ReadAcknowledgement.windowAnswered(result)) windowAnswered.value = true
                     _state.update { current ->
-                        val next = current.applyResult(
-                            result, user, own, originals, config.apiBaseUrl, recipients, hidden, starredIds,
-                            overrides, showReadReceipts, isOffline, bubbleMemo,
-                        )
+                        val next = current.applyProjection(result, projected.bubbles, projected.ownReactions)
                         next.copy(
                             search = next.search.reconciled(next.messages.toSearchable()),
-                            isOffline = isOffline,
-                            showReadReceipts = showReadReceipts,
+                            isOffline = projected.isOffline,
+                            showReadReceipts = projected.showReadReceipts,
                         )
                     }
                 }

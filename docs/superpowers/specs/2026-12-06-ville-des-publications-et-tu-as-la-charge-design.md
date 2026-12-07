@@ -93,6 +93,16 @@ accusé qu'un Sang servi, mais rien ne part (pas d'oracle sur le choix du destin
 Erreurs : `BATTERY_PULL_FORBIDDEN` (403), `BATTERY_PULL_TOO_SOON` (429), `BATTERY_ASK_GONE`
 (410 : expirée, déjà répondue, pas la tienne), `BATTERY_INVALID` (400).
 
+Le niveau reçu en réponse reste sur l'avatar du destinataire chez le demandeur jusqu'à ce qu'un
+état plus frais de la même personne arrive, ou 30 minutes après sa mesure. Le rattrapage à la
+reconnexion ne l'efface pas ; un `battery:cleared` l'efface (la passerelle l'émet aussi quand le
+lien ne sert plus cette batterie, sans distinguer les deux). Même règle sur les trois clients.
+
+Toucher la notification ouvre la modale de la demande : depuis la liste des notifications (les
+métadonnées portent `askId`, `userId`, `level`, `charging`), depuis le push app fermée (iOS,
+Android) ou onglet fermé (web : `/u/<demandeur>?charge=<askId>…`). Une demande disparue répond
+« Cette demande n'existe plus ».
+
 Chaînes de notification (8 langues, `notification-string-templates-battery.ts`) :
 `battery.askAction`, `battery.askBody`, `battery.answerYesAction`, `battery.answerNoAction`,
 `battery.actionYes`, `battery.actionNo`.

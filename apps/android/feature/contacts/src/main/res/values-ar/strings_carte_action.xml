@@ -9,8 +9,6 @@
     <string name="location_map_view_city">عرض المدينة</string>
     <string name="location_map_remaining_minutes">متبقي %1$d د</string>
     <string name="location_map_remaining_hours">متبقي %1$d س %2$02d</string>
-    <string name="location_map_shared_for_hour">مشاركة لمدة ساعة</string>
-    <string name="location_map_shared_for_hours">مشاركة لمدة 8 ساعات</string>
     <string name="location_map_fresh_live">موقع مباشر · تم التحديث قبل %1$d ث</string>
     <string name="location_map_fresh_stale">تم التحديث قبل %1$d د</string>
     <string name="location_map_directions">المسار</string>
@@ -23,4 +21,7 @@
     <string name="location_map_nearby_title">من حولك</string>
     <string name="location_map_nearby_empty">لا أحد يشارك موقعه معك</string>
     <string name="location_map_nearby_empty_message">تظهر هنا المواقع التي يشاركها المقربون بالدقة التي يختارونها.</string>
+    <string name="location_map_distance_from_me">على بُعد %1$s مني</string>
+    <string name="location_map_distance_about">على بُعد %1$s تقريبًا مني</string>
+    <string name="location_map_authorize_distance">عرض المسافة: السماح بموقعي</string>
 </resources>
