@@ -131,13 +131,14 @@ struct ComposerMentionChips: View {
                 ) }
                 Text(candidate.displayName)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
             }
             .padding(.leading, MeeshySpacing.xs)
             .padding(.trailing, MeeshySpacing.md)
             .padding(.vertical, MeeshySpacing.xxs)
             .frame(minHeight: MeeshyControlSize.tapTarget)
-            .meeshyGlass(in: Capsule(), tint: Color(hex: accentColor), isInteractive: true)
+            .meeshyGlass(in: Capsule(), tone: .theme, tint: Color(hex: accentColor).opacity(0.14), isInteractive: true)
         }
         .buttonStyle(MeeshyGlassPressStyle())
         .accessibilityLabel("\(String(localized: "composer.mention.label", defaultValue: "Mention", bundle: .main)) \(candidate.displayName)")
