@@ -22,10 +22,10 @@ import retrofit2.Response
  * Audit #19352 (A6), #22341 — what the gateway answers on `DELETE /messages/:id` for a message it no longer has
  * (`services/gateway/src/routes/messages-writes.ts`, `findFirst({ id, deletedAt: null })`), body for body, through the real
  * [DeleteMessageHandler]. The client is right against BOTH gateways (#9223):
- * - the gateway of `dev` and production: `sendNotFound(reply, 'Message non trouvé')`, WITHOUT a code. The client reads the
+ * - the production gateway (and `dev` before #22475): `sendNotFound(reply, 'Message non trouvé')`, WITHOUT a code. The client reads the
  *   synthetic `HTTP_404`, indistinguishable from a proxy's: retried, then exhausted on a reason that says nothing of the
  *   message, which therefore proves nothing — the tombstone and the plaintext stay (`ExhaustedMessageGestureTest`, ADR-039);
- * - the gateway of #22475 (`claude/reprise-passerelle`, not merged): the same 404 coded `MESSAGE_NOT_FOUND`, a definitive
+ * - the gateway of `dev` since #22475 (b1947e3985, not yet in production): the same 404 coded `MESSAGE_NOT_FOUND`, a definitive
  *   refusal that says the target is gone, the only one that lets the plaintext leave the vault.
  * A bare 404 (a proxy while the gateway restarts) is retried. A refusal the gateway serves only once it FOUND the message
  * (the signal channel's 409, #13790) proves it alive.
@@ -42,7 +42,7 @@ class DeleteMessageGoneRefusalTest {
         return DeleteMessageHandler(api, messageRepository)
     }
 
-    /** The gateway of #22475: its coded 404 is final, and read back as gone once the row is exhausted. */
+    /** The gateway of `dev` since #22475: its coded 404 is final, and read back as gone once the row is exhausted. */
     @Test
     fun `the gateway's 404 on a deletion is final and is read back as gone when the row is exhausted`() = runTest {
         val handler = handlerAnswering(404, """{"success":false,"error":"Message non trouvé","code":"MESSAGE_NOT_FOUND"}""")
@@ -62,10 +62,11 @@ class DeleteMessageGoneRefusalTest {
     }
 
     /**
-     * Audit D5 — what the gateway on `dev` and in production serves TODAY: `sendNotFound(reply, 'Message non trouvé')`, no
-     * `code`. The client reads it as the synthetic `HTTP_404`, not as the gateway's own word: the deletion is retried, never
-     * « Refused: HTTP 404 », and its exhaustion says nothing of the message (#22341: nothing is decided on it). This witness
-     * does not change when the gateway of #22475 lands: an older gateway, or a proxy, keeps answering without a code (#9223).
+     * Audit D5 — what the production gateway serves today, as `dev` did before #22475: `sendNotFound(reply, 'Message non
+     * trouvé')`, no `code`. The client reads it as the synthetic `HTTP_404`, not as the gateway's own word: the deletion is
+     * retried, never « Refused: HTTP 404 », and its exhaustion says nothing of the message (#22341: nothing is decided on it).
+     * This witness does not change now that #22475 is on `dev`: production until its promotion, an older gateway or a proxy keeps
+     * answering without a code (#9223).
      */
     @Test
     fun `the gateway's 404 without a code is still retried, A6 waits for MESSAGE_NOT_FOUND`() = runTest {

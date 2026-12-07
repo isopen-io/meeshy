@@ -393,16 +393,16 @@ class MessageRepository internal constructor(
      * says what proves what. The message is read back by its id with the tombstone in place — a served row cannot lift it,
      * and the plaintext of a message deleted on the device never shows again, not even for the time of the read:
      * - served alive ⇒ the tombstone falls and the server's copy takes its place (#18915);
-     * - not served — a page without it, or no answer in time — ⇒ the [refusal] decides alone. A page without the message
-     *   proves nothing of its deletion (a live message under the reader's history floor, #22313; ADR-038: « no longer served
-     *   is not deleted »), and the list never serves a tombstone. The gateway's word that the message is gone
-     *   ([DeletionRefusal.GONE], `MESSAGE_NOT_FOUND`, served by the gateway of #22475) confirms the deletion and erases the
-     *   plaintext. A refusal the gateway serves only once it FOUND the message alive ([DeletionRefusal.ALIVE]), received a
-     *   moment ago ([refusalIsFresh]) and answered by a page without it, gives the message back. Anything else decides
-     *   NOTHING: the codeless 404 the gateway of `dev` and production serves for a message it already deleted (exhausted on
-     *   « Transient delivery failure »), a proxy, an old proof of life, and a read that never answered (#22423: it may still
-     *   serve the message whole, where a give-back would hand it back empty). The tombstone and the plaintext stay, and the row
-     *   waits, unmarked, for a read that proves something ([me.meeshy.sdk.outbox.senders.RefusedDeletionReplay]).
+     * - not served — a page without it, or no answer in time — ⇒ the [refusal] decides alone. A page without the message proves
+     *   nothing of its deletion (a live message under the reader's history floor, #22313; ADR-038: « no longer served is not
+     *   deleted »), and the list never serves a tombstone. The gateway's word that the message is gone ([DeletionRefusal.GONE],
+     *   `MESSAGE_NOT_FOUND`, served by `dev` since #22475) confirms the deletion and erases the plaintext. A refusal the gateway
+     *   serves only once it FOUND the message alive ([DeletionRefusal.ALIVE]), received a moment ago ([refusalIsFresh]) and
+     *   answered by a page without it, gives the message back. Anything else decides NOTHING: the codeless 404 the production
+     *   gateway (and `dev` before #22475) serves for a message it already deleted (exhausted on « Transient delivery failure »),
+     *   a proxy, an old proof of life, and a read that never answered (#22423: it may still serve the message whole, where a
+     *   give-back would hand it back empty). The tombstone and the plaintext stay, and the row waits, unmarked, for a read that
+     *   proves something ([me.meeshy.sdk.outbox.senders.RefusedDeletionReplay]).
      *
      * #19422 — what the read decides belongs to the account that ASKED for it: its ticket is taken before the request, and
      * the settlement lands only while that account is still the current one — never in the same message id of the next

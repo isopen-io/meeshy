@@ -5,8 +5,9 @@ import org.junit.Test
 
 /**
  * #22341, #22423 — ce que décide une suppression pour tous refusée, d'après le mot de la passerelle et la relecture du message.
- * Les deux passerelles comptent (#9223) : celle de `dev` et de la production répond au `DELETE` d'un message déjà supprimé par
- * un 404 SANS code (lu `HTTP_404`, donc épuisé sur « Transient delivery failure »), celle de #22475 par `404 MESSAGE_NOT_FOUND`.
+ * Les deux passerelles comptent (#9223) : celle de production (et celle de `dev` avant #22475) répond au `DELETE` d'un message
+ * déjà supprimé par un 404 SANS code (lu `HTTP_404`, donc épuisé sur « Transient delivery failure »), celle de `dev` depuis #22475
+ * par `404 MESSAGE_NOT_FOUND`.
  */
 class RefusedDeletionSettlementTest {
 

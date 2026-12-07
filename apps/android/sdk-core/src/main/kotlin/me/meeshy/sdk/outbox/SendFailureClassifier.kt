@@ -16,11 +16,11 @@ import java.io.IOException
  *
  * Un geste idempotent qui lit un 404 de la passerelle ou un 410 comme « déjà fait » (supprimer un commentaire, archiver une
  * conversation…) le décide dans son sender, avant ce classeur. Pas la suppression pour tous d'un message (`DELETE_MESSAGE`,
- * #19047, #22341) : pour un message qu'elle a déjà supprimé, la passerelle de `dev` et de la production répond
- * `sendNotFound(reply, 'Message non trouvé')` SANS code — lu `HTTP_404`, donc retenté comme le 404 d'un proxy, puis épuisé sur
- * une raison qui ne dit rien du message —, et celle de #22475 répond `404 MESSAGE_NOT_FOUND`, un refus définitif dont la raison
- * garde le statut et le code. [deletionRefusal] relit cette raison quand la ligne s'épuise, par le code et jamais par le statut
- * seul : le client reste juste contre les deux passerelles (#9223).
+ * #19047, #22341) : pour un message qu'elle a déjà supprimé, la passerelle de production (et celle de `dev` avant #22475)
+ * répond `sendNotFound(reply, 'Message non trouvé')` SANS code — lu `HTTP_404`, donc retenté comme le 404 d'un proxy, puis
+ * épuisé sur une raison qui ne dit rien du message —, et celle de `dev` depuis #22475 répond `404 MESSAGE_NOT_FOUND`, un refus
+ * définitif dont la raison garde le statut et le code. [deletionRefusal] relit cette raison quand la ligne s'épuise, par le code
+ * et jamais par le statut seul : le client reste juste contre les deux passerelles (#9223).
  */
 public object SendFailureClassifier {
 
@@ -52,7 +52,7 @@ public object SendFailureClassifier {
      * #22341 (ADR-039) — what the refusal of a deletion for everyone said of its message, read back from the reason the exhausted
      * row keeps (`OutboxEntity.lastError`): a refusal of the gateway as [classify] wrote it, or the signal channel's (#13790),
      * served only once the gateway found the message. [DeletionRefusal.of] (`:core:model`) decides what each one proves; any
-     * other reason — a budget spent on the codeless 404 of today's gateway, a proxy, a row withheld on the device — says nothing.
+     * other reason — a budget spent on the codeless 404 of the production gateway, a proxy, a row withheld on the device — says nothing.
      */
     public fun deletionRefusal(reason: String?): DeletionRefusal = when (reason) {
         OutboxPlaintextAdmission.REASON_SIGNAL_CHANNEL_REQUIRED -> DeletionRefusal.of(SignalChannelRefusal.STATUS, SignalChannelRefusal.CODE)

@@ -378,8 +378,8 @@ class ExhaustedMessageGestureTest {
         }
 
     /**
-     * Audit 3, constat 1 — the gateway of `dev` and of production answers the DELETE of a message it already deleted with a 404
-     * WITHOUT a code (`services/gateway/src/routes/messages-writes.ts`, `findFirst({ id, deletedAt: null })` then
+     * Audit 3, constat 1 — the gateway in production (« current » below; `dev` too before #22475) answers the DELETE of a message
+     * it already deleted with a 404 WITHOUT a code (`services/gateway/src/routes/messages-writes.ts`, `findFirst({ id, deletedAt: null })` then
      * `sendNotFound(reply, 'Message non trouvé')`): `ApiCall` codes it `HTTP_404`, the classifier retries it, and the row exhausts
      * on « Transient delivery failure ». The read back does not serve the message (the list filters `deletedAt: null`). An answer
      * lost after the server applied the deletion, a deletion made from another device, a moderator who deleted first: the

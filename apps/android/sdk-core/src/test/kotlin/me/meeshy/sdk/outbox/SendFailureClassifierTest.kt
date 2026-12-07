@@ -74,7 +74,7 @@ class SendFailureClassifierTest {
     /**
      * #22341 — what the reason of an exhausted deletion says of its message: the gateway's word, by its code (`:core:model`
      * decides what each code proves); the signal channel's refusal, served once the message was found; and nothing else — not
-     * the budget spent on the codeless 404 today's gateway serves for a message it already deleted, not a 403 the auth
+     * the budget spent on the codeless 404 the production gateway serves for a message it already deleted, not a 403 the auth
      * middleware codes before the message is read, not a row the device withheld.
      */
     @Test

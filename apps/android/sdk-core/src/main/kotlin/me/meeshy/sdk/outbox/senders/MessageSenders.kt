@@ -194,8 +194,8 @@ internal object PlaintextRefusal {
  * sits in the thread: a refresh of the conversation only reads its recent window — and comes back when the server serves
  * it alive, or when the refusal was one the gateway serves only once it FOUND the message alive (the signal channel,
  * #13790; a moderation without its reason) and the page does not carry it. Its plaintext is erased only on the gateway's
- * word that it is gone (`MESSAGE_NOT_FOUND`, served by the gateway of #22475). The gateway of `dev` and production answers
- * the deletion of a message it already deleted with a 404 WITHOUT a code: retried, then exhausted on a reason that says
+ * word that it is gone (`MESSAGE_NOT_FOUND`, served by `dev` since #22475). The production gateway (and `dev` before
+ * #22475) answers the deletion of a message it already deleted with a 404 WITHOUT a code: retried, then exhausted on a reason that says
  * nothing of the message, it proves nothing — the tombstone and the plaintext stay, and the row waits, unmarked, for
  * [RefusedDeletionReplay] and a read that proves. A deletion of the same message still on its way owns the tombstone: the
  * settlement of an older row leaves it, without reading (audit D3).

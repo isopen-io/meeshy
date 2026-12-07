@@ -1109,15 +1109,15 @@ décide après un refus se décide sur une preuve, jamais sur un silence.
   cette ADR : la liste ne sert jamais la pierre tombale (`messages-list.ts`, `deletedAt: null`, mesuré par l'ADR-038 « Événement
   manqué a une mesure »). Le cas reste câblé (`SERVED_DELETED` : la relecture a déjà appliqué ce qu'elle a servi) pour une
   passerelle qui le servirait un jour ; aucune décision ne l'attend.
-- **Le client est juste contre les DEUX passerelles** (#9223). Celle de `dev` et de la production répond au `DELETE` d'un message
-  qu'elle a déjà supprimé par un `404` SANS code (`sendNotFound(reply, 'Message non trouvé')`) : lu `HTTP_404`, indiscernable d'un
-  proxy, retenté puis épuisé sur « Transient delivery failure ». Une réponse perdue après la validation, une suppression faite
-  depuis un autre appareil, un modérateur qui a supprimé le premier : la première rédaction RENDAIT ce message vivant, en clair
-  s'il était scellé (audit 3, constat 1) ; il reste supprimé, son clair au coffre jusqu'à une preuve (l'événement
-  `message:deleted` rejoué, ou #19423). Celle de #22475 (`claude/reprise-passerelle`, pas encore dans `dev`) code ce 404
-  `MESSAGE_NOT_FOUND` : la seule preuve de suppression qu'un refus apporte. Témoins : `ExhaustedMessageGestureTest` (« a deletion
-  the current gateway already applied, whose answer was lost, stays deleted », son maillon, et le témoin de `dev` « refused for
-  good » restauré avec sa raison d'origine), `DeleteMessageGoneRefusalTest`.
+- **Le client est juste contre les DEUX passerelles** (#9223). Celle de la production (et celle de `dev` avant #22475) répond au
+  `DELETE` d'un message qu'elle a déjà supprimé par un `404` SANS code (`sendNotFound(reply, 'Message non trouvé')`) : lu
+  `HTTP_404`, indiscernable d'un proxy, retenté puis épuisé sur « Transient delivery failure ». Une réponse perdue après la
+  validation, une suppression faite depuis un autre appareil, un modérateur qui a supprimé le premier : la première rédaction
+  RENDAIT ce message vivant, en clair s'il était scellé (audit 3, constat 1) ; il reste supprimé, son clair au coffre jusqu'à une
+  preuve (l'événement `message:deleted` rejoué, ou #19423). Celle de `dev` depuis #22475 (fusionnée en b1947e3985, pas encore
+  promue en production) code ce 404 `MESSAGE_NOT_FOUND` : la seule preuve de suppression qu'un refus apporte. Témoins :
+  `ExhaustedMessageGestureTest` (« a deletion the current gateway already applied, whose answer was lost, stays deleted », son
+  maillon, et le témoin de `dev` « refused for good » restauré avec sa raison d'origine), `DeleteMessageGoneRefusalTest`.
 - **Les refus qui prouvent l'existence sont une liste BLANCHE de codes servis APRÈS la recherche du message**
   (`findFirst({ id, deletedAt: null })`) : `409 E2EE_SIGNAL_CHANNEL_REQUIRED` (#13790) et `400 MODERATION_REASON_REQUIRED`. Le 403
   que la route sert après la recherche n'a pas de code (`sendForbidden(reply, …)`) : il se lit `HTTP_403`, comme un proxy (#22507
@@ -1149,11 +1149,12 @@ décide après un refus se décide sur une preuve, jamais sur un silence.
   (`RealtimeSessionCoordinator`), le rejeu parmi elles. Témoin : `RefusedDeletionSurvivesRetentionTest`.
 - **Les règlements d'UNE ligne se suivent** : un verrou par cmid (16 bandes, process-wide) sérialise le drainer et le rejeu ; le
   second entrant retrouve la ligne marquée et ne relit ni ne décide.
-- **Ce que la règle coûte, assumé.** Contre la passerelle d'aujourd'hui, un message supprimé ailleurs pendant une absence garde
-  sa pierre tombale et son clair au coffre, ni rendu ni effacé, jusqu'à l'événement rejoué ou #19423 ; sa ligne est relue à chaque
-  ouverture de session jusqu'à la borne de 30 jours (une lecture par ligne non réglée, la file étant plafonnée). Un message vivant
-  sous le plancher d'un lecteur, refusé sans code, garde sa pierre tombale chez ce lecteur. Un clair qui s'attarde se rattrape ;
-  un message supprimé rendu vivant, en clair, ne se rattrape pas.
-- **Reste, par issues** : la marque positive de purge d'un fil, au lieu de deux absences, pour A2 (#22340) ; `keepOnly` qui
-  efface une marque posée entre l'instantané et l'écriture, et `markSettled` non borné par le ticket de compte (#22424) ; le code
-  `MESSAGE_NOT_FOUND` côté passerelle (#22475, critère (2) de #22341) ; le code du 403 servi après la recherche (#22507).
+- **Ce que la règle coûte, assumé.** Contre la passerelle de production (jusqu'à la promotion de #22475), un message supprimé
+  ailleurs pendant une absence garde sa pierre tombale et son clair au coffre, ni rendu ni effacé, jusqu'à l'événement rejoué ou
+  #19423 ; sa ligne est relue à chaque ouverture de session jusqu'à la borne de 30 jours (une lecture par ligne non réglée, la
+  file étant plafonnée). Un message vivant sous le plancher d'un lecteur, refusé sans code, garde sa pierre tombale chez ce
+  lecteur. Un clair qui s'attarde se rattrape ; un message supprimé rendu vivant, en clair, ne se rattrape pas.
+- **Reste, par issues** : la marque positive de purge d'un fil, au lieu de deux absences, pour A2 (#22340) ; `keepOnly` qui efface
+  une marque posée entre l'instantané et l'écriture, et `markSettled` non borné par le ticket de compte (#22424) ; le code du 403
+  servi après la recherche (#22507). Le code `MESSAGE_NOT_FOUND` (critère (2) de #22341) est sur `dev` depuis #22475 et n'atteint
+  la production qu'avec sa promotion.

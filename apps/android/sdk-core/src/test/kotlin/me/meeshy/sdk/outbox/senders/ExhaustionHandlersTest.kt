@@ -126,7 +126,7 @@ class ExhaustionHandlersTest {
     }
 
     /**
-     * #19047 — the refusal the gateway's coded 404 left on the row (`MESSAGE_NOT_FOUND`, served by the gateway of #22475: audit
+     * #19047 — the refusal the gateway's coded 404 left on the row (`MESSAGE_NOT_FOUND`, served by `dev` since #22475: audit
      * A6) tells the repository the target is gone.
      */
     @Test
