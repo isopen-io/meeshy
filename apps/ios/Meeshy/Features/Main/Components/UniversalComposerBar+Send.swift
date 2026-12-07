@@ -279,11 +279,7 @@ extension UniversalComposerBar {
     /// was open. Wired to a tap on the text field so the user can always summon
     /// the keyboard by tapping where they type — even mid-carousel.
     func focusTextField() {
-        if showAttachOptions {
-            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                showAttachOptions = false
-            }
-        }
+        guard !showAttachOptions else { return handPanelToKeyboard() }
         if !isFocused {
             isFocused = true
         }
