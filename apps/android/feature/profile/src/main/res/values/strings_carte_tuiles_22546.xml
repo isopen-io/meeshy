@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La tuile Talkie de la fiche d'une personne sur la carte (#22546), iso `talkie.card.tag` (iOS). -->
+<resources>
+    <string name="talkie_card_tag" translatable="false">Talkie</string>
+</resources>

@@ -110,7 +110,7 @@ internal fun ProfileTalkieRow(
             val live = TalkieHoldLook.resolve(pressed.value, phase) != TalkieHoldLook.IDLE
             HoldButton(
                 live = live,
-                label = label(phase, waking, displayName, delivery),
+                label = talkieLabel(phase, waking, displayName, delivery),
                 a11yName = displayName,
                 delivery = delivery,
                 modifier = Modifier
@@ -124,7 +124,7 @@ internal fun ProfileTalkieRow(
 }
 
 @Composable
-private fun label(phase: TalkieSendPhase, waking: Boolean, name: String, delivery: TalkieHoldDelivery): String {
+internal fun talkieLabel(phase: TalkieSendPhase, waking: Boolean, name: String, delivery: TalkieHoldDelivery): String {
     val res = TalkieWording.label(phase, waking, delivery)
     return if (TalkieWording.takesName(res)) stringResource(res, name) else stringResource(res)
 }
