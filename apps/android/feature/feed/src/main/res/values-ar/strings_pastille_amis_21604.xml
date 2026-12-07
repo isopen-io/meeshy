@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feed_header_friends_duo_invited">، دعوة ثنائية</string>
-    <string name="feed_header_friends_duo_play">، ثنائيك بانتظارك</string>
-    <string name="feed_header_friends_streak">، شعلة صداقة تنتظرك اليوم</string>
 </resources>

@@ -20,16 +20,6 @@ export function friendFlameDays(snapshot: ConversationEngagementSnapshot | undef
   return days > 0 ? days : null;
 }
 
-/**
- * Une flamme À GARDER aujourd'hui (D2) : la série court encore (le dernier geste date d'hier, ou d'avant une coupure)
- * mais rien n'a été fait AUJOURD'HUI — sans geste avant minuit, elle s'éteint.
- */
-export function flameToKeepToday(snapshot: ConversationEngagementSnapshot | undefined, today: string): boolean {
-  if (snapshot === undefined || snapshot.day === null) return false;
-  const shown = conversationEngagementForDay(snapshot, today);
-  return shown.streakDays > 0 && snapshot.day !== today && shown.todayPoints === 0;
-}
-
 type DirectConversation = {
   readonly id: string;
   readonly type: string;
@@ -143,31 +133,4 @@ export function friendSpeechOf(parts: FriendSpeechParts): string {
   return SPEECH_ORDER.map((key) => parts[key])
     .filter((part): part is string => part !== undefined && part !== '')
     .join(', ');
-}
-
-/**
- * Les flammes d'amitié À GARDER aujourd'hui (D2) : parmi les directs avec un AMI (le panier `accepted`), ceux dont la
- * série court sans geste aujourd'hui. Tout vient du cache — aucune requête de son fait.
- */
-export function flamesToKeepToday<C extends DirectConversation>(params: {
-  readonly conversations: readonly C[];
-  readonly friendIds: ReadonlySet<string>;
-  readonly viewerId: string | null;
-  readonly engagementOf: (conversation: C) => ConversationEngagementSnapshot | undefined;
-  readonly today: string;
-}): number {
-  let count = 0;
-  for (const [peer, conversation] of directsByPeer(params.conversations, params.viewerId)) {
-    if (params.friendIds.has(peer) && flameToKeepToday(params.engagementOf(conversation), params.today)) count += 1;
-  }
-  return count;
-}
-
-/**
- * **D2 — LA FLAMME DE LA PORTE « AMIS »** : rien n'attend (ni demande, ni invitation en duo) et au moins une flamme
- * d'amitié est à garder aujourd'hui → la porte pose la flamme ambre, sans chiffre. Le duo en cours pose déjà la sienne :
- * une seule flamme.
- */
-export function doorShowsKeepFlame({ pending, play, toKeep }: { readonly pending: number; readonly play: boolean; readonly toKeep: number }): boolean {
-  return pending === 0 && !play && toKeep > 0;
 }
