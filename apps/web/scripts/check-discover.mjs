@@ -402,8 +402,12 @@ try {
       // ------------------------------------------------ 5. « En attente »
       const sent = await ids(page, '[data-request-list="sent"] [data-request]', 'data-request');
       check(sent.includes('fx-fr-chloe') && sent.some((id) => id !== null && id.includes('u-lea')), `${label} : « En attente » porte Chloé et la demande envoyée à Léa depuis la recherche (${JSON.stringify(sent)})`);
-      const cancelInk = await contrastOf(page, '[data-request="fx-fr-chloe"] [data-request-cancel] span');
-      const pendingInk = await contrastOf(page, '[data-request="fx-fr-chloe"] [data-connection="pendingSent"]');
+      check((await page.$('[data-request="fx-fr-chloe"] [data-connection="pendingSent"]')) === null, `${label} : la ligne d'une demande envoyée ne redit pas « En attente » — le titre de la section le dit (#22118)`);
+      const cancelDisc = await page.$eval('[data-request="fx-fr-chloe"] [data-request-cancel]', (el) => {
+        const box = el.getBoundingClientRect();
+        return { width: Math.round(box.width), height: Math.round(box.height), glyph: el.querySelector('svg') !== null, text: (el.textContent ?? '').trim() };
+      });
+      check(cancelDisc.width >= 44 && cancelDisc.height >= 44 && cancelDisc.glyph && cancelDisc.text === '', `${label} : « Annuler » est un rond de 44 px à glyphe, comme dans Mes cercles (${JSON.stringify(cancelDisc)})`);
       await page.waitForTimeout(TAP_SETTLE_MS);
       await page.click('[data-request="fx-fr-chloe"] [data-request-cancel]');
       check(await within(page, () => document.querySelector('[data-request="fx-fr-chloe"]:not([data-row-exiting])') === null, null, INSTANT_MS), `${label} : « Annuler » retire la demande envoyée au geste`);
@@ -440,7 +444,7 @@ try {
       check(new URL(page.url()).search === '', `${label} : le retour rend la vue Amis (${page.url()})`);
 
       // ------------------------------------------------ 8. contraste AA
-      const allInks = { ...inks, 'En attente': pendingInk, Annuler: cancelInk, 'Débloquer': unblockInk, 'état vide': emptyInk };
+      const allInks = { ...inks, 'Débloquer': unblockInk, 'état vide': emptyInk };
       const faibles = Object.entries(allInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
       check(faibles.length === 0, `${label} : chaque texte de la vue Amis tient AA — ${JSON.stringify(allInks)}`);
 

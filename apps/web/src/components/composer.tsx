@@ -12,6 +12,7 @@ import { confirmSendGesture } from './composer-send-rebound';
 import { impact } from '@/lib/view/haptics';
 import { Glyph } from './glyph';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
+import { MeeshyBadge, MeeshyBadgeAnchor } from './kit/meeshy-badge';
 import { MentionFieldPanel } from './mention-suggestions';
 import { ComposerEmojiSheet, ComposerStickerSheet } from './composer-sheets-lazy';
 import type { ComposerNotice } from './composer-tray';
@@ -596,11 +597,19 @@ export const Composer = memo(function Composer({
       ...(rights === undefined ? {} : { rights }),
       ...(guestAttachments === undefined ? {} : { guest: { kinds: guestAttachments.kinds, language: uiLanguage } }),
       ...(origin === undefined ? {} : { origin }),
+      language: uiLanguage,
     });
     setFileRefusal(outcome.refusal ?? null);
     setPending(outcome.list);
-    setPanelOpen(false);
   };
+
+  /* LE (+) PORTE LE NOMBRE DE PIÈCES (#21965, iOS `ComposerPlusBadge`, #22110) : le tiroir reste ouvert pendant
+     qu'on choisit, la pastille dit ce qui est déjà pris et l'étiquette le dit au lecteur d'écran. */
+  const plusAction = translate(uiLanguage, panelOpen ? 'composer.attach.close' : 'composer.attach.open');
+  const plusLabel =
+    pending.length === 0
+      ? plusAction
+      : `${plusAction}, ${translate(uiLanguage, pending.length === 1 ? 'composer.attach.count.one' : 'composer.attach.count.other', { count: String(pending.length) })}`;
 
   const fileHovering = useWindowFileDrop((files) => addFiles(files, 'imported'));
 
@@ -618,13 +627,11 @@ export const Composer = memo(function Composer({
   const contact = {
     source: contactSource,
     onRequest: () => {
-      setPanelOpen(false);
       if (contactSource === 'file') return;
       pickContact(contactSource, defaultContactHost()).then(addContact, refuseContact);
     },
     onPickFile: (files: FileList | null) => {
       const file = files?.[0];
-      setPanelOpen(false);
       if (file === undefined) return;
       contactFromVCardFile(file).then((card) => (card === null ? refuseContact() : addContact(card)), refuseContact);
     },
@@ -901,6 +908,16 @@ export const Composer = memo(function Composer({
               qu'il garde. Le jour où « Emoji » se garde à son tour (un
               droit, un réglage), c'est ce commentaire qu'il faut relire — et
               la garde qu'il faut rendre. */}
+          <MeeshyBadgeAnchor
+            badgeSize={18}
+            badge={
+              pending.length === 0 ? null : (
+                <span aria-hidden data-composer-plus-count={pending.length}>
+                  <MeeshyBadge content={{ count: pending.length }} surface="solid" kind="accent" size={18} />
+                </span>
+              )
+            }
+          >
           <MeeshyGlassButton
             size={44}
             tone="theme"
@@ -909,7 +926,7 @@ export const Composer = memo(function Composer({
             haptic="light"
             activation={{ expanded: panelOpen }}
             kind="normal"
-            label={translate(uiLanguage, panelOpen ? 'composer.attach.close' : 'composer.attach.open')}
+            label={plusLabel}
             onPress={() => setPanelOpen((v) => !v)}
             glyph={
               <span
@@ -922,6 +939,7 @@ export const Composer = memo(function Composer({
               </span>
             }
           />
+          </MeeshyBadgeAnchor>
 
           <div
             className="field-box composer-capsule flex min-w-0 flex-1 items-end"
@@ -1094,11 +1112,6 @@ export const Composer = memo(function Composer({
             }}
             contact={contact}
             {...(poll.tile === undefined ? {} : { poll: poll.tile })}
-            onStartVoice={() => {
-              setPanelOpen(false);
-              startRecording();
-            }}
-            canRecord={canRecord}
             canLocate={canLocate}
             {...(rights === undefined ? {} : { rights })}
             {...(guestAttachments === undefined ? {} : { guest: guestAttachments })}

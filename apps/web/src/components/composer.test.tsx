@@ -414,7 +414,7 @@ describe('Composer — le tiroir des pièces jointes (#5668)', () => {
     expect(el.querySelector('[role="group"][aria-label="Types de pièces jointes"]')).toBeNull();
   });
 
-  test('sélectionner une photo : le panneau se FERME, une tuile d’aperçu apparaît, ET reste visible panneau fermé', async () => {
+  test('sélectionner une photo : le panneau RESTE OUVERT (#21965, iOS #22110), une tuile d’aperçu apparaît', async () => {
     const el = mount(() => {});
     act(() => {
       el.querySelector<HTMLButtonElement>('[aria-label="Ouvrir le menu des pièces jointes"]')!.click();
@@ -431,10 +431,9 @@ describe('Composer — le tiroir des pièces jointes (#5668)', () => {
     });
     await flush();
 
-    // Le panneau s'est refermé (miroir `fire()`, `+Attachments.swift:298-303`).
-    expect(el.querySelector('[role="group"][aria-label="Types de pièces jointes"]')).toBeNull();
-    expect(el.querySelector('[aria-label="Ouvrir le menu des pièces jointes"]')).not.toBeNull();
-    // La bande d'aperçu, elle, reste — pièce toujours en attente.
+    // Le tiroir reste ouvert pendant qu'on choisit (iOS `ComposerDrawerAfterPick`, #22110) ; le (+) dit le compte.
+    expect(el.querySelector('[role="group"][aria-label="Types de pièces jointes"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label="Fermer le menu des pièces jointes, 1 jointe"]')).not.toBeNull();
     expect(el.querySelector('[aria-label="Supprimer plage.jpg"]')).not.toBeNull();
   });
 

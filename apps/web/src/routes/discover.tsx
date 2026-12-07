@@ -82,8 +82,6 @@ import {
   InviteCard,
   PERSON_ROW_HEIGHT,
   PersonResultRow,
-  ReceivedRequestRow,
-  SentRequestRow,
   SuggestionPersonRow,
   type ConnectionHandlers,
   type InviteStatus,
@@ -100,7 +98,7 @@ import { myFriendsOf } from '@/lib/discover/my-friends';
 import { SECTION_RAIL_ALL, sectionRailOf, showsAllOnlyContent, type SectionRailItem } from '@/lib/discover/section-rail';
 import { DiscoverFriendsSection } from '@/routes/discover-friends';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
-import type { CircleRequestHandlers } from '@/routes/discover-circles-parts';
+import { FriendRequestRow, type RequestRowHandlers } from '@/routes/friend-request-row';
 import type { raiseCaption as RaiseCaption } from '@/routes/discover-raise-caption';
 
 /* L'onglet « Cercles » et le rituel du Sang (#13938) se chargent À LA DEMANDE :
@@ -303,8 +301,8 @@ export default function DiscoverScreen() {
     [admitTap, deps, report],
   );
   const onRename = useCallback((userId: string, name: string | null) => performRenameContact({ userId, name, deps }), [deps]);
-  const circleHandlers: CircleRequestHandlers = useMemo(
-    () => ({ onAccept, onDecline: onReject, onCancel, onRitual: openRitual }),
+  const circleHandlers: RequestRowHandlers = useMemo(
+    () => ({ onAccept, onReject, onCancel, onRitual: openRitual }),
     [onAccept, onReject, onCancel, openRitual],
   );
   /* Le cran d'une demande de montée dans « Demandes » (iso `RequestsTab.levelCaption`) — dès que son module et le catalogue des cercles sont là. */
@@ -313,6 +311,11 @@ export default function DiscoverScreen() {
     language,
   );
   const levelCaption = (request: FriendRequestRecord, direction: 'incoming' | 'outgoing'): string | null => (caption === null ? null : caption(language, request, direction));
+  /* Le rituel s'offre sur la ligne dès que le catalogue des cercles est là ; avant, « Accepter » l'ouvre (`onAccept`). */
+  const requestRowHandlers: RequestRowHandlers = useMemo(
+    () => (caption === null ? { onAccept, onReject, onCancel } : circleHandlers),
+    [caption, onAccept, onReject, onCancel, circleHandlers],
+  );
 
   /* Débloquer passe par une confirmation modale : un double tap n'y retire
      personne, il ne peut qu'ouvrir une confirmation — la porte n'y est pas. */
@@ -540,10 +543,10 @@ export default function DiscoverScreen() {
     <>
       {receivedRows.length === 0 || !shows('received') ? null : (
         <FriendsSection name="received" title={translate(language, 'friends.section.toAnswer')} count={receivedRows.length}>
-          <ul ref={receivedFocus} data-request-list="received" data-discover-rise className="flex flex-col gap-2 pt-1">
+          <ul ref={receivedFocus} data-request-list="received" data-discover-rise className="flex flex-col">
             <ExitPresence scope="received">
               {receivedRows.map((request) => (
-                <ReceivedRequestRow key={request.id} language={language} request={request} now={now} onAccept={onAccept} onReject={onReject} levelCaption={levelCaption(request, 'incoming')} />
+                <FriendRequestRow key={request.id} language={language} request={request} bucket="received" now={now} caption={levelCaption(request, 'incoming')} handlers={requestRowHandlers} />
               ))}
             </ExitPresence>
             {listFooter(receivedTail, receivedRows.length)}
@@ -568,10 +571,10 @@ export default function DiscoverScreen() {
               : {
                   count: pendingRows.length,
                   rows: (
-                    <ul ref={sentFocus} data-request-list="sent" data-discover-rise className="flex flex-col gap-2 pt-1">
+                    <ul ref={sentFocus} data-request-list="sent" data-discover-rise className="flex flex-col">
                       <ExitPresence scope="sent">
                         {pendingRows.map((request) => (
-                          <SentRequestRow key={request.id} language={language} request={request} now={now} onCancel={onCancel} levelCaption={levelCaption(request, 'outgoing')} />
+                          <FriendRequestRow key={request.id} language={language} request={request} bucket="sent" now={now} caption={levelCaption(request, 'outgoing')} handlers={requestRowHandlers} />
                         ))}
                       </ExitPresence>
                       {listFooter(sentTail, sentRows.length)}
