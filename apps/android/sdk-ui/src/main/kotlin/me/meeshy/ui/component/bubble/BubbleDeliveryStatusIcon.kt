@@ -1,6 +1,6 @@
 package me.meeshy.ui.component.bubble
 
-import androidx.compose.animation.AnimatedContent
+import me.meeshy.ui.motion.QuietAnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.size
@@ -80,14 +80,15 @@ internal fun DeliveryGlyphIcon(glyph: DeliveryGlyph, metaColor: Color, readTint:
     val animatedTint by animateColorAsState(tint, meeshySpec(reduce, MeeshyMotion.springFast()), label = "deliveryTint")
     val description = glyph.label?.let { stringResource(deliveryLabelRes(it)) }
     // Un seul nœud TalkBack porte le statut : la forme qui sort pendant le rebond reste muette.
-    AnimatedContent(
+    // #22542 — la transition ne se compose que pendant que la coche change : au repos, chaque pied de bulle la payait.
+    QuietAnimatedContent(
         targetState = glyph.shape,
         modifier = Modifier.clearAndSetSemantics { description?.let { contentDescription = it } },
         transitionSpec = { meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce)) },
         label = "deliveryGlyph",
     ) { shape ->
         val (icon, size) = when (shape) {
-            DeliveryGlyphShape.None -> return@AnimatedContent
+            DeliveryGlyphShape.None -> return@QuietAnimatedContent
             DeliveryGlyphShape.Clock -> MeeshyIcons.ScheduleFilled to 12.dp
             DeliveryGlyphShape.Hourglass -> MeeshyIcons.Hourglass to 12.dp
             DeliveryGlyphShape.Check -> MeeshyIcons.Done to 13.dp

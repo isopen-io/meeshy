@@ -1,6 +1,6 @@
 package me.meeshy.ui.component.bubble
 
-import androidx.compose.animation.AnimatedContent
+import me.meeshy.ui.motion.QuietAnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
@@ -154,7 +154,7 @@ private fun FileBadgeView(badge: PieceBadge, onColor: Color) {
         else -> 0
     }
     val reduceMotion = LocalReduceMotion.current
-    AnimatedContent(
+    QuietAnimatedContent(
         targetState = kind,
         transitionSpec = {
             meeshyContentTransform(
