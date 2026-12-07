@@ -125,19 +125,49 @@ export type DensityPaint = { readonly kind: 'neutral' } | { readonly kind: 'type
 
 const NEUTRAL_ALPHA = 0.22;
 
-const typedSum = (cell: NearbyDensityCell): number => (cell.byType === undefined ? 0 : NEARBY_DENSITY_TYPES.reduce((sum, type) => sum + (cell.byType?.[type] ?? 0), 0));
+/** Les types allumés par les puces (#22650) : tous, tant qu'aucun filtre n'est posé. */
+export const ALL_PUBLICATION_KINDS: ReadonlySet<PublicationKind> = new Set(NEARBY_DENSITY_TYPES);
 
-/** Le compte le plus fourni parmi les cellules typées : l'intensité d'une zone s'y mesure. */
-export const densityPeak = (cells: readonly NearbyDensityCell[]): number => cells.reduce((peak, cell) => Math.max(peak, typedSum(cell)), 0);
+type KindCounts = Readonly<Record<PublicationKind, number>>;
 
-/** `null` : la cellule ne se peint pas (typée mais vide). */
-export function densityPaint(cell: NearbyDensityCell, peak: number): DensityPaint | null {
-  if (cell.byType === undefined) return { kind: 'neutral' };
-  const sum = typedSum(cell);
-  if (sum <= 0) return null;
+/** Les comptes des types allumés, les éteints à zéro ; `null` pour une cellule servie sans types. */
+const litCounts = (cell: NearbyDensityCell, enabled: ReadonlySet<PublicationKind>): KindCounts | null => {
   const byType = cell.byType;
-  const shares = Object.fromEntries(NEARBY_DENSITY_TYPES.map((type) => [type, byType[type] / sum])) as DensityShares;
+  if (byType === undefined) return null;
+  return { POST: enabled.has('POST') ? Math.max(0, byType.POST) : 0, REEL: enabled.has('REEL') ? Math.max(0, byType.REEL) : 0, STORY: enabled.has('STORY') ? Math.max(0, byType.STORY) : 0 };
+};
+
+const sumOf = (counts: KindCounts | null): number => (counts === null ? 0 : counts.POST + counts.REEL + counts.STORY);
+
+const typedSum = (cell: NearbyDensityCell): number => sumOf(litCounts(cell, ALL_PUBLICATION_KINDS));
+
+const allLit = (enabled: ReadonlySet<PublicationKind>): boolean => NEARBY_DENSITY_TYPES.every((type) => enabled.has(type));
+
+/** Le compte le plus fourni parmi les cellules typées, sur les types allumés seulement : l'intensité se renormalise au filtre. */
+export const densityPeak = (cells: readonly NearbyDensityCell[], enabled: ReadonlySet<PublicationKind> = ALL_PUBLICATION_KINDS): number =>
+  cells.reduce((peak, cell) => Math.max(peak, sumOf(litCounts(cell, enabled))), 0);
+
+/**
+ * `null` : la cellule ne se peint pas (plus rien d'allumé). Une cellule servie sans types n'en a aucun : elle ne se
+ * montre que lorsque tous les types sont allumés, et se retire dès qu'un filtre est posé (elle ne peut se réclamer
+ * d'aucun).
+ */
+export function densityPaint(cell: NearbyDensityCell, peak: number, enabled: ReadonlySet<PublicationKind> = ALL_PUBLICATION_KINDS): DensityPaint | null {
+  const counts = litCounts(cell, enabled);
+  if (counts === null) return allLit(enabled) ? { kind: 'neutral' } : null;
+  const sum = sumOf(counts);
+  if (sum <= 0) return null;
+  const shares: DensityShares = { POST: counts.POST / sum, REEL: counts.REEL / sum, STORY: counts.STORY / sum };
   return { kind: 'typed', shares, intensity: peak > 0 ? Math.min(1, sum / peak) : 1 };
+}
+
+/** Le type qui nomme la zone (« surtout des réels ») ; `null` à égalité ou sous le seuil : la zone est mêlée. */
+export function dominantKind(cell: NearbyDensityCell, enabled: ReadonlySet<PublicationKind> = ALL_PUBLICATION_KINDS): PublicationKind | null {
+  const counts = litCounts(cell, enabled);
+  if (counts === null) return null;
+  const [first, second] = NEARBY_DENSITY_TYPES.filter((type) => counts[type] > 0).sort((left, right) => counts[right] - counts[left]);
+  if (first === undefined) return null;
+  return second !== undefined && counts[second] === counts[first] ? null : first;
 }
 
 /** L'opacité d'une zone typée : plus elle compte de publications, plus elle est vive, de 0,2 à 0,95. */
