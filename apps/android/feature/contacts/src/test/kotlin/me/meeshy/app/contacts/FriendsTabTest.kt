@@ -5,8 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.isHeading
@@ -135,8 +136,10 @@ class FriendsTabTest {
         val pendingTitle = hasContentDescription("$PENDING_SUBTITLE, 1") and isHeading()
         compose.onNode(friendsTitle).assertExists()
         // Deux amis posent deux lettres de l'index (C1) : « En attente » passe sous le pli de l'écran Robolectric
-        // (320 × 470 dp), et une LazyColumn ne compose pas ce qui est hors de l'écran. La liste y défile d'abord.
-        compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(friendsTitle)).performScrollToNode(pendingTitle)
+        // (320 × 470 dp), et une LazyColumn ne compose pas ce qui est hors de l'écran. La liste (la seule à défiler
+        // verticalement, le rail défile en largeur) y descend d'abord.
+        val list = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        compose.onNode(list).performScrollToNode(pendingTitle)
         compose.onNode(pendingTitle).assertExists()
     }
 
