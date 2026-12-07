@@ -37,6 +37,7 @@ final class StoryTraySheetChainingTests: XCTestCase {
 
     private func traySource() throws -> String {
         try source("Features/Stories/Views/StoryTrayView.swift")
+            + "\n" + source("Features/Stories/Views/StoryTrayView+PinnedBand.swift")
     }
 
     private func occurrences(of needle: String, in haystack: String) -> Int {

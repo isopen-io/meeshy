@@ -78,6 +78,7 @@ final class StoryTrayWiringGuardTests: XCTestCase {
 
     func test_resumeDraft_handlers_routeThroughOpenComposer() throws {
         let tray = try source("Meeshy/Features/Stories/Views/StoryTrayView.swift")
+            + "\n" + source("Meeshy/Features/Stories/Views/StoryTrayView+PinnedBand.swift")
 
         let resumeCases = occurrences(of: "case .resumeDraft", in: tray)
         XCTAssertGreaterThanOrEqual(resumeCases, 2, "Grande trail ET mini-trail épinglée doivent gérer .resumeDraft")

@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.sync.ThreadContiguity
 
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.time.Instant
@@ -200,12 +201,21 @@ internal class MessageHistoryReader(
      * around an id it no longer knows it serves the newest page instead — proves the message gone for this reader:
      * [MessageReadBack.Absent]. A failed read, a refused envelope or an account that closed meanwhile prove nothing:
      * [MessageReadBack.Unknown].
+     *
+     * [networkBudgetMillis] bounds the REQUEST only (audit D2): an answer that never comes proves nothing, but a page the
+     * gateway DID serve is ingested whole — a deadline that expires during the Room write must not turn a served read
+     * into an `Unknown` after its effects landed.
      */
-    suspend fun readBack(conversationId: String, messageId: String, limit: Int = 1): MessageReadBack {
+    suspend fun readBack(conversationId: String, messageId: String, limit: Int = 1, networkBudgetMillis: Long? = null): MessageReadBack {
         val ticket = fence?.currentTicket()
-        val response = when (val result = rawApiCall { messageApi.listAround(conversationId, messageId, limit) }) {
+        val result = if (networkBudgetMillis == null) {
+            rawApiCall { messageApi.listAround(conversationId, messageId, limit) }
+        } else {
+            withTimeoutOrNull(networkBudgetMillis) { rawApiCall { messageApi.listAround(conversationId, messageId, limit) } }
+        }
+        val response = when (result) {
             is NetworkResult.Success -> result.data
-            is NetworkResult.Failure -> return MessageReadBack.Unknown
+            is NetworkResult.Failure, null -> return MessageReadBack.Unknown
         }
         val page = response.data?.takeIf { response.success } ?: return MessageReadBack.Unknown
         val target = page.firstOrNull { it.id == messageId }

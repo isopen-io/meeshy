@@ -173,8 +173,12 @@ class RouteManifestRatchetTest {
          * 181 : moins `GET /users/:id/in-common`, que porte `UserInCommonApi` (#19414 : la Vitrine d'un autre dit ses
          * conversations, communautés, amis et médias en commun), et moins ces deux routes de batterie, que porte `BatteryApi`
          * (#19566 : « Tu as la charge ? » sur Android, demande et réponse Oui / Non).
+         * 177 : moins les quatre écritures de « Mes adresses » (`POST` / `PATCH` / `DELETE /users/me/addresses…` et `PUT
+         * /users/me/addresses/order`, #22381 : depuis la face Liens, on ajoute, modifie, masque, supprime et réordonne ses adresses).
+         * 174 : moins `GET` / `POST /e2ee/devices/self/verifications` et `POST …/verifications/ack` (#19189 : le relais de la
+         * confirmation d'un appareil par code), que porte `E2eeDeviceVerificationApi` pour le client `RetrofitE2eeDeviceVerificationClient`.
          */
-        const val TO_PORT_CEILING = 181
+        const val TO_PORT_CEILING = 174
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 
