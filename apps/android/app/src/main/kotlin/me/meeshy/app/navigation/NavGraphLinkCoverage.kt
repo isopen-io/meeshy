@@ -2,6 +2,7 @@ package me.meeshy.app.navigation
 
 import me.meeshy.app.navigation.graph.GameRoutes
 import me.meeshy.app.navigation.graph.LinksRoutes
+import me.meeshy.app.navigation.graph.StoryRoutes
 
 /**
  * **Les adresses que le graphe de navigation lit lui-même** (ses `navDeepLink`) : le `NavHost` les ouvre au
@@ -26,7 +27,7 @@ internal object NavGraphLinkCoverage {
         Routes.PROFILE_SHARE_APP_DEEP_LINK,
         Routes.PROFILE_SHARE_WEB_DEEP_LINK,
         Routes.STORY_DEEP_LINK,
-    ) + Routes.POST_SHARE_DEEP_LINKS + Routes.REEL_SHARE_DEEP_LINKS + Routes.STORY_SHARE_DEEP_LINKS +
+    ) + Routes.POST_SHARE_DEEP_LINKS + Routes.REEL_SHARE_DEEP_LINKS + StoryRoutes.STORY_LINKS +
         LinksRoutes.HUB_DEEP_LINKS + GameRoutes.PROGRESSION_DEEP_LINKS
 
     private val compiled: List<Regex> = patterns.map(::regexOf)

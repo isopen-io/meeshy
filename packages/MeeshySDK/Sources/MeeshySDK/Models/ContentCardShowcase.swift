@@ -39,26 +39,12 @@ extension ContentCard.Media {
 extension ContentCard.Sound {
     /// Le premier média audio du contenu, sinon son son de fond (`audioUrl`) — dont le `FeedPost` ne garde pas la durée.
     init?(post: FeedPost) {
-        if let audio = post.media.first(where: { $0.type == .audio }), let url = ContentCard.nonBlank(audio.url) {
-            self.init(attachmentId: audio.id, url: url, durationSeconds: audio.duration)
-            return
-        }
-        guard let url = ContentCard.nonBlank(post.audioUrl) else { return nil }
-        self.init(attachmentId: "\(post.id)-audio", url: url, durationSeconds: nil)
+        self.init(feedShown: FeedShownContent(own: post))
     }
 }
 
 extension ContentCard.Scene {
     init?(post: FeedPost) {
-        guard let effects = post.storyEffects, let document = effects.canvasV3, !document.scenes.isEmpty else {
-            return nil
-        }
-        carrierId = post.id
-        content = post.content.isEmpty ? nil : post.content
-        createdAt = post.timestamp
-        self.document = document
-        self.effects = effects
-        media = post.media
-        floorHex = post.storyAccentHex
+        self.init(feedShown: FeedShownContent(own: post))
     }
 }
