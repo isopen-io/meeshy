@@ -76,17 +76,19 @@ final class ConversationStickerSendGuardTests: XCTestCase {
         let sticker = try appSource("Meeshy/Features/Main/Views/ConversationView+Sticker.swift")
         XCTAssertLessThanOrEqual(sticker.components(separatedBy: .newlines).count, 300,
                                  "le chemin d'envoi d'un sticker tient en ≤ 300 lignes — au-delà, on extrait")
-        for chemin in ["return Self.emoji(emoji)",
-                       "case .template(let gabarit, let slots): return Self.template(gabarit, slots: slots)",
-                       "return Self.template(gabarit, slots: ConversationStickerRendering.locationSlots(for: lieu))",
-                       "case .library(let item): return Self.library(item)"] {
-            XCTAssertTrue(sticker.contains(chemin), "les quatre rappels de la palette ont chacun leur chemin")
+        // #22112 — un choix de la feuille devient UN `PendingSticker`, que la
+        // porte du haut envoie et que le tiroir pose dans la zone : chaque
+        // famille garde son chemin, dans `ConversationStickerPayload`.
+        for famille in ["case .emoji(let emoji):", "case .library(let item):", "case .template(let gabarit, let slots):",
+                        "case .locationTemplate(let lieu, let gabarit):", "case .mee(let mee):",
+                        "case .instant(let instant, let slots):", "case .packItem(let pack, let item):"] {
+            XCTAssertTrue(sticker.contains(famille), "chaque famille de la palette a son chemin : \(famille)")
         }
-        XCTAssertTrue(sticker.contains("return PendingSticker(image: loaded.image, sticker: pack.messageSticker(for: item)"),
+        XCTAssertTrue(sticker.contains("sticker: pack.messageSticker(for: item)"),
                       "un sticker de pack part comme un Mee : image de repli + descripteur (#9190)")
-        let portes = try appSource("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift")
-        XCTAssertEqual(occurrences(of: "await ConversationStickerPayload.of(choice)", in: portes), 2,
-                       "la barre du haut et le tiroir font du même choix le même sticker")
+        let choix = try appSource("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift")
+        XCTAssertTrue(choix.contains("func sendStickerChoice(") && choix.contains("func stageStickerChoice("),
+                      "la porte du haut envoie, le tiroir pose dans la zone")
     }
 
     // MARK: - Le rejeu hors-ligne

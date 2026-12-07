@@ -301,7 +301,9 @@ final class NSEAttachmentPolicyTests: XCTestCase {
     /// d'action qui nomment le contenu. Et le non-lu PAR conversation (#18910),
     /// dont la bannière n'a pas besoin : l'app le lit au réveil silencieux, sur
     /// la charge brute que le scellé ne touche pas — sous PIN, la bannière ne le
-    /// garde pas.
+    /// garde pas. Et « Tu as la charge ? » (#19566) : le niveau et la charge
+    /// du DEMANDEUR décrivent une personne ; `askId` et `userId`, qui portent
+    /// les actions Oui / Non, sont rangés parmi ce qui ROUTE.
     private static let contentKeys: Set<String> = [
         "content", "originalLanguage", "translatedContent", "translatedLanguage", "encryptedContent",
         "conversationUnread",
