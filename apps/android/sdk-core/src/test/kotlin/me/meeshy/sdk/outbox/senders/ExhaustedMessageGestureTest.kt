@@ -551,7 +551,7 @@ class ExhaustedMessageGestureTest {
      * the optimistic deletion having emptied it), erases nothing, and leaves the row unmarked for the replay of the next session.
      */
     @Test
-    fun `a deletion refused whose read back fails proves nothing: it stays deleted, erases nothing, and waits for the replay`() =
+    fun `a deletion refused whose read back fails proves nothing, so it stays deleted, erases nothing and waits for the replay`() =
         runHarnessTest { harness ->
             harness.seedSynced(sealed("m1", T1))
             val erasures = harness.erasures()
