@@ -36,6 +36,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterIsInstance
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -197,6 +202,9 @@ internal fun FriendsContent(
     // quittée) et « Tout » rendrait les premières sections hors de l'écran.
     val listState = rememberLazyListState()
     LaunchedEffect(rail.state.active) { listState.scrollToItem(0) }
+    // Tant que l'utilisateur n'a pas fait défiler, la liste reste en tête pendant que ses sections arrivent (#22153) :
+    // sinon elle garde l'ancrage de la première ligne arrivée (« En attente ») et s'ouvre sous le titre « Amis ».
+    KeepListOnTopUntilDragged(listState)
     Column(modifier = Modifier.fillMaxSize()) {
         SearchAndInviteRow(query = discover.query, onQueryChanged = actions.onQueryChanged, onToggleInvite = actions.onToggleInvite)
         SectionRailRow(rail = rail, title = { friendsSectionTitle(it) }, modifier = Modifier.padding(top = MeeshySpacing.xs))
@@ -237,6 +245,20 @@ internal fun FriendsContent(
                 }
             }
         }
+    }
+}
+
+/** Garde la liste en tête à chaque arrivée de lignes, jusqu'au premier glissé de l'utilisateur. */
+@Composable
+private fun KeepListOnTopUntilDragged(listState: LazyListState) {
+    var dragged by remember { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.filterIsInstance<DragInteraction.Start>().first()
+        dragged = true
+    }
+    LaunchedEffect(listState, dragged) {
+        if (dragged) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.collect { listState.scrollToItem(0) }
     }
 }
 
