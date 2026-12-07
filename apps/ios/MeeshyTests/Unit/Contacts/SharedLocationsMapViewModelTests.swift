@@ -350,6 +350,30 @@ final class SharedLocationsMapViewModelTests: XCTestCase {
         XCTAssertEqual(LocationMapPinsLayer.freshness(of: pin, isOffline: false, now: t0.addingTimeInterval(600)), .settled)
     }
 
+    func test_lastKnownStamp_offline_datesThePin() {
+        let pin = SharedLocationPin(id: "a", latitude: 0, longitude: 0, radiusMeters: 10, precision: .exact, name: "A",
+                                    initials: "A", presence: nil, deadline: t0.addingTimeInterval(3600), updatedAt: t0)
+        let now = t0.addingTimeInterval(420)
+
+        XCTAssertEqual(LocationMapPinsLayer.lastKnownStamp(of: pin, isOffline: true, now: now),
+                       ProfileWhereStamp.minutesAgo(7).text(now: now))
+    }
+
+    func test_lastKnownStamp_online_saysNothing() {
+        let pin = SharedLocationPin(id: "a", latitude: 0, longitude: 0, radiusMeters: 10, precision: .exact, name: "A",
+                                    initials: "A", presence: nil, deadline: t0.addingTimeInterval(3600), updatedAt: t0)
+
+        XCTAssertNil(LocationMapPinsLayer.lastKnownStamp(of: pin, isOffline: false, now: t0.addingTimeInterval(420)))
+    }
+
+    func test_spokenPin_lastKnown_saysTheAgeOfThePosition() {
+        XCTAssertEqual(LocationMapPinsLayer.spoken("Alice", freshness: .lastKnown, stamp: "il y a 7 min"),
+                       "Alice, \(LocationMapCopy.lastKnownPosition) · il y a 7 min")
+        XCTAssertEqual(LocationMapPinsLayer.spoken("Alice", freshness: .lastKnown, stamp: nil),
+                       "Alice, \(LocationMapCopy.lastKnownPosition)")
+        XCTAssertEqual(LocationMapPinsLayer.spoken("Alice", freshness: .live, stamp: nil), "Alice")
+    }
+
     // MARK: - L'emprise d'une région
 
     func test_regionBounds_matchTheVisibleRegion() {
