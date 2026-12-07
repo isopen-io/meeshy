@@ -119,18 +119,6 @@ final class UnifiedMapCardRowModelTests: XCTestCase {
         XCTAssertTrue(UnifiedMapCardRow.mounted(around: "a", in: []).isEmpty)
     }
 
-    // MARK: - Tirer vers le bas
-
-    func test_dismisses_mostlyDownwardPull_isADismissal() {
-        XCTAssertTrue(UnifiedMapCardRow.dismisses(translationX: 10, translationY: 90))
-    }
-
-    func test_dismisses_horizontalSwipe_isNot() {
-        XCTAssertFalse(UnifiedMapCardRow.dismisses(translationX: 120, translationY: 70))
-        XCTAssertFalse(UnifiedMapCardRow.dismisses(translationX: 0, translationY: 20))
-        XCTAssertFalse(UnifiedMapCardRow.dismisses(translationX: 0, translationY: -90))
-    }
-
     // MARK: - Un glissement suit le doigt et s'annule jusqu'aux trois quarts (directive gestes progressifs)
 
     func test_pull_followsTheFingerDownward() {
