@@ -113,7 +113,7 @@ final class NumericAccessibilityValueGuardTests: XCTestCase {
             // `FeedCommentsSheet.swift` pour leur propre fichier, puis (#13133) pour
             // le « j'aime » partagé du post et de la story : la liste SUIT l'hôte.
             "Features/Main/Views/CommentRowParts.swift",
-            "Features/Main/Views/PostDetailView.swift",
+            "Features/Main/Views/PostDetailView+Actions.swift",
             // #7625 — la barre de lecture d'un réel (sa valeur en pourcentage)
             // a quitté `ReelsPlayerView.swift` pour `ReelPageChrome.swift`.
             "Features/Main/Views/ReelPageChrome.swift",

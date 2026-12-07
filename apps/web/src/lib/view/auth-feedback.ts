@@ -348,7 +348,7 @@ export type VerifyEmailOutcome =
   | { readonly kind: 'rate-limited' }
   | { readonly kind: 'invalid-code' }
   | { readonly kind: 'offline' }
-  | { readonly kind: 'failed'; readonly message: string };
+  | { readonly kind: 'failed'; readonly code: string };
 
 /**
  * Un code faux ET un code expiré rendent le MÊME 400 côté serveur
@@ -361,6 +361,15 @@ export type VerifyEmailOutcome =
  * FACTEUR est `second-factor` (#10474) : l'écran mène à la saisie du code,
  * jamais à la célébration. La lecture de la réponse est celle de la décision
  * (`provenSessionOf`) : une seule règle.
+ *
+ * i18n (105w) : ce résolveur rend des KINDS purs — `verifyEmailErrorText`
+ * traduit, suivant la langue d'interface, comme il le fait déjà pour
+ * `invalid-code`, `offline` et `rate-limited`. Le kind `failed` ne transporte
+ * plus que le `code` d'assistance, jamais une phrase française : l'écran compose
+ * `verifyEmail.error.generic` avec `{code}`. Suite directe de 104w
+ * (`resolveForgotPasswordOutcome`) ; `resolveResetPasswordOutcome` garde son
+ * `failed` à message brut, à migrer au lot suivant (106w), après quoi
+ * `AUTH_GENERIC_FAILURE_MESSAGE` devient orphelin et se retire.
  */
 export function resolveVerifyEmailOutcome(result: ApiResult<VerifyEmailData>): VerifyEmailOutcome {
   if (result.ok) {
@@ -371,7 +380,7 @@ export function resolveVerifyEmailOutcome(result: ApiResult<VerifyEmailData>): V
   if (result.status === 0) return { kind: 'offline' };
   if (result.status === 400) return { kind: 'invalid-code' };
   if (result.status === 429) return { kind: 'rate-limited' };
-  return { kind: 'failed', message: `${AUTH_GENERIC_FAILURE_MESSAGE} (${result.code ?? result.status})` };
+  return { kind: 'failed', code: String(result.code ?? result.status) };
 }
 
 // --- Réinitialisation du mot de passe (T-reset) -------------------------
