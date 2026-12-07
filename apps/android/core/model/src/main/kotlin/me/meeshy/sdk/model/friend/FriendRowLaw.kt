@@ -117,18 +117,6 @@ public object FriendStreaks {
     /** Le nombre de jours que la flamme affiche, ou `null` : aucune série en cours (`HeaderFlameVisibility`). */
     public fun shownDays(snapshot: ConversationEngagementSnapshot?): Int? = snapshot?.streakDays?.takeIf { it > 0 }
 
-    /**
-     * Une flamme À TENIR aujourd'hui (D2) : la série court encore (son dernier geste date d'hier) mais personne ne l'a
-     * entretenue aujourd'hui. RÈGLE DÉDUITE de la donnée servie, documentée : `streakDays > 0` une fois relue au jour du
-     * lecteur, et `day` différent de [today]. [snapshot] est déjà relu au jour ([byFriend]).
-     */
-    public fun isDueToday(snapshot: ConversationEngagementSnapshot?, today: String): Boolean =
-        snapshot != null && snapshot.streakDays > 0 && snapshot.day != today
-
-    /** Au moins une flamme d'amitié à tenir aujourd'hui, parmi les séries de mes amis. */
-    public fun anyDueToday(byFriend: Map<String, ConversationEngagementSnapshot>, friendIds: Set<String>, today: String): Boolean =
-        byFriend.any { (id, snapshot) -> id in friendIds && isDueToday(snapshot, today) }
-
     private fun freshest(
         conversationId: String,
         served: ConversationEngagementSnapshot?,
