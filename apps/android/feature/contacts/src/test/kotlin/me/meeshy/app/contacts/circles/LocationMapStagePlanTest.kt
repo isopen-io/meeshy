@@ -4,11 +4,13 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.UnifiedMapFocus
 import org.junit.Test
 
 /**
- * Ce que la carte unifiée monte (#21929), iso `UnifiedMapStage` et `UnifiedMapRailModel` (iOS) : aucun état vide
- * (#21420) — sans personne localisée, ni rail ni feuille ; avec, le rail au bord de tête, moi d'abord.
+ * Ce que la carte unifiée monte (#21929, #22645), iso `UnifiedMapStage` et `UnifiedMapRailModel` (iOS) : aucun état vide
+ * (#21420) — sans personne localisée, ni rail ni feuille, et une personne attendue qui ne partage pas ne monte rien ;
+ * avec, le rail au bord de tête, moi d'abord, déplié côté amis et replié en poignée côté publications.
  */
 class LocationMapStagePlanTest {
     private fun pin(id: String) = SharedLocationPin(
@@ -40,10 +42,43 @@ class LocationMapStagePlanTest {
     }
 
     @Test
-    fun `la feuille d'une personne parait quand on la choisit, ou quand on l'attend`() {
+    fun `la feuille d'une personne parait quand on la choisit et qu'elle est localisee`() {
         assertThat(LocationMapStagePlan.of(listOf(pin("ana")), focusUserId = null, selectedId = null).showsPersonSheet).isFalse()
         assertThat(LocationMapStagePlan.of(listOf(pin("ana")), focusUserId = null, selectedId = "ana").showsPersonSheet).isTrue()
-        assertThat(LocationMapStagePlan.of(emptyList(), focusUserId = "lina", selectedId = "lina").showsPersonSheet).isTrue()
+    }
+
+    @Test
+    fun `une personne attendue qui ne partage pas ne monte aucune feuille, la carte seule (#21420)`() {
+        val plan = LocationMapStagePlan.of(emptyList(), focusUserId = "lina", selectedId = "lina")
+
+        assertThat(plan.showsPersonSheet).isFalse()
+        assertThat(plan.rail).isEmpty()
+    }
+
+    @Test
+    fun `cote amis, le rail est deplie et la densite s'attenue derriere les amis localises`() {
+        val plan = LocationMapStagePlan.of(listOf(pin("ana")), focusUserId = null, selectedId = null, focus = UnifiedMapFocus.FRIENDS)
+
+        assertThat(plan.railExpanded).isTrue()
+        assertThat(plan.densityOpacity).isEqualTo(0.3)
+        assertThat(plan.peopleOpacity).isEqualTo(1.0)
+    }
+
+    @Test
+    fun `cote publications, le rail se replie en poignee et les epingles d'amis s'attenuent`() {
+        val plan = LocationMapStagePlan.of(listOf(pin("ana"), pin("bob"), pin("cid")), focusUserId = null, selectedId = null, focus = UnifiedMapFocus.PUBLICATIONS)
+
+        assertThat(plan.railExpanded).isFalse()
+        assertThat(plan.densityOpacity).isEqualTo(1.0)
+        assertThat(plan.peopleOpacity).isEqualTo(0.55)
+        assertThat(plan.handle).isEqualTo(LocationMapRailHandle(leadId = "ana", others = 2))
+    }
+
+    @Test
+    fun `sans ami localise, la densite reste pleine meme cote amis`() {
+        val plan = LocationMapStagePlan.of(emptyList(), focusUserId = null, selectedId = null, focus = UnifiedMapFocus.FRIENDS)
+
+        assertThat(plan.densityOpacity).isEqualTo(1.0)
     }
 
     @Test

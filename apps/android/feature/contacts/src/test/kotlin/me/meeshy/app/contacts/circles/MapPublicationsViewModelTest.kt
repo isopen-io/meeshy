@@ -217,5 +217,30 @@ class MapPublicationsViewModelTest {
         vm.closeZone()
         assertThat(vm.state.value.zone).isNull()
     }
-}
 
+    @Test
+    fun `toucher une zone peinte dit qu'elle s'ouvre, toucher a vide ne dit rien (#22645)`() = scope.runTest {
+        val vm = model(cells = NetworkResult.Success(listOf(NearbyDensityCell(48.85, 2.35, 4, NearbyDensityByType(post = 4)))))
+        vm.frameChanged(street)
+        advanceUntilIdle()
+
+        assertThat(vm.touchedMap(GeoPoint(48.851, 2.351))).isTrue()
+        vm.closeZone()
+        assertThat(vm.touchedMap(GeoPoint(10.0, 10.0))).isFalse()
+        assertThat(vm.state.value.zone).isNull()
+    }
+
+    @Test
+    fun `le mode d'affichage retenu revient a l'ouverture, et la liste lit le cadre a toute echelle (#22645)`() = scope.runTest {
+        val calls = Calls()
+        val vm = model(calls, posts = { NetworkResult.Success(listOf(post("near", PublicationKind.REEL, 46.6))) })
+
+        vm.restoreMode(MapPublicationMode.LIST)
+        vm.frameChanged(country)
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.mode).isEqualTo(MapPublicationMode.LIST)
+        assertThat(calls.posts).hasSize(1)
+        assertThat(vm.state.value.listed.map { it.publication.id }).containsExactly("near")
+    }
+}
