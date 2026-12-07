@@ -130,6 +130,13 @@ describe('le compte des demandes reçues — la source de la pastille et du prof
     expect(pendingRequestsOf(data(page([request], 'suite')))).toEqual({ count: 1, more: true });
     expect(pendingRequestsOf(data(page([])))).toEqual({ count: 0, more: false });
   });
+
+  test('la pastille rouge de la porte Amis (#22495, D1) : les demandes reçues ET les demandes de montée de cercle', () => {
+    const plain = decodeFriendRequest(wireRequest()) as FriendRequestRecord;
+    const raise = decodeFriendRequest(wireRequest({ id: 'raise', targetLevel: 'CLOSE' })) as FriendRequestRecord;
+    expect(raise.targetLevel).toBe('CLOSE');
+    expect(pendingRequestsOf(data(page([plain, raise])))).toEqual({ count: 2, more: false });
+  });
 });
 
 describe('les gestes partent à la route canonique', () => {

@@ -114,7 +114,7 @@ fun LocationMapDialog(
                 focusUserId = focusUserId,
                 displayName = displayName,
                 onClose = { dismiss() },
-                actionsFor = { userId -> if (userId == focusUserId) focused else LocationMapActions() },
+                actionsFor = { userId -> focused.takeIf { focusUserId != null && userId == focusUserId } },
                 initialPanel = OwnLocationPanel.atOpening(focusUserId, opensSharing),
             )
         }
@@ -127,7 +127,7 @@ internal fun LocationMapScreen(
     focusUserId: String?,
     displayName: String?,
     onClose: () -> Unit,
-    actionsFor: (String?) -> LocationMapActions,
+    actionsFor: (String?) -> LocationMapActions?,
     initialPanel: OwnLocationPanel? = null,
     viewModel: SharedLocationsMapViewModel = hiltViewModel(),
     publications: MapPublicationsViewModel = hiltViewModel(),
@@ -260,7 +260,9 @@ internal fun LocationMapScreen(
                 selected = selected,
                 updatedAtMillis = selected?.let { updatedAt[it.userId] },
                 own = me.point,
-                actions = actionsFor(selected?.userId ?: focusUserId),
+                actions = selected?.let { personCardActions(it, actionsFor(it.userId), onClose) }
+                    ?: actionsFor(focusUserId)
+                    ?: LocationMapActions(),
                 onDirections = { openDirections(context, it) },
                 onAuthorizeLocation = if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
                 onClose = onClose,
