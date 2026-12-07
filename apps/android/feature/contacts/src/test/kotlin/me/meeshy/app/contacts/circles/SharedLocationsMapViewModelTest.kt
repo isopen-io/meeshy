@@ -315,4 +315,22 @@ class SharedLocationsMapViewModelTest {
 
         assertThat(live.catchUps).containsExactly(null)
     }
+
+    @Test
+    fun `demander a prolonger part en extend, et ne fait qu'une demande par personne avec Redemander (#22569)`() = scope.runTest {
+        val asks = mutableListOf<Pair<String, SharedLocationRequestKind>>()
+        val vm = SharedLocationsMapViewModel(
+            FakeLive(),
+            { emptyMap() },
+            300L,
+            ask = { id, kind -> asks += id to kind; SharedLocationRequestOutcome.SENT },
+        )
+
+        vm.extend("u2")
+        vm.reask("u2")
+        advanceUntilIdle()
+
+        assertThat(asks).containsExactly("u2" to SharedLocationRequestKind.EXTEND)
+        assertThat(vm.asked.value).containsExactly("u2")
+    }
 }
