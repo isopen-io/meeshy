@@ -41,7 +41,7 @@ class FriendsTabTest {
         const val TO_ANSWER_CHIP = "To answer, 1"
         const val ALL_CHIP = "All"
         const val TO_ANSWER = "To answer"
-        const val PENDING_SUBTITLE = "Pending · 1"
+        const val PENDING_SUBTITLE = "Pending, 1"
     }
 
     private fun received(id: String, from: String) = FriendRequest(
@@ -117,7 +117,7 @@ class FriendsTabTest {
 
         compose.onNodeWithTag(SectionRailTags.RAIL).assertExists()
         compose.onNodeWithText("Friends").assertExists()
-        compose.onNodeWithText(PENDING_SUBTITLE).assertExists()
+        compose.onNodeWithContentDescription(PENDING_SUBTITLE).assertExists()
         compose.onNodeWithText(TO_ANSWER).assertDoesNotExist()
         compose.onNodeWithText("Suggestions").assertDoesNotExist()
     }
@@ -145,7 +145,7 @@ class FriendsTabTest {
         compose.waitForIdle()
 
         compose.onNodeWithText(TO_ANSWER).assertExists()
-        compose.onNodeWithText(PENDING_SUBTITLE).assertDoesNotExist()
+        compose.onNodeWithContentDescription(PENDING_SUBTITLE).assertDoesNotExist()
     }
 
     @Test

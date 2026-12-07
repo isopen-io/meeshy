@@ -66,7 +66,7 @@ import me.meeshy.ui.component.people.ConnectControl
 import me.meeshy.ui.component.people.PeopleListSkeleton
 import me.meeshy.ui.component.people.PeopleSearchField
 import me.meeshy.ui.component.people.friendSuggestionReasonText
-import me.meeshy.ui.component.kit.MeeshyBadgeCount
+import me.meeshy.ui.component.kit.MeeshySectionHeader
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -278,7 +278,7 @@ private fun LazyListScope.friendsSections(sections: FriendsSections, rail: Secti
 
 /**
  * La section « Amis » (#22022) : mes amis, chacun avec ses boutons « écrire » et « caméra », puis les demandes que
- * j'ai envoyées sous le sous-titre « En attente · n », avec leurs lignes et leur « annuler » d'avant.
+ * j'ai envoyées sous le sous-titre « En attente » du kit, chacune la ligne plate d'un ami et son rond « annuler » (#22117).
  */
 private fun LazyListScope.friendsSection(sections: FriendsSections, actions: FriendsTabActions) {
     item(key = "friends-title-friends", contentType = "title") {
@@ -301,12 +301,10 @@ private fun LazyListScope.friendsSection(sections: FriendsSections, actions: Fri
     }
     if (sections.pending.isEmpty()) return
     item(key = "friends-title-pending", contentType = "subtitle") {
-        SectionTitle(
-            stringResource(
-                R.string.contacts_rail_chip_count,
-                stringResource(R.string.contacts_discover_pending),
-                MeeshyBadgeCount.text(sections.pending.size).orEmpty(),
-            ),
+        MeeshySectionHeader(
+            title = stringResource(R.string.contacts_discover_pending),
+            count = sections.pending.size,
+            modifier = Modifier.padding(start = MeeshySpacing.lg, end = MeeshySpacing.lg, top = MeeshySpacing.md),
         )
     }
     items(sections.pending, key = { "pending-${it.id}" }, contentType = { "sent" }) { request ->

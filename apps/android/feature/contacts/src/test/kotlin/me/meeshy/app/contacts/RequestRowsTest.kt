@@ -1,13 +1,18 @@
 package me.meeshy.app.contacts
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.ui.theme.MeeshyTheme
@@ -105,14 +110,29 @@ class RequestRowsTest {
     }
 
     @Test
-    fun `the sent row shows the pending capsule and cancels`() {
+    fun `the sent row says no Pending, and cancels by one round button of 48 dp (#22117)`() {
         var cancelled: String? = null
         show(state(RequestsDirection.Sent, sent()), onCancel = { cancelled = it })
 
-        compose.onNodeWithText("Pending").assertExists()
-        compose.onNodeWithContentDescription("Cancel request sent to Bob").performClick()
+        compose.onNodeWithText("Pending", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Cancel", useUnmergedTree = true).assertDoesNotExist()
+        compose.onAllNodesWithContentDescription("Cancel request sent to Bob").assertCountEquals(1)
+        compose.onNodeWithContentDescription("Cancel request sent to Bob")
+            .assertWidthIsEqualTo(RequestActionSize)
+            .assertHeightIsEqualTo(RequestActionSize)
+            .performClick()
 
         assertThat(cancelled).isEqualTo("s1")
+    }
+
+    @Test
+    fun `a request row is the flat shell of a friend row, never a glass card (#22117)`() {
+        val rows = generateSequence(File("").absoluteFile) { it.parentFile }
+            .map { File(it, "src/main/kotlin/me/meeshy/app/contacts/RequestRows.kt") }
+            .first { it.isFile }
+            .readText()
+
+        assertThat(rows).doesNotContain("MeeshyGlass")
     }
 
     @Test
