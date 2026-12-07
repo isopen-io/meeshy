@@ -1,0 +1,3214 @@
+{
+  "$format": "friends-order/1",
+  "$comment": "Le classement de mes amis (#22743) — produit par packages/shared/utils/friends-order.ts, rejoué tel quel par iOS, Android et le web, jamais copié. cases : locale (langue du lecteur, range les noms : accents et casse repliés, nombres lus comme des nombres), key, reversed, friends (dans l’ordre SERVI ; une donnée nulle n’est pas servie) ; expected.order (les id classés), expected.sections (letters | circles | none), expected.groups (en-tête puis id, par suites voisines ; header null = pas d’en-tête), expected.available (les tris du menu pour cette liste). letters : la lettre d’en-tête d’un nom. choices : le tri en vigueur d’après le choix gardé sur l’appareil et le menu.",
+  "keys": [
+    "alphabet",
+    "streak",
+    "level",
+    "rank",
+    "seniority",
+    "circle",
+    "activity"
+  ],
+  "defaultKey": "alphabet",
+  "circles": [
+    "BLOOD",
+    "CLOSE",
+    "FRIEND",
+    "ACQUAINTANCE"
+  ],
+  "ranks": [
+    "murmure",
+    "echo",
+    "voix",
+    "conteur",
+    "passeur",
+    "polyglotte",
+    "ambassadeur",
+    "orateur",
+    "oracle",
+    "legende",
+    "mythe"
+  ],
+  "otherLetter": "#",
+  "cases": [
+    {
+      "name": "alphabet — sens naturel",
+      "locale": "fr",
+      "key": "alphabet",
+      "reversed": false,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-bob-1",
+          "u-bob-2",
+          "u-elodie",
+          "u-emma",
+          "u-jean2",
+          "u-jean10",
+          "u-yan",
+          "u-zoe",
+          "u-007",
+          "u-ahmad"
+        ],
+        "sections": "letters",
+        "groups": [
+          {
+            "header": "B",
+            "ids": [
+              "u-bob-1",
+              "u-bob-2"
+            ]
+          },
+          {
+            "header": "E",
+            "ids": [
+              "u-elodie",
+              "u-emma"
+            ]
+          },
+          {
+            "header": "J",
+            "ids": [
+              "u-jean2",
+              "u-jean10"
+            ]
+          },
+          {
+            "header": "Y",
+            "ids": [
+              "u-yan"
+            ]
+          },
+          {
+            "header": "Z",
+            "ids": [
+              "u-zoe"
+            ]
+          },
+          {
+            "header": "#",
+            "ids": [
+              "u-007",
+              "u-ahmad"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "alphabet — inversé",
+      "locale": "fr",
+      "key": "alphabet",
+      "reversed": true,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-zoe",
+          "u-yan",
+          "u-jean10",
+          "u-jean2",
+          "u-emma",
+          "u-elodie",
+          "u-bob-1",
+          "u-bob-2",
+          "u-007",
+          "u-ahmad"
+        ],
+        "sections": "letters",
+        "groups": [
+          {
+            "header": "Z",
+            "ids": [
+              "u-zoe"
+            ]
+          },
+          {
+            "header": "Y",
+            "ids": [
+              "u-yan"
+            ]
+          },
+          {
+            "header": "J",
+            "ids": [
+              "u-jean10",
+              "u-jean2"
+            ]
+          },
+          {
+            "header": "E",
+            "ids": [
+              "u-emma",
+              "u-elodie"
+            ]
+          },
+          {
+            "header": "B",
+            "ids": [
+              "u-bob-1",
+              "u-bob-2"
+            ]
+          },
+          {
+            "header": "#",
+            "ids": [
+              "u-007",
+              "u-ahmad"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "streak — sens naturel",
+      "locale": "fr",
+      "key": "streak",
+      "reversed": false,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-elodie",
+          "u-bob-1",
+          "u-bob-2",
+          "u-ahmad",
+          "u-jean10",
+          "u-zoe",
+          "u-yan",
+          "u-007",
+          "u-emma",
+          "u-jean2"
+        ],
+        "sections": "none",
+        "groups": [
+          {
+            "header": null,
+            "ids": [
+              "u-elodie",
+              "u-bob-1",
+              "u-bob-2",
+              "u-ahmad",
+              "u-jean10",
+              "u-zoe",
+              "u-yan",
+              "u-007",
+              "u-emma",
+              "u-jean2"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "streak — inversé",
+      "locale": "fr",
+      "key": "streak",
+      "reversed": true,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-yan",
+          "u-jean10",
+          "u-zoe",
+          "u-ahmad",
+          "u-bob-1",
+          "u-bob-2",
+          "u-elodie",
+          "u-007",
+          "u-emma",
+          "u-jean2"
+        ],
+        "sections": "none",
+        "groups": [
+          {
+            "header": null,
+            "ids": [
+              "u-yan",
+              "u-jean10",
+              "u-zoe",
+              "u-ahmad",
+              "u-bob-1",
+              "u-bob-2",
+              "u-elodie",
+              "u-007",
+              "u-emma",
+              "u-jean2"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "level — sens naturel",
+      "locale": "fr",
+      "key": "level",
+      "reversed": false,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-yan",
+          "u-elodie",
+          "u-bob-1",
+          "u-bob-2",
+          "u-emma",
+          "u-zoe",
+          "u-007",
+          "u-jean2",
+          "u-jean10",
+          "u-ahmad"
+        ],
+        "sections": "none",
+        "groups": [
+          {
+            "header": null,
+            "ids": [
+              "u-yan",
+              "u-elodie",
+              "u-bob-1",
+              "u-bob-2",
+              "u-emma",
+              "u-zoe",
+              "u-007",
+              "u-jean2",
+              "u-jean10",
+              "u-ahmad"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "level — inversé",
+      "locale": "fr",
+      "key": "level",
+      "reversed": true,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-jean2",
+          "u-007",
+          "u-emma",
+          "u-zoe",
+          "u-bob-1",
+          "u-bob-2",
+          "u-elodie",
+          "u-yan",
+          "u-jean10",
+          "u-ahmad"
+        ],
+        "sections": "none",
+        "groups": [
+          {
+            "header": null,
+            "ids": [
+              "u-jean2",
+              "u-007",
+              "u-emma",
+              "u-zoe",
+              "u-bob-1",
+              "u-bob-2",
+              "u-elodie",
+              "u-yan",
+              "u-jean10",
+              "u-ahmad"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "rank — sens naturel",
+      "locale": "fr",
+      "key": "rank",
+      "reversed": false,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-yan",
+          "u-elodie",
+          "u-zoe",
+          "u-emma",
+          "u-bob-1",
+          "u-bob-2",
+          "u-007",
+          "u-jean2",
+          "u-jean10",
+          "u-ahmad"
+        ],
+        "sections": "none",
+        "groups": [
+          {
+            "header": null,
+            "ids": [
+              "u-yan",
+              "u-elodie",
+              "u-zoe",
+              "u-emma",
+              "u-bob-1",
+              "u-bob-2",
+              "u-007",
+              "u-jean2",
+              "u-jean10",
+              "u-ahmad"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "rank — inversé",
+      "locale": "fr",
+      "key": "rank",
+      "reversed": true,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-jean2",
+          "u-007",
+          "u-bob-1",
+          "u-bob-2",
+          "u-zoe",
+          "u-emma",
+          "u-elodie",
+          "u-yan",
+          "u-jean10",
+          "u-ahmad"
+        ],
+        "sections": "none",
+        "groups": [
+          {
+            "header": null,
+            "ids": [
+              "u-jean2",
+              "u-007",
+              "u-bob-1",
+              "u-bob-2",
+              "u-zoe",
+              "u-emma",
+              "u-elodie",
+              "u-yan",
+              "u-jean10",
+              "u-ahmad"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "seniority — sens naturel",
+      "locale": "fr",
+      "key": "seniority",
+      "reversed": false,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-elodie",
+          "u-ahmad",
+          "u-bob-1",
+          "u-bob-2",
+          "u-jean2",
+          "u-jean10",
+          "u-zoe",
+          "u-yan",
+          "u-emma",
+          "u-007"
+        ],
+        "sections": "none",
+        "groups": [
+          {
+            "header": null,
+            "ids": [
+              "u-elodie",
+              "u-ahmad",
+              "u-bob-1",
+              "u-bob-2",
+              "u-jean2",
+              "u-jean10",
+              "u-zoe",
+              "u-yan",
+              "u-emma",
+              "u-007"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "seniority — inversé",
+      "locale": "fr",
+      "key": "seniority",
+      "reversed": true,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-emma",
+          "u-yan",
+          "u-zoe",
+          "u-jean2",
+          "u-jean10",
+          "u-bob-1",
+          "u-bob-2",
+          "u-ahmad",
+          "u-elodie",
+          "u-007"
+        ],
+        "sections": "none",
+        "groups": [
+          {
+            "header": null,
+            "ids": [
+              "u-emma",
+              "u-yan",
+              "u-zoe",
+              "u-jean2",
+              "u-jean10",
+              "u-bob-1",
+              "u-bob-2",
+              "u-ahmad",
+              "u-elodie",
+              "u-007"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "circle — sens naturel",
+      "locale": "fr",
+      "key": "circle",
+      "reversed": false,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-elodie",
+          "u-ahmad",
+          "u-yan",
+          "u-zoe",
+          "u-bob-1",
+          "u-bob-2",
+          "u-emma",
+          "u-jean2",
+          "u-jean10",
+          "u-007"
+        ],
+        "sections": "circles",
+        "groups": [
+          {
+            "header": "BLOOD",
+            "ids": [
+              "u-elodie",
+              "u-ahmad"
+            ]
+          },
+          {
+            "header": "CLOSE",
+            "ids": [
+              "u-yan",
+              "u-zoe"
+            ]
+          },
+          {
+            "header": "FRIEND",
+            "ids": [
+              "u-bob-1",
+              "u-bob-2",
+              "u-emma"
+            ]
+          },
+          {
+            "header": "ACQUAINTANCE",
+            "ids": [
+              "u-jean2",
+              "u-jean10"
+            ]
+          },
+          {
+            "header": null,
+            "ids": [
+              "u-007"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "circle — inversé",
+      "locale": "fr",
+      "key": "circle",
+      "reversed": true,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-jean2",
+          "u-jean10",
+          "u-bob-1",
+          "u-bob-2",
+          "u-emma",
+          "u-yan",
+          "u-zoe",
+          "u-elodie",
+          "u-ahmad",
+          "u-007"
+        ],
+        "sections": "circles",
+        "groups": [
+          {
+            "header": "ACQUAINTANCE",
+            "ids": [
+              "u-jean2",
+              "u-jean10"
+            ]
+          },
+          {
+            "header": "FRIEND",
+            "ids": [
+              "u-bob-1",
+              "u-bob-2",
+              "u-emma"
+            ]
+          },
+          {
+            "header": "CLOSE",
+            "ids": [
+              "u-yan",
+              "u-zoe"
+            ]
+          },
+          {
+            "header": "BLOOD",
+            "ids": [
+              "u-elodie",
+              "u-ahmad"
+            ]
+          },
+          {
+            "header": null,
+            "ids": [
+              "u-007"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "activity — sens naturel",
+      "locale": "fr",
+      "key": "activity",
+      "reversed": false,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-bob-1",
+          "u-bob-2",
+          "u-zoe",
+          "u-elodie",
+          "u-ahmad",
+          "u-yan",
+          "u-jean2",
+          "u-007",
+          "u-emma",
+          "u-jean10"
+        ],
+        "sections": "none",
+        "groups": [
+          {
+            "header": null,
+            "ids": [
+              "u-bob-1",
+              "u-bob-2",
+              "u-zoe",
+              "u-elodie",
+              "u-ahmad",
+              "u-yan",
+              "u-jean2",
+              "u-007",
+              "u-emma",
+              "u-jean10"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "activity — inversé",
+      "locale": "fr",
+      "key": "activity",
+      "reversed": true,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-jean2",
+          "u-yan",
+          "u-elodie",
+          "u-ahmad",
+          "u-bob-1",
+          "u-bob-2",
+          "u-zoe",
+          "u-007",
+          "u-emma",
+          "u-jean10"
+        ],
+        "sections": "none",
+        "groups": [
+          {
+            "header": null,
+            "ids": [
+              "u-jean2",
+              "u-yan",
+              "u-elodie",
+              "u-ahmad",
+              "u-bob-1",
+              "u-bob-2",
+              "u-zoe",
+              "u-007",
+              "u-emma",
+              "u-jean10"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "alphabet — lecteur anglophone",
+      "locale": "en",
+      "key": "alphabet",
+      "reversed": false,
+      "friends": [
+        {
+          "id": "u-zoe",
+          "name": "Zoé",
+          "streakDays": 5,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": 11000,
+          "friendsSince": "2024-02-10T08:00:00.000Z",
+          "circle": "CLOSE",
+          "online": true,
+          "lastActiveAt": "2026-12-07T09:58:00.000Z"
+        },
+        {
+          "id": "u-elodie",
+          "name": "Élodie",
+          "streakDays": 120,
+          "level": 41,
+          "rank": "legende",
+          "division": 1,
+          "glory": 990000,
+          "friendsSince": "2019-06-01T12:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        },
+        {
+          "id": "u-emma",
+          "name": "emma",
+          "streakDays": null,
+          "level": 14,
+          "rank": "voix",
+          "division": 2,
+          "glory": null,
+          "friendsSince": "2026-11-30T18:45:00.000Z",
+          "circle": "FRIEND",
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean10",
+          "name": "Jean 10",
+          "streakDays": 5,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": null,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-jean2",
+          "name": "Jean 2",
+          "streakDays": 0,
+          "level": 3,
+          "rank": "murmure",
+          "division": 5,
+          "glory": 120,
+          "friendsSince": "2023-09-09T09:09:09.000Z",
+          "circle": "ACQUAINTANCE",
+          "online": false,
+          "lastActiveAt": "2026-12-01T22:00:00.000Z"
+        },
+        {
+          "id": "u-bob-1",
+          "name": "Bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-bob-2",
+          "name": "bob",
+          "streakDays": 30,
+          "level": 22,
+          "rank": "voix",
+          "division": 4,
+          "glory": 7200,
+          "friendsSince": "2022-01-15T00:00:00.000Z",
+          "circle": "FRIEND",
+          "online": true,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-yan",
+          "name": "Yan",
+          "streakDays": 2,
+          "level": 60,
+          "rank": "mythe",
+          "division": null,
+          "glory": 1450000,
+          "friendsSince": "2025-07-04T16:20:00.000Z",
+          "circle": "CLOSE",
+          "online": false,
+          "lastActiveAt": "2026-12-06T23:10:00.000Z"
+        },
+        {
+          "id": "u-007",
+          "name": "007",
+          "streakDays": null,
+          "level": 9,
+          "rank": "echo",
+          "division": 3,
+          "glory": 3900,
+          "friendsSince": null,
+          "circle": null,
+          "online": false,
+          "lastActiveAt": null
+        },
+        {
+          "id": "u-ahmad",
+          "name": "أحمد",
+          "streakDays": 8,
+          "level": null,
+          "rank": null,
+          "division": null,
+          "glory": null,
+          "friendsSince": "2020-12-25T00:00:00.000Z",
+          "circle": "BLOOD",
+          "online": false,
+          "lastActiveAt": "2026-12-07T07:30:00.000Z"
+        }
+      ],
+      "expected": {
+        "order": [
+          "u-bob-1",
+          "u-bob-2",
+          "u-elodie",
+          "u-emma",
+          "u-jean2",
+          "u-jean10",
+          "u-yan",
+          "u-zoe",
+          "u-007",
+          "u-ahmad"
+        ],
+        "sections": "letters",
+        "groups": [
+          {
+            "header": "B",
+            "ids": [
+              "u-bob-1",
+              "u-bob-2"
+            ]
+          },
+          {
+            "header": "E",
+            "ids": [
+              "u-elodie",
+              "u-emma"
+            ]
+          },
+          {
+            "header": "J",
+            "ids": [
+              "u-jean2",
+              "u-jean10"
+            ]
+          },
+          {
+            "header": "Y",
+            "ids": [
+              "u-yan"
+            ]
+          },
+          {
+            "header": "Z",
+            "ids": [
+              "u-zoe"
+            ]
+          },
+          {
+            "header": "#",
+            "ids": [
+              "u-007",
+              "u-ahmad"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "streak",
+          "level",
+          "rank",
+          "seniority",
+          "circle",
+          "activity"
+        ]
+      }
+    },
+    {
+      "name": "alphabet — sans jeu ni présence",
+      "locale": "fr",
+      "key": "alphabet",
+      "reversed": false,
+      "friends": [
+        {
+          "id": "v-lea",
+          "name": "Léa",
+          "friendsSince": "2025-01-01T00:00:00.000Z",
+          "circle": "FRIEND"
+        },
+        {
+          "id": "v-abel",
+          "name": "Abel",
+          "friendsSince": "2024-01-01T00:00:00.000Z",
+          "circle": "FRIEND"
+        },
+        {
+          "id": "v-lou",
+          "name": "lou",
+          "friendsSince": "2026-01-01T00:00:00.000Z",
+          "circle": "CLOSE"
+        }
+      ],
+      "expected": {
+        "order": [
+          "v-abel",
+          "v-lea",
+          "v-lou"
+        ],
+        "sections": "letters",
+        "groups": [
+          {
+            "header": "A",
+            "ids": [
+              "v-abel"
+            ]
+          },
+          {
+            "header": "L",
+            "ids": [
+              "v-lea",
+              "v-lou"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "seniority",
+          "circle"
+        ]
+      }
+    },
+    {
+      "name": "seniority — sans jeu ni présence",
+      "locale": "fr",
+      "key": "seniority",
+      "reversed": false,
+      "friends": [
+        {
+          "id": "v-lea",
+          "name": "Léa",
+          "friendsSince": "2025-01-01T00:00:00.000Z",
+          "circle": "FRIEND"
+        },
+        {
+          "id": "v-abel",
+          "name": "Abel",
+          "friendsSince": "2024-01-01T00:00:00.000Z",
+          "circle": "FRIEND"
+        },
+        {
+          "id": "v-lou",
+          "name": "lou",
+          "friendsSince": "2026-01-01T00:00:00.000Z",
+          "circle": "CLOSE"
+        }
+      ],
+      "expected": {
+        "order": [
+          "v-abel",
+          "v-lea",
+          "v-lou"
+        ],
+        "sections": "none",
+        "groups": [
+          {
+            "header": null,
+            "ids": [
+              "v-abel",
+              "v-lea",
+              "v-lou"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "seniority",
+          "circle"
+        ]
+      }
+    },
+    {
+      "name": "circle — sans jeu ni présence, inversé",
+      "locale": "fr",
+      "key": "circle",
+      "reversed": true,
+      "friends": [
+        {
+          "id": "v-lea",
+          "name": "Léa",
+          "friendsSince": "2025-01-01T00:00:00.000Z",
+          "circle": "FRIEND"
+        },
+        {
+          "id": "v-abel",
+          "name": "Abel",
+          "friendsSince": "2024-01-01T00:00:00.000Z",
+          "circle": "FRIEND"
+        },
+        {
+          "id": "v-lou",
+          "name": "lou",
+          "friendsSince": "2026-01-01T00:00:00.000Z",
+          "circle": "CLOSE"
+        }
+      ],
+      "expected": {
+        "order": [
+          "v-abel",
+          "v-lea",
+          "v-lou"
+        ],
+        "sections": "circles",
+        "groups": [
+          {
+            "header": "FRIEND",
+            "ids": [
+              "v-abel",
+              "v-lea"
+            ]
+          },
+          {
+            "header": "CLOSE",
+            "ids": [
+              "v-lou"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "seniority",
+          "circle"
+        ]
+      }
+    },
+    {
+      "name": "level — donnée servie pour personne : l’ordre des noms",
+      "locale": "fr",
+      "key": "level",
+      "reversed": false,
+      "friends": [
+        {
+          "id": "v-lea",
+          "name": "Léa",
+          "friendsSince": "2025-01-01T00:00:00.000Z",
+          "circle": "FRIEND"
+        },
+        {
+          "id": "v-abel",
+          "name": "Abel",
+          "friendsSince": "2024-01-01T00:00:00.000Z",
+          "circle": "FRIEND"
+        },
+        {
+          "id": "v-lou",
+          "name": "lou",
+          "friendsSince": "2026-01-01T00:00:00.000Z",
+          "circle": "CLOSE"
+        }
+      ],
+      "expected": {
+        "order": [
+          "v-abel",
+          "v-lea",
+          "v-lou"
+        ],
+        "sections": "none",
+        "groups": [
+          {
+            "header": null,
+            "ids": [
+              "v-abel",
+              "v-lea",
+              "v-lou"
+            ]
+          }
+        ],
+        "available": [
+          "alphabet",
+          "seniority",
+          "circle"
+        ]
+      }
+    },
+    {
+      "name": "alphabet — liste vide",
+      "locale": "fr",
+      "key": "alphabet",
+      "reversed": false,
+      "friends": [],
+      "expected": {
+        "order": [],
+        "sections": "letters",
+        "groups": [],
+        "available": [
+          "alphabet"
+        ]
+      }
+    }
+  ],
+  "letters": [
+    {
+      "name": "Alice",
+      "letter": "A"
+    },
+    {
+      "name": "Élodie",
+      "letter": "E"
+    },
+    {
+      "name": "emma",
+      "letter": "E"
+    },
+    {
+      "name": "  zoé",
+      "letter": "Z"
+    },
+    {
+      "name": "Œdipe",
+      "letter": "O"
+    },
+    {
+      "name": "Ælfred",
+      "letter": "A"
+    },
+    {
+      "name": "Ñandú",
+      "letter": "N"
+    },
+    {
+      "name": "ça va",
+      "letter": "C"
+    },
+    {
+      "name": "Åsa",
+      "letter": "A"
+    },
+    {
+      "name": "42 Max",
+      "letter": "#"
+    },
+    {
+      "name": "_sam",
+      "letter": "#"
+    },
+    {
+      "name": "🎉 Léa",
+      "letter": "#"
+    },
+    {
+      "name": "أحمد",
+      "letter": "#"
+    },
+    {
+      "name": "山田",
+      "letter": "#"
+    },
+    {
+      "name": "Дмитрий",
+      "letter": "#"
+    },
+    {
+      "name": "",
+      "letter": "#"
+    },
+    {
+      "name": "   ",
+      "letter": "#"
+    }
+  ],
+  "choices": [
+    {
+      "name": "rien de gardé : l’alphabet",
+      "stored": null,
+      "available": [
+        "alphabet",
+        "level"
+      ],
+      "expected": {
+        "key": "alphabet",
+        "reversed": false
+      }
+    },
+    {
+      "name": "choix gardé et servi : gardé",
+      "stored": {
+        "key": "level",
+        "reversed": true
+      },
+      "available": [
+        "alphabet",
+        "level"
+      ],
+      "expected": {
+        "key": "level",
+        "reversed": true
+      }
+    },
+    {
+      "name": "choix gardé sans sens : sens naturel",
+      "stored": {
+        "key": "circle"
+      },
+      "available": [
+        "alphabet",
+        "circle"
+      ],
+      "expected": {
+        "key": "circle",
+        "reversed": false
+      }
+    },
+    {
+      "name": "choix gardé dont la donnée n’est plus servie : l’alphabet, sens naturel",
+      "stored": {
+        "key": "rank",
+        "reversed": true
+      },
+      "available": [
+        "alphabet",
+        "level"
+      ],
+      "expected": {
+        "key": "alphabet",
+        "reversed": false
+      }
+    },
+    {
+      "name": "clé inconnue : l’alphabet",
+      "stored": {
+        "key": "karma",
+        "reversed": true
+      },
+      "available": [
+        "alphabet",
+        "level"
+      ],
+      "expected": {
+        "key": "alphabet",
+        "reversed": false
+      }
+    },
+    {
+      "name": "sens illisible : sens naturel",
+      "stored": {
+        "key": "alphabet",
+        "reversed": "yes"
+      },
+      "available": [
+        "alphabet"
+      ],
+      "expected": {
+        "key": "alphabet",
+        "reversed": false
+      }
+    }
+  ]
+}
