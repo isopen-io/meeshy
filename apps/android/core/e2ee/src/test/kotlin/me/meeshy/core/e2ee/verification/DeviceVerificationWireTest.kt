@@ -129,4 +129,27 @@ class DeviceVerificationRelayBodiesTest {
         assertThat(DeviceVerificationRelayBodies.ack(listOf("a", "b"))["ids"].toString()).isEqualTo("[\"a\",\"b\"]")
         assertThat(DeviceVerificationRelayBodies.decodeAcknowledged(buildJsonObject { put("acknowledged", JsonPrimitive(2)) })).isEqualTo(2)
     }
+
+    /** Un identifiant servi part ensuite dans `ack` (`ids` : ObjectId minuscules) : un seul mauvais ferait refuser le lot entier. */
+    @Test
+    fun theSentAck_refusesAnIdOrARecipientTheRelayCouldNotHaveServed() {
+        fun sent(id: String, deviceId: Int) = buildJsonObject {
+            put("ids", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(id))))
+            put("recipients", kotlinx.serialization.json.JsonArray(listOf(buildJsonObject { put("deviceId", JsonPrimitive(deviceId)); put("registrationId", JsonPrimitive(4211)) })))
+        }
+        assertThat(DeviceVerificationRelayBodies.decodeSent(sent("6745A1B2C3D4E5F601234999", 1))).isNull()
+        assertThat(DeviceVerificationRelayBodies.decodeSent(sent("6745a1b2c3d4e5f601234999", 0))).isNull()
+    }
+
+    /** Le curseur repart en `?after=` (ObjectId minuscule) : un curseur hors forme ferait refuser chaque page suivante. */
+    @Test
+    fun aCursorTheRelayCouldNotHaveServed_isDropped() {
+        val page = DeviceVerificationRelayBodies.decodePage(
+            buildJsonObject {
+                put("verifications", kotlinx.serialization.json.JsonArray(emptyList()))
+                put("nextCursor", JsonPrimitive("not-a-cursor"))
+            },
+        )
+        assertThat(page?.nextCursor).isNull()
+    }
 }
