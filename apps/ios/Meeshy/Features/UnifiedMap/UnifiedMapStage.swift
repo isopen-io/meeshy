@@ -45,6 +45,8 @@ nonisolated struct UnifiedMapStage: Equatable, Sendable {
     let showsSelfHandle: Bool
     /// La densité ne s'atténue que derrière des amis localisés : seule sur la carte, elle reste pleine.
     let densityOpacity: Double
+    /// Les épingles d'amis s'atténuent côté publications (#22640) ; la mienne jamais.
+    let peopleOpacity: Double
 
     static func make(mode: UnifiedMapPublicationMode, focus: UnifiedMapFocus, selectedPersonId: String?, rail: [String],
                      railEntryCount: Int, zoneCount: Int, publicationCount: Int = 0,
@@ -61,7 +63,8 @@ nonisolated struct UnifiedMapStage: Equatable, Sendable {
             showsCards: showsCards,
             showsSelfCard: bottomIsFree && selfPanel == .open,
             showsSelfHandle: bottomIsFree && selfPanel == .folded,
-            densityOpacity: rail.isEmpty ? 1 : focus.densityOpacity
+            densityOpacity: rail.isEmpty ? 1 : focus.densityOpacity,
+            peopleOpacity: focus.peopleOpacity
         )
     }
 }

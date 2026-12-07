@@ -248,16 +248,16 @@ final class UnifiedMapStageTests: XCTestCase {
     // MARK: - L'avatar complet : le contour de story vient de l'hôte, sinon du rail de stories (#21406)
 
     func test_storyState_hostGivesNone_theStoryTrayDecides() {
-        let state = UnifiedMapPersonFace.storyState(given: { _ in .none }, tray: { $0 == "lina" ? .unseen : .none })
+        let state = UnifiedMapPersonFace.storyState(given: { _ in .none }, tray: { $0 == "lina" ? .unread : .none })
 
-        XCTAssertEqual(state("lina"), .unseen)
+        XCTAssertEqual(state("lina"), .unread)
         XCTAssertEqual(state("awa"), .none)
     }
 
     func test_storyState_hostGivesARing_itWins() {
-        let state = UnifiedMapPersonFace.storyState(given: { _ in .seen }, tray: { _ in .unseen })
+        let state = UnifiedMapPersonFace.storyState(given: { _ in .read }, tray: { _ in .unread })
 
-        XCTAssertEqual(state("lina"), .seen)
+        XCTAssertEqual(state("lina"), .read)
     }
 
     func test_storyState_noTray_staysAsGiven() {

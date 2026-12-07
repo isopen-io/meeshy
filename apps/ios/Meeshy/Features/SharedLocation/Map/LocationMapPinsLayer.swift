@@ -86,6 +86,8 @@ struct LocationMapPinsLayer: View {
     /// Toucher mon épingle : l'hôte ouvre ma fiche.
     var onSelectMe: (() -> Void)?
     var focusedName: String?
+    /// L'opacité des épingles d'amis (la carte unifiée les atténue côté publications, #22640) ; la mienne reste pleine.
+    var friendsOpacity: Double = 1
     /// Hors ligne, chaque épingle servie n'est plus que la dernière position connue.
     var isOffline = false
     var onSelect: ((String) -> Void)?
@@ -109,6 +111,7 @@ struct LocationMapPinsLayer: View {
                     minimumDistance: MeeshyMapPinRecipe.selectedDiameter + 4)
                 ForEach(shown) { pin in
                     pinView(pin, viewport: viewport, at: placed[pin.id])
+                        .opacity(friendsOpacity)
                 }
             }
             .frame(width: CGFloat(viewport.width), height: CGFloat(viewport.height))
@@ -255,13 +258,15 @@ private struct LocationMapPinDressedFace: View {
     let diameter: CGFloat
     let isStale: Bool
     let dress: LocationMapPinDress?
+    @Environment(\.meeshyMoodEmojiResolver) private var mood
 
     var body: some View {
         Group {
             if let dress {
                 MeeshyAvatar(name: pin.name, context: .custom(diameter),
                              accentColor: DynamicColorGenerator.colorForName(pin.name), avatarURL: pin.avatarURL,
-                             storyState: dress.storyState(pin.id), ring: dress.ring(pin.id), circleUserId: pin.id)
+                             storyState: dress.storyState(pin.id), moodEmoji: mood?(pin.id), ring: dress.ring(pin.id),
+                             circleUserId: pin.id)
                     .saturation(isStale ? 0 : 1)
                     .accessibilityHidden(true)
             } else {

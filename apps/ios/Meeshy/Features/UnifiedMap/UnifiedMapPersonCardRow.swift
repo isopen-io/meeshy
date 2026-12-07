@@ -43,8 +43,9 @@ struct UnifiedMapPersonCardRow: View {
     /// Les fiches montées ont changé : l'hôte suit leurs signaux servis, et ne géocode qu'elles.
     let onMounted: (Set<String>) -> Void
     let handlers: (String) -> UnifiedMapCardHandlers
+    /// Le talkie de l'écran, partagé avec les épingles : un seul pour toute la carte.
+    @ObservedObject var talkie: TalkieSender
 
-    @StateObject private var talkie = TalkieSender()
     @StateObject private var calm = UnifiedMapCardRowCalm()
     /// La hauteur commune : celle de la plus haute fiche montée (elle suit Dynamic Type).
     @State private var measuredHeight: CGFloat = 0

@@ -62,6 +62,8 @@ struct UnifiedMapStageView: View {
     @State private var viewport = UnifiedMapViewportHolder()
     @State private var camera = UnifiedMapCamera()
     @StateObject private var battery = UnifiedMapSelfBatteryMonitor()
+    /// Un seul talkie pour la carte : l'épingle maintenue et la fiche (#21408).
+    @StateObject private var talkie = TalkieSender()
     @State private var selfPanel = UnifiedMapSelfPanel.atOpening
     @State private var viewerPeople: [String: CirclePerson] = [:]
     @State private var circleLinks: [RelationLink] = []
@@ -70,6 +72,9 @@ struct UnifiedMapStageView: View {
     @Environment(\.routerCommands) private var router
     @Environment(\.openURL) private var openURL
     @Environment(\.locale) private var locale
+    /// Le contour de story de chacun, tel que le rail de stories le sait (#21406).
+    @Environment(\.meeshyStoryRingResolver) private var storyTray
+    @Environment(\.meeshyStoryViewerPresent) private var presentStory
 
     static let zoneListMaximumHeight: CGFloat = 280
     static let railVisibleEntries = 7
@@ -123,8 +128,8 @@ struct UnifiedMapStageView: View {
                 holder: viewport, pins: people.pins, selectedId: model.selectedPersonId, me: myFix,
                 meShare: LocationMapOwnShare.resolve(recipientIds: recipientIds, focusedUserId: model.selectedPersonId),
                 meFace: myFace, meId: myId, meIsSelected: mounted.showsSelfCard, meBattery: battery.battery,
-                isOffline: model.isOffline,
-                dress: LocationMapPinDress(storyState: storyState, ring: { _ in nil }),
+                isOffline: model.isOffline, friendsOpacity: mounted.peopleOpacity, talkie: talkie,
+                dress: LocationMapPinDress(storyState: storyRing, ring: UnifiedMapPersonFace.servedRing(of: people.pins)),
                 onSelect: { choose($0, by: .person) }, onSelectMe: { openSelf() })
         }
     }
@@ -200,7 +205,7 @@ struct UnifiedMapStageView: View {
             UnifiedMapSelfCard(
                 model: selfModel, access: model.selfAccess, userId: myId ?? "", face: selfFace,
                 faces: UnifiedMapPersonFace.viewerFaces(
-                    ids: recipientIds, directory: viewerPeople, onMap: faces, storyState: storyState,
+                    ids: recipientIds, directory: viewerPeople, onMap: faces, storyState: storyRing,
                     presence: { PresenceManager.shared.knownPresenceState(for: $0) }),
                 handlers: UnifiedMapSelfHandlers(
                     onManage: { openSharing() },
@@ -221,7 +226,7 @@ struct UnifiedMapStageView: View {
                                                  isOffline: model.isOffline, served: { served($0) }),
             faces: faces, selectedId: model.selectedPersonId,
             onSettle: { choose($0, by: .rail) }, onDismiss: { model.deselect() },
-            onMounted: { follow($0) }, handlers: { actions.handlers(for: $0) })
+            onMounted: { follow($0) }, handlers: { actions.handlers(for: $0) }, talkie: talkie)
             .padding(.bottom, MeeshySpacing.lg)
     }
 
@@ -393,8 +398,12 @@ struct UnifiedMapStageView: View {
     // MARK: - Cycle de vie et valeurs
 
     private func appear() async {
+        let presentStory = presentStory
         actions.bind(model: model, asks: asks, entryReach: entryReach, isPresented: isPresented,
-                     leave: { dismiss() }, located: { locate() })
+                     leave: { dismiss() }, located: { locate() },
+                     viewStory: presentStory.map { present in
+                         { userId in present(StoryViewerRequest(id: userId, startAtFirstUnviewed: true, singleGroup: true)) }
+                     })
         battery.start()
         if let personId = opening.personId { await asks.prepare(personId) }
         await model.appeared()
@@ -447,7 +456,7 @@ struct UnifiedMapStageView: View {
     private var myFace: UnifiedMapPersonFace? {
         guard let user = AuthManager.shared.currentUser else { return nil }
         return UnifiedMapPersonFace(name: user.displayName ?? user.username, avatarURL: user.avatar,
-                                    storyState: storyState(user.id))
+                                    storyState: storyRing(user.id))
     }
 
     private var selfModel: UnifiedMapSelfCardModel {
@@ -464,8 +473,13 @@ struct UnifiedMapStageView: View {
     }
 
     private var faces: [String: UnifiedMapPersonFace] {
-        UnifiedMapPersonFace.faces(pins: people.pins, ended: people.ended, spoken: [:], storyState: storyState,
-                                   ring: { _ in nil })
+        UnifiedMapPersonFace.faces(pins: people.pins, ended: people.ended, spoken: [:], storyState: storyRing,
+                                   ring: UnifiedMapPersonFace.servedRing(of: people.pins))
+    }
+
+    /// Le contour de story : celui que la porte sert, sinon celui du rail de stories (#21406).
+    private var storyRing: (String) -> StoryRingState {
+        UnifiedMapPersonFace.storyState(given: storyState, tray: storyTray)
     }
 
     private var recipientIds: [String] {

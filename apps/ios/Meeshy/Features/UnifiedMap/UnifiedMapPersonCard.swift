@@ -168,7 +168,7 @@ struct UnifiedMapPersonCard: View, Equatable {
                                                  onHold: { talkieHeldAt = $0 ? .distantFuture : Date() }))
                 .accessibilityIdentifier("unifiedMap.card.talkie")
         case .bring:
-            ProfileBringAction(viewModel: bring, displayName: model.name, tint: tint)
+            ProfileBringAction(viewModel: bring, displayName: model.name, tint: tint, hidesWhenExhausted: true)
         }
     }
 

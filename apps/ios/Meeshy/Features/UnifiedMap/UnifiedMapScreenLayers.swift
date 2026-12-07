@@ -30,6 +30,10 @@ struct UnifiedMapPeoplePins: View {
     let meIsSelected: Bool
     let meBattery: UnifiedMapSelfBattery?
     let isOffline: Bool
+    /// Côté publications, les épingles d'amis s'atténuent (#22640) ; la mienne reste pleine.
+    let friendsOpacity: Double
+    /// Maintenir l'épingle d'un Proche ou d'un Sang lui parle (#21408) : le même talkie que les fiches.
+    let talkie: TalkieSender
     let dress: LocationMapPinDress
     let onSelect: (String) -> Void
     let onSelectMe: () -> Void
@@ -37,8 +41,8 @@ struct UnifiedMapPeoplePins: View {
     var body: some View {
         LocationMapPinsLayer(viewport: holder.viewport, pins: pins, selectedId: selectedId, me: me, meShare: meShare,
                              meFace: meFace, meId: meId, meIsSelected: meIsSelected, meBattery: meBattery,
-                             onSelectMe: onSelectMe,
-                             isOffline: isOffline, onSelect: onSelect, dress: dress)
+                             onSelectMe: onSelectMe, friendsOpacity: friendsOpacity,
+                             isOffline: isOffline, onSelect: onSelect, talkie: talkie, dress: dress)
     }
 }
 

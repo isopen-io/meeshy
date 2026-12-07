@@ -110,6 +110,15 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
     }
 }
 
+/// BRING SUR LA FICHE DE LA CARTE (#22640, loi 7 de la planche) : ce qui est fermé est absent, sans cadenas. Un quota
+/// épuisé retire l'action — sauf pendant que le Bring envoyé sonne encore, pour qu'elle dise qu'il sonne.
+nonisolated enum UnifiedMapCardBring {
+    static func isShown(_ availability: BringAvailability?, isRinging: Bool) -> Bool {
+        guard let availability, availability.available else { return false }
+        return !availability.isExhausted || isRinging
+    }
+}
+
 /// LES SIGNAUX SERVIS DES FICHES MONTÉES, EN VALEURS (#21325) : la batterie et l'écoute de chaque personne suivie,
 /// telles que leurs centres les servent. Une fiche qui sort du montage rend ses valeurs ; aucune cellule n'observe un
 /// singleton.
