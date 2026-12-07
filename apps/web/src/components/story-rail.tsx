@@ -9,6 +9,7 @@ import {
   RAIL_TILE_GRANDE,
   railCellWidth,
   railHitPad,
+  railMoodBadge,
   railRingBox,
   railStroke,
 } from '@/components/rail-tile';
@@ -144,6 +145,7 @@ function StoryTile({
   const combien = group.stories.length;
   const anneau = railRingBox(size);
   const cellule = railCellWidth(size, showsLabel);
+  const humeur = railMoodBadge(size);
   const hitPad = railHitPad(cellule);
   const trait = railStroke(size, group.hasUnseen);
   /* LA TUILE À L'ÉCRAN EST VUE (#10483) — la story d'entrée ET l'humeur
@@ -240,11 +242,11 @@ function StoryTile({
             aria-hidden="true"
             className="absolute right-0 bottom-0 grid place-items-center rounded-full leading-none"
             style={{
-              width: Math.max(16, Math.round(size * 0.28)),
-              height: Math.max(16, Math.round(size * 0.28)),
-              fontSize: Math.max(10, Math.round(size * 0.16)),
+              width: humeur.side,
+              height: humeur.side,
+              fontSize: humeur.glyph,
               background: 'var(--color-ios-surface)',
-              boxShadow: '0 0 0 1.5px var(--color-ios-surface)',
+              boxShadow: `0 0 0 ${humeur.rim}px var(--color-ios-surface)`,
             }}
           >
             {group.moodEmoji}

@@ -554,9 +554,9 @@ function adornmentLayer(
 const MOOD_PEEK_TARGET = 44;
 
 /** La géométrie de la pastille d'humeur — UN site, lu par le dessin et par sa cible. */
-const moodBadgeBox = (nominal: number): { readonly side: number; readonly overhang: number } => {
-  const { mood } = resolveAvatarAdornments({ nominal });
-  return { side: Math.round(mood.side), overhang: Math.round(mood.overhang) };
+const moodBadgeBox = (nominal: number): { readonly side: number; readonly overhang: number; readonly rim: number } => {
+  const { mood, rim } = resolveAvatarAdornments({ nominal });
+  return { side: Math.round(mood.side), overhang: Math.round(mood.overhang), rim };
 };
 
 /**
@@ -754,7 +754,7 @@ function MoodBadge({
     return () => clearTimeout(timer);
   }, [here, still]);
 
-  const { side, overhang } = moodBadgeBox(size);
+  const { side, overhang, rim } = moodBadgeBox(size);
   const box: CSSProperties = { width: side, height: side, right: -overhang, bottom: -overhang };
   const face = (motionClass: string, glyphOutline: MoodOutline | undefined) => (
     <span
@@ -762,7 +762,7 @@ function MoodBadge({
       style={{
         fontSize: Math.max(10, Math.round(side * AVATAR_ADORNMENT_LAW.mood.glyphRatio)),
         background: 'var(--color-ios-surface)',
-        boxShadow: '0 0 0 1.5px var(--color-ios-surface)',
+        boxShadow: `0 0 0 ${rim}px var(--color-ios-surface)`,
       }}
     >
       <span data-mood-glyph="" data-mood-outline={glyphOutline} style={moodOutlineStyle(glyphOutline, size)}>

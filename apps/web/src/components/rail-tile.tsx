@@ -28,6 +28,8 @@
  * retirée avec eux.
  */
 
+import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
+
 /** `AvatarContext.storyTray` — l'avatar du grand plateau. */
 export const RAIL_TILE_GRANDE = 88;
 
@@ -69,4 +71,14 @@ export const railHitPad = (cell: number): number => Math.max(0, (MIN_TOUCH_TARGE
 export const railStroke = (size: number, unseen: boolean): number => {
   const ringWidth = size === RAIL_TILE_GRANDE ? 0.7 : 1.5;
   return Math.max(1, Math.round(ringWidth * (unseen ? 2 : 1) * 10) / 10);
+};
+
+/**
+ * **LA PASTILLE D'HUMEUR D'UNE TUILE DU RAIL LIT LA LOI DES ORNEMENTS** (#22621) — la même que sur une ligne de
+ * liste ou une fiche : une humeur n'a pas une taille par écran. La tuile de soi donne ce diamètre à ses DEUX
+ * pastilles (créer, humeur), qui restent jumelles ; leurs cibles tactiles gardent 44.
+ */
+export const railMoodBadge = (size: number): { readonly side: number; readonly glyph: number; readonly rim: number } => {
+  const { mood, rim } = resolveAvatarAdornments({ nominal: size });
+  return { side: Math.round(mood.side), glyph: Math.round(mood.glyph), rim };
 };

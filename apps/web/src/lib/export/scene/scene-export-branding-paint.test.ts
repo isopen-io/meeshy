@@ -1,3 +1,4 @@
+import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
 import { describe, expect, test } from 'bun:test';
 
 import type { BrandingIdentity } from './scene-export-branding-identity';
@@ -137,7 +138,7 @@ describe("l'intro d'identité d'une story exportée", () => {
     expect(texts(ops).map((op) => op.text)).toEqual(['WN', 'Windie Nh', '@windie']);
   });
 
-  test("le point de présence est posé sur le bord bas-droit de l'avatar, à 22 % de son diamètre, cerclé d'un liseré sombre", () => {
+  test("le point de présence est posé sur le bord bas-droit de l'avatar, à la taille que la loi des ornements lui donne à l'écran, cerclé d'un liseré sombre", () => {
     const { canvas, ops } = recordingCanvas(720, 1280);
     paintIntroCard(canvas, identityWith({ presenceDotHex: '#34D399' }), NO_IMAGES);
     const side = 720 * 0.28;
@@ -145,8 +146,10 @@ describe("l'intro d'identité d'une story exportée", () => {
     const dot = discs.find((op) => op.style === '#34D399');
     const rim = discs.find((op) => op.style.startsWith('rgba(0, 0, 0'));
     expect(dot).toBeDefined();
-    expect(Number(dot?.font) * 2).toBeCloseTo(side * 0.22, 5);
-    expect(Number(rim?.font)).toBeGreaterThan(Number(dot?.font));
+    const unit = 720 / 390;
+    const law = resolveAvatarAdornments({ nominal: side / unit });
+    expect(Number(dot?.font) * 2).toBeCloseTo(law.presence.diameter * unit, 5);
+    expect(Number(rim?.font) - Number(dot?.font)).toBeCloseTo(law.rim * unit, 5);
     const centre = { x: 360, y: 640 - side * 0.9 + side / 2 };
     expect(dot?.x).toBeGreaterThan(centre.x);
     expect(dot?.y).toBeGreaterThan(centre.y);

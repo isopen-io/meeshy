@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
@@ -106,21 +106,82 @@ describe('ce que porte un avatar a la même taille avec ou sans contour (#22621)
 });
 
 /**
- * AUCUN RATIO LOCAL NE REVIENT — les composants qui dessinent ce que porte l'avatar lisent `resolveAvatarAdornments`.
- * Un `size * 0.x` qui y reparaît est une seconde loi : la garde le nomme.
+ * AUCUN RATIO LOCAL NE REVIENT, NULLE PART DANS L'APPLICATION (#22621).
+ *
+ * Les hôtes gardés ne sont pas une liste : ils sont DÉRIVÉS. Tout fichier de `src/` qui pose un marqueur de badge
+ * d'avatar (`data-presence=`, `data-mood=`, `data-avatar-battery`…) ou qui lit la couleur de présence EST un hôte, et
+ * un hôte lit la loi : un `size * 0.x` qui y paraît est une seconde loi, que la garde nomme. Un fichier neuf qui
+ * dessine son propre point entre donc dans la garde sans que personne ne l'y inscrive.
  */
-describe('aucun composant de badge d’avatar ne redéclare un ratio de taille (#22621)', () => {
-  const HOSTS = ['avatar.tsx', 'battery-glyph.tsx', 'phone-reachability-glyph.tsx', 'avatar-circle-badge.tsx', 'listening-orbit.tsx'] as const;
-  const LOCAL_RATIO = /\b(?:size|nominal|avatarSize)\s*\*\s*0?\.\d+/g;
-  /** Ce qui n'est pas un badge : la taille des initiales, et le contour d'humeur (épaisseur de trait). */
-  const ALLOWED: Readonly<Record<string, readonly string[]>> = { 'avatar.tsx': ['size * 0.38', 'size * 0.07'] };
+const SRC = join(HERE, '..');
+const BADGE_MARKERS = /data-presence=|data-mood=|data-self-mood|data-avatar-battery|data-avatar-circle|data-listening-orbit|data-avatar-phone|presenceDotHex|PRESENCE_HEX/;
+const LOCAL_RATIO = /\b(?:size|nominal|avatarSize|side|badge|diameter)\s*\*\s*0?\.\d+/g;
+const READS_THE_LAW = /resolveAvatarAdornments|AVATAR_ADORNMENT_LAW|railMoodBadge|lib\/view\/listening-orbit/;
 
-  HOSTS.forEach((file) => {
-    test(file, () => {
-      const source = readFileSync(join(HERE, file), 'utf8');
-      const found = (source.match(LOCAL_RATIO) ?? []).filter((hit) => !(ALLOWED[file] ?? []).includes(hit));
-      expect(found).toEqual([]);
-    });
+/** Un marqueur homonyme qui n'est pas un badge d'avatar : dit pourquoi, fichier par fichier. */
+const NOT_A_BADGE_HOST: Readonly<Record<string, string>> = {
+  'components/kit/meeshy-glass-pill.tsx': '`data-presence` y dit si la PILULE est montée ou rangée, pas la présence d’une personne',
+  'lib/export/scene/scene-export-branding-identity.ts': 'résout la COULEUR du point servi ; sa géométrie est peinte par scene-export-branding-paint.ts',
+};
+
+/** Ce qui, dans un hôte, multiplie une taille sans être un badge : extrait exact et raison. */
+const NOT_A_BADGE_RATIO: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'components/avatar.tsx': {
+    'size * 0.38': 'le corps des initiales',
+    'size * 0.07': 'l’épaisseur du contour d’humeur, un trait et non une taille de badge',
+  },
+  'components/story-rail-self-tile.tsx': {
+    'badge * 0.5': 'le glyphe « + » de la pastille Créer, qui n’est pas un ornement de la loi',
+  },
+  'lib/export/scene/scene-export-branding-paint.ts': {
+    'side * 0.38': 'le corps des initiales sur la toile',
+    'side * 0.9': 'la mise en page de la carte d’identité (avatar, puis nom)',
+    'size * 0.3': 'l’écart entre le nom et le logo du cercle, en corps de police',
+    'size * 0.7': 'la ligne de base du mot « meeshy » sous le logo, en corps de police',
+  },
+};
+
+const sourcesUnder = (directory: string): readonly string[] =>
+  readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return sourcesUnder(path);
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+
+const badgeHosts = (): readonly { readonly file: string; readonly source: string }[] =>
+  sourcesUnder(SRC)
+    .map((path) => ({ file: relative(SRC, path).split(sep).join('/'), source: readFileSync(path, 'utf8') }))
+    .filter(({ file, source }) => BADGE_MARKERS.test(source) && NOT_A_BADGE_HOST[file] === undefined);
+
+const localRatiosIn = (file: string, source: string): readonly string[] =>
+  (source.match(LOCAL_RATIO) ?? []).filter((hit) => NOT_A_BADGE_RATIO[file]?.[hit] === undefined);
+
+describe('aucun hôte de badge d’avatar ne redéclare un ratio de taille (#22621)', () => {
+  const hosts = badgeHosts();
+
+  test('les hôtes sont dérivés de leurs marqueurs : les composants de la loi, le rail et la toile d’export en sont', () => {
+    const files = hosts.map((host) => host.file);
+    const expected = [
+      'components/avatar.tsx',
+      'components/battery-glyph.tsx',
+      'components/phone-reachability-glyph.tsx',
+      'components/avatar-circle-badge.tsx',
+      'components/listening-orbit.tsx',
+      'components/story-rail.tsx',
+      'components/story-rail-self-tile.tsx',
+      'lib/export/scene/scene-export-branding-paint.ts',
+    ];
+    expect(expected.filter((file) => !files.includes(file))).toEqual([]);
+  });
+
+  test('aucun hôte ne multiplie une taille d’avatar par un ratio local', () => {
+    const offenders = hosts.flatMap(({ file, source }) => localRatiosIn(file, source).map((hit) => `${file} : ${hit}`));
+    expect(offenders).toEqual([]);
+  });
+
+  test('chaque hôte lit la loi, directement ou par un composant qui la lit', () => {
+    const blind = hosts.filter(({ source }) => !READS_THE_LAW.test(source)).map((host) => host.file);
+    expect(blind).toEqual([]);
   });
 
   test('la géométrie de l’orbite lit la loi', () => {
@@ -129,8 +190,21 @@ describe('aucun composant de badge d’avatar ne redéclare un ratio de taille (
     expect(source).toContain('resolveAvatarAdornments');
   });
 
-  test('les hôtes existent encore là où la garde les cherche', () => {
-    const present = readdirSync(HERE);
-    expect(HOSTS.filter((file) => !present.includes(file))).toEqual([]);
+  test('la garde PEUT tomber : un point dessiné à la main, avec son ratio, est nommé', () => {
+    const rogue = '<span data-presence="online" style={{ width: size * 0.3 }} />';
+    expect(BADGE_MARKERS.test(rogue)).toBe(true);
+    expect(localRatiosIn('components/rogue.tsx', rogue)).toEqual(['size * 0.3']);
+    expect(READS_THE_LAW.test(rogue)).toBe(false);
+  });
+
+  test('aucune exemption ne survit à ce qu’elle exemptait', () => {
+    const stale = [
+      ...Object.keys(NOT_A_BADGE_HOST).filter((file) => !BADGE_MARKERS.test(readFileSync(join(SRC, file), 'utf8'))),
+      ...Object.entries(NOT_A_BADGE_RATIO).flatMap(([file, hits]) => {
+        const source = readFileSync(join(SRC, file), 'utf8');
+        return Object.keys(hits).filter((hit) => !source.includes(hit)).map((hit) => `${file} : ${hit}`);
+      }),
+    ];
+    expect(stale).toEqual([]);
   });
 });
