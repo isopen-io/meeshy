@@ -24,8 +24,10 @@ final class StickerSheetVitrineLinkTests: XCTestCase {
     }
 
     func test_laConversationOffreLaVitrineEtLaSceneNon() throws {
-        let conversation = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationLayers/ConversationComposerLayers.swift"))
-        XCTAssertTrue(conversation.contains("StickerSheetDestination(diesCut: true, leadsToVitrine: true)"))
+        let feuille = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationLayers/ConversationComposerLayers.swift"))
+        XCTAssertTrue(feuille.contains("ConversationStickerDestination.make"))
+        let conversation = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift"))
+        XCTAssertTrue(conversation.contains("StickerSheetDestination(diesCut: true, leadsToVitrine: true, onChoice: onChoice)"))
         let scene = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Composer/MeeshyComposerHost+Pickers.swift"))
         XCTAssertTrue(scene.contains("StickerSheetDestination(diesCut: false)"))
         XCTAssertFalse(scene.contains("leadsToVitrine: true"))

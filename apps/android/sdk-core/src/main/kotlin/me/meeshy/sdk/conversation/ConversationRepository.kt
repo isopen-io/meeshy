@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import me.meeshy.core.database.MeeshyDatabase
@@ -67,6 +68,7 @@ import me.meeshy.sdk.sync.SyncDeltaFetching
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 
 @Singleton
 class ConversationRepository @Inject constructor(
@@ -133,11 +135,19 @@ class ConversationRepository @Inject constructor(
     /**
      * Cache-first single conversation: the Room row written by the list sync,
      * decoded on the fly. Emits null until the conversation is cached.
+     *
+     * #22542 — an open thread watches its conversation through a dozen collectors on the main thread, and
+     * every write to the table wakes them all: the row decodes off the collecting thread, and a row
+     * rewritten with the same payload (a `cachedAt` bump) is not decoded again.
      */
     fun conversationStream(id: String): Flow<ApiConversation?> =
-        conversationDao.observeById(id).map { row ->
-            row?.let { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }?.also(openingMemory::rememberConversation)
-        }
+        conversationDao.observeById(id)
+            .map { it?.payload }
+            .distinctUntilChanged()
+            .map { payload ->
+                payload?.let { MeeshyApi.json.decodeFromString<ApiConversation>(it) }?.also(openingMemory::rememberConversation)
+            }
+            .flowOn(Dispatchers.Default)
 
     /**
      * Local-only cached conversations — a plain Room read with **no** network
