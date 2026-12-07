@@ -53,6 +53,7 @@ internal class BubbleMemoCache {
     var buildInvocations: Int = 0
         private set
 
+    @Synchronized
     fun build(
         local: LocalMessage,
         currentUser: MeeshyUser?,
@@ -116,6 +117,7 @@ internal class BubbleMemoCache {
      * paged out) — keeps the cache bounded to what [ChatViewModel] currently
      * renders rather than growing for the life of the screen.
      */
+    @Synchronized
     fun retain(liveMessageIds: Set<String>) {
         entries = entries.filterKeys { it in liveMessageIds }
     }
