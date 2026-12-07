@@ -61,9 +61,9 @@ function useDecorFit(ring: AvatarRingDesign, box: number, room: number, decor: b
   return ringDecorFit({ box, reach: ring.decor.reach, room });
 }
 
-type BoxProps = { readonly ring: AvatarRingDesign; readonly box: number; readonly room: number; readonly decor: boolean; readonly className: string; readonly children: ReactNode };
+type BoxProps = { readonly ring: AvatarRingDesign; readonly box: number; readonly room: number; readonly decor: boolean; readonly className: string; readonly children: ReactNode; readonly overlay?: ReactNode };
 
-function RingBox({ ring, box, room, decor, className, children }: BoxProps) {
+function RingBox({ ring, box, room, decor, className, children, overlay }: BoxProps) {
   const fit = useDecorFit(ring, box, room, decor);
   const style: CSSProperties = { width: box, height: box };
   if (ring.decor === undefined || fit === null) {
@@ -72,6 +72,7 @@ function RingBox({ ring, box, room, decor, className, children }: BoxProps) {
         <RingArt ring={ring} size={box} />
         <PackLottieLayer lottie={ring.lottie} />
         {children}
+        <RingOverlay overlay={overlay} />
       </span>
     );
   }
@@ -91,6 +92,7 @@ function RingBox({ ring, box, room, decor, className, children }: BoxProps) {
       <RingDecorLayer decor={ring.decor} fit={fit} side="back" />
       {inner}
       <RingDecorLayer decor={ring.decor} fit={fit} side="front" />
+      <RingOverlay overlay={overlay} />
     </span>
   );
 }
@@ -100,6 +102,19 @@ function RingBox({ ring, box, room, decor, className, children }: BoxProps) {
  * `decor` : `false` retire les films illustrés et garde l'anneau fixe — réservé à la cellule de frappe (#16114).
  */
 type RingProps = { readonly size: number; readonly room?: number; readonly decor?: boolean; readonly children: ReactNode };
+
+/**
+ * Ce que l'avatar PORTE (présence, humeur, cercle, batterie, écoute) : posé par le cadre AU-DESSUS de ses films, à
+ * l'échelle de l'empreinte — jamais réduit avec le visage, jamais sous un masque (#22621).
+ */
+function RingOverlay({ overlay }: { readonly overlay: ReactNode }) {
+  if (overlay === undefined || overlay === null) return null;
+  return (
+    <span data-avatar-adornments="" className="pointer-events-none absolute inset-0 block" style={{ zIndex: 2 }}>
+      {overlay}
+    </span>
+  );
+}
 
 export function AvatarRing({ ring, size, room = 0, decor = true, children }: RingProps & { readonly ring: AvatarRingDesign | null }) {
   if (ring === null) return <>{children}</>;
@@ -123,9 +138,9 @@ export const ringedAvatarSize = (footprint: number, hasStoryRing: boolean): numb
   return Math.max(1, hasStoryRing ? hole - railRingBox(0) : hole);
 };
 
-export function AvatarRingFrame({ ring, size, room = 0, decor = true, children }: RingProps & { readonly ring: AvatarRingDesign }) {
+export function AvatarRingFrame({ ring, size, room = 0, decor = true, overlay, children }: RingProps & { readonly ring: AvatarRingDesign; readonly overlay?: ReactNode }) {
   return (
-    <RingBox ring={ring} box={size} room={room} decor={decor} className="relative inline-grid shrink-0 place-items-center">
+    <RingBox ring={ring} box={size} room={room} decor={decor} overlay={overlay} className="relative inline-grid shrink-0 place-items-center">
       {children}
     </RingBox>
   );

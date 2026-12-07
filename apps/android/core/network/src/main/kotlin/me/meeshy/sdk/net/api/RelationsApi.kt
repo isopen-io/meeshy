@@ -13,6 +13,8 @@ import me.meeshy.sdk.model.relation.RelationRitualBody
 import me.meeshy.sdk.model.relation.RelationRitualStep
 import me.meeshy.sdk.model.relation.RelationsConfig
 import me.meeshy.sdk.model.relation.SharedLocationOwnSnapshotWire
+import me.meeshy.sdk.model.relation.SharedLocationRequestAck
+import me.meeshy.sdk.model.relation.SharedLocationRequestBody
 import me.meeshy.sdk.model.relation.SharedLocationSnapshotWire
 import me.meeshy.sdk.net.routes.ApiRoutesRelations
 import retrofit2.http.Body
@@ -88,6 +90,16 @@ interface RelationsApi {
      */
     @GET(ApiRoutesRelations.LOCATIONS_MINE)
     suspend fun ownSharedLocation(): ApiResponse<SharedLocationOwnSnapshotWire>
+
+    /**
+     * « Demander à prolonger » / « Redemander » (#19204, #22646) : `{ kind: 'extend' | 'reask' }`, adressée à l'émetteur
+     * [userId]. Dès Ami ; une par paire et par fenêtre ; rien ne change tant qu'il ne partage pas lui-même.
+     */
+    @POST(ApiRoutesRelations.BY_USER_ID_LOCATION_REQUEST)
+    suspend fun requestLocation(
+        @Path("userId") userId: String,
+        @Body body: SharedLocationRequestBody,
+    ): ApiResponse<SharedLocationRequestAck>
 
     /** Les niveaux, leurs libellés des sept langues et leurs icônes. */
     @GET(ApiRoutesRelations.CONFIG)

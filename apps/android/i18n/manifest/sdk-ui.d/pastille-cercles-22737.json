@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "friends_attention_level_request",
+          "status": "android-only"
+        },
+        {
+          "androidName": "friends_attention_level_eligible",
+          "status": "android-only"
+        },
+        {
+          "androidName": "friends_attention_friend_request",
+          "status": "android-only"
+        },
+        {
+          "androidName": "friends_attention_acquaintance",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

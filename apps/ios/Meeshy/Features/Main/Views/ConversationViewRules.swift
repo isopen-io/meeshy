@@ -50,6 +50,21 @@ enum ConversationViewRules {
         isComposing ? current : composerHeight
     }
 
+    /// Hauteur du composeur À L'INSTANT, clavier levé compris (la marge basse
+    /// de la fenêtre n'existe plus sous un clavier). Elle ne sert qu'à garder
+    /// le bouton « ⌄ » hors du composeur — jamais à `composerHeight`.
+    static func liveComposerHeight(contentHeight: CGFloat, keyboardHeight: CGFloat, safeAreaBottom: CGFloat) -> CGFloat {
+        contentHeight + (keyboardHeight == 0 ? safeAreaBottom : 0)
+    }
+
+    /// **Le bouton « ⌄ » ne recouvre jamais le composeur.** L'ancrage gelé
+    /// pendant la rédaction tient tant que le composeur reste dessous ; quand
+    /// la bande au-dessus de la barre le fait grandir, le bouton se pose
+    /// au-dessus d'elle.
+    static func scrollButtonClearance(anchor: CGFloat, liveComposerHeight: CGFloat) -> CGFloat {
+        max(anchor, liveComposerHeight)
+    }
+
     /// Loi commune (`ScrollMotion`) : une vue en mouvement ne montre pas ses
     /// boutons d'action. Pendant le défilement de la liste, les boutons
     /// d'appel et de recherche s'effacent ; le header lui-même — retour,
@@ -161,4 +176,25 @@ enum ConversationViewRules {
 
     private static let sectionLookup: [String: ConversationSection] =
         Dictionary(uniqueKeysWithValues: ConversationSection.allSections.map { ($0.id, $0) })
+}
+
+/// L'ancrage du bouton « ⌄ » : `resting` gelé pendant la rédaction
+/// (`resolvedScrollButtonAnchor`), `live` la hauteur du composeur à l'instant.
+/// Le bouton se pose sur le plus haut des deux — jamais sur la bande.
+struct ConversationScrollButtonAnchor: Equatable {
+    var resting: CGFloat = 130
+    var live: CGFloat = 0
+
+    var bottom: CGFloat {
+        ConversationViewRules.scrollButtonClearance(anchor: resting, liveComposerHeight: live)
+    }
+
+    mutating func measure(contentHeight: CGFloat, keyboardHeight: CGFloat, safeAreaBottom: CGFloat, isComposing: Bool) {
+        live = ConversationViewRules.liveComposerHeight(
+            contentHeight: contentHeight, keyboardHeight: keyboardHeight, safeAreaBottom: safeAreaBottom)
+        guard let height = ConversationViewRules.resolvedComposerHeight(
+            contentHeight: contentHeight, keyboardHeight: keyboardHeight, safeAreaBottom: safeAreaBottom) else { return }
+        resting = ConversationViewRules.resolvedScrollButtonAnchor(
+            current: resting, composerHeight: height, isComposing: isComposing)
+    }
 }

@@ -29,6 +29,9 @@ const TEXT_ID = '66f0c0ffee0000000000c0de';
 const carte = (face: OgCard['face'], o: Partial<OgCard> = {}): OgCard => ({
   seedId: o.seedId ?? TEXT_ID,
   authorName: o.authorName ?? 'Amani Diallo',
+  authorAvatar: o.authorAvatar ?? null,
+  authorMood: o.authorMood ?? null,
+  authorRing: o.authorRing ?? null,
   kindLabel: o.kindLabel ?? 'Publication',
   face
 });

@@ -18,6 +18,7 @@ import type { DataSource } from './config';
 import { dailyGestureLimitOf, dailyGestureLimitText, type DailyGestureLimit } from './daily-gesture-limit';
 import type { ApiResult, HttpTransport } from './http';
 import { outcomeOf } from './outcome';
+import { writeCardLiked } from './story-card-sync';
 import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
 
 /**
@@ -105,6 +106,9 @@ function applyStoryReactionEverywhere(
   queryClient.setQueryData<StoryFeedPost>(storyPostQueryKey(change.storyId), (data) =>
     data === undefined ? data : toggleStoryReaction(data, change),
   );
+  /* …et la CARTE qui la cite dans une conversation (#22630, `story-card-sync.ts`). */
+  const known = knownStory(queryClient, change.storyId);
+  if (known !== undefined) writeCardLiked(queryClient, { storyId: change.storyId, on: (known.currentUserReactions ?? []).length > 0 });
 }
 
 const newClientMutationId = (): string => newClientMessageId().replace(/^cid_/, 'cmid_');

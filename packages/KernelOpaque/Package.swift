@@ -12,7 +12,28 @@
 // `MeeshySDK` parle au protocole `KernelOpaqueClient`, et l'app branche
 // `NativeKernelOpaqueClient` (ce paquet) une fois la somme reportée ci-dessous.
 
+import Foundation
 import PackageDescription
+
+// #22695 — RECETTE LOCALE : `apps/ios/scripts/kernel-local.sh` copie un
+// XCFramework construit sur le poste dans `.local/` (ignoré par git). Il prime
+// sur la release À CONDITION que le manifeste soit réévalué : le cache de
+// manifestes de SwiftPM ne voit pas ce dossier, et kernel-local.sh le purge à
+// chaque bascule (sans lui, la bascule reste sans effet). La CI et la production
+// n'ont jamais ce dossier, et la voie d'archive de fastlane refuse de partir
+// quand il existe (`refuse_local_kernel_client!`).
+let localFFI = ".local/KernelOpaqueFFI.xcframework"
+let hasLocalFFI = FileManager.default.fileExists(
+    atPath: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(localFFI).path
+)
+let ffi: Target = hasLocalFFI
+    ? .binaryTarget(name: "KernelOpaqueFFI", path: localFFI)
+    : .binaryTarget(
+        name: "KernelOpaqueFFI",
+        url: "https://github.com/isopen-io/meeshy/releases/download/kernel-opaque-ffi-v0.1.0/KernelOpaqueFFI.xcframework.zip",
+        // À remplacer par la ligne « checksum: » du workflow kernel-opaque-ffi.yml.
+        checksum: "0000000000000000000000000000000000000000000000000000000000000000"
+    )
 
 let package = Package(
     name: "KernelOpaque",
@@ -21,12 +42,7 @@ let package = Package(
         .library(name: "KernelOpaque", targets: ["KernelOpaque"])
     ],
     targets: [
-        .binaryTarget(
-            name: "KernelOpaqueFFI",
-            url: "https://github.com/isopen-io/meeshy/releases/download/kernel-opaque-ffi-v0.1.0/KernelOpaqueFFI.xcframework.zip",
-            // À remplacer par la ligne « checksum: » du workflow kernel-opaque-ffi.yml.
-            checksum: "0000000000000000000000000000000000000000000000000000000000000000"
-        ),
+        ffi,
         .target(
             name: "KernelOpaque",
             dependencies: ["KernelOpaqueFFI"],

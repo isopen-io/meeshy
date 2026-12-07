@@ -43,11 +43,14 @@ struct UnifiedMapPersonCardRow: View {
     /// Les fiches montées ont changé : l'hôte suit leurs signaux servis, et ne géocode qu'elles.
     let onMounted: (Set<String>) -> Void
     let handlers: (String) -> UnifiedMapCardHandlers
+    /// Le talkie de l'écran, partagé avec les épingles : un seul pour toute la carte.
+    @ObservedObject var talkie: TalkieSender
 
-    @StateObject private var talkie = TalkieSender()
     @StateObject private var calm = UnifiedMapCardRowCalm()
     /// La hauteur commune : celle de la plus haute fiche montée (elle suit Dynamic Type).
     @State private var measuredHeight: CGFloat = 0
+    /// La rangée tirée vers le bas : elle suit le doigt, et revient si on relâche avant les trois quarts.
+    @State private var pull: Double = 0
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -83,6 +86,8 @@ struct UnifiedMapPersonCardRow: View {
             }
         }
         .frame(height: cardHeight)
+        .offset(y: CGFloat(pull))
+        .opacity(1 - 0.4 * UnifiedMapPull.progress(offset: pull))
         .onPreferenceChange(UnifiedMapCardHeightKey.self) { measuredHeight = $0 }
         .simultaneousGesture(dismissGesture)
         .adaptiveOnChange(of: mounted, initial: true) { _, now in onMounted(now) }
@@ -154,12 +159,20 @@ struct UnifiedMapPersonCardRow: View {
         withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
     }
 
+    /// Tirer vers le bas : la rangée suit le doigt ; relâchée au-delà des trois quarts, elle rend la main, sinon elle
+    /// revient.
     private var dismissGesture: some Gesture {
-        DragGesture(minimumDistance: 24).onEnded { value in
-            guard UnifiedMapCardRow.dismisses(translationX: Double(value.translation.width),
-                                              translationY: Double(value.translation.height)) else { return }
-            onDismiss()
-        }
+        DragGesture(minimumDistance: 24, coordinateSpace: .global)
+            .onChanged { value in
+                pull = UnifiedMapPull.offset(translationX: Double(value.translation.width),
+                                             translationY: Double(value.translation.height))
+            }
+            .onEnded { _ in
+                let commits = UnifiedMapPull.commits(offset: pull)
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { pull = 0 }
+                guard commits else { return }
+                onDismiss()
+            }
     }
 }
 

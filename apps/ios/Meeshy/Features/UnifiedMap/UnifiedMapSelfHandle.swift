@@ -12,6 +12,9 @@ struct UnifiedMapSelfHandle: View {
 
     static let avatarSize: CGFloat = 28
     private var theme: ThemeManager { ThemeManager.shared }
+    /// La poignée tirée vers le haut : elle suit le doigt, et revient si on relâche avant les trois quarts.
+    @State private var pull: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: onOpen) {
@@ -36,10 +39,18 @@ struct UnifiedMapSelfHandle: View {
             .meeshyGlass(in: Capsule(), tone: .theme)
         }
         .buttonStyle(.plain)
-        .simultaneousGesture(DragGesture(minimumDistance: MeeshySpacing.lg).onEnded { drag in
-            guard drag.translation.height < -UnifiedMapSelfCard.foldDistance else { return }
-            onOpen()
-        })
+        .offset(y: CGFloat(-pull))
+        .simultaneousGesture(DragGesture(minimumDistance: MeeshySpacing.lg, coordinateSpace: .global)
+            .onChanged { drag in
+                pull = UnifiedMapPull.offset(translationX: Double(drag.translation.width),
+                                             translationY: Double(-drag.translation.height))
+            }
+            .onEnded { _ in
+                let commits = UnifiedMapPull.commits(offset: pull)
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { pull = 0 }
+                guard commits else { return }
+                onOpen()
+            })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(UnifiedMapSelfCopy.title), \(status)")
         .accessibilityHint(UnifiedMapSelfCopy.open)

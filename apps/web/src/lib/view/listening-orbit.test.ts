@@ -22,10 +22,11 @@ describe('la géométrie de l’orbite', () => {
     expect(orbitSide(44)).toBe(82);
   });
 
-  test('la police suit 17 % du diamètre, arrondie, jamais sous 8', () => {
+  test('la police suit 17 % du diamètre, arrondie, jamais sous 8, et s’amortit sur un grand avatar (#22621)', () => {
     expect(orbitFontSize(30)).toBe(8);
     expect(orbitFontSize(56)).toBe(10);
-    expect(orbitFontSize(90)).toBe(15);
+    expect(orbitFontSize(90)).toBe(12);
+    expect(orbitFontSize(200)).toBe(14);
   });
 
   test('le pied des lettres passe au-delà de l’anneau de story : rayon = avatar/2 + 3 + 2,5 + 1,5 + police/2', () => {

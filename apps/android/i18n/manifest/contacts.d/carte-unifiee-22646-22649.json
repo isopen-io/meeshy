@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.key.nextPerson",
+          "androidName": "map_card_next_person",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.key.previousPerson",
+          "androidName": "map_card_previous_person",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.notice.offline",
+          "androidName": "map_notice_offline",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.notice.people",
+          "androidName": "map_notice_people",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.notice.publications",
+          "androidName": "map_notice_publications",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.notice.retry",
+          "androidName": "map_notice_retry",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.ask.asked",
+          "androidName": "map_rail_asked",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.rail.ended",
+          "androidName": "map_rail_ended",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.rail.handle",
+          "androidName": "map_rail_handle",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.ask.reask",
+          "androidName": "map_rail_reask",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.fromMe",
+          "androidName": "map_zone_from_me",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.fromMeApprox",
+          "androidName": "map_zone_from_me_about",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.fromZone",
+          "androidName": "map_zone_from_zone",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.fromZoneApprox",
+          "androidName": "map_zone_from_zone_about",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.headline.mixed",
+          "androidName": "map_zone_headline_mixed",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.headline.post",
+          "androidName": "map_zone_headline_post",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.headline.reel",
+          "androidName": "map_zone_headline_reel",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.headline.story",
+          "androidName": "map_zone_headline_story",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.tab.blood",
+          "androidName": "map_zone_tab_blood",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.tab.close",
+          "androidName": "map_zone_tab_close",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.tab.friends",
+          "androidName": "map_zone_tab_friends",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.tab.publications",
+          "androidName": "map_zone_tab_publications",
+          "status": "candidate"
+        }
+      ]
+    }
+  }
+}
