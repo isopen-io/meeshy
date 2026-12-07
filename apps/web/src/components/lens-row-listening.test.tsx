@@ -12,8 +12,8 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { LensRow, type LensRowProps } from './lens-row';
 
 /**
- * **DANS LA LISTE, CE QU'ÉCOUTE UN PROCHE DÉFILE SUR SON AVATAR** (#16733) — iso
- * `ConversationRowAvatar` (iOS, #17083) : la rangée d'un DIRECT porte le bandeau
+ * **DANS LA LISTE, CE QU'ÉCOUTE UN PROCHE TOURNE AUTOUR DE SON AVATAR** (#16733) — iso
+ * `ConversationRowAvatar` (iOS, #17083) : la rangée d'un DIRECT porte l'orbite
  * de l'en-tête et de la fiche, au détail que le serveur a servi à ce lecteur
  * (la catégorie pour un Proche, « titre · origine » pour un Sang). Un groupe
  * n'en porte jamais. Le lecteur d'écran l'entend dans la ligne, une fois.
@@ -101,10 +101,10 @@ afterEach(() => {
 });
 
 describe('l’écoute d’un Proche sur l’avatar de la rangée (#16733)', () => {
-  test('un Proche : la catégorie servie défile sur l’avatar du direct', () => {
+  test('un Proche : la catégorie servie tourne autour de l’avatar du direct', () => {
     listens();
     const html = row();
-    expect(html).toContain('data-listening-band');
+    expect(html).toContain('data-listening-orbit');
     expect(html).toContain('🎵 Écoute de la musique');
   });
 
@@ -115,23 +115,23 @@ describe('l’écoute d’un Proche sur l’avatar de la rangée (#16733)', () =
     expect(html).not.toContain('Écoute de la musique');
   });
 
-  test('rien de servi : ni bandeau, ni phrase', () => {
+  test('rien de servi : ni orbite, ni phrase', () => {
     const html = row();
-    expect(html).not.toContain('data-listening-band');
+    expect(html).not.toContain('data-listening-orbit');
     expect(html).not.toContain('En ce moment');
   });
 
   test('un groupe ne porte jamais l’écoute d’un membre', () => {
     listens({ title: 'Clair de lune', source: 'Spotify' });
     const html = row({ conversation: conversation('group') });
-    expect(html).not.toContain('data-listening-band');
+    expect(html).not.toContain('data-listening-orbit');
     expect(html).not.toContain('Clair de lune');
   });
 
-  test('le lecteur d’écran l’entend dans la ligne, une seule fois, le bandeau restant décoratif', () => {
+  test('le lecteur d’écran l’entend dans la ligne, une seule fois, l’orbite restant décorative', () => {
     listens({ title: 'Clair de lune', source: 'Spotify' });
     const html = row();
-    expect(html).toMatch(/data-listening-band="" aria-hidden="true"/);
+    expect(html).toMatch(/data-listening-orbit="" aria-hidden="true"/);
     const primary = html.slice(html.indexOf('data-row-primary'));
     expect(primary).toContain('<span data-listening-spoken="" class="sr-only">En ce moment : Clair de lune · Spotify</span>');
     expect(primary.split('En ce moment').length - 1).toBe(1);

@@ -168,14 +168,13 @@ extension UniversalComposerBar {
 
     @ViewBuilder
     private var quickEmojiButtons: some View {
-        // Trois et demi visibles, le reste au défilement (#10842). Défilement
-        // MAIN — mesuré au simulateur, un `ScrollView` posé ici ne défilait
-        // pas dans la conversation (les glissés arrivaient, la vue ne bougeait
-        // pas). Le glissé est prioritaire dès 8 pt : un émoji survolé au
-        // relâcher ne part jamais.
+        // Trois et demi visibles, le reste au défilement (#10842). Défilement MAIN — un `ScrollView`
+        // posé ici ne défilait pas dans la conversation (mesuré au simulateur). Le glissé est
+        // prioritaire dès 8 pt : un émoji survolé au relâcher ne part jamais.
         let emojis = QuickEmojiGrid.row(quickSendEmojis)
+        let contentOffset = QuickEmojiExpansion.contentOffset(scroll: quickEmojiLiveScroll, bandWidth: quickEmojiBandWidth, restingWidth: Self.quickEmojiSlotWidth)
         HStack(spacing: QuickEmojiGrid.spacing) {
-            ForEach(emojis, id: \.self) { emoji in
+            ForEach(Array(emojis.enumerated()), id: \.element) { index, emoji in
                 Button {
                     guard QuickEmojiArrivalGuard.acceptsTap(arrivedAt: quickEmojiArrivedAt, now: Date()) else { return }
                     sendQuickEmoji(emoji)
@@ -204,12 +203,12 @@ extension UniversalComposerBar {
                     showQuickEmojiPicker = true
                 }
                 .accessibilityIdentifier(MeeshyA11yID.composerQuickEmoji)
+                .accessibilityHidden(!QuickEmojiGrid.isVisible(index: index, contentOffset: contentOffset, bandWidth: quickEmojiBandWidth))
             }
         }
         .padding(.horizontal, QuickEmojiGrid.inset)
         .fixedSize()
-        .offset(x: QuickEmojiExpansion.contentOffset(scroll: quickEmojiLiveScroll, bandWidth: quickEmojiBandWidth,
-                                                     restingWidth: Self.quickEmojiSlotWidth))
+        .offset(x: contentOffset)
         .frame(width: quickEmojiBandWidth, height: QuickEmojiGrid.rowHeight, alignment: .leading)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
         .contentShape(Rectangle())
@@ -228,6 +227,7 @@ extension UniversalComposerBar {
                     }
                 }
         )
+        .modifier(QuickEmojiBandAccessibility(scroll: $quickEmojiScroll, itemCount: emojis.count))
         .adaptiveLiquidGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
         // La rangée revient à l'emplacement même du bouton d'envoi : le second
         // appui d'un double appui sur « Envoyer » tombe sur elle (#7985).

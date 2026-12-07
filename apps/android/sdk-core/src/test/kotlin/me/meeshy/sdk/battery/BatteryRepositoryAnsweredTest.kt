@@ -44,7 +44,7 @@ class BatteryRepositoryAnsweredTest {
     }
 
     private fun state(userId: String = "u2", level: Int = 64, at: Long = 0L) =
-        BatteryState(userId, BatteryPhase.OK, level, charging = false, lowPower = false, estimatedMinutes = null, measuredAtMillis = at, deviceLabel = null)
+        BatteryState(userId, BatteryPhase.LOW, level, charging = false, lowPower = false, estimatedMinutes = null, measuredAtMillis = at, deviceLabel = null)
 
     @Test
     fun `une reconnexion qui rattrape les episodes n'efface pas le niveau repondu`() = runTest {

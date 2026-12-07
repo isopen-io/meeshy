@@ -3,6 +3,12 @@ import type { ComposerAttachCatalogSlice } from './catalog-fr-composer-attach';
 /** The composer's attachment drawer and « Mes stickers » (#7938) — see `catalog-fr-composer-attach.ts`. */
 const arComposerAttach = {
   'composer.attach.group': 'أنواع المرفقات',
+  'composer.refused.right': '«{name}»: لا يمكنك إرسال هذا النوع من المرفقات هنا',
+  'composer.refused.tooLarge': '«{name}» يتجاوز {max} ميغابايت، وهو أثقل من أن يُرسل',
+  'composer.refused.count': 'لا أكثر من {max} مرفقات في الرسالة',
+  'composer.refused.duplicate': '«{name}» مرفق بالفعل، فالملف نفسه لا يُرسل مرتين',
+  'composer.attach.count.one': '{count} مرفق',
+  'composer.attach.count.other': '{count} مرفقات',
   'composer.attach.photo': 'الصور',
   'composer.attach.photo.action': 'اختيار صور',
   'composer.attach.camera': 'الكاميرا',

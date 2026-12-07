@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_drawer_tab_recents">الأحدث</string>
+    <string name="composer_drawer_tab_emoji">إيموجي</string>
+    <string name="composer_drawer_tab_plus">المزيد</string>
+    <string name="composer_drawer_tabs">علامات تبويب الدرج</string>
+    <plurals name="composer_plus_badge_count">
+        <item quantity="zero">%1$d مرفق</item>
+        <item quantity="one">%1$d مرفق</item>
+        <item quantity="two">%1$d مرفقان</item>
+        <item quantity="few">%1$d مرفقات</item>
+        <item quantity="many">%1$d مرفقًا</item>
+        <item quantity="other">%1$d مرفق</item>
+    </plurals>
+</resources>
