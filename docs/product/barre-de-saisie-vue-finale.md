@@ -43,14 +43,14 @@
 | # | Écran | Capture | Ce qu'il fixe |
 |---|---|---|---|
 | 1 | Repos | [`vues/Main.png`](barre-de-saisie-vue-finale/vues/Main.png) | deux rangées ; caméra en haut à droite ; micro dans le champ, (@) juste avant (FR) ; un sticker (le plus récent) à droite du champ |
-| 2 | Écriture | [`vues/Ecriture.png`](barre-de-saisie-vue-finale/vues/Ecriture.png) | bande d'emojis tirés du texte (loi 9) ; protection armée rappelée par la seule couleur de l'outil ; sticker suggéré ; envoi |
+| 2 | Écriture | [`vues/Ecriture.png`](barre-de-saisie-vue-finale/vues/Ecriture.png) | bande d'emojis tirés du texte (loi 9) ; protection armée rappelée par la seule couleur de l'outil ; sticker suggéré ; Retour envoie (décision 16 — la capture montre encore l'ancien bouton) |
 | 3 | Mentions | [`vues/Mentions.png`](barre-de-saisie-vue-finale/vues/Mentions.png) | chips horizontales dans la bande : MEMBRES d'abord, puis contacts ; avatar décoré et cerclé, présence servie, nom des contacts ; « @Ma » filtre (lois 10 et 14) |
 | 3 bis | Mention insérée | [`vues/MentionInseree.png`](barre-de-saisie-vue-finale/vues/MentionInseree.png) | la chip touchée devient le jeton « @Maman » ; la bande revient aux emojis du texte (loi 14) |
 | 4 | Texte long | [`vues/TexteLong.png`](barre-de-saisie-vue-finale/vues/TexteLong.png) | (@) et (FR) posés en verre par-dessus le texte (loi 10) ; compteur encore caché |
 | 5 | Protection armée, détail | [`vues/ProtectionDetail.png`](barre-de-saisie-vue-finale/vues/ProtectionDetail.png) | le détail de l'éphémère dans la bande au-dessus de la rangée d'outils, avec son décompte « s'efface dans 3 s » (loi 12) |
 | 6 | Protection armée, après | [`vues/ProtectionApres.png`](barre-de-saisie-vue-finale/vues/ProtectionApres.png) | détail disparu ; seule la couleur de la flamme le rappelle |
 | 7 | Compteur à 50 restants | [`vues/CompteurProche.png`](barre-de-saisie-vue-finale/vues/CompteurProche.png) | le compteur apparaît et compte ce qui reste, « 47 » (loi 13) |
-| 8 | Limite dépassée | [`vues/CompteurDepasse.png`](barre-de-saisie-vue-finale/vues/CompteurDepasse.png) | la frappe continue ; « −12 » en couleur d'erreur ; envoi désactivé |
+| 8 | Limite dépassée | [`vues/CompteurDepasse.png`](barre-de-saisie-vue-finale/vues/CompteurDepasse.png) | la frappe continue ; « −12 » en couleur d'erreur ; Retour vibre et n'envoie pas, verbe « Envoyer (n) » ou coche d'édition éteints (décision 23 — la capture montre encore l'ancien bouton) |
 | 9 | Sticker suggéré | [`vues/Sticker.png`](barre-de-saisie-vue-finale/vues/Sticker.png) | un sticker tiré du message (« anniversaire » → gâteau) ; le toucher ouvre l'onglet Stickers (loi 11) |
 | 10 | Panneau d'ajout | [`vues/Panneau.png`](barre-de-saisie-vue-finale/vues/Panneau.png) | filtres en haut, neuf onglets en bas, poignée de défilement rapide, sélection numérotée, zone d'attachement, compte sur (+) (loi 4) |
 | 11 | Panneau sur Stickers | [`vues/PanneauStickers.png`](barre-de-saisie-vue-finale/vues/PanneauStickers.png) | l'onglet Stickers ouvert par le sticker suggéré, filtres et poignée par pack |
@@ -114,6 +114,17 @@ Tableau des écrans mis à jour : les écrans 2, 3, 3 bis et 5 se lisent avec la
 | 17 | **Le (@) est très transparent, le texte passe dessous** | L'icône (@) n'a plus de disque plein : son glyphe garde l'encre lisible de l'accent, à 28 % d'opacité ; le texte saisi passe dessous et se lit au travers, le champ n'est pas tronqué, la cible reste de 44 pt. |
 | 18 | **Les emojis de la bande s'affichent en continu** | La rangée est visible dès le repos, avant toute frappe et sans focus (rangée habituelle, puis les emojis du texte concaténés en tête, décision 9). Elle défile avec une marge de début et de fin plus large que le rayon de la plaque, et ses bords se fondent. Les options d'un outil (éphémère, effets), les mentions et le détail d'une protection la remplacent ; elle revient quand ils se ferment. |
 | 19 | **Le sticker est posé sur la barre, sans cadre, et suit le texte** | Plus de case crème ni de bordure (remplace la décision 12 pour la barre ; les cases du panneau restent). Le sticker est choisi d'après le texte en cours, mis à jour quand la frappe marque une pause (280 ms), et change en tourbillon ; texte vide : le plus récent, sinon le premier du catalogue. Le toucher ouvre toujours l'onglet Stickers sous la barre. |
+
+### Relecture du lot `ios-panneau-graine`, 2026-12-08
+
+| # | Décision | Ce que ça veut dire |
+|---|---|---|
+| 20 | **Le panneau ouvert porte l'envoi : « Envoyer (n) »** | Ouvrir le (+) retire le clavier, donc la touche Retour — au doigt, au clavier matériel de l'iPad (le champ n'a plus le focus) et pour VoiceOver. Sans bouton d'envoi dans la barre (décision 16), envoyer des pièces seules coûtait trois gestes (toucher le champ, attendre le clavier, Retour). Le panneau sous la barre porte donc, dès qu'il y a quelque chose à envoyer, le verbe « Envoyer (n) » (n = pièces de la zone ; « Envoyer » pour un texte seul ; « Enregistrer » en édition) : un geste, comme Retour, qui envoie puis referme le panneau. Retour du clavier matériel le déclenche aussi (action par défaut). Rien à envoyer : pas de verbe. Au-delà de la limite, le verbe reste visible et ÉTEINT (écran 8). Loi : `ComposerAddPanelVerbLaw`, verbe du kit K56 désormais servi dans les deux présentations. |
+| 21 | **Une édition a une action visible : la coche** | En édition, le sticker s'efface et une coche « Enregistrer les modifications », teintée de l'accent, prend sa place à droite du champ ; éteinte au-delà de la limite. Retour enregistre toujours. |
+| 22 | **La rangée d'emojis au repos se décide par hôte** | Conversation, commentaires, détail d'une publication, message rapide d'une fiche : la rangée est là dès le repos (décision 18). Story et réponse à un média, où la barre est posée PAR-DESSUS l'image qu'on regarde : la rangée ne paraît que la barre engagée (champ au focus ou texte tapé) — au repos, 44 pt d'emojis couvriraient le média. Le détail d'une protection armée et les mentions passent dans les deux cas (`emojiBandAtRest`, `ComposerFieldBandOccupant.resolve`). |
+| 23 | **Au-delà de la limite, l'envoi bloqué se voit** | Plus de bouton d'envoi à éteindre : le compteur négatif en couleur d'erreur (loi 13), la vibration d'erreur à Retour, et le verbe « Envoyer (n) » ou la coche d'édition visibles mais éteints quand ils sont à l'écran. |
+
+Tableau des écrans relu (décisions 16 à 23) : l'écran 2 n'a plus d'« envoi » à droite — le sticker seul, Retour envoie ; l'écran 8 se lit « la frappe continue ; « −12 » en couleur d'erreur ; Retour vibre et n'envoie pas ; verbe ou coche éteints ». Les captures `vues/Ecriture.png` et `vues/CompteurDepasse.png` montrent encore le bouton d'envoi : elles sont PÉRIMÉES sur ce point et se régénèrent (`build.py` puis `capture.js`) au prochain passage de la planche ; le tableau ci-dessus fait foi en attendant.
 
 ## Les issues
 

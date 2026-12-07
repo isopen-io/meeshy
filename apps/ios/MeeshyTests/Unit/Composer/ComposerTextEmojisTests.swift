@@ -179,4 +179,32 @@ final class ComposerTextEmojisTests: XCTestCase {
         XCTAssertTrue(source.contains("reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled"))
         XCTAssertTrue(source.contains("still ? .opacity"))
     }
+
+    // MARK: - Décision 20 : la rangée au repos, selon l'hôte
+
+    func test_resolve_hostOverMedia_atRest_bandStaysEmpty() {
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+                                                         noticeShowing: false, textEmojis: ["😂"],
+                                                         emojisAtRest: false, engaged: false), .empty)
+    }
+
+    func test_resolve_hostOverMedia_engaged_showsTheEmojis() {
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+                                                         noticeShowing: false, textEmojis: ["😂"],
+                                                         emojisAtRest: false, engaged: true), .textEmojis(["😂"]))
+    }
+
+    func test_resolve_hostOverMedia_atRest_stillShowsAnArmedProtection() {
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+                                                         noticeShowing: true, textEmojis: ["😂"],
+                                                         emojisAtRest: false, engaged: false), .protectionNotice)
+    }
+
+    /// Story et réponse à un média passent `emojiBandAtRest: false`.
+    func test_hostsOverMedia_declareNoEmojiRowAtRest() throws {
+        for path in ["Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift",
+                     "Meeshy/Features/Main/Views/MediaReplyComposerBar.swift"] {
+            XCTAssertTrue(AppSourceGuard.stripComments(try AppSourceGuard.unit(path)).contains("emojiBandAtRest: false"), path)
+        }
+    }
 }

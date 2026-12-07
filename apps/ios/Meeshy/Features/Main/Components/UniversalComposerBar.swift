@@ -158,24 +158,23 @@ struct UniversalComposerBar: View {
     /// deux lignes plus bas. Le repli disparaît avec ce qu'il repliait.
     let externalIsRecording: Bool
     let externalRecordingDuration: TimeInterval
+    /// **La graine du panneau d'ajout, obligatoire** (#22700) : chaque hôte
+    /// déclare ce qu'il offre et où s'ouvre le panneau. Elle était facultative
+    /// et seule la conversation la passait — les autres retombaient sur une
+    /// graine ouverte à tout, et les témoins « une graine par hôte » testaient
+    /// des valeurs que personne ne lisait. Comme les relais d'enregistrement,
+    /// le garde-fou est le COMPILATEUR : un hôte neuf ne compile pas sans elle.
+    let addPanelSeed: ComposerAddPanelSeed
+    /// La rangée d'emojis au repos (décision 18). Un hôte posé par-dessus un
+    /// média (story, réponse à un média) passe `false` : elle ne paraît que
+    /// la barre engagée (décision 20 de `barre-de-saisie-vue-finale.md`).
+    var emojiBandAtRest: Bool = true
     var externalAudioLevels: [CGFloat]? = nil
     var recordingLimit: TimeInterval? = nil
 
     // MARK: - External content flag
 
     var externalHasContent: Bool = false
-
-    // MARK: - External send state (disables button while a send is in flight)
-
-    /// When true, the send button is non-interactive. Réservé aux hosts dont le
-    /// flux d'envoi est LOCAL et COURT (ex. ThreadView et son `isSending`
-    /// éphémère). ⚠️ Ne JAMAIS passer `ConversationViewModel.isSending` : il
-    /// couvre tout le cycle REST+fallback (~22s en réseau dégradé) et gèlerait
-    /// le composer pendant qu'un message est sur l'horloge ⏳ — les envois de
-    /// messages DISTINCTS doivent s'enchaîner (outbox FIFO), un double-tap ne
-    /// renvoie rien (le champ est vidé au premier), et la seule
-    /// déduplication est celle du MESSAGE, par `clientMessageId` (#7985).
-    var externalIsSending: Bool = false
 
     // MARK: - Attachment ladder callbacks
 
@@ -187,9 +186,6 @@ struct UniversalComposerBar: View {
     /// contact choisi part en pièce jointe vCard. Absente si l'hôte ne câble
     /// rien — une tuile sans effet n'est jamais rendue (loi 4).
     var onContactPicker: (() -> Void)? = nil
-    /// La graine du panneau d'ajout (#22700) : ce que l'hôte offre et
-    /// l'onglet d'ouverture ; `nil`, les portes câblées décident seules.
-    var addPanelSeed: ComposerAddPanelSeed? = nil
 
     /// Fired when the attachment carousel becomes visible. The keyboard, the
     /// attachment carousel and any host-owned emoji panel are mutually

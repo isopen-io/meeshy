@@ -36,10 +36,27 @@ nonisolated enum ComposerStickerSuggestion {
     /// quand la frappe marque une pause — il ne clignote pas à chaque lettre.
     static let debounce: Duration = .milliseconds(280)
 
-    /// Ce qui fait changer le sticker : le texte, et l'édition (qui le retire).
+    /// Ce qui fait changer le sticker : le texte, l'édition, l'offre de
+    /// l'onglet Stickers (une conversation qui passe en E2EE, une graine
+    /// d'invité, une allowance chargée après coup) et la tête des récents.
     struct Key: Equatable, Sendable {
         let text: String
         let editing: Bool
+        var offered = true
+        var recentHead: StickerUsageEntry?
+    }
+
+    /// L'attente avant de recalculer : rien quand le champ est vide (le plus
+    /// récent se pose aussitôt), la pause de frappe sinon.
+    static func delay(for text: String) -> Duration? {
+        text.isEmpty ? nil : debounce
+    }
+
+    /// Le sticker qui se MONTRE : celui de la dernière pause, et seulement tant
+    /// que l'onglet Stickers est servi — un sticker dont le toucher ouvrirait
+    /// un panneau sans Stickers serait une fonction qui ne fait rien.
+    static func shown(pick: Pick?, offered: Bool) -> Pick? {
+        offered ? pick : nil
     }
 
     static func pick(reading: ComposerTextReading, recents: [StickerUsageEntry], catalog: [MeeSticker]) -> Pick? {
@@ -79,15 +96,20 @@ nonisolated enum ComposerStickerSuggestion {
     }
 }
 
-/// **La place du sticker dans la rangée** (loi 11) : il est seul à droite du
-/// champ — le bouton d'envoi a quitté la barre (retour porteur 10) ;
-/// pendant une prise, la plaque prend tout.
+/// **La place à droite du champ** (loi 11) : le sticker, seul — le bouton
+/// d'envoi a quitté la barre (retour porteur 10). En ÉDITION, le sticker
+/// s'efface et la coche « Enregistrer les modifications » prend sa place :
+/// une édition a une action visible, pas seulement la touche Retour.
+/// Pendant une prise, la plaque prend tout.
 nonisolated enum ComposerTrailingSlot {
     enum Item: Equatable, Sendable {
         case sticker
+        case saveEdit
     }
 
-    static func items(isRecording: Bool, hasSticker: Bool) -> [Item] {
-        hasSticker && !isRecording ? [.sticker] : []
+    static func items(isRecording: Bool, hasSticker: Bool, isEditing: Bool = false) -> [Item] {
+        guard !isRecording else { return [] }
+        if isEditing { return [.saveEdit] }
+        return hasSticker ? [.sticker] : []
     }
 }

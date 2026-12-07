@@ -54,6 +54,7 @@ extension CommentsSheetView {
             onCancelRecording: { audioRecorder.cancelRecording() },
             externalIsRecording: audioRecorder.isRecording,
             externalRecordingDuration: audioRecorder.duration,
+            addPanelSeed: .comment,
             externalAudioLevels: audioRecorder.audioLevels,
             externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || commentPendingPlace != nil,
             onPhotoLibrary: { openCommentLibraryPreselecting([]) },

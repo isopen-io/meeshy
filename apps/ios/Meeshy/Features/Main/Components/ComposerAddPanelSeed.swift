@@ -83,6 +83,12 @@ nonisolated struct ComposerAddPanelSeed: Equatable, Sendable {
         return initialTab
     }
 
+    /// Le filtre de la grille des médias : celui que l'utilisateur a touché,
+    /// sinon celui que la graine pose à l'ouverture (le réel : ses vidéos).
+    func mediaFilter(chosen: RecentMediaFilter?) -> RecentMediaFilter {
+        chosen ?? RecentMediaFilter.initial(initialFilters[.recents])
+    }
+
     /// **L'offre de la barre, projetée de la graine.**
     var offer: ComposerAttachmentOffer {
         let kinds = servedKinds
@@ -151,14 +157,34 @@ nonisolated extension ComposerAddPanelSeed {
     static let publication = ComposerAddPanelSeed(destination: .publication, accepts: sceneKinds, initialTab: .gallery,
                                                   selection: .multiple(limit: MAX_POST_MEDIA))
 
-    /// **Le réel** : la Galerie s'ouvre sur ses vidéos.
-    static let reel = ComposerAddPanelSeed(destination: .scene, accepts: sceneKinds, initialTab: .gallery,
-                                           initialFilters: [.gallery: "videos"], selection: .multiple(limit: 10))
+    /// **Le réel** : la grille des récents s'ouvre sur ses vidéos.
+    static let reel = ComposerAddPanelSeed(destination: .scene, accepts: sceneKinds, initialTab: .recents,
+                                           initialFilters: [.recents: RecentMediaFilter.videos.rawValue],
+                                           selection: .multiple(limit: 10))
+
+    /// **Le message rapide d'une fiche** : photos, vidéos, fichiers et emoji.
+    static let profileQuick = ComposerAddPanelSeed(
+        destination: .conversation, accepts: [.photo, .video, .document, .audio, .emoji], initialTab: .gallery,
+        selection: .multiple(limit: 10))
 
     /// **Une scène** (story) : la feuille « Ajouter à la scène » (écran C1),
     /// ouverte sur l'onglet que la porte demande.
     static func scene(opening tab: ComposerDrawerTab = .gallery) -> ComposerAddPanelSeed {
         ComposerAddPanelSeed(destination: .scene, accepts: sceneKinds, initialTab: tab, selection: .multiple(limit: 10))
+    }
+
+    /// **La feuille d'une scène, selon le format qui la gouverne** : le post
+    /// joint à la publication, le réel ouvre ses vidéos, la story et le statut
+    /// posent sur la scène. L'onglet d'ouverture reste celui de la porte.
+    static func scene(governedBy format: ComposerFormat?, opening tab: ComposerDrawerTab) -> ComposerAddPanelSeed {
+        var seed: ComposerAddPanelSeed
+        switch format {
+        case .post: seed = .publication
+        case .reel: seed = .reel
+        case .story, .status, nil: seed = .scene(opening: tab)
+        }
+        seed.initialTab = tab
+        return seed
     }
 
     /// **Sans graine** : l'hôte n'a rien déclaré, ses portes décident seules.

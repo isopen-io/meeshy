@@ -97,17 +97,24 @@ extension UniversalComposerBar {
                             }
 
                         // Loi 11 : le sticker posé à droite, seul — la touche Retour envoie (retour porteur 10).
-                        let trailing = ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: stickerPick != nil)
-                        if let stickerPick, trailing.contains(.sticker) {
-                            ComposerSuggestedStickerButton(pick: stickerPick, onOpen: openStickerDrawer,
+                        let sticker = shownSticker
+                        let trailing = ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: sticker != nil,
+                                                                  isEditing: isEditMode && hasText)
+                        if let sticker, trailing.contains(.sticker) {
+                            ComposerSuggestedStickerButton(pick: sticker, onOpen: openStickerDrawer,
                                                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil)
                         }
+                        if trailing.contains(.saveEdit) {
+                            ComposerSaveEditButton(tint: servedAccent, isEnabled: !characterBudget.blocksSend,
+                                                   action: handleSend)
+                        }
                     }
-                    .meeshyMotion(.rise, value: stickerPick?.sticker.id)
-                    // Le sticker suit le texte quand la frappe marque une pause (retour porteur 13).
-                    .task(id: ComposerStickerSuggestion.Key(text: text, editing: isEditMode)) {
-                        if !text.isEmpty {
-                            do { try await Task.sleep(for: ComposerStickerSuggestion.debounce) } catch { return }
+                    .meeshyMotion(.rise, value: shownSticker?.sticker.id)
+                    // Le sticker suit le texte quand la frappe marque une pause (retour porteur 13) ; l'offre et
+                    // les récents comptent aussi dans la clé, sinon un sticker périmé resterait posé.
+                    .task(id: stickerKey) {
+                        if let delay = ComposerStickerSuggestion.delay(for: text) {
+                            do { try await Task.sleep(for: delay) } catch { return }
                         }
                         stickerPick = stickerSuggestion
                     }
@@ -134,7 +141,8 @@ extension UniversalComposerBar {
             // du texte (#22483) — une chose à la fois, rien quand (+) s'ouvre ni pendant une prise (loi 5).
             ComposerFieldBand(text: text, reading: textReading, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
                               recording: effectiveIsRecording, panelOpen: showAttachOptions, optionsOpen: toolOptionsOpen,
-                              mentions: mentionSource, onInsertEmoji: insertAtCaret) { toolOptions }
+                              mentions: mentionSource, emojisAtRest: emojiBandAtRest, engaged: isFocused || hasText,
+                              onInsertEmoji: insertAtCaret) { toolOptions }
 
             if !effectiveIsRecording {
                 topToolbar

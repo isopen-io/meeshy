@@ -270,6 +270,7 @@ final class ComposerLanguagePillReachTests: XCTestCase {
                     onCancelRecording: {},
                     externalIsRecording: false,
                     externalRecordingDuration: 0,
+                    addPanelSeed: .open,
                     onPhotoLibrary: {},
                     onCamera: {},
                     onRequestStickerPicker: {},

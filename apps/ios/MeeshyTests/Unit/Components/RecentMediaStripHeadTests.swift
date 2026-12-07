@@ -59,7 +59,7 @@ final class RecentMediaStripHeadTests: XCTestCase {
         XCTAssertEqual(RecentMediaStrip.headSampleCount, 40)
         let src = try stripSource()
         XCTAssertTrue(
-            src.contains("func load(limit: Int = RecentMediaStrip.headSampleCount)"),
+            src.contains("func load(limit: Int = RecentMediaStrip.headSampleCount, filter: RecentMediaFilter = .all)"),
             "Le fetch doit chercher exactement ce que la grille affiche"
         )
     }

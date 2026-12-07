@@ -131,7 +131,7 @@ final class ConversationEncryptionExplanationTests: XCTestCase {
             mode: .message,
             voiceDoor: allowance.offersVoiceRecording ? .byMode : .closed,
             onStartRecording: {}, onStopRecordingToAttachment: {}, onSendRecording: {}, onCancelRecording: {},
-            externalIsRecording: false, externalRecordingDuration: 0
+            externalIsRecording: false, externalRecordingDuration: 0, addPanelSeed: .open
         )
 
         XCTAssertTrue(facts("e2ee").contains(.notYetAttachments), "la fiche dit que vocaux, photos et fichiers attendent")
@@ -146,7 +146,7 @@ final class ConversationEncryptionExplanationTests: XCTestCase {
             mode: .message,
             voiceDoor: allowance.offersVoiceRecording ? .byMode : .closed,
             onStartRecording: {}, onStopRecordingToAttachment: {}, onSendRecording: {}, onCancelRecording: {},
-            externalIsRecording: false, externalRecordingDuration: 0
+            externalIsRecording: false, externalRecordingDuration: 0, addPanelSeed: .open
         )
 
         XCTAssertTrue(composer.resolvedShowVoice)

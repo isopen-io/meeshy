@@ -31,7 +31,7 @@ struct MeeshyAddPanelTests {
         }
     }
 
-    @Test("le verbe de l'hôte ne se montre qu'en feuille")
+    @Test("le verbe de l'hôte se montre dès qu'il en passe un, en feuille comme sous la barre")
     func verb_followsTheVectors() throws {
         for row in try KitAtomVectors.rows(Self.file, "verbe") {
             let raw = try #require(row["presentation"] as? String)

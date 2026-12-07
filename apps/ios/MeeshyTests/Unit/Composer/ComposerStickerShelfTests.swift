@@ -118,17 +118,55 @@ final class ComposerTrailingSlotTests: XCTestCase {
         XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true), [])
     }
 
+    /// Une édition a une action VISIBLE : la coche prend la place du sticker.
+    func test_items_editing_saveCheckReplacesTheSticker() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true), [.saveEdit])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, isEditing: true), [])
+    }
+
     /// Retour porteur 13 : le sticker est POSÉ sur la barre — ni case, ni
-    /// fond, ni bordure ; il suit le texte sans saccade (debounce court).
-    func test_suggestedSticker_isFramelessAndDebounced() throws {
+    /// fond, ni bordure.
+    func test_suggestedSticker_isFrameless() throws {
         let button = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSuggestedStickerButton.swift"))
         XCTAssertFalse(button.contains("ComposerStickerCell("), "plus de case crème autour du sticker")
         XCTAssertFalse(button.contains(".background("), "aucun fond derrière le sticker")
         XCTAssertFalse(button.contains("strokeBorder"), "aucune bordure autour du sticker")
+    }
+
+    // MARK: - Le recalcul du sticker (retour porteur 13, relecture du lot #22700)
+
+    func test_delay_emptyField_recomputesAtOnce() {
+        XCTAssertNil(ComposerStickerSuggestion.delay(for: ""))
+    }
+
+    func test_delay_whileTyping_waitsForThePause() {
+        XCTAssertEqual(ComposerStickerSuggestion.delay(for: "joyeux anniv"), ComposerStickerSuggestion.debounce)
         XCTAssertGreaterThanOrEqual(ComposerStickerSuggestion.debounce, .milliseconds(150))
         XCTAssertLessThanOrEqual(ComposerStickerSuggestion.debounce, .milliseconds(500))
-        let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
-        XCTAssertTrue(layout.contains("ComposerStickerSuggestion.debounce"), "la rangée attend la fin de la frappe avant de changer de sticker")
+    }
+
+    /// La conversation passe en E2EE, le texte ne change pas : la clé change,
+    /// donc le sticker se recalcule.
+    func test_key_offerChangesWithSameText_isADifferentKey() {
+        let before = ComposerStickerSuggestion.Key(text: "bon anniversaire", editing: false, offered: true)
+        let after = ComposerStickerSuggestion.Key(text: "bon anniversaire", editing: false, offered: false)
+        XCTAssertNotEqual(before, after)
+    }
+
+    func test_key_newRecentSticker_isADifferentKey() {
+        let before = ComposerStickerSuggestion.Key(text: "", editing: false, recentHead: nil)
+        let after = ComposerStickerSuggestion.Key(text: "", editing: false, recentHead: StickerUsageEntry(kind: .mee, value: "rose"))
+        XCTAssertNotEqual(before, after)
+    }
+
+    /// Même avant le recalcul, un sticker dont l'onglet n'est plus servi ne se
+    /// montre pas : son toucher ouvrirait un panneau sans Stickers.
+    func test_shown_stickerTabNoLongerServed_hidesTheStaleSticker() {
+        let pick = ComposerStickerSuggestion.Pick(
+            sticker: MeeSticker(id: "gateau", tab: .mee, intent: .fete, title: "gateau", emoji: "🎂", animated: false),
+            origin: .text(word: "anniversaire"))
+        XCTAssertEqual(ComposerStickerSuggestion.shown(pick: pick, offered: true), pick)
+        XCTAssertNil(ComposerStickerSuggestion.shown(pick: pick, offered: false))
     }
 
     // MARK: - Câblage
@@ -139,6 +177,7 @@ final class ComposerTrailingSlotTests: XCTestCase {
     func test_laRangee_poseSesBoutonsParLaRegle() throws {
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
         XCTAssertTrue(layout.contains("ComposerTrailingSlot.items("), "la rangée lit la place du sticker dans la règle testée")
+        XCTAssertTrue(layout.contains(".task(id: stickerKey)"), "la clé du recalcul porte l'offre et les récents")
         XCTAssertEqual(layout.components(separatedBy: "stickerSuggestion").count - 1, 1,
                        "la suggestion se lit UNE fois par passe de la rangée")
     }
