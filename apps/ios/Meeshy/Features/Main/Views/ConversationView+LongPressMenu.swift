@@ -133,6 +133,7 @@ extension ConversationView {
                 focusedPieceId: $overlayState.overlayPieceId,
                 isPresented: $overlayState.showOverlayMenu,
                 canDelete: menu.canDeleteOnServer, canForward: menu.canForward, canReply: menu.canReply, canReact: menu.canReact,
+                offersKernel: menu.offersKernel,
                 onReact: { piece, emoji in
                     viewModel.toggleAttachmentReaction(attachmentId: piece.id, messageId: messageId, emoji: emoji)
                 },
@@ -153,6 +154,8 @@ extension ConversationView {
             triggerReply(for: message, citing: piece)
         case .saveMedia:
             if MessageExitTransport.save(message, piece: piece.id, through: mediaSaveCoordinator) { HapticFeedback.light() }
+        case .keepInKernel:
+            if MessageExitTransport.keepInKernel(message, piece: piece.id, through: mediaSaveCoordinator) { HapticFeedback.light() }
         case .deletePiece:
             deleteMedia(targeted: piece.id, of: message)
         case .forwardPiece:

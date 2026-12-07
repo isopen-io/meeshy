@@ -63,6 +63,9 @@ struct ConversationOverlayMenu: View {
                 // que pour un message à exactement UN attachment.
                 if MessageExitTransport.save(msg, through: mediaSaveCoordinator) { HapticFeedback.light() }
             },
+            onKeepInKernel: {
+                if MessageExitTransport.keepInKernel(msg, through: mediaSaveCoordinator) { HapticFeedback.light() }
+            },
             onCompose: {
                 // L'overlay ne monte rien : il rend la main. Le même état
                 // que le second déclencheur, un seul chemin de présentation.

@@ -63,6 +63,11 @@ struct MediaSaveFlowModifier: ViewModifier {
                 ShareSheet(activityItems: [staged.url])
                     .ignoresSafeArea()
             }
+            // « Ajouter au Kernel » (#22453) : la feuille G6 tient son propre
+            // modèle du coffre ; la fermer verrouille le Kernel.
+            .sheet(item: $coordinator.kernelIncoming) { incoming in
+                KernelKeepSheet(incoming: incoming)
+            }
             .overlay(alignment: .center) {
                 // Préparer un média marqué n'est pas instantané : graver le
                 // filigrane dans une vidéo la ré-encode. Sans cet indicateur,
