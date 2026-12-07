@@ -125,12 +125,37 @@ public enum KernelServiceError: Error, Equatable, Sendable {
     case accountSessionExpired
 }
 
+// MARK: - Contrat du service
+
+/// Les appels du Kernel dont l'orchestration de l'app a besoin. `KernelService`
+/// en est l'implémentation ; les témoins de l'app en injectent une doublure.
+public protocol KernelServiceProviding: Sendable {
+    func status() async throws -> KernelStatus
+    func setupStart(registrationRequest: String) async throws -> String
+    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory]) async throws -> KernelSessionGrant
+    func unlockStart(target: String, startLoginRequest: String, session: String?) async throws -> KernelService.UnlockStarted
+    func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant
+    func unlockAbort(loginId: String) async -> KernelServiceError
+    func lock(session: String) async
+    func codeStart(target: String, registrationRequest: String, session: String) async throws -> String
+    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String) async throws -> KernelStatus
+    func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
+                    cipherSize: Int, partCount: Int, session: String) async throws -> String
+    func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws
+    func commitItem(itemId: String, session: String) async throws
+    func items(category: KernelCategory, cursor: String?, session: String) async throws -> KernelService.ItemPage
+    func downloadPart(itemId: String, index: Int, session: String) async throws -> Data
+    func deleteItem(itemId: String, session: String) async throws
+    func attempts(session: String) async throws -> [KernelAttemptRow]
+    func destroy(accountPassword: String) async throws
+}
+
 // MARK: - Service
 
 /// Les appels `/me/kernel/*` et `/me/media-library`, sans décision produit.
 /// Le jeton de session du Kernel voyage dans `X-Kernel-Session` ; il ne
 /// remplace jamais la session du compte (Bearer).
-public final class KernelService: Sendable {
+public final class KernelService: KernelServiceProviding {
     public static let shared = KernelService()
 
     private let api: APIClient
@@ -326,6 +351,11 @@ public final class KernelService: Sendable {
     public struct ItemPage: Sendable {
         public let items: [KernelItemRow]
         public let nextCursor: String?
+
+        public init(items: [KernelItemRow], nextCursor: String?) {
+            self.items = items
+            self.nextCursor = nextCursor
+        }
     }
 
     public func items(category: KernelCategory, cursor: String?, session: String) async throws -> ItemPage {
