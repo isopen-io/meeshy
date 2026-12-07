@@ -75,7 +75,13 @@ class PersonCardBringTileTest {
 
         assertThat(tile).isNotNull()
         compose.onNodeWithText("Bring", useUnmergedTree = true).assertExists()
-        compose.onNodeWithText("2", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("2 / 3", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `sans quota servi, la tuile ne porte aucune pastille`() {
+        assertThat(bringCounter(BringAvailability("u2", available = true))).isNull()
+        assertThat(bringCounter(BringAvailability("u2", available = true, perDay = 3, remainingToday = 5))).isEqualTo("3 / 3")
     }
 
     @Test

@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import me.meeshy.app.contacts.circles.PersonCardTile
 import me.meeshy.feature.profile.R
+import me.meeshy.sdk.model.relation.BringAvailability
 import me.meeshy.sdk.model.relation.TalkieHoldLook
 import me.meeshy.sdk.relation.BringLook
 import me.meeshy.ui.R as UiR
@@ -115,12 +116,10 @@ private fun ProfileBringTile(viewModel: ProfileBringViewModel, displayName: Stri
         viewModel.consumeNotice()
     }
     val look = state.look
-    val remaining = availability.remainingToday
     val value = when {
         notice != null -> bringNoticeText(notice, displayName)
         look == BringLook.RINGING -> stringResource(UiR.string.bring_ringing, displayName)
-        remaining == null -> stringResource(UiR.string.bring_unlimited)
-        else -> stringResource(UiR.string.bring_remaining, remaining)
+        else -> bringCounter(availability)
     }
     MeeshyLabeledAction(
         title = stringResource(if (look == BringLook.RINGING) UiR.string.bring_cancel else UiR.string.bring_action),
@@ -147,6 +146,13 @@ private fun ProfileBringTile(viewModel: ProfileBringViewModel, displayName: Stri
             onDismiss = { confirming = false },
         )
     }
+}
+
+/** « 2 / 3 » sous la tuile (iso `ProfileBringWording.counter`) : sans quota servi, aucune pastille. */
+internal fun bringCounter(availability: BringAvailability): String? {
+    val left = availability.remainingToday ?: return null
+    val perDay = availability.perDay?.takeIf { it > 0 } ?: return null
+    return "${left.coerceIn(0, perDay)} / $perDay"
 }
 
 @Composable
