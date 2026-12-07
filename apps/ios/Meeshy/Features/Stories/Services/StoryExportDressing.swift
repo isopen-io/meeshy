@@ -17,7 +17,7 @@ import MeeshyUI
 //     porteur (#22721) : « le générique de clôture sur tous ».
 //     Elle remplace l'« œuvre seule » de #7052 et #9681, sans carte ni jingle.
 //     La vidéo de tête d'une carte Imager (#16393) la porte aussi : le porteur
-//     l'a tranché le 2026-12-07 (« mets aussi le générique dans l'Imager »).
+//     l'a tranché (#22721 : « mets aussi le générique dans l'Imager »).
 //
 // Avant, chaque appelant choisissait son `intro:` et son `appendsBrandOutro:`.
 // La feuille de partage du système passait `intro: nil` sur une story, et la

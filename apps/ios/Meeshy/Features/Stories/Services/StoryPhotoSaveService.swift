@@ -323,7 +323,7 @@ final class StoryPhotoSaveService: ObservableObject {
     // MARK: - La tête d'une carte Imager porte aussi le générique (#16393, #22721)
 
     /// Les rendus ci-dessous deviennent la vidéo de tête d'une carte Imager. Le
-    /// porteur l'a tranché le 2026-12-07 : elle finit, comme toute vidéo qui
+    /// porteur l'a tranché (#22721) : elle finit, comme toute vidéo qui
     /// sort, sur la carte de son auteur — sans interlude, la carte présentant
     /// déjà l'œuvre.
     func renderSceneFile(of scene: GallerySceneItem) async -> URL? {
