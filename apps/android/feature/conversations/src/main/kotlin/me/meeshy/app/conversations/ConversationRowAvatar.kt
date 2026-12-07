@@ -28,10 +28,13 @@ import me.meeshy.sdk.model.conversationlist.AvatarMenuRole
 import me.meeshy.sdk.model.conversationlist.ConversationAvatarA11yAction
 import me.meeshy.sdk.model.conversationlist.ConversationAvatarLabelKind
 import me.meeshy.sdk.model.conversationlist.ConversationAvatarSpeech
+import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.StoryRingState
 import me.meeshy.ui.component.avatar.AvatarContextMenuItem
 import me.meeshy.ui.component.avatar.AvatarGestures
+import me.meeshy.ui.component.avatar.avatarCircleSpoken
+import me.meeshy.ui.component.avatar.rememberAvatarCircle
 import me.meeshy.ui.component.battery.BatteryAvatarBadge
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityAvatarBadge
 import me.meeshy.ui.component.rememberPresence
@@ -76,6 +79,7 @@ internal fun ConversationRowAvatar(
     gestures: ConversationRowAvatarGestures? = null,
 ) {
     val presence = ConversationRowPrecedence.presence(rememberPresence(peerUserId), isTyping)
+    val circle = rememberAvatarCircle(peerUserId)
     val lastSeen = rememberLastSeenTip(peerUserId)
     val ring = LentilleMetrics.Avatar.ringWidth
     val touchable = peerUserId != null && ConversationRowLastSeen.dotIsTouchable(presence, here, moodEmoji)
@@ -110,12 +114,13 @@ internal fun ConversationRowAvatar(
                 imageUrl = imageUrl,
                 decorRing = decorRing,
                 gestures = gestures?.let { rememberAvatarGestures(it, storyRing) },
-                modifier = gestures?.let { avatarSpeech(it, name, moodEmoji, here, storyRing) } ?: Modifier,
+                circleUserId = peerUserId,
+                modifier = gestures?.let { avatarSpeech(it, name, moodEmoji, here, storyRing, circle) } ?: Modifier,
             )
             LastSeenTooltip(lastSeen.tip)
             // La batterie du pair (#14147) : EN HAUT À GAUCHE, par-dessus l'avatar, le niveau écrit dans l'icône
-            // (spec 2026-12-06 § 3) ; rien hors épisode ni sans réponse à « Tu as la charge ? ». Le bas à gauche reste au
-            // niveau de cercle, le bas à droite à la présence.
+            // (spec 2026-12-06 § 3) ; rien hors épisode ni sans réponse à « Tu as la charge ? ». Le bas à gauche est au
+            // niveau de cercle (posé par l'atome, #20178), le bas à droite à la présence.
             BatteryAvatarBadge(userId = peerUserId, name = name, modifier = Modifier.align(Alignment.TopStart))
             // Son téléphone injoignable (#18737) : rien quand il répond — en haut à droite, le haut gauche est à la batterie.
             PhoneReachabilityAvatarBadge(userId = peerUserId, name = name, modifier = Modifier.align(Alignment.TopEnd))
@@ -150,6 +155,7 @@ private fun avatarSpeech(
     moodEmoji: String?,
     here: ConversationHere,
     storyRing: StoryRingState,
+    circle: RelationLevel?,
 ): Modifier {
     val resources = LocalContext.current.resources
     val spoken = AvatarAccessibilityLabel.spokenName(
@@ -159,6 +165,7 @@ private fun avatarSpeech(
         moodLabel = { resources.getString(UiR.string.avatar_a11y_mood, it) },
         hereLabel = stringResource(UiR.string.presence_here),
         fallbackName = stringResource(UiR.string.avatar_fallback),
+        circleLabel = circle?.let { avatarCircleSpoken(it) },
     )
     val label = when (gestures.labelKind) {
         ConversationAvatarLabelKind.PROFILE -> stringResource(R.string.conversation_row_avatar_a11y_profile, spoken)

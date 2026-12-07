@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.ui.component.audio.AUDIO_PROGRESS_RING_LABEL_TAG
+import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
+import me.meeshy.ui.component.viewer.ImageViewerActions
 import me.meeshy.ui.component.viewer.ImageViewerExit
 import me.meeshy.ui.component.viewer.VIEWER_EXIT_NOTICE_TAG
 import me.meeshy.ui.component.viewer.ViewerExitNotice
@@ -175,5 +177,68 @@ class MeeshyVideoViewerComposeTest {
         compose.onNodeWithContentDescription("Pause").assertDoesNotExist()
         compose.onNodeWithContentDescription("Play").assertDoesNotExist()
         compose.onNodeWithTag(AUDIO_PROGRESS_RING_LABEL_TAG).assertDoesNotExist()
+    }
+
+    private class PieceHost(private val offer: AudioFullscreenOffer) : ImageViewerActions {
+        val gestures = mutableListOf<String>()
+        override fun offer(page: Int) = offer
+        override fun quickReactions() = listOf("❤️", "👍")
+        override fun ownReactions(page: Int) = emptySet<String>()
+        override fun react(page: Int, emoji: String) { gestures += "react:$page:$emoji" }
+        override fun reply(page: Int) { gestures += "reply:$page" }
+        override fun forward(page: Int) { gestures += "forward:$page" }
+        override fun imager(page: Int) { gestures += "imager:$page" }
+    }
+
+    private fun showWith(host: ImageViewerActions?) {
+        compose.setContent {
+            MeeshyVideoViewer(mediaUrl = "file:///sdcard/clip.mp4", onDismiss = { closed++ }, actions = host)
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `#22125 the video carries the column of the photo, react, reply and forward`() {
+        showWith(PieceHost(AudioFullscreenOffer(react = true, reply = true, forward = true, compose = false)))
+
+        compose.onNodeWithContentDescription("React").assertExists()
+        compose.onNodeWithContentDescription("Reply").assertExists()
+        compose.onNodeWithContentDescription("Forward").assertExists()
+    }
+
+    @Test
+    fun `#22125 reply cites the piece and closes the video, forward keeps it open`() {
+        val host = PieceHost(AudioFullscreenOffer(react = true, reply = true, forward = true, compose = false))
+        showWith(host)
+
+        compose.onNodeWithContentDescription("Forward").performClick()
+        compose.waitForIdle()
+        assertThat(closed).isEqualTo(0)
+        compose.onNodeWithContentDescription("Reply").performClick()
+        compose.waitForIdle()
+
+        assertThat(host.gestures).containsExactly("forward:0", "reply:0").inOrder()
+        assertThat(closed).isEqualTo(1)
+    }
+
+    @Test
+    fun `#22125 react opens the emoji row and the choice reacts to the piece`() {
+        val host = PieceHost(AudioFullscreenOffer(react = true, reply = false, forward = false, compose = false))
+        showWith(host)
+
+        compose.onNodeWithContentDescription("React").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("React with 👍").performClick()
+        compose.waitForIdle()
+
+        assertThat(host.gestures).containsExactly("react:0:👍")
+    }
+
+    @Test
+    fun `#22125 a protected video offers no column`() {
+        showWith(PieceHost(AudioFullscreenOffer.None))
+
+        compose.onNodeWithContentDescription("React").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Reply").assertDoesNotExist()
     }
 }
