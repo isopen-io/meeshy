@@ -119,9 +119,7 @@ final class ReelsViewModel: ObservableObject {
         cache: ReelFeedCacheReading = CacheCoordinatorReelFeedCache(),
         postDeletedEvents: AnyPublisher<String, Never> = SocialSocketManager.shared.postDeleted.eraseToAnyPublisher(),
         openSources: DetailOpenSourceProviding = DetailOpenSources.shared,
-        pendingEngagement: @escaping @MainActor () async -> FeedPendingEngagement = {
-            await FeedPendingEngagement.load(from: DependencyContainer.shared.feedPersistence)
-        }
+        pendingEngagement: @escaping @MainActor () async -> FeedPendingEngagement = FeedPendingEngagement.live
     ) {
         self.service = service
         self.openSources = openSources
@@ -289,7 +287,7 @@ final class ReelsViewModel: ObservableObject {
             hasLoadedOnce = true
         }
         do {
-            let preferred = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+            let preferred = readerLanguages
             // Thread d'affinité dédié (exclut le seed + les réels du viewer, porte
             // `isBookmarkedByMe`). `FeedPost.reels` reste un garde-fou : la réponse
             // est déjà `type: REEL`, on filtre par sécurité.
@@ -338,13 +336,17 @@ final class ReelsViewModel: ObservableObject {
         entryRereadTask = Task { [weak self] in await self?.absorbServedEntry(startId) }
     }
 
+    private var readerLanguages: [String] {
+        ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+    }
+
     /// Attend la relecture du réel d'entrée — pour les témoins.
     func awaitEntryReread() async {
         await entryRereadTask?.value
     }
 
     private func absorbServedEntry(_ id: String) async {
-        let preferred = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        let preferred = readerLanguages
         guard let fetched = try? await service.getPost(postId: id).toFeedPost(preferredLanguages: preferred),
               fetched.id == id, fetched.isReel, !Task.isCancelled else { return }
         let pending = await pendingEngagement()
@@ -685,7 +687,7 @@ final class ReelsViewModel: ObservableObject {
                 location: location
             )))
             if let newIdx = reels.firstIndex(where: { $0.id == postId }) {
-                reels[newIdx] = updated.toFeedPost(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+                reels[newIdx] = updated.toFeedPost(preferredLanguages: readerLanguages)
             }
             FeedbackToastManager.shared.showSuccess(String(localized: "feed.post.edited", defaultValue: "Publication modifiée", bundle: .main))
         } catch {
