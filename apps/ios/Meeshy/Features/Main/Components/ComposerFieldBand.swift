@@ -2,19 +2,27 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **Qui occupe la bande au-dessus du champ** (lois 9, 10 et 12 de
-/// `docs/product/barre-de-saisie-vue-finale.md`) : les mentions ouvertes,
-/// puis les emojis du texte, puis le détail temporaire d'une protection.
-/// Une seule chose l'occupe à la fois.
+/// **Qui occupe la bande unique au-dessus de la barre** (lois 9, 10 et 12 de
+/// `docs/product/barre-de-saisie-vue-finale.md`, #22692). Elle vit à l'emplacement où l'éphémère montrait ses
+/// options, au-dessus de la rangée d'outils, et UNE chose l'occupe à la fois :
+/// les options ouvertes d'un outil, puis les mentions, puis le détail d'une
+/// protection qui vient d'être armée, puis les emojis tirés du texte. Le
+/// panneau du (+) ouvert la ferme.
 nonisolated enum ComposerFieldBandOccupant: Equatable {
+    case toolOptions
     case mentions
-    case textEmojis([String])
     case protectionNotice
+    case textEmojis([String])
+    case empty
 
-    static func resolve(mentionsOpen: Bool, textEmojis: [String]) -> ComposerFieldBandOccupant {
+    static func resolve(panelOpen: Bool, optionsOpen: Bool, mentionsOpen: Bool,
+                        noticeShowing: Bool, textEmojis: [String]) -> ComposerFieldBandOccupant {
+        if panelOpen { return .empty }
+        if optionsOpen { return .toolOptions }
         if mentionsOpen { return .mentions }
+        if noticeShowing { return .protectionNotice }
         if !textEmojis.isEmpty { return .textEmojis(textEmojis) }
-        return .protectionNotice
+        return .empty
     }
 }
 
@@ -49,52 +57,83 @@ enum ComposerCaretInsertion {
 }
 
 /// La bande elle-même. Un hôte qui offre les mentions (`mentions`) la fait
-/// observer son contrôleur ; sinon elle ne sert qu'emojis et détail.
-struct ComposerFieldBand: View {
+/// observer son contrôleur ; les options d'outil sont celles que la barre lui
+/// confie (durée de l'éphémère, effets).
+struct ComposerFieldBand<Options: View>: View {
     let text: String
     let fallbackEmojis: [String]
     let armed: ComposerArmedProtections
     let reduceMotion: Bool
+    let panelOpen: Bool
+    let optionsOpen: Bool
     let mentions: ComposerMentionSource?
     let onInsertEmoji: (String) -> Void
+    @ViewBuilder let options: Options
+
+    @State private var notice: ComposerProtectionNotice?
 
     /// « Réduire les animations » ET l'économie d'énergie coupent l'entrée.
     private var still: Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled }
 
     var body: some View {
-        if let mentions {
-            ComposerMentionAwareFieldBand(controller: mentions.controller, accentColor: mentions.accentColor,
-                                          reduceMotion: still, pick: mentions.pick, band: content)
-        } else {
-            content(mentionsOpen: false)
+        Group {
+            if let mentions {
+                ComposerMentionAwareFieldBand(controller: mentions.controller, band: content)
+            } else {
+                content(mentionsOpen: false, memberIds: [])
+            }
         }
+        .modifier(ComposerProtectionNoticeTimer(armed: armed, reduceMotion: still, notice: $notice))
     }
 
-    private func content(mentionsOpen: Bool) -> ComposerFieldBandContent {
-        ComposerFieldBandContent(occupant: .resolve(mentionsOpen: mentionsOpen,
-                                                    textEmojis: ComposerTextEmojis.suggestions(for: text, recents: fallbackEmojis, defaults: [])),
-                                 armed: armed, still: still, onInsertEmoji: onInsertEmoji)
+    private func content(mentionsOpen: Bool, memberIds: Set<String>) -> ComposerFieldBandContent<Options> {
+        let emojis = ComposerTextEmojis.suggestions(for: text, recents: fallbackEmojis, defaults: [])
+        return ComposerFieldBandContent(
+            occupant: .resolve(panelOpen: panelOpen, optionsOpen: optionsOpen, mentionsOpen: mentionsOpen,
+                               noticeShowing: notice != nil, textEmojis: emojis),
+            notice: notice, still: still, mentions: mentions, memberIds: memberIds,
+            onInsertEmoji: onInsertEmoji, options: options)
     }
 }
 
-/// Les emojis du texte, ou le détail de protection gardé monté (sa minuterie
-/// continue même quand il cède la place).
-struct ComposerFieldBandContent: View {
+/// Ce qui occupe la bande, entré et sorti par le rebond Meeshy, en fondu sous
+/// « Réduire les animations ».
+struct ComposerFieldBandContent<Options: View>: View {
     let occupant: ComposerFieldBandOccupant
-    let armed: ComposerArmedProtections
+    let notice: ComposerProtectionNotice?
     let still: Bool
+    let mentions: ComposerMentionSource?
+    let memberIds: Set<String>
     let onInsertEmoji: (String) -> Void
+    let options: Options
+
+    private var transition: AnyTransition {
+        still ? .opacity : .opacity.combined(with: .move(edge: .bottom))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            if case .textEmojis(let emojis) = occupant {
-                emojiRow(emojis)
-                    .transition(still ? .identity : .opacity.combined(with: .move(edge: .bottom)))
+            switch occupant {
+            case .toolOptions:
+                options.transition(transition)
+            case .mentions:
+                if let mentions {
+                    ComposerMentionChips(controller: mentions.controller, accentColor: mentions.accentColor,
+                                         memberIds: memberIds, pick: mentions.pick)
+                        .padding(.top, MeeshySpacing.xs)
+                        .transition(transition)
+                }
+            case .protectionNotice:
+                if let notice { ComposerProtectionNoticeChip(notice: notice).transition(transition) }
+            case .textEmojis(let emojis):
+                emojiRow(emojis).padding(.top, MeeshySpacing.xs).transition(transition)
+            case .empty:
+                EmptyView()
             }
-            ComposerProtectionNoticeBand(armed: armed, reduceMotion: still, yields: occupant != .protectionNotice)
         }
-        .animation(still ? nil : MeeshyMotion.animation(.rise, reduce: false), value: occupant == .protectionNotice)
+        .animation(MeeshyMotion.animation(.rise, reduce: still), value: occupant)
     }
+
     private func emojiRow(_ emojis: [String]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: MeeshySpacing.xs) {

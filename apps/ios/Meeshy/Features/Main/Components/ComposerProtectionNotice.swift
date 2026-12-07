@@ -61,35 +61,44 @@ struct ComposerProtectionNotice: Equatable {
     }
 }
 
-/// La bande du détail, entre la rangée d'outils et le champ. Elle tient son
-/// propre état et sa minuterie : la barre ne lui passe que ce qui est armé.
-struct ComposerProtectionNoticeBand: View {
+/// La minuterie du détail : elle le pose quand une protection s'arme, le
+/// retire après `displayDuration`, et l'annonce à VoiceOver. Elle vit sur la
+/// bande unique, qui décide seule de le montrer (#22692) : quand les options
+/// ou les mentions occupent la bande, le détail garde sa minuterie.
+struct ComposerProtectionNoticeTimer: ViewModifier {
     let armed: ComposerArmedProtections
     let reduceMotion: Bool
-    /// La bande sert d'abord les mentions et les emojis du texte : le détail
-    /// leur cède la place sans perdre sa minuterie.
-    var yields = false
+    @Binding var notice: ComposerProtectionNotice?
 
-    @State private var notice: ComposerProtectionNotice?
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if let notice, !yields {
-                chip(notice)
-                    .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .bottom)))
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: armed) { previous, next in show(ComposerProtectionNotice.announcing(from: previous, to: next)) }
+            // La minuterie suit le détail affiché : un nouveau détail la relance,
+            // quitter l'écran l'annule (SwiftUI annule la tâche).
+            .task(id: notice) {
+                guard notice != nil else { return }
+                do { try await Task.sleep(for: ComposerProtectionNotice.displayDuration) } catch { return }
+                apply(nil)
             }
-        }
-        .adaptiveOnChange(of: armed) { previous, next in show(ComposerProtectionNotice.announcing(from: previous, to: next)) }
-        // La minuterie suit le détail affiché : un nouveau détail la relance,
-        // quitter l'écran l'annule (SwiftUI annule la tâche).
-        .task(id: notice) {
-            guard notice != nil else { return }
-            do { try await Task.sleep(for: ComposerProtectionNotice.displayDuration) } catch { return }
-            apply(nil)
-        }
     }
 
-    private func chip(_ notice: ComposerProtectionNotice) -> some View {
+    private func show(_ next: ComposerProtectionNotice?) {
+        apply(next)
+        if let text = next?.text { UIAccessibility.post(notification: .announcement, argument: text) }
+    }
+
+    /// Sous « Réduire les animations », le détail paraît et part en fondu
+    /// (#22692) ; sinon il suit le rebond Meeshy.
+    private func apply(_ value: ComposerProtectionNotice?) {
+        withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { notice = value }
+    }
+}
+
+/// Le détail lui-même, dans la teinte de sa protection.
+struct ComposerProtectionNoticeChip: View {
+    let notice: ComposerProtectionNotice
+
+    var body: some View {
         HStack(spacing: MeeshySpacing.xs) {
             Image(systemName: notice.symbol)
                 .font(.caption.weight(.semibold))
@@ -107,22 +116,5 @@ struct ComposerProtectionNoticeBand: View {
         .padding(.top, MeeshySpacing.xs)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
-    }
-
-    private func show(_ next: ComposerProtectionNotice?) {
-        apply(next)
-        if let text = next?.text { UIAccessibility.post(notification: .announcement, argument: text) }
-    }
-
-    /// Sous « Réduire les animations », le détail paraît et disparaît sans
-    /// animation (loi 12) ; sinon il suit le rebond Meeshy.
-    private func apply(_ value: ComposerProtectionNotice?) {
-        guard !reduceMotion else {
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) { notice = value }
-            return
-        }
-        meeshyWithMotion(.rise, reduceMotion: false) { notice = value }
     }
 }

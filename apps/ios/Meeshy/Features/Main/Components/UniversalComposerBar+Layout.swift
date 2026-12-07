@@ -73,11 +73,6 @@ extension UniversalComposerBar {
         if startMinimized { onCollapse?() }
     }
 
-    private func recordQuickEmojiFieldWidth(_ width: CGFloat) {
-        guard actionSlot == .quickEmoji, quickEmojiDrag == 0, quickEmojiHeld == 0 else { return }
-        quickEmojiFieldWidth = width
-    }
-
     /// Clavier fermé, au moins un bouton d'air sous la barre (#11565).
     private var bottomClearance: ComposerBottomClearanceModifier {
         ComposerBottomClearanceModifier(
@@ -97,9 +92,6 @@ extension UniversalComposerBar {
                 // Gras, italique, souligné, barré (#7849, iOS 18+) : la colonne
                 // pose la barre de format AU-DESSUS de la rangée.
                 VStack(spacing: 0) {
-                    // La bande au-dessus du champ : mentions (#22484), emojis du texte (#22483), détail d'une protection (#22489).
-                    ComposerFieldBand(text: text, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
-                                      mentions: mentionSource, onInsertEmoji: insertAtCaret)
                     if showsFormatBar {
                         ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
                             .padding(.horizontal, MeeshySpacing.md)
@@ -116,10 +108,8 @@ extension UniversalComposerBar {
                         // there is no overlay, so the TextField keeps its native tap-to-place-cursor behaviour.
                         textInputField
                             .overlay(alignment: .bottomTrailing) { // (@) en verre, par-dessus un texte long (#22484)
-                                if mentionSource != nil { ComposerMentionDoor(tint: iconTint) { insertAtCaret("@"); focusTextField() } }
+                                if mentionSource != nil { ComposerMentionDoor(tint: iconTint) { text = ComposerMentionTrigger.opening(text); focusTextField() } }
                             }
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { recordQuickEmojiFieldWidth($0) }
-                            .simultaneousGesture(TapGesture().onEnded { collapseQuickEmojiBand(after: .textTouched) })
                             .overlay {
                                 if showAttachOptions {
                                     Color.clear
@@ -152,34 +142,12 @@ extension UniversalComposerBar {
             // jointes, presse-papiers — vit DANS le verre (#8417).
             panelHeader
 
-            // Les rails qui s'ouvrent au-dessus de la barre d'outils gardent
-            // une marge avec le bord du verre (#7966) : leur propre
-            // `.padding(.horizontal, 8)` sur les côtés, celle-ci en haut.
-            if showEphemeralPicker {
-                ephemeralDurationPicker
-                    .padding(.top, Self.railTopInset)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            // Les effets du message s'ouvrent comme la durée éphémère : un
-            // petit panneau dans le verre, jamais une feuille (#7967).
-            if showEffectsPanel {
-                EffectsPickerView(
-                    flags: pendingEffects.flags,
-                    accent: servedAccent,
-                    muted: mutedColor,
-                    surface: railSurface
-                )
-                .padding(.horizontal, MeeshySpacing.sm)
-                .padding(.top, Self.railTopInset)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            if showPermanentEffectsPicker {
-                permanentEffectsInlinePicker
-                    .padding(.top, Self.railTopInset)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+            // **Une seule bande au-dessus de la rangée d'outils** (#22692) : les options ouvertes d'un outil, les
+            // mentions (#22484), le détail d'une protection (#22489), les emojis
+            // du texte (#22483) — une chose à la fois, et rien quand (+) s'ouvre.
+            ComposerFieldBand(text: text, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
+                              panelOpen: showAttachOptions, optionsOpen: toolOptionsOpen,
+                              mentions: mentionSource, onInsertEmoji: insertAtCaret) { toolOptions }
 
             if !effectiveIsRecording {
                 topToolbar
@@ -263,7 +231,6 @@ extension UniversalComposerBar {
             }
             if focused {
                 onAnyInteraction?()
-                collapseQuickEmojiBand(after: .textTouched)
             }
             if focused && showAttachOptions {
                 meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
@@ -396,6 +363,31 @@ extension UniversalComposerBar {
             attachmentsPreview
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+    }
+
+    /// Un outil a ses options ouvertes dans la bande.
+    var toolOptionsOpen: Bool {
+        showEphemeralPicker || showEffectsPanel || showPermanentEffectsPicker
+    }
+
+    /// Les options des outils — la durée de l'éphémère, les effets d'un
+    /// message (#7967), les effets permanents — en petits panneaux dans le
+    /// verre, jamais une feuille, avec la marge des rails (#7966).
+    @ViewBuilder
+    var toolOptions: some View {
+        VStack(spacing: 0) {
+            if showEphemeralPicker {
+                ephemeralDurationPicker
+            }
+            if showEffectsPanel {
+                EffectsPickerView(flags: pendingEffects.flags, accent: servedAccent, muted: mutedColor, surface: railSurface)
+                    .padding(.horizontal, MeeshySpacing.sm)
+            }
+            if showPermanentEffectsPicker {
+                permanentEffectsInlinePicker
+            }
+        }
+        .padding(.top, Self.railTopInset)
     }
 
     static let bannerShape = RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous)

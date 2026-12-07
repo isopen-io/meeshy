@@ -57,10 +57,15 @@ final class ComposerTextEmojisTests: XCTestCase {
 
     // MARK: - La bande : une seule chose à la fois
 
-    func test_priorite_mentionsAvantEmojisAvantDetail() {
-        XCTAssertEqual(ComposerFieldBandOccupant.resolve(mentionsOpen: true, textEmojis: ["🎂"]), .mentions)
-        XCTAssertEqual(ComposerFieldBandOccupant.resolve(mentionsOpen: false, textEmojis: ["🎂"]), .textEmojis(["🎂"]))
-        XCTAssertEqual(ComposerFieldBandOccupant.resolve(mentionsOpen: false, textEmojis: []), .protectionNotice)
+    /// Décision 2 du 2026-12-07 : mentions > détail de protection > emojis du texte.
+    func test_priorite_mentionsAvantDetailAvantEmojis() {
+        func resolve(mentions: Bool, notice: Bool, emojis: [String]) -> ComposerFieldBandOccupant {
+            .resolve(panelOpen: false, optionsOpen: false, mentionsOpen: mentions, noticeShowing: notice, textEmojis: emojis)
+        }
+        XCTAssertEqual(resolve(mentions: true, notice: true, emojis: ["🎂"]), .mentions)
+        XCTAssertEqual(resolve(mentions: false, notice: true, emojis: ["🎂"]), .protectionNotice)
+        XCTAssertEqual(resolve(mentions: false, notice: false, emojis: ["🎂"]), .textEmojis(["🎂"]))
+        XCTAssertEqual(resolve(mentions: false, notice: false, emojis: []), .empty)
     }
 
     // MARK: - L'insertion au curseur
@@ -86,7 +91,8 @@ final class ComposerTextEmojisTests: XCTestCase {
         XCTAssertEqual(ComposerCaretInsertion.insert("👍", into: "ok", replacing: (start: 9, end: 12)).text, "ok👍")
     }
 
-    /// Économie d'énergie et « Réduire les animations » coupent l'entrée.
+    /// Économie d'énergie et « Réduire les animations » réduisent l'entrée à un
+    /// fondu (#22692).
     func test_laBande_nAnimeRienSousReductionOuEconomie() throws {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -94,6 +100,6 @@ final class ComposerTextEmojisTests: XCTestCase {
         let source = try String(contentsOf: iosRoot.appendingPathComponent("Meeshy/Features/Main/Components/ComposerFieldBand.swift"),
                                 encoding: .utf8)
         XCTAssertTrue(source.contains("reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled"))
-        XCTAssertTrue(source.contains("still ? .identity"))
+        XCTAssertTrue(source.contains("still ? .opacity"))
     }
 }

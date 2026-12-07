@@ -62,26 +62,28 @@ final class ComposerProtectionNoticeTests: XCTestCase {
         XCTAssertFalse(source.contains("Text(duration.label)"))
     }
 
-    /// Sous « Réduire les animations », le détail disparaît sans animation et
-    /// la minuterie part de la même constante.
-    func test_laBande_disparaitApresLaDuree_sansAnimationSousReduceMotion() throws {
+    /// Sous « Réduire les animations », le détail part en fondu (décision 1 du
+    /// 2026-12-07, le kit décide) et la minuterie part de la même constante.
+    func test_laBande_disparaitApresLaDuree_enFonduSousReduceMotion() throws {
         let source = try Self.source("Meeshy/Features/Main/Components/ComposerProtectionNotice.swift")
+        let band = try Self.source("Meeshy/Features/Main/Components/ComposerFieldBand.swift")
         XCTAssertTrue(source.contains(".task(id: notice)"))
         XCTAssertTrue(source.contains("Task.sleep(for: ComposerProtectionNotice.displayDuration)"))
-        XCTAssertTrue(source.contains("transaction.disablesAnimations = true"))
-        XCTAssertTrue(source.contains("reduceMotion ? .identity"))
+        XCTAssertTrue(source.contains("MeeshyMotion.animation(.rise, reduce: reduceMotion)"))
+        XCTAssertTrue(band.contains("MeeshyMotion.animation(.rise, reduce: still)"))
+        XCTAssertTrue(band.contains("still ? .opacity"))
     }
 
-    func test_laBande_estMonteeAuDessusDuChamp() throws {
+    func test_laBande_portesLeDetail_auDessusDeLaRangeeDOutils() throws {
         let layout = try Self.source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
         let fieldBand = try Self.source("Meeshy/Features/Main/Components/ComposerFieldBand.swift")
-        XCTAssertTrue(fieldBand.contains("ComposerProtectionNoticeBand(armed: armed"),
-                      "La bande au-dessus du champ porte le détail de protection.")
+        XCTAssertTrue(fieldBand.contains("ComposerProtectionNoticeTimer(armed: armed"),
+                      "La bande unique porte le détail de protection.")
         guard let band = layout.range(of: "ComposerFieldBand("),
-              let field = layout.range(of: "                        textInputField\n") else {
-            return XCTFail("La bande du détail n'est pas montée dans la rangée du champ.")
+              let toolbar = layout.range(of: "                topToolbar\n") else {
+            return XCTFail("La bande du détail n'est pas montée.")
         }
-        XCTAssertTrue(band.lowerBound < field.lowerBound, "La bande se pose AU-DESSUS du champ.")
+        XCTAssertTrue(band.lowerBound < toolbar.lowerBound, "Le détail s'affiche à l'emplacement des options de l'éphémère.")
     }
 
     private static func source(_ relative: String) throws -> String {

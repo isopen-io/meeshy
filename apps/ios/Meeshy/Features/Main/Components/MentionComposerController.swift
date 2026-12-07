@@ -178,6 +178,12 @@ public final class MentionComposerController: ObservableObject {
                             memberIds: Set(known).union(servedMemberIds))
     }
 
+    /// Les membres connus du contexte — participants servis, interlocuteur,
+    /// soi, personnes du contexte — que la rangée range d'abord (loi 14).
+    var memberIds: Set<String> {
+        Set(participants().map(\.id)).union(reach?.memberIds ?? [])
+    }
+
     /// Sans portée (type inconnu, non-membre), la passerelle refuserait la
     /// recherche ; un invité n'y a pas accès (`allowAnonymous: false`).
     private var mayAskTheNetwork: Bool {
