@@ -32,7 +32,7 @@ const startOfDay = (date: Date): number => new Date(date.getFullYear(), date.get
 const calendarDaysBetween = (from: Date, to: Date): number =>
   Math.round((startOfDay(to) - startOfDay(from)) / (24 * ONE_HOUR_MS));
 
-function lastSeenLabel(seen: Date, now: Date, language: InterfaceLanguage): string {
+export function lastSeenLabel(seen: Date, now: Date, language: InterfaceLanguage): string {
   const elapsed = now.getTime() - seen.getTime();
   if (elapsed < ONE_MINUTE_MS) return translate(language, 'userProfile.presence.online');
   const relative = new Intl.RelativeTimeFormat(language, { numeric: 'always' });

@@ -47,7 +47,7 @@ const de = {
   'battery.ask.no': 'Nein',
   'battery.ask.close': 'Schließen',
   'battery.ask.unavailable': 'Dieser Browser kann seinen Akku nicht lesen: Antworte in der Meeshy-App auf deinem Handy.',
-  'battery.ask.gone': 'Diese Anfrage ist abgelaufen oder wurde schon beantwortet.',
+  'battery.ask.gone': 'Diese Anfrage gibt es nicht mehr.',
   'battery.ask.answerOffline': 'Offline: Die Antwort wurde nicht gesendet.',
   'battery.ask.answerFailed': 'Die Antwort konnte nicht gesendet werden.',
   'battery.answered.yes': '{name} hat Akku · Akku bei {level} %',

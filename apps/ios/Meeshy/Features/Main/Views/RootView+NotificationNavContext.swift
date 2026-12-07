@@ -55,6 +55,9 @@ extension RootView {
         let reveal: EngagementReveal?
         /// La carte que le toucher ouvre — l'approche d'un Sang (#20540). `nil` pour tout autre type.
         let personMap: PersonMapTarget?
+        /// « Tu as la charge ? » : la demande que le toucher présente en modale. `nil` pour tout autre type, et pour le
+        /// push — `NotificationActionHandler` la présente avant tout aiguillage.
+        let batteryAsk: BatteryAsked?
 
         init(from notification: APINotification) {
             type = notification.notificationType
@@ -73,6 +76,7 @@ extension RootView {
             personMap = PersonMapTarget.forNotification(type: notification.notificationType,
                                                         subjectUserId: notification.metadata?.userId,
                                                         senderId: notification.senderId, displayName: notification.senderName)
+            batteryAsk = BatteryAsked(notification: notification)
             callId = nil
             callerUserId = nil
             callerName = nil
@@ -97,6 +101,7 @@ extension RootView {
             personMap = PersonMapTarget.forNotification(type: event.notificationType, subjectUserId: event.apiMetadata?.userId,
                                                         senderId: event.senderId,
                                                         displayName: event.senderDisplayName ?? event.senderUsername)
+            batteryAsk = BatteryAsked(notification: event.toAPINotification(createdAt: WireDate.string(from: Date())))
             callId = nil
             callerUserId = nil
             callerName = nil
@@ -124,6 +129,7 @@ extension RootView {
             reveal = nil
             personMap = PersonMapTarget.forNotification(type: type, subjectUserId: payload.userId, senderId: payload.senderId,
                                                         displayName: payload.senderDisplayName ?? payload.senderUsername)
+            batteryAsk = nil
             callId = payload.callId
             callerUserId = payload.callerUserId
             callerName = payload.callerName

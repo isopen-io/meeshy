@@ -23,6 +23,7 @@ import me.meeshy.sdk.model.ConversationEngagementSnapshot
 import me.meeshy.sdk.model.ConversationPointsForm
 import me.meeshy.sdk.model.format.CompactCountFormat
 import me.meeshy.ui.R
+import me.meeshy.ui.format.IntegerText
 import me.meeshy.ui.format.rememberReaderLocale
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -97,7 +98,7 @@ public fun conversationEngagementDescription(
 ): String {
     val total = snapshot.totalPoints
     if (snapshot.streakDays <= 0) {
-        val totalText = remember(total, locale) { java.text.NumberFormat.getIntegerInstance(locale).format(total) }
+        val totalText = remember(total, locale) { IntegerText.format(total, locale) }
         return if (total == 1) {
             stringResource(R.string.engagement_pill_a11y_total_one, totalText)
         } else {

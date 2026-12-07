@@ -37,11 +37,13 @@
     <string name="chat_action_save_media">Save</string>
     <string name="chat_action_share">Share</string>
     <string name="chat_action_share_file">Share</string>
-    <string name="chat_action_star">Star</string>
+    <string name="chat_action_star">Favorite</string>
     <string name="chat_action_thread">Thread</string>
     <string name="chat_action_transcription">Transcription</string>
     <string name="chat_action_translate">Translate</string>
     <string name="chat_action_unpin">Unpin</string>
+    <string name="chat_action_unstar">Remove from favourites</string>
+    <string name="chat_action_views">Who has seen</string>
     <string name="chat_back">Back</string>
     <string name="chat_call_audio">Audio call</string>
     <string name="chat_call_rejoin">Rejoin</string>
@@ -172,12 +174,10 @@
     <string name="composer_a11y_selectedState">Selected</string>
     <string name="composer_attach_camera">Camera</string>
     <string name="composer_attach_contact">Contact</string>
-    <string name="composer_attach_emoji">Emoji</string>
     <string name="composer_attach_file_tile">File</string>
     <string name="composer_attach_location">Location</string>
     <string name="composer_attach_photo">Photos</string>
     <string name="composer_attach_sticker">Sticker</string>
-    <string name="composer_attach_voice">Voice</string>
     <string name="composer_chip_kind_location">PLACE</string>
     <string name="composer_drop_unnamedItem">unnamed item</string>
     <string name="composer_recent_accessDenied">Photo access denied</string>
@@ -596,6 +596,7 @@
     <string name="message_detail_views_read_all">Read by everyone</string>
     <string name="message_detail_views_read_empty">No one has read this message</string>
     <string name="message_detail_views_sent">Sent</string>
+    <string name="message_menu_more">More…</string>
     <string name="message_translation_e2ee_serverRefused">End-to-end encrypted: translated on your device, never by the server.</string>
     <string name="participant_profile_capabilities">In this conversation</string>
     <string name="participant_profile_entry_link_expires">Expires on</string>

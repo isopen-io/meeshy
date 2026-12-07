@@ -42,7 +42,9 @@ class ThreadPieceOpenerTest {
     @Test
     fun `une video du fil s'ouvre dans le lecteur integre, en clair`() {
         assertThat(ThreadPieceOpener.of(bubble(), video()))
-            .isEqualTo(ThreadPieceOpening.Video("https://gate.meeshy.me/v.mp4", secure = false, mayLeave = true))
+            .isEqualTo(
+                ThreadPieceOpening.Video("https://gate.meeshy.me/v.mp4", secure = false, mayLeave = true, messageId = "m1", attachmentId = "a1"),
+            )
     }
 
     @Test

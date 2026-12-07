@@ -103,6 +103,16 @@ class BubbleVoiceTranscribeActionTest {
         assertBottomRightBoldWithoutIcon(context.getString(R.string.media_audio_transcribe))
     }
 
+    @Test
+    fun `#21928 Transcrire suit le disque d'aussi pres qu'iOS, sans bande vide entre les deux`() {
+        show(voiceNote("g"), chrome = AudioPlayerChrome.FlatFocused)
+
+        val disc = compose.onNodeWithContentDescription(context.getString(R.string.media_audio_play), useUnmergedTree = true).getBoundsInRoot()
+        val cta = compose.onNodeWithText(context.getString(R.string.media_audio_transcribe), useUnmergedTree = true).getBoundsInRoot()
+        // iOS : réserve sous le disque 9,5 pt, marge de rangée 8 pt, puis le bouton et sa marge de 6 pt.
+        assertThat(cta.top - disc.bottom).isAtMost(24.dp)
+    }
+
     private fun assertNoTranscribeActionUnder(chrome: AudioPlayerChrome) {
         show(transcribed, chrome)
 
