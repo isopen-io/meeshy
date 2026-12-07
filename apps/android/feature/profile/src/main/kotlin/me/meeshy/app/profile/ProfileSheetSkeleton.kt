@@ -15,17 +15,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import me.meeshy.sdk.model.profile.ProfileHeaderMetrics
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.ui.accessibility.decorative
 import me.meeshy.ui.component.MeeshySkeletonBox
+import me.meeshy.ui.component.banner.entityBanner
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
 internal const val PROFILE_SHEET_SKELETON_TAG = "profile-sheet-skeleton"
 
 /**
- * La fiche sur cache VIDE (miroir de `loadingPlaceholder` iOS, étendu à l'en-tête) : bannière,
- * avatar, nom, pseudo, puis la barre d'onglets et un bloc de contenu. Jamais un spinner plein écran ;
+ * La fiche sur cache VIDE (miroir de `loadingPlaceholder` iOS, étendu à l'en-tête) : bannière à la
+ * hauteur de la loi (`card`, celle de la fiche chargée), avatar, nom, pseudo, puis la barre d'onglets et un bloc de contenu. Jamais un spinner plein écran ;
  * dès qu'un profil existe, en cache ou du réseau, la fiche le peint.
  */
 @Composable
@@ -39,7 +40,7 @@ internal fun ProfileSheetSkeleton(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
     ) {
         MeeshySkeletonBox(
-            modifier = Modifier.fillMaxWidth().height(ProfileHeaderMetrics.EXPANDED_BANNER_DP.dp),
+            modifier = Modifier.fillMaxWidth().entityBanner(EntityBannerSurface.CARD),
             shape = RoundedCornerShape(bottomStart = MeeshyRadius.lg, bottomEnd = MeeshyRadius.lg),
         )
         MeeshySkeletonBox(modifier = Modifier.size(96.dp), shape = CircleShape)

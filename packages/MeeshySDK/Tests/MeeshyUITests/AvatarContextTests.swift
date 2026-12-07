@@ -1,5 +1,6 @@
 import XCTest
 @testable import MeeshyUI
+@testable import MeeshySDK
 
 @MainActor
 final class AvatarContextTests: XCTestCase {
@@ -257,18 +258,19 @@ final class AvatarContextTests: XCTestCase {
 
     func test_storyTrayCompact_keepsStoryStyling() {
         // La variante compacte garde l'anneau story + le mood badge, juste plus
-        // fin et à taille 36 (badge PROPORTIONNEL, pas le 32 fixe du grand
-        // trail). Le repère est passé de 44 à 36 le 2026-08-22 avec le
-        // rétrécissement des anneaux : c'est la PROPORTION qui est la règle —
-        // le badge suit la taille du contexte, il ne la fige pas.
+        // fin et à taille 36. Le repère est passé de 44 à 36 le 2026-08-22 avec le
+        // rétrécissement des anneaux : le badge suit la taille du contexte, par la
+        // loi `AvatarAdornments` (#22622), il ne la fige pas.
         XCTAssertTrue(AvatarContext.storyTrayCompact.showsStoryRing)
         XCTAssertTrue(AvatarContext.storyTrayCompact.showsMoodBadge)
         XCTAssertEqual(AvatarContext.storyTrayCompact.ringWidth, 1.5)
         XCTAssertEqual(AvatarContext.storyTrayCompact.badgeSize, 36 * 0.42, accuracy: 0.01)
+        XCTAssertEqual(AvatarContext.storyTrayCompact.badgeSize,
+                       CGFloat(AvatarAdornments.resolve(nominal: 36).mood.side), accuracy: 0.001)
         XCTAssertNotEqual(
             AvatarContext.storyTrayCompact.badgeSize,
             AvatarContext.storyTray.badgeSize,
-            "le grand trail fige son badge à 32 ; le compact reste proportionnel"
+            "les deux rails lisent la même loi, chacun à sa taille"
         )
     }
 
@@ -278,12 +280,30 @@ final class AvatarContextTests: XCTestCase {
     }
 
     func test_badgeSize_storyTray() {
-        // Mood badge à taille fixe (32) depuis le doublement du trail 2026-05-27.
-        XCTAssertEqual(AvatarContext.storyTray.badgeSize, 32, accuracy: 0.01)
+        // L'humeur du grand rail suit la loi comme partout (#22622) : plus de 32 figé.
+        XCTAssertEqual(AvatarContext.storyTray.badgeSize, 29.568, accuracy: 0.01)
+        XCTAssertEqual(AvatarContext.storyTray.badgeSize,
+                       CGFloat(AvatarAdornments.resolve(nominal: 88).mood.side), accuracy: 0.001)
     }
 
     func test_onlineDotSize_storyTray() {
-        XCTAssertEqual(AvatarContext.storyTray.onlineDotSize, 88 * 0.26, accuracy: 0.01)
+        // Au-delà du genou de la loi, le point grandit moins vite que l'avatar.
+        XCTAssertEqual(AvatarContext.storyTray.onlineDotSize, 18.304, accuracy: 0.01)
+        XCTAssertEqual(AvatarContext.storyTray.onlineDotSize,
+                       CGFloat(AvatarAdornments.resolve(nominal: 88).presence.diameter), accuracy: 0.001)
+    }
+
+    func test_everyContext_readsItsBadgesFromTheLaw_onItsOwnSize() {
+        let contexts: [AvatarContext] = [
+            .storyTray, .storyTrayCompact, .storyViewer, .conversationList, .messageBubble, .postComment,
+            .typingIndicator, .postReaction, .profileBanner, .profileSheet, .custom(64),
+        ]
+        for context in contexts {
+            let law = AvatarAdornments.resolve(nominal: Double(context.size))
+            XCTAssertEqual(context.badgeLayout.footprint, context.size)
+            XCTAssertEqual(context.badgeSize, CGFloat(law.mood.side), accuracy: 0.001, "\(context)")
+            XCTAssertEqual(context.onlineDotSize, CGFloat(law.presence.diameter), accuracy: 0.001, "\(context)")
+        }
     }
 
     // MARK: - makeInitials (memoized, behaviour preserved)

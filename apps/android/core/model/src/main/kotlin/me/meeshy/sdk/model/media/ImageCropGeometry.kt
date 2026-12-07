@@ -3,6 +3,7 @@ package me.meeshy.sdk.model.media
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import me.meeshy.sdk.model.banner.EntityBannerLayout
 
 /** Le cadre de recadrage, en pixels d'écran : un cercle (avatar) ou un rectangle large (bannière). */
 public data class CropFrameSize(
@@ -59,11 +60,10 @@ public object ImageCropGeometry {
     public const val MAX_ZOOM: Float = 8f
     public const val NUDGE_STEP_PX: Float = 24f
     private const val AVATAR_FRAME_FRACTION = 0.84f
-    private const val BANNER_HEIGHT_DP = 130f
 
-    /** La bannière : largeur de l'écran × 130 dp. */
-    public fun bannerFrame(screenWidthPx: Float, densityScale: Float): CropFrameSize =
-        CropFrameSize(screenWidthPx, BANNER_HEIGHT_DP * densityScale, circular = false)
+    /** La bannière : la largeur de l'écran, au rapport où la loi des bannières la recadre et l'affiche. */
+    public fun bannerFrame(screenWidthPx: Float): CropFrameSize =
+        CropFrameSize(screenWidthPx, screenWidthPx / EntityBannerLayout.FRAME_ASPECT, circular = false)
 
     /** L'avatar : le plus grand cercle de la zone libre, avec une marge. */
     public fun avatarFrame(availableWidthPx: Float, availableHeightPx: Float): CropFrameSize {

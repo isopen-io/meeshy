@@ -359,6 +359,7 @@ struct ProfileView: View {
                 ProfileOwnAvatar(user: user, accentColor: shownAccentHex, isEditing: isEditing, size: size, wearsRing: false)
             }
             .modifier(ProfileOwnRing(ring: ProfileOwnAvatar.ring(of: user), size: size))
+            .modifier(ProfileOwnMood(user: user, isEditing: isEditing, size: size))
 
             if isEditing {
                 // La pastille d'action de coin du kit (K02, petite taille) : l'appareil photo sur l'avatar modifiable.

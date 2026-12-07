@@ -2,17 +2,21 @@ import SwiftUI
 import XCTest
 @testable import MeeshyUI
 
-/// Le glyphe batterie porte son chiffre DANS l'icône, sans « % », et le retire sous la taille où il ne se lit plus.
+/// Le glyphe batterie porte son chiffre DANS l'icône, sans « % », et le retire là où la loi des badges d'avatar dit
+/// qu'il ne se lirait plus.
+@MainActor
 final class MeeshyBatteryLevelIconTests: XCTestCase {
 
-    func test_showsNumber_belowTheMinimumHeight_isFillOnly() {
-        XCTAssertFalse(MeeshyBatteryLevelIcon.showsNumber(height: MeeshyBatteryLevelIcon.minimumHeightForNumber - 0.5))
-        XCTAssertTrue(MeeshyBatteryLevelIcon.showsNumber(height: MeeshyBatteryLevelIcon.minimumHeightForNumber))
+    func test_showsNumber_isDecidedByTheBadgeLaw_notByTheIcon() {
+        XCTAssertFalse(AvatarBadgeLayout(footprint: 44).batteryShowsLevel, "sous 22 pt de large, le remplissage seul")
+        XCTAssertTrue(AvatarBadgeLayout(footprint: 52).batteryShowsLevel)
+        let icon = MeeshyBatteryLevelIcon(level: 80, charging: false, tint: .green, height: 14, showsNumber: false)
+        XCTAssertFalse(icon.showsNumber, "l'icône ne redécide pas : elle peint ce qu'on lui remet")
     }
 
     func test_init_clampsTheLevel() {
-        XCTAssertEqual(MeeshyBatteryLevelIcon(level: 140, charging: false, tint: .green, height: 14).level, 100)
-        XCTAssertEqual(MeeshyBatteryLevelIcon(level: -3, charging: false, tint: .green, height: 14).level, 0)
+        XCTAssertEqual(MeeshyBatteryLevelIcon(level: 140, charging: false, tint: .green, height: 14, showsNumber: true).level, 100)
+        XCTAssertEqual(MeeshyBatteryLevelIcon(level: -3, charging: false, tint: .green, height: 14, showsNumber: true).level, 0)
     }
 
     func test_fillFraction_followsTheLevel_andNeverVanishes() {

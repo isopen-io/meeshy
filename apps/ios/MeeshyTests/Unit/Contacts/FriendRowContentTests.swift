@@ -177,8 +177,9 @@ final class FriendRowContentTests: XCTestCase {
         let size = FriendRowLayout.avatarSize
         XCTAssertEqual(size, 44)
         let reach = FriendRowLayout.orbitReach(avatarSize: size)
-        XCTAssertEqual(reach, AvatarListeningOrbitLayout.radius(avatarSize: size)
-            + AvatarListeningOrbitLayout.fontSize(avatarSize: size) / 2 - size / 2)
+        let orbit = AvatarBadgeLayout(footprint: size)
+        XCTAssertEqual(reach, orbit.orbitReach)
+        XCTAssertEqual(reach, orbit.orbitRadius + orbit.orbitFontSize / 2 - size / 2, accuracy: 0.001)
         XCTAssertGreaterThan(reach, 0)
         XCTAssertGreaterThanOrEqual(FriendRowLayout.identityGap(avatarSize: size), reach + MeeshySpacing.xs)
         XCTAssertGreaterThanOrEqual(FriendRowLayout.identityGap(avatarSize: size), MeeshySpacing.mdPlus)

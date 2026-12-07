@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.banner.EntityBanner
 import me.meeshy.sdk.model.imageedit.NormalizedCrop
 import org.junit.Test
 
@@ -12,6 +13,7 @@ class EntityImageFormatTest {
         assertThat(EntityImageFormat.AVATAR.aspect).isEqualTo(1.0)
         assertThat(EntityImageFormat.AVATAR.isRound).isTrue()
         assertThat(EntityImageFormat.BANNER.aspect).isEqualTo(3.0)
+        assertThat(EntityImageFormat.BANNER.aspect).isEqualTo(EntityBanner.Law.FRAME_ASPECT)
         assertThat(EntityImageFormat.BANNER.isRound).isFalse()
     }
 

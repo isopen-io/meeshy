@@ -380,9 +380,17 @@ public struct CachedBannerImage: View {
     public let fallbackColor: String
     public let height: CGFloat
     let imageLoader: any MediaImageLoading
+    private var surface: EntityBannerSurface? = nil
 
     @State private var image: UIImage?
     @State private var thumbHashImage: UIImage?
+
+    /// La bannière d'une ENTITÉ (#22624) : elle prend la hauteur que la loi donne à sa `surface` pour la largeur qu'on
+    /// lui propose, au lieu d'une cote remise par l'hôte. Le décodage vise la plus grande hauteur de la surface.
+    public init(urlString: String?, thumbHash: String? = nil, fallbackColor: String, surface: EntityBannerSurface, imageLoader: any MediaImageLoading = CoordinatorImageLoader.images) {
+        self.init(urlString: urlString, thumbHash: thumbHash, fallbackColor: fallbackColor, height: EntityBannerLayout.maxHeight(surface), imageLoader: imageLoader)
+        self.surface = surface
+    }
 
     public init(urlString: String?, thumbHash: String? = nil, fallbackColor: String, height: CGFloat, imageLoader: any MediaImageLoading = CoordinatorImageLoader.images) {
         self.urlString = urlString; self.thumbHash = thumbHash; self.fallbackColor = fallbackColor; self.height = height
@@ -413,7 +421,7 @@ public struct CachedBannerImage: View {
                 LinearGradient(colors: [color.opacity(MeeshyOpacity.intense), color.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
         }
-        .frame(height: height).clipped()
+        .modifier(CachedBannerFrame(surface: surface, height: height)).clipped()
         .task(id: urlString) { await loadBanner(for: urlString) }
         .adaptiveOnChange(of: urlString) { _, newUrl in
             guard let newUrl, !newUrl.isEmpty else {
@@ -440,6 +448,21 @@ public struct CachedBannerImage: View {
                     self.image = loaded
                 }
             }
+        }
+    }
+}
+
+/// Le cadre d'une image de bannière : la hauteur de la loi pour la bannière d'une entité, sinon celle que l'hôte remet
+/// (une tuile dont la bannière est le fond).
+struct CachedBannerFrame: ViewModifier {
+    let surface: EntityBannerSurface?
+    let height: CGFloat
+
+    func body(content: Content) -> some View {
+        if let surface {
+            content.entityBanner(surface)
+        } else {
+            content.frame(height: height)
         }
     }
 }

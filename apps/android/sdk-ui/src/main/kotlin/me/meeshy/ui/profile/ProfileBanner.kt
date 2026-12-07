@@ -4,8 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -28,7 +28,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.ui.accessibility.decorative
+import me.meeshy.ui.component.banner.entityBanner
 import me.meeshy.ui.theme.MeeshyOpacity
 import me.meeshy.ui.theme.MeeshyPalette
 
@@ -57,11 +59,9 @@ public sealed interface ProfileBannerPaint {
     }
 }
 
-public val ProfileBannerHeight: androidx.compose.ui.unit.Dp = 130.dp
-
 /**
- * La bannière d'un profil (130 dp). Photo via Coil (échec silencieux → dégradé), sinon [design] puis dégradé d'accent
- * et deux orbes décoratifs. [decor] (cadre, contour) se pose par-dessus sans capter le toucher ; le niveau / rang
+ * La bannière d'un profil, à la hauteur que la loi des bannières donne à une fiche (`card`) pour sa largeur. Photo via
+ * Coil (échec silencieux → dégradé), sinon [design] puis dégradé d'accent et deux orbes décoratifs. [decor] (cadre, contour) se pose par-dessus sans capter le toucher ; le niveau / rang
  * vient de [LocalProfileGameSlot]. Toucher la bannière appelle [onOpenImage] seulement s'il y a une photo.
  */
 @Composable
@@ -96,7 +96,7 @@ public fun ProfileBanner(
         Modifier
     }
 
-    Box(modifier.fillMaxWidth().height(ProfileBannerHeight).then(tap)) {
+    Box(modifier.fillMaxWidth().entityBanner(EntityBannerSurface.CARD).then(tap)) {
         when (paint) {
             is ProfileBannerPaint.Photo -> {
                 BannerGradient(accent, isBlockedByTarget, Modifier.decorative())
@@ -104,11 +104,11 @@ public fun ProfileBanner(
                     model = ImageRequest.Builder(context).data(paint.url).crossfade(true).build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(ProfileBannerHeight),
+                    modifier = Modifier.fillMaxSize(),
                     onError = { failedUrl = paint.url },
                 )
             }
-            is ProfileBannerPaint.Design -> Box(Modifier.fillMaxWidth().height(ProfileBannerHeight).decorative()) {
+            is ProfileBannerPaint.Design -> Box(Modifier.fillMaxSize().decorative()) {
                 design?.invoke(this, paint.key) ?: BannerGradient(accent, false, Modifier)
             }
             ProfileBannerPaint.Plain -> BannerGradient(accent, isBlockedByTarget, Modifier.decorative())
@@ -123,8 +123,7 @@ private fun BannerGradient(accent: Color, blocked: Boolean, modifier: Modifier) 
     val base = if (blocked) MeeshyPalette.BlockedNeutral else accent
     Box(
         modifier
-            .fillMaxWidth()
-            .height(ProfileBannerHeight)
+            .fillMaxSize()
             .background(
                 Brush.linearGradient(
                     listOf(base.copy(alpha = if (blocked) MeeshyOpacity.strong else 0.6f), base.copy(alpha = if (blocked) MeeshyOpacity.medium else 0.2f)),

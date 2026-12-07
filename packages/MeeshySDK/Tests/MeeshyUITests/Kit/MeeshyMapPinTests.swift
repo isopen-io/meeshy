@@ -138,13 +138,15 @@ struct MeeshyMapPinTests {
         }
     }
 
-    @Test("le point de présence mesure 14, cerclé de 2 ; mon épingle et le point sont des pièces agnostiques du kit")
+    @Test("le point de présence d'une épingle est celui de tout avatar de son empreinte ; mon épingle et le point sont des pièces agnostiques du kit")
     func parts_areKitPieces() throws {
-        #expect(MeeshyMapPinPartsRecipe.presenceDotDiameter == 14)
-        #expect(MeeshyMapPinPartsRecipe.presenceRimWidth == 2)
+        let pin = AvatarBadgeLayout(footprint: 44)
+        #expect(KitAssemblyGuards.close(Double(pin.presenceDiameter()), 11.44))
+        #expect(KitAssemblyGuards.close(Double(pin.rim), 2))
         try KitAssemblyGuards.assertAgnostic(["MeeshyMapPinParts.swift"])
         let source = try KitAtomVectors.code("MeeshyMapPinParts.swift")
         #expect(!source.contains("PresenceState"), "la loi de présence reste chez l'hôte")
+        #expect(source.contains("AvatarBadgeLayout(footprint: footprint)"), "le point lit la loi des badges d'avatar")
     }
 
     @Test("garde de source (loi 12) : les cartes posent « moi » et la présence par les pièces du kit, sans les redessiner")

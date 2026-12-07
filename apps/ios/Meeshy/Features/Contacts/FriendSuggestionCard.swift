@@ -33,7 +33,8 @@ struct FriendSuggestionAvatar: View {
 /// Toucher la carte ouvre le profil. `Equatable` sur ses valeurs : une carte ne se réévalue que si sa personne change.
 struct FriendSuggestionCard: View, Equatable {
     static let width: CGFloat = 164
-    private static let bannerHeight: CGFloat = 56
+    /// L'en-tête d'une petite carte d'entité (`strip`), à la largeur connue de la carte (#22624).
+    private static let bannerHeight = EntityBannerLayout.height(.strip, width: width)
     private static let dismissSide: CGFloat = 24
 
     let suggestion: FriendSuggestion
@@ -90,7 +91,7 @@ struct FriendSuggestionCard: View, Equatable {
                     accentColor: dressing.accentColor,
                     isDark: isDark
                 )
-                .padding(.top, Self.bannerHeight - AvatarContext.conversationList.size / 2)
+                .padding(.top, Self.bannerHeight - EntityBannerLayout.avatarOverlap(footprint: AvatarContext.conversationList.size))
                 Text(suggestion.name)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
                     .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))

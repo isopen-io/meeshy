@@ -20,12 +20,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.meeshy.ui.R
+import me.meeshy.ui.component.banner.entityBanner
+import me.meeshy.ui.component.banner.entityBannerAvatarOverlap
 import me.meeshy.ui.theme.MeeshyOpacity
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
- * Miroir de `SkeletonProfileHeader` (iOS) : banniere 120, avatar 90 qui la chevauche de moitie, identite, bio, 3 stats.
+ * Miroir de `SkeletonProfileHeader` (iOS) : banniere a la hauteur de la loi (`card`), avatar 90 qui y mord de la morsure
+ * de la loi, identite, bio, 3 stats.
  * Meme geometrie que l'en-tete reel : le passage au contenu ne saute pas.
  */
 @Composable
@@ -33,6 +36,7 @@ public fun SkeletonProfileHeader(modifier: Modifier = Modifier) {
     val g = SkeletonGeometry.ProfileHeader
     val label = stringResource(R.string.skeleton_profile_loading)
     val placeholder = skeletonPlaceholderColor()
+    val bite = entityBannerAvatarOverlap(g.avatar)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -41,8 +45,8 @@ public fun SkeletonProfileHeader(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxl),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            SkeletonShape(modifier = Modifier.fillMaxWidth(), height = g.banner, cornerRadius = g.bannerRadius)
-            Box(Modifier.offset(y = -g.avatar / 2)) {
+            SkeletonShape(modifier = Modifier.fillMaxWidth().entityBanner(g.bannerSurface), cornerRadius = g.bannerRadius)
+            Box(Modifier.offset(y = -bite)) {
                 SkeletonBlock(
                     modifier = Modifier.border(g.avatarRing, skeletonRingColor(), CircleShape),
                     width = g.avatar,
@@ -53,7 +57,7 @@ public fun SkeletonProfileHeader(modifier: Modifier = Modifier) {
             }
         }
         Column(
-            modifier = Modifier.offset(y = -g.avatar / 2).padding(top = MeeshySpacing.sm),
+            modifier = Modifier.offset(y = -bite).padding(top = MeeshySpacing.sm),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
@@ -61,7 +65,7 @@ public fun SkeletonProfileHeader(modifier: Modifier = Modifier) {
             SkeletonShape(width = g.handleWidth, height = g.handleHeight, cornerRadius = MeeshyRadius.xxs)
         }
         Column(
-            modifier = Modifier.fillMaxWidth().offset(y = -g.avatar / 2),
+            modifier = Modifier.fillMaxWidth().offset(y = -bite),
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
             repeat(g.bioLineCount) { index ->
@@ -74,7 +78,7 @@ public fun SkeletonProfileHeader(modifier: Modifier = Modifier) {
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().offset(y = -g.avatar / 2),
+            modifier = Modifier.fillMaxWidth().offset(y = -bite),
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
         ) {
             repeat(g.statCount) {

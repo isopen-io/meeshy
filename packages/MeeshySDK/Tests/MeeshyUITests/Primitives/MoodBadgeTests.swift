@@ -71,7 +71,8 @@ final class MoodBadgeTests: XCTestCase {
         XCTAssertEqual(MeeshyMoodBadge.pulsedScale, 1.18)
         XCTAssertEqual(MeeshyMoodBadge.springResponse, 0.5)
         XCTAssertEqual(MeeshyMoodBadge.springDamping, 0.4)
-        XCTAssertEqual(MeeshyMoodBadge.glyphRatio, 0.65)
+        let layout = AvatarBadgeLayout(footprint: 44)
+        XCTAssertEqual(layout.moodGlyph / layout.moodSide, 0.65, accuracy: 0.0001)
     }
 
     /// Le départ décalé au hasard existe pour qu'une rangée de pastilles ne
@@ -143,8 +144,9 @@ final class MoodBadgeTests: XCTestCase {
 
     // MARK: - Le toucher (#10528)
 
-    /// La pastille mesure 0,42 × l'avatar : 22 pt dans la liste, 9 pt sur une
-    /// rangée de message. Sa cible, elle, ne descend jamais sous 44 pt.
+    /// La pastille a le côté de la loi des badges : une vingtaine de points
+    /// dans la liste, douze au plus petit. Sa cible, elle, ne descend jamais
+    /// sous 44 pt.
     func test_hitDiameter_neverDropsBelowTheMinimumTarget() {
         XCTAssertEqual(MeeshyMoodBadge.minimumHitTarget, 44)
         XCTAssertEqual(MeeshyMoodBadge.hitDiameter(diameter: 9.24), 44)

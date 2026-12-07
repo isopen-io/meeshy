@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -31,7 +29,10 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.feature.profile.R
 import me.meeshy.sdk.model.ImageUploadTarget
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.banner.entityBanner
+import me.meeshy.ui.component.banner.entityBannerBite
 import me.meeshy.ui.profile.LocalProfileGameSlot
 import me.meeshy.ui.profile.ProfileGamePieces
 import me.meeshy.ui.profile.ProfileFullscreenImage
@@ -49,17 +50,14 @@ private val UploadVeil = MeeshyMediaChromeColors.MediaBackdrop.copy(alpha = 0.4f
 
 /** Les mesures de l'en-tête de MA page (iOS `bannerAndAvatarSection`). */
 internal object OwnProfileHeaderMetrics {
-    val BannerHeight: Dp = 120.dp
     val AvatarSize: Dp = 90.dp
     val AvatarRing: Dp = 4.dp
-
-    /** L'avatar chevauche la bannière de la moitié de sa taille. */
-    val AvatarOverlap: Dp = AvatarSize / 2
 }
 
 /**
- * L'en-tête de MA page : bannière 120 dp (coins lg) avec l'emplacement niveau / rang, avatar 90 dp qui la
- * chevauche avec un anneau de fond de 4 dp, mon humeur, puis nom et @pseudo. En édition, la bannière porte
+ * L'en-tête de MA page : bannière à la hauteur que la loi donne à une fiche (`card`, coins lg) avec l'emplacement
+ * niveau / rang, avatar 90 dp qui y mord de la morsure de la loi avec un anneau de fond de 4 dp, mon humeur, puis nom
+ * et @pseudo. En édition, la bannière porte
  * la capsule « Modifier » et l'avatar son crayon ; l'humeur et le nom s'effacent, comme sur iOS.
  * [banner] peint le fond (photo, design équipé, cadre) — un emplacement, pour que l'en-tête reste testable.
  */
@@ -88,7 +86,7 @@ internal fun OwnProfileHeader(
             onOpenImage = onOpenImage,
             banner = banner,
         )
-        Box(Modifier.overlapUp(OwnProfileHeaderMetrics.AvatarOverlap), contentAlignment = Alignment.Center) {
+        Box(Modifier.entityBannerBite(OwnProfileHeaderMetrics.AvatarSize), contentAlignment = Alignment.Center) {
             Box(
                 Modifier
                     .size(OwnProfileHeaderMetrics.AvatarSize + OwnProfileHeaderMetrics.AvatarRing * 2)
@@ -157,7 +155,7 @@ private fun OwnProfileBannerFrame(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(OwnProfileHeaderMetrics.BannerHeight)
+            .entityBanner(EntityBannerSurface.CARD)
             .clip(shape)
             .background(MeeshyTheme.tokens.backgroundTertiary)
             .then(tap),
@@ -255,14 +253,5 @@ private fun OwnProfileEditableAvatar(
                 )
             }
         }
-    }
-}
-
-/** Remonte le contenu de [overlap] et rend autant de place : l'avatar chevauche la bannière (iOS `offset` + `padding`). */
-private fun Modifier.overlapUp(overlap: Dp): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    val shift = overlap.roundToPx()
-    layout(placeable.width, (placeable.height - shift).coerceAtLeast(0)) {
-        placeable.place(0, -shift)
     }
 }

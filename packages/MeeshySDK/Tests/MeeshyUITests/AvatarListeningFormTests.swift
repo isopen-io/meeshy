@@ -1,8 +1,10 @@
 import XCTest
 @testable import MeeshyUI
+@testable import MeeshySDK
 
-/// Le bandeau d'écoute n'existe qu'à la taille où son texte se lit (#17084) : aucun écran ne pose d'avatar sous
-/// 40 pt avec une écoute, donc la pastille-glyphe (#16733) est retirée au lieu de rester sans appelant.
+/// L'écoute ne se dessine qu'à la taille où son texte se lit (#17084) : sous le seuil de la loi des badges
+/// (`AvatarAdornments`, 40 pt), elle se dit sans se peindre, et la pastille-glyphe (#16733) est retirée au lieu de
+/// rester sans appelant.
 @MainActor
 final class AvatarListeningFormTests: XCTestCase {
 
@@ -25,12 +27,29 @@ final class AvatarListeningFormTests: XCTestCase {
 
     func test_orbit_lettersStartBeyondTheStoryRing_andNeverCoverTheAvatar() {
         for size: CGFloat in [40, 52, 64, 96] {
-            let font = AvatarListeningOrbitLayout.fontSize(avatarSize: size)
-            let innerEdge = AvatarListeningOrbitLayout.radius(avatarSize: size) - font / 2
-            XCTAssertGreaterThan(innerEdge, AvatarListeningOrbitLayout.storyRingOuterRadius(avatarSize: size))
-            XCTAssertGreaterThan(AvatarListeningOrbitLayout.storyRingOuterRadius(avatarSize: size), size / 2)
-            XCTAssertGreaterThan(AvatarListeningOrbitLayout.side(avatarSize: size), size)
+            let layout = AvatarBadgeLayout(footprint: size)
+            let storyRingOuterRadius = size / 2 + CGFloat(AvatarAdornments.Law.orbitStoryRingOutset)
+            let innerEdge = layout.orbitRadius - layout.orbitFontSize / 2
+            XCTAssertGreaterThan(innerEdge, storyRingOuterRadius)
+            XCTAssertGreaterThan(storyRingOuterRadius, size / 2)
+            XCTAssertGreaterThan(layout.orbitSide, size)
         }
+    }
+
+    func test_orbit_aroundADecoration_startsBeyondWhatItPaints() {
+        let bare = AvatarBadgeLayout(footprint: 80)
+        let decorated = AvatarBadgeLayout(footprint: 80, outerRadius: 60)
+        XCTAssertGreaterThan(decorated.orbitRadius - decorated.orbitFontSize / 2, 60)
+        XCTAssertGreaterThan(decorated.orbitRadius, bare.orbitRadius)
+        XCTAssertEqual(decorated.orbitFontSize, bare.orbitFontSize, "la décoration écarte l'orbite, elle ne la grossit pas")
+    }
+
+    func test_orbit_belowTheLawThreshold_isSpokenNotDrawn() {
+        XCTAssertFalse(AvatarBadgeLayout(footprint: 39).drawsOrbit)
+        XCTAssertTrue(AvatarBadgeLayout(footprint: 40).drawsOrbit)
+        XCTAssertTrue(AvatarListeningOverlay.mounts(userId: "u1"), "l'écoute se monte à toute taille : elle se DIT")
+        XCTAssertFalse(AvatarListeningOverlay.mounts(userId: nil))
+        XCTAssertFalse(AvatarListeningOverlay.mounts(userId: ""))
     }
 
     func test_orbit_aShortTitle_isKeptWhole() {

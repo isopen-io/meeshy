@@ -70,12 +70,15 @@ final class StoryExportIntroBadgesTests: XCTestCase {
         XCTAssertEqual(p.blue, 0xAF, accuracy: 14)
     }
 
-    func test_presenceDot_isAQuarterOfTheAvatarOrSoAndSitsOnItsBottomRightEdge() {
+    /// Le point de l'export est celui de la carte d'identité à l'écran (loi des badges, avatar de 88), à l'échelle.
+    func test_presenceDot_isAFifthOfTheAvatarOrSoAndSitsOnItsBottomRightEdge() {
         let avatar = CGRect(x: 97.2, y: 171.96, width: 75.6, height: 75.6)
 
         let dot = StoryExportIdentityBadges.presenceDotRect(avatarBox: avatar)
 
-        XCTAssertEqual(dot.width / avatar.width, 0.22, accuracy: 0.001)
+        XCTAssertEqual(dot.width / avatar.width, 0.208, accuracy: 0.001)
+        XCTAssertEqual(dot.width / avatar.width, CGFloat(AvatarAdornments.resolve(nominal: 88).presence.diameter / 88),
+                       accuracy: 0.0001)
         XCTAssertEqual(dot.midX, 161.73, accuracy: 0.05)
         XCTAssertEqual(dot.midY, 236.49, accuracy: 0.05)
     }

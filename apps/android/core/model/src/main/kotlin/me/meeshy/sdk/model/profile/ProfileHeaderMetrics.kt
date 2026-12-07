@@ -6,7 +6,6 @@ package me.meeshy.sdk.model.profile
  * `compactPinnedBar`). `offset` est signé : négatif quand le contenu défile vers le haut.
  */
 object ProfileHeaderMetrics {
-    const val EXPANDED_BANNER_DP: Float = 130f
     const val COLLAPSED_BAR_DP: Float = 52f
     const val COLLAPSE_DISTANCE_DP: Float = 120f
 
@@ -30,9 +29,12 @@ object ProfileHeaderMetrics {
     fun scrolledDp(firstVisibleIndex: Int, firstVisibleOffsetDp: Float): Float =
         if (firstVisibleIndex > 0) COLLAPSE_DISTANCE_DP else maxOf(0f, firstVisibleOffsetDp)
 
-    /** La hauteur de la bannière : de [EXPANDED_BANNER_DP] à [COLLAPSED_BAR_DP]. */
-    fun bannerHeightDp(progress: Float): Float =
-        EXPANDED_BANNER_DP - (EXPANDED_BANNER_DP - COLLAPSED_BAR_DP) * clamp(progress)
+    /**
+     * La hauteur de la bannière : de [expandedDp] — celle que la loi des bannières donne à la fiche pour sa largeur
+     * (`EntityBannerLayout`), jamais une cote d'ici — à [COLLAPSED_BAR_DP].
+     */
+    fun bannerHeightDp(progress: Float, expandedDp: Float): Float =
+        expandedDp - (expandedDp - COLLAPSED_BAR_DP) * clamp(progress)
 
     fun bannerAlpha(progress: Float): Float = 1f - BANNER_FADE * clamp(progress)
 
