@@ -10,12 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +34,7 @@ import me.meeshy.ui.component.kit.MeeshyChoiceContent
 import me.meeshy.ui.component.kit.MeeshyChoiceItem
 import me.meeshy.ui.component.kit.MeeshyChoiceSelection
 import me.meeshy.ui.component.kit.MeeshyChoiceTiles
+import me.meeshy.ui.component.presentation.MeeshyModalSheet
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -48,7 +46,6 @@ private const val CIRCLE_COLUMNS = 3
  * affiché. Enregistrer ferme la feuille aussitôt : la liste a déjà la ligne (mise à jour optimiste), un refus du serveur la
  * retire avec un toast. Le cercle choisi est celui qui part au serveur, tel quel.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MyAddressEditorSheet(
     initial: MyAddressDraft,
@@ -64,7 +61,7 @@ internal fun MyAddressEditorSheet(
         draft.title.isNotBlank() && check.title == null -> stringResource(R.string.links_face_address_title_invalid)
         else -> null
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    MeeshyModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
