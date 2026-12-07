@@ -13,7 +13,6 @@ import { personAccentOf } from '@/lib/discover/person-look';
 import { personNameOf, type FriendsView, type Relationship } from '@/lib/discover/view';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
 import { useExitMotion } from '@/lib/view/exit-presence';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
@@ -30,7 +29,7 @@ import { useRingDesign } from '@/lib/profile-decor/author-ring';
 /**
  * **LES PIÈCES DE LA VUE AMIS** (#6363, #21317) — l'en-tête et son lien, les
  * tuiles « Mon réseau » (#21589), les sections, l'invitation, la recherche et son geste
- * (`ConnectionActionView`), les lignes de demandes, de suggestions et de
+ * (`ConnectionActionView`), les lignes de suggestions et de
  * bloqués (confirmation).
  *
  * Chaque pièce est PURE (primitives en props, aucun magasin global) :
@@ -41,10 +40,10 @@ import { useRingDesign } from '@/lib/profile-decor/author-ring';
  * présence n'est jamais servie (loi `resolvePresenceVisibility`), et le port
  * la retire même d'un ami (D-62).
  *
- * **Suggestions et demandes sont des cartes de VERRE** (#21354, `FriendGlass`),
- * teintées par l'accent de la personne. Une suggestion montre ce que le contrat
- * sert (bannière, contour, pays, langues) ; une demande, ce que SA charge sert
- * — nom, photo, contour — et rien de plus.
+ * **Les suggestions sont des cartes de VERRE** (#21354, `FriendGlass`),
+ * teintées par l'accent de la personne : elles montrent ce que le contrat sert
+ * (bannière, contour, pays, langues). Les demandes, elles, ont la ligne PLATE
+ * d'un ami, la même que dans Mes cercles (`friend-request-row.tsx`, #22118).
  *
  * **Divergences d'encre assumées** (AA) : les capsules
  * sont à l'indigo 600, pas au 500 d'iOS (texte blanc à 4,47:1) ; le disque
@@ -70,7 +69,6 @@ function useRowExit(): (element: HTMLElement | null) => void {
 const GLASS_ROW = 'mx-3 rounded-card';
 /** La hauteur d'en-tête (bannière) d'une ligne de suggestion. */
 export const SUGGESTION_ROW_BANNER_HEIGHT = 44;
-const requestAccentOf = (person: PersonSummary | null, name: string): string => personAccentOf({ id: person?.id ?? '', name });
 
 /** Ce que le contrat des suggestions sert pour dessiner la carte d'une personne. */
 export type SuggestionLook = Pick<FriendSuggestion, 'languages' | 'countryCode' | 'bannerUrl' | 'accentColor' | 'profileDecor'>;
@@ -537,101 +535,6 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
         />
         <ConnectionAction language={language} person={person} name={name} relationship={relationship} handlers={handlers} />
       </span>
-    </FriendGlass>
-  );
-});
-
-/** Une demande REÇUE — `RequestsTab.receivedRow` : message ou intention, heure, refuser et accepter. */
-export const ReceivedRequestRow = memo(function ReceivedRequestRow({
-  language,
-  request,
-  now,
-  onAccept,
-  onReject,
-  levelCaption = null,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly request: FriendRequestRecord;
-  readonly now: Date;
-  readonly onAccept: (request: FriendRequestRecord) => void;
-  readonly onReject: (request: FriendRequestRecord) => void;
-  /** Le cran qu'une demande de montée vise (« Demande le niveau Proche », #13938) ; absent pour une demande d'Ami. */
-  readonly levelCaption?: string | null;
-}) {
-  const name = personNameOf(request.sender, translate(language, 'discover.unknown'));
-  const accent = requestAccentOf(request.sender, name);
-  const rowRef = useRowExit();
-  return (
-    <FriendGlass rowRef={rowRef} accent={accent} data-request={request.id} data-request-bucket="received" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
-      <PersonAvatar person={request.sender} name={name} color={accent} />
-      <PersonText person={request.sender} name={name}>
-        {request.message === null || request.message === undefined ? null : (
-          <span data-request-message className="line-clamp-2 text-caption" style={{ color: INK_2 }}>
-            {request.message}
-          </span>
-        )}
-        {levelCaption === null ? null : (
-          <span data-request-level className="text-caption font-semibold" style={{ color: INK }}>
-            {levelCaption}
-          </span>
-        )}
-        <time dateTime={request.createdAt} className="text-caption font-medium" style={{ color: INK_2 }}>
-          {shortRelativeTime(new Date(request.createdAt), now, language)}
-        </time>
-      </PersonText>
-      <RespondButtons language={language} name={name} onAccept={() => onAccept(request)} onReject={() => onReject(request)} />
-    </FriendGlass>
-  );
-});
-
-/** Une demande ENVOYÉE — `RequestsTab.sentRow` : « En attente » et « Annuler ». */
-export const SentRequestRow = memo(function SentRequestRow({
-  language,
-  request,
-  now,
-  onCancel,
-  levelCaption = null,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly request: FriendRequestRecord;
-  readonly now: Date;
-  readonly onCancel: (request: FriendRequestRecord) => void;
-  readonly levelCaption?: string | null;
-}) {
-  const name = personNameOf(request.receiver, translate(language, 'discover.unknown'));
-  const accent = requestAccentOf(request.receiver, name);
-  const rowRef = useRowExit();
-  return (
-    <FriendGlass rowRef={rowRef} accent={accent} data-request={request.id} data-request-bucket="sent" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
-      <PersonAvatar person={request.receiver} name={name} color={accent} />
-      <PersonText person={request.receiver} name={name}>
-        <span className="flex min-w-0 items-center gap-1.5">
-          <time dateTime={request.createdAt} className="truncate text-caption font-medium" style={{ color: INK_2 }}>
-            {shortRelativeTime(new Date(request.createdAt), now, language)}
-          </time>
-          <StatusCapsule tone="warning" data="pendingSent" glyph={<Glyph name="clock" size={11} />} text={translate(language, 'discover.connection.pending')} />
-        </span>
-        {levelCaption === null ? null : (
-          <span data-request-level className="text-caption font-semibold" style={{ color: INK }}>
-            {levelCaption}
-          </span>
-        )}
-      </PersonText>
-      <button
-        type="button"
-        data-request-cancel
-        aria-label={translate(language, 'discover.connection.cancelLabel', { name })}
-        onClick={() => onCancel(request)}
-        className={`btn-press grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
-        style={{ minHeight: 44, outlineColor: BRAND }}
-      >
-        <span
-          className="flex h-[30px] items-center rounded-chip px-3 text-caption font-semibold"
-          style={{ color: TONE_INK.error, backgroundColor: 'var(--friend-capsule-base, transparent)', boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${TONE_INK.error} 40%, transparent)` }}
-        >
-          {translate(language, 'discover.requests.cancel')}
-        </span>
-      </button>
     </FriendGlass>
   );
 });

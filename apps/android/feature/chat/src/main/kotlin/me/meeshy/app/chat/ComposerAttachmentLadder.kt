@@ -5,13 +5,11 @@ import me.meeshy.sdk.model.composer.ComposerCapability
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 
 /**
- * The kinds of entry the composer's attachment ladder ("+") can offer, in the
- * fixed order iOS lists them (`UniversalComposerBar+Attachments.carouselTiles`).
- * Le Sticker ferme la rangée (#21998), à la place que lui donne le web
- * (`composer-attachment-panel.tsx`) : l'ordre est commun aux trois clients.
- * Le Sondage (#21277) se range entre le Contact et le Lieu.
+ * Les tuiles de l'onglet « Plus » du tiroir du (+), dans l'ordre d'iOS (`ComposerAttachmentTileKind`) : photothèque,
+ * fichier, contact, sondage, position. Une feature, une porte (#22113, loi 1) : ni caméra, à l'angle de la plaque, ni
+ * vocal, au micro du champ, ni emoji, qui a son onglet, ni sticker, à sa porte de la rangée d'outils.
  */
-enum class AttachmentTileKind { Photo, Camera, File, Contact, Poll, Location, Voice, Emoji, Sticker }
+enum class AttachmentTileKind { Photo, File, Contact, Poll, Location }
 
 /**
  * One ladder entry — its [kind] and the deterministic gradient [colorHex] iOS
@@ -24,51 +22,22 @@ data class AttachmentTile(
 )
 
 /**
- * Pure SSOT deciding *which* attachment-ladder tiles a composer offers and in
- * *what order* — a faithful port of iOS `UniversalComposerBar+Attachments`'s
- * `carouselTiles`, folded out of the SwiftUI `View` so every gate is JVM-testable
- * (iOS recomputes the list inside the view, untestable without a UI host).
+ * Loi pure de l'échelle du (+) — miroir d'iOS `ComposerAttachmentLadder` (#21965) : QUELLES tuiles et dans QUEL ordre.
  *
- * Two gate families, mirroring iOS:
- *  - **Permission** (from [ComposerAffordances]): a guest denied a capability is
- *    never shown its tile. iOS never consults permissions in the composer; Android
- *    gates at the source of truth (same SOTA stance as [ComposerAttachmentPolicy]).
- *    Photo and Camera both ride the *capture* capability (`canSendImages` OR
- *    `canSendVideos`) — the library and the lens both yield an image or a video.
- *  - **Host capability / product policy** (the `show*` flags + [hasRecentMediaStrip]):
- *    iOS gates photo/camera/file/location/voice/emoji on the host wiring a handler
- *    (`onCamera != nil`, `showLocation`, `resolvedShowVoice`, …). Android expresses
- *    "this screen can actually handle this action yet" through the defaulted flags,
- *    so a tile is never a dead end.
- *
- * The Contact tile (#13703) sends a `.vcf` through the file path, so it rides
- * `canSendFiles` — an end-to-end conversation, whose affordances are closed, never
- * offers it, and no card leaves in clear. [showContact] carries iOS's
- * `offersContactsAndPlaces` gate (a link guest whose kinds are restricted).
- *
- * The dedicated Photo tile is suppressed when a recent-media strip is present
- * (the strip already exposes library picking) — iOS's
- * `onPhotoLibrary != nil && onRecentMediaSelected == nil` branch, kept even though
- * Android has no strip yet so parity is preserved the day one lands.
- *
- * La tuile Sticker (#21998) suit le droit d'envoyer une image — un sticker part en
- * image — et [showSticker], fermé par défaut : seul un hôte qui sait ouvrir la
- * feuille de stickers l'ouvre, donc la tuile ne mène jamais nulle part.
- *
- * La tuile Sondage (#21277) suit le droit d'écrire — la question part en texte — et [showPoll], fermé par défaut : l'hôte
- * ne l'ouvre que s'il sait composer un sondage ET que la conversation n'est pas chiffrée de bout en bout
- * (`PollComposition.offeredIn`), la passerelle refusant un sondage qu'elle ne peut pas lire.
+ * Deux familles de gardes, comme iOS :
+ *  - **Le droit** ([ComposerAffordances]) : un invité privé d'une capacité ne voit jamais sa tuile. La photothèque suit
+ *    la capture (`canSendImages` OU `canSendVideos`) ; le Contact (#13703) part en `.vcf` par le chemin du fichier, donc
+ *    `canSendFiles` — une conversation de bout en bout, dont les droits sont fermés, ne l'offre jamais ; le Sondage
+ *    (#21277) suit le droit d'écrire, la question partant en texte.
+ *  - **L'hôte** (les drapeaux `show*` et [hasRecentMediaStrip]) : une tuile ne mène jamais nulle part. La tuile Photos
+ *    disparaît quand la bande des récents (l'onglet Récents) ouvre déjà la photothèque.
  */
 object ComposerAttachmentLadder {
     fun tiles(
         affordances: ComposerAffordances,
         hasRecentMediaStrip: Boolean = false,
-        showCamera: Boolean = true,
         showContact: Boolean = true,
         showLocation: Boolean = true,
-        showVoice: Boolean = true,
-        showEmoji: Boolean = true,
-        showSticker: Boolean = false,
         showPoll: Boolean = false,
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
     ): List<AttachmentTile> {
@@ -77,8 +46,6 @@ object ComposerAttachmentLadder {
         return listOfNotNull(
             AttachmentTile(AttachmentTileKind.Photo, COLOR_PHOTO)
                 .takeIf { canCapture && !hasRecentMediaStrip },
-            AttachmentTile(AttachmentTileKind.Camera, COLOR_CAMERA)
-                .takeIf { canCapture && showCamera },
             AttachmentTile(AttachmentTileKind.File, COLOR_FILE)
                 .takeIf { affordances.canSendFiles },
             AttachmentTile(AttachmentTileKind.Contact, COLOR_CONTACT)
@@ -87,35 +54,50 @@ object ComposerAttachmentLadder {
                 .takeIf { affordances.canSendText && showPoll },
             AttachmentTile(AttachmentTileKind.Location, COLOR_LOCATION)
                 .takeIf { affordances.canSendLocations && showLocation },
-            AttachmentTile(AttachmentTileKind.Voice, COLOR_VOICE)
-                .takeIf { affordances.canSendAudios && showVoice },
-            AttachmentTile(AttachmentTileKind.Emoji, COLOR_EMOJI)
-                .takeIf { affordances.canSendText && showEmoji },
-            AttachmentTile(AttachmentTileKind.Sticker, COLOR_STICKER)
-                .takeIf { affordances.canSendImages && showSticker },
         ).filter { it.kind in offered }
     }
 
     /** La porte du réglage (#14265) qui ouvre chaque tuile : une tuile dont le réglage ferme la porte ne s'affiche pas. */
     private val TILE_CAPABILITY: Map<AttachmentTileKind, ComposerCapability> = mapOf(
         AttachmentTileKind.Photo to ComposerCapability.PHOTO_LIBRARY,
-        AttachmentTileKind.Camera to ComposerCapability.CAMERA,
         AttachmentTileKind.File to ComposerCapability.FILE,
         AttachmentTileKind.Contact to ComposerCapability.CONTACT,
         AttachmentTileKind.Poll to ComposerCapability.POLL,
         AttachmentTileKind.Location to ComposerCapability.LOCATION,
-        AttachmentTileKind.Voice to ComposerCapability.VOICE,
-        AttachmentTileKind.Emoji to ComposerCapability.EMOJI,
-        AttachmentTileKind.Sticker to ComposerCapability.STICKER,
     )
 
     private const val COLOR_PHOTO = "9B59B6"
-    private const val COLOR_CAMERA = "F8B500"
     private const val COLOR_FILE = "45B7D1"
     private const val COLOR_CONTACT = "5B8DEF"
     private const val COLOR_POLL = "6366F1"
     private const val COLOR_LOCATION = "2ECC71"
-    private const val COLOR_VOICE = "E74C3C"
-    private const val COLOR_EMOJI = "FF9F43"
-    private const val COLOR_STICKER = "6C5CE7"
+}
+
+/** Un onglet du tiroir du (+) (iOS `ComposerDrawerTab`, #22111). Pas d'onglet Caméra : la caméra vit à l'angle de la plaque. */
+enum class ComposerDrawerTab { Recents, Emoji, Plus }
+
+/**
+ * **Les onglets du tiroir du (+)** (iOS `ComposerDrawerTabs`) : Récents · Emoji · Plus, chacun servi seulement si sa
+ * porte est câblée. L'onglet Stickers d'iOS n'a pas encore de jumeau : la feuille de stickers d'Android est une feuille
+ * modale, donc le sticker garde sa porte dans la rangée d'outils (iOS `offersStickerDoor`, quand le tiroir ne sert pas
+ * les stickers).
+ */
+object ComposerDrawerTabs {
+    fun tabs(recentMedia: Boolean, emoji: Boolean, plusTiles: List<AttachmentTile>): List<ComposerDrawerTab> =
+        ComposerDrawerTab.entries.filter { tab ->
+            when (tab) {
+                ComposerDrawerTab.Recents -> recentMedia
+                ComposerDrawerTab.Emoji -> emoji
+                ComposerDrawerTab.Plus -> plusTiles.isNotEmpty()
+            }
+        }
+
+    /** L'onglet montré : celui qu'on a choisi s'il est encore servi, sinon le premier. */
+    fun selected(remembered: ComposerDrawerTab?, tabs: List<ComposerDrawerTab>): ComposerDrawerTab? =
+        remembered?.takeIf { it in tabs } ?: tabs.firstOrNull()
+}
+
+/** La pastille du (+) (iOS `ComposerPlusBadge`, #22110) : le nombre de pièces en attente. */
+object ComposerPlusBadge {
+    fun count(pending: Int): Int = pending.coerceAtLeast(0)
 }

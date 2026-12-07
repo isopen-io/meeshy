@@ -615,7 +615,6 @@ const ar = {
   'discover.connection.blocked': 'محظور',
   'discover.connection.acceptLabel': 'قبول طلب {name}',
   'discover.connection.rejectLabel': 'رفض طلب {name}',
-  'discover.requests.cancel': 'إلغاء',
   'discover.blocked.unblock': 'إلغاء الحظر',
   'discover.blocked.unblockLabel': 'إلغاء حظر {name}',
   'discover.blocked.confirm.title': 'إلغاء الحظر؟',
