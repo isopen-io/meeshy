@@ -1,5 +1,6 @@
 package me.meeshy.app.contacts
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -8,10 +9,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.friend.FriendPreviewRelation
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -53,6 +56,7 @@ class RequestRowsTest {
         onDecline: (String) -> Unit = {},
         onCancel: (String) -> Unit = {},
         onSelect: (RequestsDirection) -> Unit = {},
+        onPreview: ((PreviewSubject) -> Unit)? = null,
     ) {
         compose.setContent {
             MeeshyTheme {
@@ -65,6 +69,7 @@ class RequestRowsTest {
                     onRefresh = {},
                     onLoadMore = {},
                     onOpenProfile = {},
+                    onPreview = onPreview,
                 )
             }
         }
@@ -120,6 +125,37 @@ class RequestRowsTest {
             .performClick()
 
         assertThat(cancelled).isEqualTo("s1")
+    }
+
+    @Test
+    fun `a long press on a received request opens its preview as a request to answer (v3 K1)`() {
+        val previewed = mutableListOf<PreviewSubject>()
+        show(state(RequestsDirection.Received, received()), onPreview = { previewed += it })
+
+        compose.onNodeWithTag(REQUEST_ROW_TAG + "r1").performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.waitForIdle()
+
+        assertThat(previewed.map { it.person.id to it.relation }).containsExactly("alice" to FriendPreviewRelation.RECEIVED)
+    }
+
+    @Test
+    fun `a long press on a sent request opens its preview as a request I can cancel (v3 K1)`() {
+        val previewed = mutableListOf<PreviewSubject>()
+        show(state(RequestsDirection.Sent, sent()), onPreview = { previewed += it })
+
+        compose.onNodeWithTag(REQUEST_ROW_TAG + "s1").performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.waitForIdle()
+
+        assertThat(previewed.map { it.person.id to it.relation }).containsExactly("bob" to FriendPreviewRelation.SENT)
+    }
+
+    @Test
+    fun `without a preview a request row offers no long press`() {
+        show(state(RequestsDirection.Received, received()))
+
+        val node = compose.onNodeWithTag(REQUEST_ROW_TAG + "r1").fetchSemanticsNode()
+
+        assertThat(node.config.contains(SemanticsActions.OnLongClick)).isFalse()
     }
 
     @Test

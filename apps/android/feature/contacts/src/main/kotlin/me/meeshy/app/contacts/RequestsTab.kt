@@ -31,6 +31,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import me.meeshy.feature.contacts.R
+import me.meeshy.sdk.model.friend.FriendPreviewRelation
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.ConnectionFeedbackHost
 import me.meeshy.ui.component.MeeshySkeletonBox
@@ -56,7 +60,10 @@ import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
-/** L'onglet « Demandes » du carnet : deux pastilles Reçues / Envoyées et la liste de la direction choisie. */
+/**
+ * L'onglet « Demandes » du carnet : deux pastilles Reçues / Envoyées et la liste de la direction choisie. Un appui long
+ * sur une demande ouvre l'aperçu de sa personne, avec les seuls gestes que cet écran sait faire (vue Amis v3, K1).
+ */
 @Composable
 fun RequestsTab(
     onOpenProfile: (userId: String) -> Unit,
@@ -64,6 +71,7 @@ fun RequestsTab(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val haptics = rememberMeeshyHaptics()
+    var previewing by remember { mutableStateOf<PreviewSubject?>(null) }
     Box(modifier = Modifier.fillMaxSize()) {
         RequestsContent(
             state = state,
@@ -77,6 +85,20 @@ fun RequestsTab(
             onRefresh = viewModel::refresh,
             onLoadMore = viewModel::loadMore,
             onOpenProfile = onOpenProfile,
+            onPreview = { previewing = it },
+        )
+        val received = { userId: String -> state.received.rows.firstOrNull { it.senderId == userId }?.id }
+        val sent = { userId: String -> state.sent.rows.firstOrNull { it.receiverId == userId }?.id }
+        FriendPreviewHost(
+            friend = previewing?.person,
+            relation = previewing?.relation ?: FriendPreviewRelation.RECEIVED,
+            gestures = FriendPreviewGestures(
+                onOpenProfile = onOpenProfile,
+                onAccept = { userId -> received(userId)?.let(viewModel::accept) },
+                onDecline = { userId -> received(userId)?.let(viewModel::decline) },
+                onCancel = { userId -> sent(userId)?.let(viewModel::cancel) },
+            ),
+            onDismiss = { previewing = null },
         )
         ConnectionFeedbackHost(feedback = viewModel.feedback)
     }
@@ -94,6 +116,7 @@ internal fun RequestsContent(
     onOpenProfile: (String) -> Unit,
     modifier: Modifier = Modifier,
     onScrollOffsetDp: (Float) -> Unit = {},
+    onPreview: ((PreviewSubject) -> Unit)? = null,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         DirectionPills(
@@ -114,6 +137,7 @@ internal fun RequestsContent(
                 onLoadMore = onLoadMore,
                 onOpenProfile = onOpenProfile,
                 onScrollOffsetDp = onScrollOffsetDp,
+                onPreview = onPreview,
             )
         }
     }
@@ -179,6 +203,7 @@ private fun DirectionList(
     onLoadMore: (RequestsDirection) -> Unit,
     onOpenProfile: (String) -> Unit,
     onScrollOffsetDp: (Float) -> Unit,
+    onPreview: ((PreviewSubject) -> Unit)?,
 ) {
     val direction = state.direction
     val list = state.selected
@@ -217,6 +242,9 @@ private fun DirectionList(
                         onDecline = { onDecline(request.id) },
                         onOpenProfile = { onOpenProfile(request.senderId) },
                         modifier = Modifier.animateItem(),
+                        onPreview = onPreview?.let { preview ->
+                            requestSubject(request.sender, request.senderId, FriendPreviewRelation.RECEIVED)?.let { subject -> { preview(subject) } }
+                        },
                     )
                 } else {
                     SentRequestRow(
@@ -224,6 +252,9 @@ private fun DirectionList(
                         onCancel = { onCancel(request.id) },
                         onOpenProfile = { onOpenProfile(request.receiverId) },
                         modifier = Modifier.animateItem(),
+                        onPreview = onPreview?.let { preview ->
+                            requestSubject(request.receiver, request.receiverId, FriendPreviewRelation.SENT)?.let { subject -> { preview(subject) } }
+                        },
                     )
                 }
             }
