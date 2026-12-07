@@ -86,9 +86,7 @@
     <string name="settings_privacy_analytics_info">قياسات استخدام مجهولة: الشاشات المفتوحة والميزات المستخدمة والأعطال. لا محتوى رسائلك ولا جهات اتصالك أبدًا.</string>
     <string name="settings_privacy_analytics_question">ماذا تقيس التحليلات؟</string>
     <string name="settings_privacy_attach_city_to_publications">إرفاق مدينتي بمنشوراتي</string>
-    <string name="settings_privacy_attach_city_to_publications_info">المدينة فقط، وليس موقعك الدقيق أبدًا. تضع منشوراتك على الخريطة عندما لا تحدد أي مكان.</string>
-    <string name="settings_privacy_attach_city_to_publications_question">ما الذي يرافق منشوراتي؟</string>
-    <string name="settings_privacy_attach_city_to_publications_subtitle">تُظهر منشوراتك المدينة التي نُشرت منها.</string>
+    <string name="settings_privacy_attach_city_to_publications_summary">تُرسَل المدينة فقط، وليس موقعك الدقيق أبدًا.</string>
     <string name="settings_privacy_calls_non_contacts_info">يرى الآخرون أنك لا تقبل إلا المكالمات من أصدقائك.</string>
     <string name="settings_privacy_calls_non_contacts_question">هل يعرف الآخرون أنني أرفض المكالمات؟</string>
     <string name="settings_privacy_calls_non_contacts_subtitle">عند إيقافه، لا يستطيع إلا أصدقاؤك جعل هاتفك يرن.</string>
