@@ -411,7 +411,10 @@ internal fun LocationMapScreen(
                     pin,
                     updatedAt[pin.userId],
                     me.point,
-                    personCardActions(pin, actionsFor(pin.userId), onClose),
+                    personCardActions(pin, actionsFor(pin.userId), onClose).copy(
+                        onAskExtend = { viewModel.extend(pin.userId) }.takeIf { reasks.offers(pin.userId) && !layer.isOffline },
+                        hasAskedExtend = pin.userId in asked,
+                    ),
                     { openDirections(context, it) },
                     if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
                 )

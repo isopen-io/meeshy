@@ -178,6 +178,7 @@ private fun personCardSpokenActions(more: List<PersonCardMore>, actions: Locatio
         val run = when (item) {
             PersonCardMore.DIRECTIONS -> onDirections
             PersonCardMore.SHARE_MINE -> actions.onShareMine ?: return@mapNotNull null
+            PersonCardMore.ASK_EXTEND -> actions.onAskExtend?.takeIf { !actions.hasAskedExtend } ?: return@mapNotNull null
         }
         CustomAccessibilityAction(title) { run(); true }
     }
@@ -219,9 +220,12 @@ private fun MoreMenu(more: List<PersonCardMore>, actions: LocationMapActions, on
                 val onClick = when (item) {
                     PersonCardMore.DIRECTIONS -> onDirections
                     PersonCardMore.SHARE_MINE -> actions.onShareMine ?: return@forEach
+                    PersonCardMore.ASK_EXTEND -> actions.onAskExtend ?: return@forEach
                 }
+                val asked = item == PersonCardMore.ASK_EXTEND && actions.hasAskedExtend
                 DropdownMenuItem(
-                    text = { Text(stringResource(moreTitleRes(item))) },
+                    text = { Text(stringResource(if (asked) R.string.map_rail_asked else moreTitleRes(item))) },
+                    enabled = !asked,
                     leadingIcon = { Icon(moreIcon(item), contentDescription = null) },
                     onClick = {
                         open = false
@@ -340,9 +344,11 @@ private fun precisionWordRes(precision: SharedLocationPrecision): Int = when (pr
 private fun moreTitleRes(item: PersonCardMore): Int = when (item) {
     PersonCardMore.DIRECTIONS -> R.string.location_map_directions
     PersonCardMore.SHARE_MINE -> R.string.location_map_share_mine
+    PersonCardMore.ASK_EXTEND -> R.string.location_map_ask_extend
 }
 
 private fun moreIcon(item: PersonCardMore) = when (item) {
     PersonCardMore.DIRECTIONS -> MeeshyIcons.Directions
     PersonCardMore.SHARE_MINE -> MeeshyIcons.Location
+    PersonCardMore.ASK_EXTEND -> MeeshyIcons.Hourglass
 }

@@ -154,6 +154,15 @@ class SharedLocationsMapViewModel internal constructor(
      * réseau confirme, un échec le défait et se dit ([askNotice]). Hors ligne, rien ne part et la carte le dit.
      */
     fun reask(userId: String) {
+        request(userId, SharedLocationRequestKind.REASK)
+    }
+
+    /** « Demander à prolonger » un partage en cours (#22569) : la même demande unique par personne que « Redemander ». */
+    fun extend(userId: String) {
+        request(userId, SharedLocationRequestKind.EXTEND)
+    }
+
+    private fun request(userId: String, kind: SharedLocationRequestKind) {
         if (!_asks.value.canAsk(userId)) return
         if (!online.value) {
             _askNotice.value = SharedLocationAskFeedback.OFFLINE
@@ -161,7 +170,7 @@ class SharedLocationsMapViewModel internal constructor(
         }
         _asks.update { it.begin(userId) }
         viewModelScope.launch {
-            val outcome = ask(userId, SharedLocationRequestKind.REASK)
+            val outcome = ask(userId, kind)
             val (next, feedback) = _asks.value.settle(userId, outcome)
             _asks.value = next
             _askNotice.value = feedback?.takeIf { it.isSaid }
