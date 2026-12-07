@@ -617,7 +617,6 @@ const en = {
   'discover.connection.blocked': 'Blocked',
   'discover.connection.acceptLabel': 'Accept the request from {name}',
   'discover.connection.rejectLabel': 'Decline the request from {name}',
-  'discover.requests.cancel': 'Cancel',
   'discover.blocked.unblock': 'Unblock',
   'discover.blocked.unblockLabel': 'Unblock {name}',
   'discover.blocked.confirm.title': 'Unblock?',

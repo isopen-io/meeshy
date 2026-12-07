@@ -54,8 +54,6 @@ const panelProps = {
   onPickFile: () => {},
   onRequestLocation: () => {},
   onRequestEmoji: () => {},
-  onStartVoice: () => {},
-  canRecord: false,
   canLocate: false,
 };
 

@@ -7,7 +7,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +40,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -61,6 +65,7 @@ import me.meeshy.sdk.model.composer.ComposerToolbarDoors
 import me.meeshy.sdk.model.composer.ComposerToolbarLaw
 import me.meeshy.sdk.model.composer.ComposerTrailingDoor
 import me.meeshy.ui.component.protection.FlameEyeGlyph
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMessageStateColors
 import me.meeshy.ui.theme.MeeshyPalette
@@ -95,7 +100,8 @@ internal fun Modifier.composerInnerGlass(shape: Shape, tint: Color? = null): Mod
 /**
  * La barre d'outils du haut de la plaque (iOS `ComposerToolbarStrip`) : à gauche les bascules
  * qui défilent (éphémère, flou, vue unique, effets), puis la pastille de langue épinglée, puis
- * à droite les portes photothèque et caméra puis le chevron de repli ⌄, qui ne défilent jamais.
+ * à droite la caméra puis le chevron de repli ⌄, qui ne défilent jamais. La photothèque n'a plus de porte à elle
+ * (#22113, loi 1) : [onLibrary] s'ouvre par l'appui long sur la caméra, et par une action nommée pour TalkBack.
  */
 @Composable
 internal fun ComposerToolbar(
@@ -231,18 +237,12 @@ internal fun ComposerToolbar(
         }
         ComposerCharacterCounter(counter)
         val doors = ComposerToolbarDoors.trailing(
-            offersLibrary = onLibrary != null,
             offersCamera = onCamera != null,
             offersFold = onFold != null,
         )
         doors.forEach { door ->
             when (door) {
-                ComposerTrailingDoor.LIBRARY -> onLibrary?.let {
-                    ComposerGlassDoor(MeeshyIcons.PhotoLibrary, stringResource(R.string.composer_attach_photo), iconTint, it)
-                }
-                ComposerTrailingDoor.CAMERA -> onCamera?.let {
-                    ComposerGlassDoor(MeeshyIcons.Camera, stringResource(R.string.composer_attach_camera), iconTint, it)
-                }
+                ComposerTrailingDoor.CAMERA -> onCamera?.let { ComposerCameraDoor(iconTint, it, onLibrary) }
                 ComposerTrailingDoor.FOLD -> Unit
             }
         }
@@ -375,6 +375,37 @@ private fun ComposerGlassDoor(icon: ImageVector, label: String, tint: Color, onC
         contentAlignment = Alignment.Center,
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+    }
+}
+
+/**
+ * La caméra de l'angle, deux gestes (iOS `ComposerCameraDoorButton`, #22113) : le toucher ouvre la caméra, l'appui long
+ * la photothèque — sans rouvrir la caméra au relâcher — et TalkBack a l'action nommée « Ouvrir toute la photothèque ».
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ComposerCameraDoor(tint: Color, onCamera: () -> Unit, onLibrary: (() -> Unit)?) {
+    val haptics = rememberMeeshyHaptics()
+    val label = stringResource(R.string.composer_attach_camera)
+    val libraryLabel = stringResource(R.string.composer_panel_handle_open_library)
+    Box(
+        modifier = Modifier
+            .composerDoorTarget()
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onCamera,
+                onLongClickLabel = onLibrary?.let { libraryLabel },
+                onLongClick = onLibrary?.let { open -> { haptics.medium(); open() } },
+            )
+            .semantics {
+                contentDescription = label
+                if (onLibrary != null) {
+                    customActions = listOf(CustomAccessibilityAction(libraryLabel) { onLibrary(); true })
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(imageVector = MeeshyIcons.Camera, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
     }
 }
 
