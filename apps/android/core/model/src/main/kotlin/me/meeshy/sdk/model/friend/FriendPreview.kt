@@ -9,9 +9,10 @@ import me.meeshy.sdk.model.relation.SharedLocationEntry
 import me.meeshy.sdk.model.relation.SharedLocationFreshness
 import me.meeshy.sdk.model.relation.SharedLocationMotion
 
-/** Une action du menu de l'aperçu d'un ami (vue Amis v2, B2), dans l'ordre du menu. */
+/** Une action du menu de l'aperçu d'une personne (vue Amis v2 B2, v3 K1), dans l'ordre du menu. */
 public enum class FriendPreviewAction {
     PROFILE, WRITE, CALL, CIRCLE,
+    ACCEPT, DECLINE, CANCEL,
     DIRECTIONS, BATTERY, RENAME,
     BLOCK,
     ;
@@ -21,28 +22,73 @@ public enum class FriendPreviewAction {
 }
 
 /**
- * LE MENU DE L'APERÇU D'UN AMI (B2) — iso `FriendPreviewActions` (iOS) et `friend-menu.ts` (web). Trois groupes séparés
- * d'un trait : le joindre · ce que notre lien ouvre · le bloquer. Une action n'y paraît que si son geste existe ; un
- * groupe vide ne se pose pas, son séparateur non plus.
+ * Qui est, pour moi, la personne dont l'aperçu s'ouvre (vue Amis v3, K1) : l'aperçu paraît dans TOUTES les listes de
+ * personnes, et son menu n'offre à une personne qui n'est pas encore amie que ses gestes.
+ */
+public enum class FriendPreviewRelation {
+    /** Une amie : tout le menu de la v2. */
+    FRIEND,
+
+    /** Elle m'a envoyé une demande (« À répondre ») : accepter, refuser. */
+    RECEIVED,
+
+    /** Je lui ai envoyé une demande (« En attente ») : annuler. */
+    SENT,
+
+    /** Ni amie ni demande en cours (suggestion, résultat de recherche). */
+    STRANGER,
+}
+
+/**
+ * LE MENU DE L'APERÇU D'UNE PERSONNE (B2, K1) — iso `FriendPreviewActions` (iOS) et `friend-menu.ts` (web). Des groupes
+ * séparés d'un trait : la joindre · répondre à la demande · ce que notre lien ouvre · la bloquer. Une action n'y paraît
+ * que si son geste existe ; un groupe vide ne se pose pas, son séparateur non plus.
  */
 public object FriendPreviewActions {
     public val ORDER: List<List<FriendPreviewAction>> = listOf(
         listOf(FriendPreviewAction.PROFILE, FriendPreviewAction.WRITE, FriendPreviewAction.CALL, FriendPreviewAction.CIRCLE),
+        listOf(FriendPreviewAction.ACCEPT, FriendPreviewAction.DECLINE, FriendPreviewAction.CANCEL),
         listOf(FriendPreviewAction.DIRECTIONS, FriendPreviewAction.BATTERY, FriendPreviewAction.RENAME),
         listOf(FriendPreviewAction.BLOCK),
     )
+
+    /** Ce que le menu offre à TOUTE personne, amie ou non : la voir, lui écrire, la bloquer. */
+    private val ANYONE: Set<FriendPreviewAction> =
+        setOf(FriendPreviewAction.PROFILE, FriendPreviewAction.WRITE, FriendPreviewAction.BLOCK)
+
+    /** Les gestes d'une demande, selon son sens : je réponds à celle que j'ai reçue, j'annule celle que j'ai envoyée. */
+    private fun requestGestures(relation: FriendPreviewRelation): Set<FriendPreviewAction> = when (relation) {
+        FriendPreviewRelation.RECEIVED -> setOf(FriendPreviewAction.ACCEPT, FriendPreviewAction.DECLINE)
+        FriendPreviewRelation.SENT -> setOf(FriendPreviewAction.CANCEL)
+        FriendPreviewRelation.FRIEND, FriendPreviewRelation.STRANGER -> emptySet()
+    }
 
     /**
      * Les groupes à montrer, chacun dans son ordre.
      * - [gestures] : ce que l'hôte sait faire pour cette personne (appeler, renommer…).
      * - [sharesPosition] : elle me partage sa position en ce moment, « Itinéraire » a une destination.
      * - [level] : mon cercle avec elle, tel que servi ; la batterie ne se demande qu'à un Sang.
+     * - [relation] : une personne qui n'est pas encore amie n'a que ses gestes (K1).
      */
-    public fun groups(gestures: Set<FriendPreviewAction>, sharesPosition: Boolean, level: RelationLevel?): List<List<FriendPreviewAction>> =
-        ORDER.map { group -> group.filter { offered(it, gestures, sharesPosition, level) } }.filter { it.isNotEmpty() }
+    public fun groups(
+        gestures: Set<FriendPreviewAction>,
+        sharesPosition: Boolean,
+        level: RelationLevel?,
+        relation: FriendPreviewRelation = FriendPreviewRelation.FRIEND,
+    ): List<List<FriendPreviewAction>> =
+        ORDER.map { group -> group.filter { offered(it, gestures, sharesPosition, level, relation) } }.filter { it.isNotEmpty() }
 
-    public fun offered(action: FriendPreviewAction, gestures: Set<FriendPreviewAction>, sharesPosition: Boolean, level: RelationLevel?): Boolean {
+    public fun offered(
+        action: FriendPreviewAction,
+        gestures: Set<FriendPreviewAction>,
+        sharesPosition: Boolean,
+        level: RelationLevel?,
+        relation: FriendPreviewRelation = FriendPreviewRelation.FRIEND,
+    ): Boolean {
         if (action !in gestures) return false
+        if (action in ANYONE) return true
+        if (action in ORDER[1]) return action in requestGestures(relation)
+        if (relation != FriendPreviewRelation.FRIEND) return false
         return when (action) {
             FriendPreviewAction.DIRECTIONS -> sharesPosition
             FriendPreviewAction.BATTERY -> level != null && BatteryPersonRules.mayPull(level)

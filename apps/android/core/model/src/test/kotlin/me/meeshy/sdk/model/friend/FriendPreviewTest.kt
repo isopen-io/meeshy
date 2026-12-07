@@ -1,10 +1,13 @@
 package me.meeshy.sdk.model.friend
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.friend.FriendPreviewAction.ACCEPT
 import me.meeshy.sdk.model.friend.FriendPreviewAction.BATTERY
 import me.meeshy.sdk.model.friend.FriendPreviewAction.BLOCK
 import me.meeshy.sdk.model.friend.FriendPreviewAction.CALL
+import me.meeshy.sdk.model.friend.FriendPreviewAction.CANCEL
 import me.meeshy.sdk.model.friend.FriendPreviewAction.CIRCLE
+import me.meeshy.sdk.model.friend.FriendPreviewAction.DECLINE
 import me.meeshy.sdk.model.friend.FriendPreviewAction.DIRECTIONS
 import me.meeshy.sdk.model.friend.FriendPreviewAction.PROFILE
 import me.meeshy.sdk.model.friend.FriendPreviewAction.RENAME
@@ -135,5 +138,40 @@ class FriendPreviewTest {
         assertThat(FriendPreviewFacts.of(RelationLevel.PUBLIC, null, null, false, now).circle).isNull()
         assertThat(FriendPreviewFacts.of(null, null, null, false, now).circle).isNull()
         assertThat(FriendPreviewFacts.of(RelationLevel.ACQUAINTANCE, null, null, false, now).circle).isEqualTo(RelationLevel.ACQUAINTANCE)
+    }
+
+    @Test
+    fun `une amie n'a jamais les gestes d'une demande`() {
+        val groups = FriendPreviewActions.groups(all, sharesPosition = true, level = RelationLevel.BLOOD, relation = FriendPreviewRelation.FRIEND)
+
+        assertThat(groups.flatten()).containsNoneOf(ACCEPT, DECLINE, CANCEL)
+    }
+
+    @Test
+    fun `une demande recue n'offre que voir, ecrire, accepter, refuser et bloquer`() {
+        val groups = FriendPreviewActions.groups(all, sharesPosition = true, level = RelationLevel.BLOOD, relation = FriendPreviewRelation.RECEIVED)
+
+        assertThat(groups).containsExactly(listOf(PROFILE, WRITE), listOf(ACCEPT, DECLINE), listOf(BLOCK)).inOrder()
+    }
+
+    @Test
+    fun `une demande envoyee n'offre que voir, ecrire, annuler et bloquer`() {
+        val groups = FriendPreviewActions.groups(all, sharesPosition = true, level = null, relation = FriendPreviewRelation.SENT)
+
+        assertThat(groups).containsExactly(listOf(PROFILE, WRITE), listOf(CANCEL), listOf(BLOCK)).inOrder()
+    }
+
+    @Test
+    fun `une personne sans lien n'offre que voir, ecrire et bloquer`() {
+        val groups = FriendPreviewActions.groups(all, sharesPosition = true, level = null, relation = FriendPreviewRelation.STRANGER)
+
+        assertThat(groups).containsExactly(listOf(PROFILE, WRITE), listOf(BLOCK)).inOrder()
+    }
+
+    @Test
+    fun `un geste de demande que l'hote ne sait pas faire ne parait pas`() {
+        val groups = FriendPreviewActions.groups(setOf(PROFILE, ACCEPT, BLOCK), sharesPosition = false, level = null, relation = FriendPreviewRelation.RECEIVED)
+
+        assertThat(groups).containsExactly(listOf(PROFILE), listOf(ACCEPT), listOf(BLOCK)).inOrder()
     }
 }

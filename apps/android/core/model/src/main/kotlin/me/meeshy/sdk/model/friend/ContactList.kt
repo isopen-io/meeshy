@@ -168,9 +168,9 @@ object ContactList {
 
     /**
      * Apply a [ContactFilter] and a search query to an assembled friend list.
-     * [Online]/[Offline] partition on presence; the query matches (case-insensitive,
-     * trimmed) against the username, the [resolvedName] or the [profileName] (a renamed
-     * friend is still found by the name of their profile); a blank query matches all.
+     * [Online]/[Offline] partition on presence; the query answers on the name of the
+     * profile, the @handle and the personal name ([PeopleSearch], vue Amis v3 M2): case and
+     * accents folded, a leading « @ » ignored; a blank query matches all.
      */
     fun visible(
         friends: List<FriendRequestUser>,
@@ -182,13 +182,8 @@ object ContactList {
             ContactFilter.Offline -> friends.filter { it.isOnline != true }
             ContactFilter.All, ContactFilter.Phonebook, ContactFilter.Affiliates -> friends
         }
-        val needle = query.trim().lowercase()
-        if (needle.isEmpty()) return byFilter
-        return byFilter.filter {
-            it.username.lowercase().contains(needle) ||
-                it.resolvedName.lowercase().contains(needle) ||
-                it.profileName.lowercase().contains(needle)
-        }
+        if (PeopleSearch.needle(query) == null) return byFilter
+        return byFilter.filter { PeopleSearch.matches(it, query) }
     }
 
     /**

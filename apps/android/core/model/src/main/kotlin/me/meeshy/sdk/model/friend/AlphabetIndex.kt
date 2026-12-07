@@ -120,7 +120,7 @@ public object AlphabetIndex {
     }
 
     /** L'ordre de la langue, au niveau primaire (accents et casse ignorés), les suites de chiffres comparées en nombres. */
-    private fun naturalOrder(locale: Locale): Comparator<String> {
+    internal fun naturalOrder(locale: Locale): Comparator<String> {
         val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
         return Comparator { a, b -> compareNatural(chunks(a), chunks(b), collator) }
     }
