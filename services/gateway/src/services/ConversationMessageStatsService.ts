@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { withOrphanedSenderRepair } from './messaging/withOrphanedSenderRepair';
 import {
@@ -19,7 +20,16 @@ import {
   type FoldableMessage,
   type ParticipantStatEntry,
 } from './conversations/messageStatsAggregate';
-import { isLinkMessageStat, messageHasLink } from './conversations/messageLinkDetection';
+import { isLinkMessageStat } from './conversations/messageLinkDetection';
+
+/**
+ * Les conversations dont le recalcul est EN COURS dans le contexte asynchrone
+ * courant. La réparation d'un expéditeur orphelin, appelée depuis le pli,
+ * veut recalculer la conversation qu'elle répare : sans ce marqueur,
+ * `singleFlight` lui rend la promesse du recalcul qui l'attend — un
+ * interblocage qui empoisonne le registre jusqu'au redémarrage (#19573).
+ */
+const recomputeScope = new AsyncLocalStorage<ReadonlySet<string>>();
 
 interface CacheEntry {
   data: Record<string, unknown>;
@@ -149,7 +159,7 @@ export class ConversationMessageStatsService {
     });
 
     if (!existing) {
-      await this.recompute(prisma, conversationId);
+      await this.recomputeAfterWrite(prisma, conversationId);
       return;
     }
 
@@ -244,6 +254,7 @@ export class ConversationMessageStatsService {
     senderId: string,
     oldContent: string,
     newContent: string,
+    messageType: string = 'text',
   ): Promise<void> {
     const existing = await prisma.conversationMessageStats.findUnique({
       where: { conversationId },
@@ -284,10 +295,18 @@ export class ConversationMessageStatsService {
     }
 
     // Une édition peut AJOUTER ou RETIRER le lien d'un message : le compteur
-    // bouge d'un cran dans ce cas, et seulement dans ce cas.
-    const linkDiff = tracksLinkCount(existing)
-      ? Number(messageHasLink(newContent)) - Number(messageHasLink(oldContent))
+    // bouge d'un cran dans ce cas, et seulement dans ce cas. Même prédicat que
+    // l'envoi et la suppression (`isLinkMessageStat`, genre compris).
+    //
+    // L'édition reçoit le texte CLAIR, quand l'envoi et le recalcul comptent le
+    // contenu de LIGNE — vide pour une ligne scellée au repos : l'envoi y a
+    // compté zéro. Retirer un lien « fantôme » ferait descendre le compteur sous
+    // zéro, donc on ne décrémente jamais plus que ce qu'il porte ; le recalcul
+    // autoritatif tranche le reste.
+    const rawLinkDiff = tracksLinkCount(existing)
+      ? Number(isLinkMessageStat(newContent, messageType)) - Number(isLinkMessageStat(oldContent, messageType))
       : 0;
+    const linkDiff = Math.max(rawLinkDiff, -(existing.linkCount ?? 0));
 
     await prisma.conversationMessageStats.update({
       where: { conversationId },
@@ -559,6 +578,17 @@ export class ConversationMessageStatsService {
       where: { conversationId },
     });
     if (!existing) return;
+    if (recomputeScope.getStore()?.has(conversationId)) return;
+    await this.recompute(prisma, conversationId);
+  }
+
+  /**
+   * Le recalcul qui suit une ÉCRITURE : un recalcul déjà en vol a pu lire avant
+   * elle, donc on le laisse finir et on en lance un nouveau qui la voit.
+   */
+  private async recomputeAfterWrite(prisma: PrismaClient, conversationId: string): Promise<void> {
+    const inFlight = this.recomputing.get(conversationId);
+    if (inFlight) await inFlight.catch(() => undefined);
     await this.recompute(prisma, conversationId);
   }
 
@@ -606,7 +636,9 @@ export class ConversationMessageStatsService {
   }
 
   async recompute(prisma: PrismaClient, conversationId: string): Promise<Record<string, unknown>> {
-    return this.singleFlight(this.recomputing, conversationId, () => this.runRecompute(prisma, conversationId));
+    return this.singleFlight(this.recomputing, conversationId, () =>
+      recomputeScope.run(new Set([conversationId]), () => this.runRecompute(prisma, conversationId)),
+    );
   }
 
   private async runRecompute(prisma: PrismaClient, conversationId: string): Promise<Record<string, unknown>> {

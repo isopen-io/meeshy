@@ -2,7 +2,12 @@ import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
 import { guardedInterval } from '../utils/guarded-timer';
 import { enhancedLogger } from '../utils/logger-enhanced';
-import { applyPersonalHistoryHiding, NO_PERSONAL_HIDING, type PersonalHistoryHiding } from './personalHistoryFilter';
+import {
+  applyPersonalHistoryHiding,
+  hidingFingerprint,
+  NO_PERSONAL_HIDING,
+  type PersonalHistoryHiding,
+} from './personalHistoryFilter';
 
 /**
  * Canonicalise un code de langue avant qu'il ne serve de CLÉ à un compteur.
@@ -47,12 +52,29 @@ interface CacheEntry {
   expiresAt: number;
 }
 
+interface WindowedLanguageEntry {
+  counts: Promise<Record<string, number>>;
+  expiresAt: number;
+}
+
 export class ConversationStatsService {
   private static instance: ConversationStatsService | null = null;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly ttlMs: number;
   private cleanupInterval: ReturnType<typeof setInterval> | null = null;
   private readonly updateLocks = new Map<string, Promise<void>>();
+  /**
+   * Les agrégats `messagesPerLanguage` FENÊTRÉS (#19573), `conversationId` puis
+   * clé de fenêtre (plancher + masquage personnel). Un lecteur planchéisé — tout
+   * membre ordinaire du salon global — les demandait à chaque jonction par un
+   * `groupBy` : sans cache, la limite par compte bornait chaque compte, pas
+   * l'ensemble. La clé EST la fenêtre, donc un agrégat ne sert jamais une autre ;
+   * le seau est borné, de courte durée, et `invalidate` / chaque nouveau message
+   * le vident.
+   */
+  private readonly windowedLanguageCache = new Map<string, Map<string, WindowedLanguageEntry>>();
+  private readonly windowedTtlMs = 60 * 1000;
+  private readonly maxWindowsPerConversation = 32;
 
   private constructor(ttlMs: number = 60 * 60 * 1000) { // 1h par défaut
     this.ttlMs = ttlMs;
@@ -64,6 +86,12 @@ export class ConversationStatsService {
       const now = Date.now();
       for (const [key, entry] of this.cache) {
         if (now >= entry.expiresAt) this.cache.delete(key);
+      }
+      for (const [conversationId, bucket] of this.windowedLanguageCache) {
+        for (const [windowKey, entry] of bucket) {
+          if (now >= entry.expiresAt) bucket.delete(windowKey);
+        }
+        if (bucket.size === 0) this.windowedLanguageCache.delete(conversationId);
       }
     } });
     this.cleanupInterval.unref?.();
@@ -85,6 +113,7 @@ export class ConversationStatsService {
 
   public invalidate(conversationId: string): void {
     this.cache.delete(conversationId);
+    this.windowedLanguageCache.delete(conversationId);
   }
 
   private isValid(entry?: CacheEntry | null): entry is CacheEntry {
@@ -127,6 +156,32 @@ export class ConversationStatsService {
     floor: Date,
     hiding: PersonalHistoryHiding = NO_PERSONAL_HIDING,
   ): Promise<Record<string, number>> {
+    const windowKey = `${floor.toISOString()}|${hidingFingerprint(hiding)}`;
+    const bucket = this.windowedLanguageCache.get(conversationId);
+    const cached = bucket?.get(windowKey);
+    if (cached && Date.now() < cached.expiresAt) return cached.counts;
+
+    const counts = this.countLanguagesInWindow(prisma, conversationId, floor, hiding);
+    const target = bucket ?? new Map<string, WindowedLanguageEntry>();
+    if (!target.has(windowKey) && target.size >= this.maxWindowsPerConversation) {
+      const oldest = target.keys().next();
+      if (!oldest.done) target.delete(oldest.value);
+    }
+    target.set(windowKey, { counts, expiresAt: Date.now() + this.windowedTtlMs });
+    this.windowedLanguageCache.set(conversationId, target);
+    // Une erreur n'est jamais gardée : la prochaine jonction relit.
+    counts.catch(() => {
+      if (target.get(windowKey)?.counts === counts) target.delete(windowKey);
+    });
+    return counts;
+  }
+
+  private async countLanguagesInWindow(
+    prisma: PrismaClient,
+    conversationId: string,
+    floor: Date,
+    hiding: PersonalHistoryHiding,
+  ): Promise<Record<string, number>> {
     const rows = await prisma.message.groupBy({
       by: ['originalLanguage'],
       where: applyPersonalHistoryHiding({ conversationId, deletedAt: null, createdAt: { gte: floor } }, hiding),
@@ -151,6 +206,7 @@ export class ConversationStatsService {
     // same conversation must not both read the pre-increment snapshot across
     // the `await computeOnlineUsers` below, which would drop one increment.
     return this.withConversationLock(conversationId, async () => {
+      this.windowedLanguageCache.delete(conversationId);
       const existing = this.cache.get(conversationId);
       if (!this.isValid(existing)) {
         // Recompute from DB if not present/expired
@@ -303,8 +359,9 @@ export class ConversationStatsService {
 
     // Online users snapshot. Pass the RAW identifier (not realConversationId): computeOnlineUsers
     // re-derives the global flag by comparing its argument to the "meeshy" literal, and the global
-    // conversation has no Participant rows — handing it the resolved ObjectId sends it down the
-    // participant-filter branch, which finds nothing and yields []. Mirrors updateOnNewMessage.
+    // roster is read from `User`, not from Participant rows (the gate does read those, by ObjectId) —
+    // handing it the resolved ObjectId sends it down the participant-filter branch, which finds
+    // nothing and yields []. Mirrors updateOnNewMessage.
     const onlineUsers = await this.computeOnlineUsers(prisma, conversationId, getConnectedUserIds());
 
     return {

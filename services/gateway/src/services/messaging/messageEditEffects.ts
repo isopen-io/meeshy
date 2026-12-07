@@ -43,6 +43,11 @@ export interface EditedMessageRecord {
   readonly senderId: string;
   /** `Participant.userId` — `null` pour un anonyme. Cf. `statsAuthorKey`. */
   readonly senderUserId: string | null;
+  /**
+   * Le genre du message : un message de position ne compte jamais comme un
+   * message à lien (`isLinkMessageStat`), à l'envoi comme à l'édition.
+   */
+  readonly messageType?: string | null;
   /** Le contenu AVANT l'écriture. */
   readonly previousContent: string | null;
   /**
@@ -104,7 +109,8 @@ export async function applyMessageEditEffects(
       message.conversationId,
       statsAuthorKey(message.senderId, message.senderUserId),
       message.previousContent ?? '',
-      message.content ?? ''
+      message.content ?? '',
+      message.messageType ?? 'text'
     );
   } catch (err) {
     log.warn('message edit: stats adjustment failed', { messageId: message.id, err });

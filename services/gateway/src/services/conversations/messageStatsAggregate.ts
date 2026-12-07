@@ -254,7 +254,7 @@ export function shapeMessageStats(row: Record<string, unknown>): Record<string, 
       file: row.fileCount,
       location: row.locationCount,
       // Absent d'une ligne ANTÉRIEURE au compteur : « non suivi » n'est pas « zéro ».
-      ...(typeof row.linkCount === 'number' ? { link: row.linkCount } : {}),
+      ...(typeof row.linkCount === 'number' ? { link: Math.max(0, row.linkCount) } : {}),
     },
     participantStats: parse(row.participantStats),
     dailyActivity: parse(row.dailyActivity),

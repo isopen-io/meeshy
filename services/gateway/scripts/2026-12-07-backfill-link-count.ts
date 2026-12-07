@@ -30,6 +30,7 @@ import { conversationMessageStatsService } from '../src/services/ConversationMes
 
 const APPLY = process.argv.includes('--apply');
 const BATCH = 200;
+const WITHOUT_COUNTER = { OR: [{ linkCount: null }, { linkCount: { isSet: false } }] };
 
 async function main(): Promise<void> {
   const prisma = new PrismaClient();
@@ -43,11 +44,13 @@ async function main(): Promise<void> {
   try {
     for (;;) {
       const rows = await prisma.conversationMessageStats.findMany({
-        where: { OR: [{ linkCount: null }, { linkCount: { isSet: false } }] },
+        // Pagination par `id > dernier id lu`, jamais par `cursor + skip: 1` : `--apply`
+        // VIDE le filtre au fur et à mesure, la ligne-curseur n'y appartient plus et
+        // `skip: 1` sauterait la première ligne non traitée de chaque page.
+        where: { AND: [WITHOUT_COUNTER, ...(cursor ? [{ id: { gt: cursor } }] : [])] },
         select: { id: true, conversationId: true },
         orderBy: { id: 'asc' },
         take: BATCH,
-        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
       if (rows.length === 0) break;
       pending += rows.length;
@@ -71,6 +74,13 @@ async function main(): Promise<void> {
       return;
     }
     console.log(`  amorcées             : ${written}`);
+
+    const remaining = await prisma.conversationMessageStats.count({ where: WITHOUT_COUNTER });
+    console.log(`  encore sans compteur : ${remaining}`);
+    if (remaining > 0) {
+      console.error('Des lignes restent sans compteur : rejouer le script (ou un recalcul les amorcera).');
+      process.exitCode = 1;
+    }
   } finally {
     await prisma.$disconnect();
   }

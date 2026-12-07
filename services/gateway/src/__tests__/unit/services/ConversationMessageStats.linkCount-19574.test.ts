@@ -327,7 +327,11 @@ describe('GET /conversations/:id/stats sert contentTypes.link (#19574)', () => {
     mockCanAccessConversation.mockResolvedValue(true);
     const { prisma } = makePrisma(baseRow({ locationCount: 3, linkCount: 7 }));
     Object.assign(prisma, {
-      participant: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+      participant: {
+        findFirst: jest.fn<any>().mockResolvedValue({ id: 'participant-reader', role: 'member', joinedAt: new Date('2026-01-01T00:00:00.000Z') }),
+        findMany: jest.fn<any>().mockResolvedValue([]),
+      },
+      conversation: { findUnique: jest.fn<any>().mockResolvedValue({ encryptionMode: null }) },
       conversationShareLink: { findUnique: jest.fn<any>(), findMany: jest.fn<any>().mockResolvedValue([]) },
       userConversationPreferences: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },

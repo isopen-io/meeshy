@@ -804,7 +804,7 @@ describe('ConversationHandler', () => {
       const stats = { participantCount: 5, messageCount: 100, onlineUsers: [] };
       mockGetOrCompute.mockResolvedValue(stats);
       const socket = makeSocket();
-      const handler = makeHandler();
+      const handler = makeHandler({ prisma: makePrisma(MEMBERSHIP) });
 
       await handler.sendConversationStatsToSocket(socket, CONV_ID);
 
@@ -817,7 +817,7 @@ describe('ConversationHandler', () => {
     it('does not emit when stats are null', async () => {
       mockGetOrCompute.mockResolvedValue(null);
       const socket = makeSocket();
-      const handler = makeHandler();
+      const handler = makeHandler({ prisma: makePrisma(MEMBERSHIP) });
 
       await handler.sendConversationStatsToSocket(socket, CONV_ID);
 
@@ -828,7 +828,7 @@ describe('ConversationHandler', () => {
       mockGetOrCompute.mockResolvedValue(null);
       const connectedUsers = makeConnectedUsers();
       const socket = makeSocket();
-      const handler = makeHandler({ connectedUsers });
+      const handler = makeHandler({ prisma: makePrisma(MEMBERSHIP), connectedUsers });
 
       await handler.sendConversationStatsToSocket(socket, CONV_ID);
 
@@ -846,7 +846,7 @@ describe('ConversationHandler', () => {
       const stats = { participantCount: 5, messagesPerLanguage: { en: 10 }, onlineUsers: [] };
       mockGetOrCompute.mockResolvedValue(stats);
       const socket = makeSocket();
-      const handler = makeHandler();
+      const handler = makeHandler({ prisma: makePrisma(MEMBERSHIP) });
 
       await handler.sendConversationStatsToSocket(socket, CONV_ID);
 
@@ -866,7 +866,7 @@ describe('ConversationHandler', () => {
     it('catches and logs errors without propagating', async () => {
       mockGetOrCompute.mockRejectedValue(new Error('stats fail'));
       const socket = makeSocket();
-      const handler = makeHandler();
+      const handler = makeHandler({ prisma: makePrisma(MEMBERSHIP) });
 
       await expect(handler.sendConversationStatsToSocket(socket, CONV_ID)).resolves.toBeUndefined();
     });

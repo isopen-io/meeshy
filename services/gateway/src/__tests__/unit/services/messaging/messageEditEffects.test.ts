@@ -70,7 +70,8 @@ describe('applyMessageEditEffects', () => {
       CONVERSATION_ID,
       SENDER_USER_ID,
       'trois petits mots',
-      'deux mots'
+      'deux mots',
+      'text'
     );
   });
 
@@ -94,7 +95,8 @@ describe('applyMessageEditEffects', () => {
       CONVERSATION_ID,
       SENDER_USER_ID,
       '',
-      ''
+      '',
+      'text'
     );
   });
 

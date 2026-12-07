@@ -306,8 +306,10 @@ export class ConversationHandler {
         // Envoyer les stats de conversation. On passe l'id RÉSOLU (`normalizedId`),
         // comme le room join, le payload joined et l'emit unread ci-dessus — sauf
         // pour la conversation globale "meeshy", que ConversationStatsService résout
-        // lui-même via le littéral (elle n'a pas de rows Participant : lui donner
-        // l'ObjectId renverrait participantCount:0 / onlineUsers:[]). Passer le brut
+        // lui-même via le littéral (son décompte et ses connectés se lisent sur `User`,
+        // pas sur les lignes `Participant` : lui donner l'ObjectId renverrait
+        // participantCount:0 / onlineUsers:[]). La PORTE, elle, lit toujours les lignes
+        // `Participant` par l'ObjectId résolu (#19573). Passer le brut
         // `validated.conversationId` pour tout autre identifiant de slug faisait
         // manquer `findFirst({ id })` → stats vides mises en cache 1h sous la clé slug.
         const statsConversationId = validated.conversationId === 'meeshy' ? 'meeshy' : normalizedId;

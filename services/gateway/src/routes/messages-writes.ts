@@ -323,6 +323,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         conversationId: message.conversationId,
         senderId: message.senderId,
         senderUserId: message.sender?.userId ?? null,
+        messageType: message.messageType,
         previousContent: preparedText.previousContent,
         content: editedContent,
         editedAt,

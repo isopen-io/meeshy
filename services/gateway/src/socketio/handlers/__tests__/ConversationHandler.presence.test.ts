@@ -154,7 +154,7 @@ function makeMockLaw(visible: string[] = []) {
 }
 
 function makeHandler({
-  prisma = makePrisma(),
+  prisma = makePrisma({ id: 'participant-1', isActive: true }),
   connectedUsers = makeConnectedUsers(),
   socketToUser = new Map([[SOCKET_ID, USER_ID]]),
   readStatusService = makeReadStatusService(),

@@ -6,9 +6,10 @@
  * PLANCHÉISÉ à son `joinedAt` (historyFloor, rang iv), et la route REST
  * `GET /conversations/meeshy/stats` lui sert l'agrégat de sa fenêtre.
  *
- * `resolveLiveStatsWindow` rend `whole` pour le littéral `meeshy` sans rien lire.
- * Un `conversation:join { conversationId: 'meeshy' }` sert donc à ce lecteur le
- * `messagesPerLanguage` de TOUTE la vie du salon.
+ * Défaut CORRIGÉ par #19573 : `resolveLiveStatsWindow` lit désormais la porte par
+ * l'ObjectId résolu, jamais par le littéral `meeshy`. Ce témoin garde qu'un
+ * `conversation:join { conversationId: 'meeshy' }` ne sert plus à ce lecteur le
+ * `messagesPerLanguage` de TOUTE la vie du salon, mais celui de sa fenêtre.
  *
  * @jest-environment node
  */

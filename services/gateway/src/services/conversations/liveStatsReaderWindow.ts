@@ -23,7 +23,7 @@
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { loadReaderHistoryFloor, type HistoryReader } from '../historyFloor';
+import { loadReaderHistoryFloorVerdict, type HistoryReader } from '../historyFloor';
 import { readerShareLinkHasExpired } from '../shareLinkReadGate';
 import {
   loadPersonalHistoryHiding,
@@ -54,7 +54,12 @@ export async function resolveLiveStatsWindow(
 
   if (await readerShareLinkHasExpired(prisma, { conversationId, reader })) return CLOSED;
 
-  const floor = await loadReaderHistoryFloor(prisma, { conversationId, reader });
+  // La jonction a admis le lecteur par une ligne ACTIVE ; si elle a disparu
+  // depuis (départ, retrait), « aucun plancher » servirait l'agrégat entier à
+  // un membre à plancher : la porte se ferme.
+  const verdict = await loadReaderHistoryFloorVerdict(prisma, { conversationId, reader });
+  if (verdict.kind === 'no-active-row') return CLOSED;
+  const floor = verdict.floor;
   if (!floor) return WHOLE;
 
   const hiding = await loadPersonalHistoryHiding(prisma as PrismaClient, {

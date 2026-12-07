@@ -3,7 +3,8 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { conversationMessageStatsService } from '../../services/ConversationMessageStatsService';
 import { canAccessConversation, refuserCommeIntrouvable } from './utils/access-control';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
-import { historyReaderFromAuthContext, loadReaderHistoryFloor } from '../../services/historyFloor';
+import { isEndToEndMode } from '../../services/conversations/encryptionRegime';
+import { historyReaderFromAuthContext, loadReaderHistoryFloorVerdict } from '../../services/historyFloor';
 import { readerShareLinkHasExpired, refuseExpiredShareLink } from '../../services/shareLinkReadGate';
 import { loadPersonalHistoryHiding, NO_PERSONAL_HIDING } from '../../services/personalHistoryFilter';
 import { enrichParticipantStats } from './utils/stats-participants';
@@ -103,6 +104,18 @@ const conversationStatsDataSchema = {
   }
 } as const;
 
+async function conversationIsEndToEnd(prisma: PrismaClient, conversationId: string): Promise<boolean> {
+  try {
+    const conversation = await prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { encryptionMode: true },
+    });
+    return isEndToEndMode(conversation?.encryptionMode);
+  } catch {
+    return true;
+  }
+}
+
 export function registerStatsRoutes(
   fastify: FastifyInstance,
   prisma: PrismaClient,
@@ -183,7 +196,13 @@ export function registerStatsRoutes(
         return refuseExpiredShareLink(reply);
       }
 
-      const floor = await loadReaderHistoryFloor(prisma, { conversationId, reader });
+      // `canAccessConversation` a admis le lecteur par une ligne ACTIVE : si elle
+      // a disparu entre les deux lectures, l'agrégat entier n'est pas servi.
+      const floorVerdict = await loadReaderHistoryFloorVerdict(prisma, { conversationId, reader });
+      if (floorVerdict.kind === 'no-active-row') {
+        return refuserCommeIntrouvable(reply);
+      }
+      const floor = floorVerdict.floor;
 
       // **Le masquage PERSONNEL ne concerne que la fenêtre par lecteur.** Le
       // chemin non planchéisé sert une ligne PARTAGÉE, précalculée pour toute
@@ -218,8 +237,17 @@ export function registerStatsRoutes(
         .map(([language, count]) => ({ language, count }))
         .sort((a, b) => b.count - a.count);
 
+      // Le serveur ne voit pas le clair d'une conversation de bout en bout : son
+      // compteur de liens y vaudrait un faux zéro. La fonction est ABSENTE, pas
+      // nulle — et une lecture du régime qui échoue n'en sert pas non plus.
+      const hidesLinkCount = await conversationIsEndToEnd(prisma, conversationId);
+      const contentTypesWithoutLink = Object.fromEntries(
+        Object.entries((stats.contentTypes ?? {}) as Record<string, unknown>).filter(([kind]) => kind !== 'link'),
+      );
+
       return sendSuccess(reply, {
         ...stats,
+        ...(hidesLinkCount ? { contentTypes: contentTypesWithoutLink } : {}),
         participantStats: enrichedParticipants,
         dailyActivity: dailyActivityArray,
         languageDistribution: languageDistributionArray,

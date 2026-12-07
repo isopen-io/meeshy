@@ -1095,6 +1095,10 @@ describe('registerStatsRoutes — GET /conversations/:id/stats', () => {
   function setup() {
     const fastify = createMockFastify();
     const prisma = createMockPrisma();
+    // Le lecteur a une ligne ACTIVE sans plancher (aucun lien) ; la conversation
+    // n'est pas de bout en bout.
+    prisma.participant.findFirst.mockResolvedValue({ id: 'participant-stats', role: 'member', joinedAt: new Date('2026-01-01T00:00:00.000Z') });
+    (prisma.conversation as unknown as { findUnique: jest.Mock<any> }).findUnique = jest.fn<any>().mockResolvedValue({ encryptionMode: null });
     registerStatsRoutes(fastify, prisma, jest.fn());
     const route = getRoute(fastify, 'GET', 'stats');
     const reply = createMockReply();

@@ -496,11 +496,46 @@ export function historyReaderFromAuthContext(
 }
 
 /**
+ * Ce que la lecture de la ligne du lecteur répond : « il n'a PLUS de ligne
+ * active » n'est pas « rien ne le borne » (#19573). Les portes qui ont déjà
+ * admis le lecteur par une ligne active (appartenance de la jonction,
+ * `canAccessConversation`) lisent ici une SECONDE fois, plus tard : si la ligne
+ * a disparu entre-temps (départ, retrait), répondre « aucun plancher » servirait
+ * à un membre à plancher l'agrégat de toute la vie de la conversation.
+ */
+export type ReaderFloorVerdict =
+  | { readonly kind: 'no-active-row' }
+  | { readonly kind: 'floor'; readonly floor: Date | null };
+
+export async function loadReaderHistoryFloorVerdict(
+  prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
+  params: {
+    readonly conversationId: string;
+    readonly reader: HistoryReader | null;
+    readonly link?: { readonly id: string; readonly allowViewHistory: boolean } | null;
+  },
+): Promise<ReaderFloorVerdict> {
+  const { conversationId, reader, link } = params;
+  if (!reader) return { kind: 'no-active-row' };
+
+  const row = await prisma.participant.findFirst({
+    where: reader.kind === 'anonymous'
+      ? { id: reader.participantId, conversationId, isActive: true }
+      : { userId: reader.userId, conversationId, isActive: true },
+    select: HISTORY_FLOOR_PARTICIPANT_SELECT,
+  });
+  if (!row) return { kind: 'no-active-row' };
+  return { kind: 'floor', floor: await loadHistoryFloor(prisma, row, { link }) };
+}
+
+/**
  * Le plancher du LECTEUR dans UNE conversation, pour les routes qui n'ont pas
  * d'autre raison de lire sa ligne. Sans ligne (non-membre d'un salon public),
  * rien ne borne : rien ne précède une arrivée qui n'a pas eu lieu.
  *
- * Propage ses erreurs — fail-closed, comme `loadHistoryFloor`.
+ * Propage ses erreurs — fail-closed, comme `loadHistoryFloor`. Une porte qui a
+ * DÉJÀ admis le lecteur par sa ligne active préfère
+ * {@link loadReaderHistoryFloorVerdict}, qui distingue l'absence de ligne.
  */
 export async function loadReaderHistoryFloor(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
@@ -511,15 +546,6 @@ export async function loadReaderHistoryFloor(
     readonly link?: { readonly id: string; readonly allowViewHistory: boolean } | null;
   },
 ): Promise<Date | null> {
-  const { conversationId, reader, link } = params;
-  if (!reader) return null;
-
-  const row = await prisma.participant.findFirst({
-    where: reader.kind === 'anonymous'
-      ? { id: reader.participantId, conversationId, isActive: true }
-      : { userId: reader.userId, conversationId, isActive: true },
-    select: HISTORY_FLOOR_PARTICIPANT_SELECT,
-  });
-  if (!row) return null;
-  return loadHistoryFloor(prisma, row, { link });
+  const verdict = await loadReaderHistoryFloorVerdict(prisma, params);
+  return verdict.kind === 'floor' ? verdict.floor : null;
 }

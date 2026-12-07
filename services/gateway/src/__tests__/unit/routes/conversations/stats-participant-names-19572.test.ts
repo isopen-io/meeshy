@@ -73,7 +73,12 @@ function makePrisma({ registered = { username: 'alix', displayName: 'Alix' } as 
   return {
     participantFindMany,
     prisma: {
-      participant: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: participantFindMany },
+      participant: {
+        // Une ligne ACTIVE du lecteur, sans lien ni plancher : la porte ne se ferme pas.
+        findFirst: jest.fn<any>().mockResolvedValue({ id: 'participant-reader', role: 'member', joinedAt: new Date('2026-01-01T00:00:00.000Z') }),
+        findMany: participantFindMany,
+      },
+      conversation: { findUnique: jest.fn<any>().mockResolvedValue({ encryptionMode: null }) },
       conversationShareLink: { findUnique: jest.fn<any>(), findMany: jest.fn<any>().mockResolvedValue([]) },
       userConversationPreferences: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },

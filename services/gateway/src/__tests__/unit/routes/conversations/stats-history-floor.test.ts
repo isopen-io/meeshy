@@ -119,6 +119,7 @@ function makePrisma(floorRow: FloorRow) {
   return {
     prisma: {
       participant: { findFirst: jest.fn<any>().mockResolvedValue(floorRow) },
+      conversation: { findUnique: jest.fn<any>().mockResolvedValue({ encryptionMode: null }) },
       conversationShareLink: {
         // `expiresAt: null` = lien VIVANT. La porte le lit, le plancher lit
         // `allowViewHistory` : une seule ligne répond aux deux questions, et un
@@ -230,6 +231,8 @@ const FLOORED: FloorRow = {
 };
 
 /** Le MÊME plancher, octroyé par date plutôt que par le lien (rang iii). */
+/** Une ligne ACTIVE que rien ne borne — un administrateur de la conversation. */
+const UNFLOORED: FloorRow = { ...FLOORED, role: 'admin' };
 const FLOORED_BY_GRANT: FloorRow = { ...FLOORED, historyVisibleFrom: FLOOR, shareLinkId: null };
 
 describe('l’agrégat de statistiques est borné par le plancher du lecteur (#17076)', () => {
@@ -313,7 +316,7 @@ describe('l’agrégat de statistiques est borné par le plancher du lecteur (#1
    * un recalcul pour un lecteur qui n'en a pas besoin.
    */
   it('sans plancher, la charge reste celle de la ligne agrégée, sans recalcul', async () => {
-    const { app, findMany } = await buildApp(null);
+    const { app, findMany } = await buildApp(UNFLOORED);
     try {
       const { data } = (await app.inject({ method: 'GET', url })).json();
       expect(data.totalMessages).toBe(2);
@@ -540,6 +543,36 @@ describe('l’agrégat de statistiques est borné par le plancher du lecteur (#1
       expect(data.participantStats).toEqual([]);
       expect(data.dailyActivity).toEqual([]);
       expect(data.contentTypes).toEqual({ text: 0, image: 0, audio: 0, video: 0, file: 0, location: 0, link: 0 });
+    } finally {
+      await app.close();
+    }
+  });
+
+  /**
+   * #19573 (audit) — `canAccessConversation` a admis le lecteur par une ligne
+   * ACTIVE ; si elle disparaît avant la lecture du plancher (départ, retrait),
+   * « aucun plancher » servirait à un membre à plancher l'agrégat de toute la
+   * vie de la conversation. La route répond comme pour un non-membre.
+   */
+  it('un lecteur dont la ligne active a disparu entre-temps ne reçoit pas l’agrégat entier', async () => {
+    const { app } = await buildApp(null);
+    try {
+      const res = await app.inject({ method: 'GET', url });
+      expect(res.statusCode).toBe(404);
+      expect(res.json().data).toBeUndefined();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('une conversation de bout en bout ne sert pas de compteur de liens — le serveur ne voit pas le clair', async () => {
+    const { prisma } = makePrisma(UNFLOORED);
+    prisma.conversation.findUnique = jest.fn<any>().mockResolvedValue({ encryptionMode: 'e2ee' });
+    const app = await buildAppOn(prisma, AS_USER);
+    try {
+      const { data } = (await app.inject({ method: 'GET', url })).json();
+      expect(data.contentTypes).not.toHaveProperty('link');
+      expect(data.contentTypes).toHaveProperty('text');
     } finally {
       await app.close();
     }
