@@ -67,7 +67,8 @@ extension CommentsSheetView {
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
             externalAttachments: commentAttachments,
-            focusTrigger: $composerFocusTrigger
+            focusTrigger: $composerFocusTrigger,
+            mentionSource: .writing(into: $composerText, controller: mentionController)
         )
         // `photoLibrary: .shared()` est requis pour la présélection : les
         // PhotosPickerItem(itemIdentifier:) injectés depuis le strip ne

@@ -68,7 +68,8 @@ extension PostDetailView {
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
             externalAttachments: commentAttachments,
-            focusTrigger: $composerFocusTrigger
+            focusTrigger: $composerFocusTrigger,
+            mentionSource: .writing(into: $composerText, controller: mentionController)
         )
         #if DEBUG
         .onAppear { preterLEnvoiDuVocalALaVitrine() }
