@@ -39,7 +39,8 @@ extension ContentCardStoreProviding {
 /// La mémoire des cartes de contenu : par lecteur, puis par post — fraîche une
 /// minute, périmée jusqu'à un jour, comme la carte de conversation. Un jeton
 /// résolu se mémorise aussi : il ne change jamais de cible. Un post que l'app
-/// tient déjà (stories, post ouvert par une notification) amorce la carte.
+/// tient déjà (stories, post ouvert par une notification, post vu dans le fil —
+/// #19365) amorce la carte.
 ///
 /// Les clés portent le LECTEUR : la carte résolue sous l'audience d'un compte
 /// ne se sert jamais à un autre compte du même appareil.
@@ -68,6 +69,7 @@ final class ContentCardStore: ContentCardStoreProviding {
 
     private let posts: PostServiceProviding
     private let stories: StoryServiceProviding
+    private let feedPosts: FeedPostIndexProviding
     private let links: TrackedLinkResolving
     private let languages: LanguageProviding
     private let viewerId: @MainActor () -> String?
@@ -79,6 +81,7 @@ final class ContentCardStore: ContentCardStoreProviding {
     init(
         posts: PostServiceProviding = PostService.shared,
         stories: StoryServiceProviding = StoryService.shared,
+        feedPosts: FeedPostIndexProviding = FeedPostIndex.shared,
         links: TrackedLinkResolving = TrackedLinkService.shared,
         languages: LanguageProviding = AuthManagerLanguageProvider(),
         viewerId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
@@ -86,6 +89,7 @@ final class ContentCardStore: ContentCardStoreProviding {
     ) {
         self.posts = posts
         self.stories = stories
+        self.feedPosts = feedPosts
         self.links = links
         self.languages = languages
         self.viewerId = viewerId
@@ -117,10 +121,16 @@ final class ContentCardStore: ContentCardStoreProviding {
     }
 
     /// Un post déjà tenu par l'app se montre avant toute lecture — périmé,
-    /// donc relu en silence.
+    /// donc relu en silence. L'`APIPost` complet des stories passe avant la
+    /// copie du fil, qui ne garde ni la vue du lecteur ni l'humeur.
     private func seeded(_ path: ContentPathTarget) -> CacheResult<ContentCardResolution> {
-        guard let post = stories.cachedPost(id: path.postId) else { return .empty }
-        return .stale(.card(card(of: post, announced: path.type)), age: Self.freshInterval)
+        if let post = stories.cachedPost(id: path.postId) {
+            return .stale(.card(card(of: post, announced: path.type)), age: Self.freshInterval)
+        }
+        guard let feedPost = feedPosts.post(id: path.postId) else { return .empty }
+        let seed = ContentCard(feedPost: feedPost, preferredLanguages: languages.preferredLanguages,
+                               announcedKind: path.type)
+        return .stale(.card(seed), age: Self.freshInterval)
     }
 
     // MARK: - Lecture

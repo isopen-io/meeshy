@@ -12,7 +12,6 @@
     <string name="crash_reports_note">إذا أُغلق التطبيق بشكل غير متوقع، يُحفظ هنا تقرير للدعم.</string>
     <string name="crash_reports_privacy">لا يغادر شيء الجهاز دون مشاركتك.</string>
     <string name="crash_reports_question">متى يُحفظ التقرير؟</string>
-    <string name="data_export_info_body">تصدير بياناتك الشخصية وفق اللائحة العامة لحماية البيانات.</string>
     <string name="data_storage_cache_question">ما فائدة ذاكرة التخزين المؤقت؟</string>
     <string name="data_storage_cache_size">الحجم</string>
     <string name="encrypted_devices_empty">لا يوجد جهاز مشفّر: يظهر هنا عندما يفعّل Meeshy التشفير عليه.</string>

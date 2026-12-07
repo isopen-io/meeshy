@@ -107,12 +107,7 @@ struct ContentLinkCard: View {
     }
 
     private func open() {
-        guard let flow = model.flow else { return }
-        HapticFeedback.light()
-        if let token = model.trackedToken {
-            Task { await TrackedLinkService.shared.recordClick(token: token) }
-        }
-        router.openContentFlow(flow)
+        model.openFlow(using: router)
     }
 
     /// « Enregistrer » n'existe dans la vue d'envoi que pour une vidéo ou un son.

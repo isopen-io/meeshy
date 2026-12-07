@@ -105,7 +105,7 @@ extension FeedViewModel {
         let removedPost = removedIndex.map { posts.remove(at: $0) }
 
         do {
-            try await withdrawal.perform(postId: postId, with: postService)
+            try await withdrawal.perform(postId: postId, with: postService, forgettingIn: feedCache)
             debouncedCacheSave()
             if let persistence = feedPersistence {
                 Task.detached(priority: .utility) {
