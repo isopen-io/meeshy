@@ -137,13 +137,22 @@ class MapPublicationsViewModel internal constructor(
         }
     }
 
-    /** Un toucher sur la carte : la zone peinte dessous s'ouvre, comptée ou non ; ailleurs, rien. */
-    fun touchedMap(point: GeoPoint) {
+    /**
+     * Un toucher sur la carte : la zone peinte dessous s'ouvre, comptée ou non ; ailleurs, rien. Rend `true` quand une zone
+     * s'est ouverte : l'écran passe alors côté publications (`UnifiedMapTouch.DENSE_ZONE`), sinon le focus ne change pas.
+     */
+    fun touchedMap(point: GeoPoint): Boolean {
         val current = _state.value
-        val size = current.cellSize ?: return
-        if (!current.showsDensity) return
-        val cell = MapZones.hit(point, current.cells, size, current.enabled) ?: return
+        val size = current.cellSize ?: return false
+        if (!current.showsDensity) return false
+        val cell = MapZones.hit(point, current.cells, size, current.enabled) ?: return false
         openZone(MapZone(cell, size))
+        return true
+    }
+
+    /** Le mode retenu à la dernière ouverture (#22645) : il s'applique avant le premier cadre, qui charge en conséquence. */
+    fun restoreMode(mode: MapPublicationMode) {
+        _state.update { it.copy(mode = mode) }
     }
 
     /** Une épingle de zone : sa zone s'ouvre, sans garde sur son compte. */
