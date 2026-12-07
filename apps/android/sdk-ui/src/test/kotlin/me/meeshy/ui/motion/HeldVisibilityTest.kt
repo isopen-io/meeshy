@@ -83,6 +83,34 @@ class HeldVisibilityTest {
         compose.onAllNodesWithText(SHOWN).assertCountEquals(0)
     }
 
+    /**
+     * #22542 — une valeur absente ne compose plus de transition (la plupart des rangées du fil n'ont ni épingle ni
+     * contenu secondaire) : celle qui arrive ensuite entre quand même avec sa transition, et celle qui repart sort.
+     */
+    @Test
+    fun `a value absent from the start still enters with its transition, then leaves`() {
+        value = null
+        show(reduce = false)
+        compose.onAllNodesWithText(SHOWN).assertCountEquals(0)
+
+        compose.mainClock.autoAdvance = false
+        set(SHOWN)
+        compose.mainClock.advanceTimeBy(LONG_MILLIS / 2L)
+        compose.onAllNodesWithText(SHOWN).assertCountEquals(1)
+
+        compose.mainClock.advanceTimeBy(LONG_MILLIS.toLong())
+        set(null)
+        compose.mainClock.advanceTimeBy(LONG_MILLIS / 2L)
+        compose.onAllNodesWithText(SHOWN).assertCountEquals(1)
+
+        compose.mainClock.advanceTimeBy(LONG_MILLIS.toLong())
+        compose.onAllNodesWithText(SHOWN).assertCountEquals(0)
+
+        set(OTHER)
+        compose.mainClock.advanceTimeBy(LONG_MILLIS.toLong() * 2)
+        compose.onAllNodesWithText(OTHER).assertCountEquals(1)
+    }
+
     private fun set(next: String?) {
         value = next
         Snapshot.sendApplyNotifications()

@@ -52,8 +52,14 @@ public fun EphemeralBurnVisibility(
     isOutgoing: Boolean,
     seedKey: String,
     modifier: Modifier = Modifier,
+    /** #22542 — une bulle sans échéance ne brûlera jamais : elle se peint sans transition, ce que chaque rangée du fil payait. */
+    mortal: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    if (!mortal) {
+        Box(modifier, propagateMinConstraints = true) { content() }
+        return
+    }
     val reduceMotion = LocalReduceMotion.current
     val exit: ExitTransition = if (reduceMotion) {
         fadeOut(tween(EphemeralBurnLaw.FADE_MILLIS.toInt(), easing = LinearEasing))
