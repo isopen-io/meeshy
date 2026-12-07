@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:profile": {
+      "resDir": "feature/profile/src/main/res",
+      "entries": [
+        {
+          "androidName": "profile_incommon_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_communities",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_friends",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_media",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_friend_pair",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_media_filters",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_filter_image",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_filter_video",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_filter_audio",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_filter_link",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_filter_file",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_empty",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_open_media",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_friend_circle",
+          "status": "android-only"
+        },
+        {
+          "androidName": "profile_incommon_summary_conversations",
+          "status": "android-only",
+          "kind": "plurals"
+        },
+        {
+          "androidName": "profile_incommon_summary_communities",
+          "status": "android-only",
+          "kind": "plurals"
+        },
+        {
+          "androidName": "profile_incommon_summary_friends",
+          "status": "android-only",
+          "kind": "plurals"
+        },
+        {
+          "androidName": "profile_incommon_members",
+          "status": "android-only",
+          "kind": "plurals"
+        },
+        {
+          "androidName": "profile_incommon_friend_lead",
+          "status": "android-only",
+          "kind": "plurals"
+        }
+      ]
+    }
+  }
+}

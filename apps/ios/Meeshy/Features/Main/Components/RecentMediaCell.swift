@@ -12,15 +12,15 @@ import MeeshyUI
 /// **Le cercle d'une tuile de la grille** (vue cible `Tiroir.png`) : toujours
 /// là. Vide, il invite à choisir ; plein, il porte le rang de la pièce DANS LA
 /// ZONE — une sélection en cours se numérote après les pièces déjà jointes,
-/// là où « Ajouter » la posera.
+/// là où « Ajouter » la posera. Le numéro est celui du panneau d'ajout (K56,
+/// `MeeshyAddPanelSelection`) : une loi pour tout onglet qui choisit.
 nonisolated enum RecentMediaBadge: Equatable {
     case open
     case numbered(Int)
 
     static func of(_ assetId: String, attached: [String], selection: [String]) -> RecentMediaBadge {
-        if let rank = attached.firstIndex(of: assetId) { return .numbered(rank + 1) }
-        if let rank = selection.firstIndex(of: assetId) { return .numbered(attached.count + rank + 1) }
-        return .open
+        let number = MeeshyAddPanelSelection(committed: attached, picked: selection).number(of: assetId)
+        return number.map(RecentMediaBadge.numbered) ?? .open
     }
 
     var number: Int? {

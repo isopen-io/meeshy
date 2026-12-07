@@ -2,7 +2,10 @@ package me.meeshy.sdk.conversation
 
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.MessageDao
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
@@ -24,11 +27,15 @@ import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.TranscriptionSegment
+import me.meeshy.sdk.model.outbox.DeletionRefusal
+import me.meeshy.sdk.model.outbox.RefusedDeletionSettlement
+import me.meeshy.sdk.model.outbox.RefusedDeletionVerdict
 import me.meeshy.sdk.model.search.ConversationSearchResults
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.session.AccountFence
+import me.meeshy.sdk.session.AccountTicket
 import me.meeshy.sdk.session.withAccountTicket
 
 /**
@@ -381,38 +388,77 @@ class MessageRepository internal constructor(
     }
 
     /**
-     * #19047 — a deletion refused for good keeps its optimistic tombstone until the server proves the message alive. The
-     * message is read back by its id with the tombstone in place — a served row cannot lift it, and the plaintext of a
-     * message deleted on the device never shows again, not even for the time of the read:
-     * - served alive ⇒ the tombstone falls and the server's message takes its place (#18915); served deleted ⇒ the
-     *   read's own ingestion applied the deletion, and erased a sealed message's plaintext;
-     * - answered WITHOUT it ⇒ the server no longer knows it: the deletion is confirmed, its end-to-end plaintext erased —
-     *   never a row revived out of the window for good, its plaintext kept in the vault;
-     * - a read that proves nothing (offline, refused) ⇒ a refusal that already said the target is gone ([refusedAsGone]:
-     *   404, 410) keeps it deleted, its plaintext kept until a read proves its absence; any other refusal gives it back.
+     * #19047, #22341 (ADR-039) — a deletion for everyone that the gateway refused, or whose retries ran out, keeps its
+     * optimistic tombstone AND its plaintext until the server proves something; [RefusedDeletionSettlement] (`:core:model`)
+     * says what proves what. The message is read back by its id with the tombstone in place — a served row cannot lift it,
+     * and the plaintext of a message deleted on the device never shows again, not even for the time of the read:
+     * - served alive ⇒ the tombstone falls and the server's copy takes its place (#18915);
+     * - not served — a page without it, or no answer in time — ⇒ the [refusal] decides alone. A page without the message proves
+     *   nothing of its deletion (a live message under the reader's history floor, #22313; ADR-038: « no longer served is not
+     *   deleted »), and the list never serves a tombstone. The gateway's word that the message is gone ([DeletionRefusal.GONE],
+     *   `MESSAGE_NOT_FOUND`, served by `dev` since #22475) confirms the deletion and erases the plaintext. A refusal the gateway
+     *   serves only once it FOUND the message alive ([DeletionRefusal.ALIVE]), received a moment ago ([refusalIsFresh]) and
+     *   answered by a page without it, gives the message back. Anything else decides NOTHING: the codeless 404 the production
+     *   gateway (and `dev` before #22475) serves for a message it already deleted (exhausted on « Transient delivery failure »),
+     *   a proxy, an old proof of life, and a read that never answered (#22423: it may still serve the message whole, where a
+     *   give-back would hand it back empty). The tombstone and the plaintext stay, and the row waits, unmarked, for a read that
+     *   proves something ([me.meeshy.sdk.outbox.senders.RefusedDeletionReplay]).
      *
      * #19422 — what the read decides belongs to the account that ASKED for it: its ticket is taken before the request, and
      * the settlement lands only while that account is still the current one — never in the same message id of the next
      * account, never stamped with whoever the session names when the write lands. [authorId], when given, is the account
      * that queued the deletion: under any other account the settlement is refused, the request would leave signed by one
      * account about the message of another.
+     *
+     * Audit A1 — the settlement starts once the outbox row is EXHAUSTED and nothing else ever lifts the tombstone (a served
+     * copy never does once the deletion left the queue). It therefore runs out of reach of cancellation, and its read is
+     * bounded in REAL time ([readBackBudgetMillis], on an IO thread: a virtual clock never ends it early) — an answer that
+     * never comes proves nothing ([MessageReadBack.Unknown]), and the row is left for the replay.
+     *
+     * Audit D1 (#22316) — nothing erases the plaintext of a message that is not marked deleted in the cache, not even the
+     * gateway's word that it is gone: it was given back alive, and it stays so.
+     *
+     * Returns whether the settlement was DECIDED: `false` when it was refused (another account queued it, the account changed
+     * during the read) or when nothing was proved — the row then still waits, unmarked, for the replay.
      */
     suspend fun settleRefusedDeletion(
         conversationId: String?,
         messageId: String,
-        refusedAsGone: Boolean = false,
+        refusal: DeletionRefusal = DeletionRefusal.SILENT,
+        refusalIsFresh: Boolean = false,
         authorId: String? = null,
-    ) {
+        readBackBudgetMillis: Long = READ_BACK_BUDGET_MS,
+    ): Boolean = withContext(NonCancellable) {
         val ticket = mutations.ticket()
-        if (!authorId.isNullOrBlank() && ticket != null && ticket.ownerId != authorId) return
-        val read = conversationId?.let { history.readBack(it, messageId) } ?: MessageReadBack.Unknown
-        if (!mutations.isCurrent(ticket)) return
-        when (read) {
-            is MessageReadBack.Served -> if (read.message.deletedAt == null) mutations.markUndeleted(ticket, messageId, read.message)
-            MessageReadBack.Absent -> mutations.commitUnder(ticket) { withAccountTicket(ticket) { confirmDeletion(messageId) } }
-            MessageReadBack.Unknown -> if (!refusedAsGone) mutations.markUndeleted(ticket, messageId, null)
+        if (!authorId.isNullOrBlank() && ticket != null && ticket.ownerId != authorId) return@withContext false
+        val read = conversationId?.let { readBackWithin(it, messageId, readBackBudgetMillis) } ?: MessageReadBack.Unknown
+        if (!mutations.isCurrent(ticket)) return@withContext false
+        val served = (read as? MessageReadBack.Served)?.message
+        when (RefusedDeletionSettlement.decide(refusal, read.deletionReadBack, refusalIsFresh)) {
+            RefusedDeletionVerdict.RESTORE_SERVED, RefusedDeletionVerdict.RESTORE_UNSERVED -> mutations.markUndeleted(ticket, messageId, served)
+            RefusedDeletionVerdict.CONFIRM -> confirmUnder(ticket, messageId)
+            RefusedDeletionVerdict.APPLIED_BY_READ -> Unit
+            RefusedDeletionVerdict.UNDECIDED -> return@withContext false
+        }
+        true
+    }
+
+    /** Audit D3 — a deletion of [messageId] is still on its way (queued or in flight): the tombstone it carries is that deletion's. */
+    suspend fun hasQueuedDeletion(messageId: String): Boolean = mutations.deletionQueued(messageId)
+
+    /** Whether the message is still marked deleted is decided INSIDE the write: a give-back landing meanwhile keeps its plaintext. */
+    private suspend fun confirmUnder(ticket: AccountTicket?, messageId: String) {
+        mutations.commitUnder(ticket) {
+            withAccountTicket(ticket) { if (mutations.isTombstoned(messageId) != false) confirmDeletion(messageId) }
         }
     }
+
+    /** Only the request is bounded (audit D2): the ingestion of a page already served is never cut by the deadline. */
+    private suspend fun readBackWithin(conversationId: String, messageId: String, budgetMillis: Long): MessageReadBack =
+        withContext(Dispatchers.IO) { history.readBack(conversationId, messageId, networkBudgetMillis = budgetMillis) }
+
+    /** Whether [messageId] is marked deleted in the cache; `null` when no row carries it (audit D1). */
+    suspend fun isMarkedDeleted(messageId: String): Boolean? = mutations.isTombstoned(messageId)
 
     /** Removes the named rows (either of their two ids) and their edit history. */
     suspend fun purgeMessages(messageIds: Collection<String>) = mutations.purgeMessages(messageIds)
@@ -439,4 +485,9 @@ class MessageRepository internal constructor(
     /** `read-status:updated` : le résumé ne touche que le message qu'il décrit ; `true` si la ligne a changé. */
     suspend fun applyReadStatusSummary(conversationId: String, summary: ReadStatusSummary, currentUserId: String): Boolean =
         receipts.applyReadStatusSummary(conversationId, summary, currentUserId)
+
+    public companion object {
+        /** Audit A1 — how long a refused deletion waits for its read back before settling on what it knows. */
+        public const val READ_BACK_BUDGET_MS: Long = 15_000L
+    }
 }

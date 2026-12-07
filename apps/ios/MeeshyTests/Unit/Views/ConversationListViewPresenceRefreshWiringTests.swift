@@ -32,7 +32,7 @@ final class ConversationListViewPresenceRefreshWiringTests: XCTestCase {
         // PresenceManager itself would re-fire the whole list on every
         // single presenceMap mutation, defeating the debounce entirely.
         XCTAssertTrue(
-            viewSource.contains("private var presenceManager: PresenceManager { PresenceManager.shared }"),
+            viewSource.contains("var presenceManager: PresenceManager { PresenceManager.shared }"),
             "presenceManager must remain a plain computed property, never @ObservedObject/@EnvironmentObject"
         )
         // Balayage NÉGATIF sur l'UNITÉ : les types extraits de la liste ne doivent pas non plus observer le manager.

@@ -21,8 +21,7 @@ extension ConversationView {
         (anonymousSession?.attachmentAllowance ?? .unrestricted).sealing(refusal)
     }
 
-    /// Une porte du composeur n'existe que si la famille qu'elle produit est
-    /// ouverte : `nil` retire la tuile, jamais une porte inerte.
+    /// Une porte n'existe que si la famille qu'elle produit est ouverte : `nil` retire l'onglet (`ComposerAttachmentOffer`).
     func guestDoor(_ isOffered: Bool, _ open: @escaping () -> Void) -> (() -> Void)? {
         isOffered ? open : nil
     }
