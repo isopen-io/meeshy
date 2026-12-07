@@ -62,23 +62,28 @@ struct KernelSettingsView: View {
 struct KernelNewCodeSheet: View {
     let title: String
     let save: @MainActor (String) async -> Bool
-    @State private var first: String?
+    @State private var flow = KernelNewCodeFlow()
     @State private var warning: String?
     @State private var rejection = 0
     @State private var working = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        KernelPinPad(title: first == nil ? title : String(localized: "kernel.create.confirm", defaultValue: "Confirme ton code"),
+        KernelPinPad(title: flow.first == nil ? title : String(localized: "kernel.create.confirm", defaultValue: "Confirme ton code"),
                      warning: warning, isWorking: working, rejection: rejection) { code in
-            if let rule = KernelCodeRule.rejection(for: code) { warning = rule; rejection += 1; return }
-            guard let first else { self.first = code; return }
-            guard first == code else { self.first = nil; warning = String(localized: "kernel.create.mismatch", defaultValue: "Les deux codes diffèrent. Recommence."); rejection += 1; return }
-            working = true
-            Task {
-                let ok = await save(code)
-                working = false
-                if ok { dismiss() } else { self.first = nil; rejection += 1 }
+            switch flow.receive(code) {
+            case .confirm:
+                warning = nil
+            case .rejected(let reason):
+                warning = reason
+                rejection += 1
+            case .save(let code):
+                working = true
+                Task {
+                    let ok = await save(code)
+                    working = false
+                    if ok { dismiss() } else { rejection += 1 }
+                }
             }
         }
     }

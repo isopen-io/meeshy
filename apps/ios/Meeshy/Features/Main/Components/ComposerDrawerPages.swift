@@ -4,12 +4,16 @@ import MeeshyUI
 
 // MARK: - Les pages Stickers et Emoji du tiroir du (+) (#22112)
 
-/// **L'onglet Stickers** : la feuille unique du produit (#9189), posée dans le
-/// tiroir sans ses crans de feuille. Le choix part vers la destination de
+/// **L'onglet Stickers** : ses sections filtrées (écran 11, `ComposerStickerShelf`),
+/// et sous le filtre « Tous » la feuille unique du produit (#9189), posée dans
+/// le tiroir sans ses crans de feuille. Le choix part vers la destination de
 /// l'hôte ; le tiroir reste ouvert pour le suivant.
 struct ComposerDrawerStickerPage: View {
     let destination: StickerSheetDestination
     let accentColor: String
+    var state: ComposerStickerDrawerState?
+    var accent: Color = MeeshyColors.brandPrimary
+    var isDark = false
     let onPicked: () -> Void
     let onClose: () -> Void
 
@@ -25,8 +29,13 @@ struct ComposerDrawerStickerPage: View {
     }
 
     var body: some View {
-        MeeshyStickerSheet(destination: servedDestination, accentColor: accentColor, presentation: Self.presentation)
-            .environment(\.meeshySheetClose, onClose)
+        if let state, state.filter != .all, !state.sections.isEmpty {
+            ComposerStickerShelfPage(sections: state.sections, filter: state.filter, highlighted: state.highlighted,
+                                     destination: servedDestination, accent: accent, isDark: isDark)
+        } else {
+            MeeshyStickerSheet(destination: servedDestination, accentColor: accentColor, presentation: Self.presentation)
+                .environment(\.meeshySheetClose, onClose)
+        }
     }
 }
 

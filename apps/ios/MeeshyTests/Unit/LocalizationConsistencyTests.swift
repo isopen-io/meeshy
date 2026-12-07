@@ -672,7 +672,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Composer/ComposerFormatVariant.swift",
         "apps/ios/Meeshy/Features/Main/Views/WebRTCVideoView.swift",  // 3
         "apps/ios/Meeshy/Features/Contacts/ContactsHubView.swift",  // 2
-        "apps/ios/Meeshy/Features/Main/Components/MentionSuggestionPanel.swift",  // 2
         "apps/ios/Meeshy/Features/Focal/Row/FocalProtectedContent.swift",  // 2
         "apps/ios/Meeshy/Features/Focal/Row/FocalSystemRows.swift",  // 2
         "apps/ios/Meeshy/Features/Main/ViewModels/BookmarksViewModel.swift",  // 2
