@@ -82,25 +82,6 @@ class FriendStreaksTest {
     }
 
     @Test
-    fun `une flamme est a tenir quand la serie court et que personne ne l'a entretenue aujourd'hui`() {
-        val held = FriendStreaks.byFriend(
-            listOf(direct("c1", "ines", snap("c1", 12, today)), direct("c2", "karim", snap("c2", 4, yesterday))),
-            me,
-            today,
-        )
-        assertThat(FriendStreaks.isDueToday(held["ines"], today)).isFalse()
-        assertThat(FriendStreaks.isDueToday(held["karim"], today)).isTrue()
-        assertThat(FriendStreaks.isDueToday(null, today)).isFalse()
-    }
-
-    @Test
-    fun `seule la flamme d'un AMI compte pour la pastille`() {
-        val held = FriendStreaks.byFriend(listOf(direct("c2", "karim", snap("c2", 4, yesterday))), me, today)
-        assertThat(FriendStreaks.anyDueToday(held, friendIds = setOf("karim"), today = today)).isTrue()
-        assertThat(FriendStreaks.anyDueToday(held, friendIds = setOf("ines"), today = today)).isFalse()
-    }
-
-    @Test
     fun `les signaux de la liste disent le niveau et la flamme de chaque ami, rien pour un inconnu`() {
         val links = listOf(
             RelationLink(

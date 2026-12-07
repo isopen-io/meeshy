@@ -13,13 +13,13 @@
     "fixed-font": 264,
     "foreground-color": 515,
     "idiom": 0,
-    "kit-glass-call": 115,
+    "kit-glass-call": 114,
     "kit-glass-material-disc": 17,
-    "kit-glass-no-touch": 91,
+    "kit-glass-no-touch": 90,
     "kit-glass-round": 28,
     "log-text-length-public": 0,
     "logger-subsystem": 0,
-    "motion-literal-spring": 330,
+    "motion-literal-spring": 328,
     "motion-raw-animation": 223,
     "motion-raw-animation-root": 4,
     "motion-reduced-raw-with-animation": 14,
@@ -41,7 +41,7 @@
     "uiscreen-main": 1,
     "unchecked-sendable": 112,
     "unchecked-sendable-total": 205,
-    "viewmodel-shared": 538
+    "viewmodel-shared": 537
   },
   "version": 1
 }
