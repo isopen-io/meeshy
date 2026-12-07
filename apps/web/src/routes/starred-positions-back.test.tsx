@@ -81,7 +81,7 @@ describe('la carte plein écran porte son retour PAR-DESSUS elle (#22651)', () =
   test('un disque de verre de 44 px au chevron de 20 px, le titre gardé pour le lecteur d’écran seul', async () => {
     const host = await mounter.mount(<SharedLocationsHeader title="Positions" />);
     const link = host.querySelector<HTMLAnchorElement>('header a');
-    expect(link?.querySelector('.kit-btn')?.getAttribute('style') ?? '').toContain('--kit-btn-d:44px');
+    expect(link?.querySelector('.kit-btn')?.getAttribute('style') ?? '').toMatch(/--kit-btn-d:\s*44px/);
     expect(link?.querySelector('svg')?.getAttribute('width')).toBe('20');
     const title = host.querySelector<HTMLHeadingElement>('header h1');
     expect(title?.textContent).toBe('Positions');

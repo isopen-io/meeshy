@@ -11,6 +11,7 @@ const arFriends = {
   'friends.door.duo.invited': '، دعوة ثنائية',
   'friends.door.duo.play': '، ثنائيك بانتظارك',
   'list.header.map': 'خريطة الأصدقاء',
+  'feed.header.map': 'خريطة المنشورات',
   'friends.back': 'العودة إلى الأصدقاء',
   'friends.section.toAnswer': 'بانتظار ردّك',
   'friends.section.suggestions': 'اقتراحات',

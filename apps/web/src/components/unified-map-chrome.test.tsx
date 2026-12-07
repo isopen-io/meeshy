@@ -142,7 +142,7 @@ describe('les trois boutons flottants', () => {
     const locate = labelled(node, 'Aller à ma position');
     [mode, style, locate].forEach((button) => {
       expect(button?.classList.contains('kit-btn')).toBe(true);
-      expect(button?.getAttribute('style') ?? '').toContain('--kit-btn-d:44px');
+      expect(button?.getAttribute('style') ?? '').toMatch(/--kit-btn-d:\s*44px/);
     });
     expect(mode?.getAttribute('aria-description')).toBe('Densité');
     expect(style?.getAttribute('aria-description')).toBe('Plan');

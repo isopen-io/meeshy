@@ -73,9 +73,9 @@ function aroundDeps({ cells = [], posts = [] }: { readonly cells?: readonly unkn
   return { deps: { source: 'gateway' as const, transport }, requests };
 }
 
-function quietDeps() {
-  const transport = (async () => ({ ok: true, data: { items: [] } })) as unknown as HttpTransport;
-  transport.request = (async () => ({ ok: true, status: 200, data: { items: [] } })) as HttpTransport['request'];
+function quietDeps(items: readonly unknown[] = []) {
+  const transport = (async () => ({ ok: true, data: { items } })) as unknown as HttpTransport;
+  transport.request = (async () => ({ ok: true, status: 200, data: { items } })) as HttpTransport['request'];
   return { source: 'gateway' as const, transport };
 }
 
@@ -149,7 +149,7 @@ const map = (props: {
     })()}
     preferences={createMapPreferences(props.storage ?? memoryStorage())}
     {...(props.engine === undefined ? {} : { locationEngine: props.engine })}
-    deps={quietDeps()}
+    deps={quietDeps(props.people ?? [])}
     aroundDeps={props.around ?? aroundDeps().deps}
     watch={() => () => undefined}
     initialView={props.view ?? near}

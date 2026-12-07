@@ -5,7 +5,7 @@ import { RELATION_FEATURE_MIN_LEVEL, type RelationFeature } from '@meeshy/shared
 
 import { sharedLocationDistanceMeters } from '@/lib/shared-locations/shared-location-sending';
 
-import { PUBLICATION_MODES, type PublicationMode } from './publications';
+import { PUBLICATION_MODES, type PublicationKind, type PublicationMode } from './publications';
 import type { GeoPoint } from './slippy';
 
 /**
@@ -47,6 +47,43 @@ export const layerOpacities = ({ focus, locatedPeople }: { readonly focus: Unifi
 
 /** Le rail d'avatars est déplié côté amis, replié en poignée côté publications. */
 export const railExpanded = (focus: UnifiedMapFocus): boolean => focus === 'friends';
+
+/** Une puce de type bascule son type ; le dernier type allumé ne s'éteint pas : la carte ne se vide jamais par le filtre. */
+export function toggleKind(enabled: ReadonlySet<PublicationKind>, kind: PublicationKind): ReadonlySet<PublicationKind> {
+  if (!enabled.has(kind)) return new Set([...enabled, kind]);
+  if (enabled.size <= 1) return enabled;
+  return new Set([...enabled].filter((candidate) => candidate !== kind));
+}
+
+export type MapLayer = 'people' | 'publications';
+
+/** Une bannière de la carte (planche, états E2 à E4) : elle dit, sans jamais cacher la carte. */
+export type MapNotice = { readonly kind: 'offline' } | { readonly kind: 'layerFailed'; readonly layer: MapLayer } | { readonly kind: 'locationRefused' };
+
+/**
+ * Hors ligne, UNE bannière le dit (les échecs qui en découlent ne s'y ajoutent pas) ; une couche en échec est nommée
+ * seule, l'autre reste ; ma position refusée s'ajoute. La carte ne dit jamais « rien ici » (#21420).
+ */
+export function mapNotices({
+  offline,
+  peopleFailed,
+  publicationsFailed,
+  locationRefused,
+}: {
+  readonly offline: boolean;
+  readonly peopleFailed: boolean;
+  readonly publicationsFailed: boolean;
+  readonly locationRefused: boolean;
+}): readonly MapNotice[] {
+  const failed: readonly MapNotice[] = [
+    ...(peopleFailed ? [{ kind: 'layerFailed', layer: 'people' } as const] : []),
+    ...(publicationsFailed ? [{ kind: 'layerFailed', layer: 'publications' } as const] : []),
+  ];
+  return [...(offline ? [{ kind: 'offline' } as const] : failed), ...(locationRefused ? [{ kind: 'locationRefused' } as const] : [])];
+}
+
+/** « Visible par N personnes » : la capsule ne paraît que si quelqu'un me voit. */
+export const viewersCount = (recipients: number): number | null => (recipients > 0 ? recipients : null);
 
 const nextOf = <T>(value: T, order: readonly T[]): T => {
   const index = order.indexOf(value);

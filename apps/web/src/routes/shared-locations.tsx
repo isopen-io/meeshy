@@ -1,36 +1,61 @@
+import { Glyph } from '@/components/glyph';
+import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 import { SharedLocationsMap } from '@/components/shared-locations-map';
-import { MAP_PERSON_PARAM, MAP_SHARING_PARAM } from '@/lib/shared-locations/map-person';
+import { entryFocus, entrySelectedPersonId } from '@/lib/map/unified-map-rules';
+import { mapOpeningOf } from '@/lib/shared-locations/map-person';
 import { useOptionalRoute } from '@/lib/router';
-import { PushedScreenHeader } from '@/routes/pushed-screen-header';
+import { translate } from '@/lib/i18n-catalog';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
+import { returnToOrigin } from '@/lib/view/header-back';
+import { Link } from '@/routes/route-table';
 
 /**
- * **LES POSITIONS QUE MES LIENS ME PARTAGENT** (#16984) — `/positions`, la carte des
- * partages temporaires reçus (spec cercles § 1.3, § 1.5). Le web reçoit sans émettre :
- * la page le dit (voir `SharedLocationsMapView`). L'écran n'ajoute rien à la carte, il
- * lui donne un titre et un retour vers « Découvrir › Cercles », où l'on choisit à qui
- * on ouvre quoi.
+ * **LA CARTE UNIFIÉE** (#16984, #22651, iso `UnifiedMapScreen` d'iOS) — `/positions`, une carte PLEIN ÉCRAN : la
+ * densité des publications dessous, les personnes qui me partagent leur position dessus, le chrome par-dessus. Son
+ * adresse garde ses paramètres (`?person=`, `?share=1`) et gagne la porte du Feed (`?focus=publications`) et un lieu
+ * (`?at=`) : `mapOpeningOf` les lit, `entryFocus` en tire la couche qui a le focus.
+ *
+ * L'en-tête n'a plus de bande : le retour est un disque de verre posé sur la carte, et le titre reste pour le lecteur
+ * d'écran seul.
  */
 export function SharedLocationsHeader({ title = '' }: { readonly title?: string }) {
-  return <PushedScreenHeader to="discover" title={title} />;
+  const language = currentInterfaceLanguage();
+  return (
+    <header className="contents">
+      <Link
+        to="discover"
+        replace
+        onClick={returnToOrigin}
+        aria-label={translate(language, 'common.back')}
+        className="btn-press grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <MeeshyGlassButtonFace size={44} glyph={<Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />} glyphTint="var(--color-ios-brand)" tone="theme" />
+      </Link>
+      <h1 className="sr-only">{title}</h1>
+    </header>
+  );
 }
 
 export default function SharedLocationsScreen() {
   const language = currentInterfaceLanguage();
   const ready = useCirclesCatalog(language);
-  /* `?person=<id>` : la carte ouverte depuis la fiche de cette personne (#18881) ; absent, la carte de tous mes proches. */
-  const search = useOptionalRoute()?.search;
-  const person = search?.get(MAP_PERSON_PARAM) ?? '';
-  /* `?share=1` : « Ma position » de mon profil (#21567) — centrée sur moi, la feuille de partage ouverte. */
-  const openSharing = search?.get(MAP_SHARING_PARAM) === '1';
+  const search = useOptionalRoute()?.search ?? new URLSearchParams();
+  const opening = mapOpeningOf(search);
+  const person = entrySelectedPersonId(opening.entry);
   return (
-    <main className="relative flex min-h-dvh flex-col gap-4 pb-8 pt-safe">
-      <SharedLocationsHeader title={ready ? translateCircles(language, 'positions.title') : ''} />
-      <div className="px-4">
-        <SharedLocationsMap key={person} language={language} openSharing={openSharing} {...(person === '' ? {} : { focusUserId: person })} />
-      </div>
+    <main className="relative h-dvh w-full overflow-hidden" style={{ backgroundColor: 'var(--color-bg-sunken)' }}>
+      <SharedLocationsMap
+        key={search.toString()}
+        language={language}
+        openSharing={opening.opensSharing}
+        initialFocus={entryFocus(opening.entry)}
+        at={opening.at}
+        back={<SharedLocationsHeader title={ready ? translateCircles(language, 'positions.title') : ''} />}
+        {...(person === null ? {} : { focusUserId: person })}
+      />
     </main>
   );
 }
