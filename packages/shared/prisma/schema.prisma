@@ -2290,6 +2290,12 @@ model FriendRequest {
   /// pas ce champ demande une amitié, exactement comme avant. Les valeurs
   /// nouvelles sont ACQUAINTANCE, CLOSE et BLOOD (consommées par rel-demandes).
   targetLevel String?
+  /// La DERNIÈRE relance de la demande par son émetteur (#22743). `null` ou
+  /// absent : jamais relancée — les lignes d'avant la relance n'ont pas le champ.
+  /// La règle (délai, plafond) vit dans `packages/shared/utils/friend-request-remind.ts`.
+  remindedAt  DateTime?
+  /// Les relances déjà faites (#22743). `null` ou absent se lit ZÉRO.
+  remindCount Int?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
