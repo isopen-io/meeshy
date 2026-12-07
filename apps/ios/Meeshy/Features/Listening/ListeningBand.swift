@@ -98,12 +98,16 @@ struct HeaderPeerListening: ViewModifier {
 struct PeerLiveOverlays: ViewModifier {
     let userId: String?
     let avatarSize: CGFloat
+    /// Le contour équipé que porte cet avatar : l'orbite d'écoute s'écarte de ce qu'il peint au-delà de l'empreinte.
+    var ring: ServedProfileDecorItem? = nil
 
     func body(content: Content) -> some View {
         content
             .overlay {
-                if let userId, AvatarListeningOverlay.paints(userId: userId, avatarSize: avatarSize) {
-                    AvatarListeningLive(userId: userId, avatarSize: avatarSize, source: ListeningCenter.shared.source)
+                if let userId, AvatarListeningOverlay.mounts(userId: userId) {
+                    AvatarListeningLive(userId: userId, avatarSize: avatarSize,
+                                        outerRadius: MeeshyAvatar.paintedOuterRadius(ring: ring, footprint: avatarSize),
+                                        source: ListeningCenter.shared.source)
                 }
             }
             // La batterie du pair (#14147), dans l'en-tête comme sur la ligne de liste.

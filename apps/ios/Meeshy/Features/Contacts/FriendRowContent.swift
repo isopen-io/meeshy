@@ -122,11 +122,12 @@ enum FriendRowLayout {
 
     static var avatarSize: CGFloat { avatarContext.size }
 
-    /// Ce que l'orbite déborde de l'avatar : jusqu'au haut de ses lettres.
+    /// La loi des badges sur l'empreinte de l'avatar de la ligne : la batterie et l'orbite y lisent taille et place.
+    static var badgeLayout: AvatarBadgeLayout { avatarContext.badgeLayout }
+
+    /// Ce que l'orbite déborde de l'avatar : jusqu'au haut de ses lettres (la loi des badges le donne).
     static func orbitReach(avatarSize: CGFloat) -> CGFloat {
-        AvatarListeningOrbitLayout.radius(avatarSize: avatarSize)
-            + AvatarListeningOrbitLayout.fontSize(avatarSize: avatarSize) / 2
-            - avatarSize / 2
+        AvatarBadgeLayout(footprint: avatarSize).orbitReach
     }
 
     /// L'écart entre l'avatar et le nom, le même avec ou sans écoute : le nom ne bouge pas quand l'orbite paraît.

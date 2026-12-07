@@ -4,22 +4,23 @@ import MeeshySDK
 import MeeshyUI
 
 /// Le glyphe « en appel » d'une personne (#18753) — feuille Equatable : l'état servi et l'instant, rien d'autre. Hors
-/// appel la vue n'existe pas. Jamais d'interlocuteur.
+/// appel la vue n'existe pas. Jamais d'interlocuteur. Sa taille vient de la loi des badges projetée sur l'EMPREINTE
+/// de l'avatar qui le porte (`AvatarBadgeLayout`, #22622), ou de son plafond hors d'un avatar (`.legend`) ; sous le
+/// seuil de la loi il ne se dessine pas, et reste DIT à VoiceOver.
 struct PhoneCallGlyph: View, Equatable {
     let state: PhoneCallState
-    let size: CGFloat
+    let layout: AvatarBadgeLayout
     let now: Date
 
     var body: some View {
-        Image(systemName: PhoneCallWording.stateIconName)
-            .resizable()
-            .scaledToFit()
-            .foregroundStyle(MeeshyColors.success)
-            .padding(size * 0.2)
-            .frame(width: size, height: size)
-            .background(Circle().fill(Color.black.opacity(0.55)))
-            .accessibilityElement()
-            .accessibilityLabel(PhoneCallWording.headline(state, now: now))
+        AvatarCornerDisc(layout: layout) {
+            Image(systemName: PhoneCallWording.stateIconName)
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(MeeshyColors.success)
+        }
+        .accessibilityElement()
+        .accessibilityLabel(PhoneCallWording.headline(state, now: now))
     }
 }
 
@@ -42,18 +43,18 @@ enum PhoneCallLiveState {
     }
 }
 
-/// Le glyphe posé au coin bas-droit d'un avatar d'en-tête (la batterie tient le haut-gauche, l'injoignable le
-/// bas-gauche, l'inactivité le haut-droit), en élément à part pour que l'avatar garde son libellé. Il disparaît de
-/// lui-même à `expiresAt`, même sans `phone-call:ended`.
+/// Le glyphe posé au coin bas, côté fin, de l'EMPREINTE d'un avatar d'en-tête (la batterie tient le haut côté début,
+/// l'injoignable le bas côté début, l'inactivité le haut côté fin), au débord que la loi des badges donne, en élément
+/// à part pour que l'avatar garde son libellé. Il disparaît de lui-même à `expiresAt`, même sans `phone-call:ended`.
 struct AvatarPhoneCallOverlay: ViewModifier {
     let userId: String?
     let avatarSize: CGFloat
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .bottomTrailing) {
+        content.overlay {
             if let userId, !userId.isEmpty {
                 PhoneCallLiveGlyph(userId: userId, avatarSize: avatarSize)
-                    .offset(x: avatarSize * 0.08, y: avatarSize * 0.04)
+                    .avatarBadge(in: .bottomTrailing, of: AvatarBadgeLayout(footprint: avatarSize))
                     .allowsHitTesting(false)
             }
         }
@@ -70,7 +71,8 @@ private struct PhoneCallLiveGlyph: View {
             if let state {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     if !state.isExpired(at: context.date) {
-                        PhoneCallGlyph(state: state, size: max(12, avatarSize * 0.32), now: context.date).equatable()
+                        PhoneCallGlyph(state: state, layout: AvatarBadgeLayout(footprint: avatarSize),
+                                       now: context.date).equatable()
                     }
                 }
             }
@@ -92,7 +94,7 @@ struct PhoneCallDetailCard: View, Equatable {
 
     var body: some View {
         HStack(alignment: .center, spacing: MeeshySpacing.md) {
-            PhoneCallGlyph(state: state, size: 22, now: now).equatable()
+            PhoneCallGlyph(state: state, layout: .legend, now: now).equatable()
                 .accessibilityHidden(true)
             Text(PhoneCallWording.headline(state, now: now))
                 .font(.subheadline.weight(.semibold))

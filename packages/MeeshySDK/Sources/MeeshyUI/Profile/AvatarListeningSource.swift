@@ -20,20 +20,22 @@ public struct AvatarListeningSource {
 public struct AvatarListeningLive: View {
     let userId: String
     let avatarSize: CGFloat
+    let outerRadius: CGFloat?
     let source: AvatarListeningSource
 
     @State private var band: AvatarListening?
 
-    public init(userId: String, avatarSize: CGFloat, source: AvatarListeningSource) {
+    public init(userId: String, avatarSize: CGFloat, outerRadius: CGFloat? = nil, source: AvatarListeningSource) {
         self.userId = userId
         self.avatarSize = avatarSize
+        self.outerRadius = outerRadius
         self.source = source
     }
 
     public var body: some View {
         ZStack {
             if let band {
-                AvatarListeningOrbit(listening: band, avatarSize: avatarSize)
+                AvatarListeningOrbit(listening: band, avatarSize: avatarSize, outerRadius: outerRadius)
             }
         }
         .meeshyMotion(.rise, value: band)
@@ -46,28 +48,36 @@ public struct AvatarListeningLive: View {
     }
 }
 
-/// L'écoute posée sur un avatar, d'après la source de l'environnement : rien sans source, ni pour un avatar qui ne la
-/// montre pas (`userId` nil ou vide, ou trop petit pour le bandeau). Une liste, une fiche, un en-tête la posent de la même façon (#16733).
+/// L'écoute posée sur un avatar, d'après la source de l'environnement : rien sans source, ni sans personne (`userId`
+/// nil ou vide). Sur un avatar trop petit pour l'orbite, l'écoute ne se dessine pas mais reste DITE (loi des badges).
+/// Une liste, une fiche, un en-tête la posent de la même façon (#16733).
 public struct AvatarListeningOverlay: View {
     let userId: String?
     let avatarSize: CGFloat
+    let outerRadius: CGFloat?
     @Environment(\.avatarListeningSource) private var source
     @Environment(\.avatarListeningSuppressed) private var suppressed
 
-    public init(userId: String?, avatarSize: CGFloat) {
+    public init(userId: String?, avatarSize: CGFloat, outerRadius: CGFloat? = nil) {
         self.userId = userId
         self.avatarSize = avatarSize
+        self.outerRadius = outerRadius
     }
 
-    /// Vrai quand une écoute se peint : une personne connue, sur un avatar assez grand pour que le bandeau se lise.
+    /// Vrai quand une écoute se MONTE : une personne connue. L'orbite décide seule si elle se dessine.
+    public static func mounts(userId: String?) -> Bool {
+        guard let userId else { return false }
+        return !userId.isEmpty
+    }
+
+    /// Vrai quand une écoute se PEINT : une personne connue, sur un avatar assez grand pour que l'orbite se lise.
     public static func paints(userId: String?, avatarSize: CGFloat) -> Bool {
-        guard let userId, !userId.isEmpty else { return false }
-        return AvatarListeningBand.isShown(avatarSize: avatarSize)
+        mounts(userId: userId) && AvatarBadgeLayout(footprint: avatarSize).drawsOrbit
     }
 
     public var body: some View {
-        if !suppressed, let source, let userId, Self.paints(userId: userId, avatarSize: avatarSize) {
-            AvatarListeningLive(userId: userId, avatarSize: avatarSize, source: source)
+        if !suppressed, let source, let userId, Self.mounts(userId: userId) {
+            AvatarListeningLive(userId: userId, avatarSize: avatarSize, outerRadius: outerRadius, source: source)
         }
     }
 }

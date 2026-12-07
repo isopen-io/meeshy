@@ -112,32 +112,11 @@ public enum AvatarPresenceDot: Equatable, Sendable {
         }
     }
 
-    /// Le diamètre du point, en fraction de l'avatar : la pastille de présence
-    /// à 0,26, le point « ici » à 0,30 — UNE taille partout, en-tête compris,
-    /// la moitié de l'ancien 0,52 et toujours un peu plus gros que la pastille
-    /// (#10943). Jumeau de `HERE_DOT_RATIO` (`apps/web/src/components/avatar.tsx`).
-    /// Jamais sous `minimumDiameter` (#10955) : sur un avatar de 20 à 24 pt
-    /// (réaction, frappe), le ratio seul rendrait un point illisible.
+    /// Le diamètre du point sur un avatar d'EMPREINTE `avatarSize` : la loi des badges (`AvatarAdornments`,
+    /// `AvatarBadgeLayout`) le donne — la pastille de présence, et le point « ici », un peu plus gros (#10943), tous
+    /// deux jamais sous son plancher (#10955). Aucun ratio ne vit ici.
     public func diameter(avatarSize: CGFloat) -> CGFloat {
-        switch self {
-        case .here: return max(Self.minimumDiameter, avatarSize * Self.hereRatio)
-        case .presence: return max(Self.minimumDiameter, avatarSize * Self.presenceRatio)
-        }
-    }
-
-    public static let presenceRatio: CGFloat = 0.26
-    public static let hereRatio: CGFloat = 0.30
-    /// Le plancher commun aux deux plateformes (#10955) — jumeau de `DOT_MIN_DIAMETER` (web).
-    public static let minimumDiameter: CGFloat = 6
-
-    /// Le décalage qui pose le CENTRE du point sur le cercle de l'avatar, à
-    /// 45°, depuis l'alignement `.bottomTrailing` de son cadre (#9061). Le
-    /// cadre vaut l'avatar seul, ou l'anneau de story quand il est peint.
-    /// Sans ce calcul, un point aligné au coin du cadre tombe hors du cercle.
-    public static func centerOffset(avatarSize: CGFloat, frameSize: CGFloat, dotDiameter: CGFloat) -> CGSize {
-        let target = frameSize / 2 + avatarSize / 2 * cos(.pi / 4)
-        let delta = target - (frameSize - dotDiameter / 2)
-        return CGSize(width: delta, height: delta)
+        AvatarBadgeLayout(footprint: avatarSize).presenceDiameter(here: self == .here)
     }
 
     public var localizedLabel: String {

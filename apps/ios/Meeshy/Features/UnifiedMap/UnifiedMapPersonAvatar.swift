@@ -79,6 +79,6 @@ struct UnifiedMapPersonAvatar: View {
                      storyState: face.storyState, moodEmoji: mood?(userId), presenceState: face.presence,
                      ring: face.ring,
                      circleUserId: userId, onTap: face.storyState == .none ? nil : onViewStory)
-            .modifier(PeerLiveOverlays(userId: showsLife ? userId : nil, avatarSize: size))
+            .modifier(PeerLiveOverlays(userId: showsLife ? userId : nil, avatarSize: size, ring: face.ring))
     }
 }

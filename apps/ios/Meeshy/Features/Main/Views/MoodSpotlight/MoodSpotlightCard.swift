@@ -5,8 +5,13 @@ import MeeshyUI
 /// Le cœur de la page d'une humeur : l'avatar de l'auteur au centre, puis le
 /// texte de l'humeur DÉCORÉ — son emoji en médaillon, le texte sur une carte
 /// de verre. Le tout se lit en un seul élément VoiceOver.
+///
+/// Le médaillon est la pastille d'humeur de l'avatar (#22622) : son côté, son
+/// glyphe et sa place viennent de la loi des badges projetée sur l'EMPREINTE
+/// (`AvatarBadgeLayout`), et il se pose au-dessus du contour équipé.
 struct MoodSpotlightCard: View, Equatable {
     static let avatarSize: CGFloat = 112
+    static let badges = AvatarBadgeLayout(footprint: avatarSize)
 
     let entry: StatusEntry
     let avatarURL: String?
@@ -23,20 +28,18 @@ struct MoodSpotlightCard: View, Equatable {
 
     var body: some View {
         VStack(spacing: 18) {
-            ZStack(alignment: .bottomTrailing) {
-                CachedAvatarImage(urlString: avatarURL, thumbHash: avatarThumbHash, name: entry.username,
-                                  size: Self.avatarSize, accentColor: entry.avatarColor)
-                    .frame(width: Self.avatarSize, height: Self.avatarSize)
-                    .clipShape(Circle())
-                    .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 3))
-                    .shadow(color: Color(hex: entry.avatarColor).opacity(0.6), radius: 24)
-                    .avatarRing(ProfileDecorResolver.ring(ring), avatarSize: Self.avatarSize)
-                Text(entry.moodEmoji)
-                    .font(MeeshyFont.emoji(34))
-                    .padding(MeeshySpacing.xsPlus)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .offset(x: 8, y: 8)
-            }
+            CachedAvatarImage(urlString: avatarURL, thumbHash: avatarThumbHash, name: entry.username,
+                              size: Self.avatarSize, accentColor: entry.avatarColor)
+                .frame(width: Self.avatarSize, height: Self.avatarSize)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 3))
+                .shadow(color: Color(hex: entry.avatarColor).opacity(0.6), radius: 24)
+                .avatarRing(ProfileDecorResolver.ring(ring), avatarSize: Self.avatarSize)
+                .overlay {
+                    MeeshyMoodBadge(emoji: entry.moodEmoji, layout: Self.badges, animates: false)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .avatarBadge(centeredAt: Self.badges.moodCenter, footprint: Self.badges.footprint)
+                }
 
             VStack(spacing: 4) {
                 Text(entry.username)

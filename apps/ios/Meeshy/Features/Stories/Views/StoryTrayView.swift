@@ -276,7 +276,11 @@ private struct MyStoryButton: View {
     var onManageStories: (() -> Void)?
     var onShowProfile: (() -> Void)?
 
-    private static let plusHitMargin = (MeeshyControlSize.tapTarget - MeeshyControlSize.compact) / 2
+    /// Les deux pastilles de ma tuile — créer, humeur — sont JUMELLES : elles prennent le côté et le liseré que la
+    /// loi des badges donne à la pastille d'humeur de cette empreinte (`StoryEntryMetrics.badges`, #22622). Leur
+    /// cible tactile reste de 44 pt.
+    private static var badges: AvatarBadgeLayout { StoryEntryMetrics.badges }
+    private static var plusHitMargin: CGFloat { MeeshyTapTarget.inset(forVisualSide: badges.moodSide) }
 
     // Lecture directe sans @ObservedObject — leaf view rendue dans le tray,
     // évite que chaque changement de thème force un re-render du bouton.
@@ -380,9 +384,10 @@ private struct MyStoryButton: View {
                 // image) : VoiceOver annonçait une destination sans dire que
                 // c'était actionnable.
                 .accessibilityAddTraits(.isButton)
-                .overlay(alignment: .bottomTrailing) {
+                .overlay {
                     if myMoodEmoji == nil {
                         moodPlaceholderButton
+                            .avatarBadge(centeredAt: Self.badges.moodCenter, footprint: Self.badges.footprint)
                     }
                 }
                 .overlay {
@@ -409,27 +414,28 @@ private struct MyStoryButton: View {
                         HapticFeedback.medium()
                     } label: {
                         // User request: le (+) était COUPÉ en
-                        // haut du tray — l'offset négatif (-4,-4) le
-                        // faisait déborder du cadre de la cellule, et le
+                        // haut du tray — un offset négatif le faisait
+                        // déborder du cadre de la cellule, et le
                         // conteneur scrollable rognait tout dépassement.
-                        // Le badge est désormais ENTIÈREMENT contenu dans
-                        // les bounds de l'avatar (topLeading sans offset,
-                        // 34pt au lieu de 40) : plus rien ne peut être
-                        // rogné, quel que soit le clipping parent.
-                        // Glyphe dans un cercle de dimension FIXE : figé
+                        // Le disque est ENTIÈREMENT contenu dans les
+                        // bounds de l'avatar (topLeading sans débord) :
+                        // seul son liseré dépasse, dans la marge du tray.
+                        // Son côté est celui de la pastille d'humeur que
+                        // la loi des badges donne à cette tuile : les deux
+                        // pastilles de « Moi » sont jumelles. Glyphe figé
                         // (déborderait s'il scalait, doctrine 86i) ; le
                         // bouton porte le libellé.
                         Image(systemName: "plus")
                             .font(MeeshyFont.fixedGlyph(MeeshyIconSize.lg, weight: .bold))
                             .foregroundStyle(Color.white)
-                            .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
+                            .frame(width: Self.badges.moodSide, height: Self.badges.moodSide)
                             .background(
                                 Circle()
                                     .fill(MeeshyColors.brandGradient)
-                                    .overlay(Circle().stroke(theme.backgroundPrimary, lineWidth: MeeshyBorder.strong))
+                                    .avatarBadgeRim(theme.backgroundPrimary, width: Self.badges.rim)
                             )
-                            // Cible de 44 pt autour du disque de 32 (#9363),
-                            // dessin inchangé : la marge du tray l'accueille.
+                            // Cible de 44 pt autour du disque (#9363) : la
+                            // marge du tray l'accueille.
                             .padding(Self.plusHitMargin)
                             .contentShape(Rectangle())
                     }
@@ -457,17 +463,17 @@ private struct MyStoryButton: View {
             onAddStatus?()
             HapticFeedback.medium()
         } label: {
-            // user request — placeholder = x0.8 du
-            // bouton (+) (40pt) → 32pt frame, glyph à 0.65×
-            // pour garder la parité avec l'emoji mood animé
-            // (cf. MeeshyAvatar.badgeSize .storyTray).
-            // Emoji dans un cercle de dimension fixe 32×32 : figé (déborderait s'il scalait, doctrine 86i)
+            // La pastille vide tient la place de l'humeur : le côté, le
+            // glyphe et le liseré que la loi des badges donne à la pastille
+            // d'humeur de cette tuile — la même que celle d'un pair, et la
+            // jumelle du (+). Emoji figé (déborderait s'il scalait,
+            // doctrine 86i).
             Text("\u{1F4AD}")
-                .font(MeeshyFont.emoji(MeeshyFont.title3Size))
-                .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
-                .background(Circle().fill(theme.backgroundPrimary))
+                .font(MeeshyFont.emoji(Self.badges.moodGlyph))
+                .frame(width: Self.badges.moodSide, height: Self.badges.moodSide)
+                .avatarBadgeRim(theme.backgroundPrimary, width: Self.badges.rim)
                 .meeshyTapTarget()
-                .padding(-MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.compact))
+                .padding(-MeeshyTapTarget.inset(forVisualSide: Self.badges.moodSide))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "story.tray.a11y.changeMood", defaultValue: "Changer mon mood", bundle: .main))

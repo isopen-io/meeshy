@@ -174,18 +174,12 @@ public enum AvatarContext: Sendable {
         default: return size <= 32 ? 1.5 : 2.5
         }
     }
-    public var badgeSize: CGFloat {
-        // storyTray — user request 2026-05-28 « emoji mood = x0.8 du
-        // bouton (+) d'ajout de story ». Le (+) fait 40pt (cf.
-        // StoryTrayView), donc badge = 32pt fixes. S'applique au mood
-        // placeholder ET à l'emoji animé pour garder la parité visuelle
-        // entre les deux états (avant/après set du mood).
-        switch self {
-        case .storyTray: return 32
-        default: return size * 0.42
-        }
-    }
-    public var onlineDotSize: CGFloat { AvatarPresenceDot.presence(.online).diameter(avatarSize: size) }
+    /// La loi des badges (`AvatarAdornments`) projetée sur l'EMPREINTE de ce contexte : tout ce que l'avatar porte
+    /// y lit sa taille et sa place, aucun contexte ne garde de cote à lui (#22622).
+    public var badgeLayout: AvatarBadgeLayout { AvatarBadgeLayout(footprint: size) }
+    /// Le côté de la pastille d'humeur — et de sa jumelle « + » sur la tuile de soi du rail de stories.
+    public var badgeSize: CGFloat { badgeLayout.moodSide }
+    public var onlineDotSize: CGFloat { badgeLayout.presenceDiameter() }
 }
 
 // MARK: - Story Ring State
@@ -345,12 +339,13 @@ public struct MeeshyAvatar: View {
     /// VoiceOver : le nom, son humeur (#10528), et « dans la conversation »
     /// quand le pair y est.
     private var accessibilityName: String {
-        Self.spokenName(name: name, moodEmoji: effectiveMoodEmoji, isHere: shownPresence == .here, circle: shownCircle)
+        Self.spokenName(name: name, moodEmoji: effectiveMoodEmoji, isHere: shownPresence == .here, circle: servedCircle)
     }
 
-    /// Le cercle de la personne, servi par l'app : aucun pour une entité, ni sur un avatar trop petit pour le lire.
-    private var shownCircle: RelationLevel? {
-        guard kind == .user, AvatarCircleBadge.isDrawn(avatarSize: context.size) else { return nil }
+    /// Le cercle de la personne, servi par l'app : aucun pour une entité. Sur un avatar trop petit pour que la
+    /// pastille se lise (seuil de la loi), il ne se DESSINE pas mais se DIT toujours.
+    private var servedCircle: RelationLevel? {
+        guard kind == .user else { return nil }
         return circleLevels.level(for: circleUserId)
     }
 
@@ -359,32 +354,27 @@ public struct MeeshyAvatar: View {
     /// ce disque seulement : la photo, la story ou la fiche restent au reste de l'avatar.
     @ViewBuilder
     private var circleBadge: some View {
-        if let level = shownCircle {
-            let diameter = AvatarCircleBadge.diameter(avatarSize: context.size)
-            let offset = AvatarCircleBadge.centerOffset(
-                avatarSize: context.size,
-                frameSize: effectiveStoryState == .none ? context.size : context.ringSize,
-                diameter: diameter
-            )
-            let badge = AvatarCircleBadgeView(level: level, diameter: diameter, ringColor: theme.backgroundPrimary)
+        let layout = context.badgeLayout
+        if let level = servedCircle, layout.drawsCircle {
+            let badge = AvatarCircleBadgeView(level: level, layout: layout, ringColor: theme.backgroundPrimary)
                 .equatable()
             if let circleTap, let userId = circleUserId,
                AvatarCircleBadge.isTappable(hasAction: true, userId: userId) {
-                let touchSide = AvatarCircleBadge.touchSide(avatarSize: context.size, diameter: diameter)
+                let touchSide = AvatarCircleBadge.touchSide(layout: layout)
                 badge
                     .frame(width: touchSide, height: touchSide)
                     .contentShape(Circle())
-                    .padding(-(touchSide - diameter) / 2)
+                    .padding(-(touchSide - layout.circleDiameter) / 2)
                     .onTapGesture {
                         HapticFeedback.light()
                         circleTap.open(userId, level)
                     }
-                    .offset(offset)
+                    .avatarBadge(centeredAt: layout.circleCenter, footprint: layout.footprint)
                     .accessibilityHidden(true)
                     .accessibilityIdentifier("avatar.circleBadge")
             } else {
                 badge
-                    .offset(offset)
+                    .avatarBadge(centeredAt: layout.circleCenter, footprint: layout.footprint)
                     .allowsHitTesting(false)
             }
         }
@@ -393,7 +383,7 @@ public struct MeeshyAvatar: View {
     /// L'action VoiceOver de la pastille : « Voir notre cercle », seulement quand elle s'ouvre.
     @ViewBuilder
     private var circleAction: some View {
-        if let circleTap, let level = shownCircle, let userId = circleUserId,
+        if let circleTap, let level = servedCircle, let userId = circleUserId,
            AvatarCircleBadge.isTappable(hasAction: true, userId: userId) {
             Button(AvatarCircleBadge.openLabel) { circleTap.open(userId, level) }
         }
@@ -483,7 +473,9 @@ public struct MeeshyAvatar: View {
 
         // LE CADRE ÉQUIPÉ (#10946) — à la taille normalisée de `avatarRing` (#19988) :
         // la mise en page ne bouge pas, le cadre se peint autour, l'anneau de story reste
-        // concentrique dans son trou (#10714), et le point de présence se pose PAR-DESSUS.
+        // concentrique dans son trou (#10714). LES BADGES se posent PAR-DESSUS, dans une
+        // boîte du côté de l'EMPREINTE centrée sur l'avatar (#22622) : ni l'anneau de story,
+        // ni un contour, ni un cadre illustré ne changent leur taille ou leur place.
         let visual = ZStack {
             storyRing
             avatarBody
@@ -494,8 +486,8 @@ public struct MeeshyAvatar: View {
             storyRingSize: effectiveStoryState == .none ? nil : context.ringSize,
             decor: ringShowsDecor
         )
-        .overlay(alignment: .bottomTrailing) { presenceBadge }
-        .overlay(alignment: .bottomLeading) { circleBadge }
+        .overlay { presenceBadge }
+        .overlay { circleBadge }
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.5),
                    value: shownPresence?.transitionKey)
         .adaptiveOnChange(of: shownPresence?.transitionKey) { _, _ in presenceChanged = true }
@@ -558,22 +550,23 @@ public struct MeeshyAvatar: View {
 
     @ViewBuilder
     private var presenceBadge: some View {
+        let layout = context.badgeLayout
         if let emoji = effectiveMoodEmoji, !emoji.isEmpty {
             // Le mood vit les transitions du point (#9065) : il grossit en
             // ressort à l'arrivée « ici » avec son gros pulse, se rétracte
             // au départ puis revient cerné de vert.
-            moodBadge(emoji: emoji)
+            moodBadge(emoji: emoji, layout: layout)
                 .overlay {
                     if shownPresence == .here && presenceChanged && !reduceMotion {
-                        PresenceArrivalRipple(color: PresenceStyle.hereDotColor, diameter: context.badgeSize)
+                        PresenceArrivalRipple(color: PresenceStyle.hereDotColor, diameter: layout.moodSide)
                     }
                 }
                 .id("mood.\(shownPresence?.transitionKey ?? "none")")
                 .transition(presenceTransition)
-                .offset(badgeOffset(badgeHalfSize: context.badgeSize / 2))
+                .avatarBadge(centeredAt: layout.moodCenter, footprint: layout.footprint)
         } else if let presence = shownPresence {
-            let diameter = presence.diameter(avatarSize: context.size)
-            onlineDot(for: presence, diameter: diameter)
+            let diameter = layout.presenceDiameter(here: presence == .here)
+            onlineDot(for: presence, diameter: diameter, rim: layout.rim)
                 .overlay {
                     if presence == .here, !reduceMotion, let wave = PresenceHereWave.for(isHere) {
                         PresenceHereWaveView(color: presence.color, diameter: diameter, wave: wave)
@@ -585,12 +578,14 @@ public struct MeeshyAvatar: View {
                 }
                 .id(presence.transitionKey)
                 .transition(presenceTransition)
-                .offset(AvatarPresenceDot.centerOffset(
-                    avatarSize: context.size,
-                    frameSize: effectiveStoryState == .none ? context.size : context.ringSize,
-                    dotDiameter: diameter
-                ))
+                .avatarBadge(centeredAt: layout.presenceCenter, footprint: layout.footprint)
         }
+    }
+
+    /// Le rayon de ce que le contour équipé d'une personne peint autour de son avatar, `nil` sans contour embarqué :
+    /// ce dont l'orbite « en écoute » doit s'écarter (`AvatarListeningOrbit`, `outerRadius`).
+    public static func paintedOuterRadius(ring: ServedProfileDecorItem?, footprint: CGFloat) -> CGFloat? {
+        AvatarBadgeLayout.decoratedOuterRadius(ring: ProfileDecorResolver.ring(ring), footprint: footprint)
     }
 
     /// Retire les films illustrés du contour : l'anneau fixe seul (#16114, la bulle de frappe).
@@ -637,19 +632,6 @@ public struct MeeshyAvatar: View {
         }
     }
 
-    /// Calcule l'offset pour positionner le badge sur le bord de l'avatar à 45°,
-    /// en tenant compte du fait que le glow story-unread agrandit le ZStack à (size+20).
-    private func badgeOffset(badgeHalfSize: CGFloat) -> CGSize {
-        guard effectiveStoryState != .none else { return .zero }
-        let avatarR = context.size / 2
-        let zstackSize = context.ringSize
-        let zstackCenter = zstackSize / 2
-        let target = zstackCenter + avatarR * cos(.pi / 4)
-        let current = zstackSize - badgeHalfSize
-        let delta = target - current
-        return CGSize(width: delta, height: delta)
-    }
-
     /// Délégué à l'atome partagé `MeeshyMoodBadge` : le glyphe, le ressort
     /// `repeatForever` et sa garde anti-double-animation y vivent une seule
     /// fois — et, depuis l'extraction, derrière le portillon Reduce Motion
@@ -658,10 +640,10 @@ public struct MeeshyAvatar: View {
     /// L'amplitude du pulse suit ce que fait le pair (#9065) — UNE branche :
     /// changer d'amplitude ne doit pas recréer le badge, qui rejouerait son
     /// arrivée.
-    private func moodBadge(emoji: String) -> some View {
+    private func moodBadge(emoji: String, layout: AvatarBadgeLayout) -> some View {
         MeeshyMoodBadge(
             emoji: emoji,
-            diameter: context.badgeSize,
+            layout: layout,
             animates: context.animatesMoodBadge,
             outline: shownPresence?.moodOutline,
             hushed: isHere.isFocused,
@@ -688,13 +670,13 @@ public struct MeeshyAvatar: View {
     }
 
     @ViewBuilder
-    private func onlineDot(for presence: AvatarPresenceDot, diameter: CGFloat) -> some View {
+    private func onlineDot(for presence: AvatarPresenceDot, diameter: CGFloat, rim: CGFloat) -> some View {
         // Couleur via le mapping central AvatarPresenceDot.color (PresenceStyle) :
         // primaire « ici », vert online/recent, orange away, gris idle.
         let dot = Circle()
             .fill(presence.color)
             .frame(width: diameter, height: diameter)
-            .overlay(Circle().stroke(theme.backgroundPrimary, lineWidth: MeeshyBorder.strong))
+            .avatarBadgeRim(theme.backgroundPrimary, width: rim)
             .onTapGesture {
                 HapticFeedback.light()
                 onOnlineTap?()

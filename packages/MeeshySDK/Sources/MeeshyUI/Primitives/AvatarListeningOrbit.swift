@@ -6,33 +6,13 @@ import SwiftUI
 // l'avatar, au-delà de l'anneau de story, sans rien recouvrir : le texte suit un cercle et le cercle tourne lentement.
 // Sous Réduire les animations, il reste immobile, le début en haut.
 
-/// La géométrie de l'orbite, en valeurs : où se pose le texte, à quelle taille, et ce qui en tient sur le tour.
+/// Le mouvement de l'orbite et ce qui tient sur son tour. Sa géométrie — la police, le rayon, le carré, la portée, et
+/// le seuil sous lequel elle ne tourne pas — vient de la loi des badges d'avatar (`AvatarBadgeLayout`).
 public nonisolated enum AvatarListeningOrbitLayout {
-    /// L'écart entre le bord extérieur de l'anneau de story et le pied des lettres.
-    public static let gap: CGFloat = 1.5
     /// Un tour complet, en secondes : assez lent pour se lire en suivant.
     public static let turnDuration: Double = 14
     /// La part du tour laissée vide entre la fin et le début du texte.
     public static let closingGap: CGFloat = 0.12
-
-    /// Le bord extérieur de l'anneau de story d'un avatar (`ringSize = size + 6`, trait doublé jusqu'à 5 pt).
-    public static func storyRingOuterRadius(avatarSize: CGFloat) -> CGFloat {
-        avatarSize / 2 + 3 + 2.5
-    }
-
-    public static func fontSize(avatarSize: CGFloat) -> CGFloat {
-        max(8, (avatarSize * 0.17).rounded())
-    }
-
-    /// Le rayon où se centrent les lettres : leur pied passe au-delà de l'anneau de story.
-    public static func radius(avatarSize: CGFloat) -> CGFloat {
-        storyRingOuterRadius(avatarSize: avatarSize) + gap + fontSize(avatarSize: avatarSize) / 2
-    }
-
-    /// Le côté du carré qui contient l'orbite et le haut de ses lettres.
-    public static func side(avatarSize: CGFloat) -> CGFloat {
-        2 * (radius(avatarSize: avatarSize) + fontSize(avatarSize: avatarSize))
-    }
 
     /// Les caractères qui tiennent sur le tour, la fin laissée vide ; un texte trop long se termine par « … ».
     public static func fitted(_ characters: [Character], widths: [CGFloat], circumference: CGFloat,
@@ -48,19 +28,23 @@ public nonisolated enum AvatarListeningOrbitLayout {
     }
 }
 
-/// L'orbite, posée par-dessus un avatar de diamètre `avatarSize` (`.overlay`) : elle déborde du cercle sans le couvrir.
+/// L'orbite, posée par-dessus un avatar d'EMPREINTE `avatarSize` (`.overlay`) : elle déborde du cercle sans le couvrir,
+/// au-delà de l'anneau de story et de ce qu'une décoration peint (`outerRadius`). Sous le seuil de la loi, elle ne se
+/// dessine pas : l'écoute reste DITE à VoiceOver.
 public struct AvatarListeningOrbit: View {
     let listening: AvatarListening
     let avatarSize: CGFloat
+    let outerRadius: CGFloat?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @State private var isTurning = false
 
-    public init(listening: AvatarListening, avatarSize: CGFloat) {
+    public init(listening: AvatarListening, avatarSize: CGFloat, outerRadius: CGFloat? = nil) {
         self.listening = listening
         self.avatarSize = avatarSize
+        self.outerRadius = outerRadius
     }
 
     private var reduceMotion: Bool {
@@ -68,24 +52,32 @@ public struct AvatarListeningOrbit: View {
     }
 
     public var body: some View {
-        let side = AvatarListeningOrbitLayout.side(avatarSize: avatarSize)
-        return ring
-            .frame(width: side, height: side)
+        let layout = AvatarBadgeLayout(footprint: avatarSize, outerRadius: outerRadius)
+        return Group {
+            if layout.drawsOrbit {
+                turningRing(layout)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: avatarSize, height: avatarSize)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(listening.spoken)
+        .accessibilityIdentifier("avatar.listening")
+        .transition(.opacity)
+    }
+
+    private func turningRing(_ layout: AvatarBadgeLayout) -> some View {
+        ring(fontSize: layout.orbitFontSize, radius: layout.orbitRadius)
+            .frame(width: layout.orbitSide, height: layout.orbitSide)
             .rotationEffect(.degrees(isTurning ? 360 : 0))
             .animation(reduceMotion ? nil : .linear(duration: AvatarListeningOrbitLayout.turnDuration)
                 .repeatForever(autoreverses: false), value: isTurning)
             .onAppear { isTurning = !reduceMotion }
-            .frame(width: avatarSize, height: avatarSize)
-            .allowsHitTesting(false)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(listening.spoken)
-            .accessibilityIdentifier("avatar.listening")
-            .transition(.opacity)
     }
 
-    private var ring: some View {
-        let fontSize = AvatarListeningOrbitLayout.fontSize(avatarSize: avatarSize)
-        let radius = AvatarListeningOrbitLayout.radius(avatarSize: avatarSize)
+    private func ring(fontSize: CGFloat, radius: CGFloat) -> some View {
         let ink = colorScheme == .dark ? MeeshyColors.indigo100 : MeeshyColors.indigo700
         let text = "\(listening.glyph) \(listening.text)"
         return Canvas { canvas, size in

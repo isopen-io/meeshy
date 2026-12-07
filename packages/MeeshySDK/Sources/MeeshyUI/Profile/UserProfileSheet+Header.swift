@@ -287,6 +287,8 @@ extension UserProfileSheet {
         let storyRingSize: CGFloat? = ringState == .none ? nil : context.ringSize
         let photoHint = String(localized: "profile.avatar.viewFullscreen.a11y", defaultValue: "Ouvre la photo en plein écran", bundle: .module)
 
+        // Le cadre équipé se peint DANS l'avatar (#22622) : ses badges restent au-dessus des films et à leur taille,
+        // le cadre à sa taille normalisée (#19988) ; le nom descend de ce qu'il peint sous l'avatar (#19925).
         return MeeshyLivePresence { MeeshyAvatar(
             name: avatarName,
             context: context,
@@ -295,23 +297,19 @@ extension UserProfileSheet {
             storyState: ringState,
             moodEmoji: shownMoodEmoji,
             presenceState: ProfileHeroPlan.presence(resolvedPresence, isMuted: isIdentityMuted),
+            ring: isIdentityMuted ? nil : displayUser.profileDecor?.avatarRing,
             circleUserId: isIdentityMuted || isCurrentUser ? nil : resolvedUserId,
             onViewStory: ringState != .none ? onViewStory : nil,
             onMoodTap: shownMoodEmoji == nil ? nil : onMoodTap
         ) }
-        // Le cadre à sa taille normalisée (#19988) ; le nom descend de ce qu'il peint sous l'avatar (#19925).
-        .avatarRing(
-            shownAvatarRing,
-            avatarSize: context.size,
-            storyRingSize: storyRingSize
-        )
         .background { heroVoiceHalo(size: size, storyRingSize: storyRingSize, voiceState: voiceState) }
         .overlay(alignment: .bottom) { heroVoiceCaption(size: size, voiceState: voiceState) }
         .overlay(alignment: .bottomLeading) {
             ProfileHeroSignals(userId: isIdentityMuted || isCurrentUser ? nil : resolvedUserId, avatarSize: size,
                                tint: accentTint)
         }
-        .overlay(alignment: .topLeading) {
+        // La batterie se pose dans le coin haut, côté début, de l'EMPREINTE (`avatarBadge(in: .topLeading`).
+        .overlay {
             ProfileHeroBatteryBadge(userId: isIdentityMuted || isCurrentUser ? nil : resolvedUserId, avatarSize: size)
         }
         .bounceOnAppear()

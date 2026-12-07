@@ -455,15 +455,19 @@ struct FriendPreviewCard: View {
         )
         .overlay {
             if let orbit {
-                AvatarListeningOrbit(listening: orbit, avatarSize: Self.avatarSize)
-                    .accessibilityHidden(true)
+                AvatarListeningOrbit(
+                    listening: orbit, avatarSize: Self.avatarSize,
+                    outerRadius: MeeshyAvatar.paintedOuterRadius(ring: friend.avatarRing, footprint: Self.avatarSize)
+                )
+                .accessibilityHidden(true)
             }
         }
-        .overlay(alignment: .topLeading) {
+        .overlay {
             if let battery = live.battery {
-                BatteryGlyph(state: battery, size: BatteryGlyph.size(onAvatar: Self.avatarSize))
+                BatteryGlyph(state: battery, layout: AvatarBadgeLayout(footprint: Self.avatarSize))
                     .equatable()
-                    .modifier(AvatarBatteryPlacement(avatarSize: Self.avatarSize))
+                    .avatarBadge(in: .topLeading, of: AvatarBadgeLayout(footprint: Self.avatarSize))
+                    .allowsHitTesting(false)
             }
         }
     }

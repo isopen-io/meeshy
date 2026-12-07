@@ -14,10 +14,14 @@ import MeeshySDK
 /// diverger au premier réglage de ressort.
 ///
 /// Atome agnostique au sens de `packages/MeeshySDK/CLAUDE.md` : trois
-/// paramètres opaques (`emoji`, `diameter`, `animates`), aucun singleton nommé
+/// paramètres opaques (`emoji`, `layout`, `animates`), aucun singleton nommé
 /// Meeshy, aucune règle de « quand » un avatar mérite un mood. Le contexte
 /// d'avatar (`AvatarContext.animatesMoodBadge`) et la peau Lentille décident
 /// chacun de leur côté ; l'atome exécute.
+///
+/// Sa taille n'est pas libre : il reçoit la loi des badges projetée sur
+/// l'EMPREINTE de l'avatar (`AvatarBadgeLayout`) et y lit son côté, son glyphe
+/// et son liseré (#22622).
 ///
 /// **Reduce Motion — le trou que cette extraction ferme.** Le ressort
 /// `repeatForever` de `MeeshyAvatar` ne consultait NI
@@ -29,7 +33,12 @@ import MeeshySDK
 public struct MeeshyMoodBadge: View {
 
     public let emoji: String
+    /// Le côté de la pastille, celui de la loi (`AvatarBadgeLayout.moodSide`).
     public let diameter: CGFloat
+    /// Le corps de l'emoji, celui de la loi (`AvatarBadgeLayout.moodGlyph`).
+    public let glyphSize: CGFloat
+    /// L'épaisseur du contour de présence : le liseré de la loi (`AvatarBadgeLayout.rim`).
+    public let outlineWidth: CGFloat
     /// Intention de l'appelant. Le réglage système (ou son override in-app)
     /// peut seulement la RETIRER, jamais l'ajouter — cf. `shouldAnimate`.
     public let animates: Bool
@@ -69,9 +78,6 @@ public struct MeeshyMoodBadge: View {
     /// se tait — même arbitrage que `SyncPillRotator.maxCycles` et le halo
     /// d'annonce de `NotificationBadge`.
     public static let breathingDuration: Double = 8
-    /// Le glyphe est rendu à cette fraction du cadre ; le cadre porte la
-    /// place visuelle complète et la zone de tap.
-    public static let glyphRatio: CGFloat = 0.65
 
     /// Le portillon, exposé PUR pour être testable sans monter de vue.
     /// Reduce Motion (système OU override in-app) ÉTEINT l'animation — il ne
@@ -91,29 +97,26 @@ public struct MeeshyMoodBadge: View {
     /// La cible tactile minimale (HIG, WCAG 2.5.5).
     public nonisolated static let minimumHitTarget: CGFloat = MeeshyControlSize.tapTarget
 
-    /// Le diamètre de la zone de toucher (#10528) : la pastille mesure
-    /// 0,42 × l'avatar — 22 pt dans la liste, 9 pt sur une rangée de message —
-    /// et sa cible ne descend jamais sous `minimumHitTarget`. Elle déborde la
-    /// pastille sans rien déplacer : le dessin garde sa place.
+    /// Le diamètre de la zone de toucher (#10528) : la pastille a le côté de
+    /// la loi — une vingtaine de points dans la liste, douze sur une rangée de
+    /// message — et sa cible ne descend jamais sous `minimumHitTarget`. Elle
+    /// déborde la pastille sans rien déplacer : le dessin garde sa place.
     public nonisolated static func hitDiameter(diameter: CGFloat) -> CGFloat {
         max(minimumHitTarget, diameter)
     }
 
-    /// L'épaisseur du contour : proportionnelle à la pastille, jamais un filet.
-    public nonisolated static func outlineWidth(diameter: CGFloat) -> CGFloat {
-        max(1.5, diameter * 0.07)
-    }
-
     public init(
         emoji: String,
-        diameter: CGFloat,
+        layout: AvatarBadgeLayout,
         animates: Bool,
         outline: Color? = nil,
         hushed: Bool = false,
         onTap: ((CGPoint) -> Void)? = nil
     ) {
         self.emoji = emoji
-        self.diameter = diameter
+        self.diameter = layout.moodSide
+        self.glyphSize = layout.moodGlyph
+        self.outlineWidth = layout.rim
         self.animates = animates
         self.outline = outline
         self.hushed = hushed
@@ -188,9 +191,9 @@ public struct MeeshyMoodBadge: View {
     /// dans huit directions, sous l'emoji.
     @ViewBuilder
     private var glyph: some View {
-        let text = Text(emoji).font(.system(size: diameter * Self.glyphRatio))
+        let text = Text(emoji).font(.system(size: glyphSize))
         if let outline {
-            let width = Self.outlineWidth(diameter: diameter)
+            let width = outlineWidth
             ZStack {
                 ForEach(0..<8, id: \.self) { step in
                     let angle = Double(step) * .pi / 4

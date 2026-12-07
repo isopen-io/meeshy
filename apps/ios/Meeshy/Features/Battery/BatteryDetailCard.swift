@@ -11,7 +11,7 @@ struct BatteryDetailCard: View, Equatable {
 
     var body: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.md) {
-            BatteryGlyph(state: state, size: 22).equatable()
+            BatteryGlyph(state: state, layout: .legend).equatable()
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                 Text(Self.headline(state))
                     .font(.subheadline.weight(.semibold))

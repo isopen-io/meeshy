@@ -13,8 +13,6 @@ struct BatteryAskSheet: View {
     @State private var sending: BatteryAskAnswer?
     @Environment(\.colorScheme) private var colorScheme
 
-    private var avatarSize: CGFloat { AvatarContext.profileSheet.size }
-
     var body: some View {
         VStack(spacing: MeeshySpacing.lg) {
             HStack {
@@ -57,11 +55,11 @@ struct BatteryAskSheet: View {
                          presenceState: PresenceManager.shared.knownPresenceState(for: ask.asker.id),
                          isDark: colorScheme == .dark)
         }
-        .overlay(alignment: .topLeading) {
+        .overlay {
             if let battery = ask.askerBattery {
-                BatteryGlyph(state: battery.readerState(of: ask.asker.id),
-                             size: BatteryGlyph.size(onAvatar: avatarSize)).equatable()
-                    .offset(x: -avatarSize * 0.08, y: -avatarSize * 0.04)
+                BatteryGlyph(state: battery.readerState(of: ask.asker.id), layout: AvatarContext.profileSheet.badgeLayout)
+                    .equatable()
+                    .avatarBadge(in: .topLeading, of: AvatarContext.profileSheet.badgeLayout)
             }
         }
         .accessibilityElement(children: .combine)

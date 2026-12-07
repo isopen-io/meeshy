@@ -412,16 +412,20 @@ struct FriendRow: View, Equatable {
         // Ce qu'il écoute (#19854), en orbite : décoratif, le libellé de la ligne dit « En ce moment : … ».
         .overlay {
             if let orbit {
-                AvatarListeningOrbit(listening: orbit, avatarSize: FriendRowLayout.avatarSize)
-                    .accessibilityHidden(true)
+                AvatarListeningOrbit(
+                    listening: orbit, avatarSize: FriendRowLayout.avatarSize,
+                    outerRadius: MeeshyAvatar.paintedOuterRadius(ring: user.avatarRing, footprint: FriendRowLayout.avatarSize)
+                )
+                .accessibilityHidden(true)
             }
         }
         // Sa batterie pendant un épisode (#14147) : la capsule en haut à gauche, rien hors épisode.
-        .overlay(alignment: .topLeading) {
+        .overlay {
             if let battery = live.battery {
-                BatteryGlyph(state: battery, size: BatteryGlyph.size(onAvatar: FriendRowLayout.avatarSize))
+                BatteryGlyph(state: battery, layout: FriendRowLayout.badgeLayout)
                     .equatable()
-                    .modifier(AvatarBatteryPlacement(avatarSize: FriendRowLayout.avatarSize))
+                    .avatarBadge(in: .topLeading, of: FriendRowLayout.badgeLayout)
+                    .allowsHitTesting(false)
             }
         }
     }

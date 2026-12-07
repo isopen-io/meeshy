@@ -23,15 +23,9 @@ public struct AvatarCircleLevels: Equatable, Sendable {
     }
 }
 
-/// La loi de la pastille : quel cercle se montre, avec quelle icône, où et à partir de quelle taille d'avatar.
+/// La loi de la pastille : quel cercle se montre et avec quelle icône. Sa taille, sa place et le seuil sous lequel
+/// elle ne se peint plus viennent de la loi des badges d'avatar (`AvatarBadgeLayout`).
 public enum AvatarCircleBadge {
-    /// Sous ce diamètre, l'icône ne se lit plus : la pastille ne se peint pas.
-    public static let minimumAvatarSize: CGFloat = 28
-    static let ratio: CGFloat = 0.32
-    static let minimumDiameter: CGFloat = 14
-    /// Une pastille, jamais un médaillon : sur le grand avatar d'une fiche, elle s'arrête là.
-    static let maximumDiameter: CGFloat = 30
-
     /// Le cercle à montrer : aucun hors cercle (Public ou rien de servi).
     public static func shownLevel(_ level: RelationLevel?) -> RelationLevel? {
         guard let level, level > .public else { return nil }
@@ -56,26 +50,14 @@ public enum AvatarCircleBadge {
         return String(localized: "avatar.a11y.circle", defaultValue: "cercle \(name)", bundle: .module)
     }
 
-    public static func isDrawn(avatarSize: CGFloat) -> Bool {
-        avatarSize >= minimumAvatarSize
-    }
-
-    public static func diameter(avatarSize: CGFloat) -> CGFloat {
-        min(maximumDiameter, max(minimumDiameter, avatarSize * ratio))
-    }
-
-    /// Le miroir du point de présence : posé sur le contour, à 45° en bas à GAUCHE.
-    public static func centerOffset(avatarSize: CGFloat, frameSize: CGFloat, diameter: CGFloat) -> CGSize {
-        let presence = AvatarPresenceDot.centerOffset(avatarSize: avatarSize, frameSize: frameSize, dotDiameter: diameter)
-        return CGSize(width: -presence.width, height: presence.height)
-    }
 }
 
-/// La pastille elle-même : un rond de la couleur de marque, cerné du fond, l'icône du cercle en blanc. Décorative pour
-/// VoiceOver — l'avatar dit le cercle dans son libellé.
+/// La pastille elle-même : un rond de la couleur de marque, cerné du fond, l'icône du cercle en blanc. Son diamètre,
+/// son icône et son liseré sont ceux de la loi pour l'empreinte de l'avatar. Décorative pour VoiceOver — l'avatar dit
+/// le cercle dans son libellé.
 struct AvatarCircleBadgeView: View, Equatable {
     let level: RelationLevel
-    let diameter: CGFloat
+    let layout: AvatarBadgeLayout
     let ringColor: Color
 
     var body: some View {
@@ -84,10 +66,10 @@ struct AvatarCircleBadgeView: View, Equatable {
             .scaledToFit()
             .fontWeight(.bold)
             .foregroundStyle(Color.white)
-            .frame(width: diameter * 0.52, height: diameter * 0.52)
-            .frame(width: diameter, height: diameter)
+            .frame(width: layout.circleGlyph, height: layout.circleGlyph)
+            .frame(width: layout.circleDiameter, height: layout.circleDiameter)
             .background(Circle().fill(MeeshyColors.brandPrimary))
-            .overlay(Circle().stroke(ringColor, lineWidth: MeeshyBorder.strong))
+            .avatarBadgeRim(ringColor, width: layout.rim)
             .accessibilityHidden(true)
     }
 }
@@ -144,8 +126,8 @@ public extension AvatarCircleBadge {
     /// de `touchRatio` de l'avatar — toucher l'avatar ouvre la fiche, la pastille n'en prend que son coin. Sur un
     /// petit avatar la cible reste donc sous 44 pt : l'action « Voir notre cercle » de VoiceOver et la fiche de la
     /// personne ouvrent le même lien.
-    static func touchSide(avatarSize: CGFloat, diameter: CGFloat) -> CGFloat {
-        min(MeeshyControlSize.tapTarget, max(diameter, avatarSize * touchRatio))
+    static func touchSide(layout: AvatarBadgeLayout) -> CGFloat {
+        min(MeeshyControlSize.tapTarget, max(layout.circleDiameter, layout.footprint * touchRatio))
     }
 
     /// La pastille reçoit le doigt quand l'app sait ouvrir le lien ET que l'avatar dit de qui il s'agit.

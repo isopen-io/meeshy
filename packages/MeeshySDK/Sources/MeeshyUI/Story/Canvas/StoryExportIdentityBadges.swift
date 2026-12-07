@@ -41,25 +41,30 @@ public nonisolated enum StoryExportPresence: Equatable, Sendable {
 /// posé sur le bord bas-droit de l'avatar, et le LOGO du cercle à droite du nom.
 enum StoryExportIdentityBadges {
 
-    /// Part du diamètre de l'avatar, et épaisseur du liseré sombre en part du diamètre du point.
-    static let dotFraction: CGFloat = 0.22
-    static let rimFraction: CGFloat = 0.14
+    /// L'export reproduit, à l'échelle de son image, la carte d'identité de l'écran : le point et son liseré sont
+    /// ceux que la loi des badges donne à l'avatar de cette carte (`AvatarContext.storyTray`), ramenés à la boîte.
+    static var screenLayout: AvatarBadgeLayout { AvatarContext.storyTray.badgeLayout }
 
     /// Le point est centré sur le bord bas-droit (45°) du disque d'avatar inscrit dans `avatarBox`.
     static func presenceDotRect(avatarBox: CGRect) -> CGRect {
-        let diameter = avatarBox.width * dotFraction
-        let radius = avatarBox.width / 2
-        let offset = radius * CGFloat(2).squareRoot() / 2
-        return CGRect(x: avatarBox.midX + offset - diameter / 2,
-                      y: avatarBox.midY + offset - diameter / 2,
+        let layout = screenLayout
+        let unit = avatarBox.width / layout.footprint
+        let diameter = layout.presenceDiameter() * unit
+        return CGRect(x: avatarBox.minX + layout.presenceCenter.x * unit - diameter / 2,
+                      y: avatarBox.minY + layout.presenceCenter.y * unit - diameter / 2,
                       width: diameter,
                       height: diameter)
+    }
+
+    /// L'épaisseur du liseré sombre, à l'échelle de la boîte.
+    static func presenceRim(avatarBox: CGRect) -> CGFloat {
+        screenLayout.rim * avatarBox.width / screenLayout.footprint
     }
 
     /// Un liseré sombre, puis le point : lisible sur n'importe quel avatar.
     static func drawPresenceDot(_ presence: StoryExportPresence, avatarBox: CGRect, in cg: CGContext) {
         let dot = presenceDotRect(avatarBox: avatarBox)
-        let rim = dot.width * rimFraction
+        let rim = presenceRim(avatarBox: avatarBox)
         cg.saveGState()
         cg.setFillColor(UIColor.black.withAlphaComponent(0.6).cgColor)
         cg.fillEllipse(in: dot.insetBy(dx: -rim, dy: -rim))
