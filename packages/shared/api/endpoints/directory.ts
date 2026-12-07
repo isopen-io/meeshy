@@ -30,6 +30,9 @@ export const friendRequests = '/api/v1/directory/friend-requests';
 /** PATCH /api/v1/directory/friend-requests/:id */
 export const friendRequestsById = (id: string): string => `/api/v1/directory/friend-requests/${encodeURIComponent(id)}`;
 
+/** POST /api/v1/directory/friend-requests/:id/remind */
+export const friendRequestsByIdRemind = (id: string): string => `/api/v1/directory/friend-requests/${encodeURIComponent(id)}/remind`;
+
 /** GET /api/v1/directory/people */
 export const people = '/api/v1/directory/people';
 

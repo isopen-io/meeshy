@@ -45,9 +45,10 @@ import { resolveRelationAccess } from '@meeshy/shared/utils/relation-access';
 import { declaredAgeClass } from '@meeshy/shared/utils/age';
 import { ACCOUNT_STATE_SELECT, lawRoleOf } from '../relations/usableAccount';
 import type { RelationFeature } from '@meeshy/shared/utils/relation-levels';
-import { niveauEffectif } from '../friendship';
+import type { RelationLevel } from '@meeshy/shared/types/relation';
+import { niveauEffectif, niveauxParmi } from '../friendship';
 import type { PresenceViewer } from '../PresenceVisibilityService';
-import { isBlockedBetween } from '../../utils/blocking';
+import { getBlockedUserIdsAmong, isBlockedBetween } from '../../utils/blocking';
 
 export type GameFacet = 'showcase' | 'rank' | 'treasury' | 'atlas';
 
@@ -121,6 +122,66 @@ const CLOSED_REACH: GameReach = { kind: 'blocked', sparksGlory: false };
 
 export type VisibilityPatch = Partial<Record<GameFacet, ShowcaseVisibility>>;
 
+/** Ce que la loi des cercles lit des deux comptes quand le lecteur est de l'équipe : le rôle, l'âge et l'état. */
+const REACH_PERSON_SELECT = { id: true, role: true, birthDate: true, ...ACCOUNT_STATE_SELECT } as const;
+
+type ReachPerson = Parameters<typeof lawRoleOf>[0] & { readonly id: string; readonly birthDate?: Date | null };
+
+/**
+ * Le cercle qu'un niveau ouvre à un lecteur IDENTIFIÉ, ni soi, ni ADMIN, ni bloqué — la décision PURE que partagent
+ * la fiche d'un membre (`viewerReach`) et la liste d'amis en lot (`viewerReachMany`, #22743).
+ */
+function circleReach(params: {
+  readonly viewer: NonNullable<PresenceViewer>;
+  readonly targetId: string;
+  readonly level: RelationLevel;
+  readonly people: readonly ReachPerson[];
+  readonly now: Date;
+}): GameReach {
+  const { viewer, targetId, level, people, now } = params;
+  const person = (id: string) => people.find((row) => row.id === id);
+  const opens = (feature: RelationFeature): boolean =>
+    resolveRelationAccess({
+      viewerId: viewer.userId,
+      targetId,
+      grantedByViewer: level,
+      grantedByTarget: level,
+      sharesCommunity: false,
+      blockedEitherWay: false,
+      viewerMinor: declaredAgeClass(person(viewer.userId)?.birthDate ?? null, now),
+      targetMinor: declaredAgeClass(person(targetId)?.birthDate ?? null, now),
+      viewerRole: viewer.role,
+      targetRole: lawRoleOf(person(targetId)),
+      feature,
+    }).allowed;
+  return { kind: opens('game.basic') ? 'friend' : 'other', sparksGlory: opens('game.sparksGlory') };
+}
+
+/**
+ * Une facette se montre-t-elle à ce lecteur ? La décision PURE, une fois le cercle, la vie du compte, ses réglages et
+ * son plafond de recherche lus — la même pour un membre et pour un éventail (#22743).
+ */
+function facetOpen(params: {
+  readonly kind: GameReach['kind'];
+  readonly living: boolean;
+  readonly settings: GameSettings;
+  readonly hideProfileFromSearch: boolean;
+  readonly facet: GameFacet;
+}): boolean {
+  const { kind, living, settings, hideProfileFromSearch, facet } = params;
+  if (kind === 'blocked') return false;
+  if (kind === 'self') return true;
+  if (!living) return false;
+  if (kind === 'admin') return true;
+  return canViewShowcase({
+    visibility: capShowcaseVisibility({ visibility: settings.visibility[facet], hideProfileFromSearch, gameHidden: settings.gameHidden }),
+    viewer: kind,
+  });
+}
+
+const isLivingRow = (row: { readonly isActive?: boolean | null; readonly deletedAt?: Date | null } | null | undefined): boolean =>
+  row != null && row.isActive !== false && row.deletedAt == null;
+
 export class GameProfileService {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -186,27 +247,80 @@ export class GameProfileService {
       isPlatformTeam(viewer.role)
         ? this.prisma.user.findMany({
             where: { id: { in: [viewer.userId, targetId] } },
-            select: { id: true, role: true, birthDate: true, ...ACCOUNT_STATE_SELECT },
+            select: REACH_PERSON_SELECT,
           })
         : [],
     ]);
+    return circleReach({ viewer, targetId, level, people, now: new Date() });
+  }
+
+  /**
+   * Le cercle du lecteur pour PLUSIEURS membres (#22743) — les mêmes lois que `viewerReach`, lues UNE fois pour
+   * l'éventail : le blocage, les niveaux, et pour un lecteur de l'équipe le rôle et l'âge. Une entrée par cible distincte.
+   */
+  async viewerReachMany(viewer: PresenceViewer, targetIds: readonly string[]): Promise<ReadonlyMap<string, GameReach>> {
+    const ids = [...new Set(targetIds)];
+    const valid = ids.filter((id) => isValidObjectId(id));
+    const fixed = (reach: (id: string) => GameReach): ReadonlyMap<string, GameReach> =>
+      new Map(ids.map((id) => [id, isValidObjectId(id) ? reach(id) : CLOSED_REACH]));
+    if (viewer === null) return fixed(() => PUBLIC_REACH);
+    const self: GameReach = { kind: 'self', sparksGlory: true };
+    if (isGlobalAdmin(viewer.role)) return fixed((id) => (id === viewer.userId ? self : { kind: 'admin', sparksGlory: true }));
+
+    const others = valid.filter((id) => id !== viewer.userId);
+    const [blocked, levels, people] = await Promise.all([
+      getBlockedUserIdsAmong(this.prisma, viewer.userId, others),
+      niveauxParmi(this.prisma, viewer.userId, others),
+      isPlatformTeam(viewer.role) && others.length > 0
+        ? this.prisma.user.findMany({ where: { id: { in: [viewer.userId, ...others] } }, select: REACH_PERSON_SELECT, take: others.length + 1 })
+        : [],
+    ]);
     const now = new Date();
-    const person = (id: string) => people.find((row) => row.id === id);
-    const opens = (feature: RelationFeature): boolean =>
-      resolveRelationAccess({
-        viewerId: viewer.userId,
-        targetId,
-        grantedByViewer: level,
-        grantedByTarget: level,
-        sharesCommunity: false,
-        blockedEitherWay: false,
-        viewerMinor: declaredAgeClass(person(viewer.userId)?.birthDate ?? null, now),
-        targetMinor: declaredAgeClass(person(targetId)?.birthDate ?? null, now),
-        viewerRole: viewer.role,
-        targetRole: lawRoleOf(person(targetId)),
-        feature,
-      }).allowed;
-    return { kind: opens('game.basic') ? 'friend' : 'other', sparksGlory: opens('game.sparksGlory') };
+    return fixed((id) => {
+      if (id === viewer.userId) return self;
+      if (blocked.has(id)) return { kind: 'blocked', sparksGlory: false };
+      return circleReach({ viewer, targetId: id, level: levels.get(id) ?? 'PUBLIC', people, now });
+    });
+  }
+
+  /**
+   * Une facette de PLUSIEURS membres, décidée en lot (#22743) : la vie des comptes, leurs réglages et leur plafond de
+   * recherche se lisent une fois pour l'éventail. Mêmes lois, mêmes refus que `facetsVisibleTo` ; une lecture du
+   * plafond qui échoue ferme tout. Une entrée par cible distincte.
+   */
+  async facetVisibleToMany(params: {
+    readonly viewer: PresenceViewer;
+    readonly targetIds: readonly string[];
+    readonly facet: GameFacet;
+    /** Les cercles déjà lus par l'appelant. */
+    readonly reaches?: ReadonlyMap<string, GameReach>;
+  }): Promise<ReadonlyMap<string, boolean>> {
+    const { viewer, facet } = params;
+    const ids = [...new Set(params.targetIds)];
+    const reaches = params.reaches ?? (await this.viewerReachMany(viewer, ids));
+    const kindOf = (id: string): GameReach['kind'] => reaches.get(id)?.kind ?? 'blocked';
+    const toRead = ids.filter((id) => isValidObjectId(id) && kindOf(id) !== 'blocked' && kindOf(id) !== 'self');
+    if (toRead.length === 0) return new Map(ids.map((id) => [id, isValidObjectId(id) && kindOf(id) === 'self']));
+
+    const [rows, settings, privacy] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: toRead } }, select: { id: true, isActive: true, deletedAt: true }, take: toRead.length }),
+      this.settingsOfMany(toRead),
+      loadPrivacyPreferencesCached(this.prisma, toRead).catch(() => null),
+    ]);
+    const living = new Map(rows.map((row) => [row.id, isLivingRow(row)]));
+    return new Map(
+      ids.map((id) => [
+        id,
+        isValidObjectId(id) &&
+          facetOpen({
+            kind: kindOf(id),
+            living: living.get(id) === true,
+            settings: settings.get(id) ?? settingsOf(null),
+            hideProfileFromSearch: privacy === null ? true : privacy.get(id)?.hideProfileFromSearch === true,
+            facet,
+          }),
+      ]),
+    );
   }
 
   /**
@@ -241,22 +355,11 @@ export class GameProfileService {
     // Un compte supprimé ou désactivé se lit comme un compte inconnu, ADMIN compris ; les trois lectures
     // partent ensemble pour qu'un compte absent ne réponde pas plus vite qu'un refus.
     const [living, settings, hideProfileFromSearch] = await Promise.all([this.isLiving(targetId), this.settings(targetId), this.hidesFromSearch(targetId)]);
-    if (!living) return verdict(false);
-    if (kind === 'admin') return verdict(true);
-    return Object.fromEntries(
-      facets.map((facet) => [
-        facet,
-        canViewShowcase({
-          visibility: capShowcaseVisibility({ visibility: settings.visibility[facet], hideProfileFromSearch, gameHidden: settings.gameHidden }),
-          viewer: kind,
-        }),
-      ]),
-    );
+    return Object.fromEntries(facets.map((facet) => [facet, facetOpen({ kind, living, settings, hideProfileFromSearch, facet })]));
   }
 
   private async isLiving(userId: string): Promise<boolean> {
-    const row = await this.prisma.user.findFirst({ where: { id: userId }, select: { isActive: true, deletedAt: true } });
-    return row !== null && row.isActive !== false && row.deletedAt == null;
+    return isLivingRow(await this.prisma.user.findFirst({ where: { id: userId }, select: { isActive: true, deletedAt: true } }));
   }
 
   /** Se cacher de la recherche : illisible ⇒ « caché » (fail-closed). */
