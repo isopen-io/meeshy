@@ -48,7 +48,8 @@ Ce tableau se recalcule depuis la loi ; en cas d'écart, la loi a raison.
 
 ## Placement
 
-- **Présence** (ou humeur, qui la remplace) : bas, côté fin de ligne, centrée sur le cercle de l'empreinte à 45°.
+- **Présence** : bas, côté fin de ligne, centrée sur le cercle de l'empreinte à 45°.
+- **Humeur**, qui remplace la présence : même coin. Son angle bas, côté fin, déborde l'empreinte de 6 % de l'échelle perçue (`mood.overhang`) : elle se pose dans le coin, pas sur le cercle.
 - **Cercle de proximité** : bas, côté début de ligne, même ancrage.
 - **Batterie ou téléphone injoignable** : haut, côté début de ligne, en léger débord.
 - **Orbite « en écoute »** : autour de l'avatar, au-delà de l'anneau de story et de tout ce que la décoration peint.
