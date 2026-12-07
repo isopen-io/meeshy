@@ -47,9 +47,19 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
         XCTAssertTrue(isMounted(.emoji, current: .contact, settled: true))
     }
 
-    func test_isMounted_doorPages_areAlwaysBuilt_soTheSwipeShowsThem() {
-        for tab in [ComposerDrawerTab.recents, .gallery, .files, .poll, .location, .contact, .meeshy] {
+    func test_isMounted_lightPages_areAlwaysBuilt_soTheSwipeShowsThem() {
+        for tab in [ComposerDrawerTab.recents, .gallery, .files] {
             XCTAssertTrue(isMounted(tab, current: .emoji), "\(tab)")
+        }
+    }
+
+    /// Le carnet, la carte (et sa demande de position), le coffre Meeshy et le
+    /// sondage ne se construisent pas à l'ouverture du (+) (#22694) : à leur
+    /// première visite, ou comme voisins d'un panneau posé.
+    func test_isMounted_heavyPages_waitForTheirVisit_orToBeTheSettledNeighbour() {
+        for tab in [ComposerDrawerTab.poll, .location, .contact, .meeshy] {
+            XCTAssertFalse(isMounted(tab, current: .recents, settled: true), "\(tab) à l'ouverture")
+            XCTAssertTrue(isMounted(tab, current: tab), "\(tab) visité")
         }
     }
 

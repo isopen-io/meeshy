@@ -80,6 +80,20 @@ nonisolated struct RecentMediaSelection: Equatable {
     }
 }
 
+/// **La tête des récents se lit par pages** (#22694) : la grande hauteur du
+/// panneau montre vite la dernière tuile ; la tête s'étend alors d'une page,
+/// seulement si la précédente était pleine (il en reste), jamais au-delà du
+/// plafond — au-delà, « Toute la photothèque ».
+nonisolated enum RecentMediaPaging {
+    static let step = RecentMediaStrip.headSampleCount
+    static let ceiling = 400
+
+    static func nextLimit(current: Int, loaded: Int) -> Int? {
+        guard loaded >= current, current < ceiling else { return nil }
+        return min(current + step, ceiling)
+    }
+}
+
 // ============================================================================
 // MARK: - RecentMediaStripModel
 // ============================================================================
@@ -185,10 +199,21 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     /// n'est pas accordé, la vue affiche une tuile d'invitation dont le tap
     /// appelle `requestAccess()`.
     func load(limit: Int = RecentMediaStrip.headSampleCount) {
-        fetchLimit = limit
+        // Une tête déjà étendue (`extendIfNeeded`) garde sa profondeur à la réouverture.
+        fetchLimit = max(fetchLimit, limit)
         isActive = true
         refreshStatus()
         guard !needsAuthorization else { return }
+        revalidate()
+    }
+
+    /// La dernière tuile paraît : la tête s'étend d'une page tant que la
+    /// photothèque en a encore (`RecentMediaPaging`), par le même chemin hors
+    /// du fil principal que `load()`.
+    func extendIfNeeded() {
+        guard isActive, !needsAuthorization,
+              let next = RecentMediaPaging.nextLimit(current: fetchLimit, loaded: assets.count) else { return }
+        fetchLimit = next
         revalidate()
     }
 
@@ -615,7 +640,8 @@ struct RecentMediaStrip: View {
     /// `RecentMediaStripModel.thumbnailRequestOptions()`.
     nonisolated static let headSampleCount = 40
 
-    private var samples: [PHAsset] { Array(model.assets.prefix(Self.headSampleCount)) }
+    /// Tout ce que le modèle a lu : la tête s'étend à mesure qu'on descend (`extendIfNeeded`).
+    private var samples: [PHAsset] { model.assets }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -777,6 +803,7 @@ struct RecentMediaStrip: View {
                     openLibraryTile(c)
                     ForEach(samples, id: \.localIdentifier) { asset in
                         cellView(asset, size: c)
+                            .onAppear { if asset.localIdentifier == samples.last?.localIdentifier { model.extendIfNeeded() } }
                     }
                 }
                 .padding(.horizontal, hPadding)

@@ -15,6 +15,9 @@ struct LocationPickerView: View {
     /// signature `(CLLocationCoordinate2D, String?) -> Void` aux quatre call
     /// sites, dont un littéral `{ coordinate, _ in }`.
     let onSelect: (SharedPlace) -> Void
+    /// Monté EN LIGNE dans le panneau d'ajout (#22694) : sans barre de
+    /// navigation, la fermeture rendue au panneau par `meeshySheetClose`.
+    var inline = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.meeshySheetClose) private var hostClose
     /// L'auteur a choisi un résultat de recherche (`LocationPickerOffer`).
@@ -64,8 +67,9 @@ struct LocationPickerView: View {
     private let onMapDark: OnMapColors
     private var onMap: OnMapColors { isDark ? onMapDark : onMapLight }
 
-    init(accentColor: String, onSelect: @escaping (SharedPlace) -> Void,
+    init(accentColor: String, inline: Bool = false, onSelect: @escaping (SharedPlace) -> Void,
          preferencesStore: LocationSharingPreferencesStore = .shared) {
+        self.inline = inline
         self.preferencesStore = preferencesStore
         let accent = DynamicColorGenerator.hueShiftedHex(accentColor, degrees: -30)
         self.accentColor = accentColor
@@ -87,39 +91,7 @@ struct LocationPickerView: View {
     private var precision: LocationPrecision { preferencesStore.preferences.precision }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                mapView
-
-                centerPin
-
-                VStack(spacing: 0) {
-                    searchBar
-                    if viewModel.isLocationRefused {
-                        locationDeniedBanner
-                    }
-                    // DANS le flux, sous la barre — pas en calque séparé avec un
-                    // décalage deviné. Une constante aurait dû anticiper la
-                    // hauteur de la barre, qui grandit avec le Dynamic Type :
-                    // aux tailles d'accessibilité elle serait repassée
-                    // par-dessus la colonne, c'est-à-dire le bug d'origine.
-                    floatingControls
-                    Spacer()
-                    bottomCard
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)) { close() }
-                        .foregroundStyle(Color(hex: accentColor))
-                }
-                ToolbarItem(placement: .principal) {
-                    Text(String(localized: "location.title", defaultValue: "Choisir un lieu", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .bold))
-                        .accessibilityAddTraits(.isHeader)
-                }
-            }
+        chrome(picker)
             .sheet(isPresented: $isShowingSettings) {
                 LocationSharingSettingsSheet(accentColor: accentColor)
             }
@@ -134,6 +106,52 @@ struct LocationPickerView: View {
                 guard !didCenterOnUser else { return }
                 didCenterOnUser = true
                 mapTarget = MapTarget(center: loc, latitudinalMeters: 1000, longitudinalMeters: 1000)
+            }
+    }
+
+    /// La carte, sa recherche et sa carte du bas : identiques en feuille et en ligne.
+    private var picker: some View {
+        ZStack {
+            mapView
+
+            centerPin
+
+            VStack(spacing: 0) {
+                searchBar
+                if viewModel.isLocationRefused {
+                    locationDeniedBanner
+                }
+                // DANS le flux, sous la barre — pas en calque séparé avec un
+                // décalage deviné. Une constante aurait dû anticiper la
+                // hauteur de la barre, qui grandit avec le Dynamic Type :
+                // aux tailles d'accessibilité elle serait repassée
+                // par-dessus la colonne, c'est-à-dire le bug d'origine.
+                floatingControls
+                Spacer()
+                bottomCard
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func chrome<Content: View>(_ content: Content) -> some View {
+        if inline {
+            content
+        } else {
+            NavigationStack {
+                content
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)) { close() }
+                                .foregroundStyle(Color(hex: accentColor))
+                        }
+                        ToolbarItem(placement: .principal) {
+                            Text(String(localized: "location.title", defaultValue: "Choisir un lieu", bundle: .main))
+                                .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .bold))
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
             }
         }
     }
