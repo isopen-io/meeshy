@@ -37,6 +37,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterIsInstance
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -56,8 +61,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,9 +80,9 @@ import me.meeshy.ui.component.people.ConnectControl
 import me.meeshy.ui.component.people.PeopleListSkeleton
 import me.meeshy.ui.component.people.PeopleSearchField
 import me.meeshy.ui.component.people.friendSuggestionReasonText
-import me.meeshy.ui.component.kit.MeeshyBadgeCount
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshySectionHeader
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
@@ -242,6 +245,11 @@ internal fun FriendsContent(
     // quittée) et « Tout » rendrait les premières sections hors de l'écran.
     val listState = rememberLazyListState()
     LaunchedEffect(rail.state.active) { listState.scrollToItem(0) }
+    // Tant que l'utilisateur n'a pas fait défiler, la liste reste en tête pendant que ses sections arrivent (#22153) :
+    // sinon elle garde l'ancrage de la première ligne arrivée (« En attente ») et s'ouvre sous le titre « Amis ».
+    // Toucher l'index alphabétique vaut un défilement de l'utilisateur : une arrivée de lignes ne le ramène plus en tête.
+    var railUsed by remember { mutableStateOf(false) }
+    KeepListOnTopUntilDragged(listState, released = railUsed)
     val index = rememberFriendsIndex(sections, rail.state, discover.isSearchActive, invites = if (inviteOpen) 2 else 0)
     val scope = rememberCoroutineScope()
     Column(modifier = Modifier.fillMaxSize()) {
@@ -290,11 +298,29 @@ internal fun FriendsContent(
             if (index.showsRail) {
                 AlphabetIndexRail(
                     filled = index.filled,
-                    onSelect = { letter -> index.headers[letter]?.let { scope.launch { listState.scrollToItem(it) } } },
+                    onSelect = { letter ->
+                        railUsed = true
+                        index.headers[letter]?.let { scope.launch { listState.scrollToItem(it) } }
+                    },
                     modifier = Modifier.align(Alignment.CenterEnd),
                 )
             }
         }
+    }
+}
+
+/** Garde la liste en tête à chaque arrivée de lignes, jusqu'au premier glissé de l'utilisateur (ou [released]). */
+@Composable
+private fun KeepListOnTopUntilDragged(listState: LazyListState, released: Boolean = false) {
+    var dragged by remember { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.filterIsInstance<DragInteraction.Start>().first()
+        dragged = true
+    }
+    val kept = !dragged && !released
+    LaunchedEffect(listState, kept) {
+        if (!kept) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.collect { listState.scrollToItem(0) }
     }
 }
 
@@ -314,7 +340,7 @@ private fun LazyListScope.friendsSections(
 ) {
     if (sections.toAnswer.isNotEmpty() && rail.shows(FriendsSections.TO_ANSWER)) {
         item(key = "friends-title-to-answer", contentType = "title") {
-            SectionTitle(friendsSectionTitle(FriendsSections.TO_ANSWER))
+            SectionTitle(friendsSectionTitle(FriendsSections.TO_ANSWER), sections.toAnswer.size)
         }
         items(sections.toAnswer, key = { "to-answer-${it.id}" }, contentType = { "received" }) { request ->
             ReceivedRequestRow(
@@ -329,7 +355,7 @@ private fun LazyListScope.friendsSections(
     if (sections.hasFriendsSection && rail.shows(FriendsSections.FRIENDS)) friendsSection(sections, actions, groups)
     if (sections.suggestions.isNotEmpty() && rail.shows(FriendsSections.SUGGESTIONS)) {
         item(key = "friends-title-suggestions", contentType = "title") {
-            SectionTitle(friendsSectionTitle(FriendsSections.SUGGESTIONS))
+            SectionTitle(friendsSectionTitle(FriendsSections.SUGGESTIONS), sections.suggestions.size)
         }
         items(sections.suggestions, key = { "suggestion-${it.user.id}" }, contentType = { "suggestion" }) { row ->
             SuggestionRow(row = row, actions = actions, modifier = Modifier.animateItem())
@@ -339,7 +365,7 @@ private fun LazyListScope.friendsSections(
 
 /**
  * La section « Amis » (#22022) : mes amis, chacun avec ses boutons « écrire » et « caméra », puis les demandes que
- * j'ai envoyées sous le sous-titre « En attente · n », avec leurs lignes et leur « annuler » d'avant.
+ * j'ai envoyées sous le sous-titre « En attente » et son compte (`MeeshySectionHeader`), en lignes plates (#22117).
  */
 private fun LazyListScope.friendsSection(
     sections: FriendsSections,
@@ -347,7 +373,7 @@ private fun LazyListScope.friendsSection(
     groups: List<AlphabetGroup<FriendRequestUser>>?,
 ) {
     item(key = "friends-title-friends", contentType = "title") {
-        SectionTitle(friendsSectionTitle(FriendsSections.FRIENDS))
+        SectionTitle(friendsSectionTitle(FriendsSections.FRIENDS), sections.friends.size)
     }
     if (groups == null) {
         items(sections.friends, key = { "friend-${it.id}" }, contentType = { "friend" }) { friend -> FriendLine(friend, actions) }
@@ -361,13 +387,7 @@ private fun LazyListScope.friendsSection(
     }
     if (sections.pending.isEmpty()) return
     item(key = "friends-title-pending", contentType = "subtitle") {
-        SectionTitle(
-            stringResource(
-                R.string.contacts_rail_chip_count,
-                stringResource(R.string.contacts_discover_pending),
-                MeeshyBadgeCount.text(sections.pending.size).orEmpty(),
-            ),
-        )
+        SectionTitle(stringResource(R.string.contacts_discover_pending), sections.pending.size)
     }
     items(sections.pending, key = { "pending-${it.id}" }, contentType = { "sent" }) { request ->
         SentRequestRow(
@@ -421,14 +441,13 @@ private fun SearchAndInviteRow(query: String, onQueryChanged: (String) -> Unit, 
     }
 }
 
+/** L'en-tête d'une section de la vue Amis, avec son compte (iso `FriendsSectionList.header` iOS : `MeeshySectionHeader`). */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        fontSize = MeeshyFontSize.label,
-        fontWeight = FontWeight.SemiBold,
-        color = MeeshyTheme.tokens.textSecondary,
-        modifier = Modifier.padding(horizontal = MeeshySpacing.lg).semantics { heading() },
+private fun SectionTitle(text: String, count: Int) {
+    MeeshySectionHeader(
+        title = text,
+        count = count,
+        modifier = Modifier.padding(start = MeeshySpacing.lg, end = MeeshySpacing.lg, top = MeeshySpacing.md),
     )
 }
 
