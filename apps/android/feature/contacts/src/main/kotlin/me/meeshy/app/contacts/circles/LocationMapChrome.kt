@@ -76,6 +76,7 @@ internal fun UnifiedMapChrome(
     onCycleMode: () -> Unit,
     onLayers: () -> Unit,
     onLocate: () -> Unit,
+    onExpandRail: () -> Unit,
     onMe: () -> Unit,
     onPerson: (String) -> Unit,
 ) {
@@ -87,8 +88,10 @@ internal fun UnifiedMapChrome(
             MapKindChips(enabled = publications.enabled, onToggle = onToggleKind)
             MapNotices(notices)
         }
-        if (plan.rail.isNotEmpty()) {
-            MapPeopleRail(plan.rail, pins, onMe, onPerson, Modifier.align(Alignment.CenterStart))
+        when {
+            plan.rail.isEmpty() -> Unit
+            plan.railExpanded -> MapPeopleRail(plan.rail, pins, onMe, onPerson, Modifier.align(Alignment.CenterStart))
+            else -> MapRailHandle(plan.handle, pins, onExpandRail, Modifier.align(Alignment.CenterStart))
         }
         Column(Modifier.align(Alignment.CenterEnd), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MeeshyGlassButton(
@@ -208,6 +211,40 @@ private fun MapPeopleRail(
                         onTap = { onPerson(entry.id) },
                     ) { RailAvatar(entry.id, pin?.initials ?: "?") }
                 }
+            }
+        }
+    }
+}
+
+/** LA POIGNÉE DU RAIL (vue P1), côté publications : le premier avatar et « +N » ; la toucher repasse côté amis. */
+@Composable
+private fun MapRailHandle(
+    handle: LocationMapRailHandle,
+    pins: List<SharedLocationPin>,
+    onExpand: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(R.string.map_rail_handle)
+    val lead = handle.leadId?.let { id -> pins.firstOrNull { it.userId == id } }
+    MeeshyGlass(modifier, shape = CircleShape) {
+        Column(
+            Modifier
+                .heightIn(min = TAP_TARGET)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onExpand)
+                .semantics { contentDescription = label }
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (lead != null) RailAvatar(lead.userId, lead.initials)
+            if (handle.others > 0) {
+                Text(
+                    text = "+${handle.others}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = glassInk(),
+                )
             }
         }
     }

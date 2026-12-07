@@ -40,6 +40,7 @@ import me.meeshy.sdk.game.GameDevicePrefsStore
 import me.meeshy.sdk.model.ConversationEngagementSnapshot
 import me.meeshy.sdk.model.friend.FriendStreaks
 import me.meeshy.sdk.model.game.FriendsAttention
+import me.meeshy.sdk.model.relation.UnifiedMapEntry
 import me.meeshy.sdk.model.game.GameDuoBlock
 import me.meeshy.sdk.session.SessionRepository
 
@@ -124,7 +125,7 @@ internal fun conversationListFriendsEntry(
     val strip by stripViewModel.state.collectAsStateWithLifecycle()
     var friendsMapOpen by rememberSaveable { mutableStateOf(false) }
     if (friendsMapOpen) {
-        LocationMapDialog(focusUserId = null, displayName = null, onClose = { friendsMapOpen = false })
+        LocationMapDialog(focusUserId = null, displayName = null, onClose = { friendsMapOpen = false }, entry = UnifiedMapEntry.Chats)
     }
     val openFriends = { navController.pushFrom(entry, FRIENDS_VIEW_ROUTE) }
     val cards = strip.cards

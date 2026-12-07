@@ -39,6 +39,7 @@ import me.meeshy.sdk.model.relation.MapPublication
 import me.meeshy.sdk.model.relation.MapPublicationMode
 import me.meeshy.sdk.model.relation.MapZonePin
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +60,10 @@ import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.SharedLocationsFan
 import me.meeshy.sdk.model.relation.SharedLocationsMap
+import me.meeshy.sdk.model.relation.UnifiedMapEntry
+import me.meeshy.sdk.model.relation.UnifiedMapFocus
+import me.meeshy.sdk.model.relation.UnifiedMapStyle
+import me.meeshy.sdk.model.relation.UnifiedMapTouch
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.accessibility.decorative
 import me.meeshy.ui.component.kit.MeeshyAvatarMorph
@@ -91,12 +96,15 @@ private const val FAN_DISTANCE_DP: Double = MeeshyMapPinRecipe.SELECTED_DP + 4.0
  * LA CARTE COMME ACTION (#18890, planches Carte-Personne et Carte-Proches), en plein écran. Avec [focusUserId], l'avatar de
  * la personne quitte la fiche et devient l'épingle (K29 puis K36) pendant que la fiche devient la feuille basse (K15) ; sans
  * lui, c'est la carte de TOUS mes proches, sur la même carte et la même épingle. Aucune seconde carte : `TileMapView`.
+ * L'[entry] dit d'où l'on vient (#22645, iso `UnifiedMapEntry`) : Chats et une personne ouvrent côté amis, Feed côté
+ * publications ; sans elle, une personne si [focusUserId] est posé, Chats sinon.
  */
 @Composable
 fun LocationMapDialog(
     focusUserId: String?,
     displayName: String?,
     onClose: () -> Unit,
+    entry: UnifiedMapEntry? = null,
     onShareMine: (() -> Unit)? = null,
     onWrite: (() -> Unit)? = null,
     onCall: (() -> Unit)? = null,
@@ -105,6 +113,7 @@ fun LocationMapDialog(
     bring: (@Composable (MeeshyLabeledActionSize) -> Unit)? = null,
 ) {
     val focused = LocationMapActions(onShareMine, onWrite, onCall, talkie, bring)
+    val opening = entry ?: focusUserId?.let { UnifiedMapEntry.Person(it) } ?: UnifiedMapEntry.Chats
     MeeshyCoverDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -116,6 +125,7 @@ fun LocationMapDialog(
                 onClose = { dismiss() },
                 actionsFor = { userId -> focused.takeIf { focusUserId != null && userId == focusUserId } },
                 initialPanel = OwnLocationPanel.atOpening(focusUserId, opensSharing),
+                initialFocus = opening.focus,
             )
         }
     }
@@ -129,6 +139,7 @@ internal fun LocationMapScreen(
     onClose: () -> Unit,
     actionsFor: (String?) -> LocationMapActions?,
     initialPanel: OwnLocationPanel? = null,
+    initialFocus: UnifiedMapFocus = UnifiedMapFocus.FRIENDS,
     viewModel: SharedLocationsMapViewModel = hiltViewModel(),
     publications: MapPublicationsViewModel = hiltViewModel(),
     own: OwnLocationSharingViewModel = hiltViewModel(),
@@ -140,6 +151,11 @@ internal fun LocationMapScreen(
     LaunchedEffect(own) { own.appeared() }
     val me by self.state.collectAsStateWithLifecycle()
     LaunchedEffect(self) { self.appeared() }
+    val context = LocalContext.current
+    val preferences = remember(context) { UnifiedMapPreferences.of(context) }
+    LaunchedEffect(publications) { publications.restoreMode(preferences.publicationMode) }
+    var focus by rememberSaveable { mutableStateOf(initialFocus) }
+    val touched: (UnifiedMapTouch) -> Unit = { focus = focus.after(it) }
     val askAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
         self.accessResolved(granted = answers.values.any { it })
     }
@@ -159,11 +175,10 @@ internal fun LocationMapScreen(
         delay(ARRIVAL_DELAY_MS)
         arrived = true
     }
-    var style by rememberSaveable { mutableStateOf(SharedMapStyle.STANDARD) }
-    val context = LocalContext.current
+    var style by rememberSaveable { mutableStateOf(preferences.style) }
     val enableLocation: () -> Unit = { if (me.access == OwnMapAccess.REFUSED) openAppSettings(context) else askForAccess() }
     val selected = pins.firstOrNull { it.userId == selectedId }
-    val plan = remember(pins, focusUserId, selectedId) { LocationMapStagePlan.of(pins, focusUserId, selectedId) }
+    val plan = remember(pins, focusUserId, selectedId, focus) { LocationMapStagePlan.of(pins, focusUserId, selectedId, focus) }
     var flight by remember { mutableStateOf<LocationMapFlight?>(null) }
     val fly: (GeoPoint) -> Unit = { point -> flight = LocationMapFlight(point, (flight?.token ?: 0) + 1) }
     LaunchedEffect(me.flight) { if (me.flight > 0) me.point?.let(fly) }
@@ -174,20 +189,31 @@ internal fun LocationMapScreen(
                 focusUserId = focusUserId,
                 selectedId = selectedId,
                 arrived = arrived,
-                style = style,
+                style = style.tiles,
                 flight = flight,
+                densityOpacity = plan.densityOpacity.toFloat(),
+                peopleOpacity = plan.peopleOpacity.toFloat(),
                 self = me,
                 selfIsLive = mine.viewers.isNotEmpty(),
                 selfIsSelected = panel == OwnLocationPanel.CARD,
-                onSelect = { selectedId = it; panel = panel.backToCard() },
+                onSelect = { selectedId = it; panel = panel.backToCard(); touched(UnifiedMapTouch.PERSON) },
                 onViewport = { bounds ->
                     viewModel.regionChanged(bounds)
                     publications.frameChanged(bounds)
                 },
                 layer = layer,
-                onOpenPublication = openPublication,
-                onTapMap = { panel = panel.backToCard(); selectedId = null; publications.touchedMap(it) },
-                onOpenZone = { panel = panel.backToCard(); selectedId = null; publications.touchedZonePin(it) },
+                onOpenPublication = { touched(UnifiedMapTouch.PUBLICATION); openPublication(it) },
+                onTapMap = {
+                    panel = panel.backToCard()
+                    selectedId = null
+                    touched(if (publications.touchedMap(it)) UnifiedMapTouch.DENSE_ZONE else UnifiedMapTouch.EMPTY_MAP)
+                },
+                onOpenZone = {
+                    panel = panel.backToCard()
+                    selectedId = null
+                    touched(UnifiedMapTouch.DENSE_ZONE)
+                    publications.touchedZonePin(it)
+                },
                 onOpenMine = { selectedId = null; panel = OwnLocationPanel.CARD },
             )
         }
@@ -195,15 +221,23 @@ internal fun LocationMapScreen(
             publications = layer,
             plan = plan,
             pins = pins,
-            isLayered = style == SharedMapStyle.HYBRID,
+            isLayered = style == UnifiedMapStyle.SATELLITE,
             isLocationRefused = me.isRefused,
             notices = me.notices,
             onClose = onClose,
             onToggleKind = publications::toggle,
-            onCycleMode = publications::cycleMode,
-            onLayers = { style = if (style == SharedMapStyle.STANDARD) SharedMapStyle.HYBRID else SharedMapStyle.STANDARD },
+            onCycleMode = {
+                publications.cycleMode()
+                preferences.publicationMode = publications.state.value.mode
+            },
+            onLayers = {
+                style = style.next(UnifiedMapStyle.SERVED_BY_TILES)
+                preferences.style = style
+            },
             onLocate = locate,
+            onExpandRail = { touched(UnifiedMapTouch.RAIL) },
             onMe = {
+                touched(UnifiedMapTouch.RAIL)
                 val point = me.point
                 if (point == null) {
                     locate()
@@ -214,6 +248,7 @@ internal fun LocationMapScreen(
                 }
             },
             onPerson = { id ->
+                touched(UnifiedMapTouch.RAIL)
                 selectedId = id
                 panel = panel.backToCard()
                 pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
@@ -254,15 +289,12 @@ internal fun LocationMapScreen(
                 OwnLocationHandle(face = me.face, status = status, onOpen = { panel = OwnLocationPanel.CARD })
             }
             listShown -> MapPublicationsSheet(layer, openPublication)
-            plan.showsPersonSheet -> LocationMapSheet(
-                focusUserId = focusUserId,
+            plan.showsPersonSheet && selected != null -> LocationMapSheet(
                 displayName = displayName,
                 selected = selected,
-                updatedAtMillis = selected?.let { updatedAt[it.userId] },
+                updatedAtMillis = updatedAt[selected.userId],
                 own = me.point,
-                actions = selected?.let { personCardActions(it, actionsFor(it.userId), onClose) }
-                    ?: actionsFor(focusUserId)
-                    ?: LocationMapActions(),
+                actions = personCardActions(selected, actionsFor(selected.userId), onClose),
                 onDirections = { openDirections(context, it) },
                 onAuthorizeLocation = if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
                 onClose = onClose,
@@ -282,6 +314,8 @@ private fun SharedTransitionScope.MapStage(
     arrived: Boolean,
     style: SharedMapStyle,
     flight: LocationMapFlight?,
+    densityOpacity: Float,
+    peopleOpacity: Float,
     self: OwnMapPositionState,
     selfIsLive: Boolean,
     selfIsSelected: Boolean,
@@ -353,7 +387,7 @@ private fun SharedTransitionScope.MapStage(
                 Box(contentAlignment = Alignment.Center) {
                     LocationMapMarkers.carries(point, center = center, showsDensity = layer.showsDensity, own = own).forEach { carried ->
                         when (carried) {
-                            LocationMapMarker.DENSITY -> MapDensityLayer(layer, center, zoom, widthDp, heightDp, onTapMap)
+                            LocationMapMarker.DENSITY -> MapDensityLayer(layer, center, zoom, widthDp, heightDp, densityOpacity, onTapMap)
                             LocationMapMarker.OWN -> OwnPin(self.face, OwnPinBattery.of(self.battery), isLive = selfIsLive, isSelected = selfIsSelected, onOpen = onOpenMine)
                             LocationMapMarker.OTHERS -> {
                                 zoned[point]?.let { zone -> ZonePin(zone) { onOpenZone(zone) } }
@@ -370,6 +404,7 @@ private fun SharedTransitionScope.MapStage(
                             travels = pin.userId == focusUserId,
                             arrived = arrived,
                             onPress = { onSelect(pin.userId) },
+                            modifier = Modifier.alpha(peopleOpacity),
                         )
                     }
                 }

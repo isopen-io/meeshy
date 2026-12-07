@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,6 +69,7 @@ private const val MAX_ZONE_RADIUS_DP = 4_000f
  * LA DENSITÉ DES PUBLICATIONS (#21570), posée comme le premier marqueur de la carte, centré sur le centre de la vue : elle
  * suit donc la caméra au même pas que les tuiles et reste SOUS les épingles. Chaque cellule diffuse sa couleur en dégradé
  * radial sur trois quarts de cellule (iso `UnifiedMapDensityOverlay`, iOS) ; une cellule masquée se peint en gris neutre.
+ * L'[opacity] est celle du focus (#22645) : atténuée côté amis derrière des amis localisés, jamais nulle.
  */
 @Composable
 internal fun MapDensityLayer(
@@ -76,6 +78,7 @@ internal fun MapDensityLayer(
     zoom: Int,
     widthDp: Int,
     heightDp: Int,
+    opacity: Float,
     onTap: (GeoPoint) -> Unit,
 ) {
     val size = state.cellSize ?: return
@@ -90,7 +93,7 @@ internal fun MapDensityLayer(
             tapped(SlippyMap.panned(at.first, -dx.toDouble(), -dy.toDouble(), at.second))
         }
     }
-    Canvas(Modifier.requiredSize(widthDp.dp, heightDp.dp).then(touch)) {
+    Canvas(Modifier.requiredSize(widthDp.dp, heightDp.dp).alpha(opacity).then(touch)) {
         val (cx, cy) = SlippyMap.worldPixel(center, zoom)
         val reachDegrees = size.kilometers / KILOMETERS_PER_DEGREE * MapDensityDiffusion.REACH_IN_CELLS
         state.cells.forEach { cell ->
