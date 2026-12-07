@@ -39,8 +39,8 @@ fun FriendFlamePill(days: Int, modifier: Modifier = Modifier) {
     val number = remember(days, locale) { NumberFormat.getIntegerInstance(locale).format(days) }
     Row(
         modifier = modifier
-            .clearAndSetSemantics { }
             .testTag(FriendFlamePillTestTag)
+            .clearAndSetSemantics { }
             .background(MeeshyFriendRowColors.FlamePill, RoundedCornerShape(percent = 50))
             .padding(horizontal = 6.dp, vertical = 1.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),

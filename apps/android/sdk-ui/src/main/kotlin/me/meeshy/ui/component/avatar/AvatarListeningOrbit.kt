@@ -124,8 +124,8 @@ fun AvatarListeningOrbit(text: String, avatarSize: Dp, modifier: Modifier = Modi
     Canvas(
         modifier = modifier
             .requiredSize(AvatarListeningOrbitLayout.side(avatar).dp)
-            .clearAndSetSemantics { }
-            .testTag(AvatarListeningOrbitTestTag),
+            .testTag(AvatarListeningOrbitTestTag)
+            .clearAndSetSemantics { },
     ) {
         rotate(turn?.value ?: 0f) {
             glyphs.forEach { glyph ->

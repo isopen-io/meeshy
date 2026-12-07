@@ -422,8 +422,8 @@ private fun PreviewMap(friend: GeoPoint, me: GeoPoint?, avatar: @Composable () -
             .fillMaxWidth()
             .height(PREVIEW_MAP_HEIGHT)
             .clip(RoundedCornerShape(MeeshyRadius.lg))
-            .clearAndSetSemantics { }
-            .testTag(FriendPreviewMapTestTag),
+            .testTag(FriendPreviewMapTestTag)
+            .clearAndSetSemantics { },
     ) {
         val widthDp = maxWidth.value.toInt()
         val heightDp = maxHeight.value.toInt()
