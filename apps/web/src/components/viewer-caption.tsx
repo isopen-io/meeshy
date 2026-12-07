@@ -28,6 +28,18 @@ import { RichText } from './rich-text';
  */
 const LINK_REACHABLE = '[&_a]:pointer-events-auto';
 
+/**
+ * **UNE LÉGENDE PEUT-ELLE PORTER UN LIEN ?** (#21307, #19363) — le filtre bon
+ * marché qu'un lecteur (story, réel) passe AVANT de charger la carte d'un
+ * contenu à la demande : une légende sans adresse ne paie ni le module de la
+ * carte ni ses requêtes. Le tri fin (quel lien est un contenu) reste à
+ * `contentLinksIn`, dans le module chargé. Posé ici, chez la légende que les
+ * deux lecteurs montent déjà : il ne coûte aucun module de plus.
+ */
+const MAY_CARRY_LINK = /https?:\/\//i;
+
+export const mayCarryLink = (text: string): boolean => MAY_CARRY_LINK.test(text);
+
 const stopOnLink = (event: SyntheticEvent): void => {
   const target = event.target;
   if (target instanceof Element && target.closest('a') !== null) event.stopPropagation();

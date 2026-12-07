@@ -93,9 +93,7 @@ public fun ContentLinkCard(
     fallback: @Composable () -> Unit = {},
 ) {
     key(target) {
-        val initial = remember(cards) { cards.initial(target) }
-        val updates = remember(cards) { cards.states(target) }
-        val state by updates.collectAsStateWithLifecycle(initialValue = initial)
+        val state = contentLinkCardState(target, cards)
         val accentHex = remember(accent) { accent?.takeIf { it.isSpecified }?.toOpaqueHex() ?: DefaultCardAccentHex }
         when (val shown = state) {
             is ContentLinkCardState.Card -> if (!shown.card.postId.equals(excludedPostId, ignoreCase = true)) {
@@ -104,6 +102,19 @@ public fun ContentLinkCard(
             else -> ContentLinkCardPhase(shown, (target as? ContentLinkTarget.Content)?.type, modifier, fallback)
         }
     }
+}
+
+/**
+ * L'état d'une carte, servi du cache d'abord : ce que l'appareil sait à la première image, puis les mises à jour. À
+ * appeler sous un `key(target)` : la carte d'un autre lien repart de sa propre mémoire. Le lire dans la carte elle-même
+ * garde ses chargements hors de l'hôte (la liste des réels ne se recompose pas quand une carte arrive).
+ */
+@Composable
+internal fun contentLinkCardState(target: ContentLinkTarget, cards: ContentLinkCards): ContentLinkCardState {
+    val initial = remember(cards) { cards.initial(target) }
+    val updates = remember(cards) { cards.states(target) }
+    val state by updates.collectAsStateWithLifecycle(initialValue = initial)
+    return state
 }
 
 /** La carte montrée : mon état lu dans la mémoire des gestes, les commandes de la face, la feuille des spectateurs. */

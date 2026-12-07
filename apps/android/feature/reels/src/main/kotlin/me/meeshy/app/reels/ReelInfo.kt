@@ -51,6 +51,7 @@ import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
+import me.meeshy.ui.component.contentcard.CaptionContentCardScope
 import me.meeshy.ui.component.viewer.MediaCaptionOverlay
 import me.meeshy.ui.theme.MeeshySpacing
 import java.time.ZoneId
@@ -90,6 +91,7 @@ internal fun ReelInfo(
                 expanded = expanded,
                 onToggle = { expanded = !expanded },
                 trackedLinks = reel.trackedLinks,
+                contentCard = CaptionContentCardScope(ownerPostId = reel.id, linkSource = reel.captionOriginal),
             )
         }
         ReelMetaRow(
@@ -197,7 +199,8 @@ internal object ReelAuthorFigures {
 /**
  * La légende : la loi partagée des 30 → 15 mots, le rendu riche (liens, mentions, hashtags) et l'ombre
  * du [MediaCaptionOverlay] de `:sdk-ui`, la même que la story. En ligne dans la colonne du réel :
- * dépliée, bornée en hauteur et défilante, un toucher du texte bascule.
+ * dépliée, bornée en hauteur et défilante, un toucher du texte bascule. Le premier lien de contenu se montre en carte
+ * compacte sous le texte (#19363), élu sur la légende d'origine, jamais celle du réel lui-même.
  */
 @Composable
 private fun ReelCaptionText(
@@ -206,6 +209,7 @@ private fun ReelCaptionText(
     expanded: Boolean,
     onToggle: () -> Unit,
     trackedLinks: Map<String, String>?,
+    contentCard: CaptionContentCardScope,
 ) {
     Column(Modifier.fillMaxWidth().animateContentSize()) {
         MediaCaptionOverlay(
@@ -217,6 +221,7 @@ private fun ReelCaptionText(
             endInset = 0.dp,
             maxExpandedHeight = EXPANDED_CAPTION_MAX_HEIGHT,
             anchoredToParent = false,
+            contentCard = contentCard,
         )
         if (isTranslated) {
             Icon(
