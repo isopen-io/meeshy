@@ -1,0 +1,310 @@
+package me.meeshy.app.contacts.circles
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import me.meeshy.feature.contacts.R
+import me.meeshy.sdk.model.location.GeoPoint
+import me.meeshy.sdk.model.relation.SharedLocationCircle
+import me.meeshy.sdk.model.relation.SharedLocationFix
+import me.meeshy.sdk.model.relation.SharedLocationFreshness
+import me.meeshy.sdk.model.relation.SharedLocationPin
+import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.circles.levelIcon
+import me.meeshy.ui.component.circles.levelTitle
+import me.meeshy.ui.component.circles.tint
+import me.meeshy.ui.component.kit.MeeshyActionGrid
+import me.meeshy.ui.component.kit.MeeshyBadge
+import me.meeshy.ui.component.kit.MeeshyBadgeContent
+import me.meeshy.ui.component.kit.MeeshyBadgeKind
+import me.meeshy.ui.component.kit.MeeshyBadgeLeading
+import me.meeshy.ui.component.kit.MeeshyBadgeSize
+import me.meeshy.ui.component.kit.MeeshyBadgeSurface
+import me.meeshy.ui.component.kit.MeeshyLabeledAction
+import me.meeshy.ui.component.rememberPresence
+import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.theme.hexColor
+import me.meeshy.ui.R as UiR
+
+internal object PersonCardTags {
+    const val HEADER = "map.card.header"
+    const val CIRCLE = "map.card.circle"
+    const val MORE = "map.card.more"
+    const val DISTANCE = "map.card.distance"
+    const val AUTHORIZE = "map.card.authorize"
+    const val SIGNALS = "map.card.signals"
+    const val ACTIONS = "map.card.actions"
+
+    fun more(item: PersonCardMore): String = "map.card.more.${item.name.lowercase()}"
+}
+
+private const val AVATAR_DP = 48
+
+/**
+ * LA FICHE D'UNE PERSONNE SUR LA CARTE (#22517), iso `UnifiedMapPersonCard.swift` : qui (l'avatar du kit, le cercle) et
+ * ⋯ ; où et depuis quand ; à quelle distance de moi ; ce que le lien montre (déplacement, temps de partage restant) ; puis
+ * les actions sous le pouce — Appeler · Écrire · Talkie · Bring. Itinéraire et « Partager la mienne » vivent derrière ⋯.
+ * Ce qui est fermé est absent. L'heure qui passe se relit sans réseau ([rememberNowMillis]).
+ */
+@Composable
+@Suppress("LongParameterList")
+internal fun PersonLocationCard(
+    pin: SharedLocationPin,
+    updatedAtMillis: Long?,
+    own: GeoPoint?,
+    actions: LocationMapActions,
+    onDirections: (String) -> Unit,
+    onAuthorizeLocation: (() -> Unit)?,
+    nowMillis: Long = rememberNowMillis(),
+) {
+    val fix = own?.let { SharedLocationFix.of(it.latitude, it.longitude) }
+    val plan = PersonLocationSheetPlan.of(pin, updatedAtMillis, fix, nowMillis)
+    val layout = PersonCardLayout.of(actions)
+    val tint = pin.circle?.level?.tint() ?: MeeshyPalette.Indigo500
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PersonCardHeader(pin, plan, layout.more, actions, nowMillis, onDirections = { onDirections(plan.directionsUri) })
+        PersonCardDistanceLine(
+            distance = PersonCardLayout.distance(plan.distanceMeters, pin.precision, canAuthorize = onAuthorizeLocation != null),
+            tint = tint,
+            onAuthorize = onAuthorizeLocation,
+        )
+        PersonCardSignals(pin, plan, nowMillis, tint)
+        PersonCardActions(layout.actions, actions, tint)
+    }
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun PersonCardHeader(
+    pin: SharedLocationPin,
+    plan: PersonLocationSheetPlan,
+    more: List<PersonCardMore>,
+    actions: LocationMapActions,
+    nowMillis: Long,
+    onDirections: () -> Unit,
+) {
+    val name = pin.name ?: stringResource(R.string.circles_locations_someone)
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag(PersonCardTags.HEADER),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        MeeshyAvatar(
+            name = name,
+            size = AVATAR_DP.dp,
+            containerColor = hexColor(DynamicColorGenerator.colorForName(pin.userId)),
+            presence = rememberPresence(pin.userId),
+            imageUrl = pin.avatarUrl,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MeeshyTheme.tokens.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = whereAndWhen(pin, plan.freshness, nowMillis),
+                style = MaterialTheme.typography.bodySmall,
+                color = MeeshyTheme.tokens.textSecondary,
+                maxLines = 2,
+            )
+        }
+        pin.circle?.let { CircleBadge(it) }
+        MoreMenu(more, actions, onDirections)
+    }
+}
+
+/** « Quartier · mise à jour il y a 2 min » : la précision servie, puis la fraîcheur (iso `whereAndWhen`). */
+@Composable
+private fun whereAndWhen(pin: SharedLocationPin, freshness: SharedLocationFreshness?, nowMillis: Long): String {
+    val where = withMotion(pin, nowMillis, stringResource(precisionWordRes(pin.precision)))
+    val fresh = when (freshness) {
+        is SharedLocationFreshness.Live -> stringResource(R.string.location_map_fresh_live, freshness.secondsAgo)
+        is SharedLocationFreshness.Stale -> stringResource(R.string.location_map_fresh_stale, freshness.minutesAgo)
+        null -> null
+    }
+    return listOfNotNull(where, fresh).joinToString(" · ")
+}
+
+@Composable
+private fun CircleBadge(circle: SharedLocationCircle) {
+    MeeshyBadge(
+        content = MeeshyBadgeContent.Label("${levelIcon(circle.level, null)} ${levelTitle(circle.level, null)}"),
+        surface = MeeshyBadgeSurface.Outline,
+        tint = circle.level.tint(),
+        size = MeeshyBadgeSize.S28,
+        modifier = Modifier.testTag(PersonCardTags.CIRCLE),
+    )
+}
+
+@Composable
+private fun MoreMenu(more: List<PersonCardMore>, actions: LocationMapActions, onDirections: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(UiR.string.viewer_more)
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.testTag(PersonCardTags.MORE).semantics { contentDescription = label }) {
+            Icon(MeeshyIcons.MoreHorizontal, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            more.forEach { item ->
+                val onClick = when (item) {
+                    PersonCardMore.DIRECTIONS -> onDirections
+                    PersonCardMore.SHARE_MINE -> actions.onShareMine ?: return@forEach
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(moreTitleRes(item))) },
+                    leadingIcon = { Icon(moreIcon(item), contentDescription = null) },
+                    onClick = {
+                        open = false
+                        onClick()
+                    },
+                    modifier = Modifier.testTag(PersonCardTags.more(item)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonCardDistanceLine(distance: PersonCardDistance, tint: Color, onAuthorize: (() -> Unit)?) {
+    when (distance) {
+        is PersonCardDistance.Known -> Row(
+            modifier = Modifier.testTag(PersonCardTags.DISTANCE),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(MeeshyIcons.Directions, contentDescription = null, modifier = Modifier.size(16.dp), tint = MeeshyTheme.tokens.textPrimary)
+            Text(
+                text = stringResource(
+                    if (distance.isApproximate) R.string.location_map_distance_about else R.string.location_map_distance_from_me,
+                    formatDistance(distance.meters),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MeeshyTheme.tokens.textPrimary,
+            )
+        }
+        PersonCardDistance.Invite -> Row(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClick = { onAuthorize?.invoke() })
+                .testTag(PersonCardTags.AUTHORIZE),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(MeeshyIcons.LocationOff, contentDescription = null, modifier = Modifier.size(16.dp), tint = tint)
+            Text(
+                text = stringResource(R.string.location_map_authorize_distance),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = tint,
+            )
+        }
+        PersonCardDistance.Unknown -> Unit
+    }
+}
+
+/** Ce que le lien montre : le déplacement (servi et frais), puis le temps de partage restant, en alerte sous 15 %. */
+@Composable
+private fun PersonCardSignals(pin: SharedLocationPin, plan: PersonLocationSheetPlan, nowMillis: Long, tint: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag(PersonCardTags.SIGNALS),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val motion = pin.drawnMotion(nowMillis)
+        val icon = motion?.let(::motionIcon)
+        val word = motionWord(pin, nowMillis)
+        if (icon != null && word != null) {
+            MeeshyBadge(
+                content = MeeshyBadgeContent.Label(word),
+                leading = MeeshyBadgeLeading.Icon(icon),
+                surface = MeeshyBadgeSurface.Outline,
+                tint = tint,
+                size = MeeshyBadgeSize.S28,
+            )
+        }
+        if (!plan.window.isOver) {
+            MeeshyBadge(
+                content = MeeshyBadgeContent.Label(remainingText(plan.window)),
+                leading = MeeshyBadgeLeading.Icon(MeeshyIcons.Timer),
+                surface = MeeshyBadgeSurface.Outline,
+                kind = if (plan.isUrgent) MeeshyBadgeKind.Warn else MeeshyBadgeKind.Neutral,
+                tint = if (plan.isUrgent) null else tint,
+                size = MeeshyBadgeSize.S28,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PersonCardActions(order: List<PersonCardAction>, actions: LocationMapActions, tint: Color) {
+    if (order.isEmpty()) return
+    val call = stringResource(R.string.location_map_call)
+    val write = stringResource(R.string.location_map_write)
+    val tiles = buildList<PersonCardTile> {
+        order.forEach { action ->
+            when (action) {
+                PersonCardAction.CALL -> actions.onCall?.let { onCall ->
+                    add { size -> MeeshyLabeledAction(call, MeeshyIcons.Call, onClick = onCall, size = size, tint = tint) }
+                }
+                PersonCardAction.WRITE -> actions.onWrite?.let { onWrite ->
+                    add { size -> MeeshyLabeledAction(write, MeeshyIcons.Chat, onClick = onWrite, size = size, tint = tint) }
+                }
+                PersonCardAction.TALKIE -> actions.talkie?.let { add(it) }
+                PersonCardAction.BRING -> actions.bring?.let { add(it) }
+            }
+        }
+    }
+    MeeshyActionGrid(actions = tiles, modifier = Modifier.testTag(PersonCardTags.ACTIONS))
+}
+
+private fun precisionWordRes(precision: SharedLocationPrecision): Int = when (precision) {
+    SharedLocationPrecision.EXACT -> R.string.circles_locations_precision_exact
+    SharedLocationPrecision.NEIGHBORHOOD -> R.string.circles_locations_precision_neighborhood
+    SharedLocationPrecision.CITY -> R.string.circles_locations_precision_city
+}
+
+private fun moreTitleRes(item: PersonCardMore): Int = when (item) {
+    PersonCardMore.DIRECTIONS -> R.string.location_map_directions
+    PersonCardMore.SHARE_MINE -> R.string.location_map_share_mine
+}
+
+private fun moreIcon(item: PersonCardMore) = when (item) {
+    PersonCardMore.DIRECTIONS -> MeeshyIcons.Directions
+    PersonCardMore.SHARE_MINE -> MeeshyIcons.Location
+}
