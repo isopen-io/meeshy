@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
@@ -86,6 +87,29 @@ final class ComposerMentionBandTests: XCTestCase {
         XCTAssertEqual(sections.contacts.map(\.id), ["a", "b"])
     }
 
+    // MARK: - La teinte d'une chip est celle de la PERSONNE (retour porteur du 2026-12-07)
+
+    /// La chip se teinte de la couleur qui représente la personne ailleurs
+    /// (avatar, nom dans le fil : `DynamicColorGenerator.colorForName` du nom
+    /// affiché), jamais de celle de la conversation.
+    func test_tint_chip_estLaCouleurDeLaPersonne() {
+        let marie = MentionCandidate(id: "u1", username: "marie", displayName: "Marie", avatarURL: nil)
+        XCTAssertEqual(ComposerMentionChips.tint(for: marie), DynamicColorGenerator.colorForName("Marie"))
+    }
+
+    func test_tint_deuxPersonnes_deuxTeintes_quelleQueSoitLaConversation() {
+        let marie = MentionCandidate(id: "u1", username: "marie", displayName: "Marie", avatarURL: nil)
+        let paul = MentionCandidate(id: "u2", username: "paul", displayName: "Paul", avatarURL: nil)
+        XCTAssertNotEqual(ComposerMentionChips.tint(for: marie), ComposerMentionChips.tint(for: paul))
+    }
+
+    func test_chips_neLisentPlusLaCouleurDeLaConversation() throws {
+        let band = try source("Meeshy/Features/Main/Components/ComposerMentionBand.swift")
+        XCTAssertFalse(band.contains("accentColor: accentColor"), "l'avatar d'une chip porte la couleur de la personne")
+        XCTAssertFalse(band.contains("Color(hex: accentColor)"), "le verre d'une chip porte la couleur de la personne")
+        XCTAssertTrue(band.contains("Self.tint(for: candidate)"))
+    }
+
     // MARK: - Ce qu'écrit le (@) (repris du lot interrompu du 2026-12-06, décision 4 du 2026-12-07)
 
     func test_opening_champVide_ecritLArobase() {
@@ -157,7 +181,7 @@ final class ComposerMentionBandTests: XCTestCase {
     func test_laConversation_offreLesMentionsParLaBande() throws {
         let host = try source("Meeshy/Features/Main/Views/ConversationView+Composer.swift")
         let dock = try source("Meeshy/Features/Main/Views/ConversationView+ComposerDock.swift")
-        XCTAssertTrue(host.contains("mentionSource: .conversation(viewModel"))
+        XCTAssertTrue(host.contains(".conversation(viewModel, text: composerText"))
         XCTAssertFalse(dock.contains("MentionSuggestionOverlay("))
     }
 
@@ -167,5 +191,70 @@ final class ComposerMentionBandTests: XCTestCase {
         XCTAssertTrue(band.contains(".frame(minHeight: MeeshyControlSize.tapTarget)"))
         XCTAssertTrue(band.contains("composer.mention.row"))
         XCTAssertTrue(band.contains("composer.mention.door"))
+    }
+}
+
+/// **Le (@) s'offre sur tous les hôtes qui servent les mentions, et jamais
+/// ailleurs** (#22693, loi 8 de `docs/product/barre-de-saisie-vue-finale.md`) :
+/// chaque hôte qui tient un contrôleur de mentions le remet à la barre, et la
+/// liste s'ouvre dans la bande unique — plus dans un panneau à lui.
+@MainActor
+final class ComposerMentionHostsTests: XCTestCase {
+
+    private final class TextBox { var text: String; init(_ text: String) { self.text = text } }
+
+    private func source(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: iosRoot.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    func test_writingInto_pick_remplaceLeFragmentEnCoursParLaMention() {
+        let box = TextBox("Salut @Ma")
+        let controller = MentionComposerController(context: .composerDraft)
+        let source = ComposerMentionSource.writing(
+            into: Binding(get: { box.text }, set: { box.text = $0 }), controller: controller)
+
+        source.pick(MentionCandidate(id: "u1", username: "marie", displayName: "Marie", avatarURL: nil))
+
+        XCTAssertEqual(box.text, "Salut @marie ")
+        XCTAssertEqual(controller.draftMentions["marie"]?.id, "u1")
+    }
+
+    private static let servingHosts: [(composer: String, panelHost: String)] = [
+        ("Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift", "Meeshy/Features/Main/Views/FeedCommentsSheet.swift"),
+        ("Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift", "Meeshy/Features/Main/Views/PostDetailView.swift"),
+        ("Meeshy/Features/Main/Views/MediaReplyComposerBar.swift", "Meeshy/Features/Main/Views/MediaReplyComposerBar.swift"),
+        ("Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift",
+         "Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift"),
+    ]
+
+    func test_hotesQuiServentLesMentions_remettentLeurSourceALaBarre() throws {
+        for host in Self.servingHosts {
+            let composer = try source(host.composer)
+            XCTAssertTrue(composer.contains("mentionSource: .writing(into:"), "\(host.composer) : le (@) manque")
+        }
+    }
+
+    func test_hotesQuiServentLesMentions_nOuvrentPlusDeListeALeur() throws {
+        for host in Self.servingHosts {
+            let panelHost = try source(host.panelHost)
+            XCTAssertFalse(panelHost.contains("MentionSuggestionPanel("), "\(host.panelHost) : seconde liste")
+            XCTAssertFalse(panelHost.contains("MentionSuggestionOverlay("), "\(host.panelHost) : seconde liste")
+        }
+    }
+
+    func test_apercuDeConversation_nOffrePasLeArobase() throws {
+        let composer = try source("Meeshy/Features/Main/Views/ConversationView+Composer.swift")
+        XCTAssertTrue(composer.contains("mentionSource: previewMode ? nil : .conversation("),
+                      "l'aperçu d'une conversation (notification, aperçu tiré) ne sert pas les mentions")
+    }
+
+    func test_hotesSansMentions_nOntPasDeArobase() throws {
+        for path in ["Meeshy/Features/Contacts/ProfileQuickComposer.swift",
+                     "Meeshy/Features/Main/Components/ComposerBarPreviewLaunch.swift"] {
+            XCTAssertFalse(try source(path).contains("mentionSource"), "\(path) ne sert pas les mentions")
+        }
     }
 }

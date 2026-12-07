@@ -128,7 +128,7 @@ struct ComposerFieldBandContent<Options: View>: View {
                 options.transition(transition)
             case .mentions:
                 if let mentions {
-                    ComposerMentionChips(controller: mentions.controller, accentColor: mentions.accentColor,
+                    ComposerMentionChips(controller: mentions.controller,
                                          memberIds: memberIds, pick: mentions.pick)
                         .padding(.top, MeeshySpacing.xs)
                         .transition(transition)
