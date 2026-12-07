@@ -373,6 +373,8 @@ struct UniversalComposerBar: View {
     /// Le doigt sur la poignée du tiroir (#21963) : le tiroir le suit, la loi
     /// décide au relâcher. Non-`private` : lié depuis `+Attachments`.
     @State var panelHandle = ComposerPanelHandleTrack()
+    /// La détente du panneau d'ajout (#22694) : le (+) l'ouvre en compacte.
+    @State var panelDetent = ComposerPanelDetent.compact
     @State var currentLanguage: String = "fr"
 
     @State var attachments: [ComposerAttachment] = []
@@ -413,6 +415,7 @@ struct UniversalComposerBar: View {
     /// Caméra (#9736) et sticker (#14335) confiés par l'ENVIRONNEMENT : `commentMediaDoors` les pose sans toucher à l'appel.
     @Environment(\.composerCameraDoor) var environmentCameraDoor
     @Environment(\.composerStickerDoor) var environmentStickerDoor
+    @Environment(\.composerDrawerPages) var drawerPages // les onglets en ligne (#22694)
     var resolvedOnCamera: (() -> Void)? { onCamera ?? environmentCameraDoor?.open }
     var resolvedOnStickerPicker: (() -> Void)? { onRequestStickerPicker ?? environmentStickerDoor?.open }
     var resolvedStickerDrawer: StickerSheetDestination? { stickerDrawer ?? environmentStickerDoor?.drawer }
@@ -437,7 +440,9 @@ struct UniversalComposerBar: View {
     /// Les marges de la fenêtre qui porte la barre, la fenêtre clé en repli.
     var hostInsets: WindowInsets { WindowInsets(published: sceneSafeAreaInsets) }
 
-    var attachmentPanelHeight: CGFloat {
+    /// Les trois hauteurs du panneau (#22694) : compacte = la hauteur de repos
+    /// (le clavier), moyenne, grande — le composeur reste toujours visible.
+    var attachmentPanelDetents: ComposerPanelDetents {
         let keyboard = max(ownKeyboard.lastKnownHeight(host: hostKeyboard), 260)
         // Une largeur « regular » a un plancher plus haut pour la grille aérée des médias récents ; une largeur
         // compacte — iPhone, ou iPad en Slide Over / Split View étroit — garde celui qui montre deux rangées.
@@ -450,11 +455,14 @@ struct UniversalComposerBar: View {
             safeAreaTop: hostInsets.top,
             safeAreaBottom: hostInsets.bottom
         )
-        let expanded = ComposerLibraryHandoff.expandedHeight(resting: resting, windowHeight: hostWindowHeight)
-        guard isExpandingToLibrary else {
-            return resting + panelHandle.heightDelta(resting: resting, expanded: expanded)
-        }
-        return expanded
+        return ComposerPanelDetents(compact: resting, windowHeight: hostWindowHeight,
+                                    safeAreaTop: hostInsets.top, safeAreaBottom: hostInsets.bottom)
+    }
+
+    var attachmentPanelHeight: CGFloat {
+        let detents = attachmentPanelDetents
+        guard isExpandingToLibrary else { return panelHandle.height(from: panelDetent, in: detents) }
+        return ComposerLibraryHandoff.expandedHeight(resting: detents.height(panelDetent), windowHeight: hostWindowHeight)
     }
 
     // MARK: - Recording constants

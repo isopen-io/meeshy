@@ -1,88 +1,47 @@
 import CoreGraphics
 import Foundation
 
-/// Outcome d'un geste vertical relâché sur la poignée du panneau de pièces
-/// jointes, quand l'aperçu photothèque est monté en dessous.
-/// `nonisolated` : la cible infère `@MainActor` par défaut, et sans cette
-/// sortie explicite les tests synchrones non isolés ne peuvent ni appeler la loi
-/// ni comparer ses cas (même précédent que `RecentMediaSelection`).
-nonisolated enum ComposerPanelHandleOutcome: Equatable {
-    /// Swipe-up → ouvre la photothèque COMPLÈTE (picker système, onglets
-    /// Photos / Albums), en remplacement de l'échantillon de 40 médias récents. Même
-    /// destination que la tuile « + » du strip et que l'outil Média du composer
-    /// de story.
-    case openFullLibrary
-    /// Swipe-down → referme le panneau, comme le geste global du composer.
-    case closePanel
-    /// Geste insuffisant → rien.
-    case ignore
-}
-
-/// Loi pure de la poignée du panneau — source unique de vérité pour « que fait
-/// ce drag ». Aucune dépendance UI ; testée dans `ComposerPanelHandleLawTests`.
-///
-/// Même grammaire que [`MessageOverlayDragLaw`] : seuil de position OU vélocité
-/// projetée, chaque direction exigeant un signe strict de `translation` pour que
-/// les deux plages restent disjointes par construction. La projection permet au
-/// flick court d'aboutir : sur une poignée de 4 pt, exiger 44 pt de course
-/// franche rendrait le raccourci pénible.
+/// Seuils et plancher de la poignée du panneau d'ajout. La DÉCISION du
+/// relâcher appartient aux détentes (`ComposerPanelDetents.settle`, #22694) :
+/// tirer vers le haut fait grandir le panneau de détente en détente, tirer
+/// vers le bas le replie puis le referme. La photothèque complète ne s'ouvre
+/// plus par la poignée, seulement par « Toute la photothèque » (#22694). `nonisolated` : la cible infère `@MainActor` par défaut.
 nonisolated enum ComposerPanelHandleLaw {
     /// 44 pt : au-delà du bruit d'un tap, et c'est la cible tactile minimale des
     /// HIG — une distance que la main connaît déjà.
-    static let openThreshold: CGFloat = -44
     static let closeThreshold: CGFloat = 44
-    /// La translation prédite (position + vélocité projetée) compte double.
-    private static let predictionFactor: CGFloat = 2
     /// Le tiroir replié sous le doigt garde une rangée de vignettes : c'est
     /// aussi le plancher du panneau qui cède à son hôte (`ComposerPanelFrame`).
     static let minimumHeight: CGFloat = 96
-
-    static func outcome(translation: CGFloat, predicted: CGFloat) -> ComposerPanelHandleOutcome {
-        if translation <= openThreshold || (predicted <= openThreshold * predictionFactor && translation < 0) {
-            return .openFullLibrary
-        }
-        if translation >= closeThreshold || (predicted >= closeThreshold * predictionFactor && translation > 0) {
-            return .closePanel
-        }
-        return .ignore
-    }
 }
 
-/// **La poignée suit le doigt** (#21963) : pendant le geste, le tiroir grandit
-/// vers le haut ou se replie vers le bas sous le doigt ; au relâcher, la loi
-/// décide, et tout ce qui reste en deçà du seuil revient à zéro par le ressort
-/// du kit. Machine pure, comme `RecordingGestureTrack` pour le micro.
+/// **La poignée suit le doigt** (#21963, #22694) : pendant le geste, le panneau
+/// grandit ou se replie sous le doigt, 1 pour 1, image par image ; au
+/// relâcher, les détentes décident et le ressort du kit pose la hauteur.
+/// Machine pure, comme `RecordingGestureTrack` pour le micro.
 nonisolated struct ComposerPanelHandleTrack: Equatable, Sendable {
     private(set) var translation: CGFloat = 0
-
-    /// La part du chemin vers la décision, de -1 (ouvrir la photothèque) à 1
-    /// (refermer le tiroir) : 1 au seuil, jamais au-delà.
-    var progress: CGFloat {
-        min(max(translation / ComposerPanelHandleLaw.closeThreshold, -1), 1)
-    }
 
     mutating func drag(_ translation: CGFloat) {
         self.translation = translation
     }
 
-    /// Décide, puis rend la poignée à zéro : en deçà du seuil le tiroir revient
-    /// à sa hauteur, au-delà l'étirement ou la fermeture prend le relais.
-    mutating func release(translation: CGFloat, predicted: CGFloat) -> ComposerPanelHandleOutcome {
-        self.translation = 0
-        return ComposerPanelHandleLaw.outcome(translation: translation, predicted: predicted)
+    /// La hauteur sous le doigt : entre une rangée de vignettes et la grande détente.
+    func height(from detent: ComposerPanelDetent, in detents: ComposerPanelDetents) -> CGFloat {
+        let floor = min(ComposerPanelHandleLaw.minimumHeight, detents.compact)
+        return min(max(detents.height(detent) - translation, floor), detents.height(.large))
     }
 
-    /// Le système a repris le doigt : le tiroir reprend sa hauteur.
+    /// Décide, puis rend la poignée à zéro : la détente choisie prend le relais.
+    mutating func release(from detent: ComposerPanelDetent, translation: CGFloat, predicted: CGFloat,
+                          in detents: ComposerPanelDetents) -> ComposerPanelSettle {
+        self.translation = 0
+        return detents.settle(from: detent, translation: translation, predicted: predicted)
+    }
+
+    /// Le système a repris le doigt : le panneau reprend sa détente.
     mutating func interrupt() {
         translation = 0
-    }
-
-    /// Ce que le tiroir gagne (ou perd) sous le doigt : 1 pour 1, entre la
-    /// hauteur étirée de la photothèque et une rangée de vignettes.
-    func heightDelta(resting: CGFloat, expanded: CGFloat) -> CGFloat {
-        let shrink = max(resting - ComposerPanelHandleLaw.minimumHeight, 0)
-        let grow = max(expanded - resting, 0)
-        return min(max(-translation, -shrink), grow)
     }
 }
 

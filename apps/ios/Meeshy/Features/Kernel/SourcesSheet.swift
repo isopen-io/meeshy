@@ -22,41 +22,69 @@ struct SourcesSheet: View {
     }
 
     let onPick: ([URL]) -> Void
+    /// Monté EN LIGNE dans l'onglet Meeshy du panneau d'ajout (#22694) : sans
+    /// barre de navigation ; « Parcourir… » reste la seule feuille du système.
+    var inline = false
     @StateObject private var kernel = KernelVaultModel()
     @State private var source: Source = .scenes
     @State private var kernelVerdict = GatewayCapabilityMemory.shared.verdict(.kernel)
     @State private var importingFiles = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.meeshySheetClose) private var hostClose
 
     private var sources: [Source] {
         KernelEntryAvailability.sources(kernelVerdict, hasClient: kernel.isAvailable)
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                Picker(String(localized: "sources.title", defaultValue: "Sources"), selection: $source) {
-                    ForEach(sources) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .padding()
-                content.frame(maxHeight: .infinity)
-            }
-            .navigationTitle(String(localized: "sources.title", defaultValue: "Sources"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } }
-                // Le sélecteur de fichiers du système reste à un geste : la feuille remplace l'ancienne porte « Fichier ».
-                ToolbarItem(placement: .primaryAction) {
-                    Button { importingFiles = true } label: { Label(String(localized: "sources.files", defaultValue: "Fichiers"), systemImage: "folder") }
-                }
-            }
+        chrome
             .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { finish(urls) }
             }
+            .feedbackToastOverlay()
+            .task { kernelVerdict = await KernelEntryAvailability.resolve(hasClient: kernel.isAvailable) }
+    }
+
+    @ViewBuilder private var chrome: some View {
+        if inline {
+            VStack(spacing: 0) {
+                HStack(spacing: MeeshySpacing.sm) {
+                    sourcePicker
+                    Button { importingFiles = true } label: {
+                        Image(systemName: "folder")
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(String(localized: "sources.browseFiles", defaultValue: "Parcourir les fichiers"))
+                }
+                .padding(.horizontal, MeeshySpacing.md)
+                .padding(.vertical, MeeshySpacing.xs)
+                content.frame(maxHeight: .infinity)
+            }
+        } else {
+            NavigationStack {
+                VStack(spacing: 0) {
+                    sourcePicker.padding()
+                    content.frame(maxHeight: .infinity)
+                }
+                .navigationTitle(String(localized: "sources.title", defaultValue: "Sources"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { close() } }
+                    // Le sélecteur de fichiers du système reste à un geste : la feuille remplace l'ancienne porte « Fichier ».
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { importingFiles = true } label: { Label(String(localized: "sources.files", defaultValue: "Fichiers"), systemImage: "folder") }
+                    }
+                }
+            }
         }
-        .feedbackToastOverlay()
-        .task { kernelVerdict = await KernelEntryAvailability.resolve(hasClient: kernel.isAvailable) }
+    }
+
+    private var sourcePicker: some View {
+        Picker(String(localized: "sources.title", defaultValue: "Sources"), selection: $source) {
+            ForEach(sources) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
     }
 
     @ViewBuilder private var content: some View {
@@ -77,7 +105,13 @@ struct SourcesSheet: View {
     private func finish(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         onPick(urls)
-        dismiss()
+        guard !inline else { return }
+        close()
+    }
+
+    /// Une feuille se ferme ; un montage en ligne rend la main au panneau, jamais à l'écran qui le porte.
+    private func close() {
+        MeeshySheetClose.perform(host: hostClose, system: { dismiss() })
     }
 }
 
