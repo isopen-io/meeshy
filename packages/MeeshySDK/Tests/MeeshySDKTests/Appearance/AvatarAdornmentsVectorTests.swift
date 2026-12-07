@@ -47,8 +47,8 @@ struct AvatarAdornmentsVectorTests {
 
     private static var fixturesURL: URL {
         var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 { url.deleteLastPathComponent() }
-        return url.appendingPathComponent("shared/design/appearance/avatar-adornments-fixtures.json")
+        for _ in 0..<6 { url.deleteLastPathComponent() }
+        return url.appendingPathComponent("packages/shared/design/appearance/avatar-adornments-fixtures.json")
     }
 
     private static func load() throws -> [Case] {

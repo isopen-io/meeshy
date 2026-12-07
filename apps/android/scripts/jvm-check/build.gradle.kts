@@ -19,6 +19,7 @@ layout.buildDirectory.set(rootDir.resolve("../../build/jvm-check"))
 kotlin { jvmToolchain(21) }
 
 apply(from = rootDir.resolve("../../gradle/call-frames-catalogue.gradle.kts"))
+apply(from = rootDir.resolve("../../gradle/source-guard-inputs.gradle.kts"))
 
 // StreamingSeal porte encore sa fabrique Android Keystore (android.content.Context, tink.integration.android) :
 // il se compile et se teste par la CI (:core:crypto:testDebugUnitTest) tant que #13686 ne l'a pas scindé.

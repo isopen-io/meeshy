@@ -33,8 +33,8 @@ struct EntityBannerVectorTests {
 
     private static var fixturesURL: URL {
         var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 { url.deleteLastPathComponent() }
-        return url.appendingPathComponent("shared/design/appearance/entity-banner-fixtures.json")
+        for _ in 0..<6 { url.deleteLastPathComponent() }
+        return url.appendingPathComponent("packages/shared/design/appearance/entity-banner-fixtures.json")
     }
 
     private static func load() throws -> [Case] {
