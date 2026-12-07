@@ -29,10 +29,8 @@
           "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "context.more_options",
           "androidName": "context_more_options",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "androidName": "share_link_permission_messages",

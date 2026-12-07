@@ -14,7 +14,6 @@
     <string name="context_details">Detalhes</string>
     <string name="context_favorite">Favorito</string>
     <string name="context_invite_friends">Convidar meus amigos</string>
-    <string name="context_more_options">Mais opções</string>
     <string name="context_rename">Renomear</string>
     <string name="context_report">Denunciar</string>
     <string name="conversation_row_avatar_a11y_details">Detalhes de %1$s</string>

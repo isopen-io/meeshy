@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="context_more_options">Mais</string>
     <string name="share_link_permission_messages">Mensagens</string>
     <string name="share_link_permission_images">Imagens</string>
     <string name="share_link_permission_files">Arquivos</string>

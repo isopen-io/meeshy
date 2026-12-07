@@ -8,13 +8,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.annotation.StringRes
-import androidx.hilt.navigation.compose.hiltViewModel
+import android.widget.Toast
 import kotlinx.coroutines.launch
-import me.meeshy.app.chat.share.ShareToastViewModel
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.MimeTypeResolver
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.feedback.LocalFeedbackToastCenter
 import me.meeshy.ui.component.viewer.GalleryImageSaver
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 
@@ -54,13 +54,14 @@ internal fun rememberSaveMessageMedia(): (BubbleContent) -> Unit {
 internal fun rememberSaveToGallery(): (GallerySource?) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val toasts: ShareToastViewModel = hiltViewModel()
+    val toasts = LocalFeedbackToastCenter.current
     val haptics = rememberMeeshyHaptics()
     return remember(context, scope, toasts, haptics) {
         val announce = { saved: Boolean ->
             val feedback = SaveMediaFeedback.of(saved)
             if (saved) haptics.success() else haptics.error()
-            toasts.show(context.getString(feedback.message), feedback.kind)
+            val message = context.getString(feedback.message)
+            if (toasts != null) toasts.show(message, feedback.kind) else Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
         { source ->
             if (source == null || !GalleryImageSaver.isSupported) {
