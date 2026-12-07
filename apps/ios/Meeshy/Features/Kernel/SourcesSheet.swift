@@ -22,6 +22,8 @@ struct SourcesSheet: View {
     }
 
     let onPick: ([URL]) -> Void
+    /// Un élément du Kernel part EN MÉMOIRE : rien n'est écrit en clair ici.
+    let onKernelPick: (KernelPickedItem) -> Void
     /// Monté EN LIGNE dans l'onglet Meeshy du panneau d'ajout (#22694) : sans
     /// barre de navigation ; « Parcourir… » reste la seule feuille du système.
     var inline = false
@@ -39,10 +41,13 @@ struct SourcesSheet: View {
     var body: some View {
         chrome
             .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { finish(urls) }
+                if case .success(let urls) = result { delivery.files(urls) }
             }
             .feedbackToastOverlay()
             .task { kernelVerdict = await KernelEntryAvailability.resolve(hasClient: kernel.isAvailable) }
+            // Sortir de l'onglet Kernel, de la feuille ou de la page du panneau, c'est sortir du Kernel.
+            .adaptiveOnChange(of: source) { previous, _ in if previous == .kernel { kernel.leave() } }
+            .onDisappear { kernel.leave() }
     }
 
     @ViewBuilder private var chrome: some View {
@@ -89,12 +94,11 @@ struct SourcesSheet: View {
 
     @ViewBuilder private var content: some View {
         switch source {
-        case .scenes: SceneSourceView(onPick: finish, exits: exits)
-        case .conversations: ConversationSourceView(onPick: finish, exits: exits)
+        case .scenes: SceneSourceView(onPick: delivery.files, exits: exits)
+        case .conversations: ConversationSourceView(onPick: delivery.files, exits: exits)
         case .kernel:
-            KernelRootView(model: kernel, mode: .pick { item in
-                if let url = SourceFiles.write(item.data, name: item.name) { finish([url]) }
-            })
+            KernelRootView(model: kernel, mode: .pick(exit: KernelExitNotice(), delivery.kernelItem),
+                           onLeave: delivery.leaveKernel)
         }
     }
 
@@ -102,17 +106,38 @@ struct SourcesSheet: View {
         SourcesExits(browseFiles: { importingFiles = true })
     }
 
-    private func finish(_ urls: [URL]) {
-        guard !urls.isEmpty else { return }
-        onPick(urls)
-        guard !inline else { return }
-        close()
+    /// En ligne, un choix rejoint la zone et la page reste : le panneau ne se ferme pas.
+    private var delivery: SourcesDelivery {
+        SourcesDelivery(onPick: onPick, onKernelPick: onKernelPick, close: { if !inline { close() } }, show: { source = $0 })
     }
 
     /// Une feuille se ferme ; un montage en ligne rend la main au panneau, jamais à l'écran qui le porte.
     private func close() {
         MeeshySheetClose.perform(host: hostClose, system: { dismiss() })
     }
+}
+
+/// Ce que la feuille remet à son hôte. Un élément du Kernel part EN MÉMOIRE par
+/// `onKernelPick`, jamais comme fichier par `onPick` (#22449) ; « Annuler » du
+/// Kernel (N5) revient aux Scènes sans fermer l'hôte.
+struct SourcesDelivery {
+    let onPick: ([URL]) -> Void
+    let onKernelPick: (KernelPickedItem) -> Void
+    let close: () -> Void
+    let show: (SourcesSheet.Source) -> Void
+
+    func files(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        onPick(urls)
+        close()
+    }
+
+    func kernelItem(_ item: KernelPickedItem) {
+        onKernelPick(item)
+        close()
+    }
+
+    func leaveKernel() { show(.scenes) }
 }
 
 // MARK: - Ce que la feuille montre, selon ce qu'elle sait (#22098)
@@ -273,17 +298,8 @@ private struct SourcesSkeletonRows: View {
 }
 
 /// Fichiers temporaires remis à l'hôte (protection complète, effacés par le pipeline d'import).
+/// Rien du Kernel ne passe ici : ses éléments voyagent en mémoire (`SourcesDelivery.kernelItem`).
 nonisolated enum SourceFiles {
-    static func write(_ data: Data, name: String) -> URL? {
-        let url = destination(for: name)
-        do {
-            try data.write(to: url, options: [.atomic, .completeFileProtection])
-            return url
-        } catch {
-            return nil
-        }
-    }
-
     static func move(_ temporary: URL, name: String) -> URL? {
         let url = destination(for: name)
         do {

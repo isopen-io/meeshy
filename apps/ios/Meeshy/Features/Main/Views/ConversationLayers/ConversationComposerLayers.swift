@@ -112,7 +112,8 @@ struct ConversationComposerPickers: ViewModifier {
             }
             .sheet(isPresented: $composerState.showSourcesSheet,
                    onDismiss: { composerState.attachmentSheetOnScreen = false }) {
-                SourcesSheet { urls in onFileImport(.success(urls)) }
+                SourcesSheet(onPick: { urls in onFileImport(.success(urls)) },
+                             onKernelPick: { composerState.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) })
                     .onAppear { composerState.attachmentSheetOnScreen = true }
             }
             .adaptiveOnChange(of: composerState.selectedPhotoItems) { _, items in
@@ -133,7 +134,11 @@ struct ConversationComposerPickers: ViewModifier {
             case .contact:
                 return ComposerBarSlot.erase(ComposerContactsPage(tint: Color(hex: accentColor), onSelect: onContact,
                                                                   onSystemPicker: { composerState.wrappedValue.showContactPicker = true }))
-            case .meeshy: return ComposerBarSlot.erase(SourcesSheet(onPick: { onFileImport(.success($0)) }, inline: true))
+            case .meeshy:
+                return ComposerBarSlot.erase(SourcesSheet(
+                    onPick: { onFileImport(.success($0)) },
+                    onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) },
+                    inline: true))
             case .recents, .gallery, .files, .stickers, .emoji, .poll, .location: return nil
             }
         }
