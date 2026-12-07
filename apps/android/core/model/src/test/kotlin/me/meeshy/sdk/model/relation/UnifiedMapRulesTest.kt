@@ -61,7 +61,7 @@ class UnifiedMapRulesTest {
     // Toucher
 
     @Test
-    fun `toucher une zone dense ou une publication passe cote publications ; un ami ou le rail, cote amis`() {
+    fun `toucher une zone dense ou une publication passe cote publications, un ami ou le rail, cote amis`() {
         assertThat(UnifiedMapFocus.FRIENDS.after(UnifiedMapTouch.DENSE_ZONE)).isEqualTo(UnifiedMapFocus.PUBLICATIONS)
         assertThat(UnifiedMapFocus.FRIENDS.after(UnifiedMapTouch.PUBLICATION)).isEqualTo(UnifiedMapFocus.PUBLICATIONS)
         assertThat(UnifiedMapFocus.PUBLICATIONS.after(UnifiedMapTouch.PERSON)).isEqualTo(UnifiedMapFocus.FRIENDS)
@@ -87,7 +87,7 @@ class UnifiedMapRulesTest {
     }
 
     @Test
-    fun `le bouton de fond tourne : plan, satellite, relief, puis plan`() {
+    fun `le bouton de fond tourne, plan, satellite, relief, puis plan`() {
         assertThat(UnifiedMapStyle.STANDARD.next).isEqualTo(UnifiedMapStyle.SATELLITE)
         assertThat(UnifiedMapStyle.SATELLITE.next).isEqualTo(UnifiedMapStyle.RELIEF)
         assertThat(UnifiedMapStyle.RELIEF.next).isEqualTo(UnifiedMapStyle.STANDARD)
@@ -167,7 +167,7 @@ class UnifiedMapRulesTest {
     }
 
     @Test
-    fun `une personne sortie du rail rend la main a la premiere ; un rail vide ne rend personne`() {
+    fun `une personne sortie du rail rend la main a la premiere, un rail vide ne rend personne`() {
         assertThat(UnifiedMapRail.neighbor("sofia", listOf("awa", "leo"), UnifiedMapRail.Direction.NEXT)).isEqualTo("awa")
         assertThat(UnifiedMapRail.neighbor("sofia", listOf("awa", "leo"), UnifiedMapRail.Direction.PREVIOUS)).isEqualTo("awa")
         assertThat(UnifiedMapRail.neighbor(null, listOf("awa", "leo"), UnifiedMapRail.Direction.NEXT)).isEqualTo("awa")
@@ -195,7 +195,7 @@ class UnifiedMapRulesTest {
     }
 
     @Test
-    fun `un cercle sans personne localisee rend une liste vide ; un cercle non servi n'entre dans aucune`() {
+    fun `un cercle sans personne localisee rend une liste vide, un cercle non servi n'entre dans aucune`() {
         val people = listOf(located("awa", SharedLocationCircle.CLOSE, 48.8730), located("zoe", null, 48.8701))
         assertThat(UnifiedMapZonePeople.order(people, zone, SharedLocationCircle.BLOOD)).isEmpty()
         assertThat(UnifiedMapZonePeople.order(people, zone, SharedLocationCircle.CLOSE)).containsExactly("awa")
@@ -238,13 +238,13 @@ class UnifiedMapRulesTest {
     // Actions selon le lien
 
     @Test
-    fun `un Ami : appeler, ecrire, Bring ; pas de talkie`() {
+    fun `un Ami, appeler, ecrire, Bring, pas de talkie`() {
         val actions = UnifiedMapPersonActions.offered(SharedLocationCircle.FRIEND, isOffline = false, bringIsAvailable = true)
         assertThat(actions).containsExactly(UnifiedMapPersonAction.CALL, UnifiedMapPersonAction.WRITE, UnifiedMapPersonAction.BRING).inOrder()
     }
 
     @Test
-    fun `un Proche et un Sang : le talkie s'ajoute`() {
+    fun `un Proche et un Sang, le talkie s'ajoute`() {
         val all = listOf(UnifiedMapPersonAction.CALL, UnifiedMapPersonAction.WRITE, UnifiedMapPersonAction.TALKIE, UnifiedMapPersonAction.BRING)
         assertThat(UnifiedMapPersonActions.offered(SharedLocationCircle.CLOSE, isOffline = false, bringIsAvailable = true)).isEqualTo(all)
         assertThat(UnifiedMapPersonActions.offered(SharedLocationCircle.BLOOD, isOffline = false, bringIsAvailable = true)).isEqualTo(all)
@@ -263,7 +263,7 @@ class UnifiedMapRulesTest {
     }
 
     @Test
-    fun `hors ligne, seul ecrire reste : il part en file`() {
+    fun `hors ligne, seul ecrire reste, il part en file`() {
         assertThat(UnifiedMapPersonActions.offered(SharedLocationCircle.BLOOD, isOffline = true, bringIsAvailable = true))
             .containsExactly(UnifiedMapPersonAction.WRITE)
     }
@@ -278,7 +278,7 @@ class UnifiedMapRulesTest {
     private val masked = NearbyDensityCell(cellLat = 48.86, cellLng = 2.35, count = 0, byType = null)
 
     @Test
-    fun `une zone se nomme par son type dominant ; a egalite ou sous le seuil elle est melee`() {
+    fun `une zone se nomme par son type dominant, a egalite ou sous le seuil elle est melee`() {
         assertThat(MapDensity.dominant(cell(post = 2, reel = 6, story = 2), allKinds)).isEqualTo(PublicationKind.REEL)
         assertThat(MapDensity.dominant(cell(post = 3, reel = 3), allKinds)).isNull()
         assertThat(MapDensity.dominant(masked, allKinds)).isNull()
@@ -298,7 +298,7 @@ class UnifiedMapRulesTest {
     }
 
     @Test
-    fun `les onglets d'une zone : les publications d'abord, puis seulement les cercles qui ont quelqu'un`() {
+    fun `les onglets d'une zone, les publications d'abord, puis seulement les cercles qui ont quelqu'un`() {
         val tabs = UnifiedMapZoneTab.mounted(
             mapOf(
                 UnifiedMapZoneTab.FRIENDS to emptyList(),
