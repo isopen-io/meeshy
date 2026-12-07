@@ -23,10 +23,12 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalSavedStateRegistryOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.LocalOwnersProvider
 
 /**
  * Un écran racine tenu VIVANT sous le `NavHost` (#22566) : la liste des conversations. Sur iOS, la pile de navigation
@@ -78,29 +80,47 @@ internal fun KeptAliveHost(
     val visible by navController.visibleEntries.collectAsState()
     val layer = rememberGraphicsLayer()
     SideEffect { screen.layer = layer }
-    val entryId = KeptAlive.entryIdOf(backStack, screen) ?: return
-    val entry = backStack.last { it.id == entryId }
-    val shown = visible.any { it.id == entryId }
-    key(entryId) {
-        val holder = rememberSaveableStateHolder()
-        Box(
-            Modifier
-                .fillMaxSize()
-                .placedOnlyWhen(shown)
-                .then(if (shown) Modifier else Modifier.clearAndSetSemantics {})
-                .drawWithContent {
-                    layer.record { this@drawWithContent.drawContent() }
-                    if (!screen.mirrored) drawLayer(layer)
-                },
+    val entry = KeptAlive.entryIdOf(backStack, screen)?.let { id -> backStack.last { it.id == id } }
+    if (entry != null) {
+        key(entry.id) {
+            KeptAliveComposition(screen, layer, entry, shown = visible.any { it.id == entry.id }, content)
+        }
+    }
+}
+
+@Composable
+private fun KeptAliveComposition(
+    screen: KeptAliveScreen,
+    layer: GraphicsLayer,
+    entry: NavBackStackEntry,
+    shown: Boolean,
+    content: @Composable (NavBackStackEntry) -> Unit,
+) {
+    val holder = rememberSaveableStateHolder()
+    Box(
+        Modifier
+            .fillMaxSize()
+            .placedOnlyWhen(shown)
+            .then(if (shown) Modifier else Modifier.clearAndSetSemantics {})
+            .drawWithContent {
+                layer.record { this@drawWithContent.drawContent() }
+                if (!screen.mirrored) drawLayer(layer)
+            },
+    ) {
+        CompositionLocalProvider(
+            LocalViewModelStoreOwner provides entry,
+            LocalLifecycleOwner provides entry,
+            LocalSavedStateRegistryOwner provides entry,
         ) {
-            entry.LocalOwnersProvider(holder) { content(entry) }
+            holder.SaveableStateProvider(entry.id) { content(entry) }
         }
     }
 }
 
 /**
  * La destination de l'écran tenu vivant : elle dessine la couche de l'hôte, donc suit les transitions du `NavHost`.
- * Sans hôte, ou pour une autre entrée de la même route, elle compose [content] elle-même, comme avant.
+ * Sans hôte, ou pour une autre entrée de la même route, elle compose [content] elle-même, comme avant. Dépilée, elle
+ * dessine la dernière image de la liste pendant sa sortie au lieu de la recomposer.
  */
 @Composable
 internal fun KeptAliveSlot(
@@ -111,7 +131,7 @@ internal fun KeptAliveSlot(
     val screen = LocalKeptAliveScreen.current
     val backStack by navController.currentBackStack.collectAsState()
     val keptId = screen?.let { KeptAlive.entryIdOf(backStack, it) }
-    if (screen == null || keptId != entry.id) {
+    if (screen == null || (keptId != null && keptId != entry.id)) {
         content()
         return
     }

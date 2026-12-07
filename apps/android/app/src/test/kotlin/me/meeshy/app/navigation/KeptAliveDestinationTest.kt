@@ -134,6 +134,7 @@ class KeptAliveDestinationTest {
         compose.waitForIdle()
 
         assertThat(probe.disposals).isEqualTo(1)
+        assertThat(probe.compositions).isEqualTo(1)
         compose.onNodeWithText(OTHER_TEXT).assertExists()
     }
 
