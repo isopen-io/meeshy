@@ -1,0 +1,78 @@
+import SwiftUI
+
+// MARK: - Le vocabulaire du panneau
+
+/// Où le panneau d'ajout se pose : sous la barre de saisie, à la place du
+/// clavier, ou en feuille sur une scène (planche `panneau-d-ajout-vue-finale`,
+/// loi 1). Les deux sont le même panneau ; seule la feuille porte un titre et
+/// le verbe de l'hôte.
+public nonisolated enum MeeshyAddPanelPresentation: String, Sendable, Equatable, CaseIterable {
+    case embedded
+    case sheet
+}
+
+/// **Un onglet du panneau d'ajout** : une puce du kit (K04) qui glisse dans la
+/// rangée du bas, et la manière dont sa page se construit. `defersMount` : la
+/// page est lourde (une feuille entière, une grille de milliers d'éléments) et
+/// attend sa première visite, ou d'être la voisine d'un panneau posé.
+public nonisolated struct MeeshyAddPanelTab<ID: Hashable & Sendable>: Identifiable, Equatable, Sendable {
+    public let chip: MeeshyChip<ID>
+    public let defersMount: Bool
+
+    public var id: ID { chip.id }
+
+    public init(id: ID,
+                title: String,
+                systemImage: String? = nil,
+                accessibilityLabel: String? = nil,
+                defersMount: Bool = false) {
+        self.chip = MeeshyChip(id: id, title: title, systemImage: systemImage, accessibilityLabel: accessibilityLabel)
+        self.defersMount = defersMount
+    }
+}
+
+// MARK: - La loi du panneau
+
+/// **La loi du panneau d'ajout (K56)** : pure, sans écran. Lue par les trois
+/// plateformes depuis `docs/product/kit/K56-MeeshyAddPanel.vectors.json`.
+public nonisolated enum MeeshyAddPanelRule {
+
+    /// Un seul onglet servi : la page seule, sans rangée d'onglets.
+    public static func showsTabRow(tabCount: Int) -> Bool {
+        tabCount >= 2
+    }
+
+    /// L'onglet courant : celui que l'utilisateur a choisi s'il est encore
+    /// servi, sinon le premier (une porte qui se ferme ne laisse pas d'onglet mort).
+    public static func current<ID: Hashable>(chosen: ID?, order: [ID]) -> ID? {
+        guard let chosen, order.contains(chosen) else { return order.first }
+        return chosen
+    }
+
+    /// Une page se construit si elle est courante, déjà visitée ou légère ; une
+    /// page lourde se construit aussi comme VOISINE de la courante, une fois le
+    /// panneau posé (`settled`) et AVANT tout balayage : une page construite
+    /// pendant le défilement relançait la pagination, qui sautait un onglet.
+    public static func isMounted<ID: Hashable>(_ tab: ID,
+                                              current: ID?,
+                                              visited: Set<ID>,
+                                              settled: Bool,
+                                              order: [ID],
+                                              defersMount: Bool) -> Bool {
+        tab == current || visited.contains(tab) || !defersMount
+            || (settled && isNeighbour(tab, of: current, in: order))
+    }
+
+    /// Le verbe de l'hôte (« Poser (3) ») ne se montre qu'en feuille : sous la
+    /// barre, le choix rejoint la zone d'attachement et l'envoi reste celui de la barre.
+    public static func showsVerb(presentation: MeeshyAddPanelPresentation, hasVerb: Bool) -> Bool {
+        presentation == .sheet && hasVerb
+    }
+
+    private static func isNeighbour<ID: Hashable>(_ tab: ID, of current: ID?, in order: [ID]) -> Bool {
+        guard let current,
+              let here = order.firstIndex(of: current),
+              let there = order.firstIndex(of: tab) else { return false }
+        return abs(here - there) == 1
+    }
+}
