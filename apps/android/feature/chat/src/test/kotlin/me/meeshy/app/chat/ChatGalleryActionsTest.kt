@@ -139,4 +139,28 @@ class ChatGalleryActionsTest {
     fun `sans atelier, pas d'Imager`() {
         assertThat(port(clear, imaging = false).offer(0).imager).isFalse()
     }
+
+    @Test
+    fun `la video plein ecran porte les actions de la photo, sur sa propre piece`() {
+        val video = ApiMessageAttachment(id = "v1", mimeType = "video/mp4", fileUrl = "https://cdn.meeshy.me/v1.mp4")
+        val gestures = Gestures()
+        val port = ChatGalleryActions(
+            gallery = ConversationGallery.ofPiece(url = "https://cdn.meeshy.me/v1.mp4", messageId = "m3", attachmentId = "v1"),
+            carrierOf = { mapOf("m3" to carrier("m3", video))[it] },
+            state = ChatUiState(conversationId = "c1"),
+            clearance = ConversationClearance.CLEAR,
+            closure = null,
+            onPieceReact = { m, a, e -> gestures.reactions += Triple(m, a, e) },
+            startReply = { gestures.replies += it },
+            openForwardPiece = { m, a -> gestures.forwards += m to a },
+            openCard = null,
+        )
+
+        assertThat(MediaGalleryActions.rail(port.offer(0), canSave = false))
+            .containsExactly(MediaGalleryAction.REACT, MediaGalleryAction.REPLY, MediaGalleryAction.FORWARD).inOrder()
+        port.react(0, "🔥")
+        port.forward(0)
+        assertThat(gestures.reactions).containsExactly(Triple("m3", "v1", "🔥"))
+        assertThat(gestures.forwards).containsExactly("m3" to "v1")
+    }
 }
