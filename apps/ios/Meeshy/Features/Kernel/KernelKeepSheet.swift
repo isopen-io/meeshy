@@ -14,7 +14,8 @@ extension KernelIncoming {
         let name = request.suggestedFileName
             ?? KernelIncomingName.libraryItem(mimeType: mime, fileExtension: fileExtension, at: date, taken: [])
         return KernelIncoming(data: data, name: name, mimeType: mime, category: KernelCategory.inferred(fromMimeType: mime),
-                              thumbnail: KernelThumbnail.make(from: data, mimeType: mime), source: "conversation")
+                              thumbnail: KernelThumbnail.make(from: data, mimeType: mime),
+                              source: request.origin == .composed ? "publication" : "conversation")
     }
 }
 
@@ -110,6 +111,47 @@ struct KernelKeepSheet: View {
         HapticFeedback.success()
         FeedbackToastManager.shared.showSuccess(KernelKeepCopy.kept(in: category))
         dismiss()
+    }
+}
+
+/// **« Ajouter au Kernel » dans un « ⋯ » de plein écran** (#22453) — sous
+/// « Enregistrer », par le même portillon ; absent sur une pièce protégée, une
+/// scène composée (sans requête) ou quand le Kernel n'est pas disponible.
+struct KernelKeepMenuEntry: View {
+    let request: MediaSaveRequest?
+    let attachment: MessageAttachment?
+    let coordinator: MediaSaveCoordinator
+
+    static func offers(request: MediaSaveRequest?, attachment: MessageAttachment?, kernelAvailable: Bool) -> Bool {
+        guard request != nil, let attachment, !ComposableAttachment.isProtected(attachment) else { return false }
+        return kernelAvailable
+    }
+
+    var body: some View {
+        if let request, Self.offers(request: request, attachment: attachment, kernelAvailable: KernelEntryAvailability.offersKeep()),
+           coordinator.mayLeave(request.attachmentId) {
+            Button {
+                HapticFeedback.light()
+                Task { await coordinator.keepInKernel(request) }
+            } label: {
+                Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
+            }
+            .accessibilityLabel(MessageActionVerb.keepInKernel.label)
+        }
+    }
+}
+
+/// « Ajouter au Kernel » d'un menu de publication (G4) : absent sans action.
+struct KernelKeepMenuButton: View {
+    let action: (() -> Void)?
+
+    var body: some View {
+        if let action {
+            Button(action: action) {
+                Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
+            }
+            .accessibilityLabel(MessageActionVerb.keepInKernel.label)
+        }
     }
 }
 

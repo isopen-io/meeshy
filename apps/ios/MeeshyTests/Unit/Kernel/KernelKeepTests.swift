@@ -181,7 +181,72 @@ final class KernelKeepTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let menu = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/ConversationMediaGalleryView+Menu.swift"), encoding: .utf8)
-        XCTAssertTrue(menu.contains("keepCurrentInKernel()"))
-        XCTAssertTrue(menu.contains("KernelEntryAvailability.offersKeep()"))
+        XCTAssertTrue(menu.contains("KernelKeepMenuEntry(request: currentSaveRequest"))
+        XCTAssertTrue(menu.contains("mimeType: attachment.mimeType.isEmpty ? nil : attachment.mimeType"),
+                      "la requête du plein écran porte le type MIME : la catégorie se déduit juste")
+    }
+
+    func test_galleryEntry_offersOnlyAClearPiece_whenTheKernelIsAvailable() {
+        let request = MediaSaveRequest(kind: .image, origin: .transmitted, remoteURLString: "https://x/p1.jpg", attachmentId: "p1")
+        XCTAssertTrue(KernelKeepMenuEntry.offers(request: request, attachment: photo(), kernelAvailable: true))
+        XCTAssertFalse(KernelKeepMenuEntry.offers(request: request, attachment: photo(isViewOnce: true), kernelAvailable: true))
+        XCTAssertFalse(KernelKeepMenuEntry.offers(request: request, attachment: photo(isBlurred: true), kernelAvailable: true))
+        XCTAssertFalse(KernelKeepMenuEntry.offers(request: request, attachment: photo(), kernelAvailable: false))
+        XCTAssertFalse(KernelKeepMenuEntry.offers(request: nil, attachment: photo(), kernelAvailable: true))
+    }
+
+    // MARK: - G4 : le « ⋯ » d'une publication
+
+    private func imagePost(type: String = "POST") -> FeedPost {
+        let post: APIPost = JSONStub.decode("""
+        {"id":"6aa868a7d5f0ce06898b8301","type":"\(type)","content":"","createdAt":"2026-12-07T10:00:00.000Z",
+         "author":{"id":"68f33afa8ae497b2054c84d7","username":"auteur"},
+         "media":[{"id":"6aa868a7d5f0ce06898b8302","fileName":"plage.jpg","mimeType":"image/jpeg",
+                   "fileUrl":"https://cdn.meeshy.test/plage.jpg","order":0}]}
+        """)
+        return post.toFeedPost(preferredLanguages: [])
+    }
+
+    private func textPost() -> FeedPost {
+        let post: APIPost = JSONStub.decode("""
+        {"id":"6aa868a7d5f0ce06898b8303","type":"POST","content":"Bonjour","createdAt":"2026-12-07T10:00:00.000Z",
+         "author":{"id":"68f33afa8ae497b2054c84d7","username":"auteur"}}
+        """)
+        return post.toFeedPost(preferredLanguages: [])
+    }
+
+    func test_postKeep_offeredForThePostMedia_whenTheKernelIsAvailable() {
+        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        XCTAssertNotNil(PostSaveAction.keepInKernelAction(for: imagePost(), coordinator: coordinator, kernelAvailable: true))
+        XCTAssertNotNil(PostSaveAction.keepInKernelAction(for: imagePost(type: "REEL"), coordinator: coordinator, kernelAvailable: true))
+    }
+
+    func test_postKeep_absentWithoutKernel_withoutMedia_orBehindAClosedGate() {
+        let open = MediaSaveCoordinator(exitGate: .open)
+        XCTAssertNil(PostSaveAction.keepInKernelAction(for: imagePost(), coordinator: open, kernelAvailable: false))
+        XCTAssertNil(PostSaveAction.keepInKernelAction(for: textPost(), coordinator: open, kernelAvailable: true))
+        XCTAssertNil(PostSaveAction.keepInKernelAction(for: imagePost(), coordinator: MediaSaveCoordinator(), kernelAvailable: true))
+    }
+
+    func test_postKeep_isTaggedAsAPublication_andItsCategoryComesFromTheFile() {
+        let request = MediaSaveRequest(kind: .image, origin: .composed, remoteURLString: "https://cdn.meeshy.test/plage.jpg",
+                                       suggestedFileName: "plage.jpg")
+        let incoming = KernelIncoming.fromConversation(Data([0xFF, 0xD8]), request: request, fileExtension: "jpg", at: Date())
+        XCTAssertEqual(incoming.source, "publication")
+        XCTAssertEqual(incoming.category, .image)
+    }
+
+    func test_postMenus_offerKeepRightAfterSave() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let items = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Export/PostSaveMenuItems.swift"), encoding: .utf8)
+        XCTAssertTrue(items.contains("KernelKeepMenuButton(action: keepInKernel)"))
+        let reel = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/ReelFeedCard.swift"), encoding: .utf8)
+        XCTAssertTrue(reel.contains("KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post"))
+        XCTAssertTrue(items.contains("PostSaveAction.keepInKernelAction(for: $0, coordinator: coordinator)"))
+        let feed = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/FeedPostCard+Header.swift"), encoding: .utf8)
+        XCTAssertTrue(feed.contains("keepInKernel: PostSaveAction.keepInKernelAction(for: post, coordinator: saveCoordinator)"))
+        let detail = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/PostDetailView.swift"), encoding: .utf8)
+        XCTAssertTrue(detail.contains("post: displayPost, coordinator: mediaSaveCoordinator"))
     }
 }

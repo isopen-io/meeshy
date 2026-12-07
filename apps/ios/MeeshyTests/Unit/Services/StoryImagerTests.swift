@@ -304,7 +304,11 @@ final class StoryImagerTests: XCTestCase {
     func test_thePostDetail_offersImager_rightAfterSave() throws {
         try assertImagerFollows("\"feed.post.save\"", before: "feed.post.pin",
                                 in: "Meeshy/Features/Main/Views/PostDetailView.swift",
-                                calling: "imager: displayPost.flatMap { PostSaveAction.imagerAction(for: $0, coordinator: mediaSaveCoordinator) }")
+                                calling: "post: displayPost, coordinator: mediaSaveCoordinator")
+        let items = MyStoriesSourceCorpus.strippingComments(
+            try AppSourceGuard.unit("Meeshy/Features/Export/PostSaveMenuItems.swift"))
+        XCTAssertTrue(items.contains("imager: post.flatMap { PostSaveAction.imagerAction(for: $0, coordinator: coordinator) }"),
+                      "le détail déduit « Imager » de sa publication, par le portillon de son hôte")
     }
 
     func test_theGalleryScene_offersImager_rightAfterSave_andImagesTheOpenScene() throws {
