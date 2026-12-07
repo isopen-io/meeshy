@@ -295,7 +295,7 @@ private fun MeeshyDragTargetDisc(
     modifier: Modifier,
 ) {
     val effectiveTone = tone ?: LocalMeeshyGlassTone.current
-    val material = rememberDragTargetsMaterial(effectiveTone)
+    val material = rememberDragTargetsMaterial()
     val rest = remember(target, effectiveTone, material) {
         MeeshyDragTargetsRecipe.disc(target, isHot = false, tone = effectiveTone, material = material)
     }
@@ -372,7 +372,7 @@ private fun MeeshyDragTargetDisc(
 }
 
 @Composable
-private fun rememberDragTargetsMaterial(tone: MeeshyGlassTone): MeeshyGlassMaterial {
+private fun rememberDragTargetsMaterial(): MeeshyGlassMaterial {
     val backdrop = LocalGlassBackdrop.current
     val reduceTransparency = rememberReduceTransparency()
     val rendering = resolveGlassRendering(
@@ -380,5 +380,5 @@ private fun rememberDragTargetsMaterial(tone: MeeshyGlassTone): MeeshyGlassMater
         reduceTransparency = reduceTransparency,
         hasBackdrop = backdrop != null,
     )
-    return MeeshyGlassMaterial.resolve(tone = tone, rendering = rendering, reduceTransparency = reduceTransparency)
+    return MeeshyGlassMaterial.resolve(rendering = rendering, reduceTransparency = reduceTransparency)
 }
