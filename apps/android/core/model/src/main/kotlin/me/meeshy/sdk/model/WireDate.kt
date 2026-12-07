@@ -41,13 +41,71 @@ public object WireDate {
      * ou avec décalage. `null` pour tout le reste — une heure seule n'est pas une date, ni une
      * chaîne vide ou blanche. Une fraction plus fine que la milliseconde est arrondie vers le bas.
      */
-    public fun epochMillis(value: String?): Long? = instant(value)?.toEpochMilli()
+    public fun epochMillis(value: String?): Long? {
+        if (value.isNullOrBlank()) return null
+        return wireEpochMillis(value) ?: generalInstant(value)?.toEpochMilli()
+    }
 
     /** Même lecture que [epochMillis], rendue comme [Instant]. */
     public fun instant(value: String?): Instant? {
         if (value.isNullOrBlank()) return null
-        return runCatching { Instant.parse(value) }
+        return wireEpochMillis(value)?.let(Instant::ofEpochMilli) ?: generalInstant(value)
+    }
+
+    private fun generalInstant(value: String): Instant? =
+        runCatching { Instant.parse(value) }
             .recoverCatching { OffsetDateTime.parse(value).toInstant() }
             .getOrNull()
+
+    /**
+     * #22542 — la forme que la passerelle sert (`uuuu-MM-ddTHH:mm:ss[.f…]Z`), lue sans formateur : le fil
+     * relit des dates à chaque rangée composée et `Instant.parse` y coûtait cher. `null` dès que la chaîne
+     * s'écarte de cette forme ou nomme un jour qui n'existe pas : la lecture générale tranche alors.
+     */
+    private fun wireEpochMillis(value: String): Long? {
+        val length = value.length
+        if (length < 20 || value[length - 1] != 'Z') return null
+        if (value[4] != '-' || value[7] != '-' || value[10] != 'T' || value[13] != ':' || value[16] != ':') return null
+        val year = digits(value, 0, 4)
+        val month = digits(value, 5, 2)
+        val day = digits(value, 8, 2)
+        val hour = digits(value, 11, 2)
+        val minute = digits(value, 14, 2)
+        val second = digits(value, 17, 2)
+        if (year < 0 || month !in 1..12 || day < 1 || day > daysInMonth(year, month)) return null
+        if (hour !in 0..23 || minute !in 0..59 || second !in 0..59) return null
+        val millis = fractionMillis(value, length) ?: return null
+        val days = epochDay(year, month, day)
+        return ((days * 24 + hour) * 60 + minute) * 60_000L + second * 1_000L + millis
     }
+
+    private fun fractionMillis(value: String, length: Int): Long? {
+        if (length == 20) return 0L
+        val fraction = length - 21
+        if (value[19] != '.' || fraction !in 1..9) return null
+        if (digits(value, 20, fraction) < 0) return null
+        val head = minOf(fraction, 3)
+        return digits(value, 20, head).toLong() * POWERS[3 - head]
+    }
+
+    private val POWERS = longArrayOf(1L, 10L, 100L, 1_000L)
+
+    private fun digits(value: String, start: Int, count: Int): Int {
+        var result = 0
+        for (index in start until start + count) {
+            val digit = value[index] - '0'
+            if (digit !in 0..9) return -1
+            result = result * 10 + digit
+        }
+        return result
+    }
+
+    private fun daysInMonth(year: Int, month: Int): Int = when (month) {
+        2 -> if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) 29 else 28
+        4, 6, 9, 11 -> 30
+        else -> 31
+    }
+
+    private fun epochDay(year: Int, month: Int, day: Int): Long =
+        java.time.LocalDate.of(year, month, day).toEpochDay()
 }

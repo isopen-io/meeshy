@@ -261,7 +261,7 @@ export function registerInviteRoute(
       // `avatar` sur la ligne, aucune notification aux membres présents.
       // Seuls restent ici la réponse historique et ses codes d'erreur.
       if (conversation.isActive === false || conversation.closedAt) {
-        return sendError(reply, 410, 'Cette conversation est terminée');
+        return sendError(reply, 410, 'Cette conversation est terminée', { code: 'CONVERSATION_CLOSED' });
       }
 
       const socketManager = fastify.socketIOHandler?.getManager();

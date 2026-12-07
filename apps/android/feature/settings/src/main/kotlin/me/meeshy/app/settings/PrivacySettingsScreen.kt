@@ -221,6 +221,7 @@ private fun toggleSubtitle(toggle: PrivacyToggle): Int? = when (toggle) {
     PrivacyToggle.NOTIFY_CONTACTS_ON_RETURN -> R.string.settings_privacy_notify_contacts_on_return_subtitle
     PrivacyToggle.SHOW_READ_RECEIPTS -> R.string.privacy_read_receipts_subtitle
     PrivacyToggle.HIDE_PROFILE_FROM_SEARCH -> R.string.settings_privacy_hide_from_contact_search_subtitle
+    PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS -> R.string.settings_privacy_attach_city_to_publications_summary
     PrivacyToggle.ALLOW_CALLS_FROM_NON_CONTACTS -> R.string.settings_privacy_calls_non_contacts_subtitle
     else -> null
 }
@@ -253,6 +254,7 @@ private fun toggleLabel(toggle: PrivacyToggle): Int = when (toggle) {
     PrivacyToggle.SHOW_READ_RECEIPTS -> R.string.privacy_read_receipts
     PrivacyToggle.SHOW_TYPING_INDICATOR -> R.string.privacy_typing_indicator
     PrivacyToggle.HIDE_PROFILE_FROM_SEARCH -> R.string.settings_privacy_hide_from_contact_search
+    PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS -> R.string.settings_privacy_attach_city_to_publications
     PrivacyToggle.ALLOW_CALLS_FROM_NON_CONTACTS -> R.string.privacy_calls_non_contacts
     PrivacyToggle.SAVE_MEDIA_TO_GALLERY -> R.string.privacy_save_media
     PrivacyToggle.ALLOW_ANALYTICS -> R.string.privacy_analytics
@@ -266,6 +268,7 @@ private fun toggleIcon(toggle: PrivacyToggle): ImageVector = when (toggle) {
     PrivacyToggle.SHOW_READ_RECEIPTS -> Icons.Filled.DoneAll
     PrivacyToggle.SHOW_TYPING_INDICATOR -> Icons.Filled.MoreHoriz
     PrivacyToggle.HIDE_PROFILE_FROM_SEARCH -> Icons.Filled.Search
+    PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS -> Icons.Filled.LocationOn
     PrivacyToggle.ALLOW_CALLS_FROM_NON_CONTACTS -> Icons.Filled.Phone
     PrivacyToggle.SAVE_MEDIA_TO_GALLERY -> Icons.Filled.Download
     PrivacyToggle.ALLOW_ANALYTICS -> Icons.Filled.BarChart
@@ -274,7 +277,7 @@ private fun toggleIcon(toggle: PrivacyToggle): ImageVector = when (toggle) {
 
 private fun toggleColor(toggle: PrivacyToggle): Color = when (toggle) {
     PrivacyToggle.SHOW_ONLINE_STATUS, PrivacyToggle.SAVE_MEDIA_TO_GALLERY -> MeeshyPalette.Success
-    PrivacyToggle.NOTIFY_CONTACTS_ON_RETURN -> MeeshyPalette.TileTeal
+    PrivacyToggle.NOTIFY_CONTACTS_ON_RETURN, PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS -> MeeshyPalette.TileTeal
     PrivacyToggle.SHOW_LAST_SEEN, PrivacyToggle.ALLOW_ANALYTICS -> MeeshyPalette.Info
     PrivacyToggle.SHOW_READ_RECEIPTS -> MeeshyPalette.TileBlue
     PrivacyToggle.SHOW_TYPING_INDICATOR -> MeeshyPalette.TileSaffron

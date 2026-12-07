@@ -21,6 +21,7 @@ public data class SharedLocationPin(
     val deadlineMillis: Long,
     val motion: SharedLocationMotion? = null,
     val motionUntilMillis: Long = 0L,
+    val avatarUrl: String? = null,
 ) {
     /**
      * Le mouvement à dessiner maintenant (#20665) : pas immobile, et frais de moins de cinq minutes. L'épingle ne garde
@@ -61,6 +62,7 @@ public object SharedLocationsMap {
                 motion = SharedLocationMotion.drawn(entry.motion),
                 motionUntilMillis = SharedLocationMotion.drawn(entry.motion)
                     ?.let { entry.updatedAtMillis + SharedLocationMotion.FRESH_FOR_MILLIS } ?: 0L,
+                avatarUrl = people[userId]?.avatarUrl?.takeIf { it.isNotBlank() },
             )
         }.sortedWith(compareBy<SharedLocationPin>({ it.name == null }, { it.name?.lowercase() }, { it.userId }))
 

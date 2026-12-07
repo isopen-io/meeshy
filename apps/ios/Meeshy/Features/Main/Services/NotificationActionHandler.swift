@@ -66,6 +66,10 @@ final class NotificationActionHandler: NotificationActionHandling {
     private let stopBring: @MainActor (String) async -> Void
     /// #18738 — « Je vais bien » : l'action de « Tout va bien ? », ou le toucher de la bannière.
     private let answerWellness: @MainActor () async -> Void
+    /// « Tu as la charge ? » : Oui / Non depuis la bannière (REST, l'app ne s'ouvre pas), et le toucher qui présente
+    /// la modale de réponse au lieu d'ouvrir une fiche.
+    private let answerBatteryAsk: @MainActor (String, BatteryAskAnswer) async -> Void
+    private let presentBatteryAsk: @MainActor ([AnyHashable: Any]) async -> Void
     private let markReadThroughStore: @MainActor (String) async -> Bool
     let recordPendingRevocations: @MainActor ([String]) -> Void
     /// L'unique consommation du SDK, injectée pour que les tests l'observent :
@@ -194,6 +198,12 @@ final class NotificationActionHandler: NotificationActionHandling {
         awaitingReplyRules: NotificationReplyRegimeWait.Rules = .live,
         stopBring: @escaping @MainActor (String) async -> Void = { await BringCenter.shared.stopAndWait(bringId: $0) },
         answerWellness: @escaping @MainActor () async -> Void = { _ = await InactivityCheckCenter.shared.answerWellness() },
+        answerBatteryAsk: @escaping @MainActor (String, BatteryAskAnswer) async -> Void = {
+            _ = await BatteryAskCenter.live.answer(askId: $0, with: $1)
+        },
+        presentBatteryAsk: @escaping @MainActor ([AnyHashable: Any]) async -> Void = {
+            await BatteryAskCenter.live.present(pushUserInfo: $0)
+        },
         markReadThroughStore: @escaping @MainActor (String) async -> Bool = {
             await ConversationStore.shared.markReadDurably($0)
         },
@@ -206,6 +216,8 @@ final class NotificationActionHandler: NotificationActionHandling {
         self.recordPendingRevocations = recordPendingRevocations
         self.stopBring = stopBring
         self.answerWellness = answerWellness
+        self.answerBatteryAsk = answerBatteryAsk
+        self.presentBatteryAsk = presentBatteryAsk
         self.repliesAwaitingRegime = repliesAwaitingRegime
         self.awaitingReplyRules = awaitingReplyRules
         self.destinationGuard = destinationGuard
@@ -309,6 +321,8 @@ final class NotificationActionHandler: NotificationActionHandling {
 
         case MeeshyNotificationAction.wellnessOk.rawValue:
             await handleWellnessOk(payload)
+        case MeeshyNotificationAction.batteryAskYes.rawValue, MeeshyNotificationAction.batteryAskNo.rawValue:
+            await handleBatteryAskAnswer(actionIdentifier, payload: payload, userInfo: userInfo)
 
         case MeeshyNotificationAction.declineCall.rawValue:
             // Silent decline — no navigation. The VoIP layer handles the
@@ -330,6 +344,11 @@ final class NotificationActionHandler: NotificationActionHandling {
     /// #6999 — OUVRIR, c'est CONSOMMER ; la navigation d'ABORD, la consommation attend le `markAsRead` REST. Toucher
     /// « Tout va bien ? » (#18738), c'est déjà répondre « Je vais bien ».
     private func handleDefaultTap(_ payload: NotificationPayload, userInfo: [AnyHashable: Any]) async {
+        if userInfo["type"] as? String == BatteryContract.askNotificationType, isAddressedToActiveAccount(userInfo) {
+            await presentBatteryAsk(userInfo)
+            await consumeTapped(payload)
+            return
+        }
         openNotification(userInfo)
         guard isAddressedToActiveAccount(userInfo) else { return }
         if userInfo["type"] as? String == InactivityCheckContract.wellnessCheckNotificationType {
@@ -347,6 +366,17 @@ final class NotificationActionHandler: NotificationActionHandling {
     private func openAndConsume(_ payload: NotificationPayload, userInfo: [AnyHashable: Any]) async {
         openNotification(userInfo)
         guard isAddressedToActiveAccount(userInfo) else { return }
+        await consumeTapped(payload)
+    }
+
+    /// « Tu as la charge ? » — Oui / Non depuis la bannière : mon niveau part une fois, l'app ne s'ouvre pas. Une
+    /// notification d'un autre compte ne répond pas à sa place.
+    private func handleBatteryAskAnswer(_ identifier: String, payload: NotificationPayload,
+                                        userInfo: [AnyHashable: Any]) async {
+        guard isAddressedToActiveAccount(userInfo),
+              let answer = BatteryAskNotificationCategory.answer(forAction: identifier),
+              let askId = userInfo["askId"] as? String, !askId.isEmpty else { return }
+        await answerBatteryAsk(askId, answer)
         await consumeTapped(payload)
     }
 

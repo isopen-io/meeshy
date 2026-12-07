@@ -114,7 +114,7 @@ class PrivacyPreferencesTest {
     }
 
     @Test
-    fun sections_visibilityCategory_carriesItsSixToggles_inIosOrder() {
+    fun sections_visibilityCategory_carriesItsSevenToggles_inIosOrder() {
         val visibility = PrivacyCatalog.sections(PrivacyPreferences())
             .first { it.category == PrivacyCategory.VISIBILITY }
         assertThat(visibility.items.map { it.toggle }).containsExactly(
@@ -124,6 +124,7 @@ class PrivacyPreferencesTest {
             PrivacyToggle.SHOW_READ_RECEIPTS,
             PrivacyToggle.SHOW_TYPING_INDICATOR,
             PrivacyToggle.HIDE_PROFILE_FROM_SEARCH,
+            PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS,
         ).inOrder()
     }
 
@@ -240,8 +241,8 @@ class PrivacyPreferencesTest {
     // ---- Lot privacy-settings-iso ----
 
     @Test
-    fun catalog_hasThirteenToggles_theNotifyOnReturnOneReadsAndWritesItsField() {
-        assertThat(PrivacyToggle.entries).hasSize(13)
+    fun catalog_hasFourteenToggles_theNotifyOnReturnOneReadsAndWritesItsField() {
+        assertThat(PrivacyToggle.entries).hasSize(14)
         val closed = PrivacyCatalog.set(PrivacyPreferences(), PrivacyToggle.NOTIFY_CONTACTS_ON_RETURN, false)
         assertThat(closed.notifyContactsOnReturn).isFalse()
         assertThat(PrivacyCatalog.isEnabled(closed, PrivacyToggle.NOTIFY_CONTACTS_ON_RETURN)).isFalse()
@@ -299,6 +300,28 @@ class PrivacyPreferencesTest {
             PrivacyToggle.ALLOW_ANALYTICS,
         )
         assertThat(PrivacyInfoTopic.entries.map { it.name }).doesNotContain("READ_RECEIPTS")
+        assertThat(PrivacyCatalog.infoTopic(PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS)).isNull()
         assertThat(PrivacyCatalog.infoTopic(PrivacyToggle.ALLOW_ANALYTICS)).isEqualTo(PrivacyInfoTopic.ANALYTICS)
+    }
+
+    // ---- « Joindre ma ville à mes publications » ----
+
+    @Test
+    fun attachCity_isOptOut_writableAndVisible_andReadsWritesItsField() {
+        assertThat(PrivacyPreferences().attachCityToPublications).isTrue()
+        assertThat(PrivacyCatalog.isWritable(PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS)).isTrue()
+        assertThat(PrivacyCatalog.visibleToggles(PrivacyCategory.VISIBILITY)).contains(PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS)
+        val closed = PrivacyCatalog.set(PrivacyPreferences(), PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS, false)
+        assertThat(closed.attachCityToPublications).isFalse()
+        assertThat(closed.notifyContactsOnReturn).isTrue()
+        assertThat(PrivacyCatalog.isEnabled(closed, PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS)).isFalse()
+    }
+
+    @Test
+    fun codec_aBlockStoredBeforeAttachCity_decodesWithTheValueTrue() {
+        val decoded = privacyPreferencesFromStorage("""{"showOnlineStatus":false,"notifyContactsOnReturn":false}""")
+
+        assertThat(decoded.attachCityToPublications).isTrue()
+        assertThat(decoded.notifyContactsOnReturn).isFalse()
     }
 }

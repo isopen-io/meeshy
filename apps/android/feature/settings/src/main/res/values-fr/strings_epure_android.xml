@@ -85,6 +85,8 @@
     <string name="settings_packs_title">Boutique</string>
     <string name="settings_privacy_analytics_info">Mesure d\'usage anonyme : écrans ouverts, fonctionnalités utilisées, plantages. Jamais le contenu de vos messages, ni vos contacts.</string>
     <string name="settings_privacy_analytics_question">Que mesure l\'analytique ?</string>
+    <string name="settings_privacy_attach_city_to_publications">Joindre ma ville à mes publications</string>
+    <string name="settings_privacy_attach_city_to_publications_summary">Seule la ville part, jamais votre position précise.</string>
     <string name="settings_privacy_calls_non_contacts_info">Les autres voient que vous n\'acceptez que les appels de vos amis.</string>
     <string name="settings_privacy_calls_non_contacts_question">Les autres savent-ils que je refuse les appels ?</string>
     <string name="settings_privacy_calls_non_contacts_subtitle">Désactivé, seuls vos amis peuvent vous faire sonner.</string>

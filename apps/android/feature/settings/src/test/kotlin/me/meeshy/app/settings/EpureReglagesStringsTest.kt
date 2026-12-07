@@ -91,6 +91,7 @@ class EpureReglagesStringsTest {
             "encrypted_devices_orientation", "settings_privacy_online_status_subtitle",
             "settings_privacy_notify_contacts_on_return_subtitle", "settings_privacy_hide_from_contact_search_subtitle",
             "privacy_read_receipts_subtitle", "privacy_encryption_summary", "crash_reports_privacy", "about_tagline",
+            "settings_privacy_attach_city_to_publications_summary",
         )
         allLocales.forEach { locale ->
             val entries = Tree.entriesOf(locale)

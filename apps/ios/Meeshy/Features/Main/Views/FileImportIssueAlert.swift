@@ -27,6 +27,11 @@ extension ConversationComposerState {
         fileDoorAfterAlert = true
     }
 
+    /// « Annuler » ferme l'alerte et ne rouvre rien.
+    mutating func dismissFileImportIssue() {
+        fileImportIssue = nil
+    }
+
     /// L'alerte a quitté l'écran : la porte retenue s'ouvre, une fois, par la
     /// MÊME porte que la tuile — un invité restreint ne reçoit jamais le
     /// sélecteur sans filtre.
@@ -55,13 +60,16 @@ struct FileImportIssueAlert: ViewModifier {
 
     func body(content: Content) -> some View {
         let issue = composerState.presentedFileImportIssue(on: host)
+        // Seuls les boutons écrivent : la fermeture passe par l'un d'eux. Le setter d'`isPresented`
+        // réécrivait l'état ENTIER du composeur depuis sa copie du dernier rendu, APRÈS le bouton, et
+        // effaçait ainsi la porte que « Choisir un autre fichier » venait de retenir (#22103).
         content.alert(
             issue?.title ?? "",
-            isPresented: Binding(get: { issue != nil }, set: { if !$0 { composerState.fileImportIssue = nil } }),
+            isPresented: Binding(get: { issue != nil }, set: { _ in }),
             presenting: issue
         ) { _ in
             Button(FileImportIssue.chooseAnotherFile) { composerState.chooseAnotherFile() }
-            Button(String(localized: "common.cancel", bundle: .main), role: .cancel) {}
+            Button(String(localized: "common.cancel", bundle: .main), role: .cancel) { composerState.dismissFileImportIssue() }
         } message: { issue in
             Text(issue.message)
         }
@@ -118,9 +126,7 @@ enum PresentationSettling {
     }
 
     private static func presentationChain() -> [PresentationLink] {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
+        DeviceLayout.allVisibleWindows
             .flatMap { window in
                 sequence(first: window.rootViewController) { $0?.presentedViewController }.compactMap { $0 }
             }

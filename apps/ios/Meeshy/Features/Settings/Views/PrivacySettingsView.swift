@@ -42,6 +42,7 @@ struct PrivacySettingsView: View {
         VStack(spacing: MeeshySpacing.xxl + MeeshySpacing.xs) {
             visibilitySection
             locationSection
+            publicationsSection
             dataSection
             callsSection
             encryptionSection
@@ -123,6 +124,24 @@ struct PrivacySettingsView: View {
     /// des préférences applicatives, pas propres à une conversation.
     private var locationSection: some View {
         LocationSharingSettingsSection(accentColor: accentColor)
+    }
+
+    /// La VILLE d'origine des publications (spec « ville des publications » § 1, `privacy.attachCityToPublications`) : activée par
+    /// défaut, annoncée par les CGU. Coupée, l'app n'envoie rien et la passerelle ignore toute origine reçue.
+    private var publicationsSection: some View {
+        section(
+            title: String(localized: "settings.privacy.publications", defaultValue: "Publications", bundle: .main),
+            icon: "square.and.pencil",
+            color: MeeshyColors.tileBlueHex,
+            specs: [
+                ToggleSpec(
+                    id: "attachCity", icon: "building.2.fill",
+                    title: String(localized: "settings.privacy.attach_city", defaultValue: "Joindre ma ville à mes publications", bundle: .main),
+                    color: MeeshyColors.tileTealHex, keyPath: \.attachCityToPublications,
+                    summary: String(localized: "settings.privacy.attach_city.summary", defaultValue: "Seule la ville part, jamais votre position précise.", bundle: .main)
+                ),
+            ]
+        )
     }
 
     private var dataSection: some View {

@@ -85,6 +85,8 @@
     <string name="settings_packs_title">Shop</string>
     <string name="settings_privacy_analytics_info">Anonymous usage metrics: screens opened, features used, crashes. Never your message content or your contacts.</string>
     <string name="settings_privacy_analytics_question">What does analytics measure?</string>
+    <string name="settings_privacy_attach_city_to_publications">Attach my city to my posts</string>
+    <string name="settings_privacy_attach_city_to_publications_summary">Only the city is sent, never your exact location.</string>
     <string name="settings_privacy_calls_non_contacts_info">Others see that you only accept calls from friends.</string>
     <string name="settings_privacy_calls_non_contacts_question">Do others know I refuse calls?</string>
     <string name="settings_privacy_calls_non_contacts_subtitle">When off, only your friends can make your phone ring.</string>
