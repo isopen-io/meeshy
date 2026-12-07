@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
-import { decodeOwnSharedLocation, decodeSharedLocation, loadOwnSharedLocation, loadSharedLocations, sharedLocationsQueryOptions } from './shared-locations';
+import { decodeOwnSharedLocation, decodeSharedLocation, loadOwnSharedLocation, loadSharedLocations, requestSharedLocation, sharedLocationsQueryOptions } from './shared-locations';
 import { estClefNonPersistable, estClefSouveraine } from './souverain';
 import { apiResponseMayBeCached } from '@/lib/net/api-runtime-cache';
 import * as relationsEndpoints from '@meeshy/shared/api/endpoints/relations';
@@ -182,5 +182,41 @@ describe('MON partage, tel que la passerelle le sert (#18389)', () => {
 
   test('la relecture ne survit dans aucun cache disque du service worker', () => {
     expect(apiResponseMayBeCached(relationsEndpoints.locationsMine)).toBe(false);
+  });
+});
+
+describe('les partages finis et la demande de position (#22652)', () => {
+  const world = { minLongitude: -180, minLatitude: -90, maxLongitude: 180, maxLatitude: 90 };
+
+  test('le rattrapage du monde demande aussi les partages finis : qui, quand, son cercle — jamais une position', async () => {
+    const ended = [{ userId: '64b000000000000000000009', endedAt: '2026-11-08T09:00:00.000Z', circle: 'CLOSE', latitude: 1 }, { userId: '' }];
+    const { transport, requests } = fakeTransport({ ok: true, data: { items: [served()], ended } });
+    const snapshot = await sharedLocationsQueryOptions({ source: 'gateway', transport }, world, { includeEnded: true }).queryFn({});
+    expect(requests[0]?.path).toBe('/api/v1/relations/locations?bbox=-180,-90,180,90&include=ended');
+    expect(snapshot.items).toEqual([served()]);
+    expect(snapshot.ended).toEqual([{ userId: '64b000000000000000000009', endedAt: '2026-11-08T09:00:00.000Z', circle: 'CLOSE' }]);
+  });
+
+  test('sans la demande, rien ne change : la même adresse, aucun partage fini', async () => {
+    const { transport, requests } = fakeTransport({ ok: true, data: { items: [served()] } });
+    const snapshot = await sharedLocationsQueryOptions({ source: 'gateway', transport }, world).queryFn({});
+    expect(requests[0]?.path).toBe('/api/v1/relations/locations?bbox=-180,-90,180,90');
+    expect(snapshot.ended).toEqual([]);
+  });
+
+  test('« Redemander » et « Prolonger » partent vers l’émetteur, avec leur genre', async () => {
+    const { transport, requests } = fakeTransport({ ok: true, data: { requested: true } });
+    expect(await requestSharedLocation({ deps: { source: 'gateway', transport }, userId: '64b000000000000000000009', kind: 'reask' })).toBe('sent');
+    expect(requests[0]?.method).toBe('POST');
+    expect(requests[0]?.path).toBe('/api/v1/relations/64b000000000000000000009/location/request');
+    expect(requests[0]?.body).toEqual({ kind: 'reask' });
+  });
+
+  test('une demande trop tôt, refusée, hors ligne ou en échec se distingue', async () => {
+    const outcome = async (failure: ApiResult<unknown>) => requestSharedLocation({ deps: { source: 'gateway', transport: fakeTransport(failure).transport }, userId: 'u', kind: 'extend' });
+    expect(await outcome({ ok: false, status: 429, error: 'trop tôt' })).toBe('too-soon');
+    expect(await outcome({ ok: false, status: 403, error: 'refusé' })).toBe('forbidden');
+    expect(await outcome({ ok: false, status: 0, error: 'hors ligne' })).toBe('offline');
+    expect(await outcome({ ok: false, status: 500, error: 'panne' })).toBe('failed');
   });
 });
