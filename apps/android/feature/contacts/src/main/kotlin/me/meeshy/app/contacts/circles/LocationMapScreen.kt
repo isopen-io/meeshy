@@ -65,10 +65,12 @@ import me.meeshy.sdk.model.relation.UnifiedMapEntry
 import me.meeshy.sdk.model.relation.UnifiedMapViewers
 import me.meeshy.sdk.model.relation.UnifiedMapFocus
 import me.meeshy.sdk.model.relation.UnifiedMapLayer
+import me.meeshy.sdk.model.relation.UnifiedMapPersonTrace
 import me.meeshy.sdk.model.relation.UnifiedMapStyle
 import me.meeshy.sdk.model.relation.UnifiedMapTouch
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.accessibility.decorative
+import me.meeshy.ui.component.circles.tint
 import me.meeshy.ui.component.kit.MeeshyAvatarMorph
 import me.meeshy.ui.component.kit.MeeshyBadge
 import me.meeshy.ui.component.kit.MeeshyBadgeContent
@@ -188,6 +190,8 @@ internal fun LocationMapScreen(
     val plan = remember(pins, focusUserId, selectedId, focus, me.point, endedIds) {
         LocationMapStagePlan.of(pins, focusUserId, selectedId, focus, own = me.point, ended = endedIds)
     }
+    val cardsShown = plan.showsPersonSheet && layer.zone == null && (panel == null || panel == OwnLocationPanel.CARD)
+    val trace = remember(selected, cardsShown, me.point) { UnifiedMapPersonTrace.make(selected?.takeIf { cardsShown }, me.point) }
     var flight by remember { mutableStateOf<LocationMapFlight?>(null) }
     val fly: (GeoPoint) -> Unit = { point -> flight = LocationMapFlight(point, (flight?.token ?: 0) + 1) }
     LaunchedEffect(me.flight) { if (me.flight > 0) me.point?.let(fly) }
@@ -200,6 +204,8 @@ internal fun LocationMapScreen(
                 arrived = arrived,
                 style = style.tiles,
                 flight = flight,
+                trace = trace,
+                traceTint = selected?.circle?.level?.tint() ?: MeeshyPalette.Indigo500,
                 densityOpacity = plan.densityOpacity.toFloat(),
                 peopleOpacity = plan.peopleOpacity.toFloat(),
                 isOffline = layer.isOffline,
@@ -358,6 +364,8 @@ private fun SharedTransitionScope.MapStage(
     arrived: Boolean,
     style: SharedMapStyle,
     flight: LocationMapFlight?,
+    trace: UnifiedMapPersonTrace?,
+    traceTint: Color,
     densityOpacity: Float,
     peopleOpacity: Float,
     isOffline: Boolean,
@@ -408,7 +416,8 @@ private fun SharedTransitionScope.MapStage(
         val byPoint = remember(placed) { placed.toMap() }
         val pinned = remember(layer.pins) { layer.pins.associateBy { it.point } }
         val zoned = remember(layer.zonePins) { layer.zonePins.associateBy { it.point } }
-        val stage = remember(placed, pinned, zoned, own, center, layer.showsDensity) {
+        val showsTrace = trace != null
+        val stage = remember(placed, pinned, zoned, own, center, layer.showsDensity, showsTrace) {
             LocationMapMarkers.points(
                 center = center,
                 showsDensity = layer.showsDensity,
@@ -416,6 +425,7 @@ private fun SharedTransitionScope.MapStage(
                 publications = pinned.keys.toList(),
                 own = own,
                 people = placed.map { it.first },
+                showsTrace = showsTrace,
             )
         }
         val now = rememberNowMillis()
@@ -430,9 +440,10 @@ private fun SharedTransitionScope.MapStage(
             markers = stage,
             marker = { point ->
                 Box(contentAlignment = Alignment.Center) {
-                    LocationMapMarkers.carries(point, center = center, showsDensity = layer.showsDensity, own = own).forEach { carried ->
+                    LocationMapMarkers.carries(point, center = center, showsDensity = layer.showsDensity, own = own, showsTrace = showsTrace).forEach { carried ->
                         when (carried) {
                             LocationMapMarker.DENSITY -> MapDensityLayer(layer, center, zoom, widthDp, heightDp, densityOpacity, onTapMap)
+                            LocationMapMarker.TRACE -> trace?.let { PersonTraceLayer(it, center, zoom, widthDp, heightDp, traceTint) }
                             LocationMapMarker.OWN -> OwnPin(self.face, OwnPinBattery.of(self.battery), isLive = selfIsLive, isSelected = selfIsSelected, onOpen = onOpenMine)
                             LocationMapMarker.OTHERS -> {
                                 zoned[point]?.let { zone -> ZonePin(zone) { onOpenZone(zone) } }

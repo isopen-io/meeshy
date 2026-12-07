@@ -37,6 +37,7 @@ import me.meeshy.sdk.model.relation.SharedLocationFix
 import me.meeshy.sdk.model.relation.SharedLocationFreshness
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.UnifiedMapPersonRemaining
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
@@ -241,7 +242,10 @@ private fun PersonCardDistanceLine(distance: PersonCardDistance, tint: Color, on
     }
 }
 
-/** Ce que le lien montre : le déplacement (servi et frais), puis le temps de partage restant, en alerte sous 15 %. */
+/**
+ * Ce que le lien montre : le déplacement (servi et frais), puis le temps de partage restant (#22681, iso `remaining(now:)`),
+ * en alerte sous 15 % ; un partage échu ou sans échéance ne dit aucun temps.
+ */
 @Composable
 private fun PersonCardSignals(pin: SharedLocationPin, plan: PersonLocationSheetPlan, nowMillis: Long, tint: Color) {
     Row(
@@ -261,9 +265,9 @@ private fun PersonCardSignals(pin: SharedLocationPin, plan: PersonLocationSheetP
                 size = MeeshyBadgeSize.S28,
             )
         }
-        if (!plan.window.isOver) {
+        UnifiedMapPersonRemaining.of(pin.deadlineMillis, nowMillis)?.let { window ->
             MeeshyBadge(
-                content = MeeshyBadgeContent.Label(remainingText(plan.window)),
+                content = MeeshyBadgeContent.Label(remainingText(window)),
                 leading = MeeshyBadgeLeading.Icon(MeeshyIcons.Timer),
                 surface = MeeshyBadgeSurface.Outline,
                 kind = if (plan.isUrgent) MeeshyBadgeKind.Warn else MeeshyBadgeKind.Neutral,
