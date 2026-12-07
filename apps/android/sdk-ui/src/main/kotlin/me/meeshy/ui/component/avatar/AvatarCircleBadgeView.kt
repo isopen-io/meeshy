@@ -84,10 +84,10 @@ internal fun AvatarCircleBadgeGlyph(level: RelationLevel, layout: AvatarBadgeLay
         contentAlignment = Alignment.Center,
         modifier = modifier
             .avatarBadge(frame)
+            .clearAndSetSemantics { testTag = AvatarCircleBadgeTestTag }
             .background(MeeshyTheme.tokens.backgroundPrimary, CircleShape)
             .padding(layout.rim.dp)
-            .background(MeeshyPalette.Indigo500, CircleShape)
-            .clearAndSetSemantics { testTag = AvatarCircleBadgeTestTag },
+            .background(MeeshyPalette.Indigo500, CircleShape),
     ) {
         Icon(
             imageVector = level.circleBadgeIcon(),
