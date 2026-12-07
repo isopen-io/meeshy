@@ -5,13 +5,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.FriendRequest
@@ -128,8 +132,15 @@ class FriendsTabTest {
     fun `each section title carries its count, like the kit header of iOS (#22117)`() {
         show(withPending, suggesting("zoe"), friends = listOf(friend("carl"), friend("dina")))
 
-        compose.onNode(hasContentDescription("Friends, 2") and isHeading()).assertExists()
-        compose.onNode(hasContentDescription("$PENDING_SUBTITLE, 1") and isHeading()).assertExists()
+        val friendsTitle = hasContentDescription("Friends, 2") and isHeading()
+        val pendingTitle = hasContentDescription("$PENDING_SUBTITLE, 1") and isHeading()
+        compose.onNode(friendsTitle).assertExists()
+        // Deux amis posent deux lettres de l'index (C1) : « En attente » passe sous le pli de l'écran Robolectric
+        // (320 × 470 dp), et une LazyColumn ne compose pas ce qui est hors de l'écran. La liste (la seule à défiler
+        // verticalement, le rail défile en largeur) y descend d'abord.
+        val list = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        compose.onNode(list).performScrollToNode(pendingTitle)
+        compose.onNode(pendingTitle).assertExists()
     }
 
     @Test
