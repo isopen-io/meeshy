@@ -7,6 +7,10 @@ import {
 } from './messageRemovalEffects';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
 import { DELETED_ACCOUNT_DISPLAY_NAME } from './deletedAccountDisplayName';
+import {
+  broadcastMessageMutation,
+  type MessageMutationManager,
+} from '../../socketio/broadcastMessageMutation';
 
 const log = enhancedLogger.child({ module: 'anonymizeDeletedAccountMessages' });
 
@@ -66,6 +70,13 @@ export interface AnonymizeDeletedAccountMessagesOptions {
   batchSize?: number;
   /** Injecté par les tests ; en production c'est `AttachmentService`. */
   attachmentRemover?: DeletedAccountMessageAttachmentRemover;
+  /**
+   * Le manager Socket.IO qui annonce chaque retrait aux appareils déjà
+   * ouverts (#19575). Résolu par l'appelant AU MOMENT de la purge : il naît
+   * après le service de maintenance. Absent, la base est anonymisée sans que
+   * rien ne soit annoncé — les clients se rattrapent à la relecture.
+   */
+  manager?: MessageMutationManager | null;
 }
 
 export { DELETED_ACCOUNT_DISPLAY_NAME };
@@ -80,12 +91,53 @@ interface DeletedAccountMessageRow {
   attachments: Array<{ id: string; mimeType: string | null }>;
 }
 
+/**
+ * L'annonce du retrait, par l'unité que les autres transports de mutation
+ * partagent (`broadcastMessageMutation` : room, ligne de liste, pastille de
+ * non-lus, file hors ligne) — jumelle de `ExpiredMessagesCleanupService`.
+ *
+ * Sans elle, la destruction n'existait qu'en base : GRDB, Room et le cache de
+ * requêtes du web ne retirent un message que sur `message:deleted`, et en
+ * cache-first la relecture qui les rattraperait peut ne jamais venir (#19575).
+ * `message:deleted` plutôt que `message:expired` : la purge est un retrait
+ * définitif de l'auteur, pas l'échéance d'un minuteur posé à l'envoi.
+ *
+ * La charge ne porte que les identifiants et l'horodatage — jamais le contenu
+ * effacé. `actorUserId` est le compte purgé : il n'a plus d'appareil, donc
+ * l'exclusion d'acteur de la file ne retire personne. `authorId` est le
+ * `Participant.id`, que l'exclusion de la pastille apparie.
+ */
+async function announceRemoval(
+  prisma: PrismaClient,
+  manager: MessageMutationManager | null | undefined,
+  message: DeletedAccountMessageRow,
+  userId: string,
+  deletedAt: Date,
+): Promise<void> {
+  await broadcastMessageMutation({
+    prisma,
+    manager,
+    conversationId: message.conversationId,
+    actorUserId: userId,
+    eventType: 'deleted',
+    authorId: message.senderId,
+    messageId: message.id,
+    payload: {
+      messageId: message.id,
+      conversationId: message.conversationId,
+      deletedAt: deletedAt.toISOString(),
+    },
+    onError: (err) => log.warn('deleted-account message broadcast failed', { messageId: message.id, err }),
+  });
+}
+
 async function anonymizeOne(
   prisma: PrismaClient,
   message: DeletedAccountMessageRow,
   userId: string,
   attachmentRemover: DeletedAccountMessageAttachmentRemover,
   announcer: RetractedNotificationAnnouncer | undefined,
+  manager: MessageMutationManager | null | undefined,
 ): Promise<boolean> {
   // Les fichiers d'abord — même ordre et même raison qu'`ExpiredMessagesCleanupService` :
   // si l'écriture qui suit échoue, la ligne garde `deletedAt` nul et la
@@ -99,6 +151,7 @@ async function anonymizeOne(
     );
   }
 
+  const deletedAt = new Date();
   try {
     await prisma.message.update({
       where: { id: message.id },
@@ -107,7 +160,7 @@ async function anonymizeOne(
         encryptedContent: null,
         translations: null,
         metadata: null,
-        deletedAt: new Date(),
+        deletedAt,
       },
     });
   } catch (err) {
@@ -135,6 +188,15 @@ async function anonymizeOne(
     // filet ne couvre que l'imprévu. Le contenu est détruit — c'est
     // l'invariant qui compte, et il ne se défait pas.
     log.warn('deleted-account message removal effects failed', { messageId: message.id, err });
+  }
+
+  // APRÈS l'écriture et ses effets : un client qui recharge sur l'événement ne
+  // doit pas retrouver la ligne qu'on vient de lui dire retirée. Best-effort,
+  // jamais bloquant : la base est déjà anonymisée, et c'est l'invariant.
+  try {
+    await announceRemoval(prisma, manager, message, userId, deletedAt);
+  } catch (err) {
+    log.warn('deleted-account message announce failed', { messageId: message.id, err });
   }
 
   return true;
@@ -198,7 +260,7 @@ export async function anonymizeMessagesOfDeletedAccount(
       if (batch.length === 0) break;
 
       for (const message of batch) {
-        const ok = await anonymizeOne(prisma, message, userId, attachmentRemover, announcer);
+        const ok = await anonymizeOne(prisma, message, userId, attachmentRemover, announcer, options.manager);
         if (ok) {
           anonymized += 1;
         } else {

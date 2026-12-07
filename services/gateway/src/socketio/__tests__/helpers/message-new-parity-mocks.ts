@@ -103,6 +103,7 @@ jest.mock('../../../services/MaintenanceService', () => ({
       setIsCurrentlyConnected: jest.fn(),
       setSessionRevoker: jest.fn(),
       setShareLinkRevocationLive: jest.fn(),
+      setMessageMutationManager: jest.fn(),
     };
     return mockMaintenanceServiceInstance;
   }),

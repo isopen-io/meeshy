@@ -820,8 +820,35 @@ describe('processAccountDeletionRequests — la fin de période de grâce coupe 
 
     await sweepDeletions(sut);
 
-    expect(anonymizeMessagesOfDeletedAccount).toHaveBeenNthCalledWith(1, prisma, 'user-a');
-    expect(anonymizeMessagesOfDeletedAccount).toHaveBeenNthCalledWith(2, prisma, 'user-b');
+    expect(anonymizeMessagesOfDeletedAccount).toHaveBeenNthCalledWith(1, prisma, 'user-a', expect.any(Object));
+    expect(anonymizeMessagesOfDeletedAccount).toHaveBeenNthCalledWith(2, prisma, 'user-b', expect.any(Object));
+  });
+
+  // #19575 — la purge annonce chaque message retiré aux appareils déjà ouverts :
+  // le manager Socket.IO naît après ce service, il est donc injecté et résolu À
+  // L'APPEL, jamais capturé.
+  it("remet à l'anonymisation le manager résolu AU MOMENT de la purge, pour qu'elle annonce les retraits", async () => {
+    const prisma = makePrisma();
+    prisma.accountDeletionRequest.findMany.mockResolvedValueOnce([expiredRequest('req-a', 'user-a')]);
+    const manager = { getIO: jest.fn(), enqueueOfflineMessageMutation: jest.fn() };
+    let live: typeof manager | null = null;
+    const sut = new MaintenanceService(prisma as any, attachmentService as any);
+    sut.setMessageMutationManager(() => live);
+    live = manager;
+
+    await sweepDeletions(sut);
+
+    expect(anonymizeMessagesOfDeletedAccount).toHaveBeenCalledWith(prisma, 'user-a', { manager });
+  });
+
+  it("sans manager injecté, la purge anonymise sans rien annoncer", async () => {
+    const prisma = makePrisma();
+    prisma.accountDeletionRequest.findMany.mockResolvedValueOnce([expiredRequest('req-a', 'user-a')]);
+    const sut = new MaintenanceService(prisma as any, attachmentService as any);
+
+    await sweepDeletions(sut);
+
+    expect(anonymizeMessagesOfDeletedAccount).toHaveBeenCalledWith(prisma, 'user-a', { manager: undefined });
   });
 
   it("une transaction qui échoue n'anonymise PAS les messages de ce compte", async () => {

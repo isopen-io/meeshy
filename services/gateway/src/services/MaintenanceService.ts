@@ -23,6 +23,7 @@ import { runDailySoundFilePurge } from './posts/soundPurge';
 import { deactivateCommunityMembershipsOfDeletedAccount } from './deactivateDeletedAccountCommunityMemberships';
 import { communityMemberAnnouncerOverIO } from './community-member-broadcast';
 import { cleanupExpiredData as sweepExpiredData, type ShareLinkRevocationLive } from './cleanupExpiredData';
+import type { MessageMutationManager } from '../socketio/broadcastMessageMutation';
 import {
   RECIPIENT_LANG_SELECT,
   recipientDateLocale,
@@ -60,6 +61,12 @@ export class MaintenanceService {
    * balayage journalier (#10440). Injecté par le manager, résolu à l'appel.
    */
   private shareLinkRevocationLive: ShareLinkRevocationLive = {};
+  /**
+   * Le manager Socket.IO par lequel la purge d'un compte annonce chaque
+   * message anonymisé aux appareils déjà ouverts (#19575). Résolu à l'appel :
+   * il naît après ce service.
+   */
+  private resolveMessageMutationManager: () => MessageMutationManager | null | undefined = () => undefined;
   private lastDailyCleanup: Date | null = null;
 
   private emailService?: EmailService;
@@ -116,6 +123,17 @@ export class MaintenanceService {
    */
   setShareLinkRevocationLive(live: ShareLinkRevocationLive): void {
     this.shareLinkRevocationLive = live;
+  }
+
+  /**
+   * Injecter le manager qui diffuse les retraits de messages (`message:deleted`
+   * par `broadcastMessageMutation`) — celui que la purge d'un compte supprimé
+   * utilise pour que les caches des autres participants cessent d'afficher le
+   * contenu anonymisé (#19575). Même origine et même résolution paresseuse que
+   * les capacités ci-dessus.
+   */
+  setMessageMutationManager(resolve: () => MessageMutationManager | null | undefined): void {
+    this.resolveMessageMutationManager = resolve;
   }
 
   /**
@@ -785,7 +803,7 @@ export class MaintenanceService {
    * omission. Détail : `services/messaging/anonymizeDeletedAccountMessages.ts`.
    */
   private purgeMessagesOfDeletedAccount(userId: string): Promise<void> {
-    return this.bestEffortDeletionStep(userId, 'Message anonymization', () => anonymizeMessagesOfDeletedAccount(this.prisma, userId));
+    return this.bestEffortDeletionStep(userId, 'Message anonymization', () => anonymizeMessagesOfDeletedAccount(this.prisma, userId, { manager: this.resolveMessageMutationManager() }));
   }
 
   /**

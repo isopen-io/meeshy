@@ -430,6 +430,10 @@ export class MeeshySocketIOManager {
       resolveManager: () => this,
     });
 
+    // #19575 — la purge d'un compte supprimé annonce chaque message anonymisé
+    // (`message:deleted`) par le même transport que les autres mutations.
+    this.maintenanceService.setMessageMutationManager(() => this);
+
     // Initialiser Socket.IO avec les types shared
     this.io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpServer, {
       path: "/socket.io/",

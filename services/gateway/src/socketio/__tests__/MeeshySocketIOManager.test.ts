@@ -97,6 +97,7 @@ jest.mock('../../services/MaintenanceService', () => ({
       setIsCurrentlyConnected: jest.fn(),
       setSessionRevoker: jest.fn(),
       setShareLinkRevocationLive: jest.fn(),
+      setMessageMutationManager: jest.fn(),
     };
     return mockMaintenanceServiceInstance;
   }),
@@ -719,6 +720,13 @@ describe('MeeshySocketIOManager', () => {
       const live = mockMaintenanceServiceInstance.setShareLinkRevocationLive.mock.calls[0][0];
       expect(live.resolveIO()).toBe(manager.getIO());
       expect(live.resolveManager()).toBe(manager);
+    });
+
+    // #19575 — la purge d'un compte supprimé annonce chaque message anonymisé
+    // (`message:deleted`) : il lui faut le transport que seul le manager tient.
+    it('gives MaintenanceService the manager that announces the messages a purge anonymizes', () => {
+      const resolve = mockMaintenanceServiceInstance.setMessageMutationManager.mock.calls[0][0];
+      expect(resolve()).toBe(manager);
     });
 
     it('wires CallEventsHandler message broadcaster', () => {
@@ -6425,6 +6433,7 @@ describe('MeeshySocketIOManager', () => {
         setIsCurrentlyConnected: jest.fn(),
         setSessionRevoker: jest.fn(),
         setShareLinkRevocationLive: jest.fn(),
+        setMessageMutationManager: jest.fn(),
       }));
 
       const m = new MeeshySocketIOManager({} as any, prisma as any, makeTranslationService() as any);
@@ -7729,6 +7738,7 @@ describe('MeeshySocketIOManager', () => {
         setIsCurrentlyConnected: jest.fn(),
         setSessionRevoker: jest.fn(),
         setShareLinkRevocationLive: jest.fn(),
+        setMessageMutationManager: jest.fn(),
       }));
 
       const m = new MeeshySocketIOManager({} as any, prisma as any, makeTranslationService() as any);

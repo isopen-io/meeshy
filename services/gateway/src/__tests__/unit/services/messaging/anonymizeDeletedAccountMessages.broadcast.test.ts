@@ -133,8 +133,9 @@ describe('anonymizeMessagesOfDeletedAccount — l’annonce aux appareils déjà
 
     await anonymizeMessagesOfDeletedAccount(prisma, USER_ID, { attachmentRemover, manager });
 
-    expect(manager.to).toHaveBeenCalledWith('conversation:conv-1');
-    expect(manager.to).toHaveBeenCalledWith('conversation:conv-2');
+    const rooms = manager.to.mock.calls.flatMap(([room]) => (Array.isArray(room) ? room : [room]));
+    expect(rooms).toContain('conversation:conv-1');
+    expect(rooms).toContain('conversation:conv-2');
     const deleted = manager.emit.mock.calls.filter(([event]) => event === 'message:deleted');
     expect(deleted.map(([, payload]) => (payload as { messageId: string }).messageId).sort()).toEqual(['msg-a', 'msg-b']);
     expect(deleted[0][1]).toEqual({
