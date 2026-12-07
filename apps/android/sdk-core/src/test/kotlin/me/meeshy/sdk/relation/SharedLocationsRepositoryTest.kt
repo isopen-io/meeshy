@@ -94,9 +94,22 @@ class SharedLocationsRepositoryTest {
         testScheduler.runCurrent()
         h.snapshot = { null }
 
-        h.repository.catchUp(null)
+        val served = h.repository.catchUp(null)
 
+        assertThat(served).isFalse()
         assertThat(h.repository.byUser.value.keys).containsExactly("u2")
+    }
+
+    @Test
+    fun `un rattrapage servi le dit, pour que la carte eteigne son echec (#22678)`() = runTest {
+        val h = Harness(this)
+        testScheduler.runCurrent()
+        h.snapshot = { listOf(location(userId = "u3")) }
+
+        val served = h.repository.catchUp(null)
+
+        assertThat(served).isTrue()
+        assertThat(h.repository.byUser.value.keys).containsExactly("u3")
     }
 
     @Test

@@ -38,8 +38,12 @@ class SharedLocationsMapViewModelTest {
     private class FakeLive(initial: Map<String, SharedLocationEntry> = emptyMap()) : SharedLocationsGateway {
         val state = MutableStateFlow(initial)
         val catchUps = mutableListOf<SharedLocationBounds?>()
+        var serves = true
         override val byUser: StateFlow<Map<String, SharedLocationEntry>> = state
-        override suspend fun catchUp(bounds: SharedLocationBounds?) { catchUps += bounds }
+        override suspend fun catchUp(bounds: SharedLocationBounds?): Boolean {
+            catchUps += bounds
+            return serves
+        }
     }
 
     private fun entry(precision: SharedLocationPrecision = SharedLocationPrecision.CITY, radius: Double = 12_000.0) =
@@ -182,5 +186,68 @@ class SharedLocationsMapViewModelTest {
         advanceUntilIdle()
 
         assertThat(vm.asked.value).isEmpty()
+    }
+
+    @Test
+    fun `un rattrapage du monde en panne dit l'echec des Personnes, Reessayer le relance et l'eteint (#22678)`() = scope.runTest {
+        val live = FakeLive().apply { serves = false }
+        val vm = SharedLocationsMapViewModel(live, { emptyMap() }, 300L)
+
+        vm.appeared()
+        advanceUntilIdle()
+        assertThat(vm.peopleFailed.value).isTrue()
+
+        live.serves = true
+        vm.retryPeople()
+        advanceUntilIdle()
+
+        assertThat(live.catchUps).containsExactly(null, null).inOrder()
+        assertThat(vm.peopleFailed.value).isFalse()
+    }
+
+    @Test
+    fun `un rattrapage d'emprise en panne ne dit rien, seul le monde fait foi (#22678)`() = scope.runTest {
+        val live = FakeLive().apply { serves = false }
+        val vm = SharedLocationsMapViewModel(live, { emptyMap() }, 300L)
+
+        vm.regionChanged(paris)
+        advanceUntilIdle()
+
+        assertThat(live.catchUps).containsExactly(paris)
+        assertThat(vm.peopleFailed.value).isFalse()
+    }
+
+    @Test
+    fun `hors ligne, l'ouverture ne rattrape rien et ne dit aucun echec ; le reseau revenu rattrape le monde (#22678)`() = scope.runTest {
+        val live = FakeLive()
+        val online = MutableStateFlow(false)
+        val vm = SharedLocationsMapViewModel(live, { emptyMap() }, 300L, online = online)
+
+        vm.appeared()
+        advanceUntilIdle()
+        assertThat(live.catchUps).isEmpty()
+        assertThat(vm.peopleFailed.value).isFalse()
+
+        online.value = true
+        advanceUntilIdle()
+
+        assertThat(live.catchUps).containsExactly(null)
+        assertThat(vm.peopleFailed.value).isFalse()
+    }
+
+    @Test
+    fun `un monde deja rattrape ne se redemande pas au retour du reseau (#22678)`() = scope.runTest {
+        val live = FakeLive()
+        val online = MutableStateFlow(true)
+        val vm = SharedLocationsMapViewModel(live, { emptyMap() }, 300L, online = online)
+        vm.appeared()
+        advanceUntilIdle()
+
+        online.value = false
+        advanceUntilIdle()
+        online.value = true
+        advanceUntilIdle()
+
+        assertThat(live.catchUps).containsExactly(null)
     }
 }
