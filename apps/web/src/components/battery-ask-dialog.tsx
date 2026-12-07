@@ -65,7 +65,7 @@ export function BatteryAskDialog({
 
   const name = ask.asker.displayName ?? ask.asker.username;
   const battery = ask.askerBattery === null ? undefined : batteryBadgeOf({ phase: batteryPhaseOfReading(ask.askerBattery), level: ask.askerBattery.level, charging: ask.askerBattery.charging }, language);
-  const disabled = !canAnswer || busy;
+  const disabled = !canAnswer || busy || problem === 'battery.ask.gone';
 
   return (
     <dialog

@@ -125,6 +125,27 @@ final class StatusServiceTests: XCTestCase {
         XCTAssertNil(mock.lastRequest?.bodyJSON?["originalLanguage"])
     }
 
+    func test_create_withOrigin_sendsTheCityRoundedToTheGrid() async throws {
+        mock.stub("/posts", result: APIResponse<APIPost>(success: true, data: makeAPIPost(), error: nil))
+        let origin = PostOriginPosition(latitude: 48.8973, longitude: 2.2531, city: "Courbevoie", countryCode: "fr")
+
+        _ = try await service.create(moodEmoji: "smile", content: "Bonjour", originPosition: origin)
+
+        let sent = mock.lastRequest?.bodyJSON?["originPosition"] as? [String: Any]
+        XCTAssertEqual(sent?["latitude"] as? Double, 48.9)
+        XCTAssertEqual(sent?["longitude"] as? Double, 2.3)
+        XCTAssertEqual(sent?["city"] as? String, "Courbevoie")
+        XCTAssertEqual(sent?["countryCode"] as? String, "FR")
+    }
+
+    func test_create_withoutOrigin_omitsTheKey() async throws {
+        mock.stub("/posts", result: APIResponse<APIPost>(success: true, data: makeAPIPost(), error: nil))
+
+        _ = try await service.create(moodEmoji: "smile", content: "Bonjour")
+
+        XCTAssertNil(mock.lastRequest?.bodyJSON?["originPosition"])
+    }
+
     func testCreateWithVisibilityAndUserIds() async throws {
         let post = makeAPIPost()
         let response = APIResponse<APIPost>(success: true, data: post, error: nil)

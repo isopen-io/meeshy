@@ -16,10 +16,12 @@ public object AvatarAccessibilityLabel {
         moodLabel: (String) -> String,
         hereLabel: String,
         fallbackName: String = "",
+        circleLabel: String? = null,
     ): String {
         val mood = moodEmoji?.takeIf { it.isNotEmpty() }?.let(moodLabel)
         val here = hereLabel.takeIf { isHere }
-        return listOfNotNull(name.ifBlank { fallbackName }.takeIf { it.isNotBlank() }, mood, here)
+        val circle = circleLabel?.takeIf { it.isNotBlank() }
+        return listOfNotNull(name.ifBlank { fallbackName }.takeIf { it.isNotBlank() }, circle, mood, here)
             .joinToString(", ")
     }
 }
