@@ -816,6 +816,9 @@
 		26A81F4DC92794C7C7421748 /* ConversationComposerLayers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A67A21D5F16382AF4D405BC /* ConversationComposerLayers.swift */; };
 		26B50FF1EC042AAF69DD9B15 /* CallModeControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14A825B968F9AE87154BCB0A /* CallModeControls.swift */; };
 		26B6376C666D38DB8894A82A /* ShareMyLocationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DA6B0FE427A7700DB5BF752 /* ShareMyLocationSheet.swift */; };
+		76D26866F3DF459D897F1E6F /* ShareMyLocationRecipientPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86D921F630B0DC653A3B0BCD /* ShareMyLocationRecipientPicker.swift */; };
+		417971DF83621CEECA97832C /* ShareRecentRecipientsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 466C3D2C4B3519CA1A01AC0C /* ShareRecentRecipientsStore.swift */; };
+		9C4E0C58F37FBB84895ED518 /* ShareRecipientBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0167AE427EF6C6A8EE40595 /* ShareRecipientBoard.swift */; };
 		26BFE158887B717323CE664E /* TalkieVoiceBubbleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA264E61B24A3A486857CC5C /* TalkieVoiceBubbleTests.swift */; };
 		26C7BDDF7AD62DE4398E1E22 /* MessageMoreSheetAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02F8B384F4BC5AA88547A4BF /* MessageMoreSheetAccessibilityTests.swift */; };
 		26E4E6B5E0E74177D8F74E5F /* EncryptedDevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54D391E1015EEBABB9D29852 /* EncryptedDevicesView.swift */; };
@@ -2382,6 +2385,7 @@
 		718D2E8E8FFA869FA9E8D024 /* StickerOptimisticAttachmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B51C9C9F4EF5670380BFB5A /* StickerOptimisticAttachmentTests.swift */; };
 		71A33DCE68F2A208BC9A1D4E /* UnifiedMapViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECF4BC42BD15104C30D3E734 /* UnifiedMapViewModel.swift */; };
 		71AC1575B26B069CA234EE98 /* SharedLocationSharingSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE6C7A0D83B59E9C80D54528 /* SharedLocationSharingSyncTests.swift */; };
+		EB9D8740B950366E8D3B3AD0 /* ShareRecipientBoardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E6FD89C69F08B90A3A55AF2 /* ShareRecipientBoardTests.swift */; };
 		71D6E6B8085D4A50CB647BF5 /* OptionalViewReturnGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B176702401936F84123D5CC1 /* OptionalViewReturnGuardTests.swift */; };
 		71D952FCFB773546094968CA /* CallManager+RemoteEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C098E2302474746264D562C /* CallManager+RemoteEvents.swift */; };
 		71ED1FAB2FE6EA3E7C6FF46F /* MetaSeparatorSourceGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C74B77C178048801DF99AFA /* MetaSeparatorSourceGuardTests.swift */; };
@@ -8347,6 +8351,9 @@
 		8D8ACAB95F4BD90986B15E94 /* ComposerIntentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerIntentTests.swift; sourceTree = "<group>"; };
 		8D8E257A393FFEEFE63669C0 /* CloseOneToastTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloseOneToastTests.swift; sourceTree = "<group>"; };
 		8DA6B0FE427A7700DB5BF752 /* ShareMyLocationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareMyLocationSheet.swift; sourceTree = "<group>"; };
+		86D921F630B0DC653A3B0BCD /* ShareMyLocationRecipientPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareMyLocationRecipientPicker.swift; sourceTree = "<group>"; };
+		466C3D2C4B3519CA1A01AC0C /* ShareRecentRecipientsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareRecentRecipientsStore.swift; sourceTree = "<group>"; };
+		A0167AE427EF6C6A8EE40595 /* ShareRecipientBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareRecipientBoard.swift; sourceTree = "<group>"; };
 		8DB87F4F9D8F0B1882A8C9E9 /* ComposerCaptureChromeLegibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerCaptureChromeLegibility.swift; sourceTree = "<group>"; };
 		8DD7DE1093A2A561A063DA14 /* StoryVideoExportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryVideoExportService.swift; sourceTree = "<group>"; };
 		8DDF5196F1B1D0A61ACFFD4A /* ListedPostReposter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListedPostReposter.swift; sourceTree = "<group>"; };
@@ -10227,6 +10234,7 @@
 		EE68C1C62F7DEB4D149C2CA7 /* SectionDropTargetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SectionDropTargetTests.swift; sourceTree = "<group>"; };
 		EE6C0680C5DF4DDF016F4804 /* PhoneReachabilityToast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneReachabilityToast.swift; sourceTree = "<group>"; };
 		EE6C7A0D83B59E9C80D54528 /* SharedLocationSharingSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedLocationSharingSyncTests.swift; sourceTree = "<group>"; };
+		3E6FD89C69F08B90A3A55AF2 /* ShareRecipientBoardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareRecipientBoardTests.swift; sourceTree = "<group>"; };
 		EE947F70CE6366BB18CA1EB6 /* MeeshyComposerHost+SceneColumns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MeeshyComposerHost+SceneColumns.swift"; sourceTree = "<group>"; };
 		EEA2A833CAF4DECF3AD7C248 /* LiveShareDispatcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveShareDispatcherTests.swift; sourceTree = "<group>"; };
 		EEA8F264281E0B86FB391C34 /* CallBubbleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallBubbleView.swift; sourceTree = "<group>"; };
@@ -12159,6 +12167,7 @@
 				2F5BFA8D6826CBF5D6300098 /* SharedLocationRestoredBackupTests.swift */,
 				E504C5751E2AC90984F4FC65 /* SharedLocationSharingCenterTests.swift */,
 				EE6C7A0D83B59E9C80D54528 /* SharedLocationSharingSyncTests.swift */,
+				3E6FD89C69F08B90A3A55AF2 /* ShareRecipientBoardTests.swift */,
 			);
 			path = SharedLocation;
 			sourceTree = "<group>";
@@ -14458,6 +14467,9 @@
 				9091E726E2DCF7F90155106B /* ProfileWhereHero.swift */,
 				0AFC45E2E52CDFA7F52373CF /* SharedLocationEndingsLog.swift */,
 				8DA6B0FE427A7700DB5BF752 /* ShareMyLocationSheet.swift */,
+				86D921F630B0DC653A3B0BCD /* ShareMyLocationRecipientPicker.swift */,
+				466C3D2C4B3519CA1A01AC0C /* ShareRecentRecipientsStore.swift */,
+				A0167AE427EF6C6A8EE40595 /* ShareRecipientBoard.swift */,
 			);
 			path = Map;
 			sourceTree = "<group>";
@@ -20568,6 +20580,9 @@
 				2C33B9C22D29F31DEBEE940D /* ShareLinkIdentitySheet.swift in Sources */,
 				27B958C85BB4D5AD39F924E5 /* ShareLinksView.swift in Sources */,
 				26B6376C666D38DB8894A82A /* ShareMyLocationSheet.swift in Sources */,
+				76D26866F3DF459D897F1E6F /* ShareMyLocationRecipientPicker.swift in Sources */,
+				417971DF83621CEECA97832C /* ShareRecentRecipientsStore.swift in Sources */,
+				9C4E0C58F37FBB84895ED518 /* ShareRecipientBoard.swift in Sources */,
 				030C2BBC8E90229CCFA4C36B /* SharePendingSendConsumer.swift in Sources */,
 				E1400C97E034F881DCE2016C /* ShareRecipient.swift in Sources */,
 				E2DB0F81E6FF539CAA3496A0 /* ShareRecipientDirectory.swift in Sources */,
@@ -22913,6 +22928,7 @@
 				A14CD0E6E2938D3A92E1B0F7 /* SharedLocationRestoredBackupTests.swift in Sources */,
 				7FA2D71B05BF771055382D0F /* SharedLocationSharingCenterTests.swift in Sources */,
 				71AC1575B26B069CA234EE98 /* SharedLocationSharingSyncTests.swift in Sources */,
+				EB9D8740B950366E8D3B3AD0 /* ShareRecipientBoardTests.swift in Sources */,
 				B7A5C1C61ADDDA8AAD907B4F /* SharedLocationsMapViewModelTests.swift in Sources */,
 				E4A94ACC66A79D945E23AF7A /* SheetEnvironmentObjectGuardTests.swift in Sources */,
 				686A45F854312B52F8256757 /* SheetKeyboardDismissalTests.swift in Sources */,
