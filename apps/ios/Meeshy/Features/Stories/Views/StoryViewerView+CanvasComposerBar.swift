@@ -113,12 +113,7 @@ struct StoryComposerBarView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            MentionSuggestionOverlay(controller: mentionController, accentColor: composerAccent) { candidate in
-                commentText = mentionController.insertMention(candidate, into: commentText)
-            }
-            composerBar
-        }
+        composerBar
         .adaptiveOnChange(of: privateReplyLink.reply.wrappedValue) { _, reply in raiseForPrivateReply(reply) }
         .adaptiveOnChange(of: storyId) { _, _ in privateReplyLink.reply.wrappedValue = nil }
     }
@@ -201,7 +196,7 @@ struct StoryComposerBarView: View {
     }
 
     private var composerBar: some View {
-        UniversalComposerBar(
+        attachmentDoors(on: UniversalComposerBar(
             style: .dark,
             mode: .comment,
             foldControl: foldControl,
@@ -263,6 +258,7 @@ struct StoryComposerBarView: View {
                 // No-op : `playbackCauses` range chaque état de l'UI (#9821)
             },
             focusTrigger: $composerFocusTrigger,
+            mentionSource: ComposerMentionHost.storyReply.source { .writing(into: $commentText, controller: mentionController) },
             // #6587 — `onRecordingChange` RETIRÉ : déclaré, affecté, jamais
             // invoqué par la barre. Le câbler écraserait `isComposerEngaged`
             // à false en fin d'enregistrement et relâcherait une pause posée
@@ -270,9 +266,15 @@ struct StoryComposerBarView: View {
             onHasContentChange: { hasContent in
                 barHasContent = hasContent
             }
-        )
+        ))
         .adaptiveOnChange(of: holdsStory) { _, holds in hasComposerContent = holds }
         .adaptiveOnChange(of: audioRecorder.isRecording) { _, recording in isRecordingVoice = recording }
+    }
+
+    /// Les portes de pièces jointes de la barre : sélecteurs (photothèque,
+    /// fichiers, lieu), retouche, caméra, sticker, et la pièce d'un envoi refusé.
+    private func attachmentDoors<Bar: View>(on bar: Bar) -> some View {
+        bar
         .photosPicker(
             isPresented: $showCommentPhotoPicker,
             selection: $commentPhotoItems,

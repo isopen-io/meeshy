@@ -352,20 +352,6 @@ struct UniversalComposerBar: View {
     /// La feuille des dix cadres à mots, ouverte par un appui long sur le
     /// bouton d'envoi (#5326).
     @State var showTextStickerSheet = false
-    /// La feuille des emojis, ouverte par un appui long sur un emoji rapide
-    /// (#7931).
-    @State var showQuickEmojiPicker = false
-    /// L'instant où la rangée des emojis rapides est revenue — la garde
-    /// d'arrivée (`QuickEmojiArrivalGuard`) s'y mesure (#7985).
-    @State var quickEmojiArrivedAt: Date?
-    /// Le défilement de la rangée des emojis rapides : posé, et en cours (#10842).
-    @State var quickEmojiScroll: CGFloat = 0
-    @State var quickEmojiDrag: CGFloat = 0
-    /// L'élargissement que la bande garde après le relâcher, jusqu'au texte
-    /// touché ou à l'émoji choisi (#12440).
-    @State var quickEmojiHeld: CGFloat = 0
-    /// La largeur du champ quand la bande est au repos : celle qu'il peut lui céder.
-    @State var quickEmojiFieldWidth: CGFloat = 0
 
     @FocusState var isFocused: Bool
     @State var focusBounce = false
@@ -402,6 +388,8 @@ struct UniversalComposerBar: View {
     // Text analysis (sentiment + language detection from MessageComposer)
     @StateObject var textAnalyzer = TextAnalyzer()
     @State var attachRotation: Double = 0
+    @State var drawerSelection = ComposerDrawerSelection() // l'onglet du panneau et le filtre des stickers (#22767)
+    @State var textReadingMemo = ComposerTextReadingMemo() // le texte lu une fois par valeur
     @State var typeWave: Bool = false
 
     @Environment(\.colorScheme) var colorScheme

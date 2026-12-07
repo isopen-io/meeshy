@@ -38,17 +38,6 @@ final class SharedComponentsMotionWiringTests: XCTestCase {
         XCTAssertFalse(code.contains("withAnimation(.easeOut("), "\(name) garde un withAnimation brut", file: file, line: line)
     }
 
-    // MARK: - Le panneau des mentions
-
-    func test_mentionPanel_slidesOnlyWithMotion_andFadesUnderReduceMotion() throws {
-        let code = try code("MentionSuggestionPanel.swift")
-        assertNoRawMotion(code, "MentionSuggestionPanel")
-        XCTAssertTrue(code.contains(".meeshyTransition(.move(edge: .bottom).combined(with: .opacity))"),
-                      "le panneau ne glisse que hors réduction")
-        XCTAssertTrue(code.contains(".meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade,"),
-                      "le panneau suit le jeton springDefault, et un fondu court sous réduction")
-    }
-
     // MARK: - La pastille de synchronisation
 
     func test_syncPill_readsBothHalvesOfReduceMotion() throws {

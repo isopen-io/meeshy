@@ -4,9 +4,9 @@ import type { ConversationEngagementSnapshot } from '@meeshy/shared/types/engage
 
 import { orbitReach } from '@/lib/view/listening-orbit';
 
-import { directsByPeer, doorShowsKeepFlame, flamesToKeepToday, flameToKeepToday, friendDetailOf, friendFlameDays, friendPresenceWordOf, friendRowLayoutOf, friendSpeechOf, hasFriendDetail } from './friend-row';
+import { directsByPeer, friendDetailOf, friendFlameDays, friendPresenceWordOf, friendRowLayoutOf, friendSpeechOf, hasFriendDetail } from './friend-row';
 
-/** La ligne d'un ami (#22495, A4, A6, A7, A9, D2) : ce qu'elle montre et ce qu'elle dit. */
+/** La ligne d'un ami (#22495, A4, A6, A7, A9) : ce qu'elle montre et ce qu'elle dit. */
 
 const snapshot = (overrides: Partial<ConversationEngagementSnapshot>): ConversationEngagementSnapshot =>
   ({ conversationId: 'c1', totalPoints: 40, todayPoints: 0, streakDays: 0, day: null, ...overrides }) as ConversationEngagementSnapshot;
@@ -27,45 +27,6 @@ describe('la flamme (A4)', () => {
   test('sans instantané, sans série : aucune flamme', () => {
     expect(friendFlameDays(undefined, '2026-12-06')).toBeNull();
     expect(friendFlameDays(snapshot({ streakDays: 0, day: '2026-12-06' }), '2026-12-06')).toBeNull();
-  });
-});
-
-describe('la flamme à garder aujourd’hui (D2)', () => {
-  test('série d’hier, rien aujourd’hui : à garder', () => {
-    expect(flameToKeepToday(snapshot({ streakDays: 5, day: '2026-12-05', todayPoints: 2 }), '2026-12-06')).toBe(true);
-  });
-
-  test('déjà nourrie aujourd’hui : rien à garder', () => {
-    expect(flameToKeepToday(snapshot({ streakDays: 5, day: '2026-12-06', todayPoints: 1 }), '2026-12-06')).toBe(false);
-  });
-
-  test('série tombée ou absente : rien à garder', () => {
-    expect(flameToKeepToday(snapshot({ streakDays: 5, day: '2026-12-03' }), '2026-12-06')).toBe(false);
-    expect(flameToKeepToday(undefined, '2026-12-06')).toBe(false);
-  });
-});
-
-describe('les flammes d’amitié à garder (D2)', () => {
-  const direct = (id: string, peer: string) => ({ id, type: 'direct', participants: [{ userId: 'me' }, { userId: peer }] });
-  const snapshots: Readonly<Record<string, ConversationEngagementSnapshot>> = {
-    c1: snapshot({ conversationId: 'c1', streakDays: 3, day: '2026-12-05' }),
-    c2: snapshot({ conversationId: 'c2', streakDays: 8, day: '2026-12-06', todayPoints: 2 }),
-    c3: snapshot({ conversationId: 'c3', streakDays: 6, day: '2026-12-05' }),
-  };
-
-  test('seuls les directs avec un AMI dont la série court sans geste aujourd’hui comptent', () => {
-    const count = flamesToKeepToday({
-      conversations: [direct('c1', 'ada'), direct('c2', 'bob'), direct('c3', 'stranger')],
-      friendIds: new Set(['ada', 'bob']),
-      viewerId: 'me',
-      engagementOf: (conversation) => snapshots[conversation.id],
-      today: '2026-12-06',
-    });
-    expect(count).toBe(1);
-  });
-
-  test('aucune conversation en cache : aucune flamme', () => {
-    expect(flamesToKeepToday({ conversations: [], friendIds: new Set(['ada']), viewerId: 'me', engagementOf: () => undefined, today: '2026-12-06' })).toBe(0);
   });
 });
 
@@ -129,24 +90,6 @@ describe('la phrase lue (A9)', () => {
 
   test('seulement ce qui est montré', () => {
     expect(friendSpeechOf({ name: 'Yuki Chen', circle: 'cercle Connaissance', seen: 'Vu hier à 18:02' })).toBe('Yuki Chen, cercle Connaissance, Vu hier à 18:02');
-  });
-});
-
-describe('la flamme de la porte « Amis » (D2)', () => {
-  test('rien n’attend et une flamme est à garder : la porte la pose', () => {
-    expect(doorShowsKeepFlame({ pending: 0, play: false, toKeep: 2 })).toBe(true);
-  });
-
-  test('une demande ou une invitation attend : le chiffre suffit', () => {
-    expect(doorShowsKeepFlame({ pending: 1, play: false, toKeep: 2 })).toBe(false);
-  });
-
-  test('le duo pose déjà sa flamme : une seule', () => {
-    expect(doorShowsKeepFlame({ pending: 0, play: true, toKeep: 2 })).toBe(false);
-  });
-
-  test('aucune flamme à garder : rien', () => {
-    expect(doorShowsKeepFlame({ pending: 0, play: false, toKeep: 0 })).toBe(false);
   });
 });
 

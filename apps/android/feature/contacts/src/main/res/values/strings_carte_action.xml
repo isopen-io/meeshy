@@ -15,8 +15,6 @@
     <string name="location_map_write">Write</string>
     <string name="location_map_call">Call</string>
     <string name="location_map_share_mine">Share mine</string>
-    <string name="location_map_not_sharing">%1$s isn\'t sharing their location</string>
-    <string name="location_map_not_sharing_message">You\'ll see it here as soon as it\'s shared with you.</string>
     <string name="location_map_nearby_open">Map of my close ones</string>
     <string name="location_map_nearby_title">Around you</string>
     <string name="location_map_nearby_empty">Nobody shares their location with you</string>

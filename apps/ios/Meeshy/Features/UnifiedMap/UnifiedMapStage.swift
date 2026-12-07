@@ -45,6 +45,8 @@ nonisolated struct UnifiedMapStage: Equatable, Sendable {
     let showsSelfHandle: Bool
     /// La densité ne s'atténue que derrière des amis localisés : seule sur la carte, elle reste pleine.
     let densityOpacity: Double
+    /// Les épingles d'amis s'atténuent côté publications (#22640) ; la mienne jamais.
+    let peopleOpacity: Double
 
     static func make(mode: UnifiedMapPublicationMode, focus: UnifiedMapFocus, selectedPersonId: String?, rail: [String],
                      railEntryCount: Int, zoneCount: Int, publicationCount: Int = 0,
@@ -61,8 +63,22 @@ nonisolated struct UnifiedMapStage: Equatable, Sendable {
             showsCards: showsCards,
             showsSelfCard: bottomIsFree && selfPanel == .open,
             showsSelfHandle: bottomIsFree && selfPanel == .folded,
-            densityOpacity: rail.isEmpty ? 1 : focus.densityOpacity
+            densityOpacity: rail.isEmpty ? 1 : focus.densityOpacity,
+            peopleOpacity: focus.peopleOpacity
         )
+    }
+}
+
+/// LE CLAVIER SUR GRAND ÉCRAN (#22642, planche « Grand écran ») : ⌘1 densité, ⌘2 épingles, ⌘3 liste ; ↑ et ↓ passent
+/// à la personne voisine du rail.
+nonisolated enum UnifiedMapKeys {
+    static func mode(digit: Int) -> UnifiedMapPublicationMode? {
+        switch digit {
+        case 1: return .density
+        case 2: return .pins
+        case 3: return .list
+        default: return nil
+        }
     }
 }
 
@@ -77,6 +93,21 @@ nonisolated enum UnifiedMapLayout: Equatable, Sendable {
     static func make(width: Double) -> UnifiedMapLayout {
         width >= columnMinimumWidth ? .column : .compact
     }
+
+    /// La largeur du panneau de zone, et celle que la carte garde au moins à côté de la colonne et du panneau.
+    static let zonePanelWidth: Double = 360
+    static let mapMinimumWidth: Double = 360
+
+    /// Où s'ouvre une zone (#22663, planche § Grand écran) : en panneau à droite quand, la colonne et le panneau posés,
+    /// la carte garde sa largeur minimale ; sinon en feuille. La bascule dépend de la PLACE LIBRE, jamais du modèle.
+    static func zonePlacement(width: Double) -> UnifiedMapZonePlacement {
+        guard make(width: width) == .column else { return .sheet }
+        return width - columnWidth - zonePanelWidth >= mapMinimumWidth ? .panel : .sheet
+    }
+}
+
+nonisolated enum UnifiedMapZonePlacement: Equatable, Sendable {
+    case sheet, panel
 }
 
 /// « N personnes voient ta position » : la capsule ne paraît que si quelqu'un la voit.

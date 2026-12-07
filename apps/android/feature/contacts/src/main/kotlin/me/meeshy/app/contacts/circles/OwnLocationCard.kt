@@ -3,7 +3,6 @@ package me.meeshy.app.contacts.circles
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -54,7 +52,6 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
-private const val FOLD_DISTANCE_DP = 40f
 private const val CARD_MAX_WIDTH_DP = 560
 private const val CARD_AVATAR_DP = 48f
 private const val HANDLE_AVATAR_DP = 28f
@@ -181,7 +178,7 @@ internal fun OwnLocationCard(
         modifier
             .widthIn(max = CARD_MAX_WIDTH_DP.dp)
             .fillMaxWidth()
-            .pointerInput(Unit) { foldOnDrag(downward = true, onFold = actions.onFold) },
+            .unifiedMapPull(downward = true, onCommit = actions.onFold),
         shape = RoundedCornerShape(24.dp),
         tone = MeeshyGlassTone.Theme,
     ) {
@@ -247,7 +244,7 @@ internal fun OwnLocationHandle(face: OwnMapFace?, status: OwnCardStatus, onOpen:
         modifier
             .heightIn(min = 44.dp)
             .clickable(role = Role.Button, onClickLabel = hint, onClick = onOpen)
-            .pointerInput(Unit) { foldOnDrag(downward = false, onFold = onOpen) }
+            .unifiedMapPull(downward = false, onCommit = onOpen)
             .clearAndSetSemantics { contentDescription = "$title, $line" },
         shape = CircleShape,
         tone = MeeshyGlassTone.Theme,
@@ -265,18 +262,4 @@ internal fun OwnLocationHandle(face: OwnMapFace?, status: OwnCardStatus, onOpen:
             Icon(MeeshyIcons.ChevronUp, null, Modifier.size(16.dp), tint = MeeshyTheme.tokens.textSecondary)
         }
     }
-}
-
-/** Un glissé vertical au-delà de la distance d'iOS (`foldDistance`, 40 pt) replie ([downward]) ou rouvre la carte. */
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.foldOnDrag(downward: Boolean, onFold: () -> Unit) {
-    val threshold = FOLD_DISTANCE_DP * density
-    var travelled = 0f
-    detectVerticalDragGestures(
-        onDragStart = { travelled = 0f },
-        onDragEnd = {
-            val passed = if (downward) travelled > threshold else travelled < -threshold
-            if (passed) onFold()
-        },
-        onVerticalDrag = { _, delta -> travelled += delta },
-    )
 }

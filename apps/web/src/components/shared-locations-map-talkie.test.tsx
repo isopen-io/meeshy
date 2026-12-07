@@ -77,9 +77,7 @@ const mapOf = ({ talkie, circle, selected }: { readonly talkie?: SharedLocations
         view={VIEW}
         personOf={people}
         formatTime={() => '11:30'}
-        online
         status="ready"
-        onRetry={() => undefined}
         onZoom={() => undefined}
         onPan={() => undefined}
         onSelect={(userId) => void selected.push(userId)}

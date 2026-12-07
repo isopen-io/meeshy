@@ -181,9 +181,11 @@ struct UnifiedMapSelfCard: View {
     let handlers: UnifiedMapSelfHandlers
 
     @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Ma fiche tirée vers le bas : elle suit le doigt, et revient si on relâche avant les trois quarts.
+    @State private var pull: Double = 0
 
     static let avatarSize: CGFloat = 48
-    static let foldDistance: CGFloat = 40
     static let viewerAvatarSize: CGFloat = 36
     private var theme: ThemeManager { ThemeManager.shared }
     private var tint: Color { MeeshyColors.brandPrimary }
@@ -192,10 +194,7 @@ struct UnifiedMapSelfCard: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             header
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: MeeshySpacing.lg).onEnded { drag in
-                    guard drag.translation.height > Self.foldDistance else { return }
-                    handlers.onFold()
-                })
+                .gesture(foldGesture)
             if model.isShared {
                 viewersRow
                 shownRow
@@ -205,7 +204,23 @@ struct UnifiedMapSelfCard: View {
         .padding(MeeshySpacing.lg)
         .frame(maxWidth: CGFloat(UnifiedMapCardRow.maximumCardWidth))
         .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
+        .offset(y: CGFloat(pull))
         .accessibilityIdentifier("unifiedMap.self.card")
+    }
+
+    /// Tirer l'en-tête vers le bas : ma fiche suit le doigt ; relâchée au-delà des trois quarts, elle se replie.
+    private var foldGesture: some Gesture {
+        DragGesture(minimumDistance: MeeshySpacing.lg, coordinateSpace: .global)
+            .onChanged { drag in
+                pull = UnifiedMapPull.offset(translationX: Double(drag.translation.width),
+                                             translationY: Double(drag.translation.height))
+            }
+            .onEnded { _ in
+                let commits = UnifiedMapPull.commits(offset: pull)
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { pull = 0 }
+                guard commits else { return }
+                handlers.onFold()
+            }
     }
 
     private var header: some View {
@@ -225,7 +240,7 @@ struct UnifiedMapSelfCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            MeeshyGlassButton(systemImage: "chevron.down", label: UnifiedMapSelfCopy.fold, size: .s36,
+            MeeshyGlassButton(systemImage: "chevron.down", label: UnifiedMapSelfCopy.fold, size: .s44,
                               action: handlers.onFold)
                 .accessibilityIdentifier("unifiedMap.self.fold")
         }
@@ -355,7 +370,7 @@ struct UnifiedMapLocationSettingsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapSelfCopy.close, size: .s36,
+                    MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapSelfCopy.close, size: .s44,
                                       action: { dismiss() })
                 }
             }

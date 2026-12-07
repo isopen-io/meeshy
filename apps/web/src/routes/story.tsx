@@ -196,9 +196,10 @@ export default function StoryScreen() {
       fallback.data === undefined || alreadyPresent
         ? primaryGroups
         : groupForPlayback([...(feed.data ?? []), fallback.data], { viewerId: viewer.id ?? undefined });
-    if (frozenOrder.current.length === 0) frozenOrder.current = fresh.map((g) => g.authorId);
+    /* Une story peinte depuis sa CARTE avant le corpus (#22630) ne gèle pas l'ordre : seul le corpus le fait. */
+    if (frozenOrder.current.length === 0 && hasCorpus) frozenOrder.current = fresh.map((g) => g.authorId);
     return stableGroupOrder(fresh, frozenOrder.current);
-  }, [primaryGroups, fallback.data, feed.data, viewer.id]);
+  }, [primaryGroups, fallback.data, feed.data, viewer.id, hasCorpus]);
 
   /* `scopeToSingleGroup` NARROWS le tableau AVANT toute navigation : c'est ce
      qui fait fermer `nextPosition` en fin de mon groupe au lieu de passer à
@@ -742,7 +743,8 @@ export default function StoryScreen() {
      requête encore en vol, quelle que soit la lenteur du réseau (#9172 : sous
      le seul délai du transport, plus aucun de 2,5 s). */
   const resolvingFallback = needsFallbackFetch && fallback.isPending;
-  const loading = (!hasCorpus && !feed.isError) || resolvingFallback;
+  /* Une story déjà en main — sa carte (#22630) — se joue pendant que le corpus et la marche se lisent. */
+  const loading = currentStory === undefined && ((!hasCorpus && !feed.isError) || resolvingFallback);
   /* `playablePosition === 'close'` n'est PAS « introuvable » : c'est la
      fermeture que l'effet ci-dessus est en train d'exécuter. L'afficher, même
      une image, ferait clignoter un refus là où le lecteur se referme. */
