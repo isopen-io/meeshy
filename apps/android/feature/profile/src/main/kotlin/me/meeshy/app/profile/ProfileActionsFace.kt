@@ -37,6 +37,7 @@ import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import me.meeshy.ui.component.kit.MeeshyLockedRow
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.layout.VisibleSpacedColumn
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -75,7 +76,7 @@ internal fun ProfileActionsFace(
     )
     val access = remember(level) { level?.let { ProfileActionAccess.plan(it).toMap() }.orEmpty() }
     val locked = remember(access) { access.lockedRows() }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxl)) {
+    VisibleSpacedColumn(space = MeeshySpacing.xxl, modifier = Modifier.fillMaxWidth()) {
         FaceHeader(title = stringResource(R.string.fiche_face_actions), level = input.circle?.level, onOpenCircle = onOpenCircle)
         ConnectionSection(input, callbacks)
         TalkSection(input, access, callbacks)
@@ -229,7 +230,7 @@ internal fun ProfileWhereSection(
  */
 @Composable
 private fun PhoneSections(input: ProfileActionsFaceInput) {
-    Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
+    VisibleSpacedColumn(space = MeeshySpacing.md) {
         ProfilePersonTools.ACTIONS.forEach { tool ->
             ProfilePersonToolSection(tool = tool, userId = input.userId, name = input.displayName)
         }

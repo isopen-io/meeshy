@@ -88,6 +88,19 @@ final class CrashReportSheetBoundedTextTests: XCTestCase {
         }
     }
 
+    /// La recette du 2026-12-06 demandait un faux rapport de 5 Mo : c'est la
+    /// taille d'un `callStackTree` de hang réel. Ouvert dans la feuille, il
+    /// coûte ce que coûte un rapport de 1 Ko, à la marge près.
+    func test_expandedSheet_fiveMegabyteReport_addsUnder30ms() {
+        let heavy = makeReport(detailsSize: 5_000_000)
+        let light = makeReport(detailsSize: 1_000)
+        render(CrashReportSheet(reports: [heavy], initiallyExpanded: heavy.id))
+
+        let extra = medianRenderTime(of: heavy) - medianRenderTime(of: light)
+
+        XCTAssertLessThan(extra, .milliseconds(30))
+    }
+
     // MARK: - Harnais
 
     private func makeReport(detailsSize: Int) -> CrashDiagnostic {
