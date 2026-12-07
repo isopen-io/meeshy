@@ -3,7 +3,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
+import { engagementStore } from '@/lib/api/conversation-engagement';
+import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
+import { fixtureFriendRequests, resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
 import { performRespondToRequest } from '@/lib/api/friend-actions';
 import {
   FRIENDS_QUERY_PREFIX,
@@ -17,6 +19,7 @@ import { ENGAGEMENT_PROGRESS_QUERY_KEY } from '@/lib/api/game-state-order';
 import { appQueryClient } from '@/lib/api/query-client';
 import { gamePrefs } from '@/lib/game/preferences';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { localDayOf } from '@/lib/view/engagement-pill';
 
 import { FriendsDoor, friendsDoorLabel } from './friends-door';
 
@@ -52,6 +55,8 @@ afterEach(() => {
   container.remove();
   appQueryClient.removeQueries({ queryKey: FRIENDS_QUERY_PREFIX });
   appQueryClient.removeQueries({ queryKey: ENGAGEMENT_PROGRESS_QUERY_KEY });
+  appQueryClient.removeQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+  engagementStore.getState().clear();
   gamePrefs.set({ hidden: false });
   resetFixtureFriendsForTests();
 });
@@ -68,6 +73,7 @@ function monter(): void {
 const porte = () => container.querySelector('a[data-friends-door]');
 const pastille = () => porte()?.querySelector('[data-unread]') ?? null;
 const flamme = () => porte()?.querySelector('[data-friends-play]') ?? null;
+const flammeAGarder = () => porte()?.querySelector('[data-friends-flame]') ?? null;
 
 type Duo = { readonly status: string; readonly role: 'inviter' | 'invitee' | null; readonly progress: { readonly mineDone: boolean } | null };
 
@@ -216,5 +222,57 @@ describe('la porte « Amis » et le jeu entre amis', () => {
   test('le nom se compose sans demande, et dans la langue de l’interface', () => {
     expect(friendsDoorLabel('fr', 0, { duoInvitation: true, play: false })).toBe('Amis, une invitation en duo');
     expect(friendsDoorLabel('en', 2, { duoInvitation: false, play: true })).toBe('Friends, 2 requests received, your duo is waiting');
+  });
+});
+
+describe('la flamme d’amitié à garder (#22495, D2)', () => {
+  const vide: FriendRequestsData = { pages: [{ requests: [], nextCursor: null }], pageParams: [null] };
+  const hier = localDayOf(Date.now() - 86_400_000);
+
+  /** Bruno, l'ami du port de recette, et notre direct, en cache ; sa série court depuis hier, rien aujourd'hui. */
+  function servirAmitie(snapshot: { readonly streakDays: number; readonly day: string; readonly todayPoints: number }): void {
+    const accepted = fixtureFriendRequests('accepted');
+    const bruno = accepted[0];
+    if (bruno === undefined) throw new Error('le port de recette sert un ami');
+    act(() => {
+      appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('accepted'), { pages: [{ requests: accepted, nextCursor: null }], pageParams: [null] });
+      appQueryClient.setQueryData(CONVERSATIONS_QUERY_KEY, {
+        pages: [{ conversations: [{ id: 'c-bruno', type: 'direct', participants: [{ userId: bruno.receiverId }, { userId: bruno.senderId }] }] }],
+        pageParams: [null],
+      });
+      engagementStore.getState().apply({ conversationId: 'c-bruno', totalPoints: 40, ...snapshot });
+    });
+  }
+
+  test('rien n’attend et une flamme est à garder : la flamme ambre, sans chiffre, que le nom dit', async () => {
+    appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('received'), vide);
+    monter();
+    servirAmitie({ streakDays: 5, day: hier, todayPoints: 0 });
+    await attendre(() => flammeAGarder() !== null);
+
+    expect(flammeAGarder()?.getAttribute('aria-hidden')).toBe('true');
+    expect(flammeAGarder()?.textContent).toBe('');
+    expect(pastille()).toBeNull();
+    expect(flamme()).toBeNull();
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, une flamme à garder aujourd’hui');
+  });
+
+  test('une demande attend : le chiffre, pas la flamme', async () => {
+    monter();
+    servirAmitie({ streakDays: 5, day: hier, todayPoints: 0 });
+    await attendre(() => pastille() !== null);
+
+    expect(flammeAGarder()).toBeNull();
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues');
+  });
+
+  test('la flamme déjà nourrie aujourd’hui : rien à garder', async () => {
+    appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('received'), vide);
+    monter();
+    servirAmitie({ streakDays: 6, day: localDayOf(Date.now()), todayPoints: 2 });
+    await attendre(() => false);
+
+    expect(flammeAGarder()).toBeNull();
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis');
   });
 });
