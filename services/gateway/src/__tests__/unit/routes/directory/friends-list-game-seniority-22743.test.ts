@@ -41,6 +41,7 @@ jest.mock('../../../../services/game/GameStandingService', () => ({
 }));
 
 import { friendGameCompactSchema } from '@meeshy/shared/types/game';
+import { friendListPartyExtrasSchema } from '@meeshy/shared/types/friends-v3';
 import { levelTierKey } from '@meeshy/shared/utils/game/levels';
 import { directoryFriendRequestsRoutes } from '../../../../routes/directory/friend-requests';
 import {
@@ -194,6 +195,8 @@ describe('#22743 — game : le jeu compact des amis, sur include=game', () => {
     expect(ami).not.toHaveProperty('glory');
     expect(proche).toEqual(JEU_PROCHE);
     for (const bloc of [ami, proche]) expect(friendGameCompactSchema.strict().safeParse(bloc).success).toBe(true);
+    expect(friendListPartyExtrasSchema.parse(lignes.get(F1)?.receiver)).toEqual({ friendsSince: ilYA(300).toISOString(), game: JEU_AMI });
+    expect(friendListPartyExtrasSchema.parse(lignes.get(F2)?.sender)).toEqual({ friendsSince: ilYA(12).toISOString(), game: JEU_PROCHE });
   });
 
   it('ignore un mot inconnu et lit `game` au milieu d’une liste', async () => {

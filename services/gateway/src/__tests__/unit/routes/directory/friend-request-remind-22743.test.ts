@@ -42,6 +42,7 @@ import {
   FRIEND_REQUEST_REMIND_INTERVAL_HOURS,
   FRIEND_REQUEST_REMIND_TOO_SOON,
 } from '@meeshy/shared/utils/friend-request-remind';
+import { friendRequestRemindFieldsSchema, friendRequestRemindRefusalResponseSchema } from '@meeshy/shared/types/friends-v3';
 import { directoryFriendRequestsRoutes } from '../../../../routes/directory/friend-requests';
 import {
   AUTRE, MOI, NOW, PARTIE, TIERS, buildRelationApp, demande, freezeClock, thawClock,
@@ -88,6 +89,7 @@ describe('#22743 — relancer une demande en attente', () => {
       remindedAt: NOW.toISOString(), remindCount: 1, nextRemindAt: dans(FRIEND_REQUEST_REMIND_INTERVAL_HOURS),
     });
     expect(ligne(app)).toMatchObject({ status: 'pending', remindedAt: NOW, remindCount: 1 });
+    expect(friendRequestRemindFieldsSchema.strict().safeParse({ remindedAt: body.data.remindedAt, remindCount: body.data.remindCount, nextRemindAt: body.data.nextRemindAt }).success).toBe(true);
 
     expect(app.notifier.retractFriendRequestNotifications).toHaveBeenCalledWith(AUTRE, FR);
     expect(app.notifier.createFriendRequestNotification).toHaveBeenCalledTimes(1);
@@ -144,6 +146,7 @@ describe('#22743 — relancer une demande en attente', () => {
     expect(statuts).toEqual([200, 200, 200]);
     expect(quatrieme.status).toBe(409);
     expect(quatrieme.body).toMatchObject({ success: false, code: FRIEND_REQUEST_REMIND_EXHAUSTED, nextRemindAt: null });
+    expect(friendRequestRemindRefusalResponseSchema.safeParse(quatrieme.body).success).toBe(true);
     expect(ligne(app)?.remindCount).toBe(FRIEND_REQUEST_MAX_REMINDS);
     expect(app.notifier.createFriendRequestNotification).toHaveBeenCalledTimes(FRIEND_REQUEST_MAX_REMINDS);
   });
@@ -158,6 +161,7 @@ describe('#22743 — une relance trop tôt', () => {
 
     expect(status).toBe(409);
     expect(body).toMatchObject({ success: false, code: FRIEND_REQUEST_REMIND_TOO_SOON, nextRemindAt: dans(FRIEND_REQUEST_REMIND_INTERVAL_HOURS - 2) });
+    expect(friendRequestRemindRefusalResponseSchema.safeParse(body).success).toBe(true);
     expect(ligne(app)).not.toHaveProperty('remindedAt');
     expect(app.notifier.createFriendRequestNotification).not.toHaveBeenCalled();
     expect(app.notifier.emitFriendRequestNew).not.toHaveBeenCalled();
