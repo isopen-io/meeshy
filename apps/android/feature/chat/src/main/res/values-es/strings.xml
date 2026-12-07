@@ -22,7 +22,6 @@
     <string name="chat_action_show_original">Ver original</string>
     <string name="chat_action_show_translation">Ver traducción</string>
     <string name="chat_action_explore_languages">Explorar idiomas</string>
-    <string name="chat_action_unstar">Quitar de guardados</string>
     <string name="chat_encryption_notice">Los mensajes de esta conversación están cifrados de extremo a extremo. Nadie, ni siquiera Meeshy, puede leerlos.</string>
     <string name="chat_date_day_before_yesterday">Anteayer</string>
     <string name="chat_scroll_to_bottom">Ir al último mensaje</string>

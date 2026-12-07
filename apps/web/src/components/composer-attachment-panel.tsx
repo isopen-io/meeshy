@@ -34,6 +34,12 @@ import { Link } from '@/routes/route-table';
  * de visite `text/vcard`, gardée par le droit « Fichiers » comme la passerelle
  * la jugera.
  *
+ * ## UNE FEATURE, UNE PORTE (#21965, iOS #22113)
+ *
+ * Le vocal n'a plus de tuile : le micro du champ est sa porte. Caméra, emoji
+ * et sticker gardent la leur ici tant que le web n'a ni caméra à l'angle de la
+ * plaque ni onglets de tiroir — sans elle, la feature n'aurait aucune porte.
+ *
  * ## LOI 4 — UNE TUILE N'EXISTE QUE SI SON GESTE A UN EFFET
  *
  * Chaque tuile est gardée par ce qui la rendrait vaine : le DROIT d'envoi
@@ -199,8 +205,6 @@ export type ComposerAttachmentPanelProps = {
    * un fil où un sondage peut partir (jamais en bout en bout), libellés du
    * catalogue du sondage déjà chargés (`composer-poll.tsx`). */
   readonly poll?: { readonly label: string; readonly action: string; readonly onRequest: () => void };
-  readonly onStartVoice: () => void;
-  readonly canRecord: boolean;
   /** `navigator.geolocation` existe DANS CE NAVIGATEUR — reçu, jamais lu ici :
    * l'hôte le mesure une fois (`locationSupported`) et le sert, motif de
    * `canRecord`. */
@@ -237,8 +241,6 @@ export function ComposerAttachmentPanel({
   onRequestSticker,
   contact,
   poll,
-  onStartVoice,
-  canRecord,
   canLocate,
   rights,
   guest,
@@ -258,7 +260,6 @@ export function ComposerAttachmentPanel({
   const allows = (mimeType: string): boolean => (guest === undefined ? mayAttach(rights, mimeType) : guestKindsAllowMime(guest.kinds, mimeType));
   const canImages = allows('image/*');
   const canFiles = guest === undefined && mayAttach(rights, 'application/octet-stream');
-  const canAudios = canRecord && allows('audio/*');
   const canContacts = allows(CONTACT_CARD_MIME_TYPE);
   const guestTiles = guest === undefined ? [] : GUEST_FILE_TILES.filter((tile) => guest.kinds.includes(tile.kind));
 
@@ -397,17 +398,6 @@ export function ComposerAttachmentPanel({
           </GestureSource>
         ) : null}
 
-        {canAudios ? (
-          <GestureSource
-            id="voice"
-            label={translate(language, 'composer.attach.voice')}
-            action={translate(language, 'composer.attach.voice.action')}
-            color="var(--ios-tile-voice)"
-            onTrigger={onStartVoice}
-          >
-            <Glyph name="microphone" size={26} />
-          </GestureSource>
-        ) : null}
 
         <GestureSource
           id="emoji"

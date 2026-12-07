@@ -9,12 +9,13 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
 import me.meeshy.ui.component.focal.ScrollTimePill
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -116,24 +117,29 @@ internal fun ChatMessageList(
  * (l'effet de bord de défilement d'iOS 26 sous la bande de verre). Transparent sur la barre
  * d'état, il revient à l'opaque au bas de la bande ; au repos le premier message, posé sous la
  * bande par la marge du fil, n'est jamais voilé. Sans bande (fil sous des bandeaux), rien.
+ *
+ * #22542 — seule la BANDE passe par un calque hors écran : le fil entier y était rendu à chaque
+ * image (`CompositingStrategy.Offscreen`), ce que le S8 payait sur son fil de rendu. Sous la bande,
+ * le fil se dessine tel quel.
  */
 private fun Modifier.topEdgeVeil(statusBarHeight: Dp, bandHeight: Dp): Modifier =
     if (bandHeight <= 0.dp) this
-    else this
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            val band = bandHeight.toPx()
-            val bar = statusBarHeight.toPx().coerceAtMost(band)
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    (bar / band) to Color.Black.copy(alpha = 0.15f),
-                    1f to Color.Black,
-                    startY = 0f,
-                    endY = band,
-                ),
-                size = Size(size.width, band),
-                blendMode = BlendMode.DstIn,
-            )
+    else this.drawWithCache {
+        val band = bandHeight.toPx().coerceAtMost(size.height)
+        val bar = statusBarHeight.toPx().coerceAtMost(band)
+        val mask = Brush.verticalGradient(
+            0f to Color.Transparent,
+            (bar / band) to Color.Black.copy(alpha = 0.15f),
+            1f to Color.Black,
+            startY = 0f,
+            endY = band,
+        )
+        val bandLayer = Paint()
+        onDrawWithContent {
+            clipRect(top = band) { this@onDrawWithContent.drawContent() }
+            drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, band), bandLayer)
+            clipRect(bottom = band) { this@onDrawWithContent.drawContent() }
+            drawRect(brush = mask, size = Size(size.width, band), blendMode = BlendMode.DstIn)
+            drawContext.canvas.restore()
         }
+    }

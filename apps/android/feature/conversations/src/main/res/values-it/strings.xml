@@ -13,7 +13,6 @@
     <string name="conversations_action_remove_favorite">Rimuovi il preferito</string>
     <string name="conversations_favorite_set_content_description">Imposta la reazione preferita %1$s</string>
     <string name="conversations_tags_add_content_description">Aggiungi tag</string>
-    <string name="conversations_action_move_to_category">Sposta in una categoria</string>
     <string name="conversations_category_search_hint">Cerca o crea una categoria…</string>
     <string name="conversations_action_discard_draft">Elimina la bozza</string>
     <string name="conversations_delete_for_all_confirm_message">«%1$s» verrà chiusa per tutti i partecipanti. Nessuno potrà più scrivere.</string>
@@ -82,4 +81,7 @@
     <string name="shareLink_detail_usesUnlimited">%1$d / illimitato</string>
     <string name="share_links_copy_a11y">Copia link</string>
     <string name="conversations_badge_locked">bloccato</string>
+    <string name="conversations_action_mute">Silenzia</string>
+    <string name="conversations_action_unmute">Riattiva le notifiche</string>
+    <string name="conversations_action_move_to_category">Sposta in...</string>
 </resources>
