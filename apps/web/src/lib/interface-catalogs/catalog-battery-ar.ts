@@ -47,7 +47,7 @@ const ar = {
   'battery.ask.no': 'لا',
   'battery.ask.close': 'إغلاق',
   'battery.ask.unavailable': 'لا يستطيع هذا المتصفح قراءة بطاريته: أجب من تطبيق Meeshy على هاتفك.',
-  'battery.ask.gone': 'انتهت صلاحية هذا الطلب أو تمت الإجابة عليه.',
+  'battery.ask.gone': 'لم يعد هذا الطلب موجودًا.',
   'battery.ask.answerOffline': 'غير متصل: لم تُرسل الإجابة.',
   'battery.ask.answerFailed': 'تعذّر إرسال الإجابة.',
   'battery.answered.yes': 'لدى {name} شحن · البطارية عند {level} %',

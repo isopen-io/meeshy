@@ -16,6 +16,15 @@ import me.meeshy.ui.component.bubble.BubbleContent
  * testable) without a ViewModel.
  */
 
+/** Une fenêtre servie et ses bulles déjà projetées, hors du fil principal (#21928). */
+internal class ProjectedWindow(
+    val result: CacheResult<List<LocalMessage>>,
+    val ownReactions: Map<String, Set<String>>,
+    val bubbles: List<BubbleContent>?,
+    val showReadReceipts: Boolean,
+    val isOffline: Boolean,
+)
+
 internal data class BubbleInputs(
     val result: CacheResult<List<LocalMessage>>,
     val user: MeeshyUser?,
@@ -44,24 +53,59 @@ internal fun ChatUiState.applyResult(
     showReadReceipts: Boolean,
     isOffline: Boolean,
     bubbleMemo: BubbleMemoCache,
+): ChatUiState = applyProjection(
+    result,
+    result.projectBubbles(
+        currentUser, ownReactions, showingOriginal, mediaBaseUrl, recipientCount, hidden, starredIds,
+        activeLanguageOverride, showReadReceipts, isOffline, bubbleMemo,
+    ),
+    ownReactions,
+)
+
+/**
+ * Les bulles d'une fenêtre servie : le travail LOURD de la projection (Prisme, pied, groupes), qui ne lit aucun état de
+ * l'écran — il se fait donc hors du fil principal (#21928, mesuré sur le S8 : une seconde par ouverture). `null` : une
+ * fenêtre encore inconnue ([CacheResult.Syncing] sans valeur), l'écran garde ce qu'il montre.
+ */
+internal fun CacheResult<List<LocalMessage>>.projectBubbles(
+    currentUser: MeeshyUser?,
+    ownReactions: Map<String, Set<String>>,
+    showingOriginal: Set<String>,
+    mediaBaseUrl: String,
+    recipientCount: Int,
+    hidden: LocallyHiddenMessages,
+    starredIds: Set<String>,
+    activeLanguageOverride: Map<String, String>,
+    showReadReceipts: Boolean,
+    isOffline: Boolean,
+    bubbleMemo: BubbleMemoCache,
+): List<BubbleContent>? = windowOrNull()?.toBubbles(
+    currentUser, ownReactions, showingOriginal, mediaBaseUrl, recipientCount, hidden, starredIds,
+    activeLanguageOverride, showReadReceipts, isOffline, bubbleMemo,
+)
+
+/** Pose sur l'écran des bulles déjà projetées ([projectBubbles]) : léger, sur le fil principal. */
+internal fun ChatUiState.applyProjection(
+    result: CacheResult<List<LocalMessage>>,
+    bubbles: List<BubbleContent>?,
+    ownReactions: Map<String, Set<String>>,
 ): ChatUiState {
     val updated = when (result) {
         is CacheResult.Fresh -> copy(
-            messages = result.value.toBubbles(currentUser, ownReactions, showingOriginal, mediaBaseUrl, recipientCount, hidden, starredIds, activeLanguageOverride, showReadReceipts, isOffline, bubbleMemo),
+            messages = bubbles.orEmpty(),
             ownReactions = ownReactions,
             isSyncing = false,
             showSkeleton = false,
             errorMessage = null,
         )
         is CacheResult.Stale -> copy(
-            messages = result.value.toBubbles(currentUser, ownReactions, showingOriginal, mediaBaseUrl, recipientCount, hidden, starredIds, activeLanguageOverride, showReadReceipts, isOffline, bubbleMemo),
+            messages = bubbles.orEmpty(),
             ownReactions = ownReactions,
             isSyncing = true,
             showSkeleton = false,
         )
         is CacheResult.Syncing -> copy(
-            messages = result.value?.toBubbles(currentUser, ownReactions, showingOriginal, mediaBaseUrl, recipientCount, hidden, starredIds, activeLanguageOverride, showReadReceipts, isOffline, bubbleMemo)
-                ?: messages,
+            messages = bubbles ?: messages,
             ownReactions = ownReactions,
             isSyncing = true,
             showSkeleton = result.value == null && messages.isEmpty() && errorMessage == null,
