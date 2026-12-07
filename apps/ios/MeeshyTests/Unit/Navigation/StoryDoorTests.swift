@@ -52,7 +52,7 @@ final class StoryDoorTests: XCTestCase {
         let viewer = SpyViewer()
         var detail = false
 
-        await StoryDoor(tray: tray, viewer: viewer, stories: makeStories()).open(postId: "s1") { detail = true }
+        await StoryDoor(tray: tray, viewer: viewer, stories: makeStories(), likeIsPending: { _ in false }).open(postId: "s1") { detail = true }
 
         XCTAssertEqual(viewer.requests.first?.id, "alice")
         XCTAssertEqual(viewer.requests.first?.postId, "s1")
@@ -67,7 +67,7 @@ final class StoryDoorTests: XCTestCase {
         let viewer = SpyViewer()
         var detail = false
 
-        await StoryDoor(tray: tray, viewer: viewer, stories: makeStories()).open(postId: "s2") { detail = true }
+        await StoryDoor(tray: tray, viewer: viewer, stories: makeStories(), likeIsPending: { _ in false }).open(postId: "s2") { detail = true }
 
         XCTAssertEqual(tray.ensureCalls, ["s2"])
         XCTAssertEqual(viewer.requests.first?.id, "bob")
@@ -81,7 +81,7 @@ final class StoryDoorTests: XCTestCase {
         let viewer = SpyViewer()
         var detail = false
 
-        await StoryDoor(tray: tray, viewer: viewer, stories: makeStories()).open(postId: "s3") { detail = true }
+        await StoryDoor(tray: tray, viewer: viewer, stories: makeStories(), likeIsPending: { _ in false }).open(postId: "s3") { detail = true }
 
         XCTAssertTrue(viewer.requests.isEmpty)
         XCTAssertTrue(detail)

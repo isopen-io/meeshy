@@ -58,8 +58,9 @@ final class StoryDoorServedEngagementTests: StoryViewModelTestCase {
         sut.storyGroups.flatMap(\.stories).first { $0.id == Self.storyId }
     }
 
-    private func makeDoor(viewer: SpyViewer) -> StoryDoor {
-        StoryDoor(tray: sut, viewer: viewer, stories: mockStoryService, myId: { "viewer-me" })
+    private func makeDoor(viewer: SpyViewer, likeIsPending: Bool = false) -> StoryDoor {
+        StoryDoor(tray: sut, viewer: viewer, stories: mockStoryService, myId: { "viewer-me" },
+                  likeIsPending: { _ in likeIsPending })
     }
 
     // MARK: - Témoins
@@ -75,6 +76,17 @@ final class StoryDoorServedEngagementTests: StoryViewModelTestCase {
         XCTAssertEqual(story.reactionCount, 4, "le compteur de j'aime est celui du serveur")
         XCTAssertTrue(story.currentUserHasReacted, "mon j'aime est reconnu")
         XCTAssertEqual(mockStoryService.lastFetchPostId, Self.storyId)
+    }
+
+    func test_open_withALikeStillQueuedOffline_keepsTheOptimisticTrayState() async throws {
+        trayHoldsTheStoryUnliked()
+        mockStoryService.fetchPostResult = .success(Self.servedStory(likes: 0, mine: []))
+        let viewer = SpyViewer(stories: mockStoryService)
+
+        await makeDoor(viewer: viewer, likeIsPending: true).open(postId: Self.storyId) { XCTFail("la story existe") }
+
+        XCTAssertEqual(viewer.requests.count, 1, "la story s'ouvre quand même")
+        XCTAssertEqual(mockStoryService.fetchPostCallCount, 0, "la relecture ne défait pas un j'aime en file")
     }
 
     func test_open_storyAlreadyInTray_presentsBeforeTheReread_onTheStoryItself() async {

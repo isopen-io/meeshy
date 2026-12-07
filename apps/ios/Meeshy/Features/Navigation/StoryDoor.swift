@@ -35,21 +35,29 @@ extension StoryViewModel: StoryTrayResolving {
 ///   cette carte ne le rafraîchissent. La story s'ouvre tout de suite sur ce
 ///   que le tray tient, puis sa version servie — compteur de j'aime, mon j'aime,
 ///   vues — remplace l'item en silence, comme le delta-sync.
+/// - **Un j'aime en file hors ligne n'est pas défait** : tant que l'outbox
+///   tient un j'aime en attente pour cette story, la relecture est sautée —
+///   le tray garde l'état optimiste que le geste a posé.
 @MainActor
 struct StoryDoor {
     let tray: StoryTrayResolving
     let viewer: StoryViewerCoordinating
     let stories: StoryServiceProviding
     let myId: @MainActor () -> String?
+    let likeIsPending: @MainActor (String) async -> Bool
 
     init(tray: StoryTrayResolving,
          viewer: StoryViewerCoordinating,
          stories: StoryServiceProviding = StoryService.shared,
-         myId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id }) {
+         myId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
+         likeIsPending: @escaping @MainActor (String) async -> Bool = { id in
+             await DependencyContainer.shared.feedPersistence.pendingLikeFlags()[id] != nil
+         }) {
         self.tray = tray
         self.viewer = viewer
         self.stories = stories
         self.myId = myId
+        self.likeIsPending = likeIsPending
     }
 
     func open(postId: String, showPostDetail: () -> Void) async {
@@ -69,6 +77,7 @@ struct StoryDoor {
     /// La version servie de la story remplace celle du tray. Une panne ne
     /// touche rien : la story reste celle que le lecteur montre déjà.
     private func revalidate(postId: String) async {
+        guard await !likeIsPending(postId) else { return }
         guard let post = try? await stories.fetchPost(id: postId) else { return }
         let groups = StoryTrayRules.openableGroups(of: post, myId: myId())
         guard !groups.isEmpty else { return }

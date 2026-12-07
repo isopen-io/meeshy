@@ -603,8 +603,8 @@ struct FeedPostCard: View {
                     StoryRepostSurface(
                         coordinator: reelAutoplay,
                         post: post,
-                        preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
-                    )
+                        preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                        onTap: { post.repost.map { onTapRepost?($0.id) } })
                 } else if isReelRepost {
                     // Repost-of-REEL: a reel's content lives in media/caption, never
                     // in `content`, so the legacy quote block rendered blank (and the
