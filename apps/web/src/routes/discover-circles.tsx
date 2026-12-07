@@ -26,13 +26,13 @@ import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import {
   CircleLinkRow,
   CircleLinkSheet,
-  CircleRequestRow,
   CircleRequestsSection,
   CircleSectionHeader,
   CirclesErrorBanner,
-  type CircleRequestHandlers,
 } from '@/routes/discover-circles-parts';
 import { DiscoverEmpty, DiscoverError, DiscoverOfflineNotice, DiscoverSkeleton } from '@/routes/discover-parts';
+import { raiseCaption } from '@/routes/discover-raise-caption';
+import { FriendRequestRow, type RequestRowHandlers } from '@/routes/friend-request-row';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -112,7 +112,7 @@ export type CirclesPanelProps = {
   readonly received: readonly FriendRequestRecord[];
   readonly sent: readonly FriendRequestRecord[];
   readonly accepted: readonly FriendRequestRecord[];
-  readonly requestHandlers: CircleRequestHandlers;
+  readonly requestHandlers: RequestRowHandlers;
   readonly onRaise: (person: PersonSummary, target: RelationRequestLevel) => void;
   readonly onFindContacts: () => void;
   /** Le nom que je donne à quelqu'un (#21417) : un texte le change, `null` le vide. */
@@ -214,10 +214,10 @@ export function CirclesPanel(props: CirclesPanelProps) {
             <ExitPresence scope="circle-requests">
               {[
                 ...raises.incoming.map((request) => (
-                  <CircleRequestRow key={request.id} language={language} request={request} direction="incoming" person={request.sender ?? personOf(request.senderId)} handlers={requestHandlers} />
+                  <FriendRequestRow key={request.id} language={language} request={request} person={request.sender ?? personOf(request.senderId)} bucket="received" now={now} caption={raiseCaption(language, request, 'incoming')} handlers={requestHandlers} />
                 )),
                 ...raises.outgoing.map((request) => (
-                  <CircleRequestRow key={request.id} language={language} request={request} direction="outgoing" person={request.receiver ?? personOf(request.receiverId)} handlers={requestHandlers} />
+                  <FriendRequestRow key={request.id} language={language} request={request} person={request.receiver ?? personOf(request.receiverId)} bucket="sent" now={now} caption={raiseCaption(language, request, 'outgoing')} handlers={requestHandlers} />
                 )),
               ]}
             </ExitPresence>

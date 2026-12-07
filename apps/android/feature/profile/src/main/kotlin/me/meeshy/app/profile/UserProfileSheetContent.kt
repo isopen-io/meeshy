@@ -59,7 +59,10 @@ import me.meeshy.sdk.model.profile.ProfileTab
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.profile.ProfileFullscreenImage
 import me.meeshy.ui.profile.ProfileFullscreenImageViewer
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.ProvideMeeshyGlassTone
 import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.layout.VisibleSpacedColumn
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -194,40 +197,44 @@ internal fun ProfileSheetLoadedContent(
                     return@LazyColumn
                 }
                 item(key = "tab-content", contentType = "tab-content") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = MeeshySpacing.xl)
-                            .padding(top = MeeshySpacing.lg),
-                        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
-                    ) {
-                        // La Vitrine ne lit que les épisodes en direct de la personne (batterie, injoignable) ; ses
-                        // interrupteurs de partage vivent sur la face Actions, comme sur iOS (#21930).
-                        if (!state.isSelf) {
-                            ProfilePersonTools.VITRINE.forEach { tool ->
-                                ProfilePersonToolSection(tool = tool, userId = profile.id, name = header.displayName)
+                    // La fiche se pose sur le THÈME, comme `ProfileView` iOS (#19925) : sans ce ton, le kit prend celui du
+                    // verre sombre des médias, et ses disques virent au gris sous une encre claire (#22558).
+                    ProvideMeeshyGlassTone(MeeshyGlassTone.Theme) {
+                        VisibleSpacedColumn(
+                            space = MeeshySpacing.lg,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = MeeshySpacing.xl)
+                                .padding(top = MeeshySpacing.lg),
+                        ) {
+                            // La Vitrine ne lit que les épisodes en direct de la personne (batterie, injoignable) ; ses
+                            // interrupteurs de partage vivent sur la face Actions, comme sur iOS (#21930).
+                            if (!state.isSelf) {
+                                ProfilePersonTools.VITRINE.forEach { tool ->
+                                    ProfilePersonToolSection(tool = tool, userId = profile.id, name = header.displayName)
+                                }
                             }
-                        }
-                        AnimatedContent(
-                            targetState = tabs.selected,
-                            transitionSpec = { profileTabTransition(initialState, targetState, reduceMotion) },
-                            label = "profile-tab-content",
-                        ) { tab ->
-                            Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg)) {
-                                ProfileSheetTabContent(
-                                    tab = tab,
-                                    state = state,
-                                    profile = profile,
-                                    header = header,
-                                    details = details,
-                                    accent = accent,
-                                    plan = plan,
-                                    isOpeningConversation = actionsState.isOpeningConversation,
-                                    isInteractionDisabled = isBlockedByMe || state.isBlockedByTarget,
-                                    environment = environment,
-                                    actions = actions,
-                                    sharedConversations = sharedConversations.takeIf { it.userId == profile.id },
-                                )
+                            AnimatedContent(
+                                targetState = tabs.selected,
+                                transitionSpec = { profileTabTransition(initialState, targetState, reduceMotion) },
+                                label = "profile-tab-content",
+                            ) { tab ->
+                                Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg)) {
+                                    ProfileSheetTabContent(
+                                        tab = tab,
+                                        state = state,
+                                        profile = profile,
+                                        header = header,
+                                        details = details,
+                                        accent = accent,
+                                        plan = plan,
+                                        isOpeningConversation = actionsState.isOpeningConversation,
+                                        isInteractionDisabled = isBlockedByMe || state.isBlockedByTarget,
+                                        environment = environment,
+                                        actions = actions,
+                                        sharedConversations = sharedConversations.takeIf { it.userId == profile.id },
+                                    )
+                                }
                             }
                         }
                     }

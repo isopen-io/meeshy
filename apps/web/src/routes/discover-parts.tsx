@@ -10,27 +10,25 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import { DISCOVER_GLYPHS, type DiscoverGlyphName } from '@/components/glyphs-discover';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 import { personAccentOf } from '@/lib/discover/person-look';
-import { personNameOf, type FriendsView, type Relationship } from '@/lib/discover/view';
+import { DISCOVER_TAB_PARAM, personNameOf, type FriendsView, type Relationship } from '@/lib/discover/view';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
 import { useExitMotion } from '@/lib/view/exit-presence';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
-import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
 import { MeeshyPersonRowSkeleton } from '@/components/kit/meeshy-person-row';
 import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { PopOn } from '@/components/toggle-pop';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
-import { Link } from '@/routes/route-table';
+import { Link, href, navigate } from '@/routes/route-table';
 import { DiscoverMoreMenu } from '@/routes/discover-more-menu';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
 
 /**
  * **LES PIÈCES DE LA VUE AMIS** (#6363, #21317) — l'en-tête et son lien, les
  * tuiles « Mon réseau » (#21589), les sections, l'invitation, la recherche et son geste
- * (`ConnectionActionView`), les lignes de demandes, de suggestions et de
+ * (`ConnectionActionView`), les lignes de suggestions et de
  * bloqués (confirmation).
  *
  * Chaque pièce est PURE (primitives en props, aucun magasin global) :
@@ -41,10 +39,10 @@ import { useRingDesign } from '@/lib/profile-decor/author-ring';
  * présence n'est jamais servie (loi `resolvePresenceVisibility`), et le port
  * la retire même d'un ami (D-62).
  *
- * **Suggestions et demandes sont des cartes de VERRE** (#21354, `FriendGlass`),
- * teintées par l'accent de la personne. Une suggestion montre ce que le contrat
- * sert (bannière, contour, pays, langues) ; une demande, ce que SA charge sert
- * — nom, photo, contour — et rien de plus.
+ * **Les suggestions sont des cartes de VERRE** (#21354, `FriendGlass`),
+ * teintées par l'accent de la personne : elles montrent ce que le contrat sert
+ * (bannière, contour, pays, langues). Les demandes, elles, ont la ligne PLATE
+ * d'un ami, la même que dans Mes cercles (`friend-request-row.tsx`, #22118).
  *
  * **Divergences d'encre assumées** (AA) : les capsules
  * sont à l'indigo 600, pas au 500 d'iOS (texte blanc à 4,47:1) ; le disque
@@ -70,7 +68,6 @@ function useRowExit(): (element: HTMLElement | null) => void {
 const GLASS_ROW = 'mx-3 rounded-card';
 /** La hauteur d'en-tête (bannière) d'une ligne de suggestion. */
 export const SUGGESTION_ROW_BANNER_HEIGHT = 44;
-const requestAccentOf = (person: PersonSummary | null, name: string): string => personAccentOf({ id: person?.id ?? '', name });
 
 /** Ce que le contrat des suggestions sert pour dessiner la carte d'une personne. */
 export type SuggestionLook = Pick<FriendSuggestion, 'languages' | 'countryCode' | 'bannerUrl' | 'accentColor' | 'profileDecor'>;
@@ -103,12 +100,10 @@ export function DiscoverGlyph({ name, size }: { readonly name: DiscoverGlyphName
 const VIEW_TITLE = { friends: 'friends.title', blocked: 'discover.tab.blocked', circles: 'discover.tab.circles' } as const;
 
 /**
- * **L'EN-TÊTE DE LA VUE AMIS** (#21317) — un retour, le titre, et ⋯ qui
- * range la liste qui n'est ni une section ni une tuile : « Bloqués »
- * (`DiscoverMoreMenu`, comme le menu de `FriendsPanelSheet`). « Cercles »
- * s'ouvre par sa tuile « Mon réseau » (#21589), à son adresse d'avant
- * (`?onglet=circles`). Depuis une liste à part ou « Mes amis » (`title`), le
- * retour ramène à la vue Amis.
+ * **L'EN-TÊTE DE LA VUE AMIS** (#21317, #22495 G1) — un retour, le titre, « Cercles » (verre du kit, la liste des
+ * cercles à son adresse d'avant, `?onglet=circles`) et ⋯ qui range la liste qui n'est pas une section : « Bloqués »
+ * (`DiscoverMoreMenu`). Le web n'a pas de carnet : pas de bouton Carnet (D-62). Depuis une liste à part ou « Mes
+ * amis » (`title`), le retour ramène à la vue Amis.
  */
 export function DiscoverHeader({ language, view = 'friends', title }: { readonly language: InterfaceLanguage; readonly view?: FriendsView; readonly title?: string }) {
   const nested = view !== 'friends' || title !== undefined;
@@ -128,55 +123,22 @@ export function DiscoverHeader({ language, view = 'friends', title }: { readonly
       <h1 data-friends-title className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: INK }}>
         {title ?? translate(language, VIEW_TITLE[view])}
       </h1>
+      {nested ? null : (
+        <MeeshyGlassButton
+          label={translate(language, 'discover.tab.circles')}
+          glyph={<DiscoverGlyph name="circlesThree" size={20} />}
+          size={44}
+          glyphTint={BRAND}
+          data={{ 'data-friends-circles': '' }}
+          onPress={() => navigate(href('discover', undefined, { [DISCOVER_TAB_PARAM]: 'circles' }))}
+        />
+      )}
       {nested ? null : <DiscoverMoreMenu language={language} />}
     </header>
   );
 }
 
-/** Ce qu'une tuile « Mon réseau » ouvre : « Mes amis », ou « Mes cercles » à son adresse d'avant. */
-export type FriendsNetworkDoor = 'friends' | 'circles';
-
-const NETWORK_DOORS: readonly { readonly door: FriendsNetworkDoor; readonly title: 'friends.title' | 'discover.tab.circles'; readonly glyph: DiscoverGlyphName }[] = [
-  { door: 'friends', title: 'friends.title', glyph: 'userCheck' },
-  { door: 'circles', title: 'discover.tab.circles', glyph: 'circlesThree' },
-];
-
-/**
- * **LES TUILES « MON RÉSEAU »** (#21589) — miroir de `FriendsNetworkTiles`
- * (`apps/ios/Meeshy/Features/Contacts/FriendsPanelSheet.swift`), en tête de la
- * vue Amis : Amis ouvre « Mes amis », Cercles « Mes cercles ». Le web n'a pas
- * la tuile Carnet : aucun carnet d'adresses dans un navigateur (D-62). La grille
- * d'actions du kit (K02) : un seul arrêt de tabulation, les flèches passent
- * d'une tuile à l'autre, inversées en RTL. `heading` est déjà traduit par l'hôte.
- */
-export function FriendsNetworkTiles({
-  language,
-  heading,
-  onOpen,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly heading: string;
-  readonly onOpen: (door: FriendsNetworkDoor) => void;
-}) {
-  return (
-    <section data-friends-network className="grid gap-2 px-4">
-      <MeeshySectionHeader title={heading} level={2} />
-      <MeeshyActionGrid columns={{ fixed: NETWORK_DOORS.length }}>
-        {NETWORK_DOORS.map(({ door, title, glyph }) => (
-          <MeeshyLabeledAction
-            key={door}
-            title={translate(language, title)}
-            glyph={<DiscoverGlyph name={glyph} size={24} />}
-            tint={BRAND}
-            onPress={() => onOpen(door)}
-          />
-        ))}
-      </MeeshyActionGrid>
-    </section>
-  );
-}
-
-/** Le titre d'une section de la vue Amis — « À répondre », « Suggestions », « En attente » — l'en-tête du kit, compté comme `FriendsSectionList` (iOS) ; les suggestions ne comptent pas. */
+/** Le titre d'une section de la vue Amis — « À répondre », « Suggestions » — l'en-tête du kit, compté comme `FriendsSectionList` (iOS) ; les suggestions ne comptent pas. « Amis » et son « En attente » vivent dans `discover-friends.tsx`. */
 export function FriendsSection({
   name,
   title,
@@ -537,101 +499,6 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
         />
         <ConnectionAction language={language} person={person} name={name} relationship={relationship} handlers={handlers} />
       </span>
-    </FriendGlass>
-  );
-});
-
-/** Une demande REÇUE — `RequestsTab.receivedRow` : message ou intention, heure, refuser et accepter. */
-export const ReceivedRequestRow = memo(function ReceivedRequestRow({
-  language,
-  request,
-  now,
-  onAccept,
-  onReject,
-  levelCaption = null,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly request: FriendRequestRecord;
-  readonly now: Date;
-  readonly onAccept: (request: FriendRequestRecord) => void;
-  readonly onReject: (request: FriendRequestRecord) => void;
-  /** Le cran qu'une demande de montée vise (« Demande le niveau Proche », #13938) ; absent pour une demande d'Ami. */
-  readonly levelCaption?: string | null;
-}) {
-  const name = personNameOf(request.sender, translate(language, 'discover.unknown'));
-  const accent = requestAccentOf(request.sender, name);
-  const rowRef = useRowExit();
-  return (
-    <FriendGlass rowRef={rowRef} accent={accent} data-request={request.id} data-request-bucket="received" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
-      <PersonAvatar person={request.sender} name={name} color={accent} />
-      <PersonText person={request.sender} name={name}>
-        {request.message === null || request.message === undefined ? null : (
-          <span data-request-message className="line-clamp-2 text-caption" style={{ color: INK_2 }}>
-            {request.message}
-          </span>
-        )}
-        {levelCaption === null ? null : (
-          <span data-request-level className="text-caption font-semibold" style={{ color: INK }}>
-            {levelCaption}
-          </span>
-        )}
-        <time dateTime={request.createdAt} className="text-caption font-medium" style={{ color: INK_2 }}>
-          {shortRelativeTime(new Date(request.createdAt), now, language)}
-        </time>
-      </PersonText>
-      <RespondButtons language={language} name={name} onAccept={() => onAccept(request)} onReject={() => onReject(request)} />
-    </FriendGlass>
-  );
-});
-
-/** Une demande ENVOYÉE — `RequestsTab.sentRow` : « En attente » et « Annuler ». */
-export const SentRequestRow = memo(function SentRequestRow({
-  language,
-  request,
-  now,
-  onCancel,
-  levelCaption = null,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly request: FriendRequestRecord;
-  readonly now: Date;
-  readonly onCancel: (request: FriendRequestRecord) => void;
-  readonly levelCaption?: string | null;
-}) {
-  const name = personNameOf(request.receiver, translate(language, 'discover.unknown'));
-  const accent = requestAccentOf(request.receiver, name);
-  const rowRef = useRowExit();
-  return (
-    <FriendGlass rowRef={rowRef} accent={accent} data-request={request.id} data-request-bucket="sent" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
-      <PersonAvatar person={request.receiver} name={name} color={accent} />
-      <PersonText person={request.receiver} name={name}>
-        <span className="flex min-w-0 items-center gap-1.5">
-          <time dateTime={request.createdAt} className="truncate text-caption font-medium" style={{ color: INK_2 }}>
-            {shortRelativeTime(new Date(request.createdAt), now, language)}
-          </time>
-          <StatusCapsule tone="warning" data="pendingSent" glyph={<Glyph name="clock" size={11} />} text={translate(language, 'discover.connection.pending')} />
-        </span>
-        {levelCaption === null ? null : (
-          <span data-request-level className="text-caption font-semibold" style={{ color: INK }}>
-            {levelCaption}
-          </span>
-        )}
-      </PersonText>
-      <button
-        type="button"
-        data-request-cancel
-        aria-label={translate(language, 'discover.connection.cancelLabel', { name })}
-        onClick={() => onCancel(request)}
-        className={`btn-press grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
-        style={{ minHeight: 44, outlineColor: BRAND }}
-      >
-        <span
-          className="flex h-[30px] items-center rounded-chip px-3 text-caption font-semibold"
-          style={{ color: TONE_INK.error, backgroundColor: 'var(--friend-capsule-base, transparent)', boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${TONE_INK.error} 40%, transparent)` }}
-        >
-          {translate(language, 'discover.requests.cancel')}
-        </span>
-      </button>
     </FriendGlass>
   );
 });
