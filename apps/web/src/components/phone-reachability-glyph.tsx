@@ -1,3 +1,5 @@
+import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
+
 /**
  * **LE DESSIN D'UN TÉLÉPHONE, BARRÉ QUAND IL EST INJOIGNABLE** (#18737, TEL-01) — le pendant web d'`iphone.slash`
  * (iOS) et de `PhonelinkOff` (Android). Pur, sans hook : `Avatar` est appelé comme une fonction par des témoins qui
@@ -5,7 +7,7 @@
  */
 
 /** Sous cette taille d'avatar, le glyphe ne se lirait plus : il ne se pose pas, l'avatar le DIT quand même. */
-export const AVATAR_PHONE_MIN_SIZE = 24;
+export const AVATAR_PHONE_MIN_SIZE = AVATAR_ADORNMENT_LAW.battery.minAvatar;
 
 export function PhoneReachabilityGlyph({ reachable, size = 16, ink = 'currentColor' }: { readonly reachable: boolean; readonly size?: number; readonly ink?: string }) {
   return (
@@ -22,17 +24,18 @@ export function PhoneReachabilityGlyph({ reachable, size = 16, ink = 'currentCol
  * quand les deux sont servis, l'injoignable l'emporte (un téléphone qui ne répond plus en dit plus que sa batterie).
  * Caché tant que le téléphone répond (l'hôte ne le pose que si un état est servi).
  */
-export function AvatarPhoneUnreachableBadge({ size }: { readonly size: number }) {
-  if (size < AVATAR_PHONE_MIN_SIZE) return null;
-  const glyph = Math.max(12, Math.round(size * 0.3));
+export function AvatarPhoneUnreachableBadge({ size, nominal = size }: { readonly size: number; readonly nominal?: number }) {
+  const { phone } = resolveAvatarAdornments({ nominal, face: size });
+  if (!phone.drawn) return null;
+  const glyph = Math.round(phone.glyph);
   return (
     <span
       data-avatar-phone-unreachable=""
       aria-hidden="true"
       className="pointer-events-none absolute grid place-items-center rounded-chip"
       style={{
-        top: -Math.round(size * 0.04),
-        insetInlineStart: -Math.round(size * 0.1),
+        top: Math.round(phone.offset.y),
+        insetInlineStart: Math.round(phone.offset.x),
         padding: 2,
         background: 'var(--color-ios-surface)',
         boxShadow: '0 0 0 1px color-mix(in srgb, var(--color-ios-ink-3) 30%, transparent)',

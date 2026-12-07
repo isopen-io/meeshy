@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactElement, typ
 import '@/styles/avatar.css';
 
 import { PRESENCE_HERE_HEX, PRESENCE_HEX, presenceTone } from '@meeshy/shared/utils/user-presence';
+import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
 
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { UserPresenceStatus } from '@/lib/api/types';
@@ -297,7 +298,7 @@ export function Avatar(props: AvatarProps) {
   if (ring !== undefined && ring !== null) {
     return (
       <AvatarRingFrame ring={ring} size={props.size} room={ringRoom ?? 0} decor={ringDecor ?? true}>
-        {renderAvatar({ ...bare, size: ringedAvatarSize(props.size, props.storyRing !== undefined) }, true)}
+        {renderAvatar({ ...bare, size: ringedAvatarSize(props.size, props.storyRing !== undefined) }, true, props.size)}
       </AvatarRingFrame>
     );
   }
@@ -327,13 +328,16 @@ function renderAvatar({
   battery,
   unreachable,
   circle,
-}: Omit<AvatarProps, 'ring'>, storyRingSeparated = false) {
+}: Omit<AvatarProps, 'ring'>, storyRingSeparated = false, nominalSize?: number) {
   const showsImage = src !== undefined && src !== '';
   const resolvedSrc = showsImage ? attachmentSrc(src) : undefined;
-  const dot = Math.max(MIN_DOT_DIAMETER, size * (here ? HERE_DOT_RATIO : PRESENCE_DOT_RATIO));
-  // 0.8536 = (1 + cos(pi/4)) / 2 — le point a 45 deg sur le cercle, en fraction
-  // du diametre. On retranche la moitie de la pastille pour la CENTRER dessus.
-  const offset = size * 0.8536 - dot / 2;
+  /* LES TAILLES SUIVENT LA TAILLE DEMANDÉE, LES ANCRES LE VISAGE PEINT (#22621) — `size` est le disque du visage,
+     réduit quand un contour se pose dans l'empreinte ; `nominal` est ce que l'hôte a demandé. Deux lignes voisines
+     portent ainsi les mêmes badges, que la personne ait un contour ou non. */
+  const nominal = nominalSize ?? size;
+  const adornments = resolveAvatarAdornments({ nominal, face: size, here });
+  const dot = adornments.presence.diameter;
+  const offset = adornments.presence.center.x - dot / 2;
   const showsDot = here || (presence !== undefined && presence !== 'offline');
   const dotColor = here || presence === undefined ? PRESENCE_HERE_HEX : PRESENCE_HEX[presenceTone(presence)];
 
@@ -406,9 +410,9 @@ function renderAvatar({
       >
         {initials}
       </span>
-      {listening === undefined ? null : <ListeningOrbit band={listening} size={size} />}
-      {unreachable !== undefined ? <AvatarPhoneUnreachableBadge size={size} /> : battery === undefined ? null : <AvatarBatteryBadge badge={battery} size={size} />}
-      {circle === undefined ? null : <AvatarCircleBadge circle={circle} size={size} />}
+      {listening === undefined ? null : <ListeningOrbit band={listening} size={size} nominal={nominal} />}
+      {unreachable !== undefined ? <AvatarPhoneUnreachableBadge size={size} nominal={nominal} /> : battery === undefined ? null : <AvatarBatteryBadge badge={battery} size={size} nominal={nominal} />}
+      {circle === undefined ? null : <AvatarCircleBadge circle={circle} size={size} nominal={nominal} />}
       {humeur === undefined ? (
         /* `data-presence` — L'ANCRE de la pastille (revue #5935) : elle porte
            l'ÉTAT servi (`here`/`online`/`away`/`idle`), donc « point VERT » se
@@ -426,7 +430,7 @@ function renderAvatar({
         /* `data-mood` porte l'ÉTAT servi, comme `data-presence` et
            `data-story-ring` portent les leurs — un gate qui compterait les
            enfants de `.avatar-root` mentirait sur la cause (revue #5935). */
-        <MoodBadge mood={humeur} postId={moodPostId} here={here} motion={motion} outline={moodOutline} size={size} still={moodStill} />
+        <MoodBadge mood={humeur} postId={moodPostId} here={here} motion={motion} outline={moodOutline} size={nominal} still={moodStill} />
       )}
       {storyRing === undefined ? null : (
         /* `data-story-ring` porte l'ÉTAT servi (`unseen`/`seen`), comme
@@ -469,7 +473,7 @@ function renderAvatar({
     ) : (
       <span className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}>
         {rendu}
-        <MoodPeekTarget authorId={peekAuthor} emoji={humeur} name={name ?? profileUsername} size={size} {...(outOfTabOrder === true ? { outOfTabOrder } : {})} />
+        <MoodPeekTarget authorId={peekAuthor} emoji={humeur} name={name ?? profileUsername} size={nominal} {...(outOfTabOrder === true ? { outOfTabOrder } : {})} />
       </span>
     );
   if (cible === null) return withMoodPeek(corps);
@@ -517,10 +521,10 @@ function renderAvatar({
 const MOOD_PEEK_TARGET = 44;
 
 /** La géométrie de la pastille d'humeur — UN site, lu par le dessin et par sa cible. */
-const moodBadgeBox = (size: number): { readonly side: number; readonly overhang: number } => ({
-  side: Math.round(size * 0.42),
-  overhang: Math.round(size * 0.06),
-});
+const moodBadgeBox = (nominal: number): { readonly side: number; readonly overhang: number } => {
+  const { mood } = resolveAvatarAdornments({ nominal });
+  return { side: Math.round(mood.side), overhang: Math.round(mood.overhang) };
+};
 
 /**
  * **LA CIBLE DE L'HUMEUR** (#10528) — un bouton transparent d'au moins 44 px,
@@ -568,21 +572,6 @@ export function MoodPeekTarget({
     />
   );
 }
-
-/** La pastille de présence, en fraction du diamètre — `MeeshyAvatar.onlineDotSize`. */
-const PRESENCE_DOT_RATIO = 0.26;
-/**
- * Le point indigo « ici », UNE taille partout, en-tête compris (#10943) : la
- * moitié de l'ancien 0,52, toujours un peu plus gros que la pastille —
- * `AvatarPresenceDot.hereRatio` (iOS).
- */
-const HERE_DOT_RATIO = 0.3;
-/**
- * JAMAIS SOUS 6 PX (#10955) — la présence se peint désormais sur les avatars de
- * 20 à 28 px (réactions, frappe, commentaires) : à 0,26, un point de 5 px n'y
- * se lit plus. `AvatarPresenceDot.minimumDiameter` (iOS), la même valeur.
- */
-const MIN_DOT_DIAMETER = 6;
 
 /** Le temps que met le point sortant à diminuer (`presence-dot-shrink`, `avatar.css`). */
 const PRESENCE_LEAVE_MS = 220;
@@ -736,7 +725,7 @@ function MoodBadge({
     <span
       className={`grid size-full place-items-center rounded-chip ${motionClass}`}
       style={{
-        fontSize: Math.max(10, Math.round(side * 0.65)),
+        fontSize: Math.max(10, Math.round(side * AVATAR_ADORNMENT_LAW.mood.glyphRatio)),
         background: 'var(--color-ios-surface)',
         boxShadow: '0 0 0 1.5px var(--color-ios-surface)',
       }}

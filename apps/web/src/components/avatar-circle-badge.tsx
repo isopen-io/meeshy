@@ -1,4 +1,5 @@
 import type { RelationLevel } from '@meeshy/shared/types/relation';
+import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
 
 /**
  * **LA PASTILLE DE CERCLE D'UN AVATAR** (spec 2026-12-06 § 3, iso `AvatarCircleBadge` du SDK iOS, #20178) — une
@@ -10,20 +11,21 @@ import type { RelationLevel } from '@meeshy/shared/types/relation';
 export type AvatarCircle = { readonly level: RelationLevel; readonly icon: string; readonly spoken: string };
 
 /** Sous ce diamètre d'avatar, l'icône ne se lit plus : la pastille ne se peint pas. */
-export const AVATAR_CIRCLE_MIN_SIZE = 28;
-const RATIO = 0.32;
-const MIN_DIAMETER = 14;
-/** Une pastille, jamais un médaillon : sur le grand avatar d'une fiche, elle s'arrête là. */
-const MAX_DIAMETER = 30;
+export const AVATAR_CIRCLE_MIN_SIZE = AVATAR_ADORNMENT_LAW.circle.minAvatar;
 
-export const avatarCircleDiameter = (size: number): number => Math.min(MAX_DIAMETER, Math.max(MIN_DIAMETER, size * RATIO));
+/** Une pastille, jamais un médaillon : la loi partagée la borne (#22621). */
+export const avatarCircleDiameter = (size: number): number => resolveAvatarAdornments({ nominal: size }).circle.diameter;
 
-/** Le miroir du point de présence : posé sur le contour, à 45° en bas à GAUCHE. */
-export function AvatarCircleBadge({ circle, size }: { readonly circle: AvatarCircle; readonly size: number }) {
-  if (size < AVATAR_CIRCLE_MIN_SIZE) return null;
-  const diameter = avatarCircleDiameter(size);
-  const top = size * 0.8536 - diameter / 2;
-  const left = size * 0.1464 - diameter / 2;
+/**
+ * Le miroir du point de présence : posé sur le visage, à 45° en bas à GAUCHE. Sa taille suit la taille DEMANDÉE
+ * (`nominal`), son ancre le visage peint (`size`).
+ */
+export function AvatarCircleBadge({ circle, size, nominal = size }: { readonly circle: AvatarCircle; readonly size: number; readonly nominal?: number }) {
+  const { circle: badge } = resolveAvatarAdornments({ nominal, face: size });
+  if (!badge.drawn) return null;
+  const diameter = badge.diameter;
+  const top = badge.center.y - diameter / 2;
+  const left = badge.center.x - diameter / 2;
   return (
     <span
       data-avatar-circle={circle.level}
@@ -34,7 +36,7 @@ export function AvatarCircleBadge({ circle, size }: { readonly circle: AvatarCir
         left,
         width: diameter,
         height: diameter,
-        fontSize: diameter * 0.56,
+        fontSize: badge.glyph,
         backgroundColor: 'var(--color-ios-brand)',
         boxShadow: '0 0 0 2px var(--ios-surface)',
       }}
