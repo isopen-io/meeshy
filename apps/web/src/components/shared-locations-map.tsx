@@ -6,7 +6,7 @@ import { createStore } from 'zustand/vanilla';
 import { apiDeps } from '@/lib/api/deps';
 import { publicProfileQueryOptions, type PublicProfileView } from '@/lib/api/public-profile';
 import { appQueryClient } from '@/lib/api/query-client';
-import { requestSharedLocation, sharedLocationsQueryOptions, type SharedLocationDeps } from '@/lib/api/shared-locations';
+import { loadOwnSharedLocation, requestSharedLocation, SHARED_LOCATIONS_QUERY_KEY, sharedLocationsQueryOptions, type SharedLocationDeps } from '@/lib/api/shared-locations';
 import { profileCircleQueryOptions } from '@/lib/api/profile-circle';
 import { sessionStore } from '@/lib/api/session';
 import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
@@ -205,6 +205,8 @@ export function SharedLocationsMap({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [zone, setZone] = useState<MapZone | null>(null);
   const links = useQuery({ ...relationLinksQueryOptions(aroundDeps), enabled: viewer !== null }, appQueryClient);
+  /* Ce qui part AVEC ma position (batterie, point choisi) : la relecture de mon partage, à la demande de ma fiche. */
+  const ownShare = useQuery({ queryKey: [...SHARED_LOCATIONS_QUERY_KEY, 'mine'] as const, queryFn: () => loadOwnSharedLocation(deps), staleTime: 30_000, enabled: viewer !== null && selfOpen }, appQueryClient);
   const moods = useQuery({ ...statusMoodsQueryOptions(aroundDeps), staleTime: 60_000, enabled: viewer !== null }, appQueryClient);
   const circleLinks = useMemo(() => (links.data ?? []).filter((link) => RELATION_LEVELS.indexOf(link.effectiveLevel) >= RELATION_LEVELS.indexOf(SHARE_CANDIDATE_FLOOR)), [links.data]);
   const opened = useRef(false);
@@ -361,6 +363,7 @@ export function SharedLocationsMap({
             offline={!online}
             shareOffered={userId === selected && shareOffered}
             ringRef={profileOf(userId)?.profile.decor?.avatarRing ?? null}
+            presence={person.presence}
             now={Date.now()}
             handlers={cardHandlers({
               language,
@@ -386,8 +389,13 @@ export function SharedLocationsMap({
       language={language}
       viewers={viewers}
       faceOf={faceOf}
+      located={myPosition !== null}
+      sharesBattery={ownShare.data?.shareBattery === true}
+      fixedPoint={ownShare.data?.source === 'manual'}
       onViewer={(userId) => setShareSheet({ kind: 'one', userId })}
       onManage={() => setShareSheet({ kind: 'all' })}
+      onStopAll={() => viewers.forEach((viewer) => void center?.stopSharing(viewer.userId))}
+      onEnableLocation={locateMe}
       onSettings={() => setSettingsOpen(true)}
       onClose={() => setSelfOpen(false)}
     />
@@ -502,7 +510,38 @@ export function SharedLocationsMap({
       />
       {mapTalkie.banner((userId) => personOf(userId).name ?? someone)}
       {shareSheet === null ? null : <MapShareSheet language={language} candidates={candidatesOf(shareSheet)} faceOf={faceOf} {...(sharing === undefined ? {} : { sharing })} onClose={() => setShareSheet(null)} />}
-      {zone === null ? null : <MapZoneSheet language={language} zone={zone} deps={aroundDeps} preferredLanguages={readerLanguages} onOpen={openPublication} onClose={() => setZone(null)} />}
+      {zone === null ? null : (
+        <MapZoneSheet
+          language={language}
+          zone={zone}
+          deps={aroundDeps}
+          preferredLanguages={readerLanguages}
+          enabled={choices.kinds}
+          me={myPosition}
+          people={locations.map((location) => {
+            const person = personOf(location.userId);
+            return {
+              id: location.userId,
+              name: person.name ?? someone,
+              avatar: person.avatar,
+              circle: levelOf(location.userId),
+              precision: location.precision,
+              point: { latitude: location.latitude, longitude: location.longitude },
+              ringRef: profileOf(location.userId)?.profile.decor?.avatarRing ?? null,
+              presence: person.presence,
+            };
+          })}
+          onOpen={(row) => {
+            setZone(null);
+            openPublication(row);
+          }}
+          onPickPerson={(userId) => {
+            setZone(null);
+            choose(userId, 'person');
+          }}
+          onClose={() => setZone(null)}
+        />
+      )}
       {settingsOpen ? <MapSelfSettingsSheet language={language} onClose={() => setSettingsOpen(false)} /> : null}
       {bringTarget === null ? null : <UnifiedMapBringFlow language={language} personId={bringTarget} name={personOf(bringTarget).name ?? someone} onNotice={announce} onDone={() => setBringTarget(null)} />}
       {notice === null ? null : <ThreadHeaderNotice text={notice} marker="map" />}
