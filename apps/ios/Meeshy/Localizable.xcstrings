@@ -1,6 +1,53 @@
 {
   "sourceLanguage": "fr",
   "strings": {
+    "composer.suggestedSticker.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملصق مقترح، %@. فتح الملصقات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorgeschlagener Sticker, %@. Sticker öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested sticker, %@. Open stickers"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker sugerido, %@. Abrir stickers"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker suggéré, %@. Ouvrir les stickers"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticker suggerito, %@. Apri gli sticker"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figurinha sugerida, %@. Abrir figurinhas"
+          }
+        }
+      }
+    },
     "composer.mention.section.contacts": {
       "extractionState": "manual",
       "localizations": {

@@ -86,6 +86,15 @@ Demande du porteur du 2026-12-07 (« Il faut voir la planche, le plan et bien pa
 | 6 | **Les emojis passent EN HAUT, plus rien à droite** | La rangée d'emojis rapides encore posée à DROITE du champ (`UniversalComposerBar+Send.swift:85`, `QuickEmojiGrid`) se retire : les emojis vivent dans la bande du haut, tirés du texte (loi 9). La place à droite revient au sticker suggéré (loi 11) ou à l'envoi. |
 | 7 | **Le panneau sous la barre montre les VUES en ligne et se tire au doigt** | Voir [`panneau-d-ajout-vue-finale.md`](panneau-d-ajout-vue-finale.md) § « Décisions du 2026-12-07 ». |
 
+### Retours du porteur du 2026-12-07 après-midi (#22767)
+
+| # | Décision | Ce qu'elle change |
+|---|---|---|
+| 8 | **Les emojis du texte s'AJOUTENT en tête des habituels, ils ne les remplacent jamais** | Pendant la saisie, la bande porte d'abord les emojis que le texte appelle (au plus une dizaine, le dernier mot d'abord), puis la rangée habituelle (récents, puis défauts), sans doublon. « joyeux anniversaire » ⇒ 🎂 🎉 … puis 😂 ❤️ 👍 … (`ComposerTextEmojis.suggestions`). |
+| 9 | **Un sticker à DROITE du champ : la décision 6 ne l'a jamais retiré** | « Plus rien à droite » visait la rangée d'emojis rapides, pas le sticker. À droite du champ, UN sticker : celui que le texte appelle (par les mêmes emojis que la bande, calcul sur l'appareil, rien n'est envoyé au serveur, E2EE compris), sinon le plus récent, sinon le premier du catalogue (`ComposerStickerSuggestion`). Au repos il prend la place de l'envoi ; pendant la saisie il est juste avant lui. Le toucher ouvre le panneau d'ajout EN LIGNE sous la barre, sur l'onglet Stickers. Se placer sur le pack du sticker suggéré reste à faire (#22769). |
+| 10 | **Les chips de mention portent la couleur de la PERSONNE** | Le verre de la chip est teinté de la couleur qui représente le membre ailleurs dans l'app (`DynamicColorGenerator.colorForName`, la même que son avatar), jamais de celle de la conversation ; le nom reste en encre primaire (AA). Livré par 416694f89b. |
+| 11 | **Le glissé vers le bas qui réduit la barre est FRANC** | Aucun doigt parti du champ (ou de ses poignées, 16 pt autour), ni aucun doigt pendant qu'une sélection est posée, ne réduit la barre : sélectionner, étendre une sélection, déplacer le curseur à la loupe restent libres. Ailleurs, le glissé s'engage seulement s'il part nettement vers le bas (\|dy\| > 2·\|dx\|) et réduit au-delà de 80 pt ; un doigt parti de travers est abandonné pour tout le toucher ; la barre suit le doigt et revient au ressort sous le seuil (`ComposerSwipeDownLaw`, `ComposerRowDragRoute`). |
+
 Tableau des écrans mis à jour : les écrans 2, 3, 3 bis et 5 se lisent avec la bande AU-DESSUS de la rangée d'outils (emplacement des options de l'éphémère) ; l'écran 2 n'a plus d'emojis rapides à droite, seulement le sticker. Les captures de `vues/` ont été régénérées dans le lot de la bande (`build.py` puis `capture.js`, #22692). Pendant une prise vocale la bande se vide : toute la plaque est l'enregistreur (loi 5).
 
 ## Les issues
@@ -102,6 +111,7 @@ Tableau des écrans mis à jour : les écrans 2, 3, 3 bis et 5 se lisent avec la
 | #22484 | (@) avant la langue ; mentions en chips dans la bande |
 | #22485 | Un seul sticker suggéré à la place des emojis rapides |
 | #22489 | Le détail d'une protection armée s'efface après quelques secondes |
+| #22767 | iOS : emojis du texte en tête des habituels, sticker suggéré à droite, glissé franc (retours porteur) |
 | #22490 | Compteur à 50 caractères de la limite ; dépasser désactive l'envoi sans bloquer la frappe |
 | #22601 | iOS : une passerelle sans Scènes ni Kernel ne les fait pas voir ; un vrai échec propose « Réessayer » (demande 5) |
 | #22602 | iOS : « Ajouter à mon Kernel » par appui long sur tout média enregistrable (loi 15) |

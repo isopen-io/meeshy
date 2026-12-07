@@ -53,6 +53,7 @@ extension UniversalComposerBar {
             label: String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main),
             tabsLabel: String(localized: "composer.a11y.drawerTabs", defaultValue: "Onglets du tiroir", bundle: .main),
             tabs: ComposerDrawerTabs.tabs(offer: offer).map(\.panelTab),
+            initialTab: drawerInitialTab,
             surface: style == .dark ? .onMedia : .theme,
             tint: servedAccent
         ) {
@@ -60,6 +61,7 @@ extension UniversalComposerBar {
         } page: { tab in
             drawerPage(tab)
         }
+        .id(drawerInitialTab)
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
@@ -206,6 +208,7 @@ extension UniversalComposerBar {
                 showAttachmentCarousel(false)
                 isFocused = true
             } else {
+                drawerInitialTab = nil
                 showAttachmentCarousel(true)
             }
         }) {
@@ -238,6 +241,18 @@ extension UniversalComposerBar {
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             showAttachOptions = show
         }
+    }
+
+    // MARK: - Le sticker suggéré (loi 11, #22767)
+
+    /// Le sticker à droite du champ, là où l'hôte sert l'onglet Stickers.
+    var suggestedSticker: MeeSticker? { ComposerStickerSuggestion.served(offered: resolvedShowAttachment && drawerOffer.sticker && !isEditMode, text: text) }
+
+    /// Le panneau d'ajout s'ouvre EN LIGNE sous la barre, sur Stickers.
+    func openStickerDrawer() {
+        onAnyInteraction?()
+        drawerInitialTab = .stickers
+        if !showAttachOptions { showAttachmentCarousel(true) }
     }
 
     // MARK: - Close Attach Menu

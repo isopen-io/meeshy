@@ -73,6 +73,50 @@ final class ComposerRowDragRouteTests: XCTestCase {
         XCTAssertTrue(ComposerSwipeDownLaw.dismisses(CGSize(width: 0, height: 81)))
     }
 
+    // MARK: - Retour porteur #22767 : le champ garde son doigt, le glissé est franc
+
+    func test_change_toucherPartiDuChamp_neDeplaceJamaisLaBarre() {
+        var route = ComposerRowDragRoute()
+        XCTAssertEqual(route.change(startsOnMic: false, startsInField: true, isRecording: false,
+                                    translation: CGSize(width: 0, height: 200)), .none)
+        XCTAssertEqual(route.end(translation: CGSize(width: 0, height: 300)), .none,
+                       "sélectionner ou déplacer le curseur ne réduit jamais la barre")
+        XCTAssertFalse(route.interrupt())
+    }
+
+    func test_change_glissePlutotHorizontal_estAbandonnePourToutLeToucher() {
+        var route = ComposerRowDragRoute()
+        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 12, height: 8)), .none)
+        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 12, height: 160)), .none,
+                       "un geste parti de travers ne devient pas un glissé en chemin")
+        XCTAssertEqual(route.end(translation: CGSize(width: 12, height: 160)), .none)
+    }
+
+    func test_change_gliseVersLeHaut_estAbandonne() {
+        var route = ComposerRowDragRoute()
+        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 0, height: -20)), .none)
+        XCTAssertEqual(route.end(translation: CGSize(width: 0, height: 120)), .none)
+    }
+
+    func test_dismisses_gliseDiagonal_neReduitPas() {
+        XCTAssertFalse(ComposerSwipeDownLaw.dismisses(CGSize(width: 60, height: 100)), "|dy| doit dépasser 2·|dx|")
+        XCTAssertTrue(ComposerSwipeDownLaw.dismisses(CGSize(width: 30, height: 100)))
+    }
+
+    func test_dismisses_seuilFranc_auMoinsSoixantePoints() {
+        XCTAssertGreaterThanOrEqual(ComposerSwipeDownLaw.dismissDistance, 60)
+    }
+
+    func test_fieldOwnsTouch_dansLeChampOuSesPoignees_ouPendantUneSelection() {
+        let field = CGRect(x: 60, y: 700, width: 240, height: 44)
+        XCTAssertTrue(ComposerSwipeDownLaw.fieldOwnsTouch(start: CGPoint(x: 100, y: 720), field: field, selecting: false))
+        XCTAssertTrue(ComposerSwipeDownLaw.fieldOwnsTouch(start: CGPoint(x: 100, y: 755), field: field, selecting: false),
+                      "la poignée de sélection déborde sous le champ")
+        XCTAssertTrue(ComposerSwipeDownLaw.fieldOwnsTouch(start: CGPoint(x: 10, y: 720), field: field, selecting: true))
+        XCTAssertFalse(ComposerSwipeDownLaw.fieldOwnsTouch(start: CGPoint(x: 10, y: 720), field: field, selecting: false))
+        XCTAssertFalse(ComposerSwipeDownLaw.fieldOwnsTouch(start: CGPoint(x: 10, y: 720), field: nil, selecting: false))
+    }
+
     // MARK: - Montage
 
     func test_theHoldArea_handsTheSwipeBackToTheBar() throws {

@@ -6,8 +6,9 @@ import Foundation
 /// Les mots les plus récents passent en premier : c'est le dernier mot tapé
 /// ou dicté qui intéresse. Chaque mot se cherche dans la table des concepts
 /// courants (sept langues), puis dans les NOMS Unicode des emojis (anglais,
-/// exhaustifs). Sans correspondance, la bande sert les emojis les plus
-/// récents, puis les défauts.
+/// exhaustifs). Ceux du texte passent EN TÊTE, puis la rangée habituelle
+/// (récents, puis défauts) suit, entière : le contexte s'ajoute, il ne
+/// remplace jamais (retour porteur, #22767).
 nonisolated enum ComposerTextEmojis {
     static let limit = 10
     /// Un mot très générique (« heart », « face ») sortirait des dizaines
@@ -19,12 +20,19 @@ nonisolated enum ComposerTextEmojis {
 
     static func suggestions(for text: String, recents: [String], defaults: [String]) -> [String] {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
-        let matched = words(in: text).reversed().flatMap { matches(for: $0) }
-        let fallback = recents + defaults
-        let source = matched.isEmpty ? fallback : matched
-        return Array(source.reduce(into: [String]()) { acc, emoji in
+        let usual = unique(recents + defaults).prefix(limit)
+        return unique(contextual(for: text) + usual)
+    }
+
+    /// Les emojis que le texte appelle, le dernier mot d'abord, au plus une dizaine.
+    static func contextual(for text: String) -> [String] {
+        Array(unique(words(in: text).reversed().flatMap { matches(for: $0) }).prefix(limit))
+    }
+
+    private static func unique(_ emojis: [String]) -> [String] {
+        emojis.reduce(into: [String]()) { acc, emoji in
             if !acc.contains(emoji) { acc.append(emoji) }
-        }.prefix(limit))
+        }
     }
 
     /// Les mots du texte, en minuscules et sans accents.

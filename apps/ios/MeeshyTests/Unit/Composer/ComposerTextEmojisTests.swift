@@ -58,10 +58,33 @@ final class ComposerTextEmojisTests: XCTestCase {
         XCTAssertEqual(Set(emojis).count, emojis.count)
     }
 
-    func test_auPlusUneDizaine_sansDoublon() {
+    func test_auPlusUneDizaineTireeDuTexte_sansDoublon() {
         let text = "fête bravo anniversaire gâteau amour bisou merci photo plage soleil musique café pizza"
         let emojis = ComposerTextEmojis.suggestions(for: text, recents: [], defaults: [])
         XCTAssertEqual(emojis.count, ComposerTextEmojis.limit)
+        XCTAssertEqual(Set(emojis).count, emojis.count)
+    }
+
+    // MARK: - Retour porteur du 2026-12-07 (#22767) : concaténer, jamais remplacer
+
+    /// Les emojis du texte passent EN TÊTE, puis la rangée habituelle suit, entière.
+    func test_suggestions_texteAvecCorrespondance_emojisDuTexteEnTetePuisLesHabituels() {
+        let emojis = ComposerTextEmojis.suggestions(for: "joyeux anniversaire", recents: recents,
+                                                    defaults: ComposerTextEmojis.everyday)
+        let contextual = ComposerTextEmojis.contextual(for: "joyeux anniversaire")
+        let usual = ComposerTextEmojis.suggestions(for: "xqzw", recents: recents, defaults: ComposerTextEmojis.everyday)
+        XCTAssertEqual(emojis.first, "🎂")
+        XCTAssertTrue(emojis.contains("🎉"))
+        XCTAssertEqual(Array(emojis.prefix(contextual.count)), contextual, "ceux du texte d'abord")
+        XCTAssertEqual(Array(emojis.dropFirst(contextual.count)), usual.filter { !contextual.contains($0) },
+                       "puis les habituels, jamais remplacés")
+    }
+
+    func test_suggestions_emojiDuTexteDejaHabituel_nApparaitQuUneFois() {
+        let emojis = ComposerTextEmojis.suggestions(for: "joyeux anniversaire", recents: ["🎂", "😂"],
+                                                    defaults: ComposerTextEmojis.everyday)
+        XCTAssertEqual(emojis.filter { $0 == "🎂" }.count, 1)
+        XCTAssertEqual(emojis.first, "🎂")
         XCTAssertEqual(Set(emojis).count, emojis.count)
     }
 
