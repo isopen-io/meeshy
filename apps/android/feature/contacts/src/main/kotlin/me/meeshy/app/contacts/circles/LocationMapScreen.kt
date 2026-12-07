@@ -114,6 +114,9 @@ private const val ARRIVAL_DELAY_MS = 180L
 private const val HERO_DP = 96
 private const val PIN_AVATAR_DP = 50
 
+/** Le temps pendant lequel l'avis d'une demande qui n'a pas abouti reste dit, avant de s'effacer. */
+private const val ASK_NOTICE_VISIBLE_MS = 4_000L
+
 /** L'écart entre la carte et le panneau d'une zone sur grand écran : le chrome du bord de fin reste sur la carte. */
 private const val PANEL_GAP_DP = 16
 
@@ -200,6 +203,13 @@ internal fun LocationMapScreen(
     val ended by viewModel.ended.collectAsStateWithLifecycle()
     val asked by viewModel.asked.collectAsStateWithLifecycle()
     val peopleFailed by viewModel.peopleFailed.collectAsStateWithLifecycle()
+    val reasks by viewModel.reasks.collectAsStateWithLifecycle()
+    val askNotice by viewModel.askNotice.collectAsStateWithLifecycle()
+    LaunchedEffect(askNotice) {
+        if (askNotice == null) return@LaunchedEffect
+        delay(ASK_NOTICE_VISIBLE_MS)
+        viewModel.consumeAskNotice()
+    }
     LaunchedEffect(viewModel) { viewModel.appeared() }
     val reduceMotion = LocalReduceMotion.current
     var selectedId by rememberSaveable { mutableStateOf(focusUserId) }
@@ -334,6 +344,8 @@ internal fun LocationMapScreen(
             onRetry = { layer -> if (layer == UnifiedMapLayer.PEOPLE) viewModel.retryPeople() else publications.retry() },
             onViewers = { selectedId = null; panel = OwnLocationPanel.SHARE },
             spoken = PeopleSpokenInputs(updatedAt, me.point, rememberNowMillis()),
+            offersReask = { reasks.offers(it) },
+            askNotice = askNotice,
         )
         selected?.let { pin -> PrecisionBadge(pin.precision) }
         val shown = panel

@@ -155,7 +155,7 @@ class SharedLocationsMapViewModelTest {
     @Test
     fun `un partage qui finit reste au rail, estompe, jusqu'a ce qu'il revienne (#22646)`() = scope.runTest {
         val live = FakeLive(mapOf("u2" to entry()))
-        val vm = SharedLocationsMapViewModel(live, { mapOf("u2" to CirclePerson("u2", "Awa Diop")) }, 300L, now = { 1_000L })
+        val vm = SharedLocationsMapViewModel(live, { mapOf("u2" to CirclePerson("u2", "Awa Diop")) }, 300L)
         advanceUntilIdle()
 
         live.state.value = emptyMap()
