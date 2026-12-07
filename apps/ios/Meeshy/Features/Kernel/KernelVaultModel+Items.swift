@@ -100,15 +100,17 @@ extension KernelVaultModel {
             let manifest = KernelManifest(name: incoming.name, mimeType: incoming.mimeType, plainSize: incoming.data.count,
                                           width: incoming.width, height: incoming.height, durationMs: incoming.durationMs,
                                           thumbnail: incoming.thumbnail, source: incoming.source)
-            let parts = try await Self.seal(incoming.data, dek: dek)
+            guard Self.fitsTheKernel(plainSize: incoming.data.count) else { throw KernelServiceError.unavailable }
+            let partCount = KernelCrypto.partCount(plainSize: incoming.data.count)
             let clientItemId = UUID().uuidString
             let wrappedDek = try KernelCrypto.wrapItemKey(dek, categoryKey: ck, clientItemId: clientItemId)
             let itemId = try await service.createItem(
                 clientItemId: clientItemId, category: incoming.category,
                 encryptedManifest: try KernelCrypto.sealManifest(manifest, dek: dek),
                 wrappedDek: wrappedDek, cipherSize: KernelCrypto.cipherSize(plainSize: incoming.data.count),
-                partCount: parts.count, session: token)
-            for (index, part) in parts.enumerated() {
+                partCount: partCount, session: token)
+            for index in 0..<partCount {
+                let part = try await Self.seal(incoming.data, part: index, dek: dek)
                 try await service.uploadPart(itemId: itemId, index: index, bytes: part, session: token)
             }
             try await service.commitItem(itemId: itemId, session: token)
@@ -141,9 +143,15 @@ extension KernelVaultModel {
         return data
     }
 
-    /// Le chiffrement d'un fichier de plusieurs Mio ne tient pas le fil principal.
-    @concurrent nonisolated private static func seal(_ data: Data, dek: SymmetricKey) async throws -> [Data] {
-        try KernelCrypto.sealParts(data, dek: dek)
+    /// Ce que la passerelle accepte : au plus `KernelCrypto.maxParts` parts.
+    nonisolated static func fitsTheKernel(plainSize: Int) -> Bool {
+        plainSize <= KernelCrypto.maxPlainSize
+    }
+
+    /// Une part à la fois, hors du fil principal : une vidéo de réel projetée
+    /// depuis son fichier ne tient jamais plus d'une part scellée en mémoire.
+    @concurrent nonisolated private static func seal(_ data: Data, part: Int, dek: SymmetricKey) async throws -> Data {
+        try KernelCrypto.sealPart(data, part: part, dek: dek)
     }
 
     @concurrent nonisolated private static func open(_ parts: [Data], dek: SymmetricKey) async throws -> Data {

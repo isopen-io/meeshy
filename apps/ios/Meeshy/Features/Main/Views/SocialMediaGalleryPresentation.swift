@@ -135,7 +135,7 @@ private struct SocialMediaGalleryLayer: ViewModifier {
     func body(content: Content) -> some View {
         content
             .fullScreenCover(isPresented: $isPresented, onDismiss: promote) {
-                galerie.closesForConversationOpening(.mediaGallery)
+                galerie.closesForConversationOpening(.mediaGallery).environment(\.kernelKeep, .publication())
             }
             // **La porte vit sur un HÔTE À ELLE** — SwiftUI ne présente qu'UNE
             // modale par vue, et celle du dessus occupe déjà la place de cet
