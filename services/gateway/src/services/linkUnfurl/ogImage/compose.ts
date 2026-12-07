@@ -28,6 +28,7 @@ import {
   circleMaskSvg,
   moodBadgeSvg,
   ogAuthorGeometry,
+  ogBodyMaxHeight,
   frameMotifSvg,
   imagerBackgroundSvg,
   needsBlurredBackdrop,
@@ -148,7 +149,7 @@ async function imagerTextLayers(card: OgCard, frame: OgFrame, body: string): Pro
   const panel = seed.motif === 'panneau';
   const padding = panel ? 3 * u : 0;
   const maxWidth = frame.width - 18 * u - 2 * padding;
-  const maxHeight = frame.height - 24 * u - 2 * padding - (seed.motif === 'filet' ? 2.8 * u : 0);
+  const maxHeight = ogBodyMaxHeight(frame) - 2 * padding - (seed.motif === 'filet' ? 2.8 * u : 0);
   const base = bodyFontSizePx({ text: body, typefaceScale: font.scale, frameWidth: frame.width });
   const fit = async (size: number, tries: number): Promise<TextImage> => {
     const image = await renderText({ text: body, font, sizePx: size, color: palette.ink, width: maxWidth, align: centered ? 'centre' : 'left' });
@@ -272,11 +273,11 @@ const roundAvatar = (bytes: Buffer, size: number): Promise<Buffer> =>
 async function authorLayers(card: OgCard, frame: OgFrame, loadImage: OgImageLoader): Promise<readonly Layer[]> {
   const u = unit(frame);
   const g = ogAuthorGeometry(frame);
-  const halo = Math.round(0.3 * u);
+  const halo = Math.round(0.45 * u);
   const bytes = card.authorAvatar === null ? null : await loadSafely(loadImage, card.authorAvatar);
   const avatar = bytes === null ? null : await roundAvatar(bytes, g.disc).catch(() => null);
   const initials = avatar === null
-    ? await renderText({ text: textOf(card, 'initials') ?? '', font: ogUiFont('Bold'), sizePx: 2.1 * u, color: '#FFFFFF' })
+    ? await renderText({ text: textOf(card, 'initials') ?? '', font: ogUiFont('Bold'), sizePx: g.disc * 0.36, color: '#FFFFFF' })
     : null;
   const base: readonly Layer[] = card.authorRing === null
     ? [{ input: svgBuffer(avatarDiscSvg(g.disc, halo)), left: g.discLeft - halo, top: g.discTop - halo }]
@@ -289,7 +290,7 @@ async function authorLayers(card: OgCard, frame: OgFrame, loadImage: OgImageLoad
   const ring: readonly Layer[] = card.authorRing === null
     ? []
     : [{ input: svgBuffer(avatarRingSvg({ ring: card.authorRing, size: g.ringBox })), left: g.ringLeft, top: g.ringTop }];
-  const mood = card.authorMood === null ? null : await renderEmoji(card.authorMood, Math.round(g.mood * 0.68));
+  const mood = card.authorMood === null ? null : await renderEmoji(card.authorMood, Math.round(g.mood * 0.7));
   const badge: readonly Layer[] = mood === null
     ? []
     : [
@@ -309,7 +310,7 @@ async function chromeLayers(card: OgCard, frame: OgFrame, loadImage: OgImageLoad
   const kindWidth = kind.length > 0 ? frame.width - edge - kind[0].left : 0;
   const discCenter = g.discTop + g.disc / 2;
   const name = await renderLine(
-    { text: textOf(card, 'author') ?? '', font: ogUiFont('SemiBold'), sizePx: 2.8 * u, color: '#FFFFFF' },
+    { text: textOf(card, 'author') ?? '', font: ogUiFont('Bold'), sizePx: g.nameSize, color: '#FFFFFF' },
     frame.width - g.nameLeft - kindWidth - edge - 2 * u
   );
   const author = await authorLayers(card, frame, loadImage);

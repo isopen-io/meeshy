@@ -126,7 +126,12 @@ export function veilsSvg(frame: OgFrame): string {
   );
 }
 
-/** Où se pose la zone auteur : l'avatar, la boîte de sa décoration, la pastille d'humeur et le nom. */
+/**
+ * Où se pose la zone auteur — l'avatar, la boîte de sa décoration, la pastille d'humeur
+ * et le nom. « Il faut SURTOUT montrer son avatar » (porteur, #22628) : 10 cqi de diamètre
+ * (120 px aux deux formats, qui ont la même largeur), lisible dans une vignette de 300 px ;
+ * la pastille à 40 % de ce diamètre ; le nom en gras, 3,7 cqi (44 px), centré sur l'avatar.
+ */
 export type OgAuthorGeometry = {
   readonly edge: number;
   readonly discLeft: number;
@@ -142,16 +147,22 @@ export type OgAuthorGeometry = {
   readonly moodCenterX: number;
   readonly moodCenterY: number;
   readonly nameLeft: number;
+  /** La taille du nom, en pixels. */
+  readonly nameSize: number;
+  /** Le bas de toute la zone auteur (décoration et pastille comprises). */
+  readonly bottom: number;
 };
 
 export function ogAuthorGeometry(frame: OgFrame): OgAuthorGeometry {
   const u = unit(frame);
   const edge = Math.round(3.3 * u);
-  const discTop = Math.round(2.8 * u);
-  const disc = Math.round(5.6 * u);
+  const disc = Math.round(10 * u);
   const ringBox = Math.round((disc * 50) / RING_AVATAR_RADIUS);
   const inset = Math.round((ringBox - disc) / 2);
-  const mood = Math.round(disc * 0.46);
+  const discTop = Math.max(inset, Math.round(2.4 * u));
+  const mood = Math.round(disc * 0.4);
+  const moodCenterX = Math.round(edge + disc * 0.86);
+  const moodCenterY = Math.round(discTop + disc * 0.86);
   return {
     edge,
     discLeft: edge,
@@ -161,10 +172,19 @@ export function ogAuthorGeometry(frame: OgFrame): OgAuthorGeometry {
     ringLeft: edge - inset,
     ringTop: discTop - inset,
     mood,
-    moodCenterX: Math.round(edge + disc * 0.86),
-    moodCenterY: Math.round(discTop + disc * 0.86),
-    nameLeft: Math.round(edge + disc + inset + 1.4 * u)
+    moodCenterX,
+    moodCenterY,
+    nameLeft: Math.round(edge + disc + inset + 1.6 * u),
+    nameSize: Math.round(3.7 * u),
+    bottom: Math.max(discTop - inset + ringBox, moodCenterY + Math.ceil(mood / 2))
   };
+}
+
+/** La hauteur que le texte de l'Imager peut prendre, centré : jamais jusque dans la zone auteur. */
+export function ogBodyMaxHeight(frame: OgFrame): number {
+  const u = unit(frame);
+  const clear = ogAuthorGeometry(frame).bottom + 1.5 * u;
+  return Math.min(frame.height - 24 * u, frame.height - 2 * clear);
 }
 
 /** Le masque qui découpe l'avatar en rond. */

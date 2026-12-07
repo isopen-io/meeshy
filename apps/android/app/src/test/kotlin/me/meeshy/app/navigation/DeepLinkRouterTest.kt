@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.app.navigation.graph.CommunityRoutes
 import me.meeshy.app.navigation.graph.GameRoutes
 import me.meeshy.app.navigation.graph.LinksRoutes
+import me.meeshy.app.navigation.graph.StoryRoutes
 import me.meeshy.sdk.model.deeplink.DeepLinkDestination as D
 import me.meeshy.sdk.model.deeplink.GameLink
 import org.junit.Test
@@ -26,7 +27,7 @@ class DeepLinkRouterTest {
         D.TrackedLink("AbC123") to DeepLinkAction.ResolveTrackedLink("AbC123"),
         D.Post("p1") to navigate(Routes.postDetail("p1")),
         D.PostDetail("p1") to navigate(Routes.postDetail("p1")),
-        D.StoryDetail("s1") to navigate(Routes.postDetail("s1")),
+        D.StoryDetail("s1") to navigate(StoryRoutes.storyPost("s1")),
         D.Mood("m1") to navigate(Routes.moodSpotlight("m1")),
         D.Reel("r1") to navigate("reels?seed=r1"),
         D.Community("k1") to navigate(CommunityRoutes.detail("k1")),
@@ -46,6 +47,12 @@ class DeepLinkRouterTest {
         D.PasswordResetLink("t") to DeepLinkAction.HandledAtLaunch,
         D.External("https://example.org") to DeepLinkAction.OpenInBrowser("https://example.org"),
     )
+
+    @Test
+    fun `a story link opens the stories reader on that story, which falls back to the post sheet itself when it is gone`() {
+        assertThat(DeepLinkRouter.action("https://meeshy.me/story/66f0c0ffee0000000000beef"))
+            .isEqualTo(navigate("story/post/66f0c0ffee0000000000beef"))
+    }
 
     @Test
     fun `every destination has a treatment`() {

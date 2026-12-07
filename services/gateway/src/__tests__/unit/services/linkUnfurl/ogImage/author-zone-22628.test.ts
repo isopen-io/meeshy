@@ -75,7 +75,7 @@ describe('L’auteur se voit d’abord : « il faut SURTOUT montrer son avatar �
   it('le nom, grand et gras, est centré sur l’avatar', async () => {
     const g = ogAuthorGeometry(OG_FRAMES.wide);
     const png = await composeOgImage({ card: carte({ authorName: 'WWWWWWWW' }), format: 'wide', loadImage: async () => null });
-    const vide = await composeOgImage({ card: carte({ authorName: '' }), format: 'wide', loadImage: async () => null });
+    const vide = await composeOgImage({ card: carte({ authorName: '.' }), format: 'wide', loadImage: async () => null });
     const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
     const ref = await sharp(vide).removeAlpha().raw().toBuffer();
     const rows = Array.from({ length: info.height }, (_, y) => y).filter((y) =>
