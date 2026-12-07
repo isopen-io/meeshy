@@ -80,6 +80,7 @@ struct ConversationComposerPickers: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .environment(\.composerDrawerPages, drawerPages)
             .task(id: door) { await openRequestedDoor() }
             .photosPicker(isPresented: $composerState.showPhotoPicker, selection: $composerState.selectedPhotoItems, maxSelectionCount: ConversationComposerState.maxMediaSelection, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current, photoLibrary: .shared())
             .fileImporter(isPresented: $composerState.showFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -111,7 +112,8 @@ struct ConversationComposerPickers: ViewModifier {
             }
             .sheet(isPresented: $composerState.showSourcesSheet,
                    onDismiss: { composerState.attachmentSheetOnScreen = false }) {
-                SourcesSheet { urls in onFileImport(.success(urls)) }
+                SourcesSheet(onPick: { urls in onFileImport(.success(urls)) },
+                             onKernelPick: { composerState.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) })
                     .onAppear { composerState.attachmentSheetOnScreen = true }
             }
             .adaptiveOnChange(of: composerState.selectedPhotoItems) { _, items in
@@ -121,6 +123,25 @@ struct ConversationComposerPickers: ViewModifier {
             .adaptiveOnChange(of: filePicker) { _, request in
                 if request != nil { Task { await openRequestedFilePicker() } }
             }
+    }
+
+    /// Les onglets du panneau d'ajout EN LIGNE (#22694) : les mêmes vues que les feuilles ci-dessous, montées
+    /// sous la barre. Sondage et Position gardent leur feuille (`ComposerDrawerInlinePages.conversationTabs`).
+    private var drawerPages: ComposerDrawerInlinePages {
+        ComposerDrawerInlinePages { [composerState = $composerState] tab in
+            guard ComposerDrawerInlinePages.conversationTabs.contains(tab) else { return nil }
+            switch tab {
+            case .contact:
+                return ComposerBarSlot.erase(ComposerContactsPage(tint: Color(hex: accentColor), onSelect: onContact,
+                                                                  onSystemPicker: { composerState.wrappedValue.showContactPicker = true }))
+            case .meeshy:
+                return ComposerBarSlot.erase(SourcesSheet(
+                    onPick: { onFileImport(.success($0)) },
+                    onKernelPick: { composerState.wrappedValue.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) },
+                    inline: true))
+            case .recents, .gallery, .files, .stickers, .emoji, .poll, .location: return nil
+            }
+        }
     }
 
     /// Consommée à l'ouverture ET à chaud (la directe déjà à l'écran ne se recrée pas) : une seule fois, par la seule

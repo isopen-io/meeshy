@@ -43,8 +43,8 @@ struct KernelSettingsEntry: View {
     }
 }
 
-/// La feuille garde le modèle en vie le temps de l'ouverture ; les clés
-/// s'effacent à la fermeture (verrouillage à la sortie).
+/// La feuille garde le modèle en vie le temps de l'ouverture ; la fermer, c'est
+/// SORTIR du Kernel : clés effacées et session serveur révoquée.
 private struct KernelSettingsSheet: View {
     @StateObject private var model = KernelVaultModel()
     @Environment(\.dismiss) private var dismiss
@@ -52,11 +52,11 @@ private struct KernelSettingsSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if model.isAvailable { KernelRootView(model: model) } else { KernelUnavailableView() }
+                if model.isAvailable { KernelRootView(model: model, onLeave: { dismiss() }) } else { KernelUnavailableView() }
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } } }
         }
-        .onDisappear { model.forgetKeys() }
+        .onDisappear { model.leave() }
     }
 }
 

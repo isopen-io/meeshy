@@ -1,6 +1,429 @@
 {
   "sourceLanguage": "fr",
   "strings": {
+    "composer.a11y.panelHandleDetentsHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسحب لأعلى أو لأسفل لتكبير اللوحة أو تصغيرها"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach oben oder unten wischen, um das Feld zu vergrößern oder zu verkleinern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swipe up or down to enlarge or shrink the panel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza hacia arriba o abajo para ampliar o reducir el panel"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balayer vers le haut ou le bas pour agrandir ou réduire le panneau"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scorri in alto o in basso per ingrandire o ridurre il pannello"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deslize para cima ou para baixo para ampliar ou reduzir o painel"
+          }
+        }
+      }
+    },
+    "composer.panel.detent.compact": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مضغوط"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kompakt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compact"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compacto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compact"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compatto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compacto"
+          }
+        }
+      }
+    },
+    "composer.panel.detent.medium": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوسط"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mittel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mediano"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moyen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medio"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Médio"
+          }
+        }
+      }
+    },
+    "composer.panel.detent.large": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كبير"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groß"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grande"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grand"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grande"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grande"
+          }
+        }
+      }
+    },
+    "composer.contacts.ask": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شارك جهة اتصال من دفتر العناوين"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einen Kontakt aus deinem Adressbuch teilen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share a contact from your address book"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparte un contacto de tu agenda"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager un contact de votre carnet"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi un contatto dalla tua rubrica"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartilhe um contato da sua agenda"
+          }
+        }
+      }
+    },
+    "composer.contacts.allow": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "السماح بالوصول إلى جهات الاتصال"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriff auf Kontakte erlauben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow access to contacts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir acceso a los contactos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser l’accès aux contacts"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consenti l’accesso ai contatti"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir acesso aos contatos"
+          }
+        }
+      }
+    },
+    "composer.contacts.refused": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفض الوصول إلى جهات الاتصال"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Zugriff auf Kontakte wurde verweigert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access to contacts is denied"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El acceso a los contactos está denegado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’accès aux contacts est refusé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’accesso ai contatti è negato"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O acesso aos contatos foi negado"
+          }
+        }
+      }
+    },
+    "composer.contacts.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد جهات اتصال في دفتر العناوين"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Kontakte im Adressbuch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No contacts in your address book"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay contactos en la agenda"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun contact dans le carnet"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun contatto in rubrica"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum contato na agenda"
+          }
+        }
+      }
+    },
+    "composer.contacts.rowHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يرفق بطاقة جهة الاتصال هذه"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hängt die Karte dieses Kontakts an"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attaches this contact’s card"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjunta la tarjeta de este contacto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joint la carte de ce contact"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allega la scheda di questo contatto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anexa o cartão deste contato"
+          }
+        }
+      }
+    },
     "composer.stickerShelf.suggested": {
       "extractionState": "manual",
       "localizations": {
@@ -22121,6 +22544,335 @@
           "stringUnit": {
             "state": "translated",
             "value": "Desafio do grupo"
+          }
+        }
+      }
+    },
+    "kernel.add.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر تشفير بعض الملفات أو إرسالها. تبقى هنا: المس «تشفير وحفظ» لإعادة المحاولة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Dateien konnten nicht verschlüsselt oder gesendet werden. Sie bleiben hier: Tippe auf „Verschlüsseln und behalten“, um es erneut zu versuchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some files couldn't be encrypted or sent. They stay here: tap “Encrypt and keep” to try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunos archivos no se pudieron cifrar ni enviar. Siguen aquí: toca «Cifrar y guardar» para reintentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains fichiers n'ont pas pu être chiffrés ou envoyés. Ils restent ici : touche « Chiffrer et garder » pour réessayer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcuni file non sono stati crittografati o inviati. Restano qui: tocca «Cifra e conserva» per riprovare."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alguns arquivos não puderam ser criptografados ou enviados. Eles ficam aqui: toque em “Criptografar e guardar” para tentar de novo."
+          }
+        }
+      }
+    },
+    "kernel.add.failedItem": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُحفَظ بعد"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht gesichert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not kept yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no guardado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas encore gardé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non ancora custodito"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda não guardado"
+          }
+        }
+      }
+    },
+    "kernel.add.name.photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صورة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto"
+          }
+        }
+      }
+    },
+    "kernel.add.name.video": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فيديو"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vidéo"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo"
+          }
+        }
+      }
+    },
+    "kernel.code.date": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التاريخ، كتاريخ الميلاد، يسهل تخمينه."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Datum, etwa ein Geburtsdatum, ist zu leicht zu erraten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A date, such as a birth date, is too easy to guess."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una fecha, como una fecha de nacimiento, se adivina demasiado rápido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une date, comme une date de naissance, se devine trop vite."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una data, come una data di nascita, si indovina troppo facilmente."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uma data, como uma data de nascimento, é fácil demais de adivinhar."
+          }
+        }
+      }
+    },
+    "kernel.leave.body.server": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سيتلقّى محاورك نسخة منه. هذه المحادثة غير مشفّرة من طرف إلى طرف: سيتمكّن خادم Meeshy من قراءتها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Gegenüber erhält eine Kopie. Diese Unterhaltung ist nicht Ende-zu-Ende-verschlüsselt: Der Meeshy-Server kann sie lesen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your contact will receive a copy. This conversation isn't end-to-end encrypted: the Meeshy server will be able to read it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu contacto recibirá una copia. Esta conversación no está cifrada de extremo a extremo: el servidor de Meeshy podrá leerla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton correspondant en recevra une copie. Cette conversation n'est pas chiffrée de bout en bout : le serveur Meeshy pourra la lire."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il tuo interlocutore ne riceverà una copia. Questa conversazione non è crittografata end-to-end: il server di Meeshy potrà leggerla."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu contato receberá uma cópia. Esta conversa não tem criptografia de ponta a ponta: o servidor do Meeshy poderá lê-la."
+          }
+        }
+      }
+    },
+    "kernel.pin.useAlphanumeric.recommended": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استخدام رمز أبجدي رقمي (موصى به)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alphanumerischen Code verwenden (empfohlen)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an alphanumeric code (recommended)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar un código alfanumérico (recomendado)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser un code alphanumérique (recommandé)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa un codice alfanumerico (consigliato)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar um código alfanumérico (recomendado)"
           }
         }
       }
@@ -99247,53 +99999,6 @@
         }
       }
     },
-    "composer.a11y.panelHandleHint": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اسحب لأعلى لفتح مكتبة الصور كاملة"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach oben wischen, um die gesamte Fotomediathek zu öffnen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Swipe up to open the full photo library"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desliza hacia arriba para abrir toda la fototeca"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Glisser vers le haut pour ouvrir toute la photothèque"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scorri verso l'alto per aprire l'intera libreria foto"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deslize para cima para abrir toda a fototeca"
-          }
-        }
-      }
-    },
     "composer.a11y.preview": {
       "extractionState": "manual",
       "localizations": {
@@ -99529,49 +100234,49 @@
         }
       }
     },
-    "composer.a11y.showKeyboard": {
+    "composer.a11y.closeAttachPanel": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إظهار لوحة المفاتيح"
+            "value": "إغلاق لوحة الإضافة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tastatur einblenden"
+            "value": "Bereich zum Hinzufügen schließen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show the keyboard"
+            "value": "Close the add panel"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostrar el teclado"
+            "value": "Cerrar el panel para añadir"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Afficher le clavier"
+            "value": "Fermer le panneau d’ajout"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostra la tastiera"
+            "value": "Chiudi il pannello per aggiungere"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostrar o teclado"
+            "value": "Fechar o painel de adição"
           }
         }
       }
@@ -155535,53 +156240,6 @@
         }
       }
     },
-    "kernel.category.ownCode": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "رمز خاص"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eigener Code"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Own code"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Código propio"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Code propre"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codice proprio"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Código próprio"
-          }
-        }
-      }
-    },
     "kernel.category.video": {
       "extractionState": "manual",
       "localizations": {
@@ -155917,43 +156575,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "٦ أرقام على الأقل. الرمز الأبجدي الرقمي أكثر أمانًا."
+            "value": "٦ أرقام على الأقل. لا أحد يستطيع استعادته، ولا حتى Meeshy. بعد %lld محاولات فاشلة متتالية، يُدمَّر كل شيء. تجنّب 123456 و000000 وتاريخ ميلادك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mindestens 6 Ziffern. Ein alphanumerischer Code ist sicherer."
+            "value": "Mindestens 6 Ziffern. Niemand kann ihn wiederherstellen, auch Meeshy nicht. Nach %lld Fehlversuchen in Folge wird alles zerstört. Vermeide 123456, 000000 und dein Geburtsdatum."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "At least 6 digits. An alphanumeric code is safer."
+            "value": "At least 6 digits. Nobody can recover it, not even Meeshy. After %lld failed attempts in a row, everything is destroyed. Avoid 123456, 000000 and your birth date."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al menos 6 cifras. Un código alfanumérico es más seguro."
+            "value": "Mínimo 6 cifras. Nadie podrá recuperarlo, ni siquiera Meeshy. Tras %lld fallos seguidos, todo se destruye. Evita 123456, 000000 y tu fecha de nacimiento."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "6 chiffres au moins. Un code alphanumérique est plus sûr."
+            "value": "6 chiffres minimum. Personne ne pourra le retrouver, pas même Meeshy. Au %llde échec consécutif, tout est détruit. Évite 123456, 000000 et ta date de naissance."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Almeno 6 cifre. Un codice alfanumerico è più sicuro."
+            "value": "Almeno 6 cifre. Nessuno potrà recuperarlo, nemmeno Meeshy. Dopo %lld tentativi falliti di fila, tutto viene distrutto. Evita 123456, 000000 e la tua data di nascita."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pelo menos 6 dígitos. Um código alfanumérico é mais seguro."
+            "value": "Mínimo de 6 dígitos. Ninguém poderá recuperá-lo, nem mesmo o Meeshy. Após %lld falhas seguidas, tudo é destruído. Evite 123456, 000000 e sua data de nascimento."
           }
         }
       }
@@ -156011,43 +156669,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تذكّر رمزك: لا توجد إمكانية لاستعادته. يمكنك تغييره، ومنح كل فئة رمزها الخاص من إعدادات الـ Kernel."
+            "value": "تذكّر رمزك: لا توجد أي إمكانية لاستعادته. بعد %lld محاولات فاشلة متتالية، يُدمَّر الـ Kernel. يمكنك تغيير الرمز ومنح كل فئة رمزها الخاص من إعدادات الـ Kernel."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merke dir deinen Code: Es gibt keine Wiederherstellung. Du kannst ihn ändern und jeder Kategorie in den Kernel-Einstellungen einen eigenen Code geben."
+            "value": "Merke dir deinen Code: Es gibt keine Wiederherstellung. Nach %lld Fehlversuchen in Folge wird dein Kernel zerstört. Du kannst den Code ändern und jeder Kategorie in den Kernel-Einstellungen einen eigenen geben."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remember your code: there is no recovery. You can change it, and give each category its own code, in the Kernel settings."
+            "value": "Remember your code: there is no recovery. After %lld failed attempts in a row, your Kernel is destroyed. You can change the code, and give each category its own, in the Kernel settings."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recuerda tu código: no existe recuperación. Puedes cambiarlo y asignar un código propio a cada categoría en los ajustes del Kernel."
+            "value": "Recuerda tu código: no existe recuperación. Al fallar %lld veces seguidas, tu Kernel se destruye. Puedes cambiar el código y asignar uno propio a cada categoría en los ajustes del Kernel."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retiens ton code : il n'existe aucune récupération. Tu peux le changer, et donner un code propre à chaque catégorie, dans les réglages du Kernel."
+            "value": "Retiens ton code : il n'existe aucune récupération. Au %llde échec de suite, ton Kernel est détruit. Tu peux changer le code, et en donner un propre à chaque catégorie, dans les réglages du Kernel."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ricorda il tuo codice: non esiste alcun recupero. Puoi cambiarlo e assegnare un codice proprio a ogni categoria nelle impostazioni del Kernel."
+            "value": "Ricorda il tuo codice: non esiste alcun recupero. Dopo %lld tentativi falliti di fila, il tuo Kernel viene distrutto. Puoi cambiare il codice e assegnarne uno proprio a ogni categoria nelle impostazioni del Kernel."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guarde seu código: não existe recuperação. Você pode alterá-lo e dar um código próprio a cada categoria, nas configurações do Kernel."
+            "value": "Guarde seu código: não existe recuperação. Após %lld falhas seguidas, seu Kernel é destruído. Você pode alterar o código e dar um próprio a cada categoria, nas configurações do Kernel."
           }
         }
       }
@@ -157650,53 +158308,6 @@
         }
       }
     },
-    "kernel.leave.body": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "سيستلم محدّثك نسخة منها. في محادثة غير مشفّرة من طرف إلى طرف، سيتمكن خادم Meeshy من قراءتها."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dein Gesprächspartner erhält eine Kopie. In einer Unterhaltung, die nicht Ende-zu-Ende-verschlüsselt ist, kann der Meeshy-Server sie lesen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your contact will receive a copy. In a conversation that is not end-to-end encrypted, the Meeshy server will be able to read it."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu interlocutor recibirá una copia. En una conversación que no está cifrada de extremo a extremo, el servidor de Meeshy podrá leerla."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ton correspondant en recevra une copie. Dans une conversation qui n'est pas chiffrée de bout en bout, le serveur Meeshy pourra la lire."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Il tuo interlocutore ne riceverà una copia. In una conversazione non crittografata end-to-end, il server Meeshy potrà leggerla."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seu contato receberá uma cópia. Em uma conversa que não é criptografada de ponta a ponta, o servidor do Meeshy poderá lê-la."
-          }
-        }
-      }
-    },
     "kernel.leave.confirm": {
       "extractionState": "manual",
       "localizations": {
@@ -158539,194 +159150,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Configurações do Kernel"
-          }
-        }
-      }
-    },
-    "kernel.settings.autoLock": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "القفل التلقائي"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatische Sperre"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-lock"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bloqueo automático"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verrouillage automatique"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blocco automatico"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bloqueio automático"
-          }
-        }
-      }
-    },
-    "kernel.settings.autoLock.1m": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "دقيقة واحدة"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Minute"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 minute"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 minuto"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 minute"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 minuto"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 minuto"
-          }
-        }
-      }
-    },
-    "kernel.settings.autoLock.5m": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "5 دقائق"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "5 Minuten"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "5 minutes"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "5 minutos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "5 minutes"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "5 minuti"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "5 minutos"
-          }
-        }
-      }
-    },
-    "kernel.settings.autoLock.now": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "فوري"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sofort"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Immediately"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inmediato"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Immédiat"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Immediato"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Imediato"
           }
         }
       }
@@ -409197,6 +409620,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "um novo Conhecido"
+          }
+        }
+      }
+    },
+    "kernel.piece.onlineOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يُرسَل ملف من Kernel الخاص بك إلا مع وجود اتصال: لا ينتظر أبدًا على الجهاز. أعد المحاولة عند الاتصال."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Datei aus deinem Kernel wird nur mit Verbindung gesendet: Sie wartet nie auf dem Gerät. Versuche es erneut, sobald du online bist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file from your Kernel only goes out with a connection: it never waits on the device. Try again once you're online."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un archivo de tu Kernel solo sale con conexión: nunca espera en el dispositivo. Vuelve a intentarlo cuando tengas conexión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une pièce de ton Kernel ne part qu'avec du réseau : elle n'attend jamais sur l'appareil. Réessaie une fois connecté."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un file del tuo Kernel parte solo con la connessione: non resta mai in attesa sul dispositivo. Riprova quando sei online."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um arquivo do seu Kernel só sai com conexão: ele nunca fica esperando no aparelho. Tente de novo quando estiver online."
+          }
+        }
+      }
+    },
+    "kernel.created.locked": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم إنشاء Kernel الخاص بك. افتحه باستخدام رمزك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Kernel ist erstellt. Öffne ihn mit deinem Code."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Kernel has been created. Open it with your code."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu Kernel está creado. Ábrelo con tu código."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton Kernel est créé. Ouvre-le avec ton code."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il tuo Kernel è stato creato. Aprilo con il tuo codice."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu Kernel foi criado. Abra-o com seu código."
           }
         }
       }

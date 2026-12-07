@@ -471,9 +471,7 @@ struct ThemedFeedOverlay: View {
             onTapPost: { post in
                 router.openPostDetail(post, from: .feed)
             },
-            onTapRepost: { repostId in
-                router.openPostDetail(id: repostId, from: .feed)
-            },
+            onTapRepost: { router.openReposted(id: $0, of: post.repost, from: .feed) },
             onDelete: post.authorId == AuthManager.shared.currentUser?.id ? { postId in
                 Task { await viewModel.deletePost(postId) }
             } : nil,

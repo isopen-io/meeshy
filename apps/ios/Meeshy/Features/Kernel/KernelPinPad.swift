@@ -10,6 +10,8 @@ struct KernelPinPad: View {
     var subtitle: String?
     var warning: String?
     var minimumLength: Int = 6
+    /// À la création d'un code (N1), l'alphanumérique est dit « recommandé ».
+    var recommendsAlphanumeric = false
     var isWorking: Bool = false
     /// Incrémenté par l'hôte à chaque refus : déclenche secousse et haptique.
     var rejection: Int = 0
@@ -34,7 +36,9 @@ struct KernelPinPad: View {
             if alphanumeric { submitButton } else { pad }
             Button(alphanumeric
                    ? String(localized: "kernel.pin.useDigits", defaultValue: "Code à chiffres")
-                   : String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")) {
+                   : recommendsAlphanumeric
+                       ? String(localized: "kernel.pin.useAlphanumeric.recommended", defaultValue: "Utiliser un code alphanumérique (recommandé)")
+                       : String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")) {
                 entry.clear()
                 alphanumeric.toggle()
             }
@@ -188,7 +192,9 @@ struct KernelShake: GeometryEffect {
     }
 }
 
-/// Codes refusés à la création (N1) : trop courts, triviaux, répétitifs.
+/// Codes refusés à la création (N1) : trop courts, triviaux, répétitifs, ou
+/// en forme de date — une date de naissance se devine, et l'appareil ne la
+/// connaît pas : toute date plausible est refusée.
 enum KernelCodeRule {
     static func rejection(for code: String) -> String? {
         if code.count < 6 {
@@ -202,6 +208,34 @@ enum KernelCodeRule {
         if ascending.contains(code) || descending.contains(code) {
             return String(localized: "kernel.code.sequence", defaultValue: "Une suite comme 123456 se devine trop vite.")
         }
+        if isDateShaped(code) {
+            return String(localized: "kernel.code.date", defaultValue: "Une date, comme une date de naissance, se devine trop vite.")
+        }
         return nil
+    }
+
+    /// JJMMAA, MMJJAA, AAMMJJ, JJMMAAAA, MMJJAAAA ou AAAAMMJJ d'un jour qui existe.
+    static func isDateShaped(_ code: String) -> Bool {
+        guard code.allSatisfy({ $0.isASCII && $0.isNumber }), code.count == 6 || code.count == 8 else { return false }
+        let n = Array(code).map { Int(String($0)) ?? 0 }
+        func number(_ range: Range<Int>) -> Int { range.reduce(0) { $0 * 10 + n[$1] } }
+        let thisYear = Calendar(identifier: .gregorian).component(.year, from: Date())
+        let candidates: [(day: Int, month: Int, year: Int)] = code.count == 6
+            ? [(number(0..<2), number(2..<4), 1900 + number(4..<6)),
+               (number(2..<4), number(0..<2), 1900 + number(4..<6)),
+               (number(4..<6), number(2..<4), 1900 + number(0..<2))]
+            : [(number(0..<2), number(2..<4), number(4..<8)),
+               (number(2..<4), number(0..<2), number(4..<8)),
+               (number(6..<8), number(4..<6), number(0..<4))]
+        return candidates.contains { candidate in
+            let years = code.count == 6 ? [candidate.year, candidate.year + 100] : [candidate.year]
+            return years.contains { year in
+                guard (1900...thisYear).contains(year), (1...12).contains(candidate.month), candidate.day >= 1 else { return false }
+                let components = DateComponents(year: year, month: candidate.month, day: candidate.day)
+                return Calendar(identifier: .gregorian).date(from: components).map {
+                    Calendar(identifier: .gregorian).component(.day, from: $0) == candidate.day
+                } ?? false
+            }
+        }
     }
 }

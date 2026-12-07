@@ -109,16 +109,18 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
         }
     }
 
-    /// L'onglet tel que K56 le pose : une puce du kit. Les pages lourdes — une
-    /// feuille entière (Stickers, Emoji) — attendent leur première visite.
+    /// L'onglet tel que K56 le pose : une puce du kit. Les pages lourdes
+    /// attendent leur première visite.
     var panelTab: MeeshyAddPanelTab<ComposerDrawerTab> {
         MeeshyAddPanelTab(id: self, title: label, systemImage: systemImage, defersMount: defersMount)
     }
 
+    /// Une feuille entière, une carte (MapKit et la demande de position), le
+    /// carnet ou le coffre Meeshy : construits à la première visite seulement.
     private var defersMount: Bool {
         switch self {
-        case .stickers, .emoji: return true
-        case .recents, .gallery, .files, .poll, .location, .contact, .meeshy: return false
+        case .stickers, .emoji, .poll, .location, .contact, .meeshy: return true
+        case .recents, .gallery, .files: return false
         }
     }
 }

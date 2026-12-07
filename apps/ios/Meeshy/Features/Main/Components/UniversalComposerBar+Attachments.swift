@@ -69,8 +69,9 @@ extension UniversalComposerBar {
         .background(style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
     }
 
-    /// Récents, Stickers et Emoji portent leur contenu ; les autres onglets,
-    /// la Galerie comprise, sont des portes. La bande n'est montée qu'une fois.
+    /// Récents, Stickers et Emoji portent leur contenu ; les autres onglets
+    /// montrent la vue que l'hôte sert en ligne (#22694), à défaut leur porte.
+    /// La bande n'est montée qu'une fois.
     @ViewBuilder
     private func drawerPage(_ tab: ComposerDrawerTab, stickers: ComposerStickerDrawerState?) -> some View {
         switch tab {
@@ -86,9 +87,9 @@ extension UniversalComposerBar {
         case .emoji:
             ComposerDrawerEmojiPage(isDark: style == .dark) { onAnyInteraction?(); text += $0 }
         case .gallery, .files, .poll, .location, .contact, .meeshy:
-            if let verb = tab.doorAction {
-                ComposerDrawerDoorPage(tab: tab, verb: verb, tint: servedAccent) { onAnyInteraction?(); carouselDoor(for: tab)() }
-            }
+            ComposerDrawerRoutedPage(tab: tab, inline: drawerPages?.page(tab), tint: servedAccent,
+                                     onClosePanel: { closeAttachMenu() },
+                                     onDoor: { onAnyInteraction?(); carouselDoor(for: tab)() })
         }
     }
 
@@ -112,33 +113,20 @@ extension UniversalComposerBar {
 
     // MARK: - Grab Handle
 
-    /// La poignée suit le doigt et décide au relâcher (`ComposerPanelGrabHandle`,
-    /// #21963). La sélection multiple en cours est reportée au picker : partir
-    /// vers la photothèque ne fait jamais perdre ses choix — même invariant que
-    /// la tuile « + » du strip.
+    /// La poignée porte le panneau entre ses détentes (`ComposerPanelGrabHandle`, #22694).
     var mediaPanelGrabHandle: some View {
         ComposerPanelGrabHandle(
-            track: $panelHandle, color: mutedColor,
-            reachesLibrary: onRecentMediaSelected != nil, reduceMotion: reduceMotion,
-            onOpenLibrary: { openFullPhotoLibraryKeepingRecentSelection() },
+            drag: panelDrag, detent: $panelDetent, detents: attachmentPanelDetents,
+            color: mutedColor, reduceMotion: reduceMotion,
             onClose: { closeAttachMenu() })
     }
 
-    /// Le relais de la poignée et de la porte Galerie : la photothèque, la sélection en cours des récents comprise.
+    /// Le relais de « Toute la photothèque » (porte Galerie) : la photothèque, la sélection en cours des récents comprise.
     func openFullPhotoLibraryKeepingRecentSelection() { openFullPhotoLibrary(preselecting: recentStripSelectionIds) }
 
-    /// Point unique d'ouverture de la photothèque système : la tuile « + » du strip
-    /// et, par le relais de sa sélection, la poignée (geste, VoiceOver) et la Galerie.
-    ///
-    /// Le panneau s'étire vers le haut pendant le délai qui précède la
-    /// présentation, au lieu de se refermer vers le bas : la feuille système
-    /// prolonge alors le geste au lieu de le contredire (cf.
-    /// `ComposerLibraryHandoff`). Il reprend sa hauteur SOUS la feuille qui
-    /// monte et reste ouvert : au retour du picker, le tiroir est là et les
-    /// photos choisies sont dans la zone d'attachement (#22110).
-    ///
-    /// Reduce Motion garde le chemin direct : l'étirement est une animation
-    /// décorative, pas une information.
+    /// Point unique d'ouverture de la photothèque système (tuile « + », « Toute la photothèque ») : le panneau
+    /// s'étire vers le haut, la feuille prolonge le geste et, à son retour, le tiroir est là (#22110,
+    /// `ComposerLibraryHandoff`). Reduce Motion garde le chemin direct.
     func openFullPhotoLibrary(preselecting ids: [String]) {
         let present: () -> Void = {
             if let onPhotoLibraryPreselecting {
@@ -195,36 +183,16 @@ extension UniversalComposerBar {
 
     // MARK: - Attach / Keyboard Toggle Button
 
-    /// The left-side composer control. It toggles between the text keyboard and
-    /// the attachment carousel:
-    /// - When the carousel is hidden it shows a `plus` — tapping resigns the
-    ///   keyboard and slides the carousel up in its place.
-    /// - When the carousel is shown it shows a `keyboard` glyph — tapping hides
-    ///   the carousel and brings the system keyboard back.
+    /// Le (+) ouvre le panneau ; ouvert, il devient × et rend le clavier (`ComposerPlusButton`).
     var attachButton: some View {
-        let iconColor = iconTint
-
-        return Button(action: {
+        ComposerPlusButton(isOpen: showAttachOptions, count: plusCount, tint: servedAccent, iconColor: iconTint,
+                           rotation: attachRotation) {
             onAnyInteraction?()
             HapticFeedback.light()
-            if showAttachOptions {
-                showAttachmentCarousel(false)
-                isFocused = true
-            } else {
-                drawerSelection = ComposerDrawerSelection()
-                showAttachmentCarousel(true)
-            }
-        }) {
-            Image(systemName: showAttachOptions ? "keyboard" : "plus")
-                .font((showAttachOptions ? Font.callout : Font.title3).weight(.semibold))
-                .foregroundColor(iconColor)
-                .rotationEffect(.degrees(showAttachOptions ? 0 : attachRotation))
-                .frame(width: 44, height: 44)
-                .adaptiveLiquidGlass(in: Circle(), interactive: true)
-                .overlay(alignment: .topTrailing) { ComposerPlusBadgeView(count: plusCount, tint: servedAccent) }
-                .meeshyMotion(.rise, value: showAttachOptions)
+            guard !showAttachOptions else { return handPanelToKeyboard() }
+            drawerSelection = ComposerDrawerSelection()
+            showAttachmentCarousel(true)
         }
-        .accessibilityLabel(ComposerPlusBadge.buttonLabel(drawerOpen: showAttachOptions, count: plusCount))
     }
 
     var plusCount: Int { ComposerPlusBadge.count(allAttachments: allAttachments, hostPieces: hostAttachmentCount) }
@@ -235,6 +203,8 @@ extension UniversalComposerBar {
     /// first so the carousel can occupy the freed keyboard space.
     func showAttachmentCarousel(_ show: Bool) {
         if show {
+            // Le panneau s'ouvre à la hauteur du clavier : la rangée du champ ne bouge pas (#22694).
+            if !showAttachOptions { panelDetent = .compact }
             attachRotation += 90
             isFocused = false
             // Let the host dismiss any other bottom surface (e.g. an emoji
@@ -243,6 +213,19 @@ extension UniversalComposerBar {
         }
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             showAttachOptions = show
+        }
+    }
+
+    /// Panneau → clavier sans saut : replié d'abord sur la compacte (`ComposerPanelKeyboardHandoff`).
+    func handPanelToKeyboard() {
+        let rise = reduceMotion ? 0 : MeeshyMotionRecipe.resolve(token: .rise).durationMilliseconds
+        let delay = ComposerPanelKeyboardHandoff.foldDelay(from: panelDetent, riseMilliseconds: rise)
+        let reveal = { showAttachmentCarousel(false); isFocused = true }
+        guard delay > 0 else { return reveal() }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { panelDetent = .compact }
+        Task { @MainActor in
+            guard await cancellableSleep(for: .seconds(delay)), showAttachOptions else { return }
+            reveal()
         }
     }
 
