@@ -165,7 +165,7 @@ struct ConversationView: View {
     /// Hauteur de composer sur laquelle le bouton « redescendre en bas » est
     /// ancré. FIGÉE tant qu'un message est en cours de rédaction : voir
     /// `resolvedScrollButtonAnchor(current:composerHeight:isComposing:)`.
-    @State var composerScrollButtonAnchor: CGFloat = 130
+    @State var scrollButtonAnchor = ConversationScrollButtonAnchor()
     /// La dernière animation ANNONCÉE par le clavier — hauteur d'arrivée,
     /// durée et courbe (`ConversationView+Keyboard`). Sa hauteur gèle la mesure
     /// du composeur ; sa courbe est celle sur laquelle le fil rejoint sa
@@ -193,17 +193,14 @@ struct ConversationView: View {
     private func updateComposerHeight(_ contentHeight: CGFloat) {
         // La marge basse de la fenêtre qui PORTE la conversation : en Split View / Stage Manager,
         // celle d'une AUTRE fenêtre (scène d'arrière-plan, puis fenêtre clé) dimensionnait le composer.
+        scrollButtonAnchor.measure(contentHeight: contentHeight, keyboardHeight: keyboardHeight,
+                                   safeAreaBottom: windowInsets.bottom, isComposing: !composerText.text.isEmpty)
         guard let height = ConversationViewRules.resolvedComposerHeight(
             contentHeight: contentHeight,
             keyboardHeight: keyboardHeight,
             safeAreaBottom: windowInsets.bottom
         ) else { return }
         composerHeight = height
-        composerScrollButtonAnchor = ConversationViewRules.resolvedScrollButtonAnchor(
-            current: composerScrollButtonAnchor,
-            composerHeight: height,
-            isComposing: !composerText.text.isEmpty
-        )
     }
 
     // MARK: - Computed Properties
@@ -484,6 +481,7 @@ struct ConversationView: View {
         composerText.flushPendingChange()
         if audioRecorder.isRecording { _ = stopRecordingToAttachment() } // iPad : panneau, fenêtre redimensionnée — le vocal rejoint le plateau, il n'est plus jeté
         persistDraftAttachmentsForBackground() // iPad : un panneau REMPLACE la vue, le plateau n'y survivait pas
+        composerState.discardKernelPieces() // #22449 — une pièce du Kernel ne survit pas à la sortie
         // #7500 — la sortie par NAVIGATION, jumelle de celle du passage en arrière-plan.
         leaveConversationByNavigation()
         // Rompt le cycle de rétention modèle → closure → copie de la vue → State
@@ -569,7 +567,7 @@ struct ConversationView: View {
                 isSearchingQuotedMessage: viewModel.isSearchingQuotedMessage,
                 isInJumpedState: viewModel.isInJumpedState),
             stateStore: viewModel.stateStore,
-            bottomAnchor: composerScrollButtonAnchor,
+            bottomAnchor: scrollButtonAnchor.bottom,
             isNearBottom: scrollState.isNearBottom,
             isSearchingQuotedMessage: viewModel.isSearchingQuotedMessage,
             isInJumpedState: viewModel.isInJumpedState

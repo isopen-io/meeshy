@@ -12,6 +12,7 @@ import type { UnifiedAuthRequest } from '../../middleware/auth';
 import { sendError, sendInternalError, sendSuccess } from '../../utils/response.js';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { validatePagination } from '../../utils/pagination';
+import { NOT_DELETED } from '../../services/posts/softDelete';
 
 const logger = enhancedLogger.child({ module: 'MediaLibrary' });
 
@@ -37,7 +38,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
         where: {
           authorId: ctx.registeredUser.id,
           type: KIND_TO_TYPE[kind],
-          deletedAt: null,
+          deletedAt: NOT_DELETED,
           ...(cursor ? { id: { lt: cursor } } : {}),
         },
         orderBy: { id: 'desc' },

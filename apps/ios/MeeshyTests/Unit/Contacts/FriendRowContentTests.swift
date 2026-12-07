@@ -71,7 +71,6 @@ final class FriendRowContentTests: XCTestCase {
         XCTAssertEqual(FriendRowFlame.days(directory.snapshot(for: "ami", at: noon(2))), 4)
         XCTAssertNil(FriendRowFlame.days(directory.snapshot(for: "ami", at: noon(3))))
         XCTAssertNil(directory.snapshot(for: "inconnu", at: noon(2)), "aucune conversation : aucune flamme")
-        XCTAssertEqual(directory.snapshots(of: ["ami", "inconnu"], at: noon(2)).compactMap { $0 }.count, 1)
     }
 
     /// Une requête par ligne ? Non : une lecture du cache de la liste, la conversation directe la plus récente de
@@ -188,42 +187,6 @@ final class FriendRowContentTests: XCTestCase {
                        "sans écoute, la ligne garde sa hauteur")
     }
 
-    // MARK: - D2 · La flamme d'amitié à tenir (bouton Amis)
-
-    func test_flameToKeep_isAStreakNotYetKeptToday() {
-        XCTAssertTrue(FriendFlameToKeep.isToKeep(engagement(streak: 3, day: "2026-10-01"), today: Self.today),
-                      "dernier geste hier : la série court, à tenir aujourd'hui")
-        XCTAssertFalse(FriendFlameToKeep.isToKeep(engagement(streak: 3, day: Self.today), today: Self.today),
-                       "déjà entretenue aujourd'hui")
-        XCTAssertFalse(FriendFlameToKeep.isToKeep(engagement(streak: 3, day: "2026-09-30"), today: Self.today),
-                       "avant-hier : la série s'est éteinte")
-        XCTAssertFalse(FriendFlameToKeep.isToKeep(engagement(streak: 0, day: "2026-10-01"), today: Self.today))
-        XCTAssertFalse(FriendFlameToKeep.isToKeep(engagement(streak: 3, day: nil), today: Self.today))
-        XCTAssertFalse(FriendFlameToKeep.isToKeep(nil, today: Self.today))
-        XCTAssertTrue(FriendFlameToKeep.any([nil, engagement(streak: 2, day: "2026-10-01")], today: Self.today))
-        XCTAssertFalse(FriendFlameToKeep.any([], today: Self.today))
-    }
-
-    func test_headerFlame_friendshipFlameShowsOnlyWhenNothingAwaitsAnAnswer() {
-        let quiet = FriendsAttention.none
-        let requests = FriendsAttention(requests: 2, duoInvitation: false, play: false)
-        let duo = FriendsAttention(requests: 0, duoInvitation: false, play: true)
-
-        XCTAssertTrue(FriendsHeaderFlame.shows(quiet, friendshipFlameToKeep: true))
-        XCTAssertFalse(FriendsHeaderFlame.shows(quiet, friendshipFlameToKeep: false))
-        XCTAssertFalse(FriendsHeaderFlame.shows(requests, friendshipFlameToKeep: true), "le chiffre rouge passe avant")
-        XCTAssertTrue(FriendsHeaderFlame.shows(duo, friendshipFlameToKeep: false), "le duo en cours garde sa flamme")
-    }
-
-    func test_headerFlame_isSpokenAfterTheOtherSignals() {
-        XCTAssertNil(FriendsHeaderButton.accessibilityValue(.none, friendshipFlameToKeep: false))
-        XCTAssertEqual(FriendsHeaderButton.accessibilityValue(.none, friendshipFlameToKeep: true),
-                       FriendsHeaderButton.friendshipFlameAccessibilityValue)
-        let requests = FriendsAttention(requests: 2, duoInvitation: false, play: false)
-        XCTAssertEqual(FriendsHeaderButton.accessibilityValue(requests, friendshipFlameToKeep: true),
-                       FriendsHeaderButton.pendingAccessibilityValue(2), "sous le chiffre, la flamme d'amitié se tait")
-    }
-
     // MARK: - A7 · « En ligne » ne s'écrit plus
 
     func test_friendRow_noLongerWritesOnline() throws {
@@ -253,10 +216,9 @@ final class FriendRowContentTests: XCTestCase {
 
     func test_newKeys_areTranslatedInEveryLanguage_withTheirPlaceholder() throws {
         XCTAssertEqual(try catalogValue("friends.row.flame.a11y", "fr"), "Flamme de %@")
-        XCTAssertEqual(try catalogValue("friends.header.flame.a11y", "fr"), "une flamme à tenir aujourd’hui")
+        XCTAssertNil(try catalogEntry("friends.header.flame.a11y"), "la flamme à tenir a quitté le bouton Amis (#22736)")
         for language in Self.languages {
             XCTAssertTrue(try catalogValue("friends.row.flame.a11y", language).contains("%@"), language)
-            XCTAssertFalse(try catalogValue("friends.header.flame.a11y", language).isEmpty, language)
         }
     }
 

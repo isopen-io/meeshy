@@ -3,11 +3,12 @@ import MeeshySDK
 import MeeshyUI
 
 /// Une personne à qui je peux montrer ma position, et le cercle servi qui la qualifie.
-struct ShareMyLocationRecipient: Identifiable, Equatable {
+nonisolated struct ShareMyLocationRecipient: Identifiable, Equatable, Sendable {
     let userId: String
     let name: String
     let circle: RelationLevel?
     var avatarURL: String? = nil
+    var username: String? = nil
 
     var id: String { userId }
 }
@@ -15,12 +16,14 @@ struct ShareMyLocationRecipient: Identifiable, Equatable {
 /// PARTAGER MA POSITION (#18872, planche Carte-Partage), faite du kit : la durée en tuiles (K47), la précision sur une
 /// échelle à trois crans (K53), ce que la personne verra dit en une note (K46), et la capsule d'envoi (K40). Pendant le
 /// partage, la feuille dit jusqu'à quand et « Arrêter » est à un geste. Plusieurs personnes (depuis la carte de mes
-/// proches) se choisissent en puces (K04). Rien ne part avant le geste ; la passerelle tronque, ce client ne floute rien.
+/// proches) se cherchent, se trient par un rail de sections et se cochent dans une liste (#22733). Rien ne part avant le geste ; la passerelle tronque, ce client ne floute rien.
 struct ShareMyLocationSheet: View {
     let recipients: [ShareMyLocationRecipient]
+    private let recentStore: ShareRecentRecipientsProviding
 
     @ObservedObject private var center: SharedLocationSharingCenter
     @State private var chosen: Set<String>
+    @State private var recents: [String]
     @State private var chosenTerm: SharedLocationShareTerm = .bounded(.oneHour)
     @State private var precision: SharedLocationPrecision = .city
     @State private var openNoteID: String?
@@ -45,8 +48,11 @@ struct ShareMyLocationSheet: View {
     @Environment(\.locale) private var locale
     private var theme: ThemeManager { ThemeManager.shared }
 
-    init(recipients: [ShareMyLocationRecipient], center: SharedLocationSharingCenter = SharedLocationSharingHolder.center()) {
+    init(recipients: [ShareMyLocationRecipient], center: SharedLocationSharingCenter = SharedLocationSharingHolder.center(),
+         recents: ShareRecentRecipientsProviding = ShareRecentRecipientsStore.current()) {
         self.recipients = recipients
+        self.recentStore = recents
+        _recents = State(initialValue: recipients.count > 1 ? recents.recent() : [])
         _center = ObservedObject(wrappedValue: center)
         _chosen = State(initialValue: recipients.count == 1 ? Set(recipients.map(\.userId)) : [])
         _battery = State(initialValue: center.roster.sharesBattery)
@@ -121,29 +127,14 @@ struct ShareMyLocationSheet: View {
                 HStack(spacing: MeeshySpacing.sm) {
                     Text(ShareMyLocationCopy.with).foregroundStyle(theme.textSecondary)
                     MeeshyPersonRow(title: only.name, size: .inline, showsDivider: false,
-                                    avatar: { avatar(only) }, trailing: { circleBadge(only.circle) })
+                                    avatar: { ShareMyLocationRecipientAvatar(recipient: only, side: 26) },
+                                    trailing: { circleBadge(only.circle) })
                 }
             } else {
-                MeeshyChipRow(
-                    recipients.map { recipient in
-                        MeeshyChip(id: recipient.userId, title: recipient.name,
-                                   systemImage: recipient.circle.map { PersonLocationCard.circleSymbol($0) })
-                    },
-                    selection: chosen,
-                    label: ShareMyLocationCopy.chooseLabel,
-                    mode: .multiple,
-                    layout: .wrap,
-                    surface: .theme,
-                    onChange: { selection, _ in chosen = selection }
-                )
+                ShareMyLocationRecipientPicker(recipients: recipients, recents: recents, chosen: chosen,
+                                               onToggle: { chosen.formSymmetricDifference([$0]) })
             }
         }
-    }
-
-    private func avatar(_ recipient: ShareMyLocationRecipient) -> some View {
-        LivePresence { MeeshyAvatar(name: recipient.name, context: .custom(26), accentColor: DynamicColorGenerator.colorForName(recipient.name),
-                     avatarURL: recipient.avatarURL,
-                     presenceState: PresenceManager.shared.knownPresenceState(for: recipient.userId)) }
     }
 
     @ViewBuilder
@@ -303,10 +294,12 @@ struct ShareMyLocationSheet: View {
     private func share(replacing asked: SharedLocationPointReplacement? = nil) async {
         let targets = recipients.filter { chosen.contains($0.userId) }
         let offers = center.servesShareOptions != false
+        var sent: [String] = []
         for target in targets {
             if let problem = await center.share(with: target.userId, precision: precision, term: duration,
                                                 notify: offers && notify, battery: offers ? battery : nil,
                                                 replacing: asked) {
+                recentStore.record(sent)
                 guard problem != .locationDenied else {
                     denial = ShareMyLocationDenial(isDenied: true)
                     return
@@ -318,7 +311,9 @@ struct ShareMyLocationSheet: View {
                 FeedbackToastManager.shared.showError(ShareLocationWording.problem(problem))
                 return
             }
+            sent.append(target.userId)
         }
+        recentStore.record(sent)
         if offers, notify || battery, center.servesShareOptions == false {
             FeedbackToastManager.shared.showNotice(ShareMyLocationCopy.optionsUnavailable)
         } else {
@@ -335,6 +330,7 @@ struct ShareMyLocationSheet: View {
         let offers = center.servesShareOptions != false
         let options = (notify: offers && notify, battery: offers ? battery : nil)
         let sharing = self.center
+        let memory = self.recentStore
         let precision = self.precision
         let duration = self.duration
         HapticFeedback.success()
@@ -342,7 +338,10 @@ struct ShareMyLocationSheet: View {
         Task { @MainActor in
             for userId in targets {
                 guard let problem = await sharing.sharePoint(point, with: userId, precision: precision, term: duration,
-                                                             notify: options.notify, battery: options.battery) else { continue }
+                                                             notify: options.notify, battery: options.battery) else {
+                    memory.record([userId])
+                    continue
+                }
                 FeedbackToastManager.shared.showError(ShareLocationWording.problem(problem))
                 return
             }
@@ -362,8 +361,36 @@ struct ShareMyLocationSheet: View {
     }
 }
 
+/// L'avatar d'une personne à qui je partage, à la teinte de son profil : le seul site d'avatar de la feuille.
+struct ShareMyLocationRecipientAvatar: View {
+    let recipient: ShareMyLocationRecipient
+    let side: CGFloat
+
+    var body: some View {
+        LivePresence { MeeshyAvatar(name: recipient.name, context: .custom(side), accentColor: ShareRecipientDetails.accentHex(of: recipient),
+                     avatarURL: recipient.avatarURL,
+                     presenceState: PresenceManager.shared.knownPresenceState(for: recipient.userId)) }
+    }
+}
+
 /// Les mots de « Partager ma position » (sept langues dans `Localizable.xcstrings`).
 enum ShareMyLocationCopy {
+    static var searchLabel: String { String(localized: "locationMap.share.search", defaultValue: "Chercher une personne", bundle: .main) }
+    static var searchPrompt: String { String(localized: "locationMap.share.search.prompt", defaultValue: "Nom ou identifiant", bundle: .main) }
+    static var searchNone: String { String(localized: "locationMap.share.search.none", defaultValue: "Personne ne correspond.", bundle: .main) }
+    static var railLabel: String { String(localized: "locationMap.share.rail.label", defaultValue: "Trier les personnes", bundle: .main) }
+    static var rowChosen: String { String(localized: "locationMap.share.row.chosen", defaultValue: "Choisi", bundle: .main) }
+
+    static func sectionTitle(_ section: ShareRecipientSection) -> String {
+        switch section {
+        case .recents: return String(localized: "locationMap.share.section.recents", defaultValue: "Récents", bundle: .main)
+        case .blood: return String(localized: "locationMap.share.section.blood", defaultValue: "Sang", bundle: .main)
+        case .close: return String(localized: "locationMap.share.section.close", defaultValue: "Proches", bundle: .main)
+        case .friend: return String(localized: "locationMap.share.section.friend", defaultValue: "Amis", bundle: .main)
+        case .acquaintance: return String(localized: "locationMap.share.section.acquaintance", defaultValue: "Connaissances", bundle: .main)
+        }
+    }
+
     static var title: String { String(localized: "sharedLocation.share.action", defaultValue: "Partager ma position", bundle: .main) }
     static var with: String { String(localized: "locationMap.share.with", defaultValue: "avec", bundle: .main) }
     static var replacePointTitle: String {

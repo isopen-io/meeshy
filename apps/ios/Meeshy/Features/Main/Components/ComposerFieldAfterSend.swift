@@ -12,8 +12,8 @@ import Foundation
 /// `text` local de la barre, lui, vaut encore « Bonjour », et
 /// `.adaptiveOnChange(of: text)` le repousse vers `textBinding` au rendu
 /// suivant : **le texte ressuscite dans le champ juste après son envoi.** C'est
-/// mot pour mot le défaut déjà payé sur `sendQuickEmoji` (2026-08-27, documenté
-/// dans `UniversalComposerBar+Send.swift`) ; il n'avait pas été porté ici.
+/// mot pour mot le défaut déjà payé sur l'envoi direct d'un emoji rapide
+/// (retiré avec la rangée, #22692) ; il n'avait pas été porté ici.
 ///
 /// ## Pourquoi pas `text = ""`
 ///

@@ -525,6 +525,7 @@ final class DependencyContainer {
         StreakReminderScheduler.shared.annulerTout()
         ConversationProtectionPreferenceStore.shared.purgeAll()
         ArrivalCelebrationController.shared.resetForLogout()
+        UnifiedMapDensityStoreHolder.forget()
     }
 
     // MARK: - App Group shared path (O6)

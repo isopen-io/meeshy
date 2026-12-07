@@ -1,5 +1,6 @@
 package me.meeshy.sdk.model.relation
 
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.location.SlippyMap
 import kotlin.math.PI
@@ -22,6 +23,8 @@ public data class SharedLocationPin(
     val motion: SharedLocationMotion? = null,
     val motionUntilMillis: Long = 0L,
     val avatarUrl: String? = null,
+    /** Le décor d'avatar que l'annuaire sert (#22646) : l'avatar complet de l'épingle, du rail et de la fiche. */
+    val ring: ServedProfileDecorItem? = null,
 ) {
     /**
      * Le mouvement à dessiner maintenant (#20665) : pas immobile, et frais de moins de cinq minutes. L'épingle ne garde
@@ -63,8 +66,25 @@ public object SharedLocationsMap {
                 motionUntilMillis = SharedLocationMotion.drawn(entry.motion)
                     ?.let { entry.updatedAtMillis + SharedLocationMotion.FRESH_FOR_MILLIS } ?: 0L,
                 avatarUrl = people[userId]?.avatarUrl?.takeIf { it.isNotBlank() },
+                ring = people[userId]?.ring,
             )
         }.sortedWith(compareBy<SharedLocationPin>({ it.name == null }, { it.name?.lowercase() }, { it.userId }))
+
+    /** Les partages qui viennent de finir, du plus récent au plus ancien, nommés par l'annuaire : jamais une position. */
+    public fun ended(endings: SharedLocationEndings, people: Map<String, CirclePerson>): List<SharedLocationEndedPin> =
+        endings.ordered.map { userId ->
+            val person = people[userId]
+            val name = person?.name?.trim()?.takeIf { it.isNotEmpty() }
+            SharedLocationEndedPin(
+                userId = userId,
+                name = name,
+                initials = name?.let(::initials) ?: "?",
+                avatarUrl = person?.avatarUrl?.takeIf { it.isNotBlank() },
+                ring = person?.ring,
+                circle = endings.circles[userId],
+                endedAtMillis = endings.endedAtMillis.getValue(userId),
+            )
+        }
 
     public fun initials(name: String): String {
         val letters = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).map { it.first().uppercase() }
