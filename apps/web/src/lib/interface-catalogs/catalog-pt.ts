@@ -621,7 +621,6 @@ const pt = {
   'discover.connection.blocked': 'Bloqueado',
   'discover.connection.acceptLabel': 'Aceitar o pedido de {name}',
   'discover.connection.rejectLabel': 'Recusar o pedido de {name}',
-  'discover.requests.cancel': 'Cancelar',
   'discover.blocked.unblock': 'Desbloquear',
   'discover.blocked.unblockLabel': 'Desbloquear {name}',
   'discover.blocked.confirm.title': 'Desbloquear?',

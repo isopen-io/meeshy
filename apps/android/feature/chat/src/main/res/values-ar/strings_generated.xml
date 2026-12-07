@@ -192,12 +192,10 @@
     <string name="composer_a11y_selectedState">محدّد</string>
     <string name="composer_attach_camera">الكاميرا</string>
     <string name="composer_attach_contact">جهة اتصال</string>
-    <string name="composer_attach_emoji">الرموز التعبيرية</string>
     <string name="composer_attach_file_tile">ملف</string>
     <string name="composer_attach_location">الموقع</string>
     <string name="composer_attach_photo">الصور</string>
     <string name="composer_attach_sticker">ملصق</string>
-    <string name="composer_attach_voice">صوت</string>
     <string name="composer_chip_kind_location">موقع</string>
     <string name="composer_drop_unnamedItem">عنصر بلا اسم</string>
     <string name="composer_recent_accessDenied">تم رفض الوصول إلى الصور</string>

@@ -189,8 +189,6 @@ describe('le panneau « + » des sources répond au doigt', () => {
       onPickFile={() => undefined}
       onRequestLocation={() => undefined}
       onRequestEmoji={() => undefined}
-      onStartVoice={() => undefined}
-      canRecord={false}
       canLocate
     />
   );

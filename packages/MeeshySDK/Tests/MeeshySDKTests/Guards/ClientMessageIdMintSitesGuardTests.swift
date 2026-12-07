@@ -46,6 +46,8 @@ final class ClientMessageIdMintSitesGuardTests: XCTestCase {
         "apps/ios/MeeshyShareExtension/ShareSender.swift": 1,
         // La fabrique elle-même.
         "packages/MeeshySDK/Sources/MeeshySDK/Utils/ClientMessageId.swift": 1,
+        // Un sondage composé reçoit sa clé une fois, à l'ouverture de la feuille : un envoi relancé la garde.
+        "apps/ios/Meeshy/Features/Main/ViewModels/PollComposeViewModel.swift": 1,
         // La copie d'un vocal talkie : une clé par copie produite.
         "apps/ios/Meeshy/Features/Talkie/TalkieVoiceCopy.swift": 1,
         // La clé d'un texte composé, réutilisée tant que le texte ne change pas.
