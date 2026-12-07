@@ -467,7 +467,11 @@ const REFERENCE_LITERAL_COLOR_COUNT = 168;
 // `ConversationHeaderGlassSurface` (1) teinte le verre de l'en-tête par `accentHex`, en remplaçant les trois appels
 // qu'il rassemble. Même convention `accentHex` que l'entrée #6793. Valeur MESURÉE le 2026-12-05 sur un EXPORT de
 // l'arbre fusionné (`git archive HEAD`), dev nu mesurant 408.
-const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 408;
+// 408 -> 407 (2026-12-06, #22444, le panneau d'ajout K56) : la grille de tuiles de l'ancien onglet « Plus » quitte
+// `UniversalComposerBar+Attachments.swift`, et avec elle `Color(hex: tile.kind.colorHex)` — chaque tuile est devenue
+// un onglet, une puce du kit teintée par l'accent servi. Valeur MESURÉE le 2026-12-06 sur un EXPORT de l'arbre
+// fusionné (`git archive HEAD`).
+const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 407;
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';

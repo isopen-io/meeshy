@@ -389,6 +389,26 @@ class SessionRepositoryTest {
     }
 
     @Test
+    fun `without an identity store the restore never leaves the caller's dispatcher (#22247)`() = runTest {
+        val hops = java.util.concurrent.atomic.AtomicInteger()
+        val countingDispatcher = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+                hops.incrementAndGet()
+                block.run()
+            }
+        }
+        val repo = sessionWith(
+            FakeAuthApi(ApiResponse(success = false)),
+            InMemoryTokenStore(jwt = "jwt", userId = "u1"),
+            SignedInIdentityStore.NONE,
+        ).apply { restoreOn = countingDispatcher }
+
+        repo.refresh()
+
+        assertThat(hops.get()).isEqualTo(0)
+    }
+
+    @Test
     fun `a logout while the vault answers off the main thread never brings the left identity back (#22174)`() = runTest {
         val vaultAnswer = kotlinx.coroutines.CompletableDeferred<Unit>()
         val identities = object : SignedInIdentityStore {

@@ -7,6 +7,9 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.profile.MyAddressBody
+import me.meeshy.sdk.model.profile.MyAddressDeleted
+import me.meeshy.sdk.model.profile.MyAddressOrderBody
 import me.meeshy.sdk.model.profile.MyAddressWire
 import me.meeshy.sdk.model.profile.MyAddressesPayload
 import me.meeshy.sdk.net.api.MyAddressesApi
@@ -20,6 +23,10 @@ class MyAddressesRepositoryTest {
 
     private class Served(var answer: () -> ApiResponse<MyAddressesPayload>) : MyAddressesApi {
         override suspend fun list(): ApiResponse<MyAddressesPayload> = answer()
+        override suspend fun create(body: MyAddressBody): ApiResponse<MyAddressWire> = error("lecture seule")
+        override suspend fun update(id: String, body: MyAddressBody): ApiResponse<MyAddressWire> = error("lecture seule")
+        override suspend fun delete(id: String): ApiResponse<MyAddressDeleted> = error("lecture seule")
+        override suspend fun reorder(body: MyAddressOrderBody): ApiResponse<MyAddressesPayload> = error("lecture seule")
     }
 
     private val one = MyAddressWire(id = "a", title = "Site", url = "https://aissandiaye.studio", glyph = "site", position = 0, isShown = true, clicks = 3)
@@ -65,6 +72,10 @@ class MyAddressesRepositoryTest {
 
     private class Gated(val gate: CompletableDeferred<ApiResponse<MyAddressesPayload>>) : MyAddressesApi {
         override suspend fun list(): ApiResponse<MyAddressesPayload> = gate.await()
+        override suspend fun create(body: MyAddressBody): ApiResponse<MyAddressWire> = error("lecture seule")
+        override suspend fun update(id: String, body: MyAddressBody): ApiResponse<MyAddressWire> = error("lecture seule")
+        override suspend fun delete(id: String): ApiResponse<MyAddressDeleted> = error("lecture seule")
+        override suspend fun reorder(body: MyAddressOrderBody): ApiResponse<MyAddressesPayload> = error("lecture seule")
     }
 
     @Test
