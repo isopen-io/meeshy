@@ -87,11 +87,9 @@ extension UniversalComposerBar {
         case .emoji:
             ComposerDrawerEmojiPage(isDark: style == .dark) { onAnyInteraction?(); text += $0 }
         case .gallery, .files, .poll, .location, .contact, .meeshy:
-            if let inline = drawerPages?.page(tab) {
-                inline.environment(\.meeshySheetClose, { closeAttachMenu() })
-            } else if let verb = tab.doorAction {
-                ComposerDrawerDoorPage(tab: tab, verb: verb, tint: servedAccent) { onAnyInteraction?(); carouselDoor(for: tab)() }
-            }
+            ComposerDrawerRoutedPage(tab: tab, inline: drawerPages?.page(tab), tint: servedAccent,
+                                     onClosePanel: { closeAttachMenu() },
+                                     onDoor: { onAnyInteraction?(); carouselDoor(for: tab)() })
         }
     }
 
@@ -118,7 +116,7 @@ extension UniversalComposerBar {
     /// La poignée porte le panneau entre ses détentes (`ComposerPanelGrabHandle`, #22694).
     var mediaPanelGrabHandle: some View {
         ComposerPanelGrabHandle(
-            track: $panelHandle, detent: $panelDetent, detents: attachmentPanelDetents,
+            drag: panelDrag, detent: $panelDetent, detents: attachmentPanelDetents,
             color: mutedColor, reduceMotion: reduceMotion,
             onClose: { closeAttachMenu() })
     }
@@ -185,31 +183,16 @@ extension UniversalComposerBar {
 
     // MARK: - Attach / Keyboard Toggle Button
 
-    /// Le (+) bascule entre le clavier et le panneau d'ajout, qui prend la place libérée par le clavier.
+    /// Le (+) ouvre le panneau ; ouvert, il devient × et rend le clavier (`ComposerPlusButton`).
     var attachButton: some View {
-        let iconColor = iconTint
-
-        return Button(action: {
+        ComposerPlusButton(isOpen: showAttachOptions, count: plusCount, tint: servedAccent, iconColor: iconTint,
+                           rotation: attachRotation) {
             onAnyInteraction?()
             HapticFeedback.light()
-            if showAttachOptions {
-                showAttachmentCarousel(false)
-                isFocused = true
-            } else {
-                drawerSelection = ComposerDrawerSelection()
-                showAttachmentCarousel(true)
-            }
-        }) {
-            Image(systemName: showAttachOptions ? "keyboard" : "plus")
-                .font((showAttachOptions ? Font.callout : Font.title3).weight(.semibold))
-                .foregroundColor(iconColor)
-                .rotationEffect(.degrees(showAttachOptions ? 0 : attachRotation))
-                .frame(width: 44, height: 44)
-                .adaptiveLiquidGlass(in: Circle(), interactive: true)
-                .overlay(alignment: .topTrailing) { ComposerPlusBadgeView(count: plusCount, tint: servedAccent) }
-                .meeshyMotion(.rise, value: showAttachOptions)
+            guard !showAttachOptions else { return handPanelToKeyboard() }
+            drawerSelection = ComposerDrawerSelection()
+            showAttachmentCarousel(true)
         }
-        .accessibilityLabel(ComposerPlusBadge.buttonLabel(drawerOpen: showAttachOptions, count: plusCount))
     }
 
     var plusCount: Int { ComposerPlusBadge.count(allAttachments: allAttachments, hostPieces: hostAttachmentCount) }
@@ -230,6 +213,19 @@ extension UniversalComposerBar {
         }
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             showAttachOptions = show
+        }
+    }
+
+    /// Panneau → clavier sans saut : replié d'abord sur la compacte (`ComposerPanelKeyboardHandoff`).
+    func handPanelToKeyboard() {
+        let rise = reduceMotion ? 0 : MeeshyMotionRecipe.resolve(token: .rise).durationMilliseconds
+        let delay = ComposerPanelKeyboardHandoff.foldDelay(from: panelDetent, riseMilliseconds: rise)
+        let reveal = { showAttachmentCarousel(false); isFocused = true }
+        guard delay > 0 else { return reveal() }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { panelDetent = .compact }
+        Task { @MainActor in
+            guard await cancellableSleep(for: .seconds(delay)), showAttachOptions else { return }
+            reveal()
         }
     }
 

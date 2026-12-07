@@ -39,4 +39,29 @@ final class ComposerContactsPageTests: XCTestCase {
         XCTAssertEqual(row.name, "Inès Diallo")
         XCTAssertEqual(row.detail, "+221 77 000 00 00")
     }
+
+    /// Une fiche d'entreprise n'a ni prénom ni nom : elle porte le nom de
+    /// l'organisation, et ne disparaît plus de la liste.
+    func test_row_fromACompanyCard_isNamedByItsOrganization() {
+        let contact = CNMutableContact()
+        contact.contactType = .organization
+        contact.organizationName = "Pharmacie du Port"
+        let row = ComposerContactRow(contact: contact)
+        XCTAssertEqual(row.name, "Pharmacie du Port")
+        XCTAssertEqual(ComposerContactRows.served([row]).map(\.id), [row.id])
+    }
+
+    func test_listKeys_fetchTheOrganizationName() {
+        XCTAssertTrue(ComposerContactRows.listKeys.contains { ($0 as? String) == CNContactOrganizationNameKey })
+    }
+
+    /// Un double toucher sur une ligne ne joint pas deux fois la carte.
+    func test_pickGate_secondTouchWhileJoining_isRefused_thenFreedOnceJoined() {
+        var gate = ComposerContactPickGate()
+        XCTAssertTrue(gate.begin("a"))
+        XCTAssertFalse(gate.begin("a"))
+        XCTAssertFalse(gate.begin("b"), "une carte à la fois")
+        gate.finish()
+        XCTAssertTrue(gate.begin("b"))
+    }
 }

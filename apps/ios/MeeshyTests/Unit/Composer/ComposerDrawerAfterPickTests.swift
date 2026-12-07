@@ -1,4 +1,5 @@
 import XCTest
+import MeeshyUI
 @testable import Meeshy
 
 /// **Le panneau du (+) reste ouvert pendant qu'on choisit** (#22110, tranche de
@@ -24,29 +25,51 @@ final class ComposerDrawerAfterPickTests: XCTestCase {
         XCTAssertFalse(code.contains("ComposerDrawerAfterPick"), "Plus aucune tuile ne referme le tiroir.")
     }
 
-    /// **Chaque onglet montre sa vue en ligne** (#22694) : la vue que l'hôte sert passe AVANT la porte, et la
-    /// conversation sert le sondage, la position, le carnet et l'espace Meeshy
-    /// — sans feuille modale, fermés par le panneau, jamais par l'écran.
-    func test_inlinePages_comeBeforeTheDoor_andTheConversationServesThem() throws {
-        let code = try attachmentsCode()
-        let inline = try XCTUnwrap(code.range(of: "drawerPages?.page(tab)"))
-        let door = try XCTUnwrap(code.range(of: "ComposerDrawerDoorPage("))
-        XCTAssertLessThan(inline.lowerBound, door.lowerBound, "la vue en ligne d'abord, la porte en repli")
-        XCTAssertTrue(code.contains("inline.environment(\\.meeshySheetClose, { closeAttachMenu() })"),
-                      "une vue en ligne se ferme en rendant la main au panneau")
-        let layers = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Meeshy/Features/Main/Views/ConversationLayers/ConversationComposerLayers.swift")
-        let host = AppSourceGuard.stripComments(try String(contentsOf: layers, encoding: .utf8))
-        for page in ["PollComposeSheet(context: poll, accentColor: accentColor, inline: true)",
-                     "LocationPickerView(accentColor: accentColor, inline: true, onSelect: onLocation)",
-                     "ComposerContactsPage(",
-                     "SourcesSheet(onPick: { onFileImport(.success($0)) }, inline: true)"] {
-            XCTAssertTrue(host.contains(page), "la conversation sert \(page)")
+    // MARK: - Ce qu'un onglet montre (#22694)
+
+    /// Un hôte qui sert l'onglet en ligne le montre dans le panneau, avant toute porte.
+    func test_route_tabServedInline_showsTheInlinePage() {
+        for tab in [ComposerDrawerTab.gallery, .files, .poll, .location, .contact, .meeshy] {
+            XCTAssertEqual(ComposerDrawerPageRoute.route(tab, servedInline: true), .inline, "\(tab)")
         }
-        XCTAssertTrue(host.contains(".environment(\\.composerDrawerPages, drawerPages)"),
-                      "la barre de la conversation reçoit ses vues en ligne par l'environnement")
+    }
+
+    /// Un hôte sans vues en ligne (commentaires, story, réponse à un média) garde chaque porte.
+    func test_route_hostWithoutInlinePages_keepsEveryDoor() {
+        for tab in [ComposerDrawerTab.gallery, .files, .poll, .location, .contact, .meeshy] {
+            XCTAssertEqual(ComposerDrawerPageRoute.route(tab, servedInline: false), .door, "\(tab)")
+        }
+    }
+
+    func test_route_recentsStickersEmoji_carryTheirOwnContent() {
+        for tab in [ComposerDrawerTab.recents, .stickers, .emoji] {
+            XCTAssertEqual(ComposerDrawerPageRoute.route(tab, servedInline: true), .content, "\(tab)")
+            XCTAssertEqual(ComposerDrawerPageRoute.route(tab, servedInline: false), .content, "\(tab)")
+        }
+    }
+
+    /// Sondage et Position gardent leur porte tant que le panneau ne cède pas
+    /// au clavier qu'ouvrent leurs champs : en ligne, le clavier montait
+    /// par-dessus le panneau et la question ne se tapait plus.
+    func test_conversation_servesContactAndMeeshyInline_andKeepsTheDoorForPollAndLocation() {
+        XCTAssertEqual(ComposerDrawerInlinePages.conversationTabs, [.contact, .meeshy])
+    }
+
+    /// Une vue en ligne se ferme vers le panneau, jamais vers l'écran qui le porte.
+    @MainActor
+    func test_inlineClose_withAPanelHost_closesThePanel_notTheScreen() {
+        var panelClosed = false
+        var screenDismissed = false
+        MeeshySheetClose.perform(host: { panelClosed = true }, system: { screenDismissed = true })
+        XCTAssertTrue(panelClosed)
+        XCTAssertFalse(screenDismissed)
+    }
+
+    @MainActor
+    func test_inlineClose_withoutAHost_dismissesTheSheet() {
+        var screenDismissed = false
+        MeeshySheetClose.perform(host: nil, system: { screenDismissed = true })
+        XCTAssertTrue(screenDismissed)
     }
 
     /// **Une bande des récents, pas deux** (revue de #22444). La Galerie montait
@@ -95,6 +118,14 @@ final class ComposerPlusBadgeTests: XCTestCase {
 
     func test_count_negativeHostPieces_neverLowerTheCount() {
         XCTAssertEqual(ComposerPlusBadge.count(allAttachments: pieces(2), hostPieces: -5), 2)
+    }
+
+    /// Ouvert, le (+) devient × (écran P) : son nom dit qu'il ferme le panneau.
+    func test_buttonLabel_openPanel_saysItClosesThePanel_andKeepsTheCount() {
+        let close = String(localized: "composer.a11y.closeAttachPanel", bundle: .main)
+        XCTAssertNotEqual(close, "composer.a11y.closeAttachPanel", "la clé existe au catalogue")
+        XCTAssertEqual(ComposerPlusBadge.buttonLabel(drawerOpen: true, count: 0), close)
+        XCTAssertTrue(ComposerPlusBadge.buttonLabel(drawerOpen: true, count: 2).hasPrefix(close + ", "))
     }
 
     func test_accessibilityLabel_noPiece_isTheActionAlone() {

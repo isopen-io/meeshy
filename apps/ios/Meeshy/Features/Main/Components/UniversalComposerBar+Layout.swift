@@ -134,12 +134,10 @@ extension UniversalComposerBar {
                                             fieldSelecting: selectedCharacterRange != nil))
     }
 
-    private var expandedComposer: some View {
+    /// La barre au-dessus du panneau — zone d'attachement, bande, outils,
+    /// champ —, MESURÉE : la grande hauteur du panneau la laisse visible (#22694).
+    private var composerChrome: some View {
         VStack(spacing: 0) {
-            if startMinimized {
-                swipeHandle
-            }
-
             // Ce qui accompagne le message — réponse, édition, pièces
             // jointes, presse-papiers — vit DANS le verre (#8417).
             panelHeader
@@ -174,14 +172,28 @@ extension UniversalComposerBar {
             }
 
             composerRow
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerChromeHeight = $0 }
+    }
+
+    private var expandedComposer: some View {
+        VStack(spacing: 0) {
+            if startMinimized {
+                swipeHandle
+            }
+
+            composerChrome
 
             // Attachment carousel — slides up in the keyboard's place when
             // the (+) toggle is active. Sized to the last known keyboard
             // height so swapping keyboard <-> carousel keeps the input row
             // perfectly still.
             if showAttachOptions && !effectiveIsRecording {
+                let detents = attachmentPanelDetents
                 attachmentCarouselPanel
-                    .modifier(ComposerPanelFrame(resting: attachmentPanelHeight, yields: panelYieldsToHost))
+                    .modifier(ComposerPanelSizedFrame(drag: panelDrag, detent: panelDetent, detents: detents,
+                                                      libraryExpansion: libraryExpansionHeight(in: detents),
+                                                      yields: panelYieldsToHost))
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }

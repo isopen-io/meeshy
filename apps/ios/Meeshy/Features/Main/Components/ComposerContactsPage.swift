@@ -33,22 +33,51 @@ nonisolated struct ComposerContactRow: Identifiable, Equatable, Sendable {
     }
 
     init(contact: CNContact) {
-        let name = [contact.givenName, contact.familyName].filter { !$0.isEmpty }.joined(separator: " ")
+        let name = Self.name(of: contact)
         let phone = contact.isKeyAvailable(CNContactPhoneNumbersKey) ? contact.phoneNumbers.first?.value.stringValue : nil
         let mail = contact.isKeyAvailable(CNContactEmailAddressesKey) ? contact.emailAddresses.first.map { $0.value as String } : nil
         self.init(id: contact.identifier, name: name, detail: phone ?? mail)
     }
+
+    /// Le prénom et le nom ; à défaut l'organisation (une fiche d'entreprise) ;
+    /// à défaut ce que le formateur du système en tire (surnom, phonétique).
+    private static func name(of contact: CNContact) -> String {
+        let person = [contact.givenName, contact.familyName].filter { !$0.isEmpty }.joined(separator: " ")
+        if !person.isEmpty { return person }
+        if contact.isKeyAvailable(CNContactOrganizationNameKey), !contact.organizationName.isEmpty {
+            return contact.organizationName
+        }
+        guard contact.areKeysAvailable([CNContactFormatter.descriptorForRequiredKeys(for: .fullName)]) else { return "" }
+        return CNContactFormatter.string(from: contact, style: .fullName) ?? ""
+    }
+}
+
+/// Une carte à la fois : un double toucher ne la joint pas deux fois.
+nonisolated struct ComposerContactPickGate: Equatable, Sendable {
+    private(set) var joining: String?
+
+    mutating func begin(_ id: String) -> Bool {
+        guard joining == nil else { return false }
+        joining = id
+        return true
+    }
+
+    mutating func finish() {
+        joining = nil
+    }
 }
 
 nonisolated enum ComposerContactRows {
-    /// Une fiche sans nom ne se reconnaît pas dans une liste : elle reste au sélecteur du système.
+    /// Une fiche sans aucun nom (ni personne, ni organisation) ne se reconnaît pas dans une liste : elle reste au sélecteur du système.
     static func served(_ rows: [ComposerContactRow]) -> [ComposerContactRow] {
         rows.filter { !$0.name.isEmpty }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     static var listKeys: [CNKeyDescriptor] {
-        [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactPhoneNumbersKey, CNContactEmailAddressesKey] as [CNKeyDescriptor]
+        let plain = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactOrganizationNameKey,
+                     CNContactPhoneNumbersKey, CNContactEmailAddressesKey] as [CNKeyDescriptor]
+        return plain + [CNContactFormatter.descriptorForRequiredKeys(for: .fullName)]
     }
 
     /// Le carnet, lu hors du fil principal : `enumerateContacts` est synchrone.
@@ -79,6 +108,7 @@ struct ComposerContactsPage: View {
 
     @State private var access = ComposerContactsAccess(status: CNContactStore.authorizationStatus(for: .contacts))
     @State private var rows: [ComposerContactRow]?
+    @State private var gate = ComposerContactPickGate()
 
     var body: some View {
         switch access {
@@ -118,7 +148,9 @@ struct ComposerContactsPage: View {
     }
 
     private func pick(_ row: ComposerContactRow) {
+        guard gate.begin(row.id) else { return }
         Task {
+            defer { gate.finish() }
             guard let contact = await ComposerContactRows.card(id: row.id) else { return }
             HapticFeedback.light()
             onSelect(contact)

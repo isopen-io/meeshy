@@ -99905,49 +99905,49 @@
         }
       }
     },
-    "composer.a11y.showKeyboard": {
+    "composer.a11y.closeAttachPanel": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إظهار لوحة المفاتيح"
+            "value": "إغلاق لوحة الإضافة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tastatur einblenden"
+            "value": "Bereich zum Hinzufügen schließen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show the keyboard"
+            "value": "Close the add panel"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostrar el teclado"
+            "value": "Cerrar el panel para añadir"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Afficher le clavier"
+            "value": "Fermer le panneau d’ajout"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostra la tastiera"
+            "value": "Chiudi il pannello per aggiungere"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostrar o teclado"
+            "value": "Fechar o painel de adição"
           }
         }
       }

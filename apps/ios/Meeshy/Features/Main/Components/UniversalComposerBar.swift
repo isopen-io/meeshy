@@ -370,9 +370,8 @@ struct UniversalComposerBar: View {
     /// complète — cf. `ComposerLibraryHandoff`. Non-`private` : muté depuis
     /// `UniversalComposerBar+Attachments.swift`.
     @State var isExpandingToLibrary = false
-    /// Le doigt sur la poignée du tiroir (#21963) : le tiroir le suit, la loi
-    /// décide au relâcher. Non-`private` : lié depuis `+Attachments`.
-    @State var panelHandle = ComposerPanelHandleTrack()
+    @State var panelDrag = ComposerPanelDrag() // le doigt sur la poignée, que la barre ne suit pas (#22694)
+    @State var composerChromeHeight: CGFloat = 0 // la barre au-dessus du panneau, mesurée
     /// La détente du panneau d'ajout (#22694) : le (+) l'ouvre en compacte.
     @State var panelDetent = ComposerPanelDetent.compact
     @State var currentLanguage: String = "fr"
@@ -440,28 +439,18 @@ struct UniversalComposerBar: View {
     /// Les marges de la fenêtre qui porte la barre, la fenêtre clé en repli.
     var hostInsets: WindowInsets { WindowInsets(published: sceneSafeAreaInsets) }
 
-    /// Les trois hauteurs du panneau (#22694) : compacte = la hauteur de repos
-    /// (le clavier), moyenne, grande — le composeur reste toujours visible.
+    /// Les trois hauteurs du panneau (#22694), la barre mesurée au-dessus (`ComposerPanelDetents.forComposer`).
     var attachmentPanelDetents: ComposerPanelDetents {
-        let keyboard = max(ownKeyboard.lastKnownHeight(host: hostKeyboard), 260)
-        // Une largeur « regular » a un plancher plus haut pour la grille aérée des médias récents ; une largeur
-        // compacte — iPhone, ou iPad en Slide Over / Split View étroit — garde celui qui montre deux rangées.
-        let recentFloor = ComposerPanelHeightLaw.recentMediaFloor(horizontalSizeClass: horizontalSizeClass)
-        let contentFloor: CGFloat = onRecentMediaSelected != nil ? recentFloor : 150
-        let resting = ComposerPanelHeightLaw.restingHeight(
-            lastKeyboardHeight: keyboard,
-            contentFloor: contentFloor,
-            windowHeight: hostWindowHeight,
-            safeAreaTop: hostInsets.top,
-            safeAreaBottom: hostInsets.bottom
-        )
-        return ComposerPanelDetents(compact: resting, windowHeight: hostWindowHeight,
-                                    safeAreaTop: hostInsets.top, safeAreaBottom: hostInsets.bottom)
+        ComposerPanelDetents.forComposer(
+            lastKeyboardHeight: ownKeyboard.lastKnownHeight(host: hostKeyboard),
+            contentFloor: onRecentMediaSelected != nil ? ComposerPanelHeightLaw.recentMediaFloor(horizontalSizeClass: horizontalSizeClass) : 150,
+            windowHeight: hostWindowHeight, safeAreaTop: hostInsets.top, safeAreaBottom: hostInsets.bottom,
+            measuredChrome: composerChromeHeight)
     }
 
-    var attachmentPanelHeight: CGFloat {
-        let detents = attachmentPanelDetents
-        guard isExpandingToLibrary else { return panelHandle.height(from: panelDetent, in: detents) }
+    /// La hauteur étirée du relais vers la photothèque, `nil` hors relais.
+    func libraryExpansionHeight(in detents: ComposerPanelDetents) -> CGFloat? {
+        guard isExpandingToLibrary else { return nil }
         return ComposerLibraryHandoff.expandedHeight(resting: detents.height(panelDetent), windowHeight: hostWindowHeight)
     }
 

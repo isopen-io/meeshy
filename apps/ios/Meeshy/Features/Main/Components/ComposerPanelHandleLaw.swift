@@ -45,6 +45,18 @@ nonisolated struct ComposerPanelHandleTrack: Equatable, Sendable {
     }
 }
 
+/// **Panneau → clavier sans saut** (#22694). Le clavier a la hauteur de la
+/// compacte : depuis la moyenne ou la grande, le panneau se replie d'abord sur
+/// elle dans le ressort du kit, puis rend le clavier — la rangée du champ ne
+/// saute pas de 467 ou 598 pt aux 336 du clavier.
+nonisolated enum ComposerPanelKeyboardHandoff {
+    /// Le temps du repli avant de rendre le clavier : nul depuis la compacte,
+    /// la durée du ressort `.rise` sinon.
+    static func foldDelay(from detent: ComposerPanelDetent, riseMilliseconds: Int) -> TimeInterval {
+        detent == .compact ? 0 : TimeInterval(max(0, riseMilliseconds)) / 1000
+    }
+}
+
 /// Passage de relais entre le panneau de pièces jointes et la photothèque
 /// COMPLÈTE.
 ///

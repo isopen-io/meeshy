@@ -125,17 +125,16 @@ struct ConversationComposerPickers: ViewModifier {
     }
 
     /// Les onglets du panneau d'ajout EN LIGNE (#22694) : les mêmes vues que les feuilles ci-dessous, montées
-    /// sous la barre. Un onglet que la conversation n'offre pas n'est pas montré par la barre (loi 3).
+    /// sous la barre. Sondage et Position gardent leur feuille (`ComposerDrawerInlinePages.conversationTabs`).
     private var drawerPages: ComposerDrawerInlinePages {
         ComposerDrawerInlinePages { [composerState = $composerState] tab in
+            guard ComposerDrawerInlinePages.conversationTabs.contains(tab) else { return nil }
             switch tab {
-            case .poll: return ComposerBarSlot.erase(PollComposeSheet(context: poll, accentColor: accentColor, inline: true))
-            case .location: return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true, onSelect: onLocation))
             case .contact:
                 return ComposerBarSlot.erase(ComposerContactsPage(tint: Color(hex: accentColor), onSelect: onContact,
                                                                   onSystemPicker: { composerState.wrappedValue.showContactPicker = true }))
             case .meeshy: return ComposerBarSlot.erase(SourcesSheet(onPick: { onFileImport(.success($0)) }, inline: true))
-            case .recents, .gallery, .files, .stickers, .emoji: return nil
+            case .recents, .gallery, .files, .stickers, .emoji, .poll, .location: return nil
             }
         }
     }

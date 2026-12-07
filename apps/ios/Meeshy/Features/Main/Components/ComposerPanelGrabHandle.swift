@@ -8,7 +8,8 @@ import MeeshyUI
 /// ressort du kit pose la hauteur. La photothèque complète ne passe plus par
 /// elle : « Toute la photothèque » vit dans la page (#22694).
 struct ComposerPanelGrabHandle: View {
-    @Binding var track: ComposerPanelHandleTrack
+    /// Le doigt, tenu hors de la barre : seul `ComposerPanelSizedFrame` l'observe.
+    let drag: ComposerPanelDrag
     @Binding var detent: ComposerPanelDetent
     let detents: ComposerPanelDetents
     let color: Color
@@ -24,10 +25,10 @@ struct ComposerPanelGrabHandle: View {
             .contentShape(Rectangle().inset(by: -12))
             // `highPriority` : sans ça, le `DragGesture` global de
             // `expandedComposer` gagne l'arbitrage et le geste n'arrive jamais.
-            .highPriorityGesture(drag)
+            .highPriorityGesture(handleDrag)
             .adaptiveOnChange(of: isTouching) { _, touching in
-                guard !touching, track != ComposerPanelHandleTrack() else { return }
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { track.interrupt() }
+                guard !touching, drag.track != ComposerPanelHandleTrack() else { return }
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { drag.track.interrupt() }
             }
             .accessibilityElement()
             .accessibilityLabel(String(localized: "composer.a11y.panelHandle", defaultValue: "Poignée du panneau", bundle: .main))
@@ -51,12 +52,12 @@ struct ComposerPanelGrabHandle: View {
         }
     }
 
-    private var drag: some Gesture {
+    private var handleDrag: some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .updating($isTouching) { _, touching, _ in touching = true }
-            .onChanged { track.drag($0.translation.height) }
+            .onChanged { drag.track.drag($0.translation.height) }
             .onEnded { value in
-                var settled = track
+                var settled = drag.track
                 let outcome = settled.release(from: detent, translation: value.translation.height,
                                               predicted: value.predictedEndTranslation.height, in: detents)
                 settle(outcome, releasing: settled)
@@ -70,12 +71,37 @@ struct ComposerPanelGrabHandle: View {
         case .detent(let next):
             if next != detent { HapticFeedback.light() }
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                if let released { track = released }
+                if let released { drag.track = released }
                 detent = next
             }
         case .close:
-            if let released { track = released }
+            if let released { drag.track = released }
             onClose()
         }
+    }
+}
+
+/// **Le doigt sur la poignée, hors de la barre** (#22694). À 120 Hz, chaque
+/// image du glissé écrit ici ; la barre (2 400 lignes) et le panneau, dont le
+/// pager rejoue le constructeur de chaque onglet, ne se réévaluent pas. Seul
+/// `ComposerPanelSizedFrame` observe la boîte : il ne refait que le cadre.
+@MainActor
+final class ComposerPanelDrag: ObservableObject {
+    @Published var track = ComposerPanelHandleTrack()
+}
+
+/// La hauteur du panneau : celle de sa détente, sous le doigt pendant le
+/// glissé, étirée pendant le relais vers la photothèque.
+struct ComposerPanelSizedFrame: ViewModifier {
+    @ObservedObject var drag: ComposerPanelDrag
+    let detent: ComposerPanelDetent
+    let detents: ComposerPanelDetents
+    /// La hauteur étirée du relais vers la photothèque, `nil` hors relais.
+    let libraryExpansion: CGFloat?
+    let yields: Bool
+
+    func body(content: Content) -> some View {
+        content.modifier(ComposerPanelFrame(resting: libraryExpansion ?? drag.track.height(from: detent, in: detents),
+                                            yields: yields))
     }
 }

@@ -31,7 +31,7 @@ final class ComposerPanelHandleLawTests: XCTestCase {
         )
         XCTAssertFalse(handle.contains("onOpenLibrary"), "La poignée n'ouvre plus la photothèque")
         XCTAssertTrue(
-            handle.contains(".onChanged { track.drag(") && handle.contains(".release(from:"),
+            handle.contains(".onChanged { drag.track.drag(") && handle.contains(".release(from:"),
             "Le geste montre au doigt puis délègue la décision aux détentes, sans réimplémenter de seuil"
         )
         XCTAssertTrue(
@@ -39,7 +39,7 @@ final class ComposerPanelHandleLawTests: XCTestCase {
             "La poignée monte avec le tiroir : lu dans son espace local, le doigt perd la moitié de sa course (mesuré au simulateur, 11 pt pour 34)"
         )
         XCTAssertTrue(
-            handle.contains(".highPriorityGesture(drag)"),
+            handle.contains(".highPriorityGesture(handleDrag)"),
             "Sans highPriority, le DragGesture global d'expandedComposer gagne l'arbitrage"
         )
         XCTAssertTrue(handle.contains(".accessibilityAdjustableAction"),

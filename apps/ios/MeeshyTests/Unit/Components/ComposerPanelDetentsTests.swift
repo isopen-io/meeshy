@@ -83,10 +83,59 @@ final class ComposerPanelDetentsTests: XCTestCase {
         XCTAssertEqual(detents.settle(from: .large, translation: toCompact, predicted: toCompact), .detent(.compact))
     }
 
+    /// Le relâcher RÉEL d'un lancé : la projection dépasse de loin la course
+    /// du doigt. Depuis la grande hauteur, il franchit UNE détente — la
+    /// fermeture n'est permise qu'à partir de la compacte.
+    func test_settle_flickDownFromLarge_withReleaseVelocity_landsOnMedium_neverCloses() {
+        XCTAssertEqual(phone().settle(from: .large, translation: 150, predicted: 700), .detent(.medium))
+    }
+
+    func test_settle_flickUpFromCompact_withReleaseVelocity_landsOnMedium_notLarge() {
+        XCTAssertEqual(phone().settle(from: .compact, translation: -30, predicted: -700), .detent(.medium))
+    }
+
+    func test_settle_hardFlickDownFromMedium_landsOnCompact_notClosed() {
+        XCTAssertEqual(phone().settle(from: .medium, translation: 400, predicted: 900), .detent(.compact))
+    }
+
+    func test_settle_flickDownFromCompact_withReleaseVelocity_closes() {
+        XCTAssertEqual(phone().settle(from: .compact, translation: 30, predicted: 600), .close)
+    }
+
     func test_settle_onACollapsedWindow_staysCompactOrCloses() {
         let landscape = ComposerPanelDetents(compact: 200, windowHeight: 402, safeAreaTop: 0, safeAreaBottom: 21)
         XCTAssertEqual(landscape.settle(from: .compact, translation: -80, predicted: -200), .detent(.compact))
         XCTAssertEqual(landscape.settle(from: .compact, translation: 60, predicted: 60), .close)
+    }
+
+    // MARK: - La grande hauteur laisse la barre MESURÉE visible
+
+    /// Trois pièces jointes, une réponse citée ou un Dynamic Type AX5
+    /// grandissent la barre : la grande hauteur recule d'autant, le haut du
+    /// verre ne passe pas sous l'en-tête de la conversation.
+    func test_large_withATallerComposer_recedesByTheMeasuredChrome() {
+        let plain = phone()
+        let tall = ComposerPanelDetents(compact: 336, windowHeight: 874, safeAreaTop: 62, safeAreaBottom: 34,
+                                        chromeReserve: ComposerPanelHeightLaw.chromeReserve(measuredChrome: 200))
+        XCTAssertEqual(tall.height(.large), 874 - 62 - 34 - 200 - ComposerPanelHeightLaw.hostHeaderAllowance)
+        XCTAssertLessThan(tall.height(.large), plain.height(.large))
+    }
+
+    func test_chromeReserve_neverFallsBelowTheFixedReserve() {
+        XCTAssertEqual(ComposerPanelHeightLaw.chromeReserve(measuredChrome: 0), ComposerPanelHeightLaw.composerChromeReserve)
+        XCTAssertEqual(ComposerPanelHeightLaw.chromeReserve(measuredChrome: 300), 300 + ComposerPanelHeightLaw.hostHeaderAllowance)
+    }
+
+    // MARK: - Panneau → clavier sans saut
+
+    func test_keyboardHandoff_fromCompact_givesTheKeyboardAtOnce() {
+        XCTAssertEqual(ComposerPanelKeyboardHandoff.foldDelay(from: .compact, riseMilliseconds: 360), 0)
+    }
+
+    func test_keyboardHandoff_fromMediumOrLarge_foldsToCompactFirst_forTheSpringDuration() {
+        XCTAssertEqual(ComposerPanelKeyboardHandoff.foldDelay(from: .medium, riseMilliseconds: 360), 0.36, accuracy: 0.0001)
+        XCTAssertEqual(ComposerPanelKeyboardHandoff.foldDelay(from: .large, riseMilliseconds: 360), 0.36, accuracy: 0.0001)
+        XCTAssertEqual(ComposerPanelKeyboardHandoff.foldDelay(from: .large, riseMilliseconds: 0), 0, "Réduire les animations : aucun délai")
     }
 
     // MARK: - VoiceOver : monter et descendre d'une détente
