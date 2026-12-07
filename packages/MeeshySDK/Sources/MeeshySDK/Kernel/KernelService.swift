@@ -134,12 +134,14 @@ public final class KernelService: Sendable {
     public static let shared = KernelService()
 
     private let api: APIClient
+    private let capabilities: GatewayCapabilityMemory
     // Construits à l'usage : JSONEncoder / JSONDecoder ne sont pas Sendable.
     private var encoder: JSONEncoder { MeeshyCoders.encoder(.api) }
     private var decoder: JSONDecoder { MeeshyCoders.decoder(.api) }
 
-    public init(api: APIClient = .shared) {
+    public init(api: APIClient = .shared, capabilities: GatewayCapabilityMemory = .shared) {
         self.api = api
+        self.capabilities = capabilities
     }
 
     private struct Envelope<T: Decodable>: Decodable {
@@ -168,7 +170,8 @@ public final class KernelService: Sendable {
         session: String? = nil
     ) async throws -> Data {
         guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
-        guard var components = URLComponents(string: endpoint.absoluteURLString(apiBaseURL: MeeshyConfig.shared.apiBaseURL)) else {
+        let apiBaseURL = MeeshyConfig.shared.apiBaseURL
+        guard var components = URLComponents(string: endpoint.absoluteURLString(apiBaseURL: apiBaseURL)) else {
             throw KernelServiceError.invalid(code: "URL")
         }
         if !query.isEmpty { components.queryItems = query }
@@ -191,6 +194,10 @@ public final class KernelService: Sendable {
 
         let (data, response) = try await api.urlSession.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if let capability = GatewayCapability.of(path: url.path) {
+            capabilities.observe(capability, origin: GatewayCapabilityMemory.origin(ofAPIBaseURL: apiBaseURL), status: status, body: data)
+        }
+        if GatewayRouteAbsence.isRouteAbsent(status: status, body: data) { throw KernelServiceError.unavailable }
         guard (200...299).contains(status) else { throw mapError(status: status, body: data) }
         return data
     }
