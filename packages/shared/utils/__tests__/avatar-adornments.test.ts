@@ -140,7 +140,7 @@ describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () 
   });
 
   it('les fixtures partagées — rejouées par les miroirs Swift et Kotlin — disent la loi', () => {
-    expect(FIXTURES.length).toBeGreaterThanOrEqual(20);
+    expect(FIXTURES.length).toBeGreaterThanOrEqual(120);
     FIXTURES.forEach(({ name, input, expected }) => {
       expect(roundDeep(resolveAvatarAdornments(input)), name).toEqual(expected);
     });
@@ -148,7 +148,7 @@ describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () 
 });
 
 const roundDeep = (value: unknown): unknown => {
-  if (typeof value === 'number') return Math.round(value * 10_000) / 10_000;
+  if (typeof value === 'number') return Math.round(value * 10_000) / 10_000 || 0;
   if (Array.isArray(value)) return value.map(roundDeep);
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, roundDeep(inner)]));
