@@ -10,19 +10,18 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import { DISCOVER_GLYPHS, type DiscoverGlyphName } from '@/components/glyphs-discover';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 import { personAccentOf } from '@/lib/discover/person-look';
-import { personNameOf, type FriendsView, type Relationship } from '@/lib/discover/view';
+import { DISCOVER_TAB_PARAM, personNameOf, type FriendsView, type Relationship } from '@/lib/discover/view';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
 import { useExitMotion } from '@/lib/view/exit-presence';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
-import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
 import { MeeshyPersonRowSkeleton } from '@/components/kit/meeshy-person-row';
 import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { PopOn } from '@/components/toggle-pop';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
-import { Link } from '@/routes/route-table';
+import { Link, href, navigate } from '@/routes/route-table';
 import { DiscoverMoreMenu } from '@/routes/discover-more-menu';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
 
@@ -101,12 +100,10 @@ export function DiscoverGlyph({ name, size }: { readonly name: DiscoverGlyphName
 const VIEW_TITLE = { friends: 'friends.title', blocked: 'discover.tab.blocked', circles: 'discover.tab.circles' } as const;
 
 /**
- * **L'EN-TÊTE DE LA VUE AMIS** (#21317) — un retour, le titre, et ⋯ qui
- * range la liste qui n'est ni une section ni une tuile : « Bloqués »
- * (`DiscoverMoreMenu`, comme le menu de `FriendsPanelSheet`). « Cercles »
- * s'ouvre par sa tuile « Mon réseau » (#21589), à son adresse d'avant
- * (`?onglet=circles`). Depuis une liste à part ou « Mes amis » (`title`), le
- * retour ramène à la vue Amis.
+ * **L'EN-TÊTE DE LA VUE AMIS** (#21317, #22495 G1) — un retour, le titre, « Cercles » (verre du kit, la liste des
+ * cercles à son adresse d'avant, `?onglet=circles`) et ⋯ qui range la liste qui n'est pas une section : « Bloqués »
+ * (`DiscoverMoreMenu`). Le web n'a pas de carnet : pas de bouton Carnet (D-62). Depuis une liste à part ou « Mes
+ * amis » (`title`), le retour ramène à la vue Amis.
  */
 export function DiscoverHeader({ language, view = 'friends', title }: { readonly language: InterfaceLanguage; readonly view?: FriendsView; readonly title?: string }) {
   const nested = view !== 'friends' || title !== undefined;
@@ -126,55 +123,22 @@ export function DiscoverHeader({ language, view = 'friends', title }: { readonly
       <h1 data-friends-title className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: INK }}>
         {title ?? translate(language, VIEW_TITLE[view])}
       </h1>
+      {nested ? null : (
+        <MeeshyGlassButton
+          label={translate(language, 'discover.tab.circles')}
+          glyph={<DiscoverGlyph name="circlesThree" size={20} />}
+          size={44}
+          glyphTint={BRAND}
+          data={{ 'data-friends-circles': '' }}
+          onPress={() => navigate(href('discover', undefined, { [DISCOVER_TAB_PARAM]: 'circles' }))}
+        />
+      )}
       {nested ? null : <DiscoverMoreMenu language={language} />}
     </header>
   );
 }
 
-/** Ce qu'une tuile « Mon réseau » ouvre : « Mes amis », ou « Mes cercles » à son adresse d'avant. */
-export type FriendsNetworkDoor = 'friends' | 'circles';
-
-const NETWORK_DOORS: readonly { readonly door: FriendsNetworkDoor; readonly title: 'friends.title' | 'discover.tab.circles'; readonly glyph: DiscoverGlyphName }[] = [
-  { door: 'friends', title: 'friends.title', glyph: 'userCheck' },
-  { door: 'circles', title: 'discover.tab.circles', glyph: 'circlesThree' },
-];
-
-/**
- * **LES TUILES « MON RÉSEAU »** (#21589) — miroir de `FriendsNetworkTiles`
- * (`apps/ios/Meeshy/Features/Contacts/FriendsPanelSheet.swift`), en tête de la
- * vue Amis : Amis ouvre « Mes amis », Cercles « Mes cercles ». Le web n'a pas
- * la tuile Carnet : aucun carnet d'adresses dans un navigateur (D-62). La grille
- * d'actions du kit (K02) : un seul arrêt de tabulation, les flèches passent
- * d'une tuile à l'autre, inversées en RTL. `heading` est déjà traduit par l'hôte.
- */
-export function FriendsNetworkTiles({
-  language,
-  heading,
-  onOpen,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly heading: string;
-  readonly onOpen: (door: FriendsNetworkDoor) => void;
-}) {
-  return (
-    <section data-friends-network className="grid gap-2 px-4">
-      <MeeshySectionHeader title={heading} level={2} />
-      <MeeshyActionGrid columns={{ fixed: NETWORK_DOORS.length }}>
-        {NETWORK_DOORS.map(({ door, title, glyph }) => (
-          <MeeshyLabeledAction
-            key={door}
-            title={translate(language, title)}
-            glyph={<DiscoverGlyph name={glyph} size={24} />}
-            tint={BRAND}
-            onPress={() => onOpen(door)}
-          />
-        ))}
-      </MeeshyActionGrid>
-    </section>
-  );
-}
-
-/** Le titre d'une section de la vue Amis — « À répondre », « Suggestions », « En attente » — l'en-tête du kit, compté comme `FriendsSectionList` (iOS) ; les suggestions ne comptent pas. */
+/** Le titre d'une section de la vue Amis — « À répondre », « Suggestions » — l'en-tête du kit, compté comme `FriendsSectionList` (iOS) ; les suggestions ne comptent pas. « Amis » et son « En attente » vivent dans `discover-friends.tsx`. */
 export function FriendsSection({
   name,
   title,

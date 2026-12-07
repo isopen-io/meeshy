@@ -78,14 +78,12 @@ import {
   DiscoverOfflineNotice,
   DiscoverSearchField,
   DiscoverSkeleton,
-  FriendsNetworkTiles,
   FriendsSection,
   InviteCard,
   PERSON_ROW_HEIGHT,
   PersonResultRow,
   SuggestionPersonRow,
   type ConnectionHandlers,
-  type FriendsNetworkDoor,
   type InviteStatus,
 } from '@/routes/discover-parts';
 import { translateMyFriends } from '@/lib/i18n-my-friends-catalog';
@@ -94,6 +92,11 @@ import { PhoneAddPrompt } from '@/components/phone-add-prompt';
 import { usePhoneAddPrompt } from '@/lib/view/use-phone-add-prompt';
 import type { RelationRequestLevel } from '@meeshy/shared/types/relation';
 import { RELATION_LINKS_QUERY_KEY } from '@/lib/api/friends-keys';
+import { relationLinksQueryOptions } from '@/lib/api/relations';
+import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
+import { myFriendsOf } from '@/lib/discover/my-friends';
+import { SECTION_RAIL_ALL, sectionRailOf, showsAllOnlyContent, type SectionRailItem } from '@/lib/discover/section-rail';
+import { DiscoverFriendsSection } from '@/routes/discover-friends';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { FriendRequestRow, type RequestRowHandlers } from '@/routes/friend-request-row';
 import type { raiseCaption as RaiseCaption } from '@/routes/discover-raise-caption';
@@ -131,20 +134,18 @@ function useRaiseCaption(rows: readonly FriendRequestRecord[], language: Interfa
  * chacune absente quand elle est vide :
  *
  * 1. « À répondre » — les demandes reçues, Accepter ou Refuser ;
- * 2. « Suggestions » — les personnes proposées aujourd'hui (#21316), Ajouter,
- *    Écrire, écarter ;
- * 3. « En attente » — les demandes envoyées, Annuler.
+ * 2. « Amis » (#22495) — les amis rangés par lettre, l'index A…Z à droite, la
+ *    ligne d'un ami (A1–A9), son aperçu à l'appui long ou au clic droit ; sous
+ *    eux, « En attente » — les demandes envoyées, Annuler ;
+ * 3. « Suggestions » — les personnes proposées aujourd'hui (#21316), Ajouter,
+ *    Écrire, écarter.
  *
- * **En tête, les tuiles « Mon réseau »** (#21589) : Amis ouvre « Mes amis »
- * (`/discover/friends`), Cercles la liste des cercles, à son adresse d'avant.
- * Elles ne paraissent pas pendant une recherche, qui remplace les sections.
- * « Bloqués » reste une liste à part, ouverte par le lien de l'en-tête ; les
- * anciennes adresses d'onglet atterrissent au bon endroit
- * (`friendsDestinationFromSearch`).
- *
- * **Pas de rail de sections** (planche `docs/product/vues-complexes-vue-finale.md`,
- * V1) : le web n'en a pas encore, et ses sections ne sont que trois quand
- * elles sont toutes pleines (« Jouer » et « Du nouveau » n'y existent pas).
+ * **Le rail de sections** (#22495, G1, `section-rail.ts`, iso `MeeshySectionRail`) :
+ * « Tout », puis une puce par section pleine, dès trois sections ; la vue s'ouvre
+ * sur « Amis ». « Cercles » est un bouton de l'en-tête ; les tuiles « Mon réseau »
+ * sont parties, et le web n'a pas de carnet. « Bloqués » reste une liste à part,
+ * ouverte par le menu ⋯ de l'en-tête ; les anciennes adresses d'onglet atterrissent
+ * au bon endroit (`friendsDestinationFromSearch`).
  *
  * **Une source par fait.** Les demandes reçues, la pastille de la porte
  * « Amis » (#6321) et le compte du profil lisent le MÊME panier
@@ -174,6 +175,9 @@ type ListQuery = Pick<UseInfiniteQueryResult, 'data' | 'isError' | 'isPaused' | 
 
 type AnnounceKey = Extract<InterfaceCatalogKey, `discover.announce.${string}`>;
 
+/** Les sections de la vue Amis qui ont une puce (#22495, G1) — dans l'ordre de la liste. */
+type FriendsChip = 'received' | 'friends' | 'suggestions';
+
 export default function DiscoverScreen() {
   const language = currentInterfaceLanguage();
   const [search] = useSearch();
@@ -189,10 +193,7 @@ export default function DiscoverScreen() {
   /* « AJOUTEZ VOTRE NUMÉRO » (#8843) — là où l'on cherche des gens, si le
      profil n'en a pas ; miroir de la vue iOS d'avant la recherche par contacts. */
   const phonePrompt = usePhoneAddPrompt(enabled);
-  const networkReady = useMyFriendsCatalog(language);
-  const openNetwork = useCallback((door: FriendsNetworkDoor) => {
-    navigate(door === 'friends' ? href('myFriends') : href('discover', undefined, { [DISCOVER_TAB_PARAM]: 'circles' }));
-  }, []);
+  const friendsCatalogReady = useMyFriendsCatalog(language);
 
   const received = useInfiniteQuery({ ...friendRequestsQueryOptions(apiDeps, 'received'), enabled }, appQueryClient);
   const sent = useInfiniteQuery({ ...friendRequestsQueryOptions(apiDeps, 'sent'), enabled }, appQueryClient);
@@ -208,6 +209,10 @@ export default function DiscoverScreen() {
   const receivedRows = useMemo(() => flattenFriendRequests(received.data), [received.data]);
   const sentRows = useMemo(() => flattenFriendRequests(sent.data), [sent.data]);
   const acceptedRows = useMemo(() => flattenFriendRequests(accepted.data), [accepted.data]);
+  /* LE NIVEAU DE CHAQUE AMI (#22495, A6) — celui que la passerelle sert pour le lien (`GET /relations`, persisté,
+     la même entrée que « Cercles » et la pastille de cercle des avatars). */
+  const links = useQuery({ ...relationLinksQueryOptions(apiDeps), enabled: enabled && view === 'friends' }, appQueryClient);
+  const friends = useMemo(() => myFriendsOf({ viewerId, accepted: acceptedRows, links: links.data ?? [] }), [viewerId, acceptedRows, links.data]);
   const blockedRows = useMemo(() => flattenBlockedUsers(blocked.data), [blocked.data]);
   const index = useMemo(
     () => relationshipIndexOf({ viewerId, received: receivedRows, sent: sentRows, accepted: acceptedRows, blocked: blockedRows }),
@@ -403,6 +408,9 @@ export default function DiscoverScreen() {
     },
     [admitTap, report],
   );
+  /* LA PUCE GARDÉE (#22495, G1) : « Amis » à l'ouverture ; une ancienne adresse de section y mène (« En attente »
+     vit sous « Amis »). */
+  const [requestedChip, setRequestedChip] = useState<SectionRailItem<FriendsChip>>(focus === 'received' ? 'received' : 'friends');
   const onOpenProfile = useCallback((username: string) => {
     if (!peekProfile(username)) navigate(href('userProfile', { username }));
   }, []);
@@ -495,10 +503,45 @@ export default function DiscoverScreen() {
   const sentFocus = useFocusSuccessor(nextLanding);
   const blockedFocus = useFocusSuccessor(nextLanding);
 
-  const sectionCount = receivedRows.length + suggestionRows.length + pendingRows.length;
+  const sectionCount = receivedRows.length + suggestionRows.length + pendingRows.length + friends.length;
+  const rail = sectionRailOf<FriendsChip>({
+    filled: [
+      ...(receivedRows.length > 0 ? (['received'] as const) : []),
+      ...(friends.length > 0 || pendingRows.length > 0 ? (['friends'] as const) : []),
+      ...(suggestionRows.length > 0 ? (['suggestions'] as const) : []),
+    ],
+    requested: requestedChip,
+    searching,
+  });
+  const shows = (section: FriendsChip): boolean => rail.visible.includes(section);
+  const chipTitle = (chip: SectionRailItem<FriendsChip>): string => {
+    switch (chip) {
+      case SECTION_RAIL_ALL:
+        return translateMyFriends(language, 'myFriends.rail.all');
+      case 'received':
+        return `${translate(language, 'friends.section.toAnswer')} · ${receivedRows.length}`;
+      case 'friends':
+        return friends.length === 0 ? translate(language, 'friends.title') : `${translate(language, 'friends.title')} · ${friends.length}`;
+      case 'suggestions':
+        return translate(language, 'friends.section.suggestions');
+    }
+  };
+  const chips =
+    rail.items.length === 0 || !friendsCatalogReady ? null : (
+      <div className="px-4 pb-1">
+        <MeeshyChipRow
+          chips={rail.items.map((chip) => ({ id: chip, title: chipTitle(chip), probe: { 'data-friends-chip': chip } }))}
+          selection={[rail.selection]}
+          label={translateMyFriends(language, 'myFriends.rail.label')}
+          surface="theme"
+          data={{ 'data-friends-rail': rail.selection }}
+          onChange={(next, tapped) => setRequestedChip((next[0] ?? tapped) as SectionRailItem<FriendsChip>)}
+        />
+      </div>
+    );
   const sections = (
     <>
-      {receivedRows.length === 0 ? null : (
+      {receivedRows.length === 0 || !shows('received') ? null : (
         <FriendsSection name="received" title={translate(language, 'friends.section.toAnswer')} count={receivedRows.length}>
           <ul ref={receivedFocus} data-request-list="received" data-discover-rise className="flex flex-col">
             <ExitPresence scope="received">
@@ -510,7 +553,38 @@ export default function DiscoverScreen() {
           </ul>
         </FriendsSection>
       )}
-      {suggestionRows.length === 0 ? null : (
+      {(friends.length === 0 && pendingRows.length === 0) || !shows('friends') || !friendsCatalogReady ? null : (
+        <DiscoverFriendsSection
+          language={language}
+          friends={friends}
+          viewerId={viewerId}
+          now={now}
+          searching={searching}
+          frame={frame}
+          writingId={writingId}
+          deps={deps}
+          onWrite={onMessage}
+          announce={announce}
+          pending={
+            pendingRows.length === 0
+              ? null
+              : {
+                  count: pendingRows.length,
+                  rows: (
+                    <ul ref={sentFocus} data-request-list="sent" data-discover-rise className="flex flex-col">
+                      <ExitPresence scope="sent">
+                        {pendingRows.map((request) => (
+                          <FriendRequestRow key={request.id} language={language} request={request} bucket="sent" now={now} caption={levelCaption(request, 'outgoing')} handlers={requestRowHandlers} />
+                        ))}
+                      </ExitPresence>
+                      {listFooter(sentTail, sentRows.length)}
+                    </ul>
+                  ),
+                }
+          }
+        />
+      )}
+      {suggestionRows.length === 0 || !shows('suggestions') ? null : (
         <FriendsSection name="suggestions" title={translate(language, 'friends.section.suggestions')}>
           <ul ref={suggestionFocus} data-suggestion-list data-discover-rise className="flex flex-col gap-2 pt-1">
             <ExitPresence scope="suggestions">
@@ -533,18 +607,6 @@ export default function DiscoverScreen() {
           </ul>
         </FriendsSection>
       )}
-      {pendingRows.length === 0 ? null : (
-        <FriendsSection name="sent" title={translate(language, 'discover.connection.pending')} count={pendingRows.length}>
-          <ul ref={sentFocus} data-request-list="sent" data-discover-rise className="flex flex-col">
-            <ExitPresence scope="sent">
-              {pendingRows.map((request) => (
-                <FriendRequestRow key={request.id} language={language} request={request} bucket="sent" now={now} caption={levelCaption(request, 'outgoing')} handlers={requestRowHandlers} />
-              ))}
-            </ExitPresence>
-            {listFooter(sentTail, sentRows.length)}
-          </ul>
-        </FriendsSection>
-      )}
     </>
   );
 
@@ -552,10 +614,8 @@ export default function DiscoverScreen() {
     friends: () => (
       <section data-friends-list className="flex flex-1 flex-col gap-2 pb-8">
         {searchBody === null ? null : <div className="grid gap-2 px-4">{searchBody}</div>}
-        {searching || !networkReady ? null : (
-          <FriendsNetworkTiles language={language} heading={translateMyFriends(language, 'myFriends.network.title')} onOpen={openNetwork} />
-        )}
-        {phonePrompt.visible && !searching ? (
+        {chips}
+        {phonePrompt.visible && !searching && showsAllOnlyContent(rail) ? (
           <div className="px-4">
             <PhoneAddPrompt language={language} deps={phonePrompt.deps} onDismiss={phonePrompt.dismiss} onVerified={phonePrompt.verified} />
           </div>
@@ -572,7 +632,9 @@ export default function DiscoverScreen() {
               />,
               sections,
             )}
-        <InviteCard language={language} email={email} sentTo={invite.sentTo} status={invite.status} onEmailChange={setEmail} onSubmit={submitInvite} />
+        {showsAllOnlyContent(rail) ? (
+          <InviteCard language={language} email={email} sentTo={invite.sentTo} status={invite.status} onEmailChange={setEmail} onSubmit={submitInvite} />
+        ) : null}
       </section>
     ),
     circles: () => (

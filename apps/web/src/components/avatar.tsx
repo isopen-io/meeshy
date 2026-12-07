@@ -19,7 +19,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { Link } from '@/routes/route-table';
 import type { ListeningBand } from '@/lib/now-playing/listening-band';
-import { ListeningMarquee } from './listening-marquee';
+import { ListeningOrbit } from './listening-orbit';
 import type { BatteryBadge } from '@/lib/battery/battery-view';
 import type { PhoneUnreachableBadge } from '@/lib/phone-reachability/phone-reachability-view';
 import { AvatarCircleBadge, type AvatarCircle } from './avatar-circle-badge';
@@ -238,7 +238,7 @@ type AvatarProps = {
   /**
    * **CE QUE LA PERSONNE ÉCOUTE OU REGARDE** (#16729) — tel que le serveur l'a servi
    * à ce lecteur (`useListeningBand`) : la catégorie pour un Proche, le titre et
-   * l'origine pour un Sang. Le bandeau DÉFILE sur le bas du cercle ; le lecteur
+   * l'origine pour un Sang. Le texte TOURNE en orbite autour du cercle (#22495) ; le lecteur
    * d'écran l'entend avec le nom. Absent : rien.
    */
   listening?: ListeningBand;
@@ -406,7 +406,7 @@ function renderAvatar({
       >
         {initials}
       </span>
-      {listening === undefined ? null : <ListeningMarquee band={listening} size={size} />}
+      {listening === undefined ? null : <ListeningOrbit band={listening} size={size} />}
       {unreachable !== undefined ? <AvatarPhoneUnreachableBadge size={size} /> : battery === undefined ? null : <AvatarBatteryBadge badge={battery} size={size} />}
       {circle === undefined ? null : <AvatarCircleBadge circle={circle} size={size} />}
       {humeur === undefined ? (
