@@ -838,7 +838,24 @@ describe('processAccountDeletionRequests — la fin de période de grâce coupe 
 
     await sweepDeletions(sut);
 
-    expect(anonymizeMessagesOfDeletedAccount).toHaveBeenCalledWith(prisma, 'user-a', { manager });
+    expect(anonymizeMessagesOfDeletedAccount).toHaveBeenCalledWith(prisma, 'user-a', { manager, replayBudget: expect.any(Object) });
+  });
+
+  // #19575 (audit C3) — le balayage purge TOUS les comptes échus d'une passe : un
+  // budget de rejeu par compte multiplierait le plafond de la file hors ligne.
+  it("les comptes purgés d'un même balayage partagent UN budget de rejeu hors ligne", async () => {
+    const prisma = makePrisma();
+    prisma.accountDeletionRequest.findMany.mockResolvedValueOnce([
+      expiredRequest('req-a', 'user-a'),
+      expiredRequest('req-b', 'user-b'),
+    ]);
+    const sut = new MaintenanceService(prisma as any, attachmentService as any);
+
+    await sweepDeletions(sut);
+
+    const budgets = (anonymizeMessagesOfDeletedAccount as jest.Mock).mock.calls.map(([, , options]) => (options as { replayBudget: unknown }).replayBudget);
+    expect(budgets).toHaveLength(2);
+    expect(budgets[0]).toBe(budgets[1]);
   });
 
   it("sans manager injecté, la purge anonymise sans rien annoncer", async () => {
@@ -848,7 +865,7 @@ describe('processAccountDeletionRequests — la fin de période de grâce coupe 
 
     await sweepDeletions(sut);
 
-    expect(anonymizeMessagesOfDeletedAccount).toHaveBeenCalledWith(prisma, 'user-a', { manager: undefined });
+    expect(anonymizeMessagesOfDeletedAccount).toHaveBeenCalledWith(prisma, 'user-a', { manager: undefined, replayBudget: expect.any(Object) });
   });
 
   it("une transaction qui échoue n'anonymise PAS les messages de ce compte", async () => {

@@ -34,10 +34,11 @@ jest.mock('../../../../utils/logger-enhanced', () => {
   };
 });
 
+import { anonymizeMessagesOfDeletedAccount } from '../../../../services/messaging/anonymizeDeletedAccountMessages';
 import {
-  anonymizeMessagesOfDeletedAccount,
+  createOfflineReplayBudget,
   DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET,
-} from '../../../../services/messaging/anonymizeDeletedAccountMessages';
+} from '../../../../services/messaging/deletedAccountReplayBudget';
 import { DELIVERY_QUEUE_MAX_PER_USER } from '@meeshy/shared/types/delivery-queue';
 
 const USER_ID = 'user-deleted-1';
@@ -64,9 +65,8 @@ const messageRow = (overrides: Partial<MessageRow> = {}): MessageRow => ({
   ...overrides,
 });
 
-const buildPrisma = (messagePages: MessageRow[][]) => {
+const buildPrisma = (messagePages: MessageRow[][], calls: string[] = []) => {
   let pageIndex = 0;
-  const calls: string[] = [];
   const prisma = {
     participant: {
       findMany: jest.fn<(args: unknown) => Promise<unknown[]>>().mockResolvedValue([{ id: 'participant-1' }]),
@@ -75,6 +75,10 @@ const buildPrisma = (messagePages: MessageRow[][]) => {
     message: {
       findMany: jest.fn<(args: unknown) => Promise<MessageRow[]>>().mockImplementation(async (args) => {
         if (JSON.stringify(args).includes('"messageSource":"system"')) return [];
+        const reservation = args as { select?: Record<string, boolean>; take?: number };
+        if (reservation.select && Object.keys(reservation.select).join() === 'id') {
+          return messagePages.flat().slice(0, reservation.take);
+        }
         const page = messagePages[pageIndex] ?? [];
         pageIndex += 1;
         return page;
@@ -243,24 +247,53 @@ describe('anonymizeMessagesOfDeletedAccount — l’annonce aux appareils déjà
 
     expect(result.anonymized).toBe(total);
     expect(manager.emit.mock.calls.filter(([event]) => event === 'message:deleted')).toHaveLength(total);
-    expect(manager.emitUnreadCountsToRecipients).toHaveBeenCalledTimes(total);
+    expect(manager.emitUnreadCountsToRecipients).toHaveBeenCalledTimes(1);
     expect(DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET).toBeLessThanOrEqual(DELIVERY_QUEUE_MAX_PER_USER / 5);
     expect(manager.enqueueOfflineMessageMutation).toHaveBeenCalledTimes(DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET);
     const replayed = manager.enqueueOfflineMessageMutation.mock.calls.map(([p]) => (p as { messageId: string }).messageId);
     expect(replayed).toEqual(rows.slice(0, DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET).map((row) => row.id));
   });
 
-  it('le rejeu borné porte sur les messages les PLUS RÉCENTS — ceux que les caches tiennent', async () => {
+  it('le rejeu borné se choisit EN UNE lecture triée sur les plus RÉCENTS ; les fournées ne trient plus (audit C5)', async () => {
     const { prisma } = buildPrisma([[messageRow()], []]);
     const manager = buildManager();
 
     await anonymizeMessagesOfDeletedAccount(prisma, USER_ID, { attachmentRemover, manager });
 
     const findMany = (prisma as unknown as { message: { findMany: jest.Mock } }).message.findMany;
-    const purgeQuery = findMany.mock.calls
-      .map(([args]) => args as { where?: { senderId?: unknown }; orderBy?: unknown })
-      .find((args) => args.where?.senderId !== undefined);
-    expect(purgeQuery?.orderBy).toEqual({ createdAt: 'desc' });
+    const purgeQueries = findMany.mock.calls
+      .map(([args]) => args as { where?: { senderId?: unknown }; orderBy?: unknown; take?: number })
+      .filter((args) => args.where?.senderId !== undefined);
+    expect(purgeQueries.filter((args) => args.orderBy !== undefined)).toEqual([
+      expect.objectContaining({ orderBy: { createdAt: 'desc' }, take: DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET }),
+    ]);
+  });
+
+  it('le budget de rejeu est PARTAGÉ par les purges d’un même balayage (audit C3)', async () => {
+    const sharedBudget = createOfflineReplayBudget();
+    const manager = buildManager();
+    for (const user of ['user-a', 'user-b', 'user-c']) {
+      const rows = Array.from({ length: 80 }, (_, i) => messageRow({ id: `${user}-${i}` }));
+      const { prisma } = buildPrisma([rows, []]);
+      await anonymizeMessagesOfDeletedAccount(prisma, user, { attachmentRemover, manager, replayBudget: sharedBudget });
+    }
+
+    expect(manager.enqueueOfflineMessageMutation).toHaveBeenCalledTimes(DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET);
+    expect(manager.emit.mock.calls.filter(([event]) => event === 'message:deleted')).toHaveLength(240);
+  });
+
+  it('la ligne de liste et la pastille ne partent qu’APRÈS la dernière anonymisation de la conversation (audit C1)', async () => {
+    const calls: string[] = [];
+    const { prisma } = buildPrisma([[messageRow({ id: 'msg-a' }), messageRow({ id: 'msg-b' })], []], calls);
+    const manager = buildManager(calls);
+    manager.emitUnreadCountsToRecipients.mockImplementation(async () => {
+      calls.push('unread');
+    });
+
+    await anonymizeMessagesOfDeletedAccount(prisma, USER_ID, { attachmentRemover, manager });
+
+    expect(calls.lastIndexOf('update')).toBeLessThan(calls.indexOf('unread'));
+    expect(calls.filter((call) => call === 'unread')).toHaveLength(1);
   });
 
   it('sans manager (démarrage, route de maintenance sans socket), anonymise sans rien annoncer', async () => {

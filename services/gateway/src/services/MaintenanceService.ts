@@ -10,6 +10,7 @@ import { AttachmentService } from './attachments';
 import { EmailService } from './EmailService';
 import { recomputeConversationLastMessageAt } from './messaging/messageRemovalEffects';
 import { anonymizeMessagesOfDeletedAccount } from './messaging/anonymizeDeletedAccountMessages';
+import { createOfflineReplayBudget, type OfflineReplayBudget } from './messaging/deletedAccountReplayBudget';
 import { MediaService } from './MediaService';
 import { sweepPendingPostMedia } from './posts/sweepPendingPostMedia';
 import type { PostMediaByteRemover } from './posts/reclaimPostMediaBytes';
@@ -802,8 +803,8 @@ export class MaintenanceService {
    * « suppression définitive de toutes vos données personnelles », pas une
    * omission. Détail : `services/messaging/anonymizeDeletedAccountMessages.ts`.
    */
-  private purgeMessagesOfDeletedAccount(userId: string): Promise<void> {
-    return this.bestEffortDeletionStep(userId, 'Message anonymization', () => anonymizeMessagesOfDeletedAccount(this.prisma, userId, { manager: this.resolveMessageMutationManager() }));
+  private purgeMessagesOfDeletedAccount(userId: string, replayBudget: OfflineReplayBudget): Promise<void> {
+    return this.bestEffortDeletionStep(userId, 'Message anonymization', () => anonymizeMessagesOfDeletedAccount(this.prisma, userId, { manager: this.resolveMessageMutationManager(), replayBudget }));
   }
 
   /**
@@ -866,6 +867,7 @@ export class MaintenanceService {
 
       if (expiredRequests.length > 0) {
         let expiredCount = 0;
+        const replayBudget = createOfflineReplayBudget();
         for (const req of expiredRequests) {
           try {
             await withAccountExit(accountExitDepsOf({ prisma: this.prisma, io: this.shareLinkRevocationLive?.resolveIO?.() ?? undefined, report: (error) => logger.warn(`[DELETION] listening/battery not cleared user=${req.userId}`, error) }), req.userId, { write: () => this.prisma.$transaction([
@@ -880,7 +882,7 @@ export class MaintenanceService {
             ]), afterWrite: () => this.revokeSessionsOfDeletedAccount(req.userId), forget: true });
             expiredCount++;
             await this.purgeIsolatedDataOfExpiredAccount(req.userId);
-            await this.purgeMessagesOfDeletedAccount(req.userId);
+            await this.purgeMessagesOfDeletedAccount(req.userId, replayBudget);
             await this.purgeMediaOfExpiredAccount(req.userId);
             await this.anonymizeIdentityOfExpiredAccount(req.userId);
             await this.deactivateCommunityMembershipsOfExpiredAccount(req.userId);

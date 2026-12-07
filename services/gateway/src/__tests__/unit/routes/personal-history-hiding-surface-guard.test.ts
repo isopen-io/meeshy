@@ -635,7 +635,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   // pour un utilisateur en particulier.
   'messaging/anonymizeDeletedAccountMessages.ts': {
     kind: 'exempt',
-    reads: 1,
+    reads: 2,
     why:
       "Balayage de purge de compte supprimé, à la fin de sa période de grâce : " +
       'il détruit le contenu des messages du compte (destination fixée par ' +

@@ -11,6 +11,11 @@ import {
   broadcastMessageMutation,
   type MessageMutationManager,
 } from '../../socketio/broadcastMessageMutation';
+import {
+  createOfflineReplayBudget,
+  type OfflineReplayBudget,
+} from './deletedAccountReplayBudget';
+import { emitConversationPreviewUpdate } from '../../socketio/emitConversationPreviewUpdate';
 
 const log = enhancedLogger.child({ module: 'anonymizeDeletedAccountMessages' });
 
@@ -77,41 +82,55 @@ export interface AnonymizeDeletedAccountMessagesOptions {
    * rien ne soit annoncé — les clients se rattrapent à la relecture.
    */
   manager?: MessageMutationManager | null;
+  /**
+   * Le budget de rejeu hors ligne, partagé par TOUTES les purges d'un même
+   * balayage (#19575, audit C3). Le balayage de maintenance purge, dans une
+   * même passe, tous les comptes dont la grâce expire : un budget par appel
+   * aurait multiplié le plafond par le nombre de comptes. Absent, l'appel en
+   * ouvre un pour lui seul.
+   */
+  replayBudget?: OfflineReplayBudget;
 }
 
 export { DELETED_ACCOUNT_DISPLAY_NAME };
+export { DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET } from './deletedAccountReplayBudget';
 
 /**
- * Combien de retraits une purge met, au plus, dans la file hors ligne
- * (#19575). La file d'un destinataire est bornée à
- * `DELIVERY_QUEUE_MAX_PER_USER` (500) par un LTRIM qui garde les plus RÉCENTES
- * arrivées : un compte purgé qui avait écrit des milliers de messages y aurait
- * poussé autant de `message:deleted`, et le LTRIM aurait ÉVINCÉ ce qui
- * attendait ce destinataire — ses vrais `message:new`, de toutes ses autres
- * conversations. Corriger un cache en en vidant un autre n'est pas corriger.
- *
- * Le budget vaut pour TOUTE la purge, donc borne aussi chaque destinataire,
- * quelle que soit la façon dont les messages se répartissent entre ses
- * conversations : au plus un cinquième de sa file. Il porte sur les messages
- * les plus récents (`orderBy: createdAt desc`) — ceux que les caches tiennent.
- * Au-delà, seul le direct part ; l'appareil hors ligne se rattrape à la
- * relecture, comme avant ce lot. Le direct, lui, n'a pas de borne : il ne
- * détruit rien chez personne.
+ * Réserve, EN UNE LECTURE, les messages les plus récents du compte qui auront
+ * droit à la file (audit C5) : le tri par date ne se paie qu'une fois par
+ * compte, plus à chaque fournée. Les fournées, elles, n'ont plus de tri.
  */
-export const DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET = 100;
+async function reserveReplayIds(
+  prisma: PrismaClient,
+  participantIds: string[],
+  budget: OfflineReplayBudget,
+): Promise<ReadonlySet<string>> {
+  if (budget.remaining <= 0) return new Set();
+  try {
+    const rows = await prisma.message.findMany({
+      where: { senderId: { in: participantIds }, deletedAt: null },
+      select: { id: true },
+      orderBy: { createdAt: 'desc' },
+      take: budget.remaining,
+    });
+    budget.remaining -= rows.length;
+    return new Set(rows.map((row) => row.id));
+  } catch (err) {
+    log.warn('deleted-account replay selection failed', { err });
+    return new Set();
+  }
+}
 
 /**
- * Le même manager, privé de la seule sortie qui PERSISTE : la room, la ligne
- * de liste et la pastille partent, la file hors ligne non. Délégation
- * explicite plutôt qu'étalement — le manager de production est une instance de
- * classe, dont l'étalement perdrait les méthodes du prototype.
+ * Le même manager, privé de la seule sortie qui PERSISTE : la room part, la
+ * file hors ligne non. Délégation explicite plutôt qu'étalement — le manager
+ * de production est une instance de classe, dont l'étalement perdrait les
+ * méthodes du prototype.
  */
 function liveOnly(manager: MessageMutationManager): MessageMutationManager {
-  const emitUnreadCountsToRecipients = manager.emitUnreadCountsToRecipients?.bind(manager);
   return {
     getIO: () => manager.getIO(),
     enqueueOfflineMessageMutation: async () => undefined,
-    ...(emitUnreadCountsToRecipients ? { emitUnreadCountsToRecipients } : {}),
   };
 }
 
@@ -129,6 +148,11 @@ interface DeletedAccountMessageRow {
  * L'annonce du retrait, par l'unité que les autres transports de mutation
  * partagent (`broadcastMessageMutation` : room, ligne de liste, pastille de
  * non-lus, file hors ligne) — jumelle de `ExpiredMessagesCleanupService`.
+ *
+ * La ligne de liste et la pastille NE partent PAS d'ici (`deferListRefresh`) :
+ * elles relisent le dernier message NON supprimé, qui est, pendant la boucle,
+ * le message SUIVANT du même compte — encore intact. Elles partent une fois par
+ * conversation, après l'anonymisation de tout (`refreshConversationLists`).
  *
  * Sans elle, la destruction n'existait qu'en base : GRDB, Room et le cache de
  * requêtes du web ne retirent un message que sur `message:deleted`, et en
@@ -154,6 +178,7 @@ async function announceRemoval(
     conversationId: message.conversationId,
     actorUserId: userId,
     eventType: 'deleted',
+    deferListRefresh: true,
     authorId: message.senderId,
     messageId: message.id,
     payload: {
@@ -163,6 +188,34 @@ async function announceRemoval(
     },
     onError: (err) => log.warn('deleted-account message broadcast failed', { messageId: message.id, err }),
   });
+}
+
+/**
+ * La ligne de liste et la pastille, UNE fois par conversation touchée, quand
+ * plus aucun message du compte n'y est lisible (#19575, audit C1 et C2). Les
+ * annoncer message par message servait, un à un, le texte du message suivant
+ * encore intact, et coûtait une relecture des participants et un recompte de
+ * pastille par message. `senderId` est le `Participant.id` du compte purgé,
+ * que l'exclusion de la pastille apparie. Séquentiel : la concurrence se
+ * bornait avant ce lot par la boucle elle-même.
+ */
+async function refreshConversationLists(
+  prisma: PrismaClient,
+  manager: MessageMutationManager | null,
+  touched: ReadonlyMap<string, string>,
+  userId: string,
+): Promise<void> {
+  if (!manager) return;
+  for (const [conversationId, senderId] of touched) {
+    try {
+      await emitConversationPreviewUpdate(prisma, manager.getIO(), conversationId, userId, (err) =>
+        log.warn('deleted-account list refresh failed', { conversationId, err }),
+      );
+      await manager.emitUnreadCountsToRecipients?.({ conversationId, senderId });
+    } catch (err) {
+      log.warn('deleted-account list refresh failed', { conversationId, err });
+    }
+  }
 }
 
 async function anonymizeOne(
@@ -261,6 +314,7 @@ export async function anonymizeMessagesOfDeletedAccount(
   });
 
   let anonymized = 0;
+  let pendingListRefresh: { manager: MessageMutationManager | null; touched: ReadonlyMap<string, string> } | null = null;
 
   if (participants.length > 0) {
     const participantIds = participants.map((participant) => participant.id);
@@ -270,7 +324,11 @@ export async function anonymizeMessagesOfDeletedAccount(
     const failedIds = new Set<string>();
     const manager = options.manager ?? null;
     const managerWithoutReplay = manager ? liveOnly(manager) : null;
-    let replayed = 0;
+    const replayIds = manager
+      ? await reserveReplayIds(prisma, participantIds, options.replayBudget ?? createOfflineReplayBudget())
+      : new Set<string>();
+    // Les ids seuls : jamais le contenu capturé avant l'effacement.
+    const touched = new Map<string, string>();
 
     for (;;) {
       const batch = await prisma.message.findMany({
@@ -291,27 +349,23 @@ export async function anonymizeMessagesOfDeletedAccount(
           messageType: true,
           attachments: { select: { id: true, mimeType: true } },
         },
-        // Les plus récents d'abord : le budget de rejeu hors ligne
-        // (`DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET`) porte sur eux.
-        orderBy: { createdAt: 'desc' },
         take: batchSize,
       });
 
       if (batch.length === 0) break;
 
       for (const message of batch) {
-        const replays = replayed < DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET;
         const ok = await anonymizeOne(
           prisma,
           message,
           userId,
           attachmentRemover,
           announcer,
-          replays ? manager : managerWithoutReplay,
+          replayIds.has(message.id) ? manager : managerWithoutReplay,
         );
         if (ok) {
           anonymized += 1;
-          if (replays && manager) replayed += 1;
+          touched.set(message.conversationId, message.senderId);
         } else {
           failedIds.add(message.id);
         }
@@ -319,14 +373,24 @@ export async function anonymizeMessagesOfDeletedAccount(
 
       if (batch.length < batchSize) break;
     }
+
+    pendingListRefresh = { manager, touched };
   }
 
-  // Réécrit le nom affiché sur TOUTES les lignes du compte, y compris celles
-  // des conversations sans aucun message vivant à anonymiser.
-  await prisma.participant.updateMany({
-    where: { userId, displayName: { not: DELETED_ACCOUNT_DISPLAY_NAME } },
-    data: { displayName: DELETED_ACCOUNT_DISPLAY_NAME },
-  });
+  try {
+    // Réécrit le nom affiché sur TOUTES les lignes du compte, y compris celles
+    // des conversations sans aucun message vivant à anonymiser.
+    await prisma.participant.updateMany({
+      where: { userId, displayName: { not: DELETED_ACCOUNT_DISPLAY_NAME } },
+      data: { displayName: DELETED_ACCOUNT_DISPLAY_NAME },
+    });
+  } finally {
+    // Après le nom ET après tous les messages : la relecture du dernier
+    // message ne peut plus rencontrer que ce que la purge laisse.
+    if (pendingListRefresh) {
+      await refreshConversationLists(prisma, pendingListRefresh.manager, pendingListRefresh.touched, userId);
+    }
+  }
 
   log.info('deleted-account messages anonymized', { userId, anonymized });
   return { anonymized };

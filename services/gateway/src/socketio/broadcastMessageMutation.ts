@@ -226,6 +226,14 @@ export type MessageMutationParams =
       eventType: 'deleted';
       prisma: MutationPrisma;
       authorId: string | null | undefined;
+      /**
+       * #19575 — l'appelant qui supprime PLUSIEURS messages d'une conversation
+       * d'un seul geste (la purge d'un compte) annonce la ligne de liste et la
+       * pastille lui-même, UNE fois, quand le dernier est parti : pendant la
+       * suite, la relecture du « dernier message non supprimé » rencontrerait
+       * le suivant, encore intact, et le servirait.
+       */
+      deferListRefresh?: boolean;
     })
   | (MessageMutationBase<MessageExpiredMutationPayload> & {
       // Server-initiated twin of 'deleted' (a TTL burn, not a user request) —
@@ -542,10 +550,12 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
   // L'épingle n'en est pas une (cf. `MessageMutationParams`) : elle ne touche ni
   // l'aperçu, ni son ordre, ni son compteur, et le type est ce qui la dispense —
   // aucun drapeau à lire ici, aucun `prisma` à fournir là-bas.
+  const deferListRefresh = params.eventType === 'deleted' && params.deferListRefresh === true;
   if (
-    params.eventType === 'edited' ||
-    params.eventType === 'deleted' ||
-    params.eventType === 'expired'
+    !deferListRefresh &&
+    (params.eventType === 'edited' ||
+      params.eventType === 'deleted' ||
+      params.eventType === 'expired')
   ) {
     await emitConversationPreviewUpdate(params.prisma, manager.getIO(), conversationId, actorUserId, onError);
   }
@@ -565,7 +575,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
   // obligatoire — un rejet non traité termine le process sous le
   // `--unhandled-rejections=throw` par défaut de Node 22 — et le try/catch garde
   // l'APPEL lui-même (un double de manager sans la méthode).
-  if (eventType === 'deleted' || eventType === 'expired') {
+  if (!deferListRefresh && (eventType === 'deleted' || eventType === 'expired')) {
     try {
       void manager.emitUnreadCountsToRecipients?.({
         conversationId,
