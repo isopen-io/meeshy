@@ -83,6 +83,10 @@ struct KernelCreateView: View {
                 isWorking: model.isWorking,
                 rejection: rejection,
                 onSubmit: submit)
+            // #22695 — la confirmation part d'un pavé VIDE : sans identité par
+            // étape, le pavé gardait les six chiffres du premier code, et toute
+            // frappe en ajoutait un septième (« les deux codes diffèrent »).
+            .id(first == nil)
         }
     }
 

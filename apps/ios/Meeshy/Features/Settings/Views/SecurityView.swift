@@ -154,7 +154,7 @@ struct SecurityView: View {
             .modifier(SettingsFocusHighlight(isActive: landing == .masterPin))
             activeSessionsSection
             EncryptedDevicesEntry()
-            if KernelEntryAvailability.isShown(kernelVerdict) { KernelSettingsEntry() }
+            if KernelEntryAvailability.isShown(kernelVerdict, hasClient: KernelOpaqueProvider.current != nil) { KernelSettingsEntry() }
             Spacer().frame(height: 40)
         }
         .padding(.horizontal, MeeshySpacing.lg)

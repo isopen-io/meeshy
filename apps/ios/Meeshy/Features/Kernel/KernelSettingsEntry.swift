@@ -63,8 +63,12 @@ private struct KernelSettingsSheet: View {
 /// #22601 — l'entrée n'existe que sur un serveur qui SERT le Kernel. Un serveur
 /// jamais vu est appris par la lecture de l'état du coffre (son premier appel
 /// réel, sans sonde de plus) ; un verdict connu ne coûte aucune requête.
+/// #22695 — et dans un build qui embarque le client OPAQUE : sans lui, le coffre
+/// ne s'ouvre pas, donc l'entrée est absente plutôt qu'un écran « indisponible ».
 enum KernelEntryAvailability {
-    static func isShown(_ verdict: GatewayCapabilityVerdict) -> Bool { verdict == .served }
+    static func isShown(_ verdict: GatewayCapabilityVerdict, hasClient: Bool) -> Bool {
+        hasClient && verdict == .served
+    }
 
     @MainActor
     static func resolve(

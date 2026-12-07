@@ -19,9 +19,9 @@ final class KernelEntryAvailabilityTests: XCTestCase {
     private static let routeNotFound = Data(#"{"message":"Route GET:/api/v1/me/kernel not found","error":"Not Found","statusCode":404}"#.utf8)
 
     func test_isShown_onlyWhenTheServerServesTheKernel() {
-        XCTAssertTrue(KernelEntryAvailability.isShown(.served))
-        XCTAssertFalse(KernelEntryAvailability.isShown(.absent))
-        XCTAssertFalse(KernelEntryAvailability.isShown(.unknown))
+        XCTAssertTrue(KernelEntryAvailability.isShown(.served, hasClient: true))
+        XCTAssertFalse(KernelEntryAvailability.isShown(.absent, hasClient: true))
+        XCTAssertFalse(KernelEntryAvailability.isShown(.unknown, hasClient: true))
     }
 
     func test_resolve_unknownServer_readsTheStatusOnce_andShowsWhatItLearned() async {
@@ -41,7 +41,7 @@ final class KernelEntryAvailabilityTests: XCTestCase {
             memory.observe(.kernel, origin: Self.origin, status: 404, body: Self.routeNotFound)
         }
         XCTAssertEqual(verdict, .absent)
-        XCTAssertFalse(KernelEntryAvailability.isShown(verdict))
+        XCTAssertFalse(KernelEntryAvailability.isShown(verdict, hasClient: true))
     }
 
     func test_resolve_knownVerdict_costsNoRequest() async {
