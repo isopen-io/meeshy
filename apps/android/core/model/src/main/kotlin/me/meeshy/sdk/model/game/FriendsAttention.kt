@@ -17,13 +17,25 @@ public data class FriendsAttention(
     val duoInvitation: Boolean,
     /** Un duo est en cours et ma part reste à faire. */
     val play: Boolean,
+    /**
+     * Une flamme d'amitié reste à tenir aujourd'hui (vue Amis v2, D2) : une série de conversation directe avec un ami
+     * court encore et personne ne l'a entretenue aujourd'hui (`FriendStreaks.isDueToday`, règle déduite de la donnée
+     * servie). Android seul la porte pour l'instant : les miroirs web et iOS la rejoignent par leurs lots.
+     */
+    val streakDue: Boolean = false,
 ) {
     /** Le chiffre de la pastille : ce qui attend une réponse. La flamme ne s'y ajoute jamais. */
     val count: Int get() = requests + if (duoInvitation) 1 else 0
 
-    /** La phrase dite : [base] nomme le bouton et ses demandes, chaque signal du duo s'y ajoute à la suite. */
-    public fun spoken(base: String, invited: String, playing: String): String =
-        base + (if (duoInvitation) invited else "") + (if (play) playing else "")
+    /** La flamme ambre sans chiffre (D2) : seulement quand rien n'attend de réponse et qu'une flamme est à tenir. */
+    val showsStreakFlame: Boolean get() = streakDue && count == 0
+
+    /**
+     * La phrase dite : [base] nomme le bouton et ses demandes, chaque signal du duo s'y ajoute à la suite, puis la flamme
+     * à tenir quand elle se montre.
+     */
+    public fun spoken(base: String, invited: String, playing: String, streak: String = ""): String =
+        base + (if (duoInvitation) invited else "") + (if (play) playing else "") + (if (showsStreakFlame) streak else "")
 
     public companion object {
         public val None: FriendsAttention = FriendsAttention(requests = 0, duoInvitation = false, play = false)

@@ -83,4 +83,14 @@ class ServedProfileDecorDecodingTest {
         assertThat(Json.encodeToString(ProfileDecorWrite.serializer(), write))
             .isEqualTo("""{"bannerFrame":null}""")
     }
+
+    @Test
+    fun `the raw element a friend row keeps reads the same way, anything else is empty`() {
+        val raw = json.parseToJsonElement("""{"avatarRing":{"pack":"neon","item":"pulse"},"banner":"garbage"}""")
+
+        assertThat(ServedProfileDecor.of(raw).avatarRing?.ref).isEqualTo(ProfileDecorRef("neon", "pulse"))
+        assertThat(ServedProfileDecor.of(raw).banner).isNull()
+        assertThat(ServedProfileDecor.of(null)).isEqualTo(ServedProfileDecor.EMPTY)
+        assertThat(ServedProfileDecor.of(json.parseToJsonElement("[1]"))).isEqualTo(ServedProfileDecor.EMPTY)
+    }
 }

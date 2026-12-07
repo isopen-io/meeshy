@@ -74,6 +74,10 @@ object SocketEventNames {
     const val BLOOD_DISTANCE_UPDATED = "blood-distance:updated"
     const val BLOOD_DISTANCE_CLEARED = "blood-distance:cleared"
 
+    // écoute partagée d'un Proche ou d'un Sang (#13934, #16686) : serveur -> client, `user:<lecteur>`, tronquée au niveau du lecteur
+    const val NOW_PLAYING_CHANGED = "now-playing:changed"
+    const val NOW_PLAYING_CLEARED = "now-playing:cleared"
+
     // connection health
     const val HEARTBEAT_ACK = "heartbeat:ack"
 
@@ -403,6 +407,8 @@ object SocketEventNames {
         ACTIVITY_CLEARED,
         BLOOD_DISTANCE_UPDATED,
         BLOOD_DISTANCE_CLEARED,
+        NOW_PLAYING_CHANGED,
+        NOW_PLAYING_CLEARED,
         AUDIO_TRANSCRIPTION_READY,
         AUDIO_TRANSLATION_READY,
         AUTH_SESSION_REVOKED,
