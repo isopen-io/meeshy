@@ -39,7 +39,8 @@ import me.meeshy.ui.theme.MeeshyTheme
  * personne localisée, dans l'ordre du rail, toutes de même largeur, les voisines dépassant des bords. La fiche arrêtée
  * choisit la personne et la carte s'y déplace ([onSettle]) ; choisir ailleurs (épingle, rail) fait défiler la rangée, sans
  * animation sous « Réduire les animations ». La rangée rebondit en bout sans boucler ; la tirer vers le bas la fait suivre le
- * doigt, et relâchée au-delà des trois quarts de sa course elle désélectionne ([onDismiss], #22683, iso `UnifiedMapPull`). Au lecteur d'écran, elle s'ajuste : « Personne suivante », « Personne précédente ».
+ * doigt, et relâchée au-delà des trois quarts de sa course elle désélectionne ([onDismiss], #22683, iso `UnifiedMapPull`).
+ * Au lecteur d'écran, elle s'ajuste : « Personne suivante », « Personne précédente ».
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

@@ -280,8 +280,8 @@ private class RailActions(
 
 /**
  * LE RAIL, iso `UnifiedMapPeopleRail` (#22646) : moi d'abord, puis chaque personne localisée de la plus proche à la plus
- * lointaine, avec son avatar complet ; la choisie est cerclée. TalkBack dit la phrase complète de chacune (#22683). Puis, estompés, les partages qui viennent de finir : les
- * toucher redemande, une fois.
+ * lointaine, avec son avatar complet ; la choisie est cerclée, et TalkBack dit la phrase complète de chacune (#22683). Puis,
+ * estompés, les partages qui viennent de finir : les toucher redemande, une fois.
  */
 @Composable
 private fun MapPeopleRail(
