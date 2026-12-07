@@ -27,6 +27,13 @@
  * RAPPORTÉ sans faire échouer : les images perdues (`requestAnimationFrame`) pendant la frappe. Sur un agent
  * d'intégration sans GPU, la cadence varie avec l'hôte : `REQUIRE_CADENCE=1` l'exige quand même (aucune image perdue).
  *
+ * 3. LE PASSAGE À LA LIGNE NE RECALCULE PAS LE STYLE DU FIL (#22488) — une seconde frappe, processeur libre, sous une
+ *    trace `devtools.timeline` : aucun `UpdateLayoutTree` n'y recalcule plus de `RECALC_BUDGET` éléments. Les réserves
+ *    basses du défileur (`--thread-pad-bottom`, `--thread-notice-bottom`, `--thread-scroll-button-bottom`) sont des
+ *    variables héritées posées sur la racine de l'écran : sans barrière, leur changement recalculait chaque rangée
+ *    (258 éléments mesurés le 2026-12-07 sur `dev` `57d3e4e79`). Un NOMBRE d'éléments, pas une durée : il ne varie
+ *    pas avec l'hôte. La trace court sur une frappe À PART pour ne pas fausser la mesure des longues images.
+ *
  * `DIST=<dossier>` mesure un autre build. `REPORT_ONLY=1` imprime sans échouer. `--self-test` prouve que le gate
  * VOIT un défaut : une touche sur dix bloque le fil principal 60 ms, et le témoin des longues images doit rougir.
  */
@@ -48,6 +55,8 @@ const FRAME_MS = 1000 / 60;
 const KEY_DELAY_MS = 70;
 const KEEPALIVE_MS = 3000;
 const SCRIPT_BUDGET_MS = 30;
+const RECALC_BUDGET = 60;
+const WRAP_TEXT = ' et nous verrons ensemble la liste des étapes qui restent avant la mise en service';
 const TEXT =
   'Bonjour Amina, je reviens vers toi pour la suite du déploiement de demain matin, on se retrouve à neuf heures devant la salle';
 
@@ -91,7 +100,11 @@ const RECORDER = (selfTest) => {
       if (!(event.target instanceof HTMLTextAreaElement)) return;
       inputs += 1;
       if (document.querySelector('[data-typing-cell]') === null) record.cellMissing += 1;
-      if (selfTest && inputs % 10 === 0) {
+      if (selfTest && window.__recalcPhase === true) {
+        /* le défaut simulé : une variable héritée qui change sur la racine de l'écran à chaque touche */
+        document.querySelector('.thread-root')?.style.setProperty('--typing-frames-self-test', `${inputs}px`);
+      }
+      if (selfTest && window.__recalcPhase !== true && inputs % 10 === 0) {
         const until = performance.now() + 60;
         while (performance.now() < until) {
           /* le défaut simulé : une touche qui bloque le fil principal */
@@ -110,6 +123,36 @@ const lostFrames = (frames, from, to) => {
     worst: Math.round(Math.max(0, ...deltas) * 10) / 10,
   };
 };
+
+/**
+ * La seconde frappe, sous trace : le nombre d'éléments de chaque recalcul de style. Le processeur est libre — c'est
+ * un compte, pas une durée — et le champ repart vide pour que le texte passe à la ligne de nouveau.
+ */
+async function measureRecalc(page, cdp, field) {
+  await field.fill('');
+  await page.keyboard.type('Une seconde ligne', { delay: 5 });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    window.__recalcPhase = true;
+  });
+  const threadElements = await page.evaluate(() => document.querySelector('.thread-root')?.querySelectorAll('*').length ?? 0);
+  const events = [];
+  const collect = (data) => events.push(...data.value);
+  cdp.on('Tracing.dataCollected', collect);
+  await cdp.send('Tracing.start', { categories: 'devtools.timeline', transferMode: 'ReportEvents' });
+  const before = await field.evaluate((el) => el.getBoundingClientRect().height);
+  await page.keyboard.type(WRAP_TEXT, { delay: 30 });
+  await page.waitForTimeout(300);
+  const after = await field.evaluate((el) => el.getBoundingClientRect().height);
+  const complete = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve));
+  await cdp.send('Tracing.end');
+  await complete;
+  cdp.off('Tracing.dataCollected', collect);
+  const counts = events
+    .filter((event) => event.name === 'UpdateLayoutTree' && event.ph === 'X')
+    .map((event) => Number(event.args?.elementCount ?? 0));
+  return { threadElements, recalcs: counts.length, worst: Math.max(0, ...counts), grew: after > before, heights: [Math.round(before), Math.round(after)] };
+}
 
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 1 });
@@ -156,6 +199,15 @@ try {
   const cadence = lostFrames(record.frames, from, to);
   console.log(`  cadence  frappe de ${Math.round(to - from)} ms : ${cadence.lost} image(s) perdue(s), pire écart ${cadence.worst} ms`);
   if (REQUIRE_CADENCE) expect(cadence.lost === 0, 'la frappe ne perd aucune image');
+
+  const recalc = await measureRecalc(page, cdp, field);
+  console.log(`  style  ${recalc.threadElements} éléments dans l'écran du fil ; ${recalc.recalcs} recalcul(s) pendant la frappe, au plus ${recalc.worst} éléments`);
+  expect(recalc.grew, `non-vacuité : la seconde frappe passe à la ligne (${recalc.heights.join(' → ')} px)`);
+  expect(recalc.threadElements > RECALC_BUDGET * 2, `non-vacuité : le fil compte bien plus d'éléments que le budget (${recalc.threadElements})`);
+  expect(
+    recalc.worst <= RECALC_BUDGET,
+    `le passage à la ligne ne recalcule pas le style du fil : au plus ${RECALC_BUDGET} éléments par recalcul (${recalc.worst})`,
+  );
   await context.close();
 } catch (error) {
   failures.push(`le gate s'est arrêté : ${error instanceof Error ? error.message : String(error)}`);
@@ -165,8 +217,12 @@ try {
 }
 
 if (SELF_TEST) {
-  const caught = failures.some((f) => f.includes('longue image due au script'));
-  console.log(caught ? '\n  check-typing-frames --self-test : vert — le gate voit la touche qui bloque le fil principal.' : '\n  check-typing-frames --self-test : ROUGE — le défaut simulé est passé inaperçu.');
+  const caught = failures.some((f) => f.includes('longue image due au script')) && failures.some((f) => f.includes('ne recalcule pas le style du fil'));
+  console.log(
+    caught
+      ? '\n  check-typing-frames --self-test : vert — le gate voit la touche qui bloque le fil principal et la variable qui recalcule tout le fil.'
+      : '\n  check-typing-frames --self-test : ROUGE — un défaut simulé est passé inaperçu.',
+  );
   process.exit(caught ? 0 : 1);
 }
 
