@@ -67,13 +67,11 @@ nonisolated struct RecentMediaSelection: Equatable {
         ids.removeAll { attached.contains($0) }
     }
 
+    /// Le basculement est celui du panneau d'ajout (K56) : une loi pour tout
+    /// onglet qui choisit. La bande refuse elle-même l'asset déjà joint.
     mutating func toggle(_ id: String) {
         guard isActive else { return }
-        if let idx = ids.firstIndex(of: id) {
-            ids.remove(at: idx)
-        } else {
-            ids.append(id)
-        }
+        ids = MeeshyAddPanelSelection(picked: ids).toggled(id).selection?.picked ?? ids
     }
 
     mutating func clear() {
