@@ -273,6 +273,8 @@ const pt = {
   'map.zone.fromMe': 'a {distance} de mim',
   'map.zone.fromMeApprox': 'a cerca de {distance} de mim',
   'map.pin.lastKnown': 'última posição conhecida',
+  'map.group.label': '{count} pessoas aqui',
+  'map.group.hint': 'Aproxima o mapa',
   'map.self.until': 'até às {time}',
   'map.self.shown': 'O que mostro',
   'map.self.fixedPoint': 'Um ponto escolhido',

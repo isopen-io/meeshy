@@ -11,6 +11,7 @@ import { spreadPins, type ScreenPoint } from '@/lib/map/fan';
 import { metersToPixels, screenPoint, tilesCovering, TILE_SIZE, type MapView } from '@/lib/map/slippy';
 import { ESRI_ATTRIBUTION, tileUrlOf } from '@/lib/map/tiles';
 import type { MapStyle } from '@/lib/map/unified-map-rules';
+import { groupPins, type PinGroup } from '@/lib/map/unified-map-grouping';
 import { lastKnownStamp, spokenPin } from '@/lib/map/unified-map-pins';
 import { appQueryClient } from '@/lib/api/query-client';
 import { pinLifeLabel, usePinLife } from '@/lib/shared-locations/pin-life';
@@ -26,7 +27,7 @@ import { CALL_VIEW_GLYPHS } from './glyphs-call-view';
 import { MeeshyAvatarMorph } from './kit/meeshy-avatar-morph';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { MeeshyGlassGroup } from './kit/meeshy-glass-tone';
-import { MeeshyMapPin } from './kit/meeshy-map-pin';
+import { MeeshyMapPin, MeeshyPinCluster } from './kit/meeshy-map-pin';
 import { InactivityGlyph } from './inactivity-glyph';
 import { PhoneCallGlyph } from './phone-call-glyph';
 
@@ -58,6 +59,8 @@ import { PhoneCallGlyph } from './phone-call-glyph';
  *   choisit toujours la personne ; tenu au-delà de 350 ms, l'appui ouvre la voix, qui part tant que le doigt (ou
  *   Espace) reste posé, et le relâcher ne choisit personne. Le cercle est celui que le SERVEUR a jugé pour moi ; sous
  *   Proche, sans cercle servi ou sans talkie tenu par l'hôte, l'épingle d'avant. Le serveur rejuge à chaque appui.
+ * - **Au-delà de 30 personnes à l'écran, les voisines se regroupent** (#22713, `unified-map-grouping.ts`) : une pastille
+ *   comptée par case de 72 px ; la personne choisie reste une épingle ; l'hôte décide de ce que fait le toucher.
  * - **Hors ligne, chaque épingle se date** (#22712, iso `LocationMapPinsLayer.lastKnownStamp` d'iOS) : elle n'est
  *   plus que la dernière position connue, grisée, son âge sous elle (« il y a 12 min »), et son nom le dit.
  * - **Pure** : l'état (vue, positions, noms) est tenu par `shared-locations-map.tsx` ; la vie des personnes, par
@@ -112,6 +115,8 @@ export type SharedLocationsMapViewProps = {
   readonly offline?: boolean;
   /** L'horloge des âges ; l'instant du rendu par défaut. */
   readonly now?: number;
+  /** Au-delà de 30 épingles à l'écran, toucher la pastille d'un groupe (#22713) ; absent, la carte ne regroupe pas. */
+  readonly onGroup?: (ids: readonly string[]) => void;
 };
 
 /** Au-delà de ce déplacement, le geste est un glisser, jamais un toucher. */
@@ -343,6 +348,29 @@ function Pin({
   );
 }
 
+/**
+ * La pastille d'un groupe (#22713, iso `LocationMapGroupPin` d'iOS) : la grappe du kit et son nombre, sans visage
+ * (comme iOS), posée au centre du groupe ; un bouton nommé « N personnes ici », que le clavier atteint.
+ */
+function PinGroupMark({ language, group, opacity, onPress }: { readonly language: InterfaceLanguage; readonly group: PinGroup; readonly opacity: number; readonly onPress: () => void }) {
+  return (
+    <span
+      data-shared-location-group={group.ids.join(',')}
+      onPointerDown={keepsItsTouch}
+      className="absolute"
+      style={{ left: group.center.x, top: group.center.y, transform: 'translate(-50%, -50%)', opacity, zIndex: 1 }}
+    >
+      <MeeshyPinCluster
+        label={translateCircles(language, 'map.group.label', { count: String(group.ids.length) })}
+        hint={translateCircles(language, 'map.group.hint')}
+        count={group.ids.length}
+        tint="var(--color-brand)"
+        onPress={onPress}
+      />
+    </span>
+  );
+}
+
 export function SharedLocationsMapView({
   language,
   locations,
@@ -367,13 +395,17 @@ export function SharedLocationsMapView({
   rail = null,
   offline = false,
   now = Date.now(),
+  onGroup,
 }: SharedLocationsMapViewProps) {
   const t = (key: PlainKey): string => translateCircles(language, key);
   const drag = useRef<{ readonly x: number; readonly y: number } | null>(null);
   const tap = useRef<{ readonly x: number; readonly y: number } | null>(null);
   const rows = locations.map((location) => ({ location, person: personOf(location.userId) })).map((row) => ({ ...row, text: rowText({ language, ...row, formatTime }) }));
+  const onScreen = rows.map(({ location }) => ({ id: location.userId, ...screenPoint(location, view) })).filter((pin) => isOnMap(pin, view));
+  const grouping = onGroup === undefined ? { singles: onScreen.map((pin) => pin.id), groups: [] } : groupPins(onScreen, new Set(selectedUserId === null ? [] : [selectedUserId]));
+  const grouped = new Set(grouping.groups.flatMap((group) => group.ids));
   const placed = spreadPins(
-    rows.map(({ location }) => ({ id: location.userId, ...screenPoint(location, view) })).filter((pin) => isOnMap(pin, view)),
+    onScreen.filter((pin) => !grouped.has(pin.id)),
     FAN_DISTANCE,
   );
   const onKeyDown = (event: { readonly key: string; preventDefault(): void }): void => {
@@ -450,7 +482,10 @@ export function SharedLocationsMapView({
           />
         ))}
         {layers}
-        {rows.map(({ location, person, text }) => (
+        {grouping.groups.map((group) => (
+          <PinGroupMark key={group.ids.join(',')} language={language} group={group} opacity={peopleOpacity} onPress={() => onGroup?.(group.ids)} />
+        ))}
+        {rows.filter(({ location }) => !grouped.has(location.userId)).map(({ location, person, text }) => (
           <Pin key={location.userId} location={location} text={text} person={person} view={view} pinAt={placed.get(location.userId) ?? screenPoint(location, view)} selected={selectedUserId === location.userId} onSelect={onSelect} language={language} client={client} talkie={talkie} opacity={peopleOpacity} offline={offline} now={now} />
         ))}
         {overlays}

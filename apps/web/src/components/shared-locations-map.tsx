@@ -23,6 +23,7 @@ import { relationLinksQueryOptions } from '@/lib/api/relations';
 import type { NearbyDeps } from '@/lib/api/nearby-publications';
 import { statusMoodsQueryOptions } from '@/lib/api/stories';
 import { publicationHref, showsDensity, zoneAt, type MapPublication, type MapZone } from '@/lib/map/publications';
+import { groupTap } from '@/lib/map/unified-map-grouping';
 import { createMapPreferences, type MapPreferencesStore } from '@/lib/map/unified-map-preferences';
 import { layerOpacities, mapNotices, railExpanded, railNeighbor, railOrder, viewersCount, type RailDirection, type UnifiedMapFocus, type UnifiedMapTouch } from '@/lib/map/unified-map-rules';
 import { personTrace, railEntries } from '@/lib/map/unified-map-people';
@@ -309,6 +310,18 @@ export function SharedLocationsMap({
     people: locations.map((location) => ({ id: location.userId, circle: levelOf(location.userId), distanceMeters: myPosition === null ? null : sharedLocationDistanceMeters(myPosition, location) })),
     names: Object.fromEntries(locations.map((location) => [location.userId, personOf(location.userId).name ?? location.userId])),
   });
+  /** Toucher la pastille d'un groupe (#22713) : la carte se rapproche jusqu'à les montrer tous, ou ouvre la première personne d'un groupe qui tient en un point. */
+  const openGroup = (ids: readonly string[]): void => {
+    const members = ids.flatMap((id) => {
+      const location = byUser[id];
+      return location === undefined ? [] : [{ id, point: { latitude: location.latitude, longitude: location.longitude } }];
+    });
+    if (members.length === 0) return;
+    const tap = groupTap(members);
+    if (tap.kind === 'select') return choose(tap.id, 'person');
+    placed.current = true;
+    setView(fitView(members.map((member) => member.point), size));
+  };
   const step = (direction: RailDirection): void => {
     const neighbor = railNeighbor({ selected, rail, direction });
     if (neighbor !== null) choose(neighbor, 'rail');
@@ -426,6 +439,7 @@ export function SharedLocationsMap({
         now={Date.now()}
         talkie={mapTalkie.talkie}
         onSelect={(userId) => choose(userId, 'person')}
+        onGroup={openGroup}
         rail={
           entries.length > 1 ? (
             <UnifiedMapRail
