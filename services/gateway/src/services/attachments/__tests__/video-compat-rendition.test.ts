@@ -53,9 +53,11 @@ async function video(params: { codec: 'hevc' | 'h264'; colour?: Colour; width?: 
   const relPath = 'clip_1.mov';
   const colour = params.colour ?? 'sdr';
   const hdr = colour !== 'sdr';
-  const tags = hdr
-    ? ['-color_primaries', 'bt2020', '-color_trc', colour === 'hlg' ? 'arib-std-b67' : 'smpte2084', '-colorspace', 'bt2020nc']
-    : ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
+  const [primaries, transfer, matrix] = hdr ? ['bt2020', colour === 'hlg' ? 'arib-std-b67' : 'smpte2084', 'bt2020nc'] : ['bt709', 'bt709', 'bt709'];
+  const tags = [
+    '-vf', `setparams=color_primaries=${primaries}:color_trc=${transfer}:colorspace=${matrix}`,
+    '-color_primaries', primaries, '-color_trc', transfer, '-colorspace', matrix,
+  ];
   const encoder = params.codec === 'hevc'
     ? ['-c:v', 'libx265', '-preset', 'ultrafast', '-tag:v', 'hvc1', '-x265-params', 'log-level=error', '-pix_fmt', hdr ? 'yuv420p10le' : 'yuv420p']
     : ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p'];
@@ -108,6 +110,13 @@ describe('planCompatibilityRendition (#11261)', () => {
     expect(args[args.indexOf('-movflags') + 1]).toBe('+faststart');
     expect(args[args.indexOf('-color_trc') + 1]).toBe('bt709');
     expect(args[args.indexOf('-vf') + 1]).toContain('tonemap');
+  });
+
+  it('les images elles-mêmes sont étiquetées BT.709, pas seulement le conteneur (#22793)', () => {
+    const plans = [true, false].map((toneMap) => buildCompatibilityRenditionArgs('in.mov', 'out.mp4', { maxLongSide: 1920, crf: 23, toneMap }));
+    plans.forEach((args) => {
+      expect(args[args.indexOf('-vf') + 1]).toMatch(/,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv$/);
+    });
   });
 });
 
