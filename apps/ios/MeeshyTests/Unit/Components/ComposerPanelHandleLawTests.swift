@@ -121,7 +121,11 @@ final class ComposerPanelHandleLawTests: XCTestCase {
         let handle = try String(contentsOf: components.appendingPathComponent("ComposerPanelGrabHandle.swift"), encoding: .utf8)
         XCTAssertEqual(
             bar.components(separatedBy: "openFullPhotoLibrary(preselecting:").count - 1, 2,
-            "La photothèque complète a exactement 2 appelants dans la barre : tuile « + » et poignée"
+            "La photothèque complète a exactement 2 appelants dans la barre : la tuile « + » de la bande et le relais de sa sélection"
+        )
+        XCTAssertTrue(
+            bar.contains("onOpenLibrary: { openFullPhotoLibraryKeepingRecentSelection() }"),
+            "La poignée passe par le relais de la sélection, que la porte Galerie partage (#22444)"
         )
         XCTAssertEqual(
             handle.components(separatedBy: "onOpenLibrary()").count - 1, 2,
