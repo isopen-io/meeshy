@@ -230,6 +230,15 @@ class UnifiedMapRulesTest {
     }
 
     @Test
+    fun `une distance deja mesuree se dit avec la meme maille que la position servie`() {
+        assertThat(UnifiedMapDistance.ofMeters(1_200.0, SharedLocationPrecision.CITY)).isEqualTo(UnifiedMapDistance.Approximate(10_000.0))
+        assertThat(UnifiedMapDistance.ofMeters(2_600.0, SharedLocationPrecision.NEIGHBORHOOD)).isEqualTo(UnifiedMapDistance.Approximate(3_000.0))
+        assertThat(UnifiedMapDistance.ofMeters(1_200.0, SharedLocationPrecision.EXACT)).isEqualTo(UnifiedMapDistance.Exact(1_200.0, 15))
+        assertThat(UnifiedMapDistance.ofMeters(null, SharedLocationPrecision.EXACT)).isEqualTo(UnifiedMapDistance.Unknown)
+        assertThat(UnifiedMapDistance.ofMeters(Double.NaN, SharedLocationPrecision.EXACT)).isEqualTo(UnifiedMapDistance.Unknown)
+    }
+
+    @Test
     fun `sans ma position, aucune distance ne s'invente`() {
         val distance = UnifiedMapDistance.resolve(from = null, to = GeoPoint(48.86, 2.35), precision = SharedLocationPrecision.EXACT)
         assertThat(distance).isEqualTo(UnifiedMapDistance.Unknown)

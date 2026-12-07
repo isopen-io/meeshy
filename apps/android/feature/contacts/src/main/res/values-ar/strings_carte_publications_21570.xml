@@ -37,6 +37,6 @@
     <string name="map_share_replace_message">جهاز آخر يعرض نقطة مختارة. سيحل موقعك محلها.</string>
     <string name="map_share_replace_confirm">إظهار موقعي الحقيقي</string>
     <string name="map_share_replace_keep">الاحتفاظ بالنقطة المختارة</string>
-    <string name="map_zone_title">منشورات هذه المنطقة</string>
+    <string name="map_zone_title">في هذه المنطقة</string>
     <string name="map_zone_open">فتح منشورات هذه المنطقة</string>
 </resources>

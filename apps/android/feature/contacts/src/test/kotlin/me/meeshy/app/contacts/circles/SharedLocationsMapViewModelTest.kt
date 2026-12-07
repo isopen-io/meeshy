@@ -19,6 +19,7 @@ import me.meeshy.sdk.model.relation.SharedLocationBounds
 import me.meeshy.sdk.model.relation.SharedLocationCircle
 import me.meeshy.sdk.model.relation.SharedLocationEntry
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.SharedLocationRequestKind
 import me.meeshy.sdk.relation.SharedLocationsGateway
 import org.junit.After
 import org.junit.Before
@@ -137,5 +138,49 @@ class SharedLocationsMapViewModelTest {
         advanceTimeBy(2)
         runCurrent()
         assertThat(live.catchUps).containsExactly(null, lyon).inOrder()
+    }
+
+    @Test
+    fun `un partage qui finit reste au rail, estompe, jusqu'a ce qu'il revienne (#22646)`() = scope.runTest {
+        val live = FakeLive(mapOf("u2" to entry()))
+        val vm = SharedLocationsMapViewModel(live, { mapOf("u2" to CirclePerson("u2", "Awa Diop")) }, 300L, now = { 1_000L })
+        advanceUntilIdle()
+
+        live.state.value = emptyMap()
+        advanceUntilIdle()
+        assertThat(vm.ended.value.map { it.userId }).containsExactly("u2")
+        assertThat(vm.ended.value.single().name).isEqualTo("Awa Diop")
+
+        live.state.value = mapOf("u2" to entry())
+        advanceUntilIdle()
+        assertThat(vm.ended.value).isEmpty()
+    }
+
+    @Test
+    fun `redemander un partage fini part en reask, une fois, et la personne se dit demandee (#22646)`() = scope.runTest {
+        val asks = mutableListOf<Pair<String, SharedLocationRequestKind>>()
+        val vm = SharedLocationsMapViewModel(
+            FakeLive(),
+            { emptyMap() },
+            300L,
+            ask = { id, kind -> asks += id to kind; true },
+        )
+
+        vm.reask("u2")
+        vm.reask("u2")
+        advanceUntilIdle()
+
+        assertThat(asks).containsExactly("u2" to SharedLocationRequestKind.REASK)
+        assertThat(vm.asked.value).containsExactly("u2")
+    }
+
+    @Test
+    fun `une demande refusee ne marque personne, on peut redemander (#22646)`() = scope.runTest {
+        val vm = SharedLocationsMapViewModel(FakeLive(), { emptyMap() }, 300L, ask = { _, _ -> false })
+
+        vm.reask("u2")
+        advanceUntilIdle()
+
+        assertThat(vm.asked.value).isEmpty()
     }
 }

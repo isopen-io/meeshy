@@ -37,6 +37,7 @@ import me.meeshy.sdk.model.relation.SharedLocationFix
 import me.meeshy.sdk.model.relation.SharedLocationFreshness
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.circles.levelIcon
@@ -122,10 +123,12 @@ private fun PersonCardHeader(
     ) {
         MeeshyAvatar(
             name = name,
-            size = AVATAR_DP.dp,
+            context = AvatarContext.Custom(AVATAR_DP.toFloat()),
             containerColor = hexColor(DynamicColorGenerator.colorForName(pin.userId)),
             presence = rememberPresence(pin.userId),
             imageUrl = pin.avatarUrl,
+            userId = pin.userId,
+            decorRing = pin.ring,
         )
         Column(Modifier.weight(1f)) {
             Text(

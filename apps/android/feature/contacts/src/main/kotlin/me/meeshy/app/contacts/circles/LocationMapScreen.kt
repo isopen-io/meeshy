@@ -60,7 +60,9 @@ import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.SharedLocationsFan
 import me.meeshy.sdk.model.relation.SharedLocationsMap
+import me.meeshy.sdk.model.relation.UnifiedMapBanners
 import me.meeshy.sdk.model.relation.UnifiedMapEntry
+import me.meeshy.sdk.model.relation.UnifiedMapViewers
 import me.meeshy.sdk.model.relation.UnifiedMapFocus
 import me.meeshy.sdk.model.relation.UnifiedMapStyle
 import me.meeshy.sdk.model.relation.UnifiedMapTouch
@@ -166,6 +168,8 @@ internal fun LocationMapScreen(
     var panel by rememberSaveable { mutableStateOf(initialPanel) }
     val openPublication = rememberOpenPublication(onClose)
     val updatedAt by viewModel.updatedAt.collectAsStateWithLifecycle()
+    val ended by viewModel.ended.collectAsStateWithLifecycle()
+    val asked by viewModel.asked.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.appeared() }
     val reduceMotion = LocalReduceMotion.current
     var selectedId by rememberSaveable { mutableStateOf(focusUserId) }
@@ -178,7 +182,10 @@ internal fun LocationMapScreen(
     var style by rememberSaveable { mutableStateOf(preferences.style) }
     val enableLocation: () -> Unit = { if (me.access == OwnMapAccess.REFUSED) openAppSettings(context) else askForAccess() }
     val selected = pins.firstOrNull { it.userId == selectedId }
-    val plan = remember(pins, focusUserId, selectedId, focus) { LocationMapStagePlan.of(pins, focusUserId, selectedId, focus) }
+    val endedIds = remember(ended) { ended.map { it.userId } }
+    val plan = remember(pins, focusUserId, selectedId, focus, me.point, endedIds) {
+        LocationMapStagePlan.of(pins, focusUserId, selectedId, focus, own = me.point, ended = endedIds)
+    }
     var flight by remember { mutableStateOf<LocationMapFlight?>(null) }
     val fly: (GeoPoint) -> Unit = { point -> flight = LocationMapFlight(point, (flight?.token ?: 0) + 1) }
     LaunchedEffect(me.flight) { if (me.flight > 0) me.point?.let(fly) }
@@ -193,6 +200,7 @@ internal fun LocationMapScreen(
                 flight = flight,
                 densityOpacity = plan.densityOpacity.toFloat(),
                 peopleOpacity = plan.peopleOpacity.toFloat(),
+                isOffline = layer.isOffline,
                 self = me,
                 selfIsLive = mine.viewers.isNotEmpty(),
                 selfIsSelected = panel == OwnLocationPanel.CARD,
@@ -221,9 +229,17 @@ internal fun LocationMapScreen(
             publications = layer,
             plan = plan,
             pins = pins,
+            ended = ended,
+            asked = asked,
             isLayered = style == UnifiedMapStyle.SATELLITE,
             isLocationRefused = me.isRefused,
-            notices = me.notices,
+            banners = UnifiedMapBanners.make(
+                peopleFailed = false,
+                publicationsFailed = layer.failed,
+                isOffline = layer.isOffline,
+                isLocationRefused = UnifiedMapNotice.LOCATION_REFUSED in me.notices,
+            ),
+            viewers = UnifiedMapViewers.count(mine.viewers.size),
             onClose = onClose,
             onToggleKind = publications::toggle,
             onCycleMode = {
@@ -253,6 +269,9 @@ internal fun LocationMapScreen(
                 panel = panel.backToCard()
                 pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
             },
+            onReask = viewModel::reask,
+            onRetry = { publications.retry() },
+            onViewers = { selectedId = null; panel = OwnLocationPanel.SHARE },
         )
         selected?.let { pin -> PrecisionBadge(pin.precision) }
         val shown = panel
@@ -268,7 +287,19 @@ internal fun LocationMapScreen(
                 onStop = own::stop,
                 onClose = { panel = OwnLocationPanel.CARD },
             )
-            layer.zone != null -> MapZoneSheet(layer, openPublication, publications::closeZone)
+            layer.zone != null -> MapZoneSheet(
+                state = layer,
+                pins = pins,
+                me = me.point,
+                onOpen = openPublication,
+                onPickPerson = { id ->
+                    publications.closeZone()
+                    selectedId = id
+                    touched(UnifiedMapTouch.PERSON)
+                    pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
+                },
+                onClose = publications::closeZone,
+            )
             bottom == OwnSelfBottom.CARD -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
                 OwnLocationCard(
                     face = me.face,
@@ -289,16 +320,27 @@ internal fun LocationMapScreen(
                 OwnLocationHandle(face = me.face, status = status, onOpen = { panel = OwnLocationPanel.CARD })
             }
             listShown -> MapPublicationsSheet(layer, openPublication)
-            plan.showsPersonSheet && selected != null -> LocationMapSheet(
-                displayName = displayName,
-                selected = selected,
-                updatedAtMillis = updatedAt[selected.userId],
-                own = me.point,
-                actions = personCardActions(selected, actionsFor(selected.userId), onClose),
-                onDirections = { openDirections(context, it) },
-                onAuthorizeLocation = if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
-                onClose = onClose,
-            )
+            plan.showsPersonSheet && selected != null -> PersonCardRow(
+                people = plan.rail.filter { !it.isMe && !it.isEnded }.mapNotNull { entry -> pins.firstOrNull { it.userId == entry.id } },
+                selectedId = selected.userId,
+                onSettle = { id ->
+                    if (id != selectedId) {
+                        selectedId = id
+                        touched(UnifiedMapTouch.PERSON)
+                        pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
+                    }
+                },
+                onDismiss = { selectedId = null },
+            ) { pin ->
+                PersonLocationCard(
+                    pin,
+                    updatedAt[pin.userId],
+                    me.point,
+                    personCardActions(pin, actionsFor(pin.userId), onClose),
+                    { openDirections(context, it) },
+                    if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
+                )
+            }
         }
         if (mine.replacing != null) ReplacePointQuestion(onConfirm = own::confirmReplacingPoint, onKeep = own::keepChosenPoint)
     }
@@ -316,6 +358,7 @@ private fun SharedTransitionScope.MapStage(
     flight: LocationMapFlight?,
     densityOpacity: Float,
     peopleOpacity: Float,
+    isOffline: Boolean,
     self: OwnMapPositionState,
     selfIsLive: Boolean,
     selfIsSelected: Boolean,
@@ -404,6 +447,7 @@ private fun SharedTransitionScope.MapStage(
                             travels = pin.userId == focusUserId,
                             arrived = arrived,
                             onPress = { onSelect(pin.userId) },
+                            isOffline = isOffline,
                             modifier = Modifier.alpha(peopleOpacity),
                         )
                     }
@@ -420,7 +464,7 @@ private fun SharedTransitionScope.MapStage(
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 120.dp).decorative(),
             ) {
                 MeeshyAvatarMorph(identity = hero.userId, sizeDp = HERO_DP, fromDp = HERO_DP, toDp = PIN_AVATAR_DP, visibility = this) {
-                    InitialsDisc(hero.initials, HERO_DP)
+                    PinFace(hero, HERO_DP, onPress = {})
                 }
             }
         }
@@ -438,9 +482,11 @@ private fun SharedTransitionScope.PersonPin(
     travels: Boolean,
     arrived: Boolean,
     onPress: () -> Unit,
+    isOffline: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val tint = meeshyPresenceDotColor(rememberPresence(pin.userId)) ?: MeeshyPalette.Indigo500
+    val presenceTint = meeshyPresenceDotColor(rememberPresence(pin.userId)) ?: MeeshyPalette.Indigo500
+    val tint = if (isOffline) MeeshyPalette.Neutral400 else presenceTint
     val radiusDp = SharedLocationsMap.radiusPixels(pin.radiusMeters, pin.point.latitude, zoom, SlippyMap.TILE_SIZE)
         .toFloat()
         .coerceAtMost(MAX_BLUR_RADIUS_DP)
@@ -462,23 +508,26 @@ private fun SharedTransitionScope.PersonPin(
         if (travels) {
             AnimatedVisibility(visible = arrived, enter = EnterTransition.None, exit = ExitTransition.None) {
                 MeeshyAvatarMorph(identity = pin.userId, sizeDp = PIN_AVATAR_DP, fromDp = HERO_DP, toDp = PIN_AVATAR_DP, visibility = this) {
-                    InitialsDisc(pin.initials, PIN_AVATAR_DP)
+                    PinFace(pin, PIN_AVATAR_DP, onPress)
                 }
             }
         } else {
-            InitialsDisc(pin.initials, PIN_AVATAR_DP)
+            PinFace(pin, PIN_AVATAR_DP, onPress)
         }
     }
 }
 
+/** Le visage de l'épingle (#22646) : l'avatar complet de la personne ; le toucher la choisit, comme l'épingle. */
 @Composable
-private fun InitialsDisc(initials: String, sizeDp: Int) {
-    Box(
-        modifier = Modifier.size(sizeDp.dp).clip(CircleShape).background(MeeshyPalette.Indigo500),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(initials, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-    }
+private fun PinFace(pin: SharedLocationPin, sizeDp: Int, onPress: () -> Unit) {
+    MapPersonAvatar(
+        userId = pin.userId,
+        name = pin.name ?: pin.initials,
+        avatarUrl = pin.avatarUrl,
+        ring = pin.ring,
+        sizeDp = sizeDp,
+        onTap = onPress,
+    )
 }
 
 /** La précision de la personne choisie, au centre du haut (iso K15) : ce que je vois d'elle, jamais plus fin. */

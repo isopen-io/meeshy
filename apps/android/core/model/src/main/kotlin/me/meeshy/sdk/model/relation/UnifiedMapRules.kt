@@ -114,6 +114,21 @@ public object UnifiedMapRail {
     }
 
     /**
+     * Le rail des personnes localisées (#22646) : leur distance à MOI quand ma position est connue, sinon par cercle puis
+     * par nom. La distance se mesure sur la position SERVIE, jamais plus fine.
+     */
+    public fun located(pins: List<SharedLocationPin>, me: GeoPoint?): List<String> = order(
+        people = pins.map { pin ->
+            NearbyPlacement(
+                id = pin.userId,
+                circle = pin.circle,
+                distanceMeters = me?.let { LocationMapRules.distanceMeters(it.latitude, it.longitude, pin.point.latitude, pin.point.longitude) },
+            )
+        },
+        names = pins.mapNotNull { pin -> pin.name?.let { pin.userId to it } }.toMap(),
+    )
+
+    /**
      * La personne suivante ou précédente dans l'ordre du rail. `null` en bout de rail (la fiche résiste, sans boucle) ; une
      * personne sortie du rail rend la main à la première.
      */
@@ -168,10 +183,12 @@ public sealed interface UnifiedMapDistance {
     public data object Unknown : UnifiedMapDistance
 
     public companion object {
-        public fun resolve(from: GeoPoint?, to: GeoPoint, precision: SharedLocationPrecision): UnifiedMapDistance {
-            val me = from ?: return Unknown
-            val meters = LocationMapRules.distanceMeters(me.latitude, me.longitude, to.latitude, to.longitude)
-            if (!meters.isFinite()) return Unknown
+        public fun resolve(from: GeoPoint?, to: GeoPoint, precision: SharedLocationPrecision): UnifiedMapDistance =
+            ofMeters(from?.let { LocationMapRules.distanceMeters(it.latitude, it.longitude, to.latitude, to.longitude) }, precision)
+
+        /** Une distance déjà mesurée sur la position servie, dite à la maille de cette position : jamais plus fine. */
+        public fun ofMeters(meters: Double?, precision: SharedLocationPrecision): UnifiedMapDistance {
+            if (meters == null || !meters.isFinite()) return Unknown
             val step = approximationStepMeters(precision)
                 ?: return Exact(meters, LocationMapRules.walkingMinutes(meters))
             return Approximate(max(step, floor(meters / step + 0.5) * step))

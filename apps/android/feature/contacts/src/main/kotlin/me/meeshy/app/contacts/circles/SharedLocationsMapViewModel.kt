@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -16,7 +17,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.relation.CirclePerson
 import me.meeshy.sdk.model.relation.SharedLocationBounds
+import me.meeshy.sdk.model.relation.SharedLocationEndedPin
+import me.meeshy.sdk.model.relation.SharedLocationEndings
 import me.meeshy.sdk.model.relation.SharedLocationPin
+import me.meeshy.sdk.model.relation.SharedLocationRequestKind
 import me.meeshy.sdk.model.relation.SharedLocationsMap
 import me.meeshy.sdk.relation.CirclesGateway
 import me.meeshy.sdk.relation.SharedLocationsGateway
@@ -30,25 +34,48 @@ import me.meeshy.sdk.relation.SharedLocationsGateway
  *   carte fermée, puis seule l'emprise visible est redemandée, après un temps de calme (un glisser ne fait pas une requête
  *   par image).
  * - Les noms viennent de l'annuaire des cercles ; une personne inconnue reste sans nom (l'écran dit « Quelqu'un »).
+ * - Un partage qui n'est plus servi reste au rail, estompé, jusqu'à ce qu'il revienne ou qu'il ait vieilli (#22646, iso
+ *   `SharedLocationEndingsLog`) ; « Redemander » le lui demande une fois (`kind: reask`).
  */
 @HiltViewModel
 class SharedLocationsMapViewModel internal constructor(
     private val live: SharedLocationsGateway,
     private val people: suspend (List<String>) -> Map<String, CirclePerson>,
     private val calmMillis: Long,
+    private val ask: suspend (String, SharedLocationRequestKind) -> Boolean = { _, _ -> false },
+    private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     @Inject
-    constructor(live: SharedLocationsGateway, circles: CirclesGateway) : this(live, circles::people, CALM_MILLIS)
+    constructor(live: SharedLocationsGateway, circles: CirclesGateway) :
+        this(live, circles::people, CALM_MILLIS, ask = circles::requestLocation)
 
     private val known = MutableStateFlow<Map<String, CirclePerson>>(emptyMap())
+    private val endings = MutableStateFlow(SharedLocationEndings())
+    private val _asked = MutableStateFlow<Set<String>>(emptySet())
+    private val inFlight = mutableSetOf<String>()
     private var pending: Job? = null
+
+    /** Les partages qui viennent de finir, du plus récent au plus ancien : estompés au rail, jamais une position. */
+    val ended: StateFlow<List<SharedLocationEndedPin>> = combine(endings, known) { finished, names ->
+        SharedLocationsMap.ended(finished, names)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Ceux à qui « Redemander » est parti : leur entrée du rail le dit, la demande ne repart pas. */
+    val asked: StateFlow<Set<String>> = _asked.asStateFlow()
 
     val pins: StateFlow<List<SharedLocationPin>> = combine(live.byUser, known) { byUser, names ->
         SharedLocationsMap.pins(byUser, names)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SharedLocationsMap.pins(live.byUser.value, emptyMap()))
 
     init {
+        viewModelScope.launch {
+            var previous = live.byUser.value
+            live.byUser.collect { byUser ->
+                endings.update { it.advancing(previous, byUser, now()) }
+                previous = byUser
+            }
+        }
         viewModelScope.launch {
             live.byUser.collect { byUser ->
                 val unnamed = byUser.keys.filterNot { it in known.value }
@@ -82,6 +109,16 @@ class SharedLocationsMapViewModel internal constructor(
     fun ensure(userId: String) {
         if (live.byUser.value.containsKey(userId)) return
         viewModelScope.launch { live.catchUp(null) }
+    }
+
+    /** « Redemander » à quelqu'un dont le partage a fini : une seule demande, la personne se dit demandée si elle est prise. */
+    fun reask(userId: String) {
+        if (userId in _asked.value || !inFlight.add(userId)) return
+        viewModelScope.launch {
+            val taken = ask(userId, SharedLocationRequestKind.REASK)
+            inFlight.remove(userId)
+            if (taken) _asked.update { it + userId }
+        }
     }
 
     /** L'emprise visible a bougé : un seul rattrapage, sur la dernière emprise, après le calme. */
