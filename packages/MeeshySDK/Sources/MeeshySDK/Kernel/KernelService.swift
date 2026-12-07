@@ -125,21 +125,48 @@ public enum KernelServiceError: Error, Equatable, Sendable {
     case accountSessionExpired
 }
 
+// MARK: - Contrat du service
+
+/// Les appels du Kernel dont l'orchestration de l'app a besoin. `KernelService`
+/// en est l'implémentation ; les témoins de l'app en injectent une doublure.
+public protocol KernelServiceProviding: Sendable {
+    func status() async throws -> KernelStatus
+    func setupStart(registrationRequest: String) async throws -> String
+    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory]) async throws -> KernelSessionGrant
+    func unlockStart(target: String, startLoginRequest: String, session: String?) async throws -> KernelService.UnlockStarted
+    func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant
+    func unlockAbort(loginId: String) async -> KernelServiceError
+    func lock(session: String) async
+    func codeStart(target: String, registrationRequest: String, session: String) async throws -> String
+    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String) async throws -> KernelStatus
+    func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
+                    cipherSize: Int, partCount: Int, session: String) async throws -> String
+    func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws
+    func commitItem(itemId: String, session: String) async throws
+    func items(category: KernelCategory, cursor: String?, session: String) async throws -> KernelService.ItemPage
+    func downloadPart(itemId: String, index: Int, session: String) async throws -> Data
+    func deleteItem(itemId: String, session: String) async throws
+    func attempts(session: String) async throws -> [KernelAttemptRow]
+    func destroy(accountPassword: String) async throws
+}
+
 // MARK: - Service
 
 /// Les appels `/me/kernel/*` et `/me/media-library`, sans décision produit.
 /// Le jeton de session du Kernel voyage dans `X-Kernel-Session` ; il ne
 /// remplace jamais la session du compte (Bearer).
-public final class KernelService: Sendable {
+public final class KernelService: KernelServiceProviding {
     public static let shared = KernelService()
 
     private let api: APIClient
+    private let capabilities: GatewayCapabilityMemory
     // Construits à l'usage : JSONEncoder / JSONDecoder ne sont pas Sendable.
     private var encoder: JSONEncoder { MeeshyCoders.encoder(.api) }
     private var decoder: JSONDecoder { MeeshyCoders.decoder(.api) }
 
-    public init(api: APIClient = .shared) {
+    public init(api: APIClient = .shared, capabilities: GatewayCapabilityMemory = .shared) {
         self.api = api
+        self.capabilities = capabilities
     }
 
     private struct Envelope<T: Decodable>: Decodable {
@@ -168,7 +195,8 @@ public final class KernelService: Sendable {
         session: String? = nil
     ) async throws -> Data {
         guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
-        guard var components = URLComponents(string: endpoint.absoluteURLString(apiBaseURL: MeeshyConfig.shared.apiBaseURL)) else {
+        let apiBaseURL = MeeshyConfig.shared.apiBaseURL
+        guard var components = URLComponents(string: endpoint.absoluteURLString(apiBaseURL: apiBaseURL)) else {
             throw KernelServiceError.invalid(code: "URL")
         }
         if !query.isEmpty { components.queryItems = query }
@@ -191,6 +219,10 @@ public final class KernelService: Sendable {
 
         let (data, response) = try await api.urlSession.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if let capability = GatewayCapability.of(path: url.path) {
+            capabilities.observe(capability, origin: GatewayCapabilityMemory.origin(ofAPIBaseURL: apiBaseURL), status: status, body: data)
+        }
+        if GatewayRouteAbsence.isRouteAbsent(status: status, body: data) { throw KernelServiceError.unavailable }
         guard (200...299).contains(status) else { throw mapError(status: status, body: data) }
         return data
     }
@@ -319,6 +351,11 @@ public final class KernelService: Sendable {
     public struct ItemPage: Sendable {
         public let items: [KernelItemRow]
         public let nextCursor: String?
+
+        public init(items: [KernelItemRow], nextCursor: String?) {
+            self.items = items
+            self.nextCursor = nextCursor
+        }
     }
 
     public func items(category: KernelCategory, cursor: String?, session: String) async throws -> ItemPage {

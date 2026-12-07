@@ -73,6 +73,9 @@ struct ConversationComposerState {
     // Attachment state
     var pendingAttachments: [MessageAttachment] = []
     var pendingMediaFiles: [String: URL] = [:]
+    /// Les pièces sorties du Kernel (#22449) : leur seule copie vit dans tmp,
+    /// jamais dans le brouillon durable, et part avec la conversation.
+    var kernelPieceIds: Set<String> = []
     var pendingThumbnails: [String: UIImage] = [:]
     /// Les stickers choisis dans le tiroir (#21962) : chacun part comme son
     /// propre message-sticker quand on envoie, jamais comme une photo.

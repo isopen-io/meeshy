@@ -1,21 +1,13 @@
 import Foundation
 
-/// **Ce que l'emplacement d'action du composer MONTRE.**
+/// **Les lois de l'emplacement d'action du composer.**
 ///
-/// L'emplacement de 44 points à droite du champ porte deux emojis rapides
-/// quand il n'y a rien à envoyer (#3927), et le bouton d'envoi dès qu'il y a
-/// quelque chose — du texte compris (directive porteur 2026-09-25 : « remettre
-/// le bouton envoyer quand on a un texte à envoyer plutôt que les stickers
-/// textuels »). Les cadres à mots de #5326 restent à un appui long du bouton
-/// d'envoi.
-nonisolated enum ComposerActionSlot: Equatable {
-
-    /// Deux emojis rapides — il n'y a rien à envoyer (#3927).
-    case quickEmoji
-    /// Le bouton rond : envoi, ou coche en mode édition. Le site le rend
-    /// invisible quand il n'y a rien à envoyer, sans jamais l'effondrer.
-    case send
-
+/// L'emplacement de 44 points à droite du champ ne montre plus que le bouton
+/// d'envoi (#22692) : les emojis rapides qui
+/// l'occupaient au repos (#3927) vivent dans la bande unique. Les cadres à mots
+/// de #5326 restent à un appui long du bouton d'envoi, sous la borne des sept
+/// mots ci-dessous.
+nonisolated enum ComposerActionSlot {
     /// **Au-delà de sept mots, la touche Retour passe à la ligne** (#6537): un texte long se met en forme, une phrase
     /// courte part d'une touche.
     static let textStickerWordLimit = 7
@@ -31,18 +23,5 @@ nonisolated enum ComposerActionSlot: Equatable {
     /// consulte, pour que la borne ne se recopie nulle part.
     static func exceedsTextStickerLimit(_ text: String) -> Bool {
         wordCount(text) > textStickerWordLimit
-    }
-
-    /// - Parameters:
-    ///   - hasText: le champ porte du texte.
-    ///   - hasOtherContent: pièce jointe, lieu en attente ou enregistrement.
-    ///   - isEditMode: un message existant est en cours de modification.
-    ///   - offersQuickEmoji: le mode autorise les emojis rapides.
-    static func resolve(hasText: Bool,
-                        hasOtherContent: Bool,
-                        isEditMode: Bool,
-                        offersQuickEmoji: Bool) -> ComposerActionSlot {
-        if isEditMode || hasOtherContent || hasText { return .send }
-        return offersQuickEmoji ? .quickEmoji : .send
     }
 }

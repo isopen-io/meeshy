@@ -186,4 +186,24 @@ final class UnifiedMapRoutingTests: XCTestCase {
         XCTAssertTrue(header.contains("routerCommands.presentUnifiedMap(.chats)"))
         XCTAssertFalse(header.contains("NearbyMapScreen("), "l'écran d'avant ne s'ouvre que par UnifiedMapPeopleDoor")
     }
+
+    // MARK: - L'avatar complet et le Talkie sur l'épingle (#21406, #21408) — gardes de source
+
+    func test_screen_servesTheDecorAndTheStory_neverANilRing() throws {
+        let screen = try source("Meeshy/Features/UnifiedMap/UnifiedMapScreen.swift")
+        let actions = try source("Meeshy/Features/UnifiedMap/UnifiedMapScreenActions.swift")
+
+        XCTAssertFalse(screen.contains("ring: { _ in nil }"), "le décor servi par l'annuaire voyage avec l'épingle")
+        XCTAssertTrue(screen.contains("meeshyStoryRingResolver"), "le contour de story vient du rail de stories")
+        XCTAssertFalse(actions.contains("onViewStory: nil"), "toucher l'avatar dont le contour annonce une story l'ouvre")
+    }
+
+    func test_pins_offerTheTalkieAndWearTheMood() throws {
+        let screen = try source("Meeshy/Features/UnifiedMap/UnifiedMapScreen.swift")
+            + (try source("Meeshy/Features/UnifiedMap/UnifiedMapScreenLayers.swift"))
+        let pins = try source("Meeshy/Features/SharedLocation/Map/LocationMapPinsLayer.swift")
+
+        XCTAssertTrue(screen.contains("talkie: talkie"), "maintenir l'épingle d'un Proche ou d'un Sang lui parle")
+        XCTAssertTrue(pins.contains("meeshyMoodEmojiResolver"), "l'humeur se porte sur l'épingle d'un ami")
+    }
 }

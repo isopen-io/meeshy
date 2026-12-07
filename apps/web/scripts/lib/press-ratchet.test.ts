@@ -86,8 +86,11 @@ const sourcesOfTree = () =>
  * fiches passent au kit : 750 sur l'arbre fusionné avec dev (033f4551cc). Puis « Voir les N arrivées » et la ligne
  * « rôle · membres » d'une communauté s'enfoncent à l'appui : 749 sur l'arbre fusionné avec dev (30fd292773).
  * Les liens (#21955) réunis à dev : 718 et 11 sur l'arbre fusionné avec dev (b81bce3a2c).
+ * La carte unifiée plein écran (#22651) : le sélecteur de mode sous la carte cède au bouton flottant du kit, et la
+ * porte du Feed comme le « Réessayer » d'une bannière s'enfoncent à l'appui : 716 et 11.
+ * Puis le rail et les fiches de la carte (#22652) remplacent la liste et la fiche d'avant, dont le rappel muet : 715 et 11.
  */
-const PLAFOND = { mute: 717, durations: 11 } as const;
+const PLAFOND = { mute: 715, durations: 11 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

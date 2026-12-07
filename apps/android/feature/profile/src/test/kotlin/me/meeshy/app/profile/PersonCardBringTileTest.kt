@@ -95,4 +95,12 @@ class PersonCardBringTileTest {
         assertThat(gateway.sends).isEqualTo(0)
         assertThat(compose.onAllNodesWithText("Léo", substring = true).fetchSemanticsNodes()).isNotEmpty()
     }
+
+    @Test
+    fun `sur la fiche de la carte, un Bring epuise est absent, sans cadenas (#22681)`() {
+        show(Gateway(BringAvailability("u2", available = true, perDay = 3, remainingToday = 0)))
+
+        assertThat(tile).isNull()
+        assertThat(compose.onAllNodesWithText("Bring", useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
+    }
 }

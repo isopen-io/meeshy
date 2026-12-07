@@ -28,6 +28,9 @@ import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.relation.CirclePerson
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.RelationLink
+import me.meeshy.sdk.model.relation.SharedLocationRequestBody
+import me.meeshy.sdk.model.relation.SharedLocationRequestKind
+import me.meeshy.sdk.model.relation.SharedLocationRequestOutcome
 import me.meeshy.sdk.model.relation.RelationLinkWire
 import me.meeshy.sdk.model.relation.RelationRaiseGate
 import me.meeshy.sdk.model.relation.RelationRitualBody
@@ -94,6 +97,13 @@ interface CirclesGateway {
      * disque, aucune requête), puis le profil des autres, borné. Un profil illisible laisse la personne ABSENTE.
      */
     suspend fun people(ids: List<String>): Map<String, CirclePerson>
+
+    /**
+     * Demande à [userId] de prolonger son partage ou de le rouvrir (#19204, #22646) ; ce qu'en a dit la passerelle (#22679,
+     * iso `requestSharedLocation`). Par défaut rien ne part : seul le dépôt réel parle à la passerelle.
+     */
+    suspend fun requestLocation(userId: String, kind: SharedLocationRequestKind): SharedLocationRequestOutcome =
+        SharedLocationRequestOutcome.FAILED
 }
 
 @Singleton
@@ -164,6 +174,12 @@ class RelationsRepository internal constructor(
         consents: RelationRitualConsents?,
     ): NetworkResult<RelationRitualStep> =
         apiCall { api.ritual(userId, RelationRitualBody(phase = phase.wire, token = token, consents = consents)) }
+
+    override suspend fun requestLocation(userId: String, kind: SharedLocationRequestKind): SharedLocationRequestOutcome =
+        when (val served = apiCall { api.requestLocation(userId, SharedLocationRequestBody(kind.wire)) }) {
+            is NetworkResult.Success -> SharedLocationRequestOutcome.SENT
+            is NetworkResult.Failure -> SharedLocationRequestOutcome.of(served.error.httpStatus)
+        }
 
     override suspend fun lower(userId: String, level: RelationLevel): NetworkResult<RelationLink> {
         val ticket = cache.ticket()
