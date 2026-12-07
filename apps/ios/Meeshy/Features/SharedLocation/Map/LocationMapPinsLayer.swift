@@ -131,9 +131,22 @@ struct LocationMapPinsLayer: View {
         let precision = Self.precision(of: pin, viewport: viewport)
         let lift = precision.radius == 0 ? (MeeshyMapPinRecipe.defaultDiameter + MeeshyMapPinRecipe.tipSide) / 2 : 0
         let freshness = Self.freshness(of: pin, isOffline: isOffline)
-        let label = Self.label(of: pin)
-        return MeeshyMapPin(
-            label: freshness == .lastKnown ? "\(label), \(LocationMapCopy.lastKnownPosition)" : label,
+        let stamp = Self.lastKnownStamp(of: pin, isOffline: isOffline)
+        return ZStack {
+            pinBody(pin, precision: precision, freshness: freshness, stamp: stamp)
+                .position(x: point.x, y: point.y - CGFloat(lift))
+            if let stamp {
+                let drop = Self.stampDrop(precision: precision, isSelected: pin.id == selectedId)
+                LocationMapPinStamp(text: stamp)
+                    .position(x: point.x, y: point.y + CGFloat(drop))
+            }
+        }
+    }
+
+    private func pinBody(_ pin: SharedLocationPin, precision: MeeshyMapPinPrecision, freshness: LocationMapPinFreshness,
+                         stamp: String?) -> some View {
+        MeeshyMapPin(
+            label: Self.spoken(Self.label(of: pin), freshness: freshness, stamp: stamp),
             tint: LocationMapTint.color(for: pin.circle),
             precision: precision,
             isLive: freshness == .live,
@@ -150,7 +163,6 @@ struct LocationMapPinsLayer: View {
             below: { EmptyView() }
         )
         .modifier(PinTalkie(sender: talkie, pin: pin, onHold: { holding in heldAt = holding ? .distantFuture : Date() }))
-        .position(x: point.x, y: point.y - CGFloat(lift))
     }
 
     /// Le point de présence, et par-dessus l'avatar ce que vit la personne (#19885). L'épingle découpe son contenu en
@@ -218,6 +230,26 @@ struct LocationMapPinsLayer: View {
         return isLive(pin, now: now) ? .live : .settled
     }
 
+    /// Hors ligne, l'épingle dit depuis quand sa position est la dernière connue (#22662, vue E2 : « épingles grisées
+    /// datées ») : « il y a 7 min », puis l'heure. En ligne, rien.
+    static func lastKnownStamp(of pin: SharedLocationPin, isOffline: Bool, now: Date = Date()) -> String? {
+        guard freshness(of: pin, isOffline: isOffline, now: now) == .lastKnown else { return nil }
+        return ProfileWhereStamp.of(pin.updatedAt, now: now)?.text(now: now)
+    }
+
+    /// Ce que le lecteur d'écran dit d'une épingle : son nom, et hors ligne sa dernière position connue et son âge.
+    static func spoken(_ label: String, freshness: LocationMapPinFreshness, stamp: String?) -> String {
+        guard freshness == .lastKnown else { return label }
+        let lastKnown = "\(label), \(LocationMapCopy.lastKnownPosition)"
+        return stamp.map { "\(lastKnown) · \($0)" } ?? lastKnown
+    }
+
+    /// L'horodatage pend sous l'avatar : sous la pointe d'une épingle précise, sous l'avatar d'un disque flou.
+    static func stampDrop(precision: MeeshyMapPinPrecision, isSelected: Bool) -> Double {
+        let gap = Double(MeeshySpacing.xs) + LocationMapPinStamp.height / 2
+        return precision.radius == 0 ? gap : diameter(isSelected) / 2 + gap
+    }
+
     /// En direct : mise à jour depuis moins de deux minutes.
     static func isLive(_ pin: SharedLocationPin, now: Date = Date()) -> Bool {
         if case .live = SharedLocationFreshness(updatedAt: pin.updatedAt, now: now) { return true }
@@ -253,6 +285,26 @@ struct LocationMapPinAvatar: View {
 
 /// Le fond du badge d'une épingle, à la taille de l'avatar : vide pour l'épingle nue, l'avatar complet sinon — sans
 /// présence (l'épingle porte la sienne), sans geste (l'épingle porte le sien), muet (l'épingle se nomme elle-même).
+/// L'âge d'une dernière position connue, sous son épingle grisée (#22662) : une capsule de verre, muette au lecteur
+/// d'écran, qui entend l'âge dans le libellé de l'épingle.
+struct LocationMapPinStamp: View {
+    let text: String
+
+    static let height: Double = 22
+
+    var body: some View {
+        Text(verbatim: text)
+            .meeshyScaledFont(MeeshyFont.footnoteSize, weight: .bold)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, MeeshySpacing.smPlus)
+            .frame(height: CGFloat(Self.height))
+            .meeshyGlass(in: Capsule(), tone: .theme)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 private struct LocationMapPinDressedFace: View {
     let pin: SharedLocationPin
     let diameter: CGFloat
