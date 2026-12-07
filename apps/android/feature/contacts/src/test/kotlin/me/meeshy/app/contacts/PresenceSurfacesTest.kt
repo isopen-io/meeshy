@@ -2,6 +2,7 @@ package me.meeshy.app.contacts
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import io.mockk.every
 import io.mockk.mockk
@@ -93,6 +94,25 @@ class PresenceSurfacesTest {
         show { FriendRow(friend = friend, moodEmoji = null, onClick = {}) }
 
         assertNoDot()
+    }
+
+    @Test
+    fun `mes amis - le filtre En ligne compte la presence que la ligne affiche (v3 M1)`() {
+        // Servie il y a dix secondes à l'horloge du magasin : la ligne porte le point vert, donc « En ligne » la compte —
+        // quelle que soit l'horloge murale de l'appareil.
+        val friend = FriendRequestUser(id = "u1", username = "alice", isOnline = false, lastActiveAt = iso(nowMillis - 10_000))
+        show {
+            FriendsContent(
+                requests = RequestsUiState(received = RequestsListState(synced = true), sent = RequestsListState(synced = true)),
+                discover = DiscoverUiState(isShowingSuggestions = true),
+                inviteOpen = false,
+                actions = FriendsTabActions(),
+                friends = listOf(friend),
+            )
+        }
+
+        assertDot(PresenceState.ONLINE)
+        compose.onNodeWithContentDescription("Online, 1").assertExists()
     }
 
     @Test

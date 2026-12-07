@@ -230,7 +230,7 @@ private const val CLOCK_TICK_MILLIS = 30_000L
 
 /** The shared wall clock of the roster: last-seen captions age without any new event. */
 @Composable
-private fun rememberClockMillis(active: Boolean): State<Long> =
+internal fun rememberClockMillis(active: Boolean): State<Long> =
     produceState(System.currentTimeMillis(), active) {
         while (active) {
             delay(CLOCK_TICK_MILLIS)

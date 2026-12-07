@@ -258,7 +258,8 @@ internal fun FriendsContent(
     var railUsed by remember { mutableStateOf(false) }
     KeepListOnTopUntilDragged(listState, released = railUsed)
     var filterKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val now = remember(friends) { System.currentTimeMillis() }
+    // L'horloge de « Mes amis » : la présence (« En ligne n ») et la dernière activité se relisent à chacun de ses battements.
+    val now by rememberClockMillis(active = true)
     val listing = rememberFriendsListing(
         friends = sections.friends,
         stored = order,

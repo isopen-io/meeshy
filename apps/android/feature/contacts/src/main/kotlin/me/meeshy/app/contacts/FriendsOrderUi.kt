@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.PresenceState
 import me.meeshy.sdk.model.friend.FriendsFilter
 import me.meeshy.sdk.model.friend.FriendsFilterChip
 import me.meeshy.sdk.model.friend.FriendsFilters
@@ -33,7 +34,9 @@ import me.meeshy.sdk.model.friend.FriendsOrderChoice
 import me.meeshy.sdk.model.friend.FriendsOrderFacts
 import me.meeshy.sdk.model.friend.FriendsOrderKey
 import me.meeshy.sdk.model.friend.orderFacts
+import me.meeshy.sdk.model.friend.servedPresence
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.ui.component.LocalPresenceStore
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.kit.MeeshyBadgeCount
 import me.meeshy.ui.component.kit.MeeshyChip
@@ -120,6 +123,7 @@ internal class FriendsListing(
 /**
  * [headed] : la section Amis est seule à l'écran (les en-têtes et les filtres n'existent qu'alors). [leading] : les
  * éléments de la liste paresseuse avant le premier ami. Pendant une recherche l'ordre remis reste, sans filtre.
+ * [nowMillis] : l'horloge de l'écran ; la présence et la dernière activité se relisent à chacun de ses battements.
  */
 @Composable
 internal fun rememberFriendsListing(
@@ -132,11 +136,21 @@ internal fun rememberFriendsListing(
     nowMillis: Long,
 ): FriendsListing {
     val signals = LocalFriendRowSignals.current
+    val presence = LocalPresenceStore.current
     val locale = LocalConfiguration.current.locales[0]
-    return remember(friends, signals, stored, filterKey, headed, isSearching, leading, locale, nowMillis) {
+    return remember(friends, signals, presence, stored, filterKey, headed, isSearching, leading, locale, nowMillis) {
         val known = HashMap<String, FriendsOrderFacts>(friends.size)
         val facts: (FriendRequestUser) -> FriendsOrderFacts = { friend ->
-            known.getOrPut(friend.id) { friend.orderFacts(signals, nowMillis) }
+            known.getOrPut(friend.id) {
+                val read = friend.orderFacts(signals, nowMillis)
+                // « En ligne » est l'état que la ligne AFFICHE : la carte vivante des présences quand elle existe (le point
+                // vert de la ligne en vient), ce que la ligne a servi sinon.
+                if (presence == null) {
+                    read
+                } else {
+                    read.copy(online = presence.currentStateOf(friend.id, friend.servedPresence()) == PresenceState.ONLINE)
+                }
+            }
         }
         val available = FriendsOrder.available(friends, facts)
         val choice = FriendsOrder.resolve(stored, available)
