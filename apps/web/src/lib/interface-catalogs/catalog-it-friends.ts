@@ -9,7 +9,7 @@ const itFriends = {
   'friends.door.requests.one': 'Amici, {count} richiesta ricevuta',
   'friends.door.requests.other': 'Amici, {count} richieste ricevute',
   'friends.door.duo.invited': ', un invito in duo',
-  'friends.door.duo.play': ', il tuo duo ti aspetta',
+  'friends.door.circles': ', in attesa nelle tue cerchie: {levels}',
   'list.header.map': 'Mappa degli amici',
   'feed.header.map': 'Mappa delle pubblicazioni',
   'friends.back': 'Torna agli amici',
