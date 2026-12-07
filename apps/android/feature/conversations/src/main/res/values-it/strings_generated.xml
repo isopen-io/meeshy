@@ -24,12 +24,10 @@
     <string name="conversations_action_lock">Blocca con codice</string>
     <string name="conversations_action_mark_read">Segna come letto</string>
     <string name="conversations_action_mentions_only">Solo menzioni</string>
-    <string name="conversations_action_mute">Muto</string>
     <string name="conversations_action_pin">Fissa</string>
     <string name="conversations_action_tags">Tag</string>
     <string name="conversations_action_unarchive">Rimuovi dall\'archivio</string>
     <string name="conversations_action_unlock">Sblocca</string>
-    <string name="conversations_action_unmute">Riattiva audio</string>
     <string name="conversations_action_unpin">Rimuovi dai fissati</string>
     <string name="conversations_create_share_link">Crea un link di condivisione</string>
     <string name="conversations_delete_for_all_confirm_button">Elimina per tutti</string>
