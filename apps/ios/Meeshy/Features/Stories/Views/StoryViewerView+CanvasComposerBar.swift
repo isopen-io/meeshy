@@ -113,12 +113,7 @@ struct StoryComposerBarView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            MentionSuggestionOverlay(controller: mentionController, accentColor: composerAccent) { candidate in
-                commentText = mentionController.insertMention(candidate, into: commentText)
-            }
-            composerBar
-        }
+        composerBar
         .adaptiveOnChange(of: privateReplyLink.reply.wrappedValue) { _, reply in raiseForPrivateReply(reply) }
         .adaptiveOnChange(of: storyId) { _, _ in privateReplyLink.reply.wrappedValue = nil }
     }
@@ -263,6 +258,7 @@ struct StoryComposerBarView: View {
                 // No-op : `playbackCauses` range chaque état de l'UI (#9821)
             },
             focusTrigger: $composerFocusTrigger,
+            mentionSource: .writing(into: $commentText, controller: mentionController),
             // #6587 — `onRecordingChange` RETIRÉ : déclaré, affecté, jamais
             // invoqué par la barre. Le câbler écraserait `isComposerEngaged`
             // à false en fin d'enregistrement et relâcherait une pause posée
