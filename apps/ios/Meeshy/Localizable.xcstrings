@@ -406481,43 +406481,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تُرسَل المدينة فقط، وليس موقعك الدقيق، وفقط إذا كان الوصول ممنوحًا مسبقًا."
+            "value": "تُرسَل المدينة فقط، وليس موقعك الدقيق أبدًا."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur die Stadt, nie dein genauer Standort, nur bei bereits erlaubtem Zugriff."
+            "value": "Nur die Stadt wird gesendet, nie dein genauer Standort."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only the city is sent, never your exact location, if access is already granted."
+            "value": "Only the city is sent, never your exact location."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo la ciudad, nunca tu ubicación exacta, si ya concediste el acceso."
+            "value": "Solo se envía la ciudad, nunca tu ubicación exacta."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seule la ville, jamais votre position précise, si l'accès est déjà accordé."
+            "value": "Seule la ville part, jamais votre position précise."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo la città, mai la tua posizione esatta, se l'accesso è già concesso."
+            "value": "Viene inviata solo la città, mai la tua posizione esatta."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Só a cidade, nunca sua localização exata, se o acesso já foi permitido."
+            "value": "Só a cidade é enviada, nunca sua localização exata."
           }
         }
       }
@@ -407280,43 +407280,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "انتهت صلاحية هذا السؤال"
+            "value": "هذا الطلب لم يعد موجودًا"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Frage ist abgelaufen"
+            "value": "Diese Anfrage gibt es nicht mehr"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This question has expired"
+            "value": "This request no longer exists"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta pregunta ha caducado"
+            "value": "Esta solicitud ya no existe"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cette demande a expiré"
+            "value": "Cette demande n'existe plus"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questa domanda è scaduta"
+            "value": "Questa richiesta non esiste più"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta pergunta expirou"
+            "value": "Este pedido não existe mais"
           }
         }
       }

@@ -22,6 +22,27 @@ final class ProfileHeroSignalsTests: XCTestCase {
         XCTAssertFalse(header.contains("ProfileAvatarListening("), "l'écoute passe par les signes, un seul site")
     }
 
+    /// La batterie se pose EN HAUT À GAUCHE par-dessus le grand avatar, comme sur tous les avatars (spec « Tu as la
+    /// charge ? » § 3) — jamais à côté de lui avec l'écoute.
+    func test_theHero_putsTheBatteryTopLeadingOverTheAvatar_notBesideIt() throws {
+        let header = try source("Profile/UserProfileSheet+Header.swift")
+        let badge = try XCTUnwrap(header.range(of: "ProfileHeroBatteryBadge("), "la fiche ne pose pas sa batterie")
+        let before = header[..<badge.lowerBound].suffix(80)
+        XCTAssertTrue(before.contains(".overlay(alignment: .topLeading)"))
+
+        let signals = try source("Profile/ProfileHeroSignals.swift")
+        let besideAvatar = try XCTUnwrap(signals.components(separatedBy: "struct ProfileHeroSignals: View").dropFirst().first?
+            .components(separatedBy: "struct ProfileHeroBatteryBadge").first)
+        XCTAssertFalse(besideAvatar.contains("ProfileBatteryLive("), "la batterie a quitté la ligne des signes")
+    }
+
+    func test_batteryBadge_isReadableOnTheLargeAvatar_andBounded() {
+        XCTAssertTrue(MeeshyBatteryLevelIcon.showsNumber(height: ProfileHeroBatteryBadge.iconHeight(avatarSize: 120)))
+        XCTAssertLessThanOrEqual(ProfileHeroBatteryBadge.capsuleHeight(avatarSize: 400), 30)
+        XCTAssertGreaterThanOrEqual(ProfileHeroBatteryBadge.capsuleHeight(avatarSize: 10), 14)
+        XCTAssertLessThan(ProfileHeroBatteryBadge.offset(avatarSize: 120).width, 0, "à cheval sur le coin haut gauche")
+    }
+
     /// Repliée, l'écoute est une icône : la note et l'égaliseur, sans texte ; le toucher la déplie sur ce qui est
     /// écouté.
     func test_listening_isAnIconUntilExpanded() throws {

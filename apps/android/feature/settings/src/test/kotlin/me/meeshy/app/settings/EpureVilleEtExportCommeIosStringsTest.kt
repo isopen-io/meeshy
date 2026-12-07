@@ -21,8 +21,8 @@ class EpureVilleEtExportCommeIosStringsTest {
 
     @Test
     fun `the city attached to publications says its rule at rest in the words of iOS`() {
-        val rule = fr("settings_privacy_attach_city_to_publications_subtitle")
-        assertThat(rule).isEqualTo("Seule la ville, jamais votre position précise, si l'accès est déjà accordé.")
+        val rule = fr("settings_privacy_attach_city_to_publications_summary")
+        assertThat(rule).isEqualTo("Seule la ville part, jamais votre position précise.")
         assertThat(rule.length).isAtMost(80)
     }
 
