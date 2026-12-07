@@ -39,7 +39,7 @@
    - La puce active est ramenée dans le champ à l'apparition et à chaque changement : iOS `packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyChipRow.swift:168`, Android `apps/android/sdk-ui/src/main/kotlin/me/meeshy/ui/component/kit/MeeshyChipRow.kt:162`, web `apps/web/src/components/kit/meeshy-chip-row.tsx:312`. `revealsSelection` reste à sa valeur par défaut.
    - Sous « réduire les animations », le retour dans le champ est immédiat (`packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyChipRow.swift:170`).
 9. **La recherche remplace les sections.** C'est ce que le code de la vue Amis fait déjà, sur les trois plateformes.
-   - À partir de deux caractères, les résultats prennent la place des sections : iOS `apps/ios/Meeshy/Features/Contacts/PeopleDiscoveryView.swift:162` et `apps/ios/Meeshy/Features/Contacts/DiscoverViewModel.swift:29`, web `apps/web/src/routes/discover.tsx:560`, Android `apps/android/feature/contacts/src/main/kotlin/me/meeshy/app/contacts/FriendsTab.kt:231`.
+   - À partir de deux caractères, les résultats prennent la place des sections : iOS `apps/ios/Meeshy/Features/Contacts/PeopleDiscoveryView.swift:162` et `apps/ios/Meeshy/Features/Contacts/DiscoverViewModel.swift:29`, web `apps/web/src/routes/discover.tsx:560`, Android `apps/android/feature/contacts/src/main/kotlin/me/meeshy/app/contacts/FriendsTab.kt:237`.
    - La recherche ne filtre donc pas dans la puce courante : elle porte sur toute la vue.
    - Effacer la recherche rend les sections, avec la puce qui était active.
 10. **La sélection est gardée au retour dans la vue, et remise à sa puce d'ouverture à une nouvelle ouverture** (« Tout », ou celle que la vue nomme : loi 2).
