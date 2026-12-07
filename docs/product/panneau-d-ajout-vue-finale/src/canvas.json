@@ -43,6 +43,38 @@
       "w": 1760,
       "x": 1840,
       "y": 3345
+    },
+    "Setup-1.dc.html": {
+      "x": 0,
+      "y": 6245,
+      "w": 1760,
+      "h": 1140,
+      "title": "Kernel · créer, étapes 0 à 3",
+      "is_interactive": true
+    },
+    "Setup-2.dc.html": {
+      "x": 1840,
+      "y": 6245,
+      "w": 1760,
+      "h": 1140,
+      "title": "Kernel · créer, étapes 4, 5, fin et erreur",
+      "is_interactive": true
+    },
+    "Config-1.dc.html": {
+      "x": 0,
+      "y": 7505,
+      "w": 1760,
+      "h": 1140,
+      "title": "Kernel · réglages et changement de code",
+      "is_interactive": true
+    },
+    "Config-2.dc.html": {
+      "x": 1840,
+      "y": 7505,
+      "w": 2190,
+      "h": 1140,
+      "title": "Kernel · codes de catégorie et appareils",
+      "is_interactive": true
     }
   },
   "createdOnFiles": {
@@ -69,7 +101,11 @@
     "Meeshy-Kernel.dc.html",
     "Scene-Ajout.dc.html",
     "Fusion.dc.html",
-    "Garder-Kernel.dc.html"
+    "Garder-Kernel.dc.html",
+    "Setup-1.dc.html",
+    "Setup-2.dc.html",
+    "Config-1.dc.html",
+    "Config-2.dc.html"
   ],
   "pages": [],
   "title": "Panneau d'ajout et Kernel — vue finale iOS"

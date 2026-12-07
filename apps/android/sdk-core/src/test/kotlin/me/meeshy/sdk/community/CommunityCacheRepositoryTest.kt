@@ -16,6 +16,7 @@ import me.meeshy.sdk.cache.store.FakeClock
 import me.meeshy.sdk.cache.store.inMemoryDatabase
 import me.meeshy.sdk.model.ApiCommunity
 import me.meeshy.sdk.model.ApiCommunityMember
+import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.CommunityDeletedEvent
 import me.meeshy.sdk.model.CommunityJoinRequestDecidedEvent
@@ -25,6 +26,8 @@ import me.meeshy.sdk.model.MemberRole
 import me.meeshy.sdk.model.ContentFetchFailure
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.api.CommunityApi
+import me.meeshy.sdk.post.UserPostsCacheRepository
+import me.meeshy.sdk.post.UserPostsSnapshot
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -45,7 +48,12 @@ class CommunityCacheRepositoryTest {
 
     private fun cache() = KeyedJsonCache(db.keyedJsonCacheDao(), clock)
 
-    private fun repository() = CommunityCacheRepository(CommunityRepository(api), cache(), clock)
+    private fun posts() = UserPostsCacheRepository(db.profileStatsCacheDao(), clock)
+
+    private fun repository() = CommunityCacheRepository(CommunityRepository(api), cache(), clock, posts())
+
+    private suspend fun holdPosts(communityId: String) =
+        posts().persistCommunity(communityId, UserPostsSnapshot(listOf(ApiPost(id = "p-$communityId"))), ticket = null)
 
     private fun community(id: String) = ApiCommunity(id = id, name = "Com $id")
 
@@ -128,6 +136,16 @@ class CommunityCacheRepositoryTest {
 
         assertThat(c.get("community:detail", "c1", ApiCommunity.serializer())).isNull()
         assertThat(c.get("community:detail", "c2", ApiCommunity.serializer())).isNotNull()
+    }
+
+    @Test fun `forget oublie aussi les publications de la communaute, et seulement elles`() = runTest {
+        holdPosts("c1")
+        holdPosts("c2")
+
+        repository().forget("c1")
+
+        assertThat(posts().cachedCommunity("c1")).isEqualTo(CacheResult.Empty)
+        assertThat(posts().cachedCommunity("c2")).isInstanceOf(CacheResult.Fresh::class.java)
     }
 
 
@@ -241,6 +259,25 @@ class CommunityCacheRepositoryTest {
         assertThat(cache().get("community:members", "c1", membersSerializer)).isNull()
         assertThat(cache().get("community:channels", "c1", ListSerializer(me.meeshy.sdk.model.ApiConversation.serializer()))).isNull()
         assertThat(cache().get("community:list", "page0", pageSerializer)!!.value.map { it.id }).containsExactly("c0")
+    }
+
+    @Test fun `le lecteur retire d une communaute privee n en garde pas les publications`() = runTest {
+        cache().put("community:detail", "c1", community("c1").copy(isPrivate = true, members = listOf(line("me"))), ApiCommunity.serializer(), null)
+        holdPosts("c1")
+        coEvery { api.list(any(), any(), any()) } returns listResponse("c0")
+
+        repository().applyMemberChange(memberChange("me", null, memberCount = 1), viewerId = "me")
+
+        assertThat(posts().cachedCommunity("c1")).isEqualTo(CacheResult.Empty)
+    }
+
+    @Test fun `un tiers qui quitte une communaute privee ne fait rien oublier des publications`() = runTest {
+        cache().put("community:detail", "c1", community("c1").copy(isPrivate = true, members = listOf(line("me"))), ApiCommunity.serializer(), null)
+        holdPosts("c1")
+
+        repository().applyMemberChange(memberChange("u2", null, memberCount = 1), viewerId = "me")
+
+        assertThat(posts().cachedCommunity("c1")).isInstanceOf(CacheResult.Fresh::class.java)
     }
 
     @Test fun `le lecteur qui quitte une communaute publique garde la liste des membres, sans sa ligne`() = runTest {

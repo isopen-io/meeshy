@@ -25,6 +25,7 @@ import me.meeshy.sdk.model.ContentFetchFailure
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.toContentFetchFailure
+import me.meeshy.sdk.post.UserPostsCacheRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import me.meeshy.sdk.session.AccountFence
@@ -40,10 +41,11 @@ class CommunityCacheRepository(
     private val repository: CommunityRepository,
     private val cache: KeyedJsonCache,
     private val clock: CacheClock,
+    private val posts: UserPostsCacheRepository,
 ) {
     @Inject
-    constructor(repository: CommunityRepository, dao: KeyedJsonCacheDao, fence: AccountFence) :
-        this(repository, KeyedJsonCache(dao, fence = fence), SystemCacheClock)
+    constructor(repository: CommunityRepository, dao: KeyedJsonCacheDao, fence: AccountFence, posts: UserPostsCacheRepository) :
+        this(repository, KeyedJsonCache(dao, fence = fence), SystemCacheClock, posts)
 
     fun list(onError: (Throwable) -> Unit = {}): Flow<CacheResult<List<ApiCommunity>>> =
         listSource().results(CachePolicy.Communities, clock, onError)
@@ -95,7 +97,7 @@ class CommunityCacheRepository(
      * ne porte pas le profil, et la relecture repasse par les gardes de la passerelle).
      *
      * Le LECTEUR qui entre ou sort relit sa liste de communautés. Sorti d'une communauté PRIVÉE, il
-     * n'en garde ni les membres ni les channels : la passerelle ne les lui servirait plus.
+     * n'en garde ni les membres, ni les channels, ni les publications : la passerelle ne les lui servirait plus.
      */
     suspend fun applyMemberChange(change: CommunityMemberChange, viewerId: String?) {
         val ticket = cache.ticket()
@@ -114,6 +116,7 @@ class CommunityCacheRepository(
         if (viewerLeftPrivate) {
             cache.clear(MEMBERS_NAMESPACE, change.communityId)
             cache.clear(CHANNELS_NAMESPACE, change.communityId)
+            posts.forgetCommunity(change.communityId)
         } else {
             applyToMembers(change, ticket)
         }
@@ -160,11 +163,15 @@ class CommunityCacheRepository(
         }
     }
 
-    /** Efface la fiche, les membres et les channels d'une communauté (retrait, sortie, suppression). */
+    /**
+     * Efface la fiche, les membres, les channels et les publications d'une communauté (retrait, sortie,
+     * suppression, refus de lecture) : rien d'elle ne reste lisible hors ligne (#22353).
+     */
     suspend fun forget(communityId: String) {
         cache.clear(DETAIL_NAMESPACE, communityId)
         cache.clear(MEMBERS_NAMESPACE, communityId)
         cache.clear(CHANNELS_NAMESPACE, communityId)
+        posts.forgetCommunity(communityId)
     }
 
     /** La frontière de compte : rien d'un compte ne survit chez le suivant. */

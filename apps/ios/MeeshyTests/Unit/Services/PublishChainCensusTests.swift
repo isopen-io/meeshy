@@ -247,7 +247,11 @@ final class PublishChainCensusTests: XCTestCase {
         // de l'onglet Publications) → `PublishIntent.document` →
         // `enqueuePostMedia` → `CreatePostPayload.communityId`, recopié par
         // `withUploadedMedia`.
-        XCTAssertEqual(champs(voieEnLigne()).count, 20,
+        // **21 depuis le 2026-12-06 : `originPosition`** (la ville d'origine, #22373). Il traverse la voie
+        // DURABLE : `PublicationOriginLocator.cachedOrigin()` le relève sans attente à la mise en file, le
+        // dispatcher le recopie (`OutboxDispatcher+Publications`, `PublicationOriginRule.resolved`) et, si la
+        // ligne n'en portait pas (médias, lignes anciennes), le relève au départ. `CreatePostBody.originPosition`.
+        XCTAssertEqual(champs(voieEnLigne()).count, 21,
                        "`CreatePostRequest` (voie EN LIGNE) a changé de taille — ce champ neuf "
                        + "traverse-t-il la voie DURABLE ?")
         // 17 depuis le 2026-09-05 : `mediaAlt`. Il ne NAÎT pas ici — il vient
@@ -282,7 +286,9 @@ final class PublishChainCensusTests: XCTestCase {
         // l'envoi. Et en amont de la file, le brouillon rouvert le relit de
         // `ComposerAutosaveSnapshot` : sans lui, « Rouvrir en brouillon »
         // republiait ouvert sous un nouvel identifiant.
-        XCTAssertEqual(champs(voieDurable()).count, 20,
+        // **21 depuis le 2026-12-06 : `originPosition`** — la réponse est la même que celle de la voie en ligne
+        // juste au-dessus : il vient de la mise en file (`cachedOrigin`) ou du départ (dispatcher), jamais d'ici.
+        XCTAssertEqual(champs(voieDurable()).count, 21,
                        "`CreatePostBody` (voie DURABLE) a changé de taille — ce champ neuf "
                        + "vient-il des quatre maillons amont, ou naît-il ici ?")
     }

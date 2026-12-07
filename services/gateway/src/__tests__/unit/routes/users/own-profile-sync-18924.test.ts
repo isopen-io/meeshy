@@ -235,6 +235,9 @@ describe('#18924 — la charge PROPRE de mon profil : l’instantané de ce que 
         avatar: null,
         banner: null,
         profileAccentColor: '#FF2E63',
+        bio: '',
+        city: 'Lyon',
+        cityCircle: null,
       },
     });
     expect(profileUpdatedEventDataSchema.parse(payload)).toEqual(payload);
@@ -251,15 +254,15 @@ describe('#18924 — la charge PROPRE de mon profil : l’instantané de ce que 
   });
 });
 
-describe('#18924 — « a changé » : la ligne écrite comparée à la ligne lue AVANT l’écriture, sur les dix champs de l’instantané', () => {
+describe('#18924 — « a changé » : la ligne écrite comparée à la ligne lue AVANT l’écriture, sur les champs de l’instantané', () => {
   it.each(OWN_PROFILE_FIELDS.map((field) => [field]))('un %s différent est un changement', (field) => {
     expect(ownProfileSnapshotChanged(aliceRow(), aliceRow({ [field]: 'autre-valeur' }))).toBe(true);
   });
 
-  it('les dix champs identiques ne sont pas un changement, quoi que la ligne porte d’autre — et un champ absent vaut null', () => {
+  it('les champs identiques ne sont pas un changement, quoi que la ligne porte d’autre — et un champ absent vaut null', () => {
     const { regionalLanguage: _absent, ...withoutRegional } = aliceRow();
 
-    expect(ownProfileSnapshotChanged(aliceRow(), aliceRow({ bio: 'Nouvelle bio', city: 'Paris', updatedAt: new Date() }))).toBe(false);
+    expect(ownProfileSnapshotChanged(aliceRow(), aliceRow({ deviceLocale: 'en', isOnline: false, updatedAt: new Date() }))).toBe(false);
     expect(ownProfileSnapshotChanged(withoutRegional, aliceRow())).toBe(false);
   });
 
@@ -311,7 +314,7 @@ describe('#18924 — PATCH /users/me : une AUTRE socket du compte reçoit le cha
     await app.close();
   });
 
-  it('une bio seule ne touche aucun champ de l’instantané : rien n’est diffusé', async () => {
+  it('une bio change l’instantané (#19399) : l’autre appareil la reçoit', async () => {
     const { io, clients } = await liveSockets([ALICE, ALICE]);
     const [, aliceOther] = clients;
     const aliceReceived = recordProfileUpdates(aliceOther!);
@@ -321,7 +324,7 @@ describe('#18924 — PATCH /users/me : une AUTRE socket du compte reçoit le cha
 
     expect(res.statusCode).toBe(200);
     await settle(150);
-    expect(aliceReceived()).toEqual([]);
+    expect(aliceReceived().map((event) => event.profile.bio)).toEqual(['Bonjour']);
     await app.close();
   });
 
@@ -351,16 +354,16 @@ describe('#18924 — PATCH /users/me : une AUTRE socket du compte reçoit le cha
 });
 
 describe('#18924 — PATCH /users/me ne diffuse que ce qui a CHANGÉ : la ligne lue avant l’écriture fait foi', () => {
-  it('le corps de l’iOS publié — prénom, nom et nom affiché renvoyés INCHANGÉS, et une bio — ne diffuse rien', async () => {
+  it('le corps de l’iOS publié — prénom, nom, nom affiché et bio renvoyés INCHANGÉS — ne diffuse rien', async () => {
     const { io, clients } = await liveSockets([ALICE, ALICE]);
     const [, aliceOther] = clients;
     const aliceReceived = recordProfileUpdates(aliceOther!);
-    const { app } = await buildApp({ route: updateUserProfile, served: aliceRow({ bio: 'Nouvelle bio' }), io });
+    const { app } = await buildApp({ route: updateUserProfile, served: aliceRow(), io });
 
     const res = await app.inject({
       method: 'PATCH',
       url: '/users/me',
-      payload: { firstName: 'Alice', lastName: 'Cooper', displayName: 'Alice Cooper', bio: 'Nouvelle bio' },
+      payload: { firstName: 'Alice', lastName: 'Cooper', displayName: 'Alice Cooper', bio: '' },
     });
 
     expect(res.statusCode).toBe(200);

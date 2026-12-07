@@ -95,12 +95,4 @@ final class ComposerActionSlotTests: XCTestCase {
         XCTAssertFalse(ComposerActionSlot.exceedsTextStickerLimit("un deux trois quatre cinq six sept"))
         XCTAssertTrue(ComposerActionSlot.exceedsTextStickerLimit("un deux trois quatre cinq six sept huit"))
     }
-
-    // MARK: - Les tuiles d'action du (+) (directive porteur 2026-09-25)
-
-    @MainActor
-    func test_lesTuilesDuPlus_sontReduitesDeVingtPourcent() {
-        XCTAssertEqual(ComposerDrawerTileGrid.tileDiameter, 46, "58 pt × 0,8, arrondi")
-        XCTAssertEqual(ComposerDrawerTileGrid.tileSpacing, 11, "14 pt × 0,8, arrondi")
-    }
 }

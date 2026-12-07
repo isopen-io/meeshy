@@ -175,6 +175,8 @@ export async function getUserByUsername(fastify: FastifyInstance) {
                 avatar: { type: 'string', nullable: true },
                 banner: { type: 'string', nullable: true },
                 bio: { type: 'string', nullable: true },
+                bioLanguage: publicProfileSchema.properties.bioLanguage,
+                bioTranslation: publicProfileSchema.properties.bioTranslation,
                 role: { type: 'string' },
                 isOnline: { type: ['boolean', 'null'] },
                 lastActiveAt: { type: 'string', format: 'date-time', nullable: true },

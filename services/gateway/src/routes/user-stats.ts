@@ -6,6 +6,7 @@ import { countAuthorContent, type ContentCountReader } from '../services/posts/a
 import type { CacheStore } from '../services/CacheStore';
 import { logError } from '../utils/logger.js';
 import { getBlockRelatedUserIds } from '../utils/blocking';
+import { defaultContentsSummaryReaders, readContentsSummary, type ContentsSummaryReaders } from './me/contents-summary';
 
 const ACHIEVEMENT_THRESHOLDS = {
   polyglotte: { field: 'languagesUsed', threshold: 5, icon: 'globe', color: '#3498DB' },
@@ -285,7 +286,50 @@ const metriqueDuSucces = (id: string): string =>
     ? ACHIEVEMENT_THRESHOLDS[id as AchievementKey].field
     : '';
 
-export async function userStatsRoutes(fastify: FastifyInstance) {
+/**
+ * « Mes contenus » dans MES statistiques (#19398, #19470) : les trois comptes
+ * sous les clés que l'iOS lit déjà (`UserStats.starredMessagesCount`,
+ * `bookmarksCount`, `packsCount`). Lus par les MÊMES lecteurs que
+ * `GET /users/me/contents/summary`, et seulement ici : `computeUserStats` sert
+ * aussi la fiche d'autrui (`/users/:userId/stats`, `?expand=stats`), qui ne
+ * les reçoit jamais.
+ *
+ * Une lecture qui échoue ne casse pas les statistiques et n'invente aucun
+ * zéro : les trois clés sont absentes, et la rangée garde son chevron.
+ */
+export type MeContentsCounts = {
+  readonly starredMessagesCount?: number;
+  readonly bookmarksCount?: number;
+  readonly packsCount?: number;
+};
+
+async function readMeContentsCounts(
+  fastify: FastifyInstance,
+  readers: () => ContentsSummaryReaders,
+  userId: string
+): Promise<MeContentsCounts> {
+  try {
+    const summary = await readContentsSummary(readers(), userId);
+    return {
+      starredMessagesCount: summary.starredMessages,
+      bookmarksCount: summary.bookmarkedPosts,
+      packsCount: summary.ownedPacks,
+    };
+  } catch (error) {
+    logError(fastify.log, 'Error reading my contents counts', error);
+    return {};
+  }
+}
+
+export type UserStatsRoutesOptions = {
+  readonly contents?: ContentsSummaryReaders;
+};
+
+export async function userStatsRoutes(fastify: FastifyInstance, options: UserStatsRoutesOptions = {}) {
+  // Construits à la première lecture, jamais à l'enregistrement : la route ne
+  // paie le magasin de cache et les vitrines que si quelqu'un la lit.
+  let contents = options.contents;
+  const contentsReaders = (): ContentsSummaryReaders => (contents ??= defaultContentsSummaryReaders(fastify));
 
   fastify.get(
     '/users/me/stats',
@@ -311,8 +355,11 @@ export async function userStatsRoutes(fastify: FastifyInstance) {
     async (request: FastifyRequest, reply: FastifyReply) => {
       try {
         const userId = request.user!.userId;
-        const stats = await computeUserStats(fastify.prisma, userId);
-        return { success: true, data: stats };
+        const [stats, counts] = await Promise.all([
+          computeUserStats(fastify.prisma, userId),
+          readMeContentsCounts(fastify, contentsReaders, userId),
+        ]);
+        return { success: true, data: { ...stats, ...counts } };
       } catch (error) {
         logError(fastify.log, 'Error fetching user stats', error);
         return sendInternalError(reply, 'Failed to fetch user stats');

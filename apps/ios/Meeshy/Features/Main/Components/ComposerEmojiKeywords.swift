@@ -1,0 +1,86 @@
+import Foundation
+
+/// **Les concepts courants d'une conversation, dans les sept langues de
+/// l'app** (fr, en, es, de, it, pt, ar) — #22483.
+///
+/// Les noms Unicode ne parlent qu'anglais : cette table porte ce qu'on écrit
+/// le plus souvent dans les autres langues. Chaque ligne : un emoji, puis ses
+/// mots, séparés par des espaces (accents et majuscules indifférents).
+nonisolated enum ComposerEmojiKeywords {
+    static let entries: [(emoji: String, words: String)] = [
+        ("🎂", "anniversaire birthday cumpleanos geburtstag compleanno aniversario ميلاد"),
+        ("🎉", "fete bravo felicitations party fiesta felicidades feier party festa parabens congrats حفلة مبروك"),
+        ("🥳", "fete party fiesta feier festa celebration celebrer"),
+        ("🍰", "gateau cake pastel kuchen torta bolo dessert كعكة"),
+        ("❤️", "amour aime love liebe amore amor cœur coeur heart herz cuore corazon coracao حب قلب"),
+        ("😍", "magnifique adorable beautiful hermoso wunderschon bellissimo lindo جميل"),
+        ("😘", "bisou bisous kiss beso kuss bacio beijo قبلة"),
+        ("🤗", "calin hug abrazo umarmung abbraccio abraco عناق"),
+        ("😂", "mdr lol haha ptdr jaja hahaha drole funny gracioso lustig divertente engracado kkk ههه"),
+        ("😊", "merci thanks gracias danke grazie obrigado obrigada شكرا"),
+        ("🙏", "svp stp please porfavor bitte perfavore favor priere pray رجاء"),
+        ("👍", "ok oui yes si ja sim daccord okay parfait perfect perfecto perfekt perfetto perfeito تمام نعم"),
+        ("👋", "salut bonjour coucou hello hi hola hallo ciao ola oi مرحبا اهلا"),
+        ("🌙", "bonsoir bonne nuit night noche nacht notte noite ليلة"),
+        ("😴", "dormir sommeil fatigue sleep tired dormir schlafen mude dormire stanco cansado نوم"),
+        ("☕", "cafe coffee kaffee caffe قهوة"),
+        ("🍕", "pizza"),
+        ("🍔", "burger hamburger"),
+        ("🍽️", "manger repas diner dejeuner eat lunch dinner comer essen mangiare pranzo cena almoco jantar اكل"),
+        ("🍷", "vin wine vino wein vinho نبيذ"),
+        ("🍺", "biere beer cerveza bier birra cerveja"),
+        ("🎁", "cadeau gift regalo geschenk presente هدية"),
+        ("🎄", "noel christmas navidad weihnachten natale natal"),
+        ("🎆", "nouvel newyear ano neujahr capodanno"),
+        ("✈️", "avion voyage vol plane flight travel viaje reise flugzeug viaggio aereo viagem aviao سفر طائرة"),
+        ("🚗", "voiture car coche auto macchina carro سيارة"),
+        ("🚆", "train tren zug treno trem قطار"),
+        ("🏠", "maison home casa haus zuhause بيت منزل"),
+        ("🏖️", "plage vacances beach vacation playa vacaciones strand urlaub spiaggia vacanze praia ferias شاطئ عطلة"),
+        ("☀️", "soleil sun sol sonne sole شمس"),
+        ("🌧️", "pluie rain lluvia regen pioggia chuva مطر"),
+        ("❄️", "neige snow nieve schnee neve ثلج"),
+        ("⚽", "foot football futbol fussball calcio futebol match كرة"),
+        ("🏀", "basket basketball baloncesto"),
+        ("🎵", "musique music musica musik chanson song cancion lied canzone cancao موسيقى"),
+        ("📞", "appelle appel call llamar anrufen chiamare ligar اتصل"),
+        ("📸", "photo photos foto fotos picture صورة"),
+        ("🎬", "film movie pelicula kino cinema"),
+        ("📚", "livre lire book libro buch lesen leggere livro ler كتاب"),
+        ("💼", "travail boulot bureau work trabajo arbeit lavoro trabalho عمل"),
+        ("🎓", "ecole diplome school escuela schule scuola escola examen exam مدرسة"),
+        ("💪", "courage force strong fuerza stark forte forca قوة"),
+        ("🔥", "feu fire fuego feuer fuoco fogo top نار"),
+        ("💯", "exactement exactly exacto genau esatto exatamente"),
+        ("😢", "triste sad traurig حزين"),
+        ("😭", "pleure pleurer cry llorar weinen piangere chorar بكاء"),
+        ("😡", "colere enerve angry enojado wutend arrabbiato bravo غضب"),
+        ("😱", "peur fear miedo angst paura medo خوف"),
+        ("😮", "wow waouh incroyable incredible increible unglaublich incredibile"),
+        ("🤔", "pense penser hmm think pensar denken pensare فكر"),
+        ("😅", "oups oops ups"),
+        ("😎", "cool genial super"),
+        ("🥰", "mignon cute lindo susse carino fofo"),
+        ("🤒", "malade sick enfermo krank malato doente مريض"),
+        ("💊", "medicament medicine medicina medizin remedio دواء"),
+        ("🏥", "hopital hospital krankenhaus ospedale مستشفى"),
+        ("👶", "bebe baby bambino طفل"),
+        ("🐶", "chien dog perro hund cane cachorro كلب"),
+        ("🐱", "chat cat gato katze gatto قطة"),
+        ("🌹", "rose rosa fleur flower flor blume fiore وردة"),
+        ("💍", "mariage marier wedding boda hochzeit matrimonio casamento زفاف"),
+        ("🛒", "courses shopping compras einkaufen spesa تسوق"),
+        ("💰", "argent money dinero geld soldi dinheiro مال"),
+        ("⏰", "heure retard late tarde spat ritardo atrasado وقت"),
+        ("🚀", "vite rapide fast rapido schnell veloce"),
+        ("✅", "fait done hecho erledigt fatto feito"),
+        ("❌", "non no nein nao لا"),
+        ("🍀", "chance luck suerte gluck fortuna sorte حظ"),
+        ("🏃", "courir sport run correr laufen correre رياضة"),
+        ("🎮", "jeu jouer game juego spiel gioco jogo لعبة"),
+    ]
+
+    static let index: [String: [String]] = entries.reduce(into: [String: [String]]()) { acc, entry in
+        ComposerTextEmojis.words(in: entry.words).forEach { acc[$0, default: []].append(entry.emoji) }
+    }
+}

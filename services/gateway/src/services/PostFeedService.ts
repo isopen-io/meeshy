@@ -945,6 +945,23 @@ export class PostFeedService {
     return loadCommunityFeed(this.prisma, { communityId, viewerUserId, ...(cursor !== undefined ? { cursor } : {}), limit, ...(reader !== undefined ? { reader } : {}) });
   }
 
+  /**
+   * La clause UNIQUE des publications enregistrées d'un titulaire (#19398) :
+   * la liste (`getBookmarks`) et le compte (`countBookmarks`) la composent ici,
+   * jamais chacune de son côté — un compte qui dérive de sa liste affiche 112
+   * là où l'écran en rend 109.
+   */
+  private async bookmarkScope(userId: string, separatedUserIds: ReadonlySet<string>) {
+    const audience = await viewerPostAudience(this.prisma, userId, this.cache, separatedUserIds);
+    return { userId, post: { is: { deletedAt: NOT_DELETED, AND: [audience] } } };
+  }
+
+  /** Le nombre de publications que `getBookmarks` servirait, tout curseur confondu (#19398). */
+  async countBookmarks(userId: string, reader?: WireReader): Promise<number> {
+    const served = await readerSeparatedFrom(this.prisma, userId, reader);
+    return this.prisma.postBookmark.count({ where: await this.bookmarkScope(userId, served.separatedUserIds) });
+  }
+
   async getBookmarks(userId: string, cursor?: string, limit: number = 20, reader?: WireReader) {
     const cursorData = cursor ? decodeCursor(cursor) : null;
 
@@ -952,8 +969,7 @@ export class PostFeedService {
     // fois, l'audience de la publication bouge (communauté quittée, ami retiré,
     // passage en PRIVATE, blocage). Posée dans la requête, la page reste pleine.
     const served = await readerSeparatedFrom(this.prisma, userId, reader);
-    const audience = await viewerPostAudience(this.prisma, userId, this.cache, served.separatedUserIds);
-    const where: any = { userId, post: { is: { deletedAt: NOT_DELETED, AND: [audience] } } };
+    const where: any = await this.bookmarkScope(userId, served.separatedUserIds);
 
     if (cursorData) {
       where.OR = [

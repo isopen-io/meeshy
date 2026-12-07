@@ -4,7 +4,6 @@ import me.meeshy.ui.icons.MeeshyIcons
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.IosShare
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -110,7 +108,6 @@ fun DataExportScreen(
                     .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
                 verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
             ) {
-                InfoCard()
                 FormatSection(selected = state.format, onSelect = viewModel::setFormat)
                 DataExportContentSection(
                     includeMessages = state.includeMessages,
@@ -192,33 +189,6 @@ private fun ExportButton(isExporting: Boolean, isComplete: Boolean, enabled: Boo
             stringResource(
                 if (isComplete) R.string.settings_data_export_button_done else R.string.data_export_button,
             ),
-        )
-    }
-}
-
-@Composable
-private fun InfoCard() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                MeeshyPalette.Indigo500.copy(alpha = 0.08f),
-                RoundedCornerShape(MeeshySpacing.md),
-            )
-            .border(
-                1.dp,
-                MeeshyPalette.Indigo500.copy(alpha = 0.3f),
-                RoundedCornerShape(MeeshySpacing.md),
-            )
-            .padding(MeeshySpacing.lg),
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.Shield, contentDescription = null, tint = MeeshyPalette.Indigo500)
-        Text(
-            text = stringResource(R.string.data_export_info_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MeeshyTheme.tokens.textPrimary,
         )
     }
 }

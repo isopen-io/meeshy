@@ -97,6 +97,9 @@ extension UniversalComposerBar {
                 // Gras, italique, souligné, barré (#7849, iOS 18+) : la colonne
                 // pose la barre de format AU-DESSUS de la rangée.
                 VStack(spacing: 0) {
+                    // La bande au-dessus du champ : mentions (#22484), emojis du texte (#22483), détail d'une protection (#22489).
+                    ComposerFieldBand(text: text, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
+                                      mentions: mentionSource, onInsertEmoji: insertAtCaret)
                     if showsFormatBar {
                         ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
                             .padding(.horizontal, MeeshySpacing.md)
@@ -112,6 +115,9 @@ extension UniversalComposerBar {
                         // the keyboard back (the field isn't focused then). When the keyboard is already up
                         // there is no overlay, so the TextField keeps its native tap-to-place-cursor behaviour.
                         textInputField
+                            .overlay(alignment: .bottomTrailing) { // (@) en verre, par-dessus un texte long (#22484)
+                                if mentionSource != nil { ComposerMentionDoor(tint: iconTint) { insertAtCaret("@"); focusTextField() } }
+                            }
                             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { recordQuickEmojiFieldWidth($0) }
                             .simultaneousGesture(TapGesture().onEnded { collapseQuickEmojiBand(after: .textTouched) })
                             .overlay {

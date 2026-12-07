@@ -1,12 +1,14 @@
 import XCTest
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
-/// Loi du panneau du (+) : QUELLES tuiles, dans QUEL ordre. L'ordre est celui
-/// du web (`composer-attachment-panel.tsx`) et de l'Android
-/// (`ComposerAttachmentLadder.kt`). Le sondage (#12640) se range entre Contact
-/// et Position. Une feature, une porte (#22113) : ni Caméra (l'angle de la
-/// plaque), ni Vocal (le micro du champ), ni Sticker, ni Emoji (leurs onglets).
+/// **Les neuf onglets du panneau d'ajout du (+)** (#22444, planche
+/// `panneau-d-ajout-vue-finale`, lois 2 et 3) : Récents · Galerie · Fichiers ·
+/// Stickers · Sondage · Position · Contact · Emoji · Meeshy, chacun servi
+/// seulement si l'hôte a câblé sa porte. L'ancien onglet « Plus » et ses tuiles
+/// ont disparu : chaque tuile est devenue un onglet (loi 2). Ni caméra (l'angle
+/// de la plaque), ni vocal (le micro du champ).
 final class ComposerAttachmentLadderTests: XCTestCase {
 
     private func makeOffer(
@@ -33,108 +35,150 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         )
     }
 
-    private func tiles(_ offer: ComposerAttachmentOffer) -> [ComposerAttachmentTileKind] {
-        ComposerAttachmentLadder.tiles(offer)
+    private func tabs(_ offer: ComposerAttachmentOffer) -> [ComposerDrawerTab] {
+        ComposerDrawerTabs.tabs(offer: offer)
     }
 
-    // MARK: - Liste et ordre
+    // MARK: - L'ordre de la planche
 
-    func test_tiles_everyDoorOpen_listsAllTilesInWebOrder() {
-        XCTAssertEqual(
-            tiles(makeOffer()),
-            [.photo, .file, .sources, .contact, .poll, .location]
-        )
+    /// L'ordre est celui de la planche, et celui des vecteurs de K56 que
+    /// liront Android et le web.
+    func test_allTabs_followThePlancheOrder() {
+        XCTAssertEqual(ComposerDrawerTab.allCases,
+                       [.recents, .gallery, .files, .stickers, .poll, .location, .contact, .emoji, .meeshy])
     }
 
-    func test_tiles_noDoorOpen_isEmpty() {
-        let closed = makeOffer(
-            photoLibrary: false, file: false, sources: false, contact: false,
-            poll: false, location: false, emoji: false, sticker: false
-        )
-        XCTAssertEqual(tiles(closed), [])
+    /// Loi 2 : une feature, un chemin. Plus d'onglet « Plus » ; la caméra et
+    /// le micro gardent leur porte.
+    func test_allTabs_carryNeitherPlusNorCameraNorVoice() {
+        let ids = ComposerDrawerTab.allCases.map(\.rawValue)
+        XCTAssertFalse(ids.contains("plus"))
+        XCTAssertFalse(ids.contains("camera"))
+        XCTAssertFalse(ids.contains("voice"))
     }
 
-    /// Un hôte qui ne câble que photo et fichier ne montre aucune tuile morte,
-    /// et l'ordre relatif tient.
-    func test_tiles_commentHost_listsOnlyWiredDoorsInOrder() {
-        let comment = makeOffer(sources: false, contact: false, poll: false, location: false, emoji: false, sticker: false)
-        XCTAssertEqual(tiles(comment), [.photo, .file])
+    // MARK: - L'offre de chaque hôte (loi 3 : ce qui ne peut pas agir n'apparaît pas)
+
+    private func conversation(allowance: GuestAttachmentAllowance = .unrestricted,
+                              refusal: EndToEndSendRefusal? = nil,
+                              isGuest: Bool = false) -> ComposerAttachmentOffer {
+        ComposerAttachmentOffer.conversation(allowance: allowance.sealing(refusal), endToEndRefusal: refusal,
+                                             isGuest: isGuest)
     }
 
-    // MARK: - Chaque porte fermée retire SA tuile, et elle seule
-
-    func test_tiles_fileDoorClosed_removesFileOnly() {
-        XCTAssertEqual(
-            tiles(makeOffer(file: false)),
-            [.photo, .sources, .contact, .poll, .location]
-        )
+    func test_tabs_conversation_servesTheNineTabs() {
+        XCTAssertEqual(tabs(conversation()), ComposerDrawerTab.allCases)
     }
 
-    func test_tiles_contactDoorClosed_removesContactOnly() {
-        XCTAssertEqual(
-            tiles(makeOffer(contact: false)),
-            [.photo, .file, .sources, .poll, .location]
-        )
+    /// Conversation chiffrée de bout en bout : aucune pièce, aucun lieu, aucun
+    /// sticker ne se chiffre encore, et le sondage y est refusé. Reste l'emoji,
+    /// qui écrit dans le champ.
+    func test_tabs_endToEndConversation_servesEmojiOnly() {
+        XCTAssertEqual(tabs(conversation(refusal: .contentUnsealable)), [.emoji])
     }
 
-    func test_tiles_pollDoorClosed_removesPollOnly() {
-        XCTAssertEqual(
-            tiles(makeOffer(poll: false)),
-            [.photo, .file, .sources, .contact, .location]
-        )
+    /// Invité d'un lien qui ne laisse passer que du texte et du son : le
+    /// sélecteur de fichiers et l'emoji, rien d'autre.
+    func test_tabs_restrictedGuest_servesFilesAndEmoji() {
+        let worldWide = GuestAttachmentAllowance(kinds: [.text, .audio])
+        XCTAssertEqual(tabs(conversation(allowance: worldWide, isGuest: true)), [.files, .emoji])
     }
 
-    /// Le sondage se range entre Contact et Position, comme sur le web.
-    func test_tiles_pollDoorOpen_sitsBetweenContactAndLocation() {
-        let all = tiles(makeOffer())
-        let poll = all.firstIndex(of: .poll)
-        XCTAssertEqual(poll.map { all[$0 - 1] }, .contact)
-        XCTAssertEqual(poll.map { all[$0 + 1] }, .location)
+    /// Invité d'un lien sans restriction : tout sauf l'espace Meeshy, qui est
+    /// celui d'un compte, et le Sondage (planche, loi 3 : « pour un invité,
+    /// pas de Sondage »).
+    func test_tabs_unrestrictedGuest_servesAllButPollAndMeeshy() {
+        XCTAssertEqual(tabs(conversation(isGuest: true)),
+                       [.recents, .gallery, .files, .stickers, .location, .contact, .emoji])
     }
 
-    func test_tiles_locationDoorClosed_removesLocationOnly() {
-        XCTAssertEqual(
-            tiles(makeOffer(location: false)),
-            [.photo, .file, .sources, .contact, .poll]
-        )
+    /// Fil de commentaires (`FeedCommentsSheet`) : la bande des récents, la
+    /// photothèque, le fichier, la position, la porte Sticker et l'emoji — ni
+    /// contact, ni sondage, ni espace Meeshy.
+    func test_tabs_comments_servesRecentsGalleryFilesStickersLocationEmoji() {
+        let comments = makeOffer(recentMediaStrip: true, sources: false, contact: false, poll: false)
+        XCTAssertEqual(tabs(comments), [.recents, .gallery, .files, .stickers, .location, .emoji])
     }
 
-    func test_tiles_photoLibraryDoorClosed_removesPhotoOnly() {
-        XCTAssertEqual(
-            tiles(makeOffer(photoLibrary: false)),
-            [.file, .sources, .contact, .poll, .location]
-        )
+    /// Story : la photothèque sans bande, le fichier, la position, l'emoji.
+    func test_tabs_story_servesGalleryFilesLocationEmoji() {
+        let story = makeOffer(sources: false, contact: false, poll: false, sticker: false)
+        XCTAssertEqual(tabs(story), [.gallery, .files, .location, .emoji])
     }
 
-    // MARK: - La bande des récents sert déjà la photothèque
-
-    func test_tiles_recentMediaStripPresent_removesPhotoTile() {
-        XCTAssertEqual(
-            tiles(makeOffer(recentMediaStrip: true)),
-            [.file, .sources, .contact, .poll, .location]
-        )
+    /// Profil : la photothèque sans bande, le fichier, l'emoji.
+    func test_tabs_profile_servesGalleryFilesEmoji() {
+        let profile = makeOffer(sources: false, contact: false, poll: false, location: false, sticker: false)
+        XCTAssertEqual(tabs(profile), [.gallery, .files, .emoji])
     }
 
-    // MARK: - Fichier et Sources : deux portes, deux tuiles (#22001)
-
-    /// « Fichier » ouvre le sélecteur du système en un geste ; la feuille
-    /// Sources (Scènes, Conversations, Kernel) a SA tuile, juste après.
-    func test_tiles_sourcesDoorOpen_isDistinctTileRightAfterFile() {
-        let all = tiles(makeOffer())
-        let file = all.firstIndex(of: .file)
-        XCTAssertEqual(file.map { all[$0 + 1] }, .sources)
-        XCTAssertNotEqual(ComposerAttachmentTileKind.sources.label, ComposerAttachmentTileKind.file.label)
-        XCTAssertNotEqual(ComposerAttachmentTileKind.sources.symbol, ComposerAttachmentTileKind.file.symbol)
+    func test_tabs_noDoorOpen_isEmpty() {
+        let closed = makeOffer(photoLibrary: false, file: false, sources: false, contact: false,
+                               poll: false, location: false, emoji: false, sticker: false)
+        XCTAssertEqual(tabs(closed), [])
     }
 
-    func test_tiles_sourcesDoorClosed_removesSourcesOnly() {
-        XCTAssertEqual(
-            tiles(makeOffer(sources: false)),
-            [.photo, .file, .contact, .poll, .location]
-        )
+    // MARK: - Aucun onglet mort : chaque porte fermée retire SON onglet, et lui seul
+
+    func test_tabs_eachClosedDoor_removesItsTabOnly() {
+        let open = makeOffer(recentMediaStrip: true)
+        let cases: [(ComposerAttachmentOffer, ComposerDrawerTab)] = [
+            (makeOffer(recentMediaStrip: false), .recents),
+            (makeOffer(recentMediaStrip: true, file: false), .files),
+            (makeOffer(recentMediaStrip: true, sticker: false), .stickers),
+            (makeOffer(recentMediaStrip: true, poll: false), .poll),
+            (makeOffer(recentMediaStrip: true, location: false), .location),
+            (makeOffer(recentMediaStrip: true, contact: false), .contact),
+            (makeOffer(recentMediaStrip: true, emoji: false), .emoji),
+            (makeOffer(recentMediaStrip: true, sources: false), .meeshy)
+        ]
+        for (offer, removed) in cases {
+            XCTAssertEqual(tabs(offer), tabs(open).filter { $0 != removed }, "porte de \(removed) fermée")
+        }
     }
 
-    // MARK: - Où mène la tuile Fichier de la conversation (#22001)
+    /// La Galerie s'ouvre par la photothèque OU par la bande des récents :
+    /// elle ne disparaît qu'avec les deux.
+    func test_tabs_gallery_needsThePhotoLibraryOrTheRecentStrip() {
+        XCTAssertTrue(tabs(makeOffer(photoLibrary: true, recentMediaStrip: false)).contains(.gallery))
+        XCTAssertTrue(tabs(makeOffer(photoLibrary: false, recentMediaStrip: true)).contains(.gallery))
+        XCTAssertFalse(tabs(makeOffer(photoLibrary: false, recentMediaStrip: false)).contains(.gallery))
+    }
+
+    /// Un onglet sans contenu propre est une PORTE : il porte le verbe qui
+    /// l'ouvre. Ceux qui ont leur contenu (la bande, la feuille des stickers,
+    /// la grille d'emojis) n'en ont pas besoin.
+    func test_doorTabs_carryTheirVerb_contentTabsDoNot() {
+        for tab in [ComposerDrawerTab.gallery, .files, .poll, .location, .contact, .meeshy] {
+            XCTAssertFalse((tab.doorAction ?? "").isEmpty, "\(tab) n'a pas de verbe")
+        }
+        for tab in [ComposerDrawerTab.recents, .stickers, .emoji] {
+            XCTAssertNil(tab.doorAction, "\(tab) a son contenu")
+        }
+    }
+
+    // MARK: - Les onglets sont des puces du kit
+
+    func test_tabs_haveDistinctNonEmptyLabelsAndGlyphs() {
+        let labels = ComposerDrawerTab.allCases.map(\.label)
+        let glyphs = ComposerDrawerTab.allCases.map(\.systemImage)
+        XCTAssertEqual(Set(labels).count, labels.count)
+        XCTAssertEqual(Set(glyphs).count, glyphs.count)
+        XCTAssertFalse(labels.contains(where: \.isEmpty))
+        XCTAssertFalse(glyphs.contains(where: \.isEmpty))
+    }
+
+    /// Les pages lourdes (une feuille entière) attendent leur première visite ;
+    /// les portes, la Galerie comprise, se construisent tout de suite.
+    func test_panelTab_defersOnlyTheHeavyPages() {
+        let deferred = ComposerDrawerTab.allCases.filter { $0.panelTab.defersMount }
+        XCTAssertEqual(deferred, [.stickers, .emoji])
+        XCTAssertEqual(ComposerDrawerTab.emoji.panelTab.id, .emoji)
+        XCTAssertEqual(ComposerDrawerTab.emoji.panelTab.chip.title, ComposerDrawerTab.emoji.label)
+        XCTAssertEqual(ComposerDrawerTab.emoji.panelTab.chip.systemImage, ComposerDrawerTab.emoji.systemImage)
+    }
+
+    // MARK: - Où mène l'onglet Fichiers de la conversation (#22001)
 
     func test_fileDoor_unrestrictedAccount_opensSystemPicker() {
         XCTAssertEqual(ConversationFileDoor.target(allowance: .unrestricted), .systemPicker)
@@ -156,118 +200,5 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     /// Une conversation chiffrée scelle les pièces (`sealing`) : la feuille ne s'offre pas non plus.
     func test_sourcesDoor_sealedConversation_isNotOffered() {
         XCTAssertFalse(ConversationFileDoor.offersSources(allowance: .closed, isGuest: false))
-    }
-
-    // MARK: - Identité stable des tuiles
-
-    /// #22112 : stickers et emojis se choisissent dans LEUR onglet ; une tuile
-    /// de plus serait une seconde porte vers la même feature (loi 1).
-    func test_tileKinds_neverCarryStickerOrEmoji_theyLiveInTheirTabs() {
-        let kinds = ComposerAttachmentTileKind.allCases.map(\.rawValue)
-        XCTAssertFalse(kinds.contains("sticker"))
-        XCTAssertFalse(kinds.contains("emoji"))
-    }
-
-    func test_tabs_stickerDoorClosed_removesStickersTabOnly() {
-        XCTAssertEqual(tabs(makeOffer(recentMediaStrip: true, sticker: false)), [.recents, .emoji, .plus])
-    }
-
-    func test_tabs_emojiDoorClosed_removesEmojiTabOnly() {
-        XCTAssertEqual(tabs(makeOffer(recentMediaStrip: true, emoji: false)), [.recents, .stickers, .plus])
-    }
-
-    func test_tiles_everyDoorOpen_hasNoDuplicate() {
-        let all = tiles(makeOffer())
-        XCTAssertEqual(Set(all).count, all.count)
-    }
-
-    // MARK: - Les onglets du tiroir (#22111, tranche de #21962)
-
-    private func tabs(_ offer: ComposerAttachmentOffer) -> [ComposerDrawerTab] {
-        ComposerDrawerTabs.tabs(offer: offer)
-    }
-
-    private func plus(_ offer: ComposerAttachmentOffer) -> [ComposerAttachmentTileKind] {
-        ComposerDrawerTabs.plusTiles(offer: offer)
-    }
-
-    /// Conversation : toutes les portes câblées, la bande des récents comprise.
-    private var conversationOffer: ComposerAttachmentOffer { makeOffer(recentMediaStrip: true) }
-
-    /// Fil de commentaires (`FeedCommentsSheet`) : photothèque avec récents,
-    /// fichier, position, vocal, la porte Sticker de l'environnement et la
-    /// grille d'emojis que la barre porte elle-même (#22112) — ni contact, ni
-    /// sondage (relevé en recette le 2026-12-06).
-    private var commentsOffer: ComposerAttachmentOffer {
-        makeOffer(recentMediaStrip: true, sources: false, contact: false, poll: false)
-    }
-
-    /// Story (`StoryViewerView+CanvasComposerBar`) : photothèque sans bande,
-    /// fichier, position, emoji.
-    private var storyOffer: ComposerAttachmentOffer {
-        makeOffer(sources: false, contact: false, poll: false, sticker: false)
-    }
-
-    /// Profil (`ProfileQuickComposer`) : photothèque sans bande, fichier et la
-    /// grille d'emojis de la barre.
-    private var profileOffer: ComposerAttachmentOffer {
-        makeOffer(sources: false, contact: false, poll: false,
-                  location: false, sticker: false)
-    }
-
-    func test_tabs_conversation_servesRecentsStickersEmojiPlus() {
-        XCTAssertEqual(tabs(conversationOffer), [.recents, .stickers, .emoji, .plus])
-    }
-
-    /// Plus réunit les sélecteurs du système et les feuilles : fichier,
-    /// Sources, contact, sondage, position. Ni caméra (elle vit à l'angle de
-    /// la plaque, loi 3), ni vocal (le micro du champ, loi 1).
-    func test_plusTiles_conversation_areFileSourcesContactPollLocation() {
-        XCTAssertEqual(plus(conversationOffer), [.file, .sources, .contact, .poll, .location])
-    }
-
-    func test_tabs_comments_servesRecentsStickersEmojiAndPlus() {
-        XCTAssertEqual(tabs(commentsOffer), [.recents, .stickers, .emoji, .plus])
-        XCTAssertEqual(plus(commentsOffer), [.file, .location])
-    }
-
-    /// Sans bande des récents, la photothèque garde son chemin : une tuile de Plus.
-    func test_tabs_story_servesEmojiAndPlusWithPhotoTile() {
-        XCTAssertEqual(tabs(storyOffer), [.emoji, .plus])
-        XCTAssertEqual(plus(storyOffer), [.photo, .file, .location])
-    }
-
-    func test_tabs_profile_servesEmojiAndPlus() {
-        XCTAssertEqual(tabs(profileOffer), [.emoji, .plus])
-        XCTAssertEqual(plus(profileOffer), [.photo, .file])
-    }
-
-    func test_tabs_noDoorOpen_isEmpty() {
-        let closed = makeOffer(
-            photoLibrary: false, file: false, sources: false, contact: false,
-            poll: false, location: false, emoji: false, sticker: false
-        )
-        XCTAssertEqual(tabs(closed), [])
-    }
-
-    /// #22113, loi 1 : la caméra a sa porte à l'angle de la plaque (loi 3) et
-    /// le vocal le micro du champ ; ni l'un ni l'autre n'a de tuile.
-    func test_tileKinds_neverCarryCameraOrVoice_theyHaveTheirOwnDoors() {
-        let kinds = ComposerAttachmentTileKind.allCases.map(\.rawValue)
-        XCTAssertFalse(kinds.contains("camera"))
-        XCTAssertFalse(kinds.contains("voice"))
-    }
-
-    /// Plus est la liste entière des tuiles : aucune tuile n'est servie hors
-    /// d'un onglet, aucune n'est filtrée en double ailleurs.
-    func test_plusTiles_areTheLadderItself() {
-        XCTAssertEqual(plus(conversationOffer), tiles(conversationOffer))
-        XCTAssertEqual(plus(storyOffer), tiles(storyOffer))
-    }
-
-    func test_tabs_haveDistinctNonEmptyLabels() {
-        let labels = ComposerDrawerTab.allCases.map(\.label)
-        XCTAssertEqual(Set(labels).count, labels.count)
-        XCTAssertFalse(labels.contains(where: \.isEmpty))
     }
 }

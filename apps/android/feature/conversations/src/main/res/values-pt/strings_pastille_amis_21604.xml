@@ -2,4 +2,5 @@
 <resources>
     <string name="conversations_header_friends_duo_invited">, um convite para dupla</string>
     <string name="conversations_header_friends_duo_play">, sua dupla está esperando</string>
+    <string name="conversations_header_friends_streak">, uma chama de amizade para manter hoje</string>
 </resources>

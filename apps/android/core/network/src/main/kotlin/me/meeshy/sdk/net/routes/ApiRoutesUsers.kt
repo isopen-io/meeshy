@@ -38,6 +38,7 @@ public object ApiRoutesUsers {
     public const val ME_CONTACTS: String = "users/me/contacts"
     public const val ME_CONTACTS_MATCH: String = "users/me/contacts/match"
     public const val ME_CONTACTS_SYNC: String = "users/me/contacts/sync"
+    public const val ME_CONTENTS_SUMMARY: String = "users/me/contents/summary"
     public const val ME_DASHBOARD_STATS: String = "users/me/dashboard-stats"
     public const val ME_DEVICES: String = "users/me/devices"
     public const val ME_DEVICES_BY_DEVICE_ID: String = "users/me/devices/{deviceId}"

@@ -161,7 +161,22 @@ enum AppSourceGuard {
             .filter { $0.pathExtension == "swift"
                 && $0.deletingPathExtension().lastPathComponent.hasPrefix(base + "+") }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
-        return [principal] + parties + layerURLs(of: base, in: dossier)
+        return [principal] + parties + layerURLs(of: base, in: dossier) + partnerURLs(of: base, in: dossier)
+    }
+
+    /// Les parties d'une unité dont le nom ne porte PAS `Type+` : le glob ne les
+    /// voit pas, et une garde qui lit l'unité ne doit ni rougir ni verdir
+    /// parce que du code a changé de fichier (#22170).
+    /// `ConversationListView+PreviewMotion` est la moitié « mouvement » de
+    /// `ConversationListView+Overlays` (l'overlay d'aperçu) ; `SyncPillEntry` est
+    /// la porte d'entrée de `SyncPill`.
+    private static let partnerFiles = [
+        "ConversationListView+Overlays": ["ConversationListView+PreviewMotion.swift"],
+        "SyncPill": ["SyncPillEntry.swift"],
+    ]
+
+    private static func partnerURLs(of base: String, in dossier: URL) -> [URL] {
+        (partnerFiles[base] ?? []).map { dossier.appendingPathComponent($0) }
     }
 
     /// Les couches nominales de l'écran de conversation vivent dans
@@ -199,6 +214,7 @@ enum AppSourceGuard {
         "ComposerSceneSurface.swift",
         "ConversationDashboardView.swift",
         "ConversationInfoSheet.swift",
+        "ConversationListView+Overlays.swift",
         "ConversationListView.swift",
         "ConversationListViewModel.swift",
         "ConversationMediaGalleryView.swift",

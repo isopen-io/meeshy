@@ -1,5 +1,6 @@
 import XCTest
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// Pins the multi-selection semantics of the composer's recent-media strip:
@@ -72,6 +73,20 @@ final class RecentMediaSelectionTests: XCTestCase {
         selection.clear()
         XCTAssertFalse(selection.isActive)
         XCTAssertTrue(selection.isEmpty)
+    }
+
+    /// Le basculement de la bande EST celui du panneau d'ajout (K56,
+    /// `MeeshyAddPanelSelection.toggled`) : une loi pour tout onglet qui
+    /// choisit, que la bande lit au lieu de la réécrire (revue de #22444).
+    func test_toggle_isThePanelToggle() {
+        let cases: [([String], String)] = [(["a"], "b"), (["a", "b"], "a"), (["a", "b", "c"], "b"), (["a"], "a")]
+        for (picked, id) in cases {
+            var selection = RecentMediaSelection()
+            picked.forEach { selection.begin(with: $0) }
+            selection.toggle(id)
+            let panel = MeeshyAddPanelSelection(picked: picked).toggled(id).selection?.picked
+            XCTAssertEqual(selection.ids, panel, "\(picked) puis \(id)")
+        }
     }
 }
 
@@ -275,5 +290,17 @@ final class RecentMediaBadgeTests: XCTestCase {
 
     func test_numbersAreAlwaysOneBased() {
         XCTAssertEqual(RecentMediaBadge.of("y", attached: [], selection: ["y"]), .numbered(1))
+    }
+
+    /// Le numéro de la grille EST celui du panneau d'ajout (K56) : une loi,
+    /// lue par la bande des récents comme par tout onglet qui choisit.
+    func test_theBadge_readsThePanelNumbering() {
+        let cases: [(String, [String], [String])] = [
+            ("a", [], []), ("b", ["c", "b"], []), ("x", ["c", "b"], ["y", "x"]), ("y", [], ["y"]), ("z", ["a"], ["b"])
+        ]
+        for (id, attached, selection) in cases {
+            let panel = MeeshyAddPanelSelection(committed: attached, picked: selection).number(of: id)
+            XCTAssertEqual(RecentMediaBadge.of(id, attached: attached, selection: selection).number, panel, id)
+        }
     }
 }

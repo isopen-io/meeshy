@@ -52,6 +52,17 @@ class ProfileConversationsTabTest {
     }
 
     @Test
+    fun `rien en commun le dit et garde la sortie Message`() {
+        var sent = 0
+        tab(ProfileConversationsView.Empty(interactionsDisabled = false, showsMessagePill = true, isNothingInCommon = true), onSend = { sent++ })
+
+        compose.onNodeWithText(context.getString(R.string.profile_incommon_empty)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.profile_conversations_noShared)).assertDoesNotExist()
+        compose.onNodeWithTag(PROFILE_COMPACT_MESSAGE_TAG).assertIsDisplayed().performClick()
+        assertThat(sent).isEqualTo(1)
+    }
+
+    @Test
     fun `l'etat vide bloque dit Interactions desactivees et n'offre aucun bouton`() {
         tab(ProfileConversationsView.Empty(interactionsDisabled = true, showsMessagePill = false))
 

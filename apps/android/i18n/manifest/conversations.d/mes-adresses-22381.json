@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:conversations": {
+      "resDir": "feature/conversations/src/main/res",
+      "entries": [
+        {
+          "androidName": "links_face_address_new_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_edit_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_field_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_field_title_placeholder",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_field_url",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_field_url_placeholder",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_url_invalid",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_title_invalid",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_glyph",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_circle",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_shown",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_save",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_add",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_manage",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_done",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_empty",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_pending",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_hide_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_show_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_edit_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_delete_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_delete",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_delete_confirm",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_move_up",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_move_down",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_move_to_start",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_move_to_end",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_moved",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_error_invalid",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_error_still_sending",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_error_limit",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_address_error_rejected",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_glyph_site",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_glyph_music",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_glyph_photos",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_glyph_videos",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_glyph_shop",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_glyph_contact",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_glyph_agenda",
+          "status": "android-only"
+        },
+        {
+          "androidName": "links_face_glyph_favorite",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

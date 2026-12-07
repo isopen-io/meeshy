@@ -60,7 +60,9 @@ export function AdminListToolbar({
   return (
     <div data-admin-toolbar className="flex flex-wrap items-end gap-3">
       {search === undefined ? null : (
-        <label className="grid min-w-[12rem] flex-1 gap-1">
+        /* `flexBasis` en style plutôt qu'en utilitaire : toute classe neuve entre dans la feuille de
+           la première peinture, tenue au plafond (`budgets.json`). */
+        <label className="grid min-w-0 flex-1 gap-1" style={{ flexBasis: '12rem' }}>
           <span className="text-caption" style={{ color: INK2 }}>
             {search.label}
           </span>
@@ -75,6 +77,9 @@ export function AdminListToolbar({
               /* `onInput`, la convention des champs texte du dépôt (voir `sheet.tsx`) : un `onChange` n'y est jamais rappelé sous happy-dom. */
               onInput={(event) => search.onChange(event.currentTarget.value)}
               onChange={() => undefined}
+              /* `size={1}` : la largeur propre d'un champ (vingt caractères) devenait la largeur
+                 minimale de la barre, et la liste débordait à 195 px (#22164). `w-full` le remplit. */
+              size={1}
               className={`w-full rounded-chip ps-10 pe-4 text-body ${FOCUS}`}
               style={FIELD}
             />

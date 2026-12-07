@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 import SwiftUI
 @testable import MeeshyUI
