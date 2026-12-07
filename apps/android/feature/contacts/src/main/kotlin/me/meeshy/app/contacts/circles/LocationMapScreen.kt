@@ -67,6 +67,7 @@ import me.meeshy.ui.component.kit.MeeshyBadgeContent
 import me.meeshy.ui.component.kit.MeeshyBadgeLeading
 import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.component.kit.MeeshyBadgeSurface
+import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import me.meeshy.ui.component.kit.MeeshyMapPin
 import me.meeshy.ui.component.kit.MeeshyMapPinPrecision
 import me.meeshy.ui.component.kit.MeeshyMapPinRecipe
@@ -100,7 +101,10 @@ fun LocationMapDialog(
     onWrite: (() -> Unit)? = null,
     onCall: (() -> Unit)? = null,
     opensSharing: Boolean = false,
+    talkie: (@Composable (MeeshyLabeledActionSize) -> Unit)? = null,
+    bring: (@Composable (MeeshyLabeledActionSize) -> Unit)? = null,
 ) {
+    val focused = LocationMapActions(onShareMine, onWrite, onCall, talkie, bring)
     MeeshyCoverDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -110,7 +114,7 @@ fun LocationMapDialog(
                 focusUserId = focusUserId,
                 displayName = displayName,
                 onClose = { dismiss() },
-                actions = LocationMapActions(onShareMine, onWrite, onCall),
+                actionsFor = { userId -> if (userId == focusUserId) focused else LocationMapActions() },
                 initialPanel = OwnLocationPanel.atOpening(focusUserId, opensSharing),
             )
         }
@@ -123,7 +127,7 @@ internal fun LocationMapScreen(
     focusUserId: String?,
     displayName: String?,
     onClose: () -> Unit,
-    actions: LocationMapActions,
+    actionsFor: (String?) -> LocationMapActions,
     initialPanel: OwnLocationPanel? = null,
     viewModel: SharedLocationsMapViewModel = hiltViewModel(),
     publications: MapPublicationsViewModel = hiltViewModel(),
@@ -157,6 +161,7 @@ internal fun LocationMapScreen(
     }
     var style by rememberSaveable { mutableStateOf(SharedMapStyle.STANDARD) }
     val context = LocalContext.current
+    val enableLocation: () -> Unit = { if (me.access == OwnMapAccess.REFUSED) openAppSettings(context) else askForAccess() }
     val selected = pins.firstOrNull { it.userId == selectedId }
     val plan = remember(pins, focusUserId, selectedId) { LocationMapStagePlan.of(pins, focusUserId, selectedId) }
     var flight by remember { mutableStateOf<LocationMapFlight?>(null) }
@@ -239,7 +244,7 @@ internal fun LocationMapScreen(
                         onShare = { panel = OwnLocationPanel.SHARE },
                         onStopAll = { mine.viewers.forEach { own.stop(it.userId) } },
                         onSettings = { panel = OwnLocationPanel.SETTINGS },
-                        onEnable = { if (me.access == OwnMapAccess.REFUSED) openAppSettings(context) else askForAccess() },
+                        onEnable = enableLocation,
                         onViewer = { panel = OwnLocationPanel.SHARE },
                         onFold = { panel = null },
                     ),
@@ -254,8 +259,10 @@ internal fun LocationMapScreen(
                 displayName = displayName,
                 selected = selected,
                 updatedAtMillis = selected?.let { updatedAt[it.userId] },
-                actions = actions,
+                own = me.point,
+                actions = actionsFor(selected?.userId ?: focusUserId),
                 onDirections = { openDirections(context, it) },
+                onAuthorizeLocation = if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
                 onClose = onClose,
             )
         }
