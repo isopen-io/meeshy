@@ -193,6 +193,7 @@ struct ConversationAnimatedBackground: View, nonisolated Equatable {
     @State private var wavePhase: CGFloat = 0
     @State private var orbitPhase: CGFloat = 0
     @State private var groupColorPhase: Bool = false
+    @State private var restingSize: CGSize = .zero
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
@@ -212,23 +213,32 @@ struct ConversationAnimatedBackground: View, nonisolated Equatable {
     /// Le décor se peint par `ConversationBackgroundDecor`, comparé par clé (#22107) : un écran
     /// qui se redessine pour autre chose (en-tête, messages, clavier) ne réévalue pas ses calques
     /// tant que la configuration, la taille au point près et les phases n'ont pas changé.
+    ///
+    /// La taille se LIT par `onGeometryChange` et se garde en état, jamais dans un
+    /// `GeometryReader` : la closure d'un lecteur de géométrie se rejoue à chaque rendu de
+    /// l'hôte, et SwiftUI y réévaluait le décor sans consulter son `==` (mesuré sur iOS 27,
+    /// #22107). Le plancher opaque tient la place tant que la taille n'est pas lue.
     var body: some View {
-        GeometryReader { geo in
-            ConversationBackgroundDecor(
-                config: config,
-                size: ConversationBackgroundDecor.restingSize(geo.size),
-                animate: animate,
-                wavePhase: wavePhase,
-                orbitPhase: orbitPhase,
-                groupColorPhase: groupColorPhase,
-                probe: decorProbe
-            )
-            .equatable()
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .onAppear { startAnimations() }
-        .onDisappear { stopAnimations() }
+        MeeshyColors.backgroundPrimary(isDark: config.isDarkMode)
+            .onGeometryChange(for: CGSize.self) { ConversationBackgroundDecor.restingSize($0.size) } action: { restingSize = $0 }
+            .overlay {
+                if restingSize != .zero {
+                    ConversationBackgroundDecor(
+                        config: config,
+                        size: restingSize,
+                        animate: animate,
+                        wavePhase: wavePhase,
+                        orbitPhase: orbitPhase,
+                        groupColorPhase: groupColorPhase,
+                        probe: decorProbe
+                    )
+                    .equatable()
+                }
+            }
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+            .onAppear { startAnimations() }
+            .onDisappear { stopAnimations() }
     }
 
     // MARK: - Animation Control

@@ -552,12 +552,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "composer.attach.emoji",
-          "androidName": "composer_attach_emoji",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "composer.attach.file",
           "androidName": "composer_attach_file_tile",
           "status": "adopted"
@@ -572,12 +566,6 @@
           "catalog": "app",
           "iosKey": "composer.attach.photo",
           "androidName": "composer_attach_photo",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "composer.attach.voice",
-          "androidName": "composer_attach_voice",
           "status": "adopted"
         },
         {

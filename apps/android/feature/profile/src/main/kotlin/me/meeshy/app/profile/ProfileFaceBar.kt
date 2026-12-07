@@ -12,6 +12,7 @@ import me.meeshy.feature.profile.R
 import me.meeshy.sdk.model.profile.ProfileFace
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassDensity
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.component.kit.MeeshySegmented
 import me.meeshy.ui.component.kit.MeeshySegmentedOption
 import me.meeshy.ui.component.kit.MeeshySegmentedRole
@@ -37,6 +38,7 @@ internal fun ProfileFaceBar(
     MeeshyGlass(
         modifier = modifier.fillMaxWidth().testTag(PROFILE_FACE_BAR_TAG),
         shape = RoundedCornerShape(32.dp),
+        tone = MeeshyGlassTone.Theme,
         density = MeeshyGlassDensity.Dense,
     ) {
         MeeshySegmented(
