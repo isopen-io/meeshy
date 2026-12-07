@@ -24,11 +24,12 @@ struct SourcesSheet: View {
     let onPick: ([URL]) -> Void
     @StateObject private var kernel = KernelVaultModel()
     @State private var source: Source = .scenes
+    @State private var kernelVerdict = GatewayCapabilityMemory.shared.verdict(.kernel)
     @State private var importingFiles = false
     @Environment(\.dismiss) private var dismiss
 
     private var sources: [Source] {
-        Source.allCases.filter { $0 != .kernel || kernel.isAvailable }
+        KernelEntryAvailability.sources(kernelVerdict, hasClient: kernel.isAvailable)
     }
 
     var body: some View {
@@ -55,6 +56,7 @@ struct SourcesSheet: View {
             }
         }
         .feedbackToastOverlay()
+        .task { kernelVerdict = await KernelEntryAvailability.resolve(hasClient: kernel.isAvailable) }
     }
 
     @ViewBuilder private var content: some View {

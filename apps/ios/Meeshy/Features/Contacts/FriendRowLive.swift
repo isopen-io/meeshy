@@ -124,11 +124,6 @@ final class FriendFlameDirectory: ObservableObject {
         guard let entry = entries[userId] else { return nil }
         return store.displayed(for: entry.conversationId, seed: entry.seed, at: now)
     }
-
-    /// Les séries de mes amis, pour la pastille du bouton Amis.
-    func snapshots(of friendIds: Set<String>, at now: Date = Date()) -> [ConversationEngagementSnapshot?] {
-        friendIds.map { snapshot(for: $0, at: now) }
-    }
 }
 
 // MARK: - La ligne posée par les listes

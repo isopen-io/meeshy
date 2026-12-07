@@ -63,16 +63,30 @@ private struct KernelSettingsSheet: View {
 /// #22601 — l'entrée n'existe que sur un serveur qui SERT le Kernel. Un serveur
 /// jamais vu est appris par la lecture de l'état du coffre (son premier appel
 /// réel, sans sonde de plus) ; un verdict connu ne coûte aucune requête.
+/// #22695 — et dans un build qui embarque le client OPAQUE : sans lui, le coffre
+/// ne s'ouvre pas, donc l'entrée est absente plutôt qu'un écran « indisponible ».
 enum KernelEntryAvailability {
-    static func isShown(_ verdict: GatewayCapabilityVerdict) -> Bool { verdict == .served }
+    static func isShown(_ verdict: GatewayCapabilityVerdict, hasClient: Bool) -> Bool {
+        hasClient && verdict == .served
+    }
 
+    /// Un build sans client n'interroge jamais `/me/kernel` : l'entrée y est
+    /// absente quoi que serve le serveur (tout build de CI et de production
+    /// tant que la release du client n'est pas publiée).
     @MainActor
     static func resolve(
+        hasClient: Bool = KernelOpaqueProvider.isEmbedded,
         memory: GatewayCapabilityMemory = .shared,
         origin: String = GatewayCapabilityMemory.currentOrigin,
         readStatus: @MainActor () async -> Void = { _ = try? await KernelService.shared.status() }
     ) async -> GatewayCapabilityVerdict {
-        if memory.verdict(.kernel, origin: origin) == .unknown { await readStatus() }
+        if hasClient, memory.verdict(.kernel, origin: origin) == .unknown { await readStatus() }
         return memory.verdict(.kernel, origin: origin)
+    }
+
+    /// Les onglets de la feuille Sources : celui du Kernel suit la MÊME loi que
+    /// l'entrée des réglages (serveur ET client), jamais le seul client.
+    static func sources(_ verdict: GatewayCapabilityVerdict, hasClient: Bool) -> [SourcesSheet.Source] {
+        SourcesSheet.Source.allCases.filter { $0 != .kernel || isShown(verdict, hasClient: hasClient) }
     }
 }
