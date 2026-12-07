@@ -131,11 +131,10 @@ nonisolated enum ComposerPortal: String, Identifiable, CaseIterable, Equatable {
     /// la même chose.
     var anchoredTitle: String? {
         switch self {
-        case .sticker: return ComposerAnchoredSheetCopy.stickers
         case .audience: return ComposerAnchoredSheetCopy.audience
         case .background: return ComposerAnchoredSheetCopy.background
         case .slideDuration: return ComposerAnchoredSheetCopy.duration
-        case .location, .emoji, .sound, .soundLibrary, .reference, .language, .camera, .hashtag:
+        case .sticker, .location, .emoji, .sound, .soundLibrary, .reference, .language, .camera, .hashtag:
             return nil
         }
     }

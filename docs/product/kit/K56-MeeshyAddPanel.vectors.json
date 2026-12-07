@@ -69,7 +69,7 @@
     {
       "presentation": "embedded",
       "verbe": true,
-      "montre": false
+      "montre": true
     },
     {
       "presentation": "sheet",
@@ -78,6 +78,11 @@
     },
     {
       "presentation": "sheet",
+      "verbe": false,
+      "montre": false
+    },
+    {
+      "presentation": "embedded",
       "verbe": false,
       "montre": false
     }

@@ -218,6 +218,8 @@ struct ComposerStickerDrawerState {
 struct ComposerDrawerSelection: Equatable {
     var tab: ComposerDrawerTab?
     var stickerFilter: ComposerStickerShelf.Filter?
+    /// Le filtre de la grille des médias touché ; `nil` : celui de la graine.
+    var mediaFilter: RecentMediaFilter?
 
     static let stickers = ComposerDrawerSelection(tab: .stickers, stickerFilter: nil)
 }

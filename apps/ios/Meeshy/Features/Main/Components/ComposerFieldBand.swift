@@ -20,14 +20,21 @@ nonisolated enum ComposerFieldBandOccupant: Equatable {
     /// sert les mentions ouvre alors ses chips (`mentionsOpen`) ; un hôte qui
     /// montre SA propre liste au-dessus de la barre (commentaires d'un post)
     /// laisse la bande vide — jamais deux bandes empilées (#22708).
+    ///
+    /// `emojisAtRest` : l'hôte montre la rangée d'emojis dès le repos (décision
+    /// 18) ; un hôte posé PAR-DESSUS un média (story, réponse à un média) ne
+    /// la montre que la barre engagée (`engaged` : champ au focus ou texte
+    /// tapé) — au repos, 44 pt d'emojis couvriraient l'image qu'on regarde.
     static func resolve(recording: Bool, panelOpen: Bool, optionsOpen: Bool, mentionsOpen: Bool,
                         mentionTyped: Bool = false,
-                        noticeShowing: Bool, textEmojis: [String]) -> ComposerFieldBandOccupant {
+                        noticeShowing: Bool, textEmojis: [String],
+                        emojisAtRest: Bool = true, engaged: Bool = true) -> ComposerFieldBandOccupant {
         if recording || panelOpen { return .empty }
         if optionsOpen { return .toolOptions }
         if mentionsOpen { return .mentions }
         if mentionTyped { return .empty }
         if noticeShowing { return .protectionNotice }
+        guard emojisAtRest || engaged else { return .empty }
         if !textEmojis.isEmpty { return .textEmojis(textEmojis) }
         return .empty
     }
@@ -77,6 +84,8 @@ struct ComposerFieldBand<Options: View>: View {
     let panelOpen: Bool
     let optionsOpen: Bool
     let mentions: ComposerMentionSource?
+    var emojisAtRest = true
+    var engaged = true
     let onInsertEmoji: (String) -> Void
     @ViewBuilder let options: Options
 
@@ -102,7 +111,8 @@ struct ComposerFieldBand<Options: View>: View {
         return ComposerFieldBandContent(
             occupant: .resolve(recording: recording, panelOpen: panelOpen, optionsOpen: optionsOpen, mentionsOpen: mentionsOpen,
                                mentionTyped: ComposerMentionQuery.trailingHandle(in: text) != nil,
-                               noticeShowing: notice != nil, textEmojis: emojis),
+                               noticeShowing: notice != nil, textEmojis: emojis,
+                               emojisAtRest: emojisAtRest, engaged: engaged),
             notice: notice, still: still, mentions: mentions, memberIds: memberIds,
             onInsertEmoji: onInsertEmoji, options: options)
     }
@@ -161,10 +171,24 @@ struct ComposerFieldBandContent<Options: View>: View {
                                                               defaultValue: "Insérer %@", bundle: .main), emoji))
                 }
             }
-            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)
         }
+        .mask(ComposerFieldBandEmojiRow.edgeFade)
         .frame(height: 44)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "composer.textEmojis.row", defaultValue: "Emojis suggérés", bundle: .main))
+    }
+}
+
+/// **La rangée d'emojis, loin des coins arrondis** (retour porteur 12) :
+/// la marge de début et de fin dépasse le rayon de la plaque, et
+/// les bords se fondent — un emoji qui défile ne bute jamais contre un coin.
+enum ComposerFieldBandEmojiRow {
+    nonisolated static let edgeInset: CGFloat = MeeshySpacing.xxl + MeeshySpacing.xs
+
+    static var edgeFade: some View {
+        LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07),
+                               .init(color: .black, location: 0.93), .init(color: .clear, location: 1)],
+                       startPoint: .leading, endPoint: .trailing)
     }
 }

@@ -139,6 +139,18 @@ final class ComposerMentionBandTests: XCTestCase {
         }
     }
 
+    /// Retour porteur 11 (2026-12-07) : le texte passe SOUS le (@) sans être
+    /// gêné — l'icône devient très transparente, sans disque plein qui le
+    /// masquerait, et garde sa cible de 44 pt.
+    func test_mentionDoor_isVeryTransparent_textReadsThrough() throws {
+        XCTAssertLessThanOrEqual(ComposerMentionDoor.restingOpacity, 0.35)
+        XCTAssertGreaterThanOrEqual(ComposerMentionDoor.restingOpacity, 0.15)
+        let band = try source("Meeshy/Features/Main/Components/ComposerMentionBand.swift")
+        XCTAssertFalse(band.contains(".background(Circle().fill(ink.backdropColor))"), "plus de disque plein sous le (@)")
+        XCTAssertTrue(band.contains(".opacity(Self.restingOpacity)"))
+        XCTAssertTrue(band.contains("MeeshyControlSize.tapTarget"), "la cible reste de 44 pt")
+    }
+
     /// Un hôte qui n'offre pas les mentions n'a ni (@) ni chips (loi 8).
     func test_leArobase_nExisteQueSiLHoteOffreLesMentions() throws {
         let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")

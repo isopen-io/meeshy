@@ -11,8 +11,8 @@ import MeeshySDK
 // ============================================================================
 //
 // Découpage mécanique du fichier (#4104, budget 800–1100 lignes/fichier) —
-// porte l'acte d'envoi et ce qui l'entoure : bouton d'action (micro/envoi),
-// transition tourbillon, emojis de repli de la bande, bouton d'envoi, logique d'envoi,
+// porte l'acte d'envoi et ce qui l'entoure : cadres à mots, emojis de repli
+// de la bande, logique d'envoi,
 // détection de langue en temps réel, et l'expansion/mise au focus du
 // champ. Aucun changement de comportement, seulement un déplacement de
 // lignes.
@@ -20,38 +20,18 @@ import MeeshySDK
 extension UniversalComposerBar {
 
     // ========================================================================
-    // MARK: - Action Button: Mic / Send
+    // MARK: - Plus de bouton d'envoi (retour porteur 10)
     // ========================================================================
-
-    /// Always MOUNTS the same 44×44 slot — it never collapses, so nothing
-    /// reflows the moment content lands (bug du slot effondré). Tant qu'il n'y a
-    /// rien à envoyer, le bouton est INVISIBLE (#3920) ; il entre et sort par
-    /// `AnyTransition.composerTourbillon`.
-    ///
-    /// **Plus rien d'autre à droite du champ** (#22692) : les emojis rapides qui occupaient l'emplacement au repos
-    /// (#3927) vivent désormais dans la bande unique, tirés du texte (loi 9).
-    /// L'emplacement reviendra au sticker suggéré (#22485, loi 11).
-    static let sendSlotWidth: CGFloat = 44
+    //
+    // La touche Retour du clavier ENVOIE, toujours (`ComposerReturnKey`) : la
+    // barre ne porte plus de bouton d'envoi. À droite du champ ne reste que le
+    // sticker suggéré (loi 11).
 
     /// **L'hôte sait envoyer un cadre à mots** — sans lui, l'appui long du
-    /// bouton d'envoi n'ouvrirait rien, et un geste qui ne fait rien ne se
+    /// sticker suggéré n'ouvrirait rien, et un geste qui ne fait rien ne se
     /// pose pas (loi 4).
     var offersTextStickers: Bool {
         onSendTextSticker != nil && hasText && !isEditMode
-    }
-
-    @ViewBuilder
-    var actionButton: some View {
-        let isReady = (effectiveIsRecording || hasContent) && !externalIsSending && !characterBudget.blocksSend
-
-        ZStack {
-            sendButton
-                .opacity(isReady ? 1.0 : 0)
-                .allowsHitTesting(isReady)
-                .transition(.composerTourbillon)
-        }
-        .frame(width: Self.sendSlotWidth, height: 44)
-        .meeshyMotion(.rise, value: hasContent)
     }
 
     // ========================================================================
@@ -94,73 +74,6 @@ extension UniversalComposerBar {
 
     var quickSendEmojis: [String] {
         RecentEmojiHistory.row(history: RecentEmojiStore.load(), defaults: Self.quickSendDefaultEmojis)
-    }
-
-    // See UniversalComposerBar+Recording.swift for textInputField
-
-    // ========================================================================
-    // MARK: - Send Button
-    // ========================================================================
-
-    var sendButton: some View {
-        let editColors = [MeeshyColors.warning, MeeshyColors.warning.opacity(0.75)]
-        // Le bouton d'envoi porte l'accent de la CONVERSATION (ou du post /
-        // de la story qui héberge le composer), miroir exact du bouton
-        // « Écrire » de la variante minimisée. `editColors` reste sémantique.
-        let sendColors = [servedAccent, servedSecondary]
-        let colors = isEditMode ? editColors : sendColors
-        let icon = isEditMode ? "checkmark" : "paperplane.fill"
-
-        // L'envoi part AU TOUCHER (#21691) : l'envoi optimiste n'attend plus la
-        // fin d'un rebond — le disque qui part ne se voyait de toute façon pas,
-        // le champ se vidant au même instant. Parité avec le web (`composer.tsx`).
-        return Button {
-            handleSend()
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: colors,
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 44, height: 44)
-                    .shadow(color: colors[0].opacity(0.4), radius: 8, x: 0, y: 4)
-
-                Image(systemName: icon)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(Color.white)
-                    .rotationEffect(isEditMode ? .zero : .degrees(45))
-                    .offset(
-                        x: isEditMode ? 0 : -1,
-                        y: isEditMode ? 0 : 1
-                    )
-            }
-        }
-        .frame(width: 44, height: 44)
-        // Les cadres à mots de #5326, à un appui long du bouton d'envoi
-        // (directive porteur 2026-09-25). En `simultaneousGesture` : enchaîné
-        // avec `.onLongPressGesture`, il mangerait le tap sur certaines
-        // versions d'iOS — le geste le plus fréquent paierait pour le plus rare.
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                guard offersTextStickers else { return }
-                HapticFeedback.medium()
-                showTextStickerSheet = true
-            }
-        )
-        .accessibilityAction(named: Text(String(localized: "composer.textSticker.browse",
-                                                defaultValue: "Choisir un autre cadre",
-                                                bundle: .main))) {
-            guard offersTextStickers else { return }
-            showTextStickerSheet = true
-        }
-        .accessibilityLabel(isEditMode
-            ? String(localized: "composer.send.editLabel", defaultValue: "Enregistrer les modifications", bundle: .main)
-            : String(localized: "composer.send.label", defaultValue: "Envoyer le message", bundle: .main))
-        .accessibilityIdentifier(MeeshyA11yID.composerSend)
     }
 
     // ========================================================================

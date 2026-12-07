@@ -63,10 +63,12 @@ public nonisolated enum MeeshyAddPanelRule {
             || (settled && isNeighbour(tab, of: current, in: order))
     }
 
-    /// Le verbe de l'hôte (« Poser (3) ») ne se montre qu'en feuille : sous la
-    /// barre, le choix rejoint la zone d'attachement et l'envoi reste celui de la barre.
+    /// Le verbe de l'hôte se montre dès que l'hôte en passe un : en feuille
+    /// (« Poser (3) »), et sous la barre quand le panneau a pris la place du
+    /// clavier et de sa touche d'envoi (« Envoyer (2) », #22700). L'hôte n'en
+    /// passe que lorsqu'il y a quelque chose à valider.
     public static func showsVerb(presentation: MeeshyAddPanelPresentation, hasVerb: Bool) -> Bool {
-        presentation == .sheet && hasVerb
+        hasVerb
     }
 
     private static func isNeighbour<ID: Hashable>(_ tab: ID, of current: ID?, in order: [ID]) -> Bool {

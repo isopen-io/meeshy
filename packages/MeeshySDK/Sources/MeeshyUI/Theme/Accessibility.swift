@@ -349,6 +349,8 @@ public enum MeeshyA11yID {
     public static let loginSubmit = "login.submit"
 
     // Conversation / composer
+    /// L'envoi visible : le verbe « Envoyer (n) » du panneau d'ajout ouvert
+    /// (la barre n'a plus de bouton d'envoi, la touche Retour envoie).
     public static let composerSend = "composer.send"
     /// La pastille du cadre à mots, qui prend la place du bouton d'envoi quand
     /// il n'y a que du texte (#5326).

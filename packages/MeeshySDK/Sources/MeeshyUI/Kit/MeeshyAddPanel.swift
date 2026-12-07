@@ -1,15 +1,19 @@
 import SwiftUI
 
-/// Le verbe de l'hôte en feuille (« Poser (3) ») : un titre déjà traduit et
-/// l'action. Sous la barre, il n'y en a pas : le choix rejoint la zone.
+/// Le verbe de l'hôte (« Poser (3) » en feuille, « Envoyer (2) » sous la
+/// barre, quand le panneau a pris la place du clavier) : un titre déjà traduit
+/// et l'action.
 public struct MeeshyAddPanelVerb {
     public let title: String
     public let isEnabled: Bool
+    /// L'identifiant d'accessibilité du bouton (recette, XCUITest).
+    public let identifier: String?
     public let perform: () -> Void
 
-    public init(title: String, isEnabled: Bool = true, perform: @escaping () -> Void) {
+    public init(title: String, isEnabled: Bool = true, identifier: String? = nil, perform: @escaping () -> Void) {
         self.title = title
         self.isEnabled = isEnabled
+        self.identifier = identifier
         self.perform = perform
     }
 }
@@ -40,8 +44,8 @@ public struct MeeshyAddPanelFilters {
 /// UN panneau, deux présentations. Sous la barre de saisie, à la place du
 /// clavier ; ou en feuille sur une scène, avec un titre et le verbe de l'hôte.
 ///
-/// De haut en bas : l'en-tête de l'hôte (sa poignée), en feuille le titre et le
-/// verbe, les filtres de l'onglet courant (K04), les pages qui se balayent
+/// De haut en bas : l'en-tête de l'hôte (sa poignée), en feuille le titre, et
+/// le verbe de l'hôte quand il en passe un, les filtres de l'onglet courant (K04), les pages qui se balayent
 /// (`AdaptiveHorizontalPager`), avec la poignée de défilement rapide d'une liste
 /// longue, puis la rangée des onglets EN BAS, en puces qui glissent (K04, rôle
 /// onglets). Un seul onglet : la page seule.
@@ -151,14 +155,15 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) { chosen = tab }
     }
 
-    // MARK: - En feuille : le titre et le verbe
+    // MARK: - Le titre (en feuille) et le verbe
 
     @ViewBuilder
     private var sheetBar: some View {
         let showsVerb = MeeshyAddPanelRule.showsVerb(presentation: presentation, hasVerb: verb != nil)
-        if presentation == .sheet, title != nil || showsVerb {
+        let showsTitle = presentation == .sheet && title != nil
+        if showsTitle || showsVerb {
             HStack(spacing: MeeshySpacing.sm) {
-                if let title {
+                if showsTitle, let title {
                     Text(title)
                         .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .semibold))
                         .lineLimit(1)
@@ -168,10 +173,14 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                 if showsVerb, let verb {
                     MeeshyButton(verb.title, kind: .primary, size: .s36, tint: tint, action: verb.perform)
                         .disabled(!verb.isEnabled)
+                        .accessibilityIdentifier(verb.identifier ?? "")
+                        // Clavier matériel : Retour valide, le champ n'ayant plus le focus.
+                        .keyboardShortcut(.defaultAction)
+                        .transition(.opacity)
                 }
             }
             .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.vertical, MeeshySpacing.sm)
+            .padding(.vertical, presentation == .sheet ? MeeshySpacing.sm : MeeshySpacing.xs)
         }
     }
 

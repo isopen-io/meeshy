@@ -116,8 +116,6 @@ extension MeeshyComposerHost {
         )
     }
 
-
-
     var emojiPickerSheet: some View {
         EmojiPickerSheet(quickReactions: Self.quickEmojis, title: "composer.attach.emoji") { emoji in
             documentText += emoji
@@ -142,12 +140,13 @@ extension MeeshyComposerHost {
     /// par le VIEWMODEL (`SceneStickerPose`), et poser SÉLECTIONNE (#9138).
     ///
     /// **C'est le second montage du panneau d'ajout** (#22700, écran C1) :
-    /// « Ajouter à la scène », ouvert sur Stickers — la feuille de tout le
-    /// produit (#9189) —, avec la Galerie, les Fichiers et l'Emoji.
+    /// « Ajouter à la scène · Poser (n) », graine du format de la scène.
     var stickerPickerSheet: some View {
-        ComposerAddPanelSheet(seed: .scene(opening: .stickers), title: ComposerAddPanelSheet.sceneTitle,
-                              wiring: .scene(pose: { choisirDansLesStickers($0) }, open: { openAfterSheet($0) }),
-                              onClose: { presentedPortal = nil })
+        ComposerAddPanelSheet(seed: .scene(governedBy: selectedFormat, opening: .stickers), title: ComposerAddPanelSheet.sceneTitle,
+                              wiring: .scene(pose: { choisirDansLesStickers($0) }, open: { openAfterSheet($0) }, recent: { pick in
+                                  railPosesNextMedia = true
+                                  Task { await ingestCameraCapture(CameraResult(recent: pick)) }
+                              }), onClose: { presentedPortal = nil })
         #if DEBUG
         .onAppear { VitrineRendu.shared.feuilleDeStickersAffichee { choisirDansLesStickers($0) } }
         #endif
