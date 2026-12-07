@@ -68,9 +68,13 @@ describe('la pastille batterie de l’avatar', () => {
     expect(badge(56)).toContain('data-battery-level="64"');
   });
 
-  test('sur un petit avatar, le remplissage seul', () => {
-    const html = badge(28);
+  test('sur un avatar de ligne, le remplissage seul', () => {
+    const html = badge(44);
     expect(html).toContain('data-avatar-battery');
     expect(html).not.toContain('data-battery-level');
+  });
+
+  test('sous 36, elle couvrirait le visage : elle ne se pose pas (#22621)', () => {
+    expect(badge(32)).toBe('');
   });
 });

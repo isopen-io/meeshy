@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un refus de « Redemander » se dit dans la carte, jamais dans un toast caché sous elle (#22679). -->
+<resources>
+    <string name="map_ask_already_asked">You already asked them recently.</string>
+    <string name="map_ask_unavailable">This request isn\'t available yet.</string>
+    <string name="map_ask_offline">No connection: the request wasn\'t sent.</string>
+    <string name="map_ask_failed">The request wasn\'t sent. Try again.</string>
+</resources>

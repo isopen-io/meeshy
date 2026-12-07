@@ -13,7 +13,7 @@ extension KernelVaultModel {
             guard let mk = self.masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
             return try KernelCrypto.wrapMasterKey(mk, kek: KernelCrypto.kek(exportKey: exportKey, target: "VAULT"))
         } finish: { record, wrapped, token in
-            _ = try await KernelService.shared.codeFinish(target: "VAULT", mode: .inherited, registrationRecord: record, wrappedKey: wrapped, session: token)
+            _ = try await self.service.codeFinish(target: "VAULT", mode: .inherited, registrationRecord: record, wrappedKey: wrapped, session: token)
         }
     }
 
@@ -27,7 +27,7 @@ extension KernelVaultModel {
             let wrapping = KernelCrypto.ownCategoryWrappingKey(masterKey: mk, categoryExportKey: exportKey, category: category.rawValue)
             return try KernelCrypto.wrapCategoryKey(ck, with: wrapping, category: category.rawValue)
         } finish: { record, wrapped, token in
-            _ = try await KernelService.shared.codeFinish(target: category.rawValue, mode: .ownCode, registrationRecord: record, wrappedKey: wrapped, session: token)
+            _ = try await self.service.codeFinish(target: category.rawValue, mode: .ownCode, registrationRecord: record, wrappedKey: wrapped, session: token)
         }
     }
 
@@ -38,7 +38,7 @@ extension KernelVaultModel {
         do {
             guard let mk = masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
             let wrapped = try KernelCrypto.wrapCategoryKey(try key(for: category), with: mk, category: category.rawValue)
-            _ = try await KernelService.shared.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: try session())
+            _ = try await service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: try session())
             await refresh()
             return true
         } catch {
@@ -53,13 +53,13 @@ extension KernelVaultModel {
         wrap: @escaping (Data) throws -> String,
         finish: @escaping (String, String, String) async throws -> Void
     ) async -> Bool {
-        guard let opaque = KernelOpaqueProvider.current else { return false }
+        guard let opaque else { return false }
         isWorking = true
         defer { isWorking = false }
         do {
             let token = try session()
             let reg = try await opaque.startRegistration(code: code)
-            let response = try await KernelService.shared.codeStart(target: target, registrationRequest: reg.request, session: token)
+            let response = try await service.codeStart(target: target, registrationRequest: reg.request, session: token)
             let fin = try await opaque.finishRegistration(code: code, state: reg.state, response: response)
             guard let exportKey = Data(base64URLKernel: fin.exportKey) else { return false }
             try await finish(fin.record, try wrap(exportKey), token)
@@ -73,7 +73,7 @@ extension KernelVaultModel {
 
     func attempts() async -> [KernelAttemptRow] {
         do {
-            return try await KernelService.shared.attempts(session: try session())
+            return try await service.attempts(session: try session())
         } catch {
             handle(error)
             return []
@@ -85,7 +85,7 @@ extension KernelVaultModel {
         isWorking = true
         defer { isWorking = false }
         do {
-            try await KernelService.shared.destroy(accountPassword: accountPassword)
+            try await service.destroy(accountPassword: accountPassword)
             forgetKeys()
             await refresh()
             return true

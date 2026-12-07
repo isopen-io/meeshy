@@ -20,3 +20,17 @@ Issues préexistantes dont ces lots dépendent : #6235 (unité des bornes zod), 
 |---|---|
 | #20752 | l'Entrée qui confirme une saisie japonaise, chinoise ou coréenne n'envoie plus le message |
 | #20753 | politique de navigateurs du web, et constats du balayage livrés ou refusés un par un |
+
+
+## Passe du 2026-12-07 — référence rejouée et plan de résolution
+
+| Issue | Objet |
+|---|---|
+| #22671 | les neuf témoins du talkie de la passerelle repassent au vert |
+| #22689 | le manifeste des routes de la passerelle compte ce qu'il liste |
+| #22684 | Android : la route « Mes contenus » est classée à porter |
+| #22666 | `dompurify`, `ws` et `glob` quittent leurs versions sous avis |
+| #22687 | l'outillage ne tire plus `tar` 7 |
+| #22668 | `.amsf/` dit l'état du 7 décembre |
+
+Soldées depuis la passe précédente : #20725, #20729, #20752, #20737, et la passerelle de #20730 (par #11546). Toujours ouvertes : #20730 (agent, web), #20731, #20732, #20753. Systémiques, préexistantes : #21592 (la CI de `dev` presque jamais concluante), #17051 (une PR « verte » dont les jobs ont sauté).

@@ -15,8 +15,6 @@
     <string name="location_map_write">Scrivi</string>
     <string name="location_map_call">Chiama</string>
     <string name="location_map_share_mine">Condividi la mia</string>
-    <string name="location_map_not_sharing">%1$s non condivide la posizione</string>
-    <string name="location_map_not_sharing_message">La vedrai qui appena te la condividerà.</string>
     <string name="location_map_nearby_open">Mappa dei miei cari</string>
     <string name="location_map_nearby_title">Intorno a te</string>
     <string name="location_map_nearby_empty">Nessuno condivide la posizione con te</string>

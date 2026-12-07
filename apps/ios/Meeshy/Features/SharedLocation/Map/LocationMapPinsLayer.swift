@@ -86,6 +86,8 @@ struct LocationMapPinsLayer: View {
     /// Toucher mon épingle : l'hôte ouvre ma fiche.
     var onSelectMe: (() -> Void)?
     var focusedName: String?
+    /// L'opacité des épingles d'amis (la carte unifiée les atténue côté publications, #22640) ; la mienne reste pleine.
+    var friendsOpacity: Double = 1
     /// Hors ligne, chaque épingle servie n'est plus que la dernière position connue.
     var isOffline = false
     var onSelect: ((String) -> Void)?
@@ -93,6 +95,8 @@ struct LocationMapPinsLayer: View {
     var talkie: TalkieSender?
     /// L'avatar COMPLET (story, décor servi, pastille de cercle) ; `nil` : l'épingle nue des écrans existants.
     var dress: LocationMapPinDress?
+    /// Au-delà de 30 épingles, toucher la pastille d'un groupe (#22664) ; `nil` : la carte ne regroupe pas.
+    var onGroup: (([String]) -> Void)?
     /// La fin du dernier appui long (`.distantFuture` pendant qu'il dure) : le relâchement qui le termine n'ouvre pas la
     /// personne.
     @State private var heldAt: Date?
@@ -104,15 +108,31 @@ struct LocationMapPinsLayer: View {
                     ownPin.position(viewport.point(latitude: me.latitude, longitude: me.longitude))
                 }
                 let shown = visiblePins(in: viewport)
+                let grouping = grouped(shown, viewport: viewport)
+                let alone = Set(grouping.singles)
+                let singles = shown.filter { alone.contains($0.id) }
                 let placed = LocationMapFan.spread(
-                    shown.map { ($0.id, viewport.point(latitude: $0.latitude, longitude: $0.longitude)) },
+                    singles.map { ($0.id, viewport.point(latitude: $0.latitude, longitude: $0.longitude)) },
                     minimumDistance: MeeshyMapPinRecipe.selectedDiameter + 4)
-                ForEach(shown) { pin in
+                ForEach(singles) { pin in
                     pinView(pin, viewport: viewport, at: placed[pin.id])
+                        .opacity(friendsOpacity)
+                }
+                ForEach(grouping.groups, id: \.ids) { group in
+                    LocationMapGroupPin(count: group.ids.count) { onGroup?(group.ids) }
+                        .position(group.center)
+                        .opacity(friendsOpacity)
                 }
             }
             .frame(width: CGFloat(viewport.width), height: CGFloat(viewport.height))
         }
+    }
+
+    private func grouped(_ shown: [SharedLocationPin], viewport: LocationMapViewport) -> LocationMapGrouping.Result {
+        guard onGroup != nil else { return LocationMapGrouping.Result(singles: shown.map(\.id), groups: []) }
+        return LocationMapGrouping.groups(
+            shown.map { ($0.id, viewport.point(latitude: $0.latitude, longitude: $0.longitude)) },
+            keepApart: Set([selectedId, travellingId].compactMap { $0 }))
     }
 
     private func visiblePins(in viewport: LocationMapViewport) -> [SharedLocationPin] {
@@ -128,9 +148,22 @@ struct LocationMapPinsLayer: View {
         let precision = Self.precision(of: pin, viewport: viewport)
         let lift = precision.radius == 0 ? (MeeshyMapPinRecipe.defaultDiameter + MeeshyMapPinRecipe.tipSide) / 2 : 0
         let freshness = Self.freshness(of: pin, isOffline: isOffline)
-        let label = Self.label(of: pin)
-        return MeeshyMapPin(
-            label: freshness == .lastKnown ? "\(label), \(LocationMapCopy.lastKnownPosition)" : label,
+        let stamp = Self.lastKnownStamp(of: pin, isOffline: isOffline)
+        return ZStack {
+            pinBody(pin, precision: precision, freshness: freshness, stamp: stamp)
+                .position(x: point.x, y: point.y - CGFloat(lift))
+            if let stamp {
+                let drop = Self.stampDrop(precision: precision, isSelected: pin.id == selectedId)
+                LocationMapPinStamp(text: stamp)
+                    .position(x: point.x, y: point.y + CGFloat(drop))
+            }
+        }
+    }
+
+    private func pinBody(_ pin: SharedLocationPin, precision: MeeshyMapPinPrecision, freshness: LocationMapPinFreshness,
+                         stamp: String?) -> some View {
+        MeeshyMapPin(
+            label: Self.spoken(Self.label(of: pin), freshness: freshness, stamp: stamp),
             tint: LocationMapTint.color(for: pin.circle),
             precision: precision,
             isLive: freshness == .live,
@@ -147,7 +180,6 @@ struct LocationMapPinsLayer: View {
             below: { EmptyView() }
         )
         .modifier(PinTalkie(sender: talkie, pin: pin, onHold: { holding in heldAt = holding ? .distantFuture : Date() }))
-        .position(x: point.x, y: point.y - CGFloat(lift))
     }
 
     /// Le point de présence, et par-dessus l'avatar ce que vit la personne (#19885). L'épingle découpe son contenu en
@@ -215,6 +247,26 @@ struct LocationMapPinsLayer: View {
         return isLive(pin, now: now) ? .live : .settled
     }
 
+    /// Hors ligne, l'épingle dit depuis quand sa position est la dernière connue (#22662, vue E2 : « épingles grisées
+    /// datées ») : « il y a 7 min », puis l'heure. En ligne, rien.
+    static func lastKnownStamp(of pin: SharedLocationPin, isOffline: Bool, now: Date = Date()) -> String? {
+        guard freshness(of: pin, isOffline: isOffline, now: now) == .lastKnown else { return nil }
+        return ProfileWhereStamp.of(pin.updatedAt, now: now)?.text(now: now)
+    }
+
+    /// Ce que le lecteur d'écran dit d'une épingle : son nom, et hors ligne sa dernière position connue et son âge.
+    static func spoken(_ label: String, freshness: LocationMapPinFreshness, stamp: String?) -> String {
+        guard freshness == .lastKnown else { return label }
+        let lastKnown = "\(label), \(LocationMapCopy.lastKnownPosition)"
+        return stamp.map { "\(lastKnown) · \($0)" } ?? lastKnown
+    }
+
+    /// L'horodatage pend sous l'avatar : sous la pointe d'une épingle précise, sous l'avatar d'un disque flou.
+    static func stampDrop(precision: MeeshyMapPinPrecision, isSelected: Bool) -> Double {
+        let gap = Double(MeeshySpacing.xs) + LocationMapPinStamp.height / 2
+        return precision.radius == 0 ? gap : diameter(isSelected) / 2 + gap
+    }
+
     /// En direct : mise à jour depuis moins de deux minutes.
     static func isLive(_ pin: SharedLocationPin, now: Date = Date()) -> Bool {
         if case .live = SharedLocationFreshness(updatedAt: pin.updatedAt, now: now) { return true }
@@ -250,18 +302,40 @@ struct LocationMapPinAvatar: View {
 
 /// Le fond du badge d'une épingle, à la taille de l'avatar : vide pour l'épingle nue, l'avatar complet sinon — sans
 /// présence (l'épingle porte la sienne), sans geste (l'épingle porte le sien), muet (l'épingle se nomme elle-même).
+/// L'âge d'une dernière position connue, sous son épingle grisée (#22662) : une capsule de verre, muette au lecteur
+/// d'écran, qui entend l'âge dans le libellé de l'épingle.
+struct LocationMapPinStamp: View {
+    let text: String
+
+    static let height: Double = 22
+
+    var body: some View {
+        Text(verbatim: text)
+            .meeshyScaledFont(MeeshyFont.footnoteSize, weight: .bold)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, MeeshySpacing.smPlus)
+            .frame(height: CGFloat(Self.height))
+            .meeshyGlass(in: Capsule(), tone: .theme)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 private struct LocationMapPinDressedFace: View {
     let pin: SharedLocationPin
     let diameter: CGFloat
     let isStale: Bool
     let dress: LocationMapPinDress?
+    @Environment(\.meeshyMoodEmojiResolver) private var mood
 
     var body: some View {
         Group {
             if let dress {
                 MeeshyAvatar(name: pin.name, context: .custom(diameter),
                              accentColor: DynamicColorGenerator.colorForName(pin.name), avatarURL: pin.avatarURL,
-                             storyState: dress.storyState(pin.id), ring: dress.ring(pin.id), circleUserId: pin.id)
+                             storyState: dress.storyState(pin.id), moodEmoji: mood?(pin.id), ring: dress.ring(pin.id),
+                             circleUserId: pin.id)
                     .saturation(isStale ? 0 : 1)
                     .accessibilityHidden(true)
             } else {

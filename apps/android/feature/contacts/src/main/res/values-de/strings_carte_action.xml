@@ -15,8 +15,6 @@
     <string name="location_map_write">Schreiben</string>
     <string name="location_map_call">Anrufen</string>
     <string name="location_map_share_mine">Meine teilen</string>
-    <string name="location_map_not_sharing">%1$s teilt den Standort nicht</string>
-    <string name="location_map_not_sharing_message">Du siehst sie hier, sobald sie geteilt wird.</string>
     <string name="location_map_nearby_open">Karte meiner Nächsten</string>
     <string name="location_map_nearby_title">In deiner Nähe</string>
     <string name="location_map_nearby_empty">Niemand teilt seinen Standort mit dir</string>
