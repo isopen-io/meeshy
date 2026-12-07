@@ -2,7 +2,11 @@ package me.meeshy.app.navigation.graph
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -39,6 +43,8 @@ import me.meeshy.app.reels.ReelsScreen
 import me.meeshy.app.stories.MyStoriesScreen
 import me.meeshy.app.stories.StoriesViewModel
 import me.meeshy.app.composer.host.ComposerHostRoute
+import me.meeshy.app.contacts.circles.LocationMapDialog
+import me.meeshy.sdk.model.relation.UnifiedMapEntry
 import me.meeshy.app.composer.host.ComposerHostScreen
 import me.meeshy.app.stories.StoryComposerScreen
 import me.meeshy.app.stories.StoryComposerSeedAudience
@@ -67,13 +73,18 @@ internal fun NavGraphBuilder.feedNavGraph(
         // Une instance pour le rail et le geste « tirer » : tirer le fil recharge aussi les stories (iOS `FeedView`).
         val storiesViewModel: StoriesViewModel = hiltViewModel()
         val friendsAttention = friendsAttentionBadge()
+        // Le bouton carte du Flux ouvre la carte unifiée côté publications (#22645), par-dessus le fil, comme iOS.
+        var feedMapOpen by rememberSaveable { mutableStateOf(false) }
+        if (feedMapOpen) {
+            LocationMapDialog(focusUserId = null, displayName = null, onClose = { feedMapOpen = false }, entry = UnifiedMapEntry.Feed)
+        }
         FeedScreen(
             friendsAttention = friendsAttention,
             onOpenFriends = { navController.pushFrom(entry, FRIENDS_VIEW_ROUTE) },
             onPostClick = { postId -> navController.pushFrom(entry, Routes.reels(seed = postId)) },
             onOpenPost = { postId -> navController.pushFrom(entry, Routes.postDetail(postId)) },
             onOpenReels = { navController.pushFrom(entry, Routes.reels()) },
-            onOpenNearby = { navController.pushFrom(entry, Routes.NEARBY_DISCOVERY) },
+            onOpenNearby = { feedMapOpen = true },
             onOpenProfile = { userId -> navController.pushFrom(entry, Routes.profile(userId)) },
             onOpenHashtag = { tag -> navController.pushFrom(entry, Routes.hashtag(tag)) },
             onResumeStoryDraft = { navController.pushFrom(entry, storyDoor) },

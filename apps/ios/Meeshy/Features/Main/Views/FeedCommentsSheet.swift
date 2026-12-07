@@ -90,8 +90,8 @@ struct CommentsSheetView: View {
     /// Comment hearts — seeded from API `currentUserReactions`, optimistic on tap.
     @State private var hearts = CommentHeartLedger()
 
-    /// Tracks current composer text so `MentionSuggestionPanel` can pass it
-    /// back to `insertMention(_:into:)` without needing to own the text field.
+    /// Le texte du composer : la mention choisie dans la bande de la barre
+    /// (`ComposerMentionSource.writing`) y remplace le « @fragment » (#22693).
     @State var composerText: String = ""
 
     // MARK: Comment attachments (UI composer parity with messages)
@@ -308,23 +308,9 @@ struct CommentsSheetView: View {
                         if editingComment != nil {
                             editingBanner
                         }
-                        if mentionController.activeQuery != nil {
-                            MentionSuggestionPanel(
-                                controller: mentionController,
-                                accentColor: accentColor,
-                                currentText: composerText,
-                                onSelect: { updated in
-                                    // The panel calls insertMention which clears suggestions;
-                                    // we update composerText so the next onChange syncs.
-                                    composerText = updated
-                                }
-                            )
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
                         commentComposer.foldableComment(isReplying: replyingTo != nil).replacedWhenCommentsClosed(closure.isClosed)
                     }
                     .keepsComposerBelowSheetHeader(detent: $sheetDetent)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.8), value: mentionController.activeQuery != nil)
                 }
             }
             .commentSheetContent()

@@ -83,6 +83,7 @@ extension ConversationView {
                 }
                 composerState.pendingThumbnails.removeValue(forKey: id)
             }
+            composerState.kernelPieceIds.subtract(gone)
         }
     }
 

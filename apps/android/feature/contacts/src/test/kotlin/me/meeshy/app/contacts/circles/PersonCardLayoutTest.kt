@@ -40,11 +40,13 @@ class PersonCardLayoutTest {
     }
 
     @Test
-    fun `la distance est approximative des que la position servie est floue`() {
+    fun `la distance est approximative des que la position servie est floue, arrondie a sa maille (#22644)`() {
         assertThat(PersonCardLayout.distance(1_200.0, SharedLocationPrecision.EXACT, canAuthorize = true))
             .isEqualTo(PersonCardDistance.Known(1_200.0, isApproximate = false))
         assertThat(PersonCardLayout.distance(1_200.0, SharedLocationPrecision.CITY, canAuthorize = true))
-            .isEqualTo(PersonCardDistance.Known(1_200.0, isApproximate = true))
+            .isEqualTo(PersonCardDistance.Known(10_000.0, isApproximate = true))
+        assertThat(PersonCardLayout.distance(2_600.0, SharedLocationPrecision.NEIGHBORHOOD, canAuthorize = true))
+            .isEqualTo(PersonCardDistance.Known(3_000.0, isApproximate = true))
     }
 
     @Test
@@ -53,5 +55,13 @@ class PersonCardLayoutTest {
             .isEqualTo(PersonCardDistance.Invite)
         assertThat(PersonCardLayout.distance(null, SharedLocationPrecision.EXACT, canAuthorize = false))
             .isEqualTo(PersonCardDistance.Unknown)
+    }
+
+    @Test
+    fun `Demander a prolonger vit derriere le menu, apres Partager la mienne, seulement si l hote l offre (#22569)`() {
+        assertThat(PersonCardLayout.of(LocationMapActions(onShareMine = {}, onAskExtend = {})).more)
+            .containsExactly(PersonCardMore.DIRECTIONS, PersonCardMore.SHARE_MINE, PersonCardMore.ASK_EXTEND)
+            .inOrder()
+        assertThat(PersonCardLayout.of(LocationMapActions(onShareMine = {})).more).doesNotContain(PersonCardMore.ASK_EXTEND)
     }
 }

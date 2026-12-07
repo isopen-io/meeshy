@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La carte unifiée dit hors ligne et l'échec d'une couche, avec Réessayer (#22649). -->
+<resources>
+    <string name="map_notice_offline">Offline · last known positions</string>
+    <string name="map_notice_people">Positions unavailable</string>
+    <string name="map_notice_publications">Posts unavailable</string>
+    <string name="map_notice_retry">Retry</string>
+</resources>

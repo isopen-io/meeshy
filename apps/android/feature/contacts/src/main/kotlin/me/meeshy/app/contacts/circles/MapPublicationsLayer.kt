@@ -10,11 +10,16 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import me.meeshy.sdk.model.relation.MapZonePin
+import me.meeshy.sdk.model.relation.UnifiedMapZonePlacement
 import me.meeshy.ui.theme.MeeshyPalette
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -48,7 +54,18 @@ import me.meeshy.sdk.model.relation.MapPublication
 import me.meeshy.sdk.model.relation.MapPublicationLink
 import me.meeshy.sdk.model.relation.MapPublicationMode
 import me.meeshy.sdk.model.relation.PublicationKind
+import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationsMap
+import me.meeshy.sdk.model.relation.UnifiedMapDistance
+import me.meeshy.sdk.model.relation.UnifiedMapZoneHeadline
+import me.meeshy.sdk.model.relation.UnifiedMapZonePersonRow
+import me.meeshy.sdk.model.relation.UnifiedMapZoneRows
+import me.meeshy.sdk.model.relation.UnifiedMapZoneTab
+import me.meeshy.ui.component.kit.MeeshySegmented
+import me.meeshy.ui.component.kit.MeeshySegmentedOption
+import me.meeshy.ui.component.kit.MeeshySegmentedRole
+import me.meeshy.ui.component.kit.MeeshySegmentedTone
+import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheet
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheetOutside
 import me.meeshy.ui.component.kit.MeeshyAnchoredSheetSurface
@@ -68,6 +85,7 @@ private const val MAX_ZONE_RADIUS_DP = 4_000f
  * LA DENSITÉ DES PUBLICATIONS (#21570), posée comme le premier marqueur de la carte, centré sur le centre de la vue : elle
  * suit donc la caméra au même pas que les tuiles et reste SOUS les épingles. Chaque cellule diffuse sa couleur en dégradé
  * radial sur trois quarts de cellule (iso `UnifiedMapDensityOverlay`, iOS) ; une cellule masquée se peint en gris neutre.
+ * L'[opacity] est celle du focus (#22645) : atténuée côté amis derrière des amis localisés, jamais nulle.
  */
 @Composable
 internal fun MapDensityLayer(
@@ -76,6 +94,7 @@ internal fun MapDensityLayer(
     zoom: Int,
     widthDp: Int,
     heightDp: Int,
+    opacity: Float,
     onTap: (GeoPoint) -> Unit,
 ) {
     val size = state.cellSize ?: return
@@ -90,7 +109,7 @@ internal fun MapDensityLayer(
             tapped(SlippyMap.panned(at.first, -dx.toDouble(), -dy.toDouble(), at.second))
         }
     }
-    Canvas(Modifier.requiredSize(widthDp.dp, heightDp.dp).then(touch)) {
+    Canvas(Modifier.requiredSize(widthDp.dp, heightDp.dp).alpha(opacity).then(touch)) {
         val (cx, cy) = SlippyMap.worldPixel(center, zoom)
         val reachDegrees = size.kilometers / KILOMETERS_PER_DEGREE * MapDensityDiffusion.REACH_IN_CELLS
         state.cells.forEach { cell ->
@@ -148,18 +167,131 @@ internal fun ZonePin(pin: MapZonePin, onOpen: () -> Unit) {
     }
 }
 
-/** LA FEUILLE D'UNE ZONE (#21598) : ses publications, de la plus proche de son centre à la plus lointaine. */
+/**
+ * LA FEUILLE D'UNE ZONE (#21598, #22648), iso `UnifiedMapZoneSheet` (iOS, vues P3 et P3 bis) : son intitulé (« surtout des
+ * réels », une zone mêlée, jamais un compte), puis un choix — ses publications, ou mes amis, mes proches, mon sang, de la
+ * personne la plus proche de la zone à la plus éloignée. Un onglet sans personne ne se monte pas, aucune phrase ne dit
+ * « aucun » (#21420). Toucher une publication l'ouvre ; toucher une personne la choisit ([onPickPerson]).
+ */
 @Composable
-internal fun MapZoneSheet(state: MapPublicationsState, onOpen: (MapPublication) -> Unit, onClose: () -> Unit) {
-    MeeshyAnchoredSheet(
-        onDismissRequest = onClose,
-        title = stringResource(R.string.map_zone_title),
-        surface = MeeshyAnchoredSheetSurface.Dark,
-        outside = MeeshyAnchoredSheetOutside.PassesThrough,
-    ) {
-        PublicationList(state.zoneListed, state.previews, onOpen)
+@Suppress("LongParameterList")
+internal fun MapZoneSheet(
+    state: MapPublicationsState,
+    pins: List<SharedLocationPin>,
+    me: GeoPoint?,
+    onOpen: (MapPublication) -> Unit,
+    onPickPerson: (String) -> Unit,
+    onClose: () -> Unit,
+    placement: UnifiedMapZonePlacement = UnifiedMapZonePlacement.SHEET,
+) {
+    state.zone ?: return
+    val title = state.zonePlace ?: stringResource(R.string.map_zone_title)
+    when (placement) {
+        UnifiedMapZonePlacement.PANEL -> MapZonePanel(title, onClose) { MapZoneBody(state, pins, me, onOpen, onPickPerson, title) }
+        UnifiedMapZonePlacement.SHEET -> MeeshyAnchoredSheet(
+            onDismissRequest = onClose,
+            title = title,
+            surface = MeeshyAnchoredSheetSurface.Dark,
+            outside = MeeshyAnchoredSheetOutside.PassesThrough,
+        ) { MapZoneBody(state, pins, me, onOpen, onPickPerson, title) }
     }
 }
+
+/**
+ * Ce que dit une zone, la même en feuille et en panneau (iso `zoneContent`) : son type dominant, ses onglets (aucun vide),
+ * puis ses publications ou les personnes d'un cercle autour d'elle.
+ */
+@Composable
+@Suppress("LongParameterList")
+private fun MapZoneBody(
+    state: MapPublicationsState,
+    pins: List<SharedLocationPin>,
+    me: GeoPoint?,
+    onOpen: (MapPublication) -> Unit,
+    onPickPerson: (String) -> Unit,
+    title: String,
+) {
+    val zone = state.zone ?: return
+    val byTab = remember(pins, zone, me) { UnifiedMapZoneRows.byTab(pins, zone.center, me) }
+    val tabs = UnifiedMapZoneTab.mounted(byTab)
+    var tab by rememberSaveable(zone) { mutableStateOf(UnifiedMapZoneTab.PUBLICATIONS) }
+    val shown = tab.takeIf { it in tabs } ?: UnifiedMapZoneTab.PUBLICATIONS
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = stringResource(headlineRes(UnifiedMapZoneHeadline.of(zone.cell, state.enabled))),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MeeshyTheme.tokens.textSecondary,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        if (tabs.size > 1) {
+            MeeshySegmented(
+                label = title,
+                selected = shown,
+                onSelect = { tab = it },
+                options = tabs.map { MeeshySegmentedOption(it, stringResource(tabRes(it))) },
+                modifier = Modifier.padding(horizontal = 16.dp),
+                role = MeeshySegmentedRole.Tabs,
+                tone = MeeshySegmentedTone.Theme,
+            )
+        }
+        if (shown == UnifiedMapZoneTab.PUBLICATIONS) {
+            PublicationList(state.zoneListed, state.previews, onOpen)
+        } else {
+            ZonePeople(byTab[shown].orEmpty(), onPickPerson)
+        }
+    }
+}
+
+/** Les personnes d'un cercle autour de la zone : avatar complet, nom, distance à la zone et à moi ; les toucher les choisit. */
+@Composable
+private fun ZonePeople(rows: List<UnifiedMapZonePersonRow>, onPickPerson: (String) -> Unit) {
+    val someone = stringResource(R.string.circles_locations_someone)
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(bottom = 16.dp)) {
+        items(rows, key = { it.userId }) { row ->
+            val name = row.name ?: someone
+            val pick = { onPickPerson(row.userId) }
+            MeeshyPersonRow(
+                title = name,
+                subtitle = zoneDistances(row),
+                showsDivider = row.userId != rows.lastOrNull()?.userId,
+                onPress = pick,
+                avatar = { MapPersonAvatar(row.userId, name, row.avatarUrl, row.ring, ZONE_AVATAR_DP, onTap = pick) },
+            )
+        }
+    }
+}
+
+/** « à 2 km de la zone · environ 10 km de moi » : chaque distance à la maille de la position servie. */
+@Composable
+private fun zoneDistances(row: UnifiedMapZonePersonRow): String = listOfNotNull(
+    distancePhrase(row.fromZone, R.string.map_zone_from_zone, R.string.map_zone_from_zone_about),
+    distancePhrase(row.fromMe, R.string.map_zone_from_me, R.string.map_zone_from_me_about),
+).joinToString(" · ")
+
+@Composable
+private fun distancePhrase(distance: UnifiedMapDistance, exact: Int, about: Int): String? = when (distance) {
+    is UnifiedMapDistance.Exact -> stringResource(exact, formatDistance(distance.meters))
+    is UnifiedMapDistance.Approximate -> stringResource(about, formatDistance(distance.meters))
+    UnifiedMapDistance.Unknown -> null
+}
+
+private fun headlineRes(headline: UnifiedMapZoneHeadline): Int = when (headline) {
+    UnifiedMapZoneHeadline.Mixed -> R.string.map_zone_headline_mixed
+    is UnifiedMapZoneHeadline.Mostly -> when (headline.kind) {
+        PublicationKind.POST -> R.string.map_zone_headline_post
+        PublicationKind.REEL -> R.string.map_zone_headline_reel
+        PublicationKind.STORY -> R.string.map_zone_headline_story
+    }
+}
+
+private fun tabRes(tab: UnifiedMapZoneTab): Int = when (tab) {
+    UnifiedMapZoneTab.PUBLICATIONS -> R.string.map_zone_tab_publications
+    UnifiedMapZoneTab.FRIENDS -> R.string.map_zone_tab_friends
+    UnifiedMapZoneTab.CLOSE -> R.string.map_zone_tab_close
+    UnifiedMapZoneTab.BLOOD -> R.string.map_zone_tab_blood
+}
+
+private const val ZONE_AVATAR_DP = 44
 
 /**
  * Une publication du cadre, à la couleur de son type ; la toucher l'ouvre. Placée par son LIEU, une épingle précise ;

@@ -83,6 +83,14 @@ if [ -n "$misplaced" ]; then
     status=1
 fi
 
+# 3. #22695 — le client OPAQUE local (`scripts/kernel-local.sh`) ne s'inscrit
+#    que dans un projet régénéré sur le poste : un pbxproj committé qui le
+#    référence pointe un XCFramework ignoré par git, et la CI ne le trouve pas.
+if grep -Eq 'packages/KernelOpaque|productName = KernelOpaque;' "$PBXPROJ"; then
+    echo "check_pbxproj_consistency: le pbxproj committé référence KernelOpaque (build local) — rejouer « bash apps/ios/scripts/kernel-local.sh off » avant de committer" >&2
+    status=1
+fi
+
 count=$(grep -c 'SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;' "$PBXPROJ" || true)
 if [ "$count" != "$EXPECTED_NONISOLATED" ]; then
     echo "check_pbxproj_consistency: SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated trouvé $count fois, attendu $EXPECTED_NONISOLATED" >&2
