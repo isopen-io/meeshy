@@ -21,6 +21,7 @@ import me.meeshy.ui.component.chrome.CollapsibleHeader
 import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
 import me.meeshy.ui.component.chrome.CollapsibleHeaderDefaults
 import me.meeshy.ui.component.chrome.FriendsAttentionAnchor
+import me.meeshy.ui.component.chrome.friendsCircleReasons
 import me.meeshy.ui.component.chrome.ScrollMotionVisibility
 import me.meeshy.ui.icons.MeeshyIcons
 
@@ -112,8 +113,7 @@ internal fun FeedHeader(
                     val label = friendsAttention.spoken(
                         base = base,
                         invited = stringResource(R.string.feed_header_friends_duo_invited),
-                        playing = stringResource(R.string.feed_header_friends_duo_play),
-                        streak = stringResource(R.string.feed_header_friends_streak),
+                        reasons = friendsCircleReasons(friendsAttention.circles),
                     )
                     FriendsAttentionAnchor(friendsAttention) {
                         CollapsibleHeaderActionButton(

@@ -49,16 +49,20 @@ extension UniversalComposerBar {
     /// bas, la poignée en tête. Ce qu'on choisit rejoint la zone ; il reste ouvert.
     var attachmentCarouselPanel: some View {
         let offer = drawerOffer
+        let stickers = offer.sticker ? stickerDrawerState : nil
         return MeeshyAddPanel(
             label: String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main),
             tabsLabel: String(localized: "composer.a11y.drawerTabs", defaultValue: "Onglets du tiroir", bundle: .main),
             tabs: ComposerDrawerTabs.tabs(offer: offer).map(\.panelTab),
+            selection: $drawerSelection.tab,
             surface: style == .dark ? .onMedia : .theme,
-            tint: servedAccent
+            tint: servedAccent,
+            filters: stickers.map { [.stickers: $0.filters] } ?? [:],
+            marks: stickers?.marks.map { [.stickers: $0] } ?? [:]
         ) {
             mediaPanelGrabHandle
         } page: { tab in
-            drawerPage(tab)
+            drawerPage(tab, stickers: stickers)
         }
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -68,13 +72,14 @@ extension UniversalComposerBar {
     /// Récents, Stickers et Emoji portent leur contenu ; les autres onglets,
     /// la Galerie comprise, sont des portes. La bande n'est montée qu'une fois.
     @ViewBuilder
-    private func drawerPage(_ tab: ComposerDrawerTab) -> some View {
+    private func drawerPage(_ tab: ComposerDrawerTab, stickers: ComposerStickerDrawerState?) -> some View {
         switch tab {
         case .recents:
             recentMediaPage
         case .stickers:
             if let destination = resolvedStickerDrawer {
                 ComposerDrawerStickerPage(destination: destination, accentColor: servedAccentHex,
+                                          state: stickers, accent: servedAccent, isDark: isDark,
                                           onPicked: { onAnyInteraction?(); HapticFeedback.light() },
                                           onClose: { closeAttachMenu() })
             }
@@ -206,6 +211,7 @@ extension UniversalComposerBar {
                 showAttachmentCarousel(false)
                 isFocused = true
             } else {
+                drawerSelection = ComposerDrawerSelection()
                 showAttachmentCarousel(true)
             }
         }) {
@@ -238,6 +244,29 @@ extension UniversalComposerBar {
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             showAttachOptions = show
         }
+    }
+
+    // MARK: - Le sticker suggéré (loi 11, #22767)
+
+    var textReading: ComposerTextReading { textReadingMemo.reading(for: text) }
+
+    /// Le sticker à droite du champ, là où l'hôte sert l'onglet Stickers.
+    var stickerSuggestion: ComposerStickerSuggestion.Pick? {
+        ComposerStickerSuggestion.served(
+            offered: ComposerStickerSuggestion.isOffered(showsAttachment: resolvedShowAttachment,
+                                                         servesStickers: drawerOffer.sticker, isEditing: isEditMode),
+            reading: textReading)
+    }
+
+    /// Le panneau s'ouvre EN LIGNE sur Stickers, au filtre qu'appelle le sticker ; ouvert, il change d'onglet sans se reconstruire.
+    func openStickerDrawer() {
+        onAnyInteraction?()
+        drawerSelection = .stickers
+        if !showAttachOptions { showAttachmentCarousel(true) }
+    }
+
+    var stickerDrawerState: ComposerStickerDrawerState {
+        ComposerStickerDrawerState(reading: textReading, pick: stickerSuggestion, chosen: drawerSelection.stickerFilter) { drawerSelection.stickerFilter = $0 }
     }
 
     // MARK: - Close Attach Menu

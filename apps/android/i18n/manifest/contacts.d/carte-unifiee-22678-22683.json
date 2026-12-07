@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.ask.extend",
+          "androidName": "location_map_ask_extend",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.ask.alreadyAsked",
+          "androidName": "map_ask_already_asked",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.ask.failed",
+          "androidName": "map_ask_failed",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.ask.offline",
+          "androidName": "map_ask_offline",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.ask.unavailable",
+          "androidName": "map_ask_unavailable",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.group.label",
+          "androidName": "map_group_label",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.group.hint",
+          "androidName": "map_group_zoom",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "locationMap.lastKnown",
+          "androidName": "map_pin_last_known",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "profile.where.stamp.at",
+          "androidName": "map_pin_stamp_at",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "profile.where.stamp.justNow",
+          "androidName": "map_pin_stamp_just_now",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "profile.where.stamp.minutes",
+          "androidName": "map_pin_stamp_minutes",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "unifiedMap.zone.close",
+          "androidName": "map_zone_close",
+          "status": "candidate"
+        }
+      ]
+    }
+  }
+}

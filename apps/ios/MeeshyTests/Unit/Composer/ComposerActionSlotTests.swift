@@ -1,82 +1,11 @@
 import XCTest
 @testable import Meeshy
 
-/// **Ce que l'emplacement d'action MONTRE** (directive porteur 2026-09-06,
-/// #5326 : « le bouton d'envoi doit devenir une des icônes de sticker
-/// dynamique »).
-///
-/// L'emplacement de 44 points à droite du champ porte trois contenus selon
-/// l'état du composer. La règle est ici, pure, plutôt qu'en trois conditions
-/// enchevêtrées dans le corps de la vue : c'est la seule forme où les états qui
-/// se recouvrent — du texte ET une pièce jointe, une édition en cours — se
-/// vérifient sans monter un clavier.
+/// **Les lois de l'emplacement d'action** : la borne des sept mots au-delà de
+/// laquelle Retour passe à la ligne (#6537). L'emplacement ne montre plus que
+/// l'envoi (décision 6 du 2026-12-07, #22692).
 final class ComposerActionSlotTests: XCTestCase {
 
-    // MARK: - Du texte : le bouton d'envoi
-
-    /// Le cas nominal de la directive : du texte, rien d'autre, un hôte qui
-    /// sait envoyer un sticker.
-    /// Directive porteur 2026-09-25 : « remettre le bouton envoyer quand on a
-    /// un texte à envoyer plutôt que les stickers textuels ». Les cadres à mots
-    /// restent à un appui long du bouton d'envoi.
-    func test_duTexteSeul_montreLeBoutonDEnvoi() {
-        XCTAssertEqual(
-            ComposerActionSlot.resolve(hasText: true, hasOtherContent: false, isEditMode: false, offersQuickEmoji: true),
-            .send)
-    }
-
-    // MARK: - Ce qui REPREND le bouton d'envoi
-
-    /// Une pièce jointe, un lieu ou un enregistrement en cours : le clavier
-    /// peut être fermé dans ces états, et le bouton est alors le SEUL moyen
-    /// d'envoyer. Le sticker ne porterait d'ailleurs pas la pièce jointe.
-    func test_unePieceJointe_reprendLeBoutonDEnvoi() {
-        XCTAssertEqual(
-            ComposerActionSlot.resolve(hasText: true, hasOtherContent: true, isEditMode: false, offersQuickEmoji: true),
-            .send)
-    }
-
-    /// Sans texte non plus — une photo seule s'envoie par le bouton.
-    func test_unePieceJointeSansTexte_montreLeBoutonDEnvoi() {
-        XCTAssertEqual(
-            ComposerActionSlot.resolve(hasText: false, hasOtherContent: true, isEditMode: false, offersQuickEmoji: true),
-            .send)
-    }
-
-    /// Une édition en cours valide par la coche, jamais par un sticker : on
-    /// modifie un message existant, on n'en compose pas un nouveau.
-    func test_uneEditionEnCours_montreLaCoche() {
-        XCTAssertEqual(
-            ComposerActionSlot.resolve(hasText: true, hasOtherContent: false, isEditMode: true, offersQuickEmoji: true),
-            .send)
-    }
-
-    // MARK: - Rien à envoyer
-
-    /// Le comportement acquis (#3927) : l'emplacement vide sert deux emojis
-    /// rapides plutôt qu'un bouton invisible.
-    func test_rienASaisir_montreLesEmojisRapides() {
-        XCTAssertEqual(
-            ComposerActionSlot.resolve(hasText: false, hasOtherContent: false, isEditMode: false, offersQuickEmoji: true),
-            .quickEmoji)
-    }
-
-    /// Emojis désactivés par le mode : l'emplacement retombe sur le bouton,
-    /// que le site rend invisible faute de contenu — l'emplacement, lui, ne
-    /// s'effondre jamais (bug 2026-05-28).
-    func test_rienASaisirSansEmoji_retombeSurLeBouton() {
-        XCTAssertEqual(
-            ComposerActionSlot.resolve(hasText: false, hasOtherContent: false, isEditMode: false, offersQuickEmoji: false),
-            .send)
-    }
-
-    /// Une édition dont on a tout effacé montre la coche, pas des emojis : le
-    /// geste en cours est une validation.
-    func test_uneEditionVidee_montreLaCoche() {
-        XCTAssertEqual(
-            ComposerActionSlot.resolve(hasText: false, hasOtherContent: false, isEditMode: true, offersQuickEmoji: true),
-            .send)
-    }
     // MARK: - La borne des sept mots (#6537)
 
     /// Le comptage est une loi PURE : les espaces multiples et les retours à la

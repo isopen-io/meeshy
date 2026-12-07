@@ -10,8 +10,9 @@
  *   og-images/<postId>/<version>-<format>.png
  *
  * où `version` est l'empreinte de la recette (`OG_IMAGE_RECIPE`) et de la carte
- * entière (auteur, type, texte servi, média, graine). Une édition, une
- * traduction, un nouveau nom d'auteur ou une recette changée donnent une autre
+ * entière (auteur — nom, avatar, humeur, décoration —, type, texte servi, média,
+ * graine). Une édition, une traduction, un nouvel avatar, une humeur posée ou
+ * échue, une décoration changée ou une recette changée donnent une autre
  * clé : rien n'est jamais invalidé, rien n'est jamais servi périmé. L'empreinte
  * voyage aussi dans l'adresse `og:image` (`?v=`), pour que les caches des
  * messageries se renouvellent avec elle.
@@ -31,8 +32,8 @@ import type { Readable } from 'node:stream';
 import type { MediaObjectStore } from '../../storage/objects/MediaObjectStore';
 import type { OgCard, OgFormat } from './faces';
 
-/** À monter dès que le dessin change : toutes les clés changent avec elle. */
-export const OG_IMAGE_RECIPE = 1;
+/** À monter dès que le dessin change : toutes les clés changent avec elle. 2 : la zone auteur montre l'avatar, l'humeur et la décoration (#22628). */
+export const OG_IMAGE_RECIPE = 2;
 
 const IN_FLIGHT_MAX = 256;
 

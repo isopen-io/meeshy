@@ -109,8 +109,7 @@ extension UniversalComposerBar {
                             // source de l'hôte SYNCHRONEMENT, alors que la
                             // synchro `text` → `textBinding` est différée d'un
                             // tour de rendu — sans ça, l'hôte enverrait le
-                            // texte d'AVANT la frappe (même écart que
-                            // `sendQuickEmoji`).
+                            // texte d'AVANT la frappe (#5961).
                             let sansRetour = ComposerReturnKey.stripped(newValue)
                             text = sansRetour
                             textBinding?.wrappedValue = sansRetour

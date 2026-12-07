@@ -49,4 +49,23 @@ class LocationMapMarkersTest {
 
         assertThat(points).containsExactly(center, zone, publication, elsewhere, person).inOrder()
     }
+
+    @Test
+    fun `le trait vers la personne choisie s'ancre au centre, sous les epingles, meme sans nappe (#22681)`() {
+        val person = GeoPoint(3.0, 3.0)
+        val points = LocationMapMarkers.points(
+            center = center, showsDensity = false, zones = emptyList(), publications = emptyList(), own = elsewhere,
+            people = listOf(person), showsTrace = true,
+        )
+
+        assertThat(points).containsExactly(center, elsewhere, person).inOrder()
+        assertThat(LocationMapMarkers.carries(center, center = center, showsDensity = false, own = elsewhere, showsTrace = true))
+            .containsExactly(LocationMapMarker.TRACE)
+    }
+
+    @Test
+    fun `au centre, la nappe passe sous le trait, et le trait sous mon epingle (#22681)`() {
+        assertThat(LocationMapMarkers.carries(center, center = center, showsDensity = true, own = center, showsTrace = true))
+            .containsExactly(LocationMapMarker.DENSITY, LocationMapMarker.TRACE, LocationMapMarker.OWN).inOrder()
+    }
 }

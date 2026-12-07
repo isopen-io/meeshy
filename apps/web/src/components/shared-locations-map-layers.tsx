@@ -1,25 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import type { RelationLevel } from '@meeshy/shared/types/relation';
 
 import { nearbyDensityQueryOptions, nearbyPublicationsQueryOptions, nearbyRequestFrame, type NearbyDeps } from '@/lib/api/nearby-publications';
 import { appQueryClient } from '@/lib/api/query-client';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import {
-  DEFAULT_PUBLICATION_MODE,
-  densityCellSize,
-  loadsPublications,
-  publicationsNearestFirst,
-  viewRadiusKm,
-  type PublicationMode,
-  type PublicationRow,
-} from '@/lib/map/publications';
+import { densityCellSize, formatDistance, loadsPublications, publicationsNearestFirst, viewRadiusKm, type PublicationKind, type PublicationMode, type PublicationRow } from '@/lib/map/publications';
 import { screenPoint, type GeoPoint, type MapView } from '@/lib/map/slippy';
+import type { PersonTrace } from '@/lib/map/unified-map-people';
+import { relationLevelTint } from '@/lib/relations/level-labels';
 import { browserOwnLastPosition, type OwnLastPosition } from '@/lib/shared-locations/own-last-position';
 import { initialsOf } from '@/lib/view/conversation';
 
 import { Avatar } from './avatar';
+import { GlyphSvg } from './glyph';
+import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
 import { MeeshyMapPin } from './kit/meeshy-map-pin';
+import { MeeshyMapTrace } from './kit/meeshy-map-trace';
 
 /**
  * **LES COUCHES DE LA CARTE AU-DELÀ DES PERSONNES** (#21566, #21568) — les publications proches (densité, épingles,
@@ -33,19 +31,35 @@ import { MeeshyMapPin } from './kit/meeshy-map-pin';
  *   point « moi » n'est fabriqué.
  */
 
-export function useMapPublications({ deps, calmView, mode, enabled }: { readonly deps: NearbyDeps; readonly calmView: MapView; readonly mode: PublicationMode; readonly enabled: boolean }) {
+export function useMapPublications({
+  deps,
+  calmView,
+  mode,
+  enabled,
+  kinds,
+}: {
+  readonly deps: NearbyDeps;
+  readonly calmView: MapView;
+  readonly mode: PublicationMode;
+  readonly enabled: boolean;
+  /** Les types allumés : la liste ne garde que les leurs. */
+  readonly kinds: ReadonlySet<PublicationKind>;
+}) {
   const radiusKm = viewRadiusKm(calmView);
   const frame = nearbyRequestFrame(calmView.center, radiusKm);
   const loads = loadsPublications(mode, radiusKm);
   const density = useQuery({ ...nearbyDensityQueryOptions(deps, frame), enabled, placeholderData: (previous) => previous }, appQueryClient);
   const page = useQuery({ ...nearbyPublicationsQueryOptions(deps, frame), enabled: enabled && loads, placeholderData: (previous) => previous }, appQueryClient);
   const publications = loads ? (page.data ?? []) : [];
-  const rows = useMemo<readonly PublicationRow[]>(() => (mode === 'list' ? publicationsNearestFirst(publications, calmView.center) : []), [mode, publications, calmView.center.latitude, calmView.center.longitude]);
-  return { radiusKm, cellDegrees: densityCellSize(frame.radiusKm).degrees, cells: density.data ?? [], publications, rows, settled: page.isSuccess || page.isError, failed: page.isError };
-}
-
-export function usePublicationMode(): readonly [PublicationMode, (mode: PublicationMode) => void] {
-  return useState<PublicationMode>(DEFAULT_PUBLICATION_MODE);
+  const rows = useMemo<readonly PublicationRow[]>(
+    () => (mode === 'list' ? publicationsNearestFirst(publications.filter((publication) => kinds.has(publication.kind)), calmView.center) : []),
+    [mode, publications, kinds, calmView.center.latitude, calmView.center.longitude],
+  );
+  const retry = (): void => {
+    void density.refetch();
+    if (loads) void page.refetch();
+  };
+  return { radiusKm, cellDegrees: densityCellSize(frame.radiusKm).degrees, cells: density.data ?? [], publications, rows, failed: density.isError || (loads && page.isError), retry };
 }
 
 /** Ma dernière position connue, lue une fois par ouverture, sans jamais demander la permission. */
@@ -66,6 +80,27 @@ export function useOwnPosition(locate: () => Promise<OwnLastPosition | null> = b
     };
   }, [locate]);
   return state;
+}
+
+/**
+ * Le trait de moi à la personne choisie (#22711, iso `UnifiedMapPeoplePins.traceLayer` d'iOS) : sous les épingles, de
+ * mon point au sien tel que servi, sa distance dite dans la langue de l'APPLICATION. Muet au lecteur d'écran : la
+ * fiche la dit déjà. Ne reçoit le toucher d'aucune épingle.
+ */
+export function MapPersonTrace({ language, trace, view, circle }: { readonly language: InterfaceLanguage; readonly trace: PersonTrace; readonly view: MapView; readonly circle: RelationLevel | undefined }) {
+  const label = translateCircles(language, 'map.zone.fromMe', { distance: formatDistance(language, trace.meters) });
+  return (
+    <span aria-hidden="true" data-unified-map-trace="" className="pointer-events-none absolute inset-0">
+      <MeeshyMapTrace
+        label={label}
+        kind="link"
+        tint={circle === undefined ? 'var(--color-brand)' : relationLevelTint(circle)}
+        points={[screenPoint(trace.from, view), screenPoint(trace.to, view)]}
+        midCaption={label}
+        midGlyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={14} />}
+      />
+    </span>
+  );
 }
 
 const SELF_PIN_SIZE = 48;

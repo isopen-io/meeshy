@@ -32,9 +32,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.relation.PublicationKind
+import me.meeshy.sdk.model.relation.SharedLocationAskFeedback
+import me.meeshy.sdk.model.relation.SharedLocationEndedPin
+import me.meeshy.sdk.model.relation.UnifiedMapBanner
+import me.meeshy.sdk.model.relation.UnifiedMapLayer
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.pluralStringResource
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassButton
@@ -42,6 +49,7 @@ import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
 import me.meeshy.ui.component.kit.MeeshyGlassButtonRecipe
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.kit.MeeshyNote
+import me.meeshy.ui.component.kit.MeeshyNoteForm
 import me.meeshy.ui.component.kit.MeeshyNoteKind
 import me.meeshy.ui.component.kit.MeeshyNoteLead
 import me.meeshy.ui.component.kit.LocalMeeshyGlassTone
@@ -55,7 +63,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 private const val CHIP_OFF_ALPHA = 0.45f
 private const val RAIL_VISIBLE_ENTRIES = 7
 private val TAP_TARGET = 44.dp
-private val RAIL_AVATAR = 36.dp
+private const val RAIL_AVATAR_DP = 36
+private const val ENDED_ALPHA = 0.45f
 
 /**
  * LE CHROME DE LA CARTE UNIFIÉE (#21929), posé aux places d'iOS (`UnifiedMapStageView`) : en haut la fermeture puis les
@@ -67,28 +76,51 @@ private val RAIL_AVATAR = 36.dp
 internal fun UnifiedMapChrome(
     publications: MapPublicationsState,
     plan: LocationMapStagePlan,
+    endInset: Dp,
     pins: List<SharedLocationPin>,
+    ended: List<SharedLocationEndedPin>,
+    asked: Set<String>,
     isLayered: Boolean,
     isLocationRefused: Boolean,
-    notices: List<UnifiedMapNotice>,
+    banners: List<UnifiedMapBanner>,
+    viewers: Int?,
     onClose: () -> Unit,
     onToggleKind: (PublicationKind) -> Unit,
     onCycleMode: () -> Unit,
     onLayers: () -> Unit,
     onLocate: () -> Unit,
+    onExpandRail: () -> Unit,
     onMe: () -> Unit,
     onPerson: (String) -> Unit,
+    onReask: (String) -> Unit,
+    onRetry: (UnifiedMapLayer) -> Unit,
+    onViewers: () -> Unit,
+    spoken: PeopleSpokenInputs = PeopleSpokenInputs(),
+    offersReask: (String) -> Boolean = { true },
+    askNotice: SharedLocationAskFeedback? = null,
 ) {
-    Box(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Box(Modifier.fillMaxSize().statusBarsPadding().padding(end = endInset).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MeeshyGlassButton(label = stringResource(R.string.location_map_close), onClick = onClose) { size ->
                 Icon(MeeshyIcons.ChevronDown, null, Modifier.size(size))
             }
             MapKindChips(enabled = publications.enabled, onToggle = onToggleKind)
-            MapNotices(notices)
+            MapNotices(banners, onRetry)
+            askNotice?.let { MapAskNotice(it) }
+            viewers?.let { MapViewersCapsule(it, onViewers) }
         }
-        if (plan.rail.isNotEmpty()) {
-            MapPeopleRail(plan.rail, pins, onMe, onPerson, Modifier.align(Alignment.CenterStart))
+        when {
+            plan.rail.isEmpty() -> Unit
+            plan.railExpanded -> MapPeopleRail(
+                entries = plan.rail,
+                pins = pins,
+                ended = ended,
+                asked = asked,
+                spoken = spoken,
+                actions = RailActions(onMe = onMe, onPerson = onPerson, onReask = onReask, offersReask = offersReask),
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+            else -> MapRailHandle(plan.handle, pins, onExpandRail, Modifier.align(Alignment.CenterStart))
         }
         Column(Modifier.align(Alignment.CenterEnd), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MeeshyGlassButton(
@@ -109,20 +141,81 @@ internal fun UnifiedMapChrome(
 }
 
 /**
- * LES BANNIÈRES D'ÉTAT, iso `UnifiedMapNoticeStack` (iOS) : elles disent et s'annoncent, la carte reste dessous, entière.
- * Ici, l'accès à ma position refusé ; la carte marche sans lui.
+ * LES BANNIÈRES D'ÉTAT (#22649), iso `UnifiedMapNoticeStack` (iOS, planche E2 à E4) : hors ligne, une couche en échec (avec
+ * « Réessayer »), l'accès à ma position refusé. Elles disent et s'annoncent ; la carte reste dessous, entière.
  */
 @Composable
-internal fun MapNotices(notices: List<UnifiedMapNotice>) {
-    notices.forEach { notice ->
-        when (notice) {
-            UnifiedMapNotice.LOCATION_REFUSED -> MeeshyNote(
+internal fun MapNotices(banners: List<UnifiedMapBanner>, onRetry: (UnifiedMapLayer) -> Unit) {
+    banners.forEach { banner ->
+        when (banner) {
+            UnifiedMapBanner.Offline -> MeeshyNote(
+                text = stringResource(R.string.map_notice_offline),
+                kind = MeeshyNoteKind.Warn,
+                lead = MeeshyNoteLead.Icon(MeeshyIcons.WifiOff),
+                announces = true,
+            )
+            is UnifiedMapBanner.LayerFailed -> MeeshyNote(
+                text = stringResource(if (banner.layer == UnifiedMapLayer.PEOPLE) R.string.map_notice_people else R.string.map_notice_publications),
+                kind = MeeshyNoteKind.Warn,
+                lead = MeeshyNoteLead.Icon(MeeshyIcons.Warning),
+                announces = true,
+                action = {
+                    TextButton(onClick = { onRetry(banner.layer) }, modifier = Modifier.heightIn(min = TAP_TARGET)) {
+                        Text(stringResource(R.string.map_notice_retry), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+            )
+            UnifiedMapBanner.LocationRefused -> MeeshyNote(
                 text = stringResource(R.string.map_notice_location_refused),
                 kind = MeeshyNoteKind.Info,
                 lead = MeeshyNoteLead.Icon(MeeshyIcons.LocationOff),
                 announces = true,
             )
         }
+    }
+}
+
+/**
+ * CE QU'UNE DEMANDE QUI N'A PAS ABOUTI DIT (#22679), iso `SharedLocationAskWording.show` (iOS) : dans la carte, sous les
+ * bannières, et annoncé — un toast passerait sous la carte plein écran. Il s'efface seul.
+ */
+@Composable
+private fun MapAskNotice(feedback: SharedLocationAskFeedback) {
+    val res = when (feedback) {
+        SharedLocationAskFeedback.ALREADY_ASKED -> R.string.map_ask_already_asked
+        SharedLocationAskFeedback.UNAVAILABLE -> R.string.map_ask_unavailable
+        SharedLocationAskFeedback.OFFLINE -> R.string.map_ask_offline
+        SharedLocationAskFeedback.FAILED -> R.string.map_ask_failed
+        SharedLocationAskFeedback.CLOSED -> return
+    }
+    val isFailure = feedback == SharedLocationAskFeedback.OFFLINE || feedback == SharedLocationAskFeedback.FAILED
+    MeeshyNote(
+        text = stringResource(res),
+        kind = if (isFailure) MeeshyNoteKind.Warn else MeeshyNoteKind.Info,
+        lead = MeeshyNoteLead.Icon(if (feedback == SharedLocationAskFeedback.OFFLINE) MeeshyIcons.WifiOff else MeeshyIcons.Warning),
+        announces = true,
+    )
+}
+
+/**
+ * « Visible par N personnes » (planche A1, loi de transparence), iso `UnifiedMapViewersCapsule` : toujours là dès que
+ * quelqu'un me voit ; la toucher ouvre le partage, où il s'arrête d'un geste.
+ */
+@Composable
+private fun MapViewersCapsule(count: Int, onOpen: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = TAP_TARGET)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onOpen),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        MeeshyNote(
+            text = pluralStringResource(R.plurals.map_self_status_seen_by, count, count),
+            form = MeeshyNoteForm.Live,
+            kind = MeeshyNoteKind.Ok,
+            lead = MeeshyNoteLead.Pulse,
+        )
     }
 }
 
@@ -177,16 +270,31 @@ private fun glassInk(): Color =
     MeeshyGlassButtonRecipe.resolve(MeeshyGlassButtonKind.Normal, MeeshyGlassButtonSize.S44, LocalMeeshyGlassTone.current)
         .inkColor(MeeshyTheme.tokens.textPrimary, MeeshyTheme.tokens.backgroundPrimary)
 
-/** LE RAIL, iso `UnifiedMapPeopleRail` : moi d'abord, puis chaque personne localisée ; la choisie est cerclée. */
+/** Ce que le rail sait faire : aller à moi, choisir une personne, redemander un partage fini (quand c'est encore offert). */
+private class RailActions(
+    val onMe: () -> Unit,
+    val onPerson: (String) -> Unit,
+    val onReask: (String) -> Unit,
+    val offersReask: (String) -> Boolean,
+)
+
+/**
+ * LE RAIL, iso `UnifiedMapPeopleRail` (#22646) : moi d'abord, puis chaque personne localisée de la plus proche à la plus
+ * lointaine, avec son avatar complet ; la choisie est cerclée, et TalkBack dit la phrase complète de chacune (#22683). Puis,
+ * estompés, les partages qui viennent de finir : les toucher redemande, une fois.
+ */
 @Composable
 private fun MapPeopleRail(
     entries: List<LocationMapRailEntry>,
     pins: List<SharedLocationPin>,
-    onMe: () -> Unit,
-    onPerson: (String) -> Unit,
+    ended: List<SharedLocationEndedPin>,
+    asked: Set<String>,
+    spoken: PeopleSpokenInputs,
+    actions: RailActions,
     modifier: Modifier = Modifier,
 ) {
     val byId = pins.associateBy { it.userId }
+    val finished = ended.associateBy { it.userId }
     val railLabel = stringResource(R.string.map_rail_label)
     val maxHeight = (TAP_TARGET + 6.dp) * RAIL_VISIBLE_ENTRIES + 16.dp
     MeeshyGlass(modifier.semantics { contentDescription = railLabel }, shape = CircleShape) {
@@ -196,20 +304,99 @@ private fun MapPeopleRail(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             items(entries, key = { it.id }) { entry ->
-                if (entry.isMe) {
-                    RailCell(label = stringResource(R.string.map_self_pin), isSelected = false, onTap = onMe) {
+                when {
+                    entry.isMe -> RailCell(label = stringResource(R.string.map_self_pin), isSelected = false, onTap = actions.onMe) {
                         Icon(MeeshyIcons.MyLocation, null, Modifier.size(20.dp), tint = glassInk())
                     }
-                } else {
-                    val pin = byId[entry.id]
-                    RailCell(
-                        label = pin?.name ?: stringResource(R.string.circles_locations_someone),
-                        isSelected = entry.isSelected,
-                        onTap = { onPerson(entry.id) },
-                    ) { RailAvatar(entry.id, pin?.initials ?: "?") }
+                    entry.isEnded -> EndedRailCell(
+                        userId = entry.id,
+                        person = finished[entry.id],
+                        isAsked = entry.id in asked,
+                        offersReask = actions.offersReask(entry.id),
+                        onReask = actions.onReask,
+                    )
+                    else -> {
+                        val pin = byId[entry.id]
+                        val name = pin?.name ?: stringResource(R.string.circles_locations_someone)
+                        val choose = { actions.onPerson(entry.id) }
+                        val label = pin?.let { personSpoken(it, spoken) } ?: name
+                        RailCell(label = label, isSelected = entry.isSelected, onTap = choose) {
+                            MapPersonAvatar(entry.id, name, pin?.avatarUrl, pin?.ring, RAIL_AVATAR_DP, onTap = choose)
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+/** LA POIGNÉE DU RAIL (vue P1), côté publications : le premier avatar et « +N » ; la toucher repasse côté amis. */
+@Composable
+private fun MapRailHandle(
+    handle: LocationMapRailHandle,
+    pins: List<SharedLocationPin>,
+    onExpand: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(R.string.map_rail_handle)
+    val lead = handle.leadId?.let { id -> pins.firstOrNull { it.userId == id } }
+    MeeshyGlass(modifier, shape = CircleShape) {
+        Column(
+            Modifier
+                .heightIn(min = TAP_TARGET)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onExpand)
+                .semantics { contentDescription = label }
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (lead != null) {
+                MapPersonAvatar(lead.userId, lead.name ?: lead.initials, lead.avatarUrl, lead.ring, RAIL_AVATAR_DP, onTap = onExpand)
+            }
+            if (handle.others > 0) {
+                Text(
+                    text = "+${handle.others}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = glassInk(),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Un partage fini au rail : estompé, il dit « partage terminé » et se redemande ; une fois demandé, il le dit. Une personne
+ * qui a fermé la demande (#22679) n'offre plus « Redemander » : la cellule ne dit que la fin, sans raison.
+ */
+@Composable
+private fun EndedRailCell(userId: String, person: SharedLocationEndedPin?, isAsked: Boolean, offersReask: Boolean, onReask: (String) -> Unit) {
+    val name = person?.name ?: stringResource(R.string.circles_locations_someone)
+    val label = stringResource(R.string.map_rail_ended, name)
+    val state = if (offersReask) stringResource(if (isAsked) R.string.map_rail_asked else R.string.map_rail_reask) else null
+    val canReask = offersReask && !isAsked
+    val reask = { onReask(userId) }
+    Box(
+        Modifier
+            .size(TAP_TARGET)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, enabled = canReask, onClick = reask)
+            .semantics {
+                contentDescription = label
+                state?.let { stateDescription = it }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        MapPersonAvatar(
+            userId = userId,
+            name = name,
+            avatarUrl = person?.avatarUrl,
+            ring = person?.ring,
+            sizeDp = RAIL_AVATAR_DP,
+            onTap = { if (canReask) reask() },
+            modifier = Modifier.alpha(ENDED_ALPHA),
+        )
     }
 }
 
@@ -227,24 +414,4 @@ private fun RailCell(label: String, isSelected: Boolean, onTap: () -> Unit, cont
             },
         contentAlignment = Alignment.Center,
     ) { content() }
-}
-
-/** L'avatar d'une personne au rail, avec la présence SERVIE seulement (loi des cercles) : rien de servi, aucun point. */
-@Composable
-private fun RailAvatar(userId: String, initials: String) {
-    val dot = meeshyPresenceDotColor(rememberPresence(userId))
-    Box(Modifier.size(RAIL_AVATAR)) {
-        Box(
-            Modifier.size(RAIL_AVATAR).clip(CircleShape).background(MeeshyPalette.Indigo500),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(initials, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-        }
-        if (dot != null) {
-            Box(
-                Modifier.align(Alignment.BottomEnd).size(10.dp).clip(CircleShape).background(dot)
-                    .border(1.5.dp, Color.White, CircleShape),
-            )
-        }
-    }
 }
