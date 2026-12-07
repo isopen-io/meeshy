@@ -21,6 +21,7 @@ import me.meeshy.sdk.friend.FriendRepository
 import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.friend.OutboxFlushScheduler
 import me.meeshy.sdk.model.FriendRequest
+import me.meeshy.sdk.model.ServedProfileDecor
 import me.meeshy.sdk.model.FriendRequestDirection
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.friend.resolvedName
@@ -195,7 +196,7 @@ class RelationsRepository internal constructor(
         if (wanted.isEmpty()) return emptyMap()
         val fromFriends = quietly { friendList.cachedSnapshot() }.orEmpty()
             .filter { it.id in wanted }
-            .associate { it.id to CirclePerson(it.id, it.resolvedName, it.username, it.avatar) }
+            .associate { it.id to CirclePerson(it.id, it.resolvedName, it.username, it.avatar, ServedProfileDecor.of(it.profileDecor).avatarRing) }
         val cold = wanted.filterNot { it in fromFriends }.take(PROFILE_FETCH_CAP)
         val fetched = coroutineScope {
             cold.map { id -> async { quietly { users.getPublicProfile(id, emptySet()) as? NetworkResult.Success }?.data?.user } }
@@ -226,7 +227,7 @@ class RelationsRepository internal constructor(
 }
 
 internal fun MeeshyUser.toCirclePerson(): CirclePerson =
-    CirclePerson(id = id, name = effectiveDisplayName, username = username, avatarUrl = avatar)
+    CirclePerson(id = id, name = effectiveDisplayName, username = username, avatarUrl = avatar, ring = servedDecor.avatarRing)
 
 @Module
 @InstallIn(SingletonComponent::class)

@@ -113,6 +113,7 @@ internal fun FeedHeader(
                         base = base,
                         invited = stringResource(R.string.feed_header_friends_duo_invited),
                         playing = stringResource(R.string.feed_header_friends_duo_play),
+                        streak = stringResource(R.string.feed_header_friends_streak),
                     )
                     FriendsAttentionAnchor(friendsAttention) {
                         CollapsibleHeaderActionButton(

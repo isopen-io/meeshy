@@ -1324,6 +1324,18 @@ jobs:
           node scripts/check-act-pill-frames.mjs --self-test
           node scripts/check-act-pill-frames.mjs
 
+      # #22414 — on écrit pendant qu'un pair écrit (maintien toutes les 3 s) et
+      # que le texte passe à la ligne, processeur ralenti ×4 : aucune longue
+      # image n'y est due au script. Avant, chaque maintien et chaque passage à
+      # la ligne re-rendaient tout le fil. `--self-test` prouve d'abord que le
+      # gate voit une touche qui bloque le fil principal.
+      - name: Gate frappe sans longue image (pair qui écrit, passage à la ligne)
+        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        run: |
+          cd apps/web
+          node scripts/check-typing-frames.mjs --self-test
+          node scripts/check-typing-frames.mjs
+
       # #5910 — CINQ MAILLONS DU COMPOSITE QUI NE S'EXÉCUTAIENT NULLE PART.
       # Tous ouvrent un chromium sur le `dist` déjà construit : ils ont leur
       # place dans CE travail, qui a payé l'installation du navigateur, et pas

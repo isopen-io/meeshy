@@ -94,7 +94,7 @@ struct FeedPostCard: View {
     @State var selectedProfileUser: ProfileSheetUser?
     @State var audioFullscreen: AudioFullscreenSource?
     @State var secondaryLangCode: String? = nil
-    @State private var activeDisplayLangCode: String? = nil
+    @State var activeDisplayLangCode: String? = nil
     @State var fullscreenMediaId: String? = nil
     /// La scène par laquelle on ENTRE en plein écran — posée par le doigt sur
     /// une tuile de mosaïque ou une page de carrousel.
@@ -152,105 +152,6 @@ struct FeedPostCard: View {
         return (truncated, true)
     }
 
-    // MARK: - Prisme Linguistique
-
-    /// Language code the main text is currently showing. Defaults to the
-    /// deterministic Prisme resolution (`FeedPost.resolvedLanguageCode`,
-    /// same algorithm as `resolved()`/`displayContent`) — NEVER
-    /// `translations.keys.first` (non-deterministic dictionary order, the
-    /// root cause of a FR post rendering as EN for a francophone). A manual
-    /// flag tap (`activeDisplayLangCode`) always overrides the auto-resolution.
-    private var currentDisplayLangCode: String {
-        activeDisplayLangCode
-            ?? post.resolvedLanguageCode(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
-            ?? "fr"
-    }
-
-    /// Post « position seule » : aucun média visuel, aucun repost — la carte
-    /// devient le visuel principal et le texte part en overlay dessus.
-    private var isLocationOnlyPost: Bool {
-        post.location != nil && !post.hasMedia && post.repost == nil
-    }
-
-    private var effectiveContent: String {
-        if let active = activeDisplayLangCode {
-            if active == post.originalLanguage?.lowercased() { return post.content }
-            if let translation = post.translations?.first(where: { $0.key.lowercased() == active })?.value {
-                return translation.text
-            }
-        }
-        // No manual override — `post.displayContent` already carries the
-        // correctly Prisme-resolved translation (set by `toFeedPost`/`resolved()`
-        // upstream in the ViewModel), so it's the correct default.
-        return post.displayContent
-    }
-
-    private var secondaryContent: String? {
-        guard let code = secondaryLangCode else { return nil }
-        if code == post.originalLanguage?.lowercased() { return post.content }
-        return post.translations?.first(where: { $0.key.lowercased() == code })?.value.text
-    }
-
-    func buildAvailableFlags() -> [String] {
-        Self.availableFlags(
-            originalLanguage: post.originalLanguage,
-            translationKeys: post.translations.map { Array($0.keys) } ?? [],
-            preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
-            activeLanguage: currentDisplayLangCode
-        )
-    }
-
-    /// Drapeaux de langue disponibles : original d'abord, puis les langues
-    /// préférées de l'utilisateur (dans l'ordre de préférence) qui ont une
-    /// traduction, dédupliquées, en excluant la langue actuellement affichée.
-    /// Toutes en lowercase. Pré-calcule l'ensemble lowercase des clés traduites
-    /// (O(keys)) pour des tests d'appartenance O(1) au lieu d'un `contains(where:)`
-    /// par langue préférée — l'ancien code était O(langs × keys) par rendu.
-    static func availableFlags(
-        originalLanguage: String?,
-        translationKeys: [String],
-        preferredLanguages: [String],
-        activeLanguage: String
-    ) -> [String] {
-        guard let origLang = originalLanguage?.lowercased() else { return [] }
-        let translated = Set(translationKeys.map { $0.lowercased() })
-        var all: [String] = [origLang]
-        var seen: Set<String> = [origLang]
-        for lang in preferredLanguages {
-            let l = lang.lowercased()
-            if !seen.contains(l), translated.contains(l) {
-                all.append(l)
-                seen.insert(l)
-            }
-        }
-        return all.filter { $0 != activeLanguage }
-    }
-
-    /// Le retour haptique appartient à `LanguageFlagChip` — seul appelant de
-    /// cette méthode — et non aux trois sorties de sa logique : une puce qui
-    /// vibre à l'appui, toujours, quel que soit ce que l'appui déclenche.
-    func handleFlagTap(_ code: String) {
-        let isOriginal = code == post.originalLanguage?.lowercased()
-        let hasContent = isOriginal || post.translations?.keys.contains(where: { $0.lowercased() == code }) == true
-
-        if !hasContent {
-            onSelectLanguage?(post.id, code)
-            return
-        }
-
-        if isOriginal {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                activeDisplayLangCode = code
-                secondaryLangCode = nil
-            }
-        } else {
-            let isShowing = secondaryLangCode == code
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                secondaryLangCode = isShowing ? nil : code
-            }
-        }
-    }
-
     /// Teinte des liens cliquables dans le corps du post.
     private var postLinkTint: Color { Color(hex: accentColor) }
 
@@ -259,7 +160,6 @@ struct FeedPostCard: View {
     /// héritait du `.tint()` d'accent — donc une teinte différente par post.
     private var mentionTint: Color { MeeshyColors.mentionColor(isDark: theme.mode.isDark) }
     private var hashtagTint: Color { MeeshyColors.hashtagColor(isDark: theme.mode.isDark) }
-
     /// Accent du badge son de fond (E1) : sur carte SOMBRE, l'accent
     /// déterministe du post (revue totale C8, non-régression `accentColor`
     /// — même valeur que `surfaceGradient`/la bordure de carte) ; sur carte
@@ -276,105 +176,6 @@ struct FeedPostCard: View {
     /// seconde condition d'existence qui pourrait diverger.
     var backgroundSoundAnnouncement: BackgroundAudioAnnouncement {
         BackgroundSoundBadge.announcement(for: post)
-    }
-
-    /// Document canvas v3 PROPRE au post (Task E3) — distinct du canvas d'un
-    /// REPOST de story (`isStoryRepost`), qui reste rendu par
-    /// `StoryRepostEmbedCell` (hors périmètre E3). Les DEUX écrivains émettent
-    /// désormais du v3 natif en production : `StoryEffects.encode(to:)` passe
-    /// TOUJOURS par `CanvasV3(migrating:)` (`StoryModels.swift:1889-1890`) côté
-    /// iOS, et le composer web construit `{ v: 3, scenes: [...] }` directement
-    /// (`StoryComposer.tsx:288`). `X-Canvas-Caps: 3` est posé depuis
-    /// `cf05538d9` (`ClientInfoProvider.swift:77`), donc le
-    /// gateway sert ce v3 natif au lieu de la sentinelle. `nil` reste le cas
-    /// d'un post SANS storyEffects (post média simple, sans canvas).
-    private var cardSceneDocument: CanvasV3? { post.storyEffects?.canvasV3 }
-
-    /// La scène du post se rend chez elle — `PostSceneCard` +
-    /// `PostSceneCardContainer` (`FeedSceneAutoplay.swift`), qui portent aussi
-    /// celle d'une story repartagée. Les deux surfaces obéissent à la MÊME loi que les réels: le viewport élit celle qui joue,
-    /// une seule à la fois, muette, et un appel les tait toutes.
-    ///
-    /// L'extraction n'était pas un choix de style : ce fichier est en dette de
-    /// taille (liste `legacyOverBudget`), et la directive interdit d'ajouter à
-    /// un fichier hors budget avant d'en avoir extrait. La découpe suit la
-    /// responsabilité — ce qui LIT une scène quitte ce qui compose une carte.
-
-    /// VoiceOver label pour la scène de carte — même convention que
-    /// `mediaAccessibilityLabel` (attribution à l'auteur).
-    private var cardSceneAccessibilityLabel: String {
-        let attribution = String(
-            format: String(localized: "a11y.feed.post.scene",
-                           defaultValue: "Scène partagée par %@", bundle: .main),
-            post.author)
-        // **La légende ENTRE dans le libellé**.
-        //
-        // La carte est un élément unique (`accessibilityElement(children:
-        // .ignore)`) : tout ce qu'on peint DEDANS — dont la surimpression de
-        // légende posée le même jour — disparaît de l'arbre. VoiceOver
-        // annonçait « Scène partagée par Demo » et taisait le texte que
-        // l'auteur avait écrit pour décrire son image.
-        //
-        // > **Un `overlay` posé sur un élément qui ignore ses enfants est
-        // > peint pour l'œil et muet pour l'oreille.** Le défaut ne se voit
-        // > pas — la couche s'affiche —, et il ne se lit pas non plus : les
-        // > deux modificateurs sont justes séparément, c'est leur ORDRE qui
-        // > décide. Trouvé en cherchant la légende dans l'arbre pour la
-        // > vérifier à l'écran ; sans ce détour, elle serait restée inaudible.
-        //
-        // La légende ENTIÈRE est servie ici, pas sa version abrégée : les
-        // vingt mots sont une contrainte de PLACE, et l'oreille n'en a pas.
-        guard let caption = cardSceneCaption?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !caption.isEmpty
-        else { return attribution }
-        return "\(attribution). \(caption)"
-    }
-
-    /// **Le média que le plein écran doit ouvrir sur une carte de SCÈNE.**
-    ///
-    /// Le premier visuel du post — celui que la scène montre. `nil` quand la
-    /// scène n'a aucun média (un canvas de texte, de dessin ou de stickers) :
-    /// il n'y a alors rien à agrandir, et le geste retombe sur l'ouverture de
-    /// la publication plutôt que de ne rien faire.
-    private var cardSceneFullscreenMedia: FeedMedia? {
-        post.media.first { $0.type == .image || $0.type == .video }
-    }
-
-    /// **La légende que la carte de scène affiche** — celle du média que la scène
-    /// montre, servie par le Prisme et le MÊME juge que le fil (`SocialMediaCaption`),
-    /// jamais le texte du post : celui-ci est déjà rendu au-dessus de la carte.
-    private var cardSceneCaption: String? {
-        guard let cardSceneDocument else {
-            return cardSceneFullscreenMedia?.resolvedCaption(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)) }
-        return SceneCaption.resolve(sceneIndex: 0, in: cardSceneDocument, post: post,
-                                    carrierFallback: false, preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
-    }
-
-    /// **Ce qui décide du plein écran est la SCÈNE, jamais le média** (dans le lot qui a introduit le plein écran de scène).
-    ///
-    /// La première écriture demandait « ce post a-t-il une image à agrandir ? »
-    /// — hérité du temps où le plein écran feuilletait des médias. Depuis que
-    /// le player rejoue le canvas, la question est « ce post a-t-il une scène à
-    /// rejouer ? », et les deux divergent sur exactement les cas que le porteur
-    /// demande d'éprouver : un canvas de TEXTE, de DESSIN, de STICKERS, ou à
-    /// fond de COULEUR n'a aucun média — et se peint pourtant parfaitement.
-    ///
-    /// > **Un correctif qui change la NATURE d'une destination doit relire la
-    /// > condition qui y mène.** La route neuve savait rendre une scène sans
-    /// > média ; la porte, restée sur l'ancienne question, n'y menait pas. Rien
-    /// > ne rougissait : le repli sur le détail est un comportement licite, et
-    /// > c'est ce qui rend l'écart invisible.
-    private var cardSceneOpensFullscreen: Bool {
-        SocialFullscreenRoute.scene(of: post) != nil || cardSceneFullscreenMedia != nil
-    }
-
-    /// L'indice VoiceOver DIT ce que le doigt fait — et il change avec lui.
-    private var cardSceneOpenHint: String {
-        cardSceneOpensFullscreen
-            ? String(localized: "a11y.feed.scene.fullscreen.hint",
-                     defaultValue: "Touche deux fois pour voir en plein écran", bundle: .main)
-            : String(localized: "a11y.feed.post.open.hint",
-                     defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main)
     }
 
     var body: some View {
@@ -796,7 +597,6 @@ struct FeedPostCard: View {
     var imagerQuickAction: (() -> Void)? {
         MessageCardExportMenu.hasDefaultFormat ? PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator, quick: true) : nil
     }
-
 
     // MARK: - Media Preview (FeedPostCard+Media.swift)
 

@@ -408,7 +408,6 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * Style : ce fichier l'avait déjà payé une fois, `thread-header.tsx`
    * §revue #5814, `thread-modes.tsx` §#5878).
    */
-  const { bottomEdgeRef, vars: insetVars } = useThreadInsets();
   const chrome = useThreadChromeSignals({
     scroller,
     mode: reading.readingDecision.mode,
@@ -423,6 +422,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     onReturnToPresent: threadData.returnToPresent,
     conversationId,
   });
+  /* Les réserves du défileur s'écrivent sur CET hôte, sans rendu (#22414). */
+  const { bottomEdgeRef } = useThreadInsets(chrome.host);
   /* « EST DANS LA CONVERSATION » (#8892) — le fil ouvert s'annonce aux pairs. */
   useConversationViewing(conversationId);
   /* … et chaque avatar d'auteur du fil dit qui l'a ouvert — et qui y regarde,
@@ -704,7 +705,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     <div
       ref={chrome.host}
       className={`thread-root relative ${preview === undefined ? 'h-app' : 'h-full'} overflow-hidden`}
-      style={{ ...withAccent(accent), ...personalBubbleVars(conversation), ...chromeStyleVars(), ...insetVars, ...backdropStyleVars() } as CSSProperties}
+      style={{ ...withAccent(accent), ...personalBubbleVars(conversation), ...chromeStyleVars(), ...backdropStyleVars() } as CSSProperties}
     >
       <ConversationBackdrop conversation={conversation} accent={accent} />
       <ThreadHeader

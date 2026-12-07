@@ -54,6 +54,9 @@ internal fun NetworkResult<*>.toSendResult(
 internal object SignalChannelRefusal {
     const val CODE: String = "E2EE_SIGNAL_CHANNEL_REQUIRED"
 
+    /** The status the gateway serves it with, once the message it was asked to act on was found (#22341). */
+    const val STATUS: Int = 409
+
     fun of(failure: NetworkResult.Failure, conversationId: String?, ledger: EndToEndRegimeLedger): SendResult? {
         if (failure.error.code != CODE) return null
         conversationId?.takeIf { it.isNotBlank() }?.let(ledger::learn)

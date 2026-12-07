@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.profile
 
 import kotlinx.serialization.Serializable
+import me.meeshy.sdk.model.relation.RelationLevel
 
 /** Les huit glyphes qu'une adresse peut choisir (`ADDRESS_GLYPHS`, `packages/shared/utils/profile-addresses.ts`). */
 enum class MyAddressGlyph(val wire: String) {
@@ -30,6 +31,8 @@ data class MyAddressWire(
     val position: Int = 0,
     val isShown: Boolean? = null,
     val clicks: Int? = null,
+    /** Le cercle qui lit l'adresse — servi au seul propriétaire (`ServedAddress.circle`). */
+    val circle: String? = null,
 )
 
 @Serializable
@@ -44,6 +47,8 @@ data class MyAddress(
     val position: Int,
     val isShown: Boolean,
     val clicks: Int,
+    /** Le cercle à partir duquel l'adresse se lit ; un cercle illisible FERME (jamais public par défaut). */
+    val circle: RelationLevel = RelationLevel.BLOOD,
 )
 
 /**
@@ -56,6 +61,20 @@ object MyAddresses {
     fun decode(rows: List<MyAddressWire>): List<MyAddress> = rows
         .mapNotNull(::decodeOne)
         .sortedBy { it.position }
+
+    /** Le préfixe d'une ligne posée à l'écran avant que le serveur lui ait donné son identifiant. */
+    const val PENDING_PREFIX: String = "pending_"
+
+    fun isPending(id: String): Boolean = id.startsWith(PENDING_PREFIX)
+
+    /** L'ordre après avoir glissé la ligne [from] en [to] (borné) ; les positions sont renumérotées 0, 1, 2… */
+    fun moved(rows: List<MyAddress>, from: Int, to: Int): List<MyAddress> {
+        if (from !in rows.indices) return rows
+        val destination = to.coerceIn(0, rows.lastIndex)
+        if (destination == from) return rows
+        val reordered = rows.toMutableList().apply { add(destination, removeAt(from)) }
+        return reordered.mapIndexed { index, row -> row.copy(position = index) }
+    }
 
     /** L'hôte montré sous le titre : ni schéma, ni `www.`, ni chemin. */
     fun host(url: String): String = url
@@ -74,6 +93,13 @@ object MyAddresses {
         if (authority.contains('@')) return null
         val hostname = authority.substringBefore(':').lowercase().trimEnd('.')
         return candidate.takeIf { isPublicDomain(hostname) }
+    }
+
+    /** Rogne ; vide, balisé, de contrôle ou de plus de 24 caractères (un emoji compte pour un) = refus. */
+    internal fun normalizeTitle(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.any { it == '<' || it == '>' || it.code < 0x20 || it.code == 0x7f }) return null
+        return trimmed.takeIf { it.codePointCount(0, it.length) <= MY_ADDRESS_TITLE_MAX_LENGTH }
     }
 
     private fun isPublicDomain(host: String): Boolean {
@@ -98,6 +124,7 @@ object MyAddresses {
             position = row.position.coerceAtLeast(0),
             isShown = row.isShown != false,
             clicks = (row.clicks ?: 0).coerceAtLeast(0),
+            circle = RelationLevel.entries.firstOrNull { it.wire == row.circle } ?: RelationLevel.BLOOD,
         )
     }
 
