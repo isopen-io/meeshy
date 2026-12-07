@@ -22,7 +22,6 @@ nonisolated enum UnifiedMapCardRow {
     static let settleCalm: Duration = .milliseconds(150)
     /// Les voisines montées de part et d'autre de la fiche centrée.
     static let mountedNeighbors = 1
-    static let dismissDistance: Double = 60
 
     static func metrics(containerWidth: Double) -> UnifiedMapCardRowMetrics {
         let available = max(0, containerWidth - 2 * (peek + spacing))
@@ -70,9 +69,26 @@ nonisolated enum UnifiedMapCardRow {
         let upper = min(rail.count - 1, center + mountedNeighbors)
         return Set(rail[lower...upper])
     }
+}
 
-    /// Tirer les fiches vers le bas désélectionne : un geste surtout vertical, vers le bas, assez long.
-    static func dismisses(translationX: Double, translationY: Double) -> Bool {
-        translationY >= dismissDistance && translationY > abs(translationX)
+/// UN GLISSEMENT QUI SUIT LE DOIGT (`apps/ios/CLAUDE.md`, « Les gestes de glissement sont PROGRESSIFS ») : ce
+/// qu'on tire bouge pendant le geste, et relâché avant les trois quarts de sa course il revient sans effet. Seul un
+/// geste surtout vertical tire : un balayage horizontal appartient à la rangée de fiches.
+nonisolated enum UnifiedMapPull {
+    static let travel: Double = 80
+    static let commitShare = 0.75
+
+    /// Le décalage vers le bas que le doigt donne ; vers le haut ou de côté, rien.
+    static func offset(translationX: Double, translationY: Double) -> Double {
+        guard translationY > 0, translationY > abs(translationX) else { return 0 }
+        return translationY
+    }
+
+    static func progress(offset: Double) -> Double {
+        min(1, max(0, offset / travel))
+    }
+
+    static func commits(offset: Double) -> Bool {
+        offset >= travel * commitShare
     }
 }

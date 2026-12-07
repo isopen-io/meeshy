@@ -48,6 +48,7 @@ class FriendshipCache @Inject constructor(
     private val friendIds = mutableSetOf<String>()
     private val sentPending = mutableMapOf<String, String>()
     private val receivedPending = mutableMapOf<String, String>()
+    private val receivedLevels = mutableMapOf<String, String?>()
     private var hydrated = false
 
     /** The hydration currently running, shared by every concurrent caller. */
@@ -73,6 +74,13 @@ class FriendshipCache @Inject constructor(
     val currentFriendIds: Set<String> get() = synchronized(lock) { friendIds.toSet() }
 
     val pendingReceivedCount: Int get() = synchronized(lock) { receivedPending.size }
+
+    /**
+     * Le cran visé (`targetLevel` brut) de chaque demande reçue en attente (#22737) : `null` = une demande d'ami simple,
+     * ou une demande arrivée en direct dont le cran n'est pas encore relu.
+     */
+    val currentReceivedPendingLevels: List<String?>
+        get() = synchronized(lock) { receivedPending.keys.map { receivedLevels[it] } }
 
     /** Sender ids of the requests received and still pending — what the Requests tab reconciles against. */
     val currentReceivedPendingSenderIds: Set<String> get() = synchronized(lock) { receivedPending.keys.toSet() }
@@ -115,6 +123,7 @@ class FriendshipCache @Inject constructor(
             friendIds.clear()
             sentPending.clear()
             receivedPending.clear()
+            receivedLevels.clear()
             for (request in sent) {
                 when (request.status) {
                     "accepted" -> if (request.receiverId.isNotBlank()) friendIds.add(request.receiverId)
@@ -124,7 +133,7 @@ class FriendshipCache @Inject constructor(
             for (request in received) {
                 when (request.status) {
                     "accepted" -> if (request.senderId.isNotBlank()) friendIds.add(request.senderId)
-                    "pending" -> if (request.senderId.isNotBlank()) receivedPending[request.senderId] = request.id
+                    "pending" -> if (request.senderId.isNotBlank()) rememberReceived(request)
                 }
             }
             hydrated = true
@@ -191,6 +200,7 @@ class FriendshipCache @Inject constructor(
             friendIds.clear()
             sentPending.clear()
             receivedPending.clear()
+            receivedLevels.clear()
             absorb(pages.sent, pages.received)
             hydrated = true
             true
@@ -219,9 +229,14 @@ class FriendshipCache @Inject constructor(
         for (request in received) {
             when (request.status) {
                 "accepted" -> if (request.senderId.isNotBlank()) friendIds.add(request.senderId)
-                "pending" -> if (request.senderId.isNotBlank()) receivedPending[request.senderId] = request.id
+                "pending" -> if (request.senderId.isNotBlank()) rememberReceived(request)
             }
         }
+    }
+
+    private fun rememberReceived(request: FriendRequest) {
+        receivedPending[request.senderId] = request.id
+        receivedLevels[request.senderId] = request.targetLevel
     }
 
     // MARK: - Mutations (optimistic updates)
@@ -257,12 +272,16 @@ class FriendshipCache @Inject constructor(
         synchronized(lock) {
             sentPending.remove(otherUserId)
             receivedPending.remove(otherUserId)
+            receivedLevels.remove(otherUserId)
         }
         bumpVersion()
     }
 
-    fun didReceiveRequest(senderId: String, requestId: String) {
-        synchronized(lock) { receivedPending[senderId] = requestId }
+    fun didReceiveRequest(senderId: String, requestId: String, targetLevel: String? = null) {
+        synchronized(lock) {
+            receivedPending[senderId] = requestId
+            receivedLevels[senderId] = targetLevel
+        }
         bumpVersion()
     }
 
@@ -299,6 +318,7 @@ class FriendshipCache @Inject constructor(
             friendIds.clear()
             sentPending.clear()
             receivedPending.clear()
+            receivedLevels.clear()
             hydrated = false
             generation++
             inflight = null

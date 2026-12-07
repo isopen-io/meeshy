@@ -6,7 +6,10 @@
  *
  * Ce module ne lit rien et ne décide pas qui a droit à quoi : il reçoit ce que la CARTE
  * sert déjà (titre, texte, auteur, images, vidéo jouable) et le redit dans le vocabulaire
- * de schema.org. Il n'a aucun champ pour un compteur, une audience ou un commentaire.
+ * de schema.org. Il n'a aucun champ pour un compteur, une audience, un commentaire ni une
+ * DATE : la page publique d'un contenu montre son auteur, jamais quand il a publié (#22628,
+ * décision porteur du 2026-12-06) — `uploadDate` d'une `VideoObject` compris, que Google
+ * recommande et que la décision retire quand même.
  */
 
 import type { UnfurlVideo } from './page';
@@ -26,7 +29,6 @@ export type ContentStructuredDataInput = {
   readonly language: string | null;
   readonly authorName: string;
   readonly authorUrl: string;
-  readonly publishedTime: string | null;
   /** Les images que la page annonce, la large d'abord. */
   readonly images: readonly string[];
   /** Le contenu se montre par une vidéo. */
@@ -42,11 +44,6 @@ const withoutAbsent = (entries: Readonly<Record<string, unknown>>): Readonly<Rec
 /** Une durée en millisecondes, en ISO 8601 (`PT42S`). */
 export function isoDuration(durationMs: number | null): string | null {
   return durationMs !== null && Number.isFinite(durationMs) && durationMs >= 1000 ? `PT${Math.round(durationMs / 1000)}S` : null;
-}
-
-/** Une date de publication lisible, en ISO 8601 ; `null` pour toute autre valeur. */
-export function isoDate(value: unknown): string | null {
-  return value instanceof Date && Number.isFinite(value.getTime()) ? value.toISOString() : null;
 }
 
 export function contentStructuredData(input: ContentStructuredDataInput): Readonly<Record<string, unknown>> {
@@ -69,7 +66,6 @@ export function contentStructuredData(input: ContentStructuredDataInput): Readon
       name: input.title,
       description: input.description,
       thumbnailUrl: input.images,
-      uploadDate: input.publishedTime,
       duration: isoDuration(input.durationMs),
       contentUrl: input.video?.url ?? null,
       ...shared
@@ -81,7 +77,6 @@ export function contentStructuredData(input: ContentStructuredDataInput): Readon
     headline: input.title,
     articleBody: input.text,
     description: input.text === null ? input.description : null,
-    datePublished: input.publishedTime,
     image: input.images,
     ...shared
   });

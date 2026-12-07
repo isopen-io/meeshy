@@ -54,6 +54,7 @@ import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { useStoryRailProps } from '@/lib/view/use-story-rail';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { Link } from '@/routes/route-table';
+import { MAP_FOCUS_PARAM } from '@/lib/shared-locations/map-person';
 import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 
@@ -155,10 +156,22 @@ export function FeedHeader({ pinned, railProps }: { readonly pinned: boolean; re
   return (
     <header className="flex shrink-0 items-center gap-2 px-3" style={{ height: FEED_HEADER_HEIGHT }}>
       <RailTitleSlot title="Feed" pinned={pinned} railProps={railProps} />
+      {/* LA CARTE (#22651) — la carte unifiée, ouverte côté publications : la
+          porte du Feed d'iOS (`UnifiedMapEntry.feed`), avant celle des Amis
+          comme sur Chats. */}
+      <Link
+        to="sharedLocations"
+        search={{ [MAP_FOCUS_PARAM]: 'publications' }}
+        aria-label={translate(language, 'feed.header.map')}
+        draggable={false}
+        data-feed-map
+        className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <GlyphSvg glyph={FEED_GLYPHS.mapPin} size={22} />
+      </Link>
       {/* AMIS (#21315) — la même porte que sur Chats, avec la pastille des
-          demandes reçues. Aucune porte « carte » ici : la carte des
-          publications n'existe pas sur le web (#6397), et un contrôle n'existe
-          que s'il a un effet. */}
+          demandes reçues. */}
       <FriendsDoor language={language} plain />
       {/* PUBLIER (#7449) — « Publication » ou « Réel », deux adresses sous une
           porte. Elle se pose À GAUCHE des Réels et ce n'est pas un goût :

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La feuille d'une zone porte le nom du lieu, et devient un panneau à droite sur grand écran (#22680). -->
+<resources>
+    <string name="map_zone_close">Chiudi la zona</string>
+</resources>

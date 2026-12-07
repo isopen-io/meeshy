@@ -100,13 +100,9 @@ extension RootView {
             router.push(.postDetail(postId))
         } else if routeName.hasPrefix("storyDetail:") {
             let postId = String(routeName.dropFirst("storyDetail:".count))
-            if let groupIdx = storyViewModel.groupIndex(forStoryId: postId) {
-                storyViewerCoordinator.present(StoryViewerRequest(
-                    id: storyViewModel.storyGroups[groupIdx].id,
-                    postId: postId
-                ))
-            } else {
-                router.push(.postDetail(postId))
+            Task { @MainActor in
+                await StoryDoor(tray: storyViewModel, viewer: storyViewerCoordinator)
+                    .open(postId: postId) { router.push(.postDetail(postId)) }
             }
         } else {
             switch routeName {

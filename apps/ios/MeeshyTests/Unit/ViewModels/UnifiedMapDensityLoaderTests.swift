@@ -105,6 +105,37 @@ final class UnifiedMapDensityLoaderTests: XCTestCase {
         await UnifiedMapFixtures.waitUntil(condition)
     }
 
+    // MARK: - La mémoire de session se vide au blocage et à la déconnexion (#21407)
+
+    func test_holder_sameAccountSameBlocks_keepsItsMemory() {
+        let first = UnifiedMapDensityStoreHolder.store(for: "me", blocked: ["x"])
+
+        XCTAssertTrue(first === UnifiedMapDensityStoreHolder.store(for: "me", blocked: ["x"]))
+    }
+
+    func test_holder_aNewBlock_startsFromAnEmptyMemory() {
+        let before = UnifiedMapDensityStoreHolder.store(for: "me", blocked: [])
+
+        XCTAssertFalse(before === UnifiedMapDensityStoreHolder.store(for: "me", blocked: ["lina"]))
+    }
+
+    func test_holder_forget_startsFromAnEmptyMemory() {
+        let before = UnifiedMapDensityStoreHolder.store(for: "me", blocked: [])
+
+        UnifiedMapDensityStoreHolder.forget()
+
+        XCTAssertFalse(before === UnifiedMapDensityStoreHolder.store(for: "me", blocked: []))
+    }
+
+    func test_logout_forgetsTheMapMemory() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Core/DependencyContainer.swift")
+        let container = try String(contentsOf: url, encoding: .utf8)
+
+        XCTAssertTrue(container.contains("UnifiedMapDensityStoreHolder.forget()"))
+    }
+
     func test_frameChanged_burst_queriesOnceOnLastFrame() async {
         let (sut, service, _) = makeSUT()
         service.cellsByLatitude[30] = [typed(30, 5, 0, 0)]

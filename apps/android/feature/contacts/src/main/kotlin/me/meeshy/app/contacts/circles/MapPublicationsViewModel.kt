@@ -28,6 +28,10 @@ import me.meeshy.sdk.model.relation.MapZonePins
 import me.meeshy.sdk.model.relation.MapZones
 import me.meeshy.sdk.model.relation.PublicationKind
 import me.meeshy.sdk.model.relation.SharedLocationBounds
+import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.UnifiedMapZonePlace
+import me.meeshy.sdk.model.relation.UnifiedMapFrameKey
+import me.meeshy.sdk.network.NetworkMonitor
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.NearbyMapPost
 import me.meeshy.sdk.post.PostRepository
@@ -45,6 +49,12 @@ data class MapPublicationsState(
     val previews: Map<String, String> = emptyMap(),
     val zone: MapZone? = null,
     val zonePosts: List<NearbyMapPost> = emptyList(),
+    /** La dernière demande du cadre a échoué : la carte garde ce qu'elle montrait et le dit (#22649, E4). */
+    val failed: Boolean = false,
+    /** L'appareil est hors ligne : rien ne part, la carte le dit (#22649, E2). */
+    val isOffline: Boolean = false,
+    /** Le lieu de la zone ouverte, à la maille de sa cellule (#22680) : il remplace « Dans cette zone » dès qu'il est connu. */
+    val zonePlace: String? = null,
 ) {
     val showsDensity: Boolean get() = MapPublicationRules.showsDensity(mode, radiusKm ?: 0.0)
 
@@ -95,27 +105,51 @@ class MapPublicationsViewModel internal constructor(
     private val posts: suspend (Double, Double, Double) -> NetworkResult<List<NearbyMapPost>>,
     private val calmMillis: Long,
     private val preferences: () -> LanguageResolver.ContentLanguagePreferences? = { null },
+    private val online: StateFlow<Boolean> = MutableStateFlow(true),
+    private val memory: UnifiedMapDensityMemory = UnifiedMapDensityMemory.NONE,
+    private val placeName: suspend (GeoPoint, SharedLocationPrecision) -> String? = { _, _ -> null },
 ) : ViewModel() {
 
     @Inject
-    constructor(repository: PostRepository, session: SessionRepository) : this(
+    constructor(
+        repository: PostRepository,
+        session: SessionRepository,
+        network: NetworkMonitor,
+        memory: SessionDensityMemory,
+        places: UnifiedMapPlaceNames,
+    ) : this(
         density = { lat, lng, radius, size -> repository.nearbyDensity(lat, lng, radius, size) },
         posts = { lat, lng, radius -> repository.nearbyMapPosts(lat, lng, radius) },
         calmMillis = CALM_MILLIS,
         preferences = { session.currentUser.value },
+        online = network.isOnline,
+        memory = memory,
+        placeName = places::name,
     )
 
-    private val _state = MutableStateFlow(MapPublicationsState())
+    private val _state = MutableStateFlow(MapPublicationsState().painted(memory.latest()))
     val state: StateFlow<MapPublicationsState> = _state.asStateFlow()
 
     private var pending: Job? = null
     private var zoneJob: Job? = null
+    private var placeJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            online.collect { isOnline ->
+                val wasOffline = _state.value.isOffline
+                _state.update { it.copy(isOffline = !isOnline) }
+                if (isOnline && wasOffline) retry()
+            }
+        }
+    }
 
     fun frameChanged(bounds: SharedLocationBounds?) {
         val frame = bounds ?: return
         val radiusKm = MapPublicationRules.radiusKm(frame)
         val center = MapPublicationRules.center(frame)
-        _state.update { it.copy(center = center, radiusKm = radiusKm) }
+        val known = memory.grid(UnifiedMapFrameKey.of(center, radiusKm))
+        _state.update { it.copy(center = center, radiusKm = radiusKm).painted(known) }
         pending?.cancel()
         pending = viewModelScope.launch {
             delay(calmMillis)
@@ -125,8 +159,13 @@ class MapPublicationsViewModel internal constructor(
 
     /** Le mode suivant ; la liste demande les publications du cadre dès qu'on y passe, à toute échelle (#21600). */
     fun cycleMode() {
+        chooseMode(_state.value.mode.next)
+    }
+
+    /** Un mode choisi d'un coup (Ctrl+1/2/3, #22683) : il charge comme le bouton qui fait tourner les modes. */
+    fun chooseMode(mode: MapPublicationMode) {
         val before = _state.value
-        val after = before.copy(mode = before.mode.next)
+        val after = before.copy(mode = mode)
         _state.value = after
         val center = after.center ?: return
         val radiusKm = after.radiusKm ?: return
@@ -137,13 +176,31 @@ class MapPublicationsViewModel internal constructor(
         }
     }
 
-    /** Un toucher sur la carte : la zone peinte dessous s'ouvre, comptée ou non ; ailleurs, rien. */
-    fun touchedMap(point: GeoPoint) {
+    /**
+     * Un toucher sur la carte : la zone peinte dessous s'ouvre, comptée ou non ; ailleurs, rien. Rend `true` quand une zone
+     * s'est ouverte : l'écran passe alors côté publications (`UnifiedMapTouch.DENSE_ZONE`), sinon le focus ne change pas.
+     */
+    fun touchedMap(point: GeoPoint): Boolean {
         val current = _state.value
-        val size = current.cellSize ?: return
-        if (!current.showsDensity) return
-        val cell = MapZones.hit(point, current.cells, size, current.enabled) ?: return
+        val size = current.cellSize ?: return false
+        if (!current.showsDensity) return false
+        val cell = MapZones.hit(point, current.cells, size, current.enabled) ?: return false
         openZone(MapZone(cell, size))
+        return true
+    }
+
+    /** « Réessayer », et le retour du réseau : le cadre courant se redemande sans attendre le calme. */
+    fun retry() {
+        val current = _state.value
+        val center = current.center ?: return
+        val radiusKm = current.radiusKm ?: return
+        pending?.cancel()
+        pending = viewModelScope.launch { load(center, radiusKm) }
+    }
+
+    /** Le mode retenu à la dernière ouverture (#22645) : il s'applique avant le premier cadre, qui charge en conséquence. */
+    fun restoreMode(mode: MapPublicationMode) {
+        _state.update { it.copy(mode = mode) }
     }
 
     /** Une épingle de zone : sa zone s'ouvre, sans garde sur son compte. */
@@ -154,7 +211,8 @@ class MapPublicationsViewModel internal constructor(
 
     /** Ouvre la feuille d'une zone et liste ses publications : un rayon qui couvre la cellule, puis la cellule seule. */
     fun openZone(zone: MapZone) {
-        _state.update { it.copy(zone = zone, zonePosts = emptyList()) }
+        _state.update { it.copy(zone = zone, zonePosts = emptyList(), zonePlace = null) }
+        name(zone)
         zoneJob?.cancel()
         zoneJob = viewModelScope.launch {
             val served = posts(zone.center.latitude, zone.center.longitude, zone.radiusKm).getOrNull() ?: return@launch
@@ -167,7 +225,19 @@ class MapPublicationsViewModel internal constructor(
     fun closeZone() {
         zoneJob?.cancel()
         zoneJob = null
-        _state.update { it.copy(zone = null, zonePosts = emptyList()) }
+        placeJob?.cancel()
+        placeJob = null
+        _state.update { it.copy(zone = null, zonePosts = emptyList(), zonePlace = null) }
+    }
+
+    /** Le lieu de la zone, à la maille de sa cellule ; une région ne se nomme pas, un nom tardif ne nomme que sa zone. */
+    private fun name(zone: MapZone) {
+        placeJob?.cancel()
+        val precision = UnifiedMapZonePlace.namingPrecision(zone.cellSize) ?: return
+        placeJob = viewModelScope.launch {
+            val place = placeName(zone.center, precision) ?: return@launch
+            _state.update { current -> if (current.zone != zone) current else current.copy(zonePlace = place) }
+        }
     }
 
     /** Allume ou éteint un type ; le dernier type allumé le reste : une couche sans type ne montrerait rien. */
@@ -182,6 +252,7 @@ class MapPublicationsViewModel internal constructor(
     }
 
     private suspend fun load(center: GeoPoint, radiusKm: Double) {
+        if (!online.value) return
         val size = MapPublicationRules.cellSize(radiusKm)
         val loadsPosts = MapPublicationRules.loadsPublications(_state.value.mode, radiusKm)
         val requested = MapPublicationRules.requestedRadiusKm(radiusKm)
@@ -189,8 +260,10 @@ class MapPublicationsViewModel internal constructor(
         val framed = if (loadsPosts) viewModelScope.async { posts(center.latitude, center.longitude, requested) } else null
         val servedCells = cells.await().getOrNull()
         val servedPosts = framed?.await()?.getOrNull()
+        if (servedCells != null) memory.keep(UnifiedMapFrameKey.of(center, radiusKm), MapDensityGrid(servedCells, size))
         _state.update { current ->
             current.copy(
+                failed = servedCells == null || (framed != null && servedPosts == null),
                 cells = servedCells ?: current.cells,
                 cellSize = if (servedCells != null) size else current.cellSize,
                 posts = if (loadsPosts) servedPosts ?: current.posts else emptyList(),
@@ -218,3 +291,7 @@ class MapPublicationsViewModel internal constructor(
         const val CALM_MILLIS = 400L
     }
 }
+
+/** Peint une densité déjà connue (mémoire de session) : cache d'abord, le réseau revalide après. */
+private fun MapPublicationsState.painted(grid: MapDensityGrid?): MapPublicationsState =
+    grid?.let { copy(cells = it.cells, cellSize = it.cellSize) } ?: this

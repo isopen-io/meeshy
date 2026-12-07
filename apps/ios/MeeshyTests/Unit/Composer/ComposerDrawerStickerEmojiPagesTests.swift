@@ -204,7 +204,7 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
     func test_hostEmojiPanels_areGone_theDrawerTabIsTheOnlyGrid() {
         XCTAssertEqual(appFiles(containing: "showTextEmojiPicker"), [])
         XCTAssertEqual(appFiles(containing: "closeComposerEmojiPanel"), [])
-        XCTAssertEqual(appFiles(containing: "EmojiKeyboardPanel("),
-                       ["ComposerDrawerPages.swift", "UniversalComposerBar+Send.swift"])
+        XCTAssertEqual(appFiles(containing: "EmojiKeyboardPanel("), ["ComposerDrawerPages.swift"],
+                       "la feuille des emojis rapides est partie avec leur rangée (#22692)")
     }
 }
