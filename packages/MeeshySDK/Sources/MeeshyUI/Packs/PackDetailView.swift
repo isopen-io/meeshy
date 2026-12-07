@@ -212,7 +212,7 @@ struct PackDetailView: View {
 
     static func tileAspect(_ domain: PackDomain) -> CGFloat {
         switch domain {
-        case .banner, .bannerFrame: 3
+        case .banner, .bannerFrame: EntityBannerLayout.aspect
         case .wallpaper: 0.75
         case .gloryFrame: SceneShape.aspect
         default: 1

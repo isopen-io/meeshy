@@ -58,6 +58,9 @@ public extension View {
 
 /// La boîte d'une bannière d'entité : toute la largeur proposée, et la hauteur que la loi en tire. Sans largeur
 /// proposée, elle prend la largeur idéale de ce qu'elle contient.
+///
+/// iOS 26 mesure une bulle sur `com.apple.SwiftUI.AsyncRenderer` : la mesure ne lit que la loi, `nonisolated`, et ne
+/// passe aucune fermeture — rien ici ne suppose le fil principal (cf. `AsyncRenderSafeContent`).
 struct EntityBannerBox: Layout {
     let surface: EntityBannerSurface
 
@@ -75,6 +78,10 @@ struct EntityBannerBox: Layout {
 
     private func givenWidth(_ proposal: ProposedViewSize, subviews: Subviews) -> CGFloat {
         if let width = proposal.width { return width }
-        return subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        var widest: CGFloat = 0
+        for subview in subviews {
+            widest = max(widest, subview.sizeThatFits(.unspecified).width)
+        }
+        return widest
     }
 }

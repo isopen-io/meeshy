@@ -154,7 +154,7 @@ struct ContactCardDetailSheet: View {
                     face(of: account, context: .storyViewer)
                         .padding(MeeshySpacing.xxs)
                         .background(Circle().fill(.ultraThinMaterial))
-                        .offset(x: 12, y: 22)
+                        .offset(x: 12, y: EntityBannerLayout.avatarOverlap(footprint: AvatarContext.storyViewer.size))
                         .accessibilityHidden(true)
                 }
             }
@@ -194,15 +194,14 @@ struct ContactCardDetailSheet: View {
     private func banner(_ account: PublicContactAccount) -> some View {
         let gradient = LinearGradient(colors: [accent.opacity(MeeshyOpacity.strong), accent.opacity(MeeshyOpacity.light)], startPoint: .topLeading, endPoint: .bottomTrailing)
         if let bannerUrl = account.bannerUrl {
-            CachedAsyncImage(url: bannerUrl, targetSize: CGSize(width: 480, height: 96), thumbHash: nil, showsStatusOverlays: false) {
+            CachedAsyncImage(url: bannerUrl, targetSize: CGSize(width: 480, height: EntityBannerLayout.maxHeight(.link)), thumbHash: nil, showsStatusOverlays: false) {
                 gradient
             }
-            .frame(height: 84)
-            .frame(maxWidth: .infinity)
+            .entityBanner(.link)
             .clipped()
             .accessibilityHidden(true)
         } else {
-            gradient.frame(height: 84).accessibilityHidden(true)
+            gradient.entityBanner(.link).accessibilityHidden(true)
         }
     }
 

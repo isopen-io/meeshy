@@ -188,7 +188,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
     private func bannerBlock(editLabel: String) -> some View {
         ZStack(alignment: .bottomTrailing) {
             communityBannerView
-                .frame(height: 120)
+                .entityBanner(.card)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
 
             PhotosPicker(selection: $bannerItem, matching: .images) {
@@ -205,17 +205,21 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
             if viewModel.isUploadingBanner {
                 RoundedRectangle(cornerRadius: 16)
                     .fill(Color.black.opacity(0.4))
-                    .frame(height: 120)
+                    .entityBanner(.card)
                     .overlay(ProgressView().tint(.white))
             }
         }
     }
 
+    /// L'avatar posé à cheval sur la bannière, et de combien il y mord : la moitié de son empreinte, dite par la loi.
+    private var avatarContext: AvatarContext { .profileSheet }
+    private var avatarOverlap: CGFloat { EntityBannerLayout.avatarOverlap(footprint: avatarContext.size) }
+
     private func avatarBlock(pencilColor: Color, pencilBackground: Color) -> some View {
         ZStack(alignment: .bottomTrailing) {
             MeeshyAvatar(
                 name: viewModel.name,
-                context: .profileSheet,
+                context: avatarContext,
                 kind: .entity,
                 accentColor: viewModel.localColor,
                 avatarURL: viewModel.avatarUrl.isEmpty ? nil : viewModel.avatarUrl
@@ -241,8 +245,8 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                     .overlay(ProgressView().tint(.white))
             }
         }
-        .offset(y: -40)
-        .padding(.bottom, -40)
+        .offset(y: -avatarOverlap)
+        .padding(.bottom, -avatarOverlap)
     }
 
     private var colorPickerCard: some View {

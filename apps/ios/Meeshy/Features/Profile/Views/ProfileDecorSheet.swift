@@ -326,7 +326,7 @@ struct ProfileDecorSheet: View {
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
                 BannerDesignView(design: design, isDark: theme.mode.isDark, accentHex: accentHex)
-                .aspectRatio(3, contentMode: .fit)
+                .aspectRatio(EntityBannerLayout.aspect, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
                 Text(label)
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
@@ -369,9 +369,10 @@ struct ProfileDecorSheet: View {
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
                 Color.clear
-                .aspectRatio(3, contentMode: .fit)
+                .aspectRatio(EntityBannerLayout.aspect, contentMode: .fit)
                 .overlay {
-                    ProfileBannerPaintView(paint: paint, thumbHash: bannerThumbHash, accentHex: accentHex, isDark: isDark, height: 64)
+                    ProfileBannerPaintView(paint: paint, thumbHash: bannerThumbHash, accentHex: accentHex, isDark: isDark,
+                                           height: ProfileBannerPaintView.thumbnailHeight)
                 }
                 .overlay {
                     if let design {
@@ -529,7 +530,7 @@ struct ProfileOwnBanner: View {
     let accentColor: String
     let isDark: Bool
     /// La hauteur peinte : celle que l'en-tête repliable de ma vitrine lui donne, étirement compris (#19589).
-    var height: CGFloat = 120
+    let height: CGFloat
 
     static func paint(of user: MeeshyUser?) -> ProfileBannerPaint {
         ProfileDecorResolver.bannerPaint(photo: user?.banner, decor: user?.profileDecor?.banner)
@@ -560,6 +561,10 @@ struct ProfileOwnBanner: View {
 /// Ce qu'une bannière peint — la photo, le design ou le dégradé du profil —, sans son cadre :
 /// la fiche et les tuiles de cadre du sélecteur montrent la même chose (#11165).
 struct ProfileBannerPaintView: View {
+    /// La hauteur à laquelle une vignette du sélecteur peint l'art d'une bannière : la plus haute d'une petite carte
+    /// (`strip`), que la tuile recadre ensuite au rapport de la loi (#22624).
+    static let thumbnailHeight = EntityBannerLayout.maxHeight(.strip)
+
     let paint: ProfileBannerPaint
     let thumbHash: String?
     let accentHex: String
@@ -604,10 +609,11 @@ struct ProfileBannerImageTile: View {
     var body: some View {
         VStack(spacing: MeeshySpacing.xs) {
             Color.clear
-                .aspectRatio(3, contentMode: .fit)
+                .aspectRatio(EntityBannerLayout.aspect, contentMode: .fit)
                 .overlay {
                     if let preview {
-                        CachedBannerImage(urlString: preview, thumbHash: thumbHash, fallbackColor: accentHex, height: 64)
+                        CachedBannerImage(urlString: preview, thumbHash: thumbHash, fallbackColor: accentHex,
+                                          height: ProfileBannerPaintView.thumbnailHeight)
                     } else {
                         ZStack {
                             MeeshyColors.indigo500.opacity(0.12)

@@ -9,14 +9,14 @@ extension ConversationInfoSheet {
     var heroConversationHeader: some View {
         VStack(spacing: 0) {
             Color.clear
-                .frame(height: ProfileHeaderMetrics.expandedBanner)
+                .entityBanner(.card)
                 .overlay { heroBannerImage.allowsHitTesting(false).accessibilityHidden(true) }
                 .clipped()
                 .contentShape(Rectangle())
 
             // Avatar overlapping banner
             headerAvatar
-                .padding(.top, -40)
+                .padding(.top, -EntityBannerLayout.avatarOverlap(footprint: headerAvatarContext.size))
 
             Text(conversation.name)
                 .font(MeeshyFont.relative(MeeshyFont.title3Size, weight: .bold, design: .rounded))
@@ -45,13 +45,16 @@ extension ConversationInfoSheet {
         .padding(.bottom, MeeshySpacing.lg)
     }
 
+    /// L'empreinte de l'avatar d'en-tête, dont dépend sa morsure sur la bannière : le pair d'un tête-à-tête, l'entité ailleurs.
+    private var headerAvatarContext: AvatarContext { isDirect ? .profileSheet : .profileBanner }
+
     /// L'avatar du pair (présence, humeur, anneau) en tête-à-tête, celui de l'entité ailleurs.
     @ViewBuilder
     private var headerAvatar: some View {
         if isDirect {
             LivePresence { MeeshyAvatar(
                 name: conversation.name,
-                context: .profileSheet,
+                context: headerAvatarContext,
                 accentColor: accentColor,
                 avatarURL: conversation.participantAvatarURL,
                 moodEmoji: otherUserId.flatMap { moodEmojiResolver?($0) },
@@ -63,7 +66,7 @@ extension ConversationInfoSheet {
         } else {
             MeeshyAvatar(
                 name: conversation.name,
-                context: .profileBanner,
+                context: headerAvatarContext,
                 kind: .entity,
                 accentColor: accentColor,
                 avatarURL: conversation.avatar
@@ -129,13 +132,13 @@ extension ConversationInfoSheet {
     private var heroBannerImage: some View {
         if let bannerURL = conversation.banner, !bannerURL.isEmpty {
             // CachedAsyncImage (vs raw AsyncImage) caches the banner so reopening
-            // the info sheet doesn't re-download it, and decodes it at the 140-pt
-            // banner size rather than full resolution.
+            // the info sheet doesn't re-download it, and decodes it at the tallest
+            // height of its surface rather than full resolution.
             // showsStatusOverlays: false — echec silencieux vers le gradient
             // deja fourni ; pas de bouton retry sur une banniere decorative.
             CachedAsyncImage(
                 url: bannerURL,
-                targetSize: CGSize(width: 400, height: 140),
+                targetSize: CGSize(width: 400, height: EntityBannerLayout.maxHeight(.card)),
                 showsStatusOverlays: false
             ) {
                 heroBannerPlaceholder

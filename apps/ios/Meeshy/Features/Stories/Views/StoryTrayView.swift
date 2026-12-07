@@ -413,11 +413,10 @@ private struct MyStoryButton: View {
                         viewModel.showStoryComposer = true
                         HapticFeedback.medium()
                     } label: {
-                        // User request: le (+) était COUPÉ en
-                        // haut du tray — un offset négatif le faisait
-                        // déborder du cadre de la cellule, et le
-                        // conteneur scrollable rognait tout dépassement.
-                        // Le disque est ENTIÈREMENT contenu dans les
+                        // User request: le (+) était COUPÉ en haut du tray
+                        // — un offset négatif le faisait déborder de la
+                        // cellule, et le conteneur scrollable rognait tout
+                        // dépassement. Le disque tient ENTIER dans les
                         // bounds de l'avatar (topLeading sans débord) :
                         // seul son liseré dépasse, dans la marge du tray.
                         // Son côté est celui de la pastille d'humeur que
@@ -434,8 +433,7 @@ private struct MyStoryButton: View {
                                     .fill(MeeshyColors.brandGradient)
                                     .avatarBadgeRim(theme.backgroundPrimary, width: Self.badges.rim)
                             )
-                            // Cible de 44 pt autour du disque (#9363) : la
-                            // marge du tray l'accueille.
+                            // Cible de 44 pt autour du disque (#9363), dans la marge du tray.
                             .padding(Self.plusHitMargin)
                             .contentShape(Rectangle())
                     }

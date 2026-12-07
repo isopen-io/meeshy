@@ -164,6 +164,10 @@ public struct ConversationSettingsView: View {
 
     // MARK: - Visual Section (Hero Banner + Avatar)
 
+    /// L'avatar posé à cheval sur la bannière, et de combien il y mord : la moitié de son empreinte, dite par la loi.
+    private var avatarContext: AvatarContext { .profileSheet }
+    private var avatarOverlap: CGFloat { EntityBannerLayout.avatarOverlap(footprint: avatarContext.size) }
+
     private var visualSection: some View {
         // Valeurs `@MainActor` (bundle localisé, couleurs theme/viewModel) hissées
         // hors des closures de label `PhotosPicker` (inférées `@Sendable`) : on les
@@ -175,7 +179,7 @@ public struct ConversationSettingsView: View {
         return VStack(spacing: 0) {
             ZStack(alignment: .bottomTrailing) {
                 bannerView
-                    .frame(height: 120)
+                    .entityBanner(.card)
                     .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
 
                 PhotosPicker(selection: $bannerItem, matching: .images) {
@@ -192,7 +196,7 @@ public struct ConversationSettingsView: View {
                 if viewModel.isUploadingBanner {
                     RoundedRectangle(cornerRadius: MeeshyRadius.lg)
                         .fill(Color.black.opacity(0.4))
-                        .frame(height: 120)
+                        .entityBanner(.card)
                         .overlay(ProgressView().tint(.white))
                 }
             }
@@ -200,7 +204,7 @@ public struct ConversationSettingsView: View {
             ZStack(alignment: .bottomTrailing) {
                 MeeshyAvatar(
                     name: viewModel.title.isEmpty ? viewModel.conversationName : viewModel.title,
-                    context: .profileSheet,
+                    context: avatarContext,
                     kind: .entity,
                     accentColor: viewModel.accentColor,
                     avatarURL: viewModel.avatarUrl.isEmpty ? nil : viewModel.avatarUrl
@@ -226,8 +230,8 @@ public struct ConversationSettingsView: View {
                         .overlay(ProgressView().tint(.white))
                 }
             }
-            .offset(y: -40)
-            .padding(.bottom, -40)
+            .offset(y: -avatarOverlap)
+            .padding(.bottom, -avatarOverlap)
 
             Text(viewModel.title.isEmpty ? viewModel.conversationName : viewModel.title)
                 .meeshyScaledFont(MeeshyFont.subtitleSize, weight: .bold, design: .rounded)

@@ -1,4 +1,5 @@
 import Foundation
+import MeeshySDK
 import MeeshyUI
 
 /// Une commande posée sur la bannière de ma vitrine (planche `Main`) : la roue Réglages, « Vue par : Moi » et le
@@ -13,15 +14,17 @@ nonisolated enum ProfileOwnHeroControl: String, Equatable, Sendable, CaseIterabl
 /// `MeeshyCollapsingHero` sur la bannière vivante K27, mené par le seul défilement. Au repos, il se replie de 318 en
 /// barre de sa seule rangée ; en édition, la bannière part avec le formulaire et le cadre de mode (K16) tient le haut.
 nonisolated enum ProfileOwnHeroPlan {
-    static let expandedHeight: Double = MeeshyCollapsingHeroRecipe.expandedHeight
+    /// Le héros déplié : la hauteur que la loi des bannières donne à la surface `hero`, fixe — celle de K28 (#22624).
+    static let expandedHeight: Double = Double(EntityBannerLayout.maxHeight(.hero))
     /// Le haut des commandes : la vitrine défile sous la barre d'état, sa zone sûre ne se lit pas — le repli du kit.
     static let controlTop: Double = MeeshyCollapsingHeroRecipe.controlTop(safeArea: 0)
     /// Repliée, la barre n'est que sa rangée (#19987) : ⚙︎, avatar, nom, @pseudo, ✎, et une marge de 12 dessous.
     static let collapsedHeight: Double = controlTop + MeeshyCollapsingHeroRecipe.controlTarget + 12
     /// Où commence ce qui défile : sous l'identité du héros déplié, qui déborde de la bannière.
     static let contentTop: Double = expandedHeight + MeeshyCollapsingHeroRecipe.identityOverflow
-    /// « Changer la bannière » (planche `Moi-Edition`) : sous la rangée des commandes, au bord de fin.
-    static let changeBannerTop: Double = 122
+    /// « Changer la bannière » (planche `Moi-Edition`) : sous la rangée des commandes, au bord de fin — leur haut,
+    /// leur cible, et un espace.
+    static let changeBannerTop: Double = controlTop + MeeshyCollapsingHeroRecipe.controlTarget + Double(MeeshySpacing.xxl)
 
     /// L'avancée du repli : le décalage signé du défilement (négatif quand on descend). En édition, la bannière ne
     /// se replie pas, elle s'étire seulement quand on la tire vers le bas.

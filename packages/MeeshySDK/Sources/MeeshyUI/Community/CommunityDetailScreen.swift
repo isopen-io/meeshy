@@ -251,26 +251,24 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
             // Bannière
             ZStack(alignment: .bottomLeading) {
                 bannerView(community, color: color)
-                    .frame(height: 190)
-                    .clipped()
-
-                if let localEmoji {
-                    CommunityEmojiMark(emoji: localEmoji)
-                        .frame(height: 190)
-                }
-
-                // Gradient overlay en bas pour lisibilité du header
-                LinearGradient(
-                    colors: [.clear, Color.black.opacity(0.3)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 190)
+                    .overlay {
+                        if let localEmoji {
+                            CommunityEmojiMark(emoji: localEmoji)
+                        }
+                    }
+                    // Gradient overlay en bas pour lisibilité du header
+                    .overlay {
+                        LinearGradient(
+                            colors: [.clear, Color.black.opacity(0.3)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
 
                 // Avatar overlapping
                 communityAvatar(community, color: color)
                     .padding(.leading, MeeshySpacing.lg)
-                    .offset(y: 36)
+                    .offset(y: CommunityHeaderAvatar.overhang)
             }
 
             // Infos communauté
@@ -287,7 +285,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                             .lineLimit(2)
                     }
                 }
-                .padding(.top, 44)
+                .padding(.top, CommunityHeaderAvatar.overhang + MeeshySpacing.sm)
 
                 Spacer()
 
@@ -302,7 +300,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                 .padding(.vertical, MeeshySpacing.xs)
                 .background(theme.backgroundSecondary)
                 .clipShape(Capsule())
-                .padding(.top, 44)
+                .padding(.top, CommunityHeaderAvatar.overhang + MeeshySpacing.sm)
             }
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.bottom, MeeshySpacing.lg)
@@ -317,7 +315,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
         CachedBannerImage(
             urlString: community.banner,
             fallbackColor: color,
-            height: 190
+            surface: .card
         )
     }
 
@@ -325,7 +323,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     private func communityAvatar(_ community: MeeshyCommunity, color: String) -> some View {
         MeeshyAvatar(
             name: community.name,
-            context: .custom(72),
+            context: .custom(CommunityHeaderAvatar.footprint),
             kind: .entity,
             accentColor: color,
             avatarURL: community.avatar
@@ -611,4 +609,14 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
         .padding(.vertical, MeeshySpacing.smPlus)
         .contentShape(Rectangle())
     }
+}
+
+// MARK: - L'avatar sur la bannière
+
+/// L'avatar d'une communauté sur son en-tête : son empreinte, de combien il mord sur la bannière (la loi), et ce qui
+/// en dépasse sous elle — d'où le retrait du texte qui suit.
+nonisolated enum CommunityHeaderAvatar {
+    static let footprint: CGFloat = 72
+    static var overlap: CGFloat { EntityBannerLayout.avatarOverlap(footprint: footprint) }
+    static var overhang: CGFloat { footprint - overlap }
 }
