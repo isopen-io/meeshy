@@ -407,13 +407,13 @@ struct FriendPreviewCard: View {
             if hasBanner {
                 banner
             } else {
-                map(pin)
+                miniMap(pin)
             }
             VStack(alignment: .leading, spacing: 0) {
                 identity(facts, onBanner: hasBanner)
                 FriendPreviewGameBlock(userId: friend.id)
                 if hasBanner, pin != nil {
-                    map(pin)
+                    miniMap(pin)
                         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous))
                         .padding(.top, MeeshySpacing.md)
                 }
@@ -438,7 +438,7 @@ struct FriendPreviewCard: View {
 
     /// La mini-carte (B1), quand il me partage sa position.
     @ViewBuilder
-    private func map(_ pin: SharedLocationPin?) -> some View {
+    private func miniMap(_ pin: SharedLocationPin?) -> some View {
         if let pin {
             FriendPreviewMap(pin: pin, me: me, height: Self.mapHeight)
         }
