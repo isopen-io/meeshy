@@ -105,6 +105,14 @@ class StoryViewerViewModel @Inject constructor(
     private val requestedStoryId: String? = savedStateHandle.get<String>(STORY_ID_ARG)?.takeIf { it.isNotBlank() }
 
     /**
+     * Une story republiée, nommée AVEC son auteur, a sa fiche pour repli ; ouverte par son seul id (lien, lien suivi,
+     * notification), le lecteur garde la main et dit « indisponible » (#19364).
+     */
+    private val fallsBackToPostDetail: Boolean = requestedStoryId != null && userId.isNotBlank()
+
+    private val requestedStory = StoryViewerRequestedStory(storyRepository, postRepository)
+
+    /**
      * L'intention d'entrée (feuille à ouvrir d'office, commentaire ciblé), posée par la route ; consommée une fois par
      * [consumeEntryIntent]. Sans auteur nommé (ouverture par l'id de la story), la lecture reste sur son groupe.
      */
@@ -309,35 +317,30 @@ class StoryViewerViewModel @Inject constructor(
      * l'auteur y manque. Introuvable des deux côtés ⇒ [StoryViewerUiState.loadFailed]
      * (Réessayer / Fermer), jamais la story d'un autre auteur, jamais une fermeture seule.
      *
-     * Une story PRÉCISE demandée ([requestedStoryId], une story republiée) que ni le cache ni le réseau ne portent vivante
-     * (expirée, supprimée, auteur absent) n'est pas un échec de chargement : [StoryViewerUiState.missingStoryId] laisse
-     * l'écran ouvrir la fiche du post, comme avant.
+     * Une story PRÉCISE demandée ([requestedStoryId]) que l'appareil tient déjà hors du plateau s'ouvre aussi
+     * sans réseau ([StoryViewerRequestedStory.held]). Que ni le cache ni le réseau ne la portent vivante (expirée,
+     * supprimée, hors audience, réseau coupé), son auteur nommé (une story republiée) laisse l'écran ouvrir la
+     * fiche du post ([StoryViewerUiState.missingStoryId]) ; ouverte par son seul id, le lecteur reste et montre
+     * son état « indisponible » ([StoryViewerUiState.loadFailed] : Réessayer / Fermer).
      */
     private fun load() {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, loadFailed = false) }
             val selfId = sessionRepository.currentUserId
-            if (startFrom(viewedLedger.reinjected(attempt { storyRepository.cachedStories() }, selfId))) {
+            if (startFrom(viewedLedger.reinjected(attempt { storyRepository.cachedStories() }, selfId)) ||
+                startFrom(requestedStoryId?.let { requestedStory.held(it) })
+            ) {
                 completeRequestedStory()
                 return@launch
             }
             val network = attempt { (storyRepository.list() as? NetworkResult.Success)?.data }
             if (startFrom(viewedLedger.reinjected(network, selfId))) return@launch
-            if (startFrom(attempt { fetchRequestedStory() })) return@launch
+            if (startFrom(requestedStoryId?.let { requestedStory.fetched(it) })) return@launch
             _state.update {
-                if (requestedStoryId != null) it.copy(isLoading = false, missingStoryId = requestedStoryId)
+                if (fallsBackToPostDetail) it.copy(isLoading = false, missingStoryId = requestedStoryId)
                 else it.copy(isLoading = false, loadFailed = true)
             }
         }
-    }
-
-    /**
-     * Le plateau ignore ce groupe : on ne retélécharge pas tout le plateau, on demande la story nommée seule (iOS
-     * `fetchStoryPost`). Sans story nommée, ou si la passerelle la refuse, rien — le lecteur dit « introuvable ».
-     */
-    private suspend fun fetchRequestedStory(): List<ApiPost>? {
-        val id = requestedStoryId ?: return null
-        return (postRepository.getPost(id) as? NetworkResult.Success)?.data?.let(::listOf)
     }
 
     /**

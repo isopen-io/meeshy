@@ -206,6 +206,9 @@ extension MeeshyApp {
         Task { await ClosePeopleWidgetFeed.publishFromCache() }
         ConversationListVMOwner.prewarm(userId: AuthManager.shared.currentUser?.id ?? "")
         _ = await CacheCoordinator.shared.conversations.load(for: "list")
+        // #19365 — le miroir mémoire du fil (`FeedPostIndex`) se remplit en tâche de fond : un post vu dans le fil
+        // montre sa carte dès la première image, même si l'onglet du fil n'a pas encore été ouvert.
+        Task(priority: .utility) { _ = await SharedFeedCache().load(for: "main-feed") }
         Task {
             await Self.runPushBootstrapSequence(
                 voipRegister: { VoIPPushManager.shared.register() },

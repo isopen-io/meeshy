@@ -1,5 +1,6 @@
 import Foundation
 import MeeshySDK
+import MeeshyUI
 
 /// **Toucher la carte ouvre le FLUX, jamais le détail** (#21306, parapluie
 /// #21305) : un contenu se relit là où il vit, entouré des autres.
@@ -44,5 +45,19 @@ enum FeedFocusLoader {
         case .reel(let post), .postDetail(let post): return post
         case .failure: return nil
         }
+    }
+}
+
+/// **La porte d'ouverture d'une carte, une pour toutes ses tailles** : la carte
+/// de bulle et la mini-carte d'une légende ouvrent le même flux, et le clic
+/// d'un lien suivi se compte de la même façon.
+extension ContentLinkCardViewModel {
+    func openFlow(using router: RouterCommands) {
+        guard let flow else { return }
+        HapticFeedback.light()
+        if let token = trackedToken {
+            Task { await TrackedLinkService.shared.recordClick(token: token) }
+        }
+        router.openContentFlow(flow)
     }
 }

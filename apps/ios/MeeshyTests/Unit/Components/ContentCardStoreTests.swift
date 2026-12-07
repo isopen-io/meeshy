@@ -52,6 +52,7 @@ final class ContentCardStoreTests: XCTestCase {
         let store: ContentCardStore
         let posts: MockPostService
         let stories: MockStoryService
+        let feed: FeedPostIndex
         let links: MockTrackedLinkResolver
         let clock: TestClock
         let viewer: Viewer
@@ -63,12 +64,13 @@ final class ContentCardStoreTests: XCTestCase {
         let links = MockTrackedLinkResolver()
         let clock = TestClock()
         let viewer = Viewer()
+        let feed = FeedPostIndex(viewerId: { viewer.id })
         let store = ContentCardStore(
-            posts: posts, stories: stories, links: links,
+            posts: posts, stories: stories, feedPosts: feed, links: links,
             languages: MockLanguageProvider(preferredLanguages: languages),
             viewerId: { viewer.id }, now: { clock.now }
         )
-        return SUT(store: store, posts: posts, stories: stories, links: links, clock: clock, viewer: viewer)
+        return SUT(store: store, posts: posts, stories: stories, feed: feed, links: links, clock: clock, viewer: viewer)
     }
 
     private var direct: ContentLinkTarget {
@@ -164,6 +166,65 @@ final class ContentCardStoreTests: XCTestCase {
         _ = await sut.store.refresh(direct)
 
         XCTAssertEqual(sut.stories.cacheCallCount, 0)
+    }
+
+    // MARK: - Amorce depuis le fil (#19365)
+
+    private func makeFeedPost(content: String = "Hola") -> FeedPost {
+        let post: APIPost = JSONStub.decode("""
+        {"id":"\(Self.postId)","type":"POST","content":"\(content)","originalLanguage":"es","createdAt":"2026-11-04T09:55:10.287Z",\
+        "author":{"id":"a1","username":"amani","displayName":"Amani"},"viewCount":40,"likeCount":7,"commentCount":2,\
+        "bookmarkCount":3,"isLikedByMe":true,"isBookmarkedByMe":true,"translations":{"en":{"text":"Hello"}}}
+        """)
+        return post.toFeedPost()
+    }
+
+    func test_cached_aPostTheFeedAlreadyHolds_isACardAtOnce_withoutAskingTheNetwork() throws {
+        let sut = makeSUT(languages: ["de", "en"])
+        sut.feed.record([makeFeedPost()])
+
+        let seeded = try XCTUnwrap(cachedCard(sut.store.cached(direct)), "la carte d'un post vu dans le fil se montre dès la première image")
+
+        XCTAssertFalse(seeded.isFresh, "une amorce du fil se relit en silence")
+        XCTAssertEqual(seeded.card.text, "Hello", "le Prisme du lecteur, au rang 2, relu sur l'original et ses traductions")
+        XCTAssertEqual(seeded.card.stats.views, 40)
+        XCTAssertEqual(seeded.card.stats.likes, 7)
+        XCTAssertEqual(seeded.card.stats.comments, 2)
+        XCTAssertEqual(seeded.card.stats.bookmarks, 3)
+        XCTAssertTrue(seeded.card.isLikedByMe)
+        XCTAssertTrue(seeded.card.isBookmarkedByMe)
+        XCTAssertEqual(sut.posts.getPostCallCount, 0)
+    }
+
+    func test_cached_aFeedPostOfAnotherViewer_isEmpty() {
+        let sut = makeSUT()
+        sut.feed.record([makeFeedPost()])
+
+        sut.viewer.id = "viewer-b"
+
+        guard case .empty = sut.store.cached(direct) else { return XCTFail("le fil d'un compte n'amorce jamais la carte d'un autre") }
+    }
+
+    func test_cached_theStoriesCopy_winsOverTheFeedsCopy() throws {
+        let sut = makeSUT()
+        sut.stories.cachedPostResult = makePost(type: "STORY", content: "Depuis les stories")
+        sut.feed.record([makeFeedPost(content: "Depuis le fil")])
+
+        let seeded = try XCTUnwrap(cachedCard(sut.store.cached(direct)))
+
+        XCTAssertEqual(seeded.card.text, "Depuis les stories", "l'APIPost complet passe avant la copie du fil")
+    }
+
+    func test_refresh_afterAFeedSeed_replacesItWithTheServedCard() async throws {
+        let sut = makeSUT()
+        sut.feed.record([makeFeedPost(content: "Ancien")])
+        sut.posts.getPostResult = .success(makePost(content: "Relu"))
+
+        _ = await sut.store.refresh(direct)
+
+        let cached = try XCTUnwrap(cachedCard(sut.store.cached(direct)))
+        XCTAssertTrue(cached.isFresh)
+        XCTAssertEqual(cached.card.text, "Relu")
     }
 
     // MARK: - Indisponible, panne

@@ -11,6 +11,7 @@ import XCTest
 final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
 
     private static let composerPath = "Meeshy/Features/Main/Components/UniversalComposerBar.swift"
+    private static let languageMenuPath = "Meeshy/Features/Main/Components/ComposerLanguageMenu.swift"
     private static let recordingPlatePath = "Meeshy/Features/Main/Components/ComposerRecordingPlate.swift"
 
     func test_panel_isOneLiquidGlassSurface_tintedByTheDominantProtection() throws {
@@ -62,8 +63,9 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
     }
 
     func test_languageChip_isGlass() throws {
-        let source = try Self.source()
-        XCTAssertTrue(source.contains("adaptiveLiquidGlass(in: Capsule()"),
+        let menu = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.languageMenuPath))
+        let block = try Self.block(named: "struct ComposerLanguageMenu: View {", in: menu)
+        XCTAssertTrue(block.contains("adaptiveLiquidGlass(in: Capsule()"),
                       "la pastille de langue de la barre d'outils est une capsule de verre (#7884)")
     }
 

@@ -140,7 +140,6 @@ internal fun NavGraphBuilder.feedNavGraph(
             navArgument(PostDetailViewModel.COMMENT_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
             navArgument(PostDetailViewModel.PARENT_COMMENT_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
         ),
-        // `/stories/{id}` n'est plus lu ici : la racine l'ouvre dans le lecteur de stories (#22630, DeepLinkRouter).
         deepLinks = Routes.POST_SHARE_DEEP_LINKS.map { pattern -> navDeepLink { uriPattern = pattern } },
     ) { entry, dismiss ->
         val postId = entry.arguments?.getString(PostDetailViewModel.POST_ID_ARG)

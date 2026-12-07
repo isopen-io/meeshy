@@ -21,7 +21,7 @@ import type { ContentPage } from './type';
  */
 export const PAGE_PRIVACY: ContentPage = {
   title: 'Politique de confidentialité',
-  mention: 'Dernière mise à jour : 6 décembre 2026',
+  mention: 'Dernière mise à jour : 7 décembre 2026',
   description: 'Chez Meeshy, nous prenons votre vie privée au sérieux. Cette politique explique comment nous collectons, utilisons et protégeons vos informations personnelles conformément au RGPD.',
   mee: { sticker: 'mee-rougit', caption: 'Mee se cache les yeux : vos conversations ne regardent que vous.' },
   sections: [
@@ -146,6 +146,12 @@ export const PAGE_PRIVACY: ContentPage = {
               title: 'Communication',
               body: 'Vous tenir informé des nouveautés et changements importants',
             },
+          ],
+        },
+        {
+          kind: 'paragraphes',
+          body: [
+            "Pendant vos trente premiers jours, Meeshy garde les jours où vous avez utilisé Meeshy, sans heure ni contenu, pour mesurer si les nouveaux venus reviennent. Ce traitement repose sur notre intérêt légitime à améliorer Meeshy. Ces jours sont effacés quatorze semaines après votre inscription, et à la suppression de votre compte ; l'export de vos données les contient. Seuls des totaux par semaine d'inscription en sortent, et une semaine de moins de dix comptes n'est jamais montrée. Vous pouvez vous y opposer en coupant « Analytique » dans Réglages › Confidentialité : plus aucun jour ne s'ajoute, et ceux déjà gardés ne sont plus comptés.",
           ],
         },
       ],
