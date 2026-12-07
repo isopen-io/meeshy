@@ -38,7 +38,8 @@ describe('le lieu et la ville d’origine sur la carte', () => {
     expect(html).not.toContain('data-map-publication-pin="o1"');
     expect(html).toContain('data-map-origin-zone="48.9,2.3"');
     expect(html).toMatch(/data-map-origin-city=""[^>]*>Courbevoie</);
-    expect(html).toContain('aria-label="Publication de Ada, Courbevoie"');
+    expect(html).toContain('aria-label="Publication, Courbevoie"');
+    expect(html).not.toContain('Ada');
   });
 
   test('la zone couvre sa maille de ville, bien plus large qu’une épingle', () => {

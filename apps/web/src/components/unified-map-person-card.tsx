@@ -1,4 +1,4 @@
-import { memo, useId, useState, type ReactNode } from 'react';
+import { memo, useId, useRef, useState, type ReactNode } from 'react';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import type { SharedLocationMotion, SharedLocationPrecision } from '@meeshy/shared/types/shared-location-constants';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
@@ -31,6 +31,10 @@ import { MeeshyActionGrid, MeeshyLabeledAction } from './kit/meeshy-labeled-acti
  * à autoriser ma position sans elle), ce que le lien montre (déplacement frais, batterie, écoute — seulement servis et
  * ouverts), le temps restant, et les actions sous le pouce ; le reste derrière ⋯. Ce qui est fermé est absent, sans
  * cadenas. ↑ et ↓ passent à la personne voisine, Échap rend la carte.
+ *
+ * Au clavier et au lecteur d'écran (#22715, iso des actions d'accessibilité d'iOS) : la fiche annonce ses touches, sa
+ * grille d'actions est un seul arrêt de Tab que les flèches parcourent (et dont ↑ ↓ ne changent pas de personne), et
+ * Échap referme d'abord ⋯ avant la fiche.
  */
 
 export type PersonCardModel = {
@@ -99,6 +103,7 @@ const percentOf = (language: InterfaceLanguage, level: number): string => new In
 
 export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ language, model, now, handlers }: { readonly language: InterfaceLanguage; readonly model: PersonCardModel; readonly now: number; readonly handlers: PersonCardHandlers }) {
   const [more, setMore] = useState(false);
+  const section = useRef<HTMLElement>(null);
   const moreId = useId();
   const titleId = useId();
   const motion = shownMotion({ motion: model.motion, updatedAt: model.updatedAt, now });
@@ -114,17 +119,24 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({ languag
   );
   return (
     <section
+      ref={section}
       data-unified-map-card={model.id}
       aria-labelledby={titleId}
+      aria-keyshortcuts="ArrowUp ArrowDown Escape"
+      {...{ 'aria-description': translateCircles(language, 'map.card.keys') }}
       tabIndex={-1}
       onKeyDown={(event) => {
+        /* La grille d'actions garde ses flèches (elle les a déjà consommées) : ↑ ↓ n'y changent pas de personne. */
+        if (event.defaultPrevented) return;
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault();
           handlers.onStep(event.key === 'ArrowDown' ? 'next' : 'previous');
         }
         if (event.key === 'Escape') {
           event.preventDefault();
-          handlers.onDismiss?.();
+          if (!more) return handlers.onDismiss?.();
+          setMore(false);
+          section.current?.focus();
         }
       }}
       className="grid gap-3 rounded-card p-4"
