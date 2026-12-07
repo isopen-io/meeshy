@@ -113,6 +113,14 @@ export const OPS_ONLY_ROUTES: readonly OpsOnlyRoute[] = [
   },
   {
     method: 'GET',
+    path: '/api/v1/people/:username/og.png',
+    reason:
+      "`services/gateway/src/routes/links/unfurl.ts` (#19396) — l'IMAGE que la page d'aperçu ci-dessus " +
+      "annonce en `og:image`, composée par la passerelle au niveau PUBLIC pour les ROBOTS d'aperçu : aucun " +
+      "écran d'app ne l'appelle, chaque client peint la fiche lui-même depuis `GET /directory/people/:handle`.",
+  },
+  {
+    method: 'GET',
     path: '/api/v1/posts/:postId/og',
     reason:
       "`services/gateway/src/routes/links/unfurl.ts` (#3673) — aperçu que Traefik sert aux ROBOTS " +

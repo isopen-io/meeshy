@@ -110,7 +110,8 @@ private fun ChatsTitle(title: String) {
 
 /**
  * Le bouton Amis (#21316, #21604) : ouvre la vue Amis et porte ce qui y attend — le chiffre des demandes reçues et de
- * l'invitation en duo, la flamme d'un duo dont ma part reste à faire.
+ * l'invitation en duo, la flamme d'un duo dont ma part reste à faire, la flamme ambre d'une amitié à tenir aujourd'hui
+ * quand rien n'attend de réponse (vue Amis v2, D2).
  */
 @Composable
 internal fun FriendsHeaderButton(attention: FriendsAttention, onClick: () -> Unit, enabled: Boolean = true) {
@@ -123,6 +124,7 @@ internal fun FriendsHeaderButton(attention: FriendsAttention, onClick: () -> Uni
         base = base,
         invited = stringResource(R.string.conversations_header_friends_duo_invited),
         playing = stringResource(R.string.conversations_header_friends_duo_play),
+        streak = stringResource(R.string.conversations_header_friends_streak),
     )
     FriendsAttentionAnchor(attention) {
         CollapsibleHeaderActionButton(

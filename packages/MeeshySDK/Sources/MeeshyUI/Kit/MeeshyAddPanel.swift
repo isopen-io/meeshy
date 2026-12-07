@@ -1,0 +1,267 @@
+import SwiftUI
+
+/// Le verbe de l'hôte en feuille (« Poser (3) ») : un titre déjà traduit et
+/// l'action. Sous la barre, il n'y en a pas : le choix rejoint la zone.
+public struct MeeshyAddPanelVerb {
+    public let title: String
+    public let isEnabled: Bool
+    public let perform: () -> Void
+
+    public init(title: String, isEnabled: Bool = true, perform: @escaping () -> Void) {
+        self.title = title
+        self.isEnabled = isEnabled
+        self.perform = perform
+    }
+}
+
+/// Les filtres qu'un onglet pose en haut du panneau : des puces K04 qu'il tient
+/// (la sélection est la sienne, il l'applique dans `onChange`).
+public struct MeeshyAddPanelFilters {
+    public let chips: [MeeshyChip<String>]
+    public let selection: Set<String>
+    public let label: String
+    public let mode: MeeshyChipRowMode
+    public let onChange: (Set<String>, String) -> Void
+
+    public init(chips: [MeeshyChip<String>],
+                selection: Set<String>,
+                label: String,
+                mode: MeeshyChipRowMode = .single,
+                onChange: @escaping (Set<String>, String) -> Void) {
+        self.chips = chips
+        self.selection = selection
+        self.label = label
+        self.mode = mode
+        self.onChange = onChange
+    }
+}
+
+/// **Le panneau d'ajout (K56)** — planche `panneau-d-ajout-vue-finale`, loi 1 :
+/// UN panneau, deux présentations. Sous la barre de saisie, à la place du
+/// clavier ; ou en feuille sur une scène, avec un titre et le verbe de l'hôte.
+///
+/// De haut en bas : l'en-tête de l'hôte (sa poignée), en feuille le titre et le
+/// verbe, les filtres de l'onglet courant (K04), les pages qui se balayent
+/// (`AdaptiveHorizontalPager`), avec la poignée de défilement rapide d'une liste
+/// longue, puis la rangée des onglets EN BAS, en puces qui glissent (K04, rôle
+/// onglets). Un seul onglet : la page seule.
+///
+/// Agnostique : l'hôte passe les onglets qu'il sert (une porte fermée n'a pas
+/// d'onglet), les mots déjà traduits, les filtres et les repères de chaque
+/// onglet, et construit les pages. Le panneau garde l'onglet courant et les
+/// pages visitées ; une page lourde (`defersMount`) attend sa première visite,
+/// ou d'être la voisine d'un panneau posé (`MeeshyAddPanelRule`).
+public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>: View {
+    private let label: String
+    private let tabsLabel: String
+    private let tabs: [MeeshyAddPanelTab<ID>]
+    private let presentation: MeeshyAddPanelPresentation
+    private let title: String?
+    private let verb: MeeshyAddPanelVerb?
+    private let surface: MeeshyChipRowSurface
+    private let tint: Color
+    private let filters: [ID: MeeshyAddPanelFilters]
+    private let marks: [ID: MeeshyAddPanelMarks]
+    private let header: Header
+    private let page: (ID) -> Page
+
+    @State private var chosen: ID?
+    @State private var visited: Set<ID> = []
+    @State private var settled = false
+
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    public init(label: String,
+                tabsLabel: String,
+                tabs: [MeeshyAddPanelTab<ID>],
+                presentation: MeeshyAddPanelPresentation = .embedded,
+                initialTab: ID? = nil,
+                title: String? = nil,
+                verb: MeeshyAddPanelVerb? = nil,
+                surface: MeeshyChipRowSurface = .theme,
+                tint: Color = MeeshyColors.brandPrimary,
+                filters: [ID: MeeshyAddPanelFilters] = [:],
+                marks: [ID: MeeshyAddPanelMarks] = [:],
+                @ViewBuilder header: () -> Header,
+                @ViewBuilder page: @escaping (ID) -> Page) {
+        assert(!label.isEmpty, "MeeshyAddPanel : le nom du panneau est obligatoire et non vide")
+        self.label = label
+        self.tabsLabel = tabsLabel
+        self.tabs = tabs
+        self.presentation = presentation
+        self.title = title
+        self.verb = verb
+        self.surface = surface
+        self.tint = tint
+        self.filters = filters
+        self.marks = marks
+        self.header = header()
+        self.page = page
+        _chosen = State(initialValue: initialTab)
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            header
+            sheetBar
+            filterRow
+            pager
+            tabRow
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+        .task {
+            await Task.yield()
+            settled = true
+        }
+    }
+
+    // MARK: - L'état
+
+    private var order: [ID] { tabs.map(\.id) }
+
+    private var current: ID? { MeeshyAddPanelRule.current(chosen: chosen, order: order) }
+
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
+
+    private func select(_ tab: ID, animated: Bool) {
+        guard tab != current else { return }
+        visited.insert(tab)
+        guard animated else {
+            chosen = tab
+            return
+        }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { chosen = tab }
+    }
+
+    // MARK: - En feuille : le titre et le verbe
+
+    @ViewBuilder
+    private var sheetBar: some View {
+        let showsVerb = MeeshyAddPanelRule.showsVerb(presentation: presentation, hasVerb: verb != nil)
+        if presentation == .sheet, title != nil || showsVerb {
+            HStack(spacing: MeeshySpacing.sm) {
+                if let title {
+                    Text(title)
+                        .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .semibold))
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Spacer(minLength: MeeshySpacing.sm)
+                if showsVerb, let verb {
+                    MeeshyButton(verb.title, kind: .primary, size: .s36, tint: tint, action: verb.perform)
+                        .disabled(!verb.isEnabled)
+                }
+            }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .padding(.vertical, MeeshySpacing.sm)
+        }
+    }
+
+    // MARK: - En haut : les filtres de l'onglet
+
+    @ViewBuilder
+    private var filterRow: some View {
+        if let tab = current, let served = filters[tab], !served.chips.isEmpty {
+            MeeshyChipRow(served.chips, selection: served.selection, label: served.label, mode: served.mode,
+                          layout: .scroll, semantics: .choice, surface: surface, size: .compact,
+                          inset: MeeshySpacing.md, onChange: served.onChange)
+                .padding(.vertical, MeeshySpacing.xs)
+        }
+    }
+
+    // MARK: - Au milieu : les pages qui se balayent
+
+    @ViewBuilder
+    private var pager: some View {
+        if !tabs.isEmpty {
+            AdaptiveHorizontalPager(items: pages, currentPageID: pageSelection, fillVertical: false,
+                                    paging: .selection) { _, item in
+                mountedPage(item.tab)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .overlay(alignment: .trailing) { scroller(for: item.tab) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var pages: [MeeshyAddPanelPage<ID>] {
+        tabs.map { MeeshyAddPanelPage(tab: $0.id) }
+    }
+
+    /// Le pager suit une clé texte ; le balayage qui se pose choisit l'onglet.
+    private var pageSelection: Binding<String?> {
+        Binding(
+            get: { current.map(MeeshyAddPanelPage<ID>.key) },
+            set: { key in
+                guard let tab = order.first(where: { MeeshyAddPanelPage<ID>.key($0) == key }) else { return }
+                select(tab, animated: false)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func mountedPage(_ tab: ID) -> some View {
+        let defers = tabs.first(where: { $0.id == tab })?.defersMount ?? false
+        if MeeshyAddPanelRule.isMounted(tab, current: current, visited: visited, settled: settled, order: order,
+                                        defersMount: defers) {
+            page(tab)
+        } else {
+            Color.clear
+        }
+    }
+
+    @ViewBuilder
+    private func scroller(for tab: ID) -> some View {
+        if let served = marks[tab] {
+            MeeshyAddPanelScroller(marks: served, tint: tint)
+                .padding(.vertical, MeeshySpacing.sm)
+        }
+    }
+
+    // MARK: - En bas : les onglets
+
+    @ViewBuilder
+    private var tabRow: some View {
+        if MeeshyAddPanelRule.showsTabRow(tabCount: tabs.count), let tab = current {
+            MeeshyChipRow(tabs.map(\.chip), selection: [tab], label: tabsLabel, mode: .single, layout: .scroll,
+                          semantics: .tabs, surface: surface, size: .compact, inset: MeeshySpacing.md,
+                          onChange: { _, tapped in select(tapped, animated: true) })
+                .padding(.vertical, MeeshySpacing.xsPlus)
+        }
+    }
+}
+
+public extension MeeshyAddPanel where Header == EmptyView {
+    init(label: String,
+         tabsLabel: String,
+         tabs: [MeeshyAddPanelTab<ID>],
+         presentation: MeeshyAddPanelPresentation = .embedded,
+         initialTab: ID? = nil,
+         title: String? = nil,
+         verb: MeeshyAddPanelVerb? = nil,
+         surface: MeeshyChipRowSurface = .theme,
+         tint: Color = MeeshyColors.brandPrimary,
+         filters: [ID: MeeshyAddPanelFilters] = [:],
+         marks: [ID: MeeshyAddPanelMarks] = [:],
+         @ViewBuilder page: @escaping (ID) -> Page) {
+        self.init(label: label, tabsLabel: tabsLabel, tabs: tabs, presentation: presentation, initialTab: initialTab,
+                  title: title, verb: verb, surface: surface, tint: tint, filters: filters, marks: marks,
+                  header: { EmptyView() }, page: page)
+    }
+}
+
+/// Une page du pager : l'onglet et sa clé texte, que lit `AdaptiveHorizontalPager`.
+nonisolated struct MeeshyAddPanelPage<ID: Hashable & Sendable>: Identifiable {
+    let tab: ID
+
+    var id: String { Self.key(tab) }
+
+    static func key(_ tab: ID) -> String {
+        String(reflecting: tab)
+    }
+}

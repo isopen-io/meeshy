@@ -11,7 +11,7 @@
 |---|---|
 | **Base de départ** de chaque itération web | `origin/dev` (resync à chaque tour) |
 | **Cible de la PR** | `dev` |
-| Branche de travail de la session courante | `claude/practical-fermat-lk18rp` |
+| Branche de travail de la session courante | `claude/practical-fermat-xzfpkp` |
 
 **Pourquoi `dev` et non `main`.** La directive porteur (CLAUDE.md §🚦) tranche :
 `dev` **est le staging**, et Claude y est autonome sur tout — toute PR vers `dev`
@@ -68,7 +68,26 @@ normal.
 | **101w** | 2026-12-01 | `claude/practical-fermat-7ehxqt` | → `dev` | ✅ mergé |
 | **102w** | 2026-12-02 | `claude/practical-fermat-7ehxqt` | → `dev` | ✅ mergé |
 | **103w** | 2026-12-05 | `claude/practical-fermat-7ehxqt` | → `dev` | ✅ mergé |
-| **104w** | 2026-12-06 | `claude/practical-fermat-lk18rp` | → `dev` | ⏳ ouverte |
+| **104w** | 2026-12-06 | `claude/practical-fermat-lk18rp` | → `dev` | ✅ mergé |
+| **105w** | 2026-12-07 | `claude/practical-fermat-xzfpkp` | → `dev` | ⏳ ouverte |
+
+**105w** — i18n (dim. 5) / cohérence des 4 cas d'échec de l'écran (dim. 6) / UX d'échec (dim. 8) /
+maintenabilité site-unique (dim. 11) / parité iOS : **la prose d'échec GÉNÉRIQUE de l'écran VÉRIFICATION
+D'E-MAIL était en français brut** — suite directe de 101w→104w, item 1 de la liste léguée par 104w.
+`resolveVerifyEmailOutcome` repliait tout statut inattendu dans un `{ kind:'failed', message }` au littéral
+`AUTH_GENERIC_FAILURE_MESSAGE + code`, alors que `invalid-code`/`offline`/`rate-limited` étaient déjà
+traduits (`verifyEmail.error.*`). Correction alignée sur le motif propre du module (le résolveur rend des
+KINDS, l'écran traduit) : `failed` ne porte plus que `code` ; `verifyEmailErrorText` compose
+`verifyEmail.error.generic` (`{code}`) dans la langue d'interface. **UNE clé NEUVE ×7 locales** —
+réutilisation de `login.error.*`/`forgotPassword.error.generic` **REFUSÉE** (contexte différent).
+`AUTH_GENERIC_FAILURE_MESSAGE` GARDÉ (reset → 106w). Témoin NEUF atteignant le pixel
+(`verifyEmailErrorText`, fr≠en, code affiché, jamais `error` brut ni clé nue). Gates : `auth-feedback` +
+`email-code-form` + `forgot-password` **97/97** (+6) · `i18n-catalog` **12/12** (51 899 assertions) · `tsc`
+0 · `measure-weight` exit 0 (aucun cliquet) · harmonie exit 0. **Écarté, ne pas reproposer** :
+`placeLoginFailure` (101w), `placeSignupFailure` (102w), `placeMagicLinkValidationFailure` (103w),
+`resolveForgotPasswordOutcome` (104w), `resolveVerifyEmailOutcome` (105w). Suite 106w :
+`resolveResetPasswordOutcome` (+ retrait de `AUTH_GENERIC_FAILURE_MESSAGE`, devenu orphelin), puis
+`conversation-new/group.ts`. Analyse : `docs/analyses/uiux/2026-12-07-iteration-105w.md`.
 
 **104w** — i18n (dim. 5) / cohérence des trois résolveurs 429 (dim. 6) / UX d'échec (dim. 8) /
 maintenabilité site-unique (dim. 11) / parité iOS : **la prose d'échec de l'écran MOT DE PASSE OUBLIÉ

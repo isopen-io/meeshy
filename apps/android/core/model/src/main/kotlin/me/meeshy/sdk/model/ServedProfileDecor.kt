@@ -74,6 +74,19 @@ data class ServedProfileDecor(
 
     companion object {
         val EMPTY = ServedProfileDecor()
+
+        /**
+         * La même lecture tolérante, depuis l'élément BRUT qu'une personne servie garde tel quel
+         * (`FriendRequestUser.profileDecor`, rangé en cache sans le relire) : tout ce qui n'est pas un objet est [EMPTY].
+         */
+        fun of(element: JsonElement?): ServedProfileDecor {
+            val obj = element as? JsonObject ?: return EMPTY
+            return ServedProfileDecor(
+                avatarRing = decorItemOrNull(obj[ProfileDecorSide.AVATAR_RING.wire]),
+                banner = decorItemOrNull(obj[ProfileDecorSide.BANNER.wire]),
+                bannerFrame = decorItemOrNull(obj[ProfileDecorSide.BANNER_FRAME.wire]),
+            )
+        }
     }
 }
 
@@ -121,12 +134,7 @@ internal object ServedProfileDecorSerializer : KSerializer<ServedProfileDecor> {
 
     override fun deserialize(decoder: Decoder): ServedProfileDecor {
         val input = decoder as? JsonDecoder ?: return ServedProfileDecor.EMPTY
-        val obj = input.decodeJsonElement() as? JsonObject ?: return ServedProfileDecor.EMPTY
-        return ServedProfileDecor(
-            avatarRing = decorItemOrNull(obj[ProfileDecorSide.AVATAR_RING.wire]),
-            banner = decorItemOrNull(obj[ProfileDecorSide.BANNER.wire]),
-            bannerFrame = decorItemOrNull(obj[ProfileDecorSide.BANNER_FRAME.wire]),
-        )
+        return ServedProfileDecor.of(input.decodeJsonElement())
     }
 
     override fun serialize(encoder: Encoder, value: ServedProfileDecor) {

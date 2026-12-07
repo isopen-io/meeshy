@@ -4,34 +4,6 @@ import MeeshyUI
 
 // MARK: - Les pages Stickers et Emoji du tiroir du (+) (#22112)
 
-/// **Quelles pages du tiroir se construisent.** Le pager balayable construit
-/// d'avance la page voisine ; Stickers suit Récents, et la monter à chaque
-/// appui sur (+) chargerait la feuille entière (injecteurs, packs, récents de
-/// la bibliothèque) au moment même où le tiroir doit apparaître. Les pages
-/// lourdes attendent donc que le tiroir soit posé (`neighboursReady`) : la
-/// voisine de la page courante se construit alors, AVANT tout balayage — une
-/// page construite pendant le défilement relançait la pagination, qui sautait
-/// un onglet. Une page visitée reste montée.
-nonisolated enum ComposerDrawerPageMount {
-    static func isMounted(_ tab: ComposerDrawerTab, current: ComposerDrawerTab, visited: Set<ComposerDrawerTab>,
-                          neighboursReady: Bool = false, tabs: [ComposerDrawerTab] = []) -> Bool {
-        tab == current || visited.contains(tab) || !waitsForFirstVisit(tab)
-            || (neighboursReady && isNeighbour(tab, of: current, in: tabs))
-    }
-
-    private static func isNeighbour(_ tab: ComposerDrawerTab, of current: ComposerDrawerTab, in tabs: [ComposerDrawerTab]) -> Bool {
-        guard let here = tabs.firstIndex(of: current), let there = tabs.firstIndex(of: tab) else { return false }
-        return abs(here - there) == 1
-    }
-
-    private static func waitsForFirstVisit(_ tab: ComposerDrawerTab) -> Bool {
-        switch tab {
-        case .stickers, .emoji: return true
-        case .recents, .plus: return false
-        }
-    }
-}
-
 /// **L'onglet Stickers** : la feuille unique du produit (#9189), posée dans le
 /// tiroir sans ses crans de feuille. Le choix part vers la destination de
 /// l'hôte ; le tiroir reste ouvert pour le suivant.
@@ -72,5 +44,33 @@ struct ComposerDrawerEmojiPage: View {
 
     var body: some View {
         EmojiKeyboardPanel(style: isDark ? .dark : .light, showsBackground: false) { pick($0) }
+    }
+}
+
+/// **Un onglet-porte du panneau d'ajout** (#22444) : son glyphe, son nom et le
+/// verbe qui ouvre la feuille du système ou de l'hôte. La feuille monte
+/// par-dessus et, à son retour, le panneau est là (#22110).
+struct ComposerDrawerDoorPage: View {
+    let tab: ComposerDrawerTab
+    let verb: String
+    let tint: Color
+    let onOpen: () -> Void
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            MeeshyStateBlock(
+                kind: .empty,
+                title: tab.label,
+                primary: MeeshyStateBlockAction(title: verb, systemImage: tab.systemImage) {
+                    HapticFeedback.light()
+                    onOpen()
+                },
+                art: .none,
+                tint: tint,
+                announces: false,
+                systemImage: tab.systemImage
+            )
+            .padding(.vertical, MeeshySpacing.lg)
+        }
     }
 }
