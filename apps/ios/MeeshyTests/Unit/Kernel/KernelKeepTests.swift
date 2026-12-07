@@ -174,4 +174,14 @@ final class KernelKeepTests: XCTestCase {
         XCTAssertTrue(host.contains("onKeepInKernel:"))
         XCTAssertTrue(piece.contains("case .keepInKernel:"))
     }
+
+    /// Le « ⋯ » du plein écran d'une conversation l'offre sous « Enregistrer »,
+    /// derrière le même portillon de sortie.
+    func test_galleryMoreMenu_offersKeepInKernel() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let menu = try String(contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/ConversationMediaGalleryView+Menu.swift"), encoding: .utf8)
+        XCTAssertTrue(menu.contains("keepCurrentInKernel()"))
+        XCTAssertTrue(menu.contains("KernelEntryAvailability.offersKeep()"))
+    }
 }

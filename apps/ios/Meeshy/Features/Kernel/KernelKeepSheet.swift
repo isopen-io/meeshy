@@ -42,6 +42,7 @@ struct KernelKeepSheet: View {
                 Text(String(localized: "kernel.keep.footer", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la conversation."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(MeeshySpacing.xl)
             .navigationTitle(MessageActionVerb.keepInKernel.label)

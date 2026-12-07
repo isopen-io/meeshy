@@ -90,12 +90,14 @@ final class ConversationMediaGalleryMenuTests: XCTestCase {
     /// **Trois verbes depuis #12420** : « Enregistrer » et « Transférer » vivent
     /// dans le rail ET dans le ⋯ (demande porteur 2026-10-23), et « Partager »
     /// reste au ⋯ seul. Transférer n'est listé que si l'hôte sait transférer.
+    /// « Ajouter au Kernel » s'y ajoute sous « Enregistrer » (#22453), quand le
+    /// Kernel est disponible.
     func test_theMenu_carriesSaveForwardAndShare_andEachHasARealTransport() throws {
         let menu = try body(of: "var overflowMenu: some View {")
 
         XCTAssertEqual(
-            menu.components(separatedBy: "Button {").count - 1, 3,
-            "trois verbes : Enregistrer, Transférer, Partager — « Enregistrer sans la marque » n'existe pas (#6146)"
+            menu.components(separatedBy: "Button {").count - 1, 4,
+            "quatre verbes : Enregistrer, Ajouter au Kernel, Transférer, Partager — « Enregistrer sans la marque » n'existe pas (#6146)"
         )
         XCTAssertTrue(menu.contains("ImagerMenuButton(action: { imageCurrent(scene) })"),
                       "« Imager » s'ajoute sur une scène, par l'entrée partagée des menus de post (#13871)")
@@ -107,14 +109,14 @@ final class ConversationMediaGalleryMenuTests: XCTestCase {
         )
         XCTAssertTrue(
             menu.contains("requestSaveCurrent()") && menu.contains("shareCurrentOutsideMeeshy()")
-                && menu.contains("forwardCurrent()"),
+                && menu.contains("forwardCurrent()") && menu.contains("keepCurrentInKernel()"),
             "aucune entrée n'est listée sans chemin — chacune appelle son transport"
         )
         XCTAssertTrue(menu.contains("MessageActionVerb.forward"),
                       "« Transférer » dit le mot et l'icône du fil — un seul vocabulaire")
 
         let entries = menu.components(separatedBy: "Button {").dropFirst()
-        XCTAssertEqual(entries.count, 3)
+        XCTAssertEqual(entries.count, 4)
         for entry in entries {
             XCTAssertTrue(
                 entry.contains(".accessibilityLabel("),

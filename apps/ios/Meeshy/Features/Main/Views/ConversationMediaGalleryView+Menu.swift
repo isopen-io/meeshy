@@ -202,6 +202,15 @@ extension ConversationMediaGalleryView {
                     .accessibilityLabel(saveVerb)
                     .accessibilityHint(subject.brandingNote)
 
+                    if offersKeepCurrentInKernel {
+                        Button {
+                            keepCurrentInKernel()
+                        } label: {
+                            Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
+                        }
+                        .accessibilityLabel(MessageActionVerb.keepInKernel.label)
+                    }
+
                     if case .scene(let scene) = subject {
                         ImagerMenuButton(action: { imageCurrent(scene) })
                     }
@@ -266,6 +275,19 @@ extension ConversationMediaGalleryView {
         }
     }
 
+    /// **« Ajouter au Kernel »** (#22453) — sous « Enregistrer », par le même
+    /// portillon ; une pièce protégée ou une scène composée ne s'y garde pas.
+    var offersKeepCurrentInKernel: Bool {
+        guard currentSaveRequest != nil, let att = currentAttachment, !ComposableAttachment.isProtected(att) else { return false }
+        return KernelEntryAvailability.offersKeep()
+    }
+
+    func keepCurrentInKernel() {
+        guard offersKeepCurrentInKernel, let request = currentSaveRequest, saveCoordinator.mayLeave(currentExitContentId) else { return }
+        HapticFeedback.light()
+        Task { await saveCoordinator.keepInKernel(request) }
+    }
+
     func imageCurrent(_ scene: GallerySceneItem) {
         guard saveCoordinator.mayLeave(currentExitContentId) else { return }
         HapticFeedback.light()
@@ -317,7 +339,8 @@ extension ConversationMediaGalleryView {
             origin: .transmitted,
             remoteURLString: urlString,
             suggestedFileName: attachment.originalName.isEmpty ? nil : attachment.originalName,
-            attachmentId: attachment.id.isEmpty ? nil : attachment.id
+            attachmentId: attachment.id.isEmpty ? nil : attachment.id,
+            mimeType: attachment.mimeType.isEmpty ? nil : attachment.mimeType
         )
     }
 
