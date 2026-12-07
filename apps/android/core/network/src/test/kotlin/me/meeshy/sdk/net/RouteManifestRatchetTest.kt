@@ -179,6 +179,10 @@ class RouteManifestRatchetTest {
          * confirmation d'un appareil par code), que porte `E2eeDeviceVerificationApi` pour le client `RetrofitE2eeDeviceVerificationClient`.
          * 175 : plus `GET /users/me/contents/summary` (#19398 : les trois comptes de « Mes contenus »), servie par la
          * passerelle avant son écran Android ; #18594 la portera.
+         * 174 : moins `POST /relations/:userId/location/request` (#22569 : « Demander à prolonger » un partage de position
+         * depuis la fiche de la carte), que porte `RelationsApi.requestLocation`.
+         * 175 : plus `POST /directory/friend-requests/:id/remind` (#22743 : relancer une demande d'ami envoyée, vue Amis v3),
+         * servie par la passerelle avant son geste Android ; le lot 2 de #22741 (« Relancer ») la portera.
          */
         const val TO_PORT_CEILING = 175
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
