@@ -46,51 +46,37 @@ extension UniversalComposerBar {
 
     /// **Le panneau d'ajout du (+)** (K56, #22444) : il prend la place du
     /// clavier (hauteur posée par l'hôte de la barre), les onglets servis en
-    /// bas, la poignée en tête. Ce qu'on choisit rejoint la zone ; il reste ouvert.
+    /// bas, la poignée en tête. Ce qu'on choisit rejoint la zone ; il reste
+    /// ouvert. C'est le montage `.embedded` du composant unique
+    /// (`ComposerAddPanelView`, #22700), configuré par la graine de l'hôte.
     var attachmentCarouselPanel: some View {
-        let offer = drawerOffer
-        let stickers = offer.sticker ? stickerDrawerState : nil
-        return MeeshyAddPanel(
-            label: String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main),
-            tabsLabel: String(localized: "composer.a11y.drawerTabs", defaultValue: "Onglets du tiroir", bundle: .main),
-            tabs: ComposerDrawerTabs.tabs(offer: offer).map(\.panelTab),
-            selection: $drawerSelection.tab,
-            surface: style == .dark ? .onMedia : .theme,
-            tint: servedAccent,
-            filters: stickers.map { [.stickers: $0.filters] } ?? [:],
-            marks: stickers?.marks.map { [.stickers: $0] } ?? [:]
-        ) {
+        ComposerAddPanelView(seed: addPanelSeed ?? .open, wiring: addPanelWiring,
+                             selection: $drawerSelection.tab,
+                             surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
+                             accentHex: servedAccentHex, isDark: style == .dark,
+                             onClosePanel: { closeAttachMenu() }) {
             mediaPanelGrabHandle
-        } page: { tab in
-            drawerPage(tab, stickers: stickers)
+        } recents: {
+            recentMediaPage
         }
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
     }
 
-    /// Récents, Stickers et Emoji portent leur contenu ; les autres onglets
-    /// montrent la vue que l'hôte sert en ligne (#22694), à défaut leur porte.
-    /// La bande n'est montée qu'une fois.
-    @ViewBuilder
-    private func drawerPage(_ tab: ComposerDrawerTab, stickers: ComposerStickerDrawerState?) -> some View {
-        switch tab {
-        case .recents:
-            recentMediaPage
-        case .stickers:
-            if let destination = resolvedStickerDrawer {
-                ComposerDrawerStickerPage(destination: destination, accentColor: servedAccentHex,
-                                          state: stickers, accent: servedAccent, isDark: isDark,
-                                          onPicked: { onAnyInteraction?(); HapticFeedback.light() },
-                                          onClose: { closeAttachMenu() })
-            }
-        case .emoji:
-            ComposerDrawerEmojiPage(isDark: style == .dark) { onAnyInteraction?(); text += $0 }
-        case .gallery, .files, .poll, .location, .contact, .meeshy:
-            ComposerDrawerRoutedPage(tab: tab, inline: drawerPages?.page(tab), tint: servedAccent,
-                                     onClosePanel: { closeAttachMenu() },
-                                     onDoor: { onAnyInteraction?(); carouselDoor(for: tab)() })
-        }
+    /// Ce que la barre branche sur le panneau : ses portes, sa destination de
+    /// stickers et son champ pour l'emoji.
+    private var addPanelWiring: ComposerAddPanelWiring {
+        let offer = drawerOffer
+        return ComposerAddPanelWiring(
+            wired: offer,
+            stickers: resolvedStickerDrawer,
+            stickerState: offer.sticker ? stickerDrawerState : nil,
+            onStickerPicked: { onAnyInteraction?(); HapticFeedback.light() },
+            emoji: { onAnyInteraction?(); text += $0 },
+            inline: drawerPages,
+            door: { tab in onAnyInteraction?(); carouselDoor(for: tab)() }
+        )
     }
 
     /// La grille des récents, à sélection multiple numérotée : ce qu'on choisit
@@ -151,9 +137,14 @@ extension UniversalComposerBar {
         }
     }
 
-    /// Les portes que l'hôte a câblées : `ComposerDrawerTabs` (pure, testée) en
-    /// tire les onglets ; une porte non câblée n'a pas d'onglet (loi 3).
+    /// Les portes câblées que la graine offre : une porte non câblée, ou que la
+    /// graine de l'hôte n'offre pas, n'a pas d'onglet (loi 3, #22700).
     private var drawerOffer: ComposerAttachmentOffer {
+        (addPanelSeed ?? .open).offer.served(by: wiredOffer)
+    }
+
+    /// Les portes que l'hôte a câblées.
+    private var wiredOffer: ComposerAttachmentOffer {
         ComposerAttachmentOffer(
             photoLibrary: onPhotoLibrary != nil,
             recentMediaStrip: onRecentMediaSelected != nil,

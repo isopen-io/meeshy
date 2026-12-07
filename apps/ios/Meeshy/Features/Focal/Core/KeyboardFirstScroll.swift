@@ -42,28 +42,41 @@ final class KeyboardFirstScrollGate: NSObject {
     nonisolated deinit {}
 
     private(set) var isKeyboardVisible = false
+    /// Le panneau d'ajout du (+) occupe la place du clavier : il part comme
+    /// lui (barre-de-saisie-vue-finale, décision 15).
+    private(set) var isAddPanelOpen = false
     private var keyboardOpenAtGestureStart = false
     private var gestureStartOffsetY: CGFloat = 0
     private let dismissKeyboard: () -> Void
+    private let closeAddPanel: () -> Void
 
     init(
         notificationCenter: NotificationCenter = .default,
         dismissKeyboard: @escaping () -> Void = {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        }
+        },
+        closeAddPanel: @escaping () -> Void = { ComposerAddPanelPresence.requestClose() }
     ) {
         self.dismissKeyboard = dismissKeyboard
+        self.closeAddPanel = closeAddPanel
         super.init()
         notificationCenter.addObserver(self, selector: #selector(keyboardWillShow), name: UIResponder.keyboardWillShowNotification, object: nil)
         notificationCenter.addObserver(self, selector: #selector(keyboardWillHide), name: UIResponder.keyboardWillHideNotification, object: nil)
+        notificationCenter.addObserver(self, selector: #selector(addPanelDidChange(_:)), name: ComposerAddPanelPresence.didChange, object: nil)
     }
 
     @objc private func keyboardWillShow() { isKeyboardVisible = true }
     @objc private func keyboardWillHide() { isKeyboardVisible = false }
+    @objc private func addPanelDidChange(_ note: Notification) {
+        isAddPanelOpen = note.userInfo?[ComposerAddPanelPresence.isOpenKey] as? Bool ?? false
+    }
+
+    /// Ce qui occupe le bas de l'écran : le clavier ou le panneau du (+).
+    private var bottomSurfaceOpen: Bool { isKeyboardVisible || isAddPanelOpen }
 
     /// Le doigt se pose sur le fil (`scrollViewWillBeginDragging`).
     func gestureBegan(offsetY: CGFloat) {
-        keyboardOpenAtGestureStart = isKeyboardVisible
+        keyboardOpenAtGestureStart = bottomSurfaceOpen
         gestureStartOffsetY = offsetY
     }
 
@@ -72,19 +85,25 @@ final class KeyboardFirstScrollGate: NSObject {
     func noteScroll(offsetY: CGFloat, isTracking: Bool) {
         guard isTracking,
               KeyboardFirstScroll.dismissesKeyboard(
-                keyboardOpen: isKeyboardVisible,
+                keyboardOpen: bottomSurfaceOpen,
                 towardOlder: offsetY > gestureStartOffsetY
               )
         else { return }
-        isKeyboardVisible = false
-        dismissKeyboard()
+        if isKeyboardVisible {
+            isKeyboardVisible = false
+            dismissKeyboard()
+        }
+        if isAddPanelOpen {
+            isAddPanelOpen = false
+            closeAddPanel()
+        }
     }
 
     /// Le chrome peut-il se replier pour ce geste ?
     var chromeMayCollapse: Bool {
         KeyboardFirstScroll.chromeMayCollapse(
             keyboardOpenAtGestureStart: keyboardOpenAtGestureStart,
-            keyboardOpen: isKeyboardVisible
+            keyboardOpen: bottomSurfaceOpen
         )
     }
 }

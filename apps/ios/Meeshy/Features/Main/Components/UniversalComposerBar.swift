@@ -33,7 +33,6 @@ struct UniversalComposerBar: View {
 
     /// When true, the composer starts as a minimized floating button.
     /// Tapping it expands to full bar + keyboard + (+) menu.
-    /// Swipe-down collapses it back.
     var startMinimized: Bool = false
 
     /// Called when the composer expands from minimized state
@@ -188,6 +187,9 @@ struct UniversalComposerBar: View {
     /// contact choisi part en pièce jointe vCard. Absente si l'hôte ne câble
     /// rien — une tuile sans effet n'est jamais rendue (loi 4).
     var onContactPicker: (() -> Void)? = nil
+    /// La graine du panneau d'ajout (#22700) : ce que l'hôte offre et
+    /// l'onglet d'ouverture ; `nil`, les portes câblées décident seules.
+    var addPanelSeed: ComposerAddPanelSeed? = nil
 
     /// Fired when the attachment carousel becomes visible. The keyboard, the
     /// attachment carousel and any host-owned emoji panel are mutually
@@ -379,7 +381,6 @@ struct UniversalComposerBar: View {
     @State var attachments: [ComposerAttachment] = []
 
     @State var isMinimized: Bool = false
-    @State var dragOffsetY: CGFloat = 0
 
     @State var showEphemeralPicker = false
     /// Le petit panneau des effets du message, ouvert par la baguette (#7967).
