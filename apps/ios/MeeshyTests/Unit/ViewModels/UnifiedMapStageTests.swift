@@ -276,6 +276,27 @@ final class UnifiedMapStageTests: XCTestCase {
         XCTAssertNil(faces["awa"]?.ring)
     }
 
+    // MARK: - Le clavier sur grand écran et la phrase du rail (#22642)
+
+    func test_keys_digitsChooseTheDisplay() {
+        XCTAssertEqual(UnifiedMapKeys.mode(digit: 1), .density)
+        XCTAssertEqual(UnifiedMapKeys.mode(digit: 2), .pins)
+        XCTAssertEqual(UnifiedMapKeys.mode(digit: 3), .list)
+        XCTAssertNil(UnifiedMapKeys.mode(digit: 4))
+    }
+
+    func test_railSpoken_saysTheWholeCardSentence_notTheNameAlone() {
+        let card = UnifiedMapPersonCardModel.make(pin: pin("lina", "Lina"), place: "Bastille",
+                                                  me: UnifiedMapPoint(latitude: 48.84, longitude: 2.35),
+                                                  isOffline: false, served: UnifiedMapCardServed())
+
+        let spoken = UnifiedMapPeopleCopy.railSpoken([card], now: Date(), locale: Locale(identifier: "fr_FR"))
+
+        XCTAssertTrue(spoken["lina"]?.contains("Lina") == true)
+        XCTAssertTrue(spoken["lina"]?.contains("Bastille") == true)
+        XCTAssertNotEqual(spoken["lina"], "Lina")
+    }
+
     // MARK: - La disposition
 
     func test_layout_phoneWidth_compact() {

@@ -32,6 +32,38 @@ final class UnifiedMapCameraTests: XCTestCase {
 
     // MARK: - Le cadrage d'ouverture, par entrée
 
+    // MARK: - La réserve du bas se mesure sur la carte réelle (#22231), le vol se tait sous « Réduire les animations »
+
+    func test_clearance_measuredCard_reservesItsShareOfTheMap() {
+        XCTAssertEqual(UnifiedMapCamera.clearance(occupied: 300, mapHeight: 600), 0.5, accuracy: 0.0001)
+    }
+
+    func test_clearance_tallCard_staysCappedSoTheMapRemains() {
+        XCTAssertEqual(UnifiedMapCamera.clearance(occupied: 900, mapHeight: 600), UnifiedMapCamera.maximumClearance)
+        XCTAssertLessThan(UnifiedMapCamera.maximumClearance, 1)
+    }
+
+    func test_clearance_notYetMeasured_fallsBackToTheFixedShare() {
+        XCTAssertEqual(UnifiedMapCamera.clearance(occupied: 0, mapHeight: 600), UnifiedMapCamera.selfCardClearance)
+        XCTAssertEqual(UnifiedMapCamera.clearance(occupied: 300, mapHeight: 0), UnifiedMapCamera.selfCardClearance)
+    }
+
+    func test_personChosen_reduceMotion_flightIsNotAnimated() {
+        var camera = UnifiedMapCamera()
+
+        camera.personChosen(flight(to: paris, token: 1), reduceMotion: true)
+
+        XCTAssertEqual(camera.focus?.animated, false)
+    }
+
+    func test_personChosen_motionAllowed_flightIsAnimated() {
+        var camera = UnifiedMapCamera()
+
+        camera.personChosen(flight(to: paris, token: 1), reduceMotion: false)
+
+        XCTAssertEqual(camera.focus?.animated, true)
+    }
+
     func test_settle_placeOpening_framesTheCenter_notMyPeople() {
         let camera = settled(.place(RouteCoordinate(latitude: lyon.latitude, longitude: lyon.longitude)),
                              me: paris, people: [dakar])
