@@ -62,6 +62,7 @@ final class LentilleScreenNotMountedTests: XCTestCase {
         // n'ont jamais eu le droit de référencer la peau non plus.
         "ConversationListView+ChipDrag.swift", "ConversationListView+HeaderOverlay.swift",
         "ConversationListView+BottomBar.swift", "ConversationListView+MoveToSectionMenuItems.swift",
+        "ConversationListView+PreviewMotion.swift",
     ]
 
     private static var graftURLs: [URL] {

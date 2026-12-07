@@ -35,7 +35,7 @@ struct CommentsSheetView: View {
     @State var replyingTo: FeedComment? = nil
     /// @mention auto-injectée par `beginReply` lors d'une réponse à une réponse —
     /// suivie pour pouvoir la retirer proprement si on change de cible.
-    @State private var prefilledMention: String? = nil
+    @State var prefilledMention: String? = nil
     @State private var selectedProfileUser: ProfileSheetUser?
     /// Section de commentaire surlignée (cible d'une notification).
     @State private var highlightedCommentId: String? = nil
@@ -48,11 +48,11 @@ struct CommentsSheetView: View {
     /// Commentaire en cours d'ÉDITION (auteur uniquement). Non-nil ⇒ le
     /// composer soumet un PATCH (contenu + effets) au lieu d'une création.
     @State var editingComment: FeedComment?
-    @State private var composerFocusTrigger: Bool = false
+    @State var composerFocusTrigger: Bool = false
     @State private var delays = DelayedActions()
     /// Focus réel du champ du composer — pilote l'insertion d'un texte déposé
     /// (au curseur quand le champ a le focus, sinon à la fin).
-    @State private var composerIsFocused: Bool = false
+    @State var composerIsFocused: Bool = false
     /// Vrai si C'EST CETTE FEUILLE qui a déclaré le post actif (présentation
     /// depuis le feed). Depuis un hôte qui l'avait déjà déclaré (viewer de
     /// réels), la feuille ne revendique rien et ne relâche rien à sa
@@ -109,8 +109,8 @@ struct CommentsSheetView: View {
     /// strip's multi-selection before presenting the PhotosPicker — swallows
     /// the priming onChange echo so only a user confirmation ingests items.
     @State var commentPhotoPickerPriming: Bool = false
-    @State private var showCommentFilePicker: Bool = false
-    @State private var showCommentLocationPicker: Bool = false
+    @State var showCommentFilePicker: Bool = false
+    @State var showCommentLocationPicker: Bool = false
     /// Lieu choisi via le picker, en attente d'envoi (Task 11/12).
     /// `SharedPlace` porte le nom ; la fabrique `ComposerAttachment.location`
     /// ne le portait pas, n'était plus le véhicule, et a été retirée (248i).
@@ -123,7 +123,7 @@ struct CommentsSheetView: View {
     /// Enregistreur vocal parent-managed — MÊME composant que les conversations
     /// (`ConversationView`). Produit un vrai fichier audio (pas un timer) déposé
     /// dans `commentAttachments` comme pièce jointe voix, puis uploadé comme média.
-    @StateObject private var audioRecorder = AudioRecorderManager()
+    @StateObject var audioRecorder = AudioRecorderManager()
 
     @StateObject var mentionController: MentionComposerController
 
@@ -149,7 +149,7 @@ struct CommentsSheetView: View {
         _closure = State(initialValue: CommentsClosureState(served: post.commentsClosed))
     }
 
-    private var comments: [FeedComment] { thread.roots }
+    var comments: [FeedComment] { thread.roots }
     private var commentCount: Int { liveCommentCount ?? post.commentCount }
 
     /// Second arrêt du dégradé servi au composer de commentaire. Dérivé de
@@ -157,7 +157,7 @@ struct CommentsSheetView: View {
     /// (`secondary = shiftHue(primary, +30°)`) : sans lui, le composer retombe
     /// sur son défaut de marque et le bouton d'envoi rend un dégradé hybride
     /// accent → indigo.
-    private var composerSecondaryColor: String {
+    var composerSecondaryColor: String {
         DynamicColorGenerator.hueShiftedHex(accentColor, degrees: 30)
     }
 
@@ -496,175 +496,6 @@ struct CommentsSheetView: View {
         hearts.settle(commentId, wasLiked: wasLiked, delivered: delivered)
     }
 
-    // MARK: - Comment Reply Banner
-
-    private func commentReplyBanner(_ reply: FeedComment) -> some View {
-        CommentReplyBanner(reply: reply, accentColor: accentColor) {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                replyingTo = nil
-            }
-        }
-    }
-
-
-    // MARK: - Comment Composer (UniversalComposerBar)
-
-    private var commentComposer: some View {
-        UniversalComposerBar(
-            style: .light,
-            mode: .comment,
-            onIngest: { ingests in handleComposerIngest(ingests) },
-            accentColor: accentColor,
-            secondaryColor: composerSecondaryColor,
-            // Opt comments into the attachment carousel + voice (parity with
-            // message-with-attachments). Pickers are wired below.
-            forceShowAttachment: true,
-            voiceDoor: .open,
-            selectedLanguage: composerLanguage,
-            onLanguageChange: { composerLanguage = $0 },
-            onFocusChange: { composerIsFocused = $0 },
-            onSendMessage: { text, attachments, _ in
-                submitComment(text: text, attachments: attachments)
-            },
-            onLocationRequest: { showCommentLocationPicker = true },
-            textBinding: $composerText,
-            replyBanner: replyingTo.map { AnyView(commentReplyBanner($0)) },
-            customAttachmentsPreview: (commentAttachments.isEmpty && commentPendingPlace == nil)
-                ? nil
-                : AnyView(commentAttachmentsPreview),
-            onTextChange: { text in
-                mentionController.handleQuery(in: text, participants: MentionParticipants.of(post: post, comments: comments))
-                // Persiste le brouillon par post (un envoi vide le texte → efface).
-                CommentDraftStore.shared.save(postId: post.id, text: text)
-            },
-            // Capture voix réelle — mêmes composants que les conversations.
-            onStartRecording: { startCommentRecording() },
-            onStopRecordingToAttachment: { stopCommentRecordingToAttachment() },
-            onSendRecording: { stopAndSendCommentRecording() },
-            onCancelRecording: { audioRecorder.cancelRecording() },
-            externalIsRecording: audioRecorder.isRecording,
-            externalRecordingDuration: audioRecorder.duration,
-            externalAudioLevels: audioRecorder.audioLevels,
-            externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || commentPendingPlace != nil,
-            onPhotoLibrary: { openCommentLibraryPreselecting([]) },
-            onFilePicker: { showCommentFilePicker = true },
-            onShowAttachments: { growSheetForComposer() },
-            onRecentMediaSelected: { pick in ingestCommentRecentMedia(pick) },
-            onRecentMediaEdit: { pick in editCommentRecentMedia(pick) },
-            onRecentLibraryAssetSelected: { asset in ingestCommentLibraryAsset(asset) },
-            recentAttachedAssetIds: attachedCommentAssetIds,
-            onPhotoLibraryPreselecting: { ids in openCommentLibraryPreselecting(ids) },
-            isBlurEnabled: $commentBlurEnabled,
-            pendingEffects: $commentEffects,
-            externalAttachments: commentAttachments,
-            focusTrigger: $composerFocusTrigger
-        )
-        // `photoLibrary: .shared()` est requis pour la présélection : les
-        // PhotosPickerItem(itemIdentifier:) injectés depuis le strip ne
-        // matchent les assets du picker que sur la photothèque partagée.
-        .photosPicker(
-            isPresented: $showCommentPhotoPicker,
-            selection: $commentPhotoItems,
-            maxSelectionCount: MAX_POST_MEDIA,
-            matching: .any(of: [.images, .videos]), preferredItemEncoding: .current,
-            photoLibrary: .shared()
-        )
-        .fileImporter(
-            isPresented: $showCommentFilePicker,
-            allowedContentTypes: CommentAttachmentIntake.pickableContentTypes,
-            allowsMultipleSelection: true
-        ) { result in
-            handleCommentFileImport(result)
-        }
-        .sheet(isPresented: $showCommentLocationPicker) {
-            LocationPickerView(accentColor: accentColor) { place in
-                commentPendingPlace = place
-                showCommentLocationPicker = false
-            }
-        }
-        .adaptiveOnChange(of: commentPhotoItems) { _, items in
-            handleCommentPhotoSelection(items)
-        }
-        // « Éditer » sur un média récent ou sur une pièce jointe : la SCÈNE du
-        // composeur, plus les anciens éditeurs (#9127).
-        .commentRecentMediaScene(image: $commentRecentImageToEdit, video: $commentRecentVideoToEdit,
-                                 onDone: { pick in ingestCommentRecentMedia(pick) })
-        .commentSceneRetouch(attachments: $commentAttachments)
-        .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor)
-        .adaptiveOnChange(of: commentAttachments.isEmpty) { _, isEmpty in if !isEmpty { growSheetForComposer() } }
-    }
-
-    /// Dépôt / collage arrivé par la bande du composer (`onIngest`) : textes
-    /// fusionnés en UNE insertion (au curseur si le champ a le focus, sinon à
-    /// la fin), fichiers routés vers le staging commentaire existant
-    /// (lot 1).
-    private func handleComposerIngest(_ ingests: [ComposerIngest]) {
-        if let block = CommentComposerIngestion.mergedText(from: ingests) {
-            if !(composerIsFocused && CommentComposerIngestion.insertAtCursor(block)) {
-                composerText += block
-            }
-        }
-        CommentComposerIngestion.stageFiles(
-            CommentComposerIngestion.files(from: ingests),
-            accentColor: accentColor
-        ) { staged in stageCommentAttachments(staged) }
-    }
-
-    // MARK: - Comment Voice Recording (real capture — parity with conversations)
-
-    private func startCommentRecording() {
-        audioRecorder.startRecording()
-        HapticFeedback.medium()
-    }
-
-    /// Stoppe l'enregistrement et dépose l'audio (vrai fichier `.m4a`) dans la tray
-    /// des attachements du commentaire — éditable avant envoi. < 0,5 s = ignoré.
-    /// Renvoie `true` si un attachement a été déposé.
-    @discardableResult
-    private func stopCommentRecordingToAttachment() -> Bool {
-        guard audioRecorder.duration > 0.5 else {
-            audioRecorder.cancelRecording()
-            return false
-        }
-        let duration = audioRecorder.duration
-        guard let url = audioRecorder.stopRecording() else { return false }
-        return !stageCommentAttachments([CommentComposerStaging.voiceAttachment(duration: duration, url: url)]).isEmpty
-    }
-
-    /// Stoppe et envoie le commentaire vocal immédiatement (raw).
-    private func stopAndSendCommentRecording() {
-        guard stopCommentRecordingToAttachment() else { return }
-        submitComment(text: composerText, attachments: commentAttachments)
-        composerText = ""
-    }
-
-    // MARK: - Reply targeting
-
-    /// Amorce une réponse vers `target`. Une réponse à un commentaire RACINE se
-    /// rattache à lui. Une réponse à une RÉPONSE (niveau 2) reste plate au niveau
-    /// 2 (cf. `submitComment` : parentId = racine) ; pour que l'auteur ciblé soit
-    /// notifié malgré ce reparentage, on préremplit une @mention — le backend
-    /// déclenche `user_mentioned` sur le contenu du commentaire.
-    private func beginReply(to target: FeedComment) {
-        replyingTo = target
-        composerFocusTrigger = true
-        // Retire d'abord la @mention auto-injectée pour une cible précédente (si on
-        // change de cible sans envoyer) — sinon les mentions s'accumulent ou un
-        // mauvais auteur est notifié. La mention auto est toujours préfixée.
-        if let old = prefilledMention, composerText.hasPrefix(old) {
-            composerText = String(composerText.dropFirst(old.count))
-        }
-        prefilledMention = nil
-        guard target.parentId != nil,
-              let username = target.authorUsername, !username.isEmpty else { return }
-        let mention = "@\(username) "
-        // Match exact en préfixe (pas un `contains` qui confondrait @bob et @bobby).
-        if !composerText.hasPrefix(mention) {
-            composerText = mention + composerText
-        }
-        prefilledMention = mention
-    }
-
     // MARK: - Comment Send (optimistic, with single media)
 
     /// Poste un commentaire de façon optimiste, avec ses médias (image/vidéo/
@@ -677,7 +508,7 @@ struct CommentsSheetView: View {
     /// submitCommentWithMedia`). Les attachements file et la voix sans fichier
     /// restent ignorés (hors périmètre).
     /// Un commentaire média-seul ou lieu-seul (sans texte) est autorisé.
-    private func submitComment(text: String, attachments: [ComposerAttachment]) {
+    func submitComment(text: String, attachments: [ComposerAttachment]) {
         if let editing = editingComment {
             submitCommentEdit(editing, text: text)
             return
@@ -817,19 +648,6 @@ struct CommentsSheetView: View {
             expandedThreads = previousExpanded
             liveCommentCount = previousCount
             FeedbackToastManager.shared.showError(String(localized: "feed.comments.delete_error", defaultValue: "Impossible de supprimer le commentaire", bundle: .main))
-        }
-    }
-}
-
-/// Makes a sheet's backdrop translucent (`.ultraThinMaterial`) so the reel /
-/// post media shows through behind the comments, in light AND dark. No-op
-/// before iOS 16.4 (the `presentationBackground` API is unavailable there).
-private struct TranslucentSheetBackground: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 16.4, *) {
-            content.presentationBackground(.ultraThinMaterial)
-        } else {
-            content
         }
     }
 }
