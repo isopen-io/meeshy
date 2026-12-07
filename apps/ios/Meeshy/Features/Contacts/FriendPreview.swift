@@ -3,11 +3,16 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - L'aperçu d'un ami au long press (vue Amis v2, B1–B2, #22468)
+// MARK: - L'aperçu d'un ami au long press (vue Amis v2, B1–B2, #22468 ; v3, K1–K5, #22739)
 //
 // Un appui long sur la ligne d'un ami ouvre son aperçu, et sous lui le menu de ce qu'on peut faire avec lui. L'aperçu
 // ne dit que ce qui est servi : la mini-carte n'existe que s'il me partage sa position, chaque pastille (distance,
 // déplacement, batterie, écoute) que si sa donnée est là. Une action n'est au menu que si son geste existe.
+//
+// v3 : l'aperçu se pose sur la LIGNE ENTIÈRE (K1) — où que le doigt se pose, la carte s'ouvre avec son menu —, son
+// en-tête est la bannière de la personne quand elle est servie (K2), et il porte son bloc Jeu (K3,
+// `FriendPreviewDress.swift`). Les personnes qui ne sont pas (encore) mes amies ouvrent la même carte
+// (`PersonPreview.swift`).
 
 /// Une action du menu de l'aperçu, dans l'ordre du menu.
 nonisolated enum FriendPreviewAction: String, CaseIterable, Sendable {
@@ -257,20 +262,24 @@ struct FriendPreviewFacts: Equatable {
 
 // MARK: - Le menu et son aperçu
 
-/// Pose l'aperçu et son menu sur l'identité de la ligne d'un ami. « Bloquer » passe par la confirmation et le
-/// chemin de blocage existants (`BlockActionCoordinator`, file hors ligne).
+/// Pose l'aperçu et son menu sur la ligne d'un ami — la ligne ENTIÈRE : l'hôte lui donne sa forme de contact
+/// (`contentShape`) avant de le poser. « Bloquer » passe par la confirmation et le chemin de blocage existants
+/// (`PersonBlockConfirmation`). Les cercles servis sont remis à la carte : un aperçu ne reçoit pas toujours
+/// l'environnement de la liste.
 struct FriendPreviewMenu: ViewModifier {
     let friend: FriendRequestUser
     let moodEmoji: String?
-    let presence: PresenceState
+    /// Sa présence résolue ; `nil` : aucune présence servie, aucun point.
+    let presence: PresenceState?
     let circle: RelationLevel?
     let flameDays: Int?
     let live: FriendLiveSignals
-    let onOpen: () -> Void
-    let onWrite: () -> Void
+    let onOpen: (() -> Void)?
+    let onWrite: (() -> Void)?
     let onRename: (() -> Void)?
 
     @State private var confirmsBlock = false
+    @Environment(\.avatarCircleLevels) private var circleLevels
 
     func body(content: Content) -> some View {
         content
@@ -279,13 +288,9 @@ struct FriendPreviewMenu: ViewModifier {
             } preview: {
                 FriendPreviewCard(friend: friend, moodEmoji: moodEmoji, presence: presence, circle: circle,
                                   flameDays: flameDays, live: live)
+                    .environment(\.avatarCircleLevels, circleLevels)
             }
-            .alert(FriendPreviewCopy.blockTitle, isPresented: $confirmsBlock) {
-                Button(FriendPreviewCopy.cancel, role: .cancel) {}
-                Button(FriendPreviewCopy.blockConfirm, role: .destructive) { block() }
-            } message: {
-                Text(FriendPreviewCopy.blockMessage(name: friend.shownName))
-            }
+            .modifier(PersonBlockConfirmation(isPresented: $confirmsBlock, userId: friend.id, name: friend.shownName))
     }
 
     @ViewBuilder
@@ -306,10 +311,12 @@ struct FriendPreviewMenu: ViewModifier {
         }
     }
 
-    /// Ce que l'hôte sait faire : écrire, voir le profil, notre cercle, l'itinéraire, la batterie et le blocage
-    /// partout ; appeler s'il y a quelqu'un à appeler ; renommer si l'hôte le sait faire.
+    /// Ce que l'hôte sait faire : notre cercle, l'itinéraire, la batterie et le blocage partout ; voir le profil,
+    /// écrire et renommer si l'hôte le sait faire ; appeler s'il y a quelqu'un à appeler.
     private func gestures(canCall: Bool) -> Set<FriendPreviewAction> {
-        var gestures: Set<FriendPreviewAction> = [.profile, .write, .circle, .directions, .battery, .block]
+        var gestures: Set<FriendPreviewAction> = [.circle, .directions, .battery, .block]
+        if onOpen != nil { gestures.insert(.profile) }
+        if onWrite != nil { gestures.insert(.write) }
         if canCall { gestures.insert(.call) }
         if onRename != nil { gestures.insert(.rename) }
         return gestures
@@ -317,8 +324,8 @@ struct FriendPreviewMenu: ViewModifier {
 
     private func perform(_ action: FriendPreviewAction, call: (() -> Void)?) {
         switch action {
-        case .profile: onOpen()
-        case .write: onWrite()
+        case .profile: onOpen?()
+        case .write: onWrite?()
         case .call: call?()
         case .circle: OurCircleChipPresenter.present(userId: friend.id)
         case .directions:
@@ -327,14 +334,6 @@ struct FriendPreviewMenu: ViewModifier {
         case .battery: Task { await FriendPreviewBattery.ask(friend.id) }
         case .rename: onRename?()
         case .block: confirmsBlock = true
-        }
-    }
-
-    private func block() {
-        let userId = friend.id
-        Task {
-            await BlockActionCoordinator.shared.block(userId: userId)
-            HapticFeedback.success()
         }
     }
 }
@@ -351,15 +350,22 @@ enum FriendPreviewBattery {
     }
 }
 
-/// L'aperçu : la mini-carte s'il me partage sa position, l'avatar (56) avec ce qu'il écoute en orbite et sa batterie,
-/// son nom et sa flamme, son @pseudo, « cercle · lieu · fraîcheur », puis les pastilles servies.
+/// L'aperçu : la bannière de la personne et son cadre quand elle est servie (K2), sinon la mini-carte s'il me partage
+/// sa position ; l'avatar (56) avec ce qu'il écoute en orbite et sa batterie, son nom et sa flamme, son @pseudo,
+/// « cercle · lieu · fraîcheur », son bloc Jeu (K3), puis les pastilles servies. Sous une bannière, la mini-carte
+/// descend sous l'identité.
 struct FriendPreviewCard: View {
     let friend: FriendRequestUser
     let moodEmoji: String?
-    let presence: PresenceState
+    /// Sa présence résolue ; `nil` : aucune présence servie, aucun point.
+    let presence: PresenceState?
     let circle: RelationLevel?
     let flameDays: Int?
     let live: FriendLiveSignals
+    /// Sa photo de bannière, quand la liste la sert (une suggestion) ; la bannière de design vient du décor servi.
+    var bannerURL: String? = nil
+    /// La couleur d'accent qu'elle a choisie, en hexadécimal ; `nil` : la couleur calculée de son nom.
+    var accentHex: String? = nil
 
     @StateObject private var places = LocationPlaceNamer()
     /// Ma position, telle que l'appareil la connaît déjà : la distance « de moi » et le trait de la mini-carte.
@@ -371,8 +377,15 @@ struct FriendPreviewCard: View {
     /// La hauteur de la mini-carte de la maquette.
     static let mapHeight: CGFloat = 150
 
+    /// Le liseré de fond autour de l'avatar posé sur la bannière.
+    static let avatarLip: CGFloat = 3
+
     private var theme: ThemeManager { ThemeManager.shared }
     private var tint: Color { LocationMapTint.color(for: circle) }
+    private var accent: String { accentHex ?? DynamicColorGenerator.colorForName(friend.shownName) }
+    private var contentPadding: CGFloat {
+        FriendRowLayout.verticalPadding(isListening: orbit != nil, avatarSize: Self.avatarSize)
+    }
 
     private var pin: SharedLocationPin? {
         live.position.map { FriendPreviewPlace.pin(of: friend, entry: $0) }
@@ -389,18 +402,28 @@ struct FriendPreviewCard: View {
         let pin = self.pin
         let facts = FriendPreviewFacts.make(circle: circle, live: live, pin: pin, place: pin.flatMap(places.name(for:)),
                                             me: me.map(FriendPreviewPlace.point(of:)), now: Date(), locale: locale)
+        let hasBanner = FriendPreviewBanner.isServed(photo: bannerURL, decor: friend.profileDecor)
         VStack(alignment: .leading, spacing: 0) {
-            if let pin {
-                FriendPreviewMap(pin: pin, me: me, height: Self.mapHeight)
+            if hasBanner {
+                banner
+            } else {
+                map(pin)
             }
-            VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-                identity(facts)
+            VStack(alignment: .leading, spacing: 0) {
+                identity(facts, onBanner: hasBanner)
+                FriendPreviewGameBlock(userId: friend.id)
+                if hasBanner, pin != nil {
+                    map(pin)
+                        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous))
+                        .padding(.top, MeeshySpacing.md)
+                }
                 if facts.hasChips {
                     chips(facts)
+                        .padding(.top, MeeshySpacing.md)
                 }
             }
             .padding(.horizontal, FriendRowLayout.leadingInset)
-            .padding(.vertical, FriendRowLayout.verticalPadding(isListening: orbit != nil, avatarSize: Self.avatarSize))
+            .padding(.vertical, contentPadding)
         }
         .frame(width: Self.width)
         .background(theme.backgroundPrimary)
@@ -413,10 +436,39 @@ struct FriendPreviewCard: View {
         .accessibilityIdentifier("friends.preview.card")
     }
 
-    private func identity(_ facts: FriendPreviewFacts) -> some View {
+    /// La mini-carte (B1), quand il me partage sa position.
+    @ViewBuilder
+    private func map(_ pin: SharedLocationPin?) -> some View {
+        if let pin {
+            FriendPreviewMap(pin: pin, me: me, height: Self.mapHeight)
+        }
+    }
+
+    /// La bannière de la personne, sous son cadre équipé : la peinture de la carte de suggestion, la même que sa fiche.
+    private var banner: some View {
+        FriendSuggestionBanner(
+            bannerUrl: bannerURL,
+            decor: friend.profileDecor ?? .empty,
+            accentColor: accent,
+            isDark: theme.mode.isDark,
+            height: FriendPreviewBanner.height
+        )
+        .equatable()
+    }
+
+    /// L'identité. Sous une bannière, l'avatar se pose DESSUS, à cheval sur son bord bas, cerné du fond de la carte.
+    private func identity(_ facts: FriendPreviewFacts, onBanner: Bool) -> some View {
         let name = friend.shownName
-        return HStack(spacing: FriendRowLayout.identityGap(avatarSize: Self.avatarSize)) {
+        return HStack(alignment: onBanner ? .top : .center, spacing: FriendRowLayout.identityGap(avatarSize: Self.avatarSize)) {
             avatar(name: name)
+                .background {
+                    if onBanner {
+                        Circle().fill(theme.backgroundPrimary).padding(-Self.avatarLip)
+                    }
+                }
+                .frame(width: Self.avatarSize,
+                       height: onBanner ? max(Self.avatarSize / 2 - contentPadding, 0) : nil,
+                       alignment: .bottom)
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 HStack(spacing: MeeshySpacing.xs) {
                     Text(verbatim: name)
@@ -427,10 +479,12 @@ struct FriendPreviewCard: View {
                         FriendFlamePill(days: flameDays).equatable()
                     }
                 }
-                Text(verbatim: "@\(friend.username)")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(theme.textMuted)
-                    .lineLimit(1)
+                if !friend.username.isEmpty {
+                    Text(verbatim: "@\(friend.username)")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(theme.textMuted)
+                        .lineLimit(1)
+                }
                 if let detail = facts.detail {
                     Text(verbatim: detail)
                         .font(.caption.weight(.medium))

@@ -151,6 +151,12 @@ struct CirclesTab: View {
         proxy.scrollTo(target, anchor: .top)
     }
 
+    /// « Voir le profil », au menu de l'aperçu d'une personne d'un cercle : il faut son pseudo, servi avec le lien.
+    private func profileGesture(of row: CirclesViewModel.Row) -> (() -> Void)? {
+        guard let username = row.person?.username, !username.isEmpty else { return nil }
+        return { router.openProfileSheet(ProfileSheetUser(username: username)) }
+    }
+
     private func circlesScroll(_ rail: MeeshySectionRail<CirclesSection>) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             ContactsScrollSentinel()
@@ -166,7 +172,7 @@ struct CirclesTab: View {
                 ForEach(viewModel.sections.filter { rail.shows(.level($0.level)) }) { section in
                     sectionHeader(section).id(section.level)
                     ForEach(section.rows) { row in
-                        CircleRowView(viewModel: viewModel, row: row) { openedRow = row }
+                        CircleRowView(viewModel: viewModel, row: row, onProfile: profileGesture(of: row)) { openedRow = row }
                     }
                 }
             }

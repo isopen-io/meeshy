@@ -3,10 +3,13 @@ import MeeshySDK
 import MeeshyUI
 
 /// La ligne d'un lien (#13938) : la personne, son niveau, ce qui manque pour monter, et l'action de montée quand la loi
-/// de demande la laisse proposer. Toucher la ligne ouvre la fiche du lien.
+/// de demande la laisse proposer. Toucher la ligne ouvre la fiche du lien ; un appui long, où que le doigt se pose,
+/// ouvre l'aperçu de la personne et son menu (vue Amis v3, K1).
 struct CircleRowView: View {
     @ObservedObject var viewModel: CirclesViewModel
     let row: CirclesViewModel.Row
+    /// Voir le profil de la personne, depuis le menu de son aperçu ; `nil` : l'hôte ne sait pas l'ouvrir.
+    var onProfile: (() -> Void)?
     let onOpen: () -> Void
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -40,6 +43,7 @@ struct CircleRowView: View {
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.vertical, MeeshySpacing.md)
+        .modifier(CirclePersonPreview(person: row.person, name: name, circle: row.link.effectiveLevel, onOpen: onProfile))
         .animation(.easeOut(duration: 0.2), value: viewModel.pendingLevel(for: row.id))
     }
 

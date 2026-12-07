@@ -1,34 +1,21 @@
 import XCTest
 @testable import Meeshy
+import MeeshyUI
 
-/// Iteration 223i — the three controls of `FriendRequestListView` reach the
-/// 44 × 44 pt HIG floor.
+/// The controls of `FriendRequestListView` reach the 44 × 44 pt HIG floor, and stay labelled.
 ///
-/// A `Button`'s tappable region is exactly its label's layout region. Before this
-/// iteration: the back chevron had **no `frame` at all** (~17 pt glyph) and was
-/// the screen's only exit, while Decline and Accept sat at 36 × 36 with an 8 pt
-/// gap between them. Two of the three are socially irreversible — a missed tap on
-/// Accept lands on Decline, so the failure mode is not "nothing happened" but
-/// **the opposite action**.
+/// A `Button`'s tappable region is exactly its label's layout region. Iteration 223i gave the back chevron — the
+/// screen's only exit — a 44 pt frame, and wrapped the 36 pt Decline / Accept glyph pills in 44 pt targets. Two of the
+/// three controls are socially irreversible — a missed tap on Accept lands on Decline, so the failure mode is not
+/// "nothing happened" but **the opposite action**.
 ///
-/// The fix deliberately does NOT enlarge the visible pills. They carry a
-/// `Circle().fill(…)` background, so growing their frame would redraw the screen.
-/// The Apple-sanctioned pattern is to wrap the unchanged visual in a larger
-/// layout region and make that region hit-testable:
-///
-///     Image(systemName: "xmark")
-///         .frame(width: 36, height: 36)   // visible pill — unchanged
-///         .background(Circle().fill(…))
-///         .meeshyTapTarget()              // touch target (44 pt, MeeshyControlSize.tapTarget)
-///         .contentShape(Circle())
-///
-/// Since #17296 the pills reach the floor through the shared `.meeshyTapTarget()`
-/// modifier instead of a `.frame(width: 44, height: 44)` literal: one source for
-/// the 44 pt floor. The witnesses count either form as a touch target.
-///
-/// `spacing: 8` becomes `spacing: 0` so the 4 pt transparent inset on each side
-/// of a 36 pt pill centred in 44 pt *becomes* the original 8 pt gap: the row
-/// grows by 8 pt total instead of 16, and the visible rhythm is identical.
+/// Vue Amis v3 (O2, #22739) replaced the two glyph pills by the LABELLED kit buttons of the Friends view: « Refuser »
+/// (soft) and « Accepter » (primary), read in full instead of guessed from a cross and a check. The screen no longer
+/// hand-rolls its row: it mounts the shared request row (`RequestsTab` → `FriendRequestRow` →
+/// `FriendRequestAnswerButtons`). The intent of this guard is unchanged — every control reaches the 44 pt floor and
+/// keeps its VoiceOver label — but the witnesses moved with the code: the back control is still checked here, the two
+/// answers where they now live, and the floor of a 36 pt kit button is read from the kit's own recipe rather than
+/// from a `.frame` literal.
 @MainActor
 final class FriendRequestListTouchTargetTests: XCTestCase {
 
@@ -60,10 +47,6 @@ final class FriendRequestListTouchTargetTests: XCTestCase {
             index = found.upperBound
         }
         return count
-    }
-
-    private func normalized(_ source: String) -> String {
-        source.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
     /// Text within `window` characters after `anchor`. Anchoring matters here:
@@ -127,59 +110,70 @@ final class FriendRequestListTouchTargetTests: XCTestCase {
         )
     }
 
-    // MARK: - Decline / Accept — adjacent and socially irreversible
+    // MARK: - Decline / Accept — labelled kit buttons, socially irreversible
 
-    func test_requestActions_growTheTouchTargetAndLeaveThePillsUntouched() throws {
+    private func answers() throws -> String {
+        AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/FriendRequestAnswer.swift"))
+    }
+
+    /// The screen mounts the shared request row instead of hand-rolling two glyph pills.
+    func test_requestRows_areTheSharedRequestRowOfTheFriendsView() throws {
         let source = try code()
 
-        XCTAssertEqual(
-            occurrences(of: "frame(width: 36, height: 36)", in: source), 2,
-            "Both visible pills must STAY at 36 pt. This is the assertion that fails if the fix " +
-            "grew the circles instead of the hit regions."
+        XCTAssertTrue(source.contains("RequestsTab("), "The request rows are the Friends view's rows.")
+        XCTAssertTrue(source.contains("section: .received"), "This screen lists the requests RECEIVED.")
+        XCTAssertFalse(
+            source.contains("frame(width: 36, height: 36)"),
+            "The 36 pt glyph pills are gone: Decline and Accept are labelled kit buttons now."
         )
-        XCTAssertEqual(
-            occurrences(of: ".meeshyTapTarget() .contentShape(Circle())", in: normalized(source)), 2,
-            "Decline and Accept each need a 44 pt touch target wrapping their unchanged pill."
-        )
-        XCTAssertEqual(
-            occurrences(of: "contentShape(Circle())", in: source), 2,
-            "Each enlarged region must be hit-testable, and Circle matches the pill it wraps."
+        XCTAssertFalse(
+            source.contains("viewModel.reject(requestId:"),
+            "Answering a request goes through the shared row, not a second hand-rolled path."
         )
     }
 
-    /// Without this the row would widen by 16 pt and the visible gap between the
-    /// two pills would double from 8 pt to 16 pt.
-    func test_requestActions_letTheTouchTargetsProvideTheSpacing() throws {
-        let source = try code()
-        let region = try slice(after: "HStack(spacing: 0)", window: 400, in: source)
+    /// « Refuser » then « Accepter », as kit buttons: the soft one first, the primary one last.
+    func test_requestAnswers_areLabelledKitButtons_declineSoft_acceptPrimary() throws {
+        let source = try answers()
 
-        XCTAssertTrue(
-            region.contains("viewModel.reject(requestId:"),
-            "The Decline/Accept row must be the HStack(spacing: 0): the 4 pt inset on each side of " +
-            "a 36 pt pill centred in 44 pt restores the original 8 pt gap."
-        )
-        XCTAssertFalse(
-            try code().contains("HStack(spacing: 8)"),
-            "No 8 pt spacing may remain on the action row — it would double the visible gap."
-        )
+        XCTAssertEqual(occurrences(of: "MeeshyButton(", in: source), 2, "Exactly two answers: decline and accept.")
+        let decline = try XCTUnwrap(source.range(of: "MeeshyButton(FriendRequestAnswerCopy.decline, kind: .tinted, size: .s36"))
+        let accept = try XCTUnwrap(source.range(of: "MeeshyButton(FriendRequestAnswerCopy.accept, kind: .primary, size: .s36"))
+        XCTAssertLessThan(decline.lowerBound, accept.lowerBound, "Decline comes first, Accept last.")
+        XCTAssertEqual(FriendRequestAnswerCopy.accept.isEmpty, false)
+        XCTAssertEqual(FriendRequestAnswerCopy.decline.isEmpty, false)
+    }
+
+    /// A 36 pt kit button keeps a 44 pt touch target: the kit's recipe says so, for both kinds used here.
+    func test_requestAnswers_reachTheTouchTargetFloor() {
+        for kind in [MeeshyButtonKind.tinted, .primary] {
+            let recipe = MeeshyButtonRecipe.resolve(kind: kind, size: .s36, shape: .capsule, isPressed: false,
+                                                    isEnabled: true, isPending: false, isDeferred: false,
+                                                    isDestructive: false, reduceMotion: false)
+            XCTAssertEqual(recipe.height, 36, "The visible capsule stays at 36 pt.")
+            XCTAssertGreaterThanOrEqual(recipe.tapHeight, 44, "… inside a 44 pt touch target.")
+        }
     }
 
     // MARK: - Coverage lock
 
-    /// If this screen gains a fourth control, these counts fail rather than
-    /// letting it ship below the floor unnoticed.
+    /// If this screen gains a second control of its own, these counts fail rather than letting it ship below the
+    /// floor unnoticed. The two answers are counted where they live.
     func test_everyControlOnTheScreenIsCoveredAndLabelled() throws {
         let source = try code()
 
         XCTAssertEqual(
             occurrences(of: "frame(width: 44, height: 44", in: source)
-                + occurrences(of: ".meeshyTapTarget()", in: source), 3,
-            "Exactly three controls on this screen (back, decline, accept) — each needs a 44 pt target."
+                + occurrences(of: ".meeshyTapTarget()", in: source), 1,
+            "Exactly one control declared on this screen (back) — it needs a 44 pt target."
         )
         XCTAssertEqual(
-            occurrences(of: ".accessibilityLabel(", in: source), 3,
-            "The three controls keep their localized VoiceOver labels: this iteration is the motor " +
-            "pass, and it must not cost the screen-reader pass that was already done."
+            occurrences(of: ".accessibilityLabel(", in: source), 1,
+            "The back control keeps its localized VoiceOver label."
+        )
+        XCTAssertEqual(
+            occurrences(of: ".accessibilityLabel(", in: try answers()), 2,
+            "Decline and Accept each keep a VoiceOver label that names the person."
         )
     }
 }

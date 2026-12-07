@@ -9,17 +9,29 @@ import MessageUI
 /// la vue Amis ; cette section ne monte ni champ ni défilement.
 struct DiscoverTab: View {
     @ObservedObject var viewModel: DiscoverViewModel
+    /// Les personnes que la vue Amis montre déjà au-dessus, dans ses sections (vue Amis v3, M2) : la recherche de
+    /// comptes ne les redit pas, et se pose alors sous son titre.
+    var excluding: Set<String> = []
     private var theme: ThemeManager { ThemeManager.shared }
     @EnvironmentObject private var statusViewModel: StatusViewModel
     @Environment(\.routerCommands) private var router
 
     var body: some View {
+        let found = viewModel.searchResults.filter { !excluding.contains($0.id) }
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            if viewModel.isSearching && viewModel.searchResults.isEmpty {
+            if viewModel.isSearching && found.isEmpty {
                 searching
-            } else if !viewModel.searchResults.isEmpty {
-                searchResults
-            } else {
+            } else if !found.isEmpty {
+                if !excluding.isEmpty {
+                    MeeshySectionHeader(
+                        title: String(localized: "contacts.phonebook.filter.meeshy", defaultValue: "Sur Meeshy", bundle: .main),
+                        count: nil
+                    )
+                    .padding(.horizontal, MeeshySpacing.xs)
+                    .accessibilityIdentifier("friends.search.accounts")
+                }
+                searchResults(found)
+            } else if excluding.isEmpty {
                 noResults
             }
         }
@@ -52,9 +64,9 @@ struct DiscoverTab: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var searchResults: some View {
+    private func searchResults(_ found: [UserSearchResult]) -> some View {
         LazyVStack(spacing: 0) {
-            ForEach(Array(viewModel.searchResults.enumerated()), id: \.element.id) { index, user in
+            ForEach(Array(found.enumerated()), id: \.element.id) { index, user in
                 searchResultRow(user, index: index)
             }
         }
@@ -110,6 +122,13 @@ struct DiscoverTab: View {
         }
         .padding(.horizontal, MeeshySpacing.xs)
         .padding(.vertical, MeeshySpacing.smPlus)
+        // K1 : un appui long, où que le doigt se pose, ouvre l'aperçu de la personne trouvée et son menu.
+        .modifier(PersonPreview(PersonPreviewMenu(
+            person: FriendRequestUser(previewing: user), relation: .stranger,
+            moodEmoji: statusViewModel.statusForUser(userId: user.id)?.moodEmoji,
+            presence: PresenceManager.shared.resolvedState(userId: user.id, isOnline: user.isOnline),
+            onOpen: { router.openProfileSheet(profileUser) }
+        )))
         .animation(.spring(response: 0.4, dampingFraction: 0.8).delay(Double(index) * 0.04), value: viewModel.searchResults.count)
     }
 }

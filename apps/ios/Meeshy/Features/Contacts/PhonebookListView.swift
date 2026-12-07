@@ -201,6 +201,14 @@ struct PhonebookListView: View {
                 ? String(localized: "contacts.phonebook.on-meeshy", defaultValue: "sur Meeshy", bundle: .main)
                 : String(localized: "contacts.phonebook.not-on-meeshy", defaultValue: "pas encore sur Meeshy", bundle: .main),
             isDark: colorScheme == .dark,
+            preview: contact.matchedUser.map { user in
+                PersonPreviewMenu(
+                    person: FriendRequestUser(previewing: user, contactName: contact.displayName),
+                    relation: .stranger,
+                    presence: PresenceManager.shared.resolvedState(userId: user.id, isOnline: user.isOnline, lastActiveAt: user.lastActiveAt),
+                    onWrite: { open(contact) }
+                )
+            },
             onAction: { contact.isOnMeeshy ? open(contact) : invite(contact) }
         )
         .equatable() }
@@ -240,6 +248,12 @@ struct PhonebookListView: View {
                         ring: user.avatarRing,
                         action: .write,
                         isDark: colorScheme == .dark,
+                        preview: PersonPreviewMenu(
+                            person: FriendRequestUser(previewing: user),
+                            relation: .stranger,
+                            presence: PresenceManager.shared.resolvedState(userId: user.id, isOnline: user.isOnline),
+                            onWrite: { openPlatformUser(user) }
+                        ),
                         onAction: { openPlatformUser(user) }
                     )
                     .equatable() }

@@ -68,9 +68,10 @@ nonisolated enum FriendsFilters {
         }
     }
 
-    /// La rangée de filtres se pose quand la section Amis est seule à l'écran, hors recherche.
+    /// La rangée de filtres se pose quand la section Amis est seule à l'écran, hors recherche : la condition même de
+    /// ses en-têtes (`FriendsSections.alphabetizesFriends`).
     static func showsRow(visible: [FriendsSection], isSearching: Bool) -> Bool {
-        !isSearching && visible == [.friends]
+        FriendsSections.alphabetizesFriends(visible: visible, isSearching: isSearching)
     }
 }
 

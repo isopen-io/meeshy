@@ -90,7 +90,9 @@ private struct MyAffiliatesSheet: View {
 /// - À partir de deux caractères, la recherche porte sur toute la vue : le rail sort, chaque section ne
 ///   garde que ce qui répond. Effacer la recherche rend la puce qui était active.
 /// - Le carnet se synchronise depuis le bouton Carnet de la vue Amis ; ici, il se lit.
-/// - Chaque ami porte ses deux gestes (`FriendReachButtons`) : écrire, et la caméra.
+/// - Chaque ami porte ses deux gestes (`FriendReachButtons`) : écrire, et envoyer une photo ou un fichier.
+/// - « Classer », première puce du rail, range mes amis (vue Amis v3, L1) : le tri gardé sur l'appareil est celui de
+///   la vue Amis. Sous le tri par cercle, chaque niveau a son en-tête quand « Sur Meeshy » est seule à l'écran.
 struct ContactsListTab: View {
     @ObservedObject var viewModel: ContactsListViewModel
     /// Le carnet synchronisé : ses contacts sur Meeshy et ceux à inviter.
@@ -106,6 +108,10 @@ struct ContactsListTab: View {
     @State private var railSelection: MeeshySectionRailItem<MyFriendsSection> = .all
     /// La conversation directe de chaque ami, lue une fois dans le cache : sa flamme, sans requête par ligne.
     @StateObject private var flames = FriendFlameDirectory()
+    /// Le tri de mes amis, tel que gardé sur l'appareil (L3) ; `nil` : rien de gardé, l'alphabet.
+    @State private var storedOrder: FriendsOrderChoice? = FriendsOrderDefaultsStore.shared.stored()
+    /// Mon cercle avec chaque ami, tel que servi : le tri par cercle et ses en-têtes.
+    @Environment(\.avatarCircleLevels) private var circleLevels
 
     var body: some View {
         let sections = MyFriendsSections.resolve(
@@ -117,22 +123,15 @@ struct ContactsListTab: View {
         let rail = MeeshySectionRail(filled: sections.filled, requested: railSelection, isSearching: isSearching)
         VStack(spacing: 0) {
             searchField
-            if rail.showsRail {
-                ContactsSectionRail(
-                    rail: rail,
-                    label: String(localized: "contacts.rail.label", defaultValue: "Sections de mes amis", bundle: .main),
-                    identifier: "contacts.rail",
-                    title: { $0.title },
-                    count: { sections.count(of: $0) },
-                    key: { $0.rawValue },
-                    onSelect: { railSelection = $0 }
-                )
-            }
-            content(sections, rail: rail)
+            // La présence se lit en rangeant (le tri par activité) : le rail et la liste la suivent en direct.
+            LivePresence { rails(sections, rail: rail) }
+            LivePresence { content(sections, rail: rail) }
         }
         .task { await viewModel.loadFriends() }
         .task { await phonebookViewModel.load() }
         .task { await flames.load() }
+        // Le tri se garde sur l'appareil : au retour de la vue Amis, celui choisi là-bas range ici aussi.
+        .onAppear { storedOrder = FriendsOrderDefaultsStore.shared.stored() }
         .adaptiveOnChange(of: RailInputs(filled: sections.filled, isSearching: isSearching)) { _, inputs in
             railSelection = MeeshySectionRail<MyFriendsSection>.kept(requested: railSelection, filled: inputs.filled, isSearching: inputs.isSearching)
         }
@@ -157,6 +156,57 @@ struct ContactsListTab: View {
     private func beginRename(_ friend: FriendRequestUser) {
         renameText = friend.shownName
         renameTarget = friend
+    }
+
+    /// Mes amis rangés (L1–L4) : le tri gardé, ce que l'écran sait de chacun. L'en-tête de chaque cercle ne se pose que
+    /// lorsque « Sur Meeshy » est seule à l'écran ; pendant une recherche, rien ne se range. L'appelant est sous
+    /// `LivePresence` : la présence lue ici suit le direct.
+    private func arrangement(_ sections: MyFriendsSections, rail: MeeshySectionRail<MyFriendsSection>) -> FriendsArrangement {
+        let isSearching = MyFriendsSections.isSearching(viewModel.searchQuery)
+        return FriendsArrangement.make(
+            friends: sections.friends,
+            stored: storedOrder,
+            alone: !isSearching && rail.visibleSections == [.onMeeshy],
+            filters: false,
+            isSearching: isSearching,
+            facts: { FriendsKnownFacts.of($0, flames: flames, circles: circleLevels) }
+        )
+    }
+
+    /// Le rail : « Classer » en première puce (L1), puis les sections.
+    @ViewBuilder
+    private func rails(_ sections: MyFriendsSections, rail: MeeshySectionRail<MyFriendsSection>) -> some View {
+        let showsOrder = FriendsArrangement.showsOrder(
+            friends: sections.friends.count, isSearching: MyFriendsSections.isSearching(viewModel.searchQuery)
+        )
+        if showsOrder || rail.showsRail {
+            HStack(spacing: 0) {
+                if showsOrder {
+                    FriendsOrderChip(arrangement: arrangement(sections, rail: rail), onChoose: { choose($0) })
+                        .padding(.leading, MeeshySpacing.lg)
+                        .padding(.vertical, MeeshySpacing.xs)
+                }
+                if rail.showsRail {
+                    ContactsSectionRail(
+                        rail: rail,
+                        label: String(localized: "contacts.rail.label", defaultValue: "Sections de mes amis", bundle: .main),
+                        identifier: "contacts.rail",
+                        title: { $0.title },
+                        count: { sections.count(of: $0) },
+                        key: { $0.rawValue },
+                        onSelect: { railSelection = $0 }
+                    )
+                } else {
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    /// Le tri choisi au menu « Classer » : il range tout de suite, et l'appareil le garde (L3).
+    private func choose(_ choice: FriendsOrderChoice) {
+        storedOrder = choice
+        FriendsOrderDefaultsStore.shared.save(choice)
     }
 
     private var searchField: some View {
@@ -184,7 +234,7 @@ struct ContactsListTab: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if rail.shows(.onMeeshy) {
                         header(.onMeeshy, count: sections.count(of: .onMeeshy))
-                        friendRows(sections.friends)
+                        friendRows(arrangement(sections, rail: rail))
                     }
                     if rail.shows(.phonebookOnMeeshy) {
                         header(.phonebookOnMeeshy, count: sections.count(of: .phonebookOnMeeshy))
@@ -219,19 +269,32 @@ struct ContactsListTab: View {
             .accessibilityIdentifier("contacts.section.\(section.rawValue)")
     }
 
-    private func friendRows(_ friends: [FriendRequestUser]) -> some View {
-        ForEach(friends, id: \.id) { friend in
-            LiveFriendRow(
-                friend: friend,
-                flameDays: FriendRowFlame.days(flames.snapshot(for: friend.id)),
-                isDark: colorScheme == .dark,
-                onOpen: { router.openProfileSheet(ProfileSheetUser(username: friend.username)) },
-                onRename: { beginRename(friend) },
-                onReach: { reach(friend, opening: $0) }
-            )
-            .countsImpression(of: statusViewModel.statusForUser(userId: friend.id)?.id) {
-                statusViewModel.trackImpression($0)
+    /// Mes amis, dans l'ordre du tri ; sous le tri par cercle, chaque niveau sous son en-tête (L4).
+    @ViewBuilder
+    private func friendRows(_ arranged: FriendsArrangement) -> some View {
+        if let groups = arranged.circleGroups {
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                if case .circle(let level)? = group.header {
+                    FriendsCircleHeader(level: level).equatable()
+                }
+                ForEach(group.items, id: \.id) { friendRow($0) }
             }
+        } else {
+            ForEach(arranged.friends, id: \.id) { friendRow($0) }
+        }
+    }
+
+    private func friendRow(_ friend: FriendRequestUser) -> some View {
+        LiveFriendRow(
+            friend: friend,
+            flameDays: FriendRowFlame.days(flames.snapshot(for: friend.id)),
+            isDark: colorScheme == .dark,
+            onOpen: { router.openProfileSheet(ProfileSheetUser(username: friend.username)) },
+            onRename: { beginRename(friend) },
+            onReach: { reach(friend, opening: $0) }
+        )
+        .countsImpression(of: statusViewModel.statusForUser(userId: friend.id)?.id) {
+            statusViewModel.trackImpression($0)
         }
     }
 
@@ -249,10 +312,23 @@ struct ContactsListTab: View {
                     ? String(localized: "contacts.phonebook.on-meeshy", defaultValue: "sur Meeshy", bundle: .main)
                     : String(localized: "contacts.phonebook.not-on-meeshy", defaultValue: "pas encore sur Meeshy", bundle: .main),
                 isDark: colorScheme == .dark,
+                preview: preview(of: contact),
                 onAction: { contact.isOnMeeshy ? write(to: contact) : invite(contact) }
             )
             .equatable() }
         }
+    }
+
+    /// L'aperçu d'un contact du carnet qui est sur Meeshy (K1) : son profil, lui écrire, le bloquer.
+    private func preview(of contact: DirectoryContact) -> PersonPreviewMenu? {
+        guard let user = contact.matchedUser else { return nil }
+        return PersonPreviewMenu(
+            person: FriendRequestUser(previewing: user, contactName: contact.displayName),
+            relation: .stranger,
+            presence: PresenceManager.shared.resolvedState(userId: user.id, isOnline: user.isOnline, lastActiveAt: user.lastActiveAt),
+            onOpen: { router.openProfileSheet(ProfileSheetUser(username: user.username)) },
+            onWrite: { write(to: contact) }
+        )
     }
 
     private func write(to contact: DirectoryContact) {
@@ -302,8 +378,9 @@ struct ContactsListTab: View {
 /// écoute, en orbite autour de l'avatar ; la flamme d'amitié à côté du nom tant qu'elle court ; sous le `@pseudo`, la
 /// ligne de détail. Un élément ne paraît que si sa donnée est servie ; « En ligne » ne s'écrit plus, le point vert le
 /// dit et VoiceOver le lit. Toucher l'identité ouvre le profil ; à droite, les deux gestes de `FriendReachButtons`.
-/// Un appui long ouvre son aperçu et le menu de ce qu'on peut faire avec lui (`FriendPreviewMenu`, B1–B2) ; « Renommer »
-/// y est offert si l'hôte le sait faire.
+/// Un appui long, OÙ QUE le doigt se pose sur la ligne — l'avatar, le texte, le vide, un geste —, ouvre son aperçu et
+/// le menu de ce qu'on peut faire avec lui (`FriendPreviewMenu`, B1–B2 ; v3, K1) ; « Renommer » y est offert si
+/// l'hôte le sait faire.
 ///
 /// Cellule feuille : `==` sur ses seules entrées de VALEUR (closures exclues) — une ligne ne se réévalue que si la
 /// personne, son humeur, sa présence, son cercle, sa flamme, ce qu'elle vit ou le thème change, plus à chaque
@@ -323,7 +400,7 @@ struct FriendRow: View, Equatable {
     let onOpen: () -> Void
     var onRename: (() -> Void)?
     let onMoodTap: ((CGPoint) -> Void)?
-    /// Écrire (`nil`), ou ouvrir la caméra ou le plateau des pièces jointes de la conversation.
+    /// Écrire (`nil`), ou ouvrir le panneau d'ajout de la conversation.
     let onReach: (ConversationComposerDoor?) -> Void
 
     private var theme: ThemeManager { ThemeManager.shared }
@@ -353,6 +430,12 @@ struct FriendRow: View, Equatable {
         }
         .padding(.horizontal, FriendRowLayout.leadingInset)
         .padding(.vertical, FriendRowLayout.verticalPadding(isListening: orbit != nil, avatarSize: FriendRowLayout.avatarSize))
+        // K1 : l'aperçu se pose sur la ligne ENTIÈRE, marges comprises — posé sur la seule identité, il manquait
+        // sous les gestes et dans le vide. Avant `accessibilityElement` : VoiceOver garde ses actions sur l'identité.
+        .contentShape(Rectangle())
+        .modifier(FriendPreviewMenu(friend: user, moodEmoji: moodEmoji, presence: presence, circle: circle,
+                                    flameDays: flameDays, live: live, onOpen: onOpen, onWrite: { onReach(nil) },
+                                    onRename: onRename))
         .meeshyMotion(.rise, value: orbit)
         .accessibilityElement(children: .contain)
     }
@@ -382,9 +465,6 @@ struct FriendRow: View, Equatable {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .modifier(FriendPreviewMenu(friend: user, moodEmoji: moodEmoji, presence: presence, circle: circle,
-                                    flameDays: flameDays, live: live, onOpen: onOpen, onWrite: { onReach(nil) },
-                                    onRename: onRename))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(FriendRowSpeech.label(
             name: name,
@@ -445,11 +525,9 @@ struct FriendRow: View, Equatable {
 
 /// Les deux gestes d'une ligne d'ami, sans texte visible. Chacun ouvre (ou crée) la conversation directe :
 /// - le message, pour écrire ;
-/// - la caméra : un toucher la lance pour prendre et envoyer une photo, un appui long ouvre le plateau des
-///   pièces jointes du composeur. VoiceOver offre l'appui long comme action « Joindre un fichier ».
+/// - la photo : un toucher ouvre le GRAND panneau d'ajout du composeur (#22619) — photos, caméra, fichiers… —,
+///   plus la caméra directe (vue Amis v3, Q1). Aucun appui long ici : il est à l'aperçu de la ligne (K1).
 struct FriendReachButtons: View {
-    private static let attachPress: Double = 0.4
-
     let userId: String
     let name: String
     let onReach: (ConversationComposerDoor?) -> Void
@@ -460,25 +538,11 @@ struct FriendReachButtons: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(String(localized: "friends.row.write.a11y", defaultValue: "Écrire à \(name)", bundle: .main))
                 .accessibilityIdentifier("friends.row.write.\(userId)")
-            camera
+            Button { onReach(.attachments) } label: { glyph("camera.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "friends.row.send.a11y", defaultValue: "Envoyer une photo ou un fichier à \(name)", bundle: .main))
+                .accessibilityIdentifier("friends.row.camera.\(userId)")
         }
-    }
-
-    private var camera: some View {
-        glyph("camera.fill")
-            .onTapGesture { onReach(.camera) }
-            .onLongPressGesture(minimumDuration: Self.attachPress) {
-                HapticFeedback.light()
-                onReach(.attachments)
-            }
-            .accessibilityElement()
-            .accessibilityLabel(Text(String(localized: "friends.row.photo.a11y", defaultValue: "Envoyer une photo à \(name)", bundle: .main)))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { onReach(.camera) }
-            .accessibilityAction(named: Text(String(localized: "friends.row.attach.a11y", defaultValue: "Joindre un fichier", bundle: .main))) {
-                onReach(.attachments)
-            }
-            .accessibilityIdentifier("friends.row.camera.\(userId)")
     }
 
     private func glyph(_ systemImage: String) -> some View {

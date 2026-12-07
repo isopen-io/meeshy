@@ -23,7 +23,9 @@ struct FriendRequestListView: View {
     private var back: PanelBackAction {
         PanelBackAction(isPresented: isPresented, dismiss: dismiss, panelDismiss: panelDismiss)
     }
-    @EnvironmentObject private var statusViewModel: StatusViewModel
+    @Environment(\.routerCommands) private var router
+    /// La personne dont une demande de Sang attend le rituel : c'est le seul chemin vers ce niveau.
+    @State private var ritualTarget: CircleRitualTarget?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,6 +33,11 @@ struct FriendRequestListView: View {
             content
         }
         .background(theme.backgroundPrimary.ignoresSafeArea())
+        .sheet(item: $ritualTarget) { target in
+            BloodRitualView(target: target) {
+                Task { await viewModel.loadReceived(forceNetwork: true) }
+            }
+        }
         .task {
             await viewModel.loadReceived()
             // Screen consulted → friend-request notifications should no
@@ -102,11 +109,16 @@ struct FriendRequestListView: View {
             emptyState
         } else {
             ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    ForEach(viewModel.receivedRequests) { request in
-                        friendRequestRow(request)
-                            .onAppear { Task { await viewModel.receivedRowAppeared(id: request.id) } }
-                    }
+                // La ligne d'une demande est celle de la vue Amis (`FriendRequestRow`, vue Amis v3, O2) : « Refuser »
+                // et « Accepter » en boutons libellés du kit, le rituel pour un Sang, l'aperçu à l'appui long.
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    RequestsTab(
+                        viewModel: viewModel,
+                        section: .received,
+                        requests: viewModel.receivedRequests,
+                        onOpen: { router.openProfileSheet(ProfileSheetUser(username: $0.username)) },
+                        onRitual: { ritualTarget = $0 }
+                    )
                 }
                 .padding(.top, MeeshySpacing.sm)
             }
@@ -128,97 +140,5 @@ struct FriendRequestListView: View {
             systemImage: "person.2.slash"
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // MARK: - Request Row
-
-    private func friendRequestRow(_ request: FriendRequest) -> some View {
-        let sender = request.sender
-        let name = sender?.name ?? "Inconnu"
-        let color = DynamicColorGenerator.colorForName(name)
-
-        return HStack(spacing: MeeshySpacing.mdPlus) {
-            MeeshyAvatar(
-                name: name,
-                context: .userListItem,
-                accentColor: color,
-                avatarURL: sender?.avatar,
-                moodEmoji: statusViewModel.statusForUser(userId: request.senderId)?.moodEmoji,
-                ring: sender?.avatarRing,
-                onMoodTap: statusViewModel.moodTapHandler(for: request.senderId)
-            )
-
-            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                Text(name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(theme.textPrimary)
-                    .lineLimit(1)
-
-                if let username = sender?.username {
-                    Text("@\(username)")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(theme.textMuted)
-                }
-
-                if let message = request.message, !message.isEmpty {
-                    Text(message)
-                        .font(.footnote)
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(2)
-                }
-
-                Text(RelativeTimeFormatter.longString(for: request.createdAt))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(theme.textMuted)
-            }
-            // Nom + pseudo + intention + ancienneté lus comme une seule annonce
-            // VoiceOver (au lieu de 4 focus séparés) — les boutons Accepter /
-            // Refuser restent des éléments actionnables distincts.
-            .accessibilityElement(children: .combine)
-
-            // `spacing: 0` : une pastille de 36 centrée dans une cible de 44
-            // laisse 4 pt de retrait transparent de chaque côté — ces retraits
-            // REDEVIENNENT l'écart de 8 pt d'origine. La rangée ne gagne que
-            // 8 pt (au lieu de 16 avec `spacing: 8`) et l'écart visible entre
-            // les deux pastilles est inchangé.
-            HStack(spacing: 0) {
-                Button {
-                    Task { await viewModel.reject(requestId: request.id) }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(theme.textMuted)
-                        .frame(width: 36, height: 36)
-                        .background(Circle().fill(theme.textMuted.opacity(0.12)))
-                        .meeshyTapTarget()
-                        .contentShape(Circle())
-                }
-                .accessibilityLabel(String(localized: "friends.requests.decline", defaultValue: "Refuser la demande", bundle: .main))
-
-                Button {
-                    Task { await viewModel.accept(requestId: request.id) }
-                } label: {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 36, height: 36)
-                        .background(
-                            Circle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [MeeshyColors.success, MeeshyColors.successDeep],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                        )
-                        .meeshyTapTarget()
-                        .contentShape(Circle())
-                }
-                .accessibilityLabel(String(localized: "friends.requests.accept", defaultValue: "Accepter la demande", bundle: .main))
-            }
-        }
-        .padding(.horizontal, MeeshySpacing.xl)
-        .padding(.vertical, MeeshySpacing.md)
     }
 }

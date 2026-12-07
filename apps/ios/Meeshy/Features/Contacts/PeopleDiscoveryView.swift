@@ -6,11 +6,13 @@ import MeeshyUI
 ///
 /// Dans l'ordre, et chaque section absente quand elle est vide : « À répondre » (les demandes reçues),
 /// « Amis » (mes amis, puis les demandes envoyées sous « En attente »), « Suggestions » (les personnes
-/// proposées aujourd'hui). La recherche vit en tête : à deux caractères, ses résultats prennent la place
-/// des sections.
+/// proposées aujourd'hui). La recherche vit en tête : à deux caractères, les sections ne gardent que ce qui
+/// répond — sur le nom, le @pseudo ou le nom personnel (M2) —, puis viennent les comptes Meeshy trouvés.
 ///
-/// Sous la recherche, le rail de sections (planche `docs/product/vues-complexes-vue-finale.md`) : « Tout »,
-/// puis une puce par section non vide, à partir de trois. À chaque ouverture, la puce active est « Amis »
+/// Sous la recherche, le rail de sections (planche `docs/product/vues-complexes-vue-finale.md`) : « Classer » en
+/// première puce dès qu'il y a de quoi ranger (vue Amis v3, L1 : le tri de mes amis, gardé sur l'appareil), puis
+/// « Tout » et une puce par section non vide, à partir de trois. Quand la section Amis est seule à l'écran, une
+/// seconde rangée la filtre par cercle et par présence (M1). À chaque ouverture, la puce active est « Amis »
 /// dès que sa section se remplit (`FriendsSections.openingSelection`), « Tout » si elle reste vide.
 /// L'en-tête porte Cercles (« Mes cercles »), Carnet (le carnet, en feuille) et le menu qui mène aux
 /// personnes bloquées.
@@ -43,6 +45,14 @@ struct PeopleDiscoveryView: View {
     /// L'ami que « Renommer » (menu de son aperçu) renomme, et le nom en cours de saisie.
     @State private var renameTarget: FriendRequestUser?
     @State private var renameText = ""
+    /// Le tri de mes amis, tel que gardé sur l'appareil (L4) ; `nil` : rien de gardé, l'alphabet.
+    @State private var storedOrder: FriendsOrderChoice? = FriendsOrderDefaultsStore.shared.stored()
+    /// La puce de filtre touchée (M1) : « Tous » à chaque ouverture.
+    @State private var friendsFilter: FriendsFilter = .all
+    /// La conversation directe de chaque ami, lue une fois dans le cache : sa flamme, et le tri par série.
+    @StateObject private var flames = FriendFlameDirectory()
+    /// Mon cercle avec chaque ami, tel que servi : le tri par cercle et ses filtres.
+    @Environment(\.avatarCircleLevels) private var circleLevels
 
     init(initialTab: DiscoveryTab = .discover, friendship: FriendshipCache = .shared) {
         _panel = State(initialValue: FriendsPanel(initialTab: initialTab))
@@ -65,7 +75,6 @@ struct PeopleDiscoveryView: View {
         let sections = self.sections
         let isSearching = discoverVM.isQueryActive
         let rail = MeeshySectionRail(filled: sections.filled, requested: railSelection, isSearching: isSearching)
-        let friendGroups = groupedFriends(sections, rail: rail, isSearching: isSearching)
         VStack(spacing: 0) {
             ScrollOffsetReader(relay: scrollRelay) { offset in
                 CollapsibleHeader(
@@ -79,10 +88,14 @@ struct PeopleDiscoveryView: View {
                     accessory: { AnyView(searchAndRail(sections, rail: rail)) }
                 )
             }
-            list(sections, rail: rail, friendGroups: friendGroups)
+            // La présence se lit en rangeant (« En ligne », le tri par activité) : seule la liste la suit en direct.
+            LivePresence { list(sections, rail: rail) }
         }
         .background(theme.backgroundPrimary.ignoresSafeArea())
         .navigationBarHidden(true)
+        .task { await flames.load() }
+        // Le tri se garde sur l'appareil : au retour de « Mes amis », celui choisi là-bas range ici aussi.
+        .onAppear { storedOrder = FriendsOrderDefaultsStore.shared.stored() }
         .task {
             await load(forceNetwork: false)
             hasLoaded = true
@@ -106,11 +119,24 @@ struct PeopleDiscoveryView: View {
         })
     }
 
-    /// Mes amis rangés par lettre (C3), quand la section Amis est seule à l'écran ; `nil` sinon.
-    private func groupedFriends(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>,
-                                isSearching: Bool) -> [AlphabetGroup<FriendRequestUser>]? {
-        guard FriendsSections.alphabetizesFriends(visible: rail.visibleSections, isSearching: isSearching) else { return nil }
-        return AlphabetIndex.groups(sections.friends, name: \.shownName)
+    /// La section Amis rangée (L1–L5, M1) : le tri gardé, le filtre touché, ce que la vue sait de chaque ami. Les
+    /// en-têtes et l'index ne se posent que lorsqu'elle est seule à l'écran (C3) ; pendant une recherche, rien ne se
+    /// range. L'appelant est sous `LivePresence` : la présence lue ici suit le direct.
+    private func arrangement(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>) -> FriendsArrangement {
+        FriendsArrangement.make(
+            friends: sections.friends,
+            stored: storedOrder,
+            requestedFilter: friendsFilter,
+            alone: FriendsFilters.showsRow(visible: rail.visibleSections, isSearching: discoverVM.isQueryActive),
+            isSearching: discoverVM.isQueryActive,
+            facts: { FriendsKnownFacts.of($0, flames: flames, circles: circleLevels) }
+        )
+    }
+
+    /// Le tri choisi au menu « Classer » : il range tout de suite, et l'appareil le garde (L4).
+    private func choose(_ choice: FriendsOrderChoice) {
+        storedOrder = choice
+        FriendsOrderDefaultsStore.shared.save(choice)
     }
 
     /// Ce dont dépend la puce gardée : les sections non vides et la recherche.
@@ -131,22 +157,46 @@ struct PeopleDiscoveryView: View {
         railSelection = MeeshySectionRail<FriendsSection>.kept(requested: railSelection, filled: inputs.filled, isSearching: inputs.isSearching)
     }
 
-    /// La recherche, puis le rail : tous deux restent sous l'en-tête quand la liste défile (loi 1).
+    /// La recherche, puis les rails : tous restent sous l'en-tête quand la liste défile (loi 1).
     private func searchAndRail(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>) -> some View {
         VStack(spacing: 0) {
             searchField
-            if rail.showsRail {
-                ContactsSectionRail(
-                    rail: rail,
-                    label: String(localized: "friends.rail.label", defaultValue: "Sections de la vue Amis", bundle: .main),
-                    identifier: "friends.rail",
-                    title: { $0.title },
-                    count: { sections.count(of: $0) },
-                    key: { $0.rawValue },
-                    onSelect: { railSelection = $0; openingSettled = true }
-                )
-                .padding(.bottom, MeeshySpacing.xs)
+            LivePresence { rails(sections, rail: rail) }
+        }
+    }
+
+    /// Le rail : « Classer » en première puce (L1), puis les sections ; dessous, les filtres de la section Amis quand
+    /// elle est seule à l'écran (M1).
+    @ViewBuilder
+    private func rails(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>) -> some View {
+        let arranged = arrangement(sections, rail: rail)
+        let showsOrder = FriendsArrangement.showsOrder(friends: sections.friends.count, isSearching: discoverVM.isQueryActive)
+        if showsOrder || rail.showsRail {
+            HStack(spacing: 0) {
+                if showsOrder {
+                    FriendsOrderChip(arrangement: arranged, onChoose: { choose($0) })
+                        .padding(.leading, MeeshySpacing.lg)
+                        .padding(.vertical, MeeshySpacing.xs)
+                }
+                if rail.showsRail {
+                    ContactsSectionRail(
+                        rail: rail,
+                        label: String(localized: "friends.rail.label", defaultValue: "Sections de la vue Amis", bundle: .main),
+                        identifier: "friends.rail",
+                        title: { $0.title },
+                        count: { sections.count(of: $0) },
+                        key: { $0.rawValue },
+                        onSelect: { railSelection = $0; openingSettled = true }
+                    )
+                } else {
+                    Spacer(minLength: 0)
+                }
             }
+            .padding(.bottom, MeeshySpacing.xs)
+        }
+        if !arranged.chips.isEmpty {
+            FriendsFilterRow(chips: arranged.chips, filter: arranged.filter) { friendsFilter = $0 }
+                .padding(.bottom, MeeshySpacing.xs)
         }
     }
 
@@ -160,16 +210,17 @@ struct PeopleDiscoveryView: View {
         .accessibilityIdentifier("friends.search")
     }
 
-    /// La liste, et à droite l'index alphabétique (C1–C5) quand les amis sont rangés par lettre et assez nombreux pour
-    /// défiler : il reste posé pendant le défilement, la liste lui laisse sa place.
-    private func list(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>,
-                      friendGroups: [AlphabetGroup<FriendRequestUser>]?) -> some View {
-        let indexed = friendGroups != nil
-            && AlphabetIndex.showsRail(entries: sections.friends.count, isSearching: discoverVM.isQueryActive)
+    /// La liste, et à droite l'index alphabétique (C1–C5) quand les amis sont rangés par lettre — sous l'alphabet
+    /// seulement (L5) — et assez nombreux pour défiler : il reste posé pendant le défilement, la liste lui laisse sa
+    /// place.
+    private func list(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>) -> some View {
+        let arranged = arrangement(sections, rail: rail)
+        let friendGroups = arranged.letterGroups
+        let indexed = arranged.showsIndex(isSearching: discoverVM.isQueryActive)
         return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 ContactsScrollSentinel()
-                content(sections, rail: rail, friendGroups: friendGroups)
+                content(sections, rail: rail, arranged: arranged)
                     .padding(.top, MeeshySpacing.sm)
                     .padding(.bottom, MeeshySpacing.xl)
                     .padding(.trailing, indexed ? AlphabetIndexRail.listInset : 0)
@@ -189,31 +240,52 @@ struct PeopleDiscoveryView: View {
 
     @ViewBuilder
     private func content(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>,
-                         friendGroups: [AlphabetGroup<FriendRequestUser>]?) -> some View {
+                         arranged: FriendsArrangement) -> some View {
         if discoverVM.isQueryActive {
-            DiscoverTab(viewModel: discoverVM)
+            searchResults(sections)
         } else {
-            sectionsOrState(sections, rail: rail, friendGroups: friendGroups)
+            sectionsOrState(sections, rail: rail, arranged: arranged)
         }
+    }
+
+    /// La recherche (M2) : d'abord ce qui répond dans mes sections — le nom, le @pseudo, le nom personnel —, dans
+    /// leur ordre ; puis les comptes Meeshy que la recherche sert, sans redire ceux du dessus.
+    @ViewBuilder
+    private func searchResults(_ sections: FriendsSections) -> some View {
+        let found = sections.matching(discoverVM.searchQuery)
+        if !found.isEmpty {
+            sectionList(found, shown: FriendsSection.allCases, arranged: nil)
+                .padding(.bottom, MeeshySpacing.md)
+        }
+        DiscoverTab(viewModel: discoverVM, excluding: found.personIds)
+    }
+
+    private func sectionList(_ sections: FriendsSections, shown: [FriendsSection],
+                             arranged: FriendsArrangement?) -> some View {
+        FriendsSectionList(
+            sections: sections,
+            shown: shown,
+            requestsViewModel: requestsVM,
+            flames: flames,
+            isDark: theme.mode.isDark,
+            onOpenProfile: openProfile,
+            onWrite: write(to:),
+            onDismiss: { suggestion in Task { await suggestionsVM.dismiss(userId: suggestion.id) } },
+            onOpenFriend: { router.openProfileSheet(ProfileSheetUser(username: $0.username)) },
+            onReachFriend: reach(_:opening:),
+            onRenameFriend: beginRename(_:),
+            onWriteRequester: { reach($0, opening: nil) },
+            arrangedFriends: arranged?.friends,
+            friendGroups: arranged?.letterGroups,
+            circleGroups: arranged?.circleGroups
+        )
     }
 
     @ViewBuilder
     private func sectionsOrState(_ sections: FriendsSections, rail: MeeshySectionRail<FriendsSection>,
-                                 friendGroups: [AlphabetGroup<FriendRequestUser>]?) -> some View {
+                                 arranged: FriendsArrangement) -> some View {
         if !sections.isEmpty {
-            FriendsSectionList(
-                sections: sections,
-                shown: rail.visibleSections,
-                requestsViewModel: requestsVM,
-                isDark: theme.mode.isDark,
-                onOpenProfile: openProfile,
-                onWrite: write(to:),
-                onDismiss: { suggestion in Task { await suggestionsVM.dismiss(userId: suggestion.id) } },
-                onOpenFriend: { router.openProfileSheet(ProfileSheetUser(username: $0.username)) },
-                onReachFriend: reach(_:opening:),
-                onRenameFriend: beginRename(_:),
-                friendGroups: friendGroups
-            )
+            sectionList(sections, shown: rail.visibleSections, arranged: arranged)
         } else if requestsVM.loadState == .loading || suggestionsVM.loadState == .loading || friendsVM.loadState == .loading {
             ContactsSkeletonList()
         } else {
@@ -249,8 +321,8 @@ struct PeopleDiscoveryView: View {
         ))
     }
 
-    /// Écrire à un ami, ou lui envoyer une photo : la conversation directe s'ouvre (ou se crée), puis la
-    /// porte demandée de son composeur — la caméra au toucher, le plateau des pièces jointes à l'appui long.
+    /// Écrire à une personne, ou lui envoyer une photo ou un fichier : la conversation directe s'ouvre (ou se crée),
+    /// puis la porte demandée de son composeur — le panneau d'ajout, au toucher du glyphe photo (Q1).
     private func reach(_ friend: FriendRequestUser, opening door: ConversationComposerDoor?) {
         Task {
             guard let conversation = await suggestionsVM.startConversation(with: friend.id) else { return }

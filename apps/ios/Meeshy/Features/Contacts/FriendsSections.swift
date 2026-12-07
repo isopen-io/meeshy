@@ -79,6 +79,31 @@ nonisolated struct FriendsSections: Equatable {
         return FriendsSections(toAnswer: toAnswer, friends: friends, pending: pending, suggestions: proposed)
     }
 
+    /// Les sections réduites à ce qui répond à la recherche (vue Amis v3, M2) : chacune ne garde que les personnes
+    /// trouvées sur leur nom, leur @pseudo ou le nom personnel que je leur donne, dans l'ordre où elles étaient.
+    /// Sous deux caractères utiles, rien ne répond.
+    func matching(_ query: String, locale: Locale = .current) -> FriendsSections {
+        guard PeopleSearch.needle(query, locale: locale) != nil else {
+            return FriendsSections(toAnswer: [], friends: [], pending: [], suggestions: [])
+        }
+        let answers: (FriendRequestUser?) -> Bool = { person in
+            person.map { PeopleSearch.matches($0, query: query, locale: locale) } ?? false
+        }
+        return FriendsSections(
+            toAnswer: toAnswer.filter { answers($0.sender) },
+            friends: friends.filter { answers($0) },
+            pending: pending.filter { answers($0.receiver) },
+            suggestions: suggestions.filter {
+                PeopleSearch.matches(query: query, name: $0.name, username: $0.username, contactName: nil, locale: locale)
+            }
+        )
+    }
+
+    /// Les personnes que les sections montrent : la recherche de comptes ne les redit pas.
+    var personIds: Set<String> {
+        Set(toAnswer.map(\.senderId) + friends.map(\.id) + pending.map(\.receiverId) + suggestions.map(\.id))
+    }
+
     /// La puce que la vue Amis pose à son ouverture, une seule fois : « Amis » dès que sa section est
     /// remplie et que le rail se pose ; « Tout » quand tout est chargé sans qu'elle le soit.
     /// - Returns: `nil` tant qu'il faut attendre (chargement en cours, ou recherche active).
@@ -93,8 +118,9 @@ nonisolated struct FriendsSections: Equatable {
         return isLoaded ? .all : nil
     }
 
-    /// Les amis se rangent par lettre, sous leurs en-têtes de lettre (C3), quand la section Amis est seule à l'écran
-    /// — sa puce est active, ou c'est la seule section —, hors recherche. Sous « Tout », l'ordre servi reste.
+    /// Les amis se rangent sous leurs en-têtes (C3 : les lettres ; v3, L4 : les cercles) quand la section Amis est
+    /// seule à l'écran — sa puce est active, ou c'est la seule section —, hors recherche. Sous « Tout », le tri range
+    /// sans en-tête.
     static func alphabetizesFriends(visible: [FriendsSection], isSearching: Bool) -> Bool {
         !isSearching && visible == [.friends]
     }

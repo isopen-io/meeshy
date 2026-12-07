@@ -13,6 +13,8 @@ struct RequestsTab: View {
     /// Les demandes de la section, déjà filtrées par la vue Amis (`FriendsSections`).
     let requests: [FriendRequest]
     var onOpen: (FriendRequestUser) -> Void = { _ in }
+    /// Écrire à la personne, depuis le menu de son aperçu ; `nil` : le chemin commun de l'aperçu.
+    var onWrite: ((FriendRequestUser) -> Void)?
     var onRitual: (CircleRitualTarget) -> Void = { _ in }
     @EnvironmentObject private var statusViewModel: StatusViewModel
 
@@ -32,11 +34,17 @@ struct RequestsTab: View {
             moodEmoji: status?.moodEmoji,
             presence: PresenceManager.shared.knownPresenceState(for: content.personId),
             onOpen: content.person.map { person in { onOpen(person) } },
+            onWrite: writeGesture(to: content.person),
             onMoodTap: statusViewModel.moodTapHandler(for: content.personId),
             onAction: { act($0, on: request, content: content) }
         )
         .equatable() }
         .countsImpression(of: status?.id) { statusViewModel.trackImpression($0) }
+    }
+
+    private func writeGesture(to person: FriendRequestUser?) -> (() -> Void)? {
+        guard let onWrite, let person else { return nil }
+        return { onWrite(person) }
     }
 
     private func appeared(_ request: FriendRequest) async {
@@ -61,10 +69,14 @@ struct RequestsTab: View {
 /// Ce que la ligne d'une demande dit et offre, par sens (#22108). Reçue : refuser puis accepter — ou le rituel pour
 /// un Sang, qui ne s'accepte pas autrement. Envoyée : annuler, précédé du rituel pour un Sang. Aucune pastille
 /// « En attente » : le titre de la section le dit déjà.
+///
+/// O2 (#22739) : « Refuser » et « Accepter » d'une demande reçue sont des boutons LIBELLÉS (`answers`), sous le
+/// texte ; le rituel et l'annulation restent des ronds à glyphe (`glyphs`), au bout de la ligne.
 nonisolated struct FriendRequestRowContent: Equatable, Sendable {
     nonisolated enum Direction: Equatable, Sendable { case received, sent }
     nonisolated enum Action: Equatable, Sendable { case decline, accept, ritual, cancel }
 
+    let direction: Direction
     let requestId: String
     let personId: String
     let person: FriendRequestUser?
@@ -80,11 +92,21 @@ nonisolated struct FriendRequestRowContent: Equatable, Sendable {
     /// Les textes que la ligne montre, dans l'ordre.
     var lines: [String] { [name, username, note, levelCaption].compactMap { $0 } }
 
+    /// Les réponses libellées d'une demande reçue : « Refuser », puis « Accepter » quand elle s'accepte d'ici.
+    var answers: [Action] { actions.filter { $0 == .decline || $0 == .accept } }
+
+    /// Les gestes qui restent des ronds à glyphe : le rituel du Sang, l'annulation d'une demande envoyée.
+    var glyphs: [Action] { actions.filter { $0 == .ritual || $0 == .cancel } }
+
+    /// Ce qu'est la personne pour moi : le menu de son aperçu n'offre que les gestes de cette relation.
+    var relation: PersonPreviewRelation { direction == .received ? .requestReceived : .requestSent }
+
     /// - Parameter knownName: le nom que je donne à la personne, quand l'hôte le connaît.
     static func make(request: FriendRequest, direction: Direction, knownName: String? = nil) -> FriendRequestRowContent {
         let person = direction == .received ? request.sender : request.receiver
         let isBlood = request.requestedLevel == .blood
         return FriendRequestRowContent(
+            direction: direction,
             requestId: request.id,
             personId: direction == .received ? request.senderId : request.receiverId,
             person: person,
@@ -117,7 +139,9 @@ nonisolated struct FriendRequestRowContent: Equatable, Sendable {
 // MARK: - La ligne d'une demande
 
 /// La ligne plate d'une demande, dans la vue Amis et dans Mes cercles (#22108) : la coque de `FriendRow` (photo
-/// sous son contour, présence vivante, nom, @pseudo) et, à droite, des ronds de 44 pt à glyphe.
+/// sous son contour, présence vivante, nom, @pseudo) ; sous le texte, « Refuser » et « Accepter » en boutons libellés
+/// du kit (O2) ; à droite, le rituel et l'annulation en ronds de 44 pt à glyphe. Un appui long, où que le doigt se
+/// pose, ouvre l'aperçu de la personne et le menu de la demande (K1).
 ///
 /// Cellule feuille : `==` sur ses seules entrées de VALEUR (closures exclues).
 struct FriendRequestRow: View, Equatable {
@@ -125,6 +149,8 @@ struct FriendRequestRow: View, Equatable {
     var moodEmoji: String?
     let presence: PresenceState?
     var onOpen: (() -> Void)?
+    /// Écrire, depuis le menu de l'aperçu ; `nil` : le chemin commun de l'aperçu.
+    var onWrite: (() -> Void)?
     var onMoodTap: ((CGPoint) -> Void)?
     let onAction: (FriendRequestRowContent.Action) -> Void
 
@@ -135,17 +161,49 @@ struct FriendRequestRow: View, Equatable {
     }
 
     var body: some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            identityTarget
+        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             HStack(spacing: MeeshySpacing.sm) {
-                ForEach(content.actions, id: \.self) { roundButton($0) }
+                identityTarget
+                HStack(spacing: MeeshySpacing.sm) {
+                    ForEach(content.glyphs, id: \.self) { roundButton($0) }
+                }
+            }
+            if content.answers.contains(.decline) {
+                FriendRequestAnswerButtons(
+                    name: content.name,
+                    requestId: content.requestId,
+                    onAccept: content.answers.contains(.accept) ? { onAction(.accept) } : nil,
+                    onDecline: { onAction(.decline) }
+                )
+                .padding(.leading, AvatarContext.userListItem.size + MeeshySpacing.mdPlus)
             }
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.vertical, MeeshySpacing.md)
+        .modifier(PersonPreview(preview))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("friends.request.row.\(content.requestId)")
         .transition(.opacity.combined(with: .move(edge: .trailing)))
+    }
+
+    /// L'aperçu de la personne et le menu de la demande ; `nil` quand la personne n'est pas servie avec la demande.
+    private var preview: PersonPreviewMenu? {
+        guard let person = content.person else { return nil }
+        var requests: [PersonPreviewAction: () -> Void] = [:]
+        for action in content.actions {
+            requests[Self.menuAction(action)] = { onAction(action) }
+        }
+        return PersonPreviewMenu(person: person, relation: content.relation, moodEmoji: moodEmoji, presence: presence,
+                                 onOpen: onOpen, onWrite: onWrite, onRequest: requests)
+    }
+
+    private static func menuAction(_ action: FriendRequestRowContent.Action) -> PersonPreviewAction {
+        switch action {
+        case .decline: return .decline
+        case .accept: return .accept
+        case .ritual: return .ritual
+        case .cancel: return .cancel
+        }
     }
 
     @ViewBuilder
@@ -246,9 +304,9 @@ struct FriendRequestRow: View, Equatable {
         let name = content.name
         switch action {
         case .decline:
-            return String(format: String(localized: "contacts.requests.reject-a11y", defaultValue: "Refuser la demande de %@", bundle: .main), name)
+            return FriendRequestAnswerCopy.declineSpoken(name: name)
         case .accept:
-            return String(format: String(localized: "contacts.requests.accept-a11y", defaultValue: "Accepter la demande de %@", bundle: .main), name)
+            return FriendRequestAnswerCopy.acceptSpoken(name: name)
         case .cancel:
             return String(format: String(localized: "contacts.requests.cancel-a11y", defaultValue: "Annuler la demande envoyée à %@", bundle: .main), name)
         case .ritual:

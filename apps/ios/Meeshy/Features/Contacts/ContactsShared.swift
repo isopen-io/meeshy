@@ -472,6 +472,9 @@ struct DirectoryPersonRow: View, Equatable {
     /// Complément lu par VoiceOver après le nom (« sur Meeshy », etc.).
     var accessibilityDetail: String?
     let isDark: Bool
+    /// L'aperçu de la personne à l'appui long, sur la ligne entière (vue Amis v3, K1) ; `nil` : la ligne n'a pas de
+    /// compte Meeshy à montrer (un contact à inviter). Hors de `==` : il porte des gestes, pas une valeur.
+    var preview: PersonPreviewMenu? = nil
     let onAction: () -> Void
 
     private var theme: ThemeManager { ThemeManager.shared }
@@ -534,6 +537,7 @@ struct DirectoryPersonRow: View, Equatable {
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.vertical, MeeshySpacing.md)
+        .modifier(PersonPreview(preview))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityDetail.map { "\(name), \($0)" } ?? name)
     }

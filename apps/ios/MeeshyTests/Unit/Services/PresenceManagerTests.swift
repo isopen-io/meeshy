@@ -122,7 +122,6 @@ final class PresenceManagerTests: XCTestCase {
         "Composer/ComposerQuotedPublicationCard.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
         "Contacts/CallDetailSheet.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
         "Contacts/CallLinkConfirmation.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
-        "Main/Views/FriendRequestListView.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
         "Main/Components/ContactCardView.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
         "Main/Components/ConversationCard/ConversationLinkCardBody.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",
         "Main/Components/ContentCard/ContentLinkCardFaceOverlay.swift": "la passerelle ne sert aucune présence à cette charge (non-amis, visiteur, auteur de publication)",

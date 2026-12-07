@@ -5,7 +5,8 @@ import MeeshyUI
 /// Une personne proposée, dans la section « Suggestions » de la vue Amis (#21317) : une ligne de verre à sa
 /// teinte, sa photo sous son contour, sa raison la plus forte, ses langues et son pays (#21354), puis « Écrire »,
 /// « Ajouter » (qui devient « En attente », `ConnectionActionView`) et une croix pour l'écarter.
-/// Toucher l'identité ouvre le profil.
+/// Toucher l'identité ouvre le profil ; un appui long, où que le doigt se pose, ouvre son aperçu — sa bannière, son
+/// jeu — et le menu de ce qu'on peut faire avec elle (vue Amis v3, K1).
 struct FriendSuggestionRow: View, Equatable {
     private static let dismissSide: CGFloat = 28
 
@@ -38,6 +39,11 @@ struct FriendSuggestionRow: View, Equatable {
         }
         .padding(MeeshySpacing.md)
         .modifier(FriendsGlass(tint: Color(hex: dressing.accentColor)))
+        .modifier(PersonPreview(PersonPreviewMenu(
+            person: FriendRequestUser(previewing: suggestion), relation: .stranger,
+            bannerURL: suggestion.bannerUrl, accentHex: dressing.accentColor,
+            onOpen: onOpen, onWrite: onWrite
+        )))
         .padding(.horizontal, MeeshySpacing.lg)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("friends.suggestion.row.\(suggestion.id)")

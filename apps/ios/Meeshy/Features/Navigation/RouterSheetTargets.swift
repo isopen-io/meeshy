@@ -45,8 +45,9 @@ struct LockedConversationOpening: Identifiable {
     var id: String { conversation.id }
 }
 
-/// Une porte du composeur qu'une conversation ouvre en arrivant : la caméra, ou le plateau des pièces
-/// jointes. Les boutons d'une ligne d'ami la demandent (caméra au toucher, plateau à l'appui long).
+/// Une porte du composeur qu'une conversation ouvre en arrivant : la caméra, ou le panneau d'ajout des pièces
+/// jointes. Le glyphe photo d'une ligne d'ami demande le panneau d'ajout (vue Amis v3, Q1) ; la caméra directe reste
+/// une porte pour les hôtes qui la demandent.
 nonisolated enum ConversationComposerDoor: String, Equatable, Sendable {
     case camera
     case attachments

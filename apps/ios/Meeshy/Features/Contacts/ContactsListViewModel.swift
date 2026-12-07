@@ -273,14 +273,11 @@ nonisolated struct MyFriendsSections: Equatable {
         )
     }
 
-    /// Les amis qui répondent à la recherche, ou tous sous deux caractères.
+    /// Les amis qui répondent à la recherche, ou tous sous deux caractères : sur leur nom, leur @pseudo ou le nom
+    /// personnel que je leur donne, accents et casse repliés (`PeopleSearch`, vue Amis v3, M2).
     static func matching(_ friends: [FriendRequestUser], query: String) -> [FriendRequestUser] {
-        guard let needle = normalized(query) else { return friends }
-        return friends.filter {
-            $0.username.lowercased().contains(needle)
-                || $0.name.lowercased().contains(needle)
-                || $0.shownName.lowercased().contains(needle)
-        }
+        guard normalized(query) != nil else { return friends }
+        return friends.filter { PeopleSearch.matches($0, query: query) }
     }
 
     /// La recherche est active : deux caractères ou plus, sans les blancs.
