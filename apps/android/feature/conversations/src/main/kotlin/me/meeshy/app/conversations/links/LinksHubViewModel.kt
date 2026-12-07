@@ -38,7 +38,7 @@ data class LinksHubUiState(
     val addresses: List<MyAddress> = emptyList(),
 )
 
-/** Ce que l'écran dit une fois, hors de la liste : un geste sur « Mes adresses » que le serveur a refusé. */
+/** Ce que l'écran dit une fois, hors de la liste : un geste sur « Mes adresses » que le serveur a refusé, tout de suite ou au rejeu. */
 sealed interface LinksHubEvent {
     data class AddressRefused(val reason: MyAddressRefusal) : LinksHubEvent
 }
@@ -77,6 +77,7 @@ class LinksHubViewModel @Inject constructor(
             addresses.addresses.collect { list -> _state.update { it.copy(addresses = list.orEmpty()) } }
         }
         viewModelScope.launch { writer.settled.collect { addresses.refresh() } }
+        viewModelScope.launch { writer.refused.collect { _events.send(LinksHubEvent.AddressRefused(it)) } }
         viewModelScope.launch {
             session.currentUser
                 .map { LinksProfileLink.from(it?.username) }

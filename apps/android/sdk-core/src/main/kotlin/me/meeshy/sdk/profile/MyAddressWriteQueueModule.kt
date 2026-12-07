@@ -31,6 +31,7 @@ class OutboxMyAddressWriteQueue @Inject constructor(
     private val outbox: OutboxRepository,
     private val scheduler: OutboxFlushScheduler,
     private val json: Json,
+    private val replay: MyAddressReplay,
 ) : MyAddressWriteQueue {
 
     override suspend fun enqueue(method: String, endpoint: String, body: JsonObject, key: String) {
@@ -44,6 +45,8 @@ class OutboxMyAddressWriteQueue @Inject constructor(
     }
 
     override fun settled(): Flow<Unit> = MyAddressWriteDrain.settled(outbox.observePendingTargets(OutboxKind.SETTINGS_ACTION))
+
+    override fun refused(): Flow<MyAddressRefusal> = replay.refused
 }
 
 /**

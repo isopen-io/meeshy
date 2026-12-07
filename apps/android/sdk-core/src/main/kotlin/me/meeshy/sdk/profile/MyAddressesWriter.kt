@@ -40,7 +40,7 @@ enum class MyAddressRefusal {
     /** Douze adresses au plus. */
     LIMIT_REACHED,
 
-    /** Le serveur a refusé : la ligne est revenue comme avant. */
+    /** Le serveur a refusé (ou le compte s'est fermé) : la ligne est revenue comme avant — ou partie, si l'adresse n'existe plus. */
     REJECTED,
 }
 
@@ -63,6 +63,9 @@ fun interface MyAddressWriteQueue {
 
     /** Émet chaque fois que la file vient de rendre sa dernière écriture d'adresse (livrée ou abandonnée). */
     fun settled(): Flow<Unit> = emptyFlow()
+
+    /** Un refus définitif rendu par la passerelle AU REJEU (la douzième adresse dépassée) : l'écran encore ouvert le dit. */
+    fun refused(): Flow<MyAddressRefusal> = emptyFlow()
 }
 
 /**
@@ -76,7 +79,12 @@ fun interface MyAddressWriteQueue {
  *
  * Un geste commencé va au bout même si l'écran qui l'a lancé disparaît ([NonCancellable]) : sinon la ligne optimiste resterait
  * peinte sans être ni envoyée, ni mise en file, ni retirée. Et il appartient au compte sous lequel il a commencé
- * ([AccountTicket]) : tombé hors ligne après une déconnexion, il n'entre jamais dans la file du compte suivant.
+ * ([AccountTicket]) : tombé hors ligne après une déconnexion, il n'entre jamais dans la file du compte suivant. Un geste qui
+ * attendait le verrou pendant une bascule de compte est refusé sans appel ; chaque appel passe par [AccountFence.guard], que
+ * la fermeture du compte annule et attend — jamais une requête de A sous le jeton de B, jamais sa réponse dans le cache de B.
+ *
+ * Le 404 que la passerelle rend pour une adresse absente ne porte AUCUN code : il se lit par son statut. Supprimer une adresse
+ * déjà partie est fait ; modifier une adresse disparue la retire de la liste. Ni l'un ni l'autre ne part en file.
  */
 @Singleton
 class MyAddressesWriter @Inject constructor(
@@ -91,10 +99,21 @@ class MyAddressesWriter @Inject constructor(
     /** Émet quand l'outbox a rendu ses écritures d'adresses : la liste du serveur fait de nouveau foi. */
     val settled: Flow<Unit> get() = queue.settled()
 
+    /** Les refus définitifs rendus par la file au rejeu : à dire tant que l'écran est ouvert. */
+    val refused: Flow<MyAddressRefusal> get() = queue.refused()
+
     private suspend fun gesture(block: suspend (AccountTicket) -> MyAddressWrite): MyAddressWrite {
         val ticket = fence.currentTicket()
-        return gestures.withLock { withContext(NonCancellable) { block(ticket) } }
+        return gestures.withLock {
+            withContext(NonCancellable) {
+                if (!fence.isCurrent(ticket)) MyAddressWrite.Refused(MyAddressRefusal.REJECTED) else repository.writing { block(ticket) }
+            }
+        }
     }
+
+    /** L'appel au serveur sous le compte du geste : `null` si ce compte s'est fermé avant ou pendant l'appel. */
+    private suspend fun <T> call(ticket: AccountTicket, request: suspend () -> NetworkResult<T>): NetworkResult<T>? =
+        fence.guard(ticket) { request() }
 
     suspend fun add(draft: MyAddressDraft): MyAddressWrite = gesture { ticket ->
         val body = MyAddressBody.of(draft) ?: return@gesture MyAddressWrite.Refused(MyAddressRefusal.INVALID)
@@ -107,10 +126,11 @@ class MyAddressesWriter @Inject constructor(
             isShown = draft.isShown, clicks = 0, circle = draft.circle,
         )
         repository.put(before + provisional, epoch)
-        when (val result = apiCall { api.create(body) }) {
+        when (val result = call(ticket) { apiCall { api.create(body) } }) {
+            null -> rollback(before, epoch, limit = false)
             is NetworkResult.Success -> {
                 val served = MyAddresses.decode(listOf(result.data)).firstOrNull()
-                if (served == null) repository.refresh() else swap(pendingId, served, epoch)
+                if (served == null) fence.guard(ticket) { repository.reload(epoch) } else swap(pendingId, served, epoch)
                 MyAddressWrite.Applied
             }
             is NetworkResult.Failure -> failed(result, before, epoch, ticket) {
@@ -129,12 +149,13 @@ class MyAddressesWriter @Inject constructor(
             title = body.title, url = body.url, glyph = draft.glyph, circle = draft.circle, isShown = draft.isShown,
         )
         repository.put(before.map { if (it.id == id) edited else it }, epoch)
-        when (val result = apiCall { api.update(id, body) }) {
+        when (val result = call(ticket) { apiCall { api.update(id, body) } }) {
+            null -> rollback(before, epoch, limit = false)
             is NetworkResult.Success -> {
                 MyAddresses.decode(listOf(result.data)).firstOrNull()?.let { swap(id, it, epoch) }
                 MyAddressWrite.Applied
             }
-            is NetworkResult.Failure -> failed(result, before, epoch, ticket) {
+            is NetworkResult.Failure -> failed(result, before, epoch, ticket, gone = { gone(before, id, epoch) }) {
                 queue.enqueue("PATCH", "${ApiRoutesUsers.ME_ADDRESSES}/$id", bodyOf(body), "")
             }
         }
@@ -153,9 +174,10 @@ class MyAddressesWriter @Inject constructor(
         if (before.none { it.id == id }) return@gesture MyAddressWrite.Refused(MyAddressRefusal.REJECTED)
         val epoch = repository.epoch()
         repository.put(before.filterNot { it.id == id }, epoch)
-        when (val result = apiCall { api.delete(id) }) {
+        when (val result = call(ticket) { apiCall { api.delete(id) } }) {
+            null -> rollback(before, epoch, limit = false)
             is NetworkResult.Success -> MyAddressWrite.Applied
-            is NetworkResult.Failure -> failed(result, before, epoch, ticket, alreadyDone = result.error.httpStatus == NOT_FOUND) {
+            is NetworkResult.Failure -> failed(result, before, epoch, ticket, gone = { MyAddressWrite.Applied }) {
                 queue.enqueue("DELETE", "${ApiRoutesUsers.ME_ADDRESSES}/$id", JsonObject(emptyMap()), "")
             }
         }
@@ -169,7 +191,8 @@ class MyAddressesWriter @Inject constructor(
         val epoch = repository.epoch()
         repository.put(moved, epoch)
         val order = MyAddressOrderBody(moved.map { it.id })
-        when (val result = apiCall { api.reorder(order) }) {
+        when (val result = call(ticket) { apiCall { api.reorder(order) } }) {
+            null -> rollback(before, epoch, limit = false)
             is NetworkResult.Success -> {
                 val served = MyAddresses.decode(result.data.addresses)
                 if (served.size == moved.size) repository.put(served, epoch)
@@ -179,6 +202,12 @@ class MyAddressesWriter @Inject constructor(
                 queue.enqueue("PUT", ApiRoutesUsers.ME_ADDRESSES_ORDER, orderOf(order), "")
             }
         }
+    }
+
+    /** L'adresse n'existe plus sur le serveur : elle quitte la liste, et le geste ne se rejoue pas. */
+    private fun gone(before: List<MyAddress>, id: String, epoch: Long): MyAddressWrite {
+        repository.put(before.filterNot { it.id == id }, epoch)
+        return MyAddressWrite.Refused(MyAddressRefusal.REJECTED)
     }
 
     private fun swap(id: String, served: MyAddress, epoch: Long) {
@@ -191,21 +220,22 @@ class MyAddressesWriter @Inject constructor(
 
     /**
      * L'échec d'un appel : un échec que la file saura rejouer (réseau, 5xx) garde le geste affiché et le met en file ; un refus
-     * décidé par la passerelle remet l'instantané — sauf si l'état voulu est déjà atteint ([alreadyDone], une suppression
-     * d'une adresse déjà partie).
+     * décidé par la passerelle remet l'instantané. Un 404 sur une adresse NOMMÉE ([gone]) dit qu'elle n'existe plus : la
+     * passerelle le rend sans code, donc il se lit au statut, jamais au classifieur (qui le prendrait pour un 404 de proxy).
      */
     private suspend fun failed(
         failure: NetworkResult.Failure,
         before: List<MyAddress>,
         epoch: Long,
         ticket: AccountTicket,
-        alreadyDone: Boolean = false,
+        gone: (() -> MyAddressWrite)? = null,
         enqueue: suspend () -> Unit,
     ): MyAddressWrite {
         if (failure.error.code == LIMIT_CODE) return rollback(before, epoch, limit = true)
+        if (gone != null && failure.error.httpStatus == NOT_FOUND) return gone()
         return when (OutboxResultClassifier.classify(failure)) {
             OutboxFailureClass.Transient -> park(before, epoch) { withAccountTicket(ticket) { enqueue() } }
-            is OutboxFailureClass.Definitive -> if (alreadyDone) MyAddressWrite.Applied else rollback(before, epoch, limit = false)
+            is OutboxFailureClass.Definitive -> rollback(before, epoch, limit = false)
             is OutboxFailureClass.DailyLimit -> rollback(before, epoch, limit = false)
         }
     }

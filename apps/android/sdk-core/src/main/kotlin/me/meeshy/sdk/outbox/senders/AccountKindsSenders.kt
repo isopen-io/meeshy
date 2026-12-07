@@ -21,17 +21,20 @@ import me.meeshy.sdk.outbox.SendResult
 import me.meeshy.sdk.outbox.SettingsActionPayload
 import me.meeshy.sdk.outbox.toSendResult
 import me.meeshy.sdk.outbox.withPayload
+import me.meeshy.sdk.profile.MyAddressReplay
 import retrofit2.Retrofit
 import javax.inject.Inject
 
 /**
  * `SETTINGS_ACTION` : rejoue un réglage de compte générique (méthode, endpoint relatif, corps). Les erreurs sont classées
  * comme partout ailleurs ([toSendResult]) : un 4xx est définitif, un 5xx ou le réseau se réessaient. Une méthode inconnue
- * (ligne d'une version future) ne partira jamais : refus définitif plutôt qu'une ligne qui tourne en boucle.
+ * (ligne d'une version future) ne partira jamais : refus définitif plutôt qu'une ligne qui tourne en boucle. Les écritures de
+ * « Mes adresses » passent par leur propre lecture des réponses ([MyAddressReplay]) : 404 sans code, création rejouée, limite.
  */
 public class SettingsActionHandler @Inject constructor(
     private val settingsActionApi: SettingsActionApi,
     private val json: Json,
+    private val addresses: MyAddressReplay,
 ) : OutboxKindHandler {
 
     override suspend fun send(row: OutboxEntity): SendResult =
@@ -40,6 +43,8 @@ public class SettingsActionHandler @Inject constructor(
             val method = payload.method.uppercase()
             if (endpoint.isEmpty() || endpoint.contains("://") || method !in SUPPORTED_METHODS) {
                 SendResult.PermanentFailure("Unusable settings action $method $endpoint", unreadable = true)
+            } else if (addresses.handles(endpoint)) {
+                addresses.replay(method, endpoint, payload.body) { apiCall { dispatch(method, endpoint, payload.body) } }
             } else {
                 apiCall { dispatch(method, endpoint, payload.body) }.toSendResult()
             }

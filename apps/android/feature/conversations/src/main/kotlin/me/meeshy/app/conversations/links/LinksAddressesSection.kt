@@ -129,14 +129,14 @@ internal fun LinksAddressesSection(addresses: List<MyAddress>, actions: AddressA
             isNew = true,
             accent = accent,
             onDismiss = { dialog = AddressDialog.None },
-            onSave = { draft -> actions.save(null, draft); dialog = AddressDialog.None },
+            onSave = { draft -> actions.save(null, draft) },
         )
         is AddressDialog.Editing -> MyAddressEditorSheet(
             initial = MyAddressDraft.of(shown.address),
             isNew = false,
             accent = accent,
             onDismiss = { dialog = AddressDialog.None },
-            onSave = { draft -> actions.save(shown.address.id, draft); dialog = AddressDialog.None },
+            onSave = { draft -> actions.save(shown.address.id, draft) },
         )
         is AddressDialog.Deleting -> DeleteAddressDialog(
             address = shown.address,
