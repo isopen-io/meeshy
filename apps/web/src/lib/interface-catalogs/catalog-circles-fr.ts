@@ -278,6 +278,7 @@ const fr = {
   'map.group.label': '{count} personnes ici',
   'map.group.hint': 'Rapproche la carte',
   'map.zone.close': 'Fermer la zone',
+  'map.card.keys': '↑ ↓ : personne voisine · Échap : refermer',
   'map.self.until': 'jusqu’à {time}',
   'map.self.shown': 'Ce que je montre',
   'map.self.fixedPoint': 'Un point choisi',

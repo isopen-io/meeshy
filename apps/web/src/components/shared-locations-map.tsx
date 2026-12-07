@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useStore } from 'zustand/react';
 import { createStore } from 'zustand/vanilla';
 
@@ -24,6 +24,7 @@ import type { NearbyDeps } from '@/lib/api/nearby-publications';
 import { statusMoodsQueryOptions } from '@/lib/api/stories';
 import { publicationHref, showsDensity, zoneAt, type MapPublication, type MapZone } from '@/lib/map/publications';
 import { groupTap } from '@/lib/map/unified-map-grouping';
+import { modeOfKey } from '@/lib/map/unified-map-keys';
 import { createMapPreferences, type MapPreferencesStore } from '@/lib/map/unified-map-preferences';
 import { ZONE_PANEL_WIDTH, zonePlacement } from '@/lib/map/unified-map-zone';
 import { layerOpacities, mapNotices, railExpanded, railNeighbor, railOrder, viewersCount, type RailDirection, type UnifiedMapFocus, type UnifiedMapTouch } from '@/lib/map/unified-map-rules';
@@ -80,6 +81,8 @@ import { rowText } from './shared-locations-map-view';
  * - **Les publications** (#21566, #21598–#21600) : la densité en halos, les épingles du cadre sur une vue serrée, la
  *   liste du cadre ; les puces de type filtrent les trois. Toucher une zone ouvre la liste de ses publications — en
  *   panneau à droite quand la scène est assez large (`zonePlacement`, #22714), la carte lui cédant sa largeur.
+ * - **Au clavier** (#22715) : 1, 2 et 3 choisissent l'affichage (annoncés sur la carte), le rail et les fiches se
+ *   parcourent aux flèches ; tirées vers le bas, les fiches rendent la carte.
  * - **Moi** (#21567–#21569) : toucher ma position ouvre ma fiche ; « Ma position » (bouton flottant) est le SEUL geste
  *   qui demande l'accès, et un refus se dit dans une bannière, la carte marchant sans elle. Ouverte depuis mon profil
  *   (`?share=1`), la carte vient sur moi et la feuille de partage s'ouvre.
@@ -97,6 +100,10 @@ type ShareSheetRequest = { readonly kind: 'all' } | { readonly kind: 'one'; read
 /** Hors session : aucun partage, un magasin immobile. */
 const NO_SHARING = createStore<SharedLocationSharingState>(() => ({ roster: EMPTY_ROSTER, busy: false }));
 const REQUEST_CALM_MS = 300;
+/** Les touches d'affichage, annoncées sur la carte (`aria-keyshortcuts`). */
+const MODE_KEYS = '1 2 3';
+const isEditable = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
 const DEFAULT_VIEW: Pick<MapView, 'center' | 'zoom'> = { center: { latitude: 20, longitude: 0 }, zoom: 2 };
 
 export function SharedLocationsMap({
@@ -349,6 +356,14 @@ export function SharedLocationsMap({
       setView({ center: point, zoom: SELF_ZOOM });
     });
   };
+  /** 1, 2 et 3 choisissent l'affichage (#22715, iso ⌘1 à ⌘3 d'iOS) ; jamais dans un champ, jamais avec un modificateur. */
+  const chooseModeByKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || isEditable(event.target)) return;
+    const mode = modeOfKey(event.key);
+    if (mode === null) return;
+    event.preventDefault();
+    choices.chooseMode(mode);
+  };
   const openPublication = (publication: MapPublication): void => {
     choices.touched('publication');
     open(publicationHref(publication));
@@ -368,6 +383,7 @@ export function SharedLocationsMap({
       selectedId={selected}
       width={size.width}
       onSettle={(userId) => choose(userId, 'rail')}
+      onDismiss={deselect}
       renderCard={(userId) => {
         const location = byUser[userId];
         if (location === undefined) return null;
@@ -429,7 +445,7 @@ export function SharedLocationsMap({
     cards
   );
   return (
-    <div ref={measured.ref} className="relative flex h-full w-full">
+    <div ref={measured.ref} className="relative flex h-full w-full" onKeyDown={chooseModeByKey}>
       <div className="relative h-full min-w-0 flex-1">
         <SharedLocationsMapView
           language={language}
@@ -446,6 +462,7 @@ export function SharedLocationsMap({
           talkie={mapTalkie.talkie}
           onSelect={(userId) => choose(userId, 'person')}
           onGroup={openGroup}
+          keyShortcuts={MODE_KEYS}
           rail={
             entries.length > 1 ? (
               <UnifiedMapRail

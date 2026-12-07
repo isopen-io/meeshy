@@ -276,6 +276,7 @@ const es = {
   'map.group.label': '{count} personas aquí',
   'map.group.hint': 'Acerca el mapa',
   'map.zone.close': 'Cerrar la zona',
+  'map.card.keys': '↑ ↓: persona contigua · Esc: cerrar',
   'map.self.until': 'hasta las {time}',
   'map.self.shown': 'Lo que muestro',
   'map.self.fixedPoint': 'Un punto elegido',

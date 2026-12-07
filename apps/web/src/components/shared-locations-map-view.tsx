@@ -117,6 +117,8 @@ export type SharedLocationsMapViewProps = {
   readonly now?: number;
   /** Au-delà de 30 épingles à l'écran, toucher la pastille d'un groupe (#22713) ; absent, la carte ne regroupe pas. */
   readonly onGroup?: (ids: readonly string[]) => void;
+  /** Les touches que l'hôte écoute sur la carte, annoncées au lecteur d'écran (`aria-keyshortcuts`, #22715). */
+  readonly keyShortcuts?: string;
 };
 
 /** Au-delà de ce déplacement, le geste est un glisser, jamais un toucher. */
@@ -396,6 +398,7 @@ export function SharedLocationsMapView({
   offline = false,
   now = Date.now(),
   onGroup,
+  keyShortcuts,
 }: SharedLocationsMapViewProps) {
   const t = (key: PlainKey): string => translateCircles(language, key);
   const drag = useRef<{ readonly x: number; readonly y: number } | null>(null);
@@ -439,6 +442,7 @@ export function SharedLocationsMapView({
         role="application"
         tabIndex={0}
         aria-label={t('positions.map.a11y')}
+        aria-keyshortcuts={keyShortcuts}
         onKeyDown={onKeyDown}
         onPointerDown={(event) => {
           drag.current = { x: event.clientX, y: event.clientY };

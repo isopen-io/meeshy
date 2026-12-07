@@ -276,6 +276,7 @@ const ar = {
   'map.group.label': '{count} أشخاص هنا',
   'map.group.hint': 'يقرّب الخريطة',
   'map.zone.close': 'إغلاق المنطقة',
+  'map.card.keys': '↑ ↓: الشخص المجاور · Esc: إغلاق',
   'map.self.until': 'حتى {time}',
   'map.self.shown': 'ما أُظهره',
   'map.self.fixedPoint': 'نقطة مختارة',
