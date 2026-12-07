@@ -37,11 +37,13 @@
     <string name="chat_action_save_media">Salvar</string>
     <string name="chat_action_share">Compartilhar</string>
     <string name="chat_action_share_file">Compartilhar</string>
-    <string name="chat_action_star">Estrela</string>
+    <string name="chat_action_star">Favorito</string>
     <string name="chat_action_thread">Discussão</string>
     <string name="chat_action_transcription">Transcrição</string>
     <string name="chat_action_translate">Traduzir</string>
     <string name="chat_action_unpin">Desafixar</string>
+    <string name="chat_action_unstar">Remover dos favoritos</string>
+    <string name="chat_action_views">Quem viu</string>
     <string name="chat_back">Voltar</string>
     <string name="chat_call_audio">Chamada de áudio</string>
     <string name="chat_call_rejoin">Reingressar</string>
@@ -177,12 +179,10 @@
     <string name="composer_a11y_selectedState">Selecionado</string>
     <string name="composer_attach_camera">Câmera</string>
     <string name="composer_attach_contact">Contato</string>
-    <string name="composer_attach_emoji">Emoji</string>
     <string name="composer_attach_file_tile">Arquivo</string>
     <string name="composer_attach_location">Localização</string>
     <string name="composer_attach_photo">Fotos</string>
     <string name="composer_attach_sticker">Figurinha</string>
-    <string name="composer_attach_voice">Voz</string>
     <string name="composer_chip_kind_location">LOCAL</string>
     <string name="composer_drop_unnamedItem">item sem nome</string>
     <string name="composer_recent_accessDenied">Acesso às fotos negado</string>
@@ -603,6 +603,7 @@
     <string name="message_detail_views_read_all">Lido por todos</string>
     <string name="message_detail_views_read_empty">Ninguém leu esta mensagem</string>
     <string name="message_detail_views_sent">Enviado</string>
+    <string name="message_menu_more">Mais…</string>
     <string name="message_translation_e2ee_serverRefused">Criptografada de ponta a ponta: traduzida no seu aparelho, nunca pelo servidor.</string>
     <string name="participant_profile_capabilities">Nesta conversa</string>
     <string name="participant_profile_entry_link_expires">Expira a</string>

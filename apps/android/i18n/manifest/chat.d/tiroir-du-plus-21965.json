@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "composer.drawer.tab.recents", "androidName": "composer_drawer_tab_recents", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.drawer.tab.emoji", "androidName": "composer_drawer_tab_emoji", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.drawer.tab.plus", "androidName": "composer_drawer_tab_plus", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.a11y.drawerTabs", "androidName": "composer_drawer_tabs", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.a11y.plusBadgeCount", "androidName": "composer_plus_badge_count", "status": "candidate" }
+      ]
+    }
+  }
+}

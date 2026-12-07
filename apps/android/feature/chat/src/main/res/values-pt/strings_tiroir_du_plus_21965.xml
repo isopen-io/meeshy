@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_drawer_tab_recents">Recentes</string>
+    <string name="composer_drawer_tab_emoji">Emoji</string>
+    <string name="composer_drawer_tab_plus">Mais</string>
+    <string name="composer_drawer_tabs">Abas da gaveta</string>
+    <plurals name="composer_plus_badge_count">
+        <item quantity="one">%1$d anexo</item>
+        <item quantity="many">%1$d anexos</item>
+        <item quantity="other">%1$d anexos</item>
+    </plurals>
+</resources>

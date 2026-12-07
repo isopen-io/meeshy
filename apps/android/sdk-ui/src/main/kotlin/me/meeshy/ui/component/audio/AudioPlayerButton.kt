@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -88,7 +89,6 @@ public fun AudioPlayerButton(
                 onClick = { if (availability is AudioAvailability.NeedsDownload) onDownload() else onPlayPause() },
                 size = size,
                 tint = accent,
-                glyphTint = Color.White,
                 enabled = availability !is AudioAvailability.Downloading,
             ) { glyphSize ->
                 QuietAnimatedContent(
@@ -145,9 +145,10 @@ private fun ButtonGlyph(glyph: AudioButtonGlyph, availability: AudioAvailability
         AudioButtonGlyph.Downloading -> {
             val progress = (availability as? AudioAvailability.Downloading)?.progress ?: 0.0
             if (progress > 0) {
+                val ink = LocalContentColor.current
                 Canvas(Modifier.size(size * 0.5f).decorative()) {
                     drawArc(
-                        color = Color.White,
+                        color = ink,
                         startAngle = AudioProgressRing.START_DEGREES,
                         sweepAngle = AudioProgressRing.sweepDegrees(progress),
                         useCenter = false,
@@ -165,7 +166,7 @@ private fun ButtonGlyph(glyph: AudioButtonGlyph, availability: AudioAvailability
 private fun Spinner() {
     CircularProgressIndicator(
         modifier = Modifier.size(14.dp).decorative(),
-        color = Color.White,
+        color = LocalContentColor.current,
         strokeWidth = 2.dp,
     )
 }

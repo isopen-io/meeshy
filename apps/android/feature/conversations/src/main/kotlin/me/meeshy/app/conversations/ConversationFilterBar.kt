@@ -1,8 +1,7 @@
 package me.meeshy.app.conversations
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,11 +17,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -33,6 +34,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.ConversationFilter
@@ -93,6 +95,23 @@ internal fun filterChipStyle(accent: Color, isSelected: Boolean, isDark: Boolean
         )
     }
 
+/**
+ * Le style à un AVANCEMENT de sélection : 0 = au repos, 1 = sélectionnée. Une seule fraction anime les quatre valeurs,
+ * au lieu de quatre animations par puce (#22566).
+ */
+internal fun filterChipStyleAt(accent: Color, selection: Float, isDark: Boolean): FilterChipStyle {
+    val resting = filterChipStyle(accent, isSelected = false, isDark = isDark)
+    val selected = filterChipStyle(accent, isSelected = true, isDark = isDark)
+    if (selection <= 0f) return resting
+    if (selection >= 1f) return selected
+    return FilterChipStyle(
+        fill = lerp(resting.fill, selected.fill, selection),
+        label = lerp(resting.label, selected.label, selection),
+        border = lerp(resting.border, selected.border, selection),
+        borderWidth = lerp(resting.borderWidth, selected.borderWidth, selection),
+    )
+}
+
 internal val SELECTED_BORDER: Dp = 2.5.dp
 internal val RESTING_BORDER: Dp = 1.dp
 
@@ -103,17 +122,13 @@ private fun ConversationFilterChip(
     isSelected: Boolean,
     onToggle: () -> Unit,
 ) {
-    val style = filterChipStyle(hexColor(colorHex), isSelected, isSystemInDarkTheme())
     val haptics = rememberMeeshyHaptics()
-    val reduceMotion = LocalReduceMotion.current
-    val fill by animateColorAsState(style.fill, MeeshyMotion.spec(MeeshyMotionToken.Morph, reduceMotion), label = "filterChipFill")
-    val label by animateColorAsState(style.label, MeeshyMotion.spec(MeeshyMotionToken.Morph, reduceMotion), label = "filterChipLabel")
-    val border by animateColorAsState(style.border, MeeshyMotion.spec(MeeshyMotionToken.Morph, reduceMotion), label = "filterChipBorderColor")
-    val borderWidth by animateDpAsState(
-        targetValue = style.borderWidth,
-        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Morph, reduceMotion),
-        label = "filterChipBorder",
-    )
+    val selection = chipSelection(isSelected)
+    val style = filterChipStyleAt(hexColor(colorHex), selection, isSystemInDarkTheme())
+    val fill = style.fill
+    val label = style.label
+    val border = style.border
+    val borderWidth = style.borderWidth
     val hint = stringResource(R.string.conversations_filter_hint)
     val state = stringResource(
         if (isSelected) R.string.conversations_filter_state_selected else R.string.conversations_filter_state_unselected,
@@ -151,6 +166,25 @@ private fun ConversationFilterChip(
             )
         }
     }
+}
+
+/**
+ * L'avancement de la sélection d'une puce. Tant que la sélection n'a pas changé depuis la composition, la puce ne
+ * crée AUCUNE animation : neuf puces recomposées au retour sur la liste ne paient plus trente-six `animate*AsState`
+ * (trace S8, #22566). Au premier changement, une seule animation naît, depuis l'état d'origine.
+ */
+@Composable
+private fun chipSelection(isSelected: Boolean): Float {
+    val initial = remember { isSelected }
+    val moved = remember { BooleanArray(1) }
+    if (isSelected != initial) moved[0] = true
+    if (!moved[0]) return if (isSelected) 1f else 0f
+    val reduceMotion = LocalReduceMotion.current
+    val fraction = remember { Animatable(if (initial) 1f else 0f) }
+    LaunchedEffect(isSelected) {
+        fraction.animateTo(if (isSelected) 1f else 0f, MeeshyMotion.spec(MeeshyMotionToken.Morph, reduceMotion))
+    }
+    return fraction.value
 }
 
 @StringRes
