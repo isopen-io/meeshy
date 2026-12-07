@@ -1,4 +1,4 @@
-# L'image d'aperçu d'une personne se compose au niveau Public, derrière le drapeau de la carte nommée (#19396)
+## L'image d'aperçu d'une personne se compose au niveau Public, derrière le drapeau de la carte nommée (#19396)
 
 Chantier #18857, planche `Apercu-Lien.dc.html` § 1 et § 4.
 
