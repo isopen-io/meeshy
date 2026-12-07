@@ -130,4 +130,28 @@ final class UnifiedMapCardRowModelTests: XCTestCase {
         XCTAssertFalse(UnifiedMapCardRow.dismisses(translationX: 0, translationY: 20))
         XCTAssertFalse(UnifiedMapCardRow.dismisses(translationX: 0, translationY: -90))
     }
+
+    // MARK: - Un glissement suit le doigt et s'annule jusqu'aux trois quarts (directive gestes progressifs)
+
+    func test_pull_followsTheFingerDownward() {
+        XCTAssertEqual(UnifiedMapPull.offset(translationX: 4, translationY: 30), 30)
+    }
+
+    func test_pull_horizontalOrUpward_doesNotMove() {
+        XCTAssertEqual(UnifiedMapPull.offset(translationX: 120, translationY: 40), 0, "un balayage de la rangée")
+        XCTAssertEqual(UnifiedMapPull.offset(translationX: 0, translationY: -40), 0)
+    }
+
+    func test_pull_releasedBeforeThreeQuarters_isCancelled() {
+        XCTAssertFalse(UnifiedMapPull.commits(offset: UnifiedMapPull.travel * 0.7))
+    }
+
+    func test_pull_releasedPastThreeQuarters_commits() {
+        XCTAssertTrue(UnifiedMapPull.commits(offset: UnifiedMapPull.travel * 0.8))
+    }
+
+    func test_pull_progress_isBoundedBetweenNothingAndAll() {
+        XCTAssertEqual(UnifiedMapPull.progress(offset: 0), 0)
+        XCTAssertEqual(UnifiedMapPull.progress(offset: UnifiedMapPull.travel * 3), 1)
+    }
 }
