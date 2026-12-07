@@ -20,6 +20,11 @@ final class BatteryAskCenterTests: XCTestCase {
         let rest: MockBatteryService
         let store: BatteryStateStore
         let feed: CloseOneAnnouncerSpy
+        let notices: NoticeSpy
+    }
+
+    private final class NoticeSpy {
+        var said: [String] = []
     }
 
     private func makeSUT(report: BatteryReport? = BatteryReport(level: 64, charging: false, lowPower: true,
@@ -28,13 +33,15 @@ final class BatteryAskCenterTests: XCTestCase {
         let rest = MockBatteryService()
         let store = BatteryStateStore(persistence: MemoryBatteryStatePersistence())
         let feed = CloseOneAnnouncerSpy()
+        let notices = NoticeSpy()
         let now = self.now
         let sut = BatteryAskCenter(
             sender: sender, rest: rest, ownReport: { report }, store: store, announcer: feed,
             viewerId: { "me" }, displayName: { $0 == "peer" ? "Awa" : nil }, now: { now },
+            notice: { notices.said.append($0) },
             asked: Empty().eraseToAnyPublisher(), answered: Empty().eraseToAnyPublisher()
         )
-        return Rig(sut: sut, sender: sender, rest: rest, store: store, feed: feed)
+        return Rig(sut: sut, sender: sender, rest: rest, store: store, feed: feed, notices: notices)
     }
 
     private func asked(from askerId: String = "peer", at: Date? = nil, battery: BatteryAskBattery? = nil) -> BatteryAsked {
@@ -164,6 +171,96 @@ final class BatteryAskCenterTests: XCTestCase {
 
         XCTAssertEqual(rig.sut.pending?.asker.name, BatteryAnnouncementWording.someoneClose)
         XCTAssertEqual(rig.sut.pending?.askerBattery?.level, 40)
+    }
+
+    func test_receiveAnswered_survivesAnEpisodeResync() async {
+        let rig = makeSUT()
+        await rig.sut.receive(BatteryAskAnswered(askId: askId, userId: "peer", answer: .yes,
+                                                 battery: BatteryAskBattery(level: 64, charging: true, measuredAt: Date()),
+                                                 answeredAt: Date()))
+
+        rig.store.reconcile(with: [])
+
+        XCTAssertEqual(rig.store.state(for: "peer")?.level, 64)
+    }
+
+    // MARK: - La ligne de la liste des notifications
+
+    func test_open_liveAskFromTheList_presentsTheSheet() async {
+        let rig = makeSUT()
+
+        await rig.sut.open(asked(at: now.addingTimeInterval(-60), battery: BatteryAskBattery(level: 30, charging: false,
+                                                                                               measuredAt: now)))
+
+        XCTAssertEqual(rig.sut.pending?.askId, askId)
+        XCTAssertEqual(rig.sut.pending?.askerBattery?.level, 30)
+        XCTAssertTrue(rig.notices.said.isEmpty)
+    }
+
+    func test_open_expiredAskFromTheList_saysItNoLongerExists_andPresentsNothing() async {
+        let rig = makeSUT()
+
+        await rig.sut.open(asked(at: now.addingTimeInterval(-BatteryContract.askTtl - 1)))
+
+        XCTAssertNil(rig.sut.pending)
+        XCTAssertEqual(rig.notices.said, [BatteryAskWording.gone])
+    }
+
+    func test_goneWording_saysTheAskNoLongerExists() {
+        XCTAssertEqual(BatteryAskWording.notice(for: BatteryAskAnswerOutcome.gone), BatteryAskWording.gone)
+        XCTAssertTrue(BatteryAskWording.closesTheAsk(.gone))
+    }
+
+    private func listRowJSON(askId: String?) -> String {
+        let askField = askId.map { #","askId":"\#($0)""# } ?? ""
+        return """
+        {"id":"n1","userId":"me","type":"device_battery_ask","title":"Awa demande si tu as la charge","content":"…",
+         "actor":{"id":"0000000000000000000000a1","username":"awa","displayName":"Awa","avatar":null},
+         "metadata":{"action":"view_profile","userId":"0000000000000000000000a1","batteryKind":"ask","level":42,"charging":true\(askField)},
+         "state":{"isRead":false,"readAt":null,"createdAt":"2026-12-06T10:00:00.000Z"}}
+        """
+    }
+
+    func test_listTap_opensTheAskSheet_notTheAskersProfile() throws {
+        let router = Router(surfaces: PresentedSurfaceRegistry(), surfaceHandoff: .zero)
+        var opened: [BatteryAsked] = []
+        let navigator = RootNotificationNavigator(
+            router: router, conversationOpener: RootConversationOpener(router: router, knownConversations: { [] }),
+            openBatteryAsk: { opened.append($0) }
+        )
+        let row = try JSONDecoder().decode(APINotification.self, from: Data(listRowJSON(askId: askId).utf8))
+
+        navigator.navigateFromNotification(RootView.NotificationNavContext(from: row))
+
+        XCTAssertEqual(opened.map(\.askId), [askId])
+        XCTAssertEqual(opened.first?.asker.name, "Awa")
+        XCTAssertEqual(opened.first?.askerBattery?.level, 42)
+        XCTAssertNil(router.deepLinkProfileUser)
+    }
+
+    func test_listTap_rowWithoutAskId_fallsBackToTheProfile() throws {
+        let router = Router(surfaces: PresentedSurfaceRegistry(), surfaceHandoff: .zero)
+        var opened = 0
+        let navigator = RootNotificationNavigator(
+            router: router, conversationOpener: RootConversationOpener(router: router, knownConversations: { [] }),
+            openBatteryAsk: { _ in opened += 1 }
+        )
+        let row = try JSONDecoder().decode(APINotification.self, from: Data(listRowJSON(askId: nil).utf8))
+
+        navigator.navigateFromNotification(RootView.NotificationNavContext(from: row))
+
+        XCTAssertEqual(opened, 0)
+        XCTAssertEqual(router.deepLinkProfileUser?.userId, "0000000000000000000000a1")
+    }
+
+    func test_iPadNavigator_opensTheAskSheetToo() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Views/iPadRootView+Navigation.swift")
+        let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        let branch = try XCTUnwrap(source.components(separatedBy: ".deviceBatteryAsk,").dropFirst().first,
+                                   "l'iPad ne route pas « Tu as la charge ? »")
+        XCTAssertTrue(branch.prefix(240).contains("if let ask = ctx.batteryAsk { RootNotificationNavigator.openLiveBatteryAsk(ask) }"))
     }
 
     // MARK: - La notification

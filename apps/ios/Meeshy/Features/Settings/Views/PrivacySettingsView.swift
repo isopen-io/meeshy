@@ -138,7 +138,7 @@ struct PrivacySettingsView: View {
                     id: "attachCity", icon: "building.2.fill",
                     title: String(localized: "settings.privacy.attach_city", defaultValue: "Joindre ma ville à mes publications", bundle: .main),
                     color: MeeshyColors.tileTealHex, keyPath: \.attachCityToPublications,
-                    summary: String(localized: "settings.privacy.attach_city.summary", defaultValue: "Seule la ville part, jamais votre position précise, et seulement si l'accès à la position est déjà accordé.", bundle: .main)
+                    summary: String(localized: "settings.privacy.attach_city.summary", defaultValue: "Seule la ville part, jamais votre position précise.", bundle: .main)
                 ),
             ]
         )
