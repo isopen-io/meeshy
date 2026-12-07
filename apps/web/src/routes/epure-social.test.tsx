@@ -18,7 +18,8 @@ import { CommunitiesEmpty, CommunityConversationsEmpty, CommunityConversationsSe
 import { CommunityStats } from './community-detail-parts';
 import { MemberRow } from './community-members-parts';
 import { CommunityPostsEmpty } from './community-posts';
-import { DiscoverEmpty, DiscoverHeader, ReceivedRequestRow } from './discover-parts';
+import { DiscoverEmpty, DiscoverHeader } from './discover-parts';
+import { FriendRequestRow } from './friend-request-row';
 import { FeedEmpty } from './feed';
 import { NotificationCategoryRail, NotificationsEmpty } from './notifications';
 import { LanguagesSection } from './profile-sections';
@@ -255,10 +256,10 @@ describe('/discover', () => {
       receiver: null,
     } as const;
     const withMessage = renderToStaticMarkup(
-      <ReceivedRequestRow language="fr" request={{ ...base, message: 'Salut, c’est Ada' }} now={new Date('2026-11-14T10:00:00.000Z')} onAccept={() => undefined} onReject={() => undefined} />,
+      <FriendRequestRow language="fr" request={{ ...base, message: 'Salut, c’est Ada' }} bucket="received" now={new Date('2026-11-14T10:00:00.000Z')} caption={null} handlers={{ onAccept: () => undefined, onReject: () => undefined, onCancel: () => undefined }} />,
     );
     const without = renderToStaticMarkup(
-      <ReceivedRequestRow language="fr" request={{ ...base, message: null }} now={new Date('2026-11-14T10:00:00.000Z')} onAccept={() => undefined} onReject={() => undefined} />,
+      <FriendRequestRow language="fr" request={{ ...base, message: null }} bucket="received" now={new Date('2026-11-14T10:00:00.000Z')} caption={null} handlers={{ onAccept: () => undefined, onReject: () => undefined, onCancel: () => undefined }} />,
     );
     expect(seen(withMessage)).toContain('Salut, c’est Ada');
     expect(without).not.toContain('data-request-message');

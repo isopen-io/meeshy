@@ -5,6 +5,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 
+import { apiDeps } from '@/lib/api/deps';
+import type { FriendActionDeps } from '@/lib/api/friend-actions';
 import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
 import { FRIENDS_QUERY_PREFIX, friendRequestsQueryKey, type FriendRequestsData, type PersonSummary } from '@/lib/api/friend-requests';
 import { VIEWER_ID } from '@/lib/api/fixtures-viewer-id';
@@ -43,6 +45,7 @@ afterAll(async () => {
 });
 
 const noop = () => undefined;
+const deps: FriendActionDeps = { ...apiDeps, queryClient: appQueryClient, isOnline: () => true, viewerId: () => null };
 const person = (id: string, displayName: string): PersonSummary => ({ id, username: id.replace('u-', ''), displayName, avatar: null });
 const lina: MyFriend = { person: person('u-lina', 'Lina Haddad'), level: 'CLOSE' };
 const bruno: MyFriend = { person: person('u-bruno', 'Bruno'), level: null };
@@ -57,11 +60,13 @@ const render = (overrides: Partial<MyFriendsBodyProps> = {}): string =>
       query=""
       searching={false}
       onRetry={noop}
-      onOpen={noop}
       onWrite={noop}
       writingId={null}
-      renameLabel="Renommer"
-      onRename={noop}
+      viewerId={null}
+      now={new Date('2026-12-06T12:00:00.000Z')}
+      frame={{ current: null }}
+      deps={deps}
+      announce={noop}
       {...overrides}
     />,
   );
@@ -101,47 +106,53 @@ describe('les états dessinés', () => {
 });
 
 describe('la liste « Sur Meeshy »', () => {
-  test('une seule section, titrée et comptée, une liste nommée, une ligne par ami ; aucun rail', () => {
+  test('une seule section, titrée et comptée, une liste nommée, une ligne par ami, dans l’ordre de l’alphabet (C3) ; aucun rail', () => {
     const html = render();
     expect(html).toContain('data-my-friends-section="on-meeshy"');
     expect(html).toMatch(/<ul[^>]*data-my-friends-list[^>]*aria-label="Sur Meeshy"/);
-    expect([...html.matchAll(/data-my-friend="([^"]+)"/g)].map((m) => m[1])).toEqual(['u-lina', 'u-bruno']);
+    expect([...html.matchAll(/data-my-friend="([^"]+)"/g)].map((m) => m[1])).toEqual(['u-bruno', 'u-lina']);
     expect(html).not.toContain('data-kit-chip-row');
     expect(html).not.toContain('role="tablist"');
   });
 
-  test('la ligne dit le nom, le niveau du lien et la présence, et ouvre le profil', () => {
+  test('chaque ligne est celle d’un ami (A1–A9, #22495) : elle dit le nom, le cercle et la présence, sans écrire « En ligne »', () => {
     const html = render();
-    expect(html).toContain('aria-label="Lina Haddad, Proche, en ligne, @lina"');
-    expect(html).toContain('aria-label="Bruno, @bruno"');
+    expect(html).toContain('aria-label="Lina Haddad, cercle Proche, en ligne"');
+    expect(html).toContain('aria-label="Bruno"');
+    expect(html).toContain('data-friend-row="u-lina"');
     expect(html).toContain('data-level="CLOSE"');
     expect(html).toContain('data-presence-word="online"');
     expect(html).toContain('data-presence="online"');
+    expect(html).toContain('data-avatar-circle="CLOSE"');
+    expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/en ligne/i);
+  });
+
+  test('les amis rangés sous leur lettre (C3) ; trop peu pour défiler, pas d’index A…Z (C4)', () => {
+    const html = render();
+    expect([...html.matchAll(/data-alpha-letter="([^"]+)"/g)].map((m) => m[1])).toEqual(['B', 'L']);
+    expect(html).not.toContain('data-alpha-index');
   });
 
   test('« Écrire » est un bouton nommé par la personne', () => {
     const html = render();
     expect(html).toContain('aria-label="Écrire à Lina Haddad"');
-    expect(html).toContain('data-my-friend-write="u-bruno"');
+    expect(html).toContain('data-friend-write="u-bruno"');
   });
 
   test('pendant l’ouverture de sa conversation, « Écrire » de cette ligne seule montre l’attente', () => {
     const html = render({ writingId: 'u-lina' });
-    const lina = html.match(/<button[^>]*data-my-friend-write="u-lina"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
-    const bruno = html.match(/<button[^>]*data-my-friend-write="u-bruno"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+    const lina = html.match(/<button[^>]*data-friend-write="u-lina"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+    const bruno = html.match(/<button[^>]*data-friend-write="u-bruno"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
     expect(lina).toContain('aria-busy="true"');
     expect(lina).toContain('data-kit-progress-ring');
     expect(bruno).not.toContain('aria-busy');
     expect(bruno).not.toContain('data-kit-progress-ring');
   });
 
-  test('chaque ligne offre « Renommer », nommé, sans contrôle de plus au repos', () => {
+  test('« Renommer » a quitté la ligne pour l’aperçu (B2) : au repos, la ligne n’offre que « Écrire »', () => {
     const html = render();
-    expect(html.match(/<button[^>]*data-kit-person-action[^>]*aria-label="Renommer"/g)?.length).toBe(2);
-  });
-
-  test('sans le catalogue des cercles, pas de « Renommer »', () => {
-    expect(render({ renameLabel: null })).not.toContain('aria-label="Renommer"');
+    expect(html).not.toContain('aria-label="Renommer"');
+    expect(html).not.toContain('data-kit-person-action');
   });
 
   test('en arabe, les mots viennent du catalogue arabe', () => {
@@ -213,16 +224,23 @@ describe('l’écran monté', () => {
     await ouvrir('/discover/friends');
     await attendre(() => friendIds().length > 0);
     await act(async () => {
-      (container.querySelector('[data-my-friend="u-bruno"] [data-kit-person-hit]') as HTMLButtonElement).click();
+      (container.querySelector('[data-my-friend="u-bruno"] [data-friend-row-hit]') as HTMLButtonElement).click();
     });
     expect(window.location.pathname).toBe('/u/bruno.laurent');
   });
 
-  test('« Renommer » ouvre le dialogue de renommage sur le nom affiché', async () => {
+  test('le clic droit ouvre l’aperçu (B1–B2) ; son « Renommer » ouvre le dialogue de renommage sur le nom affiché', async () => {
     await ouvrir('/discover/friends');
     await attendre(() => friendIds().length > 0);
     await act(async () => {
-      (container.querySelector('[data-my-friend="u-bruno"] [data-kit-person-action][aria-label="Renommer"]') as HTMLButtonElement).click();
+      container.querySelector('[data-my-friend="u-bruno"] [data-friend-row]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    });
+    await attendre(() => document.querySelector('[data-friend-preview] [data-friend-menu-item="rename"]') !== null);
+    const items = [...document.querySelectorAll('[data-friend-preview] [data-friend-menu-item]')].map((el) => el.getAttribute('data-friend-menu-item'));
+    expect(items[0]).toBe('profile');
+    expect(items.at(-1)).toBe('block');
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-friend-preview] [data-friend-menu-item="rename"]')?.click();
     });
     await attendre(() => document.querySelector('[data-contact-rename-dialog]') !== null);
     const field = document.querySelector<HTMLInputElement>('[data-contact-rename-dialog] input');

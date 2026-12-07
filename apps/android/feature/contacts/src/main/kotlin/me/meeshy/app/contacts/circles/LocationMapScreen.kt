@@ -67,6 +67,7 @@ import me.meeshy.ui.component.kit.MeeshyBadgeContent
 import me.meeshy.ui.component.kit.MeeshyBadgeLeading
 import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.component.kit.MeeshyBadgeSurface
+import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import me.meeshy.ui.component.kit.MeeshyMapPin
 import me.meeshy.ui.component.kit.MeeshyMapPinPrecision
 import me.meeshy.ui.component.kit.MeeshyMapPinRecipe
@@ -86,13 +87,6 @@ private const val PIN_AVATAR_DP = 50
 /** Deux épingles plus proches que l’épingle choisie, plus une marge, s’écartent en éventail (iso iOS `selectedDiameter + 4`). */
 private const val FAN_DISTANCE_DP: Double = MeeshyMapPinRecipe.SELECTED_DP + 4.0
 
-/** Ce que l'hôte de la fiche sait faire pour la personne regardée ; une action absente n'est pas offerte. */
-internal data class LocationMapActions(
-    val onShareMine: (() -> Unit)? = null,
-    val onWrite: (() -> Unit)? = null,
-    val onCall: (() -> Unit)? = null,
-)
-
 /**
  * LA CARTE COMME ACTION (#18890, planches Carte-Personne et Carte-Proches), en plein écran. Avec [focusUserId], l'avatar de
  * la personne quitte la fiche et devient l'épingle (K29 puis K36) pendant que la fiche devient la feuille basse (K15) ; sans
@@ -107,7 +101,10 @@ fun LocationMapDialog(
     onWrite: (() -> Unit)? = null,
     onCall: (() -> Unit)? = null,
     opensSharing: Boolean = false,
+    talkie: (@Composable (MeeshyLabeledActionSize) -> Unit)? = null,
+    bring: (@Composable (MeeshyLabeledActionSize) -> Unit)? = null,
 ) {
+    val focused = LocationMapActions(onShareMine, onWrite, onCall, talkie, bring)
     MeeshyCoverDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -117,7 +114,7 @@ fun LocationMapDialog(
                 focusUserId = focusUserId,
                 displayName = displayName,
                 onClose = { dismiss() },
-                actions = LocationMapActions(onShareMine, onWrite, onCall),
+                actionsFor = { userId -> focused.takeIf { focusUserId != null && userId == focusUserId } },
                 initialPanel = OwnLocationPanel.atOpening(focusUserId, opensSharing),
             )
         }
@@ -130,7 +127,7 @@ internal fun LocationMapScreen(
     focusUserId: String?,
     displayName: String?,
     onClose: () -> Unit,
-    actions: LocationMapActions,
+    actionsFor: (String?) -> LocationMapActions?,
     initialPanel: OwnLocationPanel? = null,
     viewModel: SharedLocationsMapViewModel = hiltViewModel(),
     publications: MapPublicationsViewModel = hiltViewModel(),
@@ -164,6 +161,7 @@ internal fun LocationMapScreen(
     }
     var style by rememberSaveable { mutableStateOf(SharedMapStyle.STANDARD) }
     val context = LocalContext.current
+    val enableLocation: () -> Unit = { if (me.access == OwnMapAccess.REFUSED) openAppSettings(context) else askForAccess() }
     val selected = pins.firstOrNull { it.userId == selectedId }
     val plan = remember(pins, focusUserId, selectedId) { LocationMapStagePlan.of(pins, focusUserId, selectedId) }
     var flight by remember { mutableStateOf<LocationMapFlight?>(null) }
@@ -246,7 +244,7 @@ internal fun LocationMapScreen(
                         onShare = { panel = OwnLocationPanel.SHARE },
                         onStopAll = { mine.viewers.forEach { own.stop(it.userId) } },
                         onSettings = { panel = OwnLocationPanel.SETTINGS },
-                        onEnable = { if (me.access == OwnMapAccess.REFUSED) openAppSettings(context) else askForAccess() },
+                        onEnable = enableLocation,
                         onViewer = { panel = OwnLocationPanel.SHARE },
                         onFold = { panel = null },
                     ),
@@ -261,8 +259,12 @@ internal fun LocationMapScreen(
                 displayName = displayName,
                 selected = selected,
                 updatedAtMillis = selected?.let { updatedAt[it.userId] },
-                actions = actions,
+                own = me.point,
+                actions = selected?.let { personCardActions(it, actionsFor(it.userId), onClose) }
+                    ?: actionsFor(focusUserId)
+                    ?: LocationMapActions(),
                 onDirections = { openDirections(context, it) },
+                onAuthorizeLocation = if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
                 onClose = onClose,
             )
         }

@@ -1,0 +1,57 @@
+package me.meeshy.app.contacts.circles
+
+import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import org.junit.Test
+
+/** La fiche d'une personne sur la carte reprend l'ordre d'iOS (#22517) : Appeler · Écrire · Talkie · Bring, le reste derrière ⋯. */
+class PersonCardLayoutTest {
+    private val tile: PersonCardTile = {}
+
+    @Test
+    fun `sous le pouce, Appeler vient avant Ecrire, puis Talkie et Bring`() {
+        val layout = PersonCardLayout.of(LocationMapActions(onWrite = {}, onCall = {}, talkie = tile, bring = tile))
+
+        assertThat(layout.actions)
+            .containsExactly(PersonCardAction.CALL, PersonCardAction.WRITE, PersonCardAction.TALKIE, PersonCardAction.BRING)
+            .inOrder()
+    }
+
+    @Test
+    fun `une action que l hote n offre pas est absente, jamais grisee`() {
+        val layout = PersonCardLayout.of(LocationMapActions(onWrite = {}))
+
+        assertThat(layout.actions).containsExactly(PersonCardAction.WRITE)
+    }
+
+    @Test
+    fun `Itineraire vit toujours derriere le menu, Partager la mienne seulement si l hote l offre`() {
+        assertThat(PersonCardLayout.of(LocationMapActions()).more).containsExactly(PersonCardMore.DIRECTIONS)
+        assertThat(PersonCardLayout.of(LocationMapActions(onShareMine = {})).more)
+            .containsExactly(PersonCardMore.DIRECTIONS, PersonCardMore.SHARE_MINE)
+            .inOrder()
+    }
+
+    @Test
+    fun `Itineraire et Partager la mienne ne sont jamais sous le pouce`() {
+        val layout = PersonCardLayout.of(LocationMapActions(onShareMine = {}, onWrite = {}, onCall = {}))
+
+        assertThat(layout.actions).containsExactly(PersonCardAction.CALL, PersonCardAction.WRITE).inOrder()
+    }
+
+    @Test
+    fun `la distance est approximative des que la position servie est floue`() {
+        assertThat(PersonCardLayout.distance(1_200.0, SharedLocationPrecision.EXACT, canAuthorize = true))
+            .isEqualTo(PersonCardDistance.Known(1_200.0, isApproximate = false))
+        assertThat(PersonCardLayout.distance(1_200.0, SharedLocationPrecision.CITY, canAuthorize = true))
+            .isEqualTo(PersonCardDistance.Known(1_200.0, isApproximate = true))
+    }
+
+    @Test
+    fun `sans ma position, la distance invite a l autoriser, et se tait si l hote ne sait pas la demander`() {
+        assertThat(PersonCardLayout.distance(null, SharedLocationPrecision.EXACT, canAuthorize = true))
+            .isEqualTo(PersonCardDistance.Invite)
+        assertThat(PersonCardLayout.distance(null, SharedLocationPrecision.EXACT, canAuthorize = false))
+            .isEqualTo(PersonCardDistance.Unknown)
+    }
+}
