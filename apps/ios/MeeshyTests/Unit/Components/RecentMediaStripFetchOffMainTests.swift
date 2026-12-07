@@ -70,6 +70,54 @@ final class RecentMediaStripFetchOffMainTests: XCTestCase {
         XCTAssertFalse(fetcher.ranOnMainThread, "La tête de la photothèque se lit hors du fil principal")
     }
 
+    /// Une photothèque de `total` médias : chaque lecture rend la tête demandée.
+    private final class LibraryFetcher: RecentMediaHeadFetching, @unchecked Sendable {
+        private let lock = NSLock()
+        private var requested: [Int] = []
+        let total: Int
+
+        init(total: Int) { self.total = total }
+
+        var observesLibraryChanges: Bool { false }
+        var limits: [Int] { lock.withLock { requested } }
+
+        func fetchHead(limit: Int) -> [PHAsset] {
+            lock.withLock { requested.append(limit) }
+            return (0..<min(limit, total)).map { _ in PHAsset() }
+        }
+    }
+
+    /// **La grille se remplit à mesure qu'on la descend** (#22694) : à la
+    /// grande hauteur, la dernière tuile paraît vite ; la tête s'étend alors
+    /// d'une page, tant que la photothèque en a encore, et garde ce qu'elle a
+    /// lu quand le panneau se rouvre.
+    func test_extendIfNeeded_growsTheHeadPageByPage_untilTheLibraryIsExhausted() async {
+        let fetcher = LibraryFetcher(total: 100)
+        let model = RecentMediaStripModel(fetcher: fetcher, authorizationStatus: { .authorized })
+
+        model.load()
+        await waitUntil { model.assets.count == 40 }
+        model.extendIfNeeded()
+        await waitUntil { model.assets.count == 80 }
+        model.extendIfNeeded()
+        await waitUntil { model.assets.count == 100 }
+        model.extendIfNeeded()
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(fetcher.limits, [40, 80, 120], "la photothèque est épuisée : plus de lecture")
+
+        model.suspend()
+        model.load()
+        XCTAssertEqual(model.assets.count, 100, "rouvert, le panneau sert ce qu'il avait lu")
+        await waitUntil { fetcher.limits.count == 4 }
+        XCTAssertEqual(fetcher.limits.last, 120, "et le revalide à la même profondeur")
+    }
+
+    func test_paging_nextLimit_stopsAtTheCeiling_andWhenTheHeadIsShort() {
+        XCTAssertEqual(RecentMediaPaging.nextLimit(current: 40, loaded: 40), 80)
+        XCTAssertNil(RecentMediaPaging.nextLimit(current: 40, loaded: 7), "7 médias : rien de plus à lire")
+        XCTAssertNil(RecentMediaPaging.nextLimit(current: RecentMediaPaging.ceiling, loaded: RecentMediaPaging.ceiling))
+    }
+
     func test_secondMount_servesCachedHeadImmediately_withASingleRevalidation() async {
         let fetcher = SlowHeadFetcher(delay: 0.05, head: [PHAsset(), PHAsset(), PHAsset()])
         let model = makeModel(fetcher: fetcher)
