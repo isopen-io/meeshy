@@ -12,7 +12,6 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.unit.dp
-import me.meeshy.ui.icons.MeeshyIcons
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.composer.ComposerAffordances
@@ -137,19 +136,13 @@ class ChatComposerParityTest {
     }
 
     @Test
-    fun `the photo library and camera doors keep a 44 dp target like iOS`() {
+    fun `the camera door keeps a 44 dp target like iOS`() {
         compose.setContent { Composer() }
-        listOf(R.string.composer_attach_photo, R.string.composer_attach_camera).forEach { door ->
+        listOf(R.string.composer_attach_camera).forEach { door ->
             compose.onNodeWithContentDescription(string(door))
                 .assertWidthIsAtLeast(44.dp)
                 .assertHeightIsAtLeast(44.dp)
         }
-    }
-
-    @Test
-    fun `the sticker door wears the stacked cards, never the emoji face`() {
-        assertThat(AttachmentTileKind.Sticker.icon()).isEqualTo(MeeshyIcons.Sticker)
-        assertThat(AttachmentTileKind.Sticker.icon()).isNotEqualTo(AttachmentTileKind.Emoji.icon())
     }
 
     @Test

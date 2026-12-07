@@ -177,12 +177,10 @@
     <string name="composer_a11y_selectedState">Selezionato</string>
     <string name="composer_attach_camera">Fotocamera</string>
     <string name="composer_attach_contact">Contatto</string>
-    <string name="composer_attach_emoji">Emoji</string>
     <string name="composer_attach_file_tile">File</string>
     <string name="composer_attach_location">Posizione</string>
     <string name="composer_attach_photo">Foto</string>
     <string name="composer_attach_sticker">Sticker</string>
-    <string name="composer_attach_voice">Voce</string>
     <string name="composer_chip_kind_location">LUOGO</string>
     <string name="composer_drop_unnamedItem">elemento senza nome</string>
     <string name="composer_recent_accessDenied">Accesso alle foto negato</string>

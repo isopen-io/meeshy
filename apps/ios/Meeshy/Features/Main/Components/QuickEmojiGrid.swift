@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 
 /// **Les emojis rapides de l'emplacement d'action** (#7931, #7985, #10842).
 ///
@@ -45,6 +46,24 @@ nonisolated enum QuickEmojiGrid {
     static func clampedScroll(_ offset: CGFloat, itemCount: Int) -> CGFloat {
         let travel = max(contentWidth(itemCount: itemCount) - frameWidth, 0)
         return min(0, max(offset, -travel))
+    }
+
+    /// Le pas d'une cellule à la suivante.
+    static var pitch: CGFloat { cell + spacing }
+
+    /// L'émoji `index` paraît-il, même en partie, dans une bande de
+    /// `bandWidth` dont le contenu est décalé de `contentOffset` ? Celui qui
+    /// est rogné à l'écran ne s'annonce pas à VoiceOver (#22113).
+    static func isVisible(index: Int, contentOffset: CGFloat, bandWidth: CGFloat) -> Bool {
+        let leading = inset + CGFloat(index) * pitch + contentOffset
+        return leading < bandWidth && leading + cell > 0
+    }
+
+    /// Le défilement après `cells` crans vers les suivants (négatif : vers
+    /// les précédents), borné comme le doigt — l'action de défilement de
+    /// VoiceOver.
+    static func scrolled(_ scroll: CGFloat, byCells cells: Int, itemCount: Int) -> CGFloat {
+        clampedScroll(scroll - CGFloat(cells) * pitch, itemCount: itemCount)
     }
 
     /// Les vingt premiers, jamais plus.
@@ -136,5 +155,24 @@ nonisolated enum QuickEmojiArrivalGuard {
     static func acceptsTap(arrivedAt: Date?, now: Date) -> Bool {
         guard let arrivedAt else { return true }
         return now.timeIntervalSince(arrivedAt) >= window
+    }
+}
+
+/// **VoiceOver parcourt la bande comme le doigt** (#22113) : un conteneur qui
+/// défile d'une cellule par balayage à trois doigts — vers la gauche, les
+/// suivants, comme une liste défilante d'UIKit. Les émojis rognés hors du cadre
+/// ne s'annoncent pas (`QuickEmojiGrid.isVisible`) ; ce défilement les amène.
+struct QuickEmojiBandAccessibility: ViewModifier {
+    @Binding var scroll: CGFloat
+    let itemCount: Int
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .contain)
+            .accessibilityScrollAction { edge in
+                let cells = edge == .leading ? 1 : edge == .trailing ? -1 : 0
+                guard cells != 0 else { return }
+                scroll = QuickEmojiGrid.scrolled(scroll, byCells: cells, itemCount: itemCount)
+            }
     }
 }
