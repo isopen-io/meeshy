@@ -131,32 +131,69 @@ Résultat : 75 caractères, et non 80 — le gate teste `> 80`, donc 80 passerai
 mais un budget calé au ras de sa mesure rougit au premier mot ajouté (cycle 243
 sur `login`).
 
-**Android — deux décisions du porteur qui se contredisent, et aucun retrait
-gratuit.**
+**Android — la MÊME feature, et la correction a dû être corrigée.**
 
-| commit | heure | budget | ce qu'il dit |
+La première rédaction de ce journal, et l'issue #22530 ouverte avec elle,
+affirmaient que deux commits du porteur se contredisaient et qu'il fallait
+trancher quelles explications tombent. **Les deux affirmations étaient
+fausses.** La chronologie, mesurée après coup :
+
+| heure | événement | compte | budget |
 |---|---|---|---|
-| `ea122248b` | 20:35 | 58 → **60** | « tous référencés par le code, donc rien à nettoyer. **Hausse décidée par le porteur.** » |
-| `bd1b62439` | 21:35 | 60 → **58** | « **mesuré** » (Refs #22322) |
+| 20:35 | `ea122248b` | 60 | 58 → **60** |
+| **21:26** | **PR #22430 fusionne** (« repasse sous 58 explications ») | 60 → **58** | 60 |
+| 21:35 | `bd1b62439` | 58 | 60 → **58** |
+| après | le lot « joindre ma ville aux publications » | 58 → **60** | 58 ⇒ ROUGE |
 
-Mesuré : le compte est **60**, et il l'est depuis au moins HEAD~12. Les deux
-hints que `ea122248b` nommait (`settings_delete_account_hint`,
-`settings_notifications_open_hint`) sont bien PARTIS — et
-`SettingsIsoIosComposeTest.kt:59-60` l'atteste par deux `doesNotContain` — mais
-deux autres explications les ont remplacés dans la même fenêtre, si bien que 58
-n'a jamais été atteignable. Et les 60 clés sont passées une par une au relevé
-des références hors ressources et hors tests : **zéro non référencée**.
+Les deux commits du porteur étaient **justes à leur instant** ; entre eux, une
+PR avait livré la baisse. Et `395b3e65` — le dernier verdict VERT que
+`dev-verte.mjs` rapporte — est exactement ce merge : 58 pour un budget de 58,
+au ras.
 
-Donc **rien à corriger et tout à décider** : descendre à 58 exige de retirer
-deux explications de l'UI, c'est-à-dire de trancher lesquelles — le périmètre
-produit de #22322. Revenir sur `bd1b62439` annulerait une décision du porteur ;
-retirer deux textes produit sans mandat serait pire. #22530 porte la décision,
-labellisée `décision-produit`.
+Le diff des clés d'explication entre `395b3e65` et `origin/dev` rend **deux
+ajouts, zéro retrait** :
 
-> **Un cliquet rouge n'est pas toujours un défaut de code.** Celui-ci est rouge
-> parce que deux commits disent deux choses, et la bonne action d'une session
-> autonome n'est pas de choisir à la place du porteur : c'est de MESURER ce que
-> chaque option coûte et de rendre la question instruite.
+```
++ settings_privacy_attach_city_to_publications_info
++ settings_privacy_attach_city_to_publications_subtitle
+```
+
+C'est le jumeau ANDROID du réglage dont ce lot raccourcit le résumé iOS. **Une
+seule feature a rendu les deux plateformes rouges**, chacune sur son compteur :
+iOS sur `long`, Android sur `explanations`. Ni l'une ni l'autre n'a touché son
+budget.
+
+> **J'avais déduit un conflit de deux commits adjacents sans regarder ce qui
+> s'était fusionné ENTRE EUX.** Deux commits sur la même ligne, en sens
+> opposés, à une heure d'écart, ressemblent à une hésitation ; c'étaient deux
+> encaissements corrects d'un compte qui bougeait sous eux. La question juste
+> n'était pas « lequel des deux a raison ? » mais **« qu'est-ce qui a changé le
+> COMPTE entre les deux ? »** — et elle se répond par un diff de clés, pas par
+> une lecture de messages de commit. C'est la leçon du cycle 243 (« vérifier ce
+> que le rouge AFFIRME ») retournée contre ma propre issue : je l'ai appliquée
+> au rouge et pas à mon constat.
+
+### Et le relèvement est INDÉLIVRABLE par une PR
+
+Ce n'est pas une question de mandat. Mesuré :
+
+```
+$ VERBOSITY_BASE_REF=origin/dev node scripts/check-verbosity-native.mjs
+ECHEC android:feature/settings : le budget de libellés d'explication passe de 58 à 60 — un budget ne peut que baisser
+```
+
+`raised` compare le budget de la branche à celui de la base : sur une branche,
+toute hausse est ROUGE par construction. Elle n'est verte que là où
+base == tête, donc **en poussée directe dans `dev`** — et c'est ainsi que les
+deux commits de budget du porteur sont arrivés, ce qui aurait dû me mettre sur
+la piste une heure plus tôt.
+
+> **Un cliquet « un budget ne peut que baisser » rend un relèvement légitime
+> indélivrable par revue.** Un lot qui ajoute du texte ne PEUT pas livrer sa
+> propre comptabilité dans la PR qui l'ajoute : la ligne de budget y est rouge.
+> C'est exactement le mécanisme par lequel les deux moitiés de ce rouge sont
+> nées — et il garantit que les relèvements contournent la revue. Suivi à
+> ouvrir ; c'est le constat le plus structurel du cycle.
 
 ## Conséquence sur la preuve de ce lot, et elle est inhabituelle
 
