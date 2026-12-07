@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useRef, useState } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
@@ -6,6 +6,7 @@ import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 import { appQueryClient } from '@/lib/api/query-client';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { railKeyTarget } from '@/lib/map/unified-map-keys';
 import { railHandle, type RailEntry } from '@/lib/map/unified-map-people';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
 import { pinLifeLabel, usePinLife } from '@/lib/shared-locations/pin-life';
@@ -19,7 +20,8 @@ import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
  * **LE RAIL, INDEX DES PERSONNES** (#22652, iso `UnifiedMapPeopleRail` d'iOS), au bord de tête (à droite en RTL) :
  * moi, les personnes dans l'ordre du rail (du plus près au plus loin), puis, estompés, les partages qui viennent de
  * finir — les toucher redemande la position. Côté publications il se replie en poignée (le premier avatar, « +N »).
- * Une liste pour le lecteur d'écran, des cibles de 44 px ; des valeurs et des rappels, aucun modèle observé.
+ * Une liste pour le lecteur d'écran, des cibles de 44 px ; des valeurs et des rappels, aucun modèle observé. Au
+ * clavier (#22715), un seul arrêt de Tab (la personne choisie), que ↑ ↓ Début Fin déplacent d'entrée en entrée.
  */
 
 export type RailFace = {
@@ -64,12 +66,17 @@ function RailCell({
   face,
   client,
   onPress,
+  tabbable,
+  onFocus,
 }: {
   readonly language: InterfaceLanguage;
   readonly entry: RailEntry;
   readonly face: RailFace;
   readonly client: QueryClient;
   readonly onPress: () => void;
+  /** L'arrêt de Tab du rail (#22715) : une seule entrée l'a, les flèches le déplacent. */
+  readonly tabbable: boolean;
+  readonly onFocus: () => void;
 }) {
   const life = usePinLife(entry.kind === 'person' ? entry.id : '', language, client);
   const label = labelOf(language, entry, face);
@@ -80,6 +87,8 @@ function RailCell({
       data-kind={entry.kind}
       aria-label={entry.kind === 'person' ? pinLifeLabel(label, life) : label}
       {...(entry.selected ? { 'aria-current': 'true' as const } : {})}
+      tabIndex={tabbable ? 0 : -1}
+      onFocus={onFocus}
       onClick={onPress}
       className="btn-press grid place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{
@@ -121,6 +130,9 @@ export const UnifiedMapRail = memo(function UnifiedMapRail({
   /** Le cache des signaux de vie ; celui de l'app par défaut. */
   readonly client?: QueryClient;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  const [focused, setFocused] = useState<number | null>(null);
+  const stop = focused !== null && focused < entries.length ? focused : Math.max(0, entries.findIndex((entry) => entry.selected));
   if (!expanded) {
     const summary = railHandle(entries.filter((entry) => entry.kind === 'person').map((entry) => entry.id));
     return (
@@ -148,12 +160,30 @@ export const UnifiedMapRail = memo(function UnifiedMapRail({
       className="pointer-events-auto absolute start-2 top-1/2 z-10 max-h-[60%] -translate-y-1/2 overflow-y-auto rounded-full p-1"
       style={{ backgroundColor: 'var(--color-ios-surface)', border: '1px solid var(--color-border)', scrollbarWidth: 'none' }}
     >
-      <ul className="grid gap-1">
-        {entries.map((entry) => {
+      <ul
+        ref={list}
+        className="grid gap-1"
+        onKeyDown={(event) => {
+          const next = railKeyTarget({ index: stop, count: entries.length, key: event.key });
+          if (next === null) return;
+          event.preventDefault();
+          setFocused(next);
+          list.current?.querySelectorAll<HTMLElement>('[data-unified-map-rail-entry]')[next]?.focus();
+        }}
+      >
+        {entries.map((entry, index) => {
           const face = entry.kind === 'me' ? me : faceOf(entry.id);
           return (
             <li key={entry.id}>
-              <RailCell language={language} entry={entry} face={face} client={client} onPress={() => (entry.kind === 'me' ? onMe() : entry.kind === 'ended' ? onEnded(entry.id) : onPerson(entry.id))} />
+              <RailCell
+                language={language}
+                entry={entry}
+                face={face}
+                client={client}
+                tabbable={index === stop}
+                onFocus={() => setFocused(index)}
+                onPress={() => (entry.kind === 'me' ? onMe() : entry.kind === 'ended' ? onEnded(entry.id) : onPerson(entry.id))}
+              />
             </li>
           );
         })}
