@@ -29,11 +29,13 @@ final class FriendsSectionsTests: XCTestCase {
         sent: [FriendRequest] = [],
         suggestions: [FriendSuggestion] = [],
         isHydrated: Bool = true,
-        statuses: [String: FriendshipStatus] = [:]
+        statuses: [String: FriendshipStatus] = [:],
+        pendingReceived: [String: String] = [:]
     ) -> FriendsSections {
         FriendsSections.resolve(
             received: received, friends: friends, sent: sent, suggestions: suggestions, isHydrated: isHydrated,
-            status: { statuses[$0] ?? .none }
+            status: { statuses[$0] ?? .none },
+            pendingReceived: { pendingReceived[$0] }
         )
     }
 
@@ -157,6 +159,26 @@ final class FriendsSectionsTests: XCTestCase {
 
     func test_resolve_receivedRequestCancelledByItsSender_leavesToAnswer() {
         let sections = resolve(received: [request("r1", from: "alice", to: "me")], statuses: [:])
+
+        XCTAssertTrue(sections.toAnswer.isEmpty)
+    }
+
+    /// D1 (#22468) : la montée de cercle d'un ami attend ma réponse — le chiffre du bouton Amis la compte, « À
+    /// répondre » la montre, alors que son état dit déjà `.friend`.
+    func test_resolve_circleRaiseFromAFriend_staysToAnswer() {
+        let raise = FriendRequest(id: "raise-1", senderId: "alice", receiverId: "me", status: "pending",
+                                  createdAt: Date(timeIntervalSince1970: 0), targetLevel: "CLOSE")
+        let sections = resolve(received: [raise], friends: [friend("alice")],
+                               statuses: ["alice": .friend], pendingReceived: ["alice": "raise-1"])
+
+        XCTAssertEqual(sections.toAnswer.map(\.id), ["raise-1"])
+        XCTAssertEqual(sections.friends.map(\.id), ["alice"])
+    }
+
+    /// Une demande déjà acceptée (servie avant la relecture) ne revient pas sous « À répondre » : l'état vivant ne
+    /// la tient plus en attente.
+    func test_resolve_acceptedRequestFromAFriend_leavesToAnswer() {
+        let sections = resolve(received: [request("r1", from: "alice", to: "me")], statuses: ["alice": .friend])
 
         XCTAssertTrue(sections.toAnswer.isEmpty)
     }
