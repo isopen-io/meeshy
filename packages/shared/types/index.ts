@@ -68,6 +68,7 @@ export * from './sticker-pack-asset.js';
 
 // Favori de message (#7377) — étoile personnelle, liste et paramètres
 export * from './message-star.js';
+export * from './me-contents-summary.js';
 
 // Export des types unifiés Phase 5 - Attachments
 export * from './attachment.js';
