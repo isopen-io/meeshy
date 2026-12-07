@@ -129,6 +129,7 @@ public fun FocalFlatRow(
         isOutgoing = content.isOutgoing,
         seedKey = content.messageId,
         modifier = modifier,
+        mortal = content.expiresAtIso != null,
     ) {
         Box(
             modifier = Modifier
