@@ -22,6 +22,7 @@ struct SecurityView: View {
     @State private var showTwoFactorSetupSheet = false
     @State private var showTwoFactorDisableSheet = false
     @State private var showBackupCodesSheet = false
+    @State private var kernelVerdict = GatewayCapabilityMemory.shared.verdict(.kernel)
 
     // Conversation lock PIN
     @ObservedObject private var lockManager: ConversationLockManager
@@ -112,6 +113,7 @@ struct SecurityView: View {
             .environmentObject(theme)
         }
         .onAppear { Task { await twoFactorViewModel.checkStatus() } }
+        .task { kernelVerdict = await KernelEntryAvailability.resolve() }
     }
 
     private func masterPinSheet(_ mode: ConversationLockSheet.Mode) -> some View {
@@ -152,7 +154,7 @@ struct SecurityView: View {
             .modifier(SettingsFocusHighlight(isActive: landing == .masterPin))
             activeSessionsSection
             EncryptedDevicesEntry()
-            KernelSettingsEntry()
+            if KernelEntryAvailability.isShown(kernelVerdict) { KernelSettingsEntry() }
             Spacer().frame(height: 40)
         }
         .padding(.horizontal, MeeshySpacing.lg)
