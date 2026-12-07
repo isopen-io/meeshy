@@ -100,7 +100,7 @@
     "@mediapipe/tasks-vision": "1.2.3",
     "@meeshy/shared": "workspace:*",
     "@tanstack/react-query": "5.106.1",
-    "@tanstack/react-virtual": "3.14.26",
+    "@tanstack/react-virtual": "3.14.32",
     "preact": "11.2.0",
     "socket.io-client": "4.8.4",
     "zod": "4.4.3",
