@@ -55,4 +55,15 @@ class GameNumberFormatTest {
         val text = GameNumberFormat.tightCount(12_340, arabic)
         assertThat(text.none { it in '0'..'9' }).isTrue()
     }
+
+    @Test
+    fun `des locales alternees sur un meme fil gardent chacune leurs separateurs`() {
+        val fr = Locale.FRENCH
+        val expectedFr = NumberFormat.getIntegerInstance(fr).format(1_234_567L)
+        val expectedEn = NumberFormat.getIntegerInstance(en).format(1_234_567L)
+        repeat(3) {
+            assertThat(GameNumberFormat.formatCount(1_234_567, fr)).isEqualTo(expectedFr)
+            assertThat(GameNumberFormat.formatCount(1_234_567, en)).isEqualTo(expectedEn)
+        }
+    }
 }
