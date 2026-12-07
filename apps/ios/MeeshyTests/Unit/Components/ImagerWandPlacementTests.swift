@@ -97,6 +97,7 @@ final class ImagerWandPlacementTests: XCTestCase {
 
     func test_postDetailRow_endsWithTheWand_underTheSameLaw() throws {
         let detail = try source("Meeshy/Features/Main/Views/PostDetailView.swift")
+            + source("Meeshy/Features/Main/Views/PostDetailView+Actions.swift")
         XCTAssertTrue(detail.contains("detailImagerButton"))
         XCTAssertTrue(detail.contains("if let post = displayPost, let action = PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator)"))
     }

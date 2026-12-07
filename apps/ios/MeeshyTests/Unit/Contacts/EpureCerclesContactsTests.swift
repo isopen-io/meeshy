@@ -296,7 +296,7 @@ final class EpureCerclesContactsTests: XCTestCase {
             "apps/ios/Meeshy/Features/Profile/Views/ProfileUserPostsList.swift": ["profile.posts.empty\""],
             "apps/ios/Meeshy/Features/Main/Views/FeedView.swift": ["feed.empty.title"],
             "apps/ios/Meeshy/Features/Main/Views/PublicationViewersSheet.swift": ["story.viewer.empty.title"],
-            "apps/ios/Meeshy/Features/Stories/Views/MyStoriesView.swift": ["story.mine.queue.empty.title", "story.mine.archive.empty.title"],
+            "apps/ios/Meeshy/Features/Stories/Views/MyStoriesView+Tabs.swift": ["story.mine.queue.empty.title", "story.mine.archive.empty.title"],
             "apps/ios/Meeshy/Features/Main/Views/GlobalSearchView.swift": ["search.no_results"],
             "apps/ios/Meeshy/Features/Settings/Views/ActiveSessionsView.swift": ["sessions.offline.title", "sessions_load_error"],
         ]
@@ -422,6 +422,7 @@ final class EpureCerclesContactsTests: XCTestCase {
             ("apps/ios/Meeshy/Features/Contacts/KeypadTab.swift", ["keypad.prompt.subtitle", "keypad.no-match.subtitle"]),
             ("apps/ios/Meeshy/Features/Main/Views/ConversationListView+EmptyState.swift", ["conversations.error.subtitle", "conversations.empty.subtitle"]),
             ("apps/ios/Meeshy/Features/Stories/Views/MyStoriesView.swift", ["story.mine.empty.subtitle"]),
+            ("apps/ios/Meeshy/Features/Stories/Views/MyStoriesView+Tabs.swift", ["story.mine.empty.subtitle"]),
             ("apps/ios/Meeshy/Features/Stories/Notifications/StoryExpiredContent.swift", ["notifications.story.expired.subtitle"]),
         ]
         for (path, keys) in sites {
