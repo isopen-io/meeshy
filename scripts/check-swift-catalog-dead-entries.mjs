@@ -621,6 +621,9 @@ const PENDING_CLIENT_ENTRIES = {
   'MeEndpoint.sosSettings': { issue: 21115, reason: 'GET · PUT /me/sos/settings — Proches désignés pour l’escalade et code d’annulation (lot client iOS)' },
   'RelationsEndpoint.sos': { issue: 14148, reason: 'GET /relations/sos — lire les SOS en cours reçus de ses Sangs (lot client iOS)' },
   'RelationsEndpoint.byUserIdSosAck': { issue: 14148, reason: 'POST /relations/:userId/sos/ack — accuser un SOS reçu, « Je l’ai vu » ou « J’arrive » (lot client iOS)' },
+  // « Mes contenus » (#19398, passerelle `34ae83d847`, adresses régénérées `9cd01090e5`) : la passerelle sert les
+  // trois comptes avant que les tuiles iOS de la face Actions (#18590, posées sans chiffre) ne les lisent.
+  'UsersEndpoint.meContentsSummary': { issue: 19398, reason: 'GET /users/me/contents/summary — les comptes des tuiles « Mes contenus » de la face Actions (iOS)' },
 };
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation
