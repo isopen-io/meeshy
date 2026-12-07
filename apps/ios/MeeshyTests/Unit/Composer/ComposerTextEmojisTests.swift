@@ -48,6 +48,16 @@ final class ComposerTextEmojisTests: XCTestCase {
         XCTAssertEqual(ComposerTextEmojis.suggestions(for: "xqzw", recents: recents, defaults: ["🔥"]), ["😂", "❤️", "👍", "🔥"])
     }
 
+    /// Écran 2 de la planche : au repli, une rangée défilable d'une dizaine —
+    /// les récents d'abord, complétés par la rangée de tous les jours.
+    func test_sansCorrespondance_peuDeRecents_laRangeeEstPleine() {
+        let emojis = ComposerTextEmojis.suggestions(for: "xqzw", recents: recents,
+                                                    defaults: ComposerTextEmojis.everyday)
+        XCTAssertEqual(emojis.count, ComposerTextEmojis.limit)
+        XCTAssertEqual(Array(emojis.prefix(3)), recents)
+        XCTAssertEqual(Set(emojis).count, emojis.count)
+    }
+
     func test_auPlusUneDizaine_sansDoublon() {
         let text = "fête bravo anniversaire gâteau amour bisou merci photo plage soleil musique café pizza"
         let emojis = ComposerTextEmojis.suggestions(for: text, recents: [], defaults: [])
@@ -57,10 +67,15 @@ final class ComposerTextEmojisTests: XCTestCase {
 
     // MARK: - La bande : une seule chose à la fois
 
-    func test_priorite_mentionsAvantEmojisAvantDetail() {
-        XCTAssertEqual(ComposerFieldBandOccupant.resolve(mentionsOpen: true, textEmojis: ["🎂"]), .mentions)
-        XCTAssertEqual(ComposerFieldBandOccupant.resolve(mentionsOpen: false, textEmojis: ["🎂"]), .textEmojis(["🎂"]))
-        XCTAssertEqual(ComposerFieldBandOccupant.resolve(mentionsOpen: false, textEmojis: []), .protectionNotice)
+    /// Décision 2 du 2026-12-07 : mentions > détail de protection > emojis du texte.
+    func test_priorite_mentionsAvantDetailAvantEmojis() {
+        func resolve(mentions: Bool, notice: Bool, emojis: [String]) -> ComposerFieldBandOccupant {
+            .resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: mentions, noticeShowing: notice, textEmojis: emojis)
+        }
+        XCTAssertEqual(resolve(mentions: true, notice: true, emojis: ["🎂"]), .mentions)
+        XCTAssertEqual(resolve(mentions: false, notice: true, emojis: ["🎂"]), .protectionNotice)
+        XCTAssertEqual(resolve(mentions: false, notice: false, emojis: ["🎂"]), .textEmojis(["🎂"]))
+        XCTAssertEqual(resolve(mentions: false, notice: false, emojis: []), .empty)
     }
 
     // MARK: - L'insertion au curseur
@@ -86,14 +101,15 @@ final class ComposerTextEmojisTests: XCTestCase {
         XCTAssertEqual(ComposerCaretInsertion.insert("👍", into: "ok", replacing: (start: 9, end: 12)).text, "ok👍")
     }
 
-    /// Économie d'énergie et « Réduire les animations » coupent l'entrée.
-    func test_laBande_nAnimeRienSousReductionOuEconomie() throws {
+    /// Économie d'énergie et « Réduire les animations » réduisent l'entrée à un
+    /// fondu, sans mouvement (#22692, lois 9 et 12).
+    func test_laBande_seReduitAUnFondu_sousReductionOuEconomie() throws {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: iosRoot.appendingPathComponent("Meeshy/Features/Main/Components/ComposerFieldBand.swift"),
                                 encoding: .utf8)
         XCTAssertTrue(source.contains("reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled"))
-        XCTAssertTrue(source.contains("still ? .identity"))
+        XCTAssertTrue(source.contains("still ? .opacity"))
     }
 }

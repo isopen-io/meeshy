@@ -13,6 +13,9 @@ nonisolated enum ComposerTextEmojis {
     /// Un mot très générique (« heart », « face ») sortirait des dizaines
     /// d'emojis : chaque mot n'en apporte que quelques-uns.
     static let perWord = 3
+    /// La rangée de tous les jours qui complète les récents au repli : la bande
+    /// reste une rangée défilable d'une dizaine (écran 2 de la planche).
+    static let everyday = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "🎉", "😍", "👀", "✨", "💯"]
 
     static func suggestions(for text: String, recents: [String], defaults: [String]) -> [String] {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }

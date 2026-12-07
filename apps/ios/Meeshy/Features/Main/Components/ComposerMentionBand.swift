@@ -20,25 +20,39 @@ struct ComposerMentionSource {
     }
 }
 
-/// La bande au-dessus du champ quand l'hôte offre les mentions : elle observe
-/// le contrôleur, et les chips y prennent la place des emojis et du détail.
+/// La bande unique quand l'hôte offre les mentions : elle observe le
+/// contrôleur et dit à la bande si une mention est ouverte, et qui est membre.
 struct ComposerMentionAwareFieldBand<Band: View>: View {
     @ObservedObject var controller: MentionComposerController
-    let accentColor: String
-    let reduceMotion: Bool
-    let pick: (MentionCandidate) -> Void
-    let band: (_ mentionsOpen: Bool) -> Band
+    let band: (_ mentionsOpen: Bool, _ memberIds: Set<String>) -> Band
 
     var body: some View {
-        let open = controller.activeQuery != nil
-        VStack(spacing: 0) {
-            if open {
-                ComposerMentionChips(controller: controller, accentColor: accentColor, pick: pick)
-                    .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .bottom)))
-            }
-            band(open)
-        }
-        .animation(reduceMotion ? nil : MeeshyMotion.animation(.rise, reduce: false), value: open)
+        band(controller.activeQuery != nil, controller.memberIds)
+    }
+}
+
+/// **Ce qu'écrit un toucher du (@)** (#22692, reprise du lot
+/// interrompu de la barre) : un « @ » qui ouvre la liste par la même règle
+/// que la frappe (`ComposerMentionQuery`), jamais un second si une mention est
+/// en cours, et une espace avant si le mot précédent le touche.
+nonisolated enum ComposerMentionTrigger {
+    static func opening(_ text: String) -> String {
+        guard ComposerMentionQuery.trailingHandle(in: text) == nil else { return text }
+        guard let last = text.last, !last.isWhitespace else { return text + "@" }
+        return text + " @"
+    }
+}
+
+/// **Les membres de la conversation d'abord, puis les contacts** (loi 14) :
+/// le partage garde l'ordre que la règle des suggestions a fixé dans chaque
+/// groupe.
+nonisolated struct ComposerMentionSections: Equatable {
+    let members: [MentionCandidate]
+    let contacts: [MentionCandidate]
+
+    init(_ suggestions: [MentionCandidate], memberIds: Set<String>) {
+        members = suggestions.filter { memberIds.contains($0.id) }
+        contacts = suggestions.filter { !memberIds.contains($0.id) }
     }
 }
 
@@ -56,16 +70,21 @@ struct ComposerMentionDoor: View {
     }
 }
 
-/// **Les personnes à mentionner, en chips à défilement horizontal** : avatar
-/// avec sa décoration et son cercle, point de présence (rien si le serveur ne
-/// la sert pas), nom. Ce qu'on tape après « @ » filtre la rangée (le
-/// contrôleur le fait déjà).
+/// **Les personnes à mentionner, en chips à défilement horizontal** (loi 10,
+/// #22692) : « MEMBRES » puis « CONTACTS » ; chaque chip
+/// porte l'avatar central (décoration et cercle servis, point de présence
+/// seulement si le serveur la sert), le nom, une cible de 44 pt et de l'air.
+/// Ce qu'on tape après « @ » filtre la rangée (le contrôleur le fait déjà).
 struct ComposerMentionChips: View {
     @ObservedObject var controller: MentionComposerController
     let accentColor: String
+    let memberIds: Set<String>
     let pick: (MentionCandidate) -> Void
 
+    static let avatarSize: CGFloat = 34
+
     var body: some View {
+        let sections = ComposerMentionSections(controller.suggestions, memberIds: memberIds)
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: MeeshySpacing.sm) {
                 if controller.suggestions.isEmpty {
@@ -76,38 +95,52 @@ struct ComposerMentionChips: View {
                         .foregroundStyle(.secondary)
                         .frame(minHeight: MeeshyControlSize.tapTarget)
                 }
-                ForEach(controller.suggestions) { candidate in
-                    chip(candidate)
-                }
+                section(String(localized: "composer.mention.section.members", defaultValue: "Membres", bundle: .main),
+                        sections.members)
+                section(String(localized: "composer.mention.section.contacts", defaultValue: "Contacts", bundle: .main),
+                        sections.contacts)
             }
             .padding(.horizontal, MeeshySpacing.md)
+            .padding(.vertical, MeeshySpacing.xs)
         }
-        .frame(height: MeeshyControlSize.tapTarget + MeeshySpacing.xs)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "composer.mention.row", defaultValue: "Personnes à mentionner", bundle: .main))
     }
 
+    @ViewBuilder
+    private func section(_ title: String, _ people: [MentionCandidate]) -> some View {
+        if !people.isEmpty {
+            Text(title.uppercased())
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(people) { chip($0) }
+        }
+    }
+
     private func chip(_ candidate: MentionCandidate) -> some View {
         Button { pick(candidate) } label: {
-            HStack(spacing: MeeshySpacing.xs) {
+            HStack(spacing: MeeshySpacing.sm) {
                 LivePresence { MeeshyAvatar(
                     name: candidate.displayName,
-                    context: .custom(28),
+                    context: .custom(Self.avatarSize),
                     accentColor: accentColor,
                     avatarURL: candidate.avatarURL,
                     presenceState: PresenceManager.shared.presenceState(for: candidate.id),
                     ring: candidate.ring
                 ) }
                 Text(candidate.displayName)
-                    .font(.footnote.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
             }
-            .padding(.leading, MeeshySpacing.xxs)
-            .padding(.trailing, MeeshySpacing.smPlus)
+            .padding(.leading, MeeshySpacing.xs)
+            .padding(.trailing, MeeshySpacing.md)
+            .padding(.vertical, MeeshySpacing.xxs)
             .frame(minHeight: MeeshyControlSize.tapTarget)
-            .meeshyGlass(in: Capsule(), isInteractive: true)
+            .meeshyGlass(in: Capsule(), tone: .theme, tint: Color(hex: accentColor).opacity(0.14), isInteractive: true)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MeeshyGlassPressStyle())
         .accessibilityLabel("\(String(localized: "composer.mention.label", defaultValue: "Mention", bundle: .main)) \(candidate.displayName)")
     }
 }

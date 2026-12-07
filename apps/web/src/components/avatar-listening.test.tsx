@@ -24,7 +24,7 @@ describe('l’orbite de l’écoute', () => {
     expect(html).toContain('data-listening-orbit');
     expect(html).toContain('class="listening-orbit-spin"');
     expect(html.split('🎵 Clair de lune · Spotify').length - 1).toBe(1);
-    expect(html).toContain('d="M 74.5 15 a 59.5 59.5 0 1 1 0 119 a 59.5 59.5 0 1 1 0 -119"');
+    expect(html).toContain('d="M 70 12 a 58 58 0 1 1 0 116 a 58 58 0 1 1 0 -116"');
   });
 
   test('un texte trop long pour le tour se termine par « … »', () => {

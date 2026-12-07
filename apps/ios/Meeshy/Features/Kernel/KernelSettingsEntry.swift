@@ -59,3 +59,20 @@ private struct KernelSettingsSheet: View {
         .onDisappear { model.forgetKeys() }
     }
 }
+
+/// #22601 — l'entrée n'existe que sur un serveur qui SERT le Kernel. Un serveur
+/// jamais vu est appris par la lecture de l'état du coffre (son premier appel
+/// réel, sans sonde de plus) ; un verdict connu ne coûte aucune requête.
+enum KernelEntryAvailability {
+    static func isShown(_ verdict: GatewayCapabilityVerdict) -> Bool { verdict == .served }
+
+    @MainActor
+    static func resolve(
+        memory: GatewayCapabilityMemory = .shared,
+        origin: String = GatewayCapabilityMemory.currentOrigin,
+        readStatus: @MainActor () async -> Void = { _ = try? await KernelService.shared.status() }
+    ) async -> GatewayCapabilityVerdict {
+        if memory.verdict(.kernel, origin: origin) == .unknown { await readStatus() }
+        return memory.verdict(.kernel, origin: origin)
+    }
+}
