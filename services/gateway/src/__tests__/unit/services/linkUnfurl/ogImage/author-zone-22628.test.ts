@@ -15,7 +15,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import sharp from 'sharp';
 import { parseAvatarRingDesign, type AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
 import { composeOgImage, type OgImageLoader } from '../../../../../services/linkUnfurl/ogImage/compose';
-import { OG_FRAMES, ogAuthorGeometry, ogTextRuns, type OgCard, type OgTextRole } from '../../../../../services/linkUnfurl/ogImage/faces';
+import { OG_FRAMES, ogAuthorGeometry, ogBodyMaxHeight, ogTextRuns, type OgCard, type OgTextRole } from '../../../../../services/linkUnfurl/ogImage/faces';
 
 jest.setTimeout(30_000);
 
@@ -50,6 +50,45 @@ const proche = (actual: readonly number[], expected: readonly number[], toleranc
 
 const loin = (actual: readonly number[], expected: readonly number[], tolerance: number) =>
   expect(actual.some((channel, i) => Math.abs(channel - expected[i]) > tolerance)).toBe(true);
+
+describe('L’auteur se voit d’abord : « il faut SURTOUT montrer son avatar » (porteur)', () => {
+  it.each(['wide', 'square'] as const)('%s : un avatar d’environ 120 px, une pastille à 40 % de son diamètre, une décoration à l’échelle', (format) => {
+    const g = ogAuthorGeometry(OG_FRAMES[format]);
+    expect(g.disc).toBeGreaterThanOrEqual(115);
+    expect(g.disc).toBeLessThanOrEqual(125);
+    expect(g.mood / g.disc).toBeCloseTo(0.4, 1);
+    expect(g.ringBox).toBe(Math.round((g.disc * 50) / 42));
+    expect(g.nameSize).toBeGreaterThanOrEqual(42);
+    expect(g.ringLeft).toBeGreaterThanOrEqual(0);
+    expect(g.ringTop).toBeGreaterThanOrEqual(0);
+  });
+
+  it.each(['wide', 'square'] as const)('%s : la zone auteur ne déborde pas sur le texte central', (format) => {
+    const frame = OG_FRAMES[format];
+    const g = ogAuthorGeometry(frame);
+    const bodyTop = frame.height / 2 - ogBodyMaxHeight(frame) / 2;
+    expect(bodyTop).toBeGreaterThan(g.bottom);
+    expect(g.bottom).toBeGreaterThanOrEqual(g.ringTop + g.ringBox);
+    expect(g.bottom).toBeGreaterThanOrEqual(g.moodCenterY + g.mood / 2);
+  });
+
+  it('le nom, grand et gras, est centré sur l’avatar', async () => {
+    const g = ogAuthorGeometry(OG_FRAMES.wide);
+    const png = await composeOgImage({ card: carte({ authorName: 'WWWWWWWW' }), format: 'wide', loadImage: async () => null });
+    const vide = await composeOgImage({ card: carte({ authorName: '' }), format: 'wide', loadImage: async () => null });
+    const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const ref = await sharp(vide).removeAlpha().raw().toBuffer();
+    const rows = Array.from({ length: info.height }, (_, y) => y).filter((y) =>
+      Array.from({ length: 400 }, (_, i) => g.nameLeft + i).some((x) => {
+        const o = (y * info.width + x) * 3;
+        return Math.abs(data[o] - ref[o]) + Math.abs(data[o + 1] - ref[o + 1]) + Math.abs(data[o + 2] - ref[o + 2]) > 60;
+      })
+    );
+    const hauteur = rows[rows.length - 1] - rows[0];
+    expect(hauteur).toBeGreaterThanOrEqual(28);
+    expect(Math.abs((rows[0] + rows[rows.length - 1]) / 2 - (g.discTop + g.disc / 2))).toBeLessThanOrEqual(6);
+  });
+});
 
 describe('L’avatar réel de l’auteur', () => {
   it.each(['wide', 'square'] as const)('%s : se lit par sa CLÉ au chargeur du stockage et se peint au centre de la pastille', async (format) => {

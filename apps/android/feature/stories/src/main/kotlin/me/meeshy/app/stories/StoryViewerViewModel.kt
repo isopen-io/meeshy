@@ -57,6 +57,7 @@ import me.meeshy.sdk.model.scene.SceneLookRecipe
 import me.meeshy.sdk.model.scene.StoryBackgroundObjectTransform
 import me.meeshy.sdk.model.story.StoryReaderPause
 import me.meeshy.sdk.model.story.StoryRepostDestination
+import me.meeshy.sdk.model.story.StoryServedEngagement
 import me.meeshy.sdk.model.story.StoryViewerContentRules
 import me.meeshy.sdk.model.story.StoryRepostFailure
 import me.meeshy.sdk.story.StoryDirectRepostOutcome
@@ -310,7 +311,7 @@ class StoryViewerViewModel @Inject constructor(
         val slide = playback.groups.firstNotNullOfOrNull { group ->
             group.slides.firstOrNull { it.id == storyId }
         } ?: return null
-        return StoryReactionState(count = slide.reactionCount)
+        return servedReactionState(slide)
     }
 
     /**
@@ -328,7 +329,10 @@ class StoryViewerViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, loadFailed = false) }
             val selfId = sessionRepository.currentUserId
-            if (startFrom(viewedLedger.reinjected(attempt { storyRepository.cachedStories() }, selfId))) return@launch
+            if (startFrom(viewedLedger.reinjected(attempt { storyRepository.cachedStories() }, selfId))) {
+                completeRequestedStory()
+                return@launch
+            }
             val network = attempt { (storyRepository.list() as? NetworkResult.Success)?.data }
             if (startFrom(viewedLedger.reinjected(network, selfId))) return@launch
             if (startFrom(attempt { fetchRequestedStory() })) return@launch
@@ -346,6 +350,26 @@ class StoryViewerViewModel @Inject constructor(
     private suspend fun fetchRequestedStory(): List<ApiPost>? {
         val id = requestedStoryId ?: return null
         return (postRepository.getPost(id) as? NetworkResult.Success)?.data?.let(::listOf)
+    }
+
+    /**
+     * La story NOMMÉE (carte reçue en conversation, republication, lien, recherche) s'est ouverte depuis le plateau en
+     * cache : sa relecture par id lui rend ce que le cache ignorait (#22630) — ses j'aime, MON j'aime, ses vues, ses
+     * republications —, sans spinner et sans toucher à la slide à l'écran ([StoryServedEngagement]). Un geste posé
+     * entre-temps garde son état local ; hors ligne, le plateau reste ce qu'on montre.
+     */
+    private suspend fun completeRequestedStory() {
+        val id = requestedStoryId ?: return
+        val gestureBefore = reactionStates[id]
+        val served = attempt { (postRepository.getPost(id) as? NetworkResult.Success)?.data } ?: return
+        val raw = rawItems[id] ?: return
+        val refreshed = StoryServedEngagement.refreshed(raw, served)
+        if (refreshed == raw) return
+        val slide = playback.groups.firstNotNullOfOrNull { group -> group.slides.firstOrNull { it.id == id } } ?: return
+        rawItems[id] = refreshed
+        playback = playback.replacingSlide(slide.copy(reactionCount = refreshed.reactionCount))
+        if (reactionStates[id] == gestureBefore) reactionStates.remove(id)
+        emit()
     }
 
     /** Relance l'ouverture après un échec (bouton Réessayer du repli). */
@@ -653,7 +677,11 @@ class StoryViewerViewModel @Inject constructor(
     }
 
     private fun reactionStateFor(slide: StorySlideView): StoryReactionState =
-        reactionStates[slide.id] ?: StoryReactionState(count = slide.reactionCount)
+        reactionStates[slide.id] ?: servedReactionState(slide)
+
+    /** L'état servi d'une slide : son compte, et MES réactions telles que la passerelle les sert (`currentUserReactions`). */
+    private fun servedReactionState(slide: StorySlideView): StoryReactionState =
+        StoryReactionState(count = slide.reactionCount, mine = rawItems[slide.id]?.currentUserReactions.orEmpty().toSet())
 
     /**
      * Moves the post-room subscription with the slide on screen — leave the one scrolled away
