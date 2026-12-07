@@ -78,7 +78,7 @@ enum MessageExitTransport {
     static func keepInKernel(_ message: Message, piece attachmentId: String? = nil, through coordinator: MediaSaveCoordinator) -> Bool {
         coordinator.exitGate = message.exitGate
         guard let request = saveRequest(for: message, piece: attachmentId) else { return false }
-        Task { await coordinator.keepInKernel(request) }
+        Task { await coordinator.keepInKernel(request, source: .conversation) }
         return true
     }
 

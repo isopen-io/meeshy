@@ -219,17 +219,26 @@ final class MediaSaveCoordinator: ObservableObject {
     }
 
     /// **« Ajouter au Kernel »** (#22453) — même portillon, même résolveur
-    /// qu'« Enregistrer » ; le fichier est lu en mémoire et remis à la feuille,
-    /// qui le chiffre sur l'appareil. Un fichier introuvable se dit.
-    func keepInKernel(_ request: MediaSaveRequest) async {
+    /// qu'« Enregistrer ». Le fichier est PROJETÉ en mémoire (jamais copié), la
+    /// feuille le scelle part par part ; au-delà de ce qu'accepte la passerelle,
+    /// le refus se dit avant toute lecture. Le temporaire que le résolveur a posé
+    /// lui-même ne reste pas en clair dans `tmp` ; un fichier du cache, si.
+    func keepInKernel(_ request: MediaSaveRequest, source: KernelKeepSource) async {
         guard mayLeave(request.attachmentId) else { return }
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
         do {
             let file = try await resolver.resolveLocalFile(for: request)
+            defer { AttachmentMediaSaveResolver.discardOwnedTemporary(file) }
+            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard KernelVaultModel.fitsTheKernel(plainSize: size) else {
+                lastOutcome = .failed(KernelKeepCopy.tooLarge)
+                return
+            }
             let data = try Data(contentsOf: file, options: .mappedIfSafe)
-            kernelIncoming = KernelIncoming.fromConversation(data, request: request, fileExtension: file.pathExtension, at: Date())
+            kernelIncoming = KernelIncoming.fromConversation(data, request: request, fileExtension: file.pathExtension,
+                                                             source: source, at: Date())
         } catch {
             lastOutcome = .failed(MediaSaveError.sourceUnavailable.errorDescription ?? "")
         }
@@ -426,6 +435,22 @@ final class MediaSaveCoordinator: ObservableObject {
 /// familles sans cache typé (documents, archives…). Miroir des chemins
 /// historiques `AttachmentDownloader` / `DocumentViewerView.saveDocument`.
 struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
+    /// Le préfixe des temporaires que CE résolveur pose dans `tmp` — les seuls
+    /// fichiers qu'un appelant a le droit de supprimer après lecture.
+    nonisolated static let ownedTemporaryPrefix = "media-save-dl-"
+
+    nonisolated static func isOwnedTemporary(_ url: URL) -> Bool {
+        url.isFileURL
+            && url.lastPathComponent.hasPrefix(ownedTemporaryPrefix)
+            && url.deletingLastPathComponent().standardizedFileURL.path
+                == FileManager.default.temporaryDirectory.standardizedFileURL.path
+    }
+
+    nonisolated static func discardOwnedTemporary(_ url: URL) {
+        guard isOwnedTemporary(url) else { return }
+        FileManager.default.removeItemLogging(at: url, context: "media-save kernel temporary cleanup")
+    }
+
     func resolveLocalFile(for request: MediaSaveRequest) async throws -> URL {
         let raw = request.remoteURLString
         if raw.hasPrefix("file://") {
@@ -449,7 +474,7 @@ struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
             let (tempURL, _) = try await URLSession.shared.download(from: resolved)
             let suffix = resolved.pathExtension.isEmpty ? "" : ".\(resolved.pathExtension)"
             let destination = FileManager.default.temporaryDirectory
-                .appendingPathComponent("media-save-dl-\(UUID().uuidString)\(suffix)")
+                .appendingPathComponent("\(Self.ownedTemporaryPrefix)\(UUID().uuidString)\(suffix)")
             try FileManager.default.moveItem(at: tempURL, to: destination)
             return destination
         }
@@ -491,7 +516,7 @@ struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
         }
         let suffix = ext.isEmpty ? "" : ".\(ext)"
         let destination = FileManager.default.temporaryDirectory
-            .appendingPathComponent("media-save-dl-\(UUID().uuidString)\(suffix)")
+            .appendingPathComponent("\(Self.ownedTemporaryPrefix)\(UUID().uuidString)\(suffix)")
         try data.write(to: destination)
         return destination
     }

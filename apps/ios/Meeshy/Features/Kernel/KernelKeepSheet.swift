@@ -3,19 +3,54 @@ import MeeshyUI
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// **D'où vient ce qu'on garde** (G4, G6) — DÉCLARÉ par le site appelant,
+/// jamais déduit de l'origine qui décide de la marque : une scène composée
+/// gardée depuis une conversation reste une pièce de conversation.
+enum KernelKeepSource: String {
+    case conversation
+    case publication
+
+    init(incomingSource: String?) {
+        self = incomingSource.flatMap(Self.init(rawValue:)) ?? .conversation
+    }
+
+    /// La note de pied de la feuille : où reste l'original.
+    var footer: String {
+        switch self {
+        case .conversation:
+            String(localized: "kernel.keep.footer", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la conversation.")
+        case .publication:
+            String(localized: "kernel.keep.footer.publication", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la publication.")
+        }
+    }
+}
+
 extension KernelIncoming {
     /// Un média de Meeshy à garder (N15, #22453) : son nom d'origine, son type,
     /// la catégorie qui s'en déduit. Les octets restent en mémoire jusqu'au
-    /// chiffrement : rien n'est réécrit sur disque.
-    static func fromConversation(_ data: Data, request: MediaSaveRequest, fileExtension: String, at date: Date) -> KernelIncoming {
-        let mime = request.mimeType
-            ?? UTType(filenameExtension: fileExtension)?.preferredMIMEType
-            ?? "application/octet-stream"
+    /// chiffrement : rien n'est réécrit sur disque. Sans type MIME ni extension
+    /// (l'URL d'une publication), la nature du média range l'élément.
+    static func fromConversation(_ data: Data, request: MediaSaveRequest, fileExtension: String,
+                                 source: KernelKeepSource, at date: Date) -> KernelIncoming {
+        let known = request.mimeType ?? UTType(filenameExtension: fileExtension)?.preferredMIMEType
+        let mime = known ?? "application/octet-stream"
         let name = request.suggestedFileName
             ?? KernelIncomingName.libraryItem(mimeType: mime, fileExtension: fileExtension, at: date, taken: [])
-        return KernelIncoming(data: data, name: name, mimeType: mime, category: KernelCategory.inferred(fromMimeType: mime),
+        let category = known.map(KernelCategory.inferred(fromMimeType:)) ?? KernelCategory.inferred(fromKind: request.kind)
+        return KernelIncoming(data: data, name: name, mimeType: mime, category: category,
                               thumbnail: KernelThumbnail.make(from: data, mimeType: mime),
-                              source: request.origin == .composed ? "publication" : "conversation")
+                              source: source.rawValue)
+    }
+}
+
+extension KernelCategory {
+    static func inferred(fromKind kind: AttachmentKind) -> KernelCategory {
+        switch kind {
+        case .image: .image
+        case .video: .video
+        case .audio: .audio
+        default: .document
+        }
     }
 }
 
@@ -40,7 +75,7 @@ struct KernelKeepSheet: View {
                     KernelRootView(model: model, onLeave: { dismiss() })
                 }
                 Spacer(minLength: 0)
-                Text(String(localized: "kernel.keep.footer", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la conversation."))
+                Text(KernelKeepSource(incomingSource: incoming.source).footer)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -116,28 +151,57 @@ struct KernelKeepSheet: View {
 
 /// **« Ajouter au Kernel » dans un « ⋯ » de plein écran** (#22453) — sous
 /// « Enregistrer », par le même portillon ; absent sur une pièce protégée, une
-/// scène composée (sans requête) ou quand le Kernel n'est pas disponible.
+/// scène composée (sans requête), pour un invité, ou quand le Kernel n'est pas
+/// disponible.
 struct KernelKeepMenuEntry: View {
     let request: MediaSaveRequest?
     let attachment: MessageAttachment?
     let coordinator: MediaSaveCoordinator
+    @Environment(\.kernelKeep) private var keep
 
-    static func offers(request: MediaSaveRequest?, attachment: MessageAttachment?, kernelAvailable: Bool) -> Bool {
+    static func offers(request: MediaSaveRequest?, attachment: MessageAttachment?, isRegistered: Bool, kernelAvailable: Bool) -> Bool {
         guard request != nil, let attachment, !ComposableAttachment.isProtected(attachment) else { return false }
-        return kernelAvailable
+        return KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered)
     }
 
     var body: some View {
-        if let request, Self.offers(request: request, attachment: attachment, kernelAvailable: KernelEntryAvailability.offersKeep()),
+        if let request,
+           Self.offers(request: request, attachment: attachment, isRegistered: keep.isRegistered,
+                       kernelAvailable: KernelEntryAvailability.isAvailable()),
            coordinator.mayLeave(request.attachmentId) {
             Button {
                 HapticFeedback.light()
-                Task { await coordinator.keepInKernel(request) }
+                Task { await coordinator.keepInKernel(request, source: keep.source) }
             } label: {
                 Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
             }
             .accessibilityLabel(MessageActionVerb.keepInKernel.label)
         }
+    }
+}
+
+/// **Qui regarde un plein écran** (#22453) : un compte ou non — un invité n'a
+/// pas de Kernel — et d'où viennent ses pièces, pour la note de la feuille.
+/// L'hôte le DIT par l'environnement, à l'intérieur de son cover ; un hôte
+/// muet n'offre pas « Ajouter au Kernel ».
+struct KernelKeepContext: Equatable {
+    var isRegistered = false
+    var source: KernelKeepSource = .conversation
+
+    @MainActor
+    static func publication(isRegistered: Bool = KernelEntryAvailability.accountIsRegistered) -> KernelKeepContext {
+        KernelKeepContext(isRegistered: isRegistered, source: .publication)
+    }
+}
+
+private struct KernelKeepContextKey: EnvironmentKey {
+    static let defaultValue = KernelKeepContext()
+}
+
+extension EnvironmentValues {
+    var kernelKeep: KernelKeepContext {
+        get { self[KernelKeepContextKey.self] }
+        set { self[KernelKeepContextKey.self] = newValue }
     }
 }
 
@@ -158,5 +222,9 @@ struct KernelKeepMenuButton: View {
 enum KernelKeepCopy {
     static func kept(in category: KernelCategory) -> String {
         String(localized: "kernel.keep.done", defaultValue: "Gardé dans \(KernelCategoryLabel.title(category))")
+    }
+
+    static var tooLarge: String {
+        String(localized: "kernel.keep.tooLarge", defaultValue: "Ce fichier est trop volumineux pour le Kernel.")
     }
 }

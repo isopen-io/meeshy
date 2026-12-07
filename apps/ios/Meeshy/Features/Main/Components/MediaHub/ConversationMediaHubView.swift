@@ -351,6 +351,7 @@ private struct MediaHubGalleryCover: View {
             captionMap: catalog.snapshot.captions,
             senderInfoMap: catalog.snapshot.senderInfo
         )
+        .environment(\.kernelKeep, KernelKeepContext(isRegistered: KernelEntryAvailability.accountIsRegistered, source: .conversation))
         // Seules les pièces d'un porteur que la loi de sortie laisse
         // enregistrer ont leur menu ⋯ (#9573).
         .contentExitGate(MessageExitOffer.mediaExitGate(
