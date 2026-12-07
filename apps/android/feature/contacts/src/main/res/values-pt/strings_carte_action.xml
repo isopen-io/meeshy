@@ -9,8 +9,6 @@
     <string name="location_map_view_city">Vista de cidade</string>
     <string name="location_map_remaining_minutes">faltam %1$d min</string>
     <string name="location_map_remaining_hours">faltam %1$d h %2$02d</string>
-    <string name="location_map_shared_for_hour">Partilha por 1 h</string>
-    <string name="location_map_shared_for_hours">Partilha por 8 h</string>
     <string name="location_map_fresh_live">Posição em direto · atualizada há %1$d s</string>
     <string name="location_map_fresh_stale">Atualizada há %1$d min</string>
     <string name="location_map_directions">Itinerário</string>
@@ -23,4 +21,7 @@
     <string name="location_map_nearby_title">À tua volta</string>
     <string name="location_map_nearby_empty">Ninguém partilha a posição contigo</string>
     <string name="location_map_nearby_empty_message">As posições que os teus próximos partilham aparecem aqui, com a precisão que escolherem.</string>
+    <string name="location_map_distance_from_me">A %1$s de mim</string>
+    <string name="location_map_distance_about">A cerca de %1$s de mim</string>
+    <string name="location_map_authorize_distance">Ver a distância: permitir minha localização</string>
 </resources>

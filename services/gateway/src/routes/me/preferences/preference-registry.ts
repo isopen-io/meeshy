@@ -56,6 +56,7 @@ import {
   resolveStoredPrivacyPreferences,
   retireLegacyPrivacyRows,
 } from '../../../services/preferences/privacy-storage';
+import { stopBringsAfterReceptionWrite } from '../../bring';
 import { invalidatePrivacyPreferences } from '../../../services/preferences/privacy-cache';
 import { revisitAutoAcquaintancesOnPrivacyWrite } from '../../../services/relations/autoAcquaintance';
 import {
@@ -386,6 +387,8 @@ export async function applyCategoryWriteEffects(
   }
 
   if (categories.includes('privacy')) invalidatePrivacyPreferences(userId);
+  // #14474 — « Recevoir des Bring » coupé arrête aussi ce qui sonne déjà.
+  if (categories.includes('notification')) stopBringsAfterReceptionWrite(fastify, userId);
 
   for (const category of categories) {
     emitPreferenceCategoryUpdated(fastify, userId, category);

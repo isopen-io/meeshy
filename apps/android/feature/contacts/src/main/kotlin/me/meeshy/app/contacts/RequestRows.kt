@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,8 +23,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -49,19 +48,22 @@ import me.meeshy.ui.format.RelativeTimeLongText
 import me.meeshy.ui.format.rememberRelativeTimeLongStrings
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
-import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
-/** Cible tactile des boutons ronds d'une demande : refuser, accepter, annuler. */
+/** Cible tactile des deux boutons ronds d'une demande reçue. */
 internal val RequestActionSize = 48.dp
 
-private const val ACTION_ALPHA = 0.15f
+private const val NEUTRAL_ALPHA = 0.15f
+
+/** Le repère de test d'une ligne de demande, suivi de l'identifiant de la demande. */
+internal const val REQUEST_ROW_TAG = "friends.request.row."
 
 /**
- * Une demande REÇUE (iso `FriendRequestRow` iOS, #22117) : la ligne plate d'un ami — avatar dans le contour qu'elle a
- * équipé et sa présence servie, nom, @identifiant, message de la demande (2 lignes), cran visé, ancienneté — et deux
- * ronds de 48 dp : croix neutre (refuser) puis coche verte (accepter).
+ * Une demande REÇUE (iso `FriendRequestRow` iOS, #22108), en ligne plate comme celle d'un ami : avatar
+ * dans le contour qu'elle a équipé, nom, @identifiant, message de la demande (2 lignes) ou
+ * l'intention par défaut, ancienneté relative longue, et deux boutons ronds de 48 dp — croix neutre (refuser) puis
+ * coche verte (accepter).
  */
 @Composable
 internal fun ReceivedRequestRow(
@@ -73,6 +75,7 @@ internal fun ReceivedRequestRow(
 ) {
     val name = request.sender.displayLabel()
     RequestRowFrame(
+        requestId = request.id,
         user = request.sender,
         userId = request.senderId,
         name = name,
@@ -86,12 +89,15 @@ internal fun ReceivedRequestRow(
         RoundRequestAction(
             icon = MeeshyIcons.Close,
             description = stringResource(R.string.contacts_requests_reject_a11y, name),
-            tint = MeeshyTheme.tokens.textSecondary,
+            background = Modifier.background(MeeshyTheme.tokens.textMuted.copy(alpha = NEUTRAL_ALPHA)),
+            tint = MeeshyTheme.tokens.textMuted,
             onClick = onDecline,
         )
+        Spacer(Modifier.width(8.dp))
         RoundRequestAction(
             icon = MeeshyIcons.Check,
             description = stringResource(R.string.contacts_requests_accept_a11y, name),
+            background = Modifier.background(MeeshyPalette.Success.copy(alpha = NEUTRAL_ALPHA)),
             tint = MeeshyPalette.Success,
             onClick = onAccept,
         )
@@ -99,8 +105,8 @@ internal fun ReceivedRequestRow(
 }
 
 /**
- * Une demande ENVOYÉE (#22117) : la même ligne plate, et un seul rond de 48 dp — la croix qui annule. Aucune capsule
- * « En attente » : le sous-titre de la section le dit déjà.
+ * Une demande ENVOYÉE (iso `FriendRequestRow` iOS, #22108) : avatar, nom, @identifiant, ancienneté, et UN rond « annuler ».
+ * Aucune pastille « En attente » : le sous-titre de la section le dit déjà.
  */
 @Composable
 internal fun SentRequestRow(
@@ -111,6 +117,7 @@ internal fun SentRequestRow(
 ) {
     val name = request.receiver.displayLabel()
     RequestRowFrame(
+        requestId = request.id,
         user = request.receiver,
         userId = request.receiverId,
         name = name,
@@ -124,32 +131,35 @@ internal fun SentRequestRow(
         RoundRequestAction(
             icon = MeeshyIcons.Close,
             description = stringResource(R.string.contacts_requests_cancel_a11y, name),
-            tint = MeeshyTheme.tokens.textSecondary,
+            background = Modifier.background(MeeshyTheme.tokens.textMuted.copy(alpha = NEUTRAL_ALPHA)),
+            tint = MeeshyTheme.tokens.textMuted,
             onClick = onCancel,
         )
     }
 }
 
-/** Un rond de 48 dp à glyphe, voilé de sa propre teinte (iso `roundButton` iOS). */
 @Composable
-private fun RoundRequestAction(icon: ImageVector, description: String, tint: Color, onClick: () -> Unit) {
+private fun RoundRequestAction(
+    icon: ImageVector,
+    description: String,
+    background: Modifier,
+    tint: Color,
+    onClick: () -> Unit,
+) {
     IconButton(
         onClick = onClick,
         modifier = Modifier
             .size(RequestActionSize)
             .clip(CircleShape)
-            .background(tint.copy(alpha = ACTION_ALPHA)),
+            .then(background),
     ) {
         Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
 
-/**
- * La coque de `FriendRow` (#22117) : l'identité tactile ouvre le profil (avatar sous son contour et sa présence, les
- * lignes de texte), les ronds d'action à droite. Aucun verre : la ligne se pose à plat, comme mes amis au-dessus.
- */
 @Composable
 private fun RequestRowFrame(
+    requestId: String,
     user: FriendRequestUser?,
     userId: String,
     name: String,
@@ -166,81 +176,65 @@ private fun RequestRowFrame(
         hexColor(DynamicColorGenerator.colorForName(userId.ifBlank { name }), MeeshyPalette.Indigo500)
     }
     val ring = remember(user) { user?.avatarRing }
-    val presence = rememberPresence(userId.ifBlank { null }, user?.servedPresence())
-    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clickable(enabled = userId.isNotBlank(), role = Role.Button, onClick = onOpenProfile)
-                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MeeshyAvatar(
-                name = name,
-                context = AvatarContext.UserListItem,
-                containerColor = accent,
-                presence = presence,
-                imageUrl = user?.avatar,
-                decorRing = ring,
-            )
-            Spacer(Modifier.width(12.dp))
-            RequestTexts(user = user, name = name, subtitle = subtitle, level = level, levelCaption = levelCaption, age = age)
+    val presence = rememberPresence(userId, user?.servedPresence())
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(REQUEST_ROW_TAG + requestId)
+            .clickable(enabled = userId.isNotBlank(), onClick = onOpenProfile)
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MeeshyAvatar(
+            name = name,
+            context = AvatarContext.UserListItem,
+            containerColor = accent,
+            presence = presence,
+            imageUrl = user?.avatar,
+            decorRing = ring,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            user?.username?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    text = "@$it",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MeeshyTheme.tokens.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            subtitle?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MeeshyTheme.tokens.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            level?.let {
+                Text(
+                    text = stringResource(levelCaption, levelTitle(it, null)),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = it.tint(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            age?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MeeshyTheme.tokens.textSecondary,
+                    maxLines = 1,
+                )
+            }
         }
-        Row(
-            modifier = Modifier.padding(end = MeeshySpacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Spacer(Modifier.width(12.dp))
+        Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             actions()
-        }
-    }
-}
-
-@Composable
-private fun RowScope.RequestTexts(
-    user: FriendRequestUser?,
-    name: String,
-    subtitle: String?,
-    level: RelationLevel?,
-    levelCaption: Int,
-    age: String?,
-) {
-    Column(modifier = Modifier.weight(1f)) {
-        Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        user?.username?.takeIf { it.isNotBlank() }?.let {
-            Text(
-                text = "@$it",
-                style = MaterialTheme.typography.bodySmall,
-                color = MeeshyTheme.tokens.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        subtitle?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MeeshyTheme.tokens.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        level?.let {
-            Text(
-                text = stringResource(levelCaption, levelTitle(it, null)),
-                style = MaterialTheme.typography.labelMedium,
-                color = it.tint(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        age?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.labelSmall,
-                color = MeeshyTheme.tokens.textMuted,
-                maxLines = 1,
-            )
         }
     }
 }

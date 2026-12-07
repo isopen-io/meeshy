@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,7 +43,7 @@ class FriendsTabTest {
         const val TO_ANSWER_CHIP = "To answer, 1"
         const val ALL_CHIP = "All"
         const val TO_ANSWER = "To answer"
-        const val PENDING_SUBTITLE = "Pending, 1"
+        const val PENDING_SUBTITLE = "Pending"
     }
 
     private fun received(id: String, from: String) = FriendRequest(
@@ -117,9 +119,17 @@ class FriendsTabTest {
 
         compose.onNodeWithTag(SectionRailTags.RAIL).assertExists()
         compose.onNodeWithText("Friends").assertExists()
-        compose.onNodeWithContentDescription(PENDING_SUBTITLE).assertExists()
+        compose.onNodeWithText(PENDING_SUBTITLE).assertExists()
         compose.onNodeWithText(TO_ANSWER).assertDoesNotExist()
         compose.onNodeWithText("Suggestions").assertDoesNotExist()
+    }
+
+    @Test
+    fun `each section title carries its count, like the kit header of iOS (#22117)`() {
+        show(withPending, suggesting("zoe"), friends = listOf(friend("carl"), friend("dina")))
+
+        compose.onNode(hasContentDescription("Friends, 2") and isHeading()).assertExists()
+        compose.onNode(hasContentDescription("$PENDING_SUBTITLE, 1") and isHeading()).assertExists()
     }
 
     @Test
@@ -145,7 +155,7 @@ class FriendsTabTest {
         compose.waitForIdle()
 
         compose.onNodeWithText(TO_ANSWER).assertExists()
-        compose.onNodeWithContentDescription(PENDING_SUBTITLE).assertDoesNotExist()
+        compose.onNodeWithText(PENDING_SUBTITLE).assertDoesNotExist()
     }
 
     @Test

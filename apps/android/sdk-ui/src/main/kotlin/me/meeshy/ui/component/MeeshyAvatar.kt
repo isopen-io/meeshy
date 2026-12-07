@@ -77,7 +77,11 @@ import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.appearance.AvatarRingLayer
 import me.meeshy.ui.appearance.rememberAvatarRing
+import me.meeshy.sdk.model.avatar.AvatarCircleBadge
+import me.meeshy.ui.component.avatar.AvatarCircleBadgeGlyph
 import me.meeshy.ui.component.avatar.AvatarGestureHost
+import me.meeshy.ui.component.avatar.avatarCircleSpoken
+import me.meeshy.ui.component.avatar.rememberAvatarCircle
 import me.meeshy.ui.component.avatar.AvatarGestures
 import me.meeshy.ui.component.avatar.AvatarStoryRing
 import me.meeshy.ui.component.avatar.LocalSocialChrome
@@ -237,6 +241,9 @@ public fun meeshyDotToneColor(tone: AvatarDotTone): Color = when (tone) {
  * [decorRing] = la RÉFÉRENCE du contour équipé telle que la passerelle la sert avec la personne (`profileDecor.avatarRing`),
  * résolue par le catalogue ([rememberAvatarRing]) ; [ring] (déjà résolu) prime, une entité n'en porte jamais ([AvatarRingChoice]).
  * Le contour est décoratif : ni toucher, ni TalkBack.
+ * [circleUserId] = la personne dont la pastille de cercle se peint EN BAS À GAUCHE (#20178, iOS `circleUserId`), lue dans
+ * [me.meeshy.ui.component.avatar.LocalAvatarCircleStore] ; par défaut [userId]. Hors cercle, entité ou avatar de moins de
+ * 28 dp : aucune pastille. TalkBack dit le cercle juste après le nom.
  */
 @Composable
 public fun MeeshyAvatar(
@@ -260,8 +267,11 @@ public fun MeeshyAvatar(
     userId: String? = null,
     gestures: AvatarGestures? = null,
     decorRing: ServedProfileDecorItem? = null,
+    circleUserId: String? = userId,
 ) {
     val social = LocalSocialChrome.current
+    val servedCircle = rememberAvatarCircle(circleUserId)
+    val circle = servedCircle.takeIf { isUser && AvatarCircleBadge.isDrawn(context.size) }
     val posedRing = AvatarRingChoice.effective(ring, rememberAvatarRing(decorRing), isUser)
     val reduceMotion = LocalReduceMotion.current
     val apiBaseUrl = LocalMediaBaseUrl.current
@@ -290,6 +300,7 @@ public fun MeeshyAvatar(
         moodLabel = { resources.getString(R.string.avatar_a11y_mood, it) },
         hereLabel = hereLabel,
         fallbackName = fallback,
+        circleLabel = circle?.let { avatarCircleSpoken(it) },
     )
     var transition by remember { mutableStateOf(AvatarPresenceTransition.initial(dot)) }
     LaunchedEffect(dot?.transitionKey) { transition = transition.observe(dot) }
@@ -339,6 +350,9 @@ public fun MeeshyAvatar(
                 onMoodTap = servedMoodTap,
                 modifier = Modifier.align(Alignment.BottomEnd),
             )
+            if (circle != null) {
+                AvatarCircleBadgeGlyph(circle, context.size, frame.value, Modifier.align(Alignment.BottomStart))
+            }
             if (onDotTap != null && corner is AvatarCornerBadge.Dot) {
                 AvatarDotTouchZone(corner.dot, context.size, frame.value, onDotTap, Modifier.align(Alignment.BottomEnd))
             }

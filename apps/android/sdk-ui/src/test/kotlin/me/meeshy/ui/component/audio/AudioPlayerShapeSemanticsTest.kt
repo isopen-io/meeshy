@@ -103,9 +103,9 @@ class AudioPlayerShapeSemanticsTest {
     )
 
     @Test
-    fun `la note talkie porte le decompte et la duree totale au repos`() {
+    fun `au repos la note talkie ne porte que sa duree totale, comme iOS`() {
         show(talkie())
-        compose.onAllNodesWithText("-0:12").assertCountEquals(1)
+        compose.onAllNodesWithText("-0:12").assertCountEquals(0)
         compose.onAllNodesWithText("0:12").assertCountEquals(1)
     }
 

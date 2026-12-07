@@ -18,7 +18,8 @@ import { receiveBatteryState } from './battery-live';
  *   demande à laquelle répondre : une seule modale, la plus récente remplace l'autre ; la même demande reçue par
  *   les deux portes ne s'ouvre qu'une fois.
  * - `battery:ask-answered` range le niveau du destinataire dans le MÊME cache que la batterie servie : son avatar le
- *   porte aussitôt, partout ; l'hôte en fait une annonce de la pastille.
+ *   porte aussitôt, partout, jusqu'à un état plus frais ou trente minutes après son relevé — un rattrapage ne l'efface
+ *   pas ; l'hôte en fait une annonce de la pastille.
  */
 
 export type BatteryAskState = { readonly pending: BatteryAskedEventData | null };
@@ -72,6 +73,7 @@ export function receiveBatteryAnswer(client: QueryClient, answered: BatteryAskAn
     client,
     { userId: answered.userId, phase: batteryPhaseOfReading(answered.battery), level: answered.battery.level, charging: answered.battery.charging, lowPower: false, measuredAt: answered.battery.measuredAt },
     now,
+    { answered: true },
   );
 }
 
