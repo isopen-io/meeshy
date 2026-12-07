@@ -18,15 +18,18 @@ object ConversationComposerFold {
     fun reopens(userFolded: Boolean, isComposing: Boolean): Boolean = userFolded && isComposing
 }
 
-/** Les portes de droite de la rangée d'outils, qui ne défilent jamais (iOS `ComposerFoldPlacement.TrailingDoor`). */
-enum class ComposerTrailingDoor { LIBRARY, CAMERA, FOLD }
+/**
+ * Les portes de droite de la rangée d'outils, qui ne défilent jamais (iOS `ComposerGlassDoors.TrailingDoor`). Plus de
+ * porte photothèque (#22113, loi 1) : la photothèque s'ouvre par l'appui long sur la caméra (`ComposerCameraDoor`, `feature/chat`).
+ */
+enum class ComposerTrailingDoor { CAMERA, FOLD }
 
 object ComposerToolbarDoors {
-    /** L'ordre exact d'iOS : photothèque, caméra, puis le chevron dans l'angle droit. */
-    fun trailing(offersLibrary: Boolean, offersCamera: Boolean, offersFold: Boolean): List<ComposerTrailingDoor> =
+    /** L'ordre exact d'iOS : la caméra, puis le chevron dans l'angle droit. */
+    fun trailing(offersCamera: Boolean, offersFold: Boolean): List<ComposerTrailingDoor> =
         buildList {
-            if (offersLibrary) add(ComposerTrailingDoor.LIBRARY)
             if (offersCamera) add(ComposerTrailingDoor.CAMERA)
             if (offersFold) add(ComposerTrailingDoor.FOLD)
         }
 }
+
