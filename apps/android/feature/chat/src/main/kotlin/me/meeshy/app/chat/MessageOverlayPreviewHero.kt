@@ -8,6 +8,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import java.util.Locale
+import me.meeshy.sdk.link.LinkPreviewParser
+import me.meeshy.sdk.model.link.MessageLinkEmbed
+import me.meeshy.ui.component.contentcard.ContentLinkCard
+import me.meeshy.ui.component.contentcard.LocalContentLinkCards
 import me.meeshy.ui.R
 import me.meeshy.ui.component.bubble.BubbleAccessibilityStrings
 import me.meeshy.ui.component.bubble.BubbleSourceA11yStrings
@@ -25,12 +29,31 @@ import me.meeshy.ui.component.bubble.MessageBubbleAccessibilityLabel
 @Composable
 internal fun MessageOverlayHeroBubble(content: BubbleContent, accentColor: Color) {
     val audio = LocalOverlayHeroAudio.current
+    // Un réel, un post ou une story partagé garde sa CARTE dans la bulle mise en avant, comme dans le fil (#22590).
+    val contentCards = LocalContentLinkCards.current
+    val linkExposure = content.linkExposure()
+    val cardEmbed = remember(content.text, linkExposure, contentCards) {
+        MessageLinkEmbed.choose(
+            urls = LinkPreviewParser.urls(content.text),
+            exposure = linkExposure,
+            conversationWebOrigin = null,
+            showsContentCards = contentCards != null,
+        ) as? MessageLinkEmbed.ContentCard
+    }
+    val shown = remember(content, cardEmbed) {
+        cardEmbed?.let { content.copy(text = it.shownText(content.text)) } ?: content
+    }
     MessageBubble(
-        content = content,
+        content = shown,
         outgoingColor = accentColor,
         callbacks = audio?.callbacks ?: BubbleCallbacks.None,
         audioPlayback = audio?.playback,
         accessibilityLabel = rememberBubbleAccessibilityLabel(content),
+        bodyAccessory = if (cardEmbed == null || contentCards == null) {
+            null
+        } else {
+            { ContentLinkCard(target = cardEmbed.target, cards = contentCards, accent = accentColor) }
+        },
     )
 }
 

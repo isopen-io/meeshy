@@ -37,11 +37,13 @@
     <string name="chat_action_save_media">Enregistrer</string>
     <string name="chat_action_share">Partager</string>
     <string name="chat_action_share_file">Partager</string>
-    <string name="chat_action_star">Étoile</string>
+    <string name="chat_action_star">Favori</string>
     <string name="chat_action_thread">Discussion</string>
     <string name="chat_action_transcription">Transcription</string>
     <string name="chat_action_translate">Traduire</string>
     <string name="chat_action_unpin">Désépingler</string>
+    <string name="chat_action_unstar">Retirer le favori</string>
+    <string name="chat_action_views">Qui a vu</string>
     <string name="chat_back">Retour</string>
     <string name="chat_call_audio">Appel audio</string>
     <string name="chat_call_rejoin">Rejoindre</string>
@@ -601,6 +603,7 @@
     <string name="message_detail_views_read_all">Lu par tous</string>
     <string name="message_detail_views_read_empty">Personne n\'a lu ce message</string>
     <string name="message_detail_views_sent">Envoyé</string>
+    <string name="message_menu_more">Plus…</string>
     <string name="message_translation_e2ee_serverRefused">Chiffrée de bout en bout : traduite sur votre appareil, jamais par le serveur.</string>
     <string name="participant_profile_capabilities">Dans cette conversation</string>
     <string name="participant_profile_entry_link_expires">Expire le</string>
