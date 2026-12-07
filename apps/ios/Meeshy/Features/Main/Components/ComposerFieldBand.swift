@@ -16,11 +16,17 @@ nonisolated enum ComposerFieldBandOccupant: Equatable {
     case textEmojis([String])
     case empty
 
+    /// `mentionTyped` : un « @nom » est en cours dans le texte. Un hôte qui
+    /// sert les mentions ouvre alors ses chips (`mentionsOpen`) ; un hôte qui
+    /// montre SA propre liste au-dessus de la barre (commentaires d'un post)
+    /// laisse la bande vide — jamais deux bandes empilées (#22708).
     static func resolve(recording: Bool, panelOpen: Bool, optionsOpen: Bool, mentionsOpen: Bool,
+                        mentionTyped: Bool = false,
                         noticeShowing: Bool, textEmojis: [String]) -> ComposerFieldBandOccupant {
         if recording || panelOpen { return .empty }
         if optionsOpen { return .toolOptions }
         if mentionsOpen { return .mentions }
+        if mentionTyped { return .empty }
         if noticeShowing { return .protectionNotice }
         if !textEmojis.isEmpty { return .textEmojis(textEmojis) }
         return .empty
@@ -90,9 +96,10 @@ struct ComposerFieldBand<Options: View>: View {
     }
 
     private func content(mentionsOpen: Bool, memberIds: Set<String>) -> ComposerFieldBandContent<Options> {
-        let emojis = ComposerTextEmojis.suggestions(for: text, recents: fallbackEmojis, defaults: [])
+        let emojis = ComposerTextEmojis.suggestions(for: text, recents: fallbackEmojis, defaults: ComposerTextEmojis.everyday)
         return ComposerFieldBandContent(
             occupant: .resolve(recording: recording, panelOpen: panelOpen, optionsOpen: optionsOpen, mentionsOpen: mentionsOpen,
+                               mentionTyped: ComposerMentionQuery.trailingHandle(in: text) != nil,
                                noticeShowing: notice != nil, textEmojis: emojis),
             notice: notice, still: still, mentions: mentions, memberIds: memberIds,
             onInsertEmoji: onInsertEmoji, options: options)
@@ -139,7 +146,7 @@ struct ComposerFieldBandContent<Options: View>: View {
 
     private func emojiRow(_ emojis: [String]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.xs) {
+            HStack(spacing: 0) {
                 ForEach(emojis, id: \.self) { emoji in
                     Button { onInsertEmoji(emoji) } label: {
                         Text(emoji)

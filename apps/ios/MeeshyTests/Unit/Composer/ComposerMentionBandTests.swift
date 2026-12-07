@@ -35,6 +35,16 @@ final class ComposerMentionBandTests: XCTestCase {
         XCTAssertEqual(occupant(mentions: true, notice: true, emojis: ["🎂"]), .mentions)
     }
 
+    /// #22708 : un hôte qui montre SA liste de mentions au-dessus de la barre
+    /// (commentaires d'un post) — « @Ma » tapé ne fait pas paraître les
+    /// emojis de repli par-dessus : une seule bande à la fois.
+    func test_resolve_mentionTapeeSansChipsDeLaBarre_laBandeResteVide() {
+        let typed = ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false,
+                                                      mentionsOpen: false, mentionTyped: true,
+                                                      noticeShowing: true, textEmojis: ["🎂"])
+        XCTAssertEqual(typed, .empty)
+    }
+
     func test_resolve_detailDeProtection_passeAvantLesEmojis() {
         XCTAssertEqual(occupant(notice: true, emojis: ["🎂"]), .protectionNotice)
     }

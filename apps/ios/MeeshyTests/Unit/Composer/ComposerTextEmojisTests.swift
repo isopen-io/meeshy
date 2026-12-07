@@ -48,6 +48,16 @@ final class ComposerTextEmojisTests: XCTestCase {
         XCTAssertEqual(ComposerTextEmojis.suggestions(for: "xqzw", recents: recents, defaults: ["🔥"]), ["😂", "❤️", "👍", "🔥"])
     }
 
+    /// Écran 2 de la planche : au repli, une rangée défilable d'une dizaine —
+    /// les récents d'abord, complétés par la rangée de tous les jours.
+    func test_sansCorrespondance_peuDeRecents_laRangeeEstPleine() {
+        let emojis = ComposerTextEmojis.suggestions(for: "xqzw", recents: recents,
+                                                    defaults: ComposerTextEmojis.everyday)
+        XCTAssertEqual(emojis.count, ComposerTextEmojis.limit)
+        XCTAssertEqual(Array(emojis.prefix(3)), recents)
+        XCTAssertEqual(Set(emojis).count, emojis.count)
+    }
+
     func test_auPlusUneDizaine_sansDoublon() {
         let text = "fête bravo anniversaire gâteau amour bisou merci photo plage soleil musique café pizza"
         let emojis = ComposerTextEmojis.suggestions(for: text, recents: [], defaults: [])

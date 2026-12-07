@@ -27,6 +27,7 @@ final class MentionContactsFirstTests: XCTestCase {
         isMember: Bool = true,
         isGuest: Bool = false,
         servedMembers: ServedMembersLoader? = nil,
+        cachedMembers: CachedMembersReader? = nil,
         remote: [MentionSuggestion] = [],
         directory: [UserSearchResult] = []
     ) -> (sut: MentionComposerController, service: MockMentionService, annuaire: MockUserDirectorySearch) {
@@ -46,7 +47,7 @@ final class MentionContactsFirstTests: XCTestCase {
         if let conversationType {
             sut.scope(to: ConversationMentionTarget(conversationId: "conv-1", conversationType: conversationType,
                                                     interlocutorId: interlocutorId, isMember: isMember, isGuest: isGuest),
-                      servedMembers: servedMembers)
+                      servedMembers: servedMembers, cachedMembers: cachedMembers)
         }
         return (sut, service, annuaire)
     }
@@ -90,7 +91,12 @@ final class MentionContactsFirstTests: XCTestCase {
         await waitUntil { sut.suggestions.count == 2 }
 
         XCTAssertEqual(contacts.refreshCallCount, 1, "le `@` réchauffe le cache des contacts")
-        XCTAssertEqual(sut.suggestions.map(\.username), ["zoe", "adam"])
+        XCTAssertEqual(sut.suggestions.map(\.username), ["adam", "zoe"],
+                       "le contact réchauffé s'ajoute derrière : la chip déjà affichée ne saute pas")
+
+        sut.handleQuery(in: "@a")
+        sut.handleQuery(in: "@")
+        XCTAssertEqual(sut.suggestions.map(\.username), ["zoe", "adam"], "la frappe suivante range les contacts d'abord")
     }
 
     func test_handleQuery_bareAt_readsTheDiskCacheWhenMemoryIsEmpty() async {
@@ -372,7 +378,7 @@ final class MentionContactsFirstTests: XCTestCase {
     func test_apply_withoutTarget_failsClosed() {
         let (sut, _, _) = makeSUT(context: .composerDraft, contacts: MockMentionContacts(snapshot: [person("c1", "zoe")]))
 
-        ConversationMentionScope.apply(nil, to: sut, servedMembers: { _ in [] })
+        ConversationMentionScope.apply(nil, to: sut, servedMembers: { _ in [] }, cachedMembers: nil)
         sut.handleQuery(in: "@")
 
         XCTAssertTrue(sut.suggestions.isEmpty)
@@ -385,7 +391,7 @@ final class MentionContactsFirstTests: XCTestCase {
         let target = ConversationMentionTarget(conversationId: "conv-9", conversationType: "group",
                                                interlocutorId: nil, isMember: true, isGuest: false)
 
-        ConversationMentionScope.apply(target, to: sut, servedMembers: { _ in [] })
+        ConversationMentionScope.apply(target, to: sut, servedMembers: { _ in [] }, cachedMembers: nil)
         sut.handleQuery(in: "@zo")
         await waitUntil { service.suggestionsCallCount == 1 }
 
@@ -412,32 +418,96 @@ final class MentionContactsFirstTests: XCTestCase {
     func test_memberIds_publicConversation_formerAuthor_isNeverAMember() async {
         let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila")]),
                                   participants: [person("gone", "gaston")],
-                                  conversationType: "public", servedMembers: { _ in ["moi", "m1"] })
+                                  conversationType: "public", servedMembers: { _ in ["moi", "m1"] },
+                                  cachedMembers: { _ in CachedMembers(ids: ["moi", "m1"], isFresh: true) })
+        await waitUntil { sut.hasReadCachedMembers }
 
         sut.handleQuery(in: "@")
-        await waitUntil { sut.memberIds.contains("m1") }
 
         XCTAssertTrue(sut.memberIds.contains("m1"))
         XCTAssertFalse(sut.memberIds.contains("gone"), "un auteur parti n'est pas un membre")
     }
 
-    /// Les membres servis arrivent AVANT les suggestions : la rangée ne se
-    /// trie qu'une fois, jamais un membre d'abord rangé sous CONTACTS.
-    func test_handleQuery_servedMembersPending_holdsTheRowUntilTheyArrive() async {
+    private static let slowServed: ServedMembersLoader = { _ in
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        return ["moi", "m1"]
+    }
+
+    /// Cache-first (dimension 2) : avec un cache non vide, la rangée paraît
+    /// SANS attendre le chargeur des membres servis — la revalidation suit.
+    func test_handleQuery_servedMembersPending_showsTheCachedRowAtOnce() async {
         let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila"), person("c1", "zoe")]),
-                                  conversationType: "group",
-                                  servedMembers: { _ in
-                                      try? await Task.sleep(nanoseconds: 300_000_000)
-                                      return ["moi", "m1"]
-                                  })
+                                  conversationType: "public", servedMembers: Self.slowServed)
 
         sut.handleQuery(in: "@")
 
-        XCTAssertTrue(sut.suggestions.isEmpty, "rien ne s'affiche avant les membres servis")
-        XCTAssertTrue(sut.isResolving)
-        await waitUntil { !sut.suggestions.isEmpty }
-        XCTAssertTrue(sut.memberIds.contains("m1"), "la première rangée servie connaît déjà ses membres")
-        XCTAssertFalse(sut.isResolving)
+        XCTAssertEqual(Set(sut.suggestions.map(\.username)), ["mila", "zoe"], "le cache s'affiche à l'image près")
+        XCTAssertTrue(sut.showsSuggestions)
+        XCTAssertTrue(sut.isResolving, "la revalidation des membres est en vol")
+        await waitUntil { !sut.isResolving }
+    }
+
+    /// Aucune chip ne saute sous le doigt : la revalidation des membres ne
+    /// réordonne ni ne reclasse la rangée affichée pour la même frappe.
+    func test_handleQuery_membersRevalidated_keepsTheShownOrder() async {
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("c1", "zoe"), person("m1", "mila")]),
+                                  conversationType: "public", servedMembers: Self.slowServed)
+
+        sut.handleQuery(in: "@")
+        let shown = sut.suggestions.map(\.id)
+        let shownMembers = sut.memberIds
+        await waitUntil { !sut.isResolving }
+
+        XCTAssertEqual(sut.suggestions.map(\.id), shown, "l'ordre affiché est gelé pendant la revalidation")
+        XCTAssertEqual(sut.memberIds, shownMembers, "aucune chip ne passe de CONTACTS à MEMBRES sous le doigt")
+
+        sut.handleQuery(in: "@m")
+        XCTAssertTrue(sut.memberIds.contains("m1"), "la frappe suivante range avec les membres servis")
+    }
+
+    /// La page `.stale` sert l'ORDRE (MEMBRES d'abord), dès le premier « @ ».
+    func test_scope_stalePage_ranksItsMembersFirst() async {
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("c1", "zoe"), person("m2", "max")]),
+                                  conversationType: "public", servedMembers: Self.slowServed,
+                                  cachedMembers: { _ in CachedMembers(ids: ["m2"], isFresh: false) })
+        await waitUntil { sut.hasReadCachedMembers }
+
+        sut.handleQuery(in: "@")
+
+        XCTAssertTrue(sut.memberIds.contains("m2"), "la page périmée range ses membres sous MEMBRES")
+        XCTAssertEqual(Set(sut.suggestions.map(\.username)), ["zoe", "max"])
+    }
+
+    /// … jamais la PORTÉE : un membre d'une page périmée n'est pas proposé
+    /// dans un groupe, et elle ne prouve pas l'appartenance du lecteur.
+    func test_scope_stalePage_neverOpensTheReach() async {
+        let group = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila")]),
+                            conversationType: "group", servedMembers: Self.slowServed,
+                            cachedMembers: { _ in CachedMembers(ids: ["moi", "m1"], isFresh: false) }).sut
+        let outsider = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila")]),
+                               conversationType: "public", isMember: false, servedMembers: Self.slowServed,
+                               cachedMembers: { _ in CachedMembers(ids: ["moi", "m1"], isFresh: false) }).sut
+        await waitUntil { group.hasReadCachedMembers && outsider.hasReadCachedMembers }
+
+        group.handleQuery(in: "@")
+        outsider.handleQuery(in: "@")
+
+        XCTAssertTrue(group.suggestions.isEmpty, "la portée d'un groupe ne s'ouvre qu'avec une page fraîche")
+        XCTAssertTrue(outsider.suggestions.isEmpty, "une page périmée ne prouve pas l'appartenance")
+    }
+
+    /// Une page FRAÎCHE en cache, lue au montage, ouvre la portée : le
+    /// premier « @ » d'un groupe sert ses membres sans attendre.
+    func test_scope_freshPage_servesTheGroupAtTheFirstAt() async {
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila"), person("c1", "zoe")]),
+                                  conversationType: "group", servedMembers: Self.slowServed,
+                                  cachedMembers: { _ in CachedMembers(ids: ["moi", "m1"], isFresh: true) })
+        await waitUntil { sut.hasReadCachedMembers }
+
+        sut.handleQuery(in: "@")
+
+        XCTAssertEqual(sut.suggestions.map(\.username), ["mila"])
+        XCTAssertFalse(sut.isResolving, "une page fraîche n'attend rien")
     }
 
     func test_handleQuery_guestInAGroup_citesTheThreadAuthors_withoutTheNetwork() async {
