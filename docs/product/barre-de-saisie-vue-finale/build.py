@@ -111,8 +111,8 @@ def counter(n):
     bg = "#FDF0EF" if neg else "transparent"
     lab = f"{-n} caractères de trop" if neg else f"{n} caractères restants"
     return f'<span aria-label="{lab}" style="font-size: 13px; font-weight: 700; color: {c}; background: {bg}; border-radius: 10px; padding: 2px 8px; font-variant-numeric: tabular-nums">{t}</span>'
-def band(inner, label):
-    return f'<div aria-label="{label}" style="height: 40px; display: flex; align-items: center; gap: 4px; overflow: hidden; margin: 0 -8px; padding: 0 8px; mask-image: linear-gradient(90deg, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent)">{inner}</div>'
+def band(inner, label, h=40):
+    return f'<div aria-label="{label}" style="height: {h}px; display: flex; align-items: center; gap: 4px; overflow: hidden; margin: 0 -8px; padding: 0 8px; mask-image: linear-gradient(90deg, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent)">{inner}</div>'
 def emoji_band(es):
     return band("".join(f'<button style="width: 38px; height: 38px; flex: none; border: 0; border-radius: 19px; background: {GROUND}; font-size: 21px; padding: 0; display: flex; align-items: center; justify-content: center">{e}</button>' for e in es), "Emojis tirés du message")
 def detail_band(icon, text, sub):
@@ -125,29 +125,29 @@ TYPED = lambda t: f'<span style="color: {INK}">{t}</span><span style="display: i
 # 1 Repos
 b1 = chat(MSGS+[("Super, merci !",False)]) + plate(tools()+row(rbtn("plus","Ajouter")+field(ph)+sticker("🙏","merci, le plus récent")))
 # 2 Écriture : emojis du texte dans la bande
-b2 = chat(MSGS[1:]) + plate(tools(armed=("once",))+emoji_band(["🏖️","📸","😂","☀️","🌊","🥳","❤️","🍉","🙌","😎","🌴"])+row(rbtn("plus","Ajouter")+field(TYPED("Trop ri à la plage"),mic=False,focus=True)+sticker("😂","fou rire")+sendb), mb=8) + KB
+b2 = chat(MSGS[1:]) + plate(emoji_band(["🏖️","📸","😂","☀️","🌊","🥳","❤️","🍉","🙌","😎","🌴"])+tools(armed=("once",))+row(rbtn("plus","Ajouter")+field(TYPED("Trop ri à la plage"),mic=False,focus=True)+sticker("😂","fou rire")+sendb), mb=8) + KB
 # 3 Mentions
 people=[("Maman","MD","#F59E0B","👑","#34D399"),("Marc Lefèvre","ML","#4F46E5","","#FBBF24"),("Mariam Koné","MK","#EC4899","🌸",""),("Mathis","MA","#10B981","","#34D399"),("Margaux (voisine)","MG","#94A3B8","","")]
 def mchip(n, ini, ring, deco, dot, first=False):
     d = f'<span style="position: absolute; top: -5px; left: -5px; font-size: 12px; line-height: 1">{deco}</span>' if deco else ""
     p = f'<span style="position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%; background: {dot}; border: 2px solid #FFFFFF"></span>' if dot else ""
-    bg = "#E7E8FD" if first else GROUND
-    return f'<button style="flex: none; height: 38px; display: flex; align-items: center; gap: 7px; padding: 0 12px 0 4px; border: 0; border-radius: 19px; background: {bg}"><span style="position: relative; width: 28px; height: 28px; flex: none; border-radius: 50%; background: #C7CBF7; box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 3.5px {ring}; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: {INK}">{ini}{d}{p}</span><span style="font-size: 13px; font-weight: 600; color: {INK}; white-space: nowrap">{n}</span></button>'
+    bg = "#E7E8FD" if first else "#F1F1FD"
+    return f'<button style="flex: none; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px 0 5px; border: 1px solid rgba(255,255,255,0.9); border-radius: 22px; background: {bg}; box-shadow: 0 2px 8px rgba(30,27,75,0.10)"><span style="position: relative; width: 34px; height: 34px; flex: none; border-radius: 50%; background: #C7CBF7; box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 3.5px {ring}; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: {INK}">{ini}{d}{p}</span><span style="font-size: 13px; font-weight: 600; color: {INK}; white-space: nowrap">{n}</span></button>'
 GROUP = header("Famille Diallo","6 membres","FD")
 GMSGS=[("On fait quoi pour l'anniversaire de papa ?",False,"Mariam Koné"),("Je réserve le restaurant de samedi.",False,"Marc Lefèvre"),("Super idée, je m'occupe du gâteau.",True)]
 def msep(t):
     return f'<span style="flex: none; font-size: 10px; font-weight: 700; letter-spacing: 0.05em; color: {MUTED}; padding: 0 4px">{t}</span>'
 mrow = msep("MEMBRES")+"".join(mchip(*p, first=(i==0)) for i,p in enumerate(people[:3]))+msep("CONTACTS")+"".join(mchip(*p) for p in people[3:])
-b3 = chat(GMSGS) + plate(tools()+band(mrow,"Personnes à mentionner : membres de la conversation d'abord")+row(rbtn("plus","Ajouter")+field(TYPED("Merci @Ma"),mic=False,focus=True,at_on=True)+sticker("🙏","merci")+sendb), mb=8) + KB
+b3 = chat(GMSGS) + plate(band(mrow,"Personnes à mentionner : membres de la conversation d'abord",h=48)+tools()+row(rbtn("plus","Ajouter")+field(TYPED("Merci @Ma"),mic=False,focus=True,at_on=True)+sticker("🙏","merci")+sendb), mb=8) + KB
 # 3 bis Mention insérée
 def mtoken(t):
     return f'<span style="color: {ACC}; font-weight: 600; background: #E7E8FD; border-radius: 6px; padding: 1px 4px">{t}</span>'
-b3b = chat(GMSGS) + plate(tools()+emoji_band(["🙏","❤️","👑","🎂","🥳","😘","🤗","👏","✨","🎉","🌸"])+row(rbtn("plus","Ajouter")+field(f'<span style="color: {INK}">Merci </span>'+mtoken("@Maman")+TYPED(" "),mic=False,focus=True)+sticker("🙏","merci")+sendb), mb=8) + KB
+b3b = chat(GMSGS) + plate(emoji_band(["🙏","❤️","👑","🎂","🥳","😘","🤗","👏","✨","🎉","🌸"])+tools()+row(rbtn("plus","Ajouter")+field(f'<span style="color: {INK}">Merci </span>'+mtoken("@Maman")+TYPED(" "),mic=False,focus=True)+sticker("🙏","merci")+sendb), mb=8) + KB
 # 4 Texte long
 LONG = "Je récapitule pour samedi : on se retrouve à 15 h devant la gare, Awa apporte les photos du week-end, Marc réserve la table pour huit et moi je passe chercher le gâteau chez la pâtissière de la rue Monge. Si quelqu'un a un empêchement, prévenez-moi avant vendredi midi, que je puisse ajuster la réservation."
 b4 = chat(MSGS[2:]) + plate(tools()+row(rbtn("plus","Ajouter")+longfield(LONG)+sticker("🎂","anniversaire")+sendb,8,"align-items: flex-end"), mb=8) + KB
 # 5 Protection — détail affiché quelques secondes
-b5 = chat(MSGS[1:]) + plate(tools(armed=("flame",))+detail_band("flame","Éphémère armé · 1 h après lecture","s'efface dans 3 s")+row(rbtn("plus","Ajouter")+field(ph,focus=True)+sticker("🙏","merci, le plus récent")), mb=8) + KB
+b5 = chat(MSGS[1:]) + plate(detail_band("flame","Éphémère armé · 1 h après lecture","s'efface dans 3 s")+tools(armed=("flame",))+row(rbtn("plus","Ajouter")+field(ph,focus=True)+sticker("🙏","merci, le plus récent")), mb=8) + KB
 # 6 Protection — après disparition
 b6 = chat(MSGS[1:]) + plate(tools(armed=("flame",))+row(rbtn("plus","Ajouter")+field(TYPED("Code : 4817"),mic=False,focus=True)+sticker("🔑","clé")+sendb), mb=8) + KB
 # 7 Compteur visible à 50 caractères de la limite
@@ -213,11 +213,11 @@ dots = "".join(f'<span style="width: 12px; height: 12px; border-radius: 50%; bac
 b14 = f'<div style="flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 28px 24px; background: {PLATE}"><div style="display: flex; align-items: center; gap: 10px">{svg(I["vault"],30,ACC)}<span style="font-size: 20px; font-weight: 700; color: {INK}">Mon Kernel est verrouillé</span></div><div style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; background: {GROUND}"><span style="width: 44px; height: 44px; border-radius: 10px; background: linear-gradient(135deg, #F3C6A5, #B9C0F5)"></span><span style="font-size: 13px; color: {MUTED}">Une photo attend d’être ajoutée<br><b style="color: {INK}">Catégorie : Photos</b></span></div><span style="font-size: 14px; color: {MUTED}">Saisis ton code : l’ajout reprend aussitôt.</span><div style="display: flex; gap: 12px">{dots}</div><div style="display: grid; grid-template-columns: repeat(3, 64px); gap: 14px">{pad}</div><span style="font-size: 15px; color: {MUTED}">Annuler</span></div>'
 boards=[
  ("Main","Repos",b1,None,"1 · REPOS — deux rangées.\nRangée d'outils (éphémère, flou, vue unique, effets, caméra en haut à droite, repli). Dans le champ : micro à gauche, puis (@) juste AVANT la pastille (FR).\nÀ droite du champ, UN sticker (le plus récent tant que rien n'est tapé) remplace les emojis rapides."),
- ("Ecriture","Écriture",b2,None,"2 · ÉCRITURE — la bande au-dessus du champ propose une dizaine d'emojis tirés des mots tapés ou dictés (sinon les plus récents), en rangée défilable, entrée avec le rebond Meeshy (aucune animation en économie d'énergie ou « Réduire les animations »).\nLa vue unique armée ne se rappelle plus que par la couleur de son outil. Compteur caché : on est loin de la limite."),
- ("Mentions","Mentions",b3,GROUP,"3 · MENTIONS — taper « @ » ou toucher (@) ouvre, dans la même bande, une rangée de chips à défilement horizontal : avatar avec décoration et cercle, point de présence (rien si le serveur ne la sert pas), nom donné dans les contacts, sinon nom affiché.\nCe qu'on tape après « @ » filtre (« Ma »). Les mentions passent avant les emojis du texte."),
+ ("Ecriture","Écriture",b2,None,"2 · ÉCRITURE — la bande unique, AU-DESSUS de la rangée d'outils (là où l'éphémère montre ses options), propose une dizaine d'emojis tirés des mots tapés ou dictés (sinon les plus récents), en rangée défilable, entrée avec le rebond Meeshy (simple fondu en économie d'énergie ou sous « Réduire les animations »). Plus aucun emoji à droite du champ : la place revient au sticker.\nLa vue unique armée ne se rappelle plus que par la couleur de son outil. Compteur caché : on est loin de la limite."),
+ ("Mentions","Mentions",b3,GROUP,"3 · MENTIONS — taper « @ » ou toucher (@) ouvre, dans la même bande au-dessus de la rangée d'outils, une rangée de chips à défilement horizontal : avatar avec décoration et cercle, point de présence (rien si le serveur ne la sert pas), nom donné dans les contacts, sinon nom affiché.\nCe qu'on tape après « @ » filtre (« Ma »). Chips de 44 pt en verre teinté de l'accent. Les mentions passent avant le détail d'une protection et les emojis du texte."),
  ("MentionInseree","Mention insérée",b3b,GROUP,"3 bis · MENTION INSÉRÉE — toucher une chip remplace « @Ma » par la mention, posée comme un jeton (« @Maman ») suivi d'une espace ; la bande se rend aux emojis du texte.\nLes membres de la conversation passent avant les autres contacts ; la chip ne montre que la présence que le serveur sert (loi de visibilité). Décision du 2026-12-06."),
  ("TexteLong","Texte long",b4,None,"4 · TEXTE LONG — le champ grandit ; quand le texte atteint (@) et (FR), ils se posent PAR-DESSUS le texte, en verre, sans le repousser.\nLe compteur reste caché : il reste plus de 50 caractères."),
- ("ProtectionDetail","Protection armée — détail",b5,None,"5 · PROTECTION ARMÉE (1/2) — armer l'éphémère affiche son détail dans la bande (« Éphémère armé · 1 h après lecture ») pendant quelques secondes.\nLa bande sert d'abord les mentions, puis les emojis du texte ; le détail passe après."),
+ ("ProtectionDetail","Protection armée — détail",b5,None,"5 · PROTECTION ARMÉE (1/2) — armer l'éphémère affiche son détail dans la bande au-dessus de la rangée d'outils (« Éphémère armé · 1 h après lecture ») avec son décompte (« s'efface dans 3 s »).\nArbitrage de la bande (décision 2 du 2026-12-07) : options ouvertes d'un outil, puis mentions, puis ce détail, puis les emojis du texte."),
  ("ProtectionApres","Protection armée — après",b6,None,"6 · PROTECTION ARMÉE (2/2) — le détail a disparu. Seul le code couleur de l'outil (flamme orangée) dit que l'éphémère est armé.\nLa bande est rendue aux emojis du texte dès qu'on écrit."),
  ("CompteurProche","Compteur — 50 restants",b7,None,"7 · COMPTEUR — il n'apparaît qu'à 50 caractères de la limite (2 000) et compte ce qui reste : « 47 »."),
  ("CompteurDepasse","Compteur — limite dépassée",b8,None,"8 · LIMITE DÉPASSÉE — la frappe continue, rien n'est tronqué ni refusé. Seul l'envoi se désactive ; le compteur passe en négatif, en couleur d'erreur (« −12 »), jusqu'à ce que le texte repasse sous la limite."),
@@ -230,7 +230,7 @@ boards=[
 ]
 for f,t,b,h,_ in boards:
     open(os.path.join(HERE, "src", f"{f}.dc.html"),"w").write(page("Barre de saisie — "+t,b,h))
-canvas={"v":3,"createdOnFiles":{"v":1,"at":"2026-12-06T12:00:00Z"},"title":"Barre de saisie — vue cible (révision du 2026-12-06, décisions du 2026-12-06)","launch":{"view":"canvas"},"pages":[],"boards":{},"order":[],"notes":{"titre":{"x":0,"y":-300,"text":"Barre de saisie — vue cible","kind":"title1","maxW":2800}},"designSystems":[]}
+canvas={"v":3,"createdOnFiles":{"v":1,"at":"2026-12-06T12:00:00Z"},"title":"Barre de saisie — vue cible (révision du 2026-12-07, décisions du 2026-12-07)","launch":{"view":"canvas"},"pages":[],"boards":{},"order":[],"notes":{"titre":{"x":0,"y":-300,"text":"Barre de saisie — vue cible","kind":"title1","maxW":2800}},"designSystems":[]}
 for i,(f,t,_,_,n) in enumerate(boards):
     x=(i%6)*470; y=(i//6)*1400
     p=f"{f}.dc.html"; canvas["boards"][p]={"x":x,"y":y,"w":390,"h":844,"title":n.split(" · ")[0]+f" · {t}"}; canvas["order"].append(p)

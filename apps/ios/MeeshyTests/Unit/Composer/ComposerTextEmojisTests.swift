@@ -60,7 +60,7 @@ final class ComposerTextEmojisTests: XCTestCase {
     /// Décision 2 du 2026-12-07 : mentions > détail de protection > emojis du texte.
     func test_priorite_mentionsAvantDetailAvantEmojis() {
         func resolve(mentions: Bool, notice: Bool, emojis: [String]) -> ComposerFieldBandOccupant {
-            .resolve(panelOpen: false, optionsOpen: false, mentionsOpen: mentions, noticeShowing: notice, textEmojis: emojis)
+            .resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: mentions, noticeShowing: notice, textEmojis: emojis)
         }
         XCTAssertEqual(resolve(mentions: true, notice: true, emojis: ["🎂"]), .mentions)
         XCTAssertEqual(resolve(mentions: false, notice: true, emojis: ["🎂"]), .protectionNotice)
@@ -92,8 +92,8 @@ final class ComposerTextEmojisTests: XCTestCase {
     }
 
     /// Économie d'énergie et « Réduire les animations » réduisent l'entrée à un
-    /// fondu (#22692).
-    func test_laBande_nAnimeRienSousReductionOuEconomie() throws {
+    /// fondu, sans mouvement (#22692, lois 9 et 12).
+    func test_laBande_seReduitAUnFondu_sousReductionOuEconomie() throws {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

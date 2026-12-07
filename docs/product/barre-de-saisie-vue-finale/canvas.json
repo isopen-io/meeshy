@@ -4,7 +4,7 @@
   "v": 1,
   "at": "2026-12-06T12:00:00Z"
  },
- "title": "Barre de saisie — vue cible (révision du 2026-12-06, décisions du 2026-12-06)",
+ "title": "Barre de saisie — vue cible (révision du 2026-12-07, décisions du 2026-12-07)",
  "launch": {
   "view": "canvas"
  },
@@ -153,7 +153,7 @@
    "x": 470,
    "y": 964,
    "w": 390,
-   "text": "2 · ÉCRITURE — la bande au-dessus du champ propose une dizaine d'emojis tirés des mots tapés ou dictés (sinon les plus récents), en rangée défilable, entrée avec le rebond Meeshy (aucune animation en économie d'énergie ou « Réduire les animations »).\nLa vue unique armée ne se rappelle plus que par la couleur de son outil. Compteur caché : on est loin de la limite.",
+   "text": "2 · ÉCRITURE — la bande unique, AU-DESSUS de la rangée d'outils (là où l'éphémère montre ses options), propose une dizaine d'emojis tirés des mots tapés ou dictés (sinon les plus récents), en rangée défilable, entrée avec le rebond Meeshy (simple fondu en économie d'énergie ou sous « Réduire les animations »). Plus aucun emoji à droite du champ : la place revient au sticker.\nLa vue unique armée ne se rappelle plus que par la couleur de son outil. Compteur caché : on est loin de la limite.",
    "fill": "blue",
    "size": "s"
   },
@@ -161,7 +161,7 @@
    "x": 940,
    "y": 964,
    "w": 390,
-   "text": "3 · MENTIONS — taper « @ » ou toucher (@) ouvre, dans la même bande, une rangée de chips à défilement horizontal : avatar avec décoration et cercle, point de présence (rien si le serveur ne la sert pas), nom donné dans les contacts, sinon nom affiché.\nCe qu'on tape après « @ » filtre (« Ma »). Les mentions passent avant les emojis du texte.",
+   "text": "3 · MENTIONS — taper « @ » ou toucher (@) ouvre, dans la même bande au-dessus de la rangée d'outils, une rangée de chips à défilement horizontal : avatar avec décoration et cercle, point de présence (rien si le serveur ne la sert pas), nom donné dans les contacts, sinon nom affiché.\nCe qu'on tape après « @ » filtre (« Ma »). Chips de 44 pt en verre teinté de l'accent. Les mentions passent avant le détail d'une protection et les emojis du texte.",
    "fill": "blue",
    "size": "s"
   },
@@ -185,7 +185,7 @@
    "x": 2350,
    "y": 964,
    "w": 390,
-   "text": "5 · PROTECTION ARMÉE (1/2) — armer l'éphémère affiche son détail dans la bande (« Éphémère armé · 1 h après lecture ») pendant quelques secondes.\nLa bande sert d'abord les mentions, puis les emojis du texte ; le détail passe après.",
+   "text": "5 · PROTECTION ARMÉE (1/2) — armer l'éphémère affiche son détail dans la bande au-dessus de la rangée d'outils (« Éphémère armé · 1 h après lecture ») avec son décompte (« s'efface dans 3 s »).\nArbitrage de la bande (décision 2 du 2026-12-07) : options ouvertes d'un outil, puis mentions, puis ce détail, puis les emojis du texte.",
    "fill": "blue",
    "size": "s"
   },

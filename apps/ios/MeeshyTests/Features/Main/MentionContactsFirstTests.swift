@@ -406,6 +406,40 @@ final class MentionContactsFirstTests: XCTestCase {
         await waitUntil { sut.suggestions.map(\.username) == ["mila"] }
     }
 
+    /// Loi 14 : « membre » ne se lit que dans la portée servie — un ancien
+    /// auteur de l'historique d'une conversation publique peut être proposé
+    /// (annuaire), jamais rangé sous MEMBRES.
+    func test_memberIds_publicConversation_formerAuthor_isNeverAMember() async {
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila")]),
+                                  participants: [person("gone", "gaston")],
+                                  conversationType: "public", servedMembers: { _ in ["moi", "m1"] })
+
+        sut.handleQuery(in: "@")
+        await waitUntil { sut.memberIds.contains("m1") }
+
+        XCTAssertTrue(sut.memberIds.contains("m1"))
+        XCTAssertFalse(sut.memberIds.contains("gone"), "un auteur parti n'est pas un membre")
+    }
+
+    /// Les membres servis arrivent AVANT les suggestions : la rangée ne se
+    /// trie qu'une fois, jamais un membre d'abord rangé sous CONTACTS.
+    func test_handleQuery_servedMembersPending_holdsTheRowUntilTheyArrive() async {
+        let (sut, _, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("m1", "mila"), person("c1", "zoe")]),
+                                  conversationType: "group",
+                                  servedMembers: { _ in
+                                      try? await Task.sleep(nanoseconds: 300_000_000)
+                                      return ["moi", "m1"]
+                                  })
+
+        sut.handleQuery(in: "@")
+
+        XCTAssertTrue(sut.suggestions.isEmpty, "rien ne s'affiche avant les membres servis")
+        XCTAssertTrue(sut.isResolving)
+        await waitUntil { !sut.suggestions.isEmpty }
+        XCTAssertTrue(sut.memberIds.contains("m1"), "la première rangée servie connaît déjà ses membres")
+        XCTAssertFalse(sut.isResolving)
+    }
+
     func test_handleQuery_guestInAGroup_citesTheThreadAuthors_withoutTheNetwork() async {
         let (sut, service, _) = makeSUT(contacts: MockMentionContacts(snapshot: [person("c1", "zoe")]),
                                         participants: [person("a1", "alice")],

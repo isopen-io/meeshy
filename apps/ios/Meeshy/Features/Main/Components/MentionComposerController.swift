@@ -154,16 +154,30 @@ public final class MentionComposerController: ObservableObject {
     /// liste propose en local — et le lecteur parmi eux prouve son appartenance
     /// quand la ligne ouverte ne portait pas son rang.
     func scope(to target: ConversationMentionTarget, servedMembers: ServedMembersLoader? = nil) {
-        if target.conversationId != self.target?.conversationId { servedMemberIds = [] }
+        if target.conversationId != self.target?.conversationId {
+            servedMemberIds = []
+            servedMembersConversationId = nil
+            membersTask?.cancel()
+            membersLoading = nil
+        }
         self.target = target
         self.servedMembersLoader = servedMembers
         recompute()
+        if activeQuery != nil, !membersSettled { loadServedMembers() }
     }
 
     /// Les participants actifs servis, lus par `servedMembersLoader`.
     private var servedMemberIds: Set<String> = []
+    /// La conversation dont `servedMemberIds` a été lu ; `nil` tant qu'aucune
+    /// lecture n'a abouti.
+    private var servedMembersConversationId: String?
+    /// Une recherche distante est en vol.
+    private var remotePending = false
     private var servedMembersLoader: ServedMembersLoader?
     private var membersTask: Task<Void, Never>?
+    /// La conversation dont les membres servis sont en cours de lecture : une
+    /// repeinte du fil ne relance pas une lecture déjà en vol.
+    private var membersLoading: String?
 
     /// Les membres que le fil SAIT actifs : soi, l'interlocuteur et les
     /// participants servis. Jamais les auteurs de l'historique, dont certains
@@ -178,10 +192,26 @@ public final class MentionComposerController: ObservableObject {
                             memberIds: Set(known).union(servedMemberIds))
     }
 
-    /// Les membres connus du contexte — participants servis, interlocuteur,
-    /// soi, personnes du contexte — que la rangée range d'abord (loi 14).
+    /// Les membres connus de la conversation — participants servis,
+    /// interlocuteur, soi, auteurs servis à un invité — que la rangée range
+    /// d'abord (loi 14). UNE source : la portée. Jamais les auteurs de
+    /// l'historique, qu'une conversation publique laisse proposer.
     var memberIds: Set<String> {
-        Set(participants().map(\.id)).union(reach?.memberIds ?? [])
+        reach?.memberIds ?? []
+    }
+
+    /// **Les membres servis sont connus** : la rangée ne se trie qu'une fois,
+    /// sans qu'un membre passe de CONTACTS à MEMBRES sous le doigt. Un hôte
+    /// sans lecteur de membres, ou un invité (qui n'y a pas accès), n'attend
+    /// rien.
+    private var membersSettled: Bool {
+        guard servedMembersLoader != nil, let conversationId = target?.conversationId,
+              target?.isGuest != true else { return true }
+        return servedMembersConversationId == conversationId
+    }
+
+    private func refreshResolving() {
+        isResolving = remotePending || !membersSettled
     }
 
     /// Sans portée (type inconnu, non-membre), la passerelle refuserait la
@@ -193,13 +223,17 @@ public final class MentionComposerController: ObservableObject {
 
     private func loadServedMembers() {
         guard let loader = servedMembersLoader, let conversationId = target?.conversationId,
-              target?.isGuest != true else { return }
+              target?.isGuest != true, membersLoading != conversationId else { return }
         membersTask?.cancel()
+        membersLoading = conversationId
         membersTask = Task { [weak self] in
             let ids = await loader(conversationId)
             guard let self, !Task.isCancelled, self.target?.conversationId == conversationId else { return }
+            self.membersLoading = nil
             self.servedMemberIds = Set(ids)
+            self.servedMembersConversationId = conversationId
             self.recompute()
+            self.refreshResolving()
         }
     }
 
@@ -236,7 +270,8 @@ public final class MentionComposerController: ObservableObject {
         if opening { warmContacts(); loadServedMembers() }
 
         guard stage == .remote, mayAskTheNetwork else {
-            isResolving = false
+            remotePending = false
+            refreshResolving()
             return
         }
         scheduleRemoteLookup(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -251,6 +286,7 @@ public final class MentionComposerController: ObservableObject {
         dropOthers()
         activeQuery = nil
         suggestions = []
+        remotePending = false
         isResolving = false
     }
 
@@ -293,6 +329,7 @@ public final class MentionComposerController: ObservableObject {
     /// conversation ou un post interrogent `/mentions/suggestions` ; un
     /// brouillon, sans id serveur, interroge l'annuaire.
     private func scheduleRemoteLookup(query: String) {
+        remotePending = true
         isResolving = true
         let debounce = debounceNanoseconds
         debounceTask = Task { [weak self] in
@@ -305,14 +342,16 @@ public final class MentionComposerController: ObservableObject {
                 self.others = found
                 self.othersQuery = query
                 self.recompute()
-                self.isResolving = false
+                self.remotePending = false
+                self.refreshResolving()
             } catch is CancellationError {
                 // Attendu : une frappe plus récente a déjà repris le témoin à
                 // son compte — le remettre à `false` ici l'éteindrait pour la
                 // recherche SUIVANTE, qui vient de commencer.
             } catch {
                 guard !Task.isCancelled else { return }
-                self.isResolving = false
+                self.remotePending = false
+                self.refreshResolving()
                 Logger.messages.error("MentionComposerController: remote suggestions failed: \(error.localizedDescription, privacy: .public)")
             }
         }
@@ -351,6 +390,10 @@ public final class MentionComposerController: ObservableObject {
 
     private func recompute() {
         guard let query = activeQuery else { return }
+        guard membersSettled else {
+            suggestions = []
+            return
+        }
         suggestions = MentionSuggestionRule.ordered(
             contacts: contacts.snapshot,
             participants: participants(),

@@ -7,7 +7,8 @@ import MeeshyUI
 /// options, au-dessus de la rangée d'outils, et UNE chose l'occupe à la fois :
 /// les options ouvertes d'un outil, puis les mentions, puis le détail d'une
 /// protection qui vient d'être armée, puis les emojis tirés du texte. Le
-/// panneau du (+) ouvert la ferme.
+/// panneau du (+) ouvert la ferme, et une prise vocale aussi : pendant
+/// l'enregistrement, toute la plaque est l'enregistreur (loi 5).
 nonisolated enum ComposerFieldBandOccupant: Equatable {
     case toolOptions
     case mentions
@@ -15,9 +16,9 @@ nonisolated enum ComposerFieldBandOccupant: Equatable {
     case textEmojis([String])
     case empty
 
-    static func resolve(panelOpen: Bool, optionsOpen: Bool, mentionsOpen: Bool,
+    static func resolve(recording: Bool, panelOpen: Bool, optionsOpen: Bool, mentionsOpen: Bool,
                         noticeShowing: Bool, textEmojis: [String]) -> ComposerFieldBandOccupant {
-        if panelOpen { return .empty }
+        if recording || panelOpen { return .empty }
         if optionsOpen { return .toolOptions }
         if mentionsOpen { return .mentions }
         if noticeShowing { return .protectionNotice }
@@ -64,6 +65,7 @@ struct ComposerFieldBand<Options: View>: View {
     let fallbackEmojis: [String]
     let armed: ComposerArmedProtections
     let reduceMotion: Bool
+    let recording: Bool
     let panelOpen: Bool
     let optionsOpen: Bool
     let mentions: ComposerMentionSource?
@@ -72,7 +74,8 @@ struct ComposerFieldBand<Options: View>: View {
 
     @State private var notice: ComposerProtectionNotice?
 
-    /// « Réduire les animations » ET l'économie d'énergie coupent l'entrée.
+    /// « Réduire les animations » ET l'économie d'énergie réduisent l'entrée à
+    /// un fondu, sans mouvement (lois 9 et 12).
     private var still: Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled }
 
     var body: some View {
@@ -89,7 +92,7 @@ struct ComposerFieldBand<Options: View>: View {
     private func content(mentionsOpen: Bool, memberIds: Set<String>) -> ComposerFieldBandContent<Options> {
         let emojis = ComposerTextEmojis.suggestions(for: text, recents: fallbackEmojis, defaults: [])
         return ComposerFieldBandContent(
-            occupant: .resolve(panelOpen: panelOpen, optionsOpen: optionsOpen, mentionsOpen: mentionsOpen,
+            occupant: .resolve(recording: recording, panelOpen: panelOpen, optionsOpen: optionsOpen, mentionsOpen: mentionsOpen,
                                noticeShowing: notice != nil, textEmojis: emojis),
             notice: notice, still: still, mentions: mentions, memberIds: memberIds,
             onInsertEmoji: onInsertEmoji, options: options)
@@ -124,7 +127,7 @@ struct ComposerFieldBandContent<Options: View>: View {
                         .transition(transition)
                 }
             case .protectionNotice:
-                if let notice { ComposerProtectionNoticeChip(notice: notice).transition(transition) }
+                if let notice { ComposerProtectionNoticeChip(notice: notice).id(notice).transition(transition) }
             case .textEmojis(let emojis):
                 emojiRow(emojis).padding(.top, MeeshySpacing.xs).transition(transition)
             case .empty:

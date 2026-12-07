@@ -144,9 +144,9 @@ extension UniversalComposerBar {
 
             // **Une seule bande au-dessus de la rangée d'outils** (#22692) : les options ouvertes d'un outil, les
             // mentions (#22484), le détail d'une protection (#22489), les emojis
-            // du texte (#22483) — une chose à la fois, et rien quand (+) s'ouvre.
+            // du texte (#22483) — une chose à la fois, rien quand (+) s'ouvre ni pendant une prise (loi 5).
             ComposerFieldBand(text: text, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
-                              panelOpen: showAttachOptions, optionsOpen: toolOptionsOpen,
+                              recording: effectiveIsRecording, panelOpen: showAttachOptions, optionsOpen: toolOptionsOpen,
                               mentions: mentionSource, onInsertEmoji: insertAtCaret) { toolOptions }
 
             if !effectiveIsRecording {

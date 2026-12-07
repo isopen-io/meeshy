@@ -53,6 +53,21 @@ final class ComposerProtectionNoticeTests: XCTestCase {
         XCTAssertEqual(ComposerProtectionNotice.displayDuration, .seconds(3))
     }
 
+    /// Écran 5 de la planche : « s'efface dans 3 s » à côté du détail, qui
+    /// décompte jusqu'à son départ.
+    func test_decompte_partDeLaDureeEtDescendSeconde_parSeconde() {
+        XCTAssertEqual(ComposerProtectionNotice.secondsLeft(after: .zero), 3)
+        XCTAssertEqual(ComposerProtectionNotice.secondsLeft(after: .milliseconds(1_200)), 2)
+        XCTAssertEqual(ComposerProtectionNotice.secondsLeft(after: .seconds(2)), 1)
+        XCTAssertEqual(ComposerProtectionNotice.secondsLeft(after: .seconds(5)), 0)
+    }
+
+    func test_decompte_libelle_porteLesSecondesRestantes() {
+        let three = ComposerProtectionNotice.countdownText(secondsLeft: 3)
+        XCTAssertTrue(three.contains("3"))
+        XCTAssertNotEqual(three, ComposerProtectionNotice.countdownText(secondsLeft: 2))
+    }
+
     /// Une fois le détail parti, la couleur de l'outil suffit : les boutons de
     /// la rangée ne portent plus de libellé permanent.
     func test_lesBoutonsDeLaRangee_neRepetentPasLeDetail() throws {

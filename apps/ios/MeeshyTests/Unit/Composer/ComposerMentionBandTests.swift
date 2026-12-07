@@ -15,9 +15,9 @@ final class ComposerMentionBandTests: XCTestCase {
         return try String(contentsOf: iosRoot.appendingPathComponent(path), encoding: .utf8)
     }
 
-    private func occupant(panel: Bool = false, options: Bool = false, mentions: Bool = false,
+    private func occupant(recording: Bool = false, panel: Bool = false, options: Bool = false, mentions: Bool = false,
                           notice: Bool = false, emojis: [String] = []) -> ComposerFieldBandOccupant {
-        .resolve(panelOpen: panel, optionsOpen: options, mentionsOpen: mentions, noticeShowing: notice, textEmojis: emojis)
+        .resolve(recording: recording, panelOpen: panel, optionsOpen: options, mentionsOpen: mentions, noticeShowing: notice, textEmojis: emojis)
     }
 
     func test_mentionsOuvertes_prennentLaBande() {
@@ -45,6 +45,12 @@ final class ComposerMentionBandTests: XCTestCase {
 
     func test_resolve_rienAMontrer_laBandeEstVide() {
         XCTAssertEqual(occupant(), .empty)
+    }
+
+    /// Loi 5 : pendant une prise vocale, toute la plaque est l'enregistreur —
+    /// rien ne s'affiche au-dessus, rien n'écrit dans un champ caché.
+    func test_resolve_enregistrement_videLaBande() {
+        XCTAssertEqual(occupant(recording: true, options: true, mentions: true, notice: true, emojis: ["🎂"]), .empty)
     }
 
     func test_resolve_panneauOuvert_fermeLaBande() {
