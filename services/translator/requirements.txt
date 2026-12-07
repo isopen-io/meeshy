@@ -175,7 +175,7 @@ omegaconf==2.4.0
 conformer==0.3.2
 spacy==3.8.18
 einops==0.8.2
-soxr==1.1.0  # Requis par transformers/audio_utils pour chatterbox-tts
+soxr==1.2.0  # Requis par transformers/audio_utils pour chatterbox-tts
 # chatterbox-tts==0.1.6 (installé dans Dockerfile avec --no-deps)
 
 # HIGGS AUDIO V2 (OPTIONAL) - State-of-the-art quality
