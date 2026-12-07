@@ -69,7 +69,7 @@ extension PostDetailView {
             pendingEffects: $commentEffects,
             externalAttachments: commentAttachments,
             focusTrigger: $composerFocusTrigger,
-            mentionSource: .writing(into: $composerText, controller: mentionController)
+            mentionSource: ComposerMentionHost.postDetail.source { .writing(into: $composerText, controller: mentionController) }
         ))
         #if DEBUG
         .onAppear { preterLEnvoiDuVocalALaVitrine() }

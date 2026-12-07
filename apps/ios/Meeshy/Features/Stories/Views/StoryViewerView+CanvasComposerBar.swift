@@ -258,7 +258,7 @@ struct StoryComposerBarView: View {
                 // No-op : `playbackCauses` range chaque état de l'UI (#9821)
             },
             focusTrigger: $composerFocusTrigger,
-            mentionSource: .writing(into: $commentText, controller: mentionController),
+            mentionSource: ComposerMentionHost.storyReply.source { .writing(into: $commentText, controller: mentionController) },
             // #6587 — `onRecordingChange` RETIRÉ : déclaré, affecté, jamais
             // invoqué par la barre. Le câbler écraserait `isComposerEngaged`
             // à false en fin d'enregistrement et relâcherait une pause posée

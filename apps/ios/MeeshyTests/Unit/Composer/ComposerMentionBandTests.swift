@@ -89,12 +89,14 @@ final class ComposerMentionBandTests: XCTestCase {
 
     // MARK: - La teinte d'une chip est celle de la PERSONNE (retour porteur du 2026-12-07)
 
-    /// La chip se teinte de la couleur qui représente la personne ailleurs
-    /// (avatar, nom dans le fil : `DynamicColorGenerator.colorForName` du nom
-    /// affiché), jamais de celle de la conversation.
-    func test_tint_chip_estLaCouleurDeLaPersonne() {
-        let marie = MentionCandidate(id: "u1", username: "marie", displayName: "Marie", avatarURL: nil)
-        XCTAssertEqual(ComposerMentionChips.tint(for: marie), DynamicColorGenerator.colorForName("Marie"))
+    /// La chip se teinte de la couleur qui représente la PERSONNE : la même
+    /// personne a la même teinte d'une liste à l'autre, quels que soient son
+    /// identifiant de suggestion ou la conversation qui la propose.
+    func test_tint_memePersonne_memeTeinte_dUneListeALAutre() {
+        let ici = MentionCandidate(id: "u1", username: "marie", displayName: "Marie", avatarURL: nil)
+        let ailleurs = MentionCandidate(id: "u1", username: "marie", displayName: "Marie", avatarURL: "https://exemple/a.jpg")
+        XCTAssertEqual(ComposerMentionChips.tint(for: ici), ComposerMentionChips.tint(for: ailleurs))
+        XCTAssertEqual(ComposerMentionChips.tint(for: ici).count, 6, "une teinte hexadécimale servie au verre et à l'avatar")
     }
 
     func test_tint_deuxPersonnes_deuxTeintes_quelleQueSoitLaConversation() {
@@ -144,19 +146,66 @@ final class ComposerMentionBandTests: XCTestCase {
         XCTAssertTrue(layout.contains("mentions: mentionSource"))
     }
 
-    /// Écran 3 de la planche : le (@) est un disque CLAIR lavé de l'accent
-    /// (voile léger, le glyphe garde son contraste), glyphe à l'accent — pas le
-    /// verre neutre des autres outils.
+    /// Écran 3 de la planche : le disque du (@) est le fond de la feuille lavé
+    /// de l'accent — ni le blanc nu, ni l'accent plein.
+    func test_disque_estLeFondLaveDeLAccent() {
+        let accent = rgb("7B9FB0")
+        let door = ComposerMentionDoorInk(accent: accent, isDark: false)
+        XCTAssertNotEqual(door.backdrop, MeeshyKitRGB.white)
+        XCTAssertNotEqual(door.backdrop, accent)
+        XCTAssertGreaterThan(door.backdrop.luminance, accent.luminance, "en clair, le disque reste clair")
+        XCTAssertLessThan(ComposerMentionDoorInk(accent: accent, isDark: true).backdrop.luminance, 0.05,
+                          "en sombre, le disque reste sombre")
+    }
+
+    // MARK: - L'encre du (@) est lisible sur son disque (WCAG 1.4.11, dimension 5)
+
+    private static let nonTextMinimum = 3.0
+
+    private func rgb(_ hex: String) -> MeeshyKitRGB {
+        ComposerMentionDoorInk.rgb(Color(hex: hex))
+    }
+
+    /// Recette du 2026-12-07 : l'accent ardoise de « Talkie Deux » (7B9FB0),
+    /// brut sur son disque, mesurait 2,34:1. Le témoin prouve qu'il tombait
+    /// SOUS le seuil — donc qu'il rougit si l'encre redevient l'accent brut.
+    func test_ink_accentArdoiseBrut_tombeSousLeSeuil_lEncreLeRemonte() {
+        let accent = rgb("7B9FB0")
+        let door = ComposerMentionDoorInk(accent: accent, isDark: false)
+        XCTAssertLessThan(MeeshyKitRGB.contrast(accent, door.backdrop), Self.nonTextMinimum)
+        XCTAssertGreaterThanOrEqual(door.contrast, Self.nonTextMinimum)
+        XCTAssertNotEqual(door.ink, accent)
+    }
+
+    /// Tout accent de conversation de luminance moyenne ou claire — ardoise,
+    /// sarcelle, ambre, rose, jaune — se lit à 3:1 au moins, en clair et en sombre.
+    func test_ink_accentsClairsEtMoyens_atteignentLeSeuil_dansLesDeuxApparences() {
+        for hex in ["7B9FB0", "14B8A6", "F59E0B", "F472B6", "FDE047", "34D399", "60A5FA", "4F46E5", "CF695E"] {
+            for isDark in [false, true] {
+                let door = ComposerMentionDoorInk(accent: rgb(hex), isDark: isDark)
+                XCTAssertGreaterThanOrEqual(door.contrast, ComposerMentionDoorInk.minimumContrast - 0.01,
+                                            "\(hex) \(isDark ? "sombre" : "clair")")
+                XCTAssertGreaterThanOrEqual(door.contrast, Self.nonTextMinimum)
+            }
+        }
+    }
+
+    /// Une protection armée prête sa couleur au (@) (écran 2 de la planche) :
+    /// rouge de l'éphémère, indigo de la vue unique, gris du flou — lisibles.
     @MainActor
-    func test_glass_disqueDuArobase_estTeinteDeLAccent() {
-        let accent = Color(red: 0.31, green: 0.27, blue: 0.9)
-        let nom = String(localized: "composer.mention.door", defaultValue: "Mentionner", bundle: .main)
-        let neutre = MeeshyGlassButton(systemImage: "at", label: nom, size: .s32, glyphTint: accent, action: {})
-        let teinte = MeeshyGlassButton(systemImage: "at", label: nom, size: .s32, tone: .theme,
-                                       tint: accent.opacity(MeeshyOpacity.light), glyphTint: accent, action: {})
-        let door = ComposerMentionDoor(accent: accent, action: {}).glass
-        XCTAssertNotEqual(door, neutre)
-        XCTAssertEqual(door, teinte)
+    func test_ink_protectionArmee_resteLisible() {
+        for protection in ComposerProtection.allCases {
+            for isDark in [false, true] {
+                let door = ComposerMentionDoorInk(accent: ComposerMentionDoorInk.rgb(protection.tint), isDark: isDark)
+                XCTAssertGreaterThanOrEqual(door.contrast, Self.nonTextMinimum, "\(protection) \(isDark ? "sombre" : "clair")")
+            }
+        }
+    }
+
+    /// Un accent déjà lisible n'est pas touché : l'encre reste l'accent.
+    func test_ink_accentDejaLisible_resteLAccent() {
+        let indigo = rgb("4F46E5")
+        XCTAssertEqual(ComposerMentionDoorInk(accent: indigo, isDark: false).ink, indigo)
     }
 
     /// Le (@) prend l'accent servi (celui de la protection armée, sinon de
@@ -203,7 +252,7 @@ final class ComposerMentionBandTests: XCTestCase {
     func test_laConversation_offreLesMentionsParLaBande() throws {
         let host = try source("Meeshy/Features/Main/Views/ConversationView+Composer.swift")
         let dock = try source("Meeshy/Features/Main/Views/ConversationView+ComposerDock.swift")
-        XCTAssertTrue(host.contains(".conversation(viewModel, text: composerText"))
+        XCTAssertTrue(host.contains(".source { .conversation(viewModel, text: composerText) }"))
         XCTAssertFalse(dock.contains("MentionSuggestionOverlay("))
     }
 
@@ -244,18 +293,57 @@ final class ComposerMentionHostsTests: XCTestCase {
         XCTAssertEqual(controller.draftMentions["marie"]?.id, "u1")
     }
 
-    private static let servingHosts: [(composer: String, panelHost: String)] = [
-        ("Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift", "Meeshy/Features/Main/Views/FeedCommentsSheet.swift"),
-        ("Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift", "Meeshy/Features/Main/Views/PostDetailView.swift"),
-        ("Meeshy/Features/Main/Views/MediaReplyComposerBar.swift", "Meeshy/Features/Main/Views/MediaReplyComposerBar.swift"),
+    // MARK: - Où le (@) s'offre, hôte par hôte (prédicat par valeur)
+
+    func test_offre_hotesQuiServentLesMentions_offrentLeArobase() {
+        for host in [ComposerMentionHost.comments, .postDetail, .mediaReply, .storyReply,
+                     .conversation(isPreview: false, isGuest: false)] {
+            XCTAssertTrue(host.offersMentions, "\(host)")
+        }
+    }
+
+    /// L'invité d'un lien mentionne les auteurs du fil que la passerelle lui
+    /// sert (#10205) : le (@) lui est offert.
+    func test_offre_inviteDeLien_offreLeArobase() {
+        XCTAssertTrue(ComposerMentionHost.conversation(isPreview: false, isGuest: true).offersMentions)
+    }
+
+    /// L'aperçu d'une conversation (notification, aperçu tiré) ne sert pas les
+    /// mentions, invité ou non.
+    func test_offre_apercuDeConversation_nOffrePasLeArobase() {
+        XCTAssertFalse(ComposerMentionHost.conversation(isPreview: true, isGuest: false).offersMentions)
+        XCTAssertFalse(ComposerMentionHost.conversation(isPreview: true, isGuest: true).offersMentions)
+    }
+
+    func test_source_horsOffre_rendNil_sansFabriquerDeSource() {
+        var made = 0
+        let controller = MentionComposerController(context: .composerDraft)
+        let make: () -> ComposerMentionSource = {
+            made += 1
+            return .writing(into: .constant(""), controller: controller)
+        }
+        XCTAssertNil(ComposerMentionHost.conversation(isPreview: true, isGuest: false).source(make))
+        XCTAssertEqual(made, 0)
+        XCTAssertNotNil(ComposerMentionHost.comments.source(make))
+        XCTAssertEqual(made, 1)
+    }
+
+    private static let servingHosts: [(composer: String, panelHost: String, host: String)] = [
+        ("Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift", "Meeshy/Features/Main/Views/FeedCommentsSheet.swift", ".comments"),
+        ("Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift", "Meeshy/Features/Main/Views/PostDetailView.swift", ".postDetail"),
+        ("Meeshy/Features/Main/Views/MediaReplyComposerBar.swift", "Meeshy/Features/Main/Views/MediaReplyComposerBar.swift", ".mediaReply"),
         ("Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift",
-         "Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift"),
+         "Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift", ".storyReply"),
+        ("Meeshy/Features/Main/Views/ConversationView+Composer.swift",
+         "Meeshy/Features/Main/Views/ConversationView+ComposerDock.swift", ".conversation(isPreview: previewMode"),
     ]
 
-    func test_hotesQuiServentLesMentions_remettentLeurSourceALaBarre() throws {
+    /// Câblage : chaque hôte remet sa source à la barre PAR le prédicat
+    /// d'offre (`ComposerMentionHost`), jamais en direct.
+    func test_hotesQuiServentLesMentions_passentParLePredicatDOffre() throws {
         for host in Self.servingHosts {
             let composer = try source(host.composer)
-            XCTAssertTrue(composer.contains("mentionSource: .writing(into:"), "\(host.composer) : le (@) manque")
+            XCTAssertTrue(composer.contains("mentionSource: ComposerMentionHost\(host.host)"), "\(host.composer) : le (@) manque")
         }
     }
 
@@ -265,12 +353,6 @@ final class ComposerMentionHostsTests: XCTestCase {
             XCTAssertFalse(panelHost.contains("MentionSuggestionPanel("), "\(host.panelHost) : seconde liste")
             XCTAssertFalse(panelHost.contains("MentionSuggestionOverlay("), "\(host.panelHost) : seconde liste")
         }
-    }
-
-    func test_apercuDeConversation_nOffrePasLeArobase() throws {
-        let composer = try source("Meeshy/Features/Main/Views/ConversationView+Composer.swift")
-        XCTAssertTrue(composer.contains("mentionSource: previewMode ? nil : .conversation("),
-                      "l'aperçu d'une conversation (notification, aperçu tiré) ne sert pas les mentions")
     }
 
     func test_hotesSansMentions_nOntPasDeArobase() throws {

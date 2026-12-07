@@ -68,7 +68,7 @@ extension CommentsSheetView {
             pendingEffects: $commentEffects,
             externalAttachments: commentAttachments,
             focusTrigger: $composerFocusTrigger,
-            mentionSource: .writing(into: $composerText, controller: mentionController)
+            mentionSource: ComposerMentionHost.comments.source { .writing(into: $composerText, controller: mentionController) }
         ))
     }
 
