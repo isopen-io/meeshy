@@ -65,9 +65,7 @@ const mapOf = ({ client, locations = [location(ADA)] }: { readonly client: Query
         view={VIEW}
         personOf={people}
         formatTime={() => '11:30'}
-        online
         status="ready"
-        onRetry={() => undefined}
         onZoom={() => undefined}
         onPan={() => undefined}
         onSelect={() => undefined}

@@ -11,6 +11,10 @@ import { EMPTY_ROSTER, type SharedLocationRoster } from '@/lib/shared-locations/
 import type { SharedLocationSharingCenter, SharedLocationSharingState } from '@/lib/shared-locations/shared-location-sharing';
 import { createSharedLocationsStore } from '@/lib/shared-locations/shared-locations-live';
 import { screenPoint } from '@/lib/map/slippy';
+import { createMapPreferences } from '@/lib/map/unified-map-preferences';
+import type { SharedLocation } from '@/lib/api/shared-locations';
+import type { SafeStorage } from '@/lib/storage';
+import type { LocationEngine } from '@/lib/view/use-location-request';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -109,6 +113,22 @@ const wide = { center: { latitude: 48.85, longitude: 2.35 }, zoom: 9 };
 const here = async () => ({ fix: { latitude: 48.85, longitude: 2.35, accuracy: 20 }, at: Date.now() });
 const nowhere = async () => null;
 
+const memoryStorage = (): SafeStorage => {
+  const entries = new Map<string, string>();
+  return { getItem: (key) => entries.get(key) ?? null, setItem: (key, value) => void entries.set(key, value), removeItem: (key) => void entries.delete(key) };
+};
+
+const located = (userId: string): SharedLocation => ({
+  userId,
+  latitude: 48.851,
+  longitude: 2.351,
+  precision: 'exact',
+  radiusMeters: 10,
+  circle: 'CLOSE',
+  updatedAt: new Date(Date.now() - 1000).toISOString(),
+  expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+});
+
 const map = (props: {
   readonly view?: typeof near;
   readonly around?: ReturnType<typeof aroundDeps>['deps'];
@@ -116,10 +136,19 @@ const map = (props: {
   readonly locate?: typeof here;
   readonly openSharing?: boolean;
   readonly opened?: string[];
+  readonly storage?: SafeStorage;
+  readonly people?: readonly SharedLocation[];
+  readonly engine?: LocationEngine;
 }) => (
   <SharedLocationsMap
     language="fr"
-    store={createSharedLocationsStore()}
+    store={(() => {
+      const store = createSharedLocationsStore();
+      (props.people ?? []).forEach((location) => store.getState().receive(location));
+      return store;
+    })()}
+    preferences={createMapPreferences(props.storage ?? memoryStorage())}
+    {...(props.engine === undefined ? {} : { locationEngine: props.engine })}
     deps={quietDeps()}
     aroundDeps={props.around ?? aroundDeps().deps}
     watch={() => () => undefined}
@@ -133,13 +162,20 @@ const map = (props: {
 );
 
 const click = (node: Element | null) => act(async () => (node as HTMLElement | null)?.click());
+const modeButton = (node: Element) => node.querySelector('[data-unified-map-button="mode"]');
+/** Le bouton d'affichage tourne : densité → épingles → liste. */
+const cycleTo = async (node: Element, mode: 'pins' | 'list') => {
+  await click(modeButton(node));
+  if (mode === 'list') await click(modeButton(node));
+  await settle();
+};
 
 describe('les publications sur la carte (#21566)', () => {
   test('la densité est le mode par défaut : une cellule sous le seuil se peint neutre, une cellule typée se peint', async () => {
     const { deps } = aroundDeps({ cells: [{ cellLat: 48.85, cellLng: 2.35, count: 1 }, { cellLat: 48.86, cellLng: 2.36, count: 6, byType: { POST: 4, REEL: 2 } }] });
     const node = await mount(map({ view: wide, around: deps }));
     await settle();
-    expect(node.querySelector('[data-map-publication-mode="density"]')).not.toBeNull();
+    expect(node.querySelector('[data-unified-map-mode="density"]')).not.toBeNull();
     expect([...node.querySelectorAll('[data-map-density-cell]')].map((cell) => cell.getAttribute('data-map-density-cell')).sort()).toEqual(['neutral', 'typed']);
   });
 
@@ -167,7 +203,7 @@ describe('les publications sur la carte (#21566)', () => {
     const opened: string[] = [];
     const node = await mount(map({ around: deps, opened }));
     await settle();
-    await click(node.querySelector('[data-map-publication-mode-option="list"]'));
+    await cycleTo(node, 'list');
     const rows = [...node.querySelectorAll('[data-map-publication-row]')].map((row) => row.getAttribute('data-map-publication-row'));
     expect(rows).toEqual(['pres', 'loin']);
     expect(node.querySelector('[data-map-publication-pin]')).toBeNull();
@@ -179,8 +215,7 @@ describe('les publications sur la carte (#21566)', () => {
     const { deps, requests } = aroundDeps({ posts: [publication('loin', 'POST', 2.9, 40_000), publication('pres', 'REEL', 2.36, 700)] });
     const node = await mount(map({ view: wide, around: deps }));
     await settle();
-    await click(node.querySelector('[data-map-publication-mode-option="list"]'));
-    await settle();
+    await cycleTo(node, 'list');
     expect(requests.some((request) => request.path.includes('scope=nearby'))).toBe(true);
     expect([...node.querySelectorAll('[data-map-publication-row]')].map((row) => row.getAttribute('data-map-publication-row'))).toEqual(['pres', 'loin']);
   });
@@ -207,6 +242,15 @@ describe('une zone de densité se touche (#21598)', () => {
     expect(sheetRows()).toEqual(['dedans']);
   });
 
+  test('une zone dont la page revient vide ne dit pas « rien ici » (#21420)', async () => {
+    const { deps } = aroundDeps({ cells: [{ cellLat: 48.88, cellLng: 2.4, count: 1 }], posts: [] });
+    const node = await mount(map({ view: { center: { latitude: 48.9, longitude: 2.4 }, zoom: 12 }, around: deps }));
+    await settle();
+    await tapAt(node, screenPoint({ latitude: 48.88, longitude: 2.4 }, { center: { latitude: 48.9, longitude: 2.4 }, zoom: 12, width: 360, height: 480 }));
+    await settle();
+    expect(document.querySelector('[data-map-zone-sheet]')?.textContent ?? '').not.toContain('Aucune publication');
+  });
+
   test('toucher la carte hors de toute zone n’ouvre rien', async () => {
     const { deps } = aroundDeps({ cells: [{ cellLat: 48.88, cellLng: 2.4, count: 1 }] });
     const node = await mount(map({ view: { center: { latitude: 48.9, longitude: 2.4 }, zoom: 12 }, around: deps }));
@@ -227,8 +271,7 @@ describe('le mode épingles (#21599)', () => {
     const { deps } = aroundDeps({ cells });
     const node = await mount(map({ view: { center: { latitude: 48.5, longitude: 2.5 }, zoom: 7 }, around: deps }));
     await settle();
-    await click(node.querySelector('[data-map-publication-mode-option="pins"]'));
-    await settle();
+    await cycleTo(node, 'pins');
     expect(node.querySelector('[data-map-density-cell]')).toBeNull();
     const pins = [...node.querySelectorAll('[data-map-zone-pin]')];
     expect(pins.map((pin) => pin.textContent)).toEqual(['7', '2', '']);
@@ -240,8 +283,7 @@ describe('le mode épingles (#21599)', () => {
     const { deps } = aroundDeps({ cells, posts: [publication('ici', 'REEL', 2.1, 500)] });
     const node = await mount(map({ view: { center: { latitude: 48.5, longitude: 2.5 }, zoom: 7 }, around: deps }));
     await settle();
-    await click(node.querySelector('[data-map-publication-mode-option="pins"]'));
-    await settle();
+    await cycleTo(node, 'pins');
     await click(node.querySelector('[data-map-zone-pin="48,2"]'));
     await settle();
     expect(document.querySelector('[data-map-zone-sheet]')).not.toBeNull();
@@ -251,8 +293,7 @@ describe('le mode épingles (#21599)', () => {
     const { deps } = aroundDeps({ cells: [{ cellLat: 48.85, cellLng: 2.35, count: 1 }], posts: [publication('p1', 'POST', 2.35, 10)] });
     const node = await mount(map({ around: deps }));
     await settle();
-    await click(node.querySelector('[data-map-publication-mode-option="pins"]'));
-    await settle();
+    await cycleTo(node, 'pins');
     expect(node.querySelector('[data-map-density-cell]')).toBeNull();
     expect(node.querySelector('[data-map-publication-pin="p1"]')).not.toBeNull();
     expect(node.querySelector('[data-map-zone-pin]')).toBeNull();
@@ -338,5 +379,97 @@ describe('ouverte depuis « Ma position » de mon profil (#21567)', () => {
     await settle();
     expect(document.querySelector('[data-map-share-sheet]')).not.toBeNull();
     expect(node.querySelector('[data-map-self-pin]')).toBeNull();
+  });
+});
+
+describe('la carte unifiée : focus, filtre, fond et ma position (#22651)', () => {
+  const typed = [{ cellLat: 48.86, cellLng: 2.36, count: 6, byType: { POST: 0, REEL: 6, STORY: 0 } }, { cellLat: 48.84, cellLng: 2.34, count: 3, byType: { POST: 3, REEL: 0, STORY: 0 } }];
+
+  test('éteindre « Réels » retire leur nappe et leurs épingles ; le dernier type allumé ne s’éteint pas', async () => {
+    const { deps } = aroundDeps({ cells: typed, posts: [publication('r1', 'REEL', 2.35, 10), publication('p1', 'POST', 2.3501, 12)] });
+    const node = await mount(map({ around: deps }));
+    await settle();
+    expect(node.querySelectorAll('[data-map-density-cell]').length).toBe(2);
+    await click(node.querySelector('[data-unified-map-chip="REEL"]'));
+    expect(node.querySelectorAll('[data-map-density-cell]').length).toBe(1);
+    expect(node.querySelector('[data-map-publication-pin="r1"]')).toBeNull();
+    expect(node.querySelector('[data-map-publication-pin="p1"]')).not.toBeNull();
+    await click(node.querySelector('[data-unified-map-chip="POST"]'));
+    await click(node.querySelector('[data-unified-map-chip="STORY"]'));
+    expect(node.querySelector('[data-unified-map-chip="STORY"]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('côté amis, la densité s’atténue derrière des amis localisés ; le bouton d’affichage passe côté publications', async () => {
+    const { deps } = aroundDeps({ cells: typed });
+    const node = await mount(map({ around: deps, people: [located('u-awa')] }));
+    await settle();
+    expect(node.querySelector('[data-map-density-opacity]')?.getAttribute('data-map-density-opacity')).toBe('0.3');
+    expect(node.querySelector('[data-shared-location-pin="u-awa"]')?.getAttribute('data-pin-opacity')).toBe('1');
+    await click(modeButton(node));
+    await click(modeButton(node));
+    await click(modeButton(node));
+    await settle();
+    expect(node.querySelector('[data-map-density-opacity]')?.getAttribute('data-map-density-opacity')).toBe('1');
+    expect(node.querySelector('[data-shared-location-pin="u-awa"]')?.getAttribute('data-pin-opacity')).toBe('0.55');
+  });
+
+  test('sans ami localisé, la densité reste pleine même côté amis', async () => {
+    const { deps } = aroundDeps({ cells: typed });
+    const node = await mount(map({ around: deps }));
+    await settle();
+    expect(node.querySelector('[data-map-density-opacity]')?.getAttribute('data-map-density-opacity')).toBe('1');
+  });
+
+  test('toucher une épingle d’ami repasse côté amis', async () => {
+    const { deps } = aroundDeps({ cells: typed });
+    const node = await mount(map({ around: deps, people: [located('u-awa')] }));
+    await settle();
+    await cycleTo(node, 'pins');
+    expect(node.querySelector('[data-shared-location-pin="u-awa"]')?.getAttribute('data-pin-opacity')).toBe('0.55');
+    await click(node.querySelector('[data-shared-location-pin="u-awa"] button'));
+    expect(node.querySelector('[data-shared-location-pin="u-awa"]')?.getAttribute('data-pin-opacity')).toBe('1');
+  });
+
+  test('le fond tourne plan → satellite, et l’affichage comme le fond se retiennent d’une ouverture à l’autre', async () => {
+    const storage = memoryStorage();
+    const first = await mount(map({ storage }));
+    await settle();
+    expect(first.querySelector('[data-shared-locations]')?.getAttribute('data-map-style')).toBe('standard');
+    await click(first.querySelector('[data-unified-map-button="style"]'));
+    await cycleTo(first, 'pins');
+    expect(first.querySelector('[data-shared-locations]')?.getAttribute('data-map-style')).toBe('satellite');
+    unmountAll();
+    const second = await mount(map({ storage }));
+    await settle();
+    expect(second.querySelector('[data-shared-locations]')?.getAttribute('data-map-style')).toBe('satellite');
+    expect(second.querySelector('[data-unified-map-mode="pins"]')).not.toBeNull();
+  });
+
+  test('la liste du cadre sans publication ne se monte pas : aucun « rien ici » (#21420)', async () => {
+    const node = await mount(map({}));
+    await settle();
+    await cycleTo(node, 'list');
+    expect(node.querySelector('[data-map-publications-list]')).toBeNull();
+    expect(node.textContent ?? '').not.toContain('Aucune publication');
+  });
+
+  test('le bouton « Ma position » demande l’accès et pose la carte sur moi', async () => {
+    const engine: LocationEngine = { locate: async () => ({ ok: true, place: { latitude: 48.85, longitude: 2.35 } }) };
+    const node = await mount(map({ view: wide, engine }));
+    await settle();
+    expect(node.querySelector('[data-map-self-pin]')).toBeNull();
+    await click(node.querySelector('[data-unified-map-button="locate"]'));
+    await settle();
+    expect(node.querySelector('[data-map-self-pin]')).not.toBeNull();
+  });
+
+  test('un accès refusé se dit dans une bannière, et la carte marche sans lui', async () => {
+    const engine: LocationEngine = { locate: async () => ({ ok: false, reason: 'denied' }) };
+    const node = await mount(map({ engine }));
+    await settle();
+    await click(node.querySelector('[data-unified-map-button="locate"]'));
+    await settle();
+    expect(node.querySelector('[data-unified-map-notice="locationRefused"]')).not.toBeNull();
+    expect(node.querySelector('[data-unified-map-button="locate"]')?.getAttribute('aria-label')).toBe('Ma position, accès non autorisé');
   });
 });

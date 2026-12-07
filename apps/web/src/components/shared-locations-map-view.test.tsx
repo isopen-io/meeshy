@@ -53,9 +53,7 @@ const render = (props: Partial<Parameters<typeof SharedLocationsMapView>[0]> = {
       view={VIEW}
       personOf={people}
       formatTime={(iso) => (iso.endsWith('11:30:00.000Z') ? '11:30' : '12:00')}
-      online
       status="ready"
-      onRetry={() => undefined}
       onZoom={() => undefined}
       onPan={() => undefined}
       {...props}
@@ -195,9 +193,10 @@ describe('la liste alternative', () => {
 });
 
 describe('les états', () => {
-  test('sans partage : la carte reste, et le vide se dit', () => {
+  test('sans partage : la carte reste, et rien ne dit « personne » (#21420)', () => {
     const html = render({ locations: [] });
-    expect(html).toContain('Personne ne partage sa position avec vous pour le moment.');
+    expect(html).not.toContain('Personne ne partage');
+    expect(html).not.toContain('data-shared-locations-list');
     expect(html).toContain('https://tile.openstreetmap.org/');
   });
 
@@ -205,11 +204,6 @@ describe('les états', () => {
     const html = render();
     expect(html).not.toContain('ne partage pas votre position');
     expect(html).not.toContain('data-share-my-location');
-  });
-
-  test('hors ligne : les positions affichées peuvent être dépassées', () => {
-    expect(render({ online: false })).toContain('Hors ligne : les positions affichées peuvent être dépassées.');
-    expect(render({ online: true })).not.toContain('Hors ligne');
   });
 
   test('deux boutons de zoom nommés, disques de verre du kit de 44 px, groupés au bord de fin', () => {
@@ -229,5 +223,30 @@ describe('les états', () => {
     const html = render({ language: 'en' });
     expect(html).toContain('Map of the locations shared with you');
     expect(html).toContain('Zoom in');
+  });
+});
+
+describe('la carte plein écran (#22651)', () => {
+  test('la carte couvre toute la scène, et le chrome se pose PAR-DESSUS elle', () => {
+    const host = document.createElement('div');
+    host.innerHTML = render({ top: <div data-test-top="" />, side: <div data-test-side="" /> });
+    const scene = host.querySelector('[data-shared-locations]');
+    expect(scene?.getAttribute('style') ?? '').toContain('height:600px');
+    expect(host.querySelector('[role="application"]')?.className).toContain('inset-0');
+    expect(scene?.querySelector('[data-test-top]')).not.toBeNull();
+    expect(scene?.querySelector('[data-test-side]')?.closest('[role="application"]')).toBeNull();
+  });
+
+  test('le fond satellite pose l’imagerie Esri et la crédite', () => {
+    const html = render({ mapStyle: 'satellite' });
+    expect(html).toContain('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/');
+    expect(html).toContain('© Esri, Maxar');
+    expect(html).not.toContain('tile.openstreetmap.org');
+  });
+
+  test('côté publications, les épingles d’amis s’atténuent sans disparaître (#22640)', () => {
+    const html = render({ peopleOpacity: 0.55 });
+    expect(html).toMatch(/data-shared-location-pin="u-ada"[^>]*data-pin-opacity="0.55"/);
+    expect(render()).toMatch(/data-shared-location-pin="u-ada"[^>]*data-pin-opacity="1"/);
   });
 });

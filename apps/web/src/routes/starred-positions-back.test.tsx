@@ -77,25 +77,14 @@ for (const screen of CASES) {
   });
 }
 
-describe('les deux écrans poussés portent le même en-tête', () => {
-  const signature = (host: HTMLElement) => {
+describe('la carte plein écran porte son retour PAR-DESSUS elle (#22651)', () => {
+  test('un disque de verre de 44 px au chevron de 20 px, le titre gardé pour le lecteur d’écran seul', async () => {
+    const host = await mounter.mount(<SharedLocationsHeader title="Positions" />);
     const link = host.querySelector<HTMLAnchorElement>('header a');
+    expect(link?.querySelector('.kit-btn')?.getAttribute('style') ?? '').toContain('--kit-btn-d:44px');
+    expect(link?.querySelector('svg')?.getAttribute('width')).toBe('20');
     const title = host.querySelector<HTMLHeadingElement>('header h1');
-    return {
-      chevron: link?.querySelector('svg')?.getAttribute('width'),
-      linkClass: link?.className,
-      linkColor: link?.style.color,
-      outline: link?.style.outlineColor,
-      titleClass: title?.className,
-      titleColor: title?.style.color,
-    };
-  };
-
-  test('chevron de 20 px dans une cible de 44 px, titre d’écran à l’encre iOS', async () => {
-    const starred = signature(await mounter.mount(<StarredMessagesHeader />));
-    const positions = signature(await mounter.mount(<SharedLocationsHeader title="Positions" />));
-    expect(positions).toEqual(starred);
-    expect(starred.chevron).toBe('20');
-    expect(starred.titleClass).toContain('text-screen');
+    expect(title?.textContent).toBe('Positions');
+    expect(title?.className).toContain('sr-only');
   });
 });
