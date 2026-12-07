@@ -14,3 +14,12 @@
 > *(Historique : le bandeau « CE CHANTIER EST GELÉ » a couvert la période du 2026-09-16 au 2026-10-22.)*
 
 Application Android (Kotlin, `apps/android`). Les conventions générales, le Prisme Linguistique, la présence, la roadmap sur treize dimensions et le pilotage par GitHub sont dans le `CLAUDE.md` racine ; les sources de vérité partagées (types, événements socket, résolveurs de langue) vivent dans `packages/shared/` et leurs miroirs Kotlin dans `apps/android/core/model/`.
+
+## Lois d'apparence — ce qu'un avatar porte, la bannière d'une entité (#22623, #22624)
+
+Aucun écran ne garde de taille de badge ni de hauteur de bannière à lui : il lit la projection de la loi, ou sa garde rougit. Détail et règle de génération : `packages/shared/CLAUDE.md` § « Lois d'apparence ».
+
+- **Badges d'avatar** (présence, « ici », humeur, cercle, batterie, téléphone injoignable, orbite « en écoute ») : `AvatarBadgeLayout(nominal)` (`:core:model`) projette la loi sur l'EMPREINTE de l'avatar ; côté Compose, un badge se pose dans `AvatarBadgeLayer(footprint)` par `Modifier.avatarBadge(frame)`, au-dessus du visage et de sa décoration. `MeeshyAvatar` (par contexte ou par taille) passe par cette couche.
+- **Bannière d'une personne, d'une communauté, d'une conversation** : l'hôte déclare sa surface par `Modifier.entityBanner(EntityBannerSurface.CARD)` (hauteur = largeur ÷ 3, bornée par la surface) ; l'avatar qui la chevauche mord par `Modifier.entityBannerBite(avatar)`. `EntityBannerLayout` (`:core:model`) est le seul appelant de la loi.
+- **`AvatarAdornments.kt` et `EntityBanner.kt` sont GÉNÉRÉS** depuis `packages/shared/utils/` : ne jamais les éditer. Changer une taille = changer la loi puis `bun run avatar-adornments:generate` / `bun run entity-banner:generate` dans `packages/shared`.
+- **Gardes** : `AvatarAdornmentSourceGuardTest` et `EntityBannerSourceGuardTest` (`:core:model`, donc rejouables ici : `./apps/android/meeshy.sh jvm-check -PjvmCheckModelOnly --tests 'me.meeshy.sdk.model.banner.*'`) dérivent leurs hôtes par ce qu'ils peignent. Une exemption s'inscrit avec sa raison, et une exemption morte rougit.
