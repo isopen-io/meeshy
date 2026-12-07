@@ -12,7 +12,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,7 +61,8 @@ interface BatteryStore {
 
     /**
      * Pose un niveau RENDU hors du fil des épisodes — la réponse à « Tu as la charge ? » : l'avatar de la personne le
-     * porte jusqu'au prochain état servi ou rattrapage. Sans effet par défaut (magasins de test, aperçus).
+     * porte jusqu'à un état plus frais de sa batterie, ou 30 minutes après sa mesure ; un rattrapage ne l'efface pas.
+     * Sans effet par défaut (magasins de test, aperçus).
      */
     fun adopt(state: BatteryState) {}
 }
@@ -160,6 +163,8 @@ class BatteryRepository internal constructor(
     override val roster: StateFlow<BatteryRoster> = _roster.asStateFlow()
     private val _notices = MutableSharedFlow<BatteryNotice>(extraBufferCapacity = NOTICE_BUFFER)
     override val notices: SharedFlow<BatteryNotice> = _notices.asSharedFlow()
+    private val expiryLock = Any()
+    private var expiryJob: Job? = null
 
     init {
         scope.launch { sources.events.collect(::receive) }
@@ -182,7 +187,22 @@ class BatteryRepository internal constructor(
     }
 
     override fun adopt(state: BatteryState) {
-        reduce { it.receive(state) }
+        reduce { it.expire(sources.now()).answer(state) }
+        watchAnswerExpiry()
+    }
+
+    /** Une seule veille à la fois : elle dort jusqu'au prochain niveau répondu à expirer, le retire, recommence. */
+    private fun watchAnswerExpiry() {
+        synchronized(expiryLock) {
+            expiryJob?.cancel()
+            expiryJob = scope.launch {
+                while (true) {
+                    val at = _roster.value.nextAnswerExpiryMillis() ?: break
+                    delay((at - sources.now()).coerceAtLeast(0L))
+                    reduce { it.expire(maxOf(sources.now(), at)) }
+                }
+            }
+        }
     }
 
     internal suspend fun catchUp() {
@@ -194,6 +214,7 @@ class BatteryRepository internal constructor(
     }
 
     override suspend fun clear() {
+        synchronized(expiryLock) { expiryJob?.cancel() }
         reduce { BatteryRoster() }
         sources.cache.write(null)
     }
