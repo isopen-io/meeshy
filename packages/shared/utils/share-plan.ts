@@ -302,8 +302,21 @@ const messagesDraft = (messages: readonly ShareMessage[]): Draft => {
   return { title: 'forward', kept: kept.map((message) => message.id), withdrawn, blocked: null, offer, nature, media: [], captionPlacement: 'separate-message' };
 };
 
+/** Une pièce venue d'une autre app s'enregistre quand elle ne porte que des images et des vidéos (#22723). */
+const savableToPhotos = (media: readonly ShareMedia[]): boolean =>
+  media.length > 0 && media.every((item) => familyOf(item) === 'image' || familyOf(item) === 'video');
+
 const mediaDraft = (media: readonly ShareMedia[]): Draft =>
-  sendDraft(merge(plain('send', 'caption'), media.length > 1 ? plain('reorder', 'grouping') : NO_OFFER, publicationOffer(media)), 'message-text', media);
+  sendDraft(
+    merge(
+      plain('send', 'caption'),
+      media.length > 1 ? plain('reorder', 'grouping') : NO_OFFER,
+      publicationOffer(media),
+      savableToPhotos(media) ? plain('save') : NO_OFFER,
+    ),
+    'message-text',
+    media,
+  );
 
 const draftOf = (entry: ShareEntry): Draft => {
   switch (entry.kind) {

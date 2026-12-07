@@ -32,6 +32,9 @@ final class ShareViewController: UIViewController {
     private var relayAttempted = false
 
     private var loading: Task<Void, Never>?
+    /// « Enregistrer » en cours (#22723) : la fermeture l'attend, sans quoi
+    /// les copies seraient effacées avant que Photos ne les lise.
+    private var saving: Task<Void, Never>?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -82,6 +85,15 @@ final class ShareViewController: UIViewController {
                 self.handOffToStudio(subject: model.subject, media: dispatcher.keptMedia(of: model.subject), ownerUserId: session?.userId)
             }
         }
+        // « Enregistrer » (#22723) : les images et vidéos déjà copiées partent
+        // dans Photos. Le plan ne l'offre que pour des visuels ; l'action n'est
+        // branchée que si la copie a eu lieu.
+        if !ShareExtensionIncoming.photoLibraryItems(media, mediaRoot: mediaRoot).isEmpty {
+            actions.onSave = { [weak self, weak model] in
+                guard let self, let model else { return }
+                self.saveToPhotos(ShareExtensionIncoming.photoLibraryItems(dispatcher.keptMedia(of: model.subject), mediaRoot: mediaRoot))
+            }
+        }
         if session == nil {
             // Fragment 3 : rien ne se perd — la fiche de relais garde le partage,
             // l'écran de l'app le rouvre après la connexion.
@@ -95,8 +107,11 @@ final class ShareViewController: UIViewController {
             })
         }
 
+        // La fermeture part au tour suivant : « Enregistrer » ferme la feuille
+        // AVANT d'appeler son action, et l'enregistrement doit être armé quand
+        // `finish` décide du sort des copies.
         let root = ShareSheetView(model: model, accentColor: "6366F1", actions: actions, onDismiss: { [weak self] in
-            self?.finish()
+            Task { @MainActor in self?.finish() }
         })
         let controller = UIHostingController(rootView: root)
         addChild(controller)
@@ -154,10 +169,51 @@ final class ShareViewController: UIViewController {
         }
     }
 
+    // MARK: - Enregistrer (#22723)
+
+    private func saveToPhotos(_ items: [SharePhotoLibraryItem]) {
+        saving = Task { @MainActor [weak self] in
+            guard await SharePhotoLibraryWriter.save(items) else { return }
+            await self?.confirmSaved()
+        }
+    }
+
+    /// La feuille est partie : la confirmation se pose sur la vue de
+    /// l'extension, le temps de la lire, avant de rendre la main.
+    private func confirmSaved() async {
+        let title = String(localized: "media.save.done.photos", defaultValue: "Enregistré dans Photos", bundle: .meeshyShare)
+        let label = PaddedLabel()
+        label.text = title
+        label.font = .preferredFont(forTextStyle: .headline)
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .label
+        label.backgroundColor = .secondarySystemBackground
+        label.layer.cornerRadius = 22
+        label.layer.masksToBounds = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            label.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        ])
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        UIAccessibility.post(notification: .announcement, argument: title)
+        _ = await cancellableSleep(for: .milliseconds(900))
+    }
+
     /// Fermer : les fichiers copiés qu'aucune fiche ne référence sont effacés
     /// (un envoi tenté ou une fiche de studio les possède — même différés, ils
     /// restent retrouvables par l'app).
     private func finish() {
+        if let pending = saving {
+            saving = nil
+            Task { @MainActor [weak self] in
+                await pending.value
+                self?.finish()
+            }
+            return
+        }
         if !handedOff, !relayAttempted, let relay = dispatcher?.relayHandoff(createdAt: Date()) {
             relayAttempted = true
             relayToApp(relay)
@@ -178,5 +234,19 @@ final class ShareViewController: UIViewController {
     private func discardStagedMedia() {
         guard let mediaRoot = ShareMediaStaging.mediaRootURL() else { return }
         ShareMediaStaging.discard(shareId: shareId, in: mediaRoot)
+    }
+}
+
+/// L'étiquette de confirmation, avec la marge d'une capsule.
+private final class PaddedLabel: UILabel {
+    private let insets = UIEdgeInsets(top: 10, left: 20, bottom: 10, right: 20)
+
+    override func drawText(in rect: CGRect) {
+        super.drawText(in: rect.inset(by: insets))
+    }
+
+    override var intrinsicContentSize: CGSize {
+        let size = super.intrinsicContentSize
+        return CGSize(width: size.width + insets.left + insets.right, height: size.height + insets.top + insets.bottom)
     }
 }
