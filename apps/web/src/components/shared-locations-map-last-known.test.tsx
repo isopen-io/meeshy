@@ -88,7 +88,7 @@ describe('l’épingle d’un ami, hors ligne (#22712)', () => {
 
   test('le lecteur d’écran dit « dernière position connue · il y a 12 min »', async () => {
     const node = await mount(view({ offline: true }));
-    expect(named(node)).toEndWith(', dernière position connue · il y a 12 min');
+    expect(named(node)).toMatch(/, dernière position connue · il y a 12 min$/);
   });
 
   test('sous la minute, « à l’instant » ; au-delà de l’heure, l’heure de la position', async () => {
@@ -116,7 +116,7 @@ const quietDeps = (items: readonly SharedLocation[]) => {
 describe('la carte hors ligne (#22712)', () => {
   test('quand le navigateur perd le réseau, l’hôte date chaque épingle servie', async () => {
     restoreOnline = stubOnline(false);
-    const location = located({ updatedAt: new Date(Date.now() - 7 * 60_000 - 5_000).toISOString() });
+    const location = located({ updatedAt: new Date(Date.now() - 7 * 60_000 - 5_000).toISOString(), expiresAt: new Date(Date.now() + 3_600_000).toISOString() });
     const store = createSharedLocationsStore();
     store.getState().receive(location);
     const node = await mount(

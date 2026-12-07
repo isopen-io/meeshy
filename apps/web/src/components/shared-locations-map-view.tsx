@@ -11,8 +11,10 @@ import { spreadPins, type ScreenPoint } from '@/lib/map/fan';
 import { metersToPixels, screenPoint, tilesCovering, TILE_SIZE, type MapView } from '@/lib/map/slippy';
 import { ESRI_ATTRIBUTION, tileUrlOf } from '@/lib/map/tiles';
 import type { MapStyle } from '@/lib/map/unified-map-rules';
+import { lastKnownStamp, spokenPin } from '@/lib/map/unified-map-pins';
 import { appQueryClient } from '@/lib/api/query-client';
 import { pinLifeLabel, usePinLife } from '@/lib/shared-locations/pin-life';
+import { whereStampText } from '@/lib/shared-locations/where-stamp';
 import { usePhoneUnreachableLasting } from '@/lib/phone-reachability/use-phone-reachability';
 import { createLongHold, type HoldSchedule, type LongHold } from '@/lib/talkie/talkie-long-hold';
 import type { TalkiePressMode } from '@/lib/talkie/talkie-sender';
@@ -56,6 +58,8 @@ import { PhoneCallGlyph } from './phone-call-glyph';
  *   choisit toujours la personne ; tenu au-delà de 350 ms, l'appui ouvre la voix, qui part tant que le doigt (ou
  *   Espace) reste posé, et le relâcher ne choisit personne. Le cercle est celui que le SERVEUR a jugé pour moi ; sous
  *   Proche, sans cercle servi ou sans talkie tenu par l'hôte, l'épingle d'avant. Le serveur rejuge à chaque appui.
+ * - **Hors ligne, chaque épingle se date** (#22712, iso `LocationMapPinsLayer.lastKnownStamp` d'iOS) : elle n'est
+ *   plus que la dernière position connue, grisée, son âge sous elle (« il y a 12 min »), et son nom le dit.
  * - **Pure** : l'état (vue, positions, noms) est tenu par `shared-locations-map.tsx` ; la vie des personnes, par
  *   les caches de leurs signaux, que la carte observe sans jamais rien demander.
  */
@@ -104,6 +108,10 @@ export type SharedLocationsMapViewProps = {
   readonly side?: ReactNode;
   /** Le rail des personnes, au bord de tête (#22652). */
   readonly rail?: ReactNode;
+  /** Hors ligne (#22712) : chaque épingle n'est plus que la dernière position connue, grisée et datée. */
+  readonly offline?: boolean;
+  /** L'horloge des âges ; l'instant du rendu par défaut. */
+  readonly now?: number;
 };
 
 /** Au-delà de ce déplacement, le geste est un glisser, jamais un toucher. */
@@ -224,11 +232,16 @@ function Pin({
   client,
   talkie,
   opacity,
+  offline,
+  now,
 }: {
   readonly language: InterfaceLanguage;
   readonly client: QueryClient;
   readonly talkie: SharedLocationsMapTalkie | undefined;
   readonly opacity: number;
+  /** Hors ligne, la position servie n'est plus que la dernière connue (#22712). */
+  readonly offline: boolean;
+  readonly now: number;
   readonly location: SharedLocation;
   readonly text: string;
   readonly person: SharedLocationPerson;
@@ -245,6 +258,9 @@ function Pin({
   const at = screenPoint(location, view);
   if (!isOnMap(at, view)) return null;
   const blur = Math.round(metersToPixels(location.radiusMeters, location.latitude, view.zoom) * 2);
+  const stamp = lastKnownStamp({ offline, updatedAt: location.updatedAt, now });
+  const stampText = stamp === null ? null : whereStampText(language, stamp, now);
+  const label = spokenPin({ label: pinLifeLabel(text, life), lastKnown: offline ? translateCircles(language, 'map.pin.lastKnown') : null, stamp: stampText });
   return (
     <>
       {blur >= MIN_VISIBLE_BLUR ? (
@@ -287,7 +303,9 @@ function Pin({
       >
         <PinLifeMarks call={life.call !== undefined} inactivity={life.inactivity !== undefined} />
         <MeeshyMapPin
-          label={pinLifeLabel(text, life)}
+          label={label}
+          isStale={offline}
+          {...(stampText === null ? {} : { caption: stampText })}
           {...(talks
             ? { hint: translateCircles(language, mode === 'voice-message' ? 'talkie.send.leaveVoice.a11y' : 'talkie.send.hold.a11y', { name: person.name ?? translateCircles(language, 'positions.someone') }) }
             : {})}
@@ -347,6 +365,8 @@ export function SharedLocationsMapView({
   top = null,
   side = null,
   rail = null,
+  offline = false,
+  now = Date.now(),
 }: SharedLocationsMapViewProps) {
   const t = (key: PlainKey): string => translateCircles(language, key);
   const drag = useRef<{ readonly x: number; readonly y: number } | null>(null);
@@ -431,7 +451,7 @@ export function SharedLocationsMapView({
         ))}
         {layers}
         {rows.map(({ location, person, text }) => (
-          <Pin key={location.userId} location={location} text={text} person={person} view={view} pinAt={placed.get(location.userId) ?? screenPoint(location, view)} selected={selectedUserId === location.userId} onSelect={onSelect} language={language} client={client} talkie={talkie} opacity={peopleOpacity} />
+          <Pin key={location.userId} location={location} text={text} person={person} view={view} pinAt={placed.get(location.userId) ?? screenPoint(location, view)} selected={selectedUserId === location.userId} onSelect={onSelect} language={language} client={client} talkie={talkie} opacity={peopleOpacity} offline={offline} now={now} />
         ))}
         {overlays}
         <small className="absolute bottom-0 end-0 px-2 py-1 text-caption" style={{ backgroundColor: 'var(--color-panel)', color: 'var(--color-ink-muted)' }}>

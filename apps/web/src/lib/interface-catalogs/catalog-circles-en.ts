@@ -272,6 +272,7 @@ const en = {
   'map.zone.fromZoneApprox': 'about {distance} from the area',
   'map.zone.fromMe': '{distance} from me',
   'map.zone.fromMeApprox': 'about {distance} from me',
+  'map.pin.lastKnown': 'last known position',
   'map.self.until': 'until {time}',
   'map.self.shown': 'What I show',
   'map.self.fixedPoint': 'A chosen point',

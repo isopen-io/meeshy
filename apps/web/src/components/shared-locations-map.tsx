@@ -422,6 +422,8 @@ export function SharedLocationsMap({
         onZoom={(delta) => setView((current) => zoomView({ ...current, ...size }, delta))}
         onPan={(dx, dy) => setView((current) => panView({ ...current, ...size }, dx, dy))}
         selectedUserId={selected}
+        offline={!online}
+        now={Date.now()}
         talkie={mapTalkie.talkie}
         onSelect={(userId) => choose(userId, 'person')}
         rail={

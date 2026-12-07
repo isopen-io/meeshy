@@ -274,6 +274,7 @@ const fr = {
   'map.zone.fromZoneApprox': 'à environ {distance} de la zone',
   'map.zone.fromMe': '{distance} de moi',
   'map.zone.fromMeApprox': 'environ {distance} de moi',
+  'map.pin.lastKnown': 'dernière position connue',
   'map.self.until': 'jusqu’à {time}',
   'map.self.shown': 'Ce que je montre',
   'map.self.fixedPoint': 'Un point choisi',

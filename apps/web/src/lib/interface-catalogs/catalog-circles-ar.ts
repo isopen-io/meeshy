@@ -272,6 +272,7 @@ const ar = {
   'map.zone.fromZoneApprox': 'على بعد نحو {distance} من المنطقة',
   'map.zone.fromMe': 'على بعد {distance} مني',
   'map.zone.fromMeApprox': 'على بعد نحو {distance} مني',
+  'map.pin.lastKnown': 'آخر موقع معروف',
   'map.self.until': 'حتى {time}',
   'map.self.shown': 'ما أُظهره',
   'map.self.fixedPoint': 'نقطة مختارة',
