@@ -6,8 +6,8 @@ import MeeshyUI
 /// **Le menu « … » de la story** (#9953, revu par le porteur le 2026-10-24).
 ///
 /// Le même menu pour TOUT lecteur, sa story ou celle d'un autre :
-/// Plein écran · Transcription ▸ langue (si présente) · Composer · Exporter en
-/// vidéo · Signaler / Supprimer · Fermer.
+/// Plein écran · Transcription ▸ langue (si présente) · Composer · Enregistrer
+/// (#22722) · Signaler / Supprimer · Fermer.
 ///
 /// **Le menu ne double pas le rail.** « Envoyer » ouvre la feuille de partage
 /// MEESHY — envoi à des personnes, republication en story, post ou réel,
@@ -48,12 +48,12 @@ final class StoryOptionsMenuPlanTests: XCTestCase {
 
     func test_theMenu_ofSomeoneElsesStory_inTheDecidedOrder() {
         let plan = StoryOptionsMenuPlanFixture.plan(isOwnStory: false, hasAudioTranscript: true)
-        XCTAssertEqual(plan.sections, [[.fullscreen, .transcript], [.share, .compose, .exportVideo, .imager], [.report], [.close]])
+        XCTAssertEqual(plan.sections, [[.fullscreen, .transcript], [.share, .compose, .save, .imager], [.report], [.close]])
     }
 
     func test_theMenu_ofOnesOwnStory_isTheSame_butDeletes() {
         let plan = StoryOptionsMenuPlanFixture.plan(isOwnStory: true, hasAudioTranscript: true)
-        XCTAssertEqual(plan.sections, [[.fullscreen, .transcript], [.share, .compose, .exportVideo, .imager], [.delete], [.close]])
+        XCTAssertEqual(plan.sections, [[.fullscreen, .transcript], [.share, .compose, .save, .imager], [.delete], [.close]])
     }
 
     /// #15198 — « Supprimer » une story en attente, c'est annuler son envoi
@@ -72,11 +72,11 @@ final class StoryOptionsMenuPlanTests: XCTestCase {
         }
     }
 
-    /// « Exporter en vidéo » est offert sur TOUTE story, qu'on puisse la
-    /// recomposer ou non.
-    func test_exportVideo_isForEveryStory() {
+    /// « Enregistrer » est offert sur TOUTE story, qu'on puisse la recomposer
+    /// ou non (#22722).
+    func test_save_isForEveryStory() {
         for plan in StoryOptionsMenuPlanFixture.everyReader.dropLast() {
-            XCTAssertTrue(plan.entries.contains(.exportVideo), "\(plan.entries)")
+            XCTAssertTrue(plan.entries.contains(.save), "\(plan.entries)")
         }
     }
 
@@ -165,7 +165,7 @@ final class StoryHeaderMenuWiringGuardTests: XCTestCase {
             ("case .transcript:", "transcriptMenuContent"),
             ("case .share:", "sendButton(story: story, group: group)"),
             ("case .compose:", "demanderComposer(cible)"),
-            ("case .exportVideo:", "showExportShareSheet = true"),
+            ("case .save:", "storySaveRequested = true"),
             ("case .imager:", "MessageCardExportPresenter.present(ImagerCardRequest.story("),
             ("case .report:", "showReportSheet = true"),
             ("case .remove:", "ContentRemovalPresenter.present(.story) { deleteCurrentStory($0) }"),
@@ -182,7 +182,9 @@ final class StoryHeaderMenuWiringGuardTests: XCTestCase {
         XCTAssertFalse(sendBody.contains("outgoing:"), "La feuille du système n'est plus présentée depuis le menu.")
         XCTAssertTrue(sendBody.contains("\"feed.post.send\""))
         XCTAssertTrue(try entryBlock("case .close:").contains("\"common.close\""))
-        XCTAssertTrue(try entryBlock("case .exportVideo:").contains("\"story.export.share.title\""))
+        XCTAssertTrue(try entryBlock("case .save:").contains("\"story.viewer.action.save\""),
+                      "« Exporter en vidéo » devient « Enregistrer » (#22722)")
+        XCTAssertFalse(try header().contains("\"story.export.share.title\""))
     }
 
     /// **Le menu ne double pas le rail** (porteur, 2026-10-24) : l'envoi et la
@@ -195,7 +197,7 @@ final class StoryHeaderMenuWiringGuardTests: XCTestCase {
         for gone in ["story.viewer.share.friend", "mintAndShareStory", "ShareSheet(activityItems:",
                      "StoryDirectRepost.publish(", "story.viewer.repostAsPost", "story.viewer.repostAsReel",
                      "story.viewer.action.send", "story.viewer.editAndRepostAsPost", "editAndRepostAsPostSource",
-                     "story.viewer.action.save", "story.viewer.sticker.save", "StoryPhotoSaveService.shared.save("] {
+                     "story.viewer.sticker.save", "StoryPhotoSaveService.shared.save("] {
             XCTAssertFalse(text.contains(gone), "\(gone) a quitté le menu (#9953)")
         }
         XCTAssertFalse(try headerBody().contains("Divider()"), "Les groupes sont les sections du plan.")
@@ -217,21 +219,22 @@ final class StoryHeaderMenuWiringGuardTests: XCTestCase {
         XCTAssertTrue(call.contains("transcriptMenu: StoryReaderContentRules.transcriptMenu(of: currentStory, chain: resolvedViewerLanguageChain, select: onSelectLanguageOverride)"))
     }
 
-    /// « Exporter en vidéo » ouvre la feuille EXISTANTE au choix de la langue,
-    /// présentée par le lecteur, et l'auteur de la story la signe.
-    func test_exportVideo_opensTheExistingLanguageSheet() throws {
-        // Le chrome haut (donc l'appel de l'en-tête) vit dans `+Canvas+Layers`, et les feuilles dans
-        // `StoryViewerSheets` : le lecteur ne fait plus que les monter.
+    /// **« Enregistrer » ouvre IMMÉDIATEMENT la feuille du système** (#22722,
+    /// porteur 2026-12-07) : l'en-tête demande, le conteneur rend la story
+    /// habillée — prélude et générique de fin — sous l'anneau du rail, puis
+    /// présente `ShareSheet` avec le fichier. La feuille au choix de la langue
+    /// ne s'ouvre plus d'ici.
+    func test_save_rendersTheDressedStory_thenPresentsTheSystemSheetAtOnce() throws {
         let canvas = MyStoriesSourceCorpus.strippingComments(
             try AppSourceGuard.unit("Meeshy/Features/Stories/Views/StoryViewerView+Canvas.swift"))
         let headerCall = try XCTUnwrap(canvas.range(of: "StoryHeaderView("))
-        XCTAssertTrue(canvas[headerCall.upperBound...].prefix(1600).contains("showExportShareSheet: $showExportShareSheet"))
-        let viewer = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryViewerSheets.swift")
-        XCTAssertTrue(viewer.contains(".sheet(isPresented: $showExportShareSheet"))
-        XCTAssertTrue(viewer.contains("viewModel: exportShareViewModel, author: currentGroup.map { StoryExportAuthor.served(from: $0) }"))
-        let sheet = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryExportShareSheet.swift")
-        XCTAssertTrue(sheet.contains("languagePicker"), "La feuille garde le choix de la langue à graver.")
-        XCTAssertTrue(sheet.contains("viewModel.startExport(story: story, author: author)"))
+        XCTAssertTrue(canvas[headerCall.upperBound...].prefix(1600).contains("storySaveRequested: $storySaveRequested"))
+        let sheets = MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryViewerSheets.swift"))
+        XCTAssertTrue(sheets.contains("saveService.renderForSharing(story: story, author: currentGroup.map { StoryExportAuthor.served(from: $0) })"))
+        XCTAssertTrue(sheets.contains("ShareSheet(activityItems: [rendered.url])"))
+        XCTAssertTrue(sheets.contains("saveService.finishSharing()"), "le fichier temporaire part à la fermeture")
+        XCTAssertFalse(sheets.contains("StoryExportShareSheet("), "plus de feuille intermédiaire")
     }
 }
 

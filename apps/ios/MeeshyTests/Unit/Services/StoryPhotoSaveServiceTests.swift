@@ -1127,4 +1127,70 @@ final class StoryPhotoSaveServiceTests: XCTestCase {
         XCTAssertEqual(exporter.lastLanguages, ["fr", "en"],
                        "la chaîne du lecteur passe entière — elle n'est pas réduite à son rang 1")
     }
+
+    // MARK: - « Enregistrer » du menu de la story : rendu, puis feuille du système (#22722)
+
+    /// Le menu « … » rend la story HABILLÉE — prélude et générique de fin — sous
+    /// l'anneau du rail, puis remet le fichier à la feuille du système : rien
+    /// n'est écrit dans Photos par Meeshy, c'est l'activité choisie qui l'emporte.
+    func test_renderForSharing_publishesTheDressedFile_withoutTouchingPhotos() async throws {
+        let (sut, exporter, photos, toasts) = makeSUT()
+        let story = makeStory()
+
+        sut.renderForSharing(story: story, author: nil)
+        XCTAssertNotNil(sut.progress(for: story.id), "l'anneau du rail s'allume aussitôt")
+        await waitUntilIdle(sut, storyId: story.id)
+
+        let shared = try XCTUnwrap(sut.renderedShare, "le fichier est remis à la feuille du système")
+        XCTAssertEqual(shared.storyId, story.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: shared.url.path))
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true, "le générique de fin est dû")
+        XCTAssertTrue(photos.savedVideoURLs.isEmpty, "Meeshy n'écrit rien dans Photos lui-même")
+        XCTAssertTrue(toasts.successMessages.isEmpty)
+        XCTAssertEqual(exporter.cleanupCallCount, 0, "le fichier vit tant que la feuille le tient")
+    }
+
+    func test_finishSharing_deletesTheTemporaryFile() async throws {
+        let (sut, exporter, _, _) = makeSUT()
+        let story = makeStory()
+        sut.renderForSharing(story: story, author: nil)
+        await waitUntilIdle(sut, storyId: story.id)
+        let url = try XCTUnwrap(sut.renderedShare?.url)
+
+        sut.finishSharing()
+
+        XCTAssertNil(sut.renderedShare)
+        XCTAssertEqual(exporter.lastCleanupURL, url)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    /// Annulé à l'anneau pendant le rendu : aucune feuille, et le fichier tardif
+    /// est jeté.
+    func test_renderForSharing_cancelledAtTheRing_neverOpensTheSheet() async {
+        let exporter = ManualStoryExporter()
+        let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: StubPhotoSaver(), toasts: MockFeedbackToast(),
+                                        preferredLanguages: { [] }, intro: { nil })
+        let story = makeStory()
+
+        sut.renderForSharing(story: story, author: nil)
+        await waitUntil { exporter.pendingCount == 1 }
+        sut.cancel(storyId: story.id)
+        exporter.resolve(attempt: 0)
+        await waitUntil { exporter.cleanupCallCount > 0 }
+
+        XCTAssertNil(sut.renderedShare, "une demande annulée n'ouvre aucune feuille")
+        XCTAssertEqual(exporter.lastCleanupURL, exporter.lastBakedURL)
+    }
+
+    func test_renderForSharing_failed_saysSo_andOpensNothing() async {
+        let (sut, exporter, _, toasts) = makeSUT()
+        exporter.outcome = .failure
+        let story = makeStory()
+
+        sut.renderForSharing(story: story, author: nil)
+        await waitUntilIdle(sut, storyId: story.id)
+
+        XCTAssertNil(sut.renderedShare)
+        XCTAssertEqual(toasts.errorMessages.count, 1)
+    }
 }

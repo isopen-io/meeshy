@@ -23,6 +23,15 @@ enum StorySaveProgressMapper {
     }
 }
 
+// MARK: - StoryRenderedShare
+
+/// Le fichier d'une story rendue pour la feuille du système (#22722).
+struct StoryRenderedShare: Identifiable, Equatable {
+    let id = UUID()
+    let storyId: String
+    let url: URL
+}
+
 // MARK: - StoryPhotoSaveService
 
 /// Sauvegardes de stories vers la photothèque actuellement en vol.
@@ -214,6 +223,43 @@ final class StoryPhotoSaveService: ObservableObject {
                      dressing: .forWork(of: post.savedWorkAuthor, viewer: .current))
     }
 
+    // MARK: - « Enregistrer » du menu de la story : la feuille du système (#22722)
+
+    /// Le fichier rendu que la feuille du système doit présenter, `nil` sinon.
+    /// Publié APRÈS la fin du rendu ; la visionneuse le présente aussitôt.
+    @Published private(set) var renderedShare: StoryRenderedShare?
+
+    /// Rend la story HABILLÉE — prélude et générique de fin (#10536, #22721) —
+    /// dans la langue par défaut, sous le même anneau annulable que « Enregistrer
+    /// dans Photos », puis publie le fichier pour la feuille du système : c'est
+    /// l'activité choisie (Enregistrer la vidéo, Messages, AirDrop…) qui l'emporte.
+    func renderForSharing(story: StoryItem, author: StoryExportAuthor?) {
+        let languages = exportLanguages(of: story)
+        runJob(jobKey: story.id,
+               slides: [story.toRenderableSlide(preferredLanguages: languages)],
+               languages: languages,
+               stickerMedia: story.media,
+               dressing: .forStory(of: author, viewer: .current)) { [weak self] work, _ in
+            self?.handOff(work, storyId: story.id)
+        }
+    }
+
+    /// La feuille du système s'est refermée : le fichier temporaire part.
+    func finishSharing() {
+        guard let shared = renderedShare else { return }
+        renderedShare = nil
+        exporter.cleanupExport(at: shared.url)
+    }
+
+    /// Le fichier est publié AVANT que le job ne se retire : qui observe `jobs`
+    /// lit déjà la feuille à présenter.
+    private func handOff(_ work: RenderedWork, storyId: String) {
+        if let previous = renderedShare { exporter.cleanupExport(at: previous.url) }
+        renderedShare = StoryRenderedShare(storyId: storyId, url: work.url)
+        jobs[storyId] = 1
+        finish(storyId: storyId)
+    }
+
     // MARK: - Une scène fixe sort en image (#13871)
 
     /// Ce que la feuille de partage annonce AVANT le rendu : une image ou une vidéo.
@@ -386,6 +432,20 @@ final class StoryPhotoSaveService: ObservableObject {
                               languages: [String],
                               stickerMedia: [FeedMedia],
                               dressing: StoryExportDressing) {
+        runJob(jobKey: storyId, slides: slides, languages: languages, stickerMedia: stickerMedia,
+               dressing: dressing) { [weak self] work, generation in
+            await self?.writeToPhotos(work, storyId: storyId, generation: generation)
+        }
+    }
+
+    /// Le rendu sous l'anneau, puis `deliver` — appelé SEULEMENT pour la
+    /// tentative encore courante, avec un fichier rendu.
+    private func runJob(jobKey storyId: String,
+                        slides: [StorySlide],
+                        languages: [String],
+                        stickerMedia: [FeedMedia],
+                        dressing: StoryExportDressing,
+                        deliver: @escaping @MainActor (RenderedWork, Int) async -> Void) {
         guard jobs[storyId] == nil else { return }
 
         // Nouvelle tentative pour cette story : voir la doc de `generations`.
@@ -401,29 +461,14 @@ final class StoryPhotoSaveService: ObservableObject {
             // absent — voir `StoryExportDressingResolver.plan(for:)`. Les
             // closures d'identité sont celles injectées à l'init, pas le
             // singleton — l'injection en test reste honorée.
-            // Une œuvre signée (réel, post, scène de post — #22721) résout
-            // l'identité de son auteur pour la carte de fin, sous la même borne.
             let plan = await self.dressings.plan(for: dressing)
-            // Tentative déjà périmée AVANT même que le bake ne démarre.
-            // Sur une installation fraîche, la résolution d'identité court
-            // jusqu'à `introTimeout` (4 s) : l'anneau affiche 0 %, et
-            // l'utilisateur qui le tape immédiatement obtenait bien
-            // « Export annulé »… puis un bake complet de 10 à 60 s partait
-            // quand même, chauffait l'appareil, et son MP4 finissait jeté par
-            // la garde `isCurrent` d'après-bake. Les trois chemins d'export
-            // coupent désormais au même endroit (cf.
-            // `StoryExportShareViewModel.startExport`).
-            //
-            // Garde ancrée sur le JETON DE GÉNÉRATION, pas sur
-            // `Task.isCancelled` : c'est le mécanisme d'annulation RÉEL de ce
-            // chemin — `cancel(storyId:)` avance `generations[storyId]`, et
-            // c'est cette valeur que consultent déjà tous les autres points de
-            // contrôle de cette méthode. Elle est aussi strictement plus
-            // forte : elle est fausse dès que la tentative est périmée pour
-            // N'IMPORTE QUELLE raison (annulée OU remplacée par un `save()`
-            // relancé), là où `Task.isCancelled` ne couvre que l'annulation
-            // explicite. Rien à nettoyer ici : aucun MP4 n'existe encore, et
-            // `cancel()` a déjà posé son toast.
+            // Tentative déjà périmée AVANT même que le bake ne démarre : la
+            // résolution d'identité court jusqu'à `introTimeout` (4 s), et un
+            // toucher de l'anneau pendant ce temps ne doit pas laisser partir
+            // un bake de 10 à 60 s. Garde ancrée sur le JETON DE GÉNÉRATION,
+            // pas sur `Task.isCancelled` : fausse dès que la tentative est
+            // périmée pour N'IMPORTE QUELLE raison (annulée OU relancée). Rien
+            // à nettoyer : aucun MP4 n'existe encore, `cancel()` a posé son toast.
             guard self.isCurrent(generation, for: storyId) else { return }
             let work = await self.render(
                 slides: slides,
@@ -436,15 +481,10 @@ final class StoryPhotoSaveService: ObservableObject {
                 }
             )
 
-            // Tentative périmée : annulée (`cancel(storyId:)` a déjà avancé
-            // la génération et posé son toast) OU remplacée par un `save()`
-            // relancé pour la même story pendant que CE bake tournait encore
-            // (`AVAssetWriter` n'observe pas `Task.isCancelled`, le MP4 peut
-            // arriver bien après). Dans les deux cas on nettoie le MP4 sans
-            // toucher à `jobs`/`tasks` — qui appartiennent à la tentative
-            // courante — et sans second toast. Aucune suspension entre cette
-            // vérification et le `guard let url else` suivant : la valeur
-            // reste valide pour ce dernier sans nouvelle vérification.
+            // Tentative périmée : annulée OU remplacée pendant que CE bake
+            // tournait (`AVAssetWriter` n'observe pas `Task.isCancelled`). On
+            // nettoie le MP4 sans toucher à `jobs`/`tasks` — qui appartiennent
+            // à la tentative courante — et sans second toast.
             guard self.isCurrent(generation, for: storyId) else {
                 if let work { self.exporter.cleanupExport(at: work.url) }
                 return
@@ -458,41 +498,42 @@ final class StoryPhotoSaveService: ObservableObject {
                 ))
                 return
             }
-
-            self.jobs[storyId] = StorySaveProgressMapper.bakeShare
-            // Point de non-retour : `PHPhotoLibrary.performChanges` n'est pas
-            // annulable — voir `isCancellable(storyId:)`. Posé AVANT le
-            // `await`, sinon la fenêtre qu'on ferme resterait ouverte.
-            self.uncancellableJobs.insert(storyId)
-
-            let url = work.url
-            do {
-                try await work.save(with: self.photoSaver)
-                // Nouvelle suspension au-dessus (l'écriture Photos) : la
-                // tentative a pu être annulée-puis-relancée PENDANT
-                // l'écriture Photos (la fenêtre que le round précédent de
-                // cette correction laissait passer). Le fichier temporaire
-                // est nettoyé dans tous les cas ; `jobs`/`tasks` et le toast
-                // n'appartiennent qu'à la tentative encore courante.
-                self.exporter.cleanupExport(at: url)
-                guard self.isCurrent(generation, for: storyId) else { return }
-                self.jobs[storyId] = 1
-                self.finish(storyId: storyId)
-                HapticFeedback.medium()
-                self.toasts.showSuccess(work.savedMessage)
-            } catch {
-                Logger.stories.error(
-                    "story save to photos failed for \(storyId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-                self.exporter.cleanupExport(at: url)
-                guard self.isCurrent(generation, for: storyId) else { return }
-                self.finish(storyId: storyId)
-                self.toasts.showError(String(
-                    localized: "story.mine.save.photosDenied",
-                    defaultValue: "Impossible d'enregistrer dans Photos. Vérifie l'autorisation Photos de Meeshy dans Réglages."
-                ))
-            }
+            await deliver(work, generation)
         }
         tasks[storyId] = task
+    }
+
+    /// L'écriture dans la photothèque, dernière étape de « Enregistrer dans Photos ».
+    private func writeToPhotos(_ work: RenderedWork, storyId: String, generation: Int) async {
+        jobs[storyId] = StorySaveProgressMapper.bakeShare
+        // Point de non-retour : `PHPhotoLibrary.performChanges` n'est pas
+        // annulable — voir `isCancellable(storyId:)`. Posé AVANT le
+        // `await`, sinon la fenêtre qu'on ferme resterait ouverte.
+        uncancellableJobs.insert(storyId)
+
+        let url = work.url
+        do {
+            try await work.save(with: photoSaver)
+            // La tentative a pu être annulée-puis-relancée PENDANT l'écriture
+            // Photos : le fichier temporaire est nettoyé dans tous les cas ;
+            // `jobs`/`tasks` et le toast n'appartiennent qu'à la tentative courante.
+            exporter.cleanupExport(at: url)
+            guard isCurrent(generation, for: storyId) else { return }
+            jobs[storyId] = 1
+            finish(storyId: storyId)
+            HapticFeedback.medium()
+            toasts.showSuccess(work.savedMessage)
+        } catch {
+            Logger.stories.error(
+                "story save to photos failed for \(storyId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            exporter.cleanupExport(at: url)
+            guard isCurrent(generation, for: storyId) else { return }
+            finish(storyId: storyId)
+            toasts.showError(String(
+                localized: "story.mine.save.photosDenied",
+                defaultValue: "Impossible d'enregistrer dans Photos. Vérifie l'autorisation Photos de Meeshy dans Réglages."
+            ))
+        }
     }
 
     /// Annule la sauvegarde en vol : la ligne retrouve son `⋯` immédiatement.

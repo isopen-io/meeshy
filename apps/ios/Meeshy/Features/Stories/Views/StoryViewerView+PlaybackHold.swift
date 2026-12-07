@@ -88,7 +88,7 @@ extension StoryViewerView {
             engaged: isComposerEngaged || hasComposerContent
                 || showCommentsOverlay || showLanguageOptions || showFullLanguagePicker
                 || isCaptionExpanded || showAudioTranscript
-                || showViewersSheet || showExportShareSheet || sharedContentWrapper != nil
+                || showViewersSheet || storySaveRequested || sharedContentWrapper != nil
                 || showReportSheet || selectedProfileUser != nil || optionsMenuWatch.declaredOpen,
             fullscreenSession: isFullscreenStorySession
         )
