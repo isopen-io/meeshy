@@ -57,4 +57,24 @@ final class KernelNewCodeFlowTests: XCTestCase {
         XCTAssertNil(entry.tap("⌫", minimumLength: 6))
         XCTAssertEqual(entry.code, "2849")
     }
+
+    // MARK: - #22449 N1 : une date se devine (date de naissance, anniversaire)
+
+    func test_aDateShapedCode_isRefused() {
+        for code in ["150389", "031589", "890315", "15031989", "03151989", "19890315"] {
+            guard case .rejected = KernelNewCodeFlow().receivingOnce(code) else { return XCTFail("\(code) a la forme d'une date") }
+        }
+    }
+
+    func test_aCodeThatIsNoDate_isAccepted() {
+        XCTAssertEqual(KernelNewCodeFlow().receivingOnce("284917"), .confirm)
+        XCTAssertEqual(KernelNewCodeFlow().receivingOnce("99887766"), .confirm)
+    }
+}
+
+private extension KernelNewCodeFlow {
+    func receivingOnce(_ code: String) -> Step {
+        var flow = self
+        return flow.receive(code)
+    }
 }

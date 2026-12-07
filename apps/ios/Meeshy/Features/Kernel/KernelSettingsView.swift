@@ -24,13 +24,6 @@ struct KernelSettingsView: View {
             } footer: {
                 Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Une catégorie à code propre demande un second code, même identique à celui du Kernel. Les échecs comptent pour tout le Kernel."))
             }
-            Section(String(localized: "kernel.settings.autoLock", defaultValue: "Verrouillage automatique")) {
-                Picker(String(localized: "kernel.settings.autoLock", defaultValue: "Verrouillage automatique"), selection: $model.autoLockSeconds) {
-                    Text(String(localized: "kernel.settings.autoLock.now", defaultValue: "Immédiat")).tag(0)
-                    Text(String(localized: "kernel.settings.autoLock.1m", defaultValue: "1 minute")).tag(60)
-                    Text(String(localized: "kernel.settings.autoLock.5m", defaultValue: "5 minutes")).tag(300)
-                }
-            }
             Section {
                 NavigationLink(String(localized: "kernel.settings.journal", defaultValue: "Journal des tentatives")) { KernelAttemptsView(model: model) }
             }
@@ -70,7 +63,7 @@ struct KernelNewCodeSheet: View {
 
     var body: some View {
         KernelPinPad(title: flow.first == nil ? title : String(localized: "kernel.create.confirm", defaultValue: "Confirme ton code"),
-                     warning: warning, isWorking: working, rejection: rejection) { code in
+                     warning: warning, recommendsAlphanumeric: true, isWorking: working, rejection: rejection) { code in
             switch flow.receive(code) {
             case .confirm:
                 warning = nil
