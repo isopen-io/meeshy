@@ -275,6 +275,7 @@ const es = {
   'map.pin.lastKnown': 'última posición conocida',
   'map.group.label': '{count} personas aquí',
   'map.group.hint': 'Acerca el mapa',
+  'map.zone.close': 'Cerrar la zona',
   'map.self.until': 'hasta las {time}',
   'map.self.shown': 'Lo que muestro',
   'map.self.fixedPoint': 'Un punto elegido',

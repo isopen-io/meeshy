@@ -25,6 +25,7 @@ import { statusMoodsQueryOptions } from '@/lib/api/stories';
 import { publicationHref, showsDensity, zoneAt, type MapPublication, type MapZone } from '@/lib/map/publications';
 import { groupTap } from '@/lib/map/unified-map-grouping';
 import { createMapPreferences, type MapPreferencesStore } from '@/lib/map/unified-map-preferences';
+import { ZONE_PANEL_WIDTH, zonePlacement } from '@/lib/map/unified-map-zone';
 import { layerOpacities, mapNotices, railExpanded, railNeighbor, railOrder, viewersCount, type RailDirection, type UnifiedMapFocus, type UnifiedMapTouch } from '@/lib/map/unified-map-rules';
 import { personTrace, railEntries } from '@/lib/map/unified-map-people';
 import { sharedLocationDistanceMeters } from '@/lib/shared-locations/shared-location-sending';
@@ -77,7 +78,8 @@ import { rowText } from './shared-locations-map-view';
  *   figure pas (au plus quarante) — rien n'est inventé, une personne inconnue est « Quelqu'un ».
  * - **Le talkie** (#19888) : un émetteur pour toute la carte, emprunté par l'appui long sur un Proche ou un Sang.
  * - **Les publications** (#21566, #21598–#21600) : la densité en halos, les épingles du cadre sur une vue serrée, la
- *   liste du cadre ; les puces de type filtrent les trois. Toucher une zone ouvre la liste de ses publications.
+ *   liste du cadre ; les puces de type filtrent les trois. Toucher une zone ouvre la liste de ses publications — en
+ *   panneau à droite quand la scène est assez large (`zonePlacement`, #22714), la carte lui cédant sa largeur.
  * - **Moi** (#21567–#21569) : toucher ma position ouvre ma fiche ; « Ma position » (bouton flottant) est le SEUL geste
  *   qui demande l'accès, et un refus se dit dans une bannière, la carte marchant sans elle. Ouverte depuis mon profil
  *   (`?share=1`), la carte vient sur moi et la feuille de partage s'ouvre.
@@ -152,7 +154,11 @@ export function SharedLocationsMap({
   const ready = useCirclesCatalog(language);
   const online = useOnline();
   const measured = useMeasuredSize();
-  const size = measured.size ?? DEFAULT_SIZE;
+  const stage = measured.size ?? DEFAULT_SIZE;
+  const [zone, setZone] = useState<MapZone | null>(null);
+  /* Où s'ouvre une zone (#22714) se rejoue à chaque mesure de la scène ; en panneau, la carte lui cède sa droite. */
+  const zoneLayout = zonePlacement(stage.width);
+  const size = zone !== null && zoneLayout === 'panel' ? { width: Math.max(0, stage.width - ZONE_PANEL_WIDTH), height: stage.height } : stage;
   const byUser = useStore(store, (state) => state.byUser);
   const locations = useMemo(() => Object.values(byUser), [byUser]);
   const focused = focusUserId === undefined ? undefined : byUser[focusUserId];
@@ -204,8 +210,7 @@ export function SharedLocationsMap({
   const [selfOpen, setSelfOpen] = useState(false);
   const [shareSheet, setShareSheet] = useState<ShareSheetRequest | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [zone, setZone] = useState<MapZone | null>(null);
-  const links = useQuery({ ...relationLinksQueryOptions(aroundDeps), enabled: viewer !== null }, appQueryClient);
+  const links =useQuery({ ...relationLinksQueryOptions(aroundDeps), enabled: viewer !== null }, appQueryClient);
   /* Ce qui part AVEC ma position (batterie, point choisi) : la relecture de mon partage, à la demande de ma fiche. */
   const ownShare = useQuery({ queryKey: [...SHARED_LOCATIONS_QUERY_KEY, 'mine'] as const, queryFn: () => loadOwnSharedLocation(deps), staleTime: 30_000, enabled: viewer !== null && selfOpen }, appQueryClient);
   const moods = useQuery({ ...statusMoodsQueryOptions(aroundDeps), staleTime: 60_000, enabled: viewer !== null }, appQueryClient);
@@ -424,119 +429,123 @@ export function SharedLocationsMap({
     cards
   );
   return (
-    <div ref={measured.ref} className="relative h-full w-full">
-      <SharedLocationsMapView
-        language={language}
-        locations={locations}
-        view={mapView}
-        personOf={personOf}
-        formatTime={timeFormatter(language)}
-        status={status}
-        onZoom={(delta) => setView((current) => zoomView({ ...current, ...size }, delta))}
-        onPan={(dx, dy) => setView((current) => panView({ ...current, ...size }, dx, dy))}
-        selectedUserId={selected}
-        offline={!online}
-        now={Date.now()}
-        talkie={mapTalkie.talkie}
-        onSelect={(userId) => choose(userId, 'person')}
-        onGroup={openGroup}
-        rail={
-          entries.length > 1 ? (
-            <UnifiedMapRail
-              language={language}
-              expanded={railExpanded(choices.focus)}
-              entries={entries}
-              faceOf={(userId) => {
-                const person = personOf(userId);
-                const location = byUser[userId];
-                return {
-                  name: person.name ?? someone,
-                  avatar: person.avatar,
-                  presence: person.presence,
-                  ringRef: profileOf(userId)?.profile.decor?.avatarRing ?? null,
-                  ...(location === undefined ? {} : { spoken: rowText({ language, location, person, formatTime: timeFormatter(language) }) }),
-                };
-              }}
-              me={{ name: me?.displayName ?? me?.username ?? translateCircles(language, 'map.self.title'), avatar: me?.avatar ?? undefined, presence: undefined }}
-              onMe={openSelf}
-              onPerson={(userId) => choose(userId, 'rail')}
-              onEnded={reask}
-              onExpand={() => choices.touched('rail')}
-            />
-          ) : null
-        }
-        peopleOpacity={opacities.people}
-        mapStyle={choices.style}
-        layers={
-          <>
-            <MapPublicationsLayer
-              language={language}
-              view={mapView}
-              radiusKm={nearby.radiusKm}
-              cellDegrees={nearby.cellDegrees}
-              mode={choices.mode}
-              cells={nearby.cells}
-              publications={nearby.publications}
-              enabled={choices.kinds}
-              densityOpacity={opacities.density}
-              onOpen={openPublication}
-              onZone={(cell) => openZone({ cell, degrees: nearby.cellDegrees })}
-            />
-            {trace === null || selected === null ? null : <MapPersonTrace language={language} trace={trace} view={mapView} circle={levelOf(selected)} />}
-          </>
-        }
-        onTap={(point) => {
-          const cell = showsDensity(choices.mode) ? zoneAt(geoAt(point, mapView), nearby.cells, nearby.cellDegrees, choices.kinds) : null;
-          if (cell !== null) {
-            openZone({ cell, degrees: nearby.cellDegrees });
-            return;
+    <div ref={measured.ref} className="relative flex h-full w-full">
+      <div className="relative h-full min-w-0 flex-1">
+        <SharedLocationsMapView
+          language={language}
+          locations={locations}
+          view={mapView}
+          personOf={personOf}
+          formatTime={timeFormatter(language)}
+          status={status}
+          onZoom={(delta) => setView((current) => zoomView({ ...current, ...size }, delta))}
+          onPan={(dx, dy) => setView((current) => panView({ ...current, ...size }, dx, dy))}
+          selectedUserId={selected}
+          offline={!online}
+          now={Date.now()}
+          talkie={mapTalkie.talkie}
+          onSelect={(userId) => choose(userId, 'person')}
+          onGroup={openGroup}
+          rail={
+            entries.length > 1 ? (
+              <UnifiedMapRail
+                language={language}
+                expanded={railExpanded(choices.focus)}
+                entries={entries}
+                faceOf={(userId) => {
+                  const person = personOf(userId);
+                  const location = byUser[userId];
+                  return {
+                    name: person.name ?? someone,
+                    avatar: person.avatar,
+                    presence: person.presence,
+                    ringRef: profileOf(userId)?.profile.decor?.avatarRing ?? null,
+                    ...(location === undefined ? {} : { spoken: rowText({ language, location, person, formatTime: timeFormatter(language) }) }),
+                  };
+                }}
+                me={{ name: me?.displayName ?? me?.username ?? translateCircles(language, 'map.self.title'), avatar: me?.avatar ?? undefined, presence: undefined }}
+                onMe={openSelf}
+                onPerson={(userId) => choose(userId, 'rail')}
+                onEnded={reask}
+                onExpand={() => choices.touched('rail')}
+              />
+            ) : null
           }
-          choices.touched('emptyMap');
-          deselect();
-        }}
-        overlays={
-          myPosition === null ? null : (
-            <MapSelfPin
+          peopleOpacity={opacities.people}
+          mapStyle={choices.style}
+          layers={
+            <>
+              <MapPublicationsLayer
+                language={language}
+                view={mapView}
+                radiusKm={nearby.radiusKm}
+                cellDegrees={nearby.cellDegrees}
+                mode={choices.mode}
+                cells={nearby.cells}
+                publications={nearby.publications}
+                enabled={choices.kinds}
+                densityOpacity={opacities.density}
+                onOpen={openPublication}
+                onZone={(cell) => openZone({ cell, degrees: nearby.cellDegrees })}
+              />
+              {trace === null || selected === null ? null : <MapPersonTrace language={language} trace={trace} view={mapView} circle={levelOf(selected)} />}
+            </>
+          }
+          onTap={(point) => {
+            const cell = showsDensity(choices.mode) ? zoneAt(geoAt(point, mapView), nearby.cells, nearby.cellDegrees, choices.kinds) : null;
+            if (cell !== null) {
+              openZone({ cell, degrees: nearby.cellDegrees });
+              return;
+            }
+            choices.touched('emptyMap');
+            deselect();
+          }}
+          overlays={
+            myPosition === null ? null : (
+              <MapSelfPin
+                language={language}
+                position={myPosition}
+                view={mapView}
+                me={{ name: me?.displayName ?? me?.username ?? translateCircles(language, 'map.self.title'), avatar: me?.avatar ?? undefined }}
+                selected={selfOpen}
+                onPress={openSelf}
+              />
+            )
+          }
+          top={
+            <UnifiedMapTopChrome
               language={language}
-              position={myPosition}
-              view={mapView}
-              me={{ name: me?.displayName ?? me?.username ?? translateCircles(language, 'map.self.title'), avatar: me?.avatar ?? undefined }}
-              selected={selfOpen}
-              onPress={openSelf}
+              back={back}
+              viewers={viewersCount(viewers.length)}
+              onViewers={() => setShareSheet({ kind: 'all' })}
+              enabledKinds={choices.kinds}
+              onToggleKind={choices.toggleKind}
+              notices={notices}
+              onRetry={(layer) => (layer === 'people' ? void caught.refetch() : nearby.retry())}
             />
-          )
-        }
-        top={
-          <UnifiedMapTopChrome
-            language={language}
-            back={back}
-            viewers={viewersCount(viewers.length)}
-            onViewers={() => setShareSheet({ kind: 'all' })}
-            enabledKinds={choices.kinds}
-            onToggleKind={choices.toggleKind}
-            notices={notices}
-            onRetry={(layer) => (layer === 'people' ? void caught.refetch() : nearby.retry())}
-          />
-        }
-        side={
-          <UnifiedMapFloatingButtons
-            language={language}
-            mode={choices.mode}
-            style={choices.style}
-            locationRefused={locationRefused}
-            onCycleMode={choices.cycleMode}
-            onCycleStyle={choices.cycleStyle}
-            onLocate={locateMe}
-          />
-        }
-        detail={bottom}
-      />
-      {mapTalkie.banner((userId) => personOf(userId).name ?? someone)}
+          }
+          side={
+            <UnifiedMapFloatingButtons
+              language={language}
+              mode={choices.mode}
+              style={choices.style}
+              locationRefused={locationRefused}
+              onCycleMode={choices.cycleMode}
+              onCycleStyle={choices.cycleStyle}
+              onLocate={locateMe}
+            />
+          }
+          detail={bottom}
+        />
+        {mapTalkie.banner((userId) => personOf(userId).name ?? someone)}
+        {notice === null ? null : <ThreadHeaderNotice text={notice} marker="map" />}
+      </div>
       {shareSheet === null ? null : <MapShareSheet language={language} candidates={candidatesOf(shareSheet)} faceOf={faceOf} {...(sharing === undefined ? {} : { sharing })} onClose={() => setShareSheet(null)} />}
       {zone === null ? null : (
         <MapZoneSheet
           language={language}
           zone={zone}
+          placement={zoneLayout}
           deps={aroundDeps}
           preferredLanguages={readerLanguages}
           enabled={choices.kinds}
@@ -567,7 +576,6 @@ export function SharedLocationsMap({
       )}
       {settingsOpen ? <MapSelfSettingsSheet language={language} onClose={() => setSettingsOpen(false)} /> : null}
       {bringTarget === null ? null : <UnifiedMapBringFlow language={language} personId={bringTarget} name={personOf(bringTarget).name ?? someone} deps={deps} onNotice={announce} onDone={() => setBringTarget(null)} />}
-      {notice === null ? null : <ThreadHeaderNotice text={notice} marker="map" />}
     </div>
   );
 }
