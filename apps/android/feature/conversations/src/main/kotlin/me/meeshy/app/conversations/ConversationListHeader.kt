@@ -34,6 +34,7 @@ import me.meeshy.sdk.model.game.FriendsAttention
 import me.meeshy.ui.component.chrome.CollapsibleHeader
 import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
 import me.meeshy.ui.component.chrome.FriendsAttentionAnchor
+import me.meeshy.ui.component.chrome.friendsCircleReasons
 import me.meeshy.ui.icons.MeeshyIcons
 
 private val ACTION_DIAMETER = ConversationHeaderMetrics.ACTION_DIAMETER_DP.dp
@@ -109,9 +110,8 @@ private fun ChatsTitle(title: String) {
 }
 
 /**
- * Le bouton Amis (#21316, #21604) : ouvre la vue Amis et porte ce qui y attend — le chiffre des demandes reçues et de
- * l'invitation en duo, la flamme d'un duo dont ma part reste à faire, la flamme ambre d'une amitié à tenir aujourd'hui
- * quand rien n'attend de réponse (vue Amis v2, D2).
+ * Le bouton Amis (#21316, #21604, #22737) : ouvre la vue Amis et porte ce qui y attend — le chiffre des demandes reçues
+ * et de l'invitation en duo, et, dans le coin, l'icône du cercle qui m'attend. Aucune flamme.
  */
 @Composable
 internal fun FriendsHeaderButton(attention: FriendsAttention, onClick: () -> Unit, enabled: Boolean = true) {
@@ -123,8 +123,7 @@ internal fun FriendsHeaderButton(attention: FriendsAttention, onClick: () -> Uni
     val label = attention.spoken(
         base = base,
         invited = stringResource(R.string.conversations_header_friends_duo_invited),
-        playing = stringResource(R.string.conversations_header_friends_duo_play),
-        streak = stringResource(R.string.conversations_header_friends_streak),
+        reasons = friendsCircleReasons(attention.circles),
     )
     FriendsAttentionAnchor(attention) {
         CollapsibleHeaderActionButton(

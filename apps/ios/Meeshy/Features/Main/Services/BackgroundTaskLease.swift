@@ -41,8 +41,11 @@ final class BackgroundTaskLease {
 
     init(scheduler: BackgroundTaskScheduling, name: String) {
         self.scheduler = scheduler
+        // UIKit appelle ce gestionnaire SUR le fil principal et exige que la
+        // tâche se termine AVANT son retour : une fin différée laisse le chien
+        // de garde tuer l'app.
         self.identifier = scheduler.beginTask(name: name) { [weak self] in
-            Task { @MainActor in self?.end() }
+            MainActor.assumeIsolated { self?.end() }
         }
     }
 

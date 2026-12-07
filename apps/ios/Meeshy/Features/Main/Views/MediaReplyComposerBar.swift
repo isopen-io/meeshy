@@ -125,7 +125,7 @@ struct MediaReplyComposerBar: View {
             onSaveDraft: { _, text, _ in draft = text },
             getDraft: { _ in draft.isEmpty ? nil : (text: draft, attachments: []) },
             focusTrigger: $focusTrigger,
-            mentionSource: .writing(into: $draft, controller: mentionController)
+            mentionSource: ComposerMentionHost.mediaReply.source { .writing(into: $draft, controller: mentionController) }
         )
         .onAppear {
             // La barre monte PARCE QU'on a touché « répondre » : le clavier

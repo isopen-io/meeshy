@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friends_attention_level_request">, eine Anfrage für den Kreis %1$s</string>
+    <string name="friends_attention_level_eligible">, der Kreis %1$s kann vorgeschlagen werden</string>
+    <string name="friends_attention_friend_request">, eine Freundschaftsanfrage</string>
+    <string name="friends_attention_acquaintance">, eine neue Bekanntschaft</string>
+</resources>

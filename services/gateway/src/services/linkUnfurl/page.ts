@@ -128,8 +128,8 @@ export type LinkUnfurl = {
   readonly canonicalUrl?: string;
   /** La seconde image, carrée, annoncée après la large. */
   readonly squareImage?: UnfurlImage;
-  /** Ce qu'un `og:type=article` dit de plus : sa date de publication et l'adresse de son auteur. */
-  readonly article?: { readonly publishedTime: string | null; readonly authorUrl: string | null };
+  /** Ce qu'un `og:type=article` dit de plus : l'adresse de son auteur — jamais sa date (#22628). */
+  readonly article?: { readonly authorUrl: string | null };
   /** Les données structurées (schema.org) de la page, posées en `application/ld+json`. */
   readonly structuredData?: Readonly<Record<string, unknown>>;
 };
@@ -302,7 +302,6 @@ export function renderLinkUnfurlPage(unfurl: LinkUnfurl): string {
       ];
   const article = (unfurl.ogType ?? 'website') === 'article' ? unfurl.article : undefined;
   const articleTags: readonly MetaTag[] = [
-    ...(article?.publishedTime ? [['property', 'article:published_time', article.publishedTime] as const] : []),
     ...(article?.authorUrl ? [['property', 'article:author', article.authorUrl] as const] : [])
   ];
   const tags: readonly MetaTag[] = [

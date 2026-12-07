@@ -15,7 +15,13 @@ enum ContentLinkCardFaceLayout {
     /// Noir à 60 % en haut (5,7:1 au pire), à 64 % en bas (6,7:1) — jamais 50 %, qui tombe à 3,95:1.
     static let topVeilOpacity: Double = 0.60
     static let bottomVeilOpacity: Double = 0.64
-    static let statGlyphSide: CGFloat = 17
+    /// La rangée d'actions (#22629) : glyphe d'un sous-titre (~14 pt), liseré de
+    /// mon état 5 pt plus grand, chiffre d'une légende (`caption2`). Le dessin
+    /// rapetisse, la zone de toucher reste `MeeshyControlSize.tapTarget` (44 pt).
+    static let statGlyphSide: CGFloat = 14
+    static let statRingSide: CGFloat = statGlyphSide + 5
+    static let statFigureSize: CGFloat = MeeshyFont.captionSize
+    static let statFigureSpacing: CGFloat = MeeshySpacing.xxs
     /// L'impulsion qui lève le doute sur un j'aime : 1 → 1,18 → 1 en 180 ms.
     static let pulseScale: CGFloat = 0.18
     static let pulseDuration: Double = 0.18
@@ -209,11 +215,11 @@ struct ContentLinkCardStatFigure: View {
     let pulses: Int
 
     var body: some View {
-        HStack(spacing: MeeshySpacing.xxs) {
+        HStack(spacing: ContentLinkCardFaceLayout.statFigureSpacing) {
             ZStack {
                 if isOn {
                     Image(systemName: symbol)
-                        .font(MeeshyFont.relative(ContentLinkCardFaceLayout.statGlyphSide + 5, weight: .black))
+                        .font(MeeshyFont.relative(ContentLinkCardFaceLayout.statRingSide, weight: .black))
                         .foregroundStyle(ring)
                         .shadow(color: Color.black.opacity(0.8), radius: 0.5)
                 }
@@ -223,7 +229,7 @@ struct ContentLinkCardStatFigure: View {
             }
             .modifier(ContentLinkCardPulse(progress: Double(pulses)))
             Text(verbatim: CompactCountLabel.text(count))
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                .font(MeeshyFont.relative(ContentLinkCardFaceLayout.statFigureSize, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(Color.white)
         }

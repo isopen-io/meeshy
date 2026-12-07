@@ -121,15 +121,15 @@ internal fun OwnLocationSheet(
         surface = MeeshyAnchoredSheetSurface.Dark,
         outside = MeeshyAnchoredSheetOutside.PassesThrough,
     ) {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            when (panel) {
-                OwnLocationPanel.CARD -> Unit
-                OwnLocationPanel.SHARE -> ShareMine(state, onShare, onStop)
-                OwnLocationPanel.SETTINGS -> OwnSharingSettings()
-            }
+        val frame = Modifier.fillMaxWidth().heightIn(max = 520.dp)
+        val inset = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)
+        when (panel) {
+            OwnLocationPanel.CARD -> Unit
+            OwnLocationPanel.SHARE -> ShareMine(state, onShare, onStop, frame.then(inset))
+            OwnLocationPanel.SETTINGS -> Column(
+                frame.verticalScroll(rememberScrollState()).then(inset),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) { OwnSharingSettings() }
         }
     }
 }
@@ -150,87 +150,6 @@ internal fun ViewerRow(viewer: OwnLocationViewer, showsDivider: Boolean, onPress
     )
 }
 
-/**
- * LA FEUILLE DE PARTAGE DE MA POSITION (#21572) : qui me voit déjà, sinon mes cercles d'Ami au Sang ; une précision et une
- * durée pour tous ; « Partager » demande la permission puis envoie. Toucher une personne qui me voit déjà règle son partage.
- */
-@Composable
-private fun ShareMine(
-    state: OwnLocationSharingState,
-    onShare: (Set<String>, SharedLocationPrecision, SharedLocationShareDuration) -> Unit,
-    onStop: (String) -> Unit,
-) {
-    val someone = stringResource(R.string.circles_locations_someone)
-    val candidates = remember(state.viewers, state.links, state.directory, someone) { state.candidates(someone) }
-    val sharingWith = remember(state.viewers) { state.viewers.map { it.userId }.toSet() }
-    var chosen by rememberSaveable(sharingWith) { mutableStateOf(sharingWith.toList()) }
-    var precision by rememberSaveable { mutableStateOf(SharedLocationPrecision.NEIGHBORHOOD) }
-    var duration by rememberSaveable { mutableStateOf(SharedLocationShareDuration.ONE_HOUR) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        onShare(chosen.toSet(), precision, duration)
-    }
-    Text(stringResource(R.string.map_share_people), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-    if (candidates.isEmpty()) Text(stringResource(R.string.map_share_empty), style = MaterialTheme.typography.bodyMedium)
-    candidates.forEachIndexed { index, person ->
-        CandidateRow(
-            person = person,
-            isSelected = person.userId in chosen,
-            showsDivider = index < candidates.lastIndex,
-            onToggle = { chosen = if (person.userId in chosen) chosen - person.userId else chosen + person.userId },
-            onStop = if (person.userId in sharingWith) { { onStop(person.userId) } } else null,
-        )
-    }
-    MeeshySegmented(
-        label = stringResource(R.string.map_share_precision),
-        selected = precision,
-        onSelect = { precision = it },
-        options = SharedLocationPrecision.entries.map { MeeshySegmentedOption(it, stringResource(precisionRes(it))) },
-    )
-    MeeshySegmented(
-        label = stringResource(R.string.map_share_duration),
-        selected = duration,
-        onSelect = { duration = it },
-        options = listOf(
-            MeeshySegmentedOption(SharedLocationShareDuration.ONE_HOUR, stringResource(R.string.map_share_one_hour)),
-            MeeshySegmentedOption(SharedLocationShareDuration.EIGHT_HOURS, stringResource(R.string.map_share_eight_hours)),
-        ),
-    )
-    state.problem?.let { Text(stringResource(problemRes(it)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-    MeeshyButton(
-        title = stringResource(R.string.map_share_send),
-        onClick = { ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
-        icon = MeeshyIcons.Location,
-        width = MeeshyButtonWidth.Fill,
-        enabled = chosen.isNotEmpty() && !state.isBusy,
-        isPending = state.isBusy,
-    )
-}
-
-@Composable
-private fun CandidateRow(
-    person: OwnLocationCandidate,
-    isSelected: Boolean,
-    showsDivider: Boolean,
-    onToggle: () -> Unit,
-    onStop: (() -> Unit)?,
-) {
-    MeeshyPersonRow(
-        title = person.name,
-        levelLabel = person.circle?.let { circleLabel(it) },
-        selection = MeeshyPersonRowSelection.Multiple(isSelected),
-        showsDivider = showsDivider,
-        onPress = onToggle,
-        avatar = { PersonAvatar(name = person.name, imageUrl = person.avatarUrl, presence = rememberPresence(person.userId), userId = person.userId) },
-        trailing = onStop?.let { stop ->
-            {
-                TextButton(onClick = stop) {
-                    Text(stringResource(R.string.map_share_stop, person.name), style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        },
-    )
-}
-
 /** « Montrer ta position réelle ? » : la réponse décide si le partage en attente part. */
 @Composable
 internal fun ReplacePointQuestion(onConfirm: () -> Unit, onKeep: () -> Unit) {
@@ -244,15 +163,15 @@ internal fun ReplacePointQuestion(onConfirm: () -> Unit, onKeep: () -> Unit) {
 }
 
 @Composable
-private fun circleLabel(level: RelationLevel): String = "${levelIcon(level, null)} ${levelTitle(level, null)}"
+internal fun circleLabel(level: RelationLevel): String = "${levelIcon(level, null)} ${levelTitle(level, null)}"
 
-private fun precisionRes(precision: SharedLocationPrecision): Int = when (precision) {
+internal fun precisionRes(precision: SharedLocationPrecision): Int = when (precision) {
     SharedLocationPrecision.EXACT -> R.string.circles_locations_precision_exact
     SharedLocationPrecision.NEIGHBORHOOD -> R.string.circles_locations_precision_neighborhood
     SharedLocationPrecision.CITY -> R.string.circles_locations_precision_city
 }
 
-private fun problemRes(problem: SharedLocationShareProblem): Int = when (problem) {
+internal fun problemRes(problem: SharedLocationShareProblem): Int = when (problem) {
     SharedLocationShareProblem.LocationDenied -> R.string.map_share_denied
     SharedLocationShareProblem.LocationUnavailable -> R.string.map_share_unavailable
     SharedLocationShareProblem.WithdrawalPending -> R.string.map_share_stop_pending

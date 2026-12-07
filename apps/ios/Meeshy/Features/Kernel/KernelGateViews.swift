@@ -57,7 +57,7 @@ struct KernelNote: View {
 /// N1 — création : saisie puis confirmation, refus des codes triviaux. N2 en fin.
 struct KernelCreateView: View {
     @ObservedObject var model: KernelVaultModel
-    @State private var first: String?
+    @State private var flow = KernelNewCodeFlow()
     @State private var warning: String?
     @State private var rejection = 0
     @State private var done = false
@@ -69,17 +69,18 @@ struct KernelCreateView: View {
                     .accessibilityHidden(true)
                     .meeshyPopTransition()
                 Text(String(localized: "kernel.created.title", defaultValue: "Ton Kernel est prêt")).font(.title3.weight(.semibold))
-                Text(String(localized: "kernel.created.body", defaultValue: "Retiens ton code : il n'existe aucune récupération. Tu peux le changer, et donner un code propre à chaque catégorie, dans les réglages du Kernel."))
+                Text(String(localized: "kernel.created.body", defaultValue: "Retiens ton code : il n'existe aucune récupération. Au \(KernelAttemptPolicy.destroyAt)e échec de suite, ton Kernel est détruit. Tu peux changer le code, et en donner un propre à chaque catégorie, dans les réglages du Kernel."))
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)
             }
             .padding(MeeshySpacing.xxl)
         } else {
             KernelPinPad(
-                title: first == nil
+                title: flow.first == nil
                     ? String(localized: "kernel.create.title", defaultValue: "Choisis ton code")
                     : String(localized: "kernel.create.confirm", defaultValue: "Confirme ton code"),
-                subtitle: String(localized: "kernel.create.subtitle", defaultValue: "6 chiffres au moins. Un code alphanumérique est plus sûr."),
+                subtitle: String(localized: "kernel.create.subtitle", defaultValue: "6 chiffres minimum. Personne ne pourra le retrouver, pas même Meeshy. Au \(KernelAttemptPolicy.destroyAt)e échec consécutif, tout est détruit. Évite 123456, 000000 et ta date de naissance."),
                 warning: warning,
+                recommendsAlphanumeric: true,
                 isWorking: model.isWorking,
                 rejection: rejection,
                 onSubmit: submit)
@@ -87,27 +88,23 @@ struct KernelCreateView: View {
     }
 
     private func submit(_ code: String) {
-        if let rule = KernelCodeRule.rejection(for: code) {
-            warning = rule
-            rejection += 1
-            return
-        }
-        guard let first else {
-            self.first = code
+        switch flow.receive(code) {
+        case .confirm:
             warning = nil
-            return
-        }
-        guard first == code else {
-            self.first = nil
-            warning = String(localized: "kernel.create.mismatch", defaultValue: "Les deux codes diffèrent. Recommence.")
+        case .rejected(let reason):
+            warning = reason
             rejection += 1
-            return
-        }
-        Task {
-            if await model.create(code: code) { done = true } else {
-                warning = model.lastError
-                rejection += 1
-                self.first = nil
+        case .save(let code):
+            Task {
+                switch await model.create(code: code) {
+                case .created:
+                    done = true
+                case .createdButLocked:
+                    warning = nil
+                case .failed:
+                    warning = model.lastError
+                    rejection += 1
+                }
             }
         }
     }
@@ -118,6 +115,8 @@ struct KernelUnlockView: View {
     @ObservedObject var model: KernelVaultModel
     let info: KernelLockInfo
     var category: KernelCategory?
+    /// « Annuler » du dernier avertissement : rendu à l'hôte.
+    let onCancel: () -> Void
     var onOpened: () -> Void = {}
     @State private var rejection = 0
     @State private var warning: String?
@@ -125,18 +124,23 @@ struct KernelUnlockView: View {
 
     var body: some View {
         if info.nextFailureDestroys && !confirmedLastChance {
-            KernelFinalWarningView(onContinue: { confirmedLastChance = true })
+            KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
         } else {
             KernelPinPad(
                 title: category.map { String(localized: "kernel.unlock.category", defaultValue: "Code de \(KernelCategoryLabel.title($0))") }
                     ?? String(localized: "kernel.unlock.title", defaultValue: "Ouvre ton Kernel"),
-                subtitle: Self.remaining(info),
+                subtitle: Self.remaining(info) ?? Self.createdNotice(model.createdWhileLeaving),
                 warning: warning,
                 minimumLength: 6,
                 isWorking: model.isWorking,
                 rejection: rejection,
                 onSubmit: submit)
         }
+    }
+
+    static func createdNotice(_ createdWhileLeaving: Bool) -> String? {
+        guard createdWhileLeaving else { return nil }
+        return String(localized: "kernel.created.locked", defaultValue: "Ton Kernel est créé. Ouvre-le avec ton code.")
     }
 
     static func remaining(_ info: KernelLockInfo) -> String? {
@@ -169,7 +173,7 @@ struct KernelUnlockView: View {
 /// N5 — écran plein avant l'essai qui détruirait le Kernel.
 struct KernelFinalWarningView: View {
     let onContinue: () -> Void
-    @Environment(\.dismiss) private var dismiss
+    let onCancel: () -> Void
 
     var body: some View {
         VStack(spacing: 18) {
@@ -180,7 +184,7 @@ struct KernelFinalWarningView: View {
             Text(String(localized: "kernel.final.body", defaultValue: "Tout son contenu sera effacé, sans récupération possible."))
                 .multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.9))
             MeeshyButton(String(localized: "kernel.final.continue", defaultValue: "Saisir mon code"), kind: .glass, width: .fill, action: onContinue)
-            MeeshyButton(String(localized: "kernel.final.cancel", defaultValue: "Annuler"), kind: .text, width: .fill) { dismiss() }
+            MeeshyButton(String(localized: "kernel.final.cancel", defaultValue: "Annuler"), kind: .text, width: .fill, action: onCancel)
         }
         .padding(MeeshySpacing.xxxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -192,6 +196,8 @@ struct KernelFinalWarningView: View {
 struct KernelLockoutView: View {
     let until: Date
     let failures: Int
+    /// La pause finie, l'hôte relit l'état : le pavé revient.
+    let onElapsed: () -> Void
     let onDestroyRequest: () -> Void
 
     var body: some View {
@@ -205,6 +211,20 @@ struct KernelLockoutView: View {
             MeeshyButton(String(localized: "kernel.pause.notMe", defaultValue: "Ce n'était pas moi : tout supprimer"), kind: .danger, width: .fill, action: onDestroyRequest)
         }
         .padding(MeeshySpacing.xxl)
+        .task(id: until) { await Self.waitOut(until, onElapsed: onElapsed) }
+    }
+
+    /// La pause attendue jusqu'à son terme, puis l'hôte relit l'état. Une vue
+    /// partie avant (tâche annulée) ne relit rien.
+    static func waitOut(_ until: Date, now: Date = Date(),
+                        sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+                        onElapsed: () -> Void) async {
+        do {
+            try await sleep(.seconds(max(0, until.timeIntervalSince(now))))
+        } catch {
+            return
+        }
+        onElapsed()
     }
 }
 

@@ -12,6 +12,27 @@ struct ComposerMicHoldFrameKey: PreferenceKey {
     }
 }
 
+/// La place du champ de texte, dans le même espace global : un doigt qui y
+/// commence sélectionne ou déplace le curseur, il ne réduit pas la barre (#22767).
+struct ComposerFieldHoldFrameKey: PreferenceKey {
+    static var defaultValue: CGRect? = nil
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        value = nextValue() ?? value
+    }
+}
+
+/// Publie la place du champ (sa capsule entière, micro et (@) compris : le
+/// micro garde son maintien, il est élu avant le champ).
+struct ComposerFieldHoldFrame: ViewModifier {
+    func body(content: Content) -> some View {
+        content.background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: ComposerFieldHoldFrameKey.self, value: proxy.frame(in: .global))
+            }
+        }
+    }
+}
+
 private struct ComposerRecordingHoldKey: EnvironmentKey {
     static let defaultValue = RecordingGestureTrack()
 }
@@ -69,16 +90,20 @@ struct ComposerRecordingHoldArea: ViewModifier {
     let onSend: () -> Void
     let onSwipeChanged: (CGSize) -> Void
     let onSwipeEnded: (CGSize) -> Void
+    /// Une sélection est posée dans le champ : aucun doigt ne réduit la barre.
+    var fieldSelecting: Bool = false
 
     @State private var track = RecordingGestureTrack()
     @State private var route = ComposerRowDragRoute()
     @State private var micFrame: CGRect?
+    @State private var fieldFrame: CGRect?
     @GestureState private var isTouching = false
 
     func body(content: Content) -> some View {
         content
             .environment(\.composerRecordingHold, track)
             .onPreferenceChange(ComposerMicHoldFrameKey.self) { micFrame = $0 }
+            .onPreferenceChange(ComposerFieldHoldFrameKey.self) { fieldFrame = $0 }
             .simultaneousGesture(hold)
             .adaptiveOnChange(of: isTouching) { _, touching in
                 guard !touching else { return }
@@ -97,7 +122,10 @@ struct ComposerRecordingHoldArea: ViewModifier {
             .updating($isTouching) { _, touching, _ in touching = true }
             .onChanged { value in
                 let startsOnMic = micFrame?.contains(value.startLocation) == true
-                switch route.change(startsOnMic: startsOnMic, isRecording: isRecording, translation: value.translation) {
+                let startsInField = ComposerSwipeDownLaw.fieldOwnsTouch(start: value.startLocation, field: fieldFrame,
+                                                                        selecting: fieldSelecting)
+                switch route.change(startsOnMic: startsOnMic, startsInField: startsInField, isRecording: isRecording,
+                                    translation: value.translation) {
                 case .hold:
                     play(track.isFingerDown ? track.drag(value.translation) : track.press())
                 case .swipe(let translation):
