@@ -346,8 +346,8 @@ importers:
         specifier: ^12.3.5
         version: 12.3.5
       nice-grpc:
-        specifier: ^2.1.18
-        version: 2.1.18
+        specifier: ^2.2.0
+        version: 2.2.0
       pdf-parse:
         specifier: ^2.4.5
         version: 2.4.5
@@ -5651,8 +5651,8 @@ packages:
   nice-grpc-common@2.0.4:
     resolution: {integrity: sha512-gOEXlD6ShXZMZ8k+49wm/bA2j1+3IKbEFV9WYREJcvZV4kM5L1KkILYTX9VYBzZF2OuYCe1wp8c82bQkvR0fHw==}
 
-  nice-grpc@2.1.18:
-    resolution: {integrity: sha512-m1if7HuVIhhVo/obvLgoSco2tj46zfeIEKkavlAnAsjklBzmFthvYX/uoKZmMKIwpVJllYpj+HVFRb+qGxibrA==}
+  nice-grpc@2.2.0:
+    resolution: {integrity: sha512-P3TvfvL2m95LFGUCMKsYDObf2T1UWs2MLuDa/1Er/y1XzjFT4lIHXLXUyQrDVW7KqlTe2aG0VPwVLP3TTsY1zQ==}
 
   node-abort-controller@3.1.1:
     resolution: {integrity: sha512-AGK2yQKIjRuqnc6VkX2Xj5d+QW8xZ87pa1UK6yA6ouUyuxfHuMP6umE5QK7UmTeOAymo+Zx1Fxiuw9rVx8taHQ==}
@@ -10441,6 +10441,7 @@ snapshots:
   '@types/node@26.6.11':
     dependencies:
       undici-types: 8.9.0
+    optional: true
 
   '@types/qrcode@1.5.6':
     dependencies:
@@ -10456,7 +10457,7 @@ snapshots:
 
   '@types/resolve@1.17.1':
     dependencies:
-      '@types/node': 26.6.11
+      '@types/node': 20.19.43
 
   '@types/sharp@0.32.0(@types/node@20.19.43)':
     dependencies:
@@ -13156,7 +13157,7 @@ snapshots:
 
   jest-worker@26.6.2:
     dependencies:
-      '@types/node': 26.6.11
+      '@types/node': 20.19.43
       merge-stream: 2.0.0
       supports-color: 7.2.0
 
@@ -13656,7 +13657,7 @@ snapshots:
     dependencies:
       ts-error: 1.0.6
 
-  nice-grpc@2.1.18:
+  nice-grpc@2.2.0:
     dependencies:
       '@grpc/grpc-js': 1.14.7
       abort-controller-x: 0.5.0
@@ -15035,7 +15036,8 @@ snapshots:
 
   undici-types@6.21.0: {}
 
-  undici-types@8.9.0: {}
+  undici-types@8.9.0:
+    optional: true
 
   undici@8.12.4: {}
 
