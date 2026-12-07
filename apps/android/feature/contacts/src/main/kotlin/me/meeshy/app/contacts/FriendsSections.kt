@@ -77,8 +77,20 @@ internal data class FriendsSections(
             return FriendsSections(toAnswer = toAnswer, friends = friends, pending = pending, suggestions = suggestions)
         }
 
-        /** Le squelette n'apparaît que si RIEN n'a encore répondu : ni les amis, ni les demandes, ni les suggestions. */
-        fun showsSkeleton(requests: RequestsUiState, discover: DiscoverUiState, friends: List<FriendRequestUser> = emptyList()): Boolean =
-            requests.showSkeleton && discover.isLoading && of(requests, discover, friends).isEmpty
+        /**
+         * Le squelette tient tant que la liste est vide et qu'une de ses trois sources n'a pas encore répondu (#22531) :
+         * « personne à afficher » ne se dit qu'une fois les amis, les demandes et les suggestions réglés, jamais avant.
+         * Une source en erreur est réglée : l'état vide en dit alors autant que le squelette, sans le faire durer.
+         */
+        fun showsSkeleton(
+            requests: RequestsUiState,
+            discover: DiscoverUiState,
+            friends: List<FriendRequestUser> = emptyList(),
+            friendsSettled: Boolean = true,
+        ): Boolean {
+            val suggestionsPending = discover.isLoading || (discover.showEmptyPrompt && discover.errorMessage == null)
+            val requestsPending = requests.showSkeleton && requests.received.loadError == null && requests.sent.loadError == null
+            return of(requests, discover, friends).isEmpty && (requestsPending || suggestionsPending || !friendsSettled)
+        }
     }
 }

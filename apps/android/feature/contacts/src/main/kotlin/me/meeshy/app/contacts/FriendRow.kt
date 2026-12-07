@@ -45,9 +45,9 @@ import me.meeshy.sdk.model.friend.servedPresence
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.avatar.FriendAvatar
 import me.meeshy.ui.component.avatar.FriendAvatarNameGap
-import me.meeshy.ui.component.avatar.circleGlyph
 import me.meeshy.ui.component.avatar.LocalSocialChrome
-import me.meeshy.ui.component.avatar.circleSpoken
+import me.meeshy.ui.component.avatar.avatarCircleSpoken
+import me.meeshy.ui.component.avatar.circleBadgeIcon
 import me.meeshy.ui.component.avatar.listeningOrbitText
 import me.meeshy.ui.component.avatar.listeningSpoken
 import me.meeshy.ui.component.avatar.rememberListening
@@ -114,7 +114,7 @@ internal fun FriendRow(
     val badgeLevel = AvatarCircleBadge.shownLevel(level)
     val speech = FriendRowLaw.speech(
         name = name,
-        circle = badgeLevel?.let { circleSpoken(it) },
+        circle = badgeLevel?.let { avatarCircleSpoken(it) },
         presence = presenceSpoken(presence),
         lastSeen = lastSeen,
         flame = flameDays?.let { friendFlameSpoken(it) },
@@ -209,7 +209,7 @@ private fun FriendDetailLine(detail: List<FriendRowDetailPart>, distance: BloodD
     val text = buildAnnotatedString {
         detail.forEach { part ->
             val shown = when (part) {
-                is FriendRowDetailPart.Link -> GLYPH_LINK to circleGlyph(part.level) to levelTitle(part.level, null)
+                is FriendRowDetailPart.Link -> GLYPH_LINK to part.level.circleBadgeIcon() to levelTitle(part.level, null)
                 FriendRowDetailPart.Distance -> distance?.shown?.let { GLYPH_DISTANCE to MeeshyIcons.LocationFilled to it }
                 is FriendRowDetailPart.LastSeen -> lastSeen?.let { null to it }
             } ?: return@forEach

@@ -11,7 +11,7 @@ import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.friend.FriendRowSignals
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.ui.component.avatar.AvatarListeningOrbitTestTag
-import me.meeshy.ui.component.avatar.CircleLevelBadgeTestTag
+import me.meeshy.ui.component.avatar.AvatarCircleBadgeTestTag
 import me.meeshy.ui.component.chrome.FriendFlamePillTestTag
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -83,7 +83,7 @@ class FriendRowTest {
         compose.onNodeWithText("Inès Benali", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("@ines.b", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag(FriendRowDetailTestTag, useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithTag(CircleLevelBadgeTestTag, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(AvatarCircleBadgeTestTag, useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag(FriendFlamePillTestTag, useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag(AvatarListeningOrbitTestTag, useUnmergedTree = true).assertDoesNotExist()
     }
@@ -92,7 +92,7 @@ class FriendRowTest {
     fun `un Sang porte sa pastille de cercle, et son lien se lit sur la ligne de detail`() {
         show(signals = FriendRowSignals(levels = mapOf("ines" to RelationLevel.BLOOD)))
 
-        compose.onNodeWithTag(CircleLevelBadgeTestTag, useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(AvatarCircleBadgeTestTag, useUnmergedTree = true).assertExists()
         assertThat(rawDetail()).startsWith(GLYPH)
         assertThat(detailWords()).isEqualTo(text(UiR.string.circles_level_blood))
     }

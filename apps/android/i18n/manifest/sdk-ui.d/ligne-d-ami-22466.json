@@ -35,11 +35,6 @@
           "iosKey": "achievement.streak.hold.count.one",
           "androidName": "friend_flame_days_one",
           "status": "adopted"
-        },
-        {
-          "catalog": "ui",
-          "iosKey": "avatar.a11y.circle",
-          "status": "adopted"
         }
       ]
     }

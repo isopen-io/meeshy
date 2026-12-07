@@ -107,6 +107,8 @@ import me.meeshy.ui.component.battery.BatteryAskHost
 import me.meeshy.ui.component.battery.LocalBatteryAsk
 import me.meeshy.ui.component.battery.LocalBatterySettings
 import me.meeshy.ui.component.battery.LocalBatteryStore
+import me.meeshy.ui.component.avatar.LocalAvatarCircleStore
+import me.meeshy.sdk.relation.AvatarCircleStore
 import me.meeshy.ui.component.circles.LocalRelationSettingsChanges
 import me.meeshy.ui.component.fall.LocalFallSettings
 import me.meeshy.ui.component.fall.LocalFallStore
@@ -296,6 +298,10 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var wellnessTapAnswer: WellnessTapAnswer
 
+    /** Les cercles de mes liens (#20178) : [LocalAvatarCircleStore] pose la pastille en bas à gauche des avatars. */
+    @Inject
+    lateinit var avatarCircles: AvatarCircleStore
+
     /** Le toucher de « Tu as la charge ? » ouvre la modale de la demande. */
     @Inject
     lateinit var batteryAskTap: BatteryAskTapRoute
@@ -423,6 +429,7 @@ class MainActivity : ComponentActivity() {
                         LocalMediaBaseUrl provides config.apiBaseUrl,
                         LocalPresenceStore provides presenceStore,
                         LocalBatteryStore provides batteryStore,
+                        LocalAvatarCircleStore provides avatarCircles,
                         LocalBatterySettings provides batterySettings,
                         LocalBatteryAsk provides batteryAsk,
                         LocalBatteryConsentLedger provides batteryConsent,

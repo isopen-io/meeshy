@@ -36,7 +36,7 @@ const val FriendAvatarMoodTestTag: String = "friend-avatar-mood"
  * - le contour équipé ([decorRing]) et le point de présence en bas à droite (rien hors ligne), par [MeeshyAvatar] ;
  * - l'humeur en haut à droite, sur un disque, touchable quand [onMoodTap] l'ouvre ;
  * - la capsule de batterie en haut à gauche, seulement pendant un épisode servi ([battery]) ;
- * - la pastille de cercle en bas à gauche, en miroir du point de présence ([level]) ;
+ * - la pastille de cercle du kit en bas à gauche, en miroir du point de présence ([level], [AvatarCircleBadgeGlyph]) ;
  * - l'orbite d'écoute autour ([listening], le texte déjà composé).
  *
  * Avec [reservesOrbitRoom], l'avatar réserve sur ses côtés la place de l'orbite, QU'UNE ÉCOUTE TOURNE OU NON : le nom,
@@ -88,14 +88,9 @@ fun FriendAvatar(
                 decorRing = decorRing,
             )
         }
-        val badge = AvatarCircleBadge.diameter(context.size)
-        val shift = AvatarCircleBadge.centerOffset(context.size, context.size, badge)
-        CircleLevelBadge(
-            level = level,
-            avatarSize = avatarSize,
-            ringColor = ringColor,
-            modifier = Modifier.align(Alignment.BottomStart).offset(x = (-shift).dp, y = shift.dp),
-        )
+        AvatarCircleBadge.shownLevel(level)?.takeIf { AvatarCircleBadge.isDrawn(context.size) }?.let { shown ->
+            AvatarCircleBadgeGlyph(shown, avatarSize = context.size, frameSize = context.size, modifier = Modifier.align(Alignment.BottomStart))
+        }
         battery?.let { state ->
             BatteryAvatarCapsule(
                 state = state,

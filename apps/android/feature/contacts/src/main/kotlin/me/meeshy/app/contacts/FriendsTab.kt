@@ -167,6 +167,7 @@ fun FriendsTab(
                 requests = requests,
                 discover = discover,
                 friends = friends,
+                friendsSettled = contacts.rosterSettled,
                 inviteOpen = inviteOpen,
                 actions = FriendsTabActions(
                     onQueryChanged = discoverViewModel::onQueryChanged,
@@ -238,6 +239,7 @@ internal fun FriendsContent(
     inviteOpen: Boolean,
     actions: FriendsTabActions,
     friends: List<FriendRequestUser> = emptyList(),
+    friendsSettled: Boolean = true,
 ) {
     val sections = FriendsSections.of(requests, discover, friends)
     val rail = rememberSectionRail(sections.railSections, isSearching = discover.isSearchActive, openOn = FriendsSections.FRIENDS)
@@ -289,7 +291,7 @@ internal fun FriendsContent(
                         discover, actions.onRetry, actions.onAdd, actions.onAcceptUser, actions.onDeclineUser, actions.onCancelUser,
                         actions.onOpenProfile,
                     )
-                    FriendsSections.showsSkeleton(requests, discover, friends) ->
+                    FriendsSections.showsSkeleton(requests, discover, friends, friendsSettled) ->
                         item(key = "friends-skeleton", contentType = "state") { PeopleListSkeleton() }
                     sections.isEmpty -> item(key = "friends-empty", contentType = "state") { FriendsEmpty() }
                     else -> friendsSections(sections, rail.state, actions, index.groups)

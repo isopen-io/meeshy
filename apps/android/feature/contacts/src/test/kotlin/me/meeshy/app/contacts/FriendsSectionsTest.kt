@@ -99,8 +99,18 @@ class FriendsSectionsTest {
         val cold = requests(synced = false)
 
         assertThat(FriendsSections.showsSkeleton(cold, suggesting(isLoading = true))).isTrue()
-        assertThat(FriendsSections.showsSkeleton(requests(), suggesting(isLoading = true))).isFalse()
         assertThat(FriendsSections.showsSkeleton(cold, suggesting(row("zoe"), isLoading = false))).isFalse()
+    }
+
+    @Test
+    fun `an empty list is said only once the three sources have answered, never before (#22531)`() {
+        val settled = suggesting()
+
+        assertThat(FriendsSections.showsSkeleton(requests(), suggesting(isLoading = true))).isTrue()
+        assertThat(FriendsSections.showsSkeleton(requests(), DiscoverUiState())).isTrue()
+        assertThat(FriendsSections.showsSkeleton(requests(), settled, friendsSettled = false)).isTrue()
+        assertThat(FriendsSections.showsSkeleton(requests(), settled, friendsSettled = true)).isFalse()
+        assertThat(FriendsSections.showsSkeleton(requests(), DiscoverUiState(errorMessage = "x"), friendsSettled = true)).isFalse()
     }
 
     @Test

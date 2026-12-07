@@ -86,7 +86,7 @@ class FriendAvatarTest {
         show()
 
         exists(FriendAvatarTestTag)
-        absent(CircleLevelBadgeTestTag)
+        absent(AvatarCircleBadgeTestTag)
         absent(FriendAvatarMoodTestTag)
         absent(AvatarListeningOrbitTestTag)
     }
@@ -94,13 +94,13 @@ class FriendAvatarTest {
     @Test
     fun `un Sang porte sa pastille de cercle`() {
         show(level = RelationLevel.BLOOD)
-        exists(CircleLevelBadgeTestTag)
+        exists(AvatarCircleBadgeTestTag)
     }
 
     @Test
     fun `aucune pastille de cercle hors cercle`() {
         show(level = RelationLevel.PUBLIC)
-        absent(CircleLevelBadgeTestTag)
+        absent(AvatarCircleBadgeTestTag)
     }
 
     @Test

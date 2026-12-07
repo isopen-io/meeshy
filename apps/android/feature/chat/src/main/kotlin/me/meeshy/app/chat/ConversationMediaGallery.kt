@@ -104,6 +104,12 @@ public data class ConversationGallery(
 
     /** True when the conversation carries no showable image — nothing to open. */
     val isEmpty: Boolean get() = pages.isEmpty()
+
+    public companion object {
+        /** Une page seule, celle d'une pièce ouverte hors de la galerie (la vidéo du fil) : ses actions visent cette pièce. */
+        public fun ofPiece(url: String, messageId: String, attachmentId: String): ConversationGallery =
+            ConversationGallery(pages = listOf(GalleryPage(url = url, messageId = messageId, attachmentId = attachmentId)), startIndex = 0)
+    }
 }
 
 /**
