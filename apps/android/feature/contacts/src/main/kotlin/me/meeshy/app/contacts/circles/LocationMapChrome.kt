@@ -32,9 +32,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.relation.PublicationKind
+import me.meeshy.sdk.model.relation.SharedLocationAskFeedback
 import me.meeshy.sdk.model.relation.SharedLocationEndedPin
 import me.meeshy.sdk.model.relation.UnifiedMapBanner
 import me.meeshy.sdk.model.relation.UnifiedMapLayer
@@ -74,6 +76,7 @@ private const val ENDED_ALPHA = 0.45f
 internal fun UnifiedMapChrome(
     publications: MapPublicationsState,
     plan: LocationMapStagePlan,
+    endInset: Dp,
     pins: List<SharedLocationPin>,
     ended: List<SharedLocationEndedPin>,
     asked: Set<String>,
@@ -92,14 +95,18 @@ internal fun UnifiedMapChrome(
     onReask: (String) -> Unit,
     onRetry: (UnifiedMapLayer) -> Unit,
     onViewers: () -> Unit,
+    spoken: PeopleSpokenInputs = PeopleSpokenInputs(),
+    offersReask: (String) -> Boolean = { true },
+    askNotice: SharedLocationAskFeedback? = null,
 ) {
-    Box(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Box(Modifier.fillMaxSize().statusBarsPadding().padding(end = endInset).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MeeshyGlassButton(label = stringResource(R.string.location_map_close), onClick = onClose) { size ->
                 Icon(MeeshyIcons.ChevronDown, null, Modifier.size(size))
             }
             MapKindChips(enabled = publications.enabled, onToggle = onToggleKind)
             MapNotices(banners, onRetry)
+            askNotice?.let { MapAskNotice(it) }
             viewers?.let { MapViewersCapsule(it, onViewers) }
         }
         when {
@@ -109,7 +116,8 @@ internal fun UnifiedMapChrome(
                 pins = pins,
                 ended = ended,
                 asked = asked,
-                actions = RailActions(onMe = onMe, onPerson = onPerson, onReask = onReask),
+                spoken = spoken,
+                actions = RailActions(onMe = onMe, onPerson = onPerson, onReask = onReask, offersReask = offersReask),
                 modifier = Modifier.align(Alignment.CenterStart),
             )
             else -> MapRailHandle(plan.handle, pins, onExpandRail, Modifier.align(Alignment.CenterStart))
@@ -165,6 +173,28 @@ internal fun MapNotices(banners: List<UnifiedMapBanner>, onRetry: (UnifiedMapLay
             )
         }
     }
+}
+
+/**
+ * CE QU'UNE DEMANDE QUI N'A PAS ABOUTI DIT (#22679), iso `SharedLocationAskWording.show` (iOS) : dans la carte, sous les
+ * bannières, et annoncé — un toast passerait sous la carte plein écran. Il s'efface seul.
+ */
+@Composable
+private fun MapAskNotice(feedback: SharedLocationAskFeedback) {
+    val res = when (feedback) {
+        SharedLocationAskFeedback.ALREADY_ASKED -> R.string.map_ask_already_asked
+        SharedLocationAskFeedback.UNAVAILABLE -> R.string.map_ask_unavailable
+        SharedLocationAskFeedback.OFFLINE -> R.string.map_ask_offline
+        SharedLocationAskFeedback.FAILED -> R.string.map_ask_failed
+        SharedLocationAskFeedback.CLOSED -> return
+    }
+    val isFailure = feedback == SharedLocationAskFeedback.OFFLINE || feedback == SharedLocationAskFeedback.FAILED
+    MeeshyNote(
+        text = stringResource(res),
+        kind = if (isFailure) MeeshyNoteKind.Warn else MeeshyNoteKind.Info,
+        lead = MeeshyNoteLead.Icon(if (feedback == SharedLocationAskFeedback.OFFLINE) MeeshyIcons.WifiOff else MeeshyIcons.Warning),
+        announces = true,
+    )
 }
 
 /**
@@ -240,13 +270,18 @@ private fun glassInk(): Color =
     MeeshyGlassButtonRecipe.resolve(MeeshyGlassButtonKind.Normal, MeeshyGlassButtonSize.S44, LocalMeeshyGlassTone.current)
         .inkColor(MeeshyTheme.tokens.textPrimary, MeeshyTheme.tokens.backgroundPrimary)
 
-/** Ce que le rail sait faire : aller à moi, choisir une personne, redemander un partage fini. */
-private class RailActions(val onMe: () -> Unit, val onPerson: (String) -> Unit, val onReask: (String) -> Unit)
+/** Ce que le rail sait faire : aller à moi, choisir une personne, redemander un partage fini (quand c'est encore offert). */
+private class RailActions(
+    val onMe: () -> Unit,
+    val onPerson: (String) -> Unit,
+    val onReask: (String) -> Unit,
+    val offersReask: (String) -> Boolean,
+)
 
 /**
  * LE RAIL, iso `UnifiedMapPeopleRail` (#22646) : moi d'abord, puis chaque personne localisée de la plus proche à la plus
- * lointaine, avec son avatar complet ; la choisie est cerclée. Puis, estompés, les partages qui viennent de finir : les
- * toucher redemande, une fois.
+ * lointaine, avec son avatar complet ; la choisie est cerclée, et TalkBack dit la phrase complète de chacune (#22683). Puis,
+ * estompés, les partages qui viennent de finir : les toucher redemande, une fois.
  */
 @Composable
 private fun MapPeopleRail(
@@ -254,6 +289,7 @@ private fun MapPeopleRail(
     pins: List<SharedLocationPin>,
     ended: List<SharedLocationEndedPin>,
     asked: Set<String>,
+    spoken: PeopleSpokenInputs,
     actions: RailActions,
     modifier: Modifier = Modifier,
 ) {
@@ -272,12 +308,19 @@ private fun MapPeopleRail(
                     entry.isMe -> RailCell(label = stringResource(R.string.map_self_pin), isSelected = false, onTap = actions.onMe) {
                         Icon(MeeshyIcons.MyLocation, null, Modifier.size(20.dp), tint = glassInk())
                     }
-                    entry.isEnded -> EndedRailCell(entry.id, finished[entry.id], isAsked = entry.id in asked, onReask = actions.onReask)
+                    entry.isEnded -> EndedRailCell(
+                        userId = entry.id,
+                        person = finished[entry.id],
+                        isAsked = entry.id in asked,
+                        offersReask = actions.offersReask(entry.id),
+                        onReask = actions.onReask,
+                    )
                     else -> {
                         val pin = byId[entry.id]
                         val name = pin?.name ?: stringResource(R.string.circles_locations_someone)
                         val choose = { actions.onPerson(entry.id) }
-                        RailCell(label = name, isSelected = entry.isSelected, onTap = choose) {
+                        val label = pin?.let { personSpoken(it, spoken) } ?: name
+                        RailCell(label = label, isSelected = entry.isSelected, onTap = choose) {
                             MapPersonAvatar(entry.id, name, pin?.avatarUrl, pin?.ring, RAIL_AVATAR_DP, onTap = choose)
                         }
                     }
@@ -323,21 +366,25 @@ private fun MapRailHandle(
     }
 }
 
-/** Un partage fini au rail : estompé, il dit « partage terminé » et se redemande ; une fois demandé, il le dit. */
+/**
+ * Un partage fini au rail : estompé, il dit « partage terminé » et se redemande ; une fois demandé, il le dit. Une personne
+ * qui a fermé la demande (#22679) n'offre plus « Redemander » : la cellule ne dit que la fin, sans raison.
+ */
 @Composable
-private fun EndedRailCell(userId: String, person: SharedLocationEndedPin?, isAsked: Boolean, onReask: (String) -> Unit) {
+private fun EndedRailCell(userId: String, person: SharedLocationEndedPin?, isAsked: Boolean, offersReask: Boolean, onReask: (String) -> Unit) {
     val name = person?.name ?: stringResource(R.string.circles_locations_someone)
     val label = stringResource(R.string.map_rail_ended, name)
-    val state = stringResource(if (isAsked) R.string.map_rail_asked else R.string.map_rail_reask)
+    val state = if (offersReask) stringResource(if (isAsked) R.string.map_rail_asked else R.string.map_rail_reask) else null
+    val canReask = offersReask && !isAsked
     val reask = { onReask(userId) }
     Box(
         Modifier
             .size(TAP_TARGET)
             .clip(CircleShape)
-            .clickable(role = Role.Button, enabled = !isAsked, onClick = reask)
+            .clickable(role = Role.Button, enabled = canReask, onClick = reask)
             .semantics {
                 contentDescription = label
-                stateDescription = state
+                state?.let { stateDescription = it }
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -347,7 +394,7 @@ private fun EndedRailCell(userId: String, person: SharedLocationEndedPin?, isAsk
             avatarUrl = person?.avatarUrl,
             ring = person?.ring,
             sizeDp = RAIL_AVATAR_DP,
-            onTap = { if (!isAsked) reask() },
+            onTap = { if (canReask) reask() },
             modifier = Modifier.alpha(ENDED_ALPHA),
         )
     }

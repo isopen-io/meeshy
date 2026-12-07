@@ -21,8 +21,10 @@ import me.meeshy.sdk.model.NearbyDensityCellSize
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.relation.MapPublication
 import me.meeshy.sdk.model.relation.MapPublicationMode
+import me.meeshy.sdk.model.relation.MapZone
 import me.meeshy.sdk.model.relation.PublicationKind
 import me.meeshy.sdk.model.relation.SharedLocationBounds
+import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.NearbyMapPost
@@ -320,5 +322,59 @@ class MapPublicationsViewModelTest {
         assertThat(reopened.state.value.cells).containsExactly(cell)
         reopened.frameChanged(country)
         assertThat(reopened.state.value.cells).containsExactly(cell)
+    }
+
+    @Test
+    fun `ouvrir une zone nomme son lieu a la maille de sa cellule, une region ne se nomme pas (#22680)`() = scope.runTest {
+        val asked = mutableListOf<Pair<GeoPoint, SharedLocationPrecision>>()
+        val vm = MapPublicationsViewModel(
+            density = { _, _, _, _ -> NetworkResult.Success(emptyList()) },
+            posts = { _, _, _ -> NetworkResult.Success(emptyList()) },
+            calmMillis = 300L,
+            placeName = { point, precision -> asked += point to precision; "Alfama, Lisbonne" },
+        )
+
+        vm.openZone(MapZone(NearbyDensityCell(38.71, -9.13, 4, NearbyDensityByType(post = 4)), NearbyDensityCellSize.NEIGHBORHOOD))
+        advanceUntilIdle()
+        assertThat(vm.state.value.zonePlace).isEqualTo("Alfama, Lisbonne")
+        assertThat(asked).containsExactly(GeoPoint(38.71, -9.13) to SharedLocationPrecision.NEIGHBORHOOD)
+
+        vm.openZone(MapZone(NearbyDensityCell(46.5, 2.5, 3, NearbyDensityByType(post = 3)), NearbyDensityCellSize.REGION))
+        advanceUntilIdle()
+        assertThat(vm.state.value.zonePlace).isNull()
+        assertThat(asked).hasSize(1)
+    }
+
+    @Test
+    fun `le nom d'une zone refermee ne nomme pas la suivante (#22680)`() = scope.runTest {
+        val vm = MapPublicationsViewModel(
+            density = { _, _, _, _ -> NetworkResult.Success(emptyList()) },
+            posts = { _, _, _ -> NetworkResult.Success(emptyList()) },
+            calmMillis = 300L,
+            placeName = { _, _ -> kotlinx.coroutines.delay(1_000); "Alfama, Lisbonne" },
+        )
+
+        vm.openZone(MapZone(NearbyDensityCell(38.71, -9.13, 4, NearbyDensityByType(post = 4)), NearbyDensityCellSize.NEIGHBORHOOD))
+        runCurrent()
+        vm.closeZone()
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.zone).isNull()
+        assertThat(vm.state.value.zonePlace).isNull()
+    }
+
+    @Test
+    fun `choisir la liste au clavier demande les publications du cadre, comme le bouton (#22683)`() = scope.runTest {
+        val calls = Calls()
+        val vm = model(calls)
+        vm.frameChanged(country)
+        advanceUntilIdle()
+        assertThat(calls.posts).isEmpty()
+
+        vm.chooseMode(MapPublicationMode.LIST)
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.mode).isEqualTo(MapPublicationMode.LIST)
+        assertThat(calls.posts).hasSize(1)
     }
 }

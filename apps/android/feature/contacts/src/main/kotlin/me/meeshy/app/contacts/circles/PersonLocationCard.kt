@@ -24,7 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +39,7 @@ import me.meeshy.sdk.model.relation.SharedLocationFix
 import me.meeshy.sdk.model.relation.SharedLocationFreshness
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.UnifiedMapPersonRemaining
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
@@ -66,6 +69,8 @@ internal object PersonCardTags {
     const val AUTHORIZE = "map.card.authorize"
     const val SIGNALS = "map.card.signals"
     const val ACTIONS = "map.card.actions"
+    const val SPOKEN = "map.card.spoken"
+    const val ROW = "map.cards"
 
     fun more(item: PersonCardMore): String = "map.card.more.${item.name.lowercase()}"
 }
@@ -116,6 +121,7 @@ private fun PersonCardHeader(
     onDirections: () -> Unit,
 ) {
     val name = pin.name ?: stringResource(R.string.circles_locations_someone)
+    val spokenActions = personCardSpokenActions(more, actions, onDirections)
     Row(
         modifier = Modifier.fillMaxWidth().testTag(PersonCardTags.HEADER),
         verticalAlignment = Alignment.CenterVertically,
@@ -130,7 +136,12 @@ private fun PersonCardHeader(
             userId = pin.userId,
             decorRing = pin.ring,
         )
-        Column(Modifier.weight(1f)) {
+        Column(
+            Modifier
+                .weight(1f)
+                .testTag(PersonCardTags.SPOKEN)
+                .semantics(mergeDescendants = true) { customActions = spokenActions },
+        ) {
             Text(
                 text = name,
                 style = MaterialTheme.typography.titleMedium,
@@ -151,9 +162,31 @@ private fun PersonCardHeader(
     }
 }
 
+/**
+ * Les actions de la fiche en actions d'accessibilité (#22683, iso `spokenActions`) : Appeler et Écrire, puis ce que ⋯ porte.
+ * Talkie se tient et Bring se confirme : ils restent des tuiles.
+ */
+@Composable
+private fun personCardSpokenActions(more: List<PersonCardMore>, actions: LocationMapActions, onDirections: () -> Unit): List<CustomAccessibilityAction> {
+    val call = stringResource(R.string.location_map_call)
+    val write = stringResource(R.string.location_map_write)
+    val menu = more.map { item -> item to stringResource(moreTitleRes(item)) }
+    return listOfNotNull(
+        actions.onCall?.let { onCall -> CustomAccessibilityAction(call) { onCall(); true } },
+        actions.onWrite?.let { onWrite -> CustomAccessibilityAction(write) { onWrite(); true } },
+    ) + menu.mapNotNull { (item, title) ->
+        val run = when (item) {
+            PersonCardMore.DIRECTIONS -> onDirections
+            PersonCardMore.SHARE_MINE -> actions.onShareMine ?: return@mapNotNull null
+            PersonCardMore.ASK_EXTEND -> actions.onAskExtend?.takeIf { !actions.hasAskedExtend } ?: return@mapNotNull null
+        }
+        CustomAccessibilityAction(title) { run(); true }
+    }
+}
+
 /** « Quartier · mise à jour il y a 2 min » : la précision servie, puis la fraîcheur (iso `whereAndWhen`). */
 @Composable
-private fun whereAndWhen(pin: SharedLocationPin, freshness: SharedLocationFreshness?, nowMillis: Long): String {
+internal fun whereAndWhen(pin: SharedLocationPin, freshness: SharedLocationFreshness?, nowMillis: Long): String {
     val where = withMotion(pin, nowMillis, stringResource(precisionWordRes(pin.precision)))
     val fresh = when (freshness) {
         is SharedLocationFreshness.Live -> stringResource(R.string.location_map_fresh_live, freshness.secondsAgo)
@@ -187,9 +220,12 @@ private fun MoreMenu(more: List<PersonCardMore>, actions: LocationMapActions, on
                 val onClick = when (item) {
                     PersonCardMore.DIRECTIONS -> onDirections
                     PersonCardMore.SHARE_MINE -> actions.onShareMine ?: return@forEach
+                    PersonCardMore.ASK_EXTEND -> actions.onAskExtend ?: return@forEach
                 }
+                val asked = item == PersonCardMore.ASK_EXTEND && actions.hasAskedExtend
                 DropdownMenuItem(
-                    text = { Text(stringResource(moreTitleRes(item))) },
+                    text = { Text(stringResource(if (asked) R.string.map_rail_asked else moreTitleRes(item))) },
+                    enabled = !asked,
                     leadingIcon = { Icon(moreIcon(item), contentDescription = null) },
                     onClick = {
                         open = false
@@ -241,7 +277,10 @@ private fun PersonCardDistanceLine(distance: PersonCardDistance, tint: Color, on
     }
 }
 
-/** Ce que le lien montre : le déplacement (servi et frais), puis le temps de partage restant, en alerte sous 15 %. */
+/**
+ * Ce que le lien montre : le déplacement (servi et frais), puis le temps de partage restant (#22681, iso `remaining(now:)`),
+ * en alerte sous 15 % ; un partage échu ou sans échéance ne dit aucun temps.
+ */
 @Composable
 private fun PersonCardSignals(pin: SharedLocationPin, plan: PersonLocationSheetPlan, nowMillis: Long, tint: Color) {
     Row(
@@ -261,9 +300,9 @@ private fun PersonCardSignals(pin: SharedLocationPin, plan: PersonLocationSheetP
                 size = MeeshyBadgeSize.S28,
             )
         }
-        if (!plan.window.isOver) {
+        UnifiedMapPersonRemaining.of(pin.deadlineMillis, nowMillis)?.let { window ->
             MeeshyBadge(
-                content = MeeshyBadgeContent.Label(remainingText(plan.window)),
+                content = MeeshyBadgeContent.Label(remainingText(window)),
                 leading = MeeshyBadgeLeading.Icon(MeeshyIcons.Timer),
                 surface = MeeshyBadgeSurface.Outline,
                 kind = if (plan.isUrgent) MeeshyBadgeKind.Warn else MeeshyBadgeKind.Neutral,
@@ -305,9 +344,11 @@ private fun precisionWordRes(precision: SharedLocationPrecision): Int = when (pr
 private fun moreTitleRes(item: PersonCardMore): Int = when (item) {
     PersonCardMore.DIRECTIONS -> R.string.location_map_directions
     PersonCardMore.SHARE_MINE -> R.string.location_map_share_mine
+    PersonCardMore.ASK_EXTEND -> R.string.location_map_ask_extend
 }
 
 private fun moreIcon(item: PersonCardMore) = when (item) {
     PersonCardMore.DIRECTIONS -> MeeshyIcons.Directions
     PersonCardMore.SHARE_MINE -> MeeshyIcons.Location
+    PersonCardMore.ASK_EXTEND -> MeeshyIcons.Hourglass
 }

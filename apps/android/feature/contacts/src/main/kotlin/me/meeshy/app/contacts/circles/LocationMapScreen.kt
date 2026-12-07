@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -42,6 +43,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,16 +73,24 @@ import me.meeshy.sdk.model.location.SlippyMap
 import me.meeshy.sdk.model.relation.SharedLocationBounds
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
-import me.meeshy.sdk.model.relation.SharedLocationsFan
+import me.meeshy.sdk.model.relation.LocationMapGrouping
+import me.meeshy.sdk.model.relation.SharedLocationMotion
+import me.meeshy.sdk.model.relation.UnifiedMapPinStamp
 import me.meeshy.sdk.model.relation.SharedLocationsMap
 import me.meeshy.sdk.model.relation.UnifiedMapBanners
 import me.meeshy.sdk.model.relation.UnifiedMapEntry
 import me.meeshy.sdk.model.relation.UnifiedMapViewers
 import me.meeshy.sdk.model.relation.UnifiedMapFocus
+import me.meeshy.sdk.model.relation.UnifiedMapKeys
+import me.meeshy.sdk.model.relation.UnifiedMapLayer
+import me.meeshy.sdk.model.relation.UnifiedMapRail
+import me.meeshy.sdk.model.relation.UnifiedMapPersonTrace
+import me.meeshy.sdk.model.relation.UnifiedMapZonePlacement
 import me.meeshy.sdk.model.relation.UnifiedMapStyle
 import me.meeshy.sdk.model.relation.UnifiedMapTouch
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.accessibility.decorative
+import me.meeshy.ui.component.circles.tint
 import me.meeshy.ui.component.kit.MeeshyAvatarMorph
 import me.meeshy.ui.component.kit.MeeshyBadge
 import me.meeshy.ui.component.kit.MeeshyBadgeContent
@@ -90,6 +113,15 @@ private const val MAX_BLUR_RADIUS_DP = 4_000f
 private const val ARRIVAL_DELAY_MS = 180L
 private const val HERO_DP = 96
 private const val PIN_AVATAR_DP = 50
+
+/** Le temps pendant lequel l'avis d'une demande qui n'a pas abouti reste dit, avant de s'effacer. */
+private const val ASK_NOTICE_VISIBLE_MS = 4_000L
+
+/** L'écart entre la carte et le panneau d'une zone sur grand écran : le chrome du bord de fin reste sur la carte. */
+private const val PANEL_GAP_DP = 16
+
+/** L'âge d'une position pend sous l'avatar de l'épingle, sans déplacer sa pointe (iso `stampDrop`) : demi-avatar, écart, demi-étiquette. */
+private const val STAMP_DROP_DP = PIN_AVATAR_DP / 2 + 4 + 9
 
 /** Deux épingles plus proches que l’épingle choisie, plus une marge, s’écartent en éventail (iso iOS `selectedDiameter + 4`). */
 private const val FAN_DISTANCE_DP: Double = MeeshyMapPinRecipe.SELECTED_DP + 4.0
@@ -170,6 +202,14 @@ internal fun LocationMapScreen(
     val updatedAt by viewModel.updatedAt.collectAsStateWithLifecycle()
     val ended by viewModel.ended.collectAsStateWithLifecycle()
     val asked by viewModel.asked.collectAsStateWithLifecycle()
+    val peopleFailed by viewModel.peopleFailed.collectAsStateWithLifecycle()
+    val reasks by viewModel.reasks.collectAsStateWithLifecycle()
+    val askNotice by viewModel.askNotice.collectAsStateWithLifecycle()
+    LaunchedEffect(askNotice) {
+        if (askNotice == null) return@LaunchedEffect
+        delay(ASK_NOTICE_VISIBLE_MS)
+        viewModel.consumeAskNotice()
+    }
     LaunchedEffect(viewModel) { viewModel.appeared() }
     val reduceMotion = LocalReduceMotion.current
     var selectedId by rememberSaveable { mutableStateOf(focusUserId) }
@@ -186,10 +226,35 @@ internal fun LocationMapScreen(
     val plan = remember(pins, focusUserId, selectedId, focus, me.point, endedIds) {
         LocationMapStagePlan.of(pins, focusUserId, selectedId, focus, own = me.point, ended = endedIds)
     }
+    val cardsShown = plan.showsPersonSheet && layer.zone == null && (panel == null || panel == OwnLocationPanel.CARD)
+    val trace = remember(selected, cardsShown, me.point) { UnifiedMapPersonTrace.make(selected?.takeIf { cardsShown }, me.point) }
     var flight by remember { mutableStateOf<LocationMapFlight?>(null) }
     val fly: (GeoPoint) -> Unit = { point -> flight = LocationMapFlight(point, (flight?.token ?: 0) + 1) }
     LaunchedEffect(me.flight) { if (me.flight > 0) me.point?.let(fly) }
-    Box(Modifier.fillMaxSize()) {
+    val stepTo: (UnifiedMapRail.Direction) -> Boolean = { direction ->
+        val people = plan.rail.filter { !it.isMe && !it.isEnded }.map { it.id }
+        val next = UnifiedMapRail.neighbor(selectedId, people, direction)
+        next?.let { id ->
+            touched(UnifiedMapTouch.RAIL)
+            selectedId = id
+            panel = panel.backToCard()
+            pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
+        }
+        next != null
+    }
+    val chooseMode: (MapPublicationMode) -> Unit = { mode ->
+        publications.chooseMode(mode)
+        preferences.publicationMode = mode
+    }
+    val keys = remember { FocusRequester() }
+    LaunchedEffect(keys) { runCatching { keys.requestFocus() } }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onKeyEvent { event -> unifiedMapKey(event, chooseMode, stepTo) }
+            .focusRequester(keys)
+            .focusTarget(),
+    ) {
         SharedTransitionLayout {
             MapStage(
                 pins = pins,
@@ -198,9 +263,12 @@ internal fun LocationMapScreen(
                 arrived = arrived,
                 style = style.tiles,
                 flight = flight,
+                trace = trace,
+                traceTint = selected?.circle?.level?.tint() ?: MeeshyPalette.Indigo500,
                 densityOpacity = plan.densityOpacity.toFloat(),
                 peopleOpacity = plan.peopleOpacity.toFloat(),
                 isOffline = layer.isOffline,
+                updatedAt = updatedAt,
                 self = me,
                 selfIsLive = mine.viewers.isNotEmpty(),
                 selfIsSelected = panel == OwnLocationPanel.CARD,
@@ -225,16 +293,19 @@ internal fun LocationMapScreen(
                 onOpenMine = { selectedId = null; panel = OwnLocationPanel.CARD },
             )
         }
+        val zonePlacement = UnifiedMapZonePlacement.of(LocalConfiguration.current.screenWidthDp.toDouble())
+        val panelOpen = layer.zone != null && zonePlacement == UnifiedMapZonePlacement.PANEL
         UnifiedMapChrome(
             publications = layer,
             plan = plan,
+            endInset = if (panelOpen) (UnifiedMapZonePlacement.PANEL_WIDTH + PANEL_GAP_DP).dp else 0.dp,
             pins = pins,
             ended = ended,
             asked = asked,
             isLayered = style == UnifiedMapStyle.SATELLITE,
             isLocationRefused = me.isRefused,
             banners = UnifiedMapBanners.make(
-                peopleFailed = false,
+                peopleFailed = peopleFailed,
                 publicationsFailed = layer.failed,
                 isOffline = layer.isOffline,
                 isLocationRefused = UnifiedMapNotice.LOCATION_REFUSED in me.notices,
@@ -270,8 +341,11 @@ internal fun LocationMapScreen(
                 pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
             },
             onReask = viewModel::reask,
-            onRetry = { publications.retry() },
+            onRetry = { layer -> if (layer == UnifiedMapLayer.PEOPLE) viewModel.retryPeople() else publications.retry() },
             onViewers = { selectedId = null; panel = OwnLocationPanel.SHARE },
+            spoken = PeopleSpokenInputs(updatedAt, me.point, rememberNowMillis()),
+            offersReask = { reasks.offers(it) },
+            askNotice = askNotice,
         )
         selected?.let { pin -> PrecisionBadge(pin.precision) }
         val shown = panel
@@ -299,6 +373,7 @@ internal fun LocationMapScreen(
                     pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
                 },
                 onClose = publications::closeZone,
+                placement = zonePlacement,
             )
             bottom == OwnSelfBottom.CARD -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
                 OwnLocationCard(
@@ -336,7 +411,10 @@ internal fun LocationMapScreen(
                     pin,
                     updatedAt[pin.userId],
                     me.point,
-                    personCardActions(pin, actionsFor(pin.userId), onClose),
+                    personCardActions(pin, actionsFor(pin.userId), onClose).copy(
+                        onAskExtend = { viewModel.extend(pin.userId) }.takeIf { reasks.offers(pin.userId) && !layer.isOffline },
+                        hasAskedExtend = pin.userId in asked,
+                    ),
                     { openDirections(context, it) },
                     if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
                 )
@@ -356,9 +434,12 @@ private fun SharedTransitionScope.MapStage(
     arrived: Boolean,
     style: SharedMapStyle,
     flight: LocationMapFlight?,
+    trace: UnifiedMapPersonTrace?,
+    traceTint: Color,
     densityOpacity: Float,
     peopleOpacity: Float,
     isOffline: Boolean,
+    updatedAt: Map<String, Long>,
     self: OwnMapPositionState,
     selfIsLive: Boolean,
     selfIsSelected: Boolean,
@@ -399,21 +480,31 @@ private fun SharedTransitionScope.MapStage(
         LaunchedEffect(center, zoom, widthDp, heightDp) {
             onViewport(SharedLocationsMap.viewport(center, zoom, widthDp, heightDp, SlippyMap.TILE_SIZE))
         }
-        val placed = remember(pins, zoom) {
-            val at = SharedLocationsFan.place(pins.map { it.userId to it.point }, zoom, SlippyMap.TILE_SIZE, FAN_DISTANCE_DP)
-            pins.map { (at[it.userId] ?: it.point) to it }
+        val keepApart = setOfNotNull(selectedId, focusUserId?.takeIf { !arrived })
+        val people = rememberPeopleStage(pins, center, zoom, widthDp, heightDp, keepApart, FAN_DISTANCE_DP)
+        val onGroup: (LocationMapGrouping.PlacedGroup) -> Unit = { group ->
+            val members = pins.filter { it.userId in group.ids }.map { it.userId to it.point }
+            when (val tap = LocationMapGrouping.tap(members)) {
+                is LocationMapGrouping.Tap.Select -> onSelect(tap.id)
+                is LocationMapGrouping.Tap.Zoom -> SharedLocationsMap.fit(members.map { it.second }, widthDp, heightDp, SlippyMap.TILE_SIZE)?.let { (to, level) ->
+                    center = to
+                    zoom = SlippyMap.clampZoom(maxOf(level, zoom + 1))
+                    userMoved = true
+                }
+            }
         }
-        val byPoint = remember(placed) { placed.toMap() }
         val pinned = remember(layer.pins) { layer.pins.associateBy { it.point } }
         val zoned = remember(layer.zonePins) { layer.zonePins.associateBy { it.point } }
-        val stage = remember(placed, pinned, zoned, own, center, layer.showsDensity) {
+        val showsTrace = trace != null
+        val stage = remember(people, pinned, zoned, own, center, layer.showsDensity, showsTrace) {
             LocationMapMarkers.points(
                 center = center,
                 showsDensity = layer.showsDensity,
                 zones = zoned.keys.reversed(),
                 publications = pinned.keys.toList(),
                 own = own,
-                people = placed.map { it.first },
+                people = people.points,
+                showsTrace = showsTrace,
             )
         }
         val now = rememberNowMillis()
@@ -428,9 +519,10 @@ private fun SharedTransitionScope.MapStage(
             markers = stage,
             marker = { point ->
                 Box(contentAlignment = Alignment.Center) {
-                    LocationMapMarkers.carries(point, center = center, showsDensity = layer.showsDensity, own = own).forEach { carried ->
+                    LocationMapMarkers.carries(point, center = center, showsDensity = layer.showsDensity, own = own, showsTrace = showsTrace).forEach { carried ->
                         when (carried) {
                             LocationMapMarker.DENSITY -> MapDensityLayer(layer, center, zoom, widthDp, heightDp, densityOpacity, onTapMap)
+                            LocationMapMarker.TRACE -> trace?.let { PersonTraceLayer(it, center, zoom, widthDp, heightDp, traceTint) }
                             LocationMapMarker.OWN -> OwnPin(self.face, OwnPinBattery.of(self.battery), isLive = selfIsLive, isSelected = selfIsSelected, onOpen = onOpenMine)
                             LocationMapMarker.OTHERS -> {
                                 zoned[point]?.let { zone -> ZonePin(zone) { onOpenZone(zone) } }
@@ -438,7 +530,7 @@ private fun SharedTransitionScope.MapStage(
                             }
                         }
                     }
-                    byPoint[point]?.let { pin ->
+                    people.singles[point]?.let { pin ->
                         PersonPin(
                             pin = pin,
                             zoom = zoom,
@@ -448,8 +540,12 @@ private fun SharedTransitionScope.MapStage(
                             arrived = arrived,
                             onPress = { onSelect(pin.userId) },
                             isOffline = isOffline,
+                            updatedAtMillis = updatedAt[pin.userId],
                             modifier = Modifier.alpha(peopleOpacity),
                         )
+                    }
+                    people.groups[point]?.let { group ->
+                        LocationMapGroupPin(group.ids.size, onTap = { onGroup(group) }, modifier = Modifier.alpha(peopleOpacity))
                     }
                 }
             },
@@ -483,6 +579,7 @@ private fun SharedTransitionScope.PersonPin(
     arrived: Boolean,
     onPress: () -> Unit,
     isOffline: Boolean = false,
+    updatedAtMillis: Long? = null,
     modifier: Modifier = Modifier,
 ) {
     val presenceTint = meeshyPresenceDotColor(rememberPresence(pin.userId)) ?: MeeshyPalette.Indigo500
@@ -496,12 +593,38 @@ private fun SharedTransitionScope.PersonPin(
         SharedLocationPrecision.CITY -> MeeshyMapPinPrecision.Wide(radiusDp)
     }
     val motion = pin.drawnMotion(nowMillis)
+    val stamp = UnifiedMapPinStamp.of(updatedAtMillis, isOffline, nowMillis)?.let { locationStampText(it) }
+    val look = PersonPinLook(offlinePinLabel(pinLabel(pin, nowMillis), isOffline, stamp), tint, precision, isSelected, motion)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        PersonPinBody(pin, travels, arrived, onPress, look)
+        if (stamp != null) LocationMapPinStamp(stamp, Modifier.offset(y = STAMP_DROP_DP.dp))
+    }
+}
+
+/** Ce que l'épingle d'une personne montre, tel que la scène l'a résolu. */
+private class PersonPinLook(
+    val label: String,
+    val tint: Color,
+    val precision: MeeshyMapPinPrecision,
+    val isSelected: Boolean,
+    val motion: SharedLocationMotion?,
+)
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun SharedTransitionScope.PersonPinBody(
+    pin: SharedLocationPin,
+    travels: Boolean,
+    arrived: Boolean,
+    onPress: () -> Unit,
+    look: PersonPinLook,
+) {
+    val motion = look.motion
     MeeshyMapPin(
-        label = pinLabel(pin, nowMillis),
-        modifier = modifier,
-        tint = tint,
-        precision = precision,
-        isSelected = isSelected,
+        label = look.label,
+        tint = look.tint,
+        precision = look.precision,
+        isSelected = look.isSelected,
         onPress = onPress,
         badge = if (motion != null) { { LocationMotionBadge(motion) } } else null,
     ) {
@@ -542,6 +665,38 @@ private fun PrecisionBadge(precision: SharedLocationPrecision) {
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
+}
+
+/**
+ * LE CLAVIER PHYSIQUE (#22683), iso `keyCommands` (iOS) : Ctrl+1/2/3 (ou Méta) choisissent l'affichage, ↑ et ↓ la personne
+ * voisine du rail. L'événement remonte de l'élément qui a le focus : un champ de saisie garde ses flèches et ses chiffres,
+ * et une flèche sans voisine à rejoindre reste à la navigation du focus.
+ */
+private fun unifiedMapKey(
+    event: KeyEvent,
+    chooseMode: (MapPublicationMode) -> Unit,
+    stepTo: (UnifiedMapRail.Direction) -> Boolean,
+): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    val commanded = event.isCtrlPressed || event.isMetaPressed
+    val digit = when (event.key) {
+        Key.One, Key.NumPad1 -> 1
+        Key.Two, Key.NumPad2 -> 2
+        Key.Three, Key.NumPad3 -> 3
+        else -> null
+    }
+    val mode = digit?.takeIf { commanded }?.let(UnifiedMapKeys::mode)
+    if (mode != null) {
+        chooseMode(mode)
+        return true
+    }
+    val arrow = when (event.key) {
+        Key.DirectionUp -> UnifiedMapKeys.Arrow.UP
+        Key.DirectionDown -> UnifiedMapKeys.Arrow.DOWN
+        else -> null
+    } ?: return false
+    if (commanded || event.isAltPressed || event.isShiftPressed) return false
+    return stepTo(UnifiedMapKeys.step(arrow))
 }
 
 /** Un vol demandé vers un point ; le jeton fait rejouer un vol vers le même point. */

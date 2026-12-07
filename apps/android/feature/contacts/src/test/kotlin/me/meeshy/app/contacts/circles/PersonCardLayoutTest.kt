@@ -56,4 +56,12 @@ class PersonCardLayoutTest {
         assertThat(PersonCardLayout.distance(null, SharedLocationPrecision.EXACT, canAuthorize = false))
             .isEqualTo(PersonCardDistance.Unknown)
     }
+
+    @Test
+    fun `Demander a prolonger vit derriere le menu, apres Partager la mienne, seulement si l hote l offre (#22569)`() {
+        assertThat(PersonCardLayout.of(LocationMapActions(onShareMine = {}, onAskExtend = {})).more)
+            .containsExactly(PersonCardMore.DIRECTIONS, PersonCardMore.SHARE_MINE, PersonCardMore.ASK_EXTEND)
+            .inOrder()
+        assertThat(PersonCardLayout.of(LocationMapActions(onShareMine = {})).more).doesNotContain(PersonCardMore.ASK_EXTEND)
+    }
 }
