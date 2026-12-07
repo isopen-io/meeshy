@@ -3173,3 +3173,22 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Témoins : `TogetherReceptionPreferenceTest` (5), ordre des appels de `NotificationTypeCatalogTest`, clé de fil de
   `NotificationPreferenceSyncBodyTest`. jvm-check `:core:model` : 48/48 verts sur les cinq suites touchées.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon une issue ouverte du jalon 2 non bloquée.
+
+## 2026-12-06 — réveil de 21 h 13 UTC : couper « Recevoir des Bring » arrête ce qui sonne déjà (#14474)
+
+- Reprise : PR #22376 (#17989) fusionnée par le porteur. #19682, #18351 et #19419 attendent toujours une décision du
+  porteur : lot pris, #14474 (contre-audit du Bring, m4), qu'aucune branche n'écrivait.
+- Lot (passerelle seule, aucun client à changer : l'arrêt voyage par `bring:stopped` et le push d'arrêt existants) :
+  `stopBringsOnReceptionCut` relit `notification.bringEnabled` et, coupé, arrête chaque Bring en vol vers le compte —
+  socket sur sa seule room, push d'arrêt à ses appareils, rien vers l'expéditeur. Branché par
+  `applyCategoryWriteEffects` dès qu'une écriture touche `notification` (alias, unifiées, admin), en best-effort.
+- Audit adversarial : le premier jet relevait les paires par `KEYS` (bloque Redis, rate des clés sous Cluster). Remplacé
+  par un index par destinataire `bring:to:<id>` (SADD + EXPIRE de la fenêtre, posé avant que le Bring puisse sonner ;
+  une inscription impossible rend `BRING_UNAVAILABLE`). Sans Redis, index de processus (`bringRecipients.ts`).
+- Suites ouvertes (#22460) : un `DELETE /bring/:id` de l'expéditeur rend 404 après un arrêt silencieux (même
+  fuite qu'au blocage) ; une lecture de préférence en panne arrête à tort sans journal ; ordre des push sonnerie/arrêt.
+- Témoins : `bring-reception-cut.test.ts` (9), câblage dans `notification-bring-kept-routes.test.ts` (3). Gates : Bring,
+  préférences, relations, annuaire (98 suites, 1 105 témoins), `tsc` passerelle, cliquets promesses détachées, budget
+  de fichiers, dette `any` : verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (un arrêt n'est notifié que pour un
+  Bring qui a sonné) ou #14475.

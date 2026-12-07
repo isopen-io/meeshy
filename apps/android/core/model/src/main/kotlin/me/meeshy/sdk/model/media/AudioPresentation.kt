@@ -70,16 +70,19 @@ fun formatLongMediaDuration(seconds: Double?): String? {
 private const val SECONDS_PER_HOUR = 3600L
 
 /**
- * Les deux horloges de la note talkie (#21856) : le DÉCOMPTE du temps de lecture restant, signé « - », et la durée
- * totale de la note. Une durée inconnue n'en affiche aucune.
+ * Les horloges de la note talkie (#21856, #21934) : la durée totale, toujours écrite, et le DÉCOMPTE du temps de
+ * lecture restant, signé « - », qui ne s'écrit qu'une fois la lecture partie (iOS
+ * `AudioWaveformChipLaw.progressOnlyCountdown`) : au repos il répéterait la durée totale. Une durée inconnue n'en
+ * affiche aucune.
  */
-data class AudioTalkieClocks(val remaining: String, val total: String) {
+data class AudioTalkieClocks(val remaining: String?, val total: String) {
     companion object {
         fun of(durationSeconds: Double, elapsedSeconds: Double): AudioTalkieClocks? {
             if (durationSeconds.isNaN() || durationSeconds.isInfinite() || durationSeconds <= 0.0) return null
             val elapsed = if (elapsedSeconds.isNaN() || elapsedSeconds < 0.0) 0.0 else elapsedSeconds
-            val remaining = (durationSeconds - elapsed).coerceAtLeast(0.0)
             val total = formatLongMediaDuration(durationSeconds) ?: return null
+            if (elapsed <= 0.0) return AudioTalkieClocks(remaining = null, total = total)
+            val remaining = (durationSeconds - elapsed).coerceAtLeast(0.0)
             return AudioTalkieClocks(remaining = "-" + (formatLongMediaDuration(remaining) ?: return null), total = total)
         }
     }

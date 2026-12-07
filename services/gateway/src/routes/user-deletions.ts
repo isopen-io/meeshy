@@ -587,7 +587,7 @@ export default async function userDeletionsRoutes(
         });
 
         if (!message) {
-          return sendNotFound(reply, 'Message not found');
+          return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
         }
 
         if (message.conversation.participants.length === 0) {
