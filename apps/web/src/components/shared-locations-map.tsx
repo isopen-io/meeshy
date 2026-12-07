@@ -25,7 +25,7 @@ import { statusMoodsQueryOptions } from '@/lib/api/stories';
 import { publicationHref, showsDensity, zoneAt, type MapPublication, type MapZone } from '@/lib/map/publications';
 import { createMapPreferences, type MapPreferencesStore } from '@/lib/map/unified-map-preferences';
 import { layerOpacities, mapNotices, railExpanded, railNeighbor, railOrder, viewersCount, type RailDirection, type UnifiedMapFocus, type UnifiedMapTouch } from '@/lib/map/unified-map-rules';
-import { railEntries } from '@/lib/map/unified-map-people';
+import { personTrace, railEntries } from '@/lib/map/unified-map-people';
 import { sharedLocationDistanceMeters } from '@/lib/shared-locations/shared-location-sending';
 import type { OwnLastPosition } from '@/lib/shared-locations/own-last-position';
 import { selfViewersOf, shareCandidates, SHARE_CANDIDATE_FLOOR, type ShareCandidate, type SharingPerson } from '@/lib/shared-locations/share-candidates';
@@ -48,7 +48,7 @@ import { MapPublicationsList } from './map-publications-list';
 import { MapSelfCard, type ViewerFace } from './map-self-card';
 import { MapSelfSettingsSheet, MapShareSheet } from './map-share-sheet';
 import { MapZoneSheet } from './map-zone-sheet';
-import { MapSelfPin, useMapPublications, useOwnPosition } from './shared-locations-map-layers';
+import { MapPersonTrace, MapSelfPin, useMapPublications, useOwnPosition } from './shared-locations-map-layers';
 import { UnifiedMapFloatingButtons, UnifiedMapTopChrome } from './unified-map-chrome';
 import { useUnifiedMapChoices } from './use-unified-map-choices';
 import { ThreadHeaderNotice, useTransientNotice } from './thread-header-notice';
@@ -341,6 +341,9 @@ export function SharedLocationsMap({
   };
   const opacities = layerOpacities({ focus: choices.focus, locatedPeople: locations.length });
   const notices = mapNotices({ offline: !online, peopleFailed: status === 'failed', publicationsFailed: nearby.failed, locationRefused });
+  /* Les fiches se montrent dans les mêmes cas que `bottom` ci-dessous les pose : le trait les accompagne (#22711). */
+  const showsCards = !selfOpen && personLocated && (choices.focus === 'friends' || !(choices.mode === 'list' && nearby.rows.length > 0));
+  const trace = showsCards && selected !== null ? personTrace({ person: byUser[selected] ?? null, me: myPosition }) : null;
   const cards = personLocated ? (
     <UnifiedMapCardRow
       rail={rail}
@@ -365,6 +368,7 @@ export function SharedLocationsMap({
             ringRef={profileOf(userId)?.profile.decor?.avatarRing ?? null}
             presence={person.presence}
             now={Date.now()}
+            bringDeps={deps}
             handlers={cardHandlers({
               language,
               location,
@@ -448,19 +452,22 @@ export function SharedLocationsMap({
         peopleOpacity={opacities.people}
         mapStyle={choices.style}
         layers={
-          <MapPublicationsLayer
-            language={language}
-            view={mapView}
-            radiusKm={nearby.radiusKm}
-            cellDegrees={nearby.cellDegrees}
-            mode={choices.mode}
-            cells={nearby.cells}
-            publications={nearby.publications}
-            enabled={choices.kinds}
-            densityOpacity={opacities.density}
-            onOpen={openPublication}
-            onZone={(cell) => openZone({ cell, degrees: nearby.cellDegrees })}
-          />
+          <>
+            <MapPublicationsLayer
+              language={language}
+              view={mapView}
+              radiusKm={nearby.radiusKm}
+              cellDegrees={nearby.cellDegrees}
+              mode={choices.mode}
+              cells={nearby.cells}
+              publications={nearby.publications}
+              enabled={choices.kinds}
+              densityOpacity={opacities.density}
+              onOpen={openPublication}
+              onZone={(cell) => openZone({ cell, degrees: nearby.cellDegrees })}
+            />
+            {trace === null || selected === null ? null : <MapPersonTrace language={language} trace={trace} view={mapView} circle={levelOf(selected)} />}
+          </>
         }
         onTap={(point) => {
           const cell = showsDensity(choices.mode) ? zoneAt(geoAt(point, mapView), nearby.cells, nearby.cellDegrees, choices.kinds) : null;
@@ -543,7 +550,7 @@ export function SharedLocationsMap({
         />
       )}
       {settingsOpen ? <MapSelfSettingsSheet language={language} onClose={() => setSettingsOpen(false)} /> : null}
-      {bringTarget === null ? null : <UnifiedMapBringFlow language={language} personId={bringTarget} name={personOf(bringTarget).name ?? someone} onNotice={announce} onDone={() => setBringTarget(null)} />}
+      {bringTarget === null ? null : <UnifiedMapBringFlow language={language} personId={bringTarget} name={personOf(bringTarget).name ?? someone} deps={deps} onNotice={announce} onDone={() => setBringTarget(null)} />}
       {notice === null ? null : <ThreadHeaderNotice text={notice} marker="map" />}
     </div>
   );

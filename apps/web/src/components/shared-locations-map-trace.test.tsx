@@ -6,6 +6,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import type { OwnLastPosition } from '@/lib/shared-locations/own-last-position';
 import { createSharedLocationsStore } from '@/lib/shared-locations/shared-locations-live';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -67,10 +68,11 @@ const depsServing = (items: readonly SharedLocation[], bring: BringServed = 'clo
   return { source: 'gateway' as const, transport };
 };
 
-const here = async () => ({ fix: { latitude: 48.85, longitude: 2.35, accuracy: 20 }, at: Date.now() });
-const nowhere = async () => null;
+type Locate = () => Promise<OwnLastPosition | null>;
+const here: Locate = async () => ({ fix: { latitude: 48.85, longitude: 2.35, accuracy: 20 }, at: Date.now() });
+const nowhere: Locate = async () => null;
 
-const open = (props: { readonly location: SharedLocation; readonly locate?: typeof here; readonly language?: InterfaceLanguage; readonly bring?: BringServed; readonly focus?: boolean }) => {
+const open = (props: { readonly location: SharedLocation; readonly locate?: Locate;readonly language?: InterfaceLanguage; readonly bring?: BringServed; readonly focus?: boolean }) => {
   appQueryClient.setQueryData(['conversations'], { pages: [{ conversations: [{ participants: [{ user: { id: LEO, username: 'leo', displayName: 'Léo Marchetti' } }] }] }] });
   const store = createSharedLocationsStore();
   store.getState().receive(props.location);
