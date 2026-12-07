@@ -391,7 +391,7 @@ extension iPadRootView {
              .friendAccepted, .contactAccepted, .legacyFriendAccepted,
              .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceBatteryAsk, .deviceUnreachable,
              .inactivityAlert, .legacyStatusUpdate:
-            if let senderId = ctx.senderId {
+            if let ask = ctx.batteryAsk { RootNotificationNavigator.openLiveBatteryAsk(ask) } else if let senderId = ctx.senderId {
                 router.deepLinkProfileUser = ProfileSheetUser(userId: senderId, username: ctx.senderUsername ?? senderId)
             }
 

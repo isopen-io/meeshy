@@ -14,7 +14,7 @@ import { InfoHintScope } from '@/components/info-hint';
 import { GAME_BRAND } from '@/components/game-surface';
 import type { EngagementWithGame } from '@/lib/api/engagement';
 import type { GameHiddenOutcome } from '@/lib/game/game-hidden';
-import { appPreferencesQueryOptions, type PreferencesPatch } from '@/lib/api/app-preferences';
+import { appPreferencesQueryOptions, withPreferenceDefaults, type PreferencesPatch } from '@/lib/api/app-preferences';
 import { performPreferenceEdit, type PreferenceActionDeps } from '@/lib/api/app-preferences-actions';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -157,7 +157,7 @@ export function hideGame({
  * Hors ligne, rien ne part et la carte le dit ; un refus se dit sous la carte.
  */
 export function useGameNotifications(deps: PreferenceActionDeps): GameNotificationsCard {
-  const preferences = useQuery({ ...appPreferencesQueryOptions(deps), enabled: true }, deps.queryClient);
+  const preferences = useQuery({ ...appPreferencesQueryOptions(deps), enabled: true, select: withPreferenceDefaults }, deps.queryClient);
   const [error, setError] = useState<string | undefined>(undefined);
   const edit = (patch: Pick<PreferencesPatch, 'gameEnabled' | 'gamePhotoEnabled'>): void => {
     setError(undefined);

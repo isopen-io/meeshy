@@ -150,7 +150,7 @@ final class SceneStickerPoseTests: XCTestCase {
         let code = try appSource("Meeshy/Features/Composer/SceneStickerPose.swift")
         XCTAssertTrue(code.contains("isAnimated:item.isAnimated,mimeType:item.mimeType"),
                       "le chargement doit porter le genre et le type du fichier du pack")
-        let envoi = try appSource("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift")
+        let envoi = try appSource("Meeshy/Features/Main/Views/ConversationView+Sticker.swift")
         XCTAssertTrue(envoi.contains("original:loaded.outgoingFile"),
                       "l'envoi d'un sticker de pack doit joindre le fichier d'origine quand il anime")
     }

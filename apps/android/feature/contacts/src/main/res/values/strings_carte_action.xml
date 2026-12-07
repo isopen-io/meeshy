@@ -9,8 +9,6 @@
     <string name="location_map_view_city">City view</string>
     <string name="location_map_remaining_minutes">%1$d min left</string>
     <string name="location_map_remaining_hours">%1$d h %2$02d left</string>
-    <string name="location_map_shared_for_hour">Shared for 1 h</string>
-    <string name="location_map_shared_for_hours">Shared for 8 h</string>
     <string name="location_map_fresh_live">Live position · updated %1$d s ago</string>
     <string name="location_map_fresh_stale">Updated %1$d min ago</string>
     <string name="location_map_directions">Directions</string>
@@ -23,4 +21,7 @@
     <string name="location_map_nearby_title">Around you</string>
     <string name="location_map_nearby_empty">Nobody shares their location with you</string>
     <string name="location_map_nearby_empty_message">The locations your close ones share appear here, at the precision they choose.</string>
+    <string name="location_map_distance_from_me">%1$s from me</string>
+    <string name="location_map_distance_about">About %1$s from me</string>
+    <string name="location_map_authorize_distance">See the distance: allow my location</string>
 </resources>
