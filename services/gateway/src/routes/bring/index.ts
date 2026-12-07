@@ -9,7 +9,7 @@ import { bringRecipientsOf } from '../../services/bring/bringRecipients';
 import { bringServiceEnabled, criticalAlertsGranted } from '../../services/bring/bringPush';
 import { thresholdsNow } from '../../services/relations/relationRequestGate';
 import { relationIoOf } from '../../socketio/relationEvents';
-import { createCustomRateLimiter, type RateLimiter } from '../../utils/rate-limiter.js';
+import { createCustomRateLimiter, rateLimitDisabled, type RateLimiter } from '../../utils/rate-limiter.js';
 import { logError } from '../../utils/logger';
 import { sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, otherUserOf, relationLimiter, sendCoded, userIdParams } from '../relations/shared';
@@ -23,6 +23,8 @@ const QUOTA_WINDOW_MS = 26 * 3_600_000;
 /**
  * Un limiteur par plafond (1, 3, 30…), tous sur le MÊME préfixe : le compteur d'une
  * paire et d'un jour est unique, seul le plafond qui le juge suit le niveau du moment.
+ * La limitation coupée hors production (`RATE_LIMIT_DISABLED`) compte comme illimitée :
+ * ce n'est pas une panne du compteur, qui seule ferme le Bring (#14475).
  */
 export function bringQuotaOf(fastify: { redis?: unknown }): BringQuota {
   const limiters = new Map<number, RateLimiter>();
@@ -38,6 +40,7 @@ export function bringQuotaOf(fastify: { redis?: unknown }): BringQuota {
   };
   return {
     consume: async (perDay, key, cost) => {
+      if (rateLimitDisabled()) return { remaining: perDay, exceeded: false };
       const info = await limiterFor(perDay).consume(key, cost);
       return info === null ? null : { remaining: info.remaining, exceeded: info.retryAfter !== undefined };
     },

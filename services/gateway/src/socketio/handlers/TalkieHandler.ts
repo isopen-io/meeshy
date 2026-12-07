@@ -25,7 +25,7 @@ import { readTalkieCut, registerProcessTalkieRelay } from '../../services/talkie
 import { mostRecentSharedConversation } from '../../services/talkie/talkieFallback';
 import { resolveTalkieWake, sendTalkieWake, type TalkieWakeDeps, type TalkieWakePhase } from '../../services/talkie/talkiePush';
 import { getPushNotificationService, type SendPushOptions } from '../../services/PushNotificationService';
-import { createCustomRateLimiter, type RateLimiter } from '../../utils/rate-limiter.js';
+import { createCustomRateLimiter, rateLimitDisabled, type RateLimiter } from '../../utils/rate-limiter.js';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import type { ServerEmitIOWithRooms } from '../serverEmit';
 
@@ -165,6 +165,18 @@ export function talkieHandlerDeps(params: {
   };
 }
 
+/**
+ * Le débit d'ouverture du talkie : `null` (magasin injoignable) ferme ; la limitation coupée
+ * hors production (`RATE_LIMIT_DISABLED`) n'est pas une panne et laisse ouvrir (#14475).
+ */
+export function talkieStartRate(limiter: () => RateLimiter): (userId: string) => Promise<boolean | null> {
+  return async (userId) => {
+    if (rateLimitDisabled()) return true;
+    const info = await limiter().consume(userId, 1);
+    return info === null ? null : info.retryAfter === undefined;
+  };
+}
+
 function createRelay(params: { readonly prisma: PrismaClient; readonly io: ServerEmitIOWithRooms }): TalkieRelay {
   // Le limiteur Redis partagé (jamais `socket-rate-limiter`, en mémoire par processus) suit le
   // client Redis du moment : un limiteur né sans Redis ne reste pas en mémoire pour la vie du processus.
@@ -210,10 +222,7 @@ function createRelay(params: { readonly prisma: PrismaClient; readonly io: Serve
       return verdict;
     },
     sealedVoiceAccepted: talkieSealedVoiceEnabled,
-    withinStartRate: async (userId) => {
-      const info = await startLimiter().consume(userId, 1);
-      return info === null ? null : info.retryAfter === undefined;
-    },
+    withinStartRate: talkieStartRate(startLimiter),
     cutAt: (fromUserId, toUserId) => readTalkieCut(getCacheStore(), fromUserId, toUserId, { requireShared: Boolean(process.env.REDIS_URL) }),
     now: () => Date.now(),
     report: (message, error) => logger.warn(message, { error }),
