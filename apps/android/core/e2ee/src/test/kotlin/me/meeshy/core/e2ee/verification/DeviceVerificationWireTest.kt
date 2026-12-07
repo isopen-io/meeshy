@@ -87,3 +87,46 @@ class DeviceVerificationWireTest {
         assertThat(served.single().relayedFrom).isEqualTo(DeviceGenerationRef(1, 4211))
     }
 }
+
+/** #19189 — Les corps du relais : ce qu'Android POSTE et ce qu'il lit de la réponse (`e2ee-device-trust.ts`, § 5.2). */
+class DeviceVerificationRelayBodiesTest {
+    private val reveal = DeviceVerificationMessage.Reveal(
+        tx = "js9ZfbnKQkUsjRiSP4MDWw==",
+        nonce = "13vRSr/ImbfoGL9yPZZNukWf0MEbsYAlyRDNxyUe3e0=",
+    )
+
+    @Test
+    fun theSendBody_namesEveryOtherDevice_orOneGeneration() {
+        val others = DeviceVerificationRelayBodies.send(DeviceVerificationTarget.Others, reveal)
+        assertThat(others["to"]).isEqualTo(JsonPrimitive("others"))
+        assertThat(others["message"]).isEqualTo(DeviceVerificationMessages.encode(reveal))
+        val one = DeviceVerificationRelayBodies.send(DeviceVerificationTarget.Generation(DeviceGenerationRef(2, 9054)), reveal)
+        assertThat(one["to"]).isEqualTo(buildJsonObject { put("deviceId", JsonPrimitive(2)); put("registrationId", JsonPrimitive(9054)) })
+    }
+
+    @Test
+    fun theSentAck_keepsIdsAndRecipients_andRefusesAMalformedOne() {
+        val data = buildJsonObject {
+            put("ids", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive("6745a1b2c3d4e5f601234999"))))
+            put("recipients", kotlinx.serialization.json.JsonArray(listOf(buildJsonObject { put("deviceId", JsonPrimitive(1)); put("registrationId", JsonPrimitive(4211)) })))
+        }
+        val sent = DeviceVerificationRelayBodies.decodeSent(data)
+        assertThat(sent?.ids).containsExactly("6745a1b2c3d4e5f601234999")
+        assertThat(sent?.recipients).containsExactly(DeviceGenerationRef(1, 4211))
+        assertThat(DeviceVerificationRelayBodies.decodeSent(JsonPrimitive("x"))).isNull()
+    }
+
+    @Test
+    fun thePage_keepsTheCursor_andAckBodyListsTheIds() {
+        val page = DeviceVerificationRelayBodies.decodePage(
+            buildJsonObject {
+                put("verifications", kotlinx.serialization.json.JsonArray(emptyList()))
+                put("nextCursor", kotlinx.serialization.json.JsonNull)
+            },
+        )
+        assertThat(page?.verifications).isEmpty()
+        assertThat(page?.nextCursor).isNull()
+        assertThat(DeviceVerificationRelayBodies.ack(listOf("a", "b"))["ids"].toString()).isEqualTo("[\"a\",\"b\"]")
+        assertThat(DeviceVerificationRelayBodies.decodeAcknowledged(buildJsonObject { put("acknowledged", JsonPrimitive(2)) })).isEqualTo(2)
+    }
+}
