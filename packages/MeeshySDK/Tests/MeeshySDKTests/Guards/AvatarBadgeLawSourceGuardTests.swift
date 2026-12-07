@@ -667,8 +667,9 @@ private struct BadgeLawLexicon {
     }
 
     static func scaled(_ name: String) -> String {
-        #"\b"# + name + #"\b\)*[ \t]*[*/][ \t]*"# + decimal + #"\b|(?<![\w.])"# + decimal
-            + #"[ \t]*\*[ \t]*(?:\w+\.)*"# + name + #"\b"#
+        let sizeThenFactor: [String] = [#"\b"#, name, #"\b\)*[ \t]*[*/][ \t]*"#, decimal, #"\b"#]
+        let factorThenSize: [String] = [#"(?<![\w.])"#, decimal, #"[ \t]*\*[ \t]*(?:\w+\.)*"#, name, #"\b"#]
+        return sizeThenFactor.joined() + "|" + factorThenSize.joined()
     }
 
     static func declaration(of names: [String]) throws -> NSRegularExpression {

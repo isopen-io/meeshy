@@ -935,6 +935,18 @@ MUST NOT have `@ObservedObject` on global singletons.
 Pass `isDark: Bool`, `accentColor: String` as `let` parameters.
 Alternative: `@Environment(\.colorScheme)` for simple dark/light checks.
 
+## Loi d'apparence — ce qu'un avatar porte (#22622)
+
+Aucun écran ne garde de taille ni de place de badge à lui : il lit la projection de la loi, ou la garde rougit. Règle de génération : `packages/shared/CLAUDE.md` § « Lois d'apparence ».
+
+- **Tout badge d'avatar** (présence, « ici », humeur, pastille de cercle, batterie, glyphes d'état, orbite « en écoute ») lit `AvatarBadgeLayout(footprint:outerRadius:)` (`MeeshyUI/Primitives/AvatarBadgeLayout.swift`), la projection en points de la loi générée `AvatarAdornments`. L'EMPREINTE est la taille que l'hôte demande ; `AvatarContext.badgeLayout` la donne pour un contexte.
+- **`MeeshyAvatar` pose lui-même** le point, l'humeur et la pastille de cercle, au-dessus du visage et de sa décoration. Un hôte qui ajoute un badge le pose par `.avatarBadge(in:of:)` (un coin, avec `AvatarCornerDisc` ou `AvatarBatteryBadge`) ou `.avatarBadge(centeredAt:footprint:)`, dans un `.overlay { }` de l'avatar.
+- **Seule l'orbite s'écarte de la décoration** : elle reçoit `outerRadius` (`MeeshyAvatar.paintedOuterRadius(ring:footprint:)`).
+- **Sous un seuil de la loi, le badge ne se dessine pas mais se dit** à VoiceOver (`AvatarUndrawnBadge`). Hors d'un avatar (carte de détail), lire `AvatarBadgeLayout.legend`.
+- **Le rail de stories** suit la même loi : la pastille d'humeur d'une tuile et le « + » de « Moi » lisent `StoryEntryMetrics.badges`. Les cibles tactiles restent de 44 pt.
+- **`AvatarAdornments.swift` est GÉNÉRÉ** depuis `packages/shared/utils/avatar-adornments.ts` : ne jamais l'éditer.
+- **Garde** : `AvatarBadgeLawSourceGuardTests` (`packages/MeeshySDK/Tests/MeeshySDKTests/Guards`) dérive ses hôtes par ce qu'ils posent. Une exemption s'inscrit ligne par ligne avec sa raison, et une exemption morte rougit. Décision : `packages/MeeshySDK/decisions/2026-12-07-ce-que-porte-un-avatar-se-projette-de-la-loi-generee.md`.
+
 ## Notifications In-App — Architecture a deux etages (NON NEGOTIABLE)
 
 Meeshy a **deux** systemes de toasts in-app, separes par **source d'evenement**. Ils ne doivent JAMAIS s'afficher en meme temps pour le meme evenement.
