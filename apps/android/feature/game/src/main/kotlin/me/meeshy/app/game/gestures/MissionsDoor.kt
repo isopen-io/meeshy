@@ -14,10 +14,11 @@ import me.meeshy.app.game.RequirementLabels
 import me.meeshy.app.game.gameString
 import me.meeshy.app.game.pages.GameChip
 import me.meeshy.app.game.pages.GameNote
-import me.meeshy.app.game.pages.count
+import me.meeshy.app.game.pages.currentLocale
 import me.meeshy.feature.game.R
 import me.meeshy.sdk.model.game.GameCopyLaws
 import me.meeshy.sdk.model.game.GameMissionLaws
+import me.meeshy.sdk.model.game.GameNumberFormat
 import me.meeshy.sdk.model.game.GameSpend
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -39,13 +40,14 @@ internal fun GameRequirementChips(current: Int, required: Int, testTag: String, 
     val requirement = GameSpend.requirement(current.toLong(), required.toLong())
     val missingLevels = gameString(GameCopyLaws.levels(requirement.missing.toInt()))
     val resources = LocalContext.current.resources
+    val locale = currentLocale()
     val items = GameSpendRows.requirement(
         requirement = requirement,
         labels = RequirementLabels(
             current = stringResource(R.string.game_concept_level_name),
             required = stringResource(R.string.game_concept_fact_required),
         ),
-        format = { count(it.toInt()) },
+        format = { GameNumberFormat.formatCount(it.toInt(), locale) },
         missing = { amount -> resources.getString(R.string.game_spend_missing_unlock, amount) },
         formatMissing = { missingLevels },
     )
