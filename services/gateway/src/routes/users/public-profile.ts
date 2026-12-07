@@ -8,6 +8,7 @@ import { startupPackIndex } from '../../services/packs/PackIndex';
 import { withServedCity } from './profile-city';
 import { servedProfileAccentColor } from '@meeshy/shared/utils/profile-accent';
 import { withServedAddresses } from './profile-addresses';
+import { withServedBio } from './profile-bio';
 import { withOpenCommunities } from './profile-open-communities';
 import { resolveUserLanguagesOrdered } from '@meeshy/shared/utils/conversation-helpers';
 import { isFieldServed } from '../../utils/sparse-fieldset';
@@ -106,6 +107,14 @@ export const publicProfileSchema = {
     avatar: { type: 'string', nullable: true },
     banner: { type: 'string', nullable: true },
     bio: { type: 'string', nullable: true },
+    // #19395 : la langue d'origine de la bio, et sa traduction dans le Prisme du lecteur
+    // (`null` ⇒ l'original). Absents quand la fiche est fermée ou la bio vide.
+    bioLanguage: { type: 'string', nullable: true },
+    bioTranslation: {
+      type: 'object',
+      nullable: true,
+      properties: { language: { type: 'string' }, text: { type: 'string' } },
+    },
     role: { type: 'string' },
     isOnline: { type: ['boolean', 'null'] },
     lastActiveAt: { type: 'string', format: 'date-time', nullable: true },
@@ -204,6 +213,10 @@ export const publicUserSelect = {
   avatar: true,
   banner: true,
   bio: true,
+  // #19395 : chargés, jamais servis tels quels — `withServedBio` en compose `bioLanguage` et
+  // `bioTranslation` pour CE lecteur ; la carte brute ne sort pas.
+  bioLanguage: true,
+  bioTranslations: true,
   role: true,
   isOnline: true,
   lastActiveAt: true,
@@ -284,6 +297,8 @@ export const publicProfilePlan: ColumnPlan<typeof publicUserSelect> = {
     openCommunities: [],
     profileDecor: ['equippedAvatarRing', 'equippedBanner', 'equippedBannerFrame'],
     languages: ['systemLanguage', 'regionalLanguage', 'customDestinationLanguage'],
+    bioLanguage: ['bio', 'bioLanguage'],
+    bioTranslation: ['bio', 'bioLanguage', 'bioTranslations'],
   },
 };
 
@@ -306,14 +321,14 @@ type DeclaredLanguageColumns = {
  * garde inopérante au typage.
  */
 export function buildPublicProfile<
-  T extends { voiceModel?: VoiceModelFields | null; equippedAvatarRing?: string | null; equippedBanner?: string | null; equippedBannerFrame?: string | null; profileAccentColor?: string | null; deactivatedAt?: Date | null } & DeclaredLanguageColumns,
+  T extends { bioTranslations?: unknown; voiceModel?: VoiceModelFields | null; equippedAvatarRing?: string | null; equippedBanner?: string | null; equippedBannerFrame?: string | null; profileAccentColor?: string | null; deactivatedAt?: Date | null } & DeclaredLanguageColumns,
 >(user: T) {
   // `autoTranslateEnabled: true` était écrit EN DUR — un champ de contrat qui
   // ne disait rien de vrai, et qu'un client pouvait croire refléter la
   // préférence de la personne. `email: ''` et `phoneNumber: undefined`
   // prétendaient masquer ce qu'il suffit de ne pas charger. Les trois sont
   // retirés (#4161).
-  const { equippedAvatarRing, equippedBanner, equippedBannerFrame, systemLanguage, regionalLanguage, customDestinationLanguage, ...visible } = user;
+  const { bioTranslations: _bioTranslations, equippedAvatarRing, equippedBanner, equippedBannerFrame, systemLanguage, regionalLanguage, customDestinationLanguage, ...visible } = user;
   // #19373 : la fiche d'un compte DÉSACTIVÉ ne dit plus ses langues — un compte parti
   // ne garde pas ses préférences en vitrine.
   const languages = visible.deactivatedAt
@@ -417,6 +432,7 @@ export async function composePublicProfile<
   const withCity = await withServedCity(fastify, request, gated);
   const addressParts = { addresses: isFieldServed(fields, 'addresses'), lockedAddresses: isFieldServed(fields, 'lockedAddresses') };
   const withAddresses = await withServedAddresses(fastify, request, withCity, addressParts);
-  const composed = isFieldServed(fields, 'openCommunities') ? await withOpenCommunities(fastify, request, withAddresses) : withAddresses;
+  const withCommunities = isFieldServed(fields, 'openCommunities') ? await withOpenCommunities(fastify, request, withAddresses) : withAddresses;
+  const composed = await withServedBio(fastify, request, withCommunities, fields);
   return buildPublicProfile(composed);
 }
