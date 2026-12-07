@@ -254,6 +254,21 @@ Deux points de forme, parce qu'ils ont été payés en écrivant la garde :
   le témoin VERT, l'occurrence neuve n'étant rattachée à aucune route. Le second
   sens du cliquet ne pouvait pas tomber dans le sens qu'il nommait.
 
+## Lois d'apparence — ce qu'un avatar porte, la bannière d'une entité (#22621, #22624)
+
+Deux lois dimensionnent ce que les trois clients peignent autour d'une identité. **Aucun écran ne garde de cote à lui** : il lit la loi, ou sa garde rougit.
+
+| loi | source | ce qu'elle rend |
+|---|---|---|
+| `resolveAvatarAdornments({ nominal, outerRadius?, here? })` | `utils/avatar-adornments.ts` (`AVATAR_ADORNMENT_LAW`) | liseré, point de présence, humeur, pastille de cercle, batterie et son niveau, téléphone injoignable, orbite « en écoute » — taille, seuil d'apparition et ancre, mesurés sur l'EMPREINTE de l'avatar, jamais sur le visage peint |
+| `resolveEntityBanner({ surface, width, avatar? })` | `utils/entity-banner.ts` (`ENTITY_BANNER_LAW`) | la hauteur d'une bannière (largeur ÷ 3, bornée par `ribbon` / `strip` / `link` / `card` / `hero`) et la morsure de l'avatar qui la chevauche (moitié de son empreinte) |
+
+- **Changer une taille = changer la loi, puis régénérer** : `bun run avatar-adornments:generate`, `bun run entity-banner:generate`. Les miroirs Swift (`packages/MeeshySDK/Sources/MeeshySDK/Appearance/`), Kotlin (`apps/android/core/model/…/{avatar,banner}/`) et les cas de référence (`design/appearance/*-fixtures.json`) portent « GÉNÉRÉ » en tête : **ils ne s'éditent jamais à la main**, et `__tests__/*-mirrors.test.ts` rougit sur tout écart avec le rendu (`…:check` fait de même hors vitest).
+- **Un générateur ne peut pas oublier une constante** : `scripts/law-mirror-kit.ts` lit l'objet de la loi et refuse un gabarit qui cite une constante inconnue ou en omet une. Ajouter une constante à la loi sans l'employer dans les gabarits rougit à la génération.
+- **Les trois clients rejouent le même fichier de cas** (vitest ici, Swift Testing dans `MeeshySDKTests/Appearance/`, JUnit dans `:core:model`). Un cas ajouté au générateur est rejoué partout sans rien écrire d'autre.
+- **Un nouvel écran entre seul dans la garde** : sur chaque client, la garde de source dérive ses hôtes par ce qu'ils RENDENT (un badge sur un avatar, une bannière peinte), pas par une liste. Ce qui ressemble à une bannière sans en être une s'inscrit au registre d'exemptions avec sa raison, et une exemption périmée rougit.
+- **Une nouvelle loi d'apparence suit le même moule** : objet de constantes + fonction pure + générateur sur le kit + deux rejeux natifs. Décision : `decisions/2026-12-07-une-loi-d-apparence-vit-dans-shared-et-ses-miroirs-natifs-sont-generes-22621.md` ; planche : `docs/product/avatar-ornements-tailles.md`.
+
 ## Build
 ```bash
 npm run build   # TypeScript → dist/ (ESM + declarations + source maps)

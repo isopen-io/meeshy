@@ -73,7 +73,7 @@ Limites de ces captures : les films des cadres illustrés ne sont visibles qu'à
 
 ## Bannières
 
-Une bannière d'entité s'affiche **au ratio où elle se recadre** : 3:1 (`EntityImageFormat`, 1500 × 500). Avant ce lot, chaque écran avait sa hauteur (48, 76, 96, 104, 120, 132, 150, 190) et la même image était rognée différemment d'une vue à l'autre.
+Une bannière d'entité s'affiche **au ratio où elle se recadre** : 3:1 (`EntityImageFormat`, 1500 × 500). Avant ce lot, chaque écran du web avait sa hauteur (44, 48, 76, 96, 104, 120, 132, 150, 190, mesurées sur `3ca946695b`) et la même image était rognée différemment d'une vue à l'autre.
 
 La loi est `resolveEntityBanner({ surface, width, avatar })` (`packages/shared/utils/entity-banner.ts`) : hauteur = largeur ÷ 3, bornée par la surface. Le plancher garde la bannière lisible dans une carte étroite ; le plafond l'empêche d'écraser le contenu sur un grand écran.
 
