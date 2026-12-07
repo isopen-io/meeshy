@@ -151,8 +151,7 @@ extension ConversationView {
             onRecentLibraryAssetSelected: recentLibraryAssetDoor(allowance),
             recentAttachedAssetIds: composerState.attachedLibraryAssetIds,
             onPhotoLibraryPreselecting: photoLibraryPreselectingDoor(allowance),
-            ephemeralChoice: $viewModel.composerEphemeralChoice,
-            hideEphemeral: isEditing,
+            ephemeralChoice: $viewModel.composerEphemeralChoice, hideEphemeral: isEditing,
             isBlurEnabled: $viewModel.composerBlurEnabled,
             hideBlur: isEditing,
             isViewOnceEnabled: $viewModel.composerViewOnceEnabled,
@@ -160,7 +159,8 @@ extension ConversationView {
             imposedProtection: isEditing ? .none : viewModel.replyImposedProtection,
             pendingEffects: $viewModel.pendingEffects,
             hideEffects: isEditing, hostAttachmentCount: composerState.zonePieceCount,
-            focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested
+            focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested,
+            mentionSource: .conversation(viewModel, text: composerText, accent: composerAccent)
         )
     }
 
