@@ -156,25 +156,6 @@ extension UniversalComposerBar {
         if let detected = DetectedLanguage.find(code: lang.code) { textAnalyzer.lockToLanguage(detected) }
     }
 
-    // ========================================================================
-    // MARK: - Toolbar Icon Button
-    // ========================================================================
-
-    // ========================================================================
-    // MARK: - Swipe Handle
-    // ========================================================================
-
-    var swipeHandle: some View {
-        HStack {
-            Spacer()
-            RoundedRectangle(cornerRadius: 2)
-                .fill(style == .dark ? Color.white.opacity(0.2) : Color.black.opacity(0.12))
-                .frame(width: 36, height: 4)
-            Spacer()
-        }
-        .padding(.top, MeeshySpacing.sm)
-        .padding(.bottom, MeeshySpacing.xxs)
-    }
 }
 
 // ============================================================================

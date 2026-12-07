@@ -29,6 +29,18 @@ nonisolated enum ComposerPanelHeightLaw {
     /// conversation. Sur un écran court (paysage) ce plafond l'emporte.
     static let composerChromeReserve: CGFloat = 180
 
+    /// L'en-tête de l'écran qui porte la barre (titre de la conversation,
+    /// île) : il reste visible au-dessus du composeur à la grande hauteur.
+    static let hostHeaderAllowance: CGFloat = 72
+
+    /// La réserve de la grande hauteur : la barre MESURÉE au-dessus du panneau
+    /// plus l'en-tête de l'hôte, jamais moins que la réserve fixe. Trois pièces
+    /// jointes, un en-tête de réponse ou un Dynamic Type d'accessibilité
+    /// grandissent la barre : la grande hauteur recule d'autant (#22694).
+    static func chromeReserve(measuredChrome: CGFloat) -> CGFloat {
+        max(composerChromeReserve, measuredChrome + hostHeaderAllowance)
+    }
+
     /// Le plancher de la grille des médias récents : sa largeur, pas l'appareil. Une colonne de largeur iPhone
     /// (Slide Over, Split View étroit, petite fenêtre Stage Manager) garde le plancher d'iPhone.
     static func recentMediaFloor(horizontalSizeClass: UserInterfaceSizeClass?) -> CGFloat {

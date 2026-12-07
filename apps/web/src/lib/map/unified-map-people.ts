@@ -1,7 +1,10 @@
 import type { RelationLevel } from '@meeshy/shared/types/relation';
-import type { SharedLocationMotion } from '@meeshy/shared/types/shared-location-constants';
+import type { SharedLocationMotion, SharedLocationPrecision } from '@meeshy/shared/types/shared-location-constants';
 
-import { circleOpens } from './unified-map-rules';
+import type { BringAvailabilityView } from '@/lib/bring/bring-api';
+
+import type { GeoPoint } from './slippy';
+import { circleOpens, resolveDistance } from './unified-map-rules';
 
 /**
  * **LE RAIL ET LA RANGÉE DE FICHES DE LA CARTE UNIFIÉE** (#22652, miroir de `UnifiedMapRailModel`,
@@ -110,4 +113,27 @@ export function cardOverflow({
     pullBattery: circleOpens(circle, 'device.battery.pull') && !offline,
   };
   return CARD_OVERFLOW.filter((item) => offers[item]);
+}
+
+/** Le trait de moi à la personne choisie : de ma position à la sienne TELLE QUE SERVIE, et sa distance en mètres. */
+export type PersonTrace = { readonly from: GeoPoint; readonly to: GeoPoint; readonly meters: number };
+
+/**
+ * Le trait (#22711, miroir de `UnifiedMapPersonTrace` d'iOS). Sans ma position ou sans personne choisie, rien ; et
+ * rien pour un partage flou (décision de l'issue) : un chemin vers un point arrondi le ferait passer pour exact.
+ */
+export function personTrace({ person, me }: { readonly person: (GeoPoint & { readonly precision: SharedLocationPrecision }) | null; readonly me: GeoPoint | null }): PersonTrace | null {
+  if (person === null || me === null || person.precision !== 'exact') return null;
+  const to = { latitude: person.latitude, longitude: person.longitude };
+  const distance = resolveDistance({ from: me, to, precision: 'exact' });
+  return distance.kind === 'exact' ? { from: me, to, meters: distance.meters } : null;
+}
+
+/**
+ * Bring sur la fiche (#22711, miroir de `UnifiedMapCardBring.isShown`) : ce que la passerelle ferme est absent, sans
+ * cadenas ; un quota épuisé retire l'action, sauf pendant que le Bring envoyé sonne encore.
+ */
+export function bringOffered({ availability, ringing }: { readonly availability: BringAvailabilityView | null; readonly ringing: boolean }): boolean {
+  if (availability === null || !availability.available) return false;
+  return availability.remainingToday !== 0 || ringing;
 }

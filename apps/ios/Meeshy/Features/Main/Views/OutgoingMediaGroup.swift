@@ -13,6 +13,9 @@ struct OutgoingMediaGroup {
     let group: MultiAttachmentSendPlanner.PlannedMessage
     let tempId: String
     let locals: [MeeshyMessageAttachment]   // non-empty; already cache-seeded
+    /// Le groupe porte une pièce sortie du Kernel (#22449) : elle ne part
+    /// qu'en ligne, jamais recopiée dans l'outbox durable sous Documents.
+    var carriesKernelPiece = false
 
     /// Construit la liste des groupes envoyables. Les effets de bord (amorçage
     /// du cache d'images) ont lieu ICI, une seule fois.
@@ -21,7 +24,8 @@ struct OutgoingMediaGroup {
         mediaFiles: [String: URL],
         thumbnails: [String: UIImage],
         currentUserId: String,
-        senderColor: String
+        senderColor: String,
+        kernelPieceIds: Set<String> = []
     ) -> [OutgoingMediaGroup] {
         plan.filter { $0.kind != .text }.compactMap { group in
             let locals: [MeeshyMessageAttachment] = group.attachments.compactMap { att in
@@ -74,7 +78,10 @@ struct OutgoingMediaGroup {
             // Phase 4 §6.2 — `cid_<uuid v4 lowercase>` so the gateway accepts
             // the value as `clientMessageId` (the legacy `temp_<UUID>` prefix
             // fails the strict wire regex).
-            return OutgoingMediaGroup(group: group, tempId: ClientMessageId.generate(), locals: locals)
+            return OutgoingMediaGroup(
+                group: group, tempId: ClientMessageId.generate(), locals: locals,
+                carriesKernelPiece: group.attachments.contains { kernelPieceIds.contains($0.id) }
+            )
         }
     }
 }

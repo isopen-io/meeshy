@@ -76,8 +76,14 @@ final class StickerSheetHasOneMountSiteTests: XCTestCase {
     func test_laConversationEtLaScene_utilisentLeComposant() throws {
         XCTAssertTrue(try source("ConversationComposerLayers.swift").contains("MeeshyStickerSheet("),
                       "la conversation présente la feuille unique")
-        XCTAssertTrue(try source("MeeshyComposerHost+Pickers.swift").contains("MeeshyStickerSheet("),
-                      "la scène d'un post, d'un réel ou d'une story présente la feuille unique")
+        let scene = try source("MeeshyComposerHost+Pickers.swift")
+        XCTAssertTrue(scene.contains("ComposerAddPanelSheet(") && scene.contains("wiring: .scene(pose: { choisirDansLesStickers($0) }"),
+                      "la scène d'un post, d'un réel ou d'une story présente le panneau d'ajout en feuille (#22700), "
+                          + "dont l'onglet Stickers monte la feuille unique")
+        XCTAssertTrue(try source("ComposerAddPanelView.swift").contains("stickers: StickerSheetDestination(diesCut: false)"),
+                      "la scène pose ses stickers nus, sans contour")
+        XCTAssertTrue(try source("ComposerDrawerPages.swift").contains("MeeshyStickerSheet("),
+                      "l'onglet Stickers du panneau monte la feuille unique")
         XCTAssertTrue(try source("MeeshyComposerHost+Portals.swift").contains(".storyStickerSheetRequestProvided"),
                       "la porte « Stickers » de l'atelier demande la feuille au meuble")
     }

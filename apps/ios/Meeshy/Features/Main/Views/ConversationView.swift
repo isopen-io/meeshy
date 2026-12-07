@@ -481,6 +481,7 @@ struct ConversationView: View {
         composerText.flushPendingChange()
         if audioRecorder.isRecording { _ = stopRecordingToAttachment() } // iPad : panneau, fenêtre redimensionnée — le vocal rejoint le plateau, il n'est plus jeté
         persistDraftAttachmentsForBackground() // iPad : un panneau REMPLACE la vue, le plateau n'y survivait pas
+        composerState.discardKernelPieces() // #22449 — une pièce du Kernel ne survit pas à la sortie
         // #7500 — la sortie par NAVIGATION, jumelle de celle du passage en arrière-plan.
         leaveConversationByNavigation()
         // Rompt le cycle de rétention modèle → closure → copie de la vue → State

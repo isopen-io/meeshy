@@ -21,24 +21,12 @@ nonisolated struct ComposerAttachmentOffer: Equatable {
     /// L'onglet Stickers : la feuille unique du produit, dont le choix rejoint l'hôte.
     var sticker: Bool
 
-    /// **L'offre d'une conversation** : les portes que la conversation câble,
-    /// lues des lois de ses pièces. `allowance` est déjà scellée par le refus
-    /// de bout en bout (`GuestAttachmentAllowance.sealing`) : une conversation
-    /// chiffrée ne garde que l'emoji.
+    /// **L'offre d'une conversation** : la projection de sa graine
+    /// (`ComposerAddPanelSeed.conversation`, #22700).
     static func conversation(allowance: GuestAttachmentAllowance,
                              endToEndRefusal: EndToEndSendRefusal?,
                              isGuest: Bool) -> ComposerAttachmentOffer {
-        ComposerAttachmentOffer(
-            photoLibrary: allowance.offersVisualMedia,
-            recentMediaStrip: allowance.offersVisualMedia,
-            file: allowance.offersFiles,
-            sources: ConversationFileDoor.offersSources(allowance: allowance, isGuest: isGuest),
-            contact: allowance.offersContactsAndPlaces,
-            poll: PollComposeDoor.isOffered(allowance: allowance, endToEndRefusal: endToEndRefusal, isGuest: isGuest),
-            location: allowance.offersContactsAndPlaces,
-            emoji: true,
-            sticker: allowance.offersVisualMedia
-        )
+        ComposerAddPanelSeed.conversation(allowance: allowance, endToEndRefusal: endToEndRefusal, isGuest: isGuest).offer
     }
 }
 
@@ -109,16 +97,18 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
         }
     }
 
-    /// L'onglet tel que K56 le pose : une puce du kit. Les pages lourdes — une
-    /// feuille entière (Stickers, Emoji) — attendent leur première visite.
+    /// L'onglet tel que K56 le pose : une puce du kit. Les pages lourdes
+    /// attendent leur première visite.
     var panelTab: MeeshyAddPanelTab<ComposerDrawerTab> {
         MeeshyAddPanelTab(id: self, title: label, systemImage: systemImage, defersMount: defersMount)
     }
 
+    /// Une feuille entière, une carte (MapKit et la demande de position), le
+    /// carnet ou le coffre Meeshy : construits à la première visite seulement.
     private var defersMount: Bool {
         switch self {
-        case .stickers, .emoji: return true
-        case .recents, .gallery, .files, .poll, .location, .contact, .meeshy: return false
+        case .stickers, .emoji, .poll, .location, .contact, .meeshy: return true
+        case .recents, .gallery, .files: return false
         }
     }
 }

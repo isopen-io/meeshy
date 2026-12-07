@@ -69,13 +69,19 @@ enum PollComposeCopy {
 /// le fil par `message:new`, comme tout message.
 struct PollComposeSheet: View {
     let accentColor: String
+    /// Monté EN LIGNE dans le panneau d'ajout (#22694) : ni barre de navigation,
+    /// ni focus imposé, « Envoyer » sous le formulaire, fermeture par l'hôte.
+    let inline: Bool
 
     @StateObject private var viewModel: PollComposeViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.meeshySheetClose) private var hostClose
     @FocusState private var questionFocused: Bool
 
-    init(context: PollComposeContext, accentColor: String, service: PollServiceProviding = PollService.shared) {
+    init(context: PollComposeContext, accentColor: String, inline: Bool = false,
+         service: PollServiceProviding = PollService.shared) {
         self.accentColor = accentColor
+        self.inline = inline
         _viewModel = StateObject(wrappedValue: PollComposeViewModel(
             conversationId: context.conversationId,
             originalLanguage: context.originalLanguage,
@@ -85,32 +91,57 @@ struct PollComposeSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                questionSection
-                optionsSection
-                settingsSection
-                failureSection
+        chrome
+            .tint(Color(hex: accentColor))
+            .adaptiveOnChange(of: viewModel.failure) { _, failure in
+                guard let failure else { return }
+                HapticFeedback.error()
+                UIAccessibility.post(notification: .announcement, argument: PollComposeCopy.failure(failure))
             }
-            .navigationTitle(PollComposeCopy.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(PollComposeCopy.cancel) { dismiss() }
+    }
+
+    @ViewBuilder
+    private var chrome: some View {
+        if inline {
+            form
+                .scrollContentBackground(.hidden)
+                .safeAreaInset(edge: .bottom) {
+                    sendButton
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.horizontal, MeeshySpacing.lg)
+                        .padding(.vertical, MeeshySpacing.sm)
                 }
-                ToolbarItem(placement: .confirmationAction) { sendButton }
+        } else {
+            NavigationStack {
+                form
+                    .navigationTitle(PollComposeCopy.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(PollComposeCopy.cancel) { close() }
+                        }
+                        ToolbarItem(placement: .confirmationAction) { sendButton }
+                    }
             }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .interactiveDismissDisabled(viewModel.isSending)
+            .onAppear { questionFocused = true }
         }
-        .tint(Color(hex: accentColor))
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(viewModel.isSending)
-        .onAppear { questionFocused = true }
-        .adaptiveOnChange(of: viewModel.failure) { _, failure in
-            guard let failure else { return }
-            HapticFeedback.error()
-            UIAccessibility.post(notification: .announcement, argument: PollComposeCopy.failure(failure))
+    }
+
+    private var form: some View {
+        Form {
+            questionSection
+            optionsSection
+            settingsSection
+            failureSection
         }
+    }
+
+    /// Une feuille se ferme ; un montage en ligne rend la main au panneau, jamais à l'écran qui le porte.
+    private func close() {
+        MeeshySheetClose.perform(host: hostClose, system: { dismiss() })
     }
 
     // MARK: - Question
@@ -213,7 +244,7 @@ struct PollComposeSheet: View {
                 Task {
                     guard await viewModel.send() else { return }
                     HapticFeedback.success()
-                    dismiss()
+                    close()
                 }
             }
             .fontWeight(.semibold)

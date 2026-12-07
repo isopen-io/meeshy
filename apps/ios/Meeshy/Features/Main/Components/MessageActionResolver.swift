@@ -65,6 +65,9 @@ enum PrimaryAction: String, Equatable {
     /// supprime rien d'elle-même : l'hôte ouvre la confirmation qui offre
     /// « pour tous », « retirer » ou « pour moi » selon les verdicts.
     case deleteMessage
+    /// **Ajouter au Kernel** (#22453) — juste après « Enregistrer », par la
+    /// même loi de sortie : le média est rechiffré sur l'appareil pour le coffre.
+    case keepInKernel
 }
 
 extension PrimaryAction {
@@ -129,6 +132,10 @@ struct MessageMenuContext: Equatable {
     /// « Enregistrer » n'apparaît que pour EXACTEMENT UN attachment —
     /// le multi-attachment passe par la galerie (qui a son propre save).
     var saveableAttachmentCount: Int = 0
+    /// Le Kernel est disponible : serveur qui le sert ET client OPAQUE embarqué
+    /// (`KernelEntryAvailability.offersKeep`). Sans lui, « Ajouter au Kernel »
+    /// n'existe pas.
+    var offersKernel: Bool = false
     /// Le VERDICT de `ComposableAttachment.offers(message:)`, jamais ses
     /// ingrédients.
     ///
@@ -424,7 +431,10 @@ enum MessageActionResolver {
             out.append(.exportImage)
             if ctx.hasDefaultExportFormat { out.append(.exportQuick) }
         }
-        if ctx.saveableAttachmentCount == 1 && !ctx.isSticker && showsContent && ctx.exits.offers(.save) { out.append(.saveMedia) }
+        if ctx.saveableAttachmentCount == 1 && !ctx.isSticker && showsContent && ctx.exits.offers(.save) {
+            out.append(.saveMedia)
+            if ctx.offersKernel { out.append(.keepInKernel) }
+        }
         if ctx.stickerAddable && showsContent && ctx.exits.offers(.save) { out.append(.addSticker) }
         if let favorite = ctx.stickerFavorite, showsContent {
             out.append(favorite ? .unfavoriteSticker : .favoriteSticker)

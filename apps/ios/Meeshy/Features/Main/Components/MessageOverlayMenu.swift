@@ -45,6 +45,8 @@ struct MessageOverlayMenu: View {
     /// Composant unifié « Enregistrer » : déclenché par l'action `.saveMedia`
     /// (message à exactement un attachment enregistrable).
     var onSaveMedia: (() -> Void)? = nil
+    /// « Ajouter au Kernel » (#22453) — l'hôte ouvre la feuille du coffre.
+    var onKeepInKernel: (() -> Void)? = nil
     /// « Composer » — ouvre l'atelier sur le média reçu (lot 5, O13).
     /// L'overlay ne monte RIEN lui-même : il rend la main à son hôte, qui pose
     /// le même état de présentation que le second déclencheur (la feuille de
@@ -289,6 +291,8 @@ struct MessageOverlayMenu: View {
             onCopy?()
         case .saveMedia:
             onSaveMedia?()
+        case .keepInKernel:
+            onKeepInKernel?()
         case .compose:
             onCompose?()
         case .select:

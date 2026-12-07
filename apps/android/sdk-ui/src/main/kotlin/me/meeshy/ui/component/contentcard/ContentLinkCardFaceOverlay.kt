@@ -41,6 +41,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import me.meeshy.ui.R
@@ -53,6 +54,7 @@ import me.meeshy.ui.format.rememberReaderLocale
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
+import me.meeshy.ui.theme.MeeshyIconSize
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -70,8 +72,13 @@ internal object FaceLayout {
     /** Noir à 60 % en haut (5,7:1 au pire), à 64 % en bas (6,7:1) — jamais 50 %, qui tombe à 3,95:1. */
     const val TOP_VEIL_ALPHA: Float = 0.60f
     const val BOTTOM_VEIL_ALPHA: Float = 0.64f
-    val statGlyph: Dp = 17.dp
-    val ringGlyph: Dp = 22.dp
+    /**
+     * La rangée des compteurs est DISCRÈTE (#22629) : glyphe de 14 dp, liseré de 18 dp, chiffre en légende (10 sp) — la
+     * cible tactile, elle, reste [tapTarget].
+     */
+    val statGlyph: Dp = MeeshyIconSize.sm
+    val ringGlyph: Dp = MeeshyIconSize.lg
+    val countSize: TextUnit = MeeshyFontSize.caption
     val tapTarget: Dp = 48.dp
     val avatar: Dp = 20.dp
     /** L'impulsion qui lève le doute : 1 → 1,18 → 1 en 180 ms. */
@@ -258,7 +265,7 @@ private fun StatFigure(icon: ImageVector, count: Int, isOn: Boolean, ring: Color
             CompactCountFormat.text(count, locale),
             style = TextStyle(shadow = InkShadow),
             color = MeeshyPalette.White,
-            fontSize = MeeshyFontSize.small,
+            fontSize = FaceLayout.countSize,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )

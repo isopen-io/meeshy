@@ -43,8 +43,8 @@ struct KernelSettingsEntry: View {
     }
 }
 
-/// La feuille garde le modèle en vie le temps de l'ouverture ; les clés
-/// s'effacent à la fermeture (verrouillage à la sortie).
+/// La feuille garde le modèle en vie le temps de l'ouverture ; la fermer, c'est
+/// SORTIR du Kernel : clés effacées et session serveur révoquée.
 private struct KernelSettingsSheet: View {
     @StateObject private var model = KernelVaultModel()
     @Environment(\.dismiss) private var dismiss
@@ -52,11 +52,11 @@ private struct KernelSettingsSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if model.isAvailable { KernelRootView(model: model) } else { KernelUnavailableView() }
+                if model.isAvailable { KernelRootView(model: model, onLeave: { dismiss() }) } else { KernelUnavailableView() }
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } } }
         }
-        .onDisappear { model.forgetKeys() }
+        .onDisappear { model.leave() }
     }
 }
 
@@ -82,6 +82,20 @@ enum KernelEntryAvailability {
     ) async -> GatewayCapabilityVerdict {
         if hasClient, memory.verdict(.kernel, origin: origin) == .unknown { await readStatus() }
         return memory.verdict(.kernel, origin: origin)
+    }
+
+    /// #22453 — « Ajouter au Kernel » suit la MÊME loi que l'entrée des réglages :
+    /// un serveur CONNU pour servir le Kernel, et un build qui embarque le client.
+    /// Lu de la mémoire, sans requête : un menu d'appui long n'attend pas le réseau.
+    static func offersKeep(_ verdict: GatewayCapabilityVerdict, hasClient: Bool) -> Bool {
+        isShown(verdict, hasClient: hasClient)
+    }
+
+    @MainActor
+    static func offersKeep(memory: GatewayCapabilityMemory = .shared,
+                           origin: String = GatewayCapabilityMemory.currentOrigin,
+                           hasClient: Bool = KernelOpaqueProvider.isEmbedded) -> Bool {
+        offersKeep(memory.verdict(.kernel, origin: origin), hasClient: hasClient)
     }
 
     /// Les onglets de la feuille Sources : celui du Kernel suit la MÊME loi que

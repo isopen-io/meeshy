@@ -48,6 +48,7 @@ import {
   storyPostQueryOptions,
   storyTrayQueryOptions,
 } from './stories';
+import { storyFromCard } from './story-card-sync';
 import { performStoryReaction, type StoryReactionResult } from './story-reactions';
 import { storyViewedStore } from './story-viewed-store';
 
@@ -137,7 +138,22 @@ export function useStoryFeed(options: { readonly enabled?: boolean } = {}) {
  * panne réseau à réessayer.
  */
 export function useStoryPost(postId: string, options: { readonly enabled: boolean }) {
-  return useQuery({ ...storyPostQueryOptions({ ...apiDeps, postId }), enabled: options.enabled, retry: false, staleTime: 0 });
+  const queryClient = useQueryClient();
+  const card = cachedCardSeed(queryClient, postId);
+  return useQuery({
+    ...storyPostQueryOptions({ ...apiDeps, postId }),
+    /* LA CARTE DÉJÀ EN MAIN (#22630) — une story reçue en conversation, citée
+       ou vue au fil est dans une caisse de cartes : le lecteur s'y ouvre tout
+       de suite, j'aime compris (`storyFromCard`), puis la marche se relit. */
+    initialData: () => {
+      const seed = card.initialData();
+      return seed === undefined ? undefined : storyFromCard(seed);
+    },
+    initialDataUpdatedAt: card.initialDataUpdatedAt,
+    enabled: options.enabled,
+    retry: false,
+    staleTime: 0,
+  });
 }
 
 /**
