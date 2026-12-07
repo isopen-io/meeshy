@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_order_label">ترتيب</string>
+    <string name="contacts_order_chip_a11y">ترتيب: %1$s</string>
+    <string name="contacts_order_alphabet">أبجدي</string>
+    <string name="contacts_order_streak">السلسلة</string>
+    <string name="contacts_order_level">المستوى</string>
+    <string name="contacts_order_rank">الرتبة</string>
+    <string name="contacts_order_seniority">الأقدمية</string>
+    <string name="contacts_order_circle">الدائرة</string>
+    <string name="contacts_order_activity">النشاط الأخير</string>
+    <string name="contacts_order_reverse">عكس الترتيب</string>
+    <string name="contacts_filters_label">عوامل التصفية</string>
+    <string name="contacts_filter_close">المقرّبون</string>
+    <string name="contacts_filter_acquaintances">المعارف</string>
+</resources>

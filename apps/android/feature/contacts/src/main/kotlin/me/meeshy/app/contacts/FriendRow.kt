@@ -176,7 +176,8 @@ internal fun FriendRow(
                     Icon(imageVector = MeeshyIcons.ChevronForward, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary)
                 }
             }
-            trailing?.invoke()
+            // Un appui long tenu sur un bouton de la ligne ouvre l'aperçu, comme partout ailleurs sur elle (v3, K1).
+            trailing?.let { buttons -> PreviewOnLongPress(onPreview = onPreview) { buttons() } }
         }
     }
 }

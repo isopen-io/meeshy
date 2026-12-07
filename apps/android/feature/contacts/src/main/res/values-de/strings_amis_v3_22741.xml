@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_order_label">Sortieren</string>
+    <string name="contacts_order_chip_a11y">Sortieren: %1$s</string>
+    <string name="contacts_order_alphabet">Alphabet</string>
+    <string name="contacts_order_streak">Serie</string>
+    <string name="contacts_order_level">Level</string>
+    <string name="contacts_order_rank">Rang</string>
+    <string name="contacts_order_seniority">Dauer</string>
+    <string name="contacts_order_circle">Kreis</string>
+    <string name="contacts_order_activity">Letzte Aktivität</string>
+    <string name="contacts_order_reverse">Reihenfolge umkehren</string>
+    <string name="contacts_filters_label">Filter</string>
+    <string name="contacts_filter_close">Nahe</string>
+    <string name="contacts_filter_acquaintances">Bekannte</string>
+</resources>

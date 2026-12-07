@@ -52,7 +52,6 @@ import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +60,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.friend.ConnectionActionRender
+import me.meeshy.sdk.model.friend.FriendsListLayout
+import me.meeshy.sdk.model.friend.FriendsOrderChoice
+import me.meeshy.sdk.model.friend.FriendsOrderHeader
 import me.meeshy.ui.component.ConnectionActionChip
 import me.meeshy.ui.component.ConnectionFeedbackHost
 import me.meeshy.ui.component.FeedbackKind
@@ -69,6 +71,7 @@ import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.component.people.AlphabetIndexRail
 import me.meeshy.ui.component.people.AlphabetIndexRailListInset
 import me.meeshy.ui.component.people.AlphabetLetterHeader
+import me.meeshy.ui.component.kit.MeeshySectionHeader
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -103,6 +106,7 @@ fun ContactsListTab(
     val renameToasts = remember(viewModel) {
         viewModel.renameFailures.map { FeedbackToastRequest(R.string.contacts_rename_failed, FeedbackKind.Error) }
     }
+    val order = rememberFriendsOrder()
     Box(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalFriendRowSignals provides signals) {
             ContactsListContent(
@@ -116,6 +120,8 @@ fun ContactsListTab(
                 onCollapseProgressChange = onCollapseProgressChange,
                 onPreview = { previewing = it },
                 onWrite = if (onOpenConversation != null) writeViewModel::write else null,
+                order = order.stored,
+                onOrderChange = order.onChange,
             )
             FriendPreviewHost(
                 friend = previewing,
@@ -155,6 +161,8 @@ internal fun ContactsListContent(
     onCollapseProgressChange: (Float) -> Unit = {},
     onPreview: ((FriendRequestUser) -> Unit)? = null,
     onWrite: ((userId: String, launch: ComposerLaunch?) -> Unit)? = null,
+    order: FriendsOrderChoice? = null,
+    onOrderChange: (FriendsOrderChoice) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(isActive, listState) {
@@ -163,10 +171,29 @@ internal fun ContactsListContent(
             .collect(onCollapseProgressChange)
     }
     val now by rememberClockMillis(isActive)
+    // Vue Amis v3 (#22741) : « Classer » en tête (L1), puis les filtres par cercle et par présence (M1) — la section
+    // « Sur Meeshy » est toujours seule à l'écran. Pendant une recherche, l'ordre de la recherche reste, sans rangée.
+    val searching = state.query.isNotBlank()
+    var filterKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val listing = rememberFriendsListing(
+        friends = state.visibleFriends,
+        stored = order,
+        filterKey = filterKey,
+        headed = true,
+        isSearching = searching,
+        leading = 0,
+        nowMillis = now,
+    )
+    LaunchedEffect(listing.choice, listing.filter) { listState.scrollToItem(0) }
+    val listed = !searching && !state.showSkeleton && state.errorMessage == null && listing.layout.friends.isNotEmpty()
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (state.friends.isNotEmpty() || state.query.isNotEmpty()) {
             SearchField(query = state.query, onChange = onSearch)
+        }
+        if (listed) {
+            FriendsOrderRow(listing = listing, onChange = onOrderChange)
+            FriendsFilterRow(listing = listing, onSelect = { filterKey = it.key }, modifier = Modifier.padding(top = 4.dp))
         }
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
@@ -180,8 +207,7 @@ internal fun ContactsListContent(
                 state.isFilteredEmpty ->
                     EmptyMessage(Icons.Filled.SearchOff, stringResource(R.string.contacts_list_filtered_empty))
                 else -> FriendList(
-                    friends = state.visibleFriends,
-                    isSearching = state.query.isNotBlank(),
+                    layout = listing.layout,
                     listState = listState,
                     nowMillis = now,
                     moodEmojiFor = state::moodEmojiFor,
@@ -255,13 +281,13 @@ private fun RosterSkeleton() {
 private const val SKELETON_ROWS = 8
 
 /**
- * « Sur Meeshy », rangés par lettre sous leurs en-têtes (vue Amis v2, C3 et E2), l'index alphabétique à droite quand la
- * liste est assez longue pour défiler et qu'aucune recherche ne court ; pendant une recherche, l'ordre servi.
+ * « Sur Meeshy », dans l'ordre du tri choisi (vue Amis v3, L1–L4) : rangés par lettre sous leurs en-têtes sous l'alphabet
+ * (vue Amis v2, C3 et E2), l'index alphabétique à droite quand la liste est assez longue pour défiler ; un en-tête par
+ * cercle sous le tri par cercle ; aucun en-tête sous les autres tris ; pendant une recherche, l'ordre servi.
  */
 @Composable
 private fun FriendList(
-    friends: List<FriendRequestUser>,
-    isSearching: Boolean,
+    layout: FriendsListLayout<FriendRequestUser>,
     listState: androidx.compose.foundation.lazy.LazyListState,
     nowMillis: Long,
     moodEmojiFor: (String) -> String?,
@@ -270,10 +296,7 @@ private fun FriendList(
     onPreview: ((FriendRequestUser) -> Unit)? = null,
     onWrite: ((userId: String, launch: ComposerLaunch?) -> Unit)? = null,
 ) {
-    val locale = LocalConfiguration.current.locales[0]
-    val index = remember(friends, isSearching, locale) {
-        if (isSearching) LetterIndex.none<FriendRequestUser>() else LetterIndex.of(friends, locale, leading = 0, isSearching = false) { it.shownName }
-    }
+    val index = layout
     val scope = rememberCoroutineScope()
     val row: @Composable LazyItemScope.(FriendRequestUser) -> Unit = { friend ->
         FriendRow(
@@ -301,16 +324,21 @@ private fun FriendList(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp, end = if (index.showsRail) AlphabetIndexRailListInset else 0.dp),
         ) {
-            val groups = index.groups
-            if (groups == null) {
-                items(friends, key = { it.id }, contentType = { "friend" }) { row(it) }
-            } else {
-                groups.forEach { group ->
-                    item(key = "letter-${group.letter}", contentType = "letter") {
-                        AlphabetLetterHeader(letter = group.letter, modifier = Modifier.animateItem())
+            layout.groups.forEach { group ->
+                when (val header = group.header) {
+                    is FriendsOrderHeader.Letter -> item(key = "letter-${header.letter}", contentType = "letter") {
+                        AlphabetLetterHeader(letter = header.letter, modifier = Modifier.animateItem())
                     }
-                    items(group.items, key = { it.id }, contentType = { "friend" }) { row(it) }
+                    is FriendsOrderHeader.Circle -> item(key = "circle-${header.level.wire}", contentType = "circle") {
+                        MeeshySectionHeader(
+                            title = circleGroupTitle(header.level),
+                            count = group.items.size,
+                            modifier = Modifier.animateItem().padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                    null -> Unit
                 }
+                items(group.items, key = { it.id }, contentType = { "friend" }) { row(it) }
             }
         }
         if (index.showsRail) {

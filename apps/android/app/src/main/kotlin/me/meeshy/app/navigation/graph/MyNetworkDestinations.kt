@@ -26,9 +26,12 @@ import me.meeshy.app.navigation.rememberProfileOpenerOverSheet
 class MyNetworkDestinations @Inject constructor() : NavGraphContributor {
     override fun contribute(builder: NavGraphBuilder, navController: NavHostController) {
         builder.composable(ROUTE) { entry ->
+            val openConversation = rememberConversationOpener(navController, entry)
             MyCirclesScreen(
                 onBack = { navController.popFrom(entry) },
                 onFindContacts = { navController.pushFrom(entry, FRIENDS_VIEW_ROUTE) },
+                onOpenProfile = rememberProfileOpenerOverSheet(navController),
+                onOpenConversation = { openConversation(it, null) },
             )
         }
     }

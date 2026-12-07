@@ -2,7 +2,8 @@ package me.meeshy.app.contacts
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -171,6 +172,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.resultsSection(
     onDecline: (String) -> Unit,
     onCancel: (String) -> Unit,
     onOpenProfile: (String) -> Unit,
+    onPreview: ((PreviewSubject) -> Unit)? = null,
 ) {
     when {
         state.isLoading && state.rows.isEmpty() -> item(key = "loading", contentType = "state") {
@@ -210,6 +212,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.resultsSection(
                         onDecline = { onDecline(row.user.id) },
                         onCancel = { onCancel(row.user.id) },
                         onOpenProfile = { onOpenProfile(row.user.id) },
+                        onPreview = onPreview?.let { preview -> row.previewSubject()?.let { subject -> { preview(subject) } } },
                     )
                 }
             }
@@ -246,6 +249,11 @@ private const val CASCADE_RISE_PX = 24f
 /** Capsule indigo désactivée à 40 % d'opacité (iOS `indigo500.opacity(0.4)`). */
 internal const val DISABLED_ALPHA = 0.4f
 
+/**
+ * Une personne de l'annuaire : son identité ouvre le profil, son contrôle de connexion suit. Une demande REÇUE s'y répond
+ * en toutes lettres (vue Amis v3, O2) ; un appui long, sur l'identité comme sur le contrôle, ouvre l'aperçu ([onPreview], K1).
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ResultRow(
     row: DiscoverRow,
@@ -254,7 +262,10 @@ internal fun ResultRow(
     onDecline: () -> Unit,
     onCancel: () -> Unit,
     onOpenProfile: () -> Unit,
+    onPreview: (() -> Unit)? = null,
 ) {
+    val previewLabel = stringResource(R.string.contacts_preview_a11y)
+    val haptics = rememberMeeshyHaptics()
     val user: UserSearchResult = row.user
     val name = user.displayName?.takeIf { it.isNotBlank() } ?: user.username.ifBlank { "?" }
     val viewProfile = stringResource(R.string.contacts_discover_view_profile)
@@ -269,7 +280,19 @@ internal fun ResultRow(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clickable(enabled = canOpen, role = Role.Button, onClickLabel = viewProfile, onClick = onOpenProfile),
+                .combinedClickable(
+                    enabled = canOpen,
+                    role = Role.Button,
+                    onClickLabel = viewProfile,
+                    onLongClickLabel = previewLabel.takeIf { onPreview != null },
+                    onLongClick = onPreview?.let { preview ->
+                        {
+                            haptics.medium()
+                            preview()
+                        }
+                    },
+                    onClick = onOpenProfile,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.mdPlus),
         ) {
@@ -299,15 +322,18 @@ internal fun ResultRow(
                 }
             }
         }
-        ConnectControl(
-            action = row.connect,
-            userName = name,
-            accent = MeeshyPalette.Indigo500,
-            onAdd = onAdd,
-            onAccept = onAccept,
-            onDecline = onDecline,
-            onCancel = onCancel,
-        )
+        PreviewOnLongPress(onPreview = onPreview) {
+            ConnectControl(
+                action = row.connect,
+                userName = name,
+                accent = MeeshyPalette.Indigo500,
+                onAdd = onAdd,
+                onAccept = onAccept,
+                onDecline = onDecline,
+                onCancel = onCancel,
+                labelledAnswers = true,
+            )
+        }
     }
 }
 

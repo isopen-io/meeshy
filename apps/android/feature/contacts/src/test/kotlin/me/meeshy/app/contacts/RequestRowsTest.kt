@@ -84,11 +84,13 @@ class RequestRowsTest {
     }
 
     @Test
-    fun `the two round buttons are at least 44 dp`() {
+    fun `the two answers are labelled buttons of at least 44 dp (v3 O2)`() {
         show(state(RequestsDirection.Received, received()))
 
         compose.onNodeWithContentDescription("Accept request from Alice").assertWidthIsAtLeast(44.dp).assertHeightIsAtLeast(44.dp)
         compose.onNodeWithContentDescription("Decline request from Alice").assertWidthIsAtLeast(44.dp).assertHeightIsAtLeast(44.dp)
+        compose.onNodeWithText("Accept").assertExists()
+        compose.onNodeWithText("Decline").assertExists()
     }
 
     @Test

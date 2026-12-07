@@ -3,6 +3,7 @@ package me.meeshy.app.contacts
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.friend.ConnectAction
+import me.meeshy.sdk.model.friend.PeopleSearch
 import me.meeshy.sdk.model.rail.RailSection
 import me.meeshy.sdk.model.rail.SectionRailState
 
@@ -50,6 +51,21 @@ internal data class FriendsSections(
         )
         return visible == listOf(FRIENDS)
     }
+
+    /**
+     * Mes listes pendant une recherche (vue Amis v3, M2) : les demandes reçues, mes amis et les demandes envoyées dont le
+     * nom, le @pseudo ou le nom que je leur ai donné répond à [query] ([PeopleSearch]). Les suggestions n'en sont pas :
+     * l'annuaire répond à leur place.
+     */
+    fun matching(query: String): FriendsSections = FriendsSections(
+        toAnswer = toAnswer.filter { PeopleSearch.matches(it.sender, query) },
+        friends = friends.filter { PeopleSearch.matches(it, query) },
+        pending = pending.filter { PeopleSearch.matches(it.receiver, query) },
+    )
+
+    /** Les personnes déjà listées dans mes sections : l'annuaire ne les redit pas à leur suite. */
+    val listedIds: Set<String>
+        get() = toAnswer.map { it.senderId }.toSet() + friends.map { it.id } + pending.map { it.receiverId }
 
     companion object {
         /** Les clés des sections, stables : la puce gardée par l'écran les retient. */

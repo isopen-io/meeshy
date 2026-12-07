@@ -20,11 +20,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.feature.contacts.R
+import me.meeshy.sdk.appearance.AppearanceCatalogLoader
+import me.meeshy.sdk.appearance.ServedAppearanceContractStore
 import me.meeshy.sdk.friend.BlockActionCoordinator
 import me.meeshy.sdk.friend.BlockFailure
 import me.meeshy.sdk.location.PlaceGeocoder
 import me.meeshy.sdk.location.awaitFreshLocationFix
 import me.meeshy.sdk.model.PlaceCoarseNames
+import me.meeshy.sdk.model.ServedProfileDecor
+import me.meeshy.sdk.model.appearance.AppearanceCatalog
+import me.meeshy.sdk.model.appearance.ProfileDecorResolver
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.relation.RelationLink
 import me.meeshy.sdk.model.relation.RelationsConfig
@@ -44,13 +49,17 @@ internal class FriendPreviewSources(
     val config: suspend () -> RelationsConfig?,
     val block: suspend (String) -> Unit,
     val blockFailures: Flow<BlockFailure>,
+    /** Le catalogue des apparences (bannières, cadres), ce qui le charge, et ce qui demande un contrat qu'il n'a pas (K2). */
+    val catalog: StateFlow<AppearanceCatalog?> = MutableStateFlow(null),
+    val loadCatalog: suspend () -> Unit = {},
+    val requestContract: (String) -> Unit = {},
 )
 
 /** Le lieu d'une position servie, nommé à la ville ou au quartier : jamais plus fin que ce que la personne partage. */
 internal data class FriendPreviewPlace(val point: GeoPoint, val name: String)
 
 /**
- * L'APERÇU D'UN AMI AU LONG PRESS (vue Amis v2, B1–B2) : ce que l'aperçu montre et ce que son menu fait, lus une fois à
+ * L'APERÇU D'UNE PERSONNE AU LONG PRESS (vue Amis v2 B1–B2, v3 K1–K2) : ce que l'aperçu montre et ce que son menu fait, lus une fois à
  * l'ouverture — sa position partagée (le magasin des positions), la mienne (seulement si l'accès est déjà accordé :
  * l'aperçu ne demande jamais rien), le nom du lieu, notre lien de cercle (« Voir notre cercle ») ; « Bloquer » passe par
  * le coordinateur unique, qui dit son échec.
@@ -65,6 +74,8 @@ class FriendPreviewViewModel internal constructor(private val sources: FriendPre
         geocoder: PlaceGeocoder,
         circles: CirclesGateway,
         blockActions: BlockActionCoordinator,
+        appearance: AppearanceCatalogLoader,
+        servedContracts: ServedAppearanceContractStore,
     ) : this(
         FriendPreviewSources(
             positions = sharedLocations.byUser,
@@ -76,6 +87,9 @@ class FriendPreviewViewModel internal constructor(private val sources: FriendPre
             config = { circles.config() },
             block = { blockActions.block(it) },
             blockFailures = blockActions.failures,
+            catalog = appearance.state,
+            loadCatalog = { appearance.catalog() },
+            requestContract = { servedContracts.request(it) },
         ),
     )
 
@@ -100,6 +114,9 @@ class FriendPreviewViewModel internal constructor(private val sources: FriendPre
     private val _config = MutableStateFlow<RelationsConfig?>(null)
     val config: StateFlow<RelationsConfig?> = _config.asStateFlow()
 
+    /** Le catalogue des apparences, chargé une fois : la bannière et le cadre de l'en-tête s'y résolvent (K2). */
+    val catalog: StateFlow<AppearanceCatalog?> = sources.catalog
+
     private val _toasts = MutableSharedFlow<FeedbackToastRequest>(extraBufferCapacity = 8)
 
     /** Ce que l'aperçu dit après coup : le blocage parti ou son échec. */
@@ -112,6 +129,15 @@ class FriendPreviewViewModel internal constructor(private val sources: FriendPre
         viewModelScope.launch {
             sources.links()?.let { links -> _links.value = links.associateBy { it.userId } }
             _config.value = sources.config()
+        }
+        viewModelScope.launch {
+            try {
+                sources.loadCatalog()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Sans catalogue, la carte garde son en-tête actuel : rien n'est inventé.
+            }
         }
         viewModelScope.launch {
             sources.blockFailures.collect { failure ->
@@ -133,6 +159,12 @@ class FriendPreviewViewModel internal constructor(private val sources: FriendPre
                 ?.takeIf { it.isNotBlank() } ?: return@launch
             _places.update { it + (userId to FriendPreviewPlace(point, name)) }
         }
+    }
+
+    /** Un décor adressé par contrat que le catalogue ne peint pas encore se demande ; il se repeint à son arrivée. */
+    fun requestDecor(decor: ServedProfileDecor) {
+        val current = catalog.value ?: return
+        ProfileDecorResolver.missingContracts(decor, current).forEach(sources.requestContract)
     }
 
     /** « Bloquer », confirmé : le geste part par la file durable ; un échec immédiat ou final se dit. */

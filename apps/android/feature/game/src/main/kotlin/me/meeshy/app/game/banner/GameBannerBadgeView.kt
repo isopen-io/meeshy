@@ -61,6 +61,7 @@ private const val SEPARATOR = ", "
 fun gameProfileSlot(): ProfileGameSlot = ProfileGameSlot(
     level = { userId, _ -> GameBannerLevel(userId) },
     rank = { userId, _ -> GameBannerRank(userId) },
+    card = { userId, _ -> GamePreviewBlock(userId) },
 )
 
 @Composable

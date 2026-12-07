@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.friend.ConnectionActionRender
 import me.meeshy.ui.R
+import me.meeshy.ui.component.people.RequestAnswerPills
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -78,6 +79,7 @@ public fun ConnectionActionChip(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    labelledAnswers: Boolean = false,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val fade: FiniteAnimationSpec<Float> = if (reduceMotion) snap() else connectionSpring()
@@ -104,7 +106,20 @@ public fun ConnectionActionChip(
                 color = MeeshyPalette.Success,
                 icon = Icons.Filled.Check,
             )
-            is ConnectionActionRender.AcceptDecline -> AcceptDeclineButtons(userName, enabled, onAccept, onDecline)
+            is ConnectionActionRender.AcceptDecline ->
+                if (labelledAnswers) {
+                    RequestAnswerPills(
+                        acceptLabel = stringResource(R.string.connection_action_accept),
+                        declineLabel = stringResource(R.string.connection_action_decline),
+                        acceptDescription = userLabel(R.string.connection_action_accept, userName),
+                        declineDescription = userLabel(R.string.connection_action_decline, userName),
+                        onAccept = onAccept,
+                        onDecline = onDecline,
+                        enabled = enabled,
+                    )
+                } else {
+                    AcceptDeclineButtons(userName, enabled, onAccept, onDecline)
+                }
             ConnectionActionRender.PendingSent -> PendingCapsule(userName, enabled, onCancel)
             ConnectionActionRender.Add -> AddCapsule(userName, accent, enabled, onAdd)
         }

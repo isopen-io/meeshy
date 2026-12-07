@@ -12,7 +12,7 @@ import me.meeshy.ui.theme.MeeshyPalette
  * Le contrôle de connexion d'une ligne de personne, extrait de `DiscoverTab` pour servir Découvrir, Demandes
  * et Bloqués : Se connecter / En attente / Accepter-Refuser / Contact / Bloqué, rien pour soi
  * ([ConnectAction.Hidden]). Désactivé tant qu'une action est en cours ([busy]). Le rendu est celui de
- * [ConnectionActionChip], inchangé.
+ * [ConnectionActionChip], inchangé ; [labelledAnswers] pose « Refuser » et « Accepter » en toutes lettres (vue Amis v3, O2).
  */
 @Composable
 public fun ConnectControl(
@@ -25,6 +25,7 @@ public fun ConnectControl(
     modifier: Modifier = Modifier,
     busy: Boolean = false,
     accent: Color = MeeshyPalette.Indigo500,
+    labelledAnswers: Boolean = false,
 ) {
     ConnectionActionChip(
         render = ConnectionActionRender.from(action),
@@ -36,5 +37,6 @@ public fun ConnectControl(
         onCancel = onCancel,
         modifier = modifier,
         enabled = !busy,
+        labelledAnswers = labelledAnswers,
     )
 }

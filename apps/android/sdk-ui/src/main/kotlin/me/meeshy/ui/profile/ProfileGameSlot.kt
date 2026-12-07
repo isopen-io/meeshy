@@ -20,6 +20,11 @@ import androidx.compose.ui.unit.dp
 public class ProfileGameSlot(
     public val level: @Composable (userId: String, displayName: String) -> Unit,
     public val rank: @Composable (userId: String, displayName: String) -> Unit,
+    /**
+     * Le BLOC JEU d'une carte de personne (aperçu au long press, vue Amis v3 K3) : niveau, rang, Gloire, jauge, flamme —
+     * ce que le serveur sert à ce lecteur, rien sous « Jeu masqué », rien quand rien n'est servi. `null` : pas de bloc.
+     */
+    public val card: (@Composable (userId: String, displayName: String) -> Unit)? = null,
 )
 
 /** Les deux pièces du jeu posées sur la bannière. */

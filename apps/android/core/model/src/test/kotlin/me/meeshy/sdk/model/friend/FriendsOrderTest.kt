@@ -16,6 +16,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.game.GloryRank
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.relation.RelationLevel
@@ -297,5 +298,55 @@ class FriendsOrderTest {
 
     private companion object {
         const val VECTORS = "packages/shared/design/friends/friends-order-vectors.json"
+    }
+
+    @Test
+    fun `les faits d'un ami viennent de sa ligne - nom affiche, cercle, presence affichee`() {
+        val now = isoToEpochMillisOrNull("2026-12-07T10:00:00.000Z")!!
+        val friend = FriendRequestUser(
+            id = "u1",
+            username = "lea",
+            displayName = "Léa",
+            isOnline = true,
+            lastActiveAt = "2026-12-07T09:59:30.000Z",
+            contactName = "Ma Léa",
+        )
+
+        val read = friend.orderFacts(FriendRowSignals(levels = mapOf("u1" to RelationLevel.CLOSE)), now)
+
+        assertThat(read.name).isEqualTo("Ma Léa")
+        assertThat(read.circle).isEqualTo(RelationLevel.CLOSE)
+        assertThat(read.online).isTrue()
+        assertThat(read.lastActiveAtMillis).isEqualTo(now - 30_000L)
+        assertThat(read.streakDays).isNull()
+        assertThat(read.level).isNull()
+        assertThat(read.rank).isNull()
+        assertThat(read.friendsSinceMillis).isNull()
+    }
+
+    @Test
+    fun `un ami parti depuis une heure n'est plus en ligne, un ami sans presence servie n'a pas d'activite`() {
+        val now = isoToEpochMillisOrNull("2026-12-07T10:00:00.000Z")!!
+        val gone = FriendRequestUser(id = "u1", username = "noa", isOnline = false, lastActiveAt = "2026-12-07T09:00:00.000Z")
+        val silent = FriendRequestUser(id = "u2", username = "zoe")
+
+        assertThat(gone.orderFacts(FriendRowSignals.None, now).online).isFalse()
+        assertThat(FriendsOrder.hasDatum(gone.orderFacts(FriendRowSignals.None, now), FriendsOrderKey.ACTIVITY)).isTrue()
+        assertThat(FriendsOrder.hasDatum(silent.orderFacts(FriendRowSignals.None, now), FriendsOrderKey.ACTIVITY)).isFalse()
+        assertThat(silent.orderFacts(FriendRowSignals.None, now).name).isEqualTo("zoe")
+    }
+
+    @Test
+    fun `sans niveau, rang ni anciennete servis, leurs tris ne paraissent pas au menu`() {
+        val now = isoToEpochMillisOrNull("2026-12-07T10:00:00.000Z")!!
+        val friends = listOf(
+            FriendRequestUser(id = "u1", username = "lea", isOnline = true, lastActiveAt = "2026-12-07T09:59:30.000Z"),
+            FriendRequestUser(id = "u2", username = "noa"),
+        )
+        val signals = FriendRowSignals(levels = mapOf("u1" to RelationLevel.BLOOD))
+
+        val offered = FriendsOrder.available(friends) { it.orderFacts(signals, now) }
+
+        assertThat(offered).containsExactly(FriendsOrderKey.ALPHABET, FriendsOrderKey.CIRCLE, FriendsOrderKey.ACTIVITY).inOrder()
     }
 }

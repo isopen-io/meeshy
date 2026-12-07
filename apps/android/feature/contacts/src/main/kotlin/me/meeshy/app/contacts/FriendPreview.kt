@@ -21,11 +21,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -72,6 +75,7 @@ import me.meeshy.sdk.model.battery.BatteryAskOutcome
 import me.meeshy.sdk.model.friend.FriendPreviewAction
 import me.meeshy.sdk.model.friend.FriendPreviewActions
 import me.meeshy.sdk.model.friend.FriendPreviewFacts
+import me.meeshy.sdk.model.friend.FriendPreviewRelation
 import me.meeshy.sdk.model.friend.servedPresence
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.location.SlippyMap
@@ -112,6 +116,7 @@ import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.format.RelativeTimeLongText
 import me.meeshy.ui.format.rememberRelativeTimeLongStrings
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.profile.LocalProfileGameSlot
 import me.meeshy.ui.theme.MeeshyControlSize
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyPalette
@@ -137,6 +142,10 @@ internal data class FriendPreviewGestures(
     val onWrite: ((userId: String) -> Unit)? = null,
     val onCall: ((userId: String) -> Unit)? = null,
     val onRename: ((userId: String) -> Unit)? = null,
+    /** Répondre à la demande qu'elle m'a envoyée, ou annuler celle que je lui ai envoyée (vue Amis v3, K1). */
+    val onAccept: ((userId: String) -> Unit)? = null,
+    val onDecline: ((userId: String) -> Unit)? = null,
+    val onCancel: ((userId: String) -> Unit)? = null,
 )
 
 /**
@@ -147,6 +156,11 @@ internal data class FriendPreviewGestures(
  *
  * Monté une fois par l'écran ; [friend] non nul ouvre l'aperçu, [onDismiss] le referme. « Bloquer » passe par la
  * confirmation unique ([BlockConfirmDialog]) ; « Voir notre cercle » ouvre la fiche du lien ([CircleLinkSheet]).
+ *
+ * Vue Amis v3 (#22741) : la carte s'ouvre pour TOUTE personne d'une liste (K1) — [relation] dit ce qu'elle est pour moi,
+ * et une personne qui n'est pas encore amie n'a au menu que ses gestes ; l'en-tête porte sa bannière et son cadre quand
+ * ils sont servis (K2), le bloc jeu suit quand le serveur le sert (K3) ; mini-carte, pastilles et menu restent ceux de
+ * la v2 (K5). La feuille défile quand son contenu dépasse l'écran.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -155,8 +169,10 @@ internal fun FriendPreviewHost(
     gestures: FriendPreviewGestures,
     onDismiss: () -> Unit,
     viewModel: FriendPreviewViewModel = hiltViewModel(),
+    relation: FriendPreviewRelation = FriendPreviewRelation.FRIEND,
 ) {
     val positions by viewModel.positions.collectAsStateWithLifecycle()
+    val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val me by viewModel.me.collectAsStateWithLifecycle()
     val places by viewModel.places.collectAsStateWithLifecycle()
     val links by viewModel.links.collectAsStateWithLifecycle()
@@ -184,37 +200,48 @@ internal fun FriendPreviewHost(
             if (gestures.onWrite != null) add(FriendPreviewAction.WRITE)
             if (gestures.onCall != null) add(FriendPreviewAction.CALL)
             if (link != null) add(FriendPreviewAction.CIRCLE)
+            if (gestures.onAccept != null) add(FriendPreviewAction.ACCEPT)
+            if (gestures.onDecline != null) add(FriendPreviewAction.DECLINE)
+            if (gestures.onCancel != null) add(FriendPreviewAction.CANCEL)
             add(FriendPreviewAction.DIRECTIONS)
             if (batteryAsk != null) add(FriendPreviewAction.BATTERY)
             if (gestures.onRename != null) add(FriendPreviewAction.RENAME)
             add(FriendPreviewAction.BLOCK)
         }
-        val groups = FriendPreviewActions.groups(offered, sharesPosition = facts.showsMap, level = level)
+        val groups = FriendPreviewActions.groups(offered, sharesPosition = facts.showsMap, level = level, relation = relation)
         val place = places[person.id]?.takeIf { p -> position != null && p.point == GeoPoint(position.latitude, position.longitude) }
+        val decor = remember(person.profileDecor) { ServedProfileDecor.of(person.profileDecor) }
+        LaunchedEffect(decor, catalog) { viewModel.requestDecor(decor) }
+        val header = remember(decor, catalog) { catalog?.let { FriendPreviewBanner.of(decor, it) } }
         MeeshyModalSheet(onDismissRequest = onDismiss, containerColor = MeeshyTheme.tokens.backgroundPrimary) {
-            FriendPreviewCard(friend = person, facts = facts, place = place?.name, me = me, nowMillis = nowMillis)
-            FriendPreviewMenu(groups = groups) { action ->
-                dismiss {
-                    onDismiss()
-                    when (action) {
-                        FriendPreviewAction.PROFILE -> gestures.onOpenProfile?.invoke(person.id)
-                        FriendPreviewAction.WRITE -> gestures.onWrite?.invoke(person.id)
-                        FriendPreviewAction.CALL -> gestures.onCall?.invoke(person.id)
-                        FriendPreviewAction.CIRCLE -> link?.let {
-                            circle = it to CirclePerson(
-                                person.id,
-                                person.shownName,
-                                person.username.ifBlank { null },
-                                person.avatar,
-                                ServedProfileDecor.of(person.profileDecor).avatarRing,
-                            )
+            Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                FriendPreviewCard(friend = person, facts = facts, place = place?.name, me = me, nowMillis = nowMillis, banner = header)
+                FriendPreviewMenu(groups = groups) { action ->
+                    dismiss {
+                        onDismiss()
+                        when (action) {
+                            FriendPreviewAction.PROFILE -> gestures.onOpenProfile?.invoke(person.id)
+                            FriendPreviewAction.WRITE -> gestures.onWrite?.invoke(person.id)
+                            FriendPreviewAction.CALL -> gestures.onCall?.invoke(person.id)
+                            FriendPreviewAction.CIRCLE -> link?.let {
+                                circle = it to CirclePerson(
+                                    person.id,
+                                    person.shownName,
+                                    person.username.ifBlank { null },
+                                    person.avatar,
+                                    decor.avatarRing,
+                                )
+                            }
+                            FriendPreviewAction.ACCEPT -> gestures.onAccept?.invoke(person.id)
+                            FriendPreviewAction.DECLINE -> gestures.onDecline?.invoke(person.id)
+                            FriendPreviewAction.CANCEL -> gestures.onCancel?.invoke(person.id)
+                            FriendPreviewAction.DIRECTIONS -> position?.let { openDirections(context, it.latitude, it.longitude) }
+                            FriendPreviewAction.BATTERY -> batteryAsk?.let { gateway ->
+                                scope.launch { localToasts.emit(askOutcomeToast(gateway.ask(person.id, person.shownName))) }
+                            }
+                            FriendPreviewAction.RENAME -> gestures.onRename?.invoke(person.id)
+                            FriendPreviewAction.BLOCK -> confirmBlock = person
                         }
-                        FriendPreviewAction.DIRECTIONS -> position?.let { openDirections(context, it.latitude, it.longitude) }
-                        FriendPreviewAction.BATTERY -> batteryAsk?.let { gateway ->
-                            scope.launch { localToasts.emit(askOutcomeToast(gateway.ask(person.id, person.shownName))) }
-                        }
-                        FriendPreviewAction.RENAME -> gestures.onRename?.invoke(person.id)
-                        FriendPreviewAction.BLOCK -> confirmBlock = person
                     }
                 }
             }
@@ -242,10 +269,21 @@ internal fun FriendPreviewHost(
     FeedbackToastHost(toasts = toasts)
 }
 
-/** La carte de l'aperçu (B1) : la mini-carte s'il me partage sa position, puis qui il est et où il en est. */
+/**
+ * La carte de l'aperçu (B1, K2–K5). Sans bannière servie : la mini-carte s'il me partage sa position, puis qui il est et
+ * où il en est — l'en-tête de la v2. Avec une bannière : elle fait l'en-tête, dans son cadre, l'avatar posé par-dessus ;
+ * la mini-carte suit le bloc jeu. Le bloc jeu ([LocalProfileGameSlot]) ne se pose que si le serveur le sert.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFacts, place: String?, me: GeoPoint?, nowMillis: Long) {
+private fun FriendPreviewCard(
+    friend: FriendRequestUser,
+    facts: FriendPreviewFacts,
+    place: String?,
+    me: GeoPoint?,
+    nowMillis: Long,
+    banner: FriendPreviewBanner? = null,
+) {
     val name = friend.shownName
     val signals = LocalFriendRowSignals.current
     val social = LocalSocialChrome.current
@@ -264,22 +302,29 @@ private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFac
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
     ) {
         val orbit = listening?.let { listeningOrbitText(it) }
-        facts.position?.let { position ->
-            PreviewMap(
-                friend = GeoPoint(position.latitude, position.longitude),
-                me = me.takeIf { facts.distanceMeters != null },
-                avatar = {
-                    FriendAvatar(
-                        name = name,
-                        imageUrl = friend.avatar,
-                        containerColor = containerColor,
-                        presence = null,
-                        decorRing = decorRing,
-                        listening = orbit,
-                        reservesOrbitRoom = false,
-                    )
-                },
-            )
+        val map: @Composable () -> Unit = {
+            facts.position?.let { position ->
+                PreviewMap(
+                    friend = GeoPoint(position.latitude, position.longitude),
+                    me = me.takeIf { facts.distanceMeters != null },
+                    avatar = {
+                        FriendAvatar(
+                            name = name,
+                            imageUrl = friend.avatar,
+                            containerColor = containerColor,
+                            presence = null,
+                            decorRing = decorRing,
+                            listening = orbit,
+                            reservesOrbitRoom = false,
+                        )
+                    },
+                )
+            }
+        }
+        if (banner != null) {
+            FriendPreviewBannerHeader(banner = banner, accentHex = DynamicColorGenerator.colorForName(friend.id.ifBlank { name }))
+        } else {
+            map()
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             FriendAvatar(
@@ -287,6 +332,7 @@ private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFac
                 imageUrl = friend.avatar,
                 containerColor = containerColor,
                 presence = presence,
+                modifier = if (banner != null) Modifier.offset(y = -BANNER_AVATAR_OVERLAP) else Modifier,
                 context = PREVIEW_AVATAR,
                 level = facts.circle,
                 decorRing = decorRing,
@@ -320,6 +366,8 @@ private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFac
                 PreviewDetailLine(facts = facts, place = place, nowMillis = nowMillis)
             }
         }
+        if (friend.id.isNotBlank()) LocalProfileGameSlot.current?.card?.invoke(friend.id, name)
+        if (banner != null) map()
         PreviewChips(
             facts = facts,
             blood = blood,
@@ -509,6 +557,9 @@ private fun actionLabel(action: FriendPreviewAction): String = when (action) {
     FriendPreviewAction.WRITE -> stringResource(R.string.location_map_write)
     FriendPreviewAction.CALL -> stringResource(R.string.location_map_call)
     FriendPreviewAction.CIRCLE -> stringResource(R.string.contacts_preview_circle)
+    FriendPreviewAction.ACCEPT -> stringResource(R.string.circles_requests_accept)
+    FriendPreviewAction.DECLINE -> stringResource(R.string.circles_requests_decline)
+    FriendPreviewAction.CANCEL -> stringResource(R.string.circles_requests_cancel)
     FriendPreviewAction.DIRECTIONS -> stringResource(R.string.location_map_directions)
     FriendPreviewAction.BATTERY -> stringResource(UiR.string.battery_ask)
     FriendPreviewAction.RENAME -> stringResource(R.string.contacts_rename_action)
@@ -520,6 +571,9 @@ private fun actionIcon(action: FriendPreviewAction) = when (action) {
     FriendPreviewAction.WRITE -> MeeshyIcons.Chat
     FriendPreviewAction.CALL -> MeeshyIcons.Call
     FriendPreviewAction.CIRCLE -> MeeshyIcons.Groups
+    FriendPreviewAction.ACCEPT -> MeeshyIcons.Check
+    FriendPreviewAction.DECLINE -> MeeshyIcons.Close
+    FriendPreviewAction.CANCEL -> MeeshyIcons.Undo
     FriendPreviewAction.DIRECTIONS -> MeeshyIcons.Directions
     FriendPreviewAction.BATTERY -> MeeshyIcons.Bolt
     FriendPreviewAction.RENAME -> MeeshyIcons.EditFilled
@@ -555,3 +609,6 @@ private val DASH = 6.dp
 private val OWN_DOT = 14.dp
 private val OWN_DOT_BORDER = 2.dp
 private const val DIVIDER_ALPHA = 0.25f
+
+/** De combien l'avatar remonte sur la bannière qui fait l'en-tête (K2). */
+private val BANNER_AVATAR_OVERLAP = 28.dp

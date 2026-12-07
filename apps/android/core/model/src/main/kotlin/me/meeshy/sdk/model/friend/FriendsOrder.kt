@@ -1,7 +1,10 @@
 package me.meeshy.sdk.model.friend
 
 import java.util.Locale
+import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.PresenceState
 import me.meeshy.sdk.model.game.GloryRank
+import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.relation.RelationLevel
 
 /** Un tri de la liste d'amis. [wire] est la valeur des vecteurs partagés, et celle gardée sur l'appareil. */
@@ -60,6 +63,20 @@ public data class FriendsOrderFacts(
     /** L'ami est EN LIGNE : l'état que la ligne affiche, pas la colonne brute. */
     val online: Boolean = false,
     val lastActiveAtMillis: Long? = null,
+)
+
+/**
+ * Ce que la loi lit d'un ami de la liste, SANS rien demander : le nom que sa ligne montre, la série de notre
+ * conversation directe et son cercle (les signaux de la liste), sa présence telle que la ligne l'affiche à [nowMillis]
+ * (le point vert, jamais la colonne brute). Le niveau, le rang et l'ancienneté viennent de la liste d'amis servie
+ * (`include=game`, `friendsSince`) : absents ici, leurs tris ne paraissent pas au menu.
+ */
+public fun FriendRequestUser.orderFacts(signals: FriendRowSignals, nowMillis: Long): FriendsOrderFacts = FriendsOrderFacts(
+    name = resolvedName.ifBlank { username.ifBlank { "?" } },
+    streakDays = signals.flameDays(id),
+    circle = signals.levelOf(id),
+    online = servedPresence()?.state(nowMillis) == PresenceState.ONLINE,
+    lastActiveAtMillis = isoToEpochMillisOrNull(lastActiveAt),
 )
 
 /** L'en-tête d'un groupe de la liste classée. [wire] est la valeur des vecteurs partagés. */

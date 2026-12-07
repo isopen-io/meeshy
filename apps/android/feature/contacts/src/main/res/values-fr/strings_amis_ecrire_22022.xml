@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="contacts_friends_photo_a11y">Envoyer une photo à %1$s</string>
-    <string name="contacts_friends_attach_action">Joindre un fichier</string>
+    <string name="contacts_friends_photo_a11y">Envoyer une photo ou un fichier à %1$s</string>
 </resources>

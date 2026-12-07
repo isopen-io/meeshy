@@ -1,7 +1,8 @@
 package me.meeshy.app.contacts
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,17 +42,19 @@ import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.requestedLevel
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.people.RequestAnswerPills
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.circles.tint
 import me.meeshy.ui.format.RelativeTimeLongText
 import me.meeshy.ui.format.rememberRelativeTimeLongStrings
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
-/** Cible tactile des deux boutons ronds d'une demande reçue. */
+/** Cible tactile du bouton rond d'une demande envoyée (« annuler »). */
 internal val RequestActionSize = 48.dp
 
 private const val NEUTRAL_ALPHA = 0.15f
@@ -62,8 +65,9 @@ internal const val REQUEST_ROW_TAG = "friends.request.row."
 /**
  * Une demande REÇUE (iso `FriendRequestRow` iOS, #22108), en ligne plate comme celle d'un ami : avatar
  * dans le contour qu'elle a équipé, nom, @identifiant, message de la demande (2 lignes) ou
- * l'intention par défaut, ancienneté relative longue, et deux boutons ronds de 48 dp — croix neutre (refuser) puis
- * coche verte (accepter).
+ * l'intention par défaut, ancienneté relative longue, et, sous le texte, ses deux réponses EN TOUTES LETTRES (vue Amis
+ * v3, O2) : « Refuser » en pastille douce puis « Accepter » en pastille principale ([RequestAnswerPills]).
+ * Un appui long, où que le doigt se pose, ouvre l'aperçu de la personne ([onPreview], K1).
  */
 @Composable
 internal fun ReceivedRequestRow(
@@ -72,6 +76,7 @@ internal fun ReceivedRequestRow(
     onDecline: () -> Unit,
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
+    onPreview: (() -> Unit)? = null,
 ) {
     val name = request.sender.displayLabel()
     RequestRowFrame(
@@ -85,23 +90,18 @@ internal fun ReceivedRequestRow(
         levelCaption = R.string.circles_requests_incoming,
         onOpenProfile = onOpenProfile,
         modifier = modifier,
-    ) {
-        RoundRequestAction(
-            icon = MeeshyIcons.Close,
-            description = stringResource(R.string.contacts_requests_reject_a11y, name),
-            background = Modifier.background(MeeshyTheme.tokens.textMuted.copy(alpha = NEUTRAL_ALPHA)),
-            tint = MeeshyTheme.tokens.textMuted,
-            onClick = onDecline,
-        )
-        Spacer(Modifier.width(8.dp))
-        RoundRequestAction(
-            icon = MeeshyIcons.Check,
-            description = stringResource(R.string.contacts_requests_accept_a11y, name),
-            background = Modifier.background(MeeshyPalette.Success.copy(alpha = NEUTRAL_ALPHA)),
-            tint = MeeshyPalette.Success,
-            onClick = onAccept,
-        )
-    }
+        onPreview = onPreview,
+        below = {
+            RequestAnswerPills(
+                acceptLabel = stringResource(R.string.circles_requests_accept),
+                declineLabel = stringResource(R.string.circles_requests_decline),
+                acceptDescription = stringResource(R.string.contacts_requests_accept_a11y, name),
+                declineDescription = stringResource(R.string.contacts_requests_reject_a11y, name),
+                onAccept = onAccept,
+                onDecline = onDecline,
+            )
+        },
+    )
 }
 
 /**
@@ -114,6 +114,7 @@ internal fun SentRequestRow(
     onCancel: () -> Unit,
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
+    onPreview: (() -> Unit)? = null,
 ) {
     val name = request.receiver.displayLabel()
     RequestRowFrame(
@@ -127,6 +128,7 @@ internal fun SentRequestRow(
         levelCaption = R.string.circles_requests_outgoing,
         onOpenProfile = onOpenProfile,
         modifier = modifier,
+        onPreview = onPreview,
     ) {
         RoundRequestAction(
             icon = MeeshyIcons.Close,
@@ -157,6 +159,11 @@ private fun RoundRequestAction(
     }
 }
 
+/**
+ * Le cadre d'une ligne de demande : la ligne entière ouvre le profil, un appui long ouvre l'aperçu ([onPreview]) — y
+ * compris tenu sur un de ses boutons ([PreviewOnLongPress]). [actions] se pose au bout de la ligne, [below] sous le texte.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RequestRowFrame(
     requestId: String,
@@ -169,7 +176,9 @@ private fun RequestRowFrame(
     levelCaption: Int,
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
-    actions: @Composable () -> Unit,
+    onPreview: (() -> Unit)? = null,
+    below: (@Composable () -> Unit)? = null,
+    actions: @Composable () -> Unit = {},
 ) {
     val age = requestAge(createdAt)
     val accent = remember(userId, name) {
@@ -177,11 +186,23 @@ private fun RequestRowFrame(
     }
     val ring = remember(user) { user?.avatarRing }
     val presence = rememberPresence(userId, user?.servedPresence())
+    val previewLabel = stringResource(R.string.contacts_preview_a11y)
+    val haptics = rememberMeeshyHaptics()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .testTag(REQUEST_ROW_TAG + requestId)
-            .clickable(enabled = userId.isNotBlank(), onClick = onOpenProfile)
+            .combinedClickable(
+                enabled = userId.isNotBlank(),
+                onLongClickLabel = previewLabel.takeIf { onPreview != null },
+                onLongClick = onPreview?.let { preview ->
+                    {
+                        haptics.medium()
+                        preview()
+                    }
+                },
+                onClick = onOpenProfile,
+            )
             .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -231,10 +252,15 @@ private fun RequestRowFrame(
                     maxLines = 1,
                 )
             }
+            below?.let { answers ->
+                PreviewOnLongPress(onPreview = onPreview, modifier = Modifier.padding(top = 4.dp)) { answers() }
+            }
         }
         Spacer(Modifier.width(12.dp))
-        Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            actions()
+        PreviewOnLongPress(onPreview = onPreview) {
+            Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                actions()
+            }
         }
     }
 }

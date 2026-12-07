@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        { "androidName": "contacts_order_label", "status": "android-only" },
+        { "androidName": "contacts_order_chip_a11y", "status": "android-only" },
+        { "androidName": "contacts_order_alphabet", "status": "android-only" },
+        { "androidName": "contacts_order_streak", "status": "android-only" },
+        { "androidName": "contacts_order_level", "status": "android-only" },
+        { "androidName": "contacts_order_rank", "status": "android-only" },
+        { "androidName": "contacts_order_seniority", "status": "android-only" },
+        { "androidName": "contacts_order_circle", "status": "android-only" },
+        { "androidName": "contacts_order_activity", "status": "android-only" },
+        { "androidName": "contacts_order_reverse", "status": "android-only" },
+        { "androidName": "contacts_filters_label", "status": "android-only" },
+        { "androidName": "contacts_filter_close", "status": "android-only" },
+        { "androidName": "contacts_filter_acquaintances", "status": "android-only" }
+      ]
+    }
+  }
+}

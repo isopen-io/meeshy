@@ -1,8 +1,12 @@
 package me.meeshy.app.contacts
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.ui.theme.MeeshyTheme
@@ -51,14 +55,45 @@ class ContactsListTabTest {
     }
 
     @Test
-    fun `my friends no longer carries the online and offline filters, presence stays on the rows`() {
+    fun `my friends filters by presence in one kit row, the old counted pills stay gone (v3 M1)`() {
         show(ContactsListUiState(friends = listOf(friend("a", true), friend("b", false))))
 
+        compose.onNodeWithTag(FriendsOrderTags.FILTERS).assertExists()
+        compose.onNodeWithContentDescription("Online, 1").assertExists()
         compose.onNodeWithText("Online (1)").assertDoesNotExist()
         compose.onNodeWithText("Offline (1)").assertDoesNotExist()
         compose.onNodeWithText("All (2)").assertDoesNotExist()
         compose.onNodeWithText("a").assertExists()
         compose.onNodeWithText("b").assertExists()
+    }
+
+    @Test
+    fun `my friends opens on Classer, which reads its current sort (v3 L1, L5)`() {
+        show(ContactsListUiState(friends = listOf(friend("a", false), friend("b", false))))
+
+        compose.onNodeWithTag(FriendsOrderTags.ROW).assertExists()
+        compose.onNodeWithContentDescription("Sort: Alphabet").assertExists()
+        compose.onNodeWithTag(FriendsOrderTags.FILTERS).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the online filter keeps only the friends who are online (v3 M1)`() {
+        show(ContactsListUiState(friends = listOf(friend("a", true), friend("b", false))))
+
+        compose.onNodeWithContentDescription("Online, 1").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("a").assertExists()
+        compose.onNodeWithText("b").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a search keeps the served order, without Classer nor filters (v3 L4)`() {
+        show(ContactsListUiState(friends = listOf(friend("alice", true), friend("bob", false)), query = "ali"))
+
+        compose.onNodeWithTag(FriendsOrderTags.ROW).assertDoesNotExist()
+        compose.onNodeWithTag(FriendsOrderTags.FILTERS).assertDoesNotExist()
+        compose.onNodeWithText("alice").assertExists()
     }
 
     @Test

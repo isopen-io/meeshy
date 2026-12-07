@@ -1,15 +1,21 @@
 package me.meeshy.ui.component
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.friend.ConnectionActionRender
+import me.meeshy.ui.component.people.RequestAnswerPillsTags
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -26,7 +32,7 @@ class ConnectionActionChipTest {
 
     private val calls = mutableListOf<String>()
 
-    private fun show(render: ConnectionActionRender) {
+    private fun show(render: ConnectionActionRender, labelledAnswers: Boolean = false) {
         compose.setContent {
             MeeshyTheme {
                 ConnectionActionChip(
@@ -37,6 +43,7 @@ class ConnectionActionChipTest {
                     onAccept = { calls += "accept" },
                     onDecline = { calls += "decline" },
                     onCancel = { calls += "cancel" },
+                    labelledAnswers = labelledAnswers,
                 )
             }
         }
@@ -97,6 +104,32 @@ class ConnectionActionChipTest {
         compose.onNodeWithContentDescription("Accept — Alice")
             .assertHeightIsAtLeast(44.dp).assertWidthIsAtLeast(44.dp).performClick()
         assertThat(calls).containsExactly("decline", "accept").inOrder()
+    }
+
+    @Test
+    fun `a received request answered in full words renders two labelled buttons, read by their sentence (vue Amis v3 O2)`() {
+        show(ConnectionActionRender.AcceptDecline("r1"), labelledAnswers = true)
+
+        compose.onNodeWithText("Decline").assertIsDisplayed()
+        compose.onNodeWithText("Accept").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Decline — Alice")
+            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
+        compose.onNodeWithContentDescription("Accept — Alice")
+            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
+        assertThat(calls).containsExactly("decline", "accept").inOrder()
+    }
+
+    @Test
+    fun `the two labelled answers act from the accessibility action too, Decline before Accept (vue Amis v3 O2)`() {
+        show(ConnectionActionRender.AcceptDecline("r1"), labelledAnswers = true)
+
+        val decline = compose.onNodeWithTag(RequestAnswerPillsTags.DECLINE)
+        val accept = compose.onNodeWithTag(RequestAnswerPillsTags.ACCEPT)
+        assertThat(decline.getBoundsInRoot().left).isLessThan(accept.getBoundsInRoot().left)
+        accept.performSemanticsAction(SemanticsActions.OnClick)
+        decline.performSemanticsAction(SemanticsActions.OnClick)
+
+        assertThat(calls).containsExactly("accept", "decline").inOrder()
     }
 
     @Test

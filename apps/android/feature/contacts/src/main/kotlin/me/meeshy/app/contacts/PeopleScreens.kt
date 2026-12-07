@@ -88,11 +88,21 @@ fun MyFriendsScreen(
     }
 }
 
-/** « Mes cercles » (V3) : l'écran des cercles réemployé ; « Trouver des contacts » rend la vue Amis par [onFindContacts]. */
+/**
+ * « Mes cercles » (V3) : l'écran des cercles réemployé ; « Trouver des contacts » rend la vue Amis par [onFindContacts].
+ * [onOpenProfile] et [onOpenConversation] donnent leurs gestes à l'aperçu d'une personne d'un cercle (vue Amis v3, K1).
+ */
 @Composable
-fun MyCirclesScreen(onBack: () -> Unit, onFindContacts: () -> Unit) {
+fun MyCirclesScreen(
+    onBack: () -> Unit,
+    onFindContacts: () -> Unit,
+    onOpenProfile: ((userId: String) -> Unit)? = null,
+    onOpenConversation: ((conversationId: String) -> Unit)? = null,
+) {
     PeopleScreenScaffold(title = stringResource(R.string.contacts_my_circles_title), onBack = onBack) { modifier ->
-        Box(modifier = modifier) { CirclesTab(onFindContacts = onFindContacts) }
+        Box(modifier = modifier) {
+            CirclesTab(onFindContacts = onFindContacts, onOpenProfile = onOpenProfile, onOpenConversation = onOpenConversation)
+        }
     }
 }
 

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_order_label">Ordina</string>
+    <string name="contacts_order_chip_a11y">Ordina: %1$s</string>
+    <string name="contacts_order_alphabet">Alfabeto</string>
+    <string name="contacts_order_streak">Serie</string>
+    <string name="contacts_order_level">Livello</string>
+    <string name="contacts_order_rank">Rango</string>
+    <string name="contacts_order_seniority">Anzianità</string>
+    <string name="contacts_order_circle">Cerchia</string>
+    <string name="contacts_order_activity">Attività recente</string>
+    <string name="contacts_order_reverse">Inverti l\'ordine</string>
+    <string name="contacts_filters_label">Filtri</string>
+    <string name="contacts_filter_close">Stretti</string>
+    <string name="contacts_filter_acquaintances">Conoscenti</string>
+</resources>

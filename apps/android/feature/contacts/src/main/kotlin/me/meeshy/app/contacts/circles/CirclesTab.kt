@@ -23,10 +23,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,9 +41,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.meeshy.app.contacts.FriendPreviewGestures
+import me.meeshy.app.contacts.FriendPreviewHost
+import me.meeshy.app.contacts.LocalFriendRowSignals
+import me.meeshy.app.contacts.PreviewSubject
 import me.meeshy.app.contacts.SectionRailRow
+import me.meeshy.app.contacts.SuggestionWriteViewModel
+import me.meeshy.app.contacts.circlePreviewSubject
 import me.meeshy.app.contacts.rememberSectionRail
 import me.meeshy.feature.contacts.R
+import me.meeshy.sdk.model.friend.FriendPreviewRelation
+import me.meeshy.sdk.model.friend.FriendRowSignals
 import me.meeshy.sdk.model.rail.SectionRailState
 import me.meeshy.sdk.model.relation.CircleSection
 import me.meeshy.sdk.model.relation.RelationLink
@@ -65,10 +75,18 @@ import me.meeshy.ui.theme.MeeshyTheme
 fun CirclesTab(
     onFindContacts: () -> Unit,
     viewModel: CirclesViewModel = hiltViewModel(),
+    onOpenProfile: ((userId: String) -> Unit)? = null,
+    onOpenConversation: ((conversationId: String) -> Unit)? = null,
+    writeViewModel: SuggestionWriteViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ritual by viewModel.ritual.collectAsStateWithLifecycle()
     var opened by remember { mutableStateOf<RelationLink?>(null) }
+    // L'aperçu d'une personne d'un cercle au long press (vue Amis v3, K1) : la même carte que dans la vue Amis.
+    var previewing by remember { mutableStateOf<PreviewSubject?>(null) }
+    val openConversation by rememberUpdatedState(onOpenConversation)
+    LaunchedEffect(writeViewModel) { writeViewModel.opened.collect { openConversation?.invoke(it) } }
+    val signals = remember(state.visibleLinks) { FriendRowSignals(levels = FriendRowSignals.levelsOf(state.visibleLinks)) }
 
     LaunchedEffect(Unit) { viewModel.load() }
 
@@ -88,9 +106,25 @@ fun CirclesTab(
                 action = null,
                 onAction = {},
             )
-            else -> CirclesRailAndList(state = state, viewModel = viewModel, onOpen = { opened = it })
+            else -> CirclesRailAndList(
+                state = state,
+                viewModel = viewModel,
+                onOpen = { opened = it },
+                onPreview = { link -> previewing = circlePreviewSubject(link, state.people[link.userId]) },
+            )
         }
         ConnectionFeedbackHost(feedback = viewModel.feedback)
+        CompositionLocalProvider(LocalFriendRowSignals provides signals) {
+            FriendPreviewHost(
+                friend = previewing?.person,
+                relation = previewing?.relation ?: FriendPreviewRelation.FRIEND,
+                gestures = FriendPreviewGestures(
+                    onOpenProfile = onOpenProfile,
+                    onWrite = if (onOpenConversation != null) ({ id: String -> writeViewModel.write(id) }) else null,
+                ),
+                onDismiss = { previewing = null },
+            )
+        }
     }
 
     opened?.let { link ->
@@ -113,6 +147,7 @@ private fun CirclesRailAndList(
     state: CirclesUiState,
     viewModel: CirclesViewModel,
     onOpen: (RelationLink) -> Unit,
+    onPreview: (RelationLink) -> Unit,
 ) {
     val rail = rememberSectionRail(CirclesRail.sections(state), isSearching = false)
     Column(modifier = Modifier.fillMaxSize()) {
@@ -122,7 +157,7 @@ private fun CirclesRailAndList(
             onRefresh = { viewModel.load(forceNetwork = true) },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
-            CirclesList(state = state, rail = rail.state, viewModel = viewModel, onOpen = onOpen)
+            CirclesList(state = state, rail = rail.state, viewModel = viewModel, onOpen = onOpen, onPreview = onPreview)
         }
     }
 }
@@ -141,6 +176,7 @@ private fun CirclesList(
     rail: SectionRailState<String>,
     viewModel: CirclesViewModel,
     onOpen: (RelationLink) -> Unit,
+    onPreview: (RelationLink) -> Unit,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
         item(key = "banner") { Banner(state = state, onRetry = { viewModel.load(forceNetwork = true) }) }
@@ -198,6 +234,7 @@ private fun CirclesList(
                     onOpen = { onOpen(link) },
                     onRaise = { viewModel.requestRaise(link) },
                     modifier = Modifier.animateItem(),
+                    onPreview = { onPreview(link) },
                 )
             }
         }
