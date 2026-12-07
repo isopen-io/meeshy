@@ -114,7 +114,7 @@
         },
         {
           "catalog": "app",
-          "iosKey": "game.tier.etoile",
+          "iosKey": "action.favorite",
           "androidName": "chat_action_star",
           "status": "adopted"
         },
@@ -125,8 +125,22 @@
           "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "action.unfavorite",
           "androidName": "chat_action_unstar",
-          "status": "android-only"
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "message-detail.tab.views",
+          "androidName": "chat_action_views",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "action.more",
+          "androidName": "message_menu_more",
+          "status": "adopted"
         },
         {
           "androidName": "chat_attach_open",

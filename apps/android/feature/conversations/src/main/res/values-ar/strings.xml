@@ -13,7 +13,6 @@
     <string name="conversations_action_remove_favorite">إزالة المفضلة</string>
     <string name="conversations_favorite_set_content_description">تعيين التفاعل المفضل %1$s</string>
     <string name="conversations_tags_add_content_description">إضافة وسم</string>
-    <string name="conversations_action_move_to_category">نقل إلى فئة</string>
     <string name="conversations_category_search_hint">ابحث عن فئة أو أنشئ واحدة…</string>
     <string name="conversations_action_discard_draft">تجاهل المسودة</string>
     <string name="conversations_delete_for_all_confirm_message">سيتم إغلاق «%1$s» لجميع المشاركين. لن يتمكن أحد من الكتابة بعد الآن.</string>
@@ -94,4 +93,7 @@
     <string name="shareLink_detail_usesUnlimited">%1$d / غير محدود</string>
     <string name="share_links_copy_a11y">نسخ الرابط</string>
     <string name="conversations_badge_locked">مقفل</string>
+    <string name="conversations_action_mute">كتم</string>
+    <string name="conversations_action_unmute">إعادة تفعيل الإشعارات</string>
+    <string name="conversations_action_move_to_category">نقل إلى...</string>
 </resources>

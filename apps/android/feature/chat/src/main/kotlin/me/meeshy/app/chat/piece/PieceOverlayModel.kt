@@ -3,6 +3,7 @@ package me.meeshy.app.chat.piece
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.MessageExitOffer
+import me.meeshy.sdk.model.MimeTypeResolver
 import me.meeshy.sdk.model.ObjectIdGuard
 import me.meeshy.sdk.model.exitOffer
 import me.meeshy.sdk.model.piece.MessagePieceTarget
@@ -116,5 +117,24 @@ internal data class PieceOverlayModel(
 
         private fun ratioOf(width: Int?, height: Int?): Float =
             if (width != null && height != null && width > 0 && height > 0) width.toFloat() / height else 1f
+    }
+}
+
+/**
+ * Où « Enregistrer » range une pièce (iOS : une photo ou une vidéo part dans Photos). Une pièce chargée va dans la
+ * galerie ; une pièce protégée ou sans adresse garde le téléchargement du fichier.
+ */
+internal sealed interface PieceSaveRoute {
+    data class Gallery(val url: String, val isVideo: Boolean) : PieceSaveRoute {
+        /** Le type sous lequel la galerie range une vidéo ; `null` pour une photo, qu'elle reconnaît d'elle-même. */
+        val mimeHint: String? get() = if (isVideo) MimeTypeResolver.resolve(null, url) else null
+    }
+    data object Download : PieceSaveRoute
+
+    companion object {
+        fun of(page: PiecePage): PieceSaveRoute {
+            val url = page.url ?: return Download
+            return if (page.isProtected) Download else Gallery(url, page.isVideo)
+        }
     }
 }
