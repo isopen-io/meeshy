@@ -10,8 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.CheckCircle
@@ -188,12 +186,12 @@ internal fun MessageActionsSheet(
                 onClick = onPin,
             )
             MessageAction.Star -> OverlayRowSpec(
-                icon = Icons.Filled.BookmarkBorder,
+                icon = MeeshyIcons.Star,
                 label = stringResource(R.string.chat_action_star),
                 onClick = onStar,
             )
             MessageAction.Unstar -> OverlayRowSpec(
-                icon = Icons.Filled.Bookmark,
+                icon = MeeshyIcons.StarSlash,
                 label = stringResource(R.string.chat_action_unstar),
                 onClick = onStar,
             )

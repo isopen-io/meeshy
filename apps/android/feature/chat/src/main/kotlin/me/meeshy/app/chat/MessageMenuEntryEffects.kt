@@ -3,17 +3,20 @@ package me.meeshy.app.chat
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
+import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.launch
+import me.meeshy.app.chat.share.ShareToastViewModel
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.MimeTypeResolver
+import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.viewer.GalleryImageSaver
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 
 /** The gallery source of the bubble's ONLY photo or video: its address and the type the gallery files it under. */
 internal data class GallerySource(val url: String, val mimeHint: String?)
@@ -27,26 +30,43 @@ internal val BubbleContent.onlyGallerySource: GallerySource?
         return GallerySource(url, MimeTypeResolver.resolve(null, video.name ?: url))
     }
 
+/** Ce qu'« Enregistrer » dit une fois fini (iOS `MediaSaveFlowHost`) : le toast du kit, succès ou erreur, jamais un toast système. */
+internal data class SaveMediaFeedback(@StringRes val message: Int, val kind: FeedbackToastKind) {
+    companion object {
+        fun of(saved: Boolean): SaveMediaFeedback =
+            if (saved) SaveMediaFeedback(R.string.image_saved_to_gallery, FeedbackToastKind.SUCCESS)
+            else SaveMediaFeedback(R.string.image_save_failed, FeedbackToastKind.ERROR)
+    }
+}
+
 /**
  * « Enregistrer » (iOS `.saveMedia`) : la seule photo ou vidéo du message part dans la galerie par [GalleryImageSaver],
- * hors de la feuille d'actions qui se referme ; le résultat se dit par un toast, comme la visionneuse.
+ * hors de la feuille d'actions qui se referme ; le résultat se dit par le toast du kit et son haptique, comme iOS.
  */
 @Composable
 internal fun rememberSaveMessageMedia(): (BubbleContent) -> Unit {
+    val saveToGallery = rememberSaveToGallery()
+    return remember(saveToGallery) { { bubble -> saveToGallery(bubble.onlyGallerySource) } }
+}
+
+/** Range [GallerySource] dans la galerie et le dit par le toast du kit et son haptique ; `null` : un échec, dit de même. */
+@Composable
+internal fun rememberSaveToGallery(): (GallerySource?) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val saved = stringResource(R.string.image_saved_to_gallery)
-    val failed = stringResource(R.string.image_save_failed)
-    return remember(context, scope, saved, failed) {
-        { bubble ->
-            val source = bubble.onlyGallerySource
+    val toasts: ShareToastViewModel = hiltViewModel()
+    val haptics = rememberMeeshyHaptics()
+    return remember(context, scope, toasts, haptics) {
+        val announce = { saved: Boolean ->
+            val feedback = SaveMediaFeedback.of(saved)
+            if (saved) haptics.success() else haptics.error()
+            toasts.show(context.getString(feedback.message), feedback.kind)
+        }
+        { source ->
             if (source == null || !GalleryImageSaver.isSupported) {
-                Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
+                announce(false)
             } else {
-                scope.launch {
-                    val result = GalleryImageSaver.save(context, source.url, source.mimeHint)
-                    Toast.makeText(context, if (result.isSuccess) saved else failed, Toast.LENGTH_SHORT).show()
-                }
+                scope.launch { announce(GalleryImageSaver.save(context, source.url, source.mimeHint).isSuccess) }
             }
         }
     }
