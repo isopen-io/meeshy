@@ -37,11 +37,13 @@
     <string name="chat_action_save_media">Speichern</string>
     <string name="chat_action_share">Teilen</string>
     <string name="chat_action_share_file">Teilen</string>
-    <string name="chat_action_star">Stern</string>
+    <string name="chat_action_star">Favorit</string>
     <string name="chat_action_thread">Diskussion</string>
     <string name="chat_action_transcription">Transkription</string>
     <string name="chat_action_translate">Übersetzen</string>
     <string name="chat_action_unpin">Lösen</string>
+    <string name="chat_action_unstar">Aus Favoriten entfernen</string>
+    <string name="chat_action_views">Wer es gesehen hat</string>
     <string name="chat_back">Zurück</string>
     <string name="chat_call_audio">Audioanruf</string>
     <string name="chat_call_rejoin">Beitreten</string>
@@ -594,6 +596,7 @@
     <string name="message_detail_views_read_all">Von allen gelesen</string>
     <string name="message_detail_views_read_empty">Niemand hat diese Nachricht gelesen</string>
     <string name="message_detail_views_sent">Gesendet</string>
+    <string name="message_menu_more">Mehr…</string>
     <string name="message_translation_e2ee_serverRefused">Ende-zu-Ende-verschlüsselt: auf deinem Gerät übersetzt, nie vom Server.</string>
     <string name="participant_profile_capabilities">In dieser Unterhaltung</string>
     <string name="participant_profile_entry_link_expires">Läuft ab am</string>

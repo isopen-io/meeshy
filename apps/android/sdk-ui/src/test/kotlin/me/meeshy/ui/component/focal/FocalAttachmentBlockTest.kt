@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -88,5 +89,36 @@ class FocalAttachmentBlockTest {
         compose.onAllNodesWithContentDescription("Image")[0].performClick()
         assertThat(opened).isEqualTo(1)
         assertThat(reacted).isEmpty()
+    }
+
+    @Test
+    fun `l'appui long d'une photo ouvre son menu au lieu du plein ecran, comme iOS`() {
+        var opened = 0
+        val longPressed = mutableListOf<Int>()
+        show(listOf(image("a")), BubbleCallbacks(onImageClick = { opened++ }, onImageLongClick = { longPressed += it }))
+        compose.onAllNodesWithContentDescription("Image")[0].performTouchInput { longClick() }
+        assertThat(longPressed).containsExactly(0)
+        assertThat(opened).isEqualTo(0)
+    }
+
+    @Test
+    fun `l'appui long d'une photo parmi d'autres vise la sienne meme quand la case reagit au double tap`() {
+        val longPressed = mutableListOf<Int>()
+        show(
+            listOf(image("a"), image("b")),
+            BubbleCallbacks(onImageClick = {}, onImageLongClick = { longPressed += it }, onReactToAttachment = {}),
+        )
+        compose.onAllNodesWithContentDescription("Image")[1].performTouchInput { longClick() }
+        assertThat(longPressed).containsExactly(1)
+    }
+
+    @Test
+    fun `sans appui long de piece, l'appui long d'une case rend la main au menu du message`() {
+        var opened = 0
+        var messageMenu = 0
+        show(listOf(image("a")), BubbleCallbacks(onImageClick = { opened++ }, onLongPress = { messageMenu++ }))
+        compose.onAllNodesWithContentDescription("Image")[0].performTouchInput { longClick() }
+        assertThat(messageMenu).isEqualTo(1)
+        assertThat(opened).isEqualTo(0)
     }
 }

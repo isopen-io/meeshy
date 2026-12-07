@@ -14,6 +14,7 @@ const ptVerifyEmail = {
   'verifyEmail.error.invalid': 'Código inválido ou expirado',
   'verifyEmail.error.offline': 'Sem ligação. Verifique a sua rede e tente novamente.',
   'verifyEmail.error.rateLimited': 'Demasiadas tentativas — tente novamente dentro de alguns minutos.',
+  'verifyEmail.error.generic': 'Falha na verificação — tente novamente em instantes. ({code})',
   'verifyEmail.link.checking': 'A verificar o link…',
   'verifyEmail.proven': 'Endereço confirmado ✓ — digite o código recebido para entrar aqui.',
   'emailSent.codeOrLink': 'Introduza o código de 6 dígitos recebido em {email} ou abra o link do mesmo e-mail.',

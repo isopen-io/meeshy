@@ -234,5 +234,22 @@ export function dayLabel(iso: Clock, options: DayLabelOptions): string {
 /** L'heure d'une bulle — libellé d'INTERFACE (#10817) : elle suit la langue
  * d'interface, jamais un « fr-FR » figé ni la langue du contenu. */
 export function time(iso: Clock, language: string = currentInterfaceLanguage()): string {
-  return new Date(iso).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' });
+  return timeFormatterFor(language).format(new Date(iso));
+}
+
+/**
+ * UN FORMATEUR PAR LANGUE, JAMAIS UN PAR RANGÉE (#22414) — chaque rangée du fil
+ * lit son heure à chaque rendu, et `toLocaleTimeString(langue, options)`
+ * construit un `Intl.DateTimeFormat` neuf à chaque appel : c'était presque tout
+ * le coût d'une rangée quand le fil se re-rend pendant la frappe. Les langues
+ * d'interface sont sept ; la table reste donc petite.
+ */
+const timeFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function timeFormatterFor(language: string): Intl.DateTimeFormat {
+  const known = timeFormatters.get(language);
+  if (known !== undefined) return known;
+  const formatter = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' });
+  timeFormatters.set(language, formatter);
+  return formatter;
 }

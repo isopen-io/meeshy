@@ -3192,3 +3192,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   de fichiers, dette `any` : verts.
 - Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (un arrêt n'est notifié que pour un
   Bring qui a sonné) ou #14475.
+
+## 2026-12-06 — réveil de 23 h 13 UTC : le Bring et le talkie marchent quand la limitation est coupée en développement (#14475)
+
+- Reprise : PR #22461 (#14474) fusionnée par le porteur. #19682, #18351 et #19419 attendent toujours une décision du
+  porteur : lot pris, #14475 (contre-audit du Bring, m8), qu'aucune branche n'écrivait (`lot-libre.mjs` : LIBRE).
+- Constat : `RateLimiter.consume` rend `null` aussi bien quand `RATE_LIMIT_DISABLED=true` (hors production) que quand le
+  magasin est injoignable. Le Bring lisait ce `null` comme une panne (503, bouton masqué), le talkie aussi
+  (`TALKIE_UNAVAILABLE`).
+- Lot (passerelle seule) : `bringQuotaOf` compte une limitation coupée comme illimitée (`remaining = perDay`, jamais
+  dépassé) ; `talkieStartRate` (extrait de `TalkieHandler`) laisse ouvrir. Les deux lisent `rateLimitDisabled()`, qui
+  ignore la coupure en production : là, le quota parle et une panne ferme toujours. Même discriminant que
+  `sharedLocationWithinRate` et `key-reservation-budget`.
+- Témoins : `bring-rate-limit-disabled-14475.test.ts` (7) — Bring disponible et qui sonne, aucun décompte coupé, quota
+  intact en production, talkie ouvert coupé / fermé sur panne / fermé en production / verdict transmis.
+- Gates : Bring, talkie, préférences (43 suites, 621 témoins) et `tsc` passerelle : verts.
+- Prochain lot : le jalon 2 dès que #19682 / #18351 sont tranchées ; sinon #14469 (l'arrêt n'est notifié que pour un
+  Bring qui a sonné) ou #22460.

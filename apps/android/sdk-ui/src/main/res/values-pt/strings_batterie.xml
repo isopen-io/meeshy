@@ -20,11 +20,11 @@
     <string name="battery_measured_ago">há %1$d min</string>
     <string name="battery_measured_now">Agora mesmo</string>
     <string name="battery_off">Celular provavelmente desligado</string>
-    <string name="battery_pull">Pedir uma leitura</string>
+    <string name="battery_pull">Carga da bateria</string>
     <string name="battery_pull_sent">Leitura pedida</string>
     <string name="battery_pull_episode_only">Pedida. O nível só aparece quando fica baixo.</string>
     <string name="battery_pull_too_soon">Já pedida. Tente de novo em alguns minutos.</string>
-    <string name="battery_pull_forbidden">Só um Sangue pode pedir uma leitura.</string>
+    <string name="battery_pull_forbidden">Só um Sangue pode perguntar isso.</string>
     <string name="battery_pull_unavailable">Pedido indisponível no momento.</string>
     <string name="battery_a11y">Bateria de %1$s: %2$d %%</string>
     <string name="battery_a11y_charging">Bateria de %1$s: %2$d %%, carregando</string>

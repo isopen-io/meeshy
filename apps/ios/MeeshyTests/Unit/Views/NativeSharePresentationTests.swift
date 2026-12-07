@@ -118,7 +118,7 @@ final class NativeSharePresentationTests: XCTestCase {
     // MARK: - Dead share path removed
 
     func test_conversationListView_dropsUncalledShareConversationLink() throws {
-        let source = try source(Self.conversationListView)
+        let source = try AppSourceGuard.unit(Self.conversationListView)
 
         XCTAssertFalse(
             source.contains("func shareConversationLink"),

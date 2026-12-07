@@ -3,6 +3,7 @@
  * `/users/me/avatar`, `/users/me/banner`. Extrait de `profile.ts` (#4284,
  * budget de taille) — la façade de ré-export vit là-bas.
  */
+import { bioWrittenFields } from '../../services/profile/bioTranslation';
 import { normalizeCityInput } from '@meeshy/shared/utils/profile-city';
 import { servedProfileAccentColor } from '@meeshy/shared/utils/profile-accent';
 import { announceProfileAccentToPartners } from './profile-accent';
@@ -190,7 +191,11 @@ export async function updateUserProfile(fastify: FastifyInstance) {
       // Le bon geste — `POST /users/me/change-email` / `/change-phone`
       // (`contact-change.ts`) — prouve la possession avant d'écrire quoi que
       // ce soit ; ne pas recréer ce raccourci ici.
-      if (body.bio !== undefined) updateData.bio = SecuritySanitizer.sanitizeText(body.bio);
+      if (body.bio !== undefined) {
+        updateData.bio = SecuritySanitizer.sanitizeText(body.bio);
+        // #19395 : la langue de la bio est détectée à l'écriture ; les traductions de l'ancienne bio sont écartées.
+        Object.assign(updateData, bioWrittenFields(updateData.bio));
+      }
       // #18862 : la ville DÉCLARÉE (texte brut, vide = effacement) et le cercle qui la lit
       // (`null` = elle seule). Le cercle est une valeur de l'échelle, déjà validée par Zod.
       if (body.city !== undefined) updateData.city = normalizeCityInput(body.city);

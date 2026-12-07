@@ -56,7 +56,8 @@ enum class BatteryPersonSurface { PERSON_FICHE, CONVERSATION_INFO, PROFILE }
  * La batterie d'une personne, à l'endroit où on la cherche (#14147), disposée comme iOS :
  * - partout : le détail de son état quand elle est en épisode (« il y a X min » vieillit chaque minute) ;
  * - fiche et profil de la personne : « Tu as la charge ? » pour un Sang (mon niveau part avec, sa réponse revient une
- *   fois — il remplace « Demander un relevé »), épisode servi ou non — sauf quand son téléphone
+ *   fois — il remplace le relevé « Charge de la batterie », ex « Demander un relevé »), épisode servi ou non
+ *   — sauf quand son téléphone
  *   est injoignable depuis plusieurs minutes (#20241) : il ne répondrait pas, la rangée ne se propose pas ;
  * - fiche : « Partager ma batterie avec X » dès Proche, et UNE proposition au Proche, case non cochée ;
  * - infos de conversation : ce que je reçois d'elle (tout, critique, SyncPill, rien).
