@@ -5,6 +5,7 @@ import { decodeFriendRequest, decodePerson, type FriendRequestRecord, type Perso
 import type { Relationship } from '@/lib/discover/view';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 
+import { FriendRequestRow, type RequestRowHandlers } from './friend-request-row';
 import {
   BlockedPersonRow,
   ConnectionAction,
@@ -13,8 +14,6 @@ import {
   FriendsSection,
   InviteCard,
   PersonResultRow,
-  ReceivedRequestRow,
-  SentRequestRow,
   SuggestionPersonRow,
   type ConnectionHandlers,
 } from './discover-parts';
@@ -34,6 +33,7 @@ beforeAll(async () => {
 const noop = () => undefined;
 const NOW = new Date('2026-09-13T12:00:00.000Z');
 const handlers: ConnectionHandlers = { onAdd: noop, onCancel: noop, onAccept: noop, onReject: noop };
+const rowHandlers: RequestRowHandlers = { onAccept: noop, onReject: noop, onCancel: noop };
 
 /** Une charge de passerelle qui PORTE la présence d'un inconnu — ce que la loi interdit de peindre. */
 const wirePerson = (overrides: Readonly<Record<string, unknown>> = {}) => ({
@@ -68,8 +68,8 @@ describe('aucune pastille de présence, même quand la charge en porte une', () 
   test('une personne de la recherche, une demande reçue, une envoyée, un bloqué : aucun point', () => {
     const rows = [
       renderToStaticMarkup(<PersonResultRow language="fr" person={ada} relationship={{ kind: 'none' }} handlers={handlers} onOpenProfile={noop} />),
-      renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request()} now={NOW} onAccept={noop} onReject={noop} />),
-      renderToStaticMarkup(<SentRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-ada', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson() })} now={NOW} onCancel={noop} />),
+      renderToStaticMarkup(<FriendRequestRow language="fr" request={request()} bucket="received" now={NOW} caption={null} handlers={rowHandlers} />),
+      renderToStaticMarkup(<FriendRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-ada', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson() })} bucket="sent" now={NOW} caption={null} handlers={rowHandlers} />),
       renderToStaticMarkup(<BlockedPersonRow language="fr" person={ada} onUnblock={noop} />),
     ];
     rows.forEach((html) => {
@@ -237,15 +237,15 @@ describe('la carte de verre des suggestions et des demandes (#21354)', () => {
     expect(html).not.toContain('data-person-marks');
   });
 
-  test('une demande reçue ou envoyée : le même verre, à l’accent de la personne, et rien que sa charge ne serve', () => {
-    const received = renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request()} now={NOW} onAccept={noop} onReject={noop} />);
+  test('une demande reçue ou envoyée : la ligne PLATE d’un ami, sans verre ni rien que sa charge ne serve (#22118)', () => {
+    const received = renderToStaticMarkup(<FriendRequestRow language="fr" request={request()} bucket="received" now={NOW} caption={null} handlers={rowHandlers} />);
     const sent = renderToStaticMarkup(
-      <SentRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-grace', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson({ id: 'u-grace', displayName: 'Grace Hopper' }) })} now={NOW} onCancel={noop} />,
+      <FriendRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-grace', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson({ id: 'u-grace', displayName: 'Grace Hopper' }) })} bucket="sent" now={NOW} caption={null} handlers={rowHandlers} />,
     );
     [received, sent].forEach((html) => {
-      expect(html).toMatch(/<li [^>]*data-friend-glass[^>]*class="friend-glass /);
-      expect(html).toContain('glass-tone glass glass-card friend-glass__pane');
-      expect(html).toMatch(/--friend-accent:#[0-9A-F]{6}/i);
+      expect(html).toMatch(/^<li [^>]*data-request=/);
+      expect(html).not.toContain('data-friend-glass');
+      expect(html).not.toContain('friend-glass__pane');
       expect(html).not.toContain('data-friend-banner');
       expect(html).not.toContain('data-person-marks');
       expect(html).not.toContain('data-presence');
@@ -255,18 +255,18 @@ describe('la carte de verre des suggestions et des demandes (#21354)', () => {
 
 describe('les lignes de demandes et de bloqués', () => {
   test('une demande reçue sans message ne redit pas l’intention (le panneau la porte), et porte son heure', () => {
-    const html = renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request()} now={NOW} onAccept={noop} onReject={noop} />);
+    const html = renderToStaticMarkup(<FriendRequestRow language="fr" request={request()} bucket="received" now={NOW} caption={null} handlers={rowHandlers} />);
     expect(html).not.toContain('Souhaite entrer en contact avec vous');
     expect(html).not.toContain('data-request-message');
     expect(html).toMatch(/datetime="2026-09-13T09:00:00.000Z"/i);
-    const withMessage = renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request({ message: 'On se connaît !' })} now={NOW} onAccept={noop} onReject={noop} />);
+    const withMessage = renderToStaticMarkup(<FriendRequestRow language="fr" request={request({ message: 'On se connaît !' })} bucket="received" now={NOW} caption={null} handlers={rowHandlers} />);
     expect(withMessage).toContain('On se connaît !');
     expect(withMessage).not.toContain('Souhaite entrer en contact');
   });
 
   test('une demande envoyée montre le DESTINATAIRE et son annulation nommée', () => {
     const sent = request({ senderId: 'u-me', receiverId: 'u-grace', sender: wirePerson({ id: 'u-me', displayName: 'Moi' }), receiver: wirePerson({ id: 'u-grace', displayName: 'Grace Hopper' }) });
-    const html = renderToStaticMarkup(<SentRequestRow language="fr" request={sent} now={NOW} onCancel={noop} />);
+    const html = renderToStaticMarkup(<FriendRequestRow language="fr" request={sent} bucket="sent" now={NOW} caption={null} handlers={rowHandlers} />);
     expect(html).toContain('Grace Hopper');
     expect(html).not.toContain('>Moi<');
     expect(html).toContain('aria-label="Annuler la demande envoyée à Grace Hopper"');

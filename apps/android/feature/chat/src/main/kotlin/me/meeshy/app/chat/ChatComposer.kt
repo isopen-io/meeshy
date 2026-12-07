@@ -212,17 +212,21 @@ internal fun ChatComposer(
     var cameraChooserOpen by remember { mutableStateOf(false) }
     me.meeshy.app.chat.camera.ComposerCameraPrewarm(offered = configuration.offers(ComposerCapability.CAMERA))
     val stickerSheet = LocalComposerStickerSheet.current
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, stickerSheet != null, onPollRequest != null) {
+    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
-            showCamera = true,
             showContact = guestAllowance.offersContactsAndPlaces,
             showLocation = onLocationRequest != null,
-            showEmoji = true,
-            showSticker = stickerSheet != null,
             showPoll = onPollRequest != null,
             configuration = configuration,
+        )
+    }
+    val drawerTabs = remember(ladderTiles, affordances, configuration) {
+        ComposerDrawerTabs.tabs(
+            recentMedia = (affordances.canSendImages || affordances.canSendVideos) && configuration.offers(ComposerCapability.PHOTO_LIBRARY),
+            emoji = affordances.canSendText && configuration.offers(ComposerCapability.EMOJI),
+            plusTiles = ladderTiles,
         )
     }
     val pickContactCard = rememberContactCardPicker(onCard = onPickFile)
@@ -342,7 +346,7 @@ internal fun ChatComposer(
                 minimized = false
                 cameraChooserOpen = true
             }
-            ComposerLaunch.Attachments -> if (ladderTiles.isNotEmpty() && !affordances.isReadOnly) {
+            ComposerLaunch.Attachments -> if (drawerTabs.isNotEmpty() && !affordances.isReadOnly) {
                 minimized = false
                 focusManager.clearFocus()
                 if (!dock.attachmentPanelOpen) dock.toggleAttachmentPanel()
@@ -560,7 +564,8 @@ internal fun ChatComposer(
                         }
                         ComposerInputRow(
                             isEditing = isEditing,
-                            hasAttachmentTiles = ladderTiles.isNotEmpty(),
+                            hasAttachmentTiles = drawerTabs.isNotEmpty(),
+                            attachmentCount = ComposerPlusBadge.count(pendingAttachmentCount),
                             attachmentTrayOpen = attachmentTrayOpen,
                             fieldValue = fieldValue,
                             showMic = showMic,
@@ -627,7 +632,7 @@ internal fun ChatComposer(
                         )
                     }
                 }
-                if (attachmentTrayOpen && ladderTiles.isNotEmpty() && !voice.isRecording && !affordances.isReadOnly) {
+                if (attachmentTrayOpen && drawerTabs.isNotEmpty() && !voice.isRecording && !affordances.isReadOnly) {
                     val recentStrip: @Composable () -> Unit = {
                         ComposerRecentMedia(
                             canCapture = canCapture,
@@ -650,28 +655,28 @@ internal fun ChatComposer(
                         )
                     }
                     ComposerPanelSlot(minHeight = dock.attachmentPanelHeight()) {
+                    // Le tiroir reste ouvert pendant qu'on choisit (#22110) : chaque tuile rend sa pièce au tiroir ouvert,
+                    // la poignée aussi ; seuls la poignée tirée vers le bas et le clavier le referment.
                     ComposerAttachmentTray(
+                        tabs = drawerTabs,
                         tiles = ladderTiles,
-                        recentMedia = recentStrip.takeIf { configuration.offers(ComposerCapability.PHOTO_LIBRARY) },
+                        recentMedia = recentStrip,
+                        emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
                         handle = {
                             ComposerPanelHandle(
-                                onOpenFullLibrary = { dock.closePanels(); openPhotos() },
+                                onOpenFullLibrary = { openPhotos() },
                                 onClose = { dock.closePanels() },
                             )
                         },
                         onTileClick = { kind ->
-                            dock.closePanels()
+                            interact()
                             when (kind) {
                                 AttachmentTileKind.Photo -> openPhotos()
                                 AttachmentTileKind.File ->
                                     if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
-                                AttachmentTileKind.Voice -> voice.request()
-                                AttachmentTileKind.Camera -> cameraChooserOpen = true
-                                AttachmentTileKind.Emoji -> dock.openEmojiPanel()
                                 AttachmentTileKind.Location -> onLocationRequest?.invoke()
                                 AttachmentTileKind.Contact -> pickContactCard()
                                 AttachmentTileKind.Poll -> onPollRequest?.invoke()
-                                AttachmentTileKind.Sticker -> openStickers?.invoke()
                             }
                         },
                     )

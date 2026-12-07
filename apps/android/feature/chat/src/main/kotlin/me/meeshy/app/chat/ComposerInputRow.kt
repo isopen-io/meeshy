@@ -13,6 +13,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.res.pluralStringResource
+import me.meeshy.ui.component.kit.MeeshyBadge
+import me.meeshy.ui.component.kit.MeeshyBadgeAnchor
+import me.meeshy.ui.component.kit.MeeshyBadgeContent
+import me.meeshy.ui.component.kit.MeeshyBadgeKind
+import me.meeshy.ui.component.kit.MeeshyBadgeSize
+import me.meeshy.ui.component.kit.MeeshyBadgeSurface
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -86,6 +93,7 @@ internal fun ComposerInputRow(
     onFocusChange: (Boolean) -> Unit = {},
     placeholder: String? = null,
     fieldModifier: Modifier = Modifier,
+    attachmentCount: Int = 0,
 ) {
     Row(
         modifier = Modifier
@@ -95,7 +103,13 @@ internal fun ComposerInputRow(
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
     ) {
         if (!isEditing && hasAttachmentTiles) {
-            ComposerAttachButton(trayOpen = attachmentTrayOpen, tint = iconTint, onClick = onToggleTray)
+            ComposerAttachButton(
+                trayOpen = attachmentTrayOpen,
+                tint = iconTint,
+                count = attachmentCount,
+                accentColor = accentColor,
+                onClick = onToggleTray,
+            )
         }
         ComposerInputCapsule(
             value = fieldValue,
@@ -132,7 +146,7 @@ internal fun ComposerInputRow(
  * chaque ouverture ; carrousel ouvert, il devient le clavier qui le referme.
  */
 @Composable
-private fun ComposerAttachButton(trayOpen: Boolean, tint: Color, onClick: () -> Unit) {
+private fun ComposerAttachButton(trayOpen: Boolean, tint: Color, count: Int, accentColor: Color, onClick: () -> Unit) {
     var turns by remember { mutableIntStateOf(0) }
     LaunchedEffect(trayOpen) { if (trayOpen) turns += 1 }
     val reduceMotion = LocalReduceMotion.current
@@ -141,19 +155,40 @@ private fun ComposerAttachButton(trayOpen: Boolean, tint: Color, onClick: () -> 
         animationSpec = spring(dampingRatio = 0.7f, stiffness = MeeshyMotion.stiffnessForResponse(0.3f)),
         label = "composer-attach-rotation",
     )
-    val label = stringResource(if (trayOpen) R.string.composer_show_keyboard else R.string.chat_attach_open)
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .composerInnerGlass(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
+    val action = stringResource(if (trayOpen) R.string.composer_show_keyboard else R.string.chat_attach_open)
+    val label = if (count > 0) {
+        "$action, ${pluralStringResource(R.plurals.composer_plus_badge_count, count, count)}"
+    } else {
+        action
+    }
+    // Le (+) porte le nombre de pièces jointes (#22110, iOS `ComposerPlusBadgeView`) : la pastille du kit en coin.
+    MeeshyBadgeAnchor(
+        cutout = Color.Transparent,
+        badge = {
+            if (count > 0) {
+                MeeshyBadge(
+                    MeeshyBadgeContent.Count(count),
+                    surface = MeeshyBadgeSurface.Solid,
+                    kind = MeeshyBadgeKind.Accent,
+                    tint = accentColor,
+                    size = MeeshyBadgeSize.S18,
+                )
+            }
+        },
     ) {
-        if (trayOpen) {
-            Icon(Icons.Filled.Keyboard, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
-        } else {
-            Icon(MeeshyIcons.Add, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp).rotate(rotation))
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .composerInnerGlass(CircleShape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (trayOpen) {
+                Icon(Icons.Filled.Keyboard, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+            } else {
+                Icon(MeeshyIcons.Add, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp).rotate(rotation))
+            }
         }
     }
 }

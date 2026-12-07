@@ -139,8 +139,6 @@ describe('la tuile caméra du panneau suit la barre', () => {
         onPickFile={() => undefined}
         onRequestLocation={() => undefined}
         onRequestEmoji={() => undefined}
-        onStartVoice={() => undefined}
-        canRecord
         canLocate
       />,
     );
