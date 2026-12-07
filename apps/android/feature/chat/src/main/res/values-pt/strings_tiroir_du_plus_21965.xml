@@ -6,6 +6,7 @@
     <string name="composer_drawer_tabs">Abas da gaveta</string>
     <plurals name="composer_plus_badge_count">
         <item quantity="one">%1$d anexo</item>
+        <item quantity="many">%1$d anexos</item>
         <item quantity="other">%1$d anexos</item>
     </plurals>
 </resources>

@@ -6,6 +6,7 @@
     <string name="composer_drawer_tabs">Onglets du tiroir</string>
     <plurals name="composer_plus_badge_count">
         <item quantity="one">%1$d jointe</item>
+        <item quantity="many">%1$d jointes</item>
         <item quantity="other">%1$d jointes</item>
     </plurals>
 </resources>

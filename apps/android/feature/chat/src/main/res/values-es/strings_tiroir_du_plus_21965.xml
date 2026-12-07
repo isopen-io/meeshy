@@ -6,6 +6,7 @@
     <string name="composer_drawer_tabs">Pestañas del cajón</string>
     <plurals name="composer_plus_badge_count">
         <item quantity="one">%1$d adjunto</item>
+        <item quantity="many">%1$d adjuntos</item>
         <item quantity="other">%1$d adjuntos</item>
     </plurals>
 </resources>
