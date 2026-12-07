@@ -120,6 +120,8 @@ final class FeedPostCardCarouselGuardTests: XCTestCase {
         let card = try source("Meeshy/Features/Main/Views/FeedPostCard.swift")
             + source("Meeshy/Features/Main/Views/FeedPostCard+Media.swift")
             + source("Meeshy/Features/Main/Views/FeedPostCard+Header.swift")
+            + source("Meeshy/Features/Main/Views/FeedPostCard+Prism.swift")
+            + source("Meeshy/Features/Main/Views/FeedPostCard+Scene.swift")
 
         for leak in ["carouselIndex", "@State var index", "@State private var index",
                      "currentSlide", "mediaIndex"] {

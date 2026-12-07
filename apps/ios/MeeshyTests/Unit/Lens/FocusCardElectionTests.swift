@@ -594,7 +594,7 @@ final class FocusCardElectionTests: XCTestCase {
             "Aucun appel à l'électeur depuis le body de la liste."
         )
         XCTAssertTrue(
-            listCode.contains("@State private var focusElection = LentilleFocusElection()"),
+            listCode.contains("@State var focusElection = LentilleFocusElection()"),
             "Le magasin est retenu par un `@State` — une RÉFÉRENCE stable sans " +
             "abonnement, exactement comme `scrollOffsetRelay` et `sectionFrameRegistry`. " +
             "Un `@StateObject` ou un `@ObservedObject` ici abonnerait le body entier au " +

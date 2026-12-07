@@ -115,8 +115,8 @@ final class StoryComposerFoldTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let views = root.appendingPathComponent("Meeshy/Features/Main/Views")
-        let sheet = try String(contentsOf: views.appendingPathComponent("FeedCommentsSheet.swift"), encoding: .utf8)
-        let detail = try String(contentsOf: views.appendingPathComponent("PostDetailView.swift"), encoding: .utf8)
+        let sheet = try AppSourceGuard.text(at: views.appendingPathComponent("FeedCommentsSheet.swift"))
+        let detail = try AppSourceGuard.text(at: views.appendingPathComponent("PostDetailView.swift"))
         XCTAssertTrue(sheet.contains("commentComposer.foldableComment(isReplying: replyingTo != nil)"))
         XCTAssertTrue(detail.contains("composer.foldableComment(isReplying: viewModel.replyingTo != nil)"))
         let bar = try String(contentsOf: root.appendingPathComponent(
