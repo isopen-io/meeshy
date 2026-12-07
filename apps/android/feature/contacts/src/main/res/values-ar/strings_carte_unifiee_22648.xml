@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La feuille d'une zone dit son type dominant et range mes cercles autour d'elle (#22648). -->
+<resources>
+    <string name="map_zone_headline_mixed">منطقة متنوعة</string>
+    <string name="map_zone_headline_post">منشورات في الغالب</string>
+    <string name="map_zone_headline_reel">ريلز في الغالب</string>
+    <string name="map_zone_headline_story">قصص في الغالب</string>
+    <string name="map_zone_tab_publications">المنشورات</string>
+    <string name="map_zone_tab_friends">أصدقائي</string>
+    <string name="map_zone_tab_close">المقرّبون</string>
+    <string name="map_zone_tab_blood">دمي</string>
+    <string name="map_zone_from_zone">على بُعد %1$s من المنطقة</string>
+    <string name="map_zone_from_zone_about">على بُعد نحو %1$s من المنطقة</string>
+    <string name="map_zone_from_me">%1$s مني</string>
+    <string name="map_zone_from_me_about">نحو %1$s مني</string>
+</resources>

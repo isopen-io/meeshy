@@ -12,13 +12,17 @@
  * (l'Imager : palette, typographie, inclinaison, alignement et motif de la
  * graine, le texte servi par le Prisme dans la langue du robot).
  *
- * Jamais un compteur ni une date : `OgCard` n'a pas de champ pour les porter.
+ * L'habillage montre l'AUTEUR (#22628, décision porteur du 2026-12-06) : son avatar réel
+ * découpé en rond, sa décoration d'avatar, la pastille de son humeur et son nom — ce qu'un
+ * lecteur sans compte voit déjà de lui. Jamais un compteur, une date ni un bouton d'action :
+ * `OgCard` n'a pas de champ pour les porter.
  * Les mesures de la planche sont en `cqi` (1 % de la largeur) : `unit(frame)`.
  */
 
 import { fnv1a32, publicationVisualSeed, PUBLICATION_VISUAL_TILT_DEGREES } from '@meeshy/shared/utils/publication-visual-seed';
 import { PUBLICATION_VISUAL_PALETTE_COLORS, type PublicationVisualPaletteColors } from '@meeshy/shared/utils/publication-visual-palettes';
 import { formatClock } from '@meeshy/shared/utils/duration-format';
+import { RING_AVATAR_RADIUS, type AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
 
 export type OgFormat = 'wide' | 'square';
 
@@ -42,6 +46,12 @@ export type OgCard = {
   /** L'identifiant dont la graine tire le visuel : celui du contenu MONTRÉ (l'original d'une republication nue). */
   readonly seedId: string;
   readonly authorName: string;
+  /** L'avatar de l'auteur, par sa clé de stockage ; `null` : ses initiales. */
+  readonly authorAvatar: OgImageRef | null;
+  /** L'émoji de l'humeur PUBLIQUE et vivante de l'auteur, sinon `null`. */
+  readonly authorMood: string | null;
+  /** La décoration d'avatar équipée, résolue au registre des packs, sinon `null`. */
+  readonly authorRing: AvatarRingDesign | null;
   readonly kindLabel: string;
   readonly face: OgFace;
 };
@@ -114,6 +124,78 @@ export function veilsSvg(frame: OgFrame): string {
     frame,
     `<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient><linearGradient id="f" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient></defs><rect width="${frame.width}" height="${top}" fill="url(#t)"/><rect y="${frame.height - bottom}" width="${frame.width}" height="${bottom}" fill="url(#f)"/>`
   );
+}
+
+/**
+ * Où se pose la zone auteur — l'avatar, la boîte de sa décoration, la pastille d'humeur
+ * et le nom. « Il faut SURTOUT montrer son avatar » (porteur, #22628) : 10 cqi de diamètre
+ * (120 px aux deux formats, qui ont la même largeur), lisible dans une vignette de 300 px ;
+ * la pastille à 40 % de ce diamètre ; le nom en gras, 3,7 cqi (44 px), centré sur l'avatar.
+ */
+export type OgAuthorGeometry = {
+  readonly edge: number;
+  readonly discLeft: number;
+  readonly discTop: number;
+  /** Le diamètre de l'avatar. */
+  readonly disc: number;
+  /** Le côté de la boîte de la décoration (viewBox 0 0 100 100, l'avatar au rayon 42). */
+  readonly ringBox: number;
+  readonly ringLeft: number;
+  readonly ringTop: number;
+  /** Le diamètre de la pastille d'humeur et son centre, en bas à droite de l'avatar. */
+  readonly mood: number;
+  readonly moodCenterX: number;
+  readonly moodCenterY: number;
+  readonly nameLeft: number;
+  /** La taille du nom, en pixels. */
+  readonly nameSize: number;
+  /** Le bas de toute la zone auteur (décoration et pastille comprises). */
+  readonly bottom: number;
+};
+
+export function ogAuthorGeometry(frame: OgFrame): OgAuthorGeometry {
+  const u = unit(frame);
+  const edge = Math.round(3.3 * u);
+  const disc = Math.round(10 * u);
+  const ringBox = Math.round((disc * 50) / RING_AVATAR_RADIUS);
+  const inset = Math.round((ringBox - disc) / 2);
+  const discTop = Math.max(inset, Math.round(2.4 * u));
+  const mood = Math.round(disc * 0.4);
+  const moodCenterX = Math.round(edge + disc * 0.86);
+  const moodCenterY = Math.round(discTop + disc * 0.86);
+  return {
+    edge,
+    discLeft: edge,
+    discTop,
+    disc,
+    ringBox,
+    ringLeft: edge - inset,
+    ringTop: discTop - inset,
+    mood,
+    moodCenterX,
+    moodCenterY,
+    nameLeft: Math.round(edge + disc + inset + 1.6 * u),
+    nameSize: Math.round(3.7 * u),
+    bottom: Math.max(discTop - inset + ringBox, moodCenterY + Math.ceil(mood / 2))
+  };
+}
+
+/** La hauteur que le texte de l'Imager peut prendre, centré : jamais jusque dans la zone auteur. */
+export function ogBodyMaxHeight(frame: OgFrame): number {
+  const u = unit(frame);
+  const clear = ogAuthorGeometry(frame).bottom + 1.5 * u;
+  return Math.min(frame.height - 24 * u, frame.height - 2 * clear);
+}
+
+/** Le masque qui découpe l'avatar en rond. */
+export function circleMaskSvg(size: number): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}" fill="#FFFFFF"/></svg>`;
+}
+
+/** Le fond de la pastille d'humeur : un disque blanc, cerclé d'une ombre légère. */
+export function moodBadgeSvg(size: number): string {
+  const c = size / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><circle cx="${c}" cy="${c}" r="${c}" fill="#000000" fill-opacity="0.18"/><circle cx="${c}" cy="${c}" r="${c - Math.max(1, size * 0.04)}" fill="#FFFFFF"/></svg>`;
 }
 
 /** La pastille de l'auteur : le dégradé de la planche et son anneau blanc. */
@@ -205,7 +287,7 @@ export function initialsOf(name: string): string {
     .toLocaleUpperCase();
 }
 
-export type OgTextRole = 'initials' | 'author' | 'kind' | 'mark' | 'body' | 'duration' | 'position';
+export type OgTextRole = 'initials' | 'author' | 'mood' | 'kind' | 'mark' | 'body' | 'duration' | 'position';
 
 export type OgTextRun = { readonly role: OgTextRole; readonly text: string };
 
@@ -217,6 +299,7 @@ export function ogTextRuns(card: OgCard): readonly OgTextRun[] {
   const chrome: readonly OgTextRun[] = [
     { role: 'initials', text: initialsOf(card.authorName) },
     { role: 'author', text: card.authorName },
+    ...(card.authorMood === null ? [] : [{ role: 'mood' as const, text: card.authorMood }]),
     { role: 'kind', text: card.kindLabel },
     { role: 'mark', text: 'meeshy' }
   ];

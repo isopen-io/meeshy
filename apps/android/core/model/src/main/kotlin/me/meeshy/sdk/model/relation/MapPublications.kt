@@ -56,8 +56,14 @@ public enum class MapPublicationMode {
             LIST -> DENSITY
         }
 
+    /** La valeur retenue d'une ouverture à l'autre (iso `UnifiedMapPreferences.publicationMode`, iOS). */
+    public val storageValue: String get() = name.lowercase()
+
     public companion object {
         public val DEFAULT: MapPublicationMode = DENSITY
+
+        /** Une valeur retenue qu'on ne reconnaît pas revient à la densité. */
+        public fun fromStorage(stored: String?): MapPublicationMode = entries.firstOrNull { it.storageValue == stored } ?: DEFAULT
     }
 }
 
@@ -231,6 +237,13 @@ public object MapDensity {
     /** Le compte le plus haut parmi les cellules typées, sur les types allumés seulement. */
     public fun peak(cells: List<NearbyDensityCell>, enabled: Set<PublicationKind>): Int =
         cells.mapNotNull { it.byType }.maxOfOrNull { litCounts(it, enabled).values.sum() } ?: 0
+
+    /** Le type qui nomme la zone (« surtout des réels ») ; `null` à égalité ou sous le seuil : la zone est mêlée. */
+    public fun dominant(cell: NearbyDensityCell, enabled: Set<PublicationKind>): PublicationKind? {
+        val ranked = litCounts(cell.byType ?: return null, enabled).entries.sortedByDescending { it.value }
+        val first = ranked.firstOrNull() ?: return null
+        return first.key.takeUnless { ranked.getOrNull(1)?.value == first.value }
+    }
 
     private fun litCounts(byType: NearbyDensityByType, enabled: Set<PublicationKind>): Map<PublicationKind, Int> =
         mapOf(PublicationKind.POST to byType.post, PublicationKind.REEL to byType.reel, PublicationKind.STORY to byType.story)

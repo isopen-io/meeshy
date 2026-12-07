@@ -1,5 +1,6 @@
 import SwiftUI
 import XCTest
+import SwiftUI
 @testable import MeeshyUI
 
 /// Le glyphe batterie porte son chiffre DANS l'icône, sans « % », et le retire sous la taille où il ne se lit plus.

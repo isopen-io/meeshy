@@ -37,7 +37,8 @@ enum UnifiedMapViewerRecipients {
         let known = Dictionary((finished + located).map { ($0.userId, $0) }, uniquingKeysWith: { _, onMap in onMap })
         return viewerIds.map { id in
             known[id] ?? directory[id].map { person in
-                ShareMyLocationRecipient(userId: id, name: person.name, circle: circle(id), avatarURL: person.avatarURL)
+                ShareMyLocationRecipient(userId: id, name: person.name, circle: circle(id), avatarURL: person.avatarURL,
+                                         username: person.username)
             } ?? ShareMyLocationRecipient(userId: id, name: someone, circle: circle(id))
         }
     }
@@ -57,7 +58,7 @@ enum UnifiedMapShareCandidates {
             .compactMap { link in
                 directory[link.userId].map { person in
                     ShareMyLocationRecipient(userId: link.userId, name: person.name, circle: link.effectiveLevel,
-                                             avatarURL: person.avatarURL)
+                                             avatarURL: person.avatarURL, username: person.username)
                 }
             }
             .sorted { lhs, rhs in
@@ -87,6 +88,8 @@ final class UnifiedMapScreenActions: ObservableObject {
     private var isPresented = false
     private var leave: () -> Void = {}
     private var located: () -> Void = {}
+    /// Ouvre la story d'une personne (#21406) ; `nil` hors d'une racine qui sait la présenter.
+    private var viewStory: ((String) -> Void)?
     private let reach: PersonMapReach
     private let asker: BatteryAsking
 
@@ -99,13 +102,15 @@ final class UnifiedMapScreenActions: ObservableObject {
 
     /// L'écran se présente : ses sources, sa manière de partir, et ce que « autoriser ma position » déclenche.
     func bind(model: UnifiedMapViewModel, asks: SharedLocationAskCenter, entryReach: UnifiedMapEntryReach?,
-              isPresented: Bool, leave: @escaping () -> Void, located: @escaping () -> Void) {
+              isPresented: Bool, leave: @escaping () -> Void, located: @escaping () -> Void,
+              viewStory: ((String) -> Void)? = nil) {
         self.model = model
         self.asks = asks
         self.entryReach = entryReach
         self.isPresented = isPresented
         self.leave = leave
         self.located = located
+        self.viewStory = viewStory
     }
 
     func handlers(for personId: String) -> UnifiedMapCardHandlers {
@@ -114,7 +119,7 @@ final class UnifiedMapScreenActions: ObservableObject {
             onWrite: leaving(onWrite(personId)),
             onOverflow: { [weak self] item in self?.overflow(item, for: personId) },
             onAuthorizeLocation: { [weak self] in self?.located() },
-            onViewStory: nil,
+            onViewStory: leaving(viewStory.map { open in { open(personId) } }),
             onStep: { [weak self] direction in self?.model?.step(direction) }
         )
     }

@@ -12,7 +12,7 @@ import MeeshySDK
 //
 // Découpage mécanique du fichier (#4104, budget 800–1100 lignes/fichier) —
 // porte l'acte d'envoi et ce qui l'entoure : bouton d'action (micro/envoi),
-// transition tourbillon, emojis rapides, bouton d'envoi, logique d'envoi,
+// transition tourbillon, emojis de repli de la bande, bouton d'envoi, logique d'envoi,
 // détection de langue en temps réel, et l'expansion/mise au focus du
 // champ. Aucun changement de comportement, seulement un déplacement de
 // lignes.
@@ -24,34 +24,14 @@ extension UniversalComposerBar {
     // ========================================================================
 
     /// Always MOUNTS the same 44×44 slot — it never collapses, so nothing
-    /// reflows the moment content lands (bug 2026-05-28: « on ne voit pas le
-    /// bouton envoyer », caused by the slot disappearing entirely when
-    /// empty). Directive porteur 2026-08-26 (#3920) wants the button itself
-    /// gone from view until there is something to send — so idle state fades
-    /// the button to fully INVISIBLE (opacity 0), not merely dimmed.
+    /// reflows the moment content lands (bug du slot effondré). Tant qu'il n'y a
+    /// rien à envoyer, le bouton est INVISIBLE (#3920) ; il entre et sort par
+    /// `AnyTransition.composerTourbillon`.
     ///
-    /// #3927 — tant qu'il n'y a rien à envoyer (et hors édition), le slot
-    /// affiche plutôt deux emojis rapides (`quickEmojiButtons`) au lieu du
-    /// bouton invisible : l'espace réservé sert désormais à quelque chose.
-    /// La bascule entre les deux contenus, et l'apparition/disparition du
-    /// bouton d'envoi lui-même, passent par `AnyTransition.composerTourbillon` — un
-    /// grossissement/rotation à l'arrivée, l'inverse au départ.
-    /// **Le slot s'ÉLARGIT pour deux cibles, il ne les comprime pas**
-    /// (demande porteur 2026-08-31).
-    ///
-    /// Il avait été taillé pour UN bouton — 44 pt — et la bascule de #3927 y a
-    /// serré deux pastilles et leur gouttière : mesuré au simulateur, chacune
-    /// rendait 30×30, sous le minimum tactile de 44 pt (dimension 5). La cause
-    /// n'était pas la taille des pastilles mais celle du SLOT, restée celle
-    /// d'avant leur arrivée.
-    ///
-    /// Ce que le champ de texte cède, il ne le cède QUE tant qu'il est vide :
-    /// `showsQuickEmoji` retombe à la première frappe, le slot revient à 44 et
-    /// le champ reprend sa largeur. La réduction porte donc exactement sur
-    /// l'état où le champ n'a rien à montrer.
+    /// **Plus rien d'autre à droite du champ** (#22692) : les emojis rapides qui occupaient l'emplacement au repos
+    /// (#3927) vivent désormais dans la bande unique, tirés du texte (loi 9).
+    /// L'emplacement reviendra au sticker suggéré (#22485, loi 11).
     static let sendSlotWidth: CGFloat = 44
-    /// La largeur du cadre des emojis rapides, que la ligne lui réserve.
-    static let quickEmojiSlotWidth: CGFloat = QuickEmojiGrid.frameWidth
 
     /// **L'hôte sait envoyer un cadre à mots** — sans lui, l'appui long du
     /// bouton d'envoi n'ouvrirait rien, et un geste qui ne fait rien ne se
@@ -60,52 +40,18 @@ extension UniversalComposerBar {
         onSendTextSticker != nil && hasText && !isEditMode
     }
 
-    /// Ce que l'emplacement de 44 points MONTRE — la règle est dans
-    /// `ComposerActionSlot`, éprouvée état par état ; ici on ne fait que la
-    /// rendre.
-    var actionSlot: ComposerActionSlot {
-        ComposerActionSlot.resolve(
-            hasText: hasText,
-            hasOtherContent: effectiveIsRecording || !allAttachments.isEmpty || externalHasContent,
-            isEditMode: isEditMode,
-            offersQuickEmoji: showEmoji
-        )
-    }
-
     @ViewBuilder
     var actionButton: some View {
         let isReady = (effectiveIsRecording || hasContent) && !externalIsSending && !characterBudget.blocksSend
-        let slot = actionSlot
-        // `slot == .quickEmoji` implique déjà « rien à envoyer » — donc
-        // `isReady == false`. Le redoubler ici ferait croire à deux conditions
-        // là où il n'y en a qu'une, et la seconde ne pourrait jamais tomber.
-        let showsQuickEmoji = slot == .quickEmoji
 
         ZStack {
-            if showsQuickEmoji {
-                quickEmojiButtons
-                    .transition(.composerTourbillon)
-            } else {
-                sendButton
-                    .opacity(isReady ? 1.0 : 0)
-                    .allowsHitTesting(isReady)
-                    .transition(.composerTourbillon)
-            }
+            sendButton
+                .opacity(isReady ? 1.0 : 0)
+                .allowsHitTesting(isReady)
+                .transition(.composerTourbillon)
         }
-        .frame(width: showsQuickEmoji ? quickEmojiBandWidth : Self.sendSlotWidth, height: 44)
-        .meeshyMotion(.rise, value: showsQuickEmoji)
+        .frame(width: Self.sendSlotWidth, height: 44)
         .meeshyMotion(.rise, value: hasContent)
-        // La feuille vit sur l'EMPLACEMENT, toujours monté, et pas sur la
-        // grille : envoyer vide le champ puis remplit l'emplacement d'autre
-        // chose — une feuille posée sur la grille disparaîtrait avec elle.
-        .sheet(isPresented: $showQuickEmojiPicker) {
-            EmojiKeyboardPanel(style: isDark ? .dark : .light) { emoji in
-                showQuickEmojiPicker = false
-                sendQuickEmoji(emoji)
-            }
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
     }
 
     // ========================================================================
@@ -139,142 +85,15 @@ extension UniversalComposerBar {
     }
 
     // ========================================================================
-    // MARK: - Quick-Send Emoji (idle-state replacement for the send button)
+    // MARK: - Emojis de repli de la bande (loi 9)
     // ========================================================================
 
-    /// #3927 — deux emojis rapides occupent l'emplacement du bouton d'envoi
-    /// tant qu'il n'y a rien à envoyer, sourcés par le même tracker que les
-    /// réactions rapides (`EmojiUsageTracker`, `MessageOverlayMenu.swift`) —
-    /// source unique du « plus utilisé », jamais une seconde liste divergente.
+    /// Quand le texte n'appelle aucun emoji, la bande unique sert les plus
+    /// récents, sourcés par le même historique que les réactions rapides.
     private static let quickSendDefaultEmojis = ["😂", "❤️", "👍", "😮", "😢", "🔥"]
 
     var quickSendEmojis: [String] {
         RecentEmojiHistory.row(history: RecentEmojiStore.load(), defaults: Self.quickSendDefaultEmojis)
-    }
-
-    /// Le défilement en cours, borné ; la bande s'élargit de ce qu'il a gagné
-    /// vers la gauche, et le GARDE au relâcher : elle ne revient au repos
-    /// qu'au texte touché ou à l'émoji choisi (#12440).
-    private var quickEmojiLiveScroll: CGFloat {
-        QuickEmojiGrid.clampedScroll(quickEmojiScroll + quickEmojiDrag, itemCount: QuickEmojiGrid.row(quickSendEmojis).count)
-    }
-
-    var quickEmojiBandWidth: CGFloat {
-        QuickEmojiExpansion.bandWidth(sharedWidth: quickEmojiFieldWidth + Self.quickEmojiSlotWidth, restingWidth: Self.quickEmojiSlotWidth,
-                                      leftwardTravel: QuickEmojiExpansion.leftwardTravel(
-                                          held: quickEmojiHeld,
-                                          gestureTravel: quickEmojiDrag == 0 ? 0 : quickEmojiScroll - quickEmojiLiveScroll))
-    }
-
-    @ViewBuilder
-    private var quickEmojiButtons: some View {
-        // Trois et demi visibles, le reste au défilement (#10842). Défilement MAIN — un `ScrollView`
-        // posé ici ne défilait pas dans la conversation (mesuré au simulateur). Le glissé est
-        // prioritaire dès 8 pt : un émoji survolé au relâcher ne part jamais.
-        let emojis = QuickEmojiGrid.row(quickSendEmojis)
-        let contentOffset = QuickEmojiExpansion.contentOffset(scroll: quickEmojiLiveScroll, bandWidth: quickEmojiBandWidth, restingWidth: Self.quickEmojiSlotWidth)
-        HStack(spacing: QuickEmojiGrid.spacing) {
-            ForEach(Array(emojis.enumerated()), id: \.element) { index, emoji in
-                Button {
-                    guard QuickEmojiArrivalGuard.acceptsTap(arrivedAt: quickEmojiArrivedAt, now: Date()) else { return }
-                    sendQuickEmoji(emoji)
-                } label: {
-                    Text(emoji)
-                        .font(MeeshyFont.emoji(QuickEmojiGrid.emojiSize))
-                        .frame(width: QuickEmojiGrid.cell, height: QuickEmojiGrid.cell)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                // L'appui long ouvre la feuille des emojis : l'emoji
-                // choisi part directement (#7931). En
-                // `simultaneousGesture` pour ne pas manger le tap.
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                        HapticFeedback.medium()
-                        showQuickEmojiPicker = true
-                    }
-                )
-                .accessibilityLabel(
-                    String(localized: "composer.quickEmoji.label", defaultValue: "Envoyer directement", bundle: .main) + " " + emoji
-                )
-                .accessibilityAction(named: Text(String(localized: "composer.quickEmoji.more",
-                                                        defaultValue: "Choisir un autre emoji",
-                                                        bundle: .main))) {
-                    showQuickEmojiPicker = true
-                }
-                .accessibilityIdentifier(MeeshyA11yID.composerQuickEmoji)
-                .accessibilityHidden(!QuickEmojiGrid.isVisible(index: index, contentOffset: contentOffset, bandWidth: quickEmojiBandWidth))
-            }
-        }
-        .padding(.horizontal, QuickEmojiGrid.inset)
-        .fixedSize()
-        .offset(x: contentOffset)
-        .frame(width: quickEmojiBandWidth, height: QuickEmojiGrid.rowHeight, alignment: .leading)
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
-        .contentShape(Rectangle())
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 8, coordinateSpace: .global)
-                .onChanged { quickEmojiDrag = $0.translation.width }
-                .onEnded { value in
-                    let landing = QuickEmojiGrid.clampedScroll(quickEmojiScroll + value.predictedEndTranslation.width,
-                                                               itemCount: emojis.count)
-                    let held = QuickEmojiExpansion.heldWidth(after: .released(bandWidth: quickEmojiBandWidth),
-                                                             restingWidth: Self.quickEmojiSlotWidth)
-                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                        quickEmojiHeld = held
-                        quickEmojiScroll = landing
-                        quickEmojiDrag = 0
-                    }
-                }
-        )
-        .modifier(QuickEmojiBandAccessibility(scroll: $quickEmojiScroll, itemCount: emojis.count))
-        .adaptiveLiquidGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
-        // La rangée revient à l'emplacement même du bouton d'envoi : le second
-        // appui d'un double appui sur « Envoyer » tombe sur elle (#7985).
-        // …et elle revient au DÉBUT : le dernier émoji employé est le premier.
-        .onAppear { quickEmojiArrivedAt = Date(); quickEmojiScroll = 0; quickEmojiHeld = 0 }
-    }
-
-    /// Envoi direct d'un emoji : pose `text` puis réutilise `handleSend()` —
-    /// SOURCE UNIQUE du dispatch (`onCustomSend`/`onSendMessage`/`onSend`),
-    /// identique au bouton d'envoi. Ne réimplémente jamais cette
-    /// ramification : les hôtes réels (ex. `ConversationView`) câblent
-    /// toujours `onCustomSend`, qui lit l'état courant du champ — le
-    /// contourner enverrait le champ VIDE au lieu de l'emoji.
-    ///
-    /// `text = emoji` seul ne suffit PAS (retour porteur 2026-08-27, bug
-    /// vécu : le tap laissait l'emoji DANS le champ au lieu d'envoyer) :
-    /// `text` est un `@State` LOCAL, synchronisé vers `textBinding` (source
-    /// lue par `onCustomSend` chez l'hôte, ex. `composerText.text`) par un
-    /// `.adaptiveOnChange(of: text)` — donc APRÈS ce tour de run loop.
-    /// `handleSend()` appelle `onCustomSend()` SYNCHRONEMENT, avant que ce
-    /// sync différé n'ait tourné : l'hôte lisait encore l'ancien texte (vide).
-    /// Pousser `textBinding` ICI, à la MÊME frappe, ferme cet écart.
-    ///
-    /// Vider `text` (local) APRÈS `handleSend()` est tout aussi nécessaire :
-    /// sans ça, `text` reste à `emoji` pour ce tour de run loop, et le MÊME
-    /// `.adaptiveOnChange(of: text)` — désormais différé — re-pousse `emoji`
-    /// dans `textBinding` APRÈS que l'hôte l'a vidé (`composerText.text =
-    /// ""` dans `sendMessageWithAttachments()`), ressuscitant l'emoji dans
-    /// le champ juste après l'envoi. `text` transite `"" → emoji → ""` dans
-    /// la MÊME passe synchrone : SwiftUI ne diffuse que le changement NET
-    /// au prochain rendu, donc ce second `onChange` ne se déclenche jamais.
-    private func sendQuickEmoji(_ emoji: String) {
-        EmojiUsageTracker.recordUsage(emoji: emoji)
-        collapseQuickEmojiBand(after: .emojiChosen)
-        quickEmojiScroll = 0
-        text = emoji
-        textBinding?.wrappedValue = emoji
-        handleSend()
-        text = ""
-    }
-
-    /// La bande élargie revient au repos, et le champ à sa position (#12440).
-    func collapseQuickEmojiBand(after event: QuickEmojiExpansion.Event) {
-        guard quickEmojiHeld != 0 else { return }
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            quickEmojiHeld = QuickEmojiExpansion.heldWidth(after: event, restingWidth: Self.quickEmojiSlotWidth)
-        }
     }
 
     // See UniversalComposerBar+Recording.swift for textInputField
@@ -364,11 +183,6 @@ extension UniversalComposerBar {
             // re-pousserait l'ancien `text`. Le texte réapparaît, l'auteur tape
             // la suite, et l'envoi suivant emporte tout — un message par
             // accumulation.
-            //
-            // Le dépôt connaissait ce piège : le doc-comment de
-            // `sendQuickEmoji` le décrit mot pour mot et le referme, pour
-            // l'emoji SEUL. Le geste d'envoi ordinaire, son voisin, ne l'avait
-            // jamais reçu.
             //
             // **On ALIGNE, on ne vide pas.** Vider inconditionnellement
             // perdrait la saisie quand l'hôte REFUSE l'envoi — une édition

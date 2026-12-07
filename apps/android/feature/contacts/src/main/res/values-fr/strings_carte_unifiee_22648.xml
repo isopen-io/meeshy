@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La feuille d'une zone dit son type dominant et range mes cercles autour d'elle (#22648). -->
+<resources>
+    <string name="map_zone_headline_mixed">zone mêlée</string>
+    <string name="map_zone_headline_post">surtout des posts</string>
+    <string name="map_zone_headline_reel">surtout des réels</string>
+    <string name="map_zone_headline_story">surtout des stories</string>
+    <string name="map_zone_tab_publications">Publications</string>
+    <string name="map_zone_tab_friends">Mes amis</string>
+    <string name="map_zone_tab_close">Mes proches</string>
+    <string name="map_zone_tab_blood">Mon sang</string>
+    <string name="map_zone_from_zone">à %1$s de la zone</string>
+    <string name="map_zone_from_zone_about">à environ %1$s de la zone</string>
+    <string name="map_zone_from_me">%1$s de moi</string>
+    <string name="map_zone_from_me_about">environ %1$s de moi</string>
+</resources>
