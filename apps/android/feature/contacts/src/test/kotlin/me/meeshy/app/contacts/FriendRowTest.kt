@@ -2,7 +2,6 @@ package me.meeshy.app.contacts
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -27,6 +26,11 @@ import me.meeshy.ui.R as UiR
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FriendRowTest {
+    private companion object {
+        /** Le caractère que tient un glyphe en ligne (`appendInlineContent`), puis l'espace fine qui le suit. */
+        const val GLYPH = "\uFFFD"
+        const val THIN_SPACE = "\u2009"
+    }
 
     @get:Rule
     val compose = createComposeRule()
@@ -55,6 +59,13 @@ class FriendRowTest {
         day = java.time.LocalDate.now().toString(),
     )
 
+    /** Le texte de la ligne de détail, tel que servi à l'écran : chaque glyphe y occupe un caractère de remplacement. */
+    private fun rawDetail(): String = compose.onNodeWithTag(FriendRowDetailTestTag, useUnmergedTree = true)
+        .fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+
+    /** Le texte de la ligne de détail, sans ses glyphes. */
+    private fun detailWords(): String = rawDetail().replace(GLYPH, "").replace(THIN_SPACE, "")
+
     private fun speech(): String =
         compose.onNodeWithTag(FriendRowTestTag).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
 
@@ -82,8 +93,8 @@ class FriendRowTest {
         show(signals = FriendRowSignals(levels = mapOf("ines" to RelationLevel.BLOOD)))
 
         compose.onNodeWithTag(CircleLevelBadgeTestTag, useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag(FriendRowDetailTestTag, useUnmergedTree = true)
-            .assertTextEquals("🩸 " + text(UiR.string.circles_level_blood))
+        assertThat(rawDetail()).startsWith(GLYPH)
+        assertThat(detailWords()).isEqualTo(text(UiR.string.circles_level_blood))
     }
 
     @Test
@@ -99,7 +110,7 @@ class FriendRowTest {
         show(ines.copy(isOnline = false, lastActiveAt = iso(nowMillis - 2 * 3_600_000L)))
 
         val seen = text(R.string.contacts_list_last_seen_hours, 2)
-        compose.onNodeWithTag(FriendRowDetailTestTag, useUnmergedTree = true).assertTextEquals(seen)
+        assertThat(rawDetail()).isEqualTo(seen)
         assertThat(speech()).isEqualTo("Inès Benali, $seen")
     }
 

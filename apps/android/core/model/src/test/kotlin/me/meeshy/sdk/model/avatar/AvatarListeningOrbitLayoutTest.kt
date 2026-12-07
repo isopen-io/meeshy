@@ -23,6 +23,22 @@ class AvatarListeningOrbitLayoutTest {
     }
 
     @Test
+    fun `l'orbite deborde du cercle jusqu'au haut de ses lettres - 15 pour un avatar de 44, 17 pour 56`() {
+        assertThat(AvatarListeningOrbitLayout.reach(44f)).isEqualTo(15f)
+        assertThat(AvatarListeningOrbitLayout.reach(56f)).isEqualTo(17f)
+    }
+
+    @Test
+    fun `la marge reservee complete ce que le bord donne deja, avec un jeu, et n'est jamais negative`() {
+        // 44 : 15 de portée + 4 de jeu = 19 ; l'écart de 12 avant le nom en donne déjà 12, il en manque 7.
+        assertThat(AvatarListeningOrbitLayout.room(44f, given = 12f, clearance = 4f)).isEqualTo(7f)
+        // 56 : 17 + 4 = 21, moins 12.
+        assertThat(AvatarListeningOrbitLayout.room(56f, given = 12f, clearance = 4f)).isEqualTo(9f)
+        // Un bord qui donne déjà assez ne réclame rien.
+        assertThat(AvatarListeningOrbitLayout.room(44f, given = 40f, clearance = 4f)).isEqualTo(0f)
+    }
+
+    @Test
     fun `la police ne descend jamais sous 8`() {
         assertThat(AvatarListeningOrbitLayout.fontSize(20f)).isEqualTo(8f)
         assertThat(AvatarListeningOrbitLayout.fontSize(100f)).isEqualTo(17f)

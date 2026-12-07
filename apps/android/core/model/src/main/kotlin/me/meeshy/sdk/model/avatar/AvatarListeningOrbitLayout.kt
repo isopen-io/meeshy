@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.avatar
 
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -34,8 +35,22 @@ public object AvatarListeningOrbitLayout {
     /** Le côté du carré qui contient l'orbite et le haut de ses lettres. */
     public fun side(avatarSize: Float): Float = 2f * (radius(avatarSize) + fontSize(avatarSize))
 
-    /** Ce que l'orbite déborde du cercle de l'avatar, de chaque côté : la marge que la ligne réserve autour de lui. */
+    /** Ce que le carré de l'orbite déborde du cercle de l'avatar, de chaque côté. */
     public fun overflow(avatarSize: Float): Float = (side(avatarSize) - avatarSize) / 2f
+
+    /**
+     * Ce que l'orbite déborde VRAIMENT du cercle : jusqu'au haut de ses lettres (iso `FriendRowLayout.orbitReach` iOS).
+     * Plus court que [overflow], dont le carré garde une police entière de marge.
+     */
+    public fun reach(avatarSize: Float): Float = radius(avatarSize) + fontSize(avatarSize) / 2f - avatarSize / 2f
+
+    /**
+     * La marge qu'un côté de l'avatar réserve pour que l'orbite garde [clearance] avant ce qui le borde, quand ce côté en
+     * donne déjà [given] (la marge de la ligne, l'écart avant le nom). Réservée qu'une écoute tourne ou non, elle garde
+     * le nom immobile quand l'orbite paraît ; jamais négative.
+     */
+    public fun room(avatarSize: Float, given: Float, clearance: Float): Float =
+        max(0f, ceil(reach(avatarSize) + clearance) - given)
 
     /** La circonférence où courent les lettres. */
     public fun circumference(avatarSize: Float): Float = 2f * PI.toFloat() * radius(avatarSize)

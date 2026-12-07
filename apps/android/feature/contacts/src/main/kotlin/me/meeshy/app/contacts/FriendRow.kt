@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,8 +26,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.PresenceLastSeen
@@ -34,9 +42,10 @@ import me.meeshy.sdk.model.avatar.AvatarCircleBadge
 import me.meeshy.sdk.model.friend.FriendRowDetailPart
 import me.meeshy.sdk.model.friend.FriendRowLaw
 import me.meeshy.sdk.model.friend.servedPresence
-import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.avatar.FriendAvatar
+import me.meeshy.ui.component.avatar.FriendAvatarNameGap
+import me.meeshy.ui.component.avatar.circleGlyph
 import me.meeshy.ui.component.avatar.LocalSocialChrome
 import me.meeshy.ui.component.avatar.circleSpoken
 import me.meeshy.ui.component.avatar.listeningOrbitText
@@ -49,7 +58,6 @@ import me.meeshy.ui.component.blooddistance.bloodDistanceWords
 import me.meeshy.ui.component.blooddistance.rememberBloodDistance
 import me.meeshy.ui.component.chrome.FriendFlamePill
 import me.meeshy.ui.component.chrome.friendFlameSpoken
-import me.meeshy.ui.component.circles.levelIcon
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -150,7 +158,7 @@ internal fun FriendRow(
                     battery = battery,
                     listening = listening?.let { listeningOrbitText(it) },
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(FriendAvatarNameGap))
                 Column(modifier = Modifier.weight(1f)) {
                     FriendNameLine(name = name, flameDays = flameDays)
                     friend.username.takeIf { it.isNotBlank() }?.let {
@@ -188,30 +196,49 @@ private fun FriendNameLine(name: String, flameDays: Int?) {
     }
 }
 
-/** La ligne de détail (A6) : « 🩸 Sang · à 3,2 km · Vu il y a 2 h », seulement ce qui est servi ; rien sinon. */
+/**
+ * La ligne de détail (A6) : « [goutte] Sang · [épingle] à 3,2 km · Vu il y a 2 h », seulement ce qui est servi ; rien
+ * sinon. Le lien porte le glyphe de son cercle (celui de la pastille de l'avatar), la distance l'épingle de position,
+ * comme la maquette et iOS ; les glyphes suivent la taille du texte et restent sur une seule ligne avec lui.
+ */
 @Composable
 private fun FriendDetailLine(detail: List<FriendRowDetailPart>, distance: BloodDistanceWords?, lastSeen: String?) {
     if (detail.isEmpty()) return
-    val parts = detail.mapNotNull { part ->
-        when (part) {
-            is FriendRowDetailPart.Link -> linkText(part.level)
-            FriendRowDetailPart.Distance -> distance?.shown
-            is FriendRowDetailPart.LastSeen -> lastSeen
+    val tint = MeeshyTheme.tokens.textMuted
+    val glyphs = HashMap<String, ImageVector>()
+    val text = buildAnnotatedString {
+        detail.forEach { part ->
+            val shown = when (part) {
+                is FriendRowDetailPart.Link -> GLYPH_LINK to circleGlyph(part.level) to levelTitle(part.level, null)
+                FriendRowDetailPart.Distance -> distance?.shown?.let { GLYPH_DISTANCE to MeeshyIcons.LocationFilled to it }
+                is FriendRowDetailPart.LastSeen -> lastSeen?.let { null to it }
+            } ?: return@forEach
+            if (length > 0) append(DETAIL_SEPARATOR)
+            val (glyph, words) = shown
+            if (glyph != null) {
+                glyphs[glyph.first] = glyph.second
+                appendInlineContent(glyph.first)
+                append(GLYPH_SPACE)
+            }
+            append(words)
         }
     }
-    if (parts.isEmpty()) return
+    if (text.isEmpty()) return
+    val inline = glyphs.mapValues { (_, icon) ->
+        InlineTextContent(Placeholder(GLYPH_SIZE, GLYPH_SIZE, PlaceholderVerticalAlign.TextCenter)) {
+            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.fillMaxSize())
+        }
+    }
     Text(
-        text = parts.joinToString(DETAIL_SEPARATOR),
+        text = text,
+        inlineContent = inline,
         style = MaterialTheme.typography.labelSmall,
-        color = MeeshyTheme.tokens.textMuted,
+        color = tint,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.testTag(FriendRowDetailTestTag),
     )
 }
-
-@Composable
-private fun linkText(level: RelationLevel): String = levelIcon(level, null) + " " + levelTitle(level, null)
 
 @Composable
 private fun lastSeenText(since: PresenceLastSeen): String? = when (since) {
@@ -231,6 +258,12 @@ private fun presenceSpoken(presence: PresenceState?): String? = when (presence) 
 }
 
 private const val DETAIL_SEPARATOR = " · "
+
+/** Les glyphes de la ligne de détail : celui du cercle et l'épingle de la distance, à la taille du texte. */
+private const val GLYPH_LINK = "link"
+private const val GLYPH_DISTANCE = "distance"
+private const val GLYPH_SPACE = "\u2009"
+private val GLYPH_SIZE = 1.1.em
 
 /** La cible d'une ligne : 48 dp au moins, même sans pseudo ni détail. */
 private const val MIN_ROW_HEIGHT = 48

@@ -24,7 +24,7 @@
     <string name="battery_pull_sent">Reading requested</string>
     <string name="battery_pull_episode_only">Requested. Their level only shows when it gets low.</string>
     <string name="battery_pull_too_soon">Already requested. Try again in a few minutes.</string>
-    <string name="battery_pull_forbidden">Only Blood can request a reading.</string>
+    <string name="battery_pull_forbidden">Only a Blood can ask this.</string>
     <string name="battery_pull_unavailable">Request unavailable right now.</string>
     <string name="battery_a11y">%1$s battery: %2$d %%</string>
     <string name="battery_a11y_charging">%1$s battery: %2$d %%, charging</string>

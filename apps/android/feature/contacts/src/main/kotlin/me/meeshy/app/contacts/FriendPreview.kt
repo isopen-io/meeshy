@@ -64,6 +64,8 @@ import me.meeshy.app.contacts.circles.motionIcon
 import me.meeshy.app.contacts.circles.motionRes
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.avatar.AvatarContext
+import me.meeshy.sdk.model.battery.BatteryState
 import me.meeshy.sdk.model.ServedProfileDecor
 import me.meeshy.sdk.model.battery.BatteryAskOutcome
 import me.meeshy.sdk.model.friend.FriendPreviewAction
@@ -73,6 +75,7 @@ import me.meeshy.sdk.model.friend.servedPresence
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.location.SlippyMap
 import me.meeshy.sdk.model.relation.CirclePerson
+import me.meeshy.sdk.model.relation.ListeningEntry
 import me.meeshy.sdk.model.relation.RelationLink
 import me.meeshy.sdk.model.relation.SharedLocationsMap
 import me.meeshy.sdk.theme.DynamicColorGenerator
@@ -80,20 +83,26 @@ import me.meeshy.ui.component.FeedbackKind
 import me.meeshy.ui.component.FeedbackToastHost
 import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.component.avatar.FriendAvatar
+import me.meeshy.ui.component.avatar.FriendAvatarNameGap
 import me.meeshy.ui.component.avatar.LocalSocialChrome
 import me.meeshy.ui.component.avatar.listeningOrbitText
+import me.meeshy.ui.component.avatar.listeningSpoken
 import me.meeshy.ui.component.avatar.rememberListening
+import me.meeshy.ui.component.battery.BatteryPillVector
 import me.meeshy.ui.component.battery.LocalBatteryAsk
+import me.meeshy.ui.component.battery.batteryDescription
 import me.meeshy.ui.component.battery.rememberBattery
+import me.meeshy.ui.component.blooddistance.BloodDistanceWords
 import me.meeshy.ui.component.blooddistance.bloodDistanceWords
 import me.meeshy.ui.component.blooddistance.rememberBloodDistance
 import me.meeshy.ui.component.chrome.FriendFlamePill
-import me.meeshy.ui.component.circles.levelIcon
 import me.meeshy.ui.component.circles.levelTitle
+import me.meeshy.ui.component.circles.tint
 import me.meeshy.ui.component.kit.MeeshyBadge
 import me.meeshy.ui.component.kit.MeeshyBadgeContent
 import me.meeshy.ui.component.kit.MeeshyBadgeLeading
 import me.meeshy.ui.component.kit.MeeshyBadgeSize
+import me.meeshy.ui.component.kit.MeeshyBadgeSurface
 import me.meeshy.ui.component.location.TileMapView
 import me.meeshy.ui.component.people.BlockConfirmDialog
 import me.meeshy.ui.component.presentation.MeeshyModalSheet
@@ -115,6 +124,8 @@ import me.meeshy.ui.R as UiR
 internal const val FriendPreviewTestTag: String = "friend-preview"
 internal const val FriendPreviewMapTestTag: String = "friend-preview-map"
 internal const val FriendPreviewActionTestTag: String = "friend-preview-action"
+internal const val FriendPreviewBatteryTestTag: String = "friend-preview-battery"
+internal const val FriendPreviewListeningTestTag: String = "friend-preview-listening"
 
 /**
  * Ce que l'hôte sait faire pour une personne : chaque geste présent pose son action au menu (B2), un geste absent ne
@@ -250,11 +261,22 @@ private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFac
             .testTag(FriendPreviewTestTag),
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
     ) {
+        val orbit = listening?.let { listeningOrbitText(it) }
         facts.position?.let { position ->
             PreviewMap(
                 friend = GeoPoint(position.latitude, position.longitude),
                 me = me.takeIf { facts.distanceMeters != null },
-                avatar = { FriendAvatar(name = name, imageUrl = friend.avatar, containerColor = containerColor, presence = null) },
+                avatar = {
+                    FriendAvatar(
+                        name = name,
+                        imageUrl = friend.avatar,
+                        containerColor = containerColor,
+                        presence = null,
+                        decorRing = decorRing,
+                        listening = orbit,
+                        reservesOrbitRoom = false,
+                    )
+                },
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -263,13 +285,14 @@ private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFac
                 imageUrl = friend.avatar,
                 containerColor = containerColor,
                 presence = presence,
+                context = PREVIEW_AVATAR,
                 level = facts.circle,
                 decorRing = decorRing,
                 moodEmoji = social.moodFor(friend.id),
                 battery = battery,
-                listening = listening?.let { listeningOrbitText(it) },
+                listening = orbit,
             )
-            Spacer(Modifier.width(MeeshySpacing.md))
+            Spacer(Modifier.width(FriendAvatarNameGap))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus)) {
                     Text(
@@ -295,38 +318,84 @@ private fun FriendPreviewCard(friend: FriendRequestUser, facts: FriendPreviewFac
                 PreviewDetailLine(facts = facts, place = place, nowMillis = nowMillis)
             }
         }
-        val distance = facts.distanceMeters?.let { formatDistance(it, LocalConfiguration.current.locales[0]) } ?: blood?.shown
-        val motion = facts.motion
-        if (distance != null || motion != null) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
-                distance?.let {
-                    MeeshyBadge(
-                        content = MeeshyBadgeContent.Label(it),
-                        leading = MeeshyBadgeLeading.Icon(MeeshyIcons.Location),
-                        size = MeeshyBadgeSize.S28,
-                        label = blood?.spoken,
-                    )
-                }
-                motion?.let { m ->
-                    val icon = motionIcon(m)
-                    val res = motionRes(m)
-                    if (icon != null && res != null) {
-                        MeeshyBadge(content = MeeshyBadgeContent.Label(stringResource(res)), leading = MeeshyBadgeLeading.Icon(icon), size = MeeshyBadgeSize.S28)
-                    }
-                }
-            }
+        PreviewChips(
+            facts = facts,
+            blood = blood,
+            battery = battery?.let { it to batteryDescription(it, name) },
+            listening = listening,
+        )
+    }
+}
+
+/**
+ * Les pastilles servies, et elles seules (B1, iso `FriendPreviewCard.chips` iOS) : la distance, le déplacement, la
+ * batterie (« 18 % ») et l'écoute, en contour teinté du cercle. Chacune dit sa phrase à TalkBack.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PreviewChips(
+    facts: FriendPreviewFacts,
+    blood: BloodDistanceWords?,
+    battery: Pair<BatteryState, String>?,
+    listening: ListeningEntry?,
+) {
+    val distance = facts.distanceMeters?.let { formatDistance(it, LocalConfiguration.current.locales[0]) } ?: blood?.shown
+    val motion = facts.motion?.let { m -> motionIcon(m)?.let { icon -> motionRes(m)?.let { res -> icon to res } } }
+    val heard = listening?.let { entry -> listeningOrbitText(entry).takeIf { it.isNotBlank() }?.let { it to listeningSpoken(entry) } }
+    if (distance == null && motion == null && battery == null && heard == null) return
+    val tint = facts.circle?.tint()
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
+        distance?.let {
+            MeeshyBadge(
+                content = MeeshyBadgeContent.Label(it),
+                leading = MeeshyBadgeLeading.Icon(MeeshyIcons.LocationFilled),
+                surface = MeeshyBadgeSurface.Outline,
+                tint = tint,
+                size = MeeshyBadgeSize.S28,
+                label = blood?.spoken,
+            )
+        }
+        motion?.let { (icon, res) ->
+            MeeshyBadge(
+                content = MeeshyBadgeContent.Label(stringResource(res)),
+                leading = MeeshyBadgeLeading.Icon(icon),
+                surface = MeeshyBadgeSurface.Outline,
+                tint = tint,
+                size = MeeshyBadgeSize.S28,
+            )
+        }
+        battery?.let { (state, spoken) ->
+            MeeshyBadge(
+                content = MeeshyBadgeContent.Label(stringResource(UiR.string.battery_level, state.level)),
+                leading = MeeshyBadgeLeading.Icon(BatteryPillVector),
+                surface = MeeshyBadgeSurface.Outline,
+                tint = tint,
+                size = MeeshyBadgeSize.S28,
+                label = spoken,
+                modifier = Modifier.testTag(FriendPreviewBatteryTestTag),
+            )
+        }
+        heard?.let { (shown, spoken) ->
+            MeeshyBadge(
+                content = MeeshyBadgeContent.Label(shown),
+                surface = MeeshyBadgeSurface.Outline,
+                tint = tint,
+                size = MeeshyBadgeSize.S28,
+                label = spoken,
+                modifier = Modifier.testTag(FriendPreviewListeningTestTag),
+            )
         }
     }
 }
 
-/** « 🩸 Sang · Belleville · il y a 4 min » : le cercle nommé au-dessus de Public, le lieu, la fraîcheur ; rien sinon. */
+/** « Sang · Belleville · il y a 4 min » : le cercle nommé au-dessus de Public, le lieu, la fraîcheur ; rien sinon (iso iOS). */
 @Composable
 private fun PreviewDetailLine(facts: FriendPreviewFacts, place: String?, nowMillis: Long) {
     val locale = LocalConfiguration.current.locales[0]
     val strings = rememberRelativeTimeLongStrings()
     val fresh = facts.position?.let { RelativeTimeLongText.long(it.updatedAtMillis, nowMillis, ZoneId.systemDefault(), locale, strings) }
     val parts = listOfNotNull(
-        facts.circle?.let { levelIcon(it, null) + " " + levelTitle(it, null) },
+        facts.circle?.let { levelTitle(it, null) },
         place,
         fresh,
     )
@@ -475,6 +544,9 @@ private fun openDirections(context: Context, latitude: Double, longitude: Double
 }
 
 private val PREVIEW_MAP_HEIGHT = 140.dp
+
+/** L'avatar de l'aperçu, plus grand que celui de la ligne (iso `FriendPreviewCard.avatarSize` iOS : 56). */
+private val PREVIEW_AVATAR = AvatarContext.Custom(56f)
 private const val SINGLE_ZOOM = 14
 private val LINE_WIDTH = 2.dp
 private val DASH = 6.dp

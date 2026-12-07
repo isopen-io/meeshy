@@ -132,13 +132,18 @@ public fun AlphabetIndexRail(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
                         var y = down.position.y
+                        // Chaque geste repart de zéro : retoucher la lettre courante y ramène la liste, même après
+                        // un défilement à la main ; pendant le glissé, seul un changement de lettre défile et vibre.
+                        var reached: String? = null
                         while (true) {
                             val letter = AlphabetIndex.letterAt(y, height)
                             touched = letter
                             val target = AlphabetIndex.target(letter, present)
-                            if (target != null && target != current) {
+                            if (target != null && target != reached) {
                                 haptics.light()
-                                reach(target)
+                                reached = target
+                                current = target
+                                select(target)
                             }
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break

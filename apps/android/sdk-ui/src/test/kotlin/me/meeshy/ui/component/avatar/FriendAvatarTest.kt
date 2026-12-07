@@ -1,9 +1,19 @@
 package me.meeshy.ui.component.avatar
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.width
+import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.PresenceState
+import me.meeshy.sdk.model.avatar.AvatarListeningOrbitLayout
 import me.meeshy.sdk.model.battery.BatteryPhase
 import me.meeshy.sdk.model.battery.BatteryState
 import me.meeshy.sdk.model.relation.RelationLevel
@@ -25,6 +35,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FriendAvatarTest {
+    private companion object {
+        const val HOST = "friend-avatar-host"
+    }
 
     @get:Rule
     val compose = createComposeRule()
@@ -100,6 +113,35 @@ class FriendAvatarTest {
     fun `l'orbite tourne autour de l'avatar quand une ecoute est servie, et reste posee sous reduire les animations`() {
         show(listening = "🎵 Flowers · Spotify", reduceMotion = true, battery = battery)
         exists(AvatarListeningOrbitTestTag)
+    }
+
+    @Test
+    fun `la place de l'orbite est reservee qu'une ecoute tourne ou non - le nom ne bouge pas quand elle parait`() {
+        var listening by mutableStateOf<String?>(null)
+        compose.setContent {
+            MeeshyTheme {
+                CompositionLocalProvider(LocalReduceMotion provides true) {
+                    Box(Modifier.testTag(HOST)) {
+                        FriendAvatar(
+                            name = "Inès Benali",
+                            imageUrl = null,
+                            containerColor = MeeshyPalette.Indigo500,
+                            presence = null,
+                            listening = listening,
+                        )
+                    }
+                }
+            }
+        }
+        val quiet = compose.onNodeWithTag(HOST).getBoundsInRoot().width
+
+        listening = "🎵 Flowers · Spotify"
+        compose.waitForIdle()
+
+        assertThat(compose.onNodeWithTag(HOST).getBoundsInRoot().width.value).isWithin(0.5f).of(quiet.value)
+        // 44 de cercle et, de chaque côté, la part de la portée de l'orbite (15 + 4 de jeu) que l'écart du nom ne donne pas.
+        val room = AvatarListeningOrbitLayout.room(44f, given = FriendAvatarNameGap.value, clearance = 4f)
+        assertThat(quiet.value).isWithin(0.5f).of(44f + 2 * room)
     }
 
     @Test

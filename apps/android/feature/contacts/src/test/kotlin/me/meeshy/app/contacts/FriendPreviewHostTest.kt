@@ -81,6 +81,19 @@ class FriendPreviewHostTest {
     }
 
     @Test
+    fun `sans batterie ni ecoute servies, l'apercu ne pose aucune de leurs pastilles`() {
+        compose.setContent {
+            MeeshyTheme {
+                FriendPreviewHost(friend = friend, gestures = FriendPreviewGestures(), onDismiss = {}, viewModel = viewModel())
+            }
+        }
+
+        compose.onNodeWithTag(FriendPreviewTestTag).assertExists()
+        compose.onNodeWithTag(FriendPreviewBatteryTestTag, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(FriendPreviewListeningTestTag, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `sa position partagee pose la mini-carte et l'itineraire`() {
         compose.setContent {
             MeeshyTheme {

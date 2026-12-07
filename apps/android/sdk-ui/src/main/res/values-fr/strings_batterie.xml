@@ -24,7 +24,7 @@
     <string name="battery_pull_sent">Relevé demandé</string>
     <string name="battery_pull_episode_only">Demandé. Son niveau ne s\'affiche que quand il devient faible.</string>
     <string name="battery_pull_too_soon">Déjà demandé. Réessayez dans quelques minutes.</string>
-    <string name="battery_pull_forbidden">Seul un Sang peut demander un relevé.</string>
+    <string name="battery_pull_forbidden">Seul un Sang peut le demander.</string>
     <string name="battery_pull_unavailable">Demande indisponible pour le moment.</string>
     <string name="battery_a11y">Batterie de %1$s : %2$d %%</string>
     <string name="battery_a11y_charging">Batterie de %1$s : %2$d %%, en charge</string>
