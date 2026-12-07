@@ -5,7 +5,7 @@ import type { PhoneReachabilityState } from '@meeshy/shared/types/phone-reachabi
  * **UN TÉLÉPHONE INJOIGNABLE QUI DURE** (#20241, iso `PhoneUnreachableLasting.swift`) — la passerelle me sert que le
  * téléphone d'un proche ne répond plus depuis `unreachableSince` (son dernier signe de vie, après ses sondes). Passé
  * {@link PHONE_UNREACHABLE_MINIMUM_SILENCE_MS}, ce qui exige son téléphone ne peut plus aboutir : le talkie devient un
- * message vocal, « Demander un relevé » disparaît. Sans état servi, ou au-delà de la durée de vie du contrat, rien ne
+ * message vocal, « Tu as la charge ? » disparaît. Sans état servi, ou au-delà de la durée de vie du contrat, rien ne
  * change : ce client ne devine rien.
  */
 
