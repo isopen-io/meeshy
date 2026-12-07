@@ -117,15 +117,15 @@ describe('l’épingle d’une personne porte ce qu’elle vit, tel que servi (#
   test('rien de servi : l’épingle reste celle d’avant, sans vie ni phrase de plus', () => {
     const pin = pinOf(mapOf({ client: freshClient() }), ADA);
     expect(labelOf(pin)).toBe('Ada · position exacte · jusqu’à 11:30');
-    expect(pin.querySelector('[data-listening-band]')).toBeNull();
+    expect(pin.querySelector('[data-listening-orbit]')).toBeNull();
     expect(pin.querySelector('[data-avatar-battery]')).toBeNull();
     expect(pin.querySelector('[data-pin-life]')).toBeNull();
   });
 
-  test('ce qu’elle écoute défile sur son épingle, au détail servi, et s’entend dans son nom', () => {
+  test('ce qu’elle écoute tourne autour de son épingle, au détail servi, et s’entend dans son nom', () => {
     listeningStore.getState().receive({ userId: ADA, category: 'music', title: 'Clair de lune', source: 'Spotify', updatedAt: new Date().toISOString(), expiresAt: minutesAhead(1) });
     const pin = pinOf(mapOf({ client: freshClient() }), ADA);
-    expect(pin.querySelector('[data-listening-band]')?.textContent).toContain('Clair de lune · Spotify');
+    expect(pin.querySelector('[data-listening-orbit]')?.textContent).toContain('Clair de lune · Spotify');
     expect(labelOf(pin)).toContain('Clair de lune · Spotify');
   });
 
@@ -170,7 +170,7 @@ describe('l’épingle d’une personne porte ce qu’elle vit, tel que servi (#
     const map = mapOf({ client, locations: [location(ADA), location(BOB, { latitude: 48.9, longitude: 2.4 })] });
     const bob = pinOf(map, BOB);
     expect(bob.querySelector('[data-pin-life]')).toBeNull();
-    expect(bob.querySelector('[data-listening-band]')).toBeNull();
+    expect(bob.querySelector('[data-listening-orbit]')).toBeNull();
     expect(labelOf(bob)).toBe('Bob · position exacte · jusqu’à 11:30');
   });
 });
