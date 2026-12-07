@@ -13,6 +13,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import { batteryAskOfIntent, listenBatteryAskIntentsInBrowser, type BatteryAskIntent } from '@/lib/battery/battery-ask-intent';
 import { batteryAskOfNotification, batteryAskStore, bindBatteryAskLive, closeBatteryAsk, openBatteryAsk, type BatteryAskStoreApi } from '@/lib/battery/battery-ask-live';
 import { batteryStateOf, bindBatteryLive } from '@/lib/battery/battery-live';
 import { announceBatteryAnswerOnPill, announceBatteryNotification, announceBatteryOnPill } from '@/lib/battery/battery-pill';
@@ -36,7 +37,7 @@ import { BatteryAskDialog, type BatteryAskProblem } from './battery-ask-dialog';
  * onglet n'écoute pas l'événement.
  *
  * « Tu as la charge ? » (spec 2026-12-06 § 2) : `battery:asked` — ou sa notification, arrivée onglet ouvert ou
- * touchée dans la cloche — ouvre la modale Oui / Non ; `battery:ask-answered` range le niveau du destinataire sur son
+ * touchée dans la cloche ou dans la barre de notifications, onglet fermé — ouvre la modale Oui / Non ; `battery:ask-answered` range le niveau du destinataire sur son
  * avatar et l'annonce à la pastille.
  */
 
@@ -110,6 +111,9 @@ export function announceBatteryAnswer({
   );
 }
 
+/** Une demande qui n'existe plus le dit le temps de le lire, puis la modale se retire. */
+const GONE_CLOSE_MS = 2_500;
+
 const PROBLEM_OF: Readonly<Record<Exclude<BatteryAnswerOutcome, 'answered'>, BatteryAskProblem>> = {
   gone: 'battery.ask.gone',
   offline: 'battery.ask.answerOffline',
@@ -123,21 +127,29 @@ function BatteryAskLayer({
   deps,
   socket,
   batteryNav,
+  goneCloseMs,
 }: {
   readonly asks: BatteryAskStoreApi;
   readonly language: InterfaceLanguage;
   readonly deps: BatteryDeps;
   readonly socket: { readonly current: SocketClient | null };
   readonly batteryNav: BatteryNavigator | undefined;
+  readonly goneCloseMs: number;
 }) {
   const pending = useStore(asks, (state) => state.pending);
   const ready = useBatteryCatalog(language, pending !== null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<BatteryAskProblem | null>(null);
+  const pendingId = pending?.askId;
   useEffect(() => {
     setBusy(false);
     setProblem(null);
-  }, [pending?.askId]);
+  }, [pendingId]);
+  useEffect(() => {
+    if (problem !== 'battery.ask.gone' || pendingId === undefined) return undefined;
+    const timer = setTimeout(() => closeBatteryAsk(asks, pendingId), goneCloseMs);
+    return () => clearTimeout(timer);
+  }, [problem, pendingId, asks, goneCloseMs]);
   if (pending === null || !ready) return null;
   const answer = async (choice: BatteryAskAnswer): Promise<void> => {
     setBusy(true);
@@ -171,6 +183,9 @@ export function BatteryHost({
   asks = batteryAskStore,
   deps = apiDeps,
   batteryNav = globalThis.navigator as BatteryNavigator | undefined,
+  intents = listenBatteryAskIntentsInBrowser,
+  viewerId = viewerIdOf,
+  goneCloseMs = GONE_CLOSE_MS,
 }: {
   readonly client?: QueryClient;
   readonly store?: PillAnnouncementStoreApi;
@@ -180,6 +195,10 @@ export function BatteryHost({
   readonly asks?: BatteryAskStoreApi;
   readonly deps?: BatteryDeps;
   readonly batteryNav?: BatteryNavigator;
+  /** Les touchers de `device_battery_ask` remis par le worker (onglet neuf ou ouvert). */
+  readonly intents?: (open: (intent: BatteryAskIntent) => void) => () => void;
+  readonly viewerId?: () => string | null;
+  readonly goneCloseMs?: number;
 }) {
   const socket = useRef<SocketClient | null>(null);
   useEffect(
@@ -189,7 +208,7 @@ export function BatteryHost({
         const unbindLive = bindBatteryLive({
           socket: live,
           client,
-          viewerId: viewerIdOf,
+          viewerId,
           snapshot,
           announce: (userId, announcement) => void announceBattery({ client, store, language: language(), userId, announcement, now: Date.now() }),
         });
@@ -205,7 +224,15 @@ export function BatteryHost({
           unbindAsk();
         };
       }),
-    [watch, client, store, snapshot, language, asks],
+    [watch, client, store, snapshot, language, asks, viewerId],
+  );
+  useEffect(
+    () =>
+      intents((intent) => {
+        if (intent.recipientUserId !== null && intent.recipientUserId !== viewerId()) return;
+        openBatteryAsk(asks, batteryAskOfIntent(intent, knownPersonByIdInConversations(client, intent.askerId), new Date()));
+      }),
+    [intents, asks, client, viewerId],
   );
   useEffect(() => handBatteryAnnouncer((notification) => void announceBatteryNotification(notification, { store })), [store]);
   useEffect(
@@ -216,5 +243,5 @@ export function BatteryHost({
       }),
     [asks],
   );
-  return <BatteryAskLayer asks={asks} language={language()} deps={deps} socket={socket} batteryNav={batteryNav} />;
+  return <BatteryAskLayer asks={asks} language={language()} deps={deps} socket={socket} batteryNav={batteryNav} goneCloseMs={goneCloseMs} />;
 }

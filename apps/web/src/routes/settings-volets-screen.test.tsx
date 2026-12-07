@@ -2,6 +2,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/app-preferences';
+import { fixtureAppPreferences } from '@/lib/api/fixtures-app-preferences';
 import { appQueryClient } from '@/lib/api/query-client';
 import { NOTIFICATIONS_PANEL, PRIVACY_PANEL, settingsPanelIn } from '@/lib/settings/panels';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -95,6 +97,15 @@ describe('les volets des réglages', () => {
     expect(switches(host)).toHaveLength(9);
     expect(host.querySelector('[data-setting="attachCityToPublications"]')).not.toBeNull();
     expect(host.querySelector('#settings-privacy')?.textContent).toBe('VISIBILITÉ');
+  });
+
+  test('un cache persisté avant la ville des publications la montre ACTIVÉE, son défaut, sans attendre la relecture', async () => {
+    const { attachCityToPublications: _absent, ...before } = fixtureAppPreferences();
+    appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, before, { updatedAt: Date.now() });
+    at('/settings?volet=confidentialite');
+    const host = await mounter.mount(screen());
+    await until(() => host.querySelector('[data-setting="attachCityToPublications"]') !== null);
+    expect(host.querySelector('[data-setting="attachCityToPublications"]')?.getAttribute('aria-checked')).toBe('true');
   });
 
   test('un réglage désigné qui vit dans un volet ouvre ce volet', async () => {

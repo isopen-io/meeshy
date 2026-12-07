@@ -290,6 +290,19 @@ export function decodeServedPreferences(raw: unknown): PreferencesPatch | null {
   };
 }
 
+/**
+ * Les DÉFAUTS d'un réglage qu'un cache persisté par une version antérieure ne porte pas encore : un réglage
+ * « activé par défaut » s'y lit activé (la ville des publications, chaque réception), l'enregistrement en galerie
+ * coupé — jamais coupé faute de clé en attendant la relecture.
+ */
+const DEFAULTS_FOR_OLDER_CACHES: Readonly<Record<ReceivedByDefault | 'attachCityToPublications' | 'saveMediaToGallery', boolean>> = {
+  ...receivedOrDefault({}),
+  attachCityToPublications: true,
+  saveMediaToGallery: false,
+};
+
+export const withPreferenceDefaults = (cached: AppPreferences): AppPreferences => ({ ...DEFAULTS_FOR_OLDER_CACHES, ...cached });
+
 export type PreferencesPatchBody = Partial<Record<PreferenceCategory, Readonly<Record<string, boolean | ThemeMode>>>>;
 
 export function preferencesPatchBody(patch: PreferencesPatch): PreferencesPatchBody {
