@@ -1,9 +1,12 @@
 package me.meeshy.ui.component.video
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -20,7 +23,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
+import me.meeshy.sdk.model.fullscreen.FullscreenOverlay
+import me.meeshy.sdk.model.fullscreen.MediaGalleryAction
+import me.meeshy.sdk.model.fullscreen.MediaGalleryActions
 import me.meeshy.sdk.model.fullscreen.FullscreenVideoGestures
 import me.meeshy.sdk.model.fullscreen.VideoStageLaw
 import me.meeshy.sdk.model.playback.PipAspect
@@ -31,7 +38,10 @@ import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
+import me.meeshy.ui.component.viewer.ImageViewerActionRail
+import me.meeshy.ui.component.viewer.ImageViewerActions
 import me.meeshy.ui.component.viewer.ImageViewerExit
+import me.meeshy.ui.component.viewer.ImageViewerReactionStrip
 import me.meeshy.ui.component.viewer.ImageViewerMenuHost
 import me.meeshy.ui.component.viewer.ImageViewerMoreButton
 import me.meeshy.ui.component.viewer.ViewerWindowCoversBars
@@ -42,7 +52,10 @@ import me.meeshy.ui.component.viewer.ViewerDialog
 import me.meeshy.ui.component.viewer.ViewerExitNotice
 import me.meeshy.ui.component.viewer.ViewerExitNoticeCapsule
 import me.meeshy.ui.component.viewer.viewerDialogProperties
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyReducedFadeIn
+import me.meeshy.ui.motion.meeshyReducedFadeOut
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -69,6 +82,10 @@ import me.meeshy.ui.theme.MeeshySpacing
  * Le Picture-in-Picture (iOS `MeeshyVideoPlayer` plein écran, #13814) : quitter l'application pendant la lecture, ou
  * toucher le bouton PiP, fait continuer la vidéo seule dans la fenêtre flottante, sans contrôles ; fermer la fenêtre la
  * met en pause. Une vidéo [secure] (protégée) n'a ni bouton ni fenêtre.
+ *
+ * [actions] (#22125, iOS : la page vidéo de `ConversationMediaGalleryView`) : la colonne de la photo — Réagir, Répondre,
+ * Enregistrer, Transférer, Imager ([MediaGalleryActions.rail]) — posée au-dessus de la piste ; Répondre et Imager
+ * referment la vidéo pour laisser voir la conversation, Réagir ouvre la rangée d'émojis sur place. `null` : aucune colonne.
  */
 @Composable
 public fun MeeshyVideoViewer(
@@ -79,6 +96,7 @@ public fun MeeshyVideoViewer(
     onExit: (ImageViewerExit) -> Unit = {},
     isBusy: Boolean = false,
     notice: ViewerExitNotice? = null,
+    actions: ImageViewerActions? = null,
 ) {
     ViewerDialog(
         onDismissRequest = onDismiss,
@@ -103,6 +121,35 @@ public fun MeeshyVideoViewer(
         val density = LocalDensity.current
         val leave: () -> Unit = this::dismiss
         val dismissDistancePx = with(density) { FullscreenVideoGestures.DISMISS_DISTANCE.dp.toPx() }
+        val haptics = rememberMeeshyHaptics()
+        val offer = actions?.offer(VIDEO_PAGE) ?: AudioFullscreenOffer.None
+        val canSave = ImageViewerExit.Save in exits
+        val railActions = if (actions == null) emptyList() else MediaGalleryActions.rail(offer, canSave = canSave)
+        val menuEntries = if (actions == null) {
+            exits.map { it.asMenuAction() }
+        } else {
+            MediaGalleryActions.menu(offer, canSave = canSave, canShare = ImageViewerExit.Share in exits)
+        }
+        val reactionsOpen = chrome.isOpen(FullscreenOverlay.Reactions) && offer.react
+        fun runAction(action: MediaGalleryAction) {
+            when (action) {
+                MediaGalleryAction.REACT -> {
+                    haptics.light()
+                    chrome = chrome.toggling(FullscreenOverlay.Reactions)
+                }
+                MediaGalleryAction.REPLY -> actions?.let { host ->
+                    haptics.light()
+                    host.reply(VIDEO_PAGE)
+                    leave()
+                }
+                MediaGalleryAction.FORWARD -> actions?.forward(VIDEO_PAGE)
+                MediaGalleryAction.IMAGER -> actions?.let { host ->
+                    host.imager(VIDEO_PAGE)
+                    leave()
+                }
+                MediaGalleryAction.SAVE, MediaGalleryAction.SHARE -> action.asExit()?.let(onExit)
+            }
+        }
 
         VideoStageChromeAutoHide(state = stage, chrome = chrome, onAutoHide = { chrome = chrome.autoHiding() }, isActive = !pip.inPip)
 
@@ -145,15 +192,41 @@ public fun MeeshyVideoViewer(
                                 onClick = pip.enter,
                             )
                         }
-                        if (exits.isNotEmpty()) ImageViewerMoreButton(menu = menu, isBusy = isBusy)
+                        if (menuEntries.isNotEmpty()) ImageViewerMoreButton(menu = menu, isBusy = isBusy)
                     },
                 )
-                VideoStageTrack(
-                    state = stage,
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
+                        .fillMaxWidth()
+                        .navigationBarsPadding(),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    AnimatedVisibility(visible = !reactionsOpen, enter = meeshyReducedFadeIn(), exit = meeshyReducedFadeOut()) {
+                        ImageViewerActionRail(
+                            actions = railActions,
+                            reactionsOpen = reactionsOpen,
+                            isBusy = isBusy,
+                            onAction = ::runAction,
+                            modifier = Modifier.padding(end = FullscreenChromeDimens.edgeInset),
+                        )
+                    }
+                    VideoStageTrack(
+                        state = stage,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
+                    )
+                }
+            }
+            if (actions != null && !pip.inPip) {
+                ImageViewerReactionStrip(
+                    visible = reactionsOpen && !dragging,
+                    quickEmojis = actions.quickReactions(),
+                    ownReactions = actions.ownReactions(VIDEO_PAGE),
+                    onReact = { emoji ->
+                        actions.react(VIDEO_PAGE, emoji)
+                        haptics.success()
+                        chrome = chrome.closingOverlay()
+                    },
                 )
             }
             if (!pip.inPip) {
@@ -168,14 +241,13 @@ public fun MeeshyVideoViewer(
                         ),
                 )
             }
-            ImageViewerMenuHost(
-                menu = menu,
-                entries = exits.map { it.asMenuAction() },
-                onSelect = { action -> action.asExit()?.let(onExit) },
-            )
+            ImageViewerMenuHost(menu = menu, entries = menuEntries, onSelect = ::runAction)
         }
     }
 }
+
+/** La vidéo plein écran est une page seule : ses actions visent la page 0 de son hôte. */
+private const val VIDEO_PAGE = 0
 
 /** How much of the black stage fades while a swipe down follows the finger (as the image viewer). */
 private const val STAGE_FADE_ON_DRAG = 0.6f
