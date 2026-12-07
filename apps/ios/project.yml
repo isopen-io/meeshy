@@ -180,6 +180,12 @@ settings:
 # committed pbxproj before XcodeGen owned generation.
 # On-device speech recognition uses Apple's Speech framework (no third-party
 # dep) — WhisperKit was linked but never imported, removed 2026-07-10.
+# #22695 — le client OPAQUE local du Kernel (scripts/kernel-local.sh) ; absent
+# sans MEESHY_KERNEL_LOCAL=true, et le projet committé ne le porte jamais.
+include:
+  - path: project.kernel-local.yml
+    enable: ${MEESHY_KERNEL_LOCAL}
+
 packages:
   Firebase:
     url: https://github.com/firebase/firebase-ios-sdk.git

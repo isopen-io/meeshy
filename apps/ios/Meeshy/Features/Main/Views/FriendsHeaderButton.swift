@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import MeeshySDK
 import MeeshyUI
@@ -19,8 +20,8 @@ struct HeaderActionButton: View {
     let label: String
     var value: String? = nil
     var badgeCount: Int = 0
-    /// La flamme du jeu entre amis, sans chiffre, au coin bas de fin (#21604).
-    var showsPlay: Bool = false
+    /// Les cercles à signaler, du plus haut au plus bas : leur icône tourne au coin bas de fin (#22736).
+    var circleLevels: [RelationLevel] = []
     let chrome: Chrome
     let action: () -> Void
 
@@ -48,7 +49,7 @@ struct HeaderActionButton: View {
                 button
             }
         }
-        .overlay(alignment: .bottomTrailing) { play }
+        .overlay(alignment: .bottomTrailing) { circles }
     }
 
     private var plain: some View {
@@ -61,7 +62,7 @@ struct HeaderActionButton: View {
                 .foregroundStyle(MeeshyColors.indigo500)
                 .frame(width: Self.plainSide, height: Self.plainSide)
                 .overlay(alignment: .topTrailing) { badge }
-                .overlay(alignment: .bottomTrailing) { play }
+                .overlay(alignment: .bottomTrailing) { circles }
                 .contentShape(Rectangle())
                 .meeshyTapTarget()
                 .padding(-MeeshyTapTarget.inset(forVisualSide: Self.plainSide))
@@ -80,11 +81,10 @@ struct HeaderActionButton: View {
     }
 
     @ViewBuilder
-    private var play: some View {
-        if showsPlay {
-            MeeshyBadge(.glyph, leading: .systemImage("flame.fill"), surface: .solid, kind: .warn, size: .s18)
-                .accessibilityHidden(true)
-                .allowsHitTesting(false)
+    private var circles: some View {
+        if !circleLevels.isEmpty {
+            FriendsCircleSignalBadge(levels: circleLevels)
+                .equatable()
         }
     }
 }
@@ -95,12 +95,12 @@ struct HeaderActionButton: View {
 /// des demandes reçues en attente — celle que portait le barreau « Découvrir » du menu flottant.
 ///
 /// Il porte aussi le jeu entre amis (#21604, `FriendsAttention`) : l'invitation en duo qui attend ma réponse entre
-/// dans le chiffre, le duo en cours dont ma part reste à faire pose une flamme sans chiffre. Le duo se lit dans le
-/// cache du bloc `game` (`MenuActsRingStore`), sans requête ; « Jeu masqué » le retire.
+/// dans le chiffre, et VoiceOver dit le duo en cours dont ma part reste à faire. Le duo se lit dans le cache du bloc
+/// `game` (`MenuActsRingStore`), sans requête ; « Jeu masqué » le retire.
 ///
-/// Quand rien n'attend de réponse, la même flamme sans chiffre dit qu'une flamme d'amitié est à tenir aujourd'hui
-/// (vue Amis v2, #22468) : la série d'une conversation directe avec un ami court, et aucun geste ne l'a encore
-/// entretenue aujourd'hui. Les séries se lisent dans le cache de la liste et le magasin des points, sans requête.
+/// Au coin bas de fin, l'icône du cercle qui a quelque chose à dire (#22736, `FriendsCircleSignals`) : Sang et Proche
+/// pour une demande de montée reçue ou un lien éligible, Ami pour une demande d'ami reçue, Connaissance pour une
+/// promotion automatique non lue. Plusieurs cercles tournent toutes les trois secondes.
 struct FriendsHeaderButton: View {
     static let accessibilityIdentifier = "header.friends"
     static let systemImage = "person.2.fill"
@@ -109,12 +109,14 @@ struct FriendsHeaderButton: View {
     @ObservedObject private var friendship: FriendshipCache
     @ObservedObject private var gamePrefs: GameDevicePrefsStore = .current()
     @StateObject private var game = MenuActsRingStore()
-    @StateObject private var flames = FriendFlameDirectory()
+    @StateObject private var circles: FriendsCircleSignalsStore
     @Environment(\.routerCommands) private var router
 
-    init(chrome: HeaderActionButton.Chrome, friendship: FriendshipCache = .shared) {
+    init(chrome: HeaderActionButton.Chrome, friendship: FriendshipCache = .shared,
+         circleSources: FriendsCircleSignalSourcesProviding = LiveFriendsCircleSignalSources()) {
         self.chrome = chrome
         self.friendship = friendship
+        _circles = StateObject(wrappedValue: FriendsCircleSignalsStore(sources: circleSources))
     }
 
     var body: some View {
@@ -123,13 +125,12 @@ struct FriendsHeaderButton: View {
             duo: game.duo,
             gameHidden: gamePrefs.prefs.hidden
         )
-        let flameToKeep = friendshipFlameToKeep(at: Date())
         HeaderActionButton(
             systemImage: Self.systemImage,
             label: String(localized: "friends.header.open", defaultValue: "Amis", bundle: .main),
-            value: Self.accessibilityValue(attention, friendshipFlameToKeep: flameToKeep),
+            value: Self.accessibilityValue(attention, circles: circles.levels),
             badgeCount: attention.count,
-            showsPlay: FriendsHeaderFlame.shows(attention, friendshipFlameToKeep: flameToKeep),
+            circleLevels: circles.levels,
             chrome: chrome,
             action: { router.push(.peopleDiscovery()) }
         )
@@ -137,30 +138,40 @@ struct FriendsHeaderButton: View {
         .task(id: gamePrefs.prefs.hidden) { @MainActor in
             await game.activate(hidden: gamePrefs.prefs.hidden)
         }
-        // Relue quand mes amis changent : un nouvel ami amène sa conversation directe, donc sa série.
-        .task(id: friendship.friendIds) { await flames.load() }
-    }
-
-    /// Une flamme d'amitié à tenir aujourd'hui, parmi mes amis.
-    private func friendshipFlameToKeep(at now: Date) -> Bool {
-        FriendFlameToKeep.any(
-            flames.snapshots(of: friendship.friendIds, at: now),
-            today: ConversationEngagementSnapshot.dayString(for: now)
-        )
+        // Relus quand mes demandes ou mes amis changent, quand un lien monte, et quand une notification arrive ou se lit.
+        .task(id: friendship.version) { await circles.refresh() }
+        .onReceive(RelationEvents.levelRaised) { _ in Task { await circles.refresh() } }
+        .onReceive(NotificationCoordinator.shared.$inAppNotificationUnread.removeDuplicates().dropFirst()) { _ in
+            Task { await circles.refresh() }
+        }
     }
 
     /// Ce que VoiceOver lit après « Amis » : les demandes, puis l'invitation en duo, puis le duo en cours, puis la
-    /// flamme d'amitié à tenir quand rien n'attend de réponse.
-    static func accessibilityValue(_ attention: FriendsAttention, friendshipFlameToKeep: Bool = false) -> String? {
+    /// raison de chaque cercle signalé, du plus haut au plus bas.
+    static func accessibilityValue(_ attention: FriendsAttention, circles: [RelationLevel] = []) -> String? {
         let parts: [String?] = [
             pendingAccessibilityValue(attention.requests),
             attention.duoInvitation ? duoInvitationAccessibilityValue : nil,
             attention.play ? duoPlayAccessibilityValue : nil,
-            FriendsHeaderFlame.keepsFriendshipFlame(attention, friendshipFlameToKeep: friendshipFlameToKeep)
-                ? friendshipFlameAccessibilityValue : nil,
-        ]
+        ] + circles.map(circleAccessibilityValue)
         let said = parts.compactMap { $0 }
         return said.isEmpty ? nil : said.joined(separator: ", ")
+    }
+
+    /// La raison qu'un cercle a d'être signalé ; `nil` hors des quatre cercles du bouton.
+    static func circleAccessibilityValue(_ level: RelationLevel) -> String? {
+        switch level {
+        case .blood:
+            return String(localized: "friends.header.circle.blood.a11y", defaultValue: "une montée vers Sang t’attend", bundle: .main)
+        case .close:
+            return String(localized: "friends.header.circle.close.a11y", defaultValue: "une montée vers Proche t’attend", bundle: .main)
+        case .friend:
+            return String(localized: "friends.header.circle.friend.a11y", defaultValue: "une demande d’ami reçue", bundle: .main)
+        case .acquaintance:
+            return String(localized: "friends.header.circle.acquaintance.a11y", defaultValue: "une nouvelle Connaissance", bundle: .main)
+        case .community, .public:
+            return nil
+        }
     }
 
     static var duoInvitationAccessibilityValue: String {
@@ -169,10 +180,6 @@ struct FriendsHeaderButton: View {
 
     static var duoPlayAccessibilityValue: String {
         String(localized: "friends.header.duo.play.a11y", defaultValue: "ton duo t’attend", bundle: .main)
-    }
-
-    static var friendshipFlameAccessibilityValue: String {
-        String(localized: "friends.header.flame.a11y", defaultValue: "une flamme à tenir aujourd’hui", bundle: .main)
     }
 
     /// Ce que VoiceOver lit après « Amis » : rien sans demande, le compte sinon (pluriel au catalogue).

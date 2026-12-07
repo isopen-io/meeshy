@@ -471,7 +471,12 @@ const REFERENCE_LITERAL_COLOR_COUNT = 168;
 // `UniversalComposerBar+Attachments.swift`, et avec elle `Color(hex: tile.kind.colorHex)` — chaque tuile est devenue
 // un onglet, une puce du kit teintée par l'accent servi. Valeur MESURÉE le 2026-12-06 sur un EXPORT de l'arbre
 // fusionné (`git archive HEAD`).
-const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 407;
+// 407 -> 408 (2026-12-07, #22693, retour porteur) : une chip de mention se teinte de la couleur de la PERSONNE
+// mentionnée (`ComposerMentionChips.tint(for:)`, la même que son avatar et son nom dans le fil), plus de l'accent de
+// la conversation — `Color(hex: accentColor)` (admis) devient `Color(hex: tint)`. C'est l'exception que CLAUDE.md
+// § Conversation Accent Color prévoit pour l'identité d'une personne (`DynamicColorGenerator.colorForName`).
+// Valeur MESURÉE le 2026-12-07 sur l'arbre du lot, fusionné à la tête de dev.
+const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 408;
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';

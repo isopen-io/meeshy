@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.relation
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.location.SlippyMap
 import org.junit.Test
@@ -53,6 +54,17 @@ class SharedLocationsMapTest {
         )
 
         assertThat(pins.map { it.avatarUrl }).containsExactly("https://cdn.meeshy.me/a.jpg", null).inOrder()
+    }
+
+    @Test
+    fun `une epingle garde le decor d'avatar que l'annuaire sert, pour l'avatar complet du rail et de la fiche (#22646)`() {
+        val ring = ServedProfileDecorItem(pack = "contours-essentiels", item = "perle")
+        val pins = SharedLocationsMap.pins(
+            byUser = mapOf("u2" to entry(), "u3" to entry()),
+            people = mapOf("u2" to CirclePerson(id = "u2", name = "Awa", ring = ring), "u3" to CirclePerson(id = "u3", name = "Bruno")),
+        )
+
+        assertThat(pins.map { it.ring }).containsExactly(ring, null).inOrder()
     }
 
     @Test

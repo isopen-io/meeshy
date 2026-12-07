@@ -13,6 +13,15 @@ import MeeshySDK
 /// runtime d'iOS 16 et 17 (#8182).
 typealias ServedMembersLoader = @Sendable @concurrent (String) async -> [String]
 
+/// La page des participants actifs EN CACHE, lue sans réseau. `isFresh` dit si
+/// elle vaut les membres servis (portée) ou seulement l'ordre de la rangée.
+struct CachedMembers: Equatable, Sendable {
+    let ids: [String]
+    let isFresh: Bool
+}
+
+typealias CachedMembersReader = @Sendable @concurrent (String) async -> CachedMembers?
+
 struct ConversationMentionTarget: Equatable, Sendable {
     let conversationId: String?
     let conversationType: String?
@@ -55,7 +64,8 @@ enum ConversationMentionScope {
     ) -> ConversationViewModel {
         viewModel.mentionController.scope(
             to: target(for: conversation, anonymousSession: anonymousSession),
-            servedMembers: servedActiveMembers
+            servedMembers: servedActiveMembers,
+            cachedMembers: cachedActiveMembers
         )
         return viewModel
     }
@@ -74,6 +84,17 @@ enum ConversationMentionScope {
         return await freshParticipants(conversationId).map(activeUserIds) ?? []
     }
 
+    /// La page EN CACHE, sans réseau, lue au montage de l'hôte : fraîche, elle
+    /// ouvre la portée tout de suite ; périmée, elle ne fait que ranger les
+    /// MEMBRES d'abord pendant que le premier « @ » la revalide.
+    static let cachedActiveMembers: CachedMembersReader = { conversationId in
+        switch await CacheCoordinator.shared.participants.load(for: conversationId) {
+        case .fresh(let items, _): return CachedMembers(ids: activeUserIds(items), isFresh: true)
+        case .stale(let items, _): return CachedMembers(ids: activeUserIds(items), isFresh: false)
+        case .expired, .empty: return nil
+        }
+    }
+
     private static func freshParticipants(_ conversationId: String) async -> [PaginatedParticipant]? {
         guard case .fresh(let items, _) = await CacheCoordinator.shared.participants.load(for: conversationId) else { return nil }
         return items
@@ -89,7 +110,8 @@ enum ConversationMentionScope {
     static func rescope(_ viewModel: ConversationViewModel, to conversation: Conversation, anonymousSession: AnonymousSessionContext?) {
         viewModel.mentionController.scope(
             to: target(for: conversation, anonymousSession: anonymousSession),
-            servedMembers: servedActiveMembers
+            servedMembers: servedActiveMembers,
+            cachedMembers: cachedActiveMembers
         )
     }
 
@@ -99,13 +121,16 @@ enum ConversationMentionScope {
     static func apply(
         _ target: ConversationMentionTarget?,
         to controller: MentionComposerController,
-        servedMembers: @escaping ServedMembersLoader = servedActiveMembers
+        servedMembers: @escaping ServedMembersLoader = servedActiveMembers,
+        cachedMembers: CachedMembersReader? = cachedActiveMembers
     ) {
         let resolved = target ?? .unknown
         if let conversationId = resolved.conversationId {
             controller.retarget(.conversation(id: conversationId))
         }
-        controller.scope(to: resolved, servedMembers: resolved.conversationId == nil ? nil : servedMembers)
+        let known = resolved.conversationId != nil
+        controller.scope(to: resolved, servedMembers: known ? servedMembers : nil,
+                         cachedMembers: known ? cachedMembers : nil)
     }
 }
 

@@ -188,6 +188,14 @@ enum LocationMapCopy {
     static var shareMyPosition: String { String(localized: "sharedLocation.share.action", defaultValue: "Partager ma position", bundle: .main) }
     static var nobodySeesMe: String { String(localized: "locationMap.nearby.nobody", defaultValue: "Tu n'es visible par personne", bundle: .main) }
 
+    /// La pastille d'un groupe de personnes (#22664) : « 12 personnes ici », et ce que la toucher fait.
+    static func groupLabel(_ count: Int) -> String {
+        String(format: String(localized: "locationMap.group.label", defaultValue: "%lld personnes ici", bundle: .main), count)
+    }
+    static var groupHint: String {
+        String(localized: "locationMap.group.hint", defaultValue: "Rapproche la carte", bundle: .main)
+    }
+
     static func seenBy(_ count: Int) -> String {
         String(format: String(localized: "locationMap.nearby.seenBy", defaultValue: "Visible par %lld personne(s)", bundle: .main), count)
     }

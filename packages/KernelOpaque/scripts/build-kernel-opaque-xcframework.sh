@@ -30,9 +30,13 @@ cargo run --manifest-path "$CRATE/Cargo.toml" --release --bin uniffi-bindgen -- 
   generate --library "$HOST_LIB" --language swift --out-dir "$WORK/gen"
 cp "$WORK/gen/kernel_opaque_ffi.swift" "$HERE/Sources/KernelOpaque/kernel_opaque_ffi.swift"
 
-mkdir -p "$WORK/headers" "$WORK/simulator"
-cp "$WORK/gen/kernel_opaque_ffiFFI.h" "$WORK/headers/"
-cp "$WORK/gen/kernel_opaque_ffiFFI.modulemap" "$WORK/headers/module.modulemap"
+# #22695 — les en-têtes vivent dans un SOUS-dossier au nom du module : Xcode
+# copie les Headers de chaque XCFramework statique dans le même `include/`, et
+# le `module.modulemap` de SignalFfi y écrasait le nôtre (« cannot find type
+# 'RustBuffer' in scope »).
+mkdir -p "$WORK/headers/kernel_opaque_ffiFFI" "$WORK/simulator"
+cp "$WORK/gen/kernel_opaque_ffiFFI.h" "$WORK/headers/kernel_opaque_ffiFFI/"
+cp "$WORK/gen/kernel_opaque_ffiFFI.modulemap" "$WORK/headers/kernel_opaque_ffiFFI/module.modulemap"
 lipo -create \
   "$TARGET_DIR/aarch64-apple-ios-sim/release/libkernel_opaque_ffi.a" \
   "$TARGET_DIR/x86_64-apple-ios/release/libkernel_opaque_ffi.a" \

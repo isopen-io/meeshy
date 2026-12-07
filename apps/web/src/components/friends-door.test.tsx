@@ -19,7 +19,11 @@ import { ENGAGEMENT_PROGRESS_QUERY_KEY } from '@/lib/api/game-state-order';
 import { appQueryClient } from '@/lib/api/query-client';
 import { gamePrefs } from '@/lib/game/preferences';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { notificationListKey, type NotificationsInfiniteData } from '@/lib/api/notifications';
+import { RELATION_LINKS_QUERY_KEY, type RelationLink } from '@/lib/api/relations';
+import type { NotificationRecord } from '@/lib/notifications/record';
 import { localDayOf } from '@/lib/view/engagement-pill';
+import type { IntervalClock } from '@/lib/view/interval-clock';
 
 import { FriendsDoor, friendsDoorLabel } from './friends-door';
 
@@ -56,24 +60,40 @@ afterEach(() => {
   appQueryClient.removeQueries({ queryKey: FRIENDS_QUERY_PREFIX });
   appQueryClient.removeQueries({ queryKey: ENGAGEMENT_PROGRESS_QUERY_KEY });
   appQueryClient.removeQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+  appQueryClient.removeQueries({ queryKey: notificationListKey('all') });
   engagementStore.getState().clear();
   gamePrefs.set({ hidden: false });
   resetFixtureFriendsForTests();
 });
 
-function monter(): void {
+function monter(clock?: IntervalClock): void {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root.render(<FriendsDoor language="fr" />);
+    root.render(<FriendsDoor language="fr" {...(clock === undefined ? {} : { clock })} />);
   });
+}
+
+/** Une horloge tenue à la main : `tourner()` fait passer trois secondes. */
+function horloge(): { readonly clock: IntervalClock; readonly tourner: () => void; readonly abonnes: () => number } {
+  const listeners = new Set<(now: number) => void>();
+  return {
+    clock: {
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    },
+    tourner: () => act(() => listeners.forEach((listener) => listener(Date.now()))),
+    abonnes: () => listeners.size,
+  };
 }
 
 const porte = () => container.querySelector('a[data-friends-door]');
 const pastille = () => porte()?.querySelector('[data-unread]') ?? null;
-const flamme = () => porte()?.querySelector('[data-friends-play]') ?? null;
-const flammeAGarder = () => porte()?.querySelector('[data-friends-flame]') ?? null;
+const niveau = () => porte()?.querySelector('[data-friends-level]') ?? null;
+const flamme = () => porte()?.querySelector('[data-friends-play], [data-friends-flame]') ?? null;
 
 type Duo = { readonly status: string; readonly role: 'inviter' | 'invitee' | null; readonly progress: { readonly mineDone: boolean } | null };
 
@@ -119,7 +139,7 @@ describe('la porte « Amis » des en-têtes', () => {
     expect(pastille()?.textContent).toBe('3');
     expect(pastille()?.getAttribute('aria-hidden')).toBe('true');
     expect(pastille()?.getAttribute('data-badge-pose')).toBe('door');
-    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues');
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues, à voir dans tes cercles : Ami');
   });
 
   test('refuser une demande par le geste de l’écran : la pastille baisse AU GESTE, et se tait à zéro', async () => {
@@ -133,7 +153,7 @@ describe('la porte « Amis » des en-têtes', () => {
     });
     await attendre(() => pastille()?.getAttribute('data-unread') === '2');
     expect(pastille()?.getAttribute('data-unread')).toBe('2');
-    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 2 demandes reçues');
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 2 demandes reçues, à voir dans tes cercles : Ami');
     await act(async () => {
       await issue;
     });
@@ -160,7 +180,7 @@ describe('la porte « Amis » des en-têtes', () => {
     await attendre(() => pastille()?.textContent === '99+');
 
     expect(pastille()?.textContent).toBe('99+');
-    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 99+ demandes reçues');
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 99+ demandes reçues, à voir dans tes cercles : Ami');
     expect(friendsDoorLabel('fr', 1)).toBe('Amis, 1 demande reçue');
   });
 });
@@ -181,28 +201,18 @@ describe('la porte « Amis » et le jeu entre amis', () => {
 
     expect(pastille()?.getAttribute('data-unread')).toBe('4');
     expect(flamme()).toBeNull();
-    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues, une invitation en duo');
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues, une invitation en duo, à voir dans tes cercles : Ami');
   });
 
-  test('un duo en cours dont ma part reste à faire : une flamme sans chiffre, décorative, que le nom dit', async () => {
+  test('un duo en cours dont ma part reste à faire : aucune flamme sur le bouton, et le nom ne la dit plus (#22738)', async () => {
     monter();
     await attendre(() => pastille() !== null);
     servirDuo({ status: 'active', role: 'inviter', progress: { mineDone: false } });
-    await attendre(() => flamme() !== null);
-
-    expect(flamme()?.getAttribute('aria-hidden')).toBe('true');
-    expect(flamme()?.textContent).toBe('');
-    expect(pastille()?.getAttribute('data-unread')).toBe('3');
-    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues, ton duo t’attend');
-  });
-
-  test('ma part faite : plus de flamme', async () => {
-    monter();
-    await attendre(() => pastille() !== null);
-    servirDuo({ status: 'active', role: 'inviter', progress: { mineDone: true } });
+    await attendre(() => false);
 
     expect(flamme()).toBeNull();
-    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues');
+    expect(pastille()?.getAttribute('data-unread')).toBe('3');
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues, à voir dans tes cercles : Ami');
   });
 
   test('« Jeu masqué » retire l’invitation et la flamme, jamais les demandes', async () => {
@@ -216,63 +226,138 @@ describe('la porte « Amis » et le jeu entre amis', () => {
     await attendre(() => pastille()?.getAttribute('data-unread') === '3');
 
     expect(pastille()?.getAttribute('data-unread')).toBe('3');
-    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues');
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues, à voir dans tes cercles : Ami');
   });
 
   test('le nom se compose sans demande, et dans la langue de l’interface', () => {
-    expect(friendsDoorLabel('fr', 0, { duoInvitation: true, play: false })).toBe('Amis, une invitation en duo');
-    expect(friendsDoorLabel('en', 2, { duoInvitation: false, play: true })).toBe('Friends, 2 requests received, your duo is waiting');
+    expect(friendsDoorLabel('fr', 0, { duoInvitation: true })).toBe('Amis, une invitation en duo');
+    expect(friendsDoorLabel('en', 2, { levels: ['BLOOD', 'FRIEND'] })).toBe('Friends, 2 requests received, waiting in your circles: Blood and Friend');
+    expect(friendsDoorLabel('fr', 0, { levels: ['BLOOD', 'CLOSE', 'ACQUAINTANCE'] })).toBe('Amis, à voir dans tes cercles : Sang, Proche et Connaissance');
   });
 });
 
-describe('la flamme d’amitié à garder (#22495, D2)', () => {
+describe('la flamme d’amitié ne monte plus sur le bouton (#22738)', () => {
   const vide: FriendRequestsData = { pages: [{ requests: [], nextCursor: null }], pageParams: [null] };
   const hier = localDayOf(Date.now() - 86_400_000);
 
-  /** Bruno, l'ami du port de recette, et notre direct, en cache ; sa série court depuis hier, rien aujourd'hui. */
-  function servirAmitie(snapshot: { readonly streakDays: number; readonly day: string; readonly todayPoints: number }): void {
+  test('rien n’attend et une série court depuis hier : ni flamme ni pastille, le nom dit « Amis »', async () => {
+    appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('received'), vide);
     const accepted = fixtureFriendRequests('accepted');
     const bruno = accepted[0];
     if (bruno === undefined) throw new Error('le port de recette sert un ami');
+    monter();
     act(() => {
       appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('accepted'), { pages: [{ requests: accepted, nextCursor: null }], pageParams: [null] });
       appQueryClient.setQueryData(CONVERSATIONS_QUERY_KEY, {
         pages: [{ conversations: [{ id: 'c-bruno', type: 'direct', participants: [{ userId: bruno.receiverId }, { userId: bruno.senderId }] }] }],
         pageParams: [null],
       });
-      engagementStore.getState().apply({ conversationId: 'c-bruno', totalPoints: 40, ...snapshot });
+      engagementStore.getState().apply({ conversationId: 'c-bruno', totalPoints: 40, streakDays: 5, day: hier, todayPoints: 0 });
     });
-  }
-
-  test('rien n’attend et une flamme est à garder : la flamme ambre, sans chiffre, que le nom dit', async () => {
-    appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('received'), vide);
-    monter();
-    servirAmitie({ streakDays: 5, day: hier, todayPoints: 0 });
-    await attendre(() => flammeAGarder() !== null);
-
-    expect(flammeAGarder()?.getAttribute('aria-hidden')).toBe('true');
-    expect(flammeAGarder()?.textContent).toBe('');
-    expect(pastille()).toBeNull();
-    expect(flamme()).toBeNull();
-    expect(porte()?.getAttribute('aria-label')).toBe('Amis, une flamme à garder aujourd’hui');
-  });
-
-  test('une demande attend : le chiffre, pas la flamme', async () => {
-    monter();
-    servirAmitie({ streakDays: 5, day: hier, todayPoints: 0 });
-    await attendre(() => pastille() !== null);
-
-    expect(flammeAGarder()).toBeNull();
-    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues');
-  });
-
-  test('la flamme déjà nourrie aujourd’hui : rien à garder', async () => {
-    appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('received'), vide);
-    monter();
-    servirAmitie({ streakDays: 6, day: localDayOf(Date.now()), todayPoints: 2 });
     await attendre(() => false);
 
-    expect(flammeAGarder()).toBeNull();
+    expect(flamme()).toBeNull();
+    expect(niveau()).toBeNull();
+    expect(pastille()).toBeNull();
     expect(porte()?.getAttribute('aria-label')).toBe('Amis');
+  });
+});
+
+/**
+ * **LA PASTILLE DE COIN DIT LE CERCLE QUI M'ATTEND** (#22738) — l'icône centrale du niveau (`RELATION_LEVEL_PRESENTATION`),
+ * du plus élevé au plus bas ; plusieurs niveaux tournent toutes les trois secondes ; rien n'attend, rien ne paraît.
+ */
+describe('la pastille de niveau du bouton Amis', () => {
+  const vide: FriendRequestsData = { pages: [{ requests: [], nextCursor: null }], pageParams: [null] };
+
+  const lien = (effectiveLevel: RelationLink['effectiveLevel'], eligibleFor: RelationLink['eligibleFor']): RelationLink => ({
+    userId: `u-${effectiveLevel}`,
+    effectiveLevel,
+    grantedByMe: effectiveLevel,
+    since: null,
+    progress: { activeWeeks: 0, needed: null, missing: [] },
+    eligibleFor,
+  });
+
+  const notification = (id: string, type: string, isRead: boolean): NotificationRecord =>
+    ({ id, type, title: null, content: '', actor: null, context: {}, metadata: {}, state: { isRead, createdAt: '2026-12-07T10:00:00.000Z' } }) as unknown as NotificationRecord;
+
+  const servirNotifications = (notifications: readonly NotificationRecord[]): void =>
+    act(() => {
+      appQueryClient.setQueryData<NotificationsInfiniteData>(notificationListKey('all'), { pages: [{ notifications, hasMore: false, nextCursor: null }], pageParams: [undefined] });
+    });
+
+  test('trois demandes d’ami : la poignée de main de l’Ami, décorative, et rien ne tourne', async () => {
+    const { clock, abonnes } = horloge();
+    monter(clock);
+    await attendre(() => niveau() !== null);
+
+    expect(niveau()?.getAttribute('data-friends-level')).toBe('FRIEND');
+    expect(niveau()?.textContent).toBe('🤝');
+    expect(niveau()?.getAttribute('aria-hidden')).toBe('true');
+    expect(abonnes()).toBe(0);
+  });
+
+  test('rien n’attend : aucune pastille de niveau', async () => {
+    appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('received'), vide);
+    monter();
+    await attendre(() => false);
+
+    expect(niveau()).toBeNull();
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis');
+  });
+
+  test('un lien éligible au Sang, sans aucune demande : la goutte, sans chiffre, et le nom le dit', async () => {
+    appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('received'), vide);
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [lien('CLOSE', 'BLOOD')]);
+    monter();
+    await attendre(() => niveau() !== null);
+
+    expect(niveau()?.textContent).toBe('🩸');
+    expect(pastille()).toBeNull();
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, à voir dans tes cercles : Sang');
+  });
+
+  test('une promotion en Connaissance non lue : la main qui salue ; lue, plus rien', async () => {
+    appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('received'), vide);
+    monter();
+    servirNotifications([notification('n1', 'relation_acquaintance', false), notification('n2', 'new_message', false)]);
+    await attendre(() => niveau() !== null);
+    expect(niveau()?.getAttribute('data-friends-level')).toBe('ACQUAINTANCE');
+    expect(niveau()?.textContent).toBe('👋');
+
+    servirNotifications([notification('n1', 'relation_acquaintance', true), notification('n2', 'new_message', false)]);
+    await attendre(() => niveau() === null);
+    expect(niveau()).toBeNull();
+  });
+
+  test('plusieurs niveaux : du plus élevé au plus bas, un par tour de trois secondes, puis on recommence', async () => {
+    const { clock, tourner, abonnes } = horloge();
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [lien('CLOSE', 'BLOOD')]);
+    monter(clock);
+    servirNotifications([notification('n1', 'relation_acquaintance', false)]);
+    await attendre(() => pastille() !== null && niveau()?.getAttribute('data-friends-level') === 'BLOOD' && abonnes() === 1);
+
+    const vus = [niveau()?.getAttribute('data-friends-level')];
+    for (let tour = 0; tour < 3; tour += 1) {
+      tourner();
+      vus.push(niveau()?.getAttribute('data-friends-level'));
+    }
+    expect(vus).toEqual(['BLOOD', 'FRIEND', 'ACQUAINTANCE', 'BLOOD']);
+    expect(pastille()?.getAttribute('data-unread')).toBe('3');
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues, à voir dans tes cercles : Sang, Ami et Connaissance');
+  });
+
+  test('l’icône qui change se remonte : son entrée s’anime en CSS, que « réduire les animations » coupe sans arrêter le changement', async () => {
+    const { clock, tourner, abonnes } = horloge();
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [lien('CLOSE', 'BLOOD')]);
+    monter(clock);
+    await attendre(() => pastille() !== null && niveau()?.getAttribute('data-friends-level') === 'BLOOD' && abonnes() === 1);
+    const avant = niveau()?.querySelector('.friends-door-level__icon');
+    tourner();
+    const apres = niveau()?.querySelector('.friends-door-level__icon');
+
+    expect(apres?.textContent).toBe('🤝');
+    expect(apres).not.toBe(avant);
   });
 });

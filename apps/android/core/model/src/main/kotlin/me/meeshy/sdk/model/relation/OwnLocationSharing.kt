@@ -6,6 +6,7 @@ public data class OwnLocationCandidate(
     val name: String,
     val circle: RelationLevel?,
     val avatarUrl: String?,
+    val username: String? = null,
 )
 
 /**
@@ -25,14 +26,14 @@ public object OwnLocationShareCandidates {
         return links
             .filter { it.effectiveLevel >= FLOOR }
             .mapNotNull { link ->
-                directory[link.userId]?.let { OwnLocationCandidate(link.userId, it.name, link.effectiveLevel, it.avatarUrl) }
+                directory[link.userId]?.let { OwnLocationCandidate(link.userId, it.name, link.effectiveLevel, it.avatarUrl, it.username) }
             }
             .sortedWith(compareByDescending<OwnLocationCandidate> { it.circle }.thenBy { it.name.lowercase() })
     }
 
     /** Qui me voit, comme candidats : la feuille règle le partage avec eux ; « Quelqu'un » n'est que le dernier recours. */
     public fun ofViewers(viewers: List<OwnLocationViewer>, someone: String): List<OwnLocationCandidate> =
-        viewers.map { OwnLocationCandidate(it.userId, it.name ?: someone, it.circle, it.avatarUrl) }
+        viewers.map { OwnLocationCandidate(it.userId, it.name ?: someone, it.circle, it.avatarUrl, it.username) }
 
     /** Les identifiants de mes cercles d'Ami au Sang, que l'annuaire doit nommer. */
     public fun circleIds(links: List<RelationLink>): List<String> = links.filter { it.effectiveLevel >= FLOOR }.map { it.userId }
@@ -46,6 +47,7 @@ public data class OwnLocationViewer(
     val precision: SharedLocationPrecision,
     val untilMillis: Long,
     val circle: RelationLevel?,
+    val username: String? = null,
 )
 
 /**
@@ -71,6 +73,7 @@ public object OwnLocationViewers {
                 precision = entry.precision,
                 untilMillis = entry.untilMillis,
                 circle = circles[recipient.userId],
+                username = person?.username,
             )
         }
     }

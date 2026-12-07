@@ -43,8 +43,8 @@ struct KernelSettingsEntry: View {
     }
 }
 
-/// La feuille garde le modèle en vie le temps de l'ouverture ; les clés
-/// s'effacent à la fermeture (verrouillage à la sortie).
+/// La feuille garde le modèle en vie le temps de l'ouverture ; la fermer, c'est
+/// SORTIR du Kernel : clés effacées et session serveur révoquée.
 private struct KernelSettingsSheet: View {
     @StateObject private var model = KernelVaultModel()
     @Environment(\.dismiss) private var dismiss
@@ -52,10 +52,41 @@ private struct KernelSettingsSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if model.isAvailable { KernelRootView(model: model) } else { KernelUnavailableView() }
+                if model.isAvailable { KernelRootView(model: model, onLeave: { dismiss() }) } else { KernelUnavailableView() }
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } } }
         }
-        .onDisappear { model.forgetKeys() }
+        .onDisappear { model.leave() }
+    }
+}
+
+/// #22601 — l'entrée n'existe que sur un serveur qui SERT le Kernel. Un serveur
+/// jamais vu est appris par la lecture de l'état du coffre (son premier appel
+/// réel, sans sonde de plus) ; un verdict connu ne coûte aucune requête.
+/// #22695 — et dans un build qui embarque le client OPAQUE : sans lui, le coffre
+/// ne s'ouvre pas, donc l'entrée est absente plutôt qu'un écran « indisponible ».
+enum KernelEntryAvailability {
+    static func isShown(_ verdict: GatewayCapabilityVerdict, hasClient: Bool) -> Bool {
+        hasClient && verdict == .served
+    }
+
+    /// Un build sans client n'interroge jamais `/me/kernel` : l'entrée y est
+    /// absente quoi que serve le serveur (tout build de CI et de production
+    /// tant que la release du client n'est pas publiée).
+    @MainActor
+    static func resolve(
+        hasClient: Bool = KernelOpaqueProvider.isEmbedded,
+        memory: GatewayCapabilityMemory = .shared,
+        origin: String = GatewayCapabilityMemory.currentOrigin,
+        readStatus: @MainActor () async -> Void = { _ = try? await KernelService.shared.status() }
+    ) async -> GatewayCapabilityVerdict {
+        if hasClient, memory.verdict(.kernel, origin: origin) == .unknown { await readStatus() }
+        return memory.verdict(.kernel, origin: origin)
+    }
+
+    /// Les onglets de la feuille Sources : celui du Kernel suit la MÊME loi que
+    /// l'entrée des réglages (serveur ET client), jamais le seul client.
+    static func sources(_ verdict: GatewayCapabilityVerdict, hasClient: Bool) -> [SourcesSheet.Source] {
+        SourcesSheet.Source.allCases.filter { $0 != .kernel || isShown(verdict, hasClient: hasClient) }
     }
 }
