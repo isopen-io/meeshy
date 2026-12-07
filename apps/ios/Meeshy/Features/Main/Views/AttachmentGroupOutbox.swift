@@ -21,11 +21,15 @@ struct AttachmentGroupOutbox {
         persistence: DependencyContainer.shared.messagePersistence
     )
 
+    /// Une pièce du Kernel n'entre JAMAIS dans l'outbox durable (#22449) : la
+    /// copie y serait écrite en clair sous Documents, sauvegardée par iCloud.
+    ///
     /// A3 / S7b ST2 — écriture durable d'un groupe quand l'appareil est HORS
     /// LIGNE : jamais le chemin TUS, qui échouerait aussitôt. Un passage en
     /// ligne entre le test et l'écriture GRDB est absorbé par le flusher, qui
     /// vide la file au cycle suivant. Rend `true` si le groupe est en file.
     func enqueueOffline(_ send: OutgoingMediaGroup, mediaFiles: [String: URL]) async -> Bool {
+        guard !send.carriesKernelPiece else { return false }
         if send.group.kind == .audio {
             let tracks = mediaSources(of: send, mediaFiles: mediaFiles)
             // Offline: NEVER fall through to the TUS path (it would just
@@ -95,6 +99,7 @@ struct AttachmentGroupOutbox {
     /// groupe a été ré-enfilé ; `false` quand c'est impossible (fichiers
     /// sources disparus, disque plein, encodage) : état terminal, retry manuel.
     func requeueAfterOnlineFailure(_ send: OutgoingMediaGroup, mediaFiles: [String: URL]) async -> Bool {
+        guard !send.carriesKernelPiece else { return false }
         if send.group.kind == .audio {
             let tracks = mediaSources(of: send, mediaFiles: mediaFiles)
             guard !tracks.isEmpty else { return false }

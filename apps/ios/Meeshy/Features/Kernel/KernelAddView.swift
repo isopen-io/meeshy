@@ -83,9 +83,10 @@ struct KernelAddView: View {
             guard let data = try? Data(contentsOf: staged, options: .mappedIfSafe) else { continue }
             let type = UTType(filenameExtension: staged.pathExtension) ?? declared ?? .data
             let mime = type.preferredMIMEType ?? "application/octet-stream"
-            let taken = Set(pending.map(\.name)).union(model.entries.values.joined().map(\.manifest.name))
+            let category = KernelCategory.inferred(fromMimeType: mime)
+            let taken = Set(pending.map(\.name)).union(await model.takenNames(in: category))
             let name = KernelIncomingName.libraryItem(mimeType: mime, fileExtension: staged.pathExtension, at: now, taken: taken)
-            pending.append(KernelIncoming(data: data, name: name, mimeType: mime, category: KernelCategory.inferred(fromMimeType: mime),
+            pending.append(KernelIncoming(data: data, name: name, mimeType: mime, category: category,
                                           thumbnail: KernelThumbnail.make(from: data, mimeType: mime), source: "camera-roll"))
         }
         photoItems = []

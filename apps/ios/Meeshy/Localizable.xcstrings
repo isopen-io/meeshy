@@ -409247,6 +409247,100 @@
           }
         }
       }
+    },
+    "kernel.piece.onlineOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يُرسَل ملف من Kernel الخاص بك إلا مع وجود اتصال: لا ينتظر أبدًا على الجهاز. أعد المحاولة عند الاتصال."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Datei aus deinem Kernel wird nur mit Verbindung gesendet: Sie wartet nie auf dem Gerät. Versuche es erneut, sobald du online bist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file from your Kernel only goes out with a connection: it never waits on the device. Try again once you're online."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un archivo de tu Kernel solo sale con conexión: nunca espera en el dispositivo. Vuelve a intentarlo cuando tengas conexión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une pièce de ton Kernel ne part qu'avec du réseau : elle n'attend jamais sur l'appareil. Réessaie une fois connecté."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un file del tuo Kernel parte solo con la connessione: non resta mai in attesa sul dispositivo. Riprova quando sei online."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um arquivo do seu Kernel só sai com conexão: ele nunca fica esperando no aparelho. Tente de novo quando estiver online."
+          }
+        }
+      }
+    },
+    "kernel.created.locked": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم إنشاء Kernel الخاص بك. افتحه باستخدام رمزك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Kernel ist erstellt. Öffne ihn mit deinem Code."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Kernel has been created. Open it with your code."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu Kernel está creado. Ábrelo con tu código."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton Kernel est créé. Ouvre-le avec ton code."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il tuo Kernel è stato creato. Aprilo con il tuo codice."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu Kernel foi criado. Abra-o com seu código."
+          }
+        }
+      }
     }
   },
   "version": "1.1"

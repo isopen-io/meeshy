@@ -105,6 +105,7 @@ extension ConversationView {
         let attachments = composerState.pendingAttachments
         let plan = MultiAttachmentSendPlanner.plan(attachments: attachments, text: text, hasReply: route.hasReply)
         guard !promptsVoiceConsent(for: plan) else { return false }
+        guard !KernelPieceCopy.refusesOffline(composerState) else { return false }
 
         let intent = AttachmentSendIntent(
             plan: plan,
@@ -175,7 +176,8 @@ extension ConversationView {
         let mediaGroupSends = OutgoingMediaGroup.sendable(
             plan: intent.plan, mediaFiles: intent.mediaFiles, thumbnails: thumbnails,
             currentUserId: currentUser?.id ?? "",
-            senderColor: DynamicColorGenerator.colorForName(currentUser?.displayName ?? "?")
+            senderColor: DynamicColorGenerator.colorForName(currentUser?.displayName ?? "?"),
+            kernelPieceIds: composerState.kernelPieceIds
         )
         viewModel.collaborators.uploadProgress.begin(mediaGroupSends.map(\.tempId))
         insertOptimisticMediaBubbles(mediaGroupSends, intent: intent)

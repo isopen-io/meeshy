@@ -1,10 +1,13 @@
 import XCTest
-import MeeshySDK
+import UIKit
+import GRDB
+@testable import MeeshySDK
 @testable import Meeshy
 
 /// #22449 — une pièce sortie du Kernel n'a qu'UNE copie, dans tmp : le
 /// brouillon durable (Documents, sauvegardé par iCloud) ne la recopie jamais,
-/// et quitter la conversation l'efface tant qu'elle n'est pas partie.
+/// et quitter la conversation l'efface tant qu'elle n'est pas partie. Hors
+/// ligne, elle n'entre pas non plus dans l'outbox durable : elle ne part qu'en ligne.
 @MainActor
 final class KernelPieceDraftTests: XCTestCase {
 
@@ -78,5 +81,95 @@ final class KernelPieceDraftTests: XCTestCase {
         state.discardKernelPieces()
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: kernel.tempURL.path))
+    }
+
+    // MARK: - L'outbox durable (Documents/pending-media) ne reçoit jamais une pièce du Kernel
+
+    private struct NoRelocation: PendingBubbleMediaRelocating {
+        func relocate(tempId: String, attachments: [MeeshyMessageAttachment], toStoredPaths storedPaths: [String]) async {}
+    }
+
+    private func kernelGroup(_ copy: ImportedFileCopy, tempId: String) -> (OutgoingMediaGroup, [String: URL]) {
+        let piece = MeeshyMessageAttachment(id: "att-kernel", fileName: copy.fileName, originalName: copy.fileName,
+                                            mimeType: copy.mimeType, fileSize: copy.fileSize, fileUrl: copy.tempURL.absoluteString)
+        let group = MultiAttachmentSendPlanner.PlannedMessage(kind: .visual, attachments: [piece], text: nil, carriesReply: false)
+        let send = OutgoingMediaGroup(group: group, tempId: tempId, locals: [piece], carriesKernelPiece: true)
+        return (send, ["att-kernel": copy.tempURL])
+    }
+
+    func test_offlineSend_neverWritesAKernelPiece_underDocuments() async throws {
+        let saved = await OfflineQueue.shared.outboxPool
+        let base = try DatabaseQueue()
+        try MessageDatabaseMigrations.runAll(on: base)
+        await OfflineQueue.shared.configure(pool: base)
+        defer { Task { await OfflineQueue.shared.configure(pool: saved) } }
+        let cid = "cid_\(UUID().uuidString.lowercased())"
+        let (send, files) = kernelGroup(try kernelCopy(), tempId: cid)
+        let outbox = AttachmentGroupOutbox(conversationId: "00000000000000000000c151", originalLanguage: "fr",
+                                           replyToId: nil, protection: .none, relocator: NoRelocation())
+
+        let queued = await outbox.enqueueOffline(send, mediaFiles: files)
+
+        XCTAssertFalse(queued)
+        let documents = try XCTUnwrap(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first)
+        let pending = documents.appendingPathComponent("pending-media/\(cid)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: pending.path), "une pièce du Kernel a été recopiée en clair sous Documents")
+        let rows = try await base.read { db in try OutboxRecord.filter(Column("clientMessageId") == cid).fetchCount(db) }
+        XCTAssertEqual(rows, 0)
+    }
+
+    func test_onlineFailure_neverRequeuesAKernelPiece_intoTheDurableOutbox() async throws {
+        let queue = FakeOfflineMessageQueue()
+        let (send, files) = kernelGroup(try kernelCopy(), tempId: "cid_kernel_requeue")
+        let outbox = AttachmentGroupOutbox(conversationId: "00000000000000000000c151", originalLanguage: "fr",
+                                           replyToId: nil, protection: .none, mediaQueue: queue, relocator: NoRelocation())
+
+        let requeued = await outbox.requeueAfterOnlineFailure(send, mediaFiles: files)
+
+        XCTAssertFalse(requeued)
+        let calls = await queue.enqueuedMediaCalls
+        XCTAssertTrue(calls.isEmpty)
+    }
+
+    func test_sendable_marksOnlyTheGroupCarryingAKernelPiece() throws {
+        var state = ConversationComposerState()
+        let ordinary = state.appendFilePiece(try looseCopy())
+        let kernel = state.appendFilePiece(try kernelCopy())
+        let plan = state.pendingAttachments.map {
+            MultiAttachmentSendPlanner.PlannedMessage(kind: .visual, attachments: [$0], text: nil, carriesReply: false)
+        }
+
+        let sends = OutgoingMediaGroup.sendable(plan: plan, mediaFiles: state.pendingMediaFiles, thumbnails: [:],
+                                                currentUserId: "me", senderColor: "#000000",
+                                                kernelPieceIds: state.kernelPieceIds)
+
+        XCTAssertEqual(sends.map(\.group.attachments.first?.id), [ordinary, kernel])
+        XCTAssertEqual(sends.map(\.carriesKernelPiece), [false, true])
+        XCTAssertTrue(state.carriesKernelPiece)
+    }
+
+    // MARK: - La retouche garde la protection de la pièce
+
+    func test_retouchOfAKernelPiece_writesItsDerivativeWithCompleteProtection() throws {
+        var state = ConversationComposerState()
+        let ordinary = state.appendFilePiece(try looseCopy())
+        let kernel = state.appendFilePiece(try kernelCopy())
+
+        XCTAssertTrue(state.retouchWritingOptions(for: kernel).contains(.completeFileProtection))
+        XCTAssertTrue(state.retouchWritingOptions(for: kernel).contains(.atomic))
+        XCTAssertFalse(state.retouchWritingOptions(for: ordinary).contains(.completeFileProtection))
+    }
+
+    func test_retouchWrite_honoursTheRequestedOptions() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("retouche-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+
+        let written = await ConversationImageRetouche.writeEdited(image, directory: directory,
+                                                                   options: [.atomic, .completeFileProtection])
+
+        XCTAssertNotNil(written)
+        XCTAssertGreaterThan(written?.byteCount ?? 0, 0)
     }
 }

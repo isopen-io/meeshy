@@ -96,7 +96,12 @@ struct KernelCreateView: View {
             rejection += 1
         case .save(let code):
             Task {
-                if await model.create(code: code) { done = true } else {
+                switch await model.create(code: code) {
+                case .created:
+                    done = true
+                case .createdButLocked:
+                    warning = nil
+                case .failed:
                     warning = model.lastError
                     rejection += 1
                 }
@@ -124,13 +129,18 @@ struct KernelUnlockView: View {
             KernelPinPad(
                 title: category.map { String(localized: "kernel.unlock.category", defaultValue: "Code de \(KernelCategoryLabel.title($0))") }
                     ?? String(localized: "kernel.unlock.title", defaultValue: "Ouvre ton Kernel"),
-                subtitle: Self.remaining(info),
+                subtitle: Self.remaining(info) ?? Self.createdNotice(model.createdWhileLeaving),
                 warning: warning,
                 minimumLength: 6,
                 isWorking: model.isWorking,
                 rejection: rejection,
                 onSubmit: submit)
         }
+    }
+
+    static func createdNotice(_ createdWhileLeaving: Bool) -> String? {
+        guard createdWhileLeaving else { return nil }
+        return String(localized: "kernel.created.locked", defaultValue: "Ton Kernel est créé. Ouvre-le avec ton code.")
     }
 
     static func remaining(_ info: KernelLockInfo) -> String? {

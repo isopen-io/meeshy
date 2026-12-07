@@ -56,6 +56,44 @@ extension ConversationComposerState {
     }
 }
 
+/// Ce que l'interface dit d'une pièce du Kernel.
+enum KernelPieceCopy {
+    /// Une pièce du Kernel ne part qu'en ligne : aucune copie n'attend le réseau sur l'appareil.
+    static var onlineOnly: String {
+        String(localized: "kernel.piece.onlineOnly",
+               defaultValue: "Une pièce de ton Kernel ne part qu'avec du réseau : elle n'attend jamais sur l'appareil. Réessaie une fois connecté.")
+    }
+
+    /// Au toucher d'Envoyer, hors ligne, une zone qui porte une pièce du Kernel
+    /// ne bouge pas : la pièce reste, et le motif est dit.
+    @MainActor
+    static func refusesOffline(_ state: ConversationComposerState,
+                               isOnline: Bool = NetworkMonitor.shared.isOnline) -> Bool {
+        guard state.carriesKernelPiece, !isOnline else { return false }
+        HapticFeedback.error()
+        FeedbackToastManager.shared.showError(onlineOnly)
+        return true
+    }
+}
+
+extension ConversationComposerState {
+    /// La zone porte une pièce du Kernel.
+    var carriesKernelPiece: Bool { pendingAttachments.contains { kernelPieceIds.contains($0.id) } }
+
+    /// Une pièce du Kernel retouchée garde la protection de sa copie : son
+    /// dérivé est illisible tant que l'appareil est verrouillé.
+    func retouchWritingOptions(for attachmentId: String) -> Data.WritingOptions {
+        kernelPieceIds.contains(attachmentId) ? [.atomic, .completeFileProtection] : .atomic
+    }
+
+    /// Le dérivé d'une pièce du Kernel écrit par un autre (la vidéo rendue par
+    /// la scène) reçoit la même protection que sa copie.
+    func protectRetouchedFile(_ url: URL, of attachmentId: String) {
+        guard kernelPieceIds.contains(attachmentId) else { return }
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
+    }
+}
+
 extension MessageDraftMediaStore {
     /// Le brouillon durable d'une zone d'attachement : les pièces du Kernel n'y entrent jamais.
     @discardableResult

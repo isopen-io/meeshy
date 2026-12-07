@@ -29,6 +29,17 @@ struct KernelCategoryClosed: Error, Equatable {
     let category: KernelCategory
 }
 
+/// Le Kernel a été quitté pendant l'opération : ce qu'elle rapporte est jeté.
+struct KernelLeftDuringOperation: Error, Equatable {}
+
+/// L'issue d'une création (N1). Quitter pendant la création laisse un coffre
+/// qui EXISTE côté serveur : on le dit, on ne le présente pas comme un refus.
+enum KernelCreateOutcome: Equatable {
+    case created
+    case createdButLocked
+    case failed
+}
+
 /// Un élément déchiffré pour l'affichage : son manifeste, jamais son contenu.
 struct KernelEntry: Identifiable, Equatable {
     let id: String
@@ -51,6 +62,9 @@ final class KernelVaultModel: ObservableObject {
     @Published private(set) var openedCategories: Set<KernelCategory> = []
     @Published var isWorking = false
     @Published var lastError: String?
+    /// Le coffre a été créé pendant qu'on quittait le Kernel : le pavé
+    /// d'ouverture le dit, jusqu'à la prochaine ouverture.
+    @Published private(set) var createdWhileLeaving = false
 
     let service: any KernelServiceProviding
     let opaque: (any KernelOpaqueClient)?
@@ -59,9 +73,9 @@ final class KernelVaultModel: ObservableObject {
     private var categoryKeys: [KernelCategory: SymmetricKey] = [:]
     private var sessionToken: String?
     private var sessionExpiresAt: Date?
-    /// Avance à chaque sortie : une ouverture ou une création encore en vol
-    /// quand on sort ne s'adopte plus, elle se révoque.
-    private var epoch = 0
+    /// Avance à chaque sortie : une opération encore en vol quand on sort
+    /// (ouverture, création, liste, lecture, ajout) n'adopte ni ne publie rien.
+    private(set) var epoch = 0
     private let backgroundTasks: any BackgroundTaskScheduling
 
     init(service: any KernelServiceProviding = KernelService.shared,
@@ -135,8 +149,8 @@ final class KernelVaultModel: ObservableObject {
 
     // MARK: - Création (N1)
 
-    func create(code: String) async -> Bool {
-        guard let opaque else { return false }
+    func create(code: String) async -> KernelCreateOutcome {
+        guard let opaque else { return .failed }
         isWorking = true
         defer { isWorking = false }
         let startedAt = epoch
@@ -144,7 +158,7 @@ final class KernelVaultModel: ObservableObject {
             let reg = try await opaque.startRegistration(code: code)
             let response = try await service.setupStart(registrationRequest: reg.request)
             let fin = try await opaque.finishRegistration(code: code, state: reg.state, response: response)
-            guard let exportKey = Data(base64URLKernel: fin.exportKey) else { return false }
+            guard let exportKey = Data(base64URLKernel: fin.exportKey) else { return .failed }
             let mk = KernelCrypto.randomKey()
             let wrappedMk = try KernelCrypto.wrapMasterKey(mk, kek: KernelCrypto.kek(exportKey: exportKey, target: "VAULT"))
             var keys: [KernelCategory: SymmetricKey] = [:]
@@ -157,15 +171,16 @@ final class KernelVaultModel: ObservableObject {
             let grant = try await service.setupFinish(registrationRecord: fin.record, wrappedMasterKey: wrappedMk, categories: wrapped)
             guard epoch == startedAt else {
                 await revoke(grant.sessionToken).value
+                createdWhileLeaving = true
                 await refresh()
-                return false
+                return .createdButLocked
             }
             adopt(grant: grant, masterKey: mk, categoryKeys: keys)
             await refresh()
-            return true
+            return .created
         } catch {
             lastError = Self.message(for: error)
-            return false
+            return .failed
         }
     }
 
@@ -255,6 +270,7 @@ final class KernelVaultModel: ObservableObject {
         self.sessionToken = grant.sessionToken
         self.sessionExpiresAt = grant.expiresAt
         self.openedCategories = Set(categoryKeys.keys)
+        createdWhileLeaving = false
         phase = .open
     }
 
@@ -333,6 +349,7 @@ final class KernelVaultModel: ObservableObject {
     func setEntries(_ list: [KernelEntry], for category: KernelCategory) { entries[category] = list }
 
     func handle(_ error: Error) {
+        guard !(error is KernelLeftDuringOperation) else { return }
         if case KernelServiceError.sessionRequired = error { forgetKeys(); Task { await refresh() } }
         lastError = Self.message(for: error)
     }

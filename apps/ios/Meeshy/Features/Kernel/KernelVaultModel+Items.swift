@@ -46,26 +46,36 @@ extension KernelVaultModel {
     // MARK: - Lister (N8)
 
     func loadEntries(_ category: KernelCategory) async {
+        let startedAt = epoch
         do {
             let token = try session()
             let ck = try key(for: category)
             var collected: [KernelEntry] = []
+            var decoded: [(id: String, image: UIImage)] = []
             var cursor: String?
             repeat {
                 let page = try await service.items(category: category, cursor: cursor, session: token)
+                guard epoch == startedAt else { return }
                 for row in page.items {
                     guard let manifest = try? Self.manifest(of: row, categoryKey: ck) else { continue }
                     collected.append(KernelEntry(id: row.id, row: row, manifest: manifest))
-                    if let thumb = manifest.thumbnail, let image = UIImage(data: thumb) {
-                        thumbnails.store(image, for: row.id)
-                    }
+                    if let thumb = manifest.thumbnail, let image = UIImage(data: thumb) { decoded.append((row.id, image)) }
                 }
                 cursor = page.nextCursor
             } while cursor != nil && collected.count < 2_000
+            decoded.forEach { thumbnails.store($0.image, for: $0.id) }
             setEntries(collected, for: category)
         } catch {
+            guard epoch == startedAt else { return }
             handle(error)
         }
+    }
+
+    /// Les noms déjà pris dans une catégorie (N11) : une catégorie lisible pas
+    /// encore ouverte est listée d'abord, pour qu'un nouveau nom ne la répète pas.
+    func takenNames(in category: KernelCategory) async -> Set<String> {
+        if entries[category] == nil, isReadable(category) { await loadEntries(category) }
+        return Set(entries.values.joined().map(\.manifest.name))
     }
 
     /// La DEK d'un élément est scellée sous son identifiant CLIENT : une DEK
@@ -82,6 +92,7 @@ extension KernelVaultModel {
     func add(_ incoming: KernelIncoming) async -> Bool {
         isWorking = true
         defer { isWorking = false }
+        let startedAt = epoch
         do {
             let token = try session()
             let ck = try key(for: incoming.category)
@@ -101,26 +112,33 @@ extension KernelVaultModel {
                 try await service.uploadPart(itemId: itemId, index: index, bytes: part, session: token)
             }
             try await service.commitItem(itemId: itemId, session: token)
+            guard epoch == startedAt else { return true }
             await loadEntries(incoming.category)
             await refresh()
             return true
         } catch {
-            handle(error)
+            if epoch == startedAt { handle(error) }
             return false
         }
     }
 
     // MARK: - Lire (N10)
 
+    /// Le contenu en clair d'un élément, en mémoire. Quitter le Kernel pendant
+    /// la lecture la rend vaine : rien n'est remis à l'appelant.
     func content(of entry: KernelEntry) async throws -> Data {
+        let startedAt = epoch
         let token = try session()
         let ck = try key(for: entry.row.category)
         let dek = try KernelCrypto.unwrapItemKey(entry.row.wrappedDek, categoryKey: ck, clientItemId: entry.row.clientItemId)
         var parts: [Data] = []
         for index in 0..<entry.row.partCount {
             parts.append(try await service.downloadPart(itemId: entry.id, index: index, session: token))
+            guard epoch == startedAt else { throw KernelLeftDuringOperation() }
         }
-        return try await Self.open(parts, dek: dek)
+        let data = try await Self.open(parts, dek: dek)
+        guard epoch == startedAt else { throw KernelLeftDuringOperation() }
+        return data
     }
 
     /// Le chiffrement d'un fichier de plusieurs Mio ne tient pas le fil principal.

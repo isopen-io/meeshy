@@ -76,9 +76,34 @@ final class KernelExitTests: XCTestCase {
         XCTAssertEqual(record.closes, 0)
     }
 
+    /// L'attendu est lu dans le CATALOGUE de la langue courante : une clé
+    /// retirée ou renommée fait tomber le témoin, le `defaultValue` du code ne le sauve pas.
     func test_exitNotice_saysTheServerCanRead_theOnlyCaseTheSourcesDoorOpensFor() {
-        XCTAssertEqual(KernelExitNotice().body,
-                       String(localized: "kernel.leave.body.server", defaultValue: "Ton correspondant en recevra une copie. Cette conversation n'est pas chiffrée de bout en bout : le serveur Meeshy pourra la lire."))
+        let absent = "§absent§"
+        let catalogued = Bundle.main.localizedString(forKey: "kernel.leave.body.server", value: absent, table: nil)
+
+        XCTAssertNotEqual(catalogued, absent, "la clé de l'avertissement S7 manque au catalogue")
+        XCTAssertEqual(KernelExitNotice().body, catalogued)
+    }
+
+    /// Garde de SOURCE : l'onglet Kernel de la feuille remet son élément EN
+    /// MÉMOIRE. `SourcesDelivery` est testé à part ; ce témoin tient la LIAISON
+    /// de la vue, qui pourrait rebrancher le Kernel sur `onPick` (des fichiers).
+    func test_sourcesSheet_bindsTheKernelTab_toTheInMemoryDelivery_neverToFiles() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Meeshy/Features/Kernel/SourcesSheet.swift"),
+            encoding: .utf8
+        )
+        let kernelCase = try XCTUnwrap(source.range(of: "case .kernel:\n"))
+        let end = try XCTUnwrap(source.range(of: "\n        }\n", range: kernelCase.upperBound..<source.endIndex))
+        let branch = source[kernelCase.upperBound..<end.lowerBound]
+
+        XCTAssertTrue(branch.contains("delivery.kernelItem"))
+        XCTAssertFalse(branch.contains("onPick"))
+        XCTAssertFalse(branch.contains("delivery.files"))
     }
 
     // MARK: - N4 : la pause finie rend le pavé
