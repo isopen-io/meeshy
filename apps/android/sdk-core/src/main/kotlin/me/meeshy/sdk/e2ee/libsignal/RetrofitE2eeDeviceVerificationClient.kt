@@ -1,6 +1,7 @@
 package me.meeshy.sdk.e2ee.libsignal
 
 import javax.inject.Inject
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import me.meeshy.core.e2ee.device.E2eeDeviceVerificationClient
@@ -22,7 +23,7 @@ import retrofit2.Response
  * Le client du relais de la confirmation d'un appareil sur le client authentifié partagé (`e2ee-device-trust.ts`, § 5.2).
  * Corps BRUTS : la validation des messages est celle de `DeviceVerificationMessages`, jamais une coercition de désérialiseur
  * (un message corrigé changerait les octets que deux appareils comparent). Une réponse que le contrat ne décrit pas est un
- * refus `MALFORMED_RESPONSE`, pas une valeur par défaut.
+ * refus `MALFORMED_RESPONSE`, pas une valeur par défaut — un corps qui n'est pas du JSON (portail captif) compris.
  */
 internal class RetrofitE2eeDeviceVerificationClient @Inject constructor(private val routes: E2eeDeviceVerificationApi) : E2eeDeviceVerificationClient {
 
@@ -36,10 +37,12 @@ internal class RetrofitE2eeDeviceVerificationClient @Inject constructor(private 
         return DeviceVerificationRelayBodies.decodePage(dataElement(response)) ?: throw malformed(response)
     }
 
-    override suspend fun acknowledge(ids: List<String>): Int {
-        val response = routes.acknowledge(body(DeviceVerificationRelayBodies.ack(ids)))
-        return DeviceVerificationRelayBodies.decodeAcknowledged(dataElement(response)) ?: throw malformed(response)
-    }
+    /** Le relais n'accepte que 1 à 200 identifiants par accusé : rien ne part pour une liste vide, une longue liste se découpe. */
+    override suspend fun acknowledge(ids: List<String>): Int =
+        ids.chunked(DeviceVerificationRelayBodies.ACK_MAX_IDS).sumOf { batch ->
+            val response = routes.acknowledge(body(DeviceVerificationRelayBodies.ack(batch)))
+            DeviceVerificationRelayBodies.decodeAcknowledged(dataElement(response)) ?: throw malformed(response)
+        }
 
     private fun body(json: JsonObject): RequestBody = json.toString().toRequestBody(JSON)
 
@@ -48,7 +51,12 @@ internal class RetrofitE2eeDeviceVerificationClient @Inject constructor(private 
     private fun dataElement(response: Response<ResponseBody>): JsonElement {
         if (!response.isSuccessful) throw E2eeRemoteException.fromResponse(response.code(), response.errorBody()?.use { it.string() })
         val raw = response.body()?.use { it.string() } ?: throw E2eeRemoteException("EMPTY_RESPONSE", response.code())
-        val envelope = E2eeJson.parseToJsonElement(raw) as? JsonObject ?: throw malformed(response)
+        val parsed = try {
+            E2eeJson.parseToJsonElement(raw)
+        } catch (_: SerializationException) {
+            throw malformed(response)
+        }
+        val envelope = parsed as? JsonObject ?: throw malformed(response)
         return envelope["data"] ?: throw E2eeRemoteException("MISSING_DATA", response.code())
     }
 

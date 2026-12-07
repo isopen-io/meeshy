@@ -176,7 +176,7 @@ class RouteManifestRatchetTest {
          * 177 : moins les quatre écritures de « Mes adresses » (`POST` / `PATCH` / `DELETE /users/me/addresses…` et `PUT
          * /users/me/addresses/order`, #22381 : depuis la face Liens, on ajoute, modifie, masque, supprime et réordonne ses adresses).
          * 174 : moins `GET` / `POST /e2ee/devices/self/verifications` et `POST …/verifications/ack` (#19189 : le relais de la
-         * confirmation d'un appareil par code), que porte `E2eeRelayRoutes` pour le client `RetrofitE2eeDeviceVerificationClient`.
+         * confirmation d'un appareil par code), que porte `E2eeDeviceVerificationApi` pour le client `RetrofitE2eeDeviceVerificationClient`.
          */
         const val TO_PORT_CEILING = 174
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")

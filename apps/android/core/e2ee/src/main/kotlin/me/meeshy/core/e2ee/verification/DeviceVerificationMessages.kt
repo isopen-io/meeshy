@@ -9,7 +9,20 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 
 /** Une génération d'appareil, telle que le relais l'adresse et la pose (`relayedFrom`, `answeredBy`). */
-public data class DeviceGenerationRef(val deviceId: Int, val registrationId: Int)
+public data class DeviceGenerationRef(val deviceId: Int, val registrationId: Int) {
+    public companion object {
+        /** La génération servie, dans les bornes d'`E2EEDevice` (place 1…127, `registrationId` 1…16383), ou `null`. */
+        public fun decodeOrNull(element: JsonElement?): DeviceGenerationRef? {
+            val o = element as? JsonObject ?: return null
+            val device = (o["deviceId"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: return null
+            val registration = (o["registrationId"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: return null
+            return DeviceGenerationRef(device, registration).takeIf { device in 1..127 && registration in 1..16383 }
+        }
+    }
+}
+
+/** Un identifiant que le relais sert et relit (`id`, `ids`, `after`) : ObjectId en minuscules. */
+internal val RELAY_OBJECT_ID: Regex = Regex("^[0-9a-f]{24}$")
 
 public enum class DeviceVerificationMethod(public val wire: String) {
     EMOJI("emoji"),
@@ -166,33 +179,35 @@ public object DeviceVerificationMessages {
 /**
  * Un message servi à SA génération destinataire (`GET /e2ee/devices/self/verifications`). [relayedFrom] est la génération
  * que le relais a vérifiée ; [answeredBy] n'existe que sur un `cancel(accepted-elsewhere)` substitué à une copie en attente.
+ *
+ * [raw] est le message tel que servi, et [message] sa lecture par les schémas du relais (`null` s'il ne les passe pas : une
+ * version future, une forme fausse). Un message illisible RESTE dans la page : il se lit par [read], qui dit quoi répondre
+ * (`cancel(unsupported)` ou `cancel(unexpected-message)`, § 4.8), et son [id] s'accuse comme les autres.
  */
 public data class ServedDeviceVerification(
     val id: String,
     val relayedFrom: DeviceGenerationRef,
-    val message: DeviceVerificationMessage,
+    val raw: JsonElement,
+    val message: DeviceVerificationMessage?,
     val answeredBy: DeviceGenerationRef?,
     val createdAt: String,
 ) {
+    /** La lecture à la réception (§ 4.8) par CETTE génération, la génération émettrice étant celle que le relais a vérifiée. */
+    public fun read(account: String, self: VerificationDescriptor, peer: DeviceGenerationRef? = null): DeviceVerificationReading =
+        DeviceVerificationReception.read(raw, DeviceVerificationReceptionContext(account, self, relayedFrom, peer))
+
     public companion object {
-        private val OBJECT_ID = Regex("^[0-9a-f]{24}$")
-
-        private fun generation(element: JsonElement?): DeviceGenerationRef? {
-            val o = element as? JsonObject ?: return null
-            val device = (o["deviceId"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: return null
-            val registration = (o["registrationId"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: return null
-            return DeviceGenerationRef(device, registration).takeIf { device in 1..127 && registration in 1..16383 }
-        }
-
-        /** Un message servi, décodé SEUL : mal formé, il est écarté (`null`) sans empêcher ses voisins. */
+        /** L'enveloppe d'un message servi, décodée SEULE : mal formée, elle est écartée (`null`) sans empêcher ses voisines. */
         public fun decodeOrNull(element: JsonElement): ServedDeviceVerification? {
             val o = element as? JsonObject ?: return null
-            val id = (o["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { OBJECT_ID.matches(it) } ?: return null
-            val answeredBy = o["answeredBy"]?.takeUnless { it is JsonNull }?.let { generation(it) ?: return null }
+            val id = (o["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { RELAY_OBJECT_ID.matches(it) } ?: return null
+            val answeredBy = o["answeredBy"]?.takeUnless { it is JsonNull }?.let { DeviceGenerationRef.decodeOrNull(it) ?: return null }
+            val raw = o["message"]?.takeUnless { it is JsonNull } ?: return null
             return ServedDeviceVerification(
                 id = id,
-                relayedFrom = generation(o["relayedFrom"]) ?: return null,
-                message = DeviceVerificationMessages.decode(o["message"] ?: return null) ?: return null,
+                relayedFrom = DeviceGenerationRef.decodeOrNull(o["relayedFrom"]) ?: return null,
+                raw = raw,
+                message = DeviceVerificationMessages.decode(raw),
                 answeredBy = answeredBy,
                 createdAt = (o["createdAt"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null,
             )
@@ -232,26 +247,26 @@ public object DeviceVerificationRelayBodies {
         put("message", DeviceVerificationMessages.encode(message))
     }
 
+    /** `deviceVerificationAckSchema` : 1 à 200 identifiants par accusé. */
+    public const val ACK_MAX_IDS: Int = 200
+
     public fun ack(ids: List<String>): JsonObject = buildJsonObject { put("ids", JsonArray(ids.map { JsonPrimitive(it) })) }
 
-    private fun refOrNull(element: JsonElement): DeviceGenerationRef? {
-        val o = element as? JsonObject ?: return null
-        val device = (o["deviceId"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: return null
-        val registration = (o["registrationId"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: return null
-        return DeviceGenerationRef(device, registration)
-    }
-
+    /** L'accusé du dépôt : chaque identifiant repartira dans un `ack`, chaque génération est une place servie. */
     public fun decodeSent(data: JsonElement): DeviceVerificationSent? {
         val o = data as? JsonObject ?: return null
-        val ids = (o["ids"] as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: return null } ?: return null
-        val recipients = (o["recipients"] as? JsonArray)?.map { refOrNull(it) ?: return null } ?: return null
+        val ids = (o["ids"] as? JsonArray)?.map { element ->
+            (element as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { RELAY_OBJECT_ID.matches(it) } ?: return null
+        } ?: return null
+        val recipients = (o["recipients"] as? JsonArray)?.map { DeviceGenerationRef.decodeOrNull(it) ?: return null } ?: return null
         return DeviceVerificationSent(ids, recipients)
     }
 
+    /** Une page du `GET` ; un curseur hors forme est écarté (il ferait refuser chaque `?after=` suivant). */
     public fun decodePage(data: JsonElement): DeviceVerificationPage? {
         val o = data as? JsonObject ?: return null
         val list = o["verifications"] as? JsonArray ?: return null
-        val cursor = (o["nextCursor"] as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.content
+        val cursor = (o["nextCursor"] as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.content?.takeIf { RELAY_OBJECT_ID.matches(it) }
         return DeviceVerificationPage(ServedDeviceVerification.decodeAll(list), cursor)
     }
 
