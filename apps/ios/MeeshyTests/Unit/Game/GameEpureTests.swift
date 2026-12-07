@@ -841,7 +841,7 @@ final class GameEpureTests: XCTestCase {
         XCTAssertLessThan(what.lowerBound, chips.lowerBound, "ce qu'est la joute se lit avant les pastilles de son seuil")
         let missions = try code("Meeshy/Features/Game/GameMissionsView.swift")
         let dream = try XCTUnwrap(missions.range(of: "GameNote(text: GameCopy.missionsLockedWhat)"), "le rêve fermé ne dit plus ce qu'est le rêve")
-        let door = try XCTUnwrap(missions.range(of: "GameNote(text: GameCopy.missionsLocked("))
+        let door = try XCTUnwrap(missions.range(of: "GameNote(text: GameCopy.missionsLocked)"))
         XCTAssertLessThan(dream.lowerBound, door.lowerBound, "ce qu'est le rêve se lit avant son seuil")
     }
 
