@@ -297,16 +297,27 @@ internal fun LocationMapScreen(
                 OwnLocationHandle(face = me.face, status = status, onOpen = { panel = OwnLocationPanel.CARD })
             }
             listShown -> MapPublicationsSheet(layer, openPublication)
-            plan.showsPersonSheet && selected != null -> LocationMapSheet(
-                displayName = displayName,
-                selected = selected,
-                updatedAtMillis = updatedAt[selected.userId],
-                own = me.point,
-                actions = personCardActions(selected, actionsFor(selected.userId), onClose),
-                onDirections = { openDirections(context, it) },
-                onAuthorizeLocation = if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
-                onClose = onClose,
-            )
+            plan.showsPersonSheet && selected != null -> PersonCardRow(
+                people = plan.rail.filter { !it.isMe && !it.isEnded }.mapNotNull { entry -> pins.firstOrNull { it.userId == entry.id } },
+                selectedId = selected.userId,
+                onSettle = { id ->
+                    if (id != selectedId) {
+                        selectedId = id
+                        touched(UnifiedMapTouch.PERSON)
+                        pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
+                    }
+                },
+                onDismiss = { selectedId = null },
+            ) { pin ->
+                PersonLocationCard(
+                    pin,
+                    updatedAt[pin.userId],
+                    me.point,
+                    personCardActions(pin, actionsFor(pin.userId), onClose),
+                    { openDirections(context, it) },
+                    if (me.access == OwnMapAccess.LOCATING) null else enableLocation,
+                )
+            }
         }
         if (mine.replacing != null) ReplacePointQuestion(onConfirm = own::confirmReplacingPoint, onKeep = own::keepChosenPoint)
     }
