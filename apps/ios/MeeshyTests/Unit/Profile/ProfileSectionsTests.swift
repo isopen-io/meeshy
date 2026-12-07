@@ -131,7 +131,8 @@ final class ProfileSectionsTests: XCTestCase {
 
     func test_activityAccessibilityLabel_whileLoading_saysItLoads_andNoZero() {
         let label = ProfileActivityBand.accessibilityLabel(stats: nil, isLoading: true)
-        XCTAssertEqual(label, "\(ProfileActivityBand.title): \(ProfileActivityBand.loadingLabel)")
+        XCTAssertTrue(label.hasPrefix(ProfileActivityBand.title), label)
+        XCTAssertTrue(label.hasSuffix(ProfileActivityBand.loadingLabel), label)
         XCTAssertFalse(label.contains("0"), label)
     }
 

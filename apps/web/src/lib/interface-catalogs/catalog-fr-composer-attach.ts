@@ -6,6 +6,12 @@
  */
 const frComposerAttach = {
   'composer.attach.group': 'Types de pièces jointes',
+  'composer.refused.right': '« {name} » : ce type de pièce jointe ne vous est pas autorisé ici',
+  'composer.refused.tooLarge': '« {name} » dépasse {max} Mo — trop lourd pour un envoi direct',
+  'composer.refused.count': 'Pas plus de {max} pièces jointes par message',
+  'composer.refused.duplicate': '« {name} » est déjà dans l’envoi — une même image ne part pas deux fois',
+  'composer.attach.count.one': '{count} jointe',
+  'composer.attach.count.other': '{count} jointes',
   'composer.attach.photo': 'Photos',
   'composer.attach.photo.action': 'Choisir des photos',
   'composer.attach.camera': 'Caméra',

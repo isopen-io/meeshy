@@ -14,6 +14,7 @@ import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import type { Attachment } from '@/lib/api/types';
 
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { translate } from '@/lib/i18n-catalog';
 
 import { previewUrlFor } from './attachment-preview-url';
 import type { GuestAttachmentKind } from '@meeshy/shared/types/guest-attachment-kind-rules';
@@ -152,6 +153,8 @@ export function mayAttach(rights: ParticipantPermissions | undefined, mimeType: 
   return rights === undefined || rights[attachmentRightFor(mimeType)] !== false;
 }
 
+const MEBIBYTE = 1024 * 1024;
+
 /**
  * CE QUE LE COMPOSEUR ACCEPTE, ET CE QU'IL REFUSE EN LE DISANT
  * (revue-correction #5668) — un refus SILENCIEUX est le pire des deux mondes :
@@ -179,8 +182,11 @@ export function acceptPendingFiles(params: {
    * sur ses droits instantanés (#10029), et le refus nomme ce qui passe. */
   readonly guest?: { readonly kinds: readonly GuestAttachmentKind[]; readonly language: InterfaceLanguage };
   readonly origin?: DeclarableOrigin;
+  /** La langue d'interface dans laquelle le refus se DIT (#22103) — `fr`, celle du HTML statique, à défaut. */
+  readonly language?: InterfaceLanguage;
 }): { readonly list: readonly PendingAttachment[]; readonly refusal?: string } {
   const guest = params.guest;
+  const language = params.language ?? 'fr';
   if (guest !== undefined) {
     const screened = params.files.map((file) => ({ file, verdict: guestAttachmentVerdict(file, guest.kinds) }));
     const refused = screened.find((entry) => !entry.verdict.ok);
@@ -190,11 +196,14 @@ export function acceptPendingFiles(params: {
   }
   const denied = guest === undefined ? params.files.find((file) => !mayAttach(params.rights, file.type)) : undefined;
   if (denied !== undefined) {
-    return { list: params.current, refusal: `« ${denied.name} » : ce type de pièce jointe ne vous est pas autorisé ici` };
+    return { list: params.current, refusal: translate(language, 'composer.refused.right', { name: denied.name }) };
   }
   const tooLarge = params.files.find((file) => file.size > SMALL_FILE_THRESHOLD);
   if (tooLarge !== undefined) {
-    return { list: params.current, refusal: `« ${tooLarge.name} » dépasse 50 Mo — trop lourd pour un envoi direct` };
+    return {
+      list: params.current,
+      refusal: translate(language, 'composer.refused.tooLarge', { name: tooLarge.name, max: String(SMALL_FILE_THRESHOLD / MEBIBYTE) }),
+    };
   }
 
   const tri = params.files.reduce<{
@@ -215,10 +224,10 @@ export function acceptPendingFiles(params: {
     params.current,
   );
   if (list.length < params.current.length + tri.retenus.length) {
-    return { list, refusal: `Pas plus de ${MAX_ATTACHMENTS_PER_MESSAGE} pièces jointes par message` };
+    return { list, refusal: translate(language, 'composer.refused.count', { max: String(MAX_ATTACHMENTS_PER_MESSAGE) }) };
   }
   if (tri.doublon !== undefined) {
-    return { list, refusal: `« ${tri.doublon} » est déjà dans l’envoi — une même image ne part pas deux fois` };
+    return { list, refusal: translate(language, 'composer.refused.duplicate', { name: tri.doublon }) };
   }
   return { list };
 }
