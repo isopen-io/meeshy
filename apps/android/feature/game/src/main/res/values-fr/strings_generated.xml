@@ -187,6 +187,7 @@
     <string name="game2_league_friends_title">Joute des amis</string>
     <string name="game2_league_friends_unknown">Un ami</string>
     <string name="game2_league_in_promotion">Tu gravis le cercle suivant si tu gardes ta place.</string>
+    <string name="game2_league_locked_what">Chaque semaine, tu te mesures à 29 héros de lumière semblable.</string>
     <string name="game2_league_me">Toi</string>
     <string name="game2_league_minor">La joute publique n’est pas ouverte pour ton compte. La Joute des amis, elle, l’est toujours.</string>
     <string name="game2_league_name_ambre">Ambre</string>

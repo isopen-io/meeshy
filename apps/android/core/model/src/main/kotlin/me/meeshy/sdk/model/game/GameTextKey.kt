@@ -327,7 +327,6 @@ public enum class GameTextKey(public val androidName: String, public val form: G
     StateMeeshKeptNone("game_state_meesh_kept_none", GameTextForm.Plain),
     StateMeeshNextMissing("game_state_meesh_next_missing", GameTextForm.Plain),
     StateMeeshNextReady("game_state_meesh_next_ready", GameTextForm.Plain),
-    LeagueLocked("game2_league_locked", GameTextForm.Plain),
     StateLeagueUnplaced("game_state_league_unplaced", GameTextForm.Plain),
     StateLeaguePlace("game_state_league_place", GameTextForm.Plain),
     StateLeagueZonePromotion("game_state_league_zone_promotion", GameTextForm.Plain),
