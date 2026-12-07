@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.ConversationEngagementSnapshot
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.friend.FriendRowSignals
