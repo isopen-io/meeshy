@@ -188,6 +188,12 @@ private fun FocalGridCell(
         is FocalVisual.Photo -> callbacks.onImageClick?.let { click -> { click(visual.imageIndex) } }
         is FocalVisual.Clip -> visual.file?.takeIf { it.opensOnTap }?.let { file -> callbacks.onFileClick?.let { click -> { click(file) } } }
     }
+    // L'appui long ne retombe jamais sur le toucher : il aperçoit la pièce seule quand l'hôte l'offre, sinon il
+    // ouvre le menu du message (iOS : l'appui long d'un média n'ouvre jamais le plein écran).
+    val onLongTap: (() -> Unit)? = when (visual) {
+        is FocalVisual.Photo -> callbacks.onImageLongClick?.let { long -> { long(visual.imageIndex) } }
+        is FocalVisual.Clip -> null
+    } ?: callbacks.onLongPress
     val onTap: () -> Unit = {
         when (val action = FocalMediaProtection.tap(media, isRevealed, messageRevealed)) {
             FocalCellTap.Reveal -> {
@@ -219,12 +225,18 @@ private fun FocalGridCell(
             .background(Color.Black)
             .let { base ->
                 if (onDoubleTap == null) {
-                    // Une case ordinaire que l'hôte n'ouvre pas reste inerte ; une case voilée répond toujours.
-                    if (open == null && !isProtectedMedia) base else base.clickable(onClick = onTap)
+                    // Une case ordinaire que l'hôte n'ouvre pas reste inerte au toucher ; une case voilée répond toujours.
+                    val tap = onTap.takeIf { open != null || isProtectedMedia }
+                    when {
+                        onLongTap != null -> base.combinedClickable(onClick = tap ?: {}, onLongClick = onLongTap)
+                        tap != null -> base.clickable(onClick = tap)
+                        else -> base
+                    }
                 } else {
                     // Le simple tap n'attend la désambiguïsation que sur une case qui offre réellement la réaction.
                     base.combinedClickable(
                         onClick = onTap,
+                        onLongClick = onLongTap,
                         onDoubleClick = {
                             haptics.medium()
                             onDoubleTap(visual.attachmentId)
