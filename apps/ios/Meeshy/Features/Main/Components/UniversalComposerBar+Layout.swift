@@ -31,11 +31,8 @@ extension UniversalComposerBar {
                 expandedComposer
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .offset(y: dragOffsetY)
-                    .gesture(
-                        DragGesture()
-                            .onChanged { swipeDownChanged($0.translation) }
-                            .onEnded { swipeDownEnded($0.translation) }
-                    )
+                    .modifier(ComposerSwipeDownArea(fieldSelecting: selectedCharacterRange != nil, onChanged: swipeDownChanged,
+                                                    onEnded: swipeDownEnded))
             }
         }
         .meeshyMotion(.rise, value: isMinimized)
@@ -107,6 +104,7 @@ extension UniversalComposerBar {
                         // the keyboard back (the field isn't focused then). When the keyboard is already up
                         // there is no overlay, so the TextField keeps its native tap-to-place-cursor behaviour.
                         textInputField
+                            .modifier(ComposerFieldHoldFrame())
                             .overlay(alignment: .bottomTrailing) { // (@) en verre, par-dessus un texte long (#22484)
                                 if mentionSource != nil { ComposerMentionDoor(accent: servedAccent) { text = ComposerMentionTrigger.opening(text); focusTextField() } }
                             }
@@ -118,7 +116,10 @@ extension UniversalComposerBar {
                                 }
                             }
 
-                        actionButton
+                        let suggestion = stickerSuggestion // loi 11 : au repos le sticker remplace l'envoi
+                        let trailing = ComposerTrailingSlot.items(hasContent: hasContent, isRecording: effectiveIsRecording, hasSticker: suggestion != nil)
+                        if let suggestion, trailing.contains(.sticker) { ComposerSuggestedStickerButton(pick: suggestion, accent: servedAccent, isDark: isDark, onOpen: openStickerDrawer) }
+                        if trailing.contains(.send) { actionButton }
                     }
                     .meeshyMotion(.rise, value: hasContent)
                     .padding(.horizontal, MeeshySpacing.md)
@@ -129,7 +130,8 @@ extension UniversalComposerBar {
         }
         .modifier(ComposerRecordingHoldArea(isRecording: effectiveIsRecording, recordedDuration: effectiveDuration,
                                             onStart: startRecording, onCancel: cancelRecording, onSend: sendRecording,
-                                            onSwipeChanged: swipeDownChanged, onSwipeEnded: swipeDownEnded))
+                                            onSwipeChanged: swipeDownChanged, onSwipeEnded: swipeDownEnded,
+                                            fieldSelecting: selectedCharacterRange != nil))
     }
 
     private var expandedComposer: some View {
@@ -145,7 +147,7 @@ extension UniversalComposerBar {
             // **Une seule bande au-dessus de la rangée d'outils** (#22692) : les options ouvertes d'un outil, les
             // mentions (#22484), le détail d'une protection (#22489), les emojis
             // du texte (#22483) — une chose à la fois, rien quand (+) s'ouvre ni pendant une prise (loi 5).
-            ComposerFieldBand(text: text, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
+            ComposerFieldBand(text: text, reading: textReading, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
                               recording: effectiveIsRecording, panelOpen: showAttachOptions, optionsOpen: toolOptionsOpen,
                               mentions: mentionSource, onInsertEmoji: insertAtCaret) { toolOptions }
 
@@ -239,28 +241,9 @@ extension UniversalComposerBar {
             }
             onFocusChange?(focused)
         }
-        // Détection de langue en temps réel (Prisme Linguistique).
-        //
-        // `TextAnalyzer.performAnalysis` mute `language` ET `languageConfidence`
-        // dans le **même** `DispatchQueue.main.async` — observer la confiance
-        // seule suffit (elle change toujours en même temps que la langue).
-        // Évite un double-fire de `applyDetectedLanguage` par cycle de
-        // détection.
-        //
-        // Adoption au seuil 86 % (`ComposerLanguageResolver.confidenceFloor`).
-        // Tant qu'aucune langue n'a atteint 86 %, le pill et la langue
-        // envoyée restent sur le défaut « fr ». À 10 mots, le détecteur se
-        // verrouille — la dernière langue à ≥ 86 % (ou « fr » si rien) est
-        // définitive pour ce message.
-        //
-        // Override manuel (menu) : prioritaire, propagé immédiatement
-        // (force=true) quelle que soit la confiance.
-        .adaptiveOnChange(of: textAnalyzer.languageConfidence) { _, _ in
-            applyDetectedLanguage()
-        }
-        .adaptiveOnChange(of: textAnalyzer.languageOverride?.code) { _, _ in
-            applyDetectedLanguage(force: true)
-        }
+        .modifier(ComposerLanguageDetectionTriggers(confidence: textAnalyzer.languageConfidence,
+                                                    override: textAnalyzer.languageOverride?.code,
+                                                    apply: applyDetectedLanguage))
         .adaptiveOnChange(of: text) { oldValue, newValue in
             caretFollowsWrite(newValue)
             onAnyInteraction?()
@@ -296,33 +279,13 @@ extension UniversalComposerBar {
             guard let newValue, newValue != text else { return }
             text = newValue
         }
-        .sheet(isPresented: $textAnalyzer.showLanguagePicker) {
-            LanguagePickerSheet(
-                style: isDark ? .dark : .light,
-                onSelect: { lang in
-                    let detected = DetectedLanguage.find(code: lang.id) ??
-                        DetectedLanguage(id: lang.id, code: lang.id, flag: lang.flag, name: lang.name)
-                    textAnalyzer.lockToLanguage(detected)
-                    currentLanguage = detected.code
-                    onLanguageChange?(detected.code)
-                },
-                onDismiss: { textAnalyzer.showLanguagePicker = false }
-            )
-        }
-        // **Les dix cadres à mots, ouverts par un appui long sur la pastille**
-        // (#5326). La feuille est montée ICI, sur la barre, et pas chez l'hôte :
-        // le texte qu'elle rend est celui du champ, qui vit dans la barre.
-        // Chez l'hôte, elle aurait relu un binding et se serait redessinée un
-        // tour de run loop plus tard que la frappe.
-        .sheet(isPresented: $showTextStickerSheet) {
-            ComposerTextStickerSheet(
-                text: text.trimmingCharacters(in: .whitespacesAndNewlines),
-                accentColor: servedAccentHex,
-                onPick: { gabarit in sendTextSticker(gabarit) }
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
+        .modifier(ComposerBarSheets(
+            languagePicker: $textAnalyzer.showLanguagePicker, textStickers: $showTextStickerSheet, isDark: isDark,
+            text: text, accentColor: servedAccentHex, onSendTextSticker: sendTextSticker) { detected in
+                textAnalyzer.lockToLanguage(detected)
+                currentLanguage = detected.code
+                onLanguageChange?(detected.code)
+            })
         .adaptiveOnChange(of: injectedEmoji.wrappedValue) { _, emoji in
             if !emoji.isEmpty {
                 text += emoji
@@ -429,5 +392,31 @@ struct ComposerBarTriggers: ViewModifier {
                 attachments.wrappedValue = false
                 onAttachments()
             }
+    }
+}
+
+/// **La détection de langue en temps réel** (Prisme Linguistique).
+///
+/// `TextAnalyzer.performAnalysis` mute `language` ET `languageConfidence` dans
+/// le **même** `DispatchQueue.main.async` — observer la confiance seule suffit
+/// (elle change toujours en même temps que la langue), sans double-fire de
+/// `applyDetectedLanguage` par cycle de détection.
+///
+/// Adoption au seuil 86 % (`ComposerLanguageResolver.confidenceFloor`). Tant
+/// qu'aucune langue n'a atteint 86 %, le pill et la langue envoyée restent sur
+/// le défaut « fr ». À 10 mots, le détecteur se verrouille — la dernière langue
+/// à ≥ 86 % (ou « fr » si rien) est définitive pour ce message.
+///
+/// Override manuel (menu) : prioritaire, propagé immédiatement (`force`)
+/// quelle que soit la confiance.
+struct ComposerLanguageDetectionTriggers: ViewModifier {
+    let confidence: Double
+    let override: String?
+    let apply: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: confidence) { _, _ in apply(false) }
+            .adaptiveOnChange(of: override) { _, _ in apply(true) }
     }
 }
