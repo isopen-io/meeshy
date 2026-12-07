@@ -101,12 +101,20 @@ final class ContentLinkCardActionTests: XCTestCase {
         XCTAssertTrue(embed.contains("chosenLanguage: text.contentLinkLanguage"))
     }
 
+    /// Depuis #19363, la carte de bulle et la mini-carte d'une légende ouvrent par
+    /// UNE porte, `ContentLinkCardViewModel.openFlow(using:)` : c'est elle qui
+    /// passe par le flux, jamais par l'adresse de détail.
     func test_card_openGoesThroughTheFlow_neverThroughTheDetailURL() throws {
         let card = try AppSourceGuard.unit("Meeshy/Features/Main/Components/ContentCard/ContentLinkCard.swift")
         let open = try XCTUnwrap(card.components(separatedBy: "private func open()").last)
+        let flow = try AppSourceGuard.unit("Meeshy/Features/Main/Components/ContentCard/ContentCardFlow.swift")
+        let door = try XCTUnwrap(flow.components(separatedBy: "func openFlow(using router: RouterCommands)").last)
 
-        XCTAssertTrue(open.contains("openContentFlow("))
+        XCTAssertTrue(flow.contains("func openFlow(using router: RouterCommands)"), "la porte commune existe")
+        XCTAssertTrue(open.contains("model.openFlow(using: router)"), "la carte ouvre par la porte commune")
         XCTAssertFalse(open.contains("openURL("))
+        XCTAssertTrue(door.contains("openContentFlow("), "la porte commune ouvre le flux")
+        XCTAssertFalse(door.contains("openURL("), "jamais l'adresse de détail")
     }
 
     // MARK: - La carte d'une légende ouvre son flux DEVANT le lecteur (#19363)
