@@ -187,6 +187,7 @@
     <string name="game2_league_friends_title">Turnier der Freunde</string>
     <string name="game2_league_friends_unknown">Ein Freund</string>
     <string name="game2_league_in_promotion">Du steigst in den nächsten Kreis auf, wenn du deinen Platz hältst.</string>
+    <string name="game2_league_locked_what">Jede Woche misst du dich mit 29 Helden von ähnlichem Licht.</string>
     <string name="game2_league_me">Du</string>
     <string name="game2_league_minor">Das öffentliche Turnier ist für dein Konto nicht geöffnet. Das Turnier der Freunde ist dagegen immer offen.</string>
     <string name="game2_league_name_ambre">Bernstein</string>
