@@ -11,8 +11,9 @@ package me.meeshy.sdk.model.battery
  *   départ de la requête : [mark] date ce départ, [touched] retient qui a bougé depuis. Sans cela, un rattrapage parti
  *   avant un `battery:cleared` ressusciterait l'icône.
  * - un niveau RÉPONDU à « Tu as la charge ? » ([answered]) vit HORS du fil des épisodes : il reste sur l'avatar jusqu'à
- *   ce qu'un état plus frais de la même personne arrive, ou [ANSWERED_LIFETIME_MILLIS] après sa mesure ([expire]). Ni
- *   un rattrapage ni un `battery:cleared` — qui ne parlent que des épisodes — ne l'effacent.
+ *   ce qu'un état plus frais de la même personne arrive, ou [ANSWERED_LIFETIME_MILLIS] après sa mesure ([expire]). Un
+ *   rattrapage, qui ne parle que des épisodes, ne l'efface pas ; un `battery:cleared` si — la passerelle l'émet aussi
+ *   quand le lien ne me sert plus cette batterie, sans distinguer les deux (même loi sur les trois clients).
  */
 public data class BatteryRoster(
     val byUser: Map<String, BatteryState> = emptyMap(),
@@ -68,7 +69,7 @@ public data class BatteryRoster(
     }
 
     public fun clear(userId: String): BatteryRoster =
-        copy(byUser = byUser - userId, mark = mark + 1, touched = touched + (userId to mark + 1))
+        copy(byUser = byUser - userId, mark = mark + 1, touched = touched + (userId to mark + 1), answered = answered - userId)
 
     /**
      * Le rattrapage, parti quand le compteur valait [since] : il remplace tout, sauf les personnes qu'un événement a

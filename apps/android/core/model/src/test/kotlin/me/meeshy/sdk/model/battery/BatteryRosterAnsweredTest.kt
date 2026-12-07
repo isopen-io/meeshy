@@ -32,9 +32,9 @@ class BatteryRosterAnsweredTest {
     }
 
     @Test
-    fun `battery cleared, qui ne parle que de l'episode, ne l'efface pas`() {
+    fun `battery cleared l'efface aussi, la passerelle l'emettant quand le lien ne sert plus`() {
         val roster = BatteryRoster().answer(state(level = 64)).apply(BatteryEvent.Cleared("a", null))
-        assertThat(roster.stateOf("a")?.level).isEqualTo(64)
+        assertThat(roster.stateOf("a")).isNull()
     }
 
     @Test

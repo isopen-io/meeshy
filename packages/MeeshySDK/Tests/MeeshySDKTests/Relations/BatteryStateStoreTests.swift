@@ -96,11 +96,11 @@ final class BatteryStateStoreTests: XCTestCase {
         XCTAssertEqual(sut.state(for: "u1")?.level, 64)
     }
 
-    func test_cleared_answeredLevelWithinHold_staysOnTheAvatar() {
+    func test_cleared_answeredLevelWithinHold_isErasedToo() {
         let (sut, _, _) = makeClockedSUT()
         sut.applyAnswered(state("u1", level: 64))
         sut.apply(BatteryCleared(userId: "u1"))
-        XCTAssertEqual(sut.state(for: "u1")?.level, 64)
+        XCTAssertNil(sut.state(for: "u1"))
     }
 
     func test_replace_withNothing_keepsTheAnsweredLevel() {

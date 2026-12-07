@@ -76,9 +76,10 @@ public final class BatteryStateStore: ObservableObject {
         commit(pinning: state) { $0[state.userId] = state }
     }
 
-    /// `battery:cleared` : l'épisode est clos, l'état s'efface — sauf un niveau répondu encore tenu.
+    /// `battery:cleared` : l'épisode est clos OU le lien ne me sert plus la batterie de cette personne — le serveur
+    /// ne distingue pas les deux, donc l'état s'efface, niveau répondu compris (même loi sur les trois clients).
     public func apply(_ event: BatteryCleared) {
-        guard states[event.userId] != nil, heldAnswer(for: event.userId) == nil else { return }
+        guard states[event.userId] != nil || answered[event.userId] != nil else { return }
         commit(releasing: [event.userId]) { $0[event.userId] = nil }
     }
 
