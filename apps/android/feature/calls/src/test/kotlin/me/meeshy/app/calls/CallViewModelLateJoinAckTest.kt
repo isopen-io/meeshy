@@ -271,4 +271,67 @@ class CallViewModelLateJoinAckTest {
         endsSent(times = 1)
         mediaOpened(times = 0)
     }
+
+    // --- QA #22519 : témoins ajoutés par la revue indépendante ---
+
+    @Test
+    fun `a refused join with nobody hanging up still fails the call and sends no end`() {
+        val vm = answered()
+
+        joins.removeFirst().complete(CallJoinResult.Failure("boom", code = "INTERNAL_ERROR"))
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.Failed("boom"))
+        mediaOpened(times = 0)
+        noEndAtAll()
+    }
+
+    @Test
+    fun `the late ACK of a call the peer ended does not fail the next call answered here`() {
+        val vm = answered()
+        endedCalls.tryEmit(CallEndedSignal(callId = "in-1", event = CallEvent.RemoteHangUp))
+        vm.dismiss()
+        vm.start(incoming.copy(callId = "in-2"))
+        vm.accept()
+
+        joins.removeFirst().complete(CallJoinResult.Failure("Call ended", code = "CALL_ENDED", endReason = "completed"))
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+        mediaOpened(times = 0)
+
+        joins.removeFirst().complete(joined)
+        verify(exactly = 1) {
+            coordinator.startIncoming(any(), "in-2", any(), any(), any(), any(), any(), any(), any(), any())
+        }
+        mediaOpened(times = 1)
+        noEndAtAll()
+    }
+
+    @Test
+    fun `a hang-up of the same call answered again waits for its own join, not the first one`() {
+        val vm = answered()
+        vm.hangUp()
+        vm.dismiss()
+        answered(vm)
+
+        joins.removeFirst().complete(joined)
+        vm.hangUp()
+        noEndAtAll()
+
+        joins.removeFirst().complete(joined)
+        endsSent(times = 1)
+        mediaOpened(times = 0)
+    }
+
+    @Test
+    fun `a decline that lands while the join awaits its ACK still ends the call once and opens no media`() {
+        val vm = answered()
+        vm.decline()
+        noEndAtAll()
+
+        joins.removeFirst().complete(joined)
+
+        verify(exactly = 1) { signalManager.emitEndAcked("in-1", any(), any()) }
+        mediaOpened(times = 0)
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+    }
 }
