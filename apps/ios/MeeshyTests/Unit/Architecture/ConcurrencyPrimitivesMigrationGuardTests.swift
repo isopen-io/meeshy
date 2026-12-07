@@ -111,6 +111,8 @@ final class ConcurrencyPrimitivesMigrationGuardTests: XCTestCase {
         "Main/Views/FeedPostActionsBar.swift",
         "Main/Views/ConversationListHelpers.swift",
         "Main/Views/PostDetailView.swift",
+        "Main/Views/PostDetailView+Actions.swift",
+        "Main/Views/PostDetailView+TextZone.swift",
         "Main/Views/PostDetailView+CommentTarget.swift",
         "Main/Views/RootView.swift",
         "Main/Views/RootView+Services.swift",
