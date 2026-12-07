@@ -60,7 +60,9 @@ export function AdminListToolbar({
   return (
     <div data-admin-toolbar className="flex flex-wrap items-end gap-3">
       {search === undefined ? null : (
-        <label className="grid min-w-0 flex-1 basis-48 gap-1">
+        /* `flexBasis` en style plutôt qu'en utilitaire : toute classe neuve entre dans la feuille de
+           la première peinture, tenue au plafond (`budgets.json`). */
+        <label className="grid min-w-0 flex-1 gap-1" style={{ flexBasis: '12rem' }}>
           <span className="text-caption" style={{ color: INK2 }}>
             {search.label}
           </span>
