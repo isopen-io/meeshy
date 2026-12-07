@@ -19,8 +19,8 @@ nonisolated enum ComposerMentionStripBackdrop: Equatable, Sendable {
 /// **La bande de mentions du composer (#3904)** — une variante horizontale,
 /// pleine largeur, ancrée en bas de l'écran de publication.
 ///
-/// Distincte de `MentionSuggestionPanel` (liste VERTICALE utilisée par
-/// `PostDetailView`/`FeedCommentsSheet`, ancrée en haut du composer) : le
+/// Distincte de l'ancienne `MentionSuggestionPanel` (liste VERTICALE retirée
+/// au profit des chips de la bande de la barre, #22693) : le
 /// résultat attendu par #3904 (« en bas de l'écran, sur toute la largeur,
 /// défilable horizontalement ») est un patron d'affichage DIFFÉRENT, pas une
 /// option de plus sur le composant partagé — y ajouter une branche

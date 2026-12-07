@@ -160,7 +160,7 @@ extension ConversationView {
             pendingEffects: $viewModel.pendingEffects,
             hideEffects: isEditing, hostAttachmentCount: composerState.zonePieceCount,
             focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested,
-            mentionSource: .conversation(viewModel, text: composerText, accent: composerAccent)
+            mentionSource: previewMode ? nil : .conversation(viewModel, text: composerText)
         )
     }
 

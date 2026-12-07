@@ -1,0 +1,1188 @@
+{
+  "law": "packages/shared/utils/avatar-adornments.ts",
+  "units": "px = pt = dp ; origine : coin haut, côté début de ligne, de l’empreinte ; valeurs arrondies à 1e-4",
+  "cases": [
+    {
+      "name": "nu 20",
+      "input": {
+        "nominal": 20
+      },
+      "expected": {
+        "rim": 1.5,
+        "presence": {
+          "diameter": 6,
+          "center": {
+            "x": 17.0711,
+            "y": 17.0711
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 12,
+          "glyph": 7.8,
+          "overhang": 1.2
+        },
+        "circle": {
+          "drawn": false,
+          "diameter": 14,
+          "glyph": 8.4,
+          "center": {
+            "x": 2.9289,
+            "y": 17.0711
+          }
+        },
+        "battery": {
+          "drawn": false,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
+          "showsLevel": false,
+          "offset": {
+            "x": -1.6,
+            "y": -0.8
+          }
+        },
+        "phone": {
+          "drawn": false,
+          "glyph": 12,
+          "offset": {
+            "x": -1.6,
+            "y": -0.8
+          }
+        },
+        "orbit": {
+          "drawn": false,
+          "fontSize": 8,
+          "radius": 21,
+          "side": 58,
+          "reach": 15
+        }
+      }
+    },
+    {
+      "name": "nu 24",
+      "input": {
+        "nominal": 24
+      },
+      "expected": {
+        "rim": 1.5,
+        "presence": {
+          "diameter": 6.24,
+          "center": {
+            "x": 20.4853,
+            "y": 20.4853
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 12,
+          "glyph": 7.8,
+          "overhang": 1.44
+        },
+        "circle": {
+          "drawn": false,
+          "diameter": 14,
+          "glyph": 8.4,
+          "center": {
+            "x": 3.5147,
+            "y": 20.4853
+          }
+        },
+        "battery": {
+          "drawn": false,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
+          "showsLevel": false,
+          "offset": {
+            "x": -1.92,
+            "y": -0.96
+          }
+        },
+        "phone": {
+          "drawn": false,
+          "glyph": 12,
+          "offset": {
+            "x": -1.92,
+            "y": -0.96
+          }
+        },
+        "orbit": {
+          "drawn": false,
+          "fontSize": 8,
+          "radius": 23,
+          "side": 62,
+          "reach": 15
+        }
+      }
+    },
+    {
+      "name": "nu 28",
+      "input": {
+        "nominal": 28
+      },
+      "expected": {
+        "rim": 1.5,
+        "presence": {
+          "diameter": 7.28,
+          "center": {
+            "x": 23.8995,
+            "y": 23.8995
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 14,
+          "glyph": 9.1,
+          "overhang": 1.68
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 14,
+          "glyph": 8.4,
+          "center": {
+            "x": 4.1005,
+            "y": 23.8995
+          }
+        },
+        "battery": {
+          "drawn": false,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
+          "showsLevel": false,
+          "offset": {
+            "x": -2.24,
+            "y": -1.12
+          }
+        },
+        "phone": {
+          "drawn": false,
+          "glyph": 12,
+          "offset": {
+            "x": -2.24,
+            "y": -1.12
+          }
+        },
+        "orbit": {
+          "drawn": false,
+          "fontSize": 8,
+          "radius": 25,
+          "side": 66,
+          "reach": 15
+        }
+      }
+    },
+    {
+      "name": "nu 32",
+      "input": {
+        "nominal": 32
+      },
+      "expected": {
+        "rim": 1.5,
+        "presence": {
+          "diameter": 8.32,
+          "center": {
+            "x": 27.3137,
+            "y": 27.3137
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 14,
+          "glyph": 9.1,
+          "overhang": 1.92
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 14,
+          "glyph": 8.4,
+          "center": {
+            "x": 4.6863,
+            "y": 27.3137
+          }
+        },
+        "battery": {
+          "drawn": false,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
+          "showsLevel": false,
+          "offset": {
+            "x": -2.56,
+            "y": -1.28
+          }
+        },
+        "phone": {
+          "drawn": false,
+          "glyph": 12,
+          "offset": {
+            "x": -2.56,
+            "y": -1.28
+          }
+        },
+        "orbit": {
+          "drawn": false,
+          "fontSize": 8,
+          "radius": 27,
+          "side": 70,
+          "reach": 15
+        }
+      }
+    },
+    {
+      "name": "nu 36",
+      "input": {
+        "nominal": 36
+      },
+      "expected": {
+        "rim": 1.5,
+        "presence": {
+          "diameter": 9.36,
+          "center": {
+            "x": 30.7279,
+            "y": 30.7279
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 15.12,
+          "glyph": 9.828,
+          "overhang": 2.16
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 14,
+          "glyph": 8.4,
+          "center": {
+            "x": 5.2721,
+            "y": 30.7279
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
+          "showsLevel": false,
+          "offset": {
+            "x": -2.88,
+            "y": -1.44
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 12,
+          "offset": {
+            "x": -2.88,
+            "y": -1.44
+          }
+        },
+        "orbit": {
+          "drawn": false,
+          "fontSize": 8,
+          "radius": 29,
+          "side": 74,
+          "reach": 15
+        }
+      }
+    },
+    {
+      "name": "nu 40",
+      "input": {
+        "nominal": 40
+      },
+      "expected": {
+        "rim": 2,
+        "presence": {
+          "diameter": 10.4,
+          "center": {
+            "x": 34.1421,
+            "y": 34.1421
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 16.8,
+          "glyph": 10.92,
+          "overhang": 2.4
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 14.4,
+          "glyph": 8.64,
+          "center": {
+            "x": 5.8579,
+            "y": 34.1421
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 18.4,
+          "iconHeight": 8.7619,
+          "showsLevel": false,
+          "offset": {
+            "x": -3.2,
+            "y": -1.6
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 12,
+          "offset": {
+            "x": -3.2,
+            "y": -1.6
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 8,
+          "radius": 31,
+          "side": 78,
+          "reach": 15
+        }
+      }
+    },
+    {
+      "name": "nu 44",
+      "input": {
+        "nominal": 44
+      },
+      "expected": {
+        "rim": 2,
+        "presence": {
+          "diameter": 11.44,
+          "center": {
+            "x": 37.5563,
+            "y": 37.5563
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 18.48,
+          "glyph": 12.012,
+          "overhang": 2.64
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 15.84,
+          "glyph": 9.504,
+          "center": {
+            "x": 6.4437,
+            "y": 37.5563
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 20.24,
+          "iconHeight": 9.6381,
+          "showsLevel": false,
+          "offset": {
+            "x": -3.52,
+            "y": -1.76
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 13.2,
+          "offset": {
+            "x": -3.52,
+            "y": -1.76
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 8,
+          "radius": 33,
+          "side": 82,
+          "reach": 15
+        }
+      }
+    },
+    {
+      "name": "nu 52",
+      "input": {
+        "nominal": 52
+      },
+      "expected": {
+        "rim": 2.5,
+        "presence": {
+          "diameter": 13.52,
+          "center": {
+            "x": 44.3848,
+            "y": 44.3848
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 21.84,
+          "glyph": 14.196,
+          "overhang": 3.12
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 18.72,
+          "glyph": 11.232,
+          "center": {
+            "x": 7.6152,
+            "y": 44.3848
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 23.92,
+          "iconHeight": 11.3905,
+          "showsLevel": true,
+          "offset": {
+            "x": -4.16,
+            "y": -2.08
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 15.6,
+          "offset": {
+            "x": -4.16,
+            "y": -2.08
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 9,
+          "radius": 37.5,
+          "side": 93,
+          "reach": 16
+        }
+      }
+    },
+    {
+      "name": "nu 56",
+      "input": {
+        "nominal": 56
+      },
+      "expected": {
+        "rim": 2.5,
+        "presence": {
+          "diameter": 14.56,
+          "center": {
+            "x": 47.799,
+            "y": 47.799
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 23.52,
+          "glyph": 15.288,
+          "overhang": 3.36
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 20.16,
+          "glyph": 12.096,
+          "center": {
+            "x": 8.201,
+            "y": 47.799
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 25.76,
+          "iconHeight": 12.2667,
+          "showsLevel": true,
+          "offset": {
+            "x": -4.48,
+            "y": -2.24
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 16.8,
+          "offset": {
+            "x": -4.48,
+            "y": -2.24
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 10,
+          "radius": 40,
+          "side": 100,
+          "reach": 17
+        }
+      }
+    },
+    {
+      "name": "nu 72",
+      "input": {
+        "nominal": 72
+      },
+      "expected": {
+        "rim": 3,
+        "presence": {
+          "diameter": 16.432,
+          "center": {
+            "x": 61.4558,
+            "y": 61.4558
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 26.544,
+          "glyph": 17.2536,
+          "overhang": 3.792
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 22.752,
+          "glyph": 13.6512,
+          "center": {
+            "x": 10.5442,
+            "y": 61.4558
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 29.072,
+          "iconHeight": 13.8438,
+          "showsLevel": true,
+          "offset": {
+            "x": -5.056,
+            "y": -2.528
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 18.96,
+          "offset": {
+            "x": -5.056,
+            "y": -2.528
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 11,
+          "radius": 48.5,
+          "side": 119,
+          "reach": 18
+        }
+      }
+    },
+    {
+      "name": "nu 80",
+      "input": {
+        "nominal": 80
+      },
+      "expected": {
+        "rim": 3,
+        "presence": {
+          "diameter": 17.368,
+          "center": {
+            "x": 68.2843,
+            "y": 68.2843
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 28.056,
+          "glyph": 18.2364,
+          "overhang": 4.008
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 24.048,
+          "glyph": 14.4288,
+          "center": {
+            "x": 11.7157,
+            "y": 68.2843
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 30.728,
+          "iconHeight": 14.6324,
+          "showsLevel": true,
+          "offset": {
+            "x": -5.344,
+            "y": -2.672
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 20.04,
+          "offset": {
+            "x": -5.344,
+            "y": -2.672
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 11,
+          "radius": 52.5,
+          "side": 127,
+          "reach": 18
+        }
+      }
+    },
+    {
+      "name": "nu 88",
+      "input": {
+        "nominal": 88
+      },
+      "expected": {
+        "rim": 3,
+        "presence": {
+          "diameter": 18.304,
+          "center": {
+            "x": 75.1127,
+            "y": 75.1127
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 29.568,
+          "glyph": 19.2192,
+          "overhang": 4.224
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 25.344,
+          "glyph": 15.2064,
+          "center": {
+            "x": 12.8873,
+            "y": 75.1127
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 32.384,
+          "iconHeight": 15.421,
+          "showsLevel": true,
+          "offset": {
+            "x": -5.632,
+            "y": -2.816
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 21.12,
+          "offset": {
+            "x": -5.632,
+            "y": -2.816
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 12,
+          "radius": 57,
+          "side": 138,
+          "reach": 19
+        }
+      }
+    },
+    {
+      "name": "nu 90",
+      "input": {
+        "nominal": 90
+      },
+      "expected": {
+        "rim": 3,
+        "presence": {
+          "diameter": 18.538,
+          "center": {
+            "x": 76.8198,
+            "y": 76.8198
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 29.946,
+          "glyph": 19.4649,
+          "overhang": 4.278
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 25.668,
+          "glyph": 15.4008,
+          "center": {
+            "x": 13.1802,
+            "y": 76.8198
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 32.798,
+          "iconHeight": 15.6181,
+          "showsLevel": true,
+          "offset": {
+            "x": -5.704,
+            "y": -2.852
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 21.39,
+          "offset": {
+            "x": -5.704,
+            "y": -2.852
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 12,
+          "radius": 58,
+          "side": 140,
+          "reach": 19
+        }
+      }
+    },
+    {
+      "name": "nu 112",
+      "input": {
+        "nominal": 112
+      },
+      "expected": {
+        "rim": 3,
+        "presence": {
+          "diameter": 21.112,
+          "center": {
+            "x": 95.598,
+            "y": 95.598
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 34.104,
+          "glyph": 22.1676,
+          "overhang": 4.872
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 29.232,
+          "glyph": 17.5392,
+          "center": {
+            "x": 16.402,
+            "y": 95.598
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 34,
+          "iconHeight": 16.1905,
+          "showsLevel": true,
+          "offset": {
+            "x": -6.496,
+            "y": -3.248
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 22,
+          "offset": {
+            "x": -6.496,
+            "y": -3.248
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 14,
+          "radius": 70,
+          "side": 168,
+          "reach": 21
+        }
+      }
+    },
+    {
+      "name": "décoration qui déborde 44",
+      "input": {
+        "nominal": 44,
+        "outerRadius": 36.5
+      },
+      "expected": {
+        "rim": 2,
+        "presence": {
+          "diameter": 11.44,
+          "center": {
+            "x": 37.5563,
+            "y": 37.5563
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 18.48,
+          "glyph": 12.012,
+          "overhang": 2.64
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 15.84,
+          "glyph": 9.504,
+          "center": {
+            "x": 6.4437,
+            "y": 37.5563
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 20.24,
+          "iconHeight": 9.6381,
+          "showsLevel": false,
+          "offset": {
+            "x": -3.52,
+            "y": -1.76
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 13.2,
+          "offset": {
+            "x": -3.52,
+            "y": -1.76
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 8,
+          "radius": 42,
+          "side": 100,
+          "reach": 24
+        }
+      }
+    },
+    {
+      "name": "décoration qui déborde 88",
+      "input": {
+        "nominal": 88,
+        "outerRadius": 73.5
+      },
+      "expected": {
+        "rim": 3,
+        "presence": {
+          "diameter": 18.304,
+          "center": {
+            "x": 75.1127,
+            "y": 75.1127
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 29.568,
+          "glyph": 19.2192,
+          "overhang": 4.224
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 25.344,
+          "glyph": 15.2064,
+          "center": {
+            "x": 12.8873,
+            "y": 75.1127
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 32.384,
+          "iconHeight": 15.421,
+          "showsLevel": true,
+          "offset": {
+            "x": -5.632,
+            "y": -2.816
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 21.12,
+          "offset": {
+            "x": -5.632,
+            "y": -2.816
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 12,
+          "radius": 81,
+          "side": 186,
+          "reach": 43
+        }
+      }
+    },
+    {
+      "name": "décoration qui déborde 112",
+      "input": {
+        "nominal": 112,
+        "outerRadius": 93.5
+      },
+      "expected": {
+        "rim": 3,
+        "presence": {
+          "diameter": 21.112,
+          "center": {
+            "x": 95.598,
+            "y": 95.598
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 34.104,
+          "glyph": 22.1676,
+          "overhang": 4.872
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 29.232,
+          "glyph": 17.5392,
+          "center": {
+            "x": 16.402,
+            "y": 95.598
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 34,
+          "iconHeight": 16.1905,
+          "showsLevel": true,
+          "offset": {
+            "x": -6.496,
+            "y": -3.248
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 22,
+          "offset": {
+            "x": -6.496,
+            "y": -3.248
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 14,
+          "radius": 102,
+          "side": 232,
+          "reach": 53
+        }
+      }
+    },
+    {
+      "name": "ici 20",
+      "input": {
+        "nominal": 20,
+        "here": true
+      },
+      "expected": {
+        "rim": 1.5,
+        "presence": {
+          "diameter": 6,
+          "center": {
+            "x": 17.0711,
+            "y": 17.0711
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 12,
+          "glyph": 7.8,
+          "overhang": 1.2
+        },
+        "circle": {
+          "drawn": false,
+          "diameter": 14,
+          "glyph": 8.4,
+          "center": {
+            "x": 2.9289,
+            "y": 17.0711
+          }
+        },
+        "battery": {
+          "drawn": false,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
+          "showsLevel": false,
+          "offset": {
+            "x": -1.6,
+            "y": -0.8
+          }
+        },
+        "phone": {
+          "drawn": false,
+          "glyph": 12,
+          "offset": {
+            "x": -1.6,
+            "y": -0.8
+          }
+        },
+        "orbit": {
+          "drawn": false,
+          "fontSize": 8,
+          "radius": 21,
+          "side": 58,
+          "reach": 15
+        }
+      }
+    },
+    {
+      "name": "ici 44",
+      "input": {
+        "nominal": 44,
+        "here": true
+      },
+      "expected": {
+        "rim": 2,
+        "presence": {
+          "diameter": 13.2,
+          "center": {
+            "x": 37.5563,
+            "y": 37.5563
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 18.48,
+          "glyph": 12.012,
+          "overhang": 2.64
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 15.84,
+          "glyph": 9.504,
+          "center": {
+            "x": 6.4437,
+            "y": 37.5563
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 20.24,
+          "iconHeight": 9.6381,
+          "showsLevel": false,
+          "offset": {
+            "x": -3.52,
+            "y": -1.76
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 13.2,
+          "offset": {
+            "x": -3.52,
+            "y": -1.76
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 8,
+          "radius": 33,
+          "side": 82,
+          "reach": 15
+        }
+      }
+    },
+    {
+      "name": "ici 112",
+      "input": {
+        "nominal": 112,
+        "here": true
+      },
+      "expected": {
+        "rim": 3,
+        "presence": {
+          "diameter": 24.36,
+          "center": {
+            "x": 95.598,
+            "y": 95.598
+          }
+        },
+        "mood": {
+          "drawn": true,
+          "side": 34.104,
+          "glyph": 22.1676,
+          "overhang": 4.872
+        },
+        "circle": {
+          "drawn": true,
+          "diameter": 29.232,
+          "glyph": 17.5392,
+          "center": {
+            "x": 16.402,
+            "y": 95.598
+          }
+        },
+        "battery": {
+          "drawn": true,
+          "iconWidth": 34,
+          "iconHeight": 16.1905,
+          "showsLevel": true,
+          "offset": {
+            "x": -6.496,
+            "y": -3.248
+          }
+        },
+        "phone": {
+          "drawn": true,
+          "glyph": 22,
+          "offset": {
+            "x": -6.496,
+            "y": -3.248
+          }
+        },
+        "orbit": {
+          "drawn": true,
+          "fontSize": 14,
+          "radius": 70,
+          "side": 168,
+          "reach": 21
+        }
+      }
+    },
+    {
+      "name": "taille nulle",
+      "input": {
+        "nominal": 0
+      },
+      "expected": {
+        "rim": 0,
+        "presence": {
+          "diameter": 0,
+          "center": {
+            "x": 0,
+            "y": 0
+          }
+        },
+        "mood": {
+          "drawn": false,
+          "side": 0,
+          "glyph": 0,
+          "overhang": 0
+        },
+        "circle": {
+          "drawn": false,
+          "diameter": 0,
+          "glyph": 0,
+          "center": {
+            "x": 0,
+            "y": 0
+          }
+        },
+        "battery": {
+          "drawn": false,
+          "iconWidth": 0,
+          "iconHeight": 0,
+          "showsLevel": false,
+          "offset": {
+            "x": 0,
+            "y": 0
+          }
+        },
+        "phone": {
+          "drawn": false,
+          "glyph": 0,
+          "offset": {
+            "x": 0,
+            "y": 0
+          }
+        },
+        "orbit": {
+          "drawn": false,
+          "fontSize": 0,
+          "radius": 0,
+          "side": 0,
+          "reach": 0
+        }
+      }
+    }
+  ]
+}
