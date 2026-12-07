@@ -11,3 +11,11 @@ Chaque risque est adossé à une issue, qui fait foi.
 | Un rouge local que la CI ne reproduit pas (fuseau) | web | faible | #20729 |
 | Deux gestionnaires, deux résolutions : pnpm ne lit pas `overrides` | agent, voie pnpm | moyenne | #20730 |
 | Aucun ESLint sur aucun paquet TypeScript | web, passerelle, agent, shared | faible, connu | noté dans `ci.yml`, #20732 |
+
+## Ajouts du 2026-12-07
+
+| Risque | Portée | Gravité | Issue |
+|---|---|---|---|
+| Un lot entre dans `dev` sans qu'aucune CI ne l'ait jugé : CI des PR gelée, CI de `dev` annulée 34 fois sur 40 | les neuf produits ; iOS, SDK et Android rouges plus de 80 % du temps | élevée | #21592, #17051 |
+| Une épingle exacte, désormais servie par l'image de la passerelle, retient un paquet sous avis | passerelle | moyenne | #22666, #4417 |
+| Aucun registre d'images joignable en session : un Dockerfile ne se prouve qu'après fusion | infrastructure | moyenne | #20730, #20731 |
