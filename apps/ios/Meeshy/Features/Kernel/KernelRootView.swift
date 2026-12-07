@@ -83,19 +83,17 @@ nonisolated struct KernelPickedItem: Sendable {
     let mimeType: String
 }
 
-/// S7 — ce que l'on dit avant qu'un élément quitte le Kernel : la cible est-elle
-/// chiffrée de bout en bout ?
+/// S7 — ce que l'on dit avant qu'un élément quitte le Kernel. La porte Sources
+/// n'ouvre que là où les pièces partent lisibles par le serveur
+/// (`ConversationFileDoor.offersSources`) : l'avertissement le dit, sans
+/// variante « chiffrée » qui promettrait un envoi que la conversation refuse.
 nonisolated struct KernelExitNotice: Equatable, Sendable {
-    let isEndToEnd: Bool
-
     var title: String {
         String(localized: "kernel.leave.title", defaultValue: "Ce fichier quitte ton Kernel")
     }
 
     var body: String {
-        isEndToEnd
-            ? String(localized: "kernel.leave.body.e2ee", defaultValue: "Ton correspondant en recevra une copie. Cette conversation est chiffrée de bout en bout : le serveur Meeshy ne pourra pas la lire.")
-            : String(localized: "kernel.leave.body.server", defaultValue: "Ton correspondant en recevra une copie. Cette conversation n'est pas chiffrée de bout en bout : le serveur Meeshy pourra la lire.")
+        String(localized: "kernel.leave.body.server", defaultValue: "Ton correspondant en recevra une copie. Cette conversation n'est pas chiffrée de bout en bout : le serveur Meeshy pourra la lire.")
     }
 }
 

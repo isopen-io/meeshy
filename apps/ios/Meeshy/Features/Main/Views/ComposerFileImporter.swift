@@ -15,6 +15,8 @@ nonisolated struct ImportedFileCopy: Sendable {
     let fileName: String
     let mimeType: String
     let fileSize: Int
+    /// Sortie du Kernel (#22449) : sa copie ne rejoint jamais le brouillon durable.
+    var isKernelExit = false
 }
 
 /// Ce qui a empêché un fichier de rejoindre la zone d'attachement (#22103).
@@ -97,7 +99,7 @@ nonisolated enum ComposerFileImporter {
             } catch {
                 return .failure(Refusal(value: .unreadable(fileName: item.name)))
             }
-            return .success(ImportedFileCopy(tempURL: tempURL, fileName: item.name, mimeType: item.mimeType, fileSize: size))
+            return .success(ImportedFileCopy(tempURL: tempURL, fileName: item.name, mimeType: item.mimeType, fileSize: size, isKernelExit: true))
         }
         return FileImportReport(
             copies: outcomes.compactMap { if case .success(let copy) = $0 { copy } else { nil } },

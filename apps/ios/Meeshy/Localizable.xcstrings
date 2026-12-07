@@ -22360,53 +22360,6 @@
         }
       }
     },
-    "kernel.leave.body.e2ee": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "سيتلقّى محاورك نسخة منه. هذه المحادثة مشفّرة من طرف إلى طرف: لن يتمكّن خادم Meeshy من قراءتها."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dein Gegenüber erhält eine Kopie. Diese Unterhaltung ist Ende-zu-Ende-verschlüsselt: Der Meeshy-Server kann sie nicht lesen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your contact will receive a copy. This conversation is end-to-end encrypted: the Meeshy server won't be able to read it."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu contacto recibirá una copia. Esta conversación está cifrada de extremo a extremo: el servidor de Meeshy no podrá leerla."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ton correspondant en recevra une copie. Cette conversation est chiffrée de bout en bout : le serveur Meeshy ne pourra pas la lire."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Il tuo interlocutore ne riceverà una copia. Questa conversazione è crittografata end-to-end: il server di Meeshy non potrà leggerla."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seu contato receberá uma cópia. Esta conversa tem criptografia de ponta a ponta: o servidor do Meeshy não poderá lê-la."
-          }
-        }
-      }
-    },
     "kernel.leave.body.server": {
       "extractionState": "manual",
       "localizations": {

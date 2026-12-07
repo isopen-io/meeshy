@@ -59,13 +59,19 @@ final class KernelVaultModel: ObservableObject {
     private var categoryKeys: [KernelCategory: SymmetricKey] = [:]
     private var sessionToken: String?
     private var sessionExpiresAt: Date?
+    /// Avance à chaque sortie : une ouverture ou une création encore en vol
+    /// quand on sort ne s'adopte plus, elle se révoque.
+    private var epoch = 0
+    private let backgroundTasks: any BackgroundTaskScheduling
 
     init(service: any KernelServiceProviding = KernelService.shared,
          opaque: (any KernelOpaqueClient)? = KernelOpaqueProvider.current,
-         thumbnails: KernelThumbnailCache = .shared) {
+         thumbnails: KernelThumbnailCache = .shared,
+         backgroundTasks: any BackgroundTaskScheduling = UIApplicationBackgroundTaskScheduler()) {
         self.service = service
         self.opaque = opaque
         self.thumbnails = thumbnails
+        self.backgroundTasks = backgroundTasks
     }
 
     /// Une deinit isolée au MainActor tue xctest au démontage (Swift #85663).
@@ -133,6 +139,7 @@ final class KernelVaultModel: ObservableObject {
         guard let opaque else { return false }
         isWorking = true
         defer { isWorking = false }
+        let startedAt = epoch
         do {
             let reg = try await opaque.startRegistration(code: code)
             let response = try await service.setupStart(registrationRequest: reg.request)
@@ -148,6 +155,11 @@ final class KernelVaultModel: ObservableObject {
                 wrapped.append(.init(category: category, wrappedKey: try KernelCrypto.wrapCategoryKey(ck, with: mk, category: category.rawValue)))
             }
             let grant = try await service.setupFinish(registrationRecord: fin.record, wrappedMasterKey: wrappedMk, categories: wrapped)
+            guard epoch == startedAt else {
+                await revoke(grant.sessionToken).value
+                await refresh()
+                return false
+            }
             adopt(grant: grant, masterKey: mk, categoryKeys: keys)
             await refresh()
             return true
@@ -172,6 +184,7 @@ final class KernelVaultModel: ObservableObject {
         isWorking = true
         defer { isWorking = false }
         let target = category?.rawValue ?? "VAULT"
+        let startedAt = epoch
         do {
             let login = try await opaque.startLogin(code: code)
             let started = try await service.unlockStart(target: target, startLoginRequest: login.request, session: category == nil ? nil : sessionToken)
@@ -179,6 +192,11 @@ final class KernelVaultModel: ObservableObject {
                 return await outcome(of: await service.unlockAbort(loginId: started.loginId))
             }
             let grant = try await service.unlockFinish(loginId: started.loginId, finishLoginRequest: done.finishRequest, session: category == nil ? nil : sessionToken)
+            guard epoch == startedAt else {
+                await revoke(grant.sessionToken).value
+                await refresh()
+                return .error(Self.message(for: KernelServiceError.sessionRequired))
+            }
             guard let exportKey = Data(base64URLKernel: done.exportKey) else { return .error("") }
             try open(grant: grant, exportKey: exportKey, category: category)
             await refresh()
@@ -248,18 +266,30 @@ final class KernelVaultModel: ObservableObject {
     }
 
     /// Sortir du Kernel : les clés s'effacent AVANT tout retour à la boucle
-    /// d'événements, puis la session serveur est révoquée. La tâche rendue
-    /// permet d'attendre la révocation ; un hôte qui disparaît ne l'attend pas.
+    /// d'événements, puis la session serveur est révoquée sous une tâche
+    /// d'arrière-plan, pour que la requête parte avant la suspension. La tâche
+    /// rendue permet d'attendre la révocation ; un hôte qui disparaît ne l'attend pas.
     @discardableResult
     func leave() -> Task<Void, Never> {
         let token = sessionToken
         forgetKeys()
+        guard let token else { return Task {} }
+        return revoke(token)
+    }
+
+    /// Révoque une session serveur sous une tâche d'arrière-plan bornée.
+    private func revoke(_ token: String) -> Task<Void, Never> {
         let service = service
-        return Task { if let token { await service.lock(session: token) } }
+        let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.lock")
+        return Task {
+            await service.lock(session: token)
+            lease.end()
+        }
     }
 
     /// Efface toute clé et tout manifeste déchiffré de la mémoire.
     func forgetKeys() {
+        epoch += 1
         masterKey = nil
         categoryKeys = [:]
         sessionToken = nil
@@ -270,11 +300,12 @@ final class KernelVaultModel: ObservableObject {
         if phase == .open { phase = .loading }
     }
 
-    /// L'arrière-plan verrouille sur-le-champ ; `inactive` (centre de contrôle,
-    /// appel entrant) ne verrouille pas, le bouclier de confidentialité floute.
+    /// L'arrière-plan verrouille sur-le-champ, y compris une ouverture encore en
+    /// vol ; `inactive` (centre de contrôle, appel entrant) ne verrouille pas,
+    /// le bouclier de confidentialité floute.
     @discardableResult
     func scenePhaseChanged(_ newPhase: ScenePhase) -> Task<Void, Never>? {
-        guard newPhase == .background, sessionToken != nil || masterKey != nil else { return nil }
+        guard newPhase == .background, sessionToken != nil || masterKey != nil || isWorking else { return nil }
         let revocation = leave()
         let refresh = Task { await revocation.value; await self.refresh() }
         return refresh

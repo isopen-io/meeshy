@@ -41,26 +41,93 @@ final class KernelExitTests: XCTestCase {
         XCTAssertEqual(name, "lourd.pdf")
     }
 
-    func test_exitNotice_toAnEndToEndConversation_saysTheServerCannotRead() {
-        XCTAssertNotEqual(KernelExitNotice(isEndToEnd: true).body, KernelExitNotice(isEndToEnd: false).body)
-        XCTAssertTrue(KernelExitNotice(isEndToEnd: false).body.contains("Meeshy"))
+    // MARK: - Ce que reçoit l'hôte de la feuille Sources
+
+    private final class HostRecord {
+        var files: [[URL]] = []
+        var kernelItems: [KernelPickedItem] = []
+        var closes = 0
+        var shown: [SourcesSheet.Source] = []
+    }
+
+    private func delivery(_ record: HostRecord) -> SourcesDelivery {
+        SourcesDelivery(onPick: { record.files.append($0) }, onKernelPick: { record.kernelItems.append($0) },
+                        close: { record.closes += 1 }, show: { record.shown.append($0) })
+    }
+
+    func test_kernelItem_reachesTheHostInMemory_andNeverAsAFile() {
+        let record = HostRecord()
+        let item = KernelPickedItem(data: Data("secret".utf8), name: "contrat.pdf", mimeType: "application/pdf")
+
+        delivery(record).kernelItem(item)
+
+        XCTAssertEqual(record.kernelItems.map(\.name), ["contrat.pdf"])
+        XCTAssertEqual(record.kernelItems.first?.data, Data("secret".utf8))
+        XCTAssertTrue(record.files.isEmpty, "un élément du Kernel est arrivé à l'hôte comme fichier")
+        XCTAssertEqual(record.closes, 1)
+    }
+
+    func test_cancellingTheKernel_returnsToScenes_withoutClosingTheHost() {
+        let record = HostRecord()
+
+        delivery(record).leaveKernel()
+
+        XCTAssertEqual(record.shown, [.scenes])
+        XCTAssertEqual(record.closes, 0)
+    }
+
+    func test_exitNotice_saysTheServerCanRead_theOnlyCaseTheSourcesDoorOpensFor() {
+        XCTAssertEqual(KernelExitNotice().body,
+                       String(localized: "kernel.leave.body.server", defaultValue: "Ton correspondant en recevra une copie. Cette conversation n'est pas chiffrée de bout en bout : le serveur Meeshy pourra la lire."))
+    }
+
+    // MARK: - N4 : la pause finie rend le pavé
+
+    func test_pauseOver_asksTheHostToReread_afterWaitingTheRemainingTime() async {
+        let now = Date(timeIntervalSince1970: 1_000)
+        var slept: [Duration] = []
+        var elapsed = 0
+
+        await KernelLockoutView.waitOut(now.addingTimeInterval(90), now: now, sleep: { slept.append($0) }, onElapsed: { elapsed += 1 })
+
+        XCTAssertEqual(slept, [.seconds(90)])
+        XCTAssertEqual(elapsed, 1)
+    }
+
+    func test_pauseLeftBeforeItsEnd_rereadsNothing() async {
+        var elapsed = 0
+
+        await KernelLockoutView.waitOut(Date().addingTimeInterval(90), sleep: { _ in throw CancellationError() }, onElapsed: { elapsed += 1 })
+
+        XCTAssertEqual(elapsed, 0)
     }
 }
 
 /// #22449 N11 — un élément de la pellicule porte un nom lisible, jamais un UUID,
-/// et deux éléments du même instant ne se confondent pas.
+/// et deux éléments ne portent jamais le même nom, même choisis dans la même seconde.
 final class KernelIncomingNameTests: XCTestCase {
 
     private let instant = ISO8601DateFormatter().date(from: "2026-12-07T15:33:12Z")!
     private let paris = TimeZone(identifier: "Europe/Paris")!
 
     func test_libraryPhoto_isNamedByKindAndInstant() {
-        XCTAssertEqual(KernelIncomingName.libraryItem(mimeType: "image/heic", fileExtension: "heic", at: instant, index: 0, timeZone: paris),
+        XCTAssertEqual(KernelIncomingName.libraryItem(mimeType: "image/heic", fileExtension: "heic", at: instant, taken: [], timeZone: paris),
                        "\(KernelIncomingName.photoWord) 2026-12-07 16.33.12.heic")
     }
 
-    func test_libraryVideo_ofTheSameInstant_isNumbered() {
-        XCTAssertEqual(KernelIncomingName.libraryItem(mimeType: "video/quicktime", fileExtension: "mov", at: instant, index: 2, timeZone: paris),
-                       "\(KernelIncomingName.videoWord) 2026-12-07 16.33.12 (3).mov")
+    func test_aSecondSelection_inTheSameSecond_isNumbered_notRepeated() {
+        let first = KernelIncomingName.libraryItem(mimeType: "image/jpeg", fileExtension: "jpeg", at: instant, taken: [], timeZone: paris)
+        let second = KernelIncomingName.libraryItem(mimeType: "image/jpeg", fileExtension: "jpeg", at: instant, taken: [first], timeZone: paris)
+        let third = KernelIncomingName.libraryItem(mimeType: "image/jpeg", fileExtension: "jpeg", at: instant, taken: [first, second], timeZone: paris)
+
+        XCTAssertEqual(second, "\(KernelIncomingName.photoWord) 2026-12-07 16.33.12 (2).jpeg")
+        XCTAssertEqual(third, "\(KernelIncomingName.photoWord) 2026-12-07 16.33.12 (3).jpeg")
+    }
+
+    func test_aVideo_doesNotTakeTheNumberOfAPhoto_ofTheSameInstant() {
+        let photo = KernelIncomingName.libraryItem(mimeType: "image/jpeg", fileExtension: "jpeg", at: instant, taken: [], timeZone: paris)
+
+        XCTAssertEqual(KernelIncomingName.libraryItem(mimeType: "video/quicktime", fileExtension: "mov", at: instant, taken: [photo], timeZone: paris),
+                       "\(KernelIncomingName.videoWord) 2026-12-07 16.33.12.mov")
     }
 }

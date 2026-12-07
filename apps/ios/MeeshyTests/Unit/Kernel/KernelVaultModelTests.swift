@@ -44,6 +44,50 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(revoked, ["session-1"])
     }
 
+    func test_background_duringAnUnlockInFlight_neverOpensTheKernel_andRevokesTheLateSession() async throws {
+        let (model, service) = try unopenedModel()
+        await service.holdUnlockFinish()
+
+        let unlocking = Task { await model.unlock(code: "code-du-kernel-1") }
+        await service.untilUnlockFinishWaits()
+        await model.scenePhaseChanged(.background)?.value
+        await service.releaseUnlockFinish()
+        _ = await unlocking.value
+
+        XCTAssertFalse(model.isOpen)
+        XCTAssertNil(model.masterKeyIfOpen)
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+    }
+
+    func test_leave_duringAnUnlockInFlight_revokesTheLateSession() async throws {
+        let (model, service) = try unopenedModel()
+        await service.holdUnlockFinish()
+
+        let unlocking = Task { await model.unlock(code: "code-du-kernel-1") }
+        await service.untilUnlockFinishWaits()
+        await model.leave().value
+        await service.releaseUnlockFinish()
+        _ = await unlocking.value
+
+        XCTAssertFalse(model.isOpen)
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+    }
+
+    func test_leave_revokesUnderABackgroundTask_endedOnceTheRequestIsDone() async throws {
+        let scheduler = RecordingBackgroundTasks()
+        let (model, service, _) = try await openedModel(backgroundTasks: scheduler)
+
+        let revocation = model.leave()
+
+        XCTAssertEqual(scheduler.begun, ["kernel.lock"])
+        await revocation.value
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+        XCTAssertEqual(scheduler.ended.count, 1)
+    }
+
     func test_inactive_keepsTheKernelOpen() async throws {
         let (model, _, _) = try await openedModel()
 
@@ -113,14 +157,24 @@ final class KernelVaultModelTests: XCTestCase {
 
     // MARK: - Fabrique
 
-    private func openedModel(thumbnails: KernelThumbnailCache = KernelThumbnailCache()) async throws
+    private func unopenedModel() throws -> (KernelVaultModel, MockKernelService) {
+        let exportKey = Data((0..<64).map { UInt8($0) })
+        let grant = try Self.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey())
+        let service = MockKernelService(status: try Self.status(failures: 0, before: 3), grant: grant)
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
+                                     backgroundTasks: RecordingBackgroundTasks())
+        return (model, service)
+    }
+
+    private func openedModel(thumbnails: KernelThumbnailCache = KernelThumbnailCache(),
+                             backgroundTasks: any BackgroundTaskScheduling = RecordingBackgroundTasks()) async throws
         -> (KernelVaultModel, MockKernelService, MockKernelOpaque) {
         let exportKey = Data((0..<64).map { UInt8($0) })
         let mk = KernelCrypto.randomKey()
         let grant = try Self.grant(exportKey: exportKey, masterKey: mk)
         let service = MockKernelService(status: try Self.status(failures: 0, before: 3), grant: grant)
         let opaque = MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel())
-        let model = KernelVaultModel(service: service, opaque: opaque, thumbnails: thumbnails)
+        let model = KernelVaultModel(service: service, opaque: opaque, thumbnails: thumbnails, backgroundTasks: backgroundTasks)
         let outcome = await model.unlock(code: "code-du-kernel-1")
         XCTAssertEqual(outcome, .opened)
         XCTAssertTrue(model.isOpen)
@@ -164,6 +218,20 @@ final class KernelVaultModelTests: XCTestCase {
 }
 
 // MARK: - Doublures
+
+@MainActor
+final class RecordingBackgroundTasks: BackgroundTaskScheduling {
+    nonisolated deinit {}
+    private(set) var begun: [String] = []
+    private(set) var ended: [UIBackgroundTaskIdentifier] = []
+
+    func beginTask(name: String, expirationHandler: (@Sendable () -> Void)?) -> UIBackgroundTaskIdentifier {
+        begun.append(name)
+        return UIBackgroundTaskIdentifier(rawValue: begun.count)
+    }
+
+    func endTask(_ identifier: UIBackgroundTaskIdentifier) { ended.append(identifier) }
+}
 
 actor MockKernelOpaque: KernelOpaqueClient {
     private let exportKey: String
@@ -215,8 +283,33 @@ actor MockKernelService: KernelServiceProviding {
         """.utf8))
     }
     func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
+        if holdsUnlock {
+            await withCheckedContinuation { continuation in
+                unlockGate = continuation
+                unlockWaiters.forEach { $0.resume() }
+                unlockWaiters = []
+            }
+        }
         guard let grant else { throw KernelServiceError.server(status: 500) }
         return grant
+    }
+
+    private var holdsUnlock = false
+    private var unlockGate: CheckedContinuation<Void, Never>?
+    private var unlockWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// `unlockFinish` attendra `releaseUnlockFinish()` : le code est saisi, la réponse n'est pas encore là.
+    func holdUnlockFinish() { holdsUnlock = true }
+
+    func untilUnlockFinishWaits() async {
+        guard unlockGate == nil else { return }
+        await withCheckedContinuation { unlockWaiters.append($0) }
+    }
+
+    func releaseUnlockFinish() {
+        holdsUnlock = false
+        unlockGate?.resume()
+        unlockGate = nil
     }
     func unlockAbort(loginId: String) async -> KernelServiceError { .server(status: 200) }
     func lock(session: String) async { lockedSessions.append(session) }

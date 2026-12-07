@@ -201,14 +201,20 @@ struct KernelLockoutView: View {
             MeeshyButton(String(localized: "kernel.pause.notMe", defaultValue: "Ce n'était pas moi : tout supprimer"), kind: .danger, width: .fill, action: onDestroyRequest)
         }
         .padding(MeeshySpacing.xxl)
-        .task(id: until) {
-            do {
-                try await Task.sleep(for: .seconds(max(0, until.timeIntervalSinceNow)))
-            } catch {
-                return
-            }
-            onElapsed()
+        .task(id: until) { await Self.waitOut(until, onElapsed: onElapsed) }
+    }
+
+    /// La pause attendue jusqu'à son terme, puis l'hôte relit l'état. Une vue
+    /// partie avant (tâche annulée) ne relit rien.
+    static func waitOut(_ until: Date, now: Date = Date(),
+                        sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+                        onElapsed: () -> Void) async {
+        do {
+            try await sleep(.seconds(max(0, until.timeIntervalSince(now))))
+        } catch {
+            return
         }
+        onElapsed()
     }
 }
 

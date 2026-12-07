@@ -76,14 +76,15 @@ struct KernelAddView: View {
 
     private func load(_ items: [PhotosPickerItem]) async {
         let now = Date()
-        for (index, item) in items.enumerated() {
+        for item in items {
             let declared = item.supportedContentTypes.first
             guard let staged = await ComposerPhotoLibraryStaging.file(for: item, declaredType: declared) else { continue }
             defer { PickedMediaStaging.discard(staged) }
             guard let data = try? Data(contentsOf: staged, options: .mappedIfSafe) else { continue }
             let type = UTType(filenameExtension: staged.pathExtension) ?? declared ?? .data
             let mime = type.preferredMIMEType ?? "application/octet-stream"
-            let name = KernelIncomingName.libraryItem(mimeType: mime, fileExtension: staged.pathExtension, at: now, index: index)
+            let taken = Set(pending.map(\.name)).union(model.entries.values.joined().map(\.manifest.name))
+            let name = KernelIncomingName.libraryItem(mimeType: mime, fileExtension: staged.pathExtension, at: now, taken: taken)
             pending.append(KernelIncoming(data: data, name: name, mimeType: mime, category: KernelCategory.inferred(fromMimeType: mime),
                                           thumbnail: KernelThumbnail.make(from: data, mimeType: mime), source: "camera-roll"))
         }
@@ -124,16 +125,22 @@ nonisolated enum KernelIncomingName {
     static var photoWord: String { String(localized: "kernel.add.name.photo", defaultValue: "Photo") }
     static var videoWord: String { String(localized: "kernel.add.name.video", defaultValue: "Vidéo") }
 
-    static func libraryItem(mimeType: String, fileExtension: String, at date: Date, index: Int,
+    /// Numéroté (« (2) », « (3) »…) seulement si le nom est déjà pris : deux
+    /// sélections de la même seconde ne se répètent pas, un élément sauté ne
+    /// laisse pas de trou.
+    static func libraryItem(mimeType: String, fileExtension: String, at date: Date, taken: Set<String>,
                             timeZone: TimeZone = .current) -> String {
         let word = mimeType.hasPrefix("video/") ? videoWord : photoWord
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let c = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         let stamp = String(format: "%04d-%02d-%02d %02d.%02d.%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0, c.second ?? 0)
-        let number = index > 0 ? " (\(index + 1))" : ""
         let ext = fileExtension.isEmpty ? "" : ".\(fileExtension)"
-        return "\(word) \(stamp)\(number)\(ext)"
+        let base = "\(word) \(stamp)"
+        let free = sequence(first: 1) { $0 + 1 }.first { rank in
+            !taken.contains(rank == 1 ? "\(base)\(ext)" : "\(base) (\(rank))\(ext)")
+        } ?? 1
+        return free == 1 ? "\(base)\(ext)" : "\(base) (\(free))\(ext)"
     }
 }
 
