@@ -64,7 +64,7 @@ nonisolated enum PublicationOriginRule {
     /// C'est ce qui porte la ville des publications à médias, que la file enfile sans relevé, et des lignes d'avant.
     static func resolved(
         carried: PostOriginPosition?,
-        now resolve: @Sendable () async -> PostOriginPosition?
+        now resolve: @concurrent @Sendable () async -> PostOriginPosition?
     ) async -> PostOriginPosition? {
         if let carried { return carried }
         return await resolve()
@@ -154,7 +154,7 @@ final class PublicationOriginLocator: PublicationOriginLocating {
 /// Une attente BORNÉE : rend la valeur si elle arrive avant l'échéance, sinon `nil` — sans attendre la fin de
 /// l'opération (un relevé ou un géocodage ne se laisse pas annuler).
 nonisolated enum PublicationDeadline {
-    static func within<T: Sendable>(_ seconds: TimeInterval, _ operation: @escaping @Sendable () async -> T?) async -> T? {
+    static func within<T: Sendable>(_ seconds: TimeInterval, _ operation: @escaping @concurrent @Sendable () async -> T?) async -> T? {
         let gate = OnceGate<T>()
         return await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
             Task { await gate.resume(continuation, with: await operation()) }
