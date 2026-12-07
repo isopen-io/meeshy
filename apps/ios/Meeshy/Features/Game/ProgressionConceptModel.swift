@@ -654,7 +654,7 @@ extension ProgressionConceptModel {
         guard let game else { return nil }
         let missions = game.missions
         guard !missions.showsDoorOnly else {
-            return ProgressionFactText(GameCopy.missionsLocked(level: count(game.level.shown.level)), .missionsUnlockLevel, .level)
+            return ProgressionFactText(GameCopy.missionsLocked, .missionsUnlockLevel, .level)
         }
         let total = missions.items.count
         let done = missions.items.filter(\.isCompleted).count

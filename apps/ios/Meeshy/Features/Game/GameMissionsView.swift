@@ -57,7 +57,7 @@ struct GameMissionsView: View {
         GameCard(anchor: .missions, title: String(localized: "game.missions.title", defaultValue: "Le rêve de cette nuit", bundle: .main)) {
             if missions.showsDoorOnly {
                 GameNote(text: GameCopy.missionsLockedWhat)
-                GameNote(text: GameCopy.missionsLocked(level: GameCopy.formatCount(game.level.shown.level)))
+                GameNote(text: GameCopy.missionsLocked)
                 GameFactChipRow(
                     concept: .missions,
                     items: GameSpendRows.requirement(GameSpend.requirement(current: game.level.shown.level, required: GameMissions.minLevel)),

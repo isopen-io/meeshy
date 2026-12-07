@@ -292546,43 +292546,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يُفتح الحلم عند المستوى 5 · أنت في المستوى %@."
+            "value": "يُفتح الحلم عند المستوى 5."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Traum öffnet bei Level 5 · du bist auf Level %@."
+            "value": "Der Traum öffnet sich bei Level 5."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The dream opens at level 5 · you are at level %@."
+            "value": "The dream opens at level 5."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El sueño se abre en el nivel 5 · estás en el nivel %@."
+            "value": "El sueño se abre en el nivel 5."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le rêve s’ouvre au niveau 5 · tu es au niveau %@."
+            "value": "Le rêve s’ouvre au niveau 5."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il sogno si apre al livello 5 · sei al livello %@."
+            "value": "Il sogno si apre al livello 5."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O sonho se abre no nível 5 · você está no nível %@."
+            "value": "O sonho se abre no nível 5."
           }
         }
       }

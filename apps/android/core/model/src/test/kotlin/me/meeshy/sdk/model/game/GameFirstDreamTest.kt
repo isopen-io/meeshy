@@ -119,4 +119,17 @@ class GameFirstDreamTest {
         val said = checkNotNull(missionsState(olderServer()))
         assertThat(said.text.key).isNotEqualTo(GameTextKey.StateMissionsProgress)
     }
+
+    @Test
+    fun `la porte du Reve dit son seul seuil - le niveau se lit dans le fait touchable, jamais dans la phrase (#18179)`() {
+        val said = checkNotNull(missionsState(olderServer()))
+        assertThat(said.text).isEqualTo(GameCopyLaws.missionsLocked())
+        assertThat(said.text.args).isEmpty()
+        assertThat(said.facts).contains(me.meeshy.sdk.model.game.progression.ConceptFact.Level)
+    }
+
+    @Test
+    fun `la porte fermee du Reve dit d'abord ce qu'il y a derriere, comme iOS (#18179)`() {
+        assertThat(GameCopyLaws.missionsLockedWhat()).isEqualTo(GameText.of(GameTextKey.MissionsLockedWhat))
+    }
 }
