@@ -81,7 +81,7 @@ public object WireDate {
 
     private fun fractionMillis(value: String, length: Int): Long? {
         if (length == 20) return 0L
-        val fraction = length - 22
+        val fraction = length - 21
         if (value[19] != '.' || fraction !in 1..9) return null
         if (digits(value, 20, fraction) < 0) return null
         val head = minOf(fraction, 3)
