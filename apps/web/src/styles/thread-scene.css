@@ -683,3 +683,23 @@ button.focus-stamp::after {
     animation: none;
   }
 }
+
+/*
+ * LA BARRIÈRE DES RÉSERVES BASSES (#22488) — `useThreadInsets` pose les réserves
+ * du bord bas sur la racine de l'écran (`.thread-root`), et elles changent à
+ * chaque passage du texte à la ligne. Une variable CSS est HÉRITÉE : sans
+ * barrière, Chromium recalculait le style de chaque rangée du fil (264 éléments
+ * sur 378, mesuré le 2026-12-07) pour trois valeurs que lisent seulement les
+ * ENFANTS DIRECTS de la racine — le défileur (`padding-bottom`), le bouton
+ * « revenir en bas » et la pastille d'avis (`bottom`).
+ *
+ * Les petits-enfants les remettent donc à leur valeur initiale : leur style
+ * calculé ne bouge plus quand la racine change, et le recalcul s'arrête là.
+ * Une valeur lue plus bas que les enfants directs doit être reposée sur son
+ * lecteur, jamais lue à travers cette barrière (`check-typing-frames.mjs`).
+ */
+.thread-root > * > * {
+  --thread-pad-bottom: initial;
+  --thread-notice-bottom: initial;
+  --thread-scroll-button-bottom: initial;
+}
