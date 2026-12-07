@@ -731,3 +731,65 @@ final class LocationMapFanTests: XCTestCase {
         XCTAssertEqual(placed, LocationMapFan.spread(points.reversed(), minimumDistance: 40))
     }
 }
+
+/// #22664 — au-delà de 30 épingles de personnes à l'écran, les voisines se regroupent en pastille comptée ; la personne
+/// choisie ne se regroupe jamais, et sous le seuil rien ne change.
+final class LocationMapGroupingTests: XCTestCase {
+
+    private func crowd(_ count: Int, at point: CGPoint, prefix: String) -> [(String, CGPoint)] {
+        (0..<count).map { ("\(prefix)\($0)", CGPoint(x: point.x + Double($0 % 5), y: point.y + Double($0 / 5))) }
+    }
+
+    private func scattered(_ count: Int) -> [(String, CGPoint)] {
+        (0..<count).map { ("s\($0)", CGPoint(x: 1_000 + Double($0) * 200, y: 1_000)) }
+    }
+
+    func test_groups_underTheThreshold_leavesEveryPinAlone() {
+        let points = crowd(LocationMapGrouping.threshold, at: CGPoint(x: 100, y: 100), prefix: "c")
+
+        let grouped = LocationMapGrouping.groups(points, keepApart: [])
+
+        XCTAssertTrue(grouped.groups.isEmpty)
+        XCTAssertEqual(Set(grouped.singles), Set(points.map(\.0)))
+    }
+
+    func test_groups_beyondTheThreshold_neighboursBecomeOneCountedGroup() {
+        let points = crowd(20, at: CGPoint(x: 100, y: 100), prefix: "c") + scattered(11)
+
+        let grouped = LocationMapGrouping.groups(points, keepApart: [])
+
+        XCTAssertEqual(grouped.groups.count, 1)
+        XCTAssertEqual(grouped.groups.first?.ids.count, 20)
+        XCTAssertEqual(Set(grouped.singles), Set(scattered(11).map(\.0)))
+    }
+
+    func test_groups_theChosenPerson_isNeverGrouped() {
+        let points = crowd(20, at: CGPoint(x: 100, y: 100), prefix: "c") + scattered(11)
+
+        let grouped = LocationMapGrouping.groups(points, keepApart: ["c3"])
+
+        XCTAssertTrue(grouped.singles.contains("c3"))
+        XCTAssertFalse(grouped.groups.flatMap(\.ids).contains("c3"))
+    }
+
+    func test_groups_isStableWhateverTheOrderServed() {
+        let points = crowd(20, at: CGPoint(x: 100, y: 100), prefix: "c") + scattered(11)
+
+        XCTAssertEqual(LocationMapGrouping.groups(points, keepApart: []).groups,
+                       LocationMapGrouping.groups(points.reversed(), keepApart: []).groups)
+    }
+
+    func test_tap_spreadGroup_zoomsOnIt() {
+        let members = [("a", UnifiedMapPoint(latitude: 48.85, longitude: 2.35)),
+                       ("b", UnifiedMapPoint(latitude: 48.86, longitude: 2.36))]
+
+        XCTAssertEqual(LocationMapGrouping.tap(members), .zoom(["a", "b"]))
+    }
+
+    func test_tap_groupAtOnePoint_opensItsFirstPerson_sinceNoZoomCanSplitIt() {
+        let members = [("b", UnifiedMapPoint(latitude: 48.85, longitude: 2.35)),
+                       ("a", UnifiedMapPoint(latitude: 48.85, longitude: 2.35))]
+
+        XCTAssertEqual(LocationMapGrouping.tap(members), .select("a"))
+    }
+}
