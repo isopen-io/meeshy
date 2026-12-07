@@ -148,6 +148,33 @@ class ChatOpeningFromCacheTest {
         assertThat(vm.state.value.loadingPhase().isBlockingSpinnerNeeded).isTrue()
     }
 
+    /** Un répartiteur qui GARDE ses tâches : rien ne tourne sur lui tant que le témoin ne les libère pas. */
+    private class HeldDispatcher : kotlinx.coroutines.CoroutineDispatcher() {
+        private val held = ArrayDeque<Runnable>()
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+            held.addLast(block)
+        }
+        fun release() {
+            while (held.isNotEmpty()) held.removeFirst().run()
+        }
+    }
+
+    @Test
+    fun `the bubbles of the thread are built on the projection dispatcher, never on the main thread`() = runTest(dispatcher) {
+        val projection = HeldDispatcher()
+        val vm = viewModel(stream = flowOf(CacheResult.Fresh(thread("Salut", "Ça va ?"), ageMillis = 0)), projection = projection)
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.messages).isEmpty()
+
+        repeat(4) {
+            projection.release()
+            advanceUntilIdle()
+        }
+
+        assertThat(vm.state.value.messages.map { it.text }).containsExactly("Salut", "Ça va ?").inOrder()
+    }
+
     @Test
     fun `the window the stream serves is remembered for the next opening`() = runTest(dispatcher) {
         val memory = ConversationOpeningMemory()
@@ -192,6 +219,7 @@ class ChatOpeningFromCacheTest {
         stream: Flow<CacheResult<List<LocalMessage>>>,
         memory: ConversationOpeningMemory = ConversationOpeningMemory(),
         hidden: LocallyHiddenMessages = LocallyHiddenMessages(),
+        projection: kotlinx.coroutines.CoroutineDispatcher? = null,
     ): ChatViewModel {
         val repo = mockk<MessageRepository>(relaxed = true)
         every { repo.messagesStream(any(), any(), any()) } returns stream
@@ -233,6 +261,7 @@ class ChatOpeningFromCacheTest {
             outOfThreadSendGate = OutOfThreadSendGate { OutOfThreadAdmission.SEND },
             openConversations = mockk(relaxed = true),
             openingMemory = memory,
+            projectionDispatcher = projection ?: Dispatchers.Main.immediate,
         )
     }
 
