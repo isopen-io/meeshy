@@ -194,6 +194,14 @@ describe('la feuille « Partager ma position »', () => {
     expect(row?.querySelector('[data-share-location-stop]')).not.toBeNull();
     expect(hit('u-cyd')).toBeNull();
     expect(hit('u-bob')).not.toBeNull();
+    expect(document.querySelector('[data-map-share-send]')).not.toBeNull();
+  });
+
+  test('tous voient déjà ma position : aucun bouton de partage sans effet', async () => {
+    const roster: SharedLocationRoster = { ...EMPTY_ROSTER, entries: { 'u-cyd': { precision: 'city', until: Date.now() + 3_600_000 } } } as SharedLocationRoster;
+    await mount(sheet({ candidates: [CYD], center: sharingOf(roster).center }));
+    expect(document.querySelector('[data-share-location-stop]')).not.toBeNull();
+    expect(document.querySelector('[data-map-share-send]')).toBeNull();
   });
 
   test('une seule personne proposée : ni recherche ni rail, et elle est déjà cochée', async () => {

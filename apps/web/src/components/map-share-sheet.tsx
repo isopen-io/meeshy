@@ -239,7 +239,7 @@ export function MapShareSheet({
           })}
         </ul>
       )}
-      {candidates.length === 0 || center === null ? null : (
+      {center === null || candidates.every((candidate) => entryOf(candidate.userId) !== null) ? null : (
         <div className="shrink-0 px-4 pt-3">
           <MeeshyButton
             title={sendable.length === 0 ? action : `${action} · ${sendable.length}`}
