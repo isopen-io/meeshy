@@ -22,6 +22,7 @@ import me.meeshy.sdk.model.relation.SharedLocationEndings
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationRequestKind
 import me.meeshy.sdk.model.relation.SharedLocationsMap
+import me.meeshy.sdk.network.NetworkMonitor
 import me.meeshy.sdk.relation.CirclesGateway
 import me.meeshy.sdk.relation.SharedLocationsGateway
 
@@ -44,17 +45,27 @@ class SharedLocationsMapViewModel internal constructor(
     private val calmMillis: Long,
     private val ask: suspend (String, SharedLocationRequestKind) -> Boolean = { _, _ -> false },
     private val now: () -> Long = System::currentTimeMillis,
+    private val online: StateFlow<Boolean> = MutableStateFlow(true),
 ) : ViewModel() {
 
     @Inject
-    constructor(live: SharedLocationsGateway, circles: CirclesGateway) :
-        this(live, circles::people, CALM_MILLIS, ask = circles::requestLocation)
+    constructor(live: SharedLocationsGateway, circles: CirclesGateway, network: NetworkMonitor) :
+        this(live, circles::people, CALM_MILLIS, ask = circles::requestLocation, online = network.isOnline)
 
     private val known = MutableStateFlow<Map<String, CirclePerson>>(emptyMap())
     private val endings = MutableStateFlow(SharedLocationEndings())
     private val _asked = MutableStateFlow<Set<String>>(emptySet())
     private val inFlight = mutableSetOf<String>()
     private var pending: Job? = null
+    private val _peopleFailed = MutableStateFlow(false)
+    private var worldReached = false
+
+    /**
+     * Le dernier rattrapage du MONDE n'a rien servi (#22678, iso `peopleState == .error` d'iOS) : la bannière « Personnes »
+     * le dit, avec Réessayer. Un rattrapage d'emprise en panne ne dit rien (le suivant le rejoue au prochain glisser), et
+     * hors ligne rien ne part : seule la bannière hors ligne parle.
+     */
+    val peopleFailed: StateFlow<Boolean> = _peopleFailed.asStateFlow()
 
     /** Les partages qui viennent de finir, du plus récent au plus ancien : estompés au rail, jamais une position. */
     val ended: StateFlow<List<SharedLocationEndedPin>> = combine(endings, known) { finished, names ->
@@ -74,6 +85,13 @@ class SharedLocationsMapViewModel internal constructor(
             live.byUser.collect { byUser ->
                 endings.update { it.advancing(previous, byUser, now()) }
                 previous = byUser
+            }
+        }
+        viewModelScope.launch {
+            var wasOnline = online.value
+            online.collect { isOnline ->
+                if (isOnline && !wasOnline && !worldReached) catchUpWorld()
+                wasOnline = isOnline
             }
         }
         viewModelScope.launch {
@@ -97,7 +115,21 @@ class SharedLocationsMapViewModel internal constructor(
 
     /** À l'apparition : le monde fait foi, une fin survenue carte fermée s'efface partout. */
     fun appeared() {
-        viewModelScope.launch { live.catchUp(null) }
+        catchUpWorld()
+    }
+
+    /** « Réessayer » sur la bannière « Personnes » : le monde se redemande, sans attendre le calme. */
+    fun retryPeople() {
+        catchUpWorld()
+    }
+
+    private fun catchUpWorld() {
+        if (!online.value) return
+        viewModelScope.launch {
+            val served = live.catchUp(null)
+            if (served) worldReached = true
+            _peopleFailed.value = !served
+        }
     }
 
     /**

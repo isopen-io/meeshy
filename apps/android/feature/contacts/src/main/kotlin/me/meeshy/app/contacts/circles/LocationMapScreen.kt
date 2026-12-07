@@ -64,6 +64,7 @@ import me.meeshy.sdk.model.relation.UnifiedMapBanners
 import me.meeshy.sdk.model.relation.UnifiedMapEntry
 import me.meeshy.sdk.model.relation.UnifiedMapViewers
 import me.meeshy.sdk.model.relation.UnifiedMapFocus
+import me.meeshy.sdk.model.relation.UnifiedMapLayer
 import me.meeshy.sdk.model.relation.UnifiedMapStyle
 import me.meeshy.sdk.model.relation.UnifiedMapTouch
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -170,6 +171,7 @@ internal fun LocationMapScreen(
     val updatedAt by viewModel.updatedAt.collectAsStateWithLifecycle()
     val ended by viewModel.ended.collectAsStateWithLifecycle()
     val asked by viewModel.asked.collectAsStateWithLifecycle()
+    val peopleFailed by viewModel.peopleFailed.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.appeared() }
     val reduceMotion = LocalReduceMotion.current
     var selectedId by rememberSaveable { mutableStateOf(focusUserId) }
@@ -234,7 +236,7 @@ internal fun LocationMapScreen(
             isLayered = style == UnifiedMapStyle.SATELLITE,
             isLocationRefused = me.isRefused,
             banners = UnifiedMapBanners.make(
-                peopleFailed = false,
+                peopleFailed = peopleFailed,
                 publicationsFailed = layer.failed,
                 isOffline = layer.isOffline,
                 isLocationRefused = UnifiedMapNotice.LOCATION_REFUSED in me.notices,
@@ -270,7 +272,7 @@ internal fun LocationMapScreen(
                 pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
             },
             onReask = viewModel::reask,
-            onRetry = { publications.retry() },
+            onRetry = { layer -> if (layer == UnifiedMapLayer.PEOPLE) viewModel.retryPeople() else publications.retry() },
             onViewers = { selectedId = null; panel = OwnLocationPanel.SHARE },
         )
         selected?.let { pin -> PrecisionBadge(pin.precision) }
