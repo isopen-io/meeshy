@@ -72,6 +72,22 @@ Demandes du porteur relayées le 2026-12-06. **La révision du même jour (lois 
 
 **Rétrocompatibilité des sources (demande 5, hors barre, consignée pour mémoire).** Une passerelle de production plus ancienne que le 2026-12-04 rend `404` sur `GET /api/v1/me/media-library` et `/api/v1/me/kernel/*`. Le client le mémorise par serveur, sans requête de plus : l'onglet Scènes, l'onglet Kernel et l'entrée Kernel (réglages, appui long) sont alors ABSENTS — jamais grisés ni « bientôt ». Un vrai échec réseau, lui, dit l'erreur avec « Réessayer ». La feuille Sources et les onglets du panneau appartiennent à #22411 : leur part s'y fait.
 
+## Décisions du 2026-12-07
+
+Demande du porteur du 2026-12-07 (« Il faut voir la planche, le plan et bien partir de dev »). **Elle prime sur les sections précédentes là où elles divergent.** Relevé de l'état de `dev` fait au simulateur le même jour (captures `avant-*.png` du lot de conception, non versionnées).
+
+| # | Décision | Ce qu'elle change |
+|---|---|---|
+| 1 | **Une seule bande au-dessus de la barre, à l'emplacement exact où l'éphémère affiche ses options** | Sur `dev`, les options de l'éphémère et des effets s'ouvrent AU-DESSUS de la rangée d'outils (`UniversalComposerBar+Layout.swift:158`), tandis que les chips de mention, les emojis du texte et le détail de protection s'ouvrent SOUS elle, contre le champ (`ComposerFieldBand`, `UniversalComposerBar+Layout.swift:101`). Il n'y a plus qu'UN emplacement, celui des options de l'éphémère ; tout ce qui s'y affiche y passe, animé par `MeeshyMotion` (fondu sous « Réduire les animations »). |
+| 2 | **Arbitrage de la bande : mentions > détail de protection > emojis du texte** | Remplace la « Priorité de la bande » ci-dessus (mentions > emojis > détail). Un détail de protection qui vient d'être armé passe donc devant les emojis pendant ses quelques secondes (loi 12), puis rend la place. Les options ouvertes d'un outil (durée de l'éphémère, effets) occupent la bande tant qu'elles sont ouvertes, avant tout le reste. |
+| 3 | **Chips de mention espacées, avec avatar** | Cible tactile 44 pt, marge interne et interligne généreux, avatar par `MeeshyAvatar` (décoration et cercle, présence servie seulement selon la loi de visibilité), nom ; « @Ma » filtre, membres d'abord (loi 14). Sur `dev` les chips sont serrées, grises et sans décoration lisible. Toucher insère la mention. |
+| 4 | **Toucher (@) écrit un « @ » seulement s'il le faut** | Pas de second « @ » si une mention est en cours, une espace avant si le mot précédent la touche. Règle reprise du lot interrompu du 2026-12-06 (`ComposerMentionTrigger.opening`). Sur `dev`, (@) insère toujours « @ ». |
+| 5 | **(@) sur tous les hôtes qui servent les mentions, et seulement eux** | Commentaires de publication, détail de publication, réponse à un média, story : chacun déclare s'il sert les mentions ; un hôte qui ne les sert pas ne montre pas (@) (loi 8). |
+| 6 | **Les emojis passent EN HAUT, plus rien à droite** | La rangée d'emojis rapides encore posée à DROITE du champ (`UniversalComposerBar+Send.swift:85`, `QuickEmojiGrid`) se retire : les emojis vivent dans la bande du haut, tirés du texte (loi 9). La place à droite revient au sticker suggéré (loi 11) ou à l'envoi. |
+| 7 | **Le panneau sous la barre montre les VUES en ligne et se tire au doigt** | Voir [`panneau-d-ajout-vue-finale.md`](panneau-d-ajout-vue-finale.md) § « Décisions du 2026-12-07 ». |
+
+Tableau des écrans mis à jour : les écrans 3, 3 bis et 5 se lisent avec la bande AU-DESSUS de la rangée d'outils (emplacement des options de l'éphémère) ; l'écran 2 n'a plus d'emojis rapides à droite. Les captures de `vues/` se régénèrent dans le lot de la bande.
+
 ## Les issues
 
 | Issue | Sujet |

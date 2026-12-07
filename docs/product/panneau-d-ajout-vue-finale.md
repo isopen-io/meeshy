@@ -134,6 +134,20 @@ La planche du 4 décembre décrivait l'ouverture du Kernel, pas sa **création**
 
 Règles : une décision par écran ; barre de progression ; retour arrière sans perte jusqu'à la fermeture ; aucune erreur de création ou de confirmation ne compte comme un échec ; tout ce qui touche à un code existant suit l'échelle d'échecs.
 
+## Décisions du 2026-12-07
+
+Demande du porteur du 2026-12-07. **Elle prime sur les sections précédentes là où elles divergent.** Relevé de `dev` au simulateur le même jour : le (+) déplie bien le panneau sous la barre, avec les neuf onglets en bas, mais Galerie, Fichiers, Sondage, Position, Contact et Meeshy n'y sont que des PORTES (`ComposerDrawerDoorPage`, `ComposerDrawerPages.swift:54`) qui ouvrent une feuille modale ; il n'y a aucun filtre en haut, aucune poignée de défilement rapide, et le panneau garde une hauteur fixe.
+
+| # | Décision | Écrans |
+|---|---|---|
+| 1 | **Le panneau MONTRE la vue de chaque onglet en ligne** — la grille de la Galerie, la liste des Fichiers, l'espace Meeshy, les contacts, le sondage à composer, la carte de position — et plus jamais un bouton qui ouvre une feuille. La feuille du système ne reste que derrière « Parcourir… » (Fichiers) et « Toute la photothèque ». | P, P1–P5 |
+| 2 | **Le panneau se tire au doigt sans accroc** : poignée et glissé, trois détentes (compacte = hauteur du clavier, moyenne, grande), suivi du doigt image par image à 120 Hz, ressort du kit (`MeeshyMotion`) au relâcher, aucune image perdue ; clavier ↔ panneau sans saut de la rangée du champ. Les lois `ComposerPanelHeightLaw` et `ComposerPanelHandleLaw` portent ces détentes. | P |
+| 3 | **Les chips de filtre en haut de chaque onglet** et TOUTES les features de la planche du panneau, développées une à une, iOS d'abord ; Android et web ont leurs issues jumelles. | P1–P5 |
+| 4 | **Le Kernel intégré au panneau** (onglet Meeshy, sans cadenas, verrouillé dès qu'on en sort) et « Ajouter au Kernel » partout (appui long et « ⋯ »), après le solde des écarts du § « Le Kernel iOS aujourd'hui » (lot `kernel-durcissement`). | K1–K4, G1–G8 |
+| 5 | **Le Kernel se recette en local avant toute publication** : `KernelOpaqueFFI.xcframework` se construit sur le poste par `packages/KernelOpaque/scripts/build-kernel-opaque-xcframework.sh` (cibles `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `x86_64-apple-ios` ; construit et vérifié le 2026-12-07, liaison Swift identique à celle du dépôt, somme `d5f0fc6636ea358d9e7d3470397828297ed339e157fff7bd56417874da5be1b7`). Un build Debug local l'embarque sans rien committer de binaire ; la CI et la production gardent la release publiée comme seule source. | K1 |
+
+Ordre des écrans à livrer, iOS : la bande au-dessus de la barre (barre de saisie, décisions du même jour) ; le panneau en ligne redimensionnable (P) ; puis Récents (P1), Galerie (P2), Fichiers (P3), Meeshy (P4), Contact, Stickers et Emoji, Sondage et Position (P5) ; puis le Kernel (durcissement, K1–K3, K4, G1–G8) ; la feuille sur une scène (C1, C2) ; le retrait de l'ancien (F, E) en dernier.
+
 ## Ce qui reste ouvert
 
 - **Onglet Contact** : la directive ne le nomme pas. Il est ajouté pour ne pas perdre la tuile Contact ; le porteur confirme sa place.
