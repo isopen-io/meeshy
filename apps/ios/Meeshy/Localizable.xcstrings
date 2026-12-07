@@ -406246,43 +406246,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تُرسَل المدينة فقط، وليس موقعك الدقيق أبدًا، إذا كان الوصول ممنوحًا."
+            "value": "تُرسَل المدينة فقط، وليس موقعك الدقيق، وفقط إذا كان الوصول ممنوحًا مسبقًا."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur die Stadt wird gesendet, nie dein genauer Standort, wenn der Zugriff erlaubt ist."
+            "value": "Nur die Stadt, nie dein genauer Standort, nur bei bereits erlaubtem Zugriff."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only the city is sent, never your exact location, if access is granted."
+            "value": "Only the city is sent, never your exact location, if access is already granted."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo se envía la ciudad, nunca tu ubicación exacta, si el acceso está concedido."
+            "value": "Solo la ciudad, nunca tu ubicación exacta, si ya concediste el acceso."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seule la ville part, jamais votre position précise, si l'accès est accordé."
+            "value": "Seule la ville, jamais votre position précise, si l'accès est déjà accordé."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Viene inviata solo la città, mai la tua posizione esatta, se l'accesso è concesso."
+            "value": "Solo la città, mai la tua posizione esatta, se l'accesso è già concesso."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Só a cidade é enviada, nunca sua localização exata, se o acesso estiver permitido."
+            "value": "Só a cidade, nunca sua localização exata, se o acesso já foi permitido."
           }
         }
       }

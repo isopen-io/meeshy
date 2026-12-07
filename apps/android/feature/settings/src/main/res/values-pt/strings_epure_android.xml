@@ -85,7 +85,7 @@
     <string name="settings_privacy_analytics_info">Métricas de uso anônimas: telas abertas, recursos usados, falhas. Nunca o conteúdo das suas mensagens nem seus contatos.</string>
     <string name="settings_privacy_analytics_question">O que a análise mede?</string>
     <string name="settings_privacy_attach_city_to_publications">Incluir minha cidade nas minhas publicações</string>
-    <string name="settings_privacy_attach_city_to_publications_subtitle">Só a cidade é enviada, nunca sua localização exata, se o acesso estiver permitido.</string>
+    <string name="settings_privacy_attach_city_to_publications_subtitle">Só a cidade, nunca sua localização exata, se o acesso já foi permitido.</string>
     <string name="settings_privacy_calls_non_contacts_info">Os outros veem que você só aceita chamadas dos seus amigos.</string>
     <string name="settings_privacy_calls_non_contacts_question">Os outros sabem que recuso chamadas?</string>
     <string name="settings_privacy_calls_non_contacts_subtitle">Desativado, só seus amigos podem fazer seu telefone tocar.</string>

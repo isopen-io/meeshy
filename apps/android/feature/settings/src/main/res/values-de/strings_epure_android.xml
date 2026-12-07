@@ -85,7 +85,7 @@
     <string name="settings_privacy_analytics_info">Anonyme Nutzungsdaten: geöffnete Bildschirme, genutzte Funktionen, Abstürze. Niemals Nachrichteninhalte oder Kontakte.</string>
     <string name="settings_privacy_analytics_question">Was misst die Analyse?</string>
     <string name="settings_privacy_attach_city_to_publications">Meine Stadt zu meinen Beiträgen hinzufügen</string>
-    <string name="settings_privacy_attach_city_to_publications_subtitle">Nur die Stadt wird gesendet, nie dein genauer Standort, wenn der Zugriff erlaubt ist.</string>
+    <string name="settings_privacy_attach_city_to_publications_subtitle">Nur die Stadt, nie dein genauer Standort, nur bei bereits erlaubtem Zugriff.</string>
     <string name="settings_privacy_calls_non_contacts_info">Andere sehen, dass du nur Anrufe von deinen Freunden annimmst.</string>
     <string name="settings_privacy_calls_non_contacts_question">Wissen andere, dass ich Anrufe ablehne?</string>
     <string name="settings_privacy_calls_non_contacts_subtitle">Deaktiviert können nur deine Freunde dein Telefon klingeln lassen.</string>
