@@ -144,7 +144,7 @@ describe('L’adresse de l’image change avec ce que la zone auteur montre', ()
 
 describe('La lecture ne demande à la base que ce qu’un anonyme peut voir', () => {
   it('le contour équipé, et la seule humeur PUBLIQUE, vivante, la plus récente', async () => {
-    const findFirst = jest.fn(async () => null);
+    const findFirst = jest.fn(async (_args: unknown) => null);
     await loadContentUnfurlSource({ post: { findFirst } } as never, '66f0c0ffee0000000000c0de', NOW);
     const args = findFirst.mock.calls[0]?.[0] as unknown as { select: { createdAt?: unknown; author: { select: Record<string, any> } } };
     const author = args.select.author.select;
