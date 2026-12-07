@@ -153,8 +153,8 @@
       "firstScreen": 91
     },
     "feed": {
-      "total": 371,
-      "firstScreen": 29
+      "total": 372,
+      "firstScreen": 30
     },
     "forgot-password": {
       "total": 28,
@@ -820,15 +820,15 @@
     },
     "feed": {
       "de": {
-        "total": 360,
-        "firstScreen": 29
-      },
-      "a": {
         "total": 371,
         "firstScreen": 29
       },
-      "motif": "La carte d'un réel nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose. Le carrousel d'une publication monte toutes ses pages, comme la pagination de PostMediaCarousel sur iOS : la page suivante glisse avec sa légende au lieu d'apparaître après le geste ; les neuf mots sont les légendes des pages 2 et 3, atteintes par le balayage, et le premier écran ne bouge pas. Relèvement précédent (#21529, 357 → 360) : Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas",
-      "issue": 21765
+      "a": {
+        "total": 372,
+        "firstScreen": 30
+      },
+      "motif": "La pastille de coin du bouton Amis montre l'icône du cercle qui m'attend (« 🤝 » pour une demande d'ami), à la place de la flamme dessinée, que le relevé ne lisait pas : un signe de repère dans l'en-tête, pas de la prose. Relèvement précédent (#21765, 360 → 371) : La carte d'un réel nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose. Le carrousel d'une publication monte toutes ses pages, comme la pagination de PostMediaCarousel sur iOS : la page suivante glisse avec sa légende au lieu d'apparaître après le geste ; les neuf mots sont les légendes des pages 2 et 3, atteintes par le balayage, et le premier écran ne bouge pas. Relèvement précédent (#21529, 357 → 360) : Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas",
+      "issue": 22738
     },
     "settings-notifications-volet": {
       "de": {

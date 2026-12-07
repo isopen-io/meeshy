@@ -19,6 +19,10 @@
  * deux cibles de 44 px à l'encre de la marque. Ses marges sont logiques : en
  * arabe, les boutons passent à gauche.
  *
+ * LA RANGÉE DES COMPTEURS est petite (#22629) : glyphes de 14 px, chiffres
+ * en `--ios-font-footnote` (11 px), 3 px entre glyphe et chiffre. Le DESSIN
+ * rétrécit, la CIBLE non : chaque commande garde 44 × 44.
+ *
  * Aucune imbrication CSS ni `:has()` : Safari iOS 16.0 et la WebView de la
  * coque lisent cette feuille telle quelle.
  */
@@ -170,13 +174,13 @@
   height: 44px;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 0 8px;
+  gap: 3px;
+  padding: 0 4px;
   border: 0;
   border-radius: 12px;
   background: none;
   color: var(--color-on-media);
-  font: 600 12.5px/1 var(--font-native, system-ui);
+  font: 600 var(--ios-font-footnote)/1 var(--font-native, system-ui);
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 2px var(--color-media-backdrop);
   -webkit-tap-highlight-color: transparent;
@@ -196,8 +200,8 @@ button.content-card-stat:focus-visible {
 }
 
 .content-card-stat svg {
-  width: 17px;
-  height: 17px;
+  width: 14px;
+  height: 14px;
   overflow: visible;
   filter: drop-shadow(0 1px 1.5px var(--color-media-backdrop));
 }

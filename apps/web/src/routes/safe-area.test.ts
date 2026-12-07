@@ -81,6 +81,14 @@ const EXEMPT = new Map<string, string>([
       '`h-full`, défileur de ses propres pages.',
   ],
   [
+    'shared-locations.tsx',
+    "la CARTE UNIFIÉE (#22651), plein écran IMMERSIF comme `UnifiedMapStageView` qui pose la carte " +
+      "`.ignoresSafeArea()` : les tuiles courent sous l'encoche, et c'est le CHROME qui porte l'inset — " +
+      "le retour, la capsule, les puces et les bannières en `pt-safe` (`components/unified-map-chrome.tsx`), " +
+      "le bas (fiches, liste, ma fiche) en `pb-safe` (`components/shared-locations-map-view.tsx`). La racine " +
+      "est `h-dvh overflow-hidden` et la scène `h-full` : rien n'y déborde.",
+  ],
+  [
     'components/shell.tsx',
     "la COQUILLE, justement : c'est elle qui ne doit porter AUCUN inset — " +
       "l'écran plein-cadre le porte lui-même. La garder hors exception ferait " +

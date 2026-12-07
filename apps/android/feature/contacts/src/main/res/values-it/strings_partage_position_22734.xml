@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_share_search">Nome o nome utente</string>
+    <string name="map_share_no_match">Nessuna corrispondenza</string>
+    <string name="map_share_section_recents">Recenti</string>
+    <string name="map_share_section_blood">Sangue</string>
+    <string name="map_share_section_close">Stretti</string>
+    <string name="map_share_section_friends">Amici</string>
+    <string name="map_share_section_acquaintances">Conoscenti</string>
+</resources>

@@ -246,9 +246,7 @@ struct FeedPostRow: View {
                 viewModel.setTranslationOverride(postId: postId, language: language)
             },
             onTapPost: { openTappedPost($0) },
-            onTapRepost: { repostId in
-                router.openPostDetail(id: repostId, from: .feed)
-            },
+            onTapRepost: { router.openReposted(id: $0, of: post.repost, from: .feed) },
             onDelete: isOwnPost ? { postId in
                 Task { await viewModel.deletePost(postId) }
             } : nil,

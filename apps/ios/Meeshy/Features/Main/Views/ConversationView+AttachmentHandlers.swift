@@ -105,6 +105,7 @@ extension ConversationView {
         let attachments = composerState.pendingAttachments
         let plan = MultiAttachmentSendPlanner.plan(attachments: attachments, text: text, hasReply: route.hasReply)
         guard !promptsVoiceConsent(for: plan) else { return false }
+        guard !KernelPieceCopy.refusesOffline(composerState) else { return false }
 
         let intent = AttachmentSendIntent(
             plan: plan,
@@ -175,7 +176,8 @@ extension ConversationView {
         let mediaGroupSends = OutgoingMediaGroup.sendable(
             plan: intent.plan, mediaFiles: intent.mediaFiles, thumbnails: thumbnails,
             currentUserId: currentUser?.id ?? "",
-            senderColor: DynamicColorGenerator.colorForName(currentUser?.displayName ?? "?")
+            senderColor: DynamicColorGenerator.colorForName(currentUser?.displayName ?? "?"),
+            kernelPieceIds: composerState.kernelPieceIds
         )
         viewModel.collaborators.uploadProgress.begin(mediaGroupSends.map(\.tempId))
         insertOptimisticMediaBubbles(mediaGroupSends, intent: intent)
@@ -321,27 +323,13 @@ extension ConversationView {
     /// `pendingMediaFiles`, pas de variante qui divergerait.
     /// Le rapport d'un import terminé, remis par `ConversationFileImportPipeline`.
     func admitFileImportReport(_ report: FileImportReport) {
-        report.copies.forEach { copy in
-            appendPendingFileAttachment(tempURL: copy.tempURL, fileName: copy.fileName, mimeType: copy.mimeType, fileSize: copy.fileSize)
-        }
+        report.copies.forEach { composerState.appendFilePiece($0) }
         if !report.copies.isEmpty { HapticFeedback.light() }
         if let issue = report.issues.first { composerState.fileImportIssue = issue }
     }
 
     func appendPendingFileAttachment(tempURL: URL, fileName: String, mimeType: String, fileSize: Int, origin: ContentOrigin = .imported) {
-        let attachmentId = UUID().uuidString
-        let attachment = MessageAttachment(
-            id: attachmentId,
-            fileName: fileName,
-            originalName: fileName,
-            mimeType: mimeType,
-            fileSize: fileSize,
-            fileUrl: tempURL.absoluteString,
-            thumbnailColor: MeeshyColors.infoHex, origin: origin,
-            audioKind: AudioKind.declared(forPickedMimeType: mimeType)
-        )
-        composerState.pendingMediaFiles[attachmentId] = tempURL
-        composerState.pendingAttachments.append(attachment)
+        composerState.appendFilePiece(ImportedFileCopy(tempURL: tempURL, fileName: fileName, mimeType: mimeType, fileSize: fileSize), origin: origin)
     }
 
     /// Contenu déposé ou collé dans la bande du composer (rappel `onIngest`

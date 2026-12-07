@@ -14,6 +14,7 @@ import { flattenFriendRequests, friendRequestsQueryKey, type FriendRequestsData,
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircles, type CirclesCatalogKey } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { liveShareRecents, type ShareRecentsMemory } from '@/lib/shared-locations/share-recents';
 import type { SharedLocationRosterEntry } from '@/lib/shared-locations/shared-location-roster';
 import { pointReplacementOps, type SharedLocationPointReplacement } from '@/lib/shared-locations/shared-location-point-replacement';
 import type { SharedLocationShareProblem, SharedLocationSharingCenter } from '@/lib/shared-locations/shared-location-sharing';
@@ -260,6 +261,8 @@ type RowProps = {
   readonly onNotice: (message: string) => void;
   /** Qui l'appareil sait nommer ; par défaut, les amis acceptés déjà lus. */
   readonly knownPeople?: () => readonly KnownPerson[];
+  /** La mémoire de ceux à qui j'ai partagé (#22735) ; par défaut, celle de l'appareil pour le compte connecté. */
+  readonly recents?: ShareRecentsMemory;
 };
 
 /** `center` absent : aucun compte connecté, aucune ligne. */
@@ -267,7 +270,7 @@ export function ProfileShareLocationRow({ center = sharedLocationSharingCenter()
   return center === null ? null : <LiveShareLocationRow {...props} center={center} />;
 }
 
-function LiveShareLocationRow({ language, person, offered, onNotice, center, knownPeople = acceptedFriendsKnown }: RowProps & { readonly center: SharedLocationSharingCenter }) {
+function LiveShareLocationRow({ language, person, offered, onNotice, center, knownPeople = acceptedFriendsKnown, recents = liveShareRecents() }: RowProps & { readonly center: SharedLocationSharingCenter }) {
   const ready = useCirclesCatalog(language);
   const [choosing, setChoosing] = useState(false);
   const [replacing, setReplacing] = useState<{ readonly choice: ShareChoice; readonly asked: SharedLocationPointReplacement } | null>(null);
@@ -280,6 +283,7 @@ function LiveShareLocationRow({ language, person, offered, onNotice, center, kno
   };
   const share = (choice: ShareChoice, replacing?: SharedLocationPointReplacement): void =>
     void center.share({ userId: person.id, ...choice, ...(replacing === undefined ? {} : { replacing }) }).then((answer) => {
+      if (answer === null) recents.note([person.id]);
       if (answer !== null && typeof answer === 'object') setReplacing({ choice, asked: answer.asked });
       else tell(answer);
     });
