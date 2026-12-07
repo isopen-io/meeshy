@@ -183,10 +183,12 @@ public sealed interface UnifiedMapDistance {
     public data object Unknown : UnifiedMapDistance
 
     public companion object {
-        public fun resolve(from: GeoPoint?, to: GeoPoint, precision: SharedLocationPrecision): UnifiedMapDistance {
-            val me = from ?: return Unknown
-            val meters = LocationMapRules.distanceMeters(me.latitude, me.longitude, to.latitude, to.longitude)
-            if (!meters.isFinite()) return Unknown
+        public fun resolve(from: GeoPoint?, to: GeoPoint, precision: SharedLocationPrecision): UnifiedMapDistance =
+            ofMeters(from?.let { LocationMapRules.distanceMeters(it.latitude, it.longitude, to.latitude, to.longitude) }, precision)
+
+        /** Une distance déjà mesurée sur la position servie, dite à la maille de cette position : jamais plus fine. */
+        public fun ofMeters(meters: Double?, precision: SharedLocationPrecision): UnifiedMapDistance {
+            if (meters == null || !meters.isFinite()) return Unknown
             val step = approximationStepMeters(precision)
                 ?: return Exact(meters, LocationMapRules.walkingMinutes(meters))
             return Approximate(max(step, floor(meters / step + 0.5) * step))

@@ -2,6 +2,7 @@ package me.meeshy.app.contacts.circles
 
 import androidx.compose.runtime.Composable
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.UnifiedMapDistance
 import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 
 /** Une tuile posée par l'hôte (Talkie se tient, Bring se confirme) : la carte n'en connaît que la place. */
@@ -52,12 +53,17 @@ internal data class PersonCardLayout(val actions: List<PersonCardAction>, val mo
             more = PersonCardMore.entries.filter { it != PersonCardMore.SHARE_MINE || actions.onShareMine != null },
         )
 
-        /** Sans ma position, la distance devient une invitation — seulement si l'hôte sait la demander. */
-        fun distance(meters: Double?, precision: SharedLocationPrecision, canAuthorize: Boolean): PersonCardDistance = when {
-            meters != null -> PersonCardDistance.Known(meters, isApproximate = precision != SharedLocationPrecision.EXACT)
-            canAuthorize -> PersonCardDistance.Invite
-            else -> PersonCardDistance.Unknown
-        }
+        /**
+         * La distance à moi, dite à la maille de la position servie (#22644, iso `UnifiedMapDistance`) : un partage flou ne
+         * rend jamais un chiffre qui affinerait ce que la personne a choisi d'arrondir. Sans ma position, la distance
+         * devient une invitation — seulement si l'hôte sait la demander.
+         */
+        fun distance(meters: Double?, precision: SharedLocationPrecision, canAuthorize: Boolean): PersonCardDistance =
+            when (val said = UnifiedMapDistance.ofMeters(meters, precision)) {
+                is UnifiedMapDistance.Exact -> PersonCardDistance.Known(said.meters, isApproximate = false)
+                is UnifiedMapDistance.Approximate -> PersonCardDistance.Known(said.meters, isApproximate = true)
+                UnifiedMapDistance.Unknown -> if (canAuthorize) PersonCardDistance.Invite else PersonCardDistance.Unknown
+            }
 
         private fun LocationMapActions.offers(action: PersonCardAction): Boolean = when (action) {
             PersonCardAction.CALL -> onCall != null
