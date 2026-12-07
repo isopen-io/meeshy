@@ -10,8 +10,14 @@ import { impact } from '@/lib/view/haptics';
  * suivante qui en a (`alphaTarget`). Glisser le doigt défile, une grande bulle indigo montre la lettre, et chaque
  * changement de lettre donne un retour haptique léger.
  *
- * **Au lecteur d'écran, UN élément ajustable** « Index alphabétique » : haut et bas (ou gauche et droite) passent
- * d'une lettre pleine à la voisine, Début et Fin aux bords. La zone de toucher fait 44 px de large.
+ * **Au lecteur d'écran, UN élément ajustable** « Index alphabétique » : son INCRÉMENT mène à la lettre pleine suivante,
+ * son DÉCRÉMENT à la précédente, comme l'élément ajustable d'iOS (C5). Sur un curseur vertical, VoiceOver (WebKit) et
+ * TalkBack (Chromium) envoient l'incrément comme une flèche HAUT et le décrément comme une flèche BAS : flèche haut ou
+ * droite = lettre suivante, flèche bas ou gauche = précédente, et `aria-valuenow` grandit de A vers #. Début et Fin
+ * vont aux bords. La zone de toucher fait 44 px de large.
+ *
+ * Au glisser, l'hôte n'est appelé que quand la lettre visée CHANGE : le doigt qui bouge sur une même lettre ne relance
+ * pas le défilement à chaque événement.
  *
  * Les règles sont pures (`lib/discover/alpha-index.ts`) ; l'hôte ne reçoit que la lettre où aller.
  */
@@ -35,6 +41,8 @@ export function AlphaIndexRail({
   const [current, setCurrent] = useState<AlphaLetter | null>(null);
   const [bubble, setBubble] = useState<{ readonly letter: AlphaLetter; readonly top: number } | null>(null);
   const dragging = useRef(false);
+  /** La lettre où le glisser en cours a mené l'hôte ; `null` hors glisser. */
+  const dragTarget = useRef<AlphaLetter | null>(null);
 
   const go = (letter: AlphaLetter | null, feel: boolean): void => {
     if (letter === null) return;
@@ -43,18 +51,21 @@ export function AlphaIndexRail({
     onJump(letter);
   };
 
-  const touch = (event: PointerEvent<HTMLDivElement>): void => {
+  const touch = (event: PointerEvent<HTMLDivElement>, start: boolean): void => {
     const box = rail.current?.getBoundingClientRect();
     if (box === undefined) return;
     const offset = event.clientY - box.top;
     const under = alphaLetterAt(offset, box.height);
     const target = alphaTarget(under, filled);
-    setBubble({ letter: under, top: Math.max(0, ALPHA_INDEX_LETTERS.indexOf(under) * (box.height / ALPHA_INDEX_LETTERS.length) - BUBBLE / 2) });
+    const top = Math.max(0, ALPHA_INDEX_LETTERS.indexOf(under) * (box.height / ALPHA_INDEX_LETTERS.length) - BUBBLE / 2);
+    setBubble((shown) => (shown !== null && shown.letter === under && shown.top === top ? shown : { letter: under, top }));
+    if (!start && target === dragTarget.current) return;
+    dragTarget.current = target;
     go(target, true);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : null;
+    const step = event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowDown' || event.key === 'ArrowLeft' ? -1 : null;
     if (step !== null) {
       event.preventDefault();
       go(alphaStep(current, filled, step), false);
@@ -67,7 +78,8 @@ export function AlphaIndexRail({
   };
 
   const spoken = (letter: AlphaLetter | null): string => (letter === null ? label : letter === ALPHA_INDEX_OTHERS ? othersLabel : letter);
-  const index = current === null ? 0 : ALPHA_INDEX_LETTERS.indexOf(current);
+  const shownLetter = current ?? filled[0] ?? null;
+  const index = shownLetter === null ? 0 : ALPHA_INDEX_LETTERS.indexOf(shownLetter);
 
   return (
     <div className="alpha-index" data-alpha-index="" style={{ width: ALPHA_INDEX_RAIL_WIDTH }}>
@@ -80,23 +92,25 @@ export function AlphaIndexRail({
         aria-valuemin={0}
         aria-valuemax={ALPHA_INDEX_LETTERS.length - 1}
         aria-valuenow={index}
-        aria-valuetext={spoken(current ?? filled[0] ?? null)}
+        aria-valuetext={spoken(shownLetter)}
         className="alpha-index__rail"
         onKeyDown={onKeyDown}
         onPointerDown={(event) => {
           dragging.current = true;
           event.currentTarget.setPointerCapture?.(event.pointerId);
-          touch(event);
+          touch(event, true);
         }}
         onPointerMove={(event) => {
-          if (dragging.current) touch(event);
+          if (dragging.current) touch(event, false);
         }}
         onPointerUp={() => {
           dragging.current = false;
+          dragTarget.current = null;
           setBubble(null);
         }}
         onPointerCancel={() => {
           dragging.current = false;
+          dragTarget.current = null;
           setBubble(null);
         }}
       >

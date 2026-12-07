@@ -19,7 +19,6 @@ const it = {
   'myFriends.row.flame.other': 'Fiamma di {count} giorni',
   'myFriends.row.circle': 'cerchia {level}',
   'myFriends.preview.label': 'Anteprima di {name}',
-  'myFriends.preview.battery': 'Batteria {level} %',
   'myFriends.menu.write': 'Scrivi',
   'myFriends.menu.call': 'Chiama',
   'myFriends.menu.circle': 'Vedi la nostra cerchia',

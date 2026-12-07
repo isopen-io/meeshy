@@ -22,7 +22,6 @@ const fr = {
   'myFriends.row.flame.other': 'Flamme de {count} jours',
   'myFriends.row.circle': 'cercle {level}',
   'myFriends.preview.label': 'Aperçu de {name}',
-  'myFriends.preview.battery': 'Batterie {level} %',
   'myFriends.menu.write': 'Écrire',
   'myFriends.menu.call': 'Appeler',
   'myFriends.menu.circle': 'Voir notre cercle',

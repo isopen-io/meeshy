@@ -19,7 +19,6 @@ const pt = {
   'myFriends.row.flame.other': 'Chama de {count} dias',
   'myFriends.row.circle': 'círculo {level}',
   'myFriends.preview.label': 'Prévia de {name}',
-  'myFriends.preview.battery': 'Bateria {level} %',
   'myFriends.menu.write': 'Escrever',
   'myFriends.menu.call': 'Ligar',
   'myFriends.menu.circle': 'Ver nosso círculo',

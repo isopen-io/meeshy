@@ -19,7 +19,6 @@ const es = {
   'myFriends.row.flame.other': 'Llama de {count} días',
   'myFriends.row.circle': 'círculo {level}',
   'myFriends.preview.label': 'Vista previa de {name}',
-  'myFriends.preview.battery': 'Batería {level} %',
   'myFriends.menu.write': 'Escribir',
   'myFriends.menu.call': 'Llamar',
   'myFriends.menu.circle': 'Ver nuestro círculo',

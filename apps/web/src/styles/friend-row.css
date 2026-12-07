@@ -1,18 +1,19 @@
 /**
- * LA LIGNE D'UN AMI (#22495, A1–A9) — `components/friend-row.tsx`. La mesure de la rangée du kit (64 px, avatar 44,
- * écart 12) ; quand l'écoute tourne en orbite, la ligne réserve autour de l'avatar la portée de l'orbite
- * (`--friend-row-reach`) pour que le texte ne couvre pas le nom. La flamme est une pastille ambre : fond ambre pâle,
- * encre ambre profonde, lisibles dans les deux schémas. Les tailles de texte sont en rem : elles suivent l'échelle
- * de police du lecteur.
+ * LA LIGNE D'UN AMI (#22495, A1–A9) — `components/friend-row.tsx`. La rangée du kit (64 px au moins, avatar 44).
+ * L'écart avatar–nom (`--friend-row-gap`) et le bord devant l'avatar (`--friend-row-leading`) tiennent la portée de
+ * l'orbite d'écoute AVEC OU SANS écoute (`friendRowLayoutOf`, iso `FriendRowLayout` iOS) : le nom ne bouge pas quand
+ * l'orbite paraît, et les noms d'une liste restent alignés. Pendant une écoute, seuls le haut et le bas s'ouvrent
+ * (`--friend-row-block`). La flamme est la pastille tonale « warn » du kit. Les tailles de texte sont en rem : elles
+ * suivent l'échelle de police du lecteur.
  */
 @layer components {
   .friend-row {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--friend-row-gap, 12px);
     min-height: 64px;
-    padding: calc(8px + var(--friend-row-reach, 0px)) 12px calc(8px + var(--friend-row-reach, 0px)) 16px;
+    padding: var(--friend-row-block, 8px) 12px var(--friend-row-block, 8px) var(--friend-row-leading, 16px);
     -webkit-user-select: none;
     user-select: none;
   }
@@ -40,7 +41,6 @@
     display: grid;
     flex: none;
     place-items: center;
-    margin-inline: var(--friend-row-reach, 0px);
     pointer-events: none;
   }
 
@@ -102,6 +102,9 @@
   }
 
   .friend-row__distance {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
     color: var(--color-ios-ink);
     font-weight: 600;
   }
@@ -119,15 +122,6 @@
   .friend-flame {
     display: inline-flex;
     flex: none;
-    align-items: center;
-    gap: 2px;
-    padding: 1px 7px;
-    border-radius: var(--ios-radius-full);
-    background: color-mix(in srgb, var(--ios-warning) 26%, var(--color-ios-surface));
-    color: color-mix(in srgb, var(--ios-warning) 38%, var(--color-ios-ink));
-    font-size: 0.75rem;
-    font-weight: 700;
-    line-height: 1.4;
   }
 
   /* L'INDEX A…Z PUIS # (C1–C5, `components/alpha-index-rail.tsx`) : collé à droite, il suit la liste ; une lettre

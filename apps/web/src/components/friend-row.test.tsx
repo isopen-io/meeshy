@@ -102,6 +102,37 @@ describe('la ligne d’un ami (A1–A9)', () => {
     expect(nomAccessible(html)).toContain('Flamme de 12 jours');
   });
 
+  test('A4 : la flamme est la pastille tonale « warn » du kit (18), le glyphe flamme et le nombre ; au-delà de 999, « 999+ »', () => {
+    const html = dessiner({ engagement: { conversationId: 'c1', totalPoints: 40, todayPoints: 1, streakDays: 12, day: '2026-12-06' } });
+    const flame = /<span[^>]*data-friend-flame="12"[\s\S]*?<\/span><\/span>/.exec(html)?.[0] ?? '';
+    expect(flame).toContain('data-kit-badge=""');
+    expect(flame).toContain('data-surface="tonal"');
+    expect(flame).toContain('data-kind="warn"');
+    expect(flame).toContain('data-size="18"');
+    expect(flame).toContain('data-kit-badge-lead=""');
+    const long = dessiner({ engagement: { conversationId: 'c1', totalPoints: 4000, todayPoints: 1, streakDays: 1200, day: '2026-12-06' } });
+    expect(texteVisible(long)).toContain('999+');
+    expect(nomAccessible(long)).toContain('Flamme de 1200 jours');
+  });
+
+  test('A3 : avec ou sans écoute, le nom garde sa place (même bord, même écart) ; la ligne ne s’ouvre qu’en hauteur', () => {
+    const listening = { glyph: '🎵', text: 'Écoute de la musique', spoken: 'En ce moment : écoute de la musique' };
+    const style = (html: string): string => /class="friend-row"[^>]*style="([^"]*)"/.exec(html)?.[1] ?? '';
+    const still = style(dessiner());
+    const playing = style(dessiner({ listening }));
+    const value = (css: string, name: string): string => new RegExp(`${name}:\\s*([^;]+)`).exec(css)?.[1] ?? '';
+    expect(value(playing, '--friend-row-gap')).toBe(value(still, '--friend-row-gap'));
+    expect(value(playing, '--friend-row-leading')).toBe(value(still, '--friend-row-leading'));
+    expect(value(still, '--friend-row-block')).toBe('8px');
+    expect(value(playing, '--friend-row-block')).toBe('17px');
+    expect(dessiner({ listening })).toContain('data-listening-orbit');
+  });
+
+  test('A6 : la distance d’un Sang porte le glyphe de position', () => {
+    const sang = dessiner({ level: 'BLOOD', distance: { text: 'à 3,2 km', spoken: 'à 3,2 kilomètres' } });
+    expect(/data-friend-detail="distance">[\s\S]*?data-distance-glyph/.test(sang)).toBe(true);
+  });
+
   test('A4 : sans série, aucune flamme', () => {
     const html = dessiner({ engagement: { conversationId: 'c1', totalPoints: 40, todayPoints: 0, streakDays: 3, day: '2026-12-02' } });
     expect(html).not.toContain('data-friend-flame');

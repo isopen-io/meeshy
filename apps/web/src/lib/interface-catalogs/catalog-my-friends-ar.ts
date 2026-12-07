@@ -19,7 +19,6 @@ const ar = {
   'myFriends.row.flame.other': 'شعلة منذ {count} أيام',
   'myFriends.row.circle': 'دائرة {level}',
   'myFriends.preview.label': 'معاينة {name}',
-  'myFriends.preview.battery': 'البطارية {level}٪',
   'myFriends.menu.write': 'اكتب',
   'myFriends.menu.call': 'اتصل',
   'myFriends.menu.circle': 'عرض دائرتنا',

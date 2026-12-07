@@ -65,6 +65,29 @@ export function directsByPeer<C extends DirectConversation>(conversations: reado
   return byPeer;
 }
 
+/**
+ * **LA PLACE DE LA LIGNE AUTOUR DE L'AVATAR** (A3, iso `FriendRowLayout` iOS) — l'orbite d'écoute déborde du cercle de
+ * `reach` px. L'écart entre l'avatar et le nom, et le bord devant l'avatar, sont les MÊMES avec ou sans écoute : le nom
+ * ne bouge pas quand l'orbite paraît, et les noms d'une liste restent alignés. Seuls le haut et le bas de la ligne
+ * s'ouvrent pendant une écoute, pour que l'orbite ne morde pas sur la ligne voisine.
+ */
+export type FriendRowLayout = {
+  /** Le bord devant l'avatar : l'orbite y tient (iOS `MeeshySpacing.xl`). */
+  readonly leading: number;
+  /** L'écart avatar–nom : la portée de l'orbite et un souffle (iOS `max(mdPlus, ⌈reach + xs⌉)`). */
+  readonly gap: number;
+  /** Le haut et le bas de la ligne : 8 au repos, la portée de l'orbite et un souffle pendant une écoute. */
+  readonly block: number;
+};
+
+export function friendRowLayoutOf({ reach, listening }: { readonly reach: number; readonly listening: boolean }): FriendRowLayout {
+  return {
+    leading: 20,
+    gap: Math.max(14, Math.ceil(reach + 4)),
+    block: listening ? Math.max(8, Math.ceil(reach + 2)) : 8,
+  };
+}
+
 /** Un cercle se montre : tout niveau servi au-dessus de Public. */
 const CIRCLES: readonly RelationLevel[] = ['COMMUNITY', 'ACQUAINTANCE', 'FRIEND', 'CLOSE', 'BLOOD'];
 

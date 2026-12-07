@@ -19,7 +19,6 @@ const en = {
   'myFriends.row.flame.other': '{count}-day flame',
   'myFriends.row.circle': '{level} circle',
   'myFriends.preview.label': 'Preview of {name}',
-  'myFriends.preview.battery': 'Battery {level}%',
   'myFriends.menu.write': 'Write',
   'myFriends.menu.call': 'Call',
   'myFriends.menu.circle': 'See our circle',

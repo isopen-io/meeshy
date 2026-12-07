@@ -19,7 +19,6 @@ const de = {
   'myFriends.row.flame.other': 'Flamme seit {count} Tagen',
   'myFriends.row.circle': 'Kreis {level}',
   'myFriends.preview.label': 'Vorschau von {name}',
-  'myFriends.preview.battery': 'Akku {level} %',
   'myFriends.menu.write': 'Schreiben',
   'myFriends.menu.call': 'Anrufen',
   'myFriends.menu.circle': 'Unseren Kreis ansehen',

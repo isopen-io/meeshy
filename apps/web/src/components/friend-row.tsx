@@ -7,6 +7,9 @@ import { memo, useRef } from 'react';
 import { useStore } from 'zustand/react';
 
 import type { AvatarCircle } from '@/components/avatar-circle-badge';
+import { DistanceGlyph } from '@/components/distance-glyph';
+import { Glyph } from '@/components/glyph';
+import { MeeshyBadge } from '@/components/kit/meeshy-badge';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { RingedAvatar } from '@/components/peer-avatar';
 import type { PersonSummary } from '@/lib/api/friend-requests';
@@ -14,7 +17,7 @@ import { presenceStore } from '@/lib/api/presence-store';
 import type { BatteryBadge } from '@/lib/battery/battery-view';
 import { useBatteryBadge } from '@/lib/battery/use-battery';
 import { useBloodDistanceHeadline } from '@/lib/blood-distance/use-blood-distance';
-import { friendDetailOf, friendFlameDays, friendPresenceWordOf, friendSpeechOf, hasFriendDetail, type FriendDetail } from '@/lib/discover/friend-row';
+import { friendDetailOf, friendFlameDays, friendPresenceWordOf, friendRowLayoutOf, friendSpeechOf, hasFriendDetail, type FriendDetail } from '@/lib/discover/friend-row';
 import { personNameOf } from '@/lib/discover/view';
 import { translate } from '@/lib/i18n-catalog';
 import { translateMyFriends } from '@/lib/i18n-my-friends-catalog';
@@ -180,7 +183,7 @@ export function FriendRowView({
     },
   });
   const orbit = model.listening !== undefined && showsListeningOrbit(FRIEND_ROW_AVATAR);
-  const reach = orbit ? orbitReach(FRIEND_ROW_AVATAR) : 0;
+  const layout = friendRowLayoutOf({ reach: orbitReach(FRIEND_ROW_AVATAR), listening: orbit });
   return (
     <div
       className="friend-row"
@@ -189,7 +192,9 @@ export function FriendRowView({
       {...(orbit ? { 'data-friend-orbit': '' } : {})}
       style={{
         WebkitTouchCallout: 'none',
-        ['--friend-row-reach' as string]: `${reach}px`,
+        ['--friend-row-leading' as string]: `${layout.leading}px`,
+        ['--friend-row-gap' as string]: `${layout.gap}px`,
+        ['--friend-row-block' as string]: `${layout.block}px`,
       }}
       {...longPress}
       onPointerDown={(event) => {
@@ -243,14 +248,17 @@ export function FriendRowView({
   );
 }
 
-/** La pastille ambre de la flamme : une série court, son nombre de jours. */
+/** Au-delà, la pastille dit « 999+ » ; la phrase lue dit le vrai nombre (iOS `FriendRowFlame.cap`). */
+export const FRIEND_FLAME_CAP = 999;
+
+/**
+ * La flamme d'amitié : la pastille du kit (K41, `MeeshyBadge` tonale « warn », 18), le glyphe flamme et les jours de
+ * la série — la même que `FriendFlamePill` d'iOS. Décorative : la phrase de la ligne la dit.
+ */
 export function FriendFlame({ days }: { readonly days: number }) {
   return (
-    <span className="friend-flame" data-friend-flame={days}>
-      <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 2c1 5 6 6 6 12a6 6 0 01-12 0c0-2.5 1-4 2.5-5 0 2.5 1 3.5 2 3.5 0-3.5-1-6 1.5-10.5z" />
-      </svg>
-      {days}
+    <span className="friend-flame" data-friend-flame={days} aria-hidden="true">
+      <MeeshyBadge content={{ count: days, cap: FRIEND_FLAME_CAP }} leading={{ glyph: <Glyph name="flameFill" size={11} /> }} surface="tonal" kind="warn" size={18} />
     </span>
   );
 }
@@ -266,6 +274,7 @@ export function FriendDetailLine({ language, detail }: { readonly language: Inte
     ),
     detail.distance === null ? null : (
       <span key="distance" className="friend-row__distance" data-friend-detail="distance">
+        <DistanceGlyph size={11} />
         {detail.distance}
       </span>
     ),

@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 
 import type { ConversationEngagementSnapshot } from '@meeshy/shared/types/engagement-scale';
 
-import { directsByPeer, doorShowsKeepFlame, flamesToKeepToday, flameToKeepToday, friendDetailOf, friendFlameDays, friendPresenceWordOf, friendSpeechOf, hasFriendDetail } from './friend-row';
+import { orbitReach } from '@/lib/view/listening-orbit';
+
+import { directsByPeer, doorShowsKeepFlame, flamesToKeepToday, flameToKeepToday, friendDetailOf, friendFlameDays, friendPresenceWordOf, friendRowLayoutOf, friendSpeechOf, hasFriendDetail } from './friend-row';
 
 /** La ligne d'un ami (#22495, A4, A6, A7, A9, D2) : ce qu'elle montre et ce qu'elle dit. */
 
@@ -145,5 +147,30 @@ describe('la flamme de la porte « Amis » (D2)', () => {
 
   test('aucune flamme à garder : rien', () => {
     expect(doorShowsKeepFlame({ pending: 0, play: false, toKeep: 0 })).toBe(false);
+  });
+});
+
+describe('la place de la ligne autour de l’avatar (A3, iso `FriendRowLayout` iOS)', () => {
+  const reach = orbitReach(44);
+
+  test('le nom ne bouge pas quand l’orbite paraît : même bord, même écart, avec ou sans écoute', () => {
+    const still = friendRowLayoutOf({ reach, listening: false });
+    const playing = friendRowLayoutOf({ reach, listening: true });
+    expect(playing.leading).toBe(still.leading);
+    expect(playing.gap).toBe(still.gap);
+  });
+
+  test('l’écart tient la portée de l’orbite et un souffle : l’orbite ne chevauche pas le nom', () => {
+    const { gap, leading } = friendRowLayoutOf({ reach, listening: true });
+    expect(reach).toBe(15);
+    expect(gap).toBe(19);
+    expect(gap).toBeGreaterThan(reach);
+    expect(leading).toBeGreaterThan(reach);
+  });
+
+  test('seuls le haut et le bas s’ouvrent pendant une écoute, pour épargner la ligne voisine', () => {
+    expect(friendRowLayoutOf({ reach, listening: false }).block).toBe(8);
+    expect(friendRowLayoutOf({ reach, listening: true }).block).toBe(17);
+    expect(friendRowLayoutOf({ reach, listening: true }).block).toBeGreaterThan(reach);
   });
 });

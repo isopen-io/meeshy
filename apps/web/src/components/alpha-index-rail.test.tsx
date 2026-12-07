@@ -68,15 +68,43 @@ describe('le rail A…Z puis # (C1–C5)', () => {
     expect(rail.getAttribute('aria-valuetext')).toBe('B');
   });
 
-  test('bas, haut : d’une lettre pleine à la voisine, et l’hôte reçoit la lettre où aller', () => {
+  test('l’incrément (flèche haut, ce que VoiceOver et TalkBack envoient sur un curseur vertical) mène à la lettre pleine suivante, le décrément à la précédente', () => {
     const jumps: AlphaLetter[] = [];
     const rail = monter(['B', 'K', '#'], jumps);
-    touche(rail, 'ArrowDown');
-    touche(rail, 'ArrowDown');
-    touche(rail, 'ArrowDown');
     touche(rail, 'ArrowUp');
+    touche(rail, 'ArrowUp');
+    touche(rail, 'ArrowUp');
+    touche(rail, 'ArrowDown');
     expect(jumps).toEqual(['B', 'K', '#', 'K']);
     expect(rail.getAttribute('aria-valuetext')).toBe('K');
+    touche(rail, 'ArrowRight');
+    touche(rail, 'ArrowLeft');
+    expect(jumps.slice(4)).toEqual(['#', 'K']);
+  });
+
+  test('la valeur dite et la valeur lue désignent la même lettre, même avant le premier geste', () => {
+    const rail = monter(['B', 'K'], []);
+    expect(rail.getAttribute('aria-valuetext')).toBe('B');
+    expect(rail.getAttribute('aria-valuenow')).toBe('1');
+    touche(rail, 'End');
+    expect(rail.getAttribute('aria-valuenow')).toBe('10');
+  });
+
+  test('au glisser, l’hôte n’est rappelé que quand la lettre visée change ; un nouvel appui rappelle toujours', () => {
+    const jumps: AlphaLetter[] = [];
+    const rail = monter(['B', 'K'], jumps);
+    const pointer = (type: string): void => {
+      act(() => {
+        rail.dispatchEvent(new PointerEvent(type, { bubbles: true, clientY: 4, pointerId: 1 }));
+      });
+    };
+    pointer('pointerdown');
+    pointer('pointermove');
+    pointer('pointermove');
+    pointer('pointerup');
+    pointer('pointerdown');
+    pointer('pointerup');
+    expect(jumps).toEqual(['B', 'B']);
   });
 
   test('Début et Fin vont aux bords ; « # » se dit « Autres »', () => {
