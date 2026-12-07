@@ -1,0 +1,13 @@
+# #22695 — RECETTE LOCALE du Kernel : le client OPAQUE natif, construit sur le
+# poste. Inclus par project.yml SEULEMENT quand MEESHY_KERNEL_LOCAL=true (posé
+# par scripts/kernel-local.sh) ; sans la variable, xcodegen rend le projet
+# committé à l'identique. check_pbxproj_consistency.sh refuse un pbxproj
+# committé qui référence ce paquet.
+packages:
+  KernelOpaque:
+    path: ../../packages/KernelOpaque
+
+targets:
+  Meeshy:
+    dependencies:
+      - package: KernelOpaque
