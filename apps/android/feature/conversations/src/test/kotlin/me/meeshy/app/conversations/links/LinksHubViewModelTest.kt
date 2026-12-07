@@ -126,9 +126,11 @@ class LinksHubViewModelTest {
     }
 
     /** Le rédacteur, sans file qui se solde sauf si le témoin en donne une. */
-    private fun writer(settled: Flow<Unit> = emptyFlow()) = mockk<MyAddressesWriter>(relaxed = true) {
-        every { this@mockk.settled } returns settled
-    }
+    private fun writer(settled: Flow<Unit> = emptyFlow(), refused: Flow<MyAddressRefusal> = emptyFlow()) =
+        mockk<MyAddressesWriter>(relaxed = true) {
+            every { this@mockk.settled } returns settled
+            every { this@mockk.refused } returns refused
+        }
 
     private fun hub(
         sources: Sources = Sources(),
@@ -314,5 +316,17 @@ class LinksHubViewModelTest {
         advanceUntilIdle()
 
         assertThat(vm.state.value.addresses.map { it.id }).containsExactly("a", "b").inOrder()
+    }
+
+    @Test
+    fun `un refus rendu par la file au rejeu se dit a l'ecran ouvert`() = runTest {
+        val refused = MutableSharedFlow<MyAddressRefusal>()
+        val vm = hub(writer = writer(refused = refused))
+        advanceUntilIdle()
+
+        refused.emit(MyAddressRefusal.LIMIT_REACHED)
+        advanceUntilIdle()
+
+        assertThat(vm.events.first()).isEqualTo(LinksHubEvent.AddressRefused(MyAddressRefusal.LIMIT_REACHED))
     }
 }

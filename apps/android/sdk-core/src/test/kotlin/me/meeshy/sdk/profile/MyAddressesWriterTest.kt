@@ -41,6 +41,7 @@ class MyAddressesWriterTest {
         var rows = listOf(row("a", 0), row("b", 1))
         var failure: (() -> Throwable)? = null
         var gate: CompletableDeferred<Unit>? = null
+        var listGate: CompletableDeferred<Unit>? = null
 
         private suspend fun enter(call: Call) {
             calls += call
@@ -48,7 +49,11 @@ class MyAddressesWriterTest {
             failure?.let { throw it() }
         }
 
-        override suspend fun list() = ApiResponse(success = true, data = MyAddressesPayload(rows))
+        override suspend fun list(): ApiResponse<MyAddressesPayload> {
+            val served = rows
+            listGate?.await()
+            return ApiResponse(success = true, data = MyAddressesPayload(served))
+        }
 
         override suspend fun create(body: MyAddressBody): ApiResponse<MyAddressWire> {
             enter(Call("POST", body = body))
@@ -103,6 +108,11 @@ class MyAddressesWriterTest {
 
     private fun refused(status: Int, code: String): () -> Throwable = {
         HttpException(Response.error<Any>(status, """{"success":false,"error":"x","code":"$code"}""".toResponseBody()))
+    }
+
+    /** Le 404 tel que la passerelle le rend pour une adresse absente (`sendNotFound(reply, error)`) : SANS code. */
+    private val notFound: () -> Throwable = {
+        HttpException(Response.error<Any>(404, """{"success":false,"error":"Address not found"}""".toResponseBody()))
     }
 
     @Test
@@ -241,12 +251,23 @@ class MyAddressesWriterTest {
     }
 
     @Test
-    fun `supprimer une adresse deja partie du serveur est un succes`() = runTest {
+    fun `supprimer une adresse deja partie du serveur est un succes et ne se rejoue pas`() = runTest {
         val f = fixture()
-        f.server.failure = refused(404, "ADDRESS_NOT_FOUND")
+        f.server.failure = notFound
 
         assertThat(f.writer.remove("a")).isEqualTo(MyAddressWrite.Applied)
         assertThat(ids(f)).containsExactly("b")
+        assertThat(f.queue.rows).isEmpty()
+    }
+
+    @Test
+    fun `modifier une adresse disparue du serveur la retire de la liste sans rien mettre en file`() = runTest {
+        val f = fixture()
+        f.server.failure = notFound
+
+        assertThat(f.writer.edit("a", draft(title = "Nouveau"))).isEqualTo(MyAddressWrite.Refused(MyAddressRefusal.REJECTED))
+        assertThat(ids(f)).containsExactly("b")
+        assertThat(f.queue.rows).isEmpty()
     }
 
     @Test
@@ -353,5 +374,88 @@ class MyAddressesWriterTest {
         assertThat(f.queue.rows).isEmpty()
         assertThat(outcome.await()).isEqualTo(MyAddressWrite.Refused(MyAddressRefusal.REJECTED))
         assertThat(f.repository.cached()).isNull()
+    }
+
+    @Test
+    fun `un geste en attente du verrou pendant une bascule de compte ne part pas sous le compte suivant`() = runTest {
+        val f = fixture()
+        f.server.gate = CompletableDeferred()
+        val first = async { f.writer.remove("a") }
+        runCurrent()
+        val second = async { f.writer.add(draft()) }
+        runCurrent()
+
+        f.fence.close { f.repository.clear(); f.owner.id = null }
+        f.owner.id = "B"
+        f.repository.put(emptyList(), f.repository.epoch())
+        f.server.gate!!.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(f.server.calls.map { it.verb }).doesNotContain("POST")
+        assertThat(second.await()).isEqualTo(MyAddressWrite.Refused(MyAddressRefusal.REJECTED))
+        assertThat(first.await()).isEqualTo(MyAddressWrite.Refused(MyAddressRefusal.REJECTED))
+        assertThat(f.queue.rows).isEmpty()
+        assertThat(f.repository.cached()).isEmpty()
+    }
+
+    @Test
+    fun `une lecture partie avant un ajout n'ecrase pas la ligne qu'il vient de poser`() = runTest {
+        val f = fixture()
+        f.server.listGate = CompletableDeferred()
+        val reading = async { f.repository.refresh() }
+        runCurrent()
+
+        assertThat(f.writer.add(draft())).isEqualTo(MyAddressWrite.Applied)
+        f.server.listGate!!.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(reading.await()).isNull()
+        assertThat(ids(f)).containsExactly("a", "b", "new").inOrder()
+    }
+
+    @Test
+    fun `une lecture rendue pendant un ajout en vol ne retire pas sa ligne provisoire`() = runTest {
+        val f = fixture()
+        f.server.gate = CompletableDeferred()
+        val adding = async { f.writer.add(draft()) }
+        runCurrent()
+
+        assertThat(f.repository.refresh()).isNull()
+        assertThat(ids(f)).hasSize(3)
+        f.server.gate!!.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(adding.await()).isEqualTo(MyAddressWrite.Applied)
+        assertThat(ids(f)).containsExactly("a", "b", "new").inOrder()
+    }
+
+    @Test
+    fun `une lecture sans geste concurrent pose la liste du serveur`() = runTest {
+        val f = fixture()
+        f.server.rows = listOf(row("a", 0))
+
+        assertThat(f.repository.refresh()?.map { it.id }).containsExactly("a")
+        assertThat(ids(f)).containsExactly("a")
+    }
+
+    @Test
+    fun `un refus rendu par la file au rejeu remonte au redacteur`() = runTest {
+        val refusals = kotlinx.coroutines.flow.MutableSharedFlow<MyAddressRefusal>(extraBufferCapacity = 1)
+        val queue = object : MyAddressWriteQueue {
+            override suspend fun enqueue(method: String, endpoint: String, body: JsonObject, key: String) = Unit
+            override fun refused() = refusals
+        }
+        val server = Server()
+        val fence = AccountFence(Owner())
+        val writer = MyAddressesWriter(server, MyAddressesRepository(server), queue, fence)
+        val seen = mutableListOf<MyAddressRefusal>()
+        val job = launch { writer.refused.collect { seen += it } }
+        runCurrent()
+
+        refusals.emit(MyAddressRefusal.LIMIT_REACHED)
+        runCurrent()
+        job.cancel()
+
+        assertThat(seen).containsExactly(MyAddressRefusal.LIMIT_REACHED)
     }
 }

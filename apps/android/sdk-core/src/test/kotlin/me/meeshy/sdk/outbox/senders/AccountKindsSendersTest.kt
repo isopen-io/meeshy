@@ -10,10 +10,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.outbox.OutboxSentinelTargets
+import me.meeshy.sdk.net.api.MyAddressesApi
 import me.meeshy.sdk.net.api.SettingsActionApi
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.SendResult
 import me.meeshy.sdk.outbox.SettingsActionPayload
+import me.meeshy.sdk.profile.MyAddressReplay
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
 import retrofit2.HttpException
@@ -22,7 +24,7 @@ import retrofit2.Response
 class AccountKindsSendersTest {
 
     private val api = mockk<SettingsActionApi>()
-    private val handler = SettingsActionHandler(api, senderJson)
+    private val handler = SettingsActionHandler(api, senderJson, MyAddressReplay(mockk<MyAddressesApi>(), senderJson))
     private val body = JsonObject(mapOf("theme" to JsonPrimitive("dark")))
 
     private fun row(method: String = "PATCH", endpoint: String = "/me/preferences/application") = outboxRow(
@@ -50,6 +52,13 @@ class AccountKindsSendersTest {
 
         assertThat(handler.send(row("DELETE", "/users/me/addresses/a"))).isEqualTo(SendResult.Success)
         coVerify { api.delete("users/me/addresses/a") }
+    }
+
+    @Test
+    fun `a replayed address delete answered by the gateway 404, without a code, is already done`() = runTest {
+        coEvery { api.delete("users/me/addresses/a") } throws refusal(404, """{"success":false,"error":"Address not found"}""")
+
+        assertThat(handler.send(row("DELETE", "/users/me/addresses/a"))).isEqualTo(SendResult.Success)
     }
 
     @Test
