@@ -580,7 +580,7 @@ final class CommentOfflineFirstSendTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
         let sheet = AppSourceGuard.stripComments(try String(
             contentsOf: root.appendingPathComponent("Meeshy/Features/Main/Views/FeedCommentsSheet.swift"), encoding: .utf8))
-        let submit = try XCTUnwrap(sheet.range(of: "private func submitComment("))
+        let submit = try XCTUnwrap(sheet.range(of: "func submitComment("))
         let publish = try XCTUnwrap(sheet.range(of: "thread.deliver(", range: submit.upperBound..<sheet.endIndex))
         XCTAssertTrue(sheet[submit.upperBound..<publish.lowerBound].contains("composerText = \"\""),
                       "Sans vider la source, la remettre ne change rien et la barre reste vide.")

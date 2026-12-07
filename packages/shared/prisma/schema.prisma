@@ -127,6 +127,14 @@ model User {
   firstName                 String
   lastName                  String
   bio                       String   @default("")
+  /// Langue DÉTECTÉE de la `bio` à l'écriture (#19395). `null` : bio vide, langue indéterminée
+  /// ou ligne antérieure — la fiche détecte alors à la lecture.
+  bioLanguage               String?
+  /// Traductions de la `bio`, rangées par le translator (#19395) :
+  /// `{ "<langue>": { text, translationModel, confidenceScore, sourceHash, createdAt } }`.
+  /// `sourceHash` = hachage de la bio traduite ; jamais servie brute — la fiche en descend
+  /// le Prisme du LECTEUR et ignore toute entrée dont le hachage n'est plus celui de la bio.
+  bioTranslations           Json?
   /// Ville DÉCLARÉE par la personne (#18862) : texte libre, jamais une position.
   city                      String?
   /// Cercle (RelationLevel) à partir duquel la ville se lit ; null = la personne seule.

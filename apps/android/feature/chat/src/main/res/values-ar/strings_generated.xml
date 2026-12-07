@@ -37,11 +37,13 @@
     <string name="chat_action_save_media">حفظ</string>
     <string name="chat_action_share">مشاركة</string>
     <string name="chat_action_share_file">مشاركة</string>
-    <string name="chat_action_star">نجمة</string>
+    <string name="chat_action_star">مفضّل</string>
     <string name="chat_action_thread">المناقشة</string>
     <string name="chat_action_transcription">النسخ النصي</string>
     <string name="chat_action_translate">ترجمة</string>
     <string name="chat_action_unpin">إلغاء التثبيت</string>
+    <string name="chat_action_unstar">إزالة من المفضلة</string>
+    <string name="chat_action_views">من شاهد</string>
     <string name="chat_back">رجوع</string>
     <string name="chat_call_audio">مكالمة صوتية</string>
     <string name="chat_call_rejoin">الانضمام</string>
@@ -192,12 +194,10 @@
     <string name="composer_a11y_selectedState">محدّد</string>
     <string name="composer_attach_camera">الكاميرا</string>
     <string name="composer_attach_contact">جهة اتصال</string>
-    <string name="composer_attach_emoji">الرموز التعبيرية</string>
     <string name="composer_attach_file_tile">ملف</string>
     <string name="composer_attach_location">الموقع</string>
     <string name="composer_attach_photo">الصور</string>
     <string name="composer_attach_sticker">ملصق</string>
-    <string name="composer_attach_voice">صوت</string>
     <string name="composer_chip_kind_location">موقع</string>
     <string name="composer_drop_unnamedItem">عنصر بلا اسم</string>
     <string name="composer_recent_accessDenied">تم رفض الوصول إلى الصور</string>
@@ -624,6 +624,7 @@
     <string name="message_detail_views_read_all">قرأه الجميع</string>
     <string name="message_detail_views_read_empty">لم يقرأ أحد هذه الرسالة</string>
     <string name="message_detail_views_sent">أُرسل</string>
+    <string name="message_menu_more">المزيد…</string>
     <string name="message_translation_e2ee_serverRefused">مشفّرة تمامًا بين الطرفين: تُترجم على جهازك، وليس عبر الخادم أبدًا.</string>
     <string name="participant_profile_capabilities">في هذه المحادثة</string>
     <string name="participant_profile_entry_link_expires">ينتهي في</string>

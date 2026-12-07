@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_drawer_tab_recents">Recenti</string>
+    <string name="composer_drawer_tab_emoji">Emoji</string>
+    <string name="composer_drawer_tab_plus">Altro</string>
+    <string name="composer_drawer_tabs">Schede del cassetto</string>
+    <plurals name="composer_plus_badge_count">
+        <item quantity="one">%1$d allegato</item>
+        <item quantity="many">%1$d allegati</item>
+        <item quantity="other">%1$d allegati</item>
+    </plurals>
+</resources>

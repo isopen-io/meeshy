@@ -299,8 +299,17 @@ object DynamicColorGenerator {
 
     private fun rgbToHex(rgb: Rgb): String = rgbHex(rgb.r, rgb.g, rgb.b)
 
-    private fun rgbHex(r: Int, g: Int, b: Int): String =
-        "%02X%02X%02X".format(r, g, b)
+    /** Six chiffres hexadécimaux majuscules, sans `String.format`, qui pesait sur chaque rangée composée au défilement de la liste (trace S8, #13985). */
+    private fun rgbHex(r: Int, g: Int, b: Int): String {
+        val out = CharArray(6)
+        intArrayOf(r, g, b).forEachIndexed { index, channel ->
+            out[index * 2] = HEX_DIGITS[(channel shr 4) and 0xF]
+            out[index * 2 + 1] = HEX_DIGITS[channel and 0xF]
+        }
+        return String(out)
+    }
+
+    private const val HEX_DIGITS = "0123456789ABCDEF"
 
     /** RGB (0-255) → HSV with hue normalized to 0..1, matching iOS UIColor.getHue. */
     private fun rgbToHsv(rgb: Rgb): Triple<Double, Double, Double> {

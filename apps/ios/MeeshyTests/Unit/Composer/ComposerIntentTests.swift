@@ -1295,7 +1295,7 @@ final class ComposerIntentTests: XCTestCase {
          declaration: "private func togglePostRepost(postId: String)",
          lecture: "viewModel.posts.first(where: { $0.id == postId })"),
         (fichier: "PostDetailView.swift",
-         declaration: "private func toggleDetailRepost()",
+         declaration: "func toggleDetailRepost()",
          lecture: "displayPost")
     ]
 

@@ -409,7 +409,7 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// `place` avant la garde et l'inclut dans la condition de départ).
     func test_feedCommentsSheet_submitComment_capturesPlaceBeforeTheEmptyGuard() throws {
         let src = try source("Meeshy/Features/Main/Views/FeedCommentsSheet.swift")
-        let fn = try body(from: "private func submitComment(text: String, attachments: [ComposerAttachment]) {",
+        let fn = try body(from: "func submitComment(text: String, attachments: [ComposerAttachment]) {",
                           to: "// Réponse plate à 2 niveaux", in: src)
 
         XCTAssertTrue(fn.contains("let place = commentPendingPlace"),
@@ -463,7 +463,7 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// si le bouton d'envoi ne s'active jamais. Miroir exact de
     /// `PostDetailView`'s `externalHasContent: ... || pendingPlace != nil`.
     func test_feedCommentsSheet_locationOnlyComment_countsAsContent() throws {
-        let src = try source("Meeshy/Features/Main/Views/FeedCommentsSheet.swift")
+        let src = try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedCommentsSheet.swift")
         XCTAssertTrue(
             src.contains("externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || commentPendingPlace != nil,"),
             "Sans commentPendingPlace dans la jauge de contenu, le bouton d'envoi reste désactivé pour un commentaire « lieu seul »."
