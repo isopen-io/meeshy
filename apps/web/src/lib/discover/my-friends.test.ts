@@ -107,8 +107,8 @@ describe('la recherche filtre sur place', () => {
 describe('la présence se dit, elle ne trie pas', () => {
   test('en ligne, actif il y a peu, puis rien', () => {
     expect(presenceWordOf('online')).toBe('online');
-    expect(presenceWordOf('away')).toBe('recent');
-    expect(presenceWordOf('idle')).toBe('recent');
+    expect(presenceWordOf('away')).toBe('away');
+    expect(presenceWordOf('idle')).toBe('away');
     expect(presenceWordOf('offline')).toBeNull();
   });
 });
