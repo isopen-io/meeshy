@@ -66,6 +66,19 @@ describe('decodeSharedLocation', () => {
     });
   });
 
+  test('garde le déplacement et le début du partage servis (#19887, #19458) : la fiche les dit', () => {
+    const decoded = decodeSharedLocation(served({ motion: 'walking', startedAt: '2026-11-08T09:30:00.000Z' }));
+    expect(decoded?.motion).toBe('walking');
+    expect(decoded?.startedAt).toBe('2026-11-08T09:30:00.000Z');
+  });
+
+  test('un déplacement inconnu ou un début illisible ne traverse pas : rien n’est deviné (ajout rétrocompatible)', () => {
+    const decoded = decodeSharedLocation(served({ motion: 'flying', startedAt: 'hier' }));
+    expect(decoded).toEqual(served());
+    expect(Object.keys(decoded ?? {})).not.toContain('motion');
+    expect(Object.keys(decoded ?? {})).not.toContain('startedAt');
+  });
+
   test('un champ voisin servi par erreur ne traverse pas', () => {
     const decoded = decodeSharedLocation(served({ accuracy: 4, speed: 12 }));
     expect(decoded).not.toBeNull();
