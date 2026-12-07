@@ -435,11 +435,20 @@ describe('resolveVerifyEmailOutcome — code faux ET code expiré rendent le MÊ
     expect(resolveVerifyEmailOutcome(failure({ status: 0, error: 'Failed to fetch' }))).toEqual({ kind: 'offline' });
   });
 
-  test('autre statut ⇒ failed, générique + code, jamais `error` brut', () => {
-    const result = resolveVerifyEmailOutcome(failure({ status: 500, error: 'Server error' }));
-    expect(result.kind).toBe('failed');
-    expect((result as { message: string }).message).not.toBe('Server error');
-    expect((result as { message: string }).message).toContain('500');
+  // 105w : le résolveur rend des KINDS purs — `failed` ne porte plus qu'un `code`
+  // d'assistance, jamais une phrase française (`verifyEmailErrorText` traduit).
+  test('autre statut ⇒ failed, code nu, aucun texte dans le résolveur', () => {
+    expect(resolveVerifyEmailOutcome(failure({ status: 500, error: 'Server error' }))).toEqual({
+      kind: 'failed',
+      code: '500',
+    });
+  });
+
+  test('le code d’assistance nommé par la passerelle prime sur le statut', () => {
+    expect(resolveVerifyEmailOutcome(failure({ status: 503, error: 'boom', code: 'INTERNAL' }))).toEqual({
+      kind: 'failed',
+      code: 'INTERNAL',
+    });
   });
 });
 
