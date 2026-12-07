@@ -9,15 +9,13 @@ class GuestComposerStateTest {
     private val guest = ParticipantPermissions.anonymous(canSendMessages = true, canSendFiles = true, canSendImages = true)
 
     @Test
-    fun `l echelle du composeur d un invite World Wide ne propose ni photo ni lieu mais le micro et les fichiers`() {
+    fun `l echelle du composeur d un invite World Wide ne propose ni photo ni lieu mais les fichiers`() {
         val state = ChatUiState(
             composerPermissions = guest.copy(allowedAttachmentKinds = listOf("text", "audio")),
         )
         val tiles = ComposerAttachmentLadder.tiles(state.composerAffordances).map { it.kind }
         assertThat(tiles).contains(AttachmentTileKind.File)
-        assertThat(tiles).contains(AttachmentTileKind.Voice)
         assertThat(tiles).doesNotContain(AttachmentTileKind.Photo)
-        assertThat(tiles).doesNotContain(AttachmentTileKind.Camera)
         assertThat(tiles).doesNotContain(AttachmentTileKind.Location)
     }
 

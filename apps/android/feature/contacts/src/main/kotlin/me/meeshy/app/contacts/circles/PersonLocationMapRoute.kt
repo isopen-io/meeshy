@@ -33,7 +33,7 @@ fun PersonLocationMapRoute(
 ) {
     LaunchedEffect(userId) { viewModel.ensure(userId) }
     Box(Modifier.fillMaxSize().background(MeeshyTheme.tokens.backgroundPrimary)) {
-        LocationMapScreen(userId, null, onClose, actionsFor = { LocationMapActions() }, viewModel = viewModel)
+        LocationMapScreen(userId, null, onClose, actionsFor = { null }, viewModel = viewModel)
     }
 }
 

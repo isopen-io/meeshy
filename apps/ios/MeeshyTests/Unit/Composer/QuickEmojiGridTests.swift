@@ -86,4 +86,37 @@ final class QuickEmojiGridTests: XCTestCase {
         XCTAssertEqual(QuickEmojiGrid.clampedScroll(-50, itemCount: 20), -50)
         XCTAssertEqual(QuickEmojiGrid.clampedScroll(-50, itemCount: 3), 0)
     }
+
+    // MARK: - Ce que VoiceOver atteint : ce que l'écran montre (#22113)
+
+    /// La recette du 2026-12-06 lisait 😮 à x=399 et 😢 à x=428 sur un écran de
+    /// 402 pt : la bande les rogne à l'écran, mais l'arbre d'accessibilité les
+    /// servait encore. Un émoji hors du cadre ne s'annonce pas ; le quatrième,
+    /// coupé, reste atteignable.
+    func test_visibility_atRest_exposesTheThreeAndTheCutFourth_neverTheRest() {
+        let shown = (0..<6).filter {
+            QuickEmojiGrid.isVisible(index: $0, contentOffset: 0, bandWidth: QuickEmojiGrid.frameWidth)
+        }
+        XCTAssertEqual(shown, [0, 1, 2, 3])
+    }
+
+    /// Défiler d'un cran montre le suivant et efface le premier dès qu'il sort.
+    func test_visibility_followsTheScroll() {
+        let offset = QuickEmojiGrid.scrolled(0, byCells: 2, itemCount: 6)
+        let shown = (0..<6).filter {
+            QuickEmojiGrid.isVisible(index: $0, contentOffset: offset, bandWidth: QuickEmojiGrid.frameWidth)
+        }
+        XCTAssertFalse(shown.contains(0))
+        XCTAssertTrue(shown.contains(5))
+    }
+
+    /// L'action de défilement de VoiceOver avance d'une cellule par cran, bornée
+    /// comme le doigt : jamais avant le premier, jamais après le dernier.
+    func test_scrolledByCells_movesOneCellPerStep_andStaysBounded() {
+        let pitch = QuickEmojiGrid.cell + QuickEmojiGrid.spacing
+        XCTAssertEqual(QuickEmojiGrid.scrolled(0, byCells: 1, itemCount: 20), -pitch, accuracy: 0.001)
+        XCTAssertEqual(QuickEmojiGrid.scrolled(0, byCells: -1, itemCount: 20), 0)
+        XCTAssertEqual(QuickEmojiGrid.scrolled(0, byCells: 100, itemCount: 20),
+                       QuickEmojiGrid.clampedScroll(-10_000, itemCount: 20))
+    }
 }
