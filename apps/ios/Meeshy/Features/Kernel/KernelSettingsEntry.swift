@@ -70,13 +70,23 @@ enum KernelEntryAvailability {
         hasClient && verdict == .served
     }
 
+    /// Un build sans client n'interroge jamais `/me/kernel` : l'entrée y est
+    /// absente quoi que serve le serveur (tout build de CI et de production
+    /// tant que la release du client n'est pas publiée).
     @MainActor
     static func resolve(
+        hasClient: Bool = KernelOpaqueProvider.isEmbedded,
         memory: GatewayCapabilityMemory = .shared,
         origin: String = GatewayCapabilityMemory.currentOrigin,
         readStatus: @MainActor () async -> Void = { _ = try? await KernelService.shared.status() }
     ) async -> GatewayCapabilityVerdict {
-        if memory.verdict(.kernel, origin: origin) == .unknown { await readStatus() }
+        if hasClient, memory.verdict(.kernel, origin: origin) == .unknown { await readStatus() }
         return memory.verdict(.kernel, origin: origin)
+    }
+
+    /// Les onglets de la feuille Sources : celui du Kernel suit la MÊME loi que
+    /// l'entrée des réglages (serveur ET client), jamais le seul client.
+    static func sources(_ verdict: GatewayCapabilityVerdict, hasClient: Bool) -> [SourcesSheet.Source] {
+        SourcesSheet.Source.allCases.filter { $0 != .kernel || isShown(verdict, hasClient: hasClient) }
     }
 }

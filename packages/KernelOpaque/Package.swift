@@ -16,8 +16,12 @@ import Foundation
 import PackageDescription
 
 // #22695 — RECETTE LOCALE : `apps/ios/scripts/kernel-local.sh` copie un
-// XCFramework construit sur le poste dans `.local/` (ignoré par git) ; il prime
-// alors sur la release. La CI et la production n'ont jamais ce dossier.
+// XCFramework construit sur le poste dans `.local/` (ignoré par git). Il prime
+// sur la release À CONDITION que le manifeste soit réévalué : le cache de
+// manifestes de SwiftPM ne voit pas ce dossier, et kernel-local.sh le purge à
+// chaque bascule (sans lui, la bascule reste sans effet). La CI et la production
+// n'ont jamais ce dossier, et la voie d'archive de fastlane refuse de partir
+// quand il existe (`refuse_local_kernel_client!`).
 let localFFI = ".local/KernelOpaqueFFI.xcframework"
 let hasLocalFFI = FileManager.default.fileExists(
     atPath: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(localFFI).path

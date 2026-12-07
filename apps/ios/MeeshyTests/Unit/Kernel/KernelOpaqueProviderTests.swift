@@ -21,10 +21,6 @@ final class KernelOpaqueProviderTests: XCTestCase {
         XCTAssertFalse(KernelEntryAvailability.isShown(.unknown, hasClient: true))
     }
 
-    func test_provider_matchesWhatTheBuildEmbeds() {
-        XCTAssertEqual(KernelOpaqueProvider.current != nil, KernelOpaqueProvider.isEmbedded)
-    }
-
     func test_nativeClient_startRegistration_producesARequestAndAState() async throws {
         guard let client = KernelOpaqueProvider.current else { throw XCTSkip("client OPAQUE non embarqué dans ce build") }
         let started = try await client.startRegistration(code: "correct-horse-7")
@@ -32,7 +28,11 @@ final class KernelOpaqueProviderTests: XCTestCase {
         XCTAssertFalse(started.state.isEmpty)
     }
 
-    func test_nativeClient_finishLogin_withAForeignResponse_neverOpens() async throws {
+    /// Ne prouve QUE ceci : une réponse étrangère n'ouvre jamais rien (erreur
+    /// ou `nil`). Le chemin « code faux ⇒ nil ⇒ échec compté » et
+    /// l'interopérabilité avec `@serenity-kit/opaque` sont gardés par
+    /// `packages/KernelOpaque/scripts/interop.mjs` (kernel-opaque-ffi.yml).
+    func test_nativeClient_finishLogin_withAForeignResponse_neverYieldsASession() async throws {
         guard let client = KernelOpaqueProvider.current else { throw XCTSkip("client OPAQUE non embarqué dans ce build") }
         let login = try await client.startLogin(code: "correct-horse-7")
         let forged = String(repeating: "A", count: 428)

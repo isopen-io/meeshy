@@ -20,6 +20,16 @@ LOCAL="$PKG/.local"
 # incrémental : on touche le fichier qui l'évalue, sinon il garde l'ancien verdict.
 PROVIDER="$IOS/Meeshy/Features/Kernel/KernelOpaqueProvider.swift"
 
+# Package.swift choisit `.local/` ou la release en testant un DOSSIER, ce que la
+# clé du cache de manifestes de SwiftPM ignore (elle ne hache que le texte du
+# manifeste) : sans purge, la bascule on/off reste sans effet, ou colle au
+# chemin local. Mesuré : `swift package dump-package` rend encore `url` après
+# création de `.local/`, et `path` après la purge. Xcode ouvert garde en plus
+# sa propre copie en mémoire : File › Packages › Reset Package Caches.
+purge_manifest_cache() {
+  rm -rf "$HOME/Library/Caches/org.swift.swiftpm/manifests"
+}
+
 case "${1:-}" in
   on)
     src="${2:-}"
@@ -39,6 +49,7 @@ case "${1:-}" in
       mkdir -p "$headers/kernel_opaque_ffiFFI"
       mv "$headers/module.modulemap" "$headers/kernel_opaque_ffiFFI.h" "$headers/kernel_opaque_ffiFFI/"
     done
+    purge_manifest_cache
     (cd "$IOS" && MEESHY_KERNEL_LOCAL=true xcodegen generate --quiet)
     touch "$PROVIDER"
     echo "kernel-local: client OPAQUE embarqué ($LOCAL) — ne pas committer le pbxproj"
@@ -52,6 +63,7 @@ case "${1:-}" in
       rm -rf "$products/KernelOpaque.swiftmodule" "$products/KernelOpaque.o" \
              "$products/libkernel_opaque_ffi.a" "$products/include/kernel_opaque_ffiFFI"
     done
+    purge_manifest_cache
     (cd "$IOS" && env -u MEESHY_KERNEL_LOCAL xcodegen generate --quiet)
     touch "$PROVIDER"
     echo "kernel-local: projet committé rétabli"

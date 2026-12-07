@@ -57,7 +57,7 @@ struct KernelNote: View {
 /// N1 — création : saisie puis confirmation, refus des codes triviaux. N2 en fin.
 struct KernelCreateView: View {
     @ObservedObject var model: KernelVaultModel
-    @State private var first: String?
+    @State private var flow = KernelNewCodeFlow()
     @State private var warning: String?
     @State private var rejection = 0
     @State private var done = false
@@ -75,7 +75,7 @@ struct KernelCreateView: View {
             .padding(MeeshySpacing.xxl)
         } else {
             KernelPinPad(
-                title: first == nil
+                title: flow.first == nil
                     ? String(localized: "kernel.create.title", defaultValue: "Choisis ton code")
                     : String(localized: "kernel.create.confirm", defaultValue: "Confirme ton code"),
                 subtitle: String(localized: "kernel.create.subtitle", defaultValue: "6 chiffres au moins. Un code alphanumérique est plus sûr."),
@@ -83,35 +83,22 @@ struct KernelCreateView: View {
                 isWorking: model.isWorking,
                 rejection: rejection,
                 onSubmit: submit)
-            // #22695 — la confirmation part d'un pavé VIDE : sans identité par
-            // étape, le pavé gardait les six chiffres du premier code, et toute
-            // frappe en ajoutait un septième (« les deux codes diffèrent »).
-            .id(first == nil)
         }
     }
 
     private func submit(_ code: String) {
-        if let rule = KernelCodeRule.rejection(for: code) {
-            warning = rule
-            rejection += 1
-            return
-        }
-        guard let first else {
-            self.first = code
+        switch flow.receive(code) {
+        case .confirm:
             warning = nil
-            return
-        }
-        guard first == code else {
-            self.first = nil
-            warning = String(localized: "kernel.create.mismatch", defaultValue: "Les deux codes diffèrent. Recommence.")
+        case .rejected(let reason):
+            warning = reason
             rejection += 1
-            return
-        }
-        Task {
-            if await model.create(code: code) { done = true } else {
-                warning = model.lastError
-                rejection += 1
-                self.first = nil
+        case .save(let code):
+            Task {
+                if await model.create(code: code) { done = true } else {
+                    warning = model.lastError
+                    rejection += 1
+                }
             }
         }
     }

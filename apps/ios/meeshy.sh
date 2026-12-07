@@ -633,7 +633,11 @@ ensure_project_is_current() {
         err "xcodegen generate a échoué — projet laissé en l'état"
         return 1
     fi
-    ok "Projet régénéré — committer les références ajoutées à $PROJECT (fichiers neufs, pas du churn)"
+    if [ "$kernel_local" = true ]; then
+        ok "Projet régénéré en recette locale du Kernel — NE PAS committer $PROJECT : \`bash scripts/kernel-local.sh off\` d'abord"
+    else
+        ok "Projet régénéré — committer les références ajoutées à $PROJECT (fichiers neufs, pas du churn)"
+    fi
 }
 
 do_device_deploy() {

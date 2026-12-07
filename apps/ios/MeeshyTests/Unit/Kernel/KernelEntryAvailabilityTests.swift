@@ -27,7 +27,7 @@ final class KernelEntryAvailabilityTests: XCTestCase {
     func test_resolve_unknownServer_readsTheStatusOnce_andShowsWhatItLearned() async {
         let memory = memory()
         var reads = 0
-        let verdict = await KernelEntryAvailability.resolve(memory: memory, origin: Self.origin) {
+        let verdict = await KernelEntryAvailability.resolve(hasClient: true, memory: memory, origin: Self.origin) {
             reads += 1
             memory.observe(.kernel, origin: Self.origin, status: 200, body: Data())
         }
@@ -37,7 +37,7 @@ final class KernelEntryAvailabilityTests: XCTestCase {
 
     func test_resolve_serverWithoutTheRoute_hidesTheEntry() async {
         let memory = memory()
-        let verdict = await KernelEntryAvailability.resolve(memory: memory, origin: Self.origin) {
+        let verdict = await KernelEntryAvailability.resolve(hasClient: true, memory: memory, origin: Self.origin) {
             memory.observe(.kernel, origin: Self.origin, status: 404, body: Self.routeNotFound)
         }
         XCTAssertEqual(verdict, .absent)
@@ -48,8 +48,37 @@ final class KernelEntryAvailabilityTests: XCTestCase {
         let memory = memory()
         memory.observe(.kernel, origin: Self.origin, status: 404, body: Self.routeNotFound)
         var reads = 0
-        let verdict = await KernelEntryAvailability.resolve(memory: memory, origin: Self.origin) { reads += 1 }
+        let verdict = await KernelEntryAvailability.resolve(hasClient: true, memory: memory, origin: Self.origin) { reads += 1 }
         XCTAssertEqual(reads, 0)
         XCTAssertEqual(verdict, .absent)
+    }
+}
+
+/// #22695 — l'onglet Kernel de la feuille Sources suit la loi de l'entrée des
+/// réglages : un build qui embarque le client, face à un serveur qui ne sert pas
+/// `/me/kernel`, n'offre pas un onglet qui aboutirait à « indisponible ».
+@MainActor
+final class SourcesKernelTabAvailabilityTests: XCTestCase {
+
+    func test_kernelTab_needsTheServerAndTheClient() {
+        XCTAssertTrue(KernelEntryAvailability.sources(.served, hasClient: true).contains(.kernel))
+        XCTAssertFalse(KernelEntryAvailability.sources(.absent, hasClient: true).contains(.kernel))
+        XCTAssertFalse(KernelEntryAvailability.sources(.unknown, hasClient: true).contains(.kernel))
+        XCTAssertFalse(KernelEntryAvailability.sources(.served, hasClient: false).contains(.kernel))
+    }
+
+    func test_theOtherTabs_remainWhateverTheKernel() {
+        XCTAssertEqual(KernelEntryAvailability.sources(.absent, hasClient: false), [.scenes, .conversations])
+    }
+
+    func test_aBuildWithoutTheClient_neverReadsTheKernelStatus() async {
+        let suite = "SourcesKernelTabAvailabilityTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        var reads = 0
+        let verdict = await KernelEntryAvailability.resolve(
+            hasClient: false, memory: GatewayCapabilityMemory(defaults: defaults), origin: "https://gate.meeshy.me") { reads += 1 }
+        XCTAssertEqual(reads, 0)
+        XCTAssertFalse(KernelEntryAvailability.isShown(verdict, hasClient: false))
     }
 }
