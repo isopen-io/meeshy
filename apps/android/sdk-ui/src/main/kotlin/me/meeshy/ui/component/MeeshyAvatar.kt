@@ -1,6 +1,8 @@
 package me.meeshy.ui.component
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -77,7 +79,11 @@ import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.appearance.AvatarRingLayer
 import me.meeshy.ui.appearance.rememberAvatarRing
+import me.meeshy.sdk.model.avatar.AvatarCircleBadge
+import me.meeshy.ui.component.avatar.AvatarCircleBadgeGlyph
 import me.meeshy.ui.component.avatar.AvatarGestureHost
+import me.meeshy.ui.component.avatar.avatarCircleSpoken
+import me.meeshy.ui.component.avatar.rememberAvatarCircle
 import me.meeshy.ui.component.avatar.AvatarGestures
 import me.meeshy.ui.component.avatar.AvatarStoryRing
 import me.meeshy.ui.component.avatar.LocalSocialChrome
@@ -237,6 +243,9 @@ public fun meeshyDotToneColor(tone: AvatarDotTone): Color = when (tone) {
  * [decorRing] = la RÉFÉRENCE du contour équipé telle que la passerelle la sert avec la personne (`profileDecor.avatarRing`),
  * résolue par le catalogue ([rememberAvatarRing]) ; [ring] (déjà résolu) prime, une entité n'en porte jamais ([AvatarRingChoice]).
  * Le contour est décoratif : ni toucher, ni TalkBack.
+ * [circleUserId] = la personne dont la pastille de cercle se peint EN BAS À GAUCHE (#20178, iOS `circleUserId`), lue dans
+ * [me.meeshy.ui.component.avatar.LocalAvatarCircleStore] ; par défaut [userId]. Hors cercle, entité ou avatar de moins de
+ * 28 dp : aucune pastille. TalkBack dit le cercle juste après le nom.
  */
 @Composable
 public fun MeeshyAvatar(
@@ -260,8 +269,11 @@ public fun MeeshyAvatar(
     userId: String? = null,
     gestures: AvatarGestures? = null,
     decorRing: ServedProfileDecorItem? = null,
+    circleUserId: String? = userId,
 ) {
     val social = LocalSocialChrome.current
+    val servedCircle = rememberAvatarCircle(circleUserId)
+    val circle = servedCircle.takeIf { isUser && AvatarCircleBadge.isDrawn(context.size) }
     val posedRing = AvatarRingChoice.effective(ring, rememberAvatarRing(decorRing), isUser)
     val reduceMotion = LocalReduceMotion.current
     val apiBaseUrl = LocalMediaBaseUrl.current
@@ -290,6 +302,7 @@ public fun MeeshyAvatar(
         moodLabel = { resources.getString(R.string.avatar_a11y_mood, it) },
         hereLabel = hereLabel,
         fallbackName = fallback,
+        circleLabel = circle?.let { avatarCircleSpoken(it) },
     )
     var transition by remember { mutableStateOf(AvatarPresenceTransition.initial(dot)) }
     LaunchedEffect(dot?.transitionKey) { transition = transition.observe(dot) }
@@ -339,6 +352,9 @@ public fun MeeshyAvatar(
                 onMoodTap = servedMoodTap,
                 modifier = Modifier.align(Alignment.BottomEnd),
             )
+            if (circle != null) {
+                AvatarCircleBadgeGlyph(circle, context.size, frame.value, Modifier.align(Alignment.BottomStart))
+            }
             if (onDotTap != null && corner is AvatarCornerBadge.Dot) {
                 AvatarDotTouchZone(corner.dot, context.size, frame.value, onDotTap, Modifier.align(Alignment.BottomEnd))
             }
@@ -478,8 +494,11 @@ private fun AvatarCorner(
     onMoodTap: (() -> Unit)?,
     modifier: Modifier,
 ) {
-    AnimatedContent(
-        targetState = corner,
+    val latch = remember { AvatarCornerLatch(startedEmpty = corner == AvatarCornerBadge.None) }
+    if (latch.staysStill(corner)) return
+    val transitionState = remember { MutableTransitionState(latch.firstShown(corner)) }
+    transitionState.targetState = corner
+    rememberTransition(transitionState, label = "avatarCorner").AnimatedContent(
         modifier = modifier,
         transitionSpec = { presenceReplacement(reduceMotion) },
         contentKey = {
@@ -489,7 +508,6 @@ private fun AvatarCorner(
                 is AvatarCornerBadge.Dot -> it.dot.transitionKey
             }
         },
-        label = "avatarCorner",
     ) { shown ->
         when (shown) {
             AvatarCornerBadge.None -> Unit
@@ -521,6 +539,23 @@ private fun AvatarCorner(
             )
         }
     }
+}
+
+/**
+ * Le coin d'un avatar qui n'a encore rien montré ne pose aucune transition : la plupart des rangées de la liste
+ * n'ont ni point ni humeur, et chacune payait un `AnimatedContent` à chaque composition au défilement (trace S8,
+ * #13985). Dès qu'un coin apparaît, la transition naît depuis le coin VIDE — l'arrivée garde son rebond — et ne
+ * se retire plus, pour que le départ garde le sien.
+ */
+private class AvatarCornerLatch(private val startedEmpty: Boolean) {
+    private var opened = !startedEmpty
+
+    fun staysStill(corner: AvatarCornerBadge): Boolean {
+        if (corner != AvatarCornerBadge.None) opened = true
+        return !opened
+    }
+
+    fun firstShown(corner: AvatarCornerBadge): AvatarCornerBadge = if (startedEmpty) AvatarCornerBadge.None else corner
 }
 
 /** Remplacement d'un coin : le sortant DIMINUE, l'entrant REBONDIT un temps apres ; fondu seul sous reduction. */

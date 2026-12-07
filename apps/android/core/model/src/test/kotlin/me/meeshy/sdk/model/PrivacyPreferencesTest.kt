@@ -290,17 +290,17 @@ class PrivacyPreferencesTest {
     }
 
     @Test
-    fun infoTopics_coverTheSixRowsWhoseNoteTeachesSomething_onlyOnTheirToggle() {
+    fun infoTopics_coverTheFiveRowsWhoseNoteTeachesSomething_onlyOnTheirToggle() {
         val withInfo = PrivacyToggle.entries.filter { PrivacyCatalog.infoTopic(it) != null }
         assertThat(withInfo).containsExactly(
             PrivacyToggle.SHOW_ONLINE_STATUS,
             PrivacyToggle.NOTIFY_CONTACTS_ON_RETURN,
             PrivacyToggle.HIDE_PROFILE_FROM_SEARCH,
-            PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS,
             PrivacyToggle.ALLOW_CALLS_FROM_NON_CONTACTS,
             PrivacyToggle.ALLOW_ANALYTICS,
         )
         assertThat(PrivacyInfoTopic.entries.map { it.name }).doesNotContain("READ_RECEIPTS")
+        assertThat(PrivacyCatalog.infoTopic(PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS)).isNull()
         assertThat(PrivacyCatalog.infoTopic(PrivacyToggle.ALLOW_ANALYTICS)).isEqualTo(PrivacyInfoTopic.ANALYTICS)
     }
 
