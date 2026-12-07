@@ -9,16 +9,15 @@ import MeeshyUI
 // sauvegarde une story, la pose du prélude et de l'interlude, l'export utilisé
 // est celui des réels et postes, préserver les deux types d'export »).
 //
-// Trois habillages coexistent :
+// Deux habillages coexistent :
 //   - STORY : interlude d'identité + signature sonore en tête, la story, la
 //     carte de fin de son auteur ;
 //   - ŒUVRE SIGNÉE (réel, post, scène de post) : pas d'interlude, mais la
 //     carte de fin de son AUTEUR — avatar, pseudo, signature sonore. Décision
 //     porteur (#22721) : « le générique de clôture sur tous ».
-//     Elle remplace l'« œuvre seule » de #7052 et #9681, sans carte ni jingle ;
-//   - TÊTE DE CARTE (Imager, #16393) : l'œuvre seule, parce que la carte qui
-//     l'enchâsse la signe déjà — une carte de fin DANS une carte serait un
-//     générique au milieu d'une image.
+//     Elle remplace l'« œuvre seule » de #7052 et #9681, sans carte ni jingle.
+//     La vidéo de tête d'une carte Imager (#16393) la porte aussi : le porteur
+//     l'a tranché le 2026-12-07 (« mets aussi le générique dans l'Imager »).
 //
 // Avant, chaque appelant choisissait son `intro:` et son `appendsBrandOutro:`.
 // La feuille de partage du système passait `intro: nil` sur une story, et la
@@ -142,16 +141,9 @@ nonisolated enum StoryExportDressing: Equatable, Sendable {
     /// L'œuvre, puis la carte de fin de son auteur (#22721). `nil` : auteur
     /// inconnu, la carte de fin reste due et ne peint que le logo.
     case signedWork(identity: StoryExportIdentity?)
-    /// L'œuvre seule, tête d'une carte Imager qui la signe déjà ; `author`
-    /// signe le filigrane.
-    case cardLead(author: String?)
 
-    var appendsBrandOutro: Bool {
-        switch self {
-        case .story, .signedWork: return true
-        case .cardLead: return false
-        }
-    }
+    /// Toute vidéo qui sort de Meeshy finit sur sa carte de fin (#22721).
+    var appendsBrandOutro: Bool { true }
 
     /// L'habillage d'une STORY. Sans auteur connu (« Mes stories », rail de
     /// l'auteur), l'utilisateur connecté est l'auteur. L'identifiant tranche
@@ -216,10 +208,6 @@ struct StoryExportDressingResolver: Sendable {
 
     func plan(for dressing: StoryExportDressing) async -> StoryExportDressingPlan {
         switch dressing {
-        case .cardLead(let author):
-            // Aucun habillage n'est dû : rien à résoudre, et surtout pas la
-            // borne de temps avant un bake qu'on sait déjà nu.
-            return StoryExportDressingPlan(intro: nil, outro: nil, appendsBrandOutro: false, watermarkHandle: author)
         case .story(let identity):
             let signed = await resolve(identity)
             return StoryExportDressingPlan(intro: signed.content, outro: signed.content,

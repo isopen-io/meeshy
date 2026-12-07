@@ -399,21 +399,25 @@ final class ReelSceneRoutingTests: XCTestCase {
         XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
     }
 
-    /// Le pendant : la tête d'une carte Imager reste NUE — la carte la signe.
-    func test_renderSceneLead_aReel_staysBare_forTheImagerCard() async {
+    /// La tête d'une carte Imager finit, elle aussi, sur la carte de son auteur
+    /// (#22721, « mets aussi le générique dans l'Imager »).
+    func test_renderSceneFile_aReelForTheImagerCard_endsOnItsAuthorCard() async {
         let exporter = ScriptedStoryExporter()
         let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: StubPhotoSaver(),
                                         toasts: MockFeedbackToast(), preferredLanguages: { [] },
-                                        intro: { XCTFail("une tête de carte ne résout aucune identité"); return nil },
-                                        authorIntro: { _ in XCTFail("une tête de carte ne résout aucune identité"); return nil },
+                                        intro: { XCTFail("un réel d'un autre ne porte pas le visage du lecteur"); return nil },
+                                        authorIntro: { author in
+                                            StoryExportIntroContent(displayName: author.name, username: author.name,
+                                                                    accentColorHex: "6366F1")
+                                        },
                                         watermark: { _ in nil })
 
-        let url = await sut.renderSceneLead(of: Self.composedReel())
+        let url = await sut.renderSceneFile(of: Self.composedReel())
 
         XCTAssertNotNil(url)
         XCTAssertNil(exporter.lastIntro)
-        XCTAssertNil(exporter.lastOutro)
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false)
+        XCTAssertEqual(exporter.lastOutro?.username, "auteur")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
         if let url { exporter.cleanupExport(at: url) }
     }
 
