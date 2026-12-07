@@ -29,6 +29,12 @@ import { threadInsets, type ThreadEdges, type ThreadInsets } from './thread-inse
  * directement sur `host` : à la mesure du bord bas, au changement d'encoche,
  * et après chaque rendu de l'écran (un hôte remonté, ou monté APRÈS le bord bas
  * — une réf d'enfant s'attache avant celle de son parent, les reçoit là).
+ *
+ * **ET LES RÉSERVES BASSES S'ARRÊTENT AUX ENFANTS DIRECTS DE L'HÔTE (#22488).**
+ * Une variable est héritée : sans barrière, chaque passage à la ligne
+ * recalculait le style de toutes les rangées. `thread-scene.css` les remet à
+ * leur valeur initiale sur les petits-enfants ; seuls le défileur, le bouton
+ * « revenir en bas » et la pastille d'avis les lisent.
  */
 export function useThreadInsets(host: { readonly current: HTMLElement | null }): {
   /** À poser en `ref` sur l'élément qui occupe le bord bas (composeur, barre de sélection). */
