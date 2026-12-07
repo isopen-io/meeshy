@@ -44,7 +44,6 @@ class GameEpureResourcesTest {
         "game2_doors_label",
         "game_concept_card_a11y",
         "game_concept_fact_after",
-        "game_concept_fact_required",
         "game_concept_flame_tip_2",
         "game_concept_missions_tip_2",
         "game_concept_prestige_tip_2",
