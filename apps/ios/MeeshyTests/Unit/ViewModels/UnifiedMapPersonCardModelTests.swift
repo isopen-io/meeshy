@@ -232,6 +232,41 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
         XCTAssertFalse(UnifiedMapCardBring.isShown(nil, isRinging: false))
     }
 
+    // MARK: - Le temps restant et le trait de moi à la personne (#22643)
+
+    func test_remaining_boundedShare_saysWhatIsLeft() throws {
+        let window = try XCTUnwrap(card(pin(circle: .close)).remaining(now: t0.addingTimeInterval(18 * 60)))
+
+        XCTAssertEqual(window.remainingMinutes, 42)
+    }
+
+    func test_remaining_shareUntilStopped_saysNothing() {
+        let open = SharedLocationPin(id: "awa", latitude: 48.86, longitude: 2.35, radiusMeters: 25, precision: .exact,
+                                     name: "Awa", initials: "A", presence: nil,
+                                     deadline: SharedLocationShareTerm.openEndedDeadline, circle: .close, updatedAt: t0)
+
+        XCTAssertNil(card(open).remaining(now: t0))
+    }
+
+    func test_remaining_overShare_saysNothing() {
+        XCTAssertNil(card(pin(circle: .close)).remaining(now: t0.addingTimeInterval(7200)))
+    }
+
+    func test_trace_linksMeToTheChosenPerson_withItsServedDistance() throws {
+        let chosen = pin(circle: .close, precision: .neighborhood, latitude: 48.87)
+
+        let trace = try XCTUnwrap(UnifiedMapPersonTrace.make(pin: chosen, me: me))
+
+        XCTAssertEqual(trace.from, me)
+        XCTAssertEqual(trace.to, UnifiedMapPoint(latitude: 48.87, longitude: 2.35))
+        guard case .approximate = trace.distance else { return XCTFail("un partage flou se dit « environ »") }
+    }
+
+    func test_trace_withoutMyPositionOrWithoutChoice_isNotDrawn() {
+        XCTAssertNil(UnifiedMapPersonTrace.make(pin: pin(circle: .close), me: nil))
+        XCTAssertNil(UnifiedMapPersonTrace.make(pin: nil, me: me))
+    }
+
     func test_row_followsRailOrderAndSkipsPeopleWithoutPin() {
         let pins = [pin("a", circle: .friend), pin("b", circle: .close)]
 
