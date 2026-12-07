@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.relation.SharedLocation
 import me.meeshy.sdk.model.relation.SharedLocationBounds
+import me.meeshy.sdk.model.relation.SharedLocationCircle
 import me.meeshy.sdk.model.relation.SharedLocationEndedEvent
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import org.junit.Test
@@ -39,7 +40,7 @@ class SharedLocationsRepositoryTest {
     }
 
     private fun location(userId: String = "u2", updatedAt: Long = 0L, expiresAt: Long = hour) =
-        SharedLocation(userId, 48.85, 2.35, SharedLocationPrecision.CITY, 12_000.0, null, updatedAt, expiresAt)
+        SharedLocation(userId, 48.85, 2.35, SharedLocationPrecision.CITY, 12_000.0, SharedLocationCircle.FRIEND, updatedAt, expiresAt)
 
     @Test
     fun `une position recue par la socket s'affiche, sa fin l'efface`() = runTest {
@@ -139,5 +140,62 @@ class SharedLocationsRepositoryTest {
         h.repository.clear()
 
         assertThat(h.repository.byUser.value).isEmpty()
+    }
+
+    @Test
+    fun `un partage qui finit entre au journal du magasin, carte ouverte ou non, avec son cercle (#22679)`() = runTest {
+        val h = Harness(this)
+        testScheduler.runCurrent()
+        h.changed.emit(location())
+        testScheduler.runCurrent()
+
+        h.ended.emit(SharedLocationEndedEvent("u2"))
+        testScheduler.runCurrent()
+
+        assertThat(h.repository.endings.value.endedAtMillis.keys).containsExactly("u2")
+        assertThat(h.repository.endings.value.circles["u2"]).isEqualTo(SharedLocationCircle.FRIEND)
+    }
+
+    @Test
+    fun `un partage revenu quitte le journal (#22679)`() = runTest {
+        val h = Harness(this)
+        testScheduler.runCurrent()
+        h.changed.emit(location())
+        testScheduler.runCurrent()
+        h.ended.emit(SharedLocationEndedEvent("u2"))
+        testScheduler.runCurrent()
+
+        h.changed.emit(location(updatedAt = 1L))
+        testScheduler.runCurrent()
+
+        assertThat(h.repository.endings.value.endedAtMillis).isEmpty()
+    }
+
+    @Test
+    fun `un partage echu sans evenement entre au journal (#22679)`() = runTest {
+        val h = Harness(this)
+        testScheduler.runCurrent()
+        h.changed.emit(location(expiresAt = hour))
+        testScheduler.runCurrent()
+
+        testScheduler.advanceTimeBy(hour)
+        testScheduler.runCurrent()
+
+        assertThat(h.repository.endings.value.endedAtMillis.keys).containsExactly("u2")
+    }
+
+    @Test
+    fun `la deconnexion du compte oublie le journal, sans y inscrire ce qu'elle vide (#22679)`() = runTest {
+        val h = Harness(this)
+        testScheduler.runCurrent()
+        h.changed.emit(location(userId = "u2"))
+        h.changed.emit(location(userId = "u3"))
+        testScheduler.runCurrent()
+        h.ended.emit(SharedLocationEndedEvent("u2"))
+        testScheduler.runCurrent()
+
+        h.repository.clear()
+
+        assertThat(h.repository.endings.value.endedAtMillis).isEmpty()
     }
 }

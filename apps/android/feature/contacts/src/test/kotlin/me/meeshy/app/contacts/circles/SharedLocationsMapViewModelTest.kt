@@ -16,10 +16,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.relation.CirclePerson
 import me.meeshy.sdk.model.relation.SharedLocationBounds
+import me.meeshy.sdk.model.relation.SharedLocationAskFeedback
 import me.meeshy.sdk.model.relation.SharedLocationCircle
+import me.meeshy.sdk.model.relation.SharedLocationEndings
 import me.meeshy.sdk.model.relation.SharedLocationEntry
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.SharedLocationRequestKind
+import me.meeshy.sdk.model.relation.SharedLocationRequestOutcome
 import me.meeshy.sdk.relation.SharedLocationsGateway
 import org.junit.After
 import org.junit.Before
@@ -35,11 +38,16 @@ class SharedLocationsMapViewModelTest {
 
     @After fun tearDown() { Dispatchers.resetMain() }
 
-    private class FakeLive(initial: Map<String, SharedLocationEntry> = emptyMap()) : SharedLocationsGateway {
+    private class FakeLive(
+        initial: Map<String, SharedLocationEntry> = emptyMap(),
+        ended: SharedLocationEndings = SharedLocationEndings(),
+    ) : SharedLocationsGateway {
         val state = MutableStateFlow(initial)
+        val journal = MutableStateFlow(ended)
         val catchUps = mutableListOf<SharedLocationBounds?>()
         var serves = true
         override val byUser: StateFlow<Map<String, SharedLocationEntry>> = state
+        override val endings: StateFlow<SharedLocationEndings> = journal
         override suspend fun catchUp(bounds: SharedLocationBounds?): Boolean {
             catchUps += bounds
             return serves
@@ -151,13 +159,27 @@ class SharedLocationsMapViewModelTest {
         advanceUntilIdle()
 
         live.state.value = emptyMap()
+        live.journal.value = SharedLocationEndings(endedAtMillis = mapOf("u2" to 1_000L))
         advanceUntilIdle()
         assertThat(vm.ended.value.map { it.userId }).containsExactly("u2")
         assertThat(vm.ended.value.single().name).isEqualTo("Awa Diop")
 
         live.state.value = mapOf("u2" to entry())
+        live.journal.value = SharedLocationEndings()
         advanceUntilIdle()
         assertThat(vm.ended.value).isEmpty()
+    }
+
+    @Test
+    fun `un partage fini carte fermee est au rail a l'ouverture, nomme par l'annuaire (#22679)`() = scope.runTest {
+        val asked = mutableListOf<List<String>>()
+        val live = FakeLive(ended = SharedLocationEndings(endedAtMillis = mapOf("u2" to 1_000L)))
+        val vm = SharedLocationsMapViewModel(live, { ids -> asked += ids; mapOf("u2" to CirclePerson("u2", "Awa Diop")) }, 300L)
+        advanceUntilIdle()
+
+        assertThat(vm.ended.value.map { it.userId }).containsExactly("u2")
+        assertThat(vm.ended.value.single().name).isEqualTo("Awa Diop")
+        assertThat(asked).containsExactly(listOf("u2"))
     }
 
     @Test
@@ -167,7 +189,7 @@ class SharedLocationsMapViewModelTest {
             FakeLive(),
             { emptyMap() },
             300L,
-            ask = { id, kind -> asks += id to kind; true },
+            ask = { id, kind -> asks += id to kind; SharedLocationRequestOutcome.SENT },
         )
 
         vm.reask("u2")
@@ -180,12 +202,55 @@ class SharedLocationsMapViewModelTest {
 
     @Test
     fun `une demande refusee ne marque personne, on peut redemander (#22646)`() = scope.runTest {
-        val vm = SharedLocationsMapViewModel(FakeLive(), { emptyMap() }, 300L, ask = { _, _ -> false })
+        val vm = SharedLocationsMapViewModel(FakeLive(), { emptyMap() }, 300L, ask = { _, _ -> SharedLocationRequestOutcome.FAILED })
 
         vm.reask("u2")
         advanceUntilIdle()
 
         assertThat(vm.asked.value).isEmpty()
+    }
+
+    @Test
+    fun `une demande qui n'est pas partie se dit dans la carte, puis s'efface (#22679)`() = scope.runTest {
+        val vm = SharedLocationsMapViewModel(FakeLive(), { emptyMap() }, 300L, ask = { _, _ -> SharedLocationRequestOutcome.FAILED })
+
+        vm.reask("u2")
+        advanceUntilIdle()
+        assertThat(vm.askNotice.value).isEqualTo(SharedLocationAskFeedback.FAILED)
+
+        vm.consumeAskNotice()
+        assertThat(vm.askNotice.value).isNull()
+    }
+
+    @Test
+    fun `hors ligne, Redemander ne part pas et le dit (#22679)`() = scope.runTest {
+        val asks = mutableListOf<String>()
+        val vm = SharedLocationsMapViewModel(
+            FakeLive(),
+            { emptyMap() },
+            300L,
+            ask = { id, _ -> asks += id; SharedLocationRequestOutcome.SENT },
+            online = MutableStateFlow(false),
+        )
+
+        vm.reask("u2")
+        advanceUntilIdle()
+
+        assertThat(asks).isEmpty()
+        assertThat(vm.asked.value).isEmpty()
+        assertThat(vm.askNotice.value).isEqualTo(SharedLocationAskFeedback.OFFLINE)
+    }
+
+    @Test
+    fun `une personne qui ferme la demande perd Redemander, sans raison dite (#22679)`() = scope.runTest {
+        val vm = SharedLocationsMapViewModel(FakeLive(), { emptyMap() }, 300L, ask = { _, _ -> SharedLocationRequestOutcome.CLOSED })
+
+        vm.reask("u2")
+        advanceUntilIdle()
+
+        assertThat(vm.askNotice.value).isNull()
+        assertThat(vm.reaskable("u2")).isFalse()
+        assertThat(vm.reaskable("u3")).isTrue()
     }
 
     @Test
