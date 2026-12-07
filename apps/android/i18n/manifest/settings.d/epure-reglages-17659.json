@@ -365,14 +365,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "settings_privacy_attach_city_to_publications",
-          "status": "android-only"
-        },
-        {
-          "androidName": "settings_privacy_attach_city_to_publications_summary",
-          "status": "android-only"
-        },
-        {
           "androidName": "settings_privacy_online_status_info",
           "status": "android-only"
         },
