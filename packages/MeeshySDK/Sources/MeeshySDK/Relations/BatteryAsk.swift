@@ -187,6 +187,29 @@ extension BatteryAsked {
     }
 }
 
+extension BatteryAsked {
+
+    /// La ligne `device_battery_ask` de la liste des notifications (ou sa forme socket) lue comme une demande :
+    /// `metadata.askId`, `metadata.userId` (le demandeur, sinon l'acteur), `metadata.level` / `metadata.charging` (son
+    /// niveau joint), l'acteur pour le nommer, `createdAt` pour l'heure de la demande. `nil` sans `askId` ni
+    /// demandeur : la ligne retombe alors sur la fiche du demandeur.
+    public init?(notification: APINotification, now: Date = Date()) {
+        guard notification.type == BatteryContract.askNotificationType,
+              let askId = BatteryAsker.nonEmpty(notification.metadata?.askId),
+              let askerId = BatteryAsker.nonEmpty(notification.metadata?.userId) ?? BatteryAsker.nonEmpty(notification.actor?.id)
+        else { return nil }
+        let actor = notification.actor?.id == askerId ? notification.actor : nil
+        let askedAt = WireDate.date(from: notification.createdAt) ?? now
+        let battery = notification.metadata?.level.map { level in
+            BatteryAskBattery(level: level, charging: notification.metadata?.charging ?? false, measuredAt: askedAt)
+        }
+        self.init(askId: askId, askedAt: askedAt,
+                  asker: BatteryAsker(id: askerId, username: actor?.username ?? "", displayName: actor?.displayName,
+                                      avatar: actor?.avatar),
+                  askerBattery: battery)
+    }
+}
+
 /// `battery:ask-answered` — AU DEMANDEUR : la réponse, et le niveau du destinataire — une seule fois.
 public struct BatteryAskAnswered: Sendable, Equatable {
     public let askId: String

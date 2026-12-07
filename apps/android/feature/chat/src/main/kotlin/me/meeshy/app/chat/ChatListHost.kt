@@ -294,7 +294,9 @@ internal fun ChatListHost(
                 val opening = if (bubble != null && file != null) ThreadPieceOpener.of(bubble, file) else ThreadPieceOpening.ExternalFile
                 when (opening) {
                     // Une vidéo du fil se regarde dans le lecteur de Meeshy, avec son PiP (#13822) ; un autre fichier sort par ACTION_VIEW.
-                    is ThreadPieceOpening.Video -> media.open(MediaPresentation.Video(opening.url, opening.secure, opening.mayLeave))
+                    is ThreadPieceOpening.Video -> media.open(
+                        MediaPresentation.Video(opening.url, opening.secure, opening.mayLeave, opening.messageId, opening.attachmentId),
+                    )
                     ThreadPieceOpening.ExternalFile -> actions.onFileAttachmentTap(messageId, attachmentId)
                     ThreadPieceOpening.Nothing -> Unit
                 }
@@ -428,7 +430,13 @@ internal fun ChatListHost(
     }
     when (val presented = media.active) {
         is MediaPresentation.Video ->
-            ChatVideoViewer(mediaUrl = presented.url, secure = presented.secure, mayLeave = presented.mayLeave, onDismiss = media::close)
+            ChatVideoViewer(
+                mediaUrl = presented.url,
+                secure = presented.secure,
+                mayLeave = presented.mayLeave,
+                onDismiss = media::close,
+                actions = rememberVideoPieceActions(presented, host),
+            )
         is MediaPresentation.Place -> LocationFullscreen(
             place = presented.place,
             accentColor = state.accentColorHex ?: DEFAULT_PLACE_ACCENT,

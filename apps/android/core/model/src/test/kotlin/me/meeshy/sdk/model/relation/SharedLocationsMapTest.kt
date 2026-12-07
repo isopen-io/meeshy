@@ -43,6 +43,19 @@ class SharedLocationsMapTest {
     }
 
     @Test
+    fun `une epingle porte l'avatar que l'annuaire sert, pour que la fiche montre l'avatar du kit (#22517)`() {
+        val pins = SharedLocationsMap.pins(
+            byUser = mapOf("u2" to entry(), "u3" to entry()),
+            people = mapOf(
+                "u2" to CirclePerson(id = "u2", name = "Awa", avatarUrl = "https://cdn.meeshy.me/a.jpg"),
+                "u3" to CirclePerson(id = "u3", name = "Bruno", avatarUrl = " "),
+            ),
+        )
+
+        assertThat(pins.map { it.avatarUrl }).containsExactly("https://cdn.meeshy.me/a.jpg", null).inOrder()
+    }
+
+    @Test
     fun `une personne que l'annuaire ne connait pas reste sans nom, et se range apres les noms connus`() {
         val pins = SharedLocationsMap.pins(
             byUser = mapOf("zz" to entry(), "u3" to entry(), "u2" to entry()),

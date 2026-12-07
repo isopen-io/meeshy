@@ -46,6 +46,8 @@ data class ContactsListUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
+    /** `true` dès que le cache ou le réseau a répondu, même vide, ou en erreur : avant, « aucun ami » n'est pas encore su. */
+    val rosterSettled: Boolean = false,
     val moodStatuses: List<StatusEntry> = emptyList(),
 ) {
     /** The friend list after the active [filter] and search [query] are applied. */
@@ -228,7 +230,7 @@ class ContactsListViewModel @Inject constructor(
         }
         _state.update {
             if (cached == null) it.copy(isLoading = true)
-            else it.copy(friends = withPresence(servedRoster), isLoading = false)
+            else it.copy(friends = withPresence(servedRoster), isLoading = false, rosterSettled = true)
         }
     }
 
@@ -267,12 +269,13 @@ class ContactsListViewModel @Inject constructor(
                 servedRoster = ContactList.fromAcceptedRequests(received + sent, currentUserId)
                 servedTicket = ticket
                 val persisted = servedRoster
-                _state.update { it.copy(friends = withPresence(persisted), isLoading = false, errorMessage = null) }
+                _state.update { it.copy(friends = withPresence(persisted), isLoading = false, errorMessage = null, rosterSettled = true) }
                 friendListRepository.persist(persisted, ticket)
             }
             is NetworkResult.Failure -> _state.update {
                 it.copy(
                     isLoading = false,
+                    rosterSettled = true,
                     errorMessage = if (it.friends.isEmpty()) graph.error.message else it.errorMessage,
                 )
             }

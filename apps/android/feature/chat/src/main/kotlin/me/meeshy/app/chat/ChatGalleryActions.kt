@@ -6,6 +6,7 @@ import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ComposerClosure
 import me.meeshy.sdk.model.ConversationClearance
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
+import me.meeshy.sdk.model.media.MediaPresentation
 import me.meeshy.ui.component.viewer.ImageViewerActions
 
 /**
@@ -105,5 +106,26 @@ internal fun rememberChatGalleryActions(
         startReply = actions.startReply,
         openForwardPiece = actions.openForwardPiece,
         openCard = openCard,
+    )
+}
+
+/**
+ * Les actions du plein écran d'une VIDÉO du fil (#22125, iOS : la page vidéo de `ConversationMediaGalleryView` porte la
+ * même colonne que la photo) : la galerie d'une seule page, la pièce ouverte. Sans message ni pièce nommés, aucune colonne.
+ */
+@Composable
+internal fun rememberVideoPieceActions(presented: MediaPresentation.Video, host: ChatHostContext): ImageViewerActions? {
+    val messageId = presented.messageId ?: return null
+    val attachmentId = presented.attachmentId ?: return null
+    val gallery = remember(presented.url, messageId, attachmentId) {
+        ConversationGallery.ofPiece(url = presented.url, messageId = messageId, attachmentId = attachmentId)
+    }
+    return rememberChatGalleryActions(
+        gallery = gallery,
+        actions = host.actions,
+        state = host.state,
+        clearance = LocalChatSignalClearance.current,
+        closure = host.composerClosure,
+        openCard = host.sheets.openExportCard,
     )
 }

@@ -47,7 +47,7 @@ const en = {
   'battery.ask.no': 'No',
   'battery.ask.close': 'Close',
   'battery.ask.unavailable': 'This browser cannot read its battery: answer from the Meeshy app on your phone.',
-  'battery.ask.gone': 'This request has expired or was already answered.',
+  'battery.ask.gone': 'This request no longer exists.',
   'battery.ask.answerOffline': 'Offline: the answer was not sent.',
   'battery.ask.answerFailed': 'The answer could not be sent.',
   'battery.answered.yes': '{name} has charge · battery at {level}%',

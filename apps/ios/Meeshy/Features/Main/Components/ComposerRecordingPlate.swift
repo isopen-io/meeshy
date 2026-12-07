@@ -24,6 +24,7 @@ struct ComposerRecordingPlate: View {
     let onSend: () -> Void
 
     @Environment(\.composerRecordingHold) private var hold
+    @State private var unsampledWidth: CGFloat = 0
 
     private var gesture: RecordingGesturePhase { hold.phase }
     private var cancelProgress: CGFloat { hold.cancelProgress }
@@ -128,14 +129,18 @@ struct ComposerRecordingPlate: View {
     /// Un hôte qui ne relaie pas les niveaux du micro garde les barres qui
     /// battent seules.
     private var unsampledWave: some View {
-        GeometryReader { geometry in
-            HStack(spacing: ComposerRecordingWaveLaw.barSpacing) {
-                ForEach(0..<ComposerRecordingWaveLaw.barCount(width: geometry.size.width), id: \.self) { index in
-                    ComposerWaveformBar(index: index, isRecording: isRecording,
-                                        accentColor: isDark ? "FFFFFF" : accentHex)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        HStack(spacing: ComposerRecordingWaveLaw.barSpacing) {
+            ForEach(unsampledBars, content: asyncRenderRowContent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { unsampledWidth = $0 }
+    }
+
+    private var unsampledBars: [AsyncRenderRow<Int, ComposerWaveformBar>] {
+        let accentColor = isDark ? "FFFFFF" : accentHex
+        return (0..<ComposerRecordingWaveLaw.barCount(width: unsampledWidth)).map { index in
+            AsyncRenderRow(id: index, content: ComposerWaveformBar(index: index, isRecording: isRecording,
+                                                                   accentColor: accentColor))
         }
     }
 
