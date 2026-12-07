@@ -362,4 +362,19 @@ class MapPublicationsViewModelTest {
         assertThat(vm.state.value.zone).isNull()
         assertThat(vm.state.value.zonePlace).isNull()
     }
+
+    @Test
+    fun `choisir la liste au clavier demande les publications du cadre, comme le bouton (#22683)`() = scope.runTest {
+        val calls = Calls()
+        val vm = model(calls)
+        vm.frameChanged(country)
+        advanceUntilIdle()
+        assertThat(calls.posts).isEmpty()
+
+        vm.chooseMode(MapPublicationMode.LIST)
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.mode).isEqualTo(MapPublicationMode.LIST)
+        assertThat(calls.posts).hasSize(1)
+    }
 }
