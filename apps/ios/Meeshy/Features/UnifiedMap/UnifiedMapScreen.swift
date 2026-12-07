@@ -80,6 +80,8 @@ struct UnifiedMapStageView: View {
     /// La hauteur de la carte et celle qu'occupe ma fiche ouverte : la réserve du bas se mesure (#22231).
     @State private var mapHeight: Double = 0
     @State private var selfCardHeight: Double = 0
+    /// Où s'ouvre une zone : en feuille, ou en panneau à droite quand la carte garde sa place (#22663).
+    @State private var zonePlacement = UnifiedMapZonePlacement.sheet
 
     static let zoneListMaximumHeight: CGFloat = 280
     static let railVisibleEntries = 7
@@ -98,8 +100,18 @@ struct UnifiedMapStageView: View {
                     Divider()
                 }
                 stage(layout)
+                if zonePlacement == .panel, model.zone != nil {
+                    Divider()
+                    zoneContent
+                        .frame(width: CGFloat(UnifiedMapLayout.zonePanelWidth))
+                        .background(.regularMaterial)
+                        .transition(.move(edge: .trailing))
+                }
             }
             .adaptiveOnChange(of: Double(proxy.size.height), initial: true) { _, height in mapHeight = height }
+            .adaptiveOnChange(of: Double(proxy.size.width), initial: true) { _, width in
+                zonePlacement = UnifiedMapLayout.zonePlacement(width: width)
+            }
         }
         .background { keyCommands }
         .task { await appear() }
@@ -110,7 +122,7 @@ struct UnifiedMapStageView: View {
             camera.personChosen(flight, reduceMotion: reducesMotion)
         }
         .adaptiveOnChange(of: cameraInputs, initial: true) { _, inputs in settle(inputs) }
-        .sheet(isPresented: zoneIsOpen) { zoneSheet }
+        .sheet(isPresented: zoneIsOpen) { zoneContent.presentationDetents([.medium, .large]) }
         .sheet(item: $actions.sheet) { sheet in presented(sheet) }
     }
 
@@ -266,14 +278,15 @@ struct UnifiedMapStageView: View {
     // MARK: - Les feuilles
 
     private var zoneIsOpen: Binding<Bool> {
-        Binding(get: { model.zone != nil }, set: { isOpen in
-            guard !isOpen else { return }
+        Binding(get: { model.zone != nil && zonePlacement == .sheet }, set: { isOpen in
+            guard !isOpen, zonePlacement == .sheet else { return }
             model.closedZone()
         })
     }
 
+    /// La zone ouverte, la même en feuille et en panneau.
     @ViewBuilder
-    private var zoneSheet: some View {
+    private var zoneContent: some View {
         if let zone = model.zone {
             UnifiedMapZoneSheet(
                 place: UnifiedMapZoneSheetModel.namingPrecision(zone.cellSize).flatMap { places.name(at: zone.center, precision: $0) },
@@ -296,7 +309,6 @@ struct UnifiedMapStageView: View {
                     choose(id, by: .person)
                 },
                 onClose: { model.closedZone() })
-                .presentationDetents([.medium, .large])
         }
     }
 

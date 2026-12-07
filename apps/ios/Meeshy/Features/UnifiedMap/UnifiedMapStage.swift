@@ -93,6 +93,21 @@ nonisolated enum UnifiedMapLayout: Equatable, Sendable {
     static func make(width: Double) -> UnifiedMapLayout {
         width >= columnMinimumWidth ? .column : .compact
     }
+
+    /// La largeur du panneau de zone, et celle que la carte garde au moins à côté de la colonne et du panneau.
+    static let zonePanelWidth: Double = 360
+    static let mapMinimumWidth: Double = 360
+
+    /// Où s'ouvre une zone (#22663, planche § Grand écran) : en panneau à droite quand, la colonne et le panneau posés,
+    /// la carte garde sa largeur minimale ; sinon en feuille. La bascule dépend de la PLACE LIBRE, jamais du modèle.
+    static func zonePlacement(width: Double) -> UnifiedMapZonePlacement {
+        guard make(width: width) == .column else { return .sheet }
+        return width - columnWidth - zonePanelWidth >= mapMinimumWidth ? .panel : .sheet
+    }
+}
+
+nonisolated enum UnifiedMapZonePlacement: Equatable, Sendable {
+    case sheet, panel
 }
 
 /// « N personnes voient ta position » : la capsule ne paraît que si quelqu'un la voit.
