@@ -31,13 +31,18 @@ final class ComposerDrawerAfterPickTests: XCTestCase {
     /// photos choisies dans Récents, puis la Galerie, et tout repartait de zéro
     /// (loi 4 : la sélection se cumule entre onglets). La bande n'est montée que
     /// par Récents ; la Galerie ouvre la photothèque par le point unique, la
-    /// sélection des récents comprise, comme la poignée et la tuile « + ».
+    /// sélection des récents comprise, comme la poignée et la tuile « + ». La
+    /// poignée et la Galerie partagent UN relais : la sélection ne se compose
+    /// qu'à un endroit, et la photothèque garde ses deux appelants dans la
+    /// barre (`ComposerPanelHandleLawTests`).
     func test_theRecentStrip_isMountedByRecentsOnly_andTheGalleryCarriesItsSelection() throws {
         let code = try attachmentsCode()
         XCTAssertEqual(occurrences(of: "RecentMediaStrip(", in: code), 1, "une seule bande construite")
         XCTAssertEqual(occurrences(of: "recentMediaPage", in: code), 2, "déclarée une fois, montée par Récents seul")
-        XCTAssertEqual(occurrences(of: "openFullPhotoLibrary(preselecting: recentStripSelectionIds)", in: code), 2,
-                       "la poignée et la Galerie reprennent la sélection des récents")
+        XCTAssertEqual(occurrences(of: "openFullPhotoLibrary(preselecting: recentStripSelectionIds)", in: code), 1,
+                       "un seul relais reprend la sélection des récents")
+        XCTAssertEqual(occurrences(of: "{ openFullPhotoLibraryKeepingRecentSelection() }", in: code), 2,
+                       "la poignée et la Galerie passent par ce relais")
     }
 }
 

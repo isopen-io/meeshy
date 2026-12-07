@@ -82,10 +82,7 @@ extension UniversalComposerBar {
             ComposerDrawerEmojiPage(isDark: style == .dark) { onAnyInteraction?(); text += $0 }
         case .gallery, .files, .poll, .location, .contact, .meeshy:
             if let verb = tab.doorAction {
-                ComposerDrawerDoorPage(tab: tab, verb: verb, tint: servedAccent) {
-                    onAnyInteraction?()
-                    carouselDoor(for: tab)()
-                }
+                ComposerDrawerDoorPage(tab: tab, verb: verb, tint: servedAccent) { onAnyInteraction?(); carouselDoor(for: tab)() }
             }
         }
     }
@@ -118,12 +115,15 @@ extension UniversalComposerBar {
         ComposerPanelGrabHandle(
             track: $panelHandle, color: mutedColor,
             reachesLibrary: onRecentMediaSelected != nil, reduceMotion: reduceMotion,
-            onOpenLibrary: { openFullPhotoLibrary(preselecting: recentStripSelectionIds) },
+            onOpenLibrary: { openFullPhotoLibraryKeepingRecentSelection() },
             onClose: { closeAttachMenu() })
     }
 
-    /// Point unique d'ouverture de la photothèque système, partagé par la tuile
-    /// « + » du strip, la poignée et l'action VoiceOver.
+    /// Le relais de la poignée et de la porte Galerie : la photothèque, la sélection en cours des récents comprise.
+    func openFullPhotoLibraryKeepingRecentSelection() { openFullPhotoLibrary(preselecting: recentStripSelectionIds) }
+
+    /// Point unique d'ouverture de la photothèque système : la tuile « + » du strip
+    /// et, par le relais de sa sélection, la poignée (geste, VoiceOver) et la Galerie.
     ///
     /// Le panneau s'étire vers le haut pendant le délai qui précède la
     /// présentation, au lieu de se refermer vers le bas : la feuille système
@@ -174,11 +174,10 @@ extension UniversalComposerBar {
         )
     }
 
-    /// La porte d'un onglet laisse le panneau ouvert, la feuille montant par-dessus (#22110). Avec la bande des
-    /// récents, la Galerie passe par le point unique : sa sélection suit, comme par la poignée et la tuile « + ».
+    /// La porte d'un onglet laisse le panneau ouvert, la feuille montant par-dessus (#22110).
     private func carouselDoor(for tab: ComposerDrawerTab) -> () -> Void {
         switch tab {
-        case .gallery where onRecentMediaSelected != nil: return { openFullPhotoLibrary(preselecting: recentStripSelectionIds) }
+        case .gallery where onRecentMediaSelected != nil: return { openFullPhotoLibraryKeepingRecentSelection() }
         case .gallery: return { onPhotoLibrary?() }
         case .files: return { onFilePicker?() }
         case .meeshy: return { onSourcesRequest?() }
