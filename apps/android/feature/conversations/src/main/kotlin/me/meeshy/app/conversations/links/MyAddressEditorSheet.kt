@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -46,6 +47,7 @@ private const val CIRCLE_COLUMNS = 3
  * affiché. Enregistrer ferme la feuille aussitôt : la liste a déjà la ligne (mise à jour optimiste), un refus du serveur la
  * retire avec un toast. Le cercle choisi est celui qui part au serveur, tel quel.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MyAddressEditorSheet(
     initial: MyAddressDraft,
