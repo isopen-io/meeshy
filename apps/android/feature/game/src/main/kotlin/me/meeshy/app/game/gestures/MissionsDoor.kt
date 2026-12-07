@@ -33,10 +33,19 @@ internal fun MissionsDoor(level: Int) {
     GameRequirementChips(current = level, required = GameMissionLaws.MISSIONS_MIN_LEVEL, testTag = MISSIONS_REQUIREMENT_TAG)
 }
 
-/** La rangée d'un seuil de niveau (iOS `GameSpendRows.requirement` rendue par `GameFactChipRow`). */
+/**
+ * La rangée d'un seuil de niveau (iOS `GameSpendRows.requirement` rendue par `GameFactChipRow`). `record` dit « Au plus
+ * haut » au lieu du niveau : une porte qui s'ouvre au plus haut niveau atteint (la joute) le nomme ainsi, comme iOS.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun GameRequirementChips(current: Int, required: Int, testTag: String, modifier: Modifier = Modifier) {
+internal fun GameRequirementChips(
+    current: Int,
+    required: Int,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    record: Boolean = false,
+) {
     val requirement = GameSpend.requirement(current.toLong(), required.toLong())
     val missingLevels = gameString(GameCopyLaws.levels(requirement.missing.toInt()))
     val resources = LocalContext.current.resources
@@ -44,11 +53,12 @@ internal fun GameRequirementChips(current: Int, required: Int, testTag: String, 
     val items = GameSpendRows.requirement(
         requirement = requirement,
         labels = RequirementLabels(
-            current = stringResource(R.string.game_concept_level_name),
+            current = stringResource(if (record) R.string.game_concept_fact_record else R.string.game_concept_level_name),
             required = stringResource(R.string.game_concept_fact_required),
         ),
         format = { GameNumberFormat.formatCount(it.toInt(), locale) },
         missing = { amount -> resources.getString(R.string.game_spend_missing_unlock, amount) },
+        record = record,
         formatMissing = { missingLevels },
     )
     FlowRow(

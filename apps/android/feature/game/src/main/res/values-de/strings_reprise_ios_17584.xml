@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="game2_duo_no_friends">Für ein Bündnis brauchst du einen bestätigten Freund.</string>
-    <string name="game2_league_locked">Das Turnier öffnet bei Level %1$s · du bist auf Level %2$s</string>
     <string name="game2_settings_hidden_card">Das Spiel ist auf diesem Gerät ausgeblendet.</string>
     <string name="game_atlas_tiers_prestige">Die Wiedergeburt öffnet sich ab Level %1$s: Sie ist freiwillig, dein Licht kann auch weiter wachsen.</string>
     <string name="game_concept_atlas_tip_2">Warte auf die Antwort: Es braucht eine Nachricht in jede Richtung.</string>

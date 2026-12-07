@@ -375,7 +375,6 @@ internal object GameStringIds {
         "game_state_meesh_kept_none" to R.string.game_state_meesh_kept_none,
         "game_state_meesh_next_missing" to R.string.game_state_meesh_next_missing,
         "game_state_meesh_next_ready" to R.string.game_state_meesh_next_ready,
-        "game2_league_locked" to R.string.game2_league_locked,
         "game_state_league_unplaced" to R.string.game_state_league_unplaced,
         "game_state_league_place" to R.string.game_state_league_place,
         "game_state_league_zone_promotion" to R.string.game_state_league_zone_promotion,
