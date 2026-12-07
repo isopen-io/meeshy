@@ -578,6 +578,8 @@ const PENDING_CLIENT_ENTRIES = {
   'UsersEndpoint.meHighlights': { issue: 19394, reason: 'GET · POST /users/me/highlights — mes albums à la une (iOS)' },
   'UsersEndpoint.meHighlightsById': { issue: 19394, reason: 'PATCH · DELETE /users/me/highlights/:id (iOS)' },
   'UsersEndpoint.meHighlightsOrder': { issue: 19394, reason: 'PUT /users/me/highlights/order (iOS)' },
+  // « Mes contenus » chiffré (#19398, PR #22588) : la passerelle sert le compte avant que la face Actions iOS ne le lise.
+  'UsersEndpoint.meContentsSummary': { issue: 19398, reason: 'GET /users/me/contents/summary — les trois comptes de « Mes contenus » (favoris, enregistrés, packs) sur la face Actions (iOS)' },
   // Le profil de la planche (#18857, PR serveur #19316) : le serveur sert avant le tour client iOS.
   'MeEndpoint.liveActivityTokens': { issue: 19463, reason: 'POST /me/live-activity-tokens — l\'Activité en direct iOS close par la passerelle à la fin du partage' },
   'InvitationsEndpoint.emailOptOut': { issue: 19321, reason: 'POST /invitations/email/opt-out — la page web de désinscription, pas un écran iOS (#19321)' },

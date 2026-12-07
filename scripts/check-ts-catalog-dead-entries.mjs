@@ -574,6 +574,8 @@ const PENDING_CLIENT_ENTRIES = {
   'users.meHighlights': { issue: 19394, reason: 'GET · POST /users/me/highlights — mes albums à la une (lecture, création)' },
   'users.meHighlightsById': { issue: 19394, reason: 'PATCH · DELETE /users/me/highlights/:id — modifier ou supprimer un album à la une' },
   'users.meHighlightsOrder': { issue: 19394, reason: 'PUT /users/me/highlights/order — réordonner mes albums à la une' },
+  // « Mes contenus » chiffré (#19398, PR #22588) : la passerelle sert les trois comptes avant que la fiche web ne les lise (#18593).
+  'users.meContentsSummary': { issue: 18593, reason: 'GET /users/me/contents/summary — les comptes de messages favoris, publications enregistrées et packs de « Mes contenus » (web)' },
   // « Mes cercles » compté par la passerelle, Communauté comprise (#19375, chantier #18857) : iOS le lira
   // d'abord (rangée « Mes cercles » de la fiche) ; le web et Android le liront avec leur profil.
   'relations.byUserIdBloodBundle': { issue: 20408, reason: 'PUT /relations/:userId/blood-bundle — l\'accord au palier d\'un Sang déjà scellé (carte B, #20362), que les clients appelleront' },
