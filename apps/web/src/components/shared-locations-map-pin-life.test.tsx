@@ -16,7 +16,10 @@ import { receivePhoneCallState } from '@/lib/phone-call/phone-call-live';
 import { receivePhoneReachabilityState } from '@/lib/phone-reachability/phone-reachability-live';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { SharedLocationsMapView, type SharedLocationPerson } from './shared-locations-map-view';
+import { railEntries } from '@/lib/map/unified-map-people';
+
+import { rowText, SharedLocationsMapView, type SharedLocationPerson } from './shared-locations-map-view';
+import { UnifiedMapRail } from './unified-map-rail';
 
 /**
  * **CHAQUE ÉPINGLE DIT CE QUE VIT LA PERSONNE** (#19888, iso `PeerLiveOverlays` sur la carte iOS #19885) — ce
@@ -173,23 +176,51 @@ describe('l’épingle d’une personne porte ce qu’elle vit, tel que servi (#
   });
 });
 
-describe('la liste dit la même chose que l’épingle (#20658)', () => {
-  const rowOf = (container: HTMLElement, userId: string): string => container.querySelector(`[data-shared-location-row="${userId}"]`)?.textContent ?? '';
+describe('le rail dit la même chose que l’épingle (#20658, #22652)', () => {
+  const railOf = ({ client, locations }: { readonly client: QueryClient; readonly locations: readonly SharedLocation[] }): HTMLElement => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const spoken = (userId: string): string => rowText({ language: 'fr', location: locations.find((item) => item.userId === userId) ?? location(userId), person: people(userId), formatTime: () => '11:30' });
+    act(() =>
+      root.render(
+        <UnifiedMapRail
+          language="fr"
+          expanded
+          entries={railEntries({ rail: locations.map((item) => item.userId), ended: [], selected: null })}
+          faceOf={(userId) => ({ name: people(userId).name ?? 'Quelqu’un', avatar: undefined, presence: undefined, spoken: spoken(userId) })}
+          me={{ name: 'Moi', avatar: undefined, presence: undefined }}
+          onMe={() => undefined}
+          onPerson={() => undefined}
+          onEnded={() => undefined}
+          onExpand={() => undefined}
+          client={client}
+        />,
+      ),
+    );
+    unmounts.push(() => {
+      act(() => root.unmount());
+      container.remove();
+    });
+    return container;
+  };
+  const railLabel = (container: HTMLElement, userId: string): string => container.querySelector(`[data-unified-map-rail-entry="${userId}"]`)?.getAttribute('aria-label') ?? '';
 
-  test('la ligne d’une personne dit ce qu’elle vit, comme le nom de son épingle', () => {
+  test('l’entrée d’une personne dit ce qu’elle vit, comme le nom de son épingle', () => {
     const client = freshClient();
     receivePhoneCallState(client, { userId: ADA, since: minutesAgo(12), expiresAt: minutesAhead(60) }, Date.now());
     listeningStore.getState().receive({ userId: ADA, category: 'music', title: 'Clair de lune', updatedAt: new Date().toISOString(), expiresAt: minutesAhead(1) });
     const map = mapOf({ client });
-    expect(rowOf(map, ADA)).toBe(labelOf(pinOf(map, ADA)));
-    expect(rowOf(map, ADA)).toContain('Clair de lune');
+    const rail = railOf({ client, locations: [location(ADA)] });
+    expect(railLabel(rail, ADA)).toBe(labelOf(pinOf(map, ADA)));
+    expect(railLabel(rail, ADA)).toContain('Clair de lune');
   });
 
-  test('une personne hors de l’emprise garde sa vie dans la liste, et une autre n’en reçoit rien', () => {
+  test('une personne hors de l’emprise garde sa vie dans le rail, et une autre n’en reçoit rien', () => {
     const client = freshClient();
     receivePhoneCallState(client, { userId: ADA, since: minutesAgo(12), expiresAt: minutesAhead(60) }, Date.now());
-    const map = mapOf({ client, locations: [location(ADA, { latitude: -33.9, longitude: 151.2 }), location(BOB, { latitude: 48.9, longitude: 2.4 })] });
-    expect(rowOf(map, ADA)).toContain('12 min');
-    expect(rowOf(map, BOB)).toBe('Bob · position exacte · jusqu’à 11:30');
+    const rail = railOf({ client, locations: [location(ADA, { latitude: -33.9, longitude: 151.2 }), location(BOB, { latitude: 48.9, longitude: 2.4 })] });
+    expect(railLabel(rail, ADA)).toContain('12 min');
+    expect(railLabel(rail, BOB)).toBe('Bob · position exacte · jusqu’à 11:30');
   });
 });

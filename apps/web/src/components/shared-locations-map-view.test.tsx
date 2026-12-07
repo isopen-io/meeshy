@@ -87,11 +87,10 @@ describe('la carte', () => {
     expect(html).toContain('position exacte');
   });
 
-  test('hors de l’emprise, l’épingle n’est pas posée — mais la liste la garde', () => {
+  test('hors de l’emprise, l’épingle n’est pas posée (le rail de l’hôte la garde, #22652)', () => {
     const far = location({ userId: 'u-loin', latitude: -33.9, longitude: 151.2 });
     const html = render({ locations: [far] });
     expect(html).not.toContain('data-shared-location-pin="u-loin"');
-    expect(html).toContain('data-shared-location-row="u-loin"');
   });
 
   test('l’anneau de présence n’existe que si la présence est servie', () => {
@@ -177,19 +176,6 @@ describe('le cercle d’où vient la personne (#17013)', () => {
     expect(render({ language: 'en', locations: [location({ circle: 'BLOOD' })] })).toContain('Ada Lovelace · Blood ·');
   });
 
-  test('la liste dit aussi le cercle', () => {
-    const html = render({ locations: [location({ circle: 'FRIEND' })] });
-    expect(html).toMatch(/data-shared-location-row="u-ada"[^>]*>Ada Lovelace · Ami · à un quartier près/);
-  });
-});
-
-describe('la liste alternative', () => {
-  test('dit la même chose que les épingles, pour qui n’a pas la carte', () => {
-    const html = render();
-    expect(html).toContain('Liste des positions');
-    expect(html).toContain('data-shared-location-row="u-ada"');
-    expect(html).toContain('Ada Lovelace · à un quartier près · jusqu’à 11:30');
-  });
 });
 
 describe('les états', () => {

@@ -1,6 +1,6 @@
 import * as relationsEndpoints from '@meeshy/shared/api/endpoints/relations';
-import { SHARED_LOCATION_CIRCLES, SHARED_LOCATION_DEFAULT_PRECISION, SHARED_LOCATION_MOTIONS, SHARED_LOCATION_PRECISIONS, type SharedLocationSource } from '@meeshy/shared/types/shared-location-constants';
-import type { SharedLocationChangedEventData, SharedLocationOwnRecipient, SharedLocationOwnSnapshot } from '@meeshy/shared/types/shared-location';
+import { SHARED_LOCATION_CIRCLES, SHARED_LOCATION_DEFAULT_PRECISION, SHARED_LOCATION_MOTIONS, SHARED_LOCATION_PRECISIONS, type SharedLocationRequestKind, type SharedLocationSource } from '@meeshy/shared/types/shared-location-constants';
+import type { SharedLocationChangedEventData, SharedLocationEndedItem, SharedLocationOwnRecipient, SharedLocationOwnSnapshot } from '@meeshy/shared/types/shared-location';
 
 import { bboxQuery, type GeoBbox } from '@/lib/map/slippy';
 
@@ -67,16 +67,55 @@ export function decodeSharedLocation(raw: unknown): SharedLocation | null {
   };
 }
 
-export async function loadSharedLocations(deps: SharedLocationDeps & { readonly bbox: GeoBbox; readonly signal?: AbortSignal }): Promise<ApiResult<readonly SharedLocation[]>> {
-  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: [] };
+/** Ce que le rattrapage sert : les partages en cours et, si on les demande, ceux qui viennent de finir (#19202). */
+export type SharedLocationsServed = { readonly items: readonly SharedLocation[]; readonly ended: readonly SharedLocationEndedItem[] };
+
+/** Un partage fini : qui, quand, son cercle — jamais une position ; une ligne illisible se saute. */
+export function decodeSharedLocationEnded(raw: unknown): SharedLocationEndedItem | null {
+  const wire = objectOf(raw);
+  const userId = textOf(wire?.userId);
+  const endedAt = instantOf(wire?.endedAt);
+  if (wire === null || userId === null || endedAt === null) return null;
+  const circle = SHARED_LOCATION_CIRCLES.find((candidate) => candidate === wire.circle);
+  return { userId, endedAt, ...(circle === undefined ? {} : { circle }) };
+}
+
+async function loadSharedLocationsServed(
+  deps: SharedLocationDeps & { readonly bbox: GeoBbox; readonly includeEnded?: boolean; readonly signal?: AbortSignal },
+): Promise<ApiResult<SharedLocationsServed>> {
+  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: { items: [], ended: [] } };
   const result = await deps.transport.request<unknown>({
     method: 'GET',
-    path: `${relationsEndpoints.locations}?bbox=${bboxQuery(deps.bbox)}`,
+    path: `${relationsEndpoints.locations}?bbox=${bboxQuery(deps.bbox)}${deps.includeEnded === true ? '&include=ended' : ''}`,
     ...(deps.signal === undefined ? {} : { signal: deps.signal }),
   });
   if (!result.ok) return result;
-  const items = objectOf(result.data)?.items;
-  return { ok: true, data: Array.isArray(items) ? items.flatMap((row) => decodeSharedLocation(row) ?? []) : [] };
+  const wire = objectOf(result.data);
+  const rows = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+  return {
+    ok: true,
+    data: { items: rows(wire?.items).flatMap((row) => decodeSharedLocation(row) ?? []), ended: rows(wire?.ended).flatMap((row) => decodeSharedLocationEnded(row) ?? []) },
+  };
+}
+
+export async function loadSharedLocations(deps: SharedLocationDeps & { readonly bbox: GeoBbox; readonly signal?: AbortSignal }): Promise<ApiResult<readonly SharedLocation[]>> {
+  const result = await loadSharedLocationsServed(deps);
+  return result.ok ? { ok: true, data: result.data.items } : result;
+}
+
+export type SharedLocationRequestOutcome = 'sent' | 'too-soon' | 'forbidden' | 'offline' | 'failed';
+
+/**
+ * « Redemander » (un partage fini) et « Prolonger » (un partage en cours) : une demande adressée à l'émetteur
+ * (`POST /relations/:userId/location/request`, #19202). Une par paire et par fenêtre : trop tôt se dit.
+ */
+export async function requestSharedLocation({ deps, userId, kind }: { readonly deps: SharedLocationDeps; readonly userId: string; readonly kind: SharedLocationRequestKind }): Promise<SharedLocationRequestOutcome> {
+  if (__FIXTURES__ && deps.source === 'fixtures') return 'sent';
+  const result = await deps.transport.request<unknown>({ method: 'POST', path: relationsEndpoints.byUserIdLocationRequest(userId), body: { kind } });
+  if (result.ok) return 'sent';
+  if (result.status === 429) return 'too-soon';
+  if (result.status === 403) return 'forbidden';
+  return result.status === 0 ? 'offline' : 'failed';
 }
 
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
@@ -128,15 +167,16 @@ export async function loadOwnSharedLocation(deps: SharedLocationDeps): Promise<S
 export const SHARED_LOCATIONS_QUERY_KEY = [HORS_DISQUE_PREFIXE, 'relations', 'locations'] as const;
 
 /** Un rattrapage dit SON emprise et l'instant (horloge locale) où il est parti : il fait foi dans cette emprise, à cet instant. */
-export type SharedLocationsSnapshot = { readonly items: readonly SharedLocation[]; readonly bbox: GeoBbox; readonly requestedAt: number };
+export type SharedLocationsSnapshot = { readonly items: readonly SharedLocation[]; readonly ended: readonly SharedLocationEndedItem[]; readonly bbox: GeoBbox; readonly requestedAt: number };
 
-export function sharedLocationsQueryOptions(deps: SharedLocationDeps, bbox: GeoBbox) {
+/** `includeEnded` : le rattrapage du monde de la carte unifiée demande aussi les partages finis (le rail les estompe). */
+export function sharedLocationsQueryOptions(deps: SharedLocationDeps, bbox: GeoBbox, options: { readonly includeEnded?: boolean } = {}) {
   return {
-    queryKey: [...SHARED_LOCATIONS_QUERY_KEY, bboxQuery(bbox)] as const,
+    queryKey: [...SHARED_LOCATIONS_QUERY_KEY, bboxQuery(bbox), options.includeEnded === true ? 'ended' : 'live'] as const,
     queryFn: async ({ signal }: { readonly signal?: AbortSignal }): Promise<SharedLocationsSnapshot> => {
       const requestedAt = Date.now();
-      const items = unwrap(await loadSharedLocations({ ...deps, bbox, ...(signal === undefined ? {} : { signal }) }));
-      return { items, bbox, requestedAt };
+      const served = unwrap(await loadSharedLocationsServed({ ...deps, bbox, ...(options.includeEnded === true ? { includeEnded: true } : {}), ...(signal === undefined ? {} : { signal }) }));
+      return { ...served, bbox, requestedAt };
     },
   };
 }

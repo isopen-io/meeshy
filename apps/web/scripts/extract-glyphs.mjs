@@ -1338,7 +1338,24 @@ emit({
  * | fond satellite (`globe.europe.africa.fill`) | `globe-hemisphere-west` |
  * | ma position (`location.fill`) | `navigation-arrow` |
  */
-const UNIFIED_MAP = ['dots-nine', 'map-pin', 'list-bullets', 'map-trifold', 'globe-hemisphere-west', 'navigation-arrow'];
+const UNIFIED_MAP = [
+  'dots-nine',
+  'map-pin',
+  'list-bullets',
+  'map-trifold',
+  'globe-hemisphere-west',
+  'navigation-arrow',
+  // La fiche d'une personne (#22652) : écrire (`bubble.left`), talkie (`dot.radiowaves`), Bring, ⋯, temps restant, déplacements.
+  'chat-circle',
+  'broadcast',
+  'bell-ringing',
+  'dots-three',
+  'hourglass',
+  'person-simple-walk',
+  'person-simple-run',
+  'bicycle',
+  'car',
+];
 
 emit({
   ids: UNIFIED_MAP,

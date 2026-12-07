@@ -6,7 +6,7 @@ import { createStore } from 'zustand/vanilla';
 import { apiDeps } from '@/lib/api/deps';
 import { publicProfileQueryOptions, type PublicProfileView } from '@/lib/api/public-profile';
 import { appQueryClient } from '@/lib/api/query-client';
-import { sharedLocationsQueryOptions, type SharedLocationDeps } from '@/lib/api/shared-locations';
+import { requestSharedLocation, sharedLocationsQueryOptions, type SharedLocationDeps } from '@/lib/api/shared-locations';
 import { profileCircleQueryOptions } from '@/lib/api/profile-circle';
 import { sessionStore } from '@/lib/api/session';
 import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
@@ -24,7 +24,9 @@ import type { NearbyDeps } from '@/lib/api/nearby-publications';
 import { statusMoodsQueryOptions } from '@/lib/api/stories';
 import { publicationHref, showsDensity, zoneAt, type MapPublication, type MapZone } from '@/lib/map/publications';
 import { createMapPreferences, type MapPreferencesStore } from '@/lib/map/unified-map-preferences';
-import { layerOpacities, mapNotices, viewersCount, type UnifiedMapFocus } from '@/lib/map/unified-map-rules';
+import { layerOpacities, mapNotices, railExpanded, railNeighbor, railOrder, viewersCount, type RailDirection, type UnifiedMapFocus, type UnifiedMapTouch } from '@/lib/map/unified-map-rules';
+import { railEntries } from '@/lib/map/unified-map-people';
+import { sharedLocationDistanceMeters } from '@/lib/shared-locations/shared-location-sending';
 import type { OwnLastPosition } from '@/lib/shared-locations/own-last-position';
 import { selfViewersOf, shareCandidates, SHARE_CANDIDATE_FLOOR, type ShareCandidate, type SharingPerson } from '@/lib/shared-locations/share-candidates';
 import { EMPTY_ROSTER } from '@/lib/shared-locations/shared-location-roster';
@@ -38,7 +40,6 @@ import { sharedLocationsStore, type SharedLocationsStoreApi } from '@/lib/shared
 import { SHARED_LOCATIONS_WORLD as WORLD, useSharedLocationsUpkeep } from '@/lib/shared-locations/use-shared-locations-upkeep';
 import { initialsOf } from '@/lib/view/conversation';
 
-import { SharedLocationCard } from './shared-location-card';
 import { SharedLocationsMapView, type SharedLocationPerson } from './shared-locations-map-view';
 import { bboxOfQuery, DEFAULT_SIZE, focusOn, personOfProfile, timeFormatter, useCalm, useMeasuredSize } from './shared-locations-map-support';
 import { useSharedLocationsMapTalkie } from './shared-locations-map-talkie';
@@ -50,6 +51,11 @@ import { MapZoneSheet } from './map-zone-sheet';
 import { MapSelfPin, useMapPublications, useOwnPosition } from './shared-locations-map-layers';
 import { UnifiedMapFloatingButtons, UnifiedMapTopChrome } from './unified-map-chrome';
 import { useUnifiedMapChoices } from './use-unified-map-choices';
+import { ThreadHeaderNotice, useTransientNotice } from './thread-header-notice';
+import { UnifiedMapCardRow } from './unified-map-card-row';
+import { cardHandlers, requestNotice, UnifiedMapBringFlow, UnifiedMapHostedCard } from './unified-map-people';
+import { UnifiedMapRail } from './unified-map-rail';
+import { rowText } from './shared-locations-map-view';
 
 /**
  * **LA CARTE UNIFIÉE, SON HÔTE** (#16984, #22651, iso `UnifiedMapStageView` d'iOS) — l'état de la carte plein écran et
@@ -83,7 +89,7 @@ const SELF_ZOOM = 14;
 const PLACE_ZOOM = 14;
 
 /** Qui la feuille de partage propose : tout le monde (ceux qui me voient, sinon la carte, sinon mes cercles) ou une personne. */
-type ShareSheetRequest = { readonly kind: 'all' } | { readonly kind: 'one'; readonly userId: string };
+type ShareSheetRequest = { readonly kind: 'all' } | { readonly kind: 'one'; readonly userId: string } | { readonly kind: 'person'; readonly userId: string };
 
 /** Hors session : aucun partage, un magasin immobile. */
 const NO_SHARING = createStore<SharedLocationSharingState>(() => ({ roster: EMPTY_ROSTER, busy: false }));
@@ -154,8 +160,9 @@ export function SharedLocationsMap({
   );
   const placed = useRef(initialView !== undefined || at != null || locations.length > 0);
   const [selected, setSelected] = useState<string | null>(focusUserId ?? null);
-  const [cardOpen, setCardOpen] = useState(focusUserId !== undefined);
-  const [listFolded, setListFolded] = useState(false);
+  const [endedIds, setEndedIds] = useState<readonly string[]>([]);
+  const [bringTarget, setBringTarget] = useState<string | null>(null);
+  const [notice, announce] = useTransientNotice();
   const [caughtUp, setCaughtUp] = useState(false);
   const [preferenceStore] = useState<MapPreferencesStore>(() => preferences ?? createMapPreferences());
   const choices = useUnifiedMapChoices({ initialFocus: initialFocus ?? (at != null ? 'publications' : 'friends'), preferences: preferenceStore });
@@ -167,7 +174,7 @@ export function SharedLocationsMap({
   /* « Partager la mienne » : le verdict de la PAIRE, servi par la passerelle — jamais supposé de ce que l'autre me partage
      (les cercles sont dirigés). Sans verdict lisible, rien n'est offert ; un partage déjà en cours reste modifiable. */
   const circle = useQuery(
-    { ...profileCircleQueryOptions({ ...deps, handle: selected ?? '', viewerId: viewer ?? '' }), enabled: selected !== null && viewer !== null && cardOpen },
+    { ...profileCircleQueryOptions({ ...deps, handle: selected ?? '', viewerId: viewer ?? '' }), enabled: selected !== null && viewer !== null },
     appQueryClient,
   );
   const shareOffered = rowOffered(relationActionsOf(circle.data ?? null), 'location', false);
@@ -208,17 +215,18 @@ export function SharedLocationsMap({
       placed.current = true;
       setView({ center: own.position, zoom: SELF_ZOOM });
       setSelfOpen(true);
-      setCardOpen(false);
+      setSelected(null);
     }
     setShareSheet({ kind: 'all' });
   }, [openSharing, own.settled, own.position]);
 
   const calmQuery = useCalm(bboxQuery(viewBbox({ ...view, ...size })), REQUEST_CALM_MS);
   const bbox = caughtUp ? bboxOfQuery(calmQuery) : WORLD;
-  const caught = useQuery({ ...sharedLocationsQueryOptions(deps, bbox), staleTime: 15_000, refetchOnMount: 'always' }, appQueryClient);
+  const caught = useQuery({ ...sharedLocationsQueryOptions(deps, bbox, { includeEnded: !caughtUp }), staleTime: 15_000, refetchOnMount: 'always' }, appQueryClient);
   useEffect(() => {
     if (caught.data === undefined) return;
     store.getState().merge(caught.data.items, { bbox: caught.data.bbox, requestedAt: caught.data.requestedAt });
+    if (bboxQuery(caught.data.bbox) === bboxQuery(WORLD)) setEndedIds(caught.data.ended.map((item) => item.userId));
     /* Un monde servi par le cache d'une visite précédente ne suffit pas : on attend celui de CETTE ouverture. */
     if (caught.isFetchedAfterMount && bboxQuery(caught.data.bbox) === bboxQuery(WORLD)) setCaughtUp(true);
   }, [caught.data, caught.isFetchedAfterMount, store]);
@@ -265,6 +273,11 @@ export function SharedLocationsMap({
   });
   const candidatesOf = (request: ShareSheetRequest): readonly ShareCandidate[] => {
     if (request.kind === 'one') return viewers.filter((row) => row.userId === request.userId).map(asCandidate);
+    if (request.kind === 'person') {
+      const person = personOf(request.userId);
+      const circleOfPerson = levelOf(request.userId);
+      return [asCandidate({ userId: request.userId, name: person.name, avatar: person.avatar, ...(circleOfPerson === undefined ? {} : { circle: circleOfPerson }) })];
+    }
     const seeingMe = viewers.map(asCandidate);
     const onMap = locations.flatMap((location) => {
       const person = sharingPersonOf(location.userId);
@@ -278,13 +291,31 @@ export function SharedLocationsMap({
   };
   const openSelf = (): void => {
     setSelfOpen(true);
-    setCardOpen(false);
+    setSelected(null);
     if (myPosition !== null) setView((current) => ({ ...current, center: myPosition }));
   };
-  const deselect = (): void => {
-    setSelected(null);
-    setCardOpen(false);
+  const deselect = (): void => setSelected(null);
+  /** Choisir une personne (épingle, rail, fiche arrêtée, ↑/↓) : sa fiche monte, le focus passe côté amis, la carte vient sur elle. */
+  const choose = (userId: string, touch: UnifiedMapTouch): void => {
+    choices.touched(touch);
+    setSelected(userId);
+    setSelfOpen(false);
+    const location = byUser[userId];
+    if (location !== undefined) setView((current) => ({ ...current, center: { latitude: location.latitude, longitude: location.longitude } }));
   };
+  const rail = railOrder({
+    people: locations.map((location) => ({ id: location.userId, circle: levelOf(location.userId), distanceMeters: myPosition === null ? null : sharedLocationDistanceMeters(myPosition, location) })),
+    names: Object.fromEntries(locations.map((location) => [location.userId, personOf(location.userId).name ?? location.userId])),
+  });
+  const step = (direction: RailDirection): void => {
+    const neighbor = railNeighbor({ selected, rail, direction });
+    if (neighbor !== null) choose(neighbor, 'rail');
+  };
+  const reask = (userId: string): void => {
+    void requestSharedLocation({ deps, userId, kind: 'reask' }).then((outcome) => announce(requestNotice(language, outcome, personOf(userId).name ?? someone)));
+  };
+  const entries = railEntries({ rail, ended: endedIds, selected });
+  const personLocated = selected !== null && byUser[selected] !== undefined;
   const locateMe = (): void => {
     void engine.locate().then((outcome) => {
       if (!outcome.ok) {
@@ -308,28 +339,48 @@ export function SharedLocationsMap({
   };
   const opacities = layerOpacities({ focus: choices.focus, locatedPeople: locations.length });
   const notices = mapNotices({ offline: !online, peopleFailed: status === 'failed', publicationsFailed: nearby.failed, locationRefused });
-  const personDetail =
-    selected !== null && !cardOpen && byUser[selected] !== undefined ? (
-      <button
-        type="button"
-        data-shared-location-recall={selected}
-        onClick={() => setCardOpen(true)}
-        className="min-h-[44px] justify-self-start rounded-card px-4 font-semibold transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ backgroundColor: 'var(--color-panel)', color: 'var(--color-brand)', border: '1px solid var(--color-border)' }}
-      >
-        {translateCircles(language, 'positions.card.show', { name: personOf(selected).name ?? someone })}
-      </button>
-    ) : selected !== null && cardOpen && (status === 'ready' || byUser[selected] !== undefined) ? (
-      <SharedLocationCard
-        language={language}
-        userId={selected}
-        name={personOf(selected).name ?? someone}
-        location={byUser[selected]}
-        shareOffered={shareOffered}
-        {...(sharing === undefined ? {} : { sharing })}
-        onClose={() => setCardOpen(false)}
-      />
-    ) : null;
+  const cards = personLocated ? (
+    <UnifiedMapCardRow
+      rail={rail}
+      selectedId={selected}
+      width={size.width}
+      onSettle={(userId) => choose(userId, 'rail')}
+      renderCard={(userId) => {
+        const location = byUser[userId];
+        if (location === undefined) return null;
+        const person = personOf(userId);
+        const name = person.name ?? someone;
+        return (
+          <UnifiedMapHostedCard
+            language={language}
+            location={location}
+            name={name}
+            avatar={person.avatar}
+            circle={levelOf(userId)}
+            me={myPosition}
+            offline={!online}
+            shareOffered={userId === selected && shareOffered}
+            ringRef={profileOf(userId)?.profile.decor?.avatarRing ?? null}
+            now={Date.now()}
+            handlers={cardHandlers({
+              language,
+              location,
+              name,
+              avatar: person.avatar,
+              deps,
+              talkie: mapTalkie.talkie,
+              announce,
+              onBring: () => setBringTarget(userId),
+              onShareMine: () => setShareSheet({ kind: 'person', userId }),
+              onAuthorizeLocation: locateMe,
+              onStep: step,
+              onDismiss: deselect,
+            })}
+          />
+        );
+      }}
+    />
+  ) : null;
   const bottom = selfOpen ? (
     <MapSelfCard
       language={language}
@@ -340,10 +391,12 @@ export function SharedLocationsMap({
       onSettings={() => setSettingsOpen(true)}
       onClose={() => setSelfOpen(false)}
     />
+  ) : personLocated && choices.focus === 'friends' ? (
+    cards
   ) : choices.mode === 'list' && nearby.rows.length > 0 ? (
     <MapPublicationsList language={language} rows={nearby.rows} preferredLanguages={readerLanguages} onOpen={openPublication} />
   ) : (
-    personDetail
+    cards
   );
   return (
     <div ref={measured.ref} className="relative h-full w-full">
@@ -358,14 +411,32 @@ export function SharedLocationsMap({
         onPan={(dx, dy) => setView((current) => panView({ ...current, ...size }, dx, dy))}
         selectedUserId={selected}
         talkie={mapTalkie.talkie}
-        onSelect={(userId) => {
-          choices.touched('person');
-          setSelected(userId);
-          setCardOpen(true);
-          setSelfOpen(false);
-        }}
-        listFolded={listFolded}
-        onToggleList={() => setListFolded((folded) => !folded)}
+        onSelect={(userId) => choose(userId, 'person')}
+        rail={
+          entries.length > 1 ? (
+            <UnifiedMapRail
+              language={language}
+              expanded={railExpanded(choices.focus)}
+              entries={entries}
+              faceOf={(userId) => {
+                const person = personOf(userId);
+                const location = byUser[userId];
+                return {
+                  name: person.name ?? someone,
+                  avatar: person.avatar,
+                  presence: person.presence,
+                  ringRef: profileOf(userId)?.profile.decor?.avatarRing ?? null,
+                  ...(location === undefined ? {} : { spoken: rowText({ language, location, person, formatTime: timeFormatter(language) }) }),
+                };
+              }}
+              me={{ name: me?.displayName ?? me?.username ?? translateCircles(language, 'map.self.title'), avatar: me?.avatar ?? undefined, presence: undefined }}
+              onMe={openSelf}
+              onPerson={(userId) => choose(userId, 'rail')}
+              onEnded={reask}
+              onExpand={() => choices.touched('rail')}
+            />
+          ) : null
+        }
         peopleOpacity={opacities.people}
         mapStyle={choices.style}
         layers={
@@ -433,6 +504,8 @@ export function SharedLocationsMap({
       {shareSheet === null ? null : <MapShareSheet language={language} candidates={candidatesOf(shareSheet)} faceOf={faceOf} {...(sharing === undefined ? {} : { sharing })} onClose={() => setShareSheet(null)} />}
       {zone === null ? null : <MapZoneSheet language={language} zone={zone} deps={aroundDeps} preferredLanguages={readerLanguages} onOpen={openPublication} onClose={() => setZone(null)} />}
       {settingsOpen ? <MapSelfSettingsSheet language={language} onClose={() => setSettingsOpen(false)} /> : null}
+      {bringTarget === null ? null : <UnifiedMapBringFlow language={language} personId={bringTarget} name={personOf(bringTarget).name ?? someone} onNotice={announce} onDone={() => setBringTarget(null)} />}
+      {notice === null ? null : <ThreadHeaderNotice text={notice} marker="map" />}
     </div>
   );
 }
