@@ -139,6 +139,7 @@ const map = (props: {
   readonly storage?: SafeStorage;
   readonly people?: readonly SharedLocation[];
   readonly engine?: LocationEngine;
+  readonly deps?: ReturnType<typeof quietDeps>;
 }) => (
   <SharedLocationsMap
     language="fr"
@@ -149,7 +150,7 @@ const map = (props: {
     })()}
     preferences={createMapPreferences(props.storage ?? memoryStorage())}
     {...(props.engine === undefined ? {} : { locationEngine: props.engine })}
-    deps={quietDeps(props.people ?? [])}
+    deps={props.deps ?? quietDeps(props.people ?? [])}
     aroundDeps={props.around ?? aroundDeps().deps}
     watch={() => () => undefined}
     initialView={props.view ?? near}
@@ -471,5 +472,44 @@ describe('la carte unifiée : focus, filtre, fond et ma position (#22651)', () =
     await settle();
     expect(node.querySelector('[data-unified-map-notice="locationRefused"]')).not.toBeNull();
     expect(node.querySelector('[data-unified-map-button="locate"]')?.getAttribute('aria-label')).toBe('Ma position, accès non autorisé');
+  });
+});
+
+describe('le rail des personnes (#22652)', () => {
+  test('sans personne localisée, ni rail ni fiche : la carte, sa densité et ses publications (#21420)', async () => {
+    const node = await mount(map({}));
+    await settle();
+    expect(node.querySelector('[data-unified-map-rail]')).toBeNull();
+    expect(node.querySelector('[data-unified-map-cards]')).toBeNull();
+  });
+
+  test('une personne localisée : le rail la montre après moi ; la toucher ouvre sa fiche et passe côté amis', async () => {
+    const node = await mount(map({ people: [located('u-awa')] }));
+    await settle();
+    expect([...node.querySelectorAll('[data-unified-map-rail-entry]')].map((entry) => entry.getAttribute('data-kind'))).toEqual(['me', 'person']);
+    await click(node.querySelector('[data-unified-map-rail-entry="u-awa"]'));
+    await settle();
+    expect(node.querySelector('[data-unified-map-card="u-awa"]')).not.toBeNull();
+  });
+
+  test('un partage fini paraît estompé dans le rail, et le toucher redemande sa position', async () => {
+    const requests: HttpRequest[] = [];
+    const ENDED = 'e'.repeat(24);
+    const answer = (request: HttpRequest) => {
+      requests.push(request);
+      if (request.path.includes('/location/request')) return { ok: true, status: 200, data: { requested: true } };
+      return { ok: true, status: 200, data: { items: [located('u-awa')], ended: [{ userId: ENDED, endedAt: new Date().toISOString(), circle: 'FRIEND' }] } };
+    };
+    const transport = (async (request: HttpRequest) => answer(request)) as unknown as HttpTransport;
+    transport.request = (async (request: HttpRequest) => answer(request)) as HttpTransport['request'];
+    const node = await mount(map({ people: [located('u-awa')], deps: { source: 'gateway', transport } }));
+    await settle();
+    const ended = node.querySelector(`[data-unified-map-rail-entry="${ENDED}"]`);
+    expect(ended?.getAttribute('data-kind')).toBe('ended');
+    await click(ended);
+    await settle();
+    const asked = requests.find((request) => request.path.includes('/location/request'));
+    expect(asked?.path).toBe(`/api/v1/relations/${ENDED}/location/request`);
+    expect(asked?.body).toEqual({ kind: 'reask' });
   });
 });
