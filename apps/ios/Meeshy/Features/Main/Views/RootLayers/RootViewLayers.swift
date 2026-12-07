@@ -189,7 +189,7 @@ struct RootStoryDoorsLayer: ViewModifier {
             // partage ; `ShareComposeHandoffConsumer` la balaie à chaque réveil.
             .shareComposeCover(
                 consumer: ShareComposeHandoffConsumer.shared,
-                storyViewModel: storyViewModel
+                storyViewModel: storyViewModel, router: router
             )
     }
 }

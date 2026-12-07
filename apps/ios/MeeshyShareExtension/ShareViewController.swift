@@ -156,17 +156,25 @@ final class ShareViewController: UIViewController {
         openApp(fiche.openURL)
     }
 
-    /// **Le RACCOURCI, jamais le chemin.** `extensionContext.open` peut échouer
-    /// sans un mot ; ce qui doit arriver est déjà sur le disque. On ferme la
-    /// feuille dans les deux cas.
+    /// **Le RACCOURCI, jamais le chemin.** L'ouverture peut échouer sans un
+    /// mot ; ce qui doit arriver est déjà sur le disque. On ferme la feuille
+    /// dans les deux cas.
+    ///
+    /// L'application d'abord, par la chaîne des répondeurs (#22724) :
+    /// `extensionContext.open` n'ouvre rien depuis une extension de partage, il
+    /// ne reste qu'en repli.
     private func openApp(_ url: URL?) {
-        guard let contexte = extensionContext, let target = url ?? URL(string: "meeshy://") else {
+        guard let target = url ?? URL(string: "meeshy://") else {
             finish()
             return
         }
-        contexte.open(target) { [weak self] _ in
-            Task { @MainActor in self?.finish() }
+        let close: @Sendable (Bool) -> Void = { [weak self] _ in Task { @MainActor in self?.finish() } }
+        if ShareAppOpener.open(target, from: self, completion: close) { return }
+        guard let contexte = extensionContext else {
+            finish()
+            return
         }
+        contexte.open(target, completionHandler: close)
     }
 
     // MARK: - Enregistrer (#22723)
