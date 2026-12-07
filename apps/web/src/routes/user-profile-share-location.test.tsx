@@ -111,6 +111,25 @@ describe('la ligne branchée', () => {
     expect(host.querySelector<HTMLButtonElement>('[data-share-location]')).not.toBeNull();
   });
 
+  test('un partage parti entre dans les récents de la feuille de la carte ; un refus n’y entre pas (#22735)', async () => {
+    const { center } = makeCenter();
+    const noted: (readonly string[])[] = [];
+    const recents = { read: () => [], note: (sharedWith: readonly string[]) => void noted.push(sharedWith) };
+    const shareFrom = async (sharing: SharedLocationSharingCenter) => {
+      const host = await mount(<ProfileShareLocationRow language="fr" person={ADA} offered onNotice={noop} center={sharing} recents={recents} />);
+      await settle();
+      await click(host.querySelector<HTMLButtonElement>('[data-share-location]'));
+      await settle();
+      await click(document.querySelector<HTMLButtonElement>('[data-share-location-confirm]'));
+      await settle();
+    };
+    await shareFrom({ ...center, share: async () => 'location-denied' as const });
+    expect(noted).toEqual([]);
+    unmountAll();
+    await shareFrom(center);
+    expect(noted).toEqual([[ADA_ID]]);
+  });
+
   test('un partage en cours garde la ligne même descendu sous Ami', async () => {
     const { center } = makeCenter();
     await center.share({ userId: ADA_ID, precision: 'exact', durationMinutes: 480 });

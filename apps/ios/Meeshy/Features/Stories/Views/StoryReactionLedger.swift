@@ -65,3 +65,17 @@ final class StoryReactionLedger: ObservableObject {
         }
     }
 }
+
+/// What the served story says of its reactions: the count AND this viewer's own
+/// emojis (#22630). The reader re-seeds its ledger whenever EITHER changes —
+/// a served story that only recognises my like, count unchanged, must still
+/// light the heart.
+nonisolated struct StoryServedReactions: Equatable, Sendable {
+    let count: Int
+    let userReactions: [String]
+
+    init(_ story: StoryItem?) {
+        count = story?.reactionCount ?? 0
+        userReactions = story?.currentUserReactions ?? []
+    }
+}

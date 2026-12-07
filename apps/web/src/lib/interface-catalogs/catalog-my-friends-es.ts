@@ -25,7 +25,6 @@ const es = {
   'myFriends.menu.block': 'Bloquear',
   'myFriends.block.title': '¿Bloquear a {name}?',
   'myFriends.block.body': 'Esta persona ya no podrá escribirte.',
-  'myFriends.door.flame': ', una llama que mantener hoy',
 } satisfies MyFriendsCatalog;
 
 export default es;

@@ -275,6 +275,29 @@ final class AttachmentSendRunnerTests: XCTestCase {
         XCTAssertTrue(fx.host.sent.isEmpty)
     }
 
+    func test_run_offline_kernelPiece_failsItsBubbleWithTheReason_andNeverEntersTheOutbox() async {
+        let fx = makeSUT(online: false)
+        var kernel = send("t1", attachmentIds: ["k"])
+        kernel.carriesKernelPiece = true
+        let batch = makeBatch(sends: [kernel, send("t2", attachmentIds: ["b"])])
+
+        await fx.runner.run(batch)
+
+        XCTAssertEqual(Array(fx.journal.entries.prefix(2)), ["markFailed:t1:\(KernelPieceCopy.onlineOnly)", "enqueueOffline:t2"])
+    }
+
+    func test_run_onlineFailure_kernelPiece_isNeverRequeued() async {
+        let fx = makeSUT()
+        fx.uploader.failures["t1"] = UploadBoom()
+        var kernel = send("t1", attachmentIds: ["k"])
+        kernel.carriesKernelPiece = true
+
+        await fx.runner.run(makeBatch(sends: [kernel]))
+
+        XCTAssertFalse(fx.journal.entries.contains("requeue:t1"))
+        XCTAssertTrue(fx.journal.entries.contains("markFailed:t1:\(KernelPieceCopy.onlineOnly)"))
+    }
+
     func test_run_rereadsTheNetworkForEachGroup() async {
         let fx = makeSUT(online: false)
         fx.queue.onEnqueueOffline = { fx.network.isOnline = true }

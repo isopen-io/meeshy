@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friends_attention_level_request">, una richiesta per la cerchia %1$s</string>
+    <string name="friends_attention_level_eligible">, la cerchia %1$s può essere proposta</string>
+    <string name="friends_attention_friend_request">, una richiesta di amicizia</string>
+    <string name="friends_attention_acquaintance">, una nuova conoscenza</string>
+</resources>
