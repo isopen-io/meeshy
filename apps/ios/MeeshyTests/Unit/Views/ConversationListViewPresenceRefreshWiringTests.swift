@@ -112,6 +112,7 @@ final class LivePresenceRepaintGuardTests: XCTestCase {
         "Features/Stories/Views/StoryTrayView+RingCell.swift": "cellule Equatable — ses hôtes la montent sous LivePresence",
         "Features/Main/Components/MessageDetail/MessageViewsMemberPresence.swift": "règle sans vue — ses deux hôtes lisent sous LivePresence",
         "Features/Main/Views/ConversationListView+Overlays.swift": "extension de ConversationListView, qui observe presencePulse",
+        "Features/Main/Views/ConversationListView+RowBuilder.swift": "extension de ConversationListView, qui observe presencePulse",
         "Features/Main/Views/ConversationView.swift": "headerPresenceState — l'en-tête replié relit la carte (livePresenceState) ; la barre de frappe, transitoire, reste à convertir (suivi #11412)",
         "Features/Main/Views/ConversationView+ReaderLayers.swift": "fil de messages — repeint par MessageListViewController (refreshSignal)",
         "Features/Main/Views/MessageListViewController+MessageCellInputs.swift": "fil de messages — repeint par MessageListViewController (refreshSignal)",
