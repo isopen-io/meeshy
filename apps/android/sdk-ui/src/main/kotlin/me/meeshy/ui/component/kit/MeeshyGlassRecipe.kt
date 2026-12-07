@@ -8,8 +8,8 @@ import me.meeshy.ui.component.chrome.LiquidGlassRecipe
 /**
  * La matière d'un verre. Elle se déduit de l'appareil et ne se passe jamais : [MeeshyGlassMaterial.resolve] est interne.
  *
- * Android n'a pas de Liquid Glass du système (il n'existe que sous iOS 26) : le verre est toujours DESSINÉ, et cède la
- * place au fond plein sous « réduire la transparence » (le texte à contraste élevé du système).
+ * Android n'a pas de Liquid Glass du système (il n'existe que sous iOS 26) : le verre est DESSINÉ, et cède la place au
+ * fond plein sous « réduire la transparence » (le texte à contraste élevé du système) et avant l'API 31, faute de flou.
  */
 public enum class MeeshyGlassMaterial {
     /** Le verre dessiné : flou du fond enregistré, remplissage du ton, reflet, liseré, ombre. */
