@@ -1,0 +1,186 @@
+import Foundation
+import MeeshySDK
+
+/// **La graine du panneau d'ajout** (#22700, planche `panneau-d-ajout-vue-finale`,
+/// décision 6) : ce qu'un hôte déclare au panneau, sous la barre
+/// comme en feuille. UN composant, deux montages, une graine par hôte.
+///
+/// Elle dit ce que l'hôte ACCEPTE (des genres, pas des boutons), où va le choix,
+/// combien on en prend, et sur quel onglet le panneau s'ouvre. Les onglets
+/// servis s'en déduisent par une loi (`offeredTabs`) ; l'offre de la barre
+/// (`ComposerAttachmentOffer`) en est une projection. Ce que l'hôte n'a pas
+/// encore câblé reste absent : le montage croise la graine et ses portes.
+nonisolated struct ComposerAddPanelSeed: Equatable, Sendable {
+
+    /// Où part ce qu'on choisit.
+    enum Destination: Equatable, Sendable {
+        /// Envoyer dans une conversation : rejoint la zone d'attachement.
+        case conversation
+        /// Poser sur une scène (story, réel) : « Poser (n) ».
+        case scene
+        /// Joindre à une publication.
+        case publication
+        /// Joindre à un commentaire.
+        case comment
+    }
+
+    /// Combien on en prend, au plus.
+    enum Selection: Equatable, Sendable {
+        case single
+        case multiple(limit: Int)
+
+        var limit: Int {
+            switch self {
+            case .single: return 1
+            case .multiple(let limit): return limit
+            }
+        }
+    }
+
+    /// Un genre de chose qu'on crée ou qu'on ajoute.
+    enum Kind: String, Hashable, CaseIterable, Sendable {
+        case publication
+        case emoji
+        case sticker
+        case photo
+        case video
+        case audio
+        case document
+        case poll
+        case contact
+        case location
+        case meeshy
+        case kernel
+    }
+
+    var destination: Destination
+    var accepts: Set<Kind>
+    var initialTab: ComposerDrawerTab?
+    /// Le filtre posé à l'ouverture d'un onglet (identifiant de puce).
+    var initialFilters: [ComposerDrawerTab: String] = [:]
+    var selection: Selection
+    var isGuest = false
+    var isEndToEnd = false
+
+    // MARK: - La loi des onglets
+
+    /// Les genres qui survivent aux règles de la conversation : chiffrée de bout
+    /// en bout, l'emoji seul ; invité, ni sondage ni espace Meeshy (loi 3).
+    var servedKinds: Set<Kind> {
+        if isEndToEnd { return accepts.intersection([.emoji]) }
+        if isGuest { return accepts.subtracting([.poll, .meeshy, .kernel, .publication]) }
+        return accepts
+    }
+
+    /// Les onglets que la graine offre, dans l'ordre de la planche.
+    var offeredTabs: [ComposerDrawerTab] {
+        ComposerDrawerTabs.tabs(offer: offer)
+    }
+
+    /// L'onglet d'ouverture : celui que l'hôte demande s'il est servi, sinon le premier servi.
+    func openingTab(among tabs: [ComposerDrawerTab]) -> ComposerDrawerTab? {
+        guard let initialTab, tabs.contains(initialTab) else { return tabs.first }
+        return initialTab
+    }
+
+    /// **L'offre de la barre, projetée de la graine.**
+    var offer: ComposerAttachmentOffer {
+        let kinds = servedKinds
+        let visual = !kinds.isDisjoint(with: [.photo, .video])
+        return ComposerAttachmentOffer(
+            photoLibrary: visual,
+            recentMediaStrip: visual,
+            file: !kinds.isDisjoint(with: [.document, .audio]),
+            sources: !kinds.isDisjoint(with: [.meeshy, .kernel, .publication]),
+            contact: kinds.contains(.contact),
+            poll: kinds.contains(.poll),
+            location: kinds.contains(.location),
+            emoji: kinds.contains(.emoji),
+            sticker: kinds.contains(.sticker)
+        )
+    }
+}
+
+// MARK: - Une graine par hôte
+
+nonisolated extension ComposerAddPanelSeed {
+
+    /// Tout ce qu'un compte peut ajouter dans une conversation ouverte.
+    static let conversationKinds: Set<Kind> = Set(Kind.allCases)
+
+    /// Ce qu'une scène sait recevoir : pas de sondage tant qu'elle ne sait pas
+    /// le poser, ni contact ni position par le panneau (écran C1).
+    static let sceneKinds: Set<Kind> = [.photo, .video, .audio, .document, .sticker, .emoji, .meeshy, .kernel, .publication]
+
+    /// **La conversation** : ses genres lus des lois de ses pièces. `allowance`
+    /// est déjà scellée par le refus de bout en bout ; une conversation chiffrée
+    /// ne garde que l'emoji.
+    static func conversation(allowance: GuestAttachmentAllowance,
+                             endToEndRefusal: EndToEndSendRefusal?,
+                             isGuest: Bool) -> ComposerAddPanelSeed {
+        var kinds: Set<Kind> = [.emoji]
+        if allowance.offersVisualMedia { kinds.formUnion([.photo, .video, .sticker]) }
+        if allowance.offersFiles { kinds.formUnion([.document, .audio]) }
+        if ConversationFileDoor.offersSources(allowance: allowance, isGuest: isGuest) {
+            kinds.formUnion([.meeshy, .kernel, .publication])
+        }
+        if allowance.offersContactsAndPlaces { kinds.formUnion([.contact, .location]) }
+        if PollComposeDoor.isOffered(allowance: allowance, endToEndRefusal: endToEndRefusal, isGuest: isGuest) {
+            kinds.insert(.poll)
+        }
+        return ComposerAddPanelSeed(destination: .conversation, accepts: kinds, initialTab: .recents,
+                                    selection: .multiple(limit: 10), isGuest: isGuest,
+                                    isEndToEnd: endToEndRefusal != nil)
+    }
+
+    /// **Le commentaire** : médias, fichiers, sticker, position, emoji.
+    static let comment = ComposerAddPanelSeed(
+        destination: .comment, accepts: [.photo, .video, .document, .audio, .sticker, .location, .emoji],
+        initialTab: .recents, selection: .multiple(limit: MAX_POST_MEDIA))
+
+    /// **La réponse à un média** : le texte seul, sans (+).
+    static let mediaReply = ComposerAddPanelSeed(destination: .conversation, accepts: [], initialTab: nil,
+                                                 selection: .single)
+
+    /// **La réponse à une story** : médias, fichiers, position, emoji.
+    static let storyReply = ComposerAddPanelSeed(
+        destination: .conversation, accepts: [.photo, .video, .document, .audio, .location, .emoji],
+        initialTab: .gallery, selection: .multiple(limit: 10))
+
+    /// **La publication** : la scène d'un post, jointe à la publication.
+    static let publication = ComposerAddPanelSeed(destination: .publication, accepts: sceneKinds, initialTab: .gallery,
+                                                  selection: .multiple(limit: MAX_POST_MEDIA))
+
+    /// **Le réel** : la Galerie s'ouvre sur ses vidéos.
+    static let reel = ComposerAddPanelSeed(destination: .scene, accepts: sceneKinds, initialTab: .gallery,
+                                           initialFilters: [.gallery: "videos"], selection: .multiple(limit: 10))
+
+    /// **Une scène** (story) : la feuille « Ajouter à la scène » (écran C1),
+    /// ouverte sur l'onglet que la porte demande.
+    static func scene(opening tab: ComposerDrawerTab = .gallery) -> ComposerAddPanelSeed {
+        ComposerAddPanelSeed(destination: .scene, accepts: sceneKinds, initialTab: tab, selection: .multiple(limit: 10))
+    }
+
+    /// **Sans graine** : l'hôte n'a rien déclaré, ses portes décident seules.
+    static let open = ComposerAddPanelSeed(destination: .conversation, accepts: Set(Kind.allCases), initialTab: nil,
+                                           selection: .multiple(limit: 10))
+}
+
+// MARK: - Croiser la graine et les portes
+
+nonisolated extension ComposerAttachmentOffer {
+    /// Un onglet n'existe que si la graine l'offre ET que l'hôte en a câblé la porte.
+    func served(by wired: ComposerAttachmentOffer) -> ComposerAttachmentOffer {
+        ComposerAttachmentOffer(
+            photoLibrary: photoLibrary && wired.photoLibrary,
+            recentMediaStrip: recentMediaStrip && wired.recentMediaStrip,
+            file: file && wired.file,
+            sources: sources && wired.sources,
+            contact: contact && wired.contact,
+            poll: poll && wired.poll,
+            location: location && wired.location,
+            emoji: emoji && wired.emoji,
+            sticker: sticker && wired.sticker
+        )
+    }
+}

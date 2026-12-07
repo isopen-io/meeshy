@@ -85,6 +85,41 @@ final class KeyboardFirstScrollTests: XCTestCase {
         XCTAssertTrue(gate.chromeMayCollapse)
     }
 
+    /// Retour porteur du 2026-12-07 (point 9) : le défilement franc du fil,
+    /// seul moyen de cacher avec le ⌄, ferme aussi le panneau d'ajout du (+).
+    @MainActor
+    func test_gate_panelOpen_dragTowardOlder_closesThePanelOnce_andCollapsesNothing() {
+        let center = NotificationCenter()
+        var closures = 0
+        let gate = KeyboardFirstScrollGate(notificationCenter: center, dismissKeyboard: {}, closeAddPanel: { closures += 1 })
+        center.post(name: ComposerAddPanelPresence.didChange, object: nil, userInfo: [ComposerAddPanelPresence.isOpenKey: true])
+        gate.gestureBegan(offsetY: 100)
+        gate.noteScroll(offsetY: 140, isTracking: true)
+        gate.noteScroll(offsetY: 200, isTracking: true)
+        XCTAssertEqual(closures, 1, "le panneau se ferme une fois, pas à chaque image")
+        XCTAssertFalse(gate.chromeMayCollapse, "ce premier geste ne replie rien d'autre")
+    }
+
+    @MainActor
+    func test_gate_panelClosed_dragTowardOlder_leavesThePanelAlone() {
+        let center = NotificationCenter()
+        var closures = 0
+        let gate = KeyboardFirstScrollGate(notificationCenter: center, dismissKeyboard: {}, closeAddPanel: { closures += 1 })
+        center.post(name: ComposerAddPanelPresence.didChange, object: nil, userInfo: [ComposerAddPanelPresence.isOpenKey: true])
+        center.post(name: ComposerAddPanelPresence.didChange, object: nil, userInfo: [ComposerAddPanelPresence.isOpenKey: false])
+        gate.gestureBegan(offsetY: 100)
+        gate.noteScroll(offsetY: 200, isTracking: true)
+        XCTAssertEqual(closures, 0)
+        XCTAssertTrue(gate.chromeMayCollapse)
+    }
+
+    /// La barre annonce son panneau et obéit à la fermeture du fil.
+    func test_bar_announcesItsPanel_andClosesItOnTheThreadsRequest() throws {
+        let bar = try normalized("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
+        XCTAssertTrue(bar.contains("ComposerAddPanelPresence.announce(isOpen:"), "le fil doit savoir que le panneau est ouvert")
+        XCTAssertTrue(bar.contains("ComposerAddPanelPresence.close"), "le défilement franc du fil ferme le panneau")
+    }
+
     // MARK: - Structure
 
     private static var iosRoot: URL {
