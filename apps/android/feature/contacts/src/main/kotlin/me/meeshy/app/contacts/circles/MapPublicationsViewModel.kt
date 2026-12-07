@@ -159,8 +159,13 @@ class MapPublicationsViewModel internal constructor(
 
     /** Le mode suivant ; la liste demande les publications du cadre dès qu'on y passe, à toute échelle (#21600). */
     fun cycleMode() {
+        chooseMode(_state.value.mode.next)
+    }
+
+    /** Un mode choisi d'un coup (Ctrl+1/2/3, #22683) : il charge comme le bouton qui fait tourner les modes. */
+    fun chooseMode(mode: MapPublicationMode) {
         val before = _state.value
-        val after = before.copy(mode = before.mode.next)
+        val after = before.copy(mode = mode)
         _state.value = after
         val center = after.center ?: return
         val radiusKm = after.radiusKm ?: return

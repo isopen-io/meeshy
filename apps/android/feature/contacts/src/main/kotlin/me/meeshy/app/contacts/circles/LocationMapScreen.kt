@@ -43,6 +43,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -68,7 +81,9 @@ import me.meeshy.sdk.model.relation.UnifiedMapBanners
 import me.meeshy.sdk.model.relation.UnifiedMapEntry
 import me.meeshy.sdk.model.relation.UnifiedMapViewers
 import me.meeshy.sdk.model.relation.UnifiedMapFocus
+import me.meeshy.sdk.model.relation.UnifiedMapKeys
 import me.meeshy.sdk.model.relation.UnifiedMapLayer
+import me.meeshy.sdk.model.relation.UnifiedMapRail
 import me.meeshy.sdk.model.relation.UnifiedMapPersonTrace
 import me.meeshy.sdk.model.relation.UnifiedMapZonePlacement
 import me.meeshy.sdk.model.relation.UnifiedMapStyle
@@ -206,7 +221,30 @@ internal fun LocationMapScreen(
     var flight by remember { mutableStateOf<LocationMapFlight?>(null) }
     val fly: (GeoPoint) -> Unit = { point -> flight = LocationMapFlight(point, (flight?.token ?: 0) + 1) }
     LaunchedEffect(me.flight) { if (me.flight > 0) me.point?.let(fly) }
-    Box(Modifier.fillMaxSize()) {
+    val stepTo: (UnifiedMapRail.Direction) -> Boolean = { direction ->
+        val people = plan.rail.filter { !it.isMe && !it.isEnded }.map { it.id }
+        val next = UnifiedMapRail.neighbor(selectedId, people, direction)
+        next?.let { id ->
+            touched(UnifiedMapTouch.RAIL)
+            selectedId = id
+            panel = panel.backToCard()
+            pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
+        }
+        next != null
+    }
+    val chooseMode: (MapPublicationMode) -> Unit = { mode ->
+        publications.chooseMode(mode)
+        preferences.publicationMode = mode
+    }
+    val keys = remember { FocusRequester() }
+    LaunchedEffect(keys) { runCatching { keys.requestFocus() } }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onKeyEvent { event -> unifiedMapKey(event, chooseMode, stepTo) }
+            .focusRequester(keys)
+            .focusTarget(),
+    ) {
         SharedTransitionLayout {
             MapStage(
                 pins = pins,
@@ -295,6 +333,7 @@ internal fun LocationMapScreen(
             onReask = viewModel::reask,
             onRetry = { layer -> if (layer == UnifiedMapLayer.PEOPLE) viewModel.retryPeople() else publications.retry() },
             onViewers = { selectedId = null; panel = OwnLocationPanel.SHARE },
+            spoken = PeopleSpokenInputs(updatedAt, me.point, rememberNowMillis()),
         )
         selected?.let { pin -> PrecisionBadge(pin.precision) }
         val shown = panel
@@ -611,6 +650,38 @@ private fun PrecisionBadge(precision: SharedLocationPrecision) {
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
+}
+
+/**
+ * LE CLAVIER PHYSIQUE (#22683), iso `keyCommands` (iOS) : Ctrl+1/2/3 (ou Méta) choisissent l'affichage, ↑ et ↓ la personne
+ * voisine du rail. L'événement remonte de l'élément qui a le focus : un champ de saisie garde ses flèches et ses chiffres,
+ * et une flèche sans voisine à rejoindre reste à la navigation du focus.
+ */
+private fun unifiedMapKey(
+    event: KeyEvent,
+    chooseMode: (MapPublicationMode) -> Unit,
+    stepTo: (UnifiedMapRail.Direction) -> Boolean,
+): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    val commanded = event.isCtrlPressed || event.isMetaPressed
+    val digit = when (event.key) {
+        Key.One, Key.NumPad1 -> 1
+        Key.Two, Key.NumPad2 -> 2
+        Key.Three, Key.NumPad3 -> 3
+        else -> null
+    }
+    val mode = digit?.takeIf { commanded }?.let(UnifiedMapKeys::mode)
+    if (mode != null) {
+        chooseMode(mode)
+        return true
+    }
+    val arrow = when (event.key) {
+        Key.DirectionUp -> UnifiedMapKeys.Arrow.UP
+        Key.DirectionDown -> UnifiedMapKeys.Arrow.DOWN
+        else -> null
+    } ?: return false
+    if (commanded || event.isAltPressed || event.isShiftPressed) return false
+    return stepTo(UnifiedMapKeys.step(arrow))
 }
 
 /** Un vol demandé vers un point ; le jeton fait rejouer un vol vers le même point. */

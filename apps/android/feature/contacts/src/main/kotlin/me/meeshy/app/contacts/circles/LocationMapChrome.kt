@@ -94,6 +94,7 @@ internal fun UnifiedMapChrome(
     onReask: (String) -> Unit,
     onRetry: (UnifiedMapLayer) -> Unit,
     onViewers: () -> Unit,
+    spoken: PeopleSpokenInputs = PeopleSpokenInputs(),
 ) {
     Box(Modifier.fillMaxSize().statusBarsPadding().padding(end = endInset).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -111,6 +112,7 @@ internal fun UnifiedMapChrome(
                 pins = pins,
                 ended = ended,
                 asked = asked,
+                spoken = spoken,
                 actions = RailActions(onMe = onMe, onPerson = onPerson, onReask = onReask),
                 modifier = Modifier.align(Alignment.CenterStart),
             )
@@ -247,7 +249,7 @@ private class RailActions(val onMe: () -> Unit, val onPerson: (String) -> Unit, 
 
 /**
  * LE RAIL, iso `UnifiedMapPeopleRail` (#22646) : moi d'abord, puis chaque personne localisée de la plus proche à la plus
- * lointaine, avec son avatar complet ; la choisie est cerclée. Puis, estompés, les partages qui viennent de finir : les
+ * lointaine, avec son avatar complet ; la choisie est cerclée. TalkBack dit la phrase complète de chacune (#22683). Puis, estompés, les partages qui viennent de finir : les
  * toucher redemande, une fois.
  */
 @Composable
@@ -256,6 +258,7 @@ private fun MapPeopleRail(
     pins: List<SharedLocationPin>,
     ended: List<SharedLocationEndedPin>,
     asked: Set<String>,
+    spoken: PeopleSpokenInputs,
     actions: RailActions,
     modifier: Modifier = Modifier,
 ) {
@@ -279,7 +282,8 @@ private fun MapPeopleRail(
                         val pin = byId[entry.id]
                         val name = pin?.name ?: stringResource(R.string.circles_locations_someone)
                         val choose = { actions.onPerson(entry.id) }
-                        RailCell(label = name, isSelected = entry.isSelected, onTap = choose) {
+                        val label = pin?.let { personSpoken(it, spoken) } ?: name
+                        RailCell(label = label, isSelected = entry.isSelected, onTap = choose) {
                             MapPersonAvatar(entry.id, name, pin?.avatarUrl, pin?.ring, RAIL_AVATAR_DP, onTap = choose)
                         }
                     }

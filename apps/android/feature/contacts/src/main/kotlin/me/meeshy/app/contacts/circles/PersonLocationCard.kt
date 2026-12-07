@@ -24,7 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +69,8 @@ internal object PersonCardTags {
     const val AUTHORIZE = "map.card.authorize"
     const val SIGNALS = "map.card.signals"
     const val ACTIONS = "map.card.actions"
+    const val SPOKEN = "map.card.spoken"
+    const val ROW = "map.cards"
 
     fun more(item: PersonCardMore): String = "map.card.more.${item.name.lowercase()}"
 }
@@ -117,6 +121,7 @@ private fun PersonCardHeader(
     onDirections: () -> Unit,
 ) {
     val name = pin.name ?: stringResource(R.string.circles_locations_someone)
+    val spokenActions = personCardSpokenActions(more, actions, onDirections)
     Row(
         modifier = Modifier.fillMaxWidth().testTag(PersonCardTags.HEADER),
         verticalAlignment = Alignment.CenterVertically,
@@ -131,7 +136,12 @@ private fun PersonCardHeader(
             userId = pin.userId,
             decorRing = pin.ring,
         )
-        Column(Modifier.weight(1f)) {
+        Column(
+            Modifier
+                .weight(1f)
+                .testTag(PersonCardTags.SPOKEN)
+                .semantics(mergeDescendants = true) { customActions = spokenActions },
+        ) {
             Text(
                 text = name,
                 style = MaterialTheme.typography.titleMedium,
@@ -152,9 +162,30 @@ private fun PersonCardHeader(
     }
 }
 
+/**
+ * Les actions de la fiche en actions d'accessibilité (#22683, iso `spokenActions`) : Appeler et Écrire, puis ce que ⋯ porte.
+ * Talkie se tient et Bring se confirme : ils restent des tuiles.
+ */
+@Composable
+private fun personCardSpokenActions(more: List<PersonCardMore>, actions: LocationMapActions, onDirections: () -> Unit): List<CustomAccessibilityAction> {
+    val call = stringResource(R.string.location_map_call)
+    val write = stringResource(R.string.location_map_write)
+    val menu = more.map { item -> item to stringResource(moreTitleRes(item)) }
+    return listOfNotNull(
+        actions.onCall?.let { onCall -> CustomAccessibilityAction(call) { onCall(); true } },
+        actions.onWrite?.let { onWrite -> CustomAccessibilityAction(write) { onWrite(); true } },
+    ) + menu.mapNotNull { (item, title) ->
+        val run = when (item) {
+            PersonCardMore.DIRECTIONS -> onDirections
+            PersonCardMore.SHARE_MINE -> actions.onShareMine ?: return@mapNotNull null
+        }
+        CustomAccessibilityAction(title) { run(); true }
+    }
+}
+
 /** « Quartier · mise à jour il y a 2 min » : la précision servie, puis la fraîcheur (iso `whereAndWhen`). */
 @Composable
-private fun whereAndWhen(pin: SharedLocationPin, freshness: SharedLocationFreshness?, nowMillis: Long): String {
+internal fun whereAndWhen(pin: SharedLocationPin, freshness: SharedLocationFreshness?, nowMillis: Long): String {
     val where = withMotion(pin, nowMillis, stringResource(precisionWordRes(pin.precision)))
     val fresh = when (freshness) {
         is SharedLocationFreshness.Live -> stringResource(R.string.location_map_fresh_live, freshness.secondsAgo)
