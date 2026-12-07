@@ -7,7 +7,7 @@ import MeeshyUI
 /// une fois ; fermer — la croix ou le glisser — n'envoie rien.
 struct BatteryAskSheet: View {
     let ask: BatteryAsked
-    let answer: (BatteryAskAnswer) async -> BatteryAskAnswerOutcome
+    let answer: @MainActor (BatteryAskAnswer) async -> BatteryAskAnswerOutcome
     let close: () -> Void
 
     @State private var sending: BatteryAskAnswer?
