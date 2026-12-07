@@ -15,12 +15,29 @@ struct ComposerArmedProtections: Equatable {
 ///
 /// Ensuite seule la couleur de l'outil, dans la rangée, dit que la protection
 /// est armée. Désarmer retire le détail tout de suite.
-struct ComposerProtectionNotice: Equatable {
+struct ComposerProtectionNotice: Hashable {
     let protection: ComposerProtection
     let text: String
 
     /// « Quelques secondes » (écran 5 de la planche : « s'efface dans 3 s »).
-    static let displayDuration: Duration = .seconds(3)
+    nonisolated static let displayDuration: Duration = .seconds(3)
+
+    /// Les secondes qui restent, `elapsed` après l'apparition du détail —
+    /// arrondies au-dessus, jamais négatives (« s'efface dans 3 s », 2, 1).
+    nonisolated static func secondsLeft(after elapsed: Duration) -> Int {
+        let total = seconds(displayDuration), spent = seconds(elapsed)
+        return max(0, Int((total - spent).rounded(.up)))
+    }
+
+    /// Le décompte écrit à côté du détail (écran 5 de la planche).
+    static func countdownText(secondsLeft: Int) -> String {
+        String(format: String(localized: "composer.protection.notice.countdown",
+                              defaultValue: "s'efface dans %lld s", bundle: .main), secondsLeft)
+    }
+
+    nonisolated private static func seconds(_ duration: Duration) -> Double {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    }
 
     /// Le détail qu'annonce le passage de `previous` à `next`, ou `nil` quand
     /// rien ne s'arme (désarmement, état identique).
@@ -61,52 +78,25 @@ struct ComposerProtectionNotice: Equatable {
     }
 }
 
-/// La bande du détail, entre la rangée d'outils et le champ. Elle tient son
-/// propre état et sa minuterie : la barre ne lui passe que ce qui est armé.
-struct ComposerProtectionNoticeBand: View {
+/// La minuterie du détail : elle le pose quand une protection s'arme, le
+/// retire après `displayDuration`, et l'annonce à VoiceOver. Elle vit sur la
+/// bande unique, qui décide seule de le montrer (#22692) : quand les options
+/// ou les mentions occupent la bande, le détail garde sa minuterie.
+struct ComposerProtectionNoticeTimer: ViewModifier {
     let armed: ComposerArmedProtections
     let reduceMotion: Bool
-    /// La bande sert d'abord les mentions et les emojis du texte : le détail
-    /// leur cède la place sans perdre sa minuterie.
-    var yields = false
+    @Binding var notice: ComposerProtectionNotice?
 
-    @State private var notice: ComposerProtectionNotice?
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if let notice, !yields {
-                chip(notice)
-                    .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .bottom)))
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: armed) { previous, next in show(ComposerProtectionNotice.announcing(from: previous, to: next)) }
+            // La minuterie suit le détail affiché : un nouveau détail la relance,
+            // quitter l'écran l'annule (SwiftUI annule la tâche).
+            .task(id: notice) {
+                guard notice != nil else { return }
+                do { try await Task.sleep(for: ComposerProtectionNotice.displayDuration) } catch { return }
+                apply(nil)
             }
-        }
-        .adaptiveOnChange(of: armed) { previous, next in show(ComposerProtectionNotice.announcing(from: previous, to: next)) }
-        // La minuterie suit le détail affiché : un nouveau détail la relance,
-        // quitter l'écran l'annule (SwiftUI annule la tâche).
-        .task(id: notice) {
-            guard notice != nil else { return }
-            do { try await Task.sleep(for: ComposerProtectionNotice.displayDuration) } catch { return }
-            apply(nil)
-        }
-    }
-
-    private func chip(_ notice: ComposerProtectionNotice) -> some View {
-        HStack(spacing: MeeshySpacing.xs) {
-            Image(systemName: notice.symbol)
-                .font(.caption.weight(.semibold))
-                .accessibilityHidden(true)
-            Text(notice.text)
-                .font(.footnote.weight(.semibold))
-                .lineLimit(1)
-        }
-        .foregroundStyle(notice.protection.tint)
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.xs)
-        .background(Capsule().fill(notice.protection.tint.opacity(0.15)))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.top, MeeshySpacing.xs)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.updatesFrequently)
     }
 
     private func show(_ next: ComposerProtectionNotice?) {
@@ -114,15 +104,48 @@ struct ComposerProtectionNoticeBand: View {
         if let text = next?.text { UIAccessibility.post(notification: .announcement, argument: text) }
     }
 
-    /// Sous « Réduire les animations », le détail paraît et disparaît sans
-    /// animation (loi 12) ; sinon il suit le rebond Meeshy.
+    /// Sous « Réduire les animations », le détail paraît et part en fondu
+    /// (#22692) ; sinon il suit le rebond Meeshy.
     private func apply(_ value: ComposerProtectionNotice?) {
-        guard !reduceMotion else {
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) { notice = value }
-            return
+        withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { notice = value }
+    }
+}
+
+/// Le détail lui-même, dans la teinte de sa protection, suivi de son
+/// décompte (« s'efface dans 3 s », écran 5 de la planche). L'hôte le
+/// remonte (`.id`) à chaque nouveau détail : le décompte repart de la durée.
+struct ComposerProtectionNoticeChip: View {
+    let notice: ComposerProtectionNotice
+    @State private var shownAt = Date()
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            HStack(spacing: MeeshySpacing.xs) {
+                Image(systemName: notice.symbol)
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHidden(true)
+                Text(notice.text)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(notice.protection.tint)
+            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.vertical, MeeshySpacing.xs)
+            .background(Capsule().fill(notice.protection.tint.opacity(0.15)))
+            TimelineView(.periodic(from: shownAt, by: 1)) { context in
+                Text(ComposerProtectionNotice.countdownText(
+                    secondsLeft: ComposerProtectionNotice.secondsLeft(after: .seconds(context.date.timeIntervalSince(shownAt)))))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            .accessibilityHidden(true)
         }
-        meeshyWithMotion(.rise, reduceMotion: false) { notice = value }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, MeeshySpacing.md)
+        .padding(.top, MeeshySpacing.xs)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }
