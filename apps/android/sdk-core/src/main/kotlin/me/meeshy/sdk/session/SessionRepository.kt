@@ -222,7 +222,10 @@ class SessionRepository @Inject constructor(
      * Démarrage à froid : l'identité gardée du compte des jetons se sert avant la relecture du serveur, qui la remplace
      * si elle aboutit — hors ligne, l'app garde le nom, l'avatar et les langues du compte au lieu d'un compte sans nom.
      */
-    private suspend fun restoreRemembered(generation: Long) = withContext(restoreOn) { publishRemembered(generation) }
+    private suspend fun restoreRemembered(generation: Long) {
+        if (identities === SignedInIdentityStore.NONE) return
+        withContext(restoreOn) { publishRemembered(generation) }
+    }
 
     private suspend fun publishRemembered(generation: Long) {
         if (_currentUser.value != null) return
