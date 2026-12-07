@@ -114,6 +114,21 @@ public object UnifiedMapRail {
     }
 
     /**
+     * Le rail des personnes localisées (#22646) : leur distance à MOI quand ma position est connue, sinon par cercle puis
+     * par nom. La distance se mesure sur la position SERVIE, jamais plus fine.
+     */
+    public fun located(pins: List<SharedLocationPin>, me: GeoPoint?): List<String> = order(
+        people = pins.map { pin ->
+            NearbyPlacement(
+                id = pin.userId,
+                circle = pin.circle,
+                distanceMeters = me?.let { LocationMapRules.distanceMeters(it.latitude, it.longitude, pin.point.latitude, pin.point.longitude) },
+            )
+        },
+        names = pins.mapNotNull { pin -> pin.name?.let { pin.userId to it } }.toMap(),
+    )
+
+    /**
      * La personne suivante ou précédente dans l'ordre du rail. `null` en bout de rail (la fiche résiste, sans boucle) ; une
      * personne sortie du rail rend la main à la première.
      */

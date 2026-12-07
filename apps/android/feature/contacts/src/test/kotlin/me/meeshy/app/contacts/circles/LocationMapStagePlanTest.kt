@@ -94,4 +94,24 @@ class LocationMapStagePlanTest {
 
         assertThat(plan.showsPersonSheet).isFalse()
     }
+
+    @Test
+    fun `avec ma position, le rail va du plus pres au plus loin, puis les partages finis estompes (#22646)`() {
+        val near = pin("near").copy(point = GeoPoint(48.851, 2.35))
+        val far = pin("far").copy(point = GeoPoint(48.95, 2.35))
+
+        val plan = LocationMapStagePlan.of(listOf(far, near), focusUserId = null, selectedId = null, own = GeoPoint(48.85, 2.35), ended = listOf("sofia"))
+
+        assertThat(plan.rail.map { it.id }).containsExactly(LocationMapStagePlan.ME, "near", "far", "sofia").inOrder()
+        assertThat(plan.rail.single { it.isEnded }.id).isEqualTo("sofia")
+        assertThat(plan.handle.leadId).isEqualTo("near")
+    }
+
+    @Test
+    fun `un partage fini sans personne localisee garde le rail, sans feuille (#22646)`() {
+        val plan = LocationMapStagePlan.of(emptyList(), focusUserId = null, selectedId = null, ended = listOf("sofia"))
+
+        assertThat(plan.rail.map { it.id }).containsExactly(LocationMapStagePlan.ME, "sofia").inOrder()
+        assertThat(plan.showsPersonSheet).isFalse()
+    }
 }

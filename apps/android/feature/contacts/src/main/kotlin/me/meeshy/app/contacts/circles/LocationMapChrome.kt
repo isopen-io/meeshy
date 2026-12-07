@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.relation.PublicationKind
+import me.meeshy.sdk.model.relation.SharedLocationEndedPin
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassButton
@@ -55,7 +56,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 private const val CHIP_OFF_ALPHA = 0.45f
 private const val RAIL_VISIBLE_ENTRIES = 7
 private val TAP_TARGET = 44.dp
-private val RAIL_AVATAR = 36.dp
+private const val RAIL_AVATAR_DP = 36
+private const val ENDED_ALPHA = 0.45f
 
 /**
  * LE CHROME DE LA CARTE UNIFIÉE (#21929), posé aux places d'iOS (`UnifiedMapStageView`) : en haut la fermeture puis les
@@ -68,6 +70,8 @@ internal fun UnifiedMapChrome(
     publications: MapPublicationsState,
     plan: LocationMapStagePlan,
     pins: List<SharedLocationPin>,
+    ended: List<SharedLocationEndedPin>,
+    asked: Set<String>,
     isLayered: Boolean,
     isLocationRefused: Boolean,
     notices: List<UnifiedMapNotice>,
@@ -79,6 +83,7 @@ internal fun UnifiedMapChrome(
     onExpandRail: () -> Unit,
     onMe: () -> Unit,
     onPerson: (String) -> Unit,
+    onReask: (String) -> Unit,
 ) {
     Box(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -90,7 +95,14 @@ internal fun UnifiedMapChrome(
         }
         when {
             plan.rail.isEmpty() -> Unit
-            plan.railExpanded -> MapPeopleRail(plan.rail, pins, onMe, onPerson, Modifier.align(Alignment.CenterStart))
+            plan.railExpanded -> MapPeopleRail(
+                entries = plan.rail,
+                pins = pins,
+                ended = ended,
+                asked = asked,
+                actions = RailActions(onMe = onMe, onPerson = onPerson, onReask = onReask),
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
             else -> MapRailHandle(plan.handle, pins, onExpandRail, Modifier.align(Alignment.CenterStart))
         }
         Column(Modifier.align(Alignment.CenterEnd), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -180,16 +192,25 @@ private fun glassInk(): Color =
     MeeshyGlassButtonRecipe.resolve(MeeshyGlassButtonKind.Normal, MeeshyGlassButtonSize.S44, LocalMeeshyGlassTone.current)
         .inkColor(MeeshyTheme.tokens.textPrimary, MeeshyTheme.tokens.backgroundPrimary)
 
-/** LE RAIL, iso `UnifiedMapPeopleRail` : moi d'abord, puis chaque personne localisée ; la choisie est cerclée. */
+/** Ce que le rail sait faire : aller à moi, choisir une personne, redemander un partage fini. */
+private class RailActions(val onMe: () -> Unit, val onPerson: (String) -> Unit, val onReask: (String) -> Unit)
+
+/**
+ * LE RAIL, iso `UnifiedMapPeopleRail` (#22646) : moi d'abord, puis chaque personne localisée de la plus proche à la plus
+ * lointaine, avec son avatar complet ; la choisie est cerclée. Puis, estompés, les partages qui viennent de finir : les
+ * toucher redemande, une fois.
+ */
 @Composable
 private fun MapPeopleRail(
     entries: List<LocationMapRailEntry>,
     pins: List<SharedLocationPin>,
-    onMe: () -> Unit,
-    onPerson: (String) -> Unit,
+    ended: List<SharedLocationEndedPin>,
+    asked: Set<String>,
+    actions: RailActions,
     modifier: Modifier = Modifier,
 ) {
     val byId = pins.associateBy { it.userId }
+    val finished = ended.associateBy { it.userId }
     val railLabel = stringResource(R.string.map_rail_label)
     val maxHeight = (TAP_TARGET + 6.dp) * RAIL_VISIBLE_ENTRIES + 16.dp
     MeeshyGlass(modifier.semantics { contentDescription = railLabel }, shape = CircleShape) {
@@ -199,17 +220,19 @@ private fun MapPeopleRail(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             items(entries, key = { it.id }) { entry ->
-                if (entry.isMe) {
-                    RailCell(label = stringResource(R.string.map_self_pin), isSelected = false, onTap = onMe) {
+                when {
+                    entry.isMe -> RailCell(label = stringResource(R.string.map_self_pin), isSelected = false, onTap = actions.onMe) {
                         Icon(MeeshyIcons.MyLocation, null, Modifier.size(20.dp), tint = glassInk())
                     }
-                } else {
-                    val pin = byId[entry.id]
-                    RailCell(
-                        label = pin?.name ?: stringResource(R.string.circles_locations_someone),
-                        isSelected = entry.isSelected,
-                        onTap = { onPerson(entry.id) },
-                    ) { RailAvatar(entry.id, pin?.initials ?: "?") }
+                    entry.isEnded -> EndedRailCell(entry.id, finished[entry.id], isAsked = entry.id in asked, onReask = actions.onReask)
+                    else -> {
+                        val pin = byId[entry.id]
+                        val name = pin?.name ?: stringResource(R.string.circles_locations_someone)
+                        val choose = { actions.onPerson(entry.id) }
+                        RailCell(label = name, isSelected = entry.isSelected, onTap = choose) {
+                            MapPersonAvatar(entry.id, name, pin?.avatarUrl, pin?.ring, RAIL_AVATAR_DP, onTap = choose)
+                        }
+                    }
                 }
             }
         }
@@ -237,7 +260,9 @@ private fun MapRailHandle(
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (lead != null) RailAvatar(lead.userId, lead.initials)
+            if (lead != null) {
+                MapPersonAvatar(lead.userId, lead.name ?: lead.initials, lead.avatarUrl, lead.ring, RAIL_AVATAR_DP, onTap = onExpand)
+            }
             if (handle.others > 0) {
                 Text(
                     text = "+${handle.others}",
@@ -247,6 +272,36 @@ private fun MapRailHandle(
                 )
             }
         }
+    }
+}
+
+/** Un partage fini au rail : estompé, il dit « partage terminé » et se redemande ; une fois demandé, il le dit. */
+@Composable
+private fun EndedRailCell(userId: String, person: SharedLocationEndedPin?, isAsked: Boolean, onReask: (String) -> Unit) {
+    val name = person?.name ?: stringResource(R.string.circles_locations_someone)
+    val label = stringResource(R.string.map_rail_ended, name)
+    val state = stringResource(if (isAsked) R.string.map_rail_asked else R.string.map_rail_reask)
+    val reask = { onReask(userId) }
+    Box(
+        Modifier
+            .size(TAP_TARGET)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, enabled = !isAsked, onClick = reask)
+            .semantics {
+                contentDescription = label
+                stateDescription = state
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        MapPersonAvatar(
+            userId = userId,
+            name = name,
+            avatarUrl = person?.avatarUrl,
+            ring = person?.ring,
+            sizeDp = RAIL_AVATAR_DP,
+            onTap = { if (!isAsked) reask() },
+            modifier = Modifier.alpha(ENDED_ALPHA),
+        )
     }
 }
 
@@ -264,24 +319,4 @@ private fun RailCell(label: String, isSelected: Boolean, onTap: () -> Unit, cont
             },
         contentAlignment = Alignment.Center,
     ) { content() }
-}
-
-/** L'avatar d'une personne au rail, avec la présence SERVIE seulement (loi des cercles) : rien de servi, aucun point. */
-@Composable
-private fun RailAvatar(userId: String, initials: String) {
-    val dot = meeshyPresenceDotColor(rememberPresence(userId))
-    Box(Modifier.size(RAIL_AVATAR)) {
-        Box(
-            Modifier.size(RAIL_AVATAR).clip(CircleShape).background(MeeshyPalette.Indigo500),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(initials, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-        }
-        if (dot != null) {
-            Box(
-                Modifier.align(Alignment.BottomEnd).size(10.dp).clip(CircleShape).background(dot)
-                    .border(1.5.dp, Color.White, CircleShape),
-            )
-        }
-    }
 }
