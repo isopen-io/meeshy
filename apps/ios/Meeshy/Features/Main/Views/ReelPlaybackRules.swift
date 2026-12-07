@@ -196,9 +196,25 @@ extension FeedPost {
     /// **Qui a fait ce qu'on enregistre** (recette #9681): l'auteur
     /// du post — sauf pour un repartage nu, dont les médias sont ceux du post
     /// repartagé. Le filigrane le nomme ; le spectateur qui enregistre, jamais.
-    var savedWorkAuthorUsername: String? {
-        let borrowsTheRepost = media.isEmpty && storyEffects == nil && repost != nil
-        return borrowsTheRepost ? repost?.authorUsername : authorUsername
+    nonisolated var savedWorkAuthorUsername: String? {
+        borrowsTheRepost ? repost?.authorUsername : authorUsername
+    }
+
+    /// **L'auteur que la carte de fin peint** (#22721) — le même que le
+    /// filigrane nomme. `name` porte son pseudo d'abord : c'est lui que le
+    /// filigrane signe quand le profil ne se résout pas dans la borne.
+    nonisolated var savedWorkAuthor: StoryExportAuthor {
+        if borrowsTheRepost, let repost {
+            return StoryExportAuthor(userId: repost.authorId.isEmpty ? nil : repost.authorId,
+                                     name: repost.authorUsername ?? repost.author,
+                                     avatarURL: repost.authorAvatarURL, avatarRing: repost.authorRing)
+        }
+        return StoryExportAuthor(userId: authorId.isEmpty ? nil : authorId, name: authorUsername ?? author,
+                                 avatarURL: authorAvatarURL, avatarRing: authorRing)
+    }
+
+    nonisolated private var borrowsTheRepost: Bool {
+        media.isEmpty && storyEffects == nil && repost != nil
     }
 }
 

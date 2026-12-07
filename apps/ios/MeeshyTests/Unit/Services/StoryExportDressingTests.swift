@@ -5,9 +5,11 @@ import MeeshyUI
 
 // MARK: - StoryExportDressingTests
 
-/// **Deux habillages coexistent, et UN site les décide** (#10536, demande
+/// **Les habillages coexistent, et UN site les décide** (#10536, demande
 /// porteur 2026-10-13) : une STORY sort avec son prélude d'identité et sa carte
-/// de fin ; un réel, un post, une scène de post sortent nus.
+/// de fin ; un réel, un post, une scène de post finissent sur la carte de leur
+/// auteur, sans prélude (décision porteur du 2026-12-07, #22721) ; seule la tête
+/// d'une carte Imager sort nue.
 final class StoryExportDressingTests: XCTestCase {
 
     private let ada = StoryExportViewer(userId: "u-ada", username: "ada")
@@ -50,11 +52,34 @@ final class StoryExportDressingTests: XCTestCase {
                        .story(identity: .author(grace)))
     }
 
-    func test_appendsBrandOutro_aStoryKeepsItsCard_aBareWorkDoesNot() {
+    func test_appendsBrandOutro_everyVideoThatLeavesKeepsItsCard_onlyACardLeadDoesNot() {
         XCTAssertTrue(StoryExportDressing.story(identity: .viewer(handle: "ada")).appendsBrandOutro)
         XCTAssertTrue(StoryExportDressing.story(identity: .author(StoryExportAuthor(userId: "u", name: "n")))
             .appendsBrandOutro)
-        XCTAssertFalse(StoryExportDressing.bareWork(author: "auteur").appendsBrandOutro)
+        XCTAssertTrue(StoryExportDressing.signedWork(identity: .viewer(handle: "ada")).appendsBrandOutro)
+        XCTAssertTrue(StoryExportDressing.signedWork(identity: nil).appendsBrandOutro)
+        XCTAssertFalse(StoryExportDressing.cardLead(author: "auteur").appendsBrandOutro)
+    }
+
+    // MARK: Une œuvre (réel, post, scène de post) — #22721
+
+    func test_forWork_ownPost_isSignedByTheViewer() {
+        let author = StoryExportAuthor(userId: "u-ada", name: "ada")
+        XCTAssertEqual(StoryExportDressing.forWork(of: author, viewer: ada),
+                       .signedWork(identity: .viewer(handle: "ada")))
+    }
+
+    func test_forWork_postOfSomeoneElse_isSignedByItsAuthor() {
+        let grace = StoryExportAuthor(userId: "u-grace", name: "grace")
+        XCTAssertEqual(StoryExportDressing.forWork(of: grace, viewer: ada),
+                       .signedWork(identity: .author(grace)))
+    }
+
+    /// Le rang qui distingue l'œuvre de la story : sans auteur connu, une story
+    /// est celle du lecteur, une œuvre n'est celle de PERSONNE — la carte reste
+    /// due, sans visage.
+    func test_forWork_withoutAuthor_keepsALogoCard_neverTheViewersFace() {
+        XCTAssertEqual(StoryExportDressing.forWork(of: nil, viewer: ada), .signedWork(identity: nil))
     }
 }
 
@@ -67,16 +92,77 @@ final class StoryExportDressingResolverTests: XCTestCase {
         StoryExportIntroContent(displayName: username.capitalized, username: username, accentColorHex: "6366F1")
     }
 
-    func test_plan_bareWork_isNaked_andResolvesNoIdentity() async {
+    func test_plan_cardLead_isNaked_andResolvesNoIdentity() async {
         let sut = StoryExportDressingResolver(
-            viewerIntro: { XCTFail("une œuvre seule ne résout pas l'identité du lecteur"); return nil },
-            authorIntro: { _ in XCTFail("une œuvre seule ne résout pas l'identité de l'auteur"); return nil })
+            viewerIntro: { XCTFail("une tête de carte ne résout pas l'identité du lecteur"); return nil },
+            authorIntro: { _ in XCTFail("une tête de carte ne résout pas l'identité de l'auteur"); return nil })
 
-        let plan = await sut.plan(for: .bareWork(author: "auteur"))
+        let plan = await sut.plan(for: .cardLead(author: "auteur"))
 
         XCTAssertNil(plan.intro)
+        XCTAssertNil(plan.outro)
         XCTAssertFalse(plan.appendsBrandOutro)
         XCTAssertEqual(plan.watermarkHandle, "auteur")
+    }
+
+    /// **Le générique de clôture sur tous** (#22721) : un réel d'un autre finit
+    /// sur la carte de SON auteur — avatar, pseudo, son —, sans prélude.
+    func test_plan_signedWorkOfSomeoneElse_paintsTheAuthorOnTheEndCard_withoutInterlude() async {
+        let grace = content("grace")
+        let sut = StoryExportDressingResolver(
+            viewerIntro: { XCTFail("le lecteur ne signe pas l'œuvre d'un autre"); return nil },
+            authorIntro: { _ in grace })
+
+        let plan = await sut.plan(for: .signedWork(identity: .author(StoryExportAuthor(userId: "u-grace",
+                                                                                         name: "grace"))))
+
+        XCTAssertNil(plan.intro, "une œuvre n'a pas d'interlude")
+        XCTAssertEqual(plan.outro?.username, "grace", "la carte de fin peint l'AUTEUR")
+        XCTAssertTrue(plan.appendsBrandOutro)
+        XCTAssertEqual(plan.watermarkHandle, "grace")
+    }
+
+    func test_plan_ownSignedWork_paintsTheViewerOnTheEndCard() async {
+        let ada = content("ada")
+        let sut = StoryExportDressingResolver(
+            viewerIntro: { ada },
+            authorIntro: { _ in XCTFail("sa propre œuvre"); return nil })
+
+        let plan = await sut.plan(for: .signedWork(identity: .viewer(handle: "ada")))
+
+        XCTAssertNil(plan.intro)
+        XCTAssertEqual(plan.outro?.username, "ada")
+        XCTAssertTrue(plan.appendsBrandOutro)
+        XCTAssertEqual(plan.watermarkHandle, "ada")
+    }
+
+    func test_plan_signedWorkWithoutAuthor_keepsTheLogoCard_andResolvesNothing() async {
+        let sut = StoryExportDressingResolver(
+            viewerIntro: { XCTFail("aucun visage à résoudre"); return nil },
+            authorIntro: { _ in XCTFail("aucun auteur à résoudre"); return nil })
+
+        let plan = await sut.plan(for: .signedWork(identity: nil))
+
+        XCTAssertNil(plan.intro)
+        XCTAssertNil(plan.outro)
+        XCTAssertTrue(plan.appendsBrandOutro, "la carte logo reste due")
+    }
+
+    /// Passé la borne, la carte d'auteur reste due : nom et teinte de repli.
+    func test_plan_signedWork_authorSlowerThanTheBound_stillSignsTheEndCard() async {
+        let sut = StoryExportDressingResolver(
+            viewerIntro: { nil },
+            authorIntro: { _ in
+                try? await Task.sleep(for: .seconds(3))
+                return nil
+            },
+            timeout: .milliseconds(100))
+
+        let plan = await sut.plan(for: .signedWork(identity: .author(StoryExportAuthor(userId: nil, name: "grace"))))
+
+        XCTAssertNil(plan.intro)
+        XCTAssertEqual(plan.outro?.username, "grace")
+        XCTAssertEqual(plan.watermarkHandle, "grace")
     }
 
     func test_plan_ownStory_carriesTheViewerInterludeAndTheCard() async {
@@ -88,6 +174,7 @@ final class StoryExportDressingResolverTests: XCTestCase {
         let plan = await sut.plan(for: .story(identity: .viewer(handle: "ada")))
 
         XCTAssertEqual(plan.intro?.username, "ada")
+        XCTAssertEqual(plan.outro?.username, "ada", "la carte de fin peint la même identité")
         XCTAssertTrue(plan.appendsBrandOutro)
         XCTAssertEqual(plan.watermarkHandle, "ada")
     }
@@ -412,10 +499,9 @@ final class StoryExportRelationBadgeTests: XCTestCase {
 // MARK: - StoryExportPathsDressingTests
 
 /// **Un témoin par chemin qui sort une STORY en vidéo** (#10536) : le moteur
-/// injecté reçoit un interlude et `appendsBrandOutro == true`. Les chemins
-/// réel / post ont leurs témoins de non-régression dans `ReelSceneRoutingTests`
-/// (`test_savePost_…`, `test_renderSceneFile_…`), la scène de post dans
-/// `StoryPhotoSaveServiceTests` (`test_saveScene_…`).
+/// injecté reçoit un interlude et `appendsBrandOutro == true` — et un témoin par
+/// chemin qui sort un RÉEL, un POST ou une SCÈNE DE POST : pas d'interlude, la
+/// carte de fin de l'auteur (#22721).
 @MainActor
 final class StoryExportPathsDressingTests: XCTestCase {
 
@@ -547,5 +633,89 @@ final class StoryExportPathsDressingTests: XCTestCase {
         XCTAssertEqual(exporter.lastIntro?.username, "grace", "l'interlude présente l'AUTEUR de la story")
         XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
         sut.finishSharing(success: true)
+    }
+
+    // MARK: Un réel, un post, une scène de post — la carte de l'AUTEUR (#22721)
+
+    private func composedPost(by author: StoryExportAuthor) -> FeedPost {
+        var post = FeedPost(id: "post-\(UUID().uuidString)", author: "Grace Hopper",
+                            authorId: author.userId ?? "", authorUsername: author.name, type: "REEL",
+                            content: "Bonjour")
+        post.storyEffects = StoryEffects(textObjects: [StoryTextObject(text: "Bonjour", startTime: 1, duration: 3)])
+        return post
+    }
+
+    func test_savePost_ofAnotherAuthor_endsOnTheAuthorCard_withoutInterlude() async {
+        let exporter = ScriptedStoryExporter()
+        let grace = content("grace")
+        let sut = makeService(exporter: exporter,
+                              viewerIntro: { XCTFail("le lecteur ne signe pas le réel d'un autre"); return nil },
+                              authorIntro: { _ in grace })
+        let post = composedPost(by: someoneElse())
+
+        sut.save(post: post)
+        await waitUntilIdle(sut, storyId: post.id)
+
+        XCTAssertNil(exporter.lastIntro, "un réel n'a pas d'interlude")
+        XCTAssertEqual(exporter.lastOutro?.username, "grace", "le générique de fin peint l'auteur du réel")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
+    }
+
+    func test_renderSceneFile_ofAPost_endsOnTheAuthorCard() async {
+        let exporter = ScriptedStoryExporter()
+        let grace = content("grace")
+        let sut = makeService(exporter: exporter,
+                              viewerIntro: { XCTFail("le lecteur ne signe pas le post d'un autre"); return nil },
+                              authorIntro: { _ in grace })
+
+        let url = await sut.renderSceneFile(of: composedPost(by: someoneElse()))
+
+        XCTAssertNotNil(url)
+        XCTAssertNil(exporter.lastIntro)
+        XCTAssertEqual(exporter.lastOutro?.username, "grace", "la feuille de partage emporte le générique")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
+        if let url { exporter.cleanupExport(at: url) }
+    }
+
+    func test_saveScene_ofAPost_endsOnTheAuthorCard() async throws {
+        let exporter = ScriptedStoryExporter()
+        let grace = content("grace")
+        let sut = makeService(exporter: exporter,
+                              viewerIntro: { XCTFail("le lecteur ne signe pas la scène d'un autre"); return nil },
+                              authorIntro: { _ in grace })
+        let post = composedPost(by: someoneElse())
+        var scene = GallerySceneItem(
+            id: "scene:\(post.id)#0", postId: post.id,
+            document: CanvasV3(scenes: [SceneV3(id: "sc0", objects: [
+                ObjectV3(id: "t0", kind: .text, anchor: .free(x: 0.5, y: 0.5), plane: .fg, z: 1,
+                         transform: TransformV3(), payload: ["text": .string("Bonjour"), "duration": .number(5)])
+            ])]), sceneIndex: 0,
+            carrier: StoryItem(id: post.id, content: post.content, media: [], storyEffects: post.storyEffects,
+                               createdAt: post.timestamp),
+            mediaId: nil, aspect: SceneShape.aspect, canvasAspect: SceneShape.aspect, moves: true,
+            thumbHash: nil, thumbnailURL: nil)
+        scene.author = post.savedWorkAuthor
+
+        sut.save(scene: scene)
+        await waitUntilIdle(sut, storyId: scene.id)
+
+        XCTAssertNil(exporter.lastIntro)
+        XCTAssertEqual(exporter.lastOutro?.username, "grace")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
+    }
+
+    /// La story garde ses DEUX bouts : la carte de fin peint la même identité
+    /// que le prélude.
+    func test_saveStory_endCardPaintsTheSameIdentityAsTheInterlude() async {
+        let exporter = ScriptedStoryExporter()
+        let grace = content("grace")
+        let sut = makeService(exporter: exporter, viewerIntro: { nil }, authorIntro: { _ in grace })
+        let story = makeStory()
+
+        sut.save(story: story, author: someoneElse())
+        await waitUntilIdle(sut, storyId: story.id)
+
+        XCTAssertEqual(exporter.lastIntro?.username, "grace")
+        XCTAssertEqual(exporter.lastOutro?.username, "grace")
     }
 }

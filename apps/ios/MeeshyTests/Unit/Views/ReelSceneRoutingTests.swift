@@ -258,12 +258,13 @@ final class ReelSceneRoutingTests: XCTestCase {
     }
 
     /// Le réel part par le MÊME bake qu'une story : la scène 0 du document, son
-    /// de fond compris, sans carte de fin, job clé sur l'id du post, écrit dans Photos.
+    /// de fond compris, carte de fin de l'auteur (#22721), job clé sur l'id du
+    /// post, écrit dans Photos.
     func test_savePost_bakesTheReelSceneWithItsBackgroundSound_likeAStory() async {
         let exporter = ScriptedStoryExporter()
         let photos = StubPhotoSaver()
         let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: photos, toasts: MockFeedbackToast(),
-                                        preferredLanguages: { [] }, intro: { nil })
+                                        preferredLanguages: { [] }, intro: { nil }, authorIntro: { _ in nil })
         let reel = Self.composedReel()
 
         sut.save(post: reel)
@@ -271,7 +272,7 @@ final class ReelSceneRoutingTests: XCTestCase {
         for _ in 0..<200 where sut.progress(for: reel.id) != nil { await Task.yield() }
 
         XCTAssertEqual(exporter.prepareCallCount, 1)
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false, "l'œuvre seule, comme une scène de post")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true, "le générique de fin, comme une story (#22721)")
         XCTAssertNil(exporter.lastIntro)
         XCTAssertEqual(exporter.lastSlide?.effects.resolvedBackgroundAudio?.mediaURL,
                        "/api/v1/static/d0bf39b7-cd47-4e70-8f1c-34b2d9b5ee4b.m4a",
@@ -291,7 +292,7 @@ final class ReelSceneRoutingTests: XCTestCase {
         let photos = StubPhotoSaver()
         let joined = JoinedParts()
         let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: photos, toasts: MockFeedbackToast(),
-                                        preferredLanguages: { [] }, intro: { nil },
+                                        preferredLanguages: { [] }, intro: { nil }, authorIntro: { _ in nil },
                                         concatenate: { parts, output in
                                             joined.counts.append(parts.count)
                                             return FileManager.default.createFile(atPath: output.path, contents: Data())
@@ -303,7 +304,7 @@ final class ReelSceneRoutingTests: XCTestCase {
 
         XCTAssertEqual(exporter.prepareCallCount, 2, "chaque scène passe par le moteur")
         XCTAssertEqual(joined.counts, [2], "puis les deux morceaux s'enchaînent en UN fichier")
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false)
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true, "la carte de fin ferme la DERNIÈRE scène")
         XCTAssertEqual(photos.savedVideoURLs.count, 1, "Photos reçoit UNE vidéo, la suite entière")
         XCTAssertGreaterThanOrEqual(exporter.cleanupCallCount, 2, "les morceaux intermédiaires sont jetés")
     }
@@ -314,6 +315,7 @@ final class ReelSceneRoutingTests: XCTestCase {
         let handles = JoinedHandles()
         let sut = StoryPhotoSaveService(exporter: ScriptedStoryExporter(), photoSaver: StubPhotoSaver(),
                                         toasts: MockFeedbackToast(), preferredLanguages: { [] }, intro: { nil },
+                                        authorIntro: { _ in nil },
                                         watermark: { handle in handles.values.append(handle); return nil })
         let reel = Self.composedReel()
         XCTAssertNotEqual(AuthManager.shared.currentUser?.username, "auteur", "auteur et spectateur diffèrent")
@@ -350,17 +352,20 @@ final class ReelSceneRoutingTests: XCTestCase {
         XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
     }
 
-    // MARK: - Un réel ou un post reste NU, sur ses deux sorties (#10536)
+    // MARK: - Un réel ou un post finit sur la carte de son AUTEUR, sur ses deux sorties (#22721)
 
-    /// Le pendant de l'habillage rétabli sur les stories : la feuille de partage
-    /// d'un réel rend l'œuvre SEULE — ni interlude, ni carte, aucune identité
-    /// résolue.
-    func test_renderSceneFile_aReel_staysBare_withoutInterludeNorBrandOutro() async {
+    /// Décision porteur du 2026-12-07 : « le générique de clôture sur tous ».
+    /// La feuille de partage d'un réel emporte la carte de fin de son auteur —
+    /// avatar, pseudo, signature sonore —, sans prélude.
+    func test_renderSceneFile_aReel_endsOnItsAuthorCard_withoutInterlude() async {
         let exporter = ScriptedStoryExporter()
         let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: StubPhotoSaver(),
                                         toasts: MockFeedbackToast(), preferredLanguages: { [] },
-                                        intro: { XCTFail("un réel ne porte pas l'interlude du lecteur"); return nil },
-                                        authorIntro: { _ in XCTFail("un réel ne porte pas d'interlude d'auteur"); return nil },
+                                        intro: { XCTFail("un réel d'un autre ne porte pas le visage du lecteur"); return nil },
+                                        authorIntro: { author in
+                                            StoryExportIntroContent(displayName: author.name, username: author.name,
+                                                                    accentColorHex: "6366F1")
+                                        },
                                         watermark: { _ in nil })
 
         let url = await sut.renderSceneFile(of: Self.composedReel())
@@ -368,16 +373,20 @@ final class ReelSceneRoutingTests: XCTestCase {
         XCTAssertNotNil(url)
         XCTAssertEqual(exporter.prepareCallCount, 1)
         XCTAssertNil(exporter.lastIntro)
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false)
+        XCTAssertEqual(exporter.lastOutro?.username, "auteur")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
         if let url { exporter.cleanupExport(at: url) }
     }
 
-    func test_savePost_aReel_resolvesNoIdentity_andStaysBare() async {
+    func test_savePost_aReel_endsOnItsAuthorCard_withoutInterlude() async {
         let exporter = ScriptedStoryExporter()
         let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: StubPhotoSaver(),
                                         toasts: MockFeedbackToast(), preferredLanguages: { [] },
-                                        intro: { XCTFail("un réel ne porte pas l'interlude du lecteur"); return nil },
-                                        authorIntro: { _ in XCTFail("un réel ne porte pas d'interlude d'auteur"); return nil },
+                                        intro: { XCTFail("un réel d'un autre ne porte pas le visage du lecteur"); return nil },
+                                        authorIntro: { author in
+                                            StoryExportIntroContent(displayName: author.name, username: author.name,
+                                                                    accentColorHex: "6366F1")
+                                        },
                                         watermark: { _ in nil })
         let reel = Self.composedReel()
 
@@ -386,7 +395,26 @@ final class ReelSceneRoutingTests: XCTestCase {
 
         XCTAssertEqual(exporter.prepareCallCount, 1)
         XCTAssertNil(exporter.lastIntro)
+        XCTAssertEqual(exporter.lastOutro?.username, "auteur")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true)
+    }
+
+    /// Le pendant : la tête d'une carte Imager reste NUE — la carte la signe.
+    func test_renderSceneLead_aReel_staysBare_forTheImagerCard() async {
+        let exporter = ScriptedStoryExporter()
+        let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: StubPhotoSaver(),
+                                        toasts: MockFeedbackToast(), preferredLanguages: { [] },
+                                        intro: { XCTFail("une tête de carte ne résout aucune identité"); return nil },
+                                        authorIntro: { _ in XCTFail("une tête de carte ne résout aucune identité"); return nil },
+                                        watermark: { _ in nil })
+
+        let url = await sut.renderSceneLead(of: Self.composedReel())
+
+        XCTAssertNotNil(url)
+        XCTAssertNil(exporter.lastIntro)
+        XCTAssertNil(exporter.lastOutro)
         XCTAssertEqual(exporter.lastAppendsBrandOutro, false)
+        if let url { exporter.cleanupExport(at: url) }
     }
 
     // MARK: - Partager emporte aussi le fichier, rendu à la demande (#9682)

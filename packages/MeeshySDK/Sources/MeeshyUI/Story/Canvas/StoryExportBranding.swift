@@ -259,19 +259,18 @@ public enum StoryExportBranding {
     ///   - outro: identité peinte sur la carte de FIN. Non-nil déclenche la
     ///     fermeture en 2 temps (logo muet puis carte d'auteur portant le
     ///     jingle) ; `nil` donne la carte logo-seule. Paramètre distinct
-    ///     d'`intro` parce que les deux chemins produits divergent : le partage
-    ///     et l'enregistrement Photos peignent l'auteur en fermeture, l'export
-    ///     depuis le composer timeline ferme sur le logo seul.
+    ///     d'`intro` parce que les chemins divergent : un réel ou un post n'a pas
+    ///     d'interlude mais ferme sur la carte de son auteur (#22721).
     ///   - renderSize: gabarit du MP4 final — celui de la story.
     ///   - appendsBrandOutro: la carte de fin est-elle DUE ? `true` par défaut,
     ///     et c'est l'invariant du 2026-07-26 : `outro: nil` change le CONTENU
     ///     de la carte, jamais sa présence, et un témoin le garde
     ///     (`test_wrap_withoutIntro_stillAppendsBrandOutro`).
     ///
-    ///     `false` est réservé à l'export d'une SCÈNE DE POST (#7052) : le
-    ///     porteur a tranché que ce fichier-là rend l'œuvre SEULE — ni
-    ///     interlude, ni carte, ni jingle. Un seul appelant le passe ; tous
-    ///     les autres chemins gardent leur marque sans rien changer.
+    ///     `false` est réservé à la tête d'une carte Imager, que la carte
+    ///     signe déjà. Toute vidéo qui sort seule — story, réel, post, scène
+    ///     de post — finit sur sa carte (décision porteur
+    ///     #22721, qui remplace l'œuvre seule de #7052).
     /// - Returns: l'URL du MP4 assemblé. L'appelant en est propriétaire.
     public static func wrap(storyURL: URL,
                             intro: StoryExportIntroContent?,

@@ -174,13 +174,13 @@ final class StoryPhotoSaveService: ObservableObject {
     /// **UNE SCÈNE DE POST S'ENREGISTRE COMME UNE STORY** (#7052) — même bake,
     /// même anneau, même annulation, même nettoyage.
     ///
-    /// Deux différences, toutes décidées par le porteur (#7043) :
+    /// Deux différences :
     ///
     /// - la slide est celle de la scène OUVERTE (`renderableSlide`), et non la
-    ///   scène 0 que le porteur du post rendrait ;
-    /// - l'habillage `.bareWork` — l'œuvre SEULE : pas d'interlude, donc rien
-    ///   à résoudre (et surtout pas les 4 s de `BoundedAsyncResolution` avant
-    ///   un bake qu'on sait déjà sans prélude), et pas de carte de fin.
+    ///   scène 0 que le porteur du post rendrait (#7043) ;
+    /// - l'habillage `.signedWork` — pas d'interlude, mais la carte de fin de
+    ///   l'AUTEUR du post, avatar, pseudo et signature sonore (décision porteur
+    ///   (#22721, qui remplace l'œuvre seule de #7052).
     ///
     /// Un second chemin qui réimplémenterait le jeton de génération, la
     /// coupure d'avant-bake, `uncancellableJobs` ou le nettoyage du MP4
@@ -195,7 +195,7 @@ final class StoryPhotoSaveService: ObservableObject {
                      // que le porteur transporte (#4852) : sans cet index,
                      // Photos recevrait 🖼️ à leur place.
                      stickerMedia: scene.carrier.media,
-                     dressing: .bareWork(author: scene.authorUsername))
+                     dressing: .forWork(of: scene.author, viewer: .current))
     }
 
     /// **UN RÉEL (OU UN POST COMPOSÉ) S'ENREGISTRE COMME UNE STORY** (#9681) —
@@ -204,14 +204,14 @@ final class StoryPhotoSaveService: ObservableObject {
     /// La scène rendue est celle que le lecteur de réels rejoue
     /// (`ReelSceneRouting.sceneDocument`, scène 0), son de fond compris ; sans
     /// document `canvasV3`, les effets de story du post tels quels. Comme une
-    /// scène de post (#7052) : ni interlude, ni carte de fin — l'œuvre seule.
+    /// scène de post : pas d'interlude, la carte de fin de son auteur (#22721).
     func save(post: FeedPost) {
         let languages = preferredLanguages()
         bakeThenSave(jobKey: post.id,
                      slides: Self.renderableSlides(of: post, preferredLanguages: languages),
                      languages: languages,
                      stickerMedia: post.media,
-                     dressing: .bareWork(author: post.savedWorkAuthorUsername))
+                     dressing: .forWork(of: post.savedWorkAuthor, viewer: .current))
     }
 
     // MARK: - Une scène fixe sort en image (#13871)
@@ -256,7 +256,8 @@ final class StoryPhotoSaveService: ObservableObject {
             return await bake(slides: slides, languages: languages, stickerMedia: stickerMedia,
                               plan: plan, onProgress: onProgress).map { RenderedWork(url: $0, isStill: false) }
         }
-        let still = StoryExportDressingPlan(intro: nil, appendsBrandOutro: false, watermarkHandle: plan.watermarkHandle)
+        let still = StoryExportDressingPlan(intro: nil, outro: nil, appendsBrandOutro: false,
+                                            watermarkHandle: plan.watermarkHandle)
         guard let video = await bake(slides: [StoryExportStill.pinned(slide)], languages: languages,
                                      stickerMedia: stickerMedia, plan: still, onProgress: onProgress) else { return nil }
         let image = await stillFrame(video)
@@ -266,27 +267,41 @@ final class StoryPhotoSaveService: ObservableObject {
 
     /// **Le MP4 de la scène d'un post, rendu À LA DEMANDE pour la feuille de partage**
     /// (#9682) — le même rendu que `save(post:)`, sans anneau ni Photos : c'est
-    /// l'activité choisie (Enregistrer la vidéo, Fichiers, AirDrop) qui l'emporte.
-    /// L'appelant possède le fichier temporaire et le jette après usage.
+    /// l'activité choisie (Enregistrer la vidéo, Fichiers, AirDrop) qui l'emporte,
+    /// carte de fin de l'auteur comprise (#22721). L'appelant possède le fichier
+    /// temporaire et le jette après usage.
     func renderSceneFile(of post: FeedPost) async -> URL? {
-        let languages = preferredLanguages()
-        return await render(slides: Self.renderableSlides(of: post, preferredLanguages: languages),
-                            languages: languages, stickerMedia: post.media,
-                            plan: await dressings.plan(for: .bareWork(author: post.savedWorkAuthorUsername)))?.url
+        await renderPost(post, dressing: .forWork(of: post.savedWorkAuthor, viewer: .current))
+    }
+
+    // MARK: - La tête d'une carte Imager reste l'œuvre seule (#16393)
+
+    /// Les rendus ci-dessous ne sortent pas seuls : ils deviennent la tête d'une
+    /// carte Imager, qui signe déjà l'auteur. Une carte de fin y serait un
+    /// générique au MILIEU d'une carte — d'où `.cardLead`, et lui seul.
+    func renderSceneLead(of post: FeedPost) async -> URL? {
+        await renderPost(post, dressing: .cardLead(author: post.savedWorkAuthorUsername))
     }
 
     func renderSceneFile(of scene: GallerySceneItem) async -> URL? {
         let languages = preferredLanguages()
         return await render(slides: [scene.renderableSlide(preferredLanguages: languages)],
                             languages: languages, stickerMedia: scene.carrier.media,
-                            plan: await dressings.plan(for: .bareWork(author: scene.authorUsername)))?.url
+                            plan: await dressings.plan(for: .cardLead(author: scene.authorUsername)))?.url
     }
 
     func renderStoryWorkFile(of story: StoryItem, author: StoryExportAuthor?) async -> URL? {
         let languages = exportLanguages(of: story)
         return await render(slides: [story.toRenderableSlide(preferredLanguages: languages)],
                             languages: languages, stickerMedia: story.media,
-                            plan: await dressings.plan(for: .bareWork(author: author?.name)))?.url
+                            plan: await dressings.plan(for: .cardLead(author: author?.name)))?.url
+    }
+
+    private func renderPost(_ post: FeedPost, dressing: StoryExportDressing) async -> URL? {
+        let languages = preferredLanguages()
+        return await render(slides: Self.renderableSlides(of: post, preferredLanguages: languages),
+                            languages: languages, stickerMedia: post.media,
+                            plan: await dressings.plan(for: dressing))?.url
     }
 
     /// Le MP4 d'une story pour la feuille de partage (#9682) — le MÊME
@@ -320,6 +335,7 @@ final class StoryPhotoSaveService: ObservableObject {
                 languages: languages,
                 watermark: watermark,
                 intro: index == 0 ? plan.intro : nil,
+                outro: index == slides.count - 1 ? plan.outro : nil,
                 inputs: StoryExportInputs(stickerImageSources: StoryExporter.stickerImageSources(
                     for: slide.effects.stickerObjects, media: stickerMedia)),
                 appendsBrandOutro: plan.appendsBrandOutro && index == slides.count - 1,
@@ -385,10 +401,8 @@ final class StoryPhotoSaveService: ObservableObject {
             // absent — voir `StoryExportDressingResolver.plan(for:)`. Les
             // closures d'identité sont celles injectées à l'init, pas le
             // singleton — l'injection en test reste honorée.
-            // `.bareWork` (scène de post #7052, réel #9681) : aucun interlude
-            // n'est dû, donc rien n'est résolu — et surtout pas les 4 s de
-            // borne avant un bake qu'on sait déjà sans prélude. L'anneau
-            // resterait à 0 % pour rien.
+            // Une œuvre signée (réel, post, scène de post — #22721) résout
+            // l'identité de son auteur pour la carte de fin, sous la même borne.
             let plan = await self.dressings.plan(for: dressing)
             // Tentative déjà périmée AVANT même que le bake ne démarre.
             // Sur une installation fraîche, la résolution d'identité court
