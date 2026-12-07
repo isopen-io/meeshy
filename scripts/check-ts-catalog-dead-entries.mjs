@@ -646,6 +646,9 @@ const PENDING_CLIENT_ENTRIES = {
   'me.sosEnd': { issue: 14148, reason: 'POST /me/sos/end — terminer son SOS, avec son code d’annulation (lot client iOS puis Android et web)' },
   'me.sosPosition': { issue: 14148, reason: 'POST /me/sos/position — la position en direct pendant le SOS (lot client iOS puis Android et web)' },
   'me.sosSettings': { issue: 21115, reason: 'GET · PUT /me/sos/settings — Proches désignés pour l’escalade et code d’annulation (lot client iOS puis Android et web)' },
+  // « Mes contenus » (#22588, Refs #19398/#19470) : la passerelle sert les trois comptes (étoilés,
+  // enregistrés, packs) ; le web (apps/web/lib/api/profile.ts) et Android n'affichent pas encore ce total.
+  'users.meContentsSummary': { issue: 19398, reason: 'GET /users/me/contents/summary — comptes étoilés/enregistrés/packs, lot client web puis Android' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et
