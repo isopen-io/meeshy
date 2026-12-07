@@ -1,31 +1,32 @@
 # État de la dernière passe
 
-Compte rendu daté du 2026-11-27, base `dev @ 467263ce24 (2026-11-27)`. L'issue GitHub fait foi sur l'état de chaque tâche.
+Compte rendu daté du 2026-12-07, base `dev` @ `57d3e4e79e` (2026-12-07). L'issue GitHub fait foi sur l'état de chaque tâche.
 
 ## Fait et prouvé
 
 | Étape | Preuve |
 |---|---|
-| Découverte | `INVENTORY.md`, `DEPENDENCY-GRAPH.md` |
-| Référence TS | `baselines/2026-11-27.md` |
-| Épingles de sécurité montées (#20725) | PR #20736, `reports/regression-report.md` |
-| Fuseau des témoins web (#20729) | PR #20735, témoin rouge puis vert |
-| Contrôle des versions résolues par les images | `scripts/check-image-resolution.mjs`, 20 écarts mesurés |
+| Référence rejouée sur un arbre neuf | `baselines/2026-12-07.md` |
+| La passerelle et l'agent se vérifient en session | `CONFIG.md` § Client Prisma |
+| Témoins du talkie de la passerelle | PR #22672, 9 rouges puis 22 verts |
+| Manifeste des routes de la passerelle | PR #22690, rouge puis vert |
+| Cliquet des routes Android | PR #22685, non exécutable en session |
+| Assainisseur et sockets hors de leurs avis | PR de #22666 |
+| Contrôle des images juste pour une image figée | #22668, self-test 7 sur 7 |
+| Statut par application | `RELEASE-STATUS.md` |
 
 ## Ouvert
 
-Voir `BACKLOG.md`. Le point qui bloque un feu vert de release est #20730.
+`reports/2026-12-07-plan-de-resolution.md` et `BACKLOG.md`.
 
 ## Non fait, et dit
 
-- Audit fonctionnel, qualité, performance et sécurité application par application (phases A à E) : non commencé.
-- Aucune mesure de performance : `benchmarks/` est vide.
-- Type-check de la passerelle et de l'agent, suite de l'agent, traducteur, iOS, SDK, Android : non rejoués dans le conteneur (voir `CONFIG.md`), ils reposent sur la CI.
-- Revue indépendante des deux lots : non faite.
-- Aucun déploiement.
+- Audit fonctionnel, qualité, performance et sécurité application par application (phases A à E) : toujours non commencé.
+- Traducteur, iOS, SDK, Android : lus dans la CI, pas rejoués.
+- Aucune image construite, aucun déploiement, aucune revue indépendante des lots de cette passe.
 
 ## Pour reprendre
 
-1. `git fetch origin dev` puis lire les issues de `BACKLOG.md`.
-2. Rejouer `baselines/` selon `CONFIG.md`.
-3. Prendre la première issue ouverte de `BACKLOG.md` qui n'a pas de branche vivante.
+1. `git fetch origin dev`, supprimer les `node_modules`, suivre `CONFIG.md`.
+2. Lire les issues de `BACKLOG.md`, dernière passe d'abord.
+3. Prendre la première issue ouverte qui n'a pas de branche vivante.

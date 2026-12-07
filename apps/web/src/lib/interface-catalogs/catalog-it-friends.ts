@@ -11,6 +11,7 @@ const itFriends = {
   'friends.door.duo.invited': ', un invito in duo',
   'friends.door.duo.play': ', il tuo duo ti aspetta',
   'list.header.map': 'Mappa degli amici',
+  'feed.header.map': 'Mappa delle pubblicazioni',
   'friends.back': 'Torna agli amici',
   'friends.section.toAnswer': 'Da rispondere',
   'friends.section.suggestions': 'Suggerimenti',

@@ -425,6 +425,7 @@
     "PATCH /api/v1/users/me/highlights/:id",
     "DELETE /api/v1/users/me/highlights/:id",
     "PUT /api/v1/users/me/highlights/order",
+    "GET /api/v1/users/me/contents/summary",
     "GET /api/v1/communities/:id/entries/stats",
     "GET /api/v1/me/location/ghost",
     "GET /api/v1/me/location/blood-settings",

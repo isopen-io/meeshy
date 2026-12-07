@@ -1,9 +1,10 @@
 package me.meeshy.app.contacts
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -20,7 +21,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** L'aperçu d'un ami au long press (vue Amis v2, B1–B2) : son menu ne porte que les gestes qui existent. */
+/**
+ * L'aperçu d'un ami au long press (vue Amis v2, B1–B2) : son menu ne porte que les gestes qui existent.
+ *
+ * Ses actions se touchent par leur action d'accessibilité : sous Robolectric, un toucher injecté dans la fenêtre d'une
+ * `ModalBottomSheet` n'atteint pas ses enfants (même règle que `PermissionRationaleSheetTouchTest`).
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FriendPreviewHostTest {
@@ -120,7 +126,7 @@ class FriendPreviewHostTest {
             }
         }
 
-        compose.onNodeWithText(text(R.string.contacts_rename_action)).performClick()
+        compose.onNodeWithText(text(R.string.contacts_rename_action)).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
 
         assertThat(dismissed).isEqualTo(1)
@@ -135,7 +141,7 @@ class FriendPreviewHostTest {
             }
         }
 
-        action(FriendPreviewAction.BLOCK).performClick()
+        action(FriendPreviewAction.BLOCK).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
 
         compose.onNodeWithText(text(R.string.contacts_block_confirm_title)).assertExists()
