@@ -7,11 +7,15 @@ import SwiftUI
 struct KernelRootView: View {
     enum Mode {
         case browse
-        case pick((KernelPickedItem) -> Void)
+        /// `exit` dit où part l'élément choisi, pour l'avertissement S7.
+        case pick(exit: KernelExitNotice, (KernelPickedItem) -> Void)
     }
 
     @ObservedObject var model: KernelVaultModel
     var mode: Mode = .browse
+    /// Quitter le Kernel sans rien ouvrir (« Annuler » de N5) : l'hôte décide
+    /// où l'on revient, jamais un `dismiss()` qui fermerait l'hôte entier.
+    let onLeave: () -> Void
     @State private var creating = false
     @State private var destroying = false
     @Environment(\.scenePhase) private var scenePhase
@@ -40,9 +44,9 @@ struct KernelRootView: View {
         case .intro:
             if creating { KernelCreateView(model: model) } else { KernelIntroView { creating = true } }
         case .locked(let info):
-            KernelUnlockView(model: model, info: info)
+            KernelUnlockView(model: model, info: info, onCancel: onLeave)
         case .pausedUntil(let until, let failures):
-            KernelLockoutView(until: until, failures: failures) { destroying = true }
+            KernelLockoutView(until: until, failures: failures, onElapsed: { Task { await model.refresh() } }) { destroying = true }
         case .destroyed(let at, let byFailures):
             if creating { KernelCreateView(model: model) } else {
                 KernelDestroyedView(at: at, byFailures: byFailures) { creating = true }
@@ -71,10 +75,28 @@ struct KernelUnavailableView: View {
 }
 
 /// Un élément du Kernel choisi pour partir ailleurs (S7 avertit avant).
-struct KernelPickedItem {
+/// Il voyage EN MÉMOIRE jusqu'à l'hôte : la seule copie écrite est celle de
+/// la pièce jointe qui part, une fois l'avertissement accepté.
+nonisolated struct KernelPickedItem: Sendable {
     let data: Data
     let name: String
     let mimeType: String
+}
+
+/// S7 — ce que l'on dit avant qu'un élément quitte le Kernel : la cible est-elle
+/// chiffrée de bout en bout ?
+nonisolated struct KernelExitNotice: Equatable, Sendable {
+    let isEndToEnd: Bool
+
+    var title: String {
+        String(localized: "kernel.leave.title", defaultValue: "Ce fichier quitte ton Kernel")
+    }
+
+    var body: String {
+        isEndToEnd
+            ? String(localized: "kernel.leave.body.e2ee", defaultValue: "Ton correspondant en recevra une copie. Cette conversation est chiffrée de bout en bout : le serveur Meeshy ne pourra pas la lire.")
+            : String(localized: "kernel.leave.body.server", defaultValue: "Ton correspondant en recevra une copie. Cette conversation n'est pas chiffrée de bout en bout : le serveur Meeshy pourra la lire.")
+    }
 }
 
 /// Masque le contenu dans le sélecteur d'apps et pendant une capture d'écran.

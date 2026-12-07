@@ -39,8 +39,10 @@ struct KernelEntry: Identifiable, Equatable {
 /// Orchestration du coffre (conception § 3.2) : OPAQUE + CryptoKit + routes.
 ///
 /// Les clés (MK, clés de catégorie) vivent EN MÉMOIRE seulement, et
-/// s'effacent au verrouillage manuel, au verrouillage automatique, au passage
-/// en arrière-plan et à tout `kernel:state` venu d'un autre appareil.
+/// s'effacent sur-le-champ quand on SORT du Kernel (feuille fermée, passage en
+/// arrière-plan, verrouillage manuel) ou à tout `kernel:state` venu d'un autre
+/// appareil ; la session serveur est révoquée dans la foulée. Il n'y a pas de
+/// délai de verrouillage (§ 16 de la conception).
 @MainActor
 final class KernelVaultModel: ObservableObject {
     @Published private(set) var phase: KernelPhase = .loading
@@ -49,20 +51,21 @@ final class KernelVaultModel: ObservableObject {
     @Published private(set) var openedCategories: Set<KernelCategory> = []
     @Published var isWorking = false
     @Published var lastError: String?
-    /// Délai du verrouillage automatique (N12) : 0 = immédiat en arrière-plan.
-    @AppStorage("kernel.autoLockSeconds") var autoLockSeconds: Int = 60
 
-    private let service: KernelService
-    private let opaque: (any KernelOpaqueClient)?
+    let service: any KernelServiceProviding
+    let opaque: (any KernelOpaqueClient)?
+    let thumbnails: KernelThumbnailCache
     private var masterKey: SymmetricKey?
     private var categoryKeys: [KernelCategory: SymmetricKey] = [:]
     private var sessionToken: String?
     private var sessionExpiresAt: Date?
-    private var backgroundedAt: Date?
 
-    init(service: KernelService = .shared, opaque: (any KernelOpaqueClient)? = KernelOpaqueProvider.current) {
+    init(service: any KernelServiceProviding = KernelService.shared,
+         opaque: (any KernelOpaqueClient)? = KernelOpaqueProvider.current,
+         thumbnails: KernelThumbnailCache = .shared) {
         self.service = service
         self.opaque = opaque
+        self.thumbnails = thumbnails
     }
 
     /// Une deinit isolée au MainActor tue xctest au démontage (Swift #85663).
@@ -81,6 +84,9 @@ final class KernelVaultModel: ObservableObject {
 
     func isReadable(_ category: KernelCategory) -> Bool { categoryKeys[category] != nil }
 
+    /// Le compteur du COFFRE (L2) : le code d'une catégorie le partage.
+    var lockInfo: KernelLockInfo { status.map(Self.lockInfo(for:)) ?? KernelLockInfo(failures: 0, attemptsBeforeNextConsequence: 0, nextConsequenceIsDestroy: false, nextPause: 0, nextFailureDestroys: false) }
+
     // MARK: - État
 
     func refresh() async {
@@ -96,7 +102,7 @@ final class KernelVaultModel: ObservableObject {
         }
     }
 
-    static func phase(for status: KernelStatus, isOpen: Bool) -> KernelPhase {
+    static func phase(for status: KernelStatus, isOpen: Bool, now: Date = Date()) -> KernelPhase {
         switch status.state {
         case .noVault:
             return .intro
@@ -104,17 +110,21 @@ final class KernelVaultModel: ObservableObject {
             return .destroyed(at: status.destroyedAt, byFailures: status.reason == "FAILURES")
         case .active:
             if status.ready != true { return .intro }
-            if let until = status.lockedUntil, until > Date() {
+            if let until = status.lockedUntil, until > now {
                 return .pausedUntil(until, failures: status.consecutiveFailures ?? 0)
             }
             if isOpen { return .open }
-            return .locked(KernelLockInfo(
-                failures: status.consecutiveFailures ?? 0,
-                attemptsBeforeNextConsequence: status.attemptsBeforeNextConsequence ?? 0,
-                nextConsequenceIsDestroy: status.nextConsequence == "destroy",
-                nextPause: (status.nextPauseMs ?? 0) / 1000,
-                nextFailureDestroys: status.nextFailureDestroys ?? false))
+            return .locked(lockInfo(for: status))
         }
+    }
+
+    static func lockInfo(for status: KernelStatus) -> KernelLockInfo {
+        KernelLockInfo(
+            failures: status.consecutiveFailures ?? 0,
+            attemptsBeforeNextConsequence: status.attemptsBeforeNextConsequence ?? 0,
+            nextConsequenceIsDestroy: status.nextConsequence == "destroy",
+            nextPause: (status.nextPauseMs ?? 0) / 1000,
+            nextFailureDestroys: status.nextFailureDestroys ?? false)
     }
 
     // MARK: - Création (N1)
@@ -233,9 +243,19 @@ final class KernelVaultModel: ObservableObject {
     // MARK: - Verrouillage
 
     func lock() async {
-        if let token = sessionToken { await service.lock(session: token) }
-        forgetKeys()
+        await leave().value
         await refresh()
+    }
+
+    /// Sortir du Kernel : les clés s'effacent AVANT tout retour à la boucle
+    /// d'événements, puis la session serveur est révoquée. La tâche rendue
+    /// permet d'attendre la révocation ; un hôte qui disparaît ne l'attend pas.
+    @discardableResult
+    func leave() -> Task<Void, Never> {
+        let token = sessionToken
+        forgetKeys()
+        let service = service
+        return Task { if let token { await service.lock(session: token) } }
     }
 
     /// Efface toute clé et tout manifeste déchiffré de la mémoire.
@@ -246,23 +266,18 @@ final class KernelVaultModel: ObservableObject {
         sessionExpiresAt = nil
         openedCategories = []
         entries = [:]
-        KernelThumbnailCache.shared.removeAll()
+        thumbnails.removeAll()
         if phase == .open { phase = .loading }
     }
 
-    func scenePhaseChanged(_ newPhase: ScenePhase) {
-        switch newPhase {
-        case .background:
-            backgroundedAt = Date()
-            if autoLockSeconds == 0 { Task { await lock() } }
-        case .active:
-            if let at = backgroundedAt, Date().timeIntervalSince(at) >= TimeInterval(autoLockSeconds) {
-                Task { await lock() }
-            }
-            backgroundedAt = nil
-        default:
-            break
-        }
+    /// L'arrière-plan verrouille sur-le-champ ; `inactive` (centre de contrôle,
+    /// appel entrant) ne verrouille pas, le bouclier de confidentialité floute.
+    @discardableResult
+    func scenePhaseChanged(_ newPhase: ScenePhase) -> Task<Void, Never>? {
+        guard newPhase == .background, sessionToken != nil || masterKey != nil else { return nil }
+        let revocation = leave()
+        let refresh = Task { await revocation.value; await self.refresh() }
+        return refresh
     }
 
     // MARK: - Session

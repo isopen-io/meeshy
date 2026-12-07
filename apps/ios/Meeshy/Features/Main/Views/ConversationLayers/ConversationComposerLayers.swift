@@ -111,7 +111,9 @@ struct ConversationComposerPickers: ViewModifier {
             }
             .sheet(isPresented: $composerState.showSourcesSheet,
                    onDismiss: { composerState.attachmentSheetOnScreen = false }) {
-                SourcesSheet { urls in onFileImport(.success(urls)) }
+                SourcesSheet(isEndToEnd: peer?.encryptionMode == "e2ee",
+                             onPick: { urls in onFileImport(.success(urls)) },
+                             onKernelPick: { composerState.pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [$0])) })
                     .onAppear { composerState.attachmentSheetOnScreen = true }
             }
             .adaptiveOnChange(of: composerState.selectedPhotoItems) { _, items in

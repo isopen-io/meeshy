@@ -34,6 +34,8 @@ nonisolated struct FileImportReport: Sendable {
 nonisolated struct FileImportRequest: Identifiable, Sendable {
     let id = UUID()
     let urls: [URL]
+    /// Les éléments sortis du Kernel, en mémoire jusqu'à leur seule copie (#22449).
+    var kernelExits: [KernelPickedItem] = []
 }
 
 nonisolated enum ComposerFileImporter {
@@ -65,6 +67,38 @@ nonisolated enum ComposerFileImporter {
     /// sa source temporaire est retirée une fois traitée.
     static func importFiles(_ urls: [URL]) -> FileImportReport {
         let outcomes = urls.map(importFile)
+        return FileImportReport(
+            copies: outcomes.compactMap { if case .success(let copy) = $0 { copy } else { nil } },
+            issues: outcomes.compactMap { if case .failure(let issue) = $0 { issue.value } else { nil } }
+        )
+    }
+
+    /// Une requête entière, hors du fil principal : fichiers puis sorties du Kernel.
+    @concurrent
+    static func importInBackground(_ request: FileImportRequest) async -> FileImportReport {
+        let files = importFiles(request.urls)
+        let exits = importKernelExits(request.kernelExits)
+        return FileImportReport(copies: files.copies + exits.copies, issues: files.issues + exits.issues)
+    }
+
+    /// Un élément sorti du Kernel (S7 accepté) est écrit UNE fois, là où vit
+    /// la pièce jointe qui part, protégé tant que l'appareil est verrouillé —
+    /// jamais dans un dossier intermédiaire.
+    static func importKernelExits(_ items: [KernelPickedItem],
+                                  byteCount: (KernelPickedItem) -> Int = { $0.data.count }) -> FileImportReport {
+        let outcomes = items.map { item -> Result<ImportedFileCopy, Refusal> in
+            let size = byteCount(item)
+            if case .refused(let maxMB) = AttachmentSizeCeiling.verdict(mimeType: item.mimeType, byteCount: size) {
+                return .failure(Refusal(value: .tooLarge(fileName: item.name, maxMB: maxMB)))
+            }
+            let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(ImportedCopyName.copyName(of: item.name, through: .conversationFile))
+            do {
+                try item.data.write(to: tempURL, options: [.atomic, .completeFileProtection])
+            } catch {
+                return .failure(Refusal(value: .unreadable(fileName: item.name)))
+            }
+            return .success(ImportedFileCopy(tempURL: tempURL, fileName: item.name, mimeType: item.mimeType, fileSize: size))
+        }
         return FileImportReport(
             copies: outcomes.compactMap { if case .success(let copy) = $0 { copy } else { nil } },
             issues: outcomes.compactMap { if case .failure(let issue) = $0 { issue.value } else { nil } }

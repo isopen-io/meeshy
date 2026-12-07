@@ -22,11 +22,14 @@ final class KernelThumbnailCache {
         cache.setObject(image, forKey: id as NSString, cost: cost)
     }
 
+    func remove(_ id: String) { cache.removeObject(forKey: id as NSString) }
+
     func removeAll() { cache.removeAllObjects() }
 }
 
 /// Ce qu'on range dans le Kernel (N11, N15, N16).
-struct KernelIncoming {
+struct KernelIncoming: Identifiable {
+    let id = UUID()
     let data: Data
     let name: String
     let mimeType: String
@@ -49,12 +52,12 @@ extension KernelVaultModel {
             var collected: [KernelEntry] = []
             var cursor: String?
             repeat {
-                let page = try await KernelService.shared.items(category: category, cursor: cursor, session: token)
+                let page = try await service.items(category: category, cursor: cursor, session: token)
                 for row in page.items {
                     guard let manifest = try? Self.manifest(of: row, categoryKey: ck) else { continue }
                     collected.append(KernelEntry(id: row.id, row: row, manifest: manifest))
                     if let thumb = manifest.thumbnail, let image = UIImage(data: thumb) {
-                        KernelThumbnailCache.shared.store(image, for: row.id)
+                        thumbnails.store(image, for: row.id)
                     }
                 }
                 cursor = page.nextCursor
@@ -89,15 +92,15 @@ extension KernelVaultModel {
             let parts = try await Self.seal(incoming.data, dek: dek)
             let clientItemId = UUID().uuidString
             let wrappedDek = try KernelCrypto.wrapItemKey(dek, categoryKey: ck, clientItemId: clientItemId)
-            let itemId = try await KernelService.shared.createItem(
+            let itemId = try await service.createItem(
                 clientItemId: clientItemId, category: incoming.category,
                 encryptedManifest: try KernelCrypto.sealManifest(manifest, dek: dek),
                 wrappedDek: wrappedDek, cipherSize: KernelCrypto.cipherSize(plainSize: incoming.data.count),
                 partCount: parts.count, session: token)
             for (index, part) in parts.enumerated() {
-                try await KernelService.shared.uploadPart(itemId: itemId, index: index, bytes: part, session: token)
+                try await service.uploadPart(itemId: itemId, index: index, bytes: part, session: token)
             }
-            try await KernelService.shared.commitItem(itemId: itemId, session: token)
+            try await service.commitItem(itemId: itemId, session: token)
             await loadEntries(incoming.category)
             await refresh()
             return true
@@ -115,7 +118,7 @@ extension KernelVaultModel {
         let dek = try KernelCrypto.unwrapItemKey(entry.row.wrappedDek, categoryKey: ck, clientItemId: entry.row.clientItemId)
         var parts: [Data] = []
         for index in 0..<entry.row.partCount {
-            parts.append(try await KernelService.shared.downloadPart(itemId: entry.id, index: index, session: token))
+            parts.append(try await service.downloadPart(itemId: entry.id, index: index, session: token))
         }
         return try await Self.open(parts, dek: dek)
     }
@@ -131,8 +134,8 @@ extension KernelVaultModel {
 
     func delete(_ entry: KernelEntry) async {
         do {
-            try await KernelService.shared.deleteItem(itemId: entry.id, session: try session())
-            KernelThumbnailCache.shared.removeAll()
+            try await service.deleteItem(itemId: entry.id, session: try session())
+            thumbnails.remove(entry.id)
             await loadEntries(entry.row.category)
             await refresh()
         } catch {

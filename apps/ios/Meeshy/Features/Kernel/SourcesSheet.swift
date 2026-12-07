@@ -21,7 +21,11 @@ struct SourcesSheet: View {
         }
     }
 
+    /// La cible est-elle chiffrée de bout en bout ? (S7)
+    let isEndToEnd: Bool
     let onPick: ([URL]) -> Void
+    /// Un élément du Kernel part EN MÉMOIRE : rien n'est écrit en clair ici.
+    let onKernelPick: (KernelPickedItem) -> Void
     @StateObject private var kernel = KernelVaultModel()
     @State private var source: Source = .scenes
     @State private var kernelVerdict = GatewayCapabilityMemory.shared.verdict(.kernel)
@@ -57,6 +61,9 @@ struct SourcesSheet: View {
         }
         .feedbackToastOverlay()
         .task { kernelVerdict = await KernelEntryAvailability.resolve(hasClient: kernel.isAvailable) }
+        // Sortir de l'onglet Kernel ou de la feuille, c'est sortir du Kernel.
+        .adaptiveOnChange(of: source) { previous, _ in if previous == .kernel { kernel.leave() } }
+        .onDisappear { kernel.leave() }
     }
 
     @ViewBuilder private var content: some View {
@@ -64,9 +71,10 @@ struct SourcesSheet: View {
         case .scenes: SceneSourceView(onPick: finish, exits: exits)
         case .conversations: ConversationSourceView(onPick: finish, exits: exits)
         case .kernel:
-            KernelRootView(model: kernel, mode: .pick { item in
-                if let url = SourceFiles.write(item.data, name: item.name) { finish([url]) }
-            })
+            KernelRootView(model: kernel, mode: .pick(exit: KernelExitNotice(isEndToEnd: isEndToEnd)) { item in
+                onKernelPick(item)
+                dismiss()
+            }, onLeave: { source = .scenes })
         }
     }
 
