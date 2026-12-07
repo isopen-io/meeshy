@@ -625,11 +625,19 @@ ensure_project_is_current() {
     fi
 
     log "Régénération du projet depuis project.yml (comme la CI)..."
-    if ! xcodegen generate --quiet; then
+    # #22695 — un projet en recette locale du Kernel (scripts/kernel-local.sh on)
+    # garde son client OPAQUE à la régénération.
+    local kernel_local="${MEESHY_KERNEL_LOCAL:-}"
+    [ -z "$kernel_local" ] && [ -d ../../packages/KernelOpaque/.local/KernelOpaqueFFI.xcframework ] && kernel_local=true
+    if ! MEESHY_KERNEL_LOCAL="$kernel_local" xcodegen generate --quiet; then
         err "xcodegen generate a échoué — projet laissé en l'état"
         return 1
     fi
-    ok "Projet régénéré — committer les références ajoutées à $PROJECT (fichiers neufs, pas du churn)"
+    if [ "$kernel_local" = true ]; then
+        ok "Projet régénéré en recette locale du Kernel — NE PAS committer $PROJECT : \`bash scripts/kernel-local.sh off\` d'abord"
+    else
+        ok "Projet régénéré — committer les références ajoutées à $PROJECT (fichiers neufs, pas du churn)"
+    fi
 }
 
 do_device_deploy() {

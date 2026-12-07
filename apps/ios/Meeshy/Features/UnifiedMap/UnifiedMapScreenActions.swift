@@ -37,7 +37,8 @@ enum UnifiedMapViewerRecipients {
         let known = Dictionary((finished + located).map { ($0.userId, $0) }, uniquingKeysWith: { _, onMap in onMap })
         return viewerIds.map { id in
             known[id] ?? directory[id].map { person in
-                ShareMyLocationRecipient(userId: id, name: person.name, circle: circle(id), avatarURL: person.avatarURL)
+                ShareMyLocationRecipient(userId: id, name: person.name, circle: circle(id), avatarURL: person.avatarURL,
+                                         username: person.username)
             } ?? ShareMyLocationRecipient(userId: id, name: someone, circle: circle(id))
         }
     }
@@ -57,7 +58,7 @@ enum UnifiedMapShareCandidates {
             .compactMap { link in
                 directory[link.userId].map { person in
                     ShareMyLocationRecipient(userId: link.userId, name: person.name, circle: link.effectiveLevel,
-                                             avatarURL: person.avatarURL)
+                                             avatarURL: person.avatarURL, username: person.username)
                 }
             }
             .sorted { lhs, rhs in

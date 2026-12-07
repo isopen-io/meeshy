@@ -99,7 +99,4 @@ public data class RelationLinkWire(
  * `null` — une demande qu'on ne sait pas lire reste une demande simple, jamais un cran inventé.
  */
 public val FriendRequest.requestedLevel: RelationLevel?
-    get() {
-        val served = targetLevel ?: return RelationLevel.FRIEND
-        return RelationLevel.of(served).takeUnless { it == RelationLevel.PUBLIC }
-    }
+    get() = CircleAttention.requestedLevel(targetLevel)

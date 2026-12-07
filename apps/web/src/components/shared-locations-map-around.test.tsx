@@ -369,6 +369,21 @@ describe('ouverte depuis « Ma position » de mon profil (#21567)', () => {
     expect([...(sheet?.querySelectorAll('[data-map-share-candidate]') ?? [])].map((row) => row.getAttribute('data-map-share-candidate'))).toEqual([BOB, DAN, ADA]);
   });
 
+  test('la feuille reçoit l’identifiant de chacun, et ses puces : Connaissances n’y paraît pas, la loi ne la sert pas (#22735)', async () => {
+    nameInConversations([
+      { id: ADA, displayName: 'Ada' },
+      { id: BOB, displayName: 'Bob' },
+      { id: CYD, displayName: 'Cyd' },
+      { id: DAN, displayName: 'Dan' },
+    ]);
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link(ADA, 'FRIEND'), link(BOB, 'BLOOD'), link(CYD, 'ACQUAINTANCE'), link(DAN, 'CLOSE')]);
+    await mount(map({ openSharing: true, locate: here }));
+    await settle();
+    const sheet = document.querySelector('[data-map-share-sheet]');
+    expect(sheet?.querySelector(`[data-map-share-candidate="${ADA}"]`)?.textContent).toContain('@ada');
+    expect([...(sheet?.querySelectorAll('[data-map-share-chip]') ?? [])].map((chip) => chip.getAttribute('data-map-share-chip'))).toEqual(['all', 'blood', 'close', 'friends']);
+  });
+
   test('ma position connue : la carte vient sur moi et ma fiche est ouverte sous la feuille', async () => {
     const node = await mount(map({ view: wide, openSharing: true, locate: here }));
     await settle();

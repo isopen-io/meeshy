@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import MeeshySDK
 import MeeshyUI
 
@@ -7,15 +8,23 @@ import MeeshyUI
 /// pas n'a ni (@) ni chips (loi 8).
 struct ComposerMentionSource {
     let controller: MentionComposerController
-    let accentColor: String
     let pick: (MentionCandidate) -> Void
 
     /// La conversation : le candidat choisi s'insère dans SON texte, comme le
     /// faisait le panneau posé au-dessus de la barre.
-    @MainActor static func conversation(_ viewModel: ConversationViewModel, text: ConversationComposerTextModel,
-                                        accent: String) -> ComposerMentionSource {
-        .init(controller: viewModel.mentionController, accentColor: accent) { candidate in
+    @MainActor static func conversation(_ viewModel: ConversationViewModel,
+                                        text: ConversationComposerTextModel) -> ComposerMentionSource {
+        .init(controller: viewModel.mentionController) { candidate in
             text.text = viewModel.insertMention(candidate, into: text.text)
+        }
+    }
+
+    /// Les autres hôtes (commentaires, détail d'un post, réponse à un média,
+    /// story, #22693) : le candidat remplace le « @fragment » de leur texte.
+    @MainActor static func writing(into text: Binding<String>,
+                                   controller: MentionComposerController) -> ComposerMentionSource {
+        .init(controller: controller) { candidate in
+            text.wrappedValue = controller.insertMention(candidate, into: text.wrappedValue)
         }
     }
 }
@@ -56,17 +65,117 @@ nonisolated struct ComposerMentionSections: Equatable {
     }
 }
 
+/// **Où le (@) s'offre** (#22693, loi 8) : sur chaque hôte qui sert les
+/// mentions, jamais ailleurs. L'aperçu d'une conversation (notification,
+/// aperçu tiré) n'en sert pas ; l'invité d'un lien, si — la passerelle lui
+/// sert les auteurs du fil comme membres connus (#10205).
+nonisolated enum ComposerMentionHost: Equatable {
+    case conversation(isPreview: Bool, isGuest: Bool)
+    case comments
+    case postDetail
+    case mediaReply
+    case storyReply
+
+    var offersMentions: Bool {
+        switch self {
+        case .conversation(let isPreview, _): return !isPreview
+        case .comments, .postDetail, .mediaReply, .storyReply: return true
+        }
+    }
+
+    @MainActor func source(_ make: () -> ComposerMentionSource) -> ComposerMentionSource? {
+        offersMentions ? make() : nil
+    }
+}
+
+/// **L'encre du (@), lisible sur son disque** (#22693, WCAG 1.4.11) : le
+/// disque est PLEIN (fond de la feuille lavé de l'accent), donc son contraste
+/// ne dépend pas de ce qu'il couvre ; le glyphe prend l'accent, assombri en
+/// clair (éclairci en sombre) jusqu'à `minimumContrast` sur ce disque. La
+/// marge au-dessus de 3:1 couvre le rendu de la plaque autour.
+nonisolated struct ComposerMentionDoorInk: Equatable {
+    static let minimumContrast = 4.5
+
+    let backdrop: MeeshyKitRGB
+    let ink: MeeshyKitRGB
+
+    init(accent: MeeshyKitRGB, isDark: Bool) {
+        let ground = Self.rgb(MeeshyColors.backgroundSecondary(isDark: isDark))
+        let backdrop = ground.mixed(with: accent, share: MeeshyOpacity.light)
+        self.backdrop = backdrop
+        self.ink = isDark ? Self.lightened(accent, toContrast: Self.minimumContrast, on: backdrop)
+                          : accent.darkened(toContrast: Self.minimumContrast, on: backdrop)
+    }
+
+    var contrast: Double { MeeshyKitRGB.contrast(ink, backdrop) }
+
+    var inkColor: Color { Self.color(ink) }
+    var backdropColor: Color { Self.color(backdrop) }
+
+    static func rgb(_ color: Color) -> MeeshyKitRGB {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return MeeshyKitRGB(red: Double(red), green: Double(green), blue: Double(blue))
+    }
+
+    private static func color(_ rgb: MeeshyKitRGB) -> Color {
+        Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
+    }
+
+    private static func lightened(_ color: MeeshyKitRGB, toContrast ratio: Double,
+                                  on background: MeeshyKitRGB) -> MeeshyKitRGB {
+        let steps = stride(from: 0.0, through: 1.0, by: 0.02)
+        let share = steps.first { MeeshyKitRGB.contrast(color.mixed(with: .white, share: $0), background) >= ratio } ?? 1
+        return color.mixed(with: .white, share: share)
+    }
+}
+
 /// **Le (@) du champ** (#22484) : il ouvre la même liste que taper « @ ».
-/// Bouton de verre du kit (32 pt, cible de 44 pt) ; VoiceOver : « Mentionner ».
+/// Disque de 32 pt (cible de 44 pt) ; VoiceOver : « Mentionner ». Écran 3 de
+/// la planche : un disque PLEIN, fond de la feuille lavé de l'accent, glyphe à
+/// l'accent rendu lisible (`ComposerMentionDoorInk`). Plein et non de verre :
+/// un verre laisse passer ce qu'il couvre (la violette d'une story, une photo)
+/// et son contraste ne se garantit plus — mesuré à 1,56:1 sur une story.
 struct ComposerMentionDoor: View {
-    let tint: Color
+    let accent: Color
     let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    static let diameter = CGFloat(MeeshyGlassButtonSize.s32.diameter)
+
+    func ink(isDark: Bool) -> ComposerMentionDoorInk {
+        ComposerMentionDoorInk(accent: ComposerMentionDoorInk.rgb(accent), isDark: isDark)
+    }
 
     var body: some View {
-        MeeshyGlassButton(systemImage: "at",
-                          label: String(localized: "composer.mention.door", defaultValue: "Mentionner", bundle: .main),
-                          size: .s32, glyphTint: tint, action: action)
-            .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+        let ink = ink(isDark: colorScheme == .dark)
+        Button {
+            HapticFeedback.light()
+            action()
+        } label: {
+            Image(systemName: "at")
+                .font(MeeshyGlassButtonRecipe.resolve(kind: .normal, size: .s32).glyphFont)
+                .foregroundStyle(ink.inkColor)
+                .frame(width: Self.diameter, height: Self.diameter)
+                .background(Circle().fill(ink.backdropColor))
+                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(ComposerMentionDoorPressStyle())
+        .accessibilityLabel(String(localized: "composer.mention.door", defaultValue: "Mentionner", bundle: .main))
+        .accessibilityShowsLargeContentViewer()
+    }
+}
+
+/// L'appui du disque plein : le voile blanc d'appui du kit, posé sans animation.
+private struct ComposerMentionDoorPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.overlay {
+            Circle()
+                .fill(MeeshyColors.onMedia.opacity(configuration.isPressed ? MeeshyGlassButtonRecipe.pressVeilPressedOpacity : 0))
+                .frame(width: ComposerMentionDoor.diameter, height: ComposerMentionDoor.diameter)
+                .allowsHitTesting(false)
+        }
     }
 }
 
@@ -75,13 +184,20 @@ struct ComposerMentionDoor: View {
 /// porte l'avatar central (décoration et cercle servis, point de présence
 /// seulement si le serveur la sert), le nom, une cible de 44 pt et de l'air.
 /// Ce qu'on tape après « @ » filtre la rangée (le contrôleur le fait déjà).
+/// Chaque chip est un verre teinté de la couleur de la PERSONNE — jamais de
+/// celle de la conversation (retour porteur, #22693).
 struct ComposerMentionChips: View {
     @ObservedObject var controller: MentionComposerController
-    let accentColor: String
     let memberIds: Set<String>
     let pick: (MentionCandidate) -> Void
 
     static let avatarSize: CGFloat = 34
+
+    /// La couleur qui représente la personne ailleurs dans l'app — son avatar,
+    /// son nom dans le fil (`senderColor`) : celle de son nom affiché.
+    static func tint(for candidate: MentionCandidate) -> String {
+        DynamicColorGenerator.colorForName(candidate.displayName)
+    }
 
     var body: some View {
         let sections = ComposerMentionSections(controller.suggestions, memberIds: memberIds)
@@ -119,12 +235,13 @@ struct ComposerMentionChips: View {
     }
 
     private func chip(_ candidate: MentionCandidate) -> some View {
-        Button { pick(candidate) } label: {
+        let tint = Self.tint(for: candidate)
+        return Button { pick(candidate) } label: {
             HStack(spacing: MeeshySpacing.sm) {
                 LivePresence { MeeshyAvatar(
                     name: candidate.displayName,
                     context: .custom(Self.avatarSize),
-                    accentColor: accentColor,
+                    accentColor: tint,
                     avatarURL: candidate.avatarURL,
                     presenceState: PresenceManager.shared.presenceState(for: candidate.id),
                     ring: candidate.ring
@@ -138,7 +255,7 @@ struct ComposerMentionChips: View {
             .padding(.trailing, MeeshySpacing.md)
             .padding(.vertical, MeeshySpacing.xxs)
             .frame(minHeight: MeeshyControlSize.tapTarget)
-            .meeshyGlass(in: Capsule(), tone: .theme, tint: Color(hex: accentColor).opacity(0.14), isInteractive: true)
+            .meeshyGlass(in: Capsule(), tone: .theme, tint: Color(hex: tint).opacity(0.2), isInteractive: true)
         }
         .buttonStyle(MeeshyGlassPressStyle())
         .accessibilityLabel("\(String(localized: "composer.mention.label", defaultValue: "Mention", bundle: .main)) \(candidate.displayName)")

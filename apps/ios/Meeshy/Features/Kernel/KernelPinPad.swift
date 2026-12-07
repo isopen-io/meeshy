@@ -15,11 +15,9 @@ struct KernelPinPad: View {
     var rejection: Int = 0
     let onSubmit: (String) -> Void
 
-    @State private var code = ""
+    @State private var entry = KernelPinEntry()
     @State private var alphanumeric = false
     @State private var shake: CGFloat = 0
-
-    private let pinLength = 6
 
     var body: some View {
         VStack(spacing: 20) {
@@ -37,7 +35,7 @@ struct KernelPinPad: View {
             Button(alphanumeric
                    ? String(localized: "kernel.pin.useDigits", defaultValue: "Code à chiffres")
                    : String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")) {
-                code = ""
+                entry.clear()
                 alphanumeric.toggle()
             }
             .font(.footnote)
@@ -45,7 +43,7 @@ struct KernelPinPad: View {
         .padding(MeeshySpacing.xxl)
         .modifier(KernelShake(amount: shake))
         .adaptiveOnChange(of: rejection) { _, _ in
-            code = ""
+            entry.clear()
             HapticFeedback.error()
             withAnimation(.default) { shake += 1 }
         }
@@ -64,19 +62,19 @@ struct KernelPinPad: View {
 
     private var dots: some View {
         HStack(spacing: 14) {
-            ForEach(0..<max(pinLength, code.count), id: \.self) { index in
+            ForEach(0..<max(KernelPinEntry.pinLength, entry.code.count), id: \.self) { index in
                 Circle()
                     .strokeBorder(Color.primary.opacity(0.4), lineWidth: 1.5)
-                    .background(Circle().fill(index < code.count ? Color.primary : Color.clear))
+                    .background(Circle().fill(index < entry.code.count ? Color.primary : Color.clear))
                     .frame(width: 14, height: 14)
             }
         }
         .accessibilityElement()
-        .accessibilityLabel(String(localized: "kernel.pin.count", defaultValue: "\(code.count) chiffres saisis"))
+        .accessibilityLabel(String(localized: "kernel.pin.count", defaultValue: "\(entry.code.count) chiffres saisis"))
     }
 
     private var alphanumericField: some View {
-        MeeshyPasswordField(String(localized: "kernel.pin.placeholder", defaultValue: "Code"), text: $code, role: .current)
+        MeeshyPasswordField(String(localized: "kernel.pin.placeholder", defaultValue: "Code"), text: $entry.code, role: .current)
             .submitLabel(.go)
             .onSubmit(submit)
             .padding(MeeshySpacing.md)
@@ -86,7 +84,7 @@ struct KernelPinPad: View {
     private var submitButton: some View {
         MeeshyButton(String(localized: "kernel.pin.submit", defaultValue: "Valider"),
                      width: .fill, isPending: isWorking,
-                     disabledReason: code.count < minimumLength ? String(localized: "kernel.pin.tooShort", defaultValue: "Code trop court") : nil,
+                     disabledReason: entry.code.count < minimumLength ? String(localized: "kernel.pin.tooShort", defaultValue: "Code trop court") : nil,
                      action: submit)
     }
 
@@ -104,7 +102,8 @@ struct KernelPinPad: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(key == "⌫"
                         ? String(localized: "kernel.pin.delete", defaultValue: "Effacer")
-                        : String(localized: "kernel.pin.digit", defaultValue: "Chiffre"))
+                        : key)
+                    .accessibilityHint(key == "⌫" ? "" : String(localized: "kernel.pin.digit", defaultValue: "Chiffre"))
                 }
             }
         }
@@ -112,20 +111,67 @@ struct KernelPinPad: View {
 
     private func tap(_ key: String) {
         HapticFeedback.light()
-        if key == "⌫" {
-            if !code.isEmpty { code.removeLast() }
-            return
+        let submitted = entry.tap(key, minimumLength: minimumLength)
+        if key != "⌫" {
+            UIAccessibility.post(notification: .announcement,
+                                 argument: String(localized: "kernel.pin.entered", defaultValue: "Chiffre saisi"))
         }
-        code.append(key)
-        UIAccessibility.post(notification: .announcement,
-                             argument: String(localized: "kernel.pin.entered", defaultValue: "Chiffre saisi"))
-        if code.count >= pinLength { submit() }
+        submitted.map(onSubmit)
     }
 
     private func submit() {
-        guard code.count >= minimumLength else { return }
-        let value = code
-        onSubmit(value)
+        entry.submit(minimumLength: minimumLength).map(onSubmit)
+    }
+}
+
+/// La saisie du pavé, sans vue : un code soumis est REMIS À ZÉRO (#22695).
+/// Sans cela, la confirmation d'un nouveau code repartait des six chiffres du
+/// premier, et la frappe suivante soumettait un septième : « Les deux codes
+/// diffèrent » à chaque essai, sur la création comme dans les réglages.
+struct KernelPinEntry: Equatable {
+    static let pinLength = 6
+    var code = ""
+
+    mutating func tap(_ key: String, minimumLength: Int) -> String? {
+        if key == "⌫" {
+            if !code.isEmpty { code.removeLast() }
+            return nil
+        }
+        code.append(key)
+        return code.count >= Self.pinLength ? submit(minimumLength: minimumLength) : nil
+    }
+
+    mutating func submit(minimumLength: Int) -> String? {
+        guard code.count >= minimumLength else { return nil }
+        defer { code = "" }
+        return code
+    }
+
+    mutating func clear() { code = "" }
+}
+
+/// Saisie puis confirmation d'un nouveau code (N1, N2, N9) : la loi partagée par
+/// la création du coffre et par les réglages (« Nouveau code », « Code de … »).
+struct KernelNewCodeFlow: Equatable {
+    enum Step: Equatable {
+        case confirm
+        case rejected(String)
+        case save(String)
+    }
+
+    private(set) var first: String?
+
+    mutating func receive(_ code: String) -> Step {
+        if let rule = KernelCodeRule.rejection(for: code) { return .rejected(rule) }
+        guard let first else {
+            self.first = code
+            return .confirm
+        }
+        self.first = nil
+        guard first == code else {
+            return .rejected(String(localized: "kernel.create.mismatch", defaultValue: "Les deux codes diffèrent. Recommence."))
+        }
+        return .save(code)
     }
 }
 

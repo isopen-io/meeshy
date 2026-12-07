@@ -25,7 +25,6 @@ const ar = {
   'myFriends.menu.block': 'حظر',
   'myFriends.block.title': 'حظر {name}؟',
   'myFriends.block.body': 'لن يتمكن هذا الشخص من مراسلتك بعد الآن.',
-  'myFriends.door.flame': '، شعلة يجب الحفاظ عليها اليوم',
 } satisfies MyFriendsCatalog;
 
 export default ar;

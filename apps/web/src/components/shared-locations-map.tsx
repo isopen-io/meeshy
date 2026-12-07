@@ -265,12 +265,12 @@ export function SharedLocationsMap({
     if (profile !== undefined) return personOfProfile(profile, Date.now());
     const name = known?.displayName ?? known?.username ?? null;
     const presence = servedPresenceByIdInConversations(appQueryClient, userId);
-    return { name, initials: initialsOf(name ?? '?'), avatar: known?.avatar ?? undefined, presence };
+    return { name, initials: initialsOf(name ?? '?'), avatar: known?.avatar ?? undefined, ...(known === null ? {} : { handle: known.username }), presence };
   };
   const someone = translateCircles(language, 'positions.someone');
   const sharingPersonOf = (userId: string): SharingPerson | null => {
     const person = personOf(userId);
-    return person.name === null ? null : { name: person.name, avatar: person.avatar };
+    return person.name === null ? null : { name: person.name, avatar: person.avatar, ...(person.handle === undefined ? {} : { handle: person.handle }) };
   };
   const levelOf = (userId: string) => links.data?.find((link) => link.userId.toLowerCase() === userId.toLowerCase())?.effectiveLevel ?? byUser[userId]?.circle;
   const viewers = selfViewersOf({ roster, now: Date.now(), nameOf: sharingPersonOf, circleOf: levelOf });
@@ -284,6 +284,7 @@ export function SharedLocationsMap({
     userId,
     name: name ?? someone,
     avatar,
+    ...(personOf(userId).handle === undefined ? {} : { handle: personOf(userId).handle }),
     ...(circle === undefined ? {} : { circle }),
   });
   const candidatesOf = (request: ShareSheetRequest): readonly ShareCandidate[] => {

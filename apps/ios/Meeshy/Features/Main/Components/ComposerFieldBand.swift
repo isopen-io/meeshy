@@ -68,6 +68,8 @@ enum ComposerCaretInsertion {
 /// confie (durée de l'éphémère, effets).
 struct ComposerFieldBand<Options: View>: View {
     let text: String
+    /// Le texte déjà lu par la barre : la bande ne le relit pas.
+    let reading: ComposerTextReading
     let fallbackEmojis: [String]
     let armed: ComposerArmedProtections
     let reduceMotion: Bool
@@ -96,7 +98,7 @@ struct ComposerFieldBand<Options: View>: View {
     }
 
     private func content(mentionsOpen: Bool, memberIds: Set<String>) -> ComposerFieldBandContent<Options> {
-        let emojis = ComposerTextEmojis.suggestions(for: text, recents: fallbackEmojis, defaults: ComposerTextEmojis.everyday)
+        let emojis = ComposerTextEmojis.suggestions(reading: reading, recents: fallbackEmojis, defaults: ComposerTextEmojis.everyday)
         return ComposerFieldBandContent(
             occupant: .resolve(recording: recording, panelOpen: panelOpen, optionsOpen: optionsOpen, mentionsOpen: mentionsOpen,
                                mentionTyped: ComposerMentionQuery.trailingHandle(in: text) != nil,
@@ -128,7 +130,7 @@ struct ComposerFieldBandContent<Options: View>: View {
                 options.transition(transition)
             case .mentions:
                 if let mentions {
-                    ComposerMentionChips(controller: mentions.controller, accentColor: mentions.accentColor,
+                    ComposerMentionChips(controller: mentions.controller,
                                          memberIds: memberIds, pick: mentions.pick)
                         .padding(.top, MeeshySpacing.xs)
                         .transition(transition)

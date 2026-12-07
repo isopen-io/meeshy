@@ -71,6 +71,8 @@ export type SharedLocationPerson = {
   readonly name: string | null;
   readonly initials: string;
   readonly avatar: string | undefined;
+  /** L'identifiant (`username`), quand l'annuaire le connaît. */
+  readonly handle?: string;
   /** Servie ou absente : jamais déduite d'ici. */
   readonly presence: UserPresenceStatus | undefined;
 };
