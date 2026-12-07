@@ -38,6 +38,7 @@ public enum UsersEndpoint: MeeshyEndpoint, Sendable {
     case meContacts
     case meContactsMatch
     case meContactsSync
+    case meContentsSummary
     case meDashboardStats
     case meDevices
     case meDevicesByDeviceId(deviceId: String)
@@ -88,6 +89,7 @@ public enum UsersEndpoint: MeeshyEndpoint, Sendable {
         case .meContacts: return "/api/v1/users/me/contacts"
         case .meContactsMatch: return "/api/v1/users/me/contacts/match"
         case .meContactsSync: return "/api/v1/users/me/contacts/sync"
+        case .meContentsSummary: return "/api/v1/users/me/contents/summary"
         case .meDashboardStats: return "/api/v1/users/me/dashboard-stats"
         case .meDevices: return "/api/v1/users/me/devices"
         case .meDevicesByDeviceId(let deviceId): return "/api/v1/users/me/devices/\(deviceId)"

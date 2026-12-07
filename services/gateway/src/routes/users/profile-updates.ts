@@ -49,6 +49,7 @@ import { announceConversationLanguageChange } from '../../services/message-trans
 import {
   announceIfWrittenDespiteFailure,
   announceOwnProfileUpdated,
+  announceOwnVoicePublic,
   omitUnchangedSnapshotFields,
   OWN_PROFILE_SELECT,
   ownProfileSnapshotChanged,
@@ -216,7 +217,8 @@ export async function updateUserProfile(fastify: FastifyInstance) {
         body.customDestinationLanguage !== undefined;
       const touchesAccent = body.profileAccentColor !== undefined;
       const touchesCompletion = body.displayName !== undefined || body.bio !== undefined;
-      const current = touchesName || touchesLanguage || touchesAccent || touchesCompletion
+      const touchesCity = body.city !== undefined || body.cityCircle !== undefined;
+      const current = touchesName || touchesLanguage || touchesAccent || touchesCompletion || touchesCity
         ? await fastify.prisma.user.findUnique({
             where: { id: userId },
             select: { ...OWN_PROFILE_SELECT, bio: true, phoneNumber: true, email: true },
@@ -332,9 +334,9 @@ export async function updateUserProfile(fastify: FastifyInstance) {
       // `user:<moi>` seulement. Les partenaires ont `user:updated` plus bas, et sa
       // charge publique. Seule une écriture qui A EU LIEU et qui CHANGE
       // l'instantané diffuse, et elle part DANS l'op journalisée (voir plus
-      // haut) : la ligne écrite comparée à la ligne lue avant elle, une bio, une
-      // ville, un réglage, ou des noms renvoyés à l'identique par l'iOS publié
-      // ne diffusent rien, et un rejeu n'annonce rien.
+      // haut) : la ligne écrite comparée à la ligne lue avant elle. Un réglage,
+      // ou des noms et une bio renvoyés à l'identique par l'iOS publié ne
+      // diffusent rien, et un rejeu n'annonce rien.
       //
       // Reste la reprise d'une réservation ABANDONNÉE (#19352) : l'écrivain
       // précédent est mort entre l'écriture et l'annonce, la ligne lue porte
@@ -382,6 +384,9 @@ export async function updateUserProfile(fastify: FastifyInstance) {
         await fastify.prisma.userVoiceModel.updateMany({
           where: { userId },
           data: { voicePublicAt: body.voicePublic ? new Date() : null },
+        }).then(async ({ count }) => {
+          // #19399 — mes autres appareils : seule une écriture qui a touché un modèle vocal change quoi que ce soit.
+          if (count > 0) await announceOwnVoicePublic(fastify, userId!);
         });
       }
 

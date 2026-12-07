@@ -43,6 +43,7 @@ import { differsOrUnset, unsetOrNull } from '../../../utils/prisma-unset';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloorsOrFail } from '../../historyFloor';
 import { NO_PERSONAL_HIDING, loadPersonalHistoryHidingByConversation } from '../../personalHistoryFilter';
 import { loadExpiredShareLinkConversationIds } from '../../shareLinkReadGate';
+import { COUNT_PAGE_SIZE, countPagedList } from '../../me/countPagedList';
 import { keepAliveForReaderAcrossConversations } from '../quoteCascade';
 import { withOrphanedSenderRepair } from '../withOrphanedSenderRepair';
 import {
@@ -108,6 +109,20 @@ export class StarredMessagesReader {
     private readonly prisma: PrismaClient,
     private readonly now: () => Date = () => new Date(),
   ) {}
+
+  /**
+   * Le nombre de favoris que `list` rendrait en étant parcourue jusqu'au bout
+   * (#19398) : la MÊME lecture, donc les mêmes verdicts — un message supprimé,
+   * expiré ou à vue unique, une conversation quittée ou fermée ne comptent pas.
+   */
+  async count(userId: string): Promise<number> {
+    return countPagedList(async (cursor) => {
+      const outcome = await this.list(userId, { cursor, limit: COUNT_PAGE_SIZE });
+      return outcome.kind === 'page'
+        ? { size: outcome.items.length, nextCursor: outcome.nextCursor, hasMore: outcome.hasMore }
+        : null;
+    });
+  }
 
   async list(
     userId: string,
