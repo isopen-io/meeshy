@@ -86,8 +86,24 @@ struct UnifiedMapPersonCard: View, Equatable {
             .accessibilityAdjustableAction { direction in
                 handlers.onStep(direction == .increment ? .next : .previous)
             }
+            .accessibilityActions { spokenActions }
             circleBadge
             overflowMenu
+        }
+    }
+
+    /// Une action personnalisée par action de la fiche (#22642) : Appeler et Écrire, puis ce que ⋯ porte. Talkie se
+    /// tient et Bring se confirme : ils restent des boutons.
+    @ViewBuilder
+    private var spokenActions: some View {
+        if model.actions.contains(.call) || model.moreActions.contains(.call), let onCall = handlers.onCall {
+            Button(LocationMapCopy.call, action: onCall)
+        }
+        if model.actions.contains(.write) || model.moreActions.contains(.write), let onWrite = handlers.onWrite {
+            Button(LocationMapCopy.write, action: onWrite)
+        }
+        ForEach(model.overflow, id: \.self) { item in
+            Button(Self.title(of: item, hasAsked: model.hasAskedExtend)) { handlers.onOverflow(item) }
         }
     }
 

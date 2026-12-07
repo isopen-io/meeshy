@@ -69,6 +69,19 @@ nonisolated struct UnifiedMapStage: Equatable, Sendable {
     }
 }
 
+/// LE CLAVIER SUR GRAND ÉCRAN (#22642, planche « Grand écran ») : ⌘1 densité, ⌘2 épingles, ⌘3 liste ; ↑ et ↓ passent
+/// à la personne voisine du rail.
+nonisolated enum UnifiedMapKeys {
+    static func mode(digit: Int) -> UnifiedMapPublicationMode? {
+        switch digit {
+        case 1: return .density
+        case 2: return .pins
+        case 3: return .list
+        default: return nil
+        }
+    }
+}
+
 /// La disposition : le rail d'avatars, ou une colonne libellée quand la LARGEUR le permet (jamais la classe de
 /// taille : un panneau d'iPad est étroit).
 nonisolated enum UnifiedMapLayout: Equatable, Sendable {

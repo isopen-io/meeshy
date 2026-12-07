@@ -15,6 +15,8 @@ struct UnifiedMapCamera: Equatable {
     /// La part du bas de la carte que ma carte de configuration ouverte peut couvrir (#22199) : le cadrage se pose
     /// au-dessus, pour que la carte ne masque jamais mon épingle.
     static let selfCardClearance = 0.4
+    /// La réserve la plus haute : au-delà, la carte disparaîtrait sous ma fiche.
+    static let maximumClearance = 0.8
 
     private(set) var focus: LocationMapFocus?
     private var hasFramedOpening = false
@@ -31,18 +33,26 @@ struct UnifiedMapCamera: Equatable {
     }
 
     /// Le vol du modèle vers la personne choisie. Un vol déjà joué ne rejoue pas ; un nouveau jeton rejoue toujours.
-    mutating func personChosen(_ flight: LocationMapFocus?) {
+    /// Sous « Réduire les animations », la carte se pose sans voler (#22642).
+    mutating func personChosen(_ flight: LocationMapFocus?, reduceMotion: Bool = false) {
         guard let flight, flight.token != playedFlightToken else { return }
         playedFlightToken = flight.token
         hasFramedOpening = true
-        play(flight.region)
+        play(flight.region, animated: !reduceMotion)
     }
 
     /// Le bouton « ma position ».
-    mutating func located(_ me: UnifiedMapPoint, bottomClearance: Double = 0) {
+    mutating func located(_ me: UnifiedMapPoint, bottomClearance: Double = 0, reduceMotion: Bool = false) {
         guard let region = Self.around(me) else { return }
         hasFramedOpening = true
-        play(Self.clearing(region, bottom: bottomClearance))
+        play(Self.clearing(region, bottom: bottomClearance), animated: !reduceMotion)
+    }
+
+    /// La part du bas que ma fiche couvre, MESURÉE sur la carte réelle (#22231) : sa hauteur occupée sur celle de la
+    /// carte, plafonnée ; tant que l'une des deux n'est pas mesurée, la part fixe.
+    static func clearance(occupied: Double, mapHeight: Double) -> Double {
+        guard occupied > 0, mapHeight > 0 else { return selfCardClearance }
+        return min(maximumClearance, occupied / mapHeight)
     }
 
     /// La même région, montrée dans la part HAUTE de la carte : son bord haut ne bouge pas, l'étendue grandit d'autant
@@ -55,8 +65,8 @@ struct UnifiedMapCamera: Equatable {
                                  latitudeDelta: delta, longitudeDelta: region.longitudeDelta)
     }
 
-    private mutating func play(_ region: LocationMapRegion) {
-        focus = LocationMapFocus(region: region, token: (focus?.token ?? 0) + 1)
+    private mutating func play(_ region: LocationMapRegion, animated: Bool = true) {
+        focus = LocationMapFocus(region: region, token: (focus?.token ?? 0) + 1, animated: animated)
     }
 
     private static func openingRegion(_ opening: UnifiedMapOpening, me: UnifiedMapPoint?, people: [UnifiedMapPoint],

@@ -225,7 +225,7 @@ struct UnifiedMapSelfCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            MeeshyGlassButton(systemImage: "chevron.down", label: UnifiedMapSelfCopy.fold, size: .s36,
+            MeeshyGlassButton(systemImage: "chevron.down", label: UnifiedMapSelfCopy.fold, size: .s44,
                               action: handlers.onFold)
                 .accessibilityIdentifier("unifiedMap.self.fold")
         }
@@ -355,7 +355,7 @@ struct UnifiedMapLocationSettingsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapSelfCopy.close, size: .s36,
+                    MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapSelfCopy.close, size: .s44,
                                       action: { dismiss() })
                 }
             }
