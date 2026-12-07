@@ -31,6 +31,8 @@ final class StoryDoorTests: XCTestCase {
             groups[postId] = group
             return true
         }
+
+        func insertOrMergeStoryGroups(_ groups: [StoryGroup], replacingExisting: Bool) {}
     }
 
     private final class SpyViewer: StoryViewerCoordinating {
@@ -38,12 +40,19 @@ final class StoryDoorTests: XCTestCase {
         func present(_ request: StoryViewerRequest) { requests.append(request) }
     }
 
-    func test_open_uneStoryDuTray_ouvreLeLecteurSurCetteStory_sansRequete() async {
+    /// Le serveur ne répond pas : la story s'ouvre quand même, sur le tray.
+    private func makeStories() -> MockStoryService {
+        let stories = MockStoryService()
+        stories.fetchPostResult = .failure(URLError(.notConnectedToInternet))
+        return stories
+    }
+
+    func test_open_uneStoryDuTray_ouvreLeLecteurSurCetteStory_sansLaCharger() async {
         let tray = StubTray(groups: ["s1": "alice"])
         let viewer = SpyViewer()
         var detail = false
 
-        await StoryDoor(tray: tray, viewer: viewer).open(postId: "s1") { detail = true }
+        await StoryDoor(tray: tray, viewer: viewer, stories: makeStories()).open(postId: "s1") { detail = true }
 
         XCTAssertEqual(viewer.requests.first?.id, "alice")
         XCTAssertEqual(viewer.requests.first?.postId, "s1")
@@ -58,7 +67,7 @@ final class StoryDoorTests: XCTestCase {
         let viewer = SpyViewer()
         var detail = false
 
-        await StoryDoor(tray: tray, viewer: viewer).open(postId: "s2") { detail = true }
+        await StoryDoor(tray: tray, viewer: viewer, stories: makeStories()).open(postId: "s2") { detail = true }
 
         XCTAssertEqual(tray.ensureCalls, ["s2"])
         XCTAssertEqual(viewer.requests.first?.id, "bob")
@@ -72,7 +81,7 @@ final class StoryDoorTests: XCTestCase {
         let viewer = SpyViewer()
         var detail = false
 
-        await StoryDoor(tray: tray, viewer: viewer).open(postId: "s3") { detail = true }
+        await StoryDoor(tray: tray, viewer: viewer, stories: makeStories()).open(postId: "s3") { detail = true }
 
         XCTAssertTrue(viewer.requests.isEmpty)
         XCTAssertTrue(detail)

@@ -144,6 +144,28 @@ final class ContentCardStoreTests: XCTestCase {
         XCTAssertEqual(sut.posts.getPostCallCount, 0)
     }
 
+    /// #22630 — une story lue par la carte nourrit le cache des stories : le
+    /// lecteur principal, ouvert depuis la carte, part de ce que la carte a lu
+    /// (likes et mon like compris) au lieu d'une copie plus ancienne du plateau.
+    func test_refresh_aStory_feedsTheStoriesCache_withWhatTheCardRead() async {
+        let sut = makeSUT()
+        sut.posts.getPostResult = .success(makePost(type: "STORY"))
+
+        _ = await sut.store.refresh(direct)
+
+        XCTAssertEqual(sut.stories.cacheCallCount, 1)
+        XCTAssertEqual(sut.stories.lastCachedPost?.id, Self.postId)
+    }
+
+    func test_refresh_aPost_leavesTheStoriesCacheAlone() async {
+        let sut = makeSUT()
+        sut.posts.getPostResult = .success(makePost(type: "POST"))
+
+        _ = await sut.store.refresh(direct)
+
+        XCTAssertEqual(sut.stories.cacheCallCount, 0)
+    }
+
     // MARK: - Indisponible, panne
 
     func test_refresh_notFound_isUnavailable_andNeverServedStale() async {
