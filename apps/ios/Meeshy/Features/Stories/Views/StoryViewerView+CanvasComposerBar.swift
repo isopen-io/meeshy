@@ -196,7 +196,7 @@ struct StoryComposerBarView: View {
     }
 
     private var composerBar: some View {
-        UniversalComposerBar(
+        attachmentDoors(on: UniversalComposerBar(
             style: .dark,
             mode: .comment,
             foldControl: foldControl,
@@ -266,9 +266,15 @@ struct StoryComposerBarView: View {
             onHasContentChange: { hasContent in
                 barHasContent = hasContent
             }
-        )
+        ))
         .adaptiveOnChange(of: holdsStory) { _, holds in hasComposerContent = holds }
         .adaptiveOnChange(of: audioRecorder.isRecording) { _, recording in isRecordingVoice = recording }
+    }
+
+    /// Les portes de pièces jointes de la barre : sélecteurs (photothèque,
+    /// fichiers, lieu), retouche, caméra, sticker, et la pièce d'un envoi refusé.
+    private func attachmentDoors<Bar: View>(on bar: Bar) -> some View {
+        bar
         .photosPicker(
             isPresented: $showCommentPhotoPicker,
             selection: $commentPhotoItems,

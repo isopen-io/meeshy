@@ -23,7 +23,7 @@ import MeeshyUI
 extension PostDetailView {
 
     var composer: some View {
-        UniversalComposerBar(
+        commentAttachmentDoors(on: UniversalComposerBar(
             style: .light,
             mode: .comment,
             onIngest: { ingests in handleComposerIngest(ingests) },
@@ -70,15 +70,19 @@ extension PostDetailView {
             externalAttachments: commentAttachments,
             focusTrigger: $composerFocusTrigger,
             mentionSource: .writing(into: $composerText, controller: mentionController)
-        )
+        ))
         #if DEBUG
         .onAppear { preterLEnvoiDuVocalALaVitrine() }
         #endif
-        // **Le plafond du choix est celui de l'envoi** (#6578). Il valait 1 —
-        // un contrôle qui ment, puisque le bandeau affiche un TABLEAU — et vaut
-        // désormais `MAX_POST_MEDIA`, la MÊME constante que le schéma du
-        // serveur : deux plafonds seraient deux vérités, et la seconde
-        // dériverait au premier ajustement.
+        // #9743 — un commentaire non envoyé auquel l'auteur renonce quitte la liste.
+        .unsentComments(restore: {}, discard: { viewModel.discardUnsentComment($0) }, draft: $composerText)
+    }
+
+    /// Les portes de pièces jointes de la barre : sélecteurs, citation, retouche, caméra, sticker.
+    func commentAttachmentDoors<Bar: View>(on bar: Bar) -> some View {
+        bar
+        // **Le plafond du choix est celui de l'envoi** (#6578) : `MAX_POST_MEDIA`, la MÊME
+        // constante que le schéma du serveur — deux plafonds seraient deux vérités.
         .photosPicker(
             isPresented: $showCommentPhotoPicker,
             selection: $commentPhotoItems,
@@ -100,10 +104,8 @@ extension PostDetailView {
                 showCommentLocationPicker = false
             }
         }
-        // **Désigner depuis le plein écran doit AMENER au clavier.** La
-        // galerie se referme sur le fil ; sans ce relais l'utilisateur voit une
-        // puce apparaître sous un champ qu'il doit aller toucher lui-même, et
-        // le geste « commenter cette photo » s'arrête à mi-chemin.
+        // **Désigner depuis le plein écran doit AMENER au clavier** : sans ce relais, le
+        // geste « commenter cette photo » s'arrête sur un champ à aller toucher soi-même.
         .adaptiveOnChange(of: CommentQuotationStore.shared.quotation(for: postId)?.postMediaId) { avant, apres in
             guard apres != nil, avant != apres else { return }
             composerFocusTrigger = true
@@ -119,8 +121,6 @@ extension PostDetailView {
         .commentSceneRetouch(attachments: $commentAttachments)
         // La caméra (#9736) et le sticker (#14335), comme dans un message.
         .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor)
-        // #9743 — un commentaire non envoyé auquel l'auteur renonce quitte la liste.
-        .unsentComments(restore: {}, discard: { viewModel.discardUnsentComment($0) }, draft: $composerText)
     }
 
     // MARK: - Reply targeting
