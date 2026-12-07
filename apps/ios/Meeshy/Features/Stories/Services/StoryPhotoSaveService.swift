@@ -320,27 +320,24 @@ final class StoryPhotoSaveService: ObservableObject {
         await renderPost(post, dressing: .forWork(of: post.savedWorkAuthor, viewer: .current))
     }
 
-    // MARK: - La tête d'une carte Imager reste l'œuvre seule (#16393)
+    // MARK: - La tête d'une carte Imager porte aussi le générique (#16393, #22721)
 
-    /// Les rendus ci-dessous ne sortent pas seuls : ils deviennent la tête d'une
-    /// carte Imager, qui signe déjà l'auteur. Une carte de fin y serait un
-    /// générique au MILIEU d'une carte — d'où `.cardLead`, et lui seul.
-    func renderSceneLead(of post: FeedPost) async -> URL? {
-        await renderPost(post, dressing: .cardLead(author: post.savedWorkAuthorUsername))
-    }
-
+    /// Les rendus ci-dessous deviennent la vidéo de tête d'une carte Imager. Le
+    /// porteur l'a tranché le 2026-12-07 : elle finit, comme toute vidéo qui
+    /// sort, sur la carte de son auteur — sans interlude, la carte présentant
+    /// déjà l'œuvre.
     func renderSceneFile(of scene: GallerySceneItem) async -> URL? {
         let languages = preferredLanguages()
         return await render(slides: [scene.renderableSlide(preferredLanguages: languages)],
                             languages: languages, stickerMedia: scene.carrier.media,
-                            plan: await dressings.plan(for: .cardLead(author: scene.authorUsername)))?.url
+                            plan: await dressings.plan(for: .forWork(of: scene.author, viewer: .current)))?.url
     }
 
     func renderStoryWorkFile(of story: StoryItem, author: StoryExportAuthor?) async -> URL? {
         let languages = exportLanguages(of: story)
         return await render(slides: [story.toRenderableSlide(preferredLanguages: languages)],
                             languages: languages, stickerMedia: story.media,
-                            plan: await dressings.plan(for: .cardLead(author: author?.name)))?.url
+                            plan: await dressings.plan(for: .forWork(of: author, viewer: .current)))?.url
     }
 
     private func renderPost(_ post: FeedPost, dressing: StoryExportDressing) async -> URL? {

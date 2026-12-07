@@ -52,13 +52,12 @@ final class StoryExportDressingTests: XCTestCase {
                        .story(identity: .author(grace)))
     }
 
-    func test_appendsBrandOutro_everyVideoThatLeavesKeepsItsCard_onlyACardLeadDoesNot() {
+    func test_appendsBrandOutro_everyVideoThatLeavesKeepsItsCard_theImagerCardsLeadIncluded() {
         XCTAssertTrue(StoryExportDressing.story(identity: .viewer(handle: "ada")).appendsBrandOutro)
         XCTAssertTrue(StoryExportDressing.story(identity: .author(StoryExportAuthor(userId: "u", name: "n")))
             .appendsBrandOutro)
         XCTAssertTrue(StoryExportDressing.signedWork(identity: .viewer(handle: "ada")).appendsBrandOutro)
         XCTAssertTrue(StoryExportDressing.signedWork(identity: nil).appendsBrandOutro)
-        XCTAssertFalse(StoryExportDressing.cardLead(author: "auteur").appendsBrandOutro)
     }
 
     // MARK: Une œuvre (réel, post, scène de post) — #22721
@@ -90,19 +89,6 @@ final class StoryExportDressingResolverTests: XCTestCase {
 
     private func content(_ username: String) -> StoryExportIntroContent {
         StoryExportIntroContent(displayName: username.capitalized, username: username, accentColorHex: "6366F1")
-    }
-
-    func test_plan_cardLead_isNaked_andResolvesNoIdentity() async {
-        let sut = StoryExportDressingResolver(
-            viewerIntro: { XCTFail("une tête de carte ne résout pas l'identité du lecteur"); return nil },
-            authorIntro: { _ in XCTFail("une tête de carte ne résout pas l'identité de l'auteur"); return nil })
-
-        let plan = await sut.plan(for: .cardLead(author: "auteur"))
-
-        XCTAssertNil(plan.intro)
-        XCTAssertNil(plan.outro)
-        XCTAssertFalse(plan.appendsBrandOutro)
-        XCTAssertEqual(plan.watermarkHandle, "auteur")
     }
 
     /// **Le générique de clôture sur tous** (#22721) : un réel d'un autre finit

@@ -19,7 +19,7 @@ enum ImagerCardRequest {
                      preferredLanguages: [String]? = nil,
                      service: StoryPhotoSaveService = .shared) -> MessageCardExportRequest? {
         let viewer = viewer ?? currentViewer
-        let lead = isComposed(post) ? MessageCardLead(id: "scene:\(post.id)") { await service.renderSceneLead(of: post) } : nil
+        let lead = isComposed(post) ? MessageCardLead(id: "scene:\(post.id)") { await service.renderSceneFile(of: post) } : nil
         var painted = post
         if lead != nil { painted.media = [] }
         let audio = MessageCardExportMenu.servedAudioLanguages(

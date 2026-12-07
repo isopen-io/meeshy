@@ -79,7 +79,9 @@ final class StoryImagerTests: XCTestCase {
         XCTAssertTrue(photos.savedImageFileURLs.isEmpty)
     }
 
-    func test_lead_ofAComposedPost_rendersTheBareScene_withoutTouchingPhotos() async throws {
+    /// La vidéo de tête d'une carte Imager finit, elle aussi, sur le générique
+    /// de son auteur (décision porteur du 2026-12-07, #22721).
+    func test_lead_ofAComposedPost_endsOnTheAuthorsCard_withoutTouchingPhotos() async throws {
         let (sut, exporter, photos) = makeSUT()
         let request = try XCTUnwrap(ImagerCardRequest.post(composedPost(), viewer: Self.viewer, preferredLanguages: ["fr"], service: sut))
 
@@ -88,7 +90,8 @@ final class StoryImagerTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
 
         XCTAssertEqual(exporter.prepareCallCount, 1)
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false, "l'œuvre seule : la carte signe elle-même")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true, "le générique de clôture sur tous, Imager compris")
+        XCTAssertNil(exporter.lastIntro, "la carte présente déjà l'œuvre : pas d'interlude")
         XCTAssertTrue(photos.savedVideoURLs.isEmpty)
         XCTAssertEqual(request.lead?.media(rendered: file).media.kind, .video)
     }

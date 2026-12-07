@@ -143,7 +143,7 @@ final class StoryStillExportTests: XCTestCase {
         var post = FeedPost(id: "post-\(UUID().uuidString)", author: "alice", type: "POST", content: "Fixe")
         post.storyEffects = StoryEffects(textObjects: [StoryTextObject(text: "Fixe")])
 
-        let rendered = await sut.service.renderSceneLead(of: post)
+        let rendered = await sut.service.renderSceneFile(of: post)
         let file = try XCTUnwrap(rendered)
         defer { try? FileManager.default.removeItem(at: file) }
 
