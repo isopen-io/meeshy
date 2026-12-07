@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -147,6 +148,7 @@ internal data class FriendPreviewGestures(
  * Monté une fois par l'écran ; [friend] non nul ouvre l'aperçu, [onDismiss] le referme. « Bloquer » passe par la
  * confirmation unique ([BlockConfirmDialog]) ; « Voir notre cercle » ouvre la fiche du lien ([CircleLinkSheet]).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FriendPreviewHost(
     friend: FriendRequestUser?,

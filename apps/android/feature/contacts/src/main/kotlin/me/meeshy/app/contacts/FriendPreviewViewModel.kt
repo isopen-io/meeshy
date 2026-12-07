@@ -90,7 +90,7 @@ class FriendPreviewViewModel internal constructor(private val sources: FriendPre
     private val _places = MutableStateFlow<Map<String, FriendPreviewPlace>>(emptyMap())
 
     /** Le lieu nommé de chaque personne dont un aperçu s'est ouvert, pour la position servie à ce moment-là. */
-    val places: StateFlow<Map<String, FriendPreviewPlace>> = _places.asStateFlow()
+    internal val places: StateFlow<Map<String, FriendPreviewPlace>> = _places.asStateFlow()
 
     private val _links = MutableStateFlow<Map<String, RelationLink>>(emptyMap())
 
