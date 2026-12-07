@@ -56,7 +56,8 @@ struct PeopleDiscoveryView: View {
             sent: requestsVM.sentRequests,
             suggestions: suggestionsVM.suggestions,
             isHydrated: friendship.isHydrated,
-            status: friendship.status(for:)
+            status: friendship.status(for:),
+            pendingReceived: friendship.pendingReceivedRequestId(from:)
         )
     }
 

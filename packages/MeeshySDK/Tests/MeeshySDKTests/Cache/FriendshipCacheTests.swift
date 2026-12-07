@@ -319,6 +319,12 @@ final class FriendshipCacheTests: XCTestCase {
 
         XCTAssertTrue(sut.isFriend("ami"))
         XCTAssertEqual(sut.pendingReceivedCount, 2, "la demande de Bob et la montée de cercle d'un ami")
+        XCTAssertEqual(sut.pendingReceivedRequestId(from: "ami"), "raise-ami", "la montée attend ma réponse : « À répondre »")
+        XCTAssertEqual(sut.pendingReceivedRequestId(from: "bob"), "req-bob")
+        XCTAssertNil(sut.pendingReceivedRequestId(from: "personne"))
+
+        sut.didAcceptRequest(from: "ami")
+        XCTAssertNil(sut.pendingReceivedRequestId(from: "ami"), "acceptée, elle quitte « À répondre »")
     }
 
 }
