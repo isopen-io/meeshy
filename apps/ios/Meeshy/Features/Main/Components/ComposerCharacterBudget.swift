@@ -10,14 +10,14 @@ import Foundation
 ///
 /// La mesure se fait comme le serveur (`content.length` en JavaScript), en
 /// unités UTF-16 — la même que `MessageLimits` et le routage du collage.
-enum ComposerCharacterBudget: Equatable {
+nonisolated enum ComposerCharacterBudget: Equatable {
     case hidden
     case remaining(Int)
     case exceeded(by: Int)
 
     static let revealThreshold = 50
 
-    nonisolated static func resolve(text: String, limit: Int) -> ComposerCharacterBudget {
+    static func resolve(text: String, limit: Int) -> ComposerCharacterBudget {
         let left = limit - text.utf16.count
         if left < 0 { return .exceeded(by: -left) }
         if left <= revealThreshold { return .remaining(left) }
