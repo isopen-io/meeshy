@@ -19,6 +19,14 @@ platform :ios do
     )
   end
 
+  # #22695 — un client OPAQUE construit sur le poste (apps/ios/scripts/kernel-local.sh)
+  # n'a pas de somme de contrôle : il n'entre JAMAIS dans une archive.
+  def refuse_local_kernel_client!
+    local = File.expand_path("../../../packages/KernelOpaque/.local", __dir__)
+    return unless File.exist?(local)
+    UI.user_error!("#{local} existe : `bash apps/ios/scripts/kernel-local.sh off` avant toute archive")
+  end
+
   # ENV helpers — fail fast rather than silently submitting placeholders.
   # Every secret lives in CI secrets or developer-local env; nothing is committed.
   # See fastlane/SECRETS.md for the full list.
@@ -185,6 +193,7 @@ platform :ios do
 
   desc "Build production IPA"
   lane :build_production do
+    refuse_local_kernel_client!
     archive_path = File.expand_path("../build/Meeshy.xcarchive", __dir__)
 
     # Pass 1 — archive only. Automatic signing falls back to 'Apple Development'

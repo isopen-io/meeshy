@@ -144,31 +144,3 @@ enum FriendRowLayout {
     static let leadingInset: CGFloat = MeeshySpacing.xl
 }
 
-// MARK: - La flamme d'amitié à tenir aujourd'hui (pastille du bouton Amis)
-
-/// Une flamme d'amitié À TENIR : une série court dans la conversation directe avec un ami, et aucun geste ne l'a encore
-/// entretenue aujourd'hui — le dernier geste crédité date d'hier. La donnée est servie (`viewerEngagement`, socket) ; la
-/// règle se déduit de son jour, comme `ConversationEngagementSnapshot.forDay`.
-enum FriendFlameToKeep {
-    static func isToKeep(_ snapshot: ConversationEngagementSnapshot?, today: String) -> Bool {
-        guard let snapshot, let day = snapshot.day, day != today else { return false }
-        return snapshot.forDay(today).streakDays > 0
-    }
-
-    static func any(_ snapshots: [ConversationEngagementSnapshot?], today: String) -> Bool {
-        snapshots.contains { isToKeep($0, today: today) }
-    }
-}
-
-/// La flamme sans chiffre du bouton Amis : le duo en cours (#21604), ou, quand rien n'attend de réponse, une flamme
-/// d'amitié à tenir aujourd'hui. Le chiffre rouge passe avant : sous lui, la flamme d'amitié ne se pose pas.
-enum FriendsHeaderFlame {
-    static func shows(_ attention: FriendsAttention, friendshipFlameToKeep: Bool) -> Bool {
-        attention.play || keepsFriendshipFlame(attention, friendshipFlameToKeep: friendshipFlameToKeep)
-    }
-
-    /// La flamme dit une flamme d'amitié à tenir : rien n'attend de réponse, et une série est à entretenir aujourd'hui.
-    static func keepsFriendshipFlame(_ attention: FriendsAttention, friendshipFlameToKeep: Bool) -> Bool {
-        attention.count == 0 && friendshipFlameToKeep
-    }
-}

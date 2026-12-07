@@ -7,7 +7,7 @@ struct UnifiedMapPersonFace: Equatable {
     let name: String
     var avatarURL: String? = nil
     var storyState: StoryRingState = .none
-    /// Le décor de profil servi avec la personne ; `nil` tant qu'aucune source ne le sert pour elle.
+    /// Le décor de profil servi avec la personne (l'annuaire des cercles) ; `nil` : aucun.
     var ring: ServedProfileDecorItem? = nil
     var presence: PresenceState? = nil
     /// Ce que VoiceOver dit d'elle : la phrase de sa fiche, ou son nom.
@@ -27,6 +27,24 @@ struct UnifiedMapPersonFace: Equatable {
                                           ring: ring(pin.id), presence: pin.presence, spoken: spoken[pin.id] ?? pin.name))
         }
         return Dictionary(finished + located, uniquingKeysWith: { _, sharing in sharing })
+    }
+
+    /// Le contour de story d'une personne (#21406) : celui que l'hôte sert quand il en sert un, sinon celui du rail de
+    /// stories de l'application. Aucune porte n'a à le connaître pour qu'il paraisse.
+    static func storyState(given: @escaping (String) -> StoryRingState,
+                           tray: ((String) -> StoryRingState)?) -> (String) -> StoryRingState {
+        { id in
+            let served = given(id)
+            guard served == .none, let tray else { return served }
+            return tray(id)
+        }
+    }
+
+    /// Le décor servi avec chaque épingle, tel que l'annuaire l'a relayé (#21406).
+    static func servedRing(of pins: [SharedLocationPin]) -> (String) -> ServedProfileDecorItem? {
+        let rings = Dictionary(pins.compactMap { pin in pin.ring.map { (pin.id, $0) } },
+                               uniquingKeysWith: { first, _ in first })
+        return { rings[$0] }
     }
 
     /// Les visages des personnes qui me voient : celui de la carte quand elle y est, sinon celui de l'annuaire de mes

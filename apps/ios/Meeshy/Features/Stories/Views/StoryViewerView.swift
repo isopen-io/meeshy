@@ -437,10 +437,10 @@ struct StoryViewerView: View {
         }
         // Realtime story reactions (it.23) : le `StoryViewModel` applique le delta
         // `story:reacted`/`story:unreacted` sur l'item (`storyGroups` @Published). On
-        // re-dérive ici le @State affiché par la sidebar dès que le compteur de la story
-        // COURANTE change — sinon une réaction d'un autre viewer ne se voyait pas en direct.
-        .adaptiveOnChange(of: currentStory?.reactionCount) { _, newCount in
-            reactions.begin(count: newCount ?? 0, userReactions: currentStory?.currentUserReactions ?? [])
+        // re-dérive ici le @State de la sidebar dès que le compteur OU mon j'aime de la story
+        // COURANTE change (réaction d'un autre viewer, version servie relue par `StoryDoor`).
+        .adaptiveOnChange(of: StoryServedReactions(currentStory)) { _, served in
+            reactions.begin(count: served.count, userReactions: served.userReactions)
         }
         // Mirror of the reaction sink above (asymmetry fix): `StoryViewModel`
         // applies `comment:added`/`comment:deleted` to `storyGroups` the same

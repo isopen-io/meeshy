@@ -234,6 +234,14 @@ final class UnifiedMapViewModel: ObservableObject {
         refreshFramePublications()
     }
 
+    /// ⌘1, ⌘2, ⌘3 (#22642) : l'affichage choisi au clavier, comme le bouton le fait tourner.
+    func choosePublicationMode(_ mode: UnifiedMapPublicationMode) {
+        focus = .publications
+        publicationMode = mode
+        preferences.publicationMode = mode
+        refreshFramePublications()
+    }
+
     func cycleStyle() {
         style = style.next
         preferences.style = style

@@ -1,0 +1,105 @@
+import Foundation
+import MeeshySDK
+import MeeshyUI
+
+// MARK: - Les pièces de la zone d'attachement et leur brouillon durable
+//
+// Une pièce sortie du Kernel (#22449) n'a qu'UNE copie, dans tmp : protégée
+// tant que l'appareil est verrouillé, jamais sauvegardée. Le brouillon durable
+// (Documents, sauvegardé par iCloud) ne la recopie pas, et quitter la
+// conversation l'efface tant qu'elle n'est pas partie.
+
+extension ConversationComposerState {
+
+    /// Ajoute une pièce « fichier » dont la copie existe DÉJÀ dans notre
+    /// conteneur, et rend son identifiant. Seule voie vers la zone pour un
+    /// fichier importé, déposé ou collé.
+    @discardableResult
+    mutating func appendFilePiece(_ copy: ImportedFileCopy, origin: ContentOrigin = .imported) -> String {
+        let attachmentId = UUID().uuidString
+        let attachment = MessageAttachment(
+            id: attachmentId,
+            fileName: copy.fileName,
+            originalName: copy.fileName,
+            mimeType: copy.mimeType,
+            fileSize: copy.fileSize,
+            fileUrl: copy.tempURL.absoluteString,
+            thumbnailColor: MeeshyColors.infoHex, origin: origin,
+            audioKind: AudioKind.declared(forPickedMimeType: copy.mimeType)
+        )
+        pendingMediaFiles[attachmentId] = copy.tempURL
+        pendingAttachments.append(attachment)
+        if copy.isKernelExit { kernelPieceIds.insert(attachmentId) }
+        return attachmentId
+    }
+
+    /// Ce que le brouillon durable a le droit de recopier : tout, sauf les
+    /// pièces sorties du Kernel.
+    var durableDraftMedia: (attachments: [MessageAttachment], files: [String: URL], assetLinks: [String: String]) {
+        (pendingAttachments.filter { !kernelPieceIds.contains($0.id) },
+         pendingMediaFiles.filter { !kernelPieceIds.contains($0.key) },
+         libraryAssetLinks.filter { !kernelPieceIds.contains($0.key) })
+    }
+
+    /// Quitter la conversation : les pièces du Kernel encore dans la zone
+    /// partent avec leur copie. Une pièce déjà envoyée a quitté la zone, et son
+    /// fichier reste à l'envoi qui le téléverse.
+    mutating func discardKernelPieces() {
+        let onTray = Set(pendingAttachments.map(\.id)).intersection(kernelPieceIds)
+        kernelPieceIds = []
+        guard !onTray.isEmpty else { return }
+        pendingAttachments.removeAll { onTray.contains($0.id) }
+        for id in onTray {
+            if let url = pendingMediaFiles.removeValue(forKey: id) { try? FileManager.default.removeItem(at: url) }
+            pendingThumbnails.removeValue(forKey: id)
+        }
+    }
+}
+
+/// Ce que l'interface dit d'une pièce du Kernel.
+enum KernelPieceCopy {
+    /// Une pièce du Kernel ne part qu'en ligne : aucune copie n'attend le réseau sur l'appareil.
+    static var onlineOnly: String {
+        String(localized: "kernel.piece.onlineOnly",
+               defaultValue: "Une pièce de ton Kernel ne part qu'avec du réseau : elle n'attend jamais sur l'appareil. Réessaie une fois connecté.")
+    }
+
+    /// Au toucher d'Envoyer, hors ligne, une zone qui porte une pièce du Kernel
+    /// ne bouge pas : la pièce reste, et le motif est dit.
+    @MainActor
+    static func refusesOffline(_ state: ConversationComposerState,
+                               isOnline: Bool = NetworkMonitor.shared.isOnline) -> Bool {
+        guard state.carriesKernelPiece, !isOnline else { return false }
+        HapticFeedback.error()
+        FeedbackToastManager.shared.showError(onlineOnly)
+        return true
+    }
+}
+
+extension ConversationComposerState {
+    /// La zone porte une pièce du Kernel.
+    var carriesKernelPiece: Bool { pendingAttachments.contains { kernelPieceIds.contains($0.id) } }
+
+    /// Une pièce du Kernel retouchée garde la protection de sa copie : son
+    /// dérivé est illisible tant que l'appareil est verrouillé.
+    func retouchWritingOptions(for attachmentId: String) -> Data.WritingOptions {
+        kernelPieceIds.contains(attachmentId) ? [.atomic, .completeFileProtection] : .atomic
+    }
+
+    /// Le dérivé d'une pièce du Kernel écrit par un autre (la vidéo rendue par
+    /// la scène) reçoit la même protection que sa copie.
+    func protectRetouchedFile(_ url: URL, of attachmentId: String) {
+        guard kernelPieceIds.contains(attachmentId) else { return }
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
+    }
+}
+
+extension MessageDraftMediaStore {
+    /// Le brouillon durable d'une zone d'attachement : les pièces du Kernel n'y entrent jamais.
+    @discardableResult
+    static func persist(draftOf state: ConversationComposerState, userId: String, conversationId: String) -> [DraftAttachmentRef] {
+        let media = state.durableDraftMedia
+        return persist(attachments: media.attachments, files: media.files, assetLinks: media.assetLinks,
+                       userId: userId, conversationId: conversationId)
+    }
+}

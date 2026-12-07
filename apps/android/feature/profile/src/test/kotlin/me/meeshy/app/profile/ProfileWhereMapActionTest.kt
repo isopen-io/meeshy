@@ -24,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * « Voir sur la carte » sur la face Actions (#18890). La carte ouverte ne se referme pas sous les yeux de l'utilisateur
- * quand la personne cesse de partager : elle passe à son état vide (« X ne partage pas sa position »), et seul le bouton
+ * quand la personne cesse de partager : elle reste ouverte, la carte seule (aucun état vide, #21420), et seul le bouton
  * d'entrée disparaît. Et la feuille de la carte n'offre que ce que la face offre : écrire si la fiche le permet, appeler
  * si le cercle l'ouvre, partager la mienne si le cercle l'ouvre et que je ne la partage pas déjà avec elle.
  */

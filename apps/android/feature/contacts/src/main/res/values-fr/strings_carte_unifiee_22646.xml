@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le rail de la carte unifiée garde les partages finis, estompés, et les redemande (#22646). -->
+<resources>
+    <string name="map_rail_ended">%1$s, partage terminé</string>
+    <string name="map_rail_reask">Redemander</string>
+    <string name="map_rail_asked">Demandé</string>
+</resources>

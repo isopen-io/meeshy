@@ -199,24 +199,25 @@ try {
       // ------------------------------------------------ 1 bis. la porte « Amis » de la liste porte les demandes reçues (#6321, #21315)
       await page.goto(`${BASE}/chats`, { waitUntil: 'load' });
       await page.waitForSelector(`${FRIENDS_DOOR} [data-unread]`);
-      /* Le duo vient d'une AUTRE lecture que les demandes (la progression du jeu, `use-friends-attention.ts`) : la
-         pastille peut paraître avant lui. Lire l'étiquette dès la pastille rendait « Amis, 3 demandes reçues » sous
-         charge (#22264). On attend que l'annonce dise le duo, sans lever : si elle ne le dit jamais, le témoin
+      /* Les cercles qui attendent viennent d'une lecture du même panier, composée après la pastille
+         (`use-friends-door-signals.ts`) : lire l'étiquette dès la pastille rendait une annonce incomplète sous
+         charge (#22264). On attend que l'annonce dise le cercle, sans lever : si elle ne le dit jamais, le témoin
          ci-dessous nomme le défaut. */
-      await awaitCondition(page, (selector) => document.querySelector(selector)?.getAttribute('aria-label')?.endsWith('ton duo t’attend') === true, FRIENDS_DOOR);
+      await awaitCondition(page, (selector) => document.querySelector(selector)?.getAttribute('aria-label')?.endsWith('cercles : Ami') === true, FRIENDS_DOOR);
       const doorAtStart = await friendsDoor(page);
       /* L'ÉTIQUETTE EST UNE CONCATÉNATION, PAS UNE PHRASE (#21712, depuis #21586).
          `friendsDoorLabel` (`src/components/friends-door.tsx`) compose
          `friends.door.requests.{one,other}` puis, selon l'état du jeu,
-         `friends.door.duo.invited` (`, une invitation en duo`) et
-         `friends.door.duo.play` (`, ton duo t’attend`). La recette porte un duo
-         EN COURS dont ma part reste à faire et aucune invitation : l'annonce dit
-         donc les demandes puis le duo. Geler la seule moitié « demandes » a rendu
+         `friends.door.duo.invited` (`, une invitation en duo`), puis les cercles
+         qui attendent, `friends.door.circles` (#22738). La recette porte trois
+         demandes d'ami, un duo EN COURS (que le bouton ne dit plus : la flamme
+         « jouer » l'a quitté) et aucune invitation : l'annonce dit donc les
+         demandes puis le cercle Ami. Geler la seule moitié « demandes » a rendu
          ce témoin rouge le jour où l'annonce s'est enrichie — si elle change
          encore, c'est ici, et le producteur est nommé pour qu'on le trouve. */
       check(
-        doorAtStart.count === '3' && doorAtStart.text === '3' && doorAtStart.label === 'Amis, 3 demandes reçues, ton duo t’attend' && doorAtStart.href === '/discover',
-        `${label} : la porte « Amis » porte « 3 », l'annonce (demandes puis duo) et mène à la vue Amis (${JSON.stringify(doorAtStart)})`,
+        doorAtStart.count === '3' && doorAtStart.text === '3' && doorAtStart.label === 'Amis, 3 demandes reçues, à voir dans tes cercles : Ami' && doorAtStart.href === '/discover',
+        `${label} : la porte « Amis » porte « 3 », l'annonce (demandes puis cercle) et mène à la vue Amis (${JSON.stringify(doorAtStart)})`,
       );
       check(doorAtStart.reachable && doorAtStart.height >= TAP_FLOOR, `${label} : la porte « Amis » fait 44 et sa pastille ne lui vole pas son centre`);
       check(doorAtStart.ink !== null && doorAtStart.ink >= WCAG_AA, `${label} : le chiffre de la porte « Amis » tient AA (${doorAtStart.ink})`);
@@ -454,7 +455,7 @@ try {
       await page.click('header [data-discover-back]');
       await page.waitForSelector(`${FRIENDS_DOOR} [data-unread]`);
       const doorAfter = await friendsDoor(page);
-      check(doorAfter.count === '1' && doorAfter.label === 'Amis, 1 demande reçue, ton duo t’attend', `${label} : la porte « Amis » a suivi les deux gestes — « 1 », le duo toujours dit (${JSON.stringify(doorAfter)})`);
+      check(doorAfter.count === '1' && doorAfter.label === 'Amis, 1 demande reçue, à voir dans tes cercles : Ami', `${label} : la porte « Amis » a suivi les deux gestes — « 1 », le cercle toujours dit (${JSON.stringify(doorAfter)})`);
 
       // ------------------------------------------------ 6 bis. les adresses d'avant
       await page.goto(`${BASE}/discover?onglet=requests&demandes=sent`, { waitUntil: 'load' });

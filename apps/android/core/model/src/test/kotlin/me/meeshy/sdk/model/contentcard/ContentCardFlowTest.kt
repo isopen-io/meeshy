@@ -21,9 +21,9 @@ class ContentCardFlowTest {
     }
 
     @Test
-    fun `a story whose author is not served is placed in the feed, never in a detail`() {
-        assertThat(ContentCardFlow.destination(PostType.STORY, id, authorId = null)).isEqualTo(ContentCardFlow.Feed(id))
-        assertThat(ContentCardFlow.destination(PostType.STORY, id, authorId = " ")).isEqualTo(ContentCardFlow.Feed(id))
+    fun `a story whose author is not served still opens the stories reader on itself, like iOS`() {
+        assertThat(ContentCardFlow.destination(PostType.STORY, id, authorId = null)).isEqualTo(ContentCardFlow.Stories(null, id))
+        assertThat(ContentCardFlow.destination(PostType.STORY, id, authorId = " ")).isEqualTo(ContentCardFlow.Stories(null, id))
     }
 
     @Test

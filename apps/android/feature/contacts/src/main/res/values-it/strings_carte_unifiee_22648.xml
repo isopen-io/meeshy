@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La feuille d'une zone dit son type dominant et range mes cercles autour d'elle (#22648). -->
+<resources>
+    <string name="map_zone_headline_mixed">zona mista</string>
+    <string name="map_zone_headline_post">soprattutto post</string>
+    <string name="map_zone_headline_reel">soprattutto reel</string>
+    <string name="map_zone_headline_story">soprattutto storie</string>
+    <string name="map_zone_tab_publications">Pubblicazioni</string>
+    <string name="map_zone_tab_friends">I miei amici</string>
+    <string name="map_zone_tab_close">I miei cari</string>
+    <string name="map_zone_tab_blood">Il mio sangue</string>
+    <string name="map_zone_from_zone">a %1$s dalla zona</string>
+    <string name="map_zone_from_zone_about">a circa %1$s dalla zona</string>
+    <string name="map_zone_from_me">a %1$s da me</string>
+    <string name="map_zone_from_me_about">a circa %1$s da me</string>
+</resources>
