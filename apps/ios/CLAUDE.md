@@ -947,6 +947,16 @@ Aucun écran ne garde de taille ni de place de badge à lui : il lit la projecti
 - **`AvatarAdornments.swift` est GÉNÉRÉ** depuis `packages/shared/utils/avatar-adornments.ts` : ne jamais l'éditer.
 - **Garde** : `AvatarBadgeLawSourceGuardTests` (`packages/MeeshySDK/Tests/MeeshySDKTests/Guards`) dérive ses hôtes par ce qu'ils posent. Une exemption s'inscrit ligne par ligne avec sa raison, et une exemption morte rougit. Décision : `packages/MeeshySDK/decisions/2026-12-07-ce-que-porte-un-avatar-se-projette-de-la-loi-generee.md`.
 
+## Loi d'apparence — la bannière d'une entité (#22624)
+
+Aucun écran ne garde de hauteur de bannière ni de morsure d'avatar à lui : il déclare sa SURFACE, ou la garde rougit. Règle de génération : `packages/shared/CLAUDE.md` § « Lois d'apparence ».
+
+- **La bannière d'une personne, d'une communauté ou d'une conversation** déclare sa surface par `.entityBanner(.card)` (`MeeshyUI/Primitives/EntityBannerLayout.swift`) : hauteur = largeur ÷ 3, bornée par la surface (`ribbon`, `strip`, `link`, `card`, `hero`). Une image de bannière la déclare à l'atome : `CachedBannerImage(…, surface: .card)`.
+- **L'avatar qui chevauche une bannière y mord de la moitié de son empreinte** : `EntityBannerLayout.avatarOverlap(footprint:)`, jamais un décalage chiffré.
+- **Une cote tirée d'une bannière se lit dans la loi** : `EntityBannerLayout.height(_:width:)`, `minHeight(_:)`, `maxHeight(_:)`, et `aspect` pour une vignette de l'art d'une bannière. Le héros repliable K28 lit `maxHeight(.hero)` dans son plan (`ProfileHeroPlan`, `ProfileOwnHeroPlan`) ; les hauteurs nommées du kit K27 (`MeeshyLivingBannerHeight`) sont des points de la loi, prouvés par `EntityBannerLayoutTests`.
+- **`EntityBanner.swift` est GÉNÉRÉ** depuis `packages/shared/utils/entity-banner.ts` : ne jamais l'éditer. `EntityBannerLayout` est son seul appelant.
+- **Garde** : `EntityBannerSourceGuardTests` (`packages/MeeshySDK/Tests/MeeshyUITests/Guards`) dérive ses hôtes par ce qu'ils peignent (une image de bannière, un bloc `…Banner(`, le modificateur de la loi). Ce qui n'est pas la bannière d'une entité (fond plein écran, bandeau d'état, bandeau du Jeu) s'inscrit avec sa raison, et une exemption périmée rougit.
+
 ## Notifications In-App — Architecture a deux etages (NON NEGOTIABLE)
 
 Meeshy a **deux** systemes de toasts in-app, separes par **source d'evenement**. Ils ne doivent JAMAIS s'afficher en meme temps pour le meme evenement.
