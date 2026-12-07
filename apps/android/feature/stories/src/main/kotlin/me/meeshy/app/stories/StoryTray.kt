@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.stories.R
+import me.meeshy.ui.component.avatar.AvatarBadgeLayer
 import me.meeshy.ui.component.skeleton.SkeletonStoryTrayRow
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -363,7 +364,9 @@ private fun AddStoryItem(
                 tint = MeeshyPalette.Indigo500,
                 modifier = Modifier.size(26.dp),
             )
-            if (onAddStatus != null) StatusBadge(moodEmoji = moodEmoji, onClick = onAddStatus)
+            if (onAddStatus != null) {
+                AvatarBadgeLayer(footprint = StoryEntryMetrics.avatar) { StatusBadge(moodEmoji = moodEmoji, onClick = onAddStatus) }
+            }
         }
         StoryLabel(addLabel, unread = false, modifier = Modifier.padding(top = StoryEntryMetrics.labelSpacing))
     }

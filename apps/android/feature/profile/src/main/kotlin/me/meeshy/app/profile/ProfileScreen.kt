@@ -60,7 +60,6 @@ import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.LanguageData
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.ui.component.MeeshyAvatar
-import me.meeshy.ui.component.meeshyPresenceDotColor
 import me.meeshy.ui.format.RelativeTimeLongText
 import me.meeshy.ui.component.ProfileCompletionRing
 import me.meeshy.ui.format.rememberRelativeTimeLongStrings

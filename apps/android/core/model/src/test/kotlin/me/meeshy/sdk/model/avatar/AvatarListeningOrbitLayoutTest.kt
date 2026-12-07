@@ -39,9 +39,20 @@ class AvatarListeningOrbitLayoutTest {
     }
 
     @Test
-    fun `la police ne descend jamais sous 8`() {
+    fun `la police ne descend jamais sous 8 et ne depasse pas 14`() {
         assertThat(AvatarListeningOrbitLayout.fontSize(20f)).isEqualTo(8f)
-        assertThat(AvatarListeningOrbitLayout.fontSize(100f)).isEqualTo(17f)
+        assertThat(AvatarListeningOrbitLayout.fontSize(52f)).isEqualTo(9f)
+        assertThat(AvatarListeningOrbitLayout.fontSize(88f)).isEqualTo(12f)
+        assertThat(AvatarListeningOrbitLayout.fontSize(100f)).isEqualTo(13f)
+        assertThat(AvatarListeningOrbitLayout.fontSize(400f)).isEqualTo(14f)
+    }
+
+    @Test
+    fun `l'orbite ne se dessine qu'a partir de 40, et passe au-dela de ce que la decoration peint`() {
+        assertThat(AvatarListeningOrbitLayout.isDrawn(39.9f)).isFalse()
+        assertThat(AvatarListeningOrbitLayout.isDrawn(40f)).isTrue()
+        assertThat(AvatarListeningOrbitLayout.radius(44f, outerRadius = 30.8f)).isWithin(0.001f).of(30.8f + 1.5f + 4f)
+        assertThat(AvatarListeningOrbitLayout.radius(44f, outerRadius = 20f)).isEqualTo(33f)
     }
 
     @Test

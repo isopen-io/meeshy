@@ -8,13 +8,15 @@ import me.meeshy.ui.theme.MeeshySpacing
  * Les mesures d'un point d'entrée de story, en GRAND — port de `StoryEntryMetrics` (iOS, #10925).
  * Une seule source pour le plateau du fil ET celui de la tête de liste de conversations : deux
  * valeurs pour un même objet était le défaut que cette loi referme.
+ *
+ * Ce qu'une tuile PORTE sur son avatar (pastille d'humeur, « + » de création, point de présence) n'a pas de cote ici :
+ * la loi des ornements le dimensionne et le place sur l'empreinte [avatar] (`AvatarBadgeLayer`).
  */
 object StoryEntryMetrics {
     val avatar: Dp = 88.dp
     val ring: Dp = 94.dp
     val ringWidthQuiet: Dp = 0.7.dp
     val ringWidthAccented: Dp = ringWidthQuiet * 2
-    val badge: Dp = 32.dp
     val createGlyph: Dp = 24.dp
     val labelWidth: Dp = 96.dp
     const val LABEL_FONT_SP: Float = 10f

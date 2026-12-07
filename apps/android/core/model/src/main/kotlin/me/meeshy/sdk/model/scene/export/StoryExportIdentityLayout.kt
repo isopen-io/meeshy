@@ -1,7 +1,7 @@
 package me.meeshy.sdk.model.scene.export
 
-import kotlin.math.sqrt
 import me.meeshy.sdk.model.PresenceState
+import me.meeshy.sdk.model.avatar.AvatarAdornments
 
 /** Le point de présence posé sur l'avatar : centre et diamètre en pixels, liseré sombre d'épaisseur [ringWidth], teinte de l'état. */
 public data class StoryExportPresenceDot(val centerX: Float, val centerY: Float, val diameter: Float, val ringWidth: Float, val state: PresenceState)
@@ -11,8 +11,9 @@ public data class StoryExportPresenceDot(val centerX: Float, val centerY: Float,
  * de la vidéo : l'avatar rond centré, le nom — suivi du logo de cercle, sur la même ligne et à la même taille de police —,
  * le @username, la capsule de mood. Pure : la peinture applique ces nombres, elle n'en décide aucun.
  *
- * Le point de présence se pose sur le bord bas-droit de l'avatar (à 45° sur le cercle), à 22 % de son diamètre, cerclé d'un
- * liseré sombre. Absent de la projection ⇒ aucun point.
+ * Le point de présence suit la LOI DES ORNEMENTS (#22623, comme l'export web) : le diamètre, le liseré et l'ancre à 45° qu'un
+ * avatar de cette taille porte à l'écran, ramenés aux pixels de la vidéo par [REFERENCE_SCREEN_WIDTH]. Le liseré est sombre :
+ * le fond de la carte l'est. Absent de la projection ⇒ aucun point.
  */
 public data class StoryExportIdentityLayout(
     val avatarLeft: Float,
@@ -34,15 +35,15 @@ public data class StoryExportIdentityLayout(
 ) {
     public companion object {
         public const val AVATAR_WIDTH_FRACTION: Float = 0.28f
-        public const val PRESENCE_DOT_FRACTION: Float = 0.22f
-        public const val PRESENCE_RING_FRACTION: Float = 0.12f
+
+        /** La largeur d'écran, en dp, à laquelle la carte se lit : un pixel de vidéo vaut `largeur / 390` dp. */
+        public const val REFERENCE_SCREEN_WIDTH: Float = 390f
         private const val NAME_FRACTION = 0.058f
         private const val HANDLE_FRACTION = 0.036f
         private const val MOOD_EMOJI_FRACTION = 0.040f
         private const val MOOD_MESSAGE_FRACTION = 0.032f
         private const val AVATAR_TOP_OF_CENTER = 0.9f
         private const val HALF = 0.5f
-        private val QUARTER_DIAGONAL: Float = (1f / sqrt(2.0)).toFloat()
 
         public fun of(identity: StoryExportIdentity, width: Float, height: Float): StoryExportIdentityLayout {
             val side = width * AVATAR_WIDTH_FRACTION
@@ -57,7 +58,7 @@ public data class StoryExportIdentityLayout(
                 avatarLeft = left,
                 avatarTop = top,
                 avatarSide = side,
-                presenceDot = identity.presence?.let { dot(it, left, top, side) },
+                presenceDot = identity.presence?.let { dot(it, left, top, side, width / REFERENCE_SCREEN_WIDTH) },
                 nameSuffix = suffix,
                 nameLine = identity.displayName + suffix,
                 nameTextSize = nameSize,
@@ -71,14 +72,13 @@ public data class StoryExportIdentityLayout(
             )
         }
 
-        private fun dot(state: PresenceState, left: Float, top: Float, side: Float): StoryExportPresenceDot {
-            val radius = side / 2f
-            val diameter = side * PRESENCE_DOT_FRACTION
+        private fun dot(state: PresenceState, left: Float, top: Float, side: Float, unit: Float): StoryExportPresenceDot {
+            val law = AvatarAdornments.resolve((side / unit).toDouble())
             return StoryExportPresenceDot(
-                centerX = left + radius + radius * QUARTER_DIAGONAL,
-                centerY = top + radius + radius * QUARTER_DIAGONAL,
-                diameter = diameter,
-                ringWidth = diameter * PRESENCE_RING_FRACTION,
+                centerX = left + law.presence.center.x.toFloat() * unit,
+                centerY = top + law.presence.center.y.toFloat() * unit,
+                diameter = law.presence.diameter.toFloat() * unit,
+                ringWidth = law.rim.toFloat() * unit,
                 state = state,
             )
         }

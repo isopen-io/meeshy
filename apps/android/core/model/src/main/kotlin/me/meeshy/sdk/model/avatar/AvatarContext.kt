@@ -140,12 +140,8 @@ public sealed class AvatarContext {
             else -> if (size <= 32f) 1.5f else 2.5f
         }
 
-    /** Diamètre de la pastille d'humeur : 0,42 x l'avatar, 32 fixe dans le plateau de stories. */
-    public val badgeSize: Float
-        get() = when (this) {
-            StoryTray -> 32f
-            else -> size * 0.42f
-        }
+    /** Côté de la pastille d'humeur dans ce contexte, lu dans la loi des ornements — plateau de stories compris. */
+    public val badgeSize: Float get() = AvatarBadgeLayout(size).mood.width
 
     /** Diamètre du point « en ligne » dans ce contexte. */
     public val onlineDotSize: Float get() = AvatarPresenceDot.Presence(me.meeshy.sdk.model.PresenceState.ONLINE).diameter(size)

@@ -25,7 +25,7 @@ public object PresenceStyle {
     /** Seul « en ligne » pulse. */
     public fun pulses(state: PresenceState?): Boolean = state == PresenceState.ONLINE
 
-    /** Diamètre (dp) du point d'un avatar de [avatarSize] dp : 26 % (30 % pour « ici »), jamais sous 6 dp. */
+    /** Diamètre (dp) du point sur une empreinte de [avatarSize] dp, lu dans la loi des ornements. */
     public fun dotDiameter(dot: AvatarPresenceDot, avatarSize: Float): Float = dot.diameter(avatarSize)
 
     /** Courbe easeOut des ondes (cubic-bezier 0, 0, 0.58, 1), comme `.easeOut` d'iOS. */

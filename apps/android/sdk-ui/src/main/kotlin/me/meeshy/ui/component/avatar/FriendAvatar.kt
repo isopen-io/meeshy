@@ -1,15 +1,13 @@
 package me.meeshy.ui.component.avatar
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -22,22 +20,27 @@ import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.avatar.AvatarListeningOrbitLayout
 import me.meeshy.sdk.model.battery.BatteryState
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.ui.appearance.rememberAvatarRing
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyMoodBadge
 import me.meeshy.ui.component.battery.BatteryAvatarCapsule
 
-/** Étiquette de test de l'avatar d'ami, et de son humeur en haut à droite. */
+/** Étiquette de test de l'avatar d'ami, et de son humeur en haut côté fin. */
 const val FriendAvatarTestTag: String = "friend-avatar"
 const val FriendAvatarMoodTestTag: String = "friend-avatar-mood"
 
 /**
  * L'AVATAR COMPLET d'une ligne d'ami (vue Amis v2, A1–A3), à 44 dp (`AvatarContext.UserListItem`) ou à la taille de
  * [context] (l'aperçu le pose à 56) :
- * - le contour équipé ([decorRing]) et le point de présence en bas à droite (rien hors ligne), par [MeeshyAvatar] ;
- * - l'humeur en haut à droite, sur un disque, touchable quand [onMoodTap] l'ouvre ;
- * - la capsule de batterie en haut à gauche, seulement pendant un épisode servi ([battery]) ;
- * - la pastille de cercle du kit en bas à gauche, en miroir du point de présence ([level], [AvatarCircleBadgeGlyph]) ;
- * - l'orbite d'écoute autour ([listening], le texte déjà composé).
+ * - le contour équipé ([decorRing]) et le point de présence en bas côté fin (rien hors ligne), par [MeeshyAvatar] ;
+ * - l'humeur en HAUT côté fin, sur un disque, touchable quand [onMoodTap] l'ouvre : dans cette vue le point de présence
+ *   reste visible, l'humeur ne le remplace pas — elle prend la taille et le débord de la loi, mirés de bas en haut ;
+ * - la capsule de batterie en haut côté début, seulement pendant un épisode servi ([battery]) ;
+ * - la pastille de cercle du kit en bas côté début, en miroir du point de présence ([level], [AvatarCircleBadgeGlyph]) ;
+ * - l'orbite d'écoute autour ([listening], le texte déjà composé), au-delà de ce que le contour peint.
+ *
+ * Tout ce que l'avatar porte se pose dans UNE couche de badges ([AvatarBadgeLayer]), au-dessus du contour, aux tailles
+ * et aux ancres que la loi des ornements donne à l'EMPREINTE `context.size`.
  *
  * Avec [reservesOrbitRoom], l'avatar réserve sur ses côtés la place de l'orbite, QU'UNE ÉCOUTE TOURNE OU NON : le nom,
  * posé à [FriendAvatarNameGap], ne bouge pas quand l'orbite paraît et ne la touche jamais (iso `FriendRowLayout` iOS) ;
@@ -65,10 +68,15 @@ fun FriendAvatar(
     val avatarSize = context.size.dp
     val ringColor = MaterialTheme.colorScheme.surface
     val listens = !listening.isNullOrEmpty()
+    val painted = avatarPaintedRadius(rememberAvatarRing(decorRing), avatarSize)
     val orbitRoom = if (reservesOrbitRoom) {
-        val side = AvatarListeningOrbitLayout.room(context.size, given = FriendAvatarNameGap.value, clearance = ORBIT_CLEARANCE)
+        val side = AvatarListeningOrbitLayout.room(
+            context.size, given = FriendAvatarNameGap.value, clearance = ORBIT_CLEARANCE, outerRadius = painted?.value,
+        )
         val vertical = if (listens) {
-            AvatarListeningOrbitLayout.room(context.size, given = ROW_VERTICAL_PADDING, clearance = ORBIT_VERTICAL_CLEARANCE)
+            AvatarListeningOrbitLayout.room(
+                context.size, given = ROW_VERTICAL_PADDING, clearance = ORBIT_VERTICAL_CLEARANCE, outerRadius = painted?.value,
+            )
         } else {
             0f
         }
@@ -77,7 +85,6 @@ fun FriendAvatar(
         Modifier
     }
     Box(modifier = modifier.then(orbitRoom).size(avatarSize).testTag(FriendAvatarTestTag), contentAlignment = Alignment.Center) {
-        if (listening != null && listens) AvatarListeningOrbit(text = listening, avatarSize = avatarSize)
         Box(Modifier.clearAndSetSemantics { }) {
             MeeshyAvatar(
                 name = name,
@@ -88,29 +95,24 @@ fun FriendAvatar(
                 decorRing = decorRing,
             )
         }
-        AvatarCircleBadge.shownLevel(level)?.takeIf { AvatarCircleBadge.isDrawn(context.size) }?.let { shown ->
-            AvatarCircleBadgeGlyph(shown, avatarSize = context.size, frameSize = context.size, modifier = Modifier.align(Alignment.BottomStart))
-        }
-        battery?.let { state ->
-            BatteryAvatarCapsule(
-                state = state,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = (-CORNER_OUTSET).dp, y = (-CORNER_OUTSET).dp)
-                    .clearAndSetSemantics { },
-            )
-        }
-        moodEmoji?.takeIf { it.isNotBlank() }?.let { emoji ->
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = CORNER_OUTSET.dp, y = (-CORNER_OUTSET).dp)
-                    .size((context.badgeSize + MOOD_DISC_RIM).dp)
-                    .background(ringColor, CircleShape)
-                    .testTag(FriendAvatarMoodTestTag),
-                contentAlignment = Alignment.Center,
-            ) {
-                MeeshyMoodBadge(emoji = emoji, diameter = context.badgeSize.dp, animates = false, onTap = onMoodTap)
+        AvatarBadgeLayer(footprint = avatarSize, outerRadius = painted) {
+            if (listening != null && listens && layout.orbit != null) {
+                AvatarListeningOrbit(text = listening, avatarSize = avatarSize, outerRadius = painted)
+            }
+            AvatarCircleBadge.shownLevel(level)?.let { shown -> AvatarCircleBadgeGlyph(shown, layout) }
+            battery?.let { state -> BatteryAvatarCapsule(state = state, modifier = Modifier.clearAndSetSemantics { }) }
+            moodEmoji?.takeIf { it.isNotBlank() }?.let { emoji ->
+                val frame = layout.mood.flippedVertically(layout.nominal)
+                val rim = layout.rim.dp
+                Box(
+                    modifier = Modifier
+                        .avatarBadge(frame)
+                        .drawBehind { drawCircle(ringColor, radius = size.minDimension / 2 + rim.toPx()) }
+                        .testTag(FriendAvatarMoodTestTag),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MeeshyMoodBadge(emoji = emoji, diameter = frame.width.dp, animates = false, onTap = onMoodTap)
+                }
             }
         }
     }
@@ -125,9 +127,3 @@ private const val ORBIT_CLEARANCE = 4f
 /** La marge verticale d'une ligne d'ami, et le jeu gardé avec la ligne voisine pendant une écoute. */
 private const val ROW_VERTICAL_PADDING = 8f
 private const val ORBIT_VERTICAL_CLEARANCE = 2f
-
-/** Le débord des pastilles du haut hors du carré de l'avatar (la maquette : −6). */
-private const val CORNER_OUTSET = 6
-
-/** Le liseré du disque qui porte l'humeur autour de sa pastille (la maquette : un disque de 22 pour un avatar de 44). */
-private const val MOOD_DISC_RIM = 3.5f

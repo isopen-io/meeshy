@@ -54,7 +54,6 @@ import me.meeshy.ui.component.kit.MeeshyNoteKind
 import me.meeshy.ui.component.kit.MeeshyNoteLead
 import me.meeshy.ui.component.kit.LocalMeeshyGlassTone
 import me.meeshy.ui.component.kit.inkColor
-import me.meeshy.ui.component.meeshyPresenceDotColor
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette

@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.StoryGroup
+import me.meeshy.sdk.model.avatar.AvatarBadgeLayout
 import me.meeshy.sdk.model.StoryItem
 import org.junit.Rule
 import org.junit.Test
@@ -181,6 +182,26 @@ class StoryTrayRailMoodTest {
         assertThat(add.height).isAtLeast(48.dp)
         val mood = compose.onNodeWithContentDescription("Change my mood").getUnclippedBoundsInRoot()
         assertThat(mood.width).isAtLeast(48.dp)
+    }
+
+    @Test
+    fun `le plus et l humeur de Votre story sont jumeaux, a la cote que la loi des ornements donne a la tuile`() {
+        compose.setContent {
+            StoryTrayRail(
+                tray = tray("me", "u2"),
+                moodEmojiOf = { null },
+                onOpenStory = {}, onAddStory = {}, onManageStories = {}, onShowProfile = null, onAppeared = {},
+                onAddStatus = {},
+            )
+        }
+        val law = AvatarBadgeLayout(StoryEntryMetrics.avatar.value)
+        val twin = law.mood.flippedVertically(law.nominal).flippedHorizontally(law.nominal)
+        val apart = law.mood.centerX - twin.centerX
+        val add = compose.onNodeWithContentDescription("Add a story").getUnclippedBoundsInRoot()
+        val mood = compose.onNodeWithContentDescription("Change my mood").getUnclippedBoundsInRoot()
+
+        assertThat((mood.left - add.left).value).isWithin(1f).of(apart)
+        assertThat((mood.top - add.top).value).isWithin(1f).of(apart)
     }
 
     @Test

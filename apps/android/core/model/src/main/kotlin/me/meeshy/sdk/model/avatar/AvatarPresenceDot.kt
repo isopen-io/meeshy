@@ -1,7 +1,5 @@
 package me.meeshy.sdk.model.avatar
 
-import kotlin.math.PI
-import kotlin.math.cos
 import me.meeshy.sdk.model.PresenceState
 
 /** Teinte symbolique d'un point ou d'un contour : la couleur réelle est résolue côté UI. */
@@ -53,17 +51,13 @@ public sealed class AvatarPresenceDot {
             is Presence -> state == PresenceState.ONLINE
         }
 
-    /** Diamètre du point, jamais sous [MINIMUM_DIAMETER] (réaction, frappe : 20 à 24 dp). */
-    public fun diameter(avatarSize: Float): Float = when (this) {
-        Here -> maxOf(MINIMUM_DIAMETER, avatarSize * HERE_RATIO)
-        is Presence -> maxOf(MINIMUM_DIAMETER, avatarSize * PRESENCE_RATIO)
-    }
+    /**
+     * Diamètre du disque coloré sur une EMPREINTE de [avatarSize] dp : lu dans [AvatarAdornments], jamais calculé ici
+     * (26 % de l'échelle perçue, 30 % pour « ici », jamais sous 6 dp).
+     */
+    public fun diameter(avatarSize: Float): Float = AvatarBadgeLayout(avatarSize).presenceDiameter(here = this == Here)
 
     public companion object {
-        public const val PRESENCE_RATIO: Float = 0.26f
-        public const val HERE_RATIO: Float = 0.30f
-        public const val MINIMUM_DIAMETER: Float = 6f
-
         /**
          * [Here] prime et se rend même sans présence servie ; sinon la présence ne rend un point que
          * si elle montre un indicateur (offline et absente = aucun point).
@@ -72,15 +66,6 @@ public sealed class AvatarPresenceDot {
             if (isHere) return Here
             if (presence == null || presence == PresenceState.OFFLINE) return null
             return Presence(presence)
-        }
-
-        /**
-         * Décalage (dx = dy) qui pose le CENTRE du point sur le cercle de l'avatar, à 45 degrés, depuis
-         * l'alignement bas-droite de son cadre (l'avatar seul, ou l'anneau de story quand il est peint).
-         */
-        public fun centerOffset(avatarSize: Float, frameSize: Float, dotDiameter: Float): Float {
-            val target = frameSize / 2f + avatarSize / 2f * cos(PI / 4).toFloat()
-            return target - (frameSize - dotDiameter / 2f)
         }
     }
 }

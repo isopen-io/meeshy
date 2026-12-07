@@ -18,9 +18,6 @@ public object MoodBadgeMotion {
     /** Fenêtre de respiration après l'apparition (~4 cycles de ressort), puis la pastille SE POSE. */
     public const val BREATHING_DURATION_MILLIS: Int = 8000
 
-    /** Le glyphe occupe cette fraction du cadre ; le cadre porte la place et la zone de toucher. */
-    public const val GLYPH_RATIO: Float = 0.65f
-
     /** Cible tactile minimale Android (Material) ; plus grande que les 44 pt iOS. */
     public const val MINIMUM_HIT_TARGET: Float = 48f
 

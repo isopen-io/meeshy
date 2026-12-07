@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import me.meeshy.sdk.model.avatar.AvatarAdornments
 import me.meeshy.sdk.model.avatar.MoodBadgeMotion
 import me.meeshy.sdk.model.avatar.MoodMotion
 import me.meeshy.ui.R
@@ -43,6 +44,8 @@ private val MoodEase = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
  * L'emoji d'humeur pose au coin d'un avatar (iOS `MeeshyMoodBadge`) : UNE ecriture, UNE animation, UN
  * portillon d'accessibilite. Agnostique : trois parametres opaques ([emoji], [diameter], [animates]) ;
  * le contexte d'avatar decide si une humeur « respire », l'atome execute.
+ * [diameter] est le cote que la loi des ornements donne a l'humeur sur l'empreinte de son avatar
+ * (`AvatarBadgeLayout.mood`) ; le glyphe en occupe la fraction de la loi.
  *
  * Elle respire pendant une fenetre d'annonce de [MoodBadgeMotion.BREATHING_DURATION_MILLIS] apres son
  * apparition, puis SE POSE : un mouvement qui ne s'arrete jamais n'informe de rien. Reduire les
@@ -97,7 +100,7 @@ public fun MeeshyMoodBadge(
     }
 
     val density = LocalDensity.current
-    val glyphSize = with(density) { (diameter * MoodBadgeMotion.GLYPH_RATIO).toSp() }
+    val glyphSize = with(density) { (diameter * AvatarAdornments.Law.MOOD_GLYPH_RATIO.toFloat()).toSp() }
     val outlineBlur = with(density) { MoodBadgeMotion.outlineWidth(diameter.value).dp.toPx() * 2f }
     val moodDescription = stringResource(R.string.avatar_a11y_mood, emoji)
     val hit = MoodBadgeMotion.hitDiameter(diameter.value).dp

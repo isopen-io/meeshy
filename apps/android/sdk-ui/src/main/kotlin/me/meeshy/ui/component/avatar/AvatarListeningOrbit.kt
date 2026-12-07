@@ -88,17 +88,20 @@ fun listeningSpoken(entry: ListeningEntry): String {
 
 /**
  * L'ORBITE D'ÉCOUTE (#19854, vue Amis v2 A3) — port de `AvatarListeningOrbit` iOS : [text] suit un cercle AUTOUR d'un
- * avatar de [avatarSize], au-delà de l'anneau de story, sans rien recouvrir, et le cercle fait un tour en
- * [AvatarListeningOrbitLayout.TURN_DURATION_MILLIS]. Sous Réduire les animations, il reste immobile, le début en haut.
+ * avatar d'EMPREINTE [avatarSize], au-delà de l'anneau de story et de ce que sa décoration peint ([outerRadius]), sans
+ * rien recouvrir, et le cercle fait un tour en [AvatarListeningOrbitLayout.TURN_DURATION_MILLIS]. Sous Réduire les
+ * animations, il reste immobile, le début en haut.
  *
- * Géométrie et coupe dans [AvatarListeningOrbitLayout] (rayon 33 dans un carré de 82 pour un avatar de 44) : un texte
- * trop long garde ce qui tient et se termine par « … », 12 % du tour restent vides, un emoji n'est jamais coupé. Encre
- * indigo 700 (indigo 100 en sombre). Le carré DÉBORDE l'avatar de [AvatarListeningOrbitLayout.overflow] : l'appelant
- * le centre sur l'avatar et lui réserve la marge. Décorative : la phrase de la ligne dit l'écoute.
+ * Police, rayon et carré viennent de la loi des ornements par [AvatarListeningOrbitLayout] (rayon 33 dans un carré de
+ * 82 pour un avatar de 44) : un texte trop long garde ce qui tient et se termine par « … », 12 % du tour restent vides,
+ * un emoji n'est jamais coupé. Encre indigo 700 (indigo 100 en sombre). Le carré DÉBORDE l'avatar de
+ * [AvatarListeningOrbitLayout.overflow] : il se centre de lui-même sur l'empreinte qui le porte, et l'hôte lui réserve
+ * la marge. Décorative : le libellé de l'avatar, ou la phrase de la ligne, dit l'écoute.
  */
 @Composable
-fun AvatarListeningOrbit(text: String, avatarSize: Dp, modifier: Modifier = Modifier) {
+fun AvatarListeningOrbit(text: String, avatarSize: Dp, modifier: Modifier = Modifier, outerRadius: Dp? = null) {
     val avatar = avatarSize.value
+    val painted = outerRadius?.value
     val reduceMotion = LocalReduceMotion.current
     val ink = if (MeeshyTheme.isDark) MeeshyPalette.Indigo100 else MeeshyPalette.Indigo700
     val density = LocalDensity.current
@@ -109,7 +112,7 @@ fun AvatarListeningOrbit(text: String, avatarSize: Dp, modifier: Modifier = Modi
         fontSize = with(density) { AvatarListeningOrbitLayout.fontSize(avatar).dp.toSp() },
         fontWeight = FontWeight.SemiBold,
     )
-    val radius = with(density) { AvatarListeningOrbitLayout.radius(avatar).dp.toPx() }
+    val radius = with(density) { AvatarListeningOrbitLayout.radius(avatar, painted).dp.toPx() }
     val glyphs = remember(text, style, radius, measurer) { orbitGlyphs(text, style, radius, measurer) }
     val turn = if (reduceMotion) {
         null
@@ -123,7 +126,7 @@ fun AvatarListeningOrbit(text: String, avatarSize: Dp, modifier: Modifier = Modi
     }
     Canvas(
         modifier = modifier
-            .requiredSize(AvatarListeningOrbitLayout.side(avatar).dp)
+            .requiredSize(AvatarListeningOrbitLayout.side(avatar, painted).dp)
             .testTag(AvatarListeningOrbitTestTag)
             .clearAndSetSemantics { },
     ) {

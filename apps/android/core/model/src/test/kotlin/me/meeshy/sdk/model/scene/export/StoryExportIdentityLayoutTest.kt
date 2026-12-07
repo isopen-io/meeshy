@@ -3,6 +3,7 @@ package me.meeshy.sdk.model.scene.export
 import com.google.common.truth.Truth.assertThat
 import kotlin.math.hypot
 import me.meeshy.sdk.model.PresenceState
+import me.meeshy.sdk.model.avatar.AvatarAdornments
 import org.junit.Test
 
 /** #13997 : où l'intro pose le point de présence et le logo de cercle — mesuré sur la géométrie, pas sur des pixels. */
@@ -19,17 +20,27 @@ class StoryExportIdentityLayoutTest {
     }
 
     @Test
-    fun `the dot is 22 percent of the avatar and sits on its bottom right edge`() {
+    fun `the dot follows the adornment law of an avatar this size and sits on its bottom right edge`() {
         val laid = layout(identity(presence = PresenceState.AWAY))
         val dot = laid.presenceDot!!
+        val unit = 1080f / StoryExportIdentityLayout.REFERENCE_SCREEN_WIDTH
+        val law = AvatarAdornments.resolve((laid.avatarSide / unit).toDouble())
         assertThat(dot.state).isEqualTo(PresenceState.AWAY)
-        assertThat(dot.diameter).isWithin(1e-3f).of(laid.avatarSide * 0.22f)
+        assertThat(dot.diameter).isWithin(1e-2f).of(law.presence.diameter.toFloat() * unit)
+        assertThat(dot.ringWidth).isWithin(1e-2f).of(law.rim.toFloat() * unit)
         val centreX = laid.avatarLeft + laid.avatarSide / 2f
         val centreY = laid.avatarTop + laid.avatarSide / 2f
         assertThat(hypot(dot.centerX - centreX, dot.centerY - centreY)).isWithin(1e-2f).of(laid.avatarSide / 2f)
         assertThat(dot.centerX).isGreaterThan(centreX)
         assertThat(dot.centerY).isGreaterThan(centreY)
-        assertThat(dot.ringWidth).isGreaterThan(0f)
+    }
+
+    @Test
+    fun `the dot keeps its on-screen proportion whatever the video width`() {
+        val small = StoryExportIdentityLayout.of(identity(presence = PresenceState.ONLINE), 540f, 960f).presenceDot!!
+        val large = layout(identity(presence = PresenceState.ONLINE)).presenceDot!!
+        assertThat(large.diameter).isWithin(1e-2f).of(small.diameter * 2f)
+        assertThat(large.ringWidth).isWithin(1e-2f).of(small.ringWidth * 2f)
     }
 
     @Test

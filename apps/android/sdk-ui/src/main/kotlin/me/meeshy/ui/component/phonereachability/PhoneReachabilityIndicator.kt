@@ -1,17 +1,11 @@
 package me.meeshy.ui.component.phonereachability
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
@@ -63,22 +57,6 @@ fun PhoneReachabilityIndicator(userId: String?, name: String, modifier: Modifier
     rememberPhoneReachability(userId) ?: return
     val description = stringResource(R.string.phone_reachability_a11y, name)
     PhoneUnreachableGlyph(modifier.semantics { contentDescription = description })
-}
-
-/** La pastille posée sur l'avatar d'une ligne de liste. */
-@Composable
-fun PhoneReachabilityAvatarBadge(userId: String?, name: String, modifier: Modifier = Modifier) {
-    rememberPhoneReachability(userId) ?: return
-    val description = stringResource(R.string.phone_reachability_a11y, name)
-    Box(
-        modifier = modifier
-            .background(MaterialTheme.colorScheme.surface, CircleShape)
-            .padding(2.dp)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        PhoneUnreachableGlyph(size = 12.dp)
-    }
 }
 
 /** Le téléphone barré, tracé ici pour rester hors du catalogue d'icônes miroir d'iOS (SF Symbol `iphone.slash`). */

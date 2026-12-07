@@ -7,35 +7,21 @@ import me.meeshy.sdk.model.relation.RelationLink
 /**
  * LA PASTILLE DE CERCLE D'UN AVATAR (#20178) — miroir d'`AvatarCircleBadge` (`MeeshyUI/Primitives/AvatarCircleBadge.swift`).
  *
- * Une personne de mes cercles porte, EN BAS À GAUCHE de son avatar, l'icône de son cercle — celle même que le sélecteur
- * d'audience montre à la publication. La présence garde le bas à droite, la batterie le haut à gauche, le téléphone
- * injoignable le haut à droite. Hors cercle (Public ou rien de servi) : aucune pastille.
+ * Une personne de mes cercles porte, EN BAS CÔTÉ DÉBUT de son avatar, l'icône de son cercle — celle même que le
+ * sélecteur d'audience montre à la publication. La présence garde le bas côté fin, la batterie (ou le téléphone
+ * injoignable, qui prend son coin) le haut côté début. Hors cercle (Public ou rien de servi) : aucune pastille.
+ *
+ * Sa taille, son seuil et son ancre sont ceux de la loi des ornements ([AvatarAdornments], [AvatarBadgeLayout.circle]).
  */
 public object AvatarCircleBadge {
-    /** Sous ce diamètre d'avatar (dp), l'icône ne se lit plus : la pastille ne se peint pas. */
-    public const val MINIMUM_AVATAR_SIZE: Float = 28f
-    public const val RATIO: Float = 0.32f
-    public const val MINIMUM_DIAMETER: Float = 14f
-
-    /** Une pastille, jamais un médaillon : sur le grand avatar d'une fiche, elle s'arrête là. */
-    public const val MAXIMUM_DIAMETER: Float = 30f
-
     /** Le cercle à montrer : aucun hors cercle (Public ou rien de servi). */
     public fun shownLevel(level: RelationLevel?): RelationLevel? = level?.takeIf { it > RelationLevel.PUBLIC }
 
-    public fun isDrawn(avatarSize: Float): Boolean = avatarSize >= MINIMUM_AVATAR_SIZE
+    /** Sous le seuil de la loi, l'icône ne se lit plus : la pastille ne se peint pas, TalkBack dit encore le cercle. */
+    public fun isDrawn(avatarSize: Float): Boolean = AvatarBadgeLayout(avatarSize).circle != null
 
-    public fun diameter(avatarSize: Float): Float =
-        minOf(MAXIMUM_DIAMETER, maxOf(MINIMUM_DIAMETER, avatarSize * RATIO))
-
-    /**
-     * Le miroir du point de présence : posé sur le contour, à 45° en bas à GAUCHE. Rend le décalage (dx, dy) du CENTRE
-     * de la pastille depuis l'alignement bas-début de son cadre ; dx est l'opposé de celui du point de présence.
-     */
-    public fun centerOffset(avatarSize: Float, frameSize: Float, diameter: Float): Pair<Float, Float> {
-        val presence = AvatarPresenceDot.centerOffset(avatarSize, frameSize, diameter)
-        return -presence to presence
-    }
+    /** Une pastille, jamais un médaillon : la loi la borne sur le grand avatar d'une fiche. */
+    public fun diameter(avatarSize: Float): Float = AvatarBadgeLayout(avatarSize).circleDiameter
 }
 
 /**

@@ -1,9 +1,8 @@
 package me.meeshy.ui.component.avatar
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -22,13 +21,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import me.meeshy.sdk.model.avatar.AvatarCircleBadge
+import me.meeshy.sdk.model.avatar.AvatarBadgeLayout
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.relation.AvatarCircleStore
 import me.meeshy.ui.R
 import me.meeshy.ui.component.circles.titleRes
 import me.meeshy.ui.icons.MeeshyIcons
-import me.meeshy.ui.theme.MeeshyBorder
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -74,28 +72,28 @@ public fun RelationLevel.circleBadgeIcon(): ImageVector = when (this) {
 }
 
 /**
- * La pastille posée EN BAS À GAUCHE de l'avatar, sur son contour à 45° — le miroir du point de présence : un rond de la
- * couleur de marque, cerné du fond, l'icône du cercle en blanc. Décorative pour TalkBack : l'avatar dit le cercle dans
- * son libellé. À poser dans le cadre de l'avatar, alignée `BottomStart`.
+ * La pastille posée EN BAS CÔTÉ DÉBUT de l'avatar, sur le cercle de l'empreinte à 45° — le miroir du point de présence :
+ * un rond de la couleur de marque, détaché du visage par le liseré de la loi, l'icône du cercle en blanc. Diamètre,
+ * glyphe, liseré et ancre viennent de [layout] ; sous le seuil de la loi, rien ne se peint. Décorative pour TalkBack :
+ * l'avatar dit le cercle dans son libellé. À poser dans la couche de badges de l'avatar ([AvatarBadgeLayer]).
  */
 @Composable
-internal fun AvatarCircleBadgeGlyph(level: RelationLevel, avatarSize: Float, frameSize: Float, modifier: Modifier = Modifier) {
-    val diameter = AvatarCircleBadge.diameter(avatarSize)
-    val (dx, dy) = AvatarCircleBadge.centerOffset(avatarSize, frameSize, diameter)
+internal fun AvatarCircleBadgeGlyph(level: RelationLevel, layout: AvatarBadgeLayout, modifier: Modifier = Modifier) {
+    val frame = layout.circle ?: return
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .offset(dx.dp, dy.dp)
-            .size(diameter.dp)
+            .avatarBadge(frame)
+            .background(MeeshyTheme.tokens.backgroundPrimary, CircleShape)
+            .padding(layout.rim.dp)
             .background(MeeshyPalette.Indigo500, CircleShape)
-            .border(MeeshyBorder.strong, MeeshyTheme.tokens.backgroundPrimary, CircleShape)
             .clearAndSetSemantics { testTag = AvatarCircleBadgeTestTag },
     ) {
         Icon(
             imageVector = level.circleBadgeIcon(),
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size((diameter * ICON_RATIO).dp),
+            modifier = Modifier.size(layout.circleGlyph.dp),
         )
     }
 }
@@ -120,4 +118,3 @@ internal val CircleBloodDropVector: ImageVector by lazy {
     }.build()
 }
 
-private const val ICON_RATIO = 0.52f

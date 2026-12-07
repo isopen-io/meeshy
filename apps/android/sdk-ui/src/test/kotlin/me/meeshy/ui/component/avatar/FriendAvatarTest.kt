@@ -8,11 +8,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.width
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.PresenceState
+import me.meeshy.sdk.model.avatar.AvatarBadgeLayout
 import me.meeshy.sdk.model.avatar.AvatarListeningOrbitLayout
 import me.meeshy.sdk.model.battery.BatteryPhase
 import me.meeshy.sdk.model.battery.BatteryState
@@ -107,6 +109,30 @@ class FriendAvatarTest {
     fun `l'humeur se pose en haut a droite quand elle est servie`() {
         show(mood = "😊")
         exists(FriendAvatarMoodTestTag)
+    }
+
+    @Test
+    fun `l'humeur prend le cote que la loi des ornements donne a l'empreinte, en haut cote fin`() {
+        show(mood = "😊")
+        val law = AvatarBadgeLayout(44f)
+        val avatar = compose.onNodeWithTag(FriendAvatarTestTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val mood = compose.onNodeWithTag(FriendAvatarMoodTestTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+        assertThat(mood.width.value).isWithin(0.6f).of(law.mood.width)
+        assertThat((mood.right - avatar.right).value).isWithin(1f).of(law.mood.x + law.mood.width - 44f)
+        assertThat((avatar.top - mood.top).value).isWithin(1f).of(law.mood.x + law.mood.width - 44f)
+    }
+
+    @Test
+    fun `la pastille de cercle prend le diametre et le lisere de la loi, en bas cote debut`() {
+        show(level = RelationLevel.BLOOD)
+        val law = checkNotNull(AvatarBadgeLayout(44f).circle)
+        val avatar = compose.onNodeWithTag(FriendAvatarTestTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val circle = compose.onNodeWithTag(AvatarCircleBadgeTestTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+        assertThat(circle.width.value).isWithin(0.6f).of(law.width)
+        assertThat((circle.left - avatar.left).value).isWithin(1f).of(law.x)
+        assertThat((circle.top - avatar.top).value).isWithin(1f).of(law.y)
     }
 
     @Test
