@@ -35,6 +35,8 @@ struct UnifiedMapZonePublication: Identifiable {
 /// l'avatar complet du rail et des épingles (contour de story, décor — #21397). Des valeurs et des closures : la vue ne
 /// connaît ni le modèle ni un service.
 struct UnifiedMapZoneSheet: View {
+    /// Le lieu de la zone, dès qu'il est nommé (#22641).
+    let place: String?
     let headline: UnifiedMapZoneHeadline
     let publications: [UnifiedMapZonePublication]
     let isLoadingPublications: Bool
@@ -56,10 +58,12 @@ struct UnifiedMapZoneSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             header
-            MeeshySegmented(UnifiedMapPublicationCopy.zoneTitle, selection: $tab,
-                            options: UnifiedMapZoneTab.allCases.map { tab in
-                                MeeshySegmentedOption(id: tab, title: UnifiedMapPublicationCopy.tab(tab))
-                            }, role: .tabs, tone: .theme)
+            if tabs.count > 1 {
+                MeeshySegmented(UnifiedMapPublicationCopy.zoneTitle, selection: $tab,
+                                options: tabs.map { tab in
+                                    MeeshySegmentedOption(id: tab, title: UnifiedMapPublicationCopy.tab(tab))
+                                }, role: .tabs, tone: .theme)
+            }
             ScrollView {
                 LazyVStack(spacing: MeeshySpacing.sm) {
                     content
@@ -72,10 +76,14 @@ struct UnifiedMapZoneSheet: View {
         .accessibilityIdentifier("unifiedMap.zone.sheet")
     }
 
+    private var tabs: [UnifiedMapZoneTab] {
+        UnifiedMapZoneSheetModel.tabs(peopleByTab: peopleByTab)
+    }
+
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.sm) {
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                Text(UnifiedMapPublicationCopy.zoneTitle)
+                Text(UnifiedMapPublicationCopy.zoneTitle(place: place))
                     .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
                     .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
                 Text(UnifiedMapPublicationCopy.headline(headline))
@@ -85,14 +93,14 @@ struct UnifiedMapZoneSheet: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapPublicationCopy.zoneClose, size: .s36,
+            MeeshyGlassButton(systemImage: "xmark", label: UnifiedMapPublicationCopy.zoneClose, size: .s44,
                               action: onClose)
         }
     }
 
     @ViewBuilder
     private var content: some View {
-        if tab == .publications {
+        if tab == .publications || !tabs.contains(tab) {
             publicationRows
         } else {
             personRows(peopleByTab[tab] ?? [])
@@ -103,8 +111,6 @@ struct UnifiedMapZoneSheet: View {
     private var publicationRows: some View {
         if publications.isEmpty, isLoadingPublications {
             UnifiedMapZoneSkeleton(isDark: isDark)
-        } else if publications.isEmpty {
-            emptyLine(UnifiedMapPublicationCopy.empty(.publications))
         } else {
             ForEach(publications) { publication in
                 NearbyPostRow(post: publication.post, distanceMeters: publication.distanceMeters,
@@ -117,40 +123,27 @@ struct UnifiedMapZoneSheet: View {
         }
     }
 
-    @ViewBuilder
     private func personRows(_ rows: [UnifiedMapZonePersonRow]) -> some View {
-        if rows.isEmpty {
-            emptyLine(UnifiedMapPublicationCopy.empty(tab))
-        } else {
-            ForEach(rows) { row in
-                MeeshyPersonRow(
-                    title: row.name,
-                    subtitle: UnifiedMapPublicationCopy.distances(row, locale: locale),
-                    levelImage: PersonLocationCard.circleSymbol(row.circle),
-                    levelLabel: CircleLevelNames.title(of: row.circle),
-                    showsDivider: row.id != rows.last?.id,
-                    onPress: { onPickPerson(row.id) },
-                    avatar: {
-                        UnifiedMapPersonAvatar(
-                            userId: row.id,
-                            face: faces[row.id] ?? UnifiedMapPersonFace(name: row.name, avatarURL: row.avatarURL),
-                            size: Self.avatarSize)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    },
-                    trailing: { EmptyView() }
-                )
-                .accessibilityIdentifier("unifiedMap.zone.person.\(row.id)")
-            }
+        ForEach(rows) { row in
+            MeeshyPersonRow(
+                title: row.name,
+                subtitle: UnifiedMapPublicationCopy.distances(row, locale: locale),
+                levelImage: PersonLocationCard.circleSymbol(row.circle),
+                levelLabel: CircleLevelNames.title(of: row.circle),
+                showsDivider: row.id != rows.last?.id,
+                onPress: { onPickPerson(row.id) },
+                avatar: {
+                    UnifiedMapPersonAvatar(
+                        userId: row.id,
+                        face: faces[row.id] ?? UnifiedMapPersonFace(name: row.name, avatarURL: row.avatarURL),
+                        size: Self.avatarSize)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                },
+                trailing: { EmptyView() }
+            )
+            .accessibilityIdentifier("unifiedMap.zone.person.\(row.id)")
         }
-    }
-
-    private func emptyLine(_ text: String) -> some View {
-        Text(text)
-            .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-            .foregroundStyle(MeeshyColors.textMuted(isDark: isDark))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, MeeshySpacing.lg)
     }
 }
 

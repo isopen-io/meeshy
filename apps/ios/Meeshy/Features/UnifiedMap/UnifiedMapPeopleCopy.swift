@@ -59,6 +59,20 @@ enum UnifiedMapPeopleCopy {
         UnifiedMapPublicationCopy.fromMe(card.distance, locale: locale)
     }
 
+    /// Les raccourcis ↑ et ↓ du grand écran (#22642).
+    static var previousPerson: String {
+        String(localized: "unifiedMap.key.previousPerson", defaultValue: "Personne précédente", bundle: .main)
+    }
+
+    static var nextPerson: String {
+        String(localized: "unifiedMap.key.nextPerson", defaultValue: "Personne suivante", bundle: .main)
+    }
+
+    /// Ce que chaque personne du rail dit au lecteur d'écran (#22642) : la phrase de sa fiche, jamais son seul nom.
+    static func railSpoken(_ cards: [UnifiedMapPersonCardModel], now: Date, locale: Locale) -> [String: String] {
+        Dictionary(cards.map { ($0.id, spoken($0, now: now, locale: locale)) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// Ce qu'une personne dit d'elle au rail et à sa fiche : « Awa Diallo, Proche, 1,2 km de moi, 34 %, En ce moment :
     /// … ». Seulement ce que la fiche montre.
     static func spoken(_ card: UnifiedMapPersonCardModel, now: Date, locale: Locale) -> String {

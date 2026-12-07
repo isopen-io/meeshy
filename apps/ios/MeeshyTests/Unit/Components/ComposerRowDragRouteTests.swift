@@ -73,7 +73,95 @@ final class ComposerRowDragRouteTests: XCTestCase {
         XCTAssertTrue(ComposerSwipeDownLaw.dismisses(CGSize(width: 0, height: 81)))
     }
 
+    // MARK: - Retour porteur #22767 : le champ garde son doigt, le glissé est franc
+
+    func test_change_toucherPartiDuChamp_neDeplaceJamaisLaBarre() {
+        var route = ComposerRowDragRoute()
+        XCTAssertEqual(route.change(startsOnMic: false, startsInField: true, isRecording: false,
+                                    translation: CGSize(width: 0, height: 200)), .none)
+        XCTAssertEqual(route.end(translation: CGSize(width: 0, height: 300)), .none,
+                       "sélectionner ou déplacer le curseur ne réduit jamais la barre")
+        XCTAssertFalse(route.interrupt())
+    }
+
+    func test_change_glissePlutotHorizontal_estAbandonnePourToutLeToucher() {
+        var route = ComposerRowDragRoute()
+        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 12, height: 8)), .none)
+        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 12, height: 160)), .none,
+                       "un geste parti de travers ne devient pas un glissé en chemin")
+        XCTAssertEqual(route.end(translation: CGSize(width: 12, height: 160)), .none)
+    }
+
+    func test_change_gliseVersLeHaut_estAbandonne() {
+        var route = ComposerRowDragRoute()
+        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 0, height: -20)), .none)
+        XCTAssertEqual(route.end(translation: CGSize(width: 0, height: 120)), .none)
+    }
+
+    func test_dismisses_gliseDiagonal_neReduitPas() {
+        XCTAssertFalse(ComposerSwipeDownLaw.dismisses(CGSize(width: 60, height: 100)), "|dy| doit dépasser 2·|dx|")
+        XCTAssertTrue(ComposerSwipeDownLaw.dismisses(CGSize(width: 30, height: 100)))
+    }
+
+    /// La direction se juge sur le chemin, pas sur le premier échantillon : un
+    /// vrai glissé vers le bas qui part avec un peu de dérive reste en attente,
+    /// puis s'engage dès qu'il se dégage (#22767).
+    func test_change_departAvecDeriveLaterale_attendPuisSEngage() {
+        var route = ComposerRowDragRoute()
+        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 7, height: 8)), .none,
+                       "ni engagé ni abandonné : la direction ne s'est pas encore dégagée")
+        XCTAssertEqual(route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 9, height: 30)),
+                       .swipe(CGSize(width: 9, height: 30)))
+        XCTAssertEqual(route.end(translation: CGSize(width: 10, height: 120)), .swipe(CGSize(width: 10, height: 120)))
+    }
+
+    func test_change_gesteResteIndecis_auRelacher_rien() {
+        var route = ComposerRowDragRoute()
+        _ = route.change(startsOnMic: false, isRecording: false, translation: CGSize(width: 7, height: 8))
+        XCTAssertEqual(route.end(translation: CGSize(width: 7, height: 9)), .none)
+        XCTAssertFalse(route.interrupt())
+    }
+
+    func test_direction_seJugeSurLeChemin() {
+        XCTAssertEqual(ComposerSwipeDownLaw.direction(CGSize(width: 3, height: 4)), .undecided, "en deçà du seuil : un toucher")
+        XCTAssertEqual(ComposerSwipeDownLaw.direction(CGSize(width: 7, height: 8)), .undecided)
+        XCTAssertEqual(ComposerSwipeDownLaw.direction(CGSize(width: 4, height: 20)), .down)
+        XCTAssertEqual(ComposerSwipeDownLaw.direction(CGSize(width: 14, height: 8)), .other, "plutôt horizontal : une sélection, un défilement")
+        XCTAssertEqual(ComposerSwipeDownLaw.direction(CGSize(width: 2, height: -14)), .other, "vers le haut")
+    }
+
+    func test_fieldOwnsTouch_dansLeChampOuSesPoignees_ouPendantUneSelection() {
+        let field = CGRect(x: 60, y: 700, width: 240, height: 44)
+        XCTAssertTrue(ComposerSwipeDownLaw.fieldOwnsTouch(start: CGPoint(x: 100, y: 720), field: field, selecting: false))
+        XCTAssertTrue(ComposerSwipeDownLaw.fieldOwnsTouch(start: CGPoint(x: 100, y: 755), field: field, selecting: false),
+                      "la poignée de sélection déborde sous le champ")
+        XCTAssertTrue(ComposerSwipeDownLaw.fieldOwnsTouch(start: CGPoint(x: 10, y: 720), field: field, selecting: true))
+        XCTAssertFalse(ComposerSwipeDownLaw.fieldOwnsTouch(start: CGPoint(x: 10, y: 720), field: field, selecting: false))
+        XCTAssertFalse(ComposerSwipeDownLaw.fieldOwnsTouch(start: CGPoint(x: 10, y: 720), field: nil, selecting: false))
+    }
+
     // MARK: - Montage
+
+    /// Une sélection posée garde TOUT doigt, d'où qu'il parte : la rangée ET le
+    /// verre (bande d'emojis, outils). Le champ publie sa place à la rangée.
+    func test_laSelection_gardeLeDoigt_surLaRangeeEtSurLeVerre() throws {
+        let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
+        XCTAssertEqual(layout.components(separatedBy: "fieldSelecting: selectedCharacterRange != nil").count - 1, 2,
+                       "la zone de maintien ET le glissé du verre reçoivent la sélection")
+        let field = try XCTUnwrap(layout.range(of: "textInputField"))
+        let frame = try XCTUnwrap(layout.range(of: ".modifier(ComposerFieldHoldFrame())"))
+        XCTAssertLessThan(field.lowerBound, frame.lowerBound)
+        XCTAssertLessThan(layout.distance(from: field.upperBound, to: frame.lowerBound), 80,
+                          "la place publiée est celle du champ")
+    }
+
+    func test_leVerre_neReduitPasLaBarre_pendantUneSelection() {
+        var route = ComposerRowDragRoute()
+        let startsInField = ComposerSwipeDownLaw.fieldOwnsTouch(start: CGPoint(x: 10, y: 600), field: nil, selecting: true)
+        XCTAssertEqual(route.change(startsOnMic: false, startsInField: startsInField, isRecording: false,
+                                    translation: CGSize(width: 0, height: 200)), .none)
+        XCTAssertEqual(route.end(translation: CGSize(width: 0, height: 200)), .none)
+    }
 
     func test_theHoldArea_handsTheSwipeBackToTheBar() throws {
         let hold = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.holdPath))

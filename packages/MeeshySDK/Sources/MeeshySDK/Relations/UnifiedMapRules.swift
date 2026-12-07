@@ -14,6 +14,12 @@ public enum UnifiedMapFocus: String, CaseIterable, Sendable {
         self == .publications ? 1 : 0.3
     }
 
+    /// L'opacité des épingles d'amis : pleines quand ils ont le focus, atténuées côté publications, jamais nulles
+    /// (#22640). Ma propre position n'est jamais atténuée.
+    public var peopleOpacity: Double {
+        self == .friends ? 1 : 0.55
+    }
+
     /// Le rail d'avatars est déplié côté amis, replié en poignée côté publications.
     public var expandsRail: Bool {
         self == .friends

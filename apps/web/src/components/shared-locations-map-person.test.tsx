@@ -111,68 +111,97 @@ const open = async (props: { readonly focusUserId?: string; readonly locations: 
 };
 
 describe('la carte posée sur la personne de la fiche', () => {
-  test('son épingle est choisie et sa feuille dit précision, temps restant et itinéraire', async () => {
+  test('son épingle est choisie, sa fiche monte dans la rangée et la carte vient sur elle', async () => {
     const node = await open({ focusUserId: 'u-leo', locations: [served()] });
     await settle();
     expect(node.querySelector('[data-shared-location-pin="u-leo"] [aria-pressed="true"]')).not.toBeNull();
-    const card = node.querySelector('[data-shared-location-card="u-leo"]');
+    const card = node.querySelector('[data-unified-map-card="u-leo"]');
     expect(card).not.toBeNull();
     expect(card?.textContent).toContain('Léo Marchetti');
     expect(card?.textContent).toContain('À un quartier près');
-    expect(card?.textContent).toMatch(/Partage pour 1\s?h/);
-    expect(card?.textContent).toMatch(/encore 4[12]\s?min/);
-    expect(card?.querySelector('[role="progressbar"]')).not.toBeNull();
-    const directions = card?.querySelector<HTMLAnchorElement>('a[data-shared-location-directions]');
-    expect(directions?.getAttribute('href')).toBe('https://www.google.com/maps/dir/?api=1&destination=38.711%2C-9.131');
-    expect(directions?.getAttribute('rel')).toContain('noopener');
+    expect(card?.querySelector('[data-unified-map-card-remaining]')?.textContent).toMatch(/encore 4[12]\s?min/);
+    expect(node.querySelector('[data-shared-locations]')?.getAttribute('data-map-center')).toBe('38.71100,-9.13100');
   });
 
-  test('toucher une autre épingle choisit cette personne', async () => {
+  test('l’itinéraire vit derrière ⋯ et s’ouvre ailleurs, sans rien laisser fuir', async () => {
+    const node = await open({ focusUserId: 'u-leo', locations: [served()] });
+    await settle();
+    const opened: string[] = [];
+    const original = window.open;
+    window.open = ((url?: string | URL) => {
+      opened.push(String(url));
+      return null;
+    }) as typeof window.open;
+    try {
+      act(() => node.querySelector<HTMLButtonElement>('[data-unified-map-card="u-leo"] button[aria-label="Plus d’actions"]')?.click());
+      act(() => node.querySelector<HTMLButtonElement>('[data-unified-map-card-more="directions"]')?.click());
+    } finally {
+      window.open = original;
+    }
+    expect(opened).toEqual(['https://www.google.com/maps/dir/?api=1&destination=38.711%2C-9.131']);
+  });
+
+  test('toucher une autre épingle choisit cette personne : sa fiche s’arrête au centre', async () => {
     const node = await open({ focusUserId: 'u-leo', locations: [served(), served({ userId: 'u-ana', latitude: 38.72, longitude: -9.14, precision: 'exact', radiusMeters: 0 })] });
     await settle();
     act(() => node.querySelector<HTMLButtonElement>('[data-shared-location-pin="u-ana"] button')?.click());
     await settle();
-    expect(node.querySelector('[data-shared-location-card="u-ana"]')?.textContent).toContain('Position exacte');
-    expect(node.querySelector('[data-shared-location-card="u-leo"]')).toBeNull();
+    expect(node.querySelector('[data-unified-map-card="u-ana"]')?.textContent).toContain('Position exacte');
+    expect(node.querySelector('[data-unified-map-rail-entry="u-ana"]')?.getAttribute('aria-current')).toBe('true');
   });
 
-  test('sans personne choisie, aucune feuille : la carte de tous mes proches reste libre', async () => {
+  test('sans personne choisie, aucune fiche : la carte de tous mes proches reste libre', async () => {
     const node = await open({ locations: [served()] });
     await settle();
-    expect(node.querySelector('[data-shared-location-card]')).toBeNull();
+    expect(node.querySelector('[data-unified-map-cards]')).toBeNull();
     expect(node.querySelector('[data-shared-location-pin="u-leo"] button')).not.toBeNull();
   });
 
-  test('une personne qui ne partage plus le dit, et la carte reste', async () => {
+  test('une personne qui ne partage plus n’a pas de fiche : rien ne promet une position absente, la carte reste', async () => {
     const node = await open({ focusUserId: 'u-leo', locations: [] });
     await settle();
-    expect(node.querySelector('[data-shared-location-ended="u-leo"]')?.textContent).toContain('Léo Marchetti ne partage plus sa position.');
+    expect(node.querySelector('[data-unified-map-cards]')).toBeNull();
     expect(node.querySelector('[role="application"]')).not.toBeNull();
   });
 
-  test('fermer la feuille laisse l’épingle choisie et la carte libre', async () => {
+  test('toucher la carte à vide désélectionne : la rangée part, l’épingle reste', async () => {
     const node = await open({ focusUserId: 'u-leo', locations: [served()] });
     await settle();
-    act(() => node.querySelector<HTMLButtonElement>('[data-shared-location-card="u-leo"] button[aria-label="Fermer"]')?.click());
+    await act(async () => {
+      const surface = node.querySelector('[role="application"]');
+      surface?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 3, clientY: 3, pointerId: 1 }));
+      surface?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 3, clientY: 3, pointerId: 1 }));
+    });
     await settle();
-    expect(node.querySelector('[data-shared-location-card="u-leo"]')).toBeNull();
+    expect(node.querySelector('[data-unified-map-cards]')).toBeNull();
     expect(node.querySelector('[data-shared-location-pin="u-leo"]')).not.toBeNull();
   });
 
-  test('la feuille ouverte laisse la carte manipulable : aucune modale ne rend la carte et les autres épingles inertes', async () => {
+  test('↑ et ↓ passent à la personne voisine du rail', async () => {
     const node = await open({ focusUserId: 'u-leo', locations: [served(), served({ userId: 'u-ana', latitude: 38.72, longitude: -9.14 })] });
     await settle();
-    expect(node.querySelector('[data-shared-location-card="u-leo"]')).not.toBeNull();
+    const before = node.querySelector('[data-unified-map-rail-entry][aria-current="true"]')?.getAttribute('data-unified-map-rail-entry');
+    act(() => node.querySelector(`[data-unified-map-card="${before}"]`)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+    act(() => node.querySelector(`[data-unified-map-card="${before}"]`)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })));
+    await settle();
+    const after = node.querySelector('[data-unified-map-rail-entry][aria-current="true"]')?.getAttribute('data-unified-map-rail-entry');
+    expect([before, after].sort()).toEqual(['u-ana', 'u-leo']);
+  });
+
+  test('la fiche laisse la carte manipulable : aucune modale ne rend la carte et les autres épingles inertes', async () => {
+    const node = await open({ focusUserId: 'u-leo', locations: [served(), served({ userId: 'u-ana', latitude: 38.72, longitude: -9.14 })] });
+    await settle();
+    expect(node.querySelector('[data-unified-map-card="u-leo"]')).not.toBeNull();
     expect(document.querySelector('dialog[open]')).toBeNull();
     expect(node.querySelector('[role="application"]')?.closest('[inert]')).toBeNull();
   });
 
-  test('Échap ferme la feuille de la personne, la carte reste', async () => {
+  test('Échap rend la carte : la rangée part, l’épingle reste', async () => {
     const node = await open({ focusUserId: 'u-leo', locations: [served()] });
     await settle();
-    act(() => node.querySelector('[data-shared-location-card="u-leo"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    act(() => node.querySelector('[data-unified-map-card="u-leo"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     await settle();
-    expect(node.querySelector('[data-shared-location-card]')).toBeNull();
+    expect(node.querySelector('[data-unified-map-cards]')).toBeNull();
     expect(node.querySelector('[data-shared-location-pin="u-leo"]')).not.toBeNull();
   });
 
@@ -190,25 +219,34 @@ describe('la carte posée sur la personne de la fiche', () => {
 });
 
 describe('« Partager la mienne » sur la carte suit le cercle servi', () => {
-  test('le cercle de la paire ferme le partage de position : la ligne n’est pas offerte', async () => {
+  const moreItems = (node: Element): readonly (string | null)[] => {
+    act(() => node.querySelector<HTMLButtonElement>('[data-unified-map-card="u-leo"] button[aria-label="Plus d’actions"]')?.click());
+    return [...node.querySelectorAll('[data-unified-map-card-more]')].map((item) => item.getAttribute('data-unified-map-card-more'));
+  };
+
+  test('le cercle de la paire ferme le partage de position : « Partager la mienne » n’est pas offert', async () => {
     const node = await open({ focusUserId: 'u-leo', locations: [served()], verdict: 'locked', sharing: idleCenter() });
     await settle();
     await settle();
-    expect(node.querySelector('[data-shared-location-card="u-leo"]')).not.toBeNull();
-    expect(node.querySelector('[data-share-location]')).toBeNull();
+    expect(node.querySelector('[data-unified-map-card="u-leo"]')).not.toBeNull();
+    expect(moreItems(node)).not.toContain('shareMine');
   });
 
   test('sans verdict servi (passerelle plus ancienne), rien n’est offert : fail-closed', async () => {
     const node = await open({ focusUserId: 'u-leo', locations: [served()], verdict: 'unserved', sharing: idleCenter() });
     await settle();
     await settle();
-    expect(node.querySelector('[data-share-location]')).toBeNull();
+    expect(moreItems(node)).not.toContain('shareMine');
   });
 
-  test('le cercle l’ouvre : « Partager ma position » est offert dans la feuille', async () => {
+  test('le cercle l’ouvre : « Partager la mienne » est offert, et ouvre le partage avec cette personne seule', async () => {
     const node = await open({ focusUserId: 'u-leo', locations: [served()], verdict: 'open', sharing: idleCenter() });
     await settle();
     await settle();
-    expect(node.querySelector('[data-shared-location-card="u-leo"] [data-share-location]')).not.toBeNull();
+    expect(moreItems(node)).toContain('shareMine');
+    act(() => node.querySelector<HTMLButtonElement>('[data-unified-map-card-more="shareMine"]')?.click());
+    await settle();
+    const sheet = document.querySelector('[data-map-share-sheet]');
+    expect([...(sheet?.querySelectorAll('[data-map-share-candidate]') ?? [])].map((row) => row.getAttribute('data-map-share-candidate'))).toEqual(['u-leo']);
   });
 });

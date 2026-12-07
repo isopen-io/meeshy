@@ -417,7 +417,6 @@
     "POST /api/v1/invitations/email/:id/resend",
     "POST /api/v1/invitations/email/opt-out",
     "POST /api/v1/me/contact-exchange",
-    "POST /api/v1/relations/:userId/location/request",
     "PUT /api/v1/me/location/ghost",
     "GET /api/v1/users/:id/highlights",
     "GET /api/v1/users/me/highlights",

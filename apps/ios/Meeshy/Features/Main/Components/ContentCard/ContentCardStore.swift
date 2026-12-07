@@ -152,7 +152,9 @@ final class ContentCardStore: ContentCardStoreProviding {
         let postKey = key(path.postId)
         do {
             let post = try await posts.getPost(postId: path.postId)
-            return store(.card(card(of: post, announced: path.type)), at: postKey)
+            let served = card(of: post, announced: path.type)
+            if served.kind == .story { stories.cache(post: post) }
+            return store(.card(served), at: postKey)
         } catch {
             guard ContentFetchFailure.classify(error).isAbsence else { return .failed }
             return store(.unavailable(path.type), at: postKey)
