@@ -8,7 +8,7 @@ class BatteryRosterAnsweredTest {
     private val lifetime = BatteryRoster.ANSWERED_LIFETIME_MILLIS
 
     private fun state(userId: String = "a", level: Int = 64, measuredAt: Long = 1_000L) =
-        BatteryState(userId, BatteryPhase.OK, level, charging = false, lowPower = false, estimatedMinutes = null, measuredAtMillis = measuredAt, deviceLabel = null)
+        BatteryState(userId, BatteryPhase.LOW, level, charging = false, lowPower = false, estimatedMinutes = null, measuredAtMillis = measuredAt, deviceLabel = null)
 
     @Test
     fun `un niveau repondu se lit sur l'avatar de sa personne`() {
