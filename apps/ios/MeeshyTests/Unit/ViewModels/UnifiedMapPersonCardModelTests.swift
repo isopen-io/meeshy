@@ -209,6 +209,29 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
 
     // MARK: - La rangée
 
+    // MARK: - Bring épuisé est absent de la fiche, sans cadenas (#22640, loi 7)
+
+    private func bring(available: Bool = true, remaining: Int?) -> BringAvailability {
+        BringAvailability(userId: "awa", available: available, perDay: 3, remainingToday: remaining)
+    }
+
+    func test_bring_availableWithQuota_isShown() {
+        XCTAssertTrue(UnifiedMapCardBring.isShown(bring(remaining: 2), isRinging: false))
+    }
+
+    func test_bring_exhausted_isAbsent() {
+        XCTAssertFalse(UnifiedMapCardBring.isShown(bring(remaining: 0), isRinging: false))
+    }
+
+    func test_bring_exhaustedWhileItRings_staysToSayItRings() {
+        XCTAssertTrue(UnifiedMapCardBring.isShown(bring(remaining: 0), isRinging: true))
+    }
+
+    func test_bring_notOffered_orNotRead_isAbsent() {
+        XCTAssertFalse(UnifiedMapCardBring.isShown(bring(available: false, remaining: 2), isRinging: false))
+        XCTAssertFalse(UnifiedMapCardBring.isShown(nil, isRinging: false))
+    }
+
     func test_row_followsRailOrderAndSkipsPeopleWithoutPin() {
         let pins = [pin("a", circle: .friend), pin("b", circle: .close)]
 

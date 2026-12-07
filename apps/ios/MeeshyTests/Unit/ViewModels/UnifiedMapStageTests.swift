@@ -231,6 +231,51 @@ final class UnifiedMapStageTests: XCTestCase {
         XCTAssertTrue(card.isFixedPoint)
     }
 
+    // MARK: - La couche Amis atténuée côté publications (#22640)
+
+    func test_stage_friendsFocus_friendsPinsAreFull() {
+        XCTAssertEqual(stage(focus: .friends, rail: ["lina"]).peopleOpacity, 1)
+    }
+
+    func test_stage_publicationsFocus_friendsPinsYield_neverVanish() {
+        let opacity = stage(focus: .publications, rail: ["lina"]).peopleOpacity
+
+        XCTAssertEqual(opacity, UnifiedMapFocus.publications.peopleOpacity)
+        XCTAssertGreaterThan(opacity, 0)
+        XCTAssertLessThan(opacity, 1)
+    }
+
+    // MARK: - L'avatar complet : le contour de story vient de l'hôte, sinon du rail de stories (#21406)
+
+    func test_storyState_hostGivesNone_theStoryTrayDecides() {
+        let state = UnifiedMapPersonFace.storyState(given: { _ in .none }, tray: { $0 == "lina" ? .unseen : .none })
+
+        XCTAssertEqual(state("lina"), .unseen)
+        XCTAssertEqual(state("awa"), .none)
+    }
+
+    func test_storyState_hostGivesARing_itWins() {
+        let state = UnifiedMapPersonFace.storyState(given: { _ in .seen }, tray: { _ in .unseen })
+
+        XCTAssertEqual(state("lina"), .seen)
+    }
+
+    func test_storyState_noTray_staysAsGiven() {
+        XCTAssertEqual(UnifiedMapPersonFace.storyState(given: { _ in .none }, tray: nil)("lina"), .none)
+    }
+
+    func test_faces_carryTheServedDecorOfEachPin() {
+        let ring = ServedProfileDecorItem(pack: "pack", item: "aurore", origin: .builtin)
+        var decorated = pin("lina", "Lina")
+        decorated.ring = ring
+
+        let faces = UnifiedMapPersonFace.faces(pins: [decorated, pin("awa", "Awa")], ended: [], spoken: [:],
+                                               storyState: { _ in .none }, ring: UnifiedMapPersonFace.servedRing(of: [decorated]))
+
+        XCTAssertEqual(faces["lina"]?.ring, ring)
+        XCTAssertNil(faces["awa"]?.ring)
+    }
+
     // MARK: - La disposition
 
     func test_layout_phoneWidth_compact() {

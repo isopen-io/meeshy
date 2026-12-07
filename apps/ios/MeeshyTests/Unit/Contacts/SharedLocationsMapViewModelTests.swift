@@ -263,6 +263,20 @@ final class SharedLocationsMapViewModelTests: XCTestCase {
         XCTAssertEqual(rig.sut.pins.first?.updatedAt, t0)
     }
 
+    /// L'avatar complet de la carte (#21406) : le décor servi par l'annuaire voyage avec l'épingle, jamais fabriqué.
+    func test_theDirectoryDecor_reachesThePin() async {
+        let ring = ServedProfileDecorItem(pack: "pack", item: "aurore", origin: .builtin)
+        let rig = makeRig(people: [CirclePerson(id: "alice", name: "Alice Martin", username: nil, avatarURL: nil, ring: ring)])
+
+        rig.live.receive(SharedLocationChanged(
+            userId: "alice", latitude: 38.71, longitude: -9.13, precision: .neighborhood, radiusMeters: 1200,
+            updatedAt: t0, expiresAt: t0.addingTimeInterval(3600), circle: .close
+        ))
+        await waitForPins(rig.sut) { $0.first?.ring != nil }
+
+        XCTAssertEqual(rig.sut.pins.first?.ring, ring)
+    }
+
     func test_aStoppedShare_goesNotOnTheMap_namedByTheDirectory_withoutAnyPosition() async {
         let rig = makeRig()
         let start = t0
