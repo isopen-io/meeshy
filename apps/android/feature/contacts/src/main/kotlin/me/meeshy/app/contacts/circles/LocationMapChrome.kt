@@ -36,6 +36,10 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.relation.PublicationKind
 import me.meeshy.sdk.model.relation.SharedLocationEndedPin
+import me.meeshy.sdk.model.relation.UnifiedMapBanner
+import me.meeshy.sdk.model.relation.UnifiedMapLayer
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.pluralStringResource
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassButton
@@ -43,6 +47,7 @@ import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
 import me.meeshy.ui.component.kit.MeeshyGlassButtonRecipe
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.kit.MeeshyNote
+import me.meeshy.ui.component.kit.MeeshyNoteForm
 import me.meeshy.ui.component.kit.MeeshyNoteKind
 import me.meeshy.ui.component.kit.MeeshyNoteLead
 import me.meeshy.ui.component.kit.LocalMeeshyGlassTone
@@ -74,7 +79,8 @@ internal fun UnifiedMapChrome(
     asked: Set<String>,
     isLayered: Boolean,
     isLocationRefused: Boolean,
-    notices: List<UnifiedMapNotice>,
+    banners: List<UnifiedMapBanner>,
+    viewers: Int?,
     onClose: () -> Unit,
     onToggleKind: (PublicationKind) -> Unit,
     onCycleMode: () -> Unit,
@@ -84,6 +90,8 @@ internal fun UnifiedMapChrome(
     onMe: () -> Unit,
     onPerson: (String) -> Unit,
     onReask: (String) -> Unit,
+    onRetry: (UnifiedMapLayer) -> Unit,
+    onViewers: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -91,7 +99,8 @@ internal fun UnifiedMapChrome(
                 Icon(MeeshyIcons.ChevronDown, null, Modifier.size(size))
             }
             MapKindChips(enabled = publications.enabled, onToggle = onToggleKind)
-            MapNotices(notices)
+            MapNotices(banners, onRetry)
+            viewers?.let { MapViewersCapsule(it, onViewers) }
         }
         when {
             plan.rail.isEmpty() -> Unit
@@ -124,20 +133,59 @@ internal fun UnifiedMapChrome(
 }
 
 /**
- * LES BANNIÈRES D'ÉTAT, iso `UnifiedMapNoticeStack` (iOS) : elles disent et s'annoncent, la carte reste dessous, entière.
- * Ici, l'accès à ma position refusé ; la carte marche sans lui.
+ * LES BANNIÈRES D'ÉTAT (#22649), iso `UnifiedMapNoticeStack` (iOS, planche E2 à E4) : hors ligne, une couche en échec (avec
+ * « Réessayer »), l'accès à ma position refusé. Elles disent et s'annoncent ; la carte reste dessous, entière.
  */
 @Composable
-internal fun MapNotices(notices: List<UnifiedMapNotice>) {
-    notices.forEach { notice ->
-        when (notice) {
-            UnifiedMapNotice.LOCATION_REFUSED -> MeeshyNote(
+internal fun MapNotices(banners: List<UnifiedMapBanner>, onRetry: (UnifiedMapLayer) -> Unit) {
+    banners.forEach { banner ->
+        when (banner) {
+            UnifiedMapBanner.Offline -> MeeshyNote(
+                text = stringResource(R.string.map_notice_offline),
+                kind = MeeshyNoteKind.Warn,
+                lead = MeeshyNoteLead.Icon(MeeshyIcons.WifiOff),
+                announces = true,
+            )
+            is UnifiedMapBanner.LayerFailed -> MeeshyNote(
+                text = stringResource(if (banner.layer == UnifiedMapLayer.PEOPLE) R.string.map_notice_people else R.string.map_notice_publications),
+                kind = MeeshyNoteKind.Warn,
+                lead = MeeshyNoteLead.Icon(MeeshyIcons.Warning),
+                announces = true,
+                action = {
+                    TextButton(onClick = { onRetry(banner.layer) }, modifier = Modifier.heightIn(min = TAP_TARGET)) {
+                        Text(stringResource(R.string.map_notice_retry), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+            )
+            UnifiedMapBanner.LocationRefused -> MeeshyNote(
                 text = stringResource(R.string.map_notice_location_refused),
                 kind = MeeshyNoteKind.Info,
                 lead = MeeshyNoteLead.Icon(MeeshyIcons.LocationOff),
                 announces = true,
             )
         }
+    }
+}
+
+/**
+ * « Visible par N personnes » (planche A1, loi de transparence), iso `UnifiedMapViewersCapsule` : toujours là dès que
+ * quelqu'un me voit ; la toucher ouvre le partage, où il s'arrête d'un geste.
+ */
+@Composable
+private fun MapViewersCapsule(count: Int, onOpen: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = TAP_TARGET)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onOpen),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        MeeshyNote(
+            text = pluralStringResource(R.plurals.map_self_status_seen_by, count, count),
+            form = MeeshyNoteForm.Live,
+            kind = MeeshyNoteKind.Ok,
+            lead = MeeshyNoteLead.Pulse,
+        )
     }
 }
 

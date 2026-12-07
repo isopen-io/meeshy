@@ -60,7 +60,9 @@ import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.SharedLocationsFan
 import me.meeshy.sdk.model.relation.SharedLocationsMap
+import me.meeshy.sdk.model.relation.UnifiedMapBanners
 import me.meeshy.sdk.model.relation.UnifiedMapEntry
+import me.meeshy.sdk.model.relation.UnifiedMapViewers
 import me.meeshy.sdk.model.relation.UnifiedMapFocus
 import me.meeshy.sdk.model.relation.UnifiedMapStyle
 import me.meeshy.sdk.model.relation.UnifiedMapTouch
@@ -198,6 +200,7 @@ internal fun LocationMapScreen(
                 flight = flight,
                 densityOpacity = plan.densityOpacity.toFloat(),
                 peopleOpacity = plan.peopleOpacity.toFloat(),
+                isOffline = layer.isOffline,
                 self = me,
                 selfIsLive = mine.viewers.isNotEmpty(),
                 selfIsSelected = panel == OwnLocationPanel.CARD,
@@ -230,7 +233,13 @@ internal fun LocationMapScreen(
             asked = asked,
             isLayered = style == UnifiedMapStyle.SATELLITE,
             isLocationRefused = me.isRefused,
-            notices = me.notices,
+            banners = UnifiedMapBanners.make(
+                peopleFailed = false,
+                publicationsFailed = layer.failed,
+                isOffline = layer.isOffline,
+                isLocationRefused = UnifiedMapNotice.LOCATION_REFUSED in me.notices,
+            ),
+            viewers = UnifiedMapViewers.count(mine.viewers.size),
             onClose = onClose,
             onToggleKind = publications::toggle,
             onCycleMode = {
@@ -261,6 +270,8 @@ internal fun LocationMapScreen(
                 pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
             },
             onReask = viewModel::reask,
+            onRetry = { publications.retry() },
+            onViewers = { selectedId = null; panel = OwnLocationPanel.SHARE },
         )
         selected?.let { pin -> PrecisionBadge(pin.precision) }
         val shown = panel
@@ -347,6 +358,7 @@ private fun SharedTransitionScope.MapStage(
     flight: LocationMapFlight?,
     densityOpacity: Float,
     peopleOpacity: Float,
+    isOffline: Boolean,
     self: OwnMapPositionState,
     selfIsLive: Boolean,
     selfIsSelected: Boolean,
@@ -435,6 +447,7 @@ private fun SharedTransitionScope.MapStage(
                             travels = pin.userId == focusUserId,
                             arrived = arrived,
                             onPress = { onSelect(pin.userId) },
+                            isOffline = isOffline,
                             modifier = Modifier.alpha(peopleOpacity),
                         )
                     }
@@ -469,9 +482,11 @@ private fun SharedTransitionScope.PersonPin(
     travels: Boolean,
     arrived: Boolean,
     onPress: () -> Unit,
+    isOffline: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val tint = meeshyPresenceDotColor(rememberPresence(pin.userId)) ?: MeeshyPalette.Indigo500
+    val presenceTint = meeshyPresenceDotColor(rememberPresence(pin.userId)) ?: MeeshyPalette.Indigo500
+    val tint = if (isOffline) MeeshyPalette.Neutral400 else presenceTint
     val radiusDp = SharedLocationsMap.radiusPixels(pin.radiusMeters, pin.point.latitude, zoom, SlippyMap.TILE_SIZE)
         .toFloat()
         .coerceAtMost(MAX_BLUR_RADIUS_DP)
