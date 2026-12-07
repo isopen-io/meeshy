@@ -101,25 +101,72 @@ final class ComposerStickerShelfTests: XCTestCase {
     }
 }
 
-/// **Loi 11, la place du sticker** : au repos il remplace l'envoi, pendant la
-/// saisie il est juste avant lui ; pendant une prise, la plaque prend tout.
+/// **Loi 11, la place du sticker** : le sticker est seul à droite du champ —
+/// le bouton d'envoi a quitté la barre (retour porteur 10, 2026-12-07), la
+/// touche Retour envoie. Pendant une prise, la plaque prend tout.
 final class ComposerTrailingSlotTests: XCTestCase {
 
-    func test_items_auReposAvecSticker_leStickerSeul() {
-        XCTAssertEqual(ComposerTrailingSlot.items(hasContent: false, isRecording: false, hasSticker: true), [.sticker])
+    func test_items_atRestWithSticker_stickerOnly() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true), [.sticker])
     }
 
-    func test_items_enSaisieAvecSticker_stickerPuisEnvoi() {
-        XCTAssertEqual(ComposerTrailingSlot.items(hasContent: true, isRecording: false, hasSticker: true), [.sticker, .send])
+    func test_items_noSticker_nothing() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: false), [])
     }
 
-    func test_items_sansSticker_lEnvoiSeul() {
-        XCTAssertEqual(ComposerTrailingSlot.items(hasContent: false, isRecording: false, hasSticker: false), [.send])
-        XCTAssertEqual(ComposerTrailingSlot.items(hasContent: true, isRecording: false, hasSticker: false), [.send])
+    func test_items_whileRecording_nothing() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true), [])
     }
 
-    func test_items_pendantUnePrise_lEnvoiSeul() {
-        XCTAssertEqual(ComposerTrailingSlot.items(hasContent: false, isRecording: true, hasSticker: true), [.send])
+    /// Une édition a une action VISIBLE : la coche prend la place du sticker.
+    func test_items_editing_saveCheckReplacesTheSticker() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true), [.saveEdit])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, isEditing: true), [])
+    }
+
+    /// Retour porteur 13 : le sticker est POSÉ sur la barre — ni case, ni
+    /// fond, ni bordure.
+    func test_suggestedSticker_isFrameless() throws {
+        let button = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSuggestedStickerButton.swift"))
+        XCTAssertFalse(button.contains("ComposerStickerCell("), "plus de case crème autour du sticker")
+        XCTAssertFalse(button.contains(".background("), "aucun fond derrière le sticker")
+        XCTAssertFalse(button.contains("strokeBorder"), "aucune bordure autour du sticker")
+    }
+
+    // MARK: - Le recalcul du sticker (retour porteur 13, relecture du lot #22700)
+
+    func test_delay_emptyField_recomputesAtOnce() {
+        XCTAssertNil(ComposerStickerSuggestion.delay(for: ""))
+    }
+
+    func test_delay_whileTyping_waitsForThePause() {
+        XCTAssertEqual(ComposerStickerSuggestion.delay(for: "joyeux anniv"), ComposerStickerSuggestion.debounce)
+        XCTAssertGreaterThanOrEqual(ComposerStickerSuggestion.debounce, .milliseconds(150))
+        XCTAssertLessThanOrEqual(ComposerStickerSuggestion.debounce, .milliseconds(500))
+    }
+
+    /// La conversation passe en E2EE, le texte ne change pas : la clé change,
+    /// donc le sticker se recalcule.
+    func test_key_offerChangesWithSameText_isADifferentKey() {
+        let before = ComposerStickerSuggestion.Key(text: "bon anniversaire", editing: false, offered: true)
+        let after = ComposerStickerSuggestion.Key(text: "bon anniversaire", editing: false, offered: false)
+        XCTAssertNotEqual(before, after)
+    }
+
+    func test_key_newRecentSticker_isADifferentKey() {
+        let before = ComposerStickerSuggestion.Key(text: "", editing: false, recentHead: nil)
+        let after = ComposerStickerSuggestion.Key(text: "", editing: false, recentHead: StickerUsageEntry(kind: .mee, value: "rose"))
+        XCTAssertNotEqual(before, after)
+    }
+
+    /// Même avant le recalcul, un sticker dont l'onglet n'est plus servi ne se
+    /// montre pas : son toucher ouvrirait un panneau sans Stickers.
+    func test_shown_stickerTabNoLongerServed_hidesTheStaleSticker() {
+        let pick = ComposerStickerSuggestion.Pick(
+            sticker: MeeSticker(id: "gateau", tab: .mee, intent: .fete, title: "gateau", emoji: "🎂", animated: false),
+            origin: .text(word: "anniversaire"))
+        XCTAssertEqual(ComposerStickerSuggestion.shown(pick: pick, offered: true), pick)
+        XCTAssertNil(ComposerStickerSuggestion.shown(pick: pick, offered: false))
     }
 
     // MARK: - Câblage
@@ -130,6 +177,7 @@ final class ComposerTrailingSlotTests: XCTestCase {
     func test_laRangee_poseSesBoutonsParLaRegle() throws {
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
         XCTAssertTrue(layout.contains("ComposerTrailingSlot.items("), "la rangée lit la place du sticker dans la règle testée")
+        XCTAssertTrue(layout.contains(".task(id: stickerKey)"), "la clé du recalcul porte l'offre et les récents")
         XCTAssertEqual(layout.components(separatedBy: "stickerSuggestion").count - 1, 1,
                        "la suggestion se lit UNE fois par passe de la rangée")
     }

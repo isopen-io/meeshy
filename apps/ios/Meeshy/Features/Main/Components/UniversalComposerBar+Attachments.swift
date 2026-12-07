@@ -50,7 +50,7 @@ extension UniversalComposerBar {
     /// ouvert. C'est le montage `.embedded` du composant unique
     /// (`ComposerAddPanelView`, #22700), configuré par la graine de l'hôte.
     var attachmentCarouselPanel: some View {
-        ComposerAddPanelView(seed: addPanelSeed ?? .open, wiring: addPanelWiring,
+        ComposerAddPanelView(seed: addPanelSeed, wiring: addPanelWiring, verb: panelSendVerb,
                              selection: $drawerSelection.tab,
                              surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
                              accentHex: servedAccentHex, isDark: style == .dark,
@@ -75,8 +75,28 @@ extension UniversalComposerBar {
             onStickerPicked: { onAnyInteraction?(); HapticFeedback.light() },
             emoji: { onAnyInteraction?(); text += $0 },
             inline: drawerPages,
-            door: { tab in onAnyInteraction?(); carouselDoor(for: tab)() }
+            door: { tab in onAnyInteraction?(); carouselDoor(for: tab)() },
+            mediaFilter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),
+            onMediaFilter: { drawerSelection.mediaFilter = $0 }
         )
+    }
+
+    /// **L'envoi quand le clavier n'est pas là** (#22700) : le panneau a pris
+    /// sa place, et avec lui la touche Retour (au doigt, au clavier matériel,
+    /// à VoiceOver). Dès qu'il y a quelque chose à envoyer, le panneau porte
+    /// « Envoyer (n) » — un geste, comme Retour ; « Enregistrer » en édition.
+    /// Au-delà de la limite, le verbe reste visible mais éteint (écran 8).
+    var panelSendVerb: MeeshyAddPanelVerb? {
+        ComposerAddPanelVerbLaw.embedded(pending: plusCount, hasText: hasText, isEditing: isEditMode).map { action in
+            MeeshyAddPanelVerb(title: action.title, isEnabled: !characterBudget.blocksSend,
+                               identifier: MeeshyA11yID.composerSend) { sendFromPanel() }
+        }
+    }
+
+    /// L'envoi parti du panneau le referme : ce qu'il préparait est parti.
+    func sendFromPanel() {
+        handleSend()
+        closeAttachMenu()
     }
 
     /// La grille des récents, à sélection multiple numérotée : ce qu'on choisit
@@ -92,7 +112,9 @@ extension UniversalComposerBar {
                 onEdit: onRecentMediaEdit,
                 onSelectionChanged: { recentStripSelectionIds = $0 },
                 onSelectAsset: onRecentLibraryAssetSelected,
-                attachedAssetIds: recentAttachedAssetIds
+                attachedAssetIds: recentAttachedAssetIds,
+                selectionCap: addPanelSeed.selection.limit,
+                filter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter)
             )
         }
     }
@@ -140,7 +162,7 @@ extension UniversalComposerBar {
     /// Les portes câblées que la graine offre : une porte non câblée, ou que la
     /// graine de l'hôte n'offre pas, n'a pas d'onglet (loi 3, #22700).
     private var drawerOffer: ComposerAttachmentOffer {
-        (addPanelSeed ?? .open).offer.served(by: wiredOffer)
+        addPanelSeed.offer.served(by: wiredOffer)
     }
 
     /// Les portes que l'hôte a câblées.
@@ -226,10 +248,22 @@ extension UniversalComposerBar {
 
     /// Le sticker à droite du champ, là où l'hôte sert l'onglet Stickers.
     var stickerSuggestion: ComposerStickerSuggestion.Pick? {
-        ComposerStickerSuggestion.served(
-            offered: ComposerStickerSuggestion.isOffered(showsAttachment: resolvedShowAttachment,
-                                                         servesStickers: drawerOffer.sticker, isEditing: isEditMode),
-            reading: textReading)
+        ComposerStickerSuggestion.served(offered: stickerOffered, reading: textReading)
+    }
+
+    var stickerOffered: Bool {
+        ComposerStickerSuggestion.isOffered(showsAttachment: resolvedShowAttachment,
+                                            servesStickers: drawerOffer.sticker, isEditing: isEditMode)
+    }
+
+    /// Le sticker posé à droite : celui de la dernière pause, tant que Stickers est servi.
+    var shownSticker: ComposerStickerSuggestion.Pick? {
+        ComposerStickerSuggestion.shown(pick: stickerPick, offered: stickerOffered)
+    }
+
+    var stickerKey: ComposerStickerSuggestion.Key {
+        ComposerStickerSuggestion.Key(text: text, editing: isEditMode, offered: stickerOffered,
+                                      recentHead: StickerUsageStore.shared.recents.first)
     }
 
     /// Le panneau s'ouvre EN LIGNE sur Stickers, au filtre qu'appelle le sticker ; ouvert, il change d'onglet sans se reconstruire.

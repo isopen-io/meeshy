@@ -34,13 +34,16 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
         let source = try Self.source()
         let expectations: [(anchor: String, shape: String)] = [
             ("var textInputField: some View {", "adaptiveLiquidGlass(in: Self.fieldShape"),
-            ("var attachButton: some View {", "adaptiveLiquidGlass(in: Circle()"),
         ]
         for expectation in expectations {
             let block = try Self.block(named: expectation.anchor, in: source)
             XCTAssertTrue(block.contains(expectation.shape),
                           "« \(expectation.anchor) » doit porter du verre liquide (#7884)")
         }
+        let attach = try Self.block(named: "var attachButton: some View {", in: source)
+        XCTAssertTrue(attach.contains("ComposerPlusButton("), "le (+) est le bouton du panneau d'ajout")
+        let plus = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerDrawerLaws.swift"))
+        XCTAssertTrue(plus.contains("adaptiveLiquidGlass(in: Circle()"), "le (+) porte du verre liquide (#7884)")
     }
 
     /// #21691, #21961 — la plaque d'enregistrement est du verre du KIT, et ses
@@ -74,14 +77,15 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
                        "le verre passe par l'atome adaptatif du SDK, jamais par `glassEffect` en direct")
     }
 
-    /// Directive porteur 2026-09-25 : le bouton d'envoi revient dès qu'il y a
-    /// du texte. Les cadres à mots ne disparaissent pas pour autant : un appui
-    /// long sur ce bouton les ouvre, et VoiceOver reçoit une action nommée.
-    func test_sendButton_opensTheTextStickersOnLongPress() throws {
-        let block = try Self.block(named: "var sendButton: some View {", in: try Self.source())
-        XCTAssertTrue(block.contains("LongPressGesture"), "l'appui long sur le bouton d'envoi ouvre les cadres à mots")
-        XCTAssertTrue(block.contains("showTextStickerSheet = true"), "l'appui long ouvre la feuille des cadres à mots")
-        XCTAssertTrue(block.contains("accessibilityAction(named:"), "VoiceOver atteint les cadres à mots par une action nommée")
+    /// Le bouton d'envoi a quitté la barre (retour porteur 10, 2026-12-07) :
+    /// les cadres à mots passent à l'appui long du sticker posé à droite du
+    /// champ, et VoiceOver garde son action nommée.
+    func test_suggestedSticker_opensTheTextStickersOnLongPress() throws {
+        let button = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSuggestedStickerButton.swift"))
+        XCTAssertTrue(button.contains("LongPressGesture"), "l'appui long sur le sticker ouvre les cadres à mots")
+        XCTAssertTrue(button.contains("accessibilityAction(named:"), "VoiceOver atteint les cadres à mots par une action nommée")
+        XCTAssertTrue(try Self.source().contains("onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil"),
+                      "la barre n'offre l'appui long que si l'hôte sait envoyer un cadre à mots")
     }
 
     func test_textStickerPastille_isGone() throws {

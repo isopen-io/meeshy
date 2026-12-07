@@ -10,7 +10,10 @@ final class ComposerPanelHeaderInGlassTests: XCTestCase {
 
     func test_lEnTeteDuComposeur_estMonteDansLeVerre() throws {
         let plaque = try Self.plaqueDeVerre()
-        XCTAssertTrue(plaque.contains("panelHeader"), "l'en-tête (réponse, édition, pièces jointes) est monté dans le verre")
+        XCTAssertTrue(plaque.contains("composerChrome"), "la barre mesurée est montée dans le verre")
+        let layout = try Self.source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
+        let barre = try XCTUnwrap(layout.components(separatedBy: "var composerChrome: some View {").dropFirst().first)
+        XCTAssertTrue(barre.prefix(400).contains("panelHeader"), "l'en-tête (réponse, édition, pièces jointes) ouvre la barre, dans le verre")
     }
 
     func test_rienNeFlotteAuDessusDuVerre() throws {

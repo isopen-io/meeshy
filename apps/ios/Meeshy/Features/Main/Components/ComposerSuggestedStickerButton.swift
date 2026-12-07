@@ -3,14 +3,15 @@ import MeeshySDK
 import MeeshyUI
 
 /// **Le sticker suggéré, à droite du champ** (loi 11, écrans 1, 2 et 9 de la
-/// planche de la barre, #22767) : une case crème pleine que le sticker
-/// remplit ; tiré du texte, elle porte la bordure d'accent, le plus récent
-/// n'en a pas. Le toucher ouvre le panneau d'ajout sous la barre, sur Stickers.
+/// planche de la barre, #22767) : POSÉ sur la barre, sans case, sans fond ni
+/// bordure (retour porteur 13). Il suit le texte en cours et
+/// change en tourbillon. Le toucher ouvre le panneau d'ajout sous la barre,
+/// sur Stickers ; l'appui long ouvre les cadres à mots quand l'hôte sait les
+/// envoyer (le bouton d'envoi qui les portait a quitté la barre).
 struct ComposerSuggestedStickerButton: View {
     let pick: ComposerStickerSuggestion.Pick
-    let accent: Color
-    let isDark: Bool
     let onOpen: () -> Void
+    var onTextStickers: (() -> Void)?
 
     static let side: CGFloat = 44
 
@@ -19,13 +20,22 @@ struct ComposerSuggestedStickerButton: View {
             HapticFeedback.light()
             onOpen()
         } label: {
-            ComposerStickerCell(sticker: pick.sticker, highlighted: pick.fromText, accent: accent, isDark: isDark,
-                                fill: 1.1)
+            MeeStickerFilmView(sticker: pick.sticker, side: Self.side, animates: false,
+                               pixelCap: MeeStickerFilmView.gridPixelCap)
                 .frame(width: Self.side, height: Self.side)
-                .shadow(color: .black.opacity(isDark ? 0 : 0.12), radius: 2, y: 1)
+                .contentShape(Rectangle())
         }
         .buttonStyle(MeeshyGlassPressStyle())
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                guard let onTextStickers else { return }
+                HapticFeedback.medium()
+                onTextStickers()
+            }
+        )
+        .modifier(ComposerTextStickersAction(perform: onTextStickers))
         .id(pick.sticker.id)
+        .transition(.composerTourbillon)
         .accessibilityLabel(Self.accessibilityLabel(for: pick.sticker))
         .accessibilityShowsLargeContentViewer()
     }
@@ -36,5 +46,19 @@ struct ComposerSuggestedStickerButton: View {
         String(format: String(localized: "composer.suggestedSticker.open",
                               defaultValue: "Sticker suggéré, %@. Ouvrir les stickers", bundle: .main),
                sticker.emoji)
+    }
+}
+
+/// L'action VoiceOver des cadres à mots n'existe que si l'hôte sait les envoyer.
+private struct ComposerTextStickersAction: ViewModifier {
+    let perform: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let perform {
+            content.accessibilityAction(named: Text(String(localized: "composer.textSticker.browse",
+                                                           defaultValue: "Choisir un autre cadre", bundle: .main)), perform)
+        } else {
+            content
+        }
     }
 }

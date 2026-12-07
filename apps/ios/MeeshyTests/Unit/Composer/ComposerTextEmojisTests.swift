@@ -1,5 +1,6 @@
 import XCTest
 @testable import Meeshy
+import MeeshyUI
 
 /// **Loi 9 de la barre de saisie** (#22483) : pendant la saisie, la bande
 /// au-dessus du champ propose une dizaine d'emojis tirés du texte, sinon les
@@ -8,8 +9,23 @@ final class ComposerTextEmojisTests: XCTestCase {
 
     private let recents = ["😂", "❤️", "👍"]
 
-    func test_champVide_aucuneSuggestion() {
-        XCTAssertEqual(ComposerTextEmojis.suggestions(for: "   ", recents: recents, defaults: []), [])
+    /// Retour porteur 12 (2026-12-07) : la rangée est affichée EN CONTINU,
+    /// dès le repos, avant toute frappe — un champ vide sert la rangée habituelle.
+    func test_suggestions_blankField_servesTheUsualRow() {
+        XCTAssertEqual(ComposerTextEmojis.suggestions(for: "   ", recents: recents, defaults: ["🔥"]), ["😂", "❤️", "👍", "🔥"])
+    }
+
+    func test_bandOccupant_atRest_showsTheEmojis_untilEffectsOpen() {
+        let rest = ComposerTextEmojis.suggestions(for: "", recents: recents, defaults: [])
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+                                                         noticeShowing: false, textEmojis: rest), .textEmojis(rest))
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: true, mentionsOpen: false,
+                                                         noticeShowing: false, textEmojis: rest), .toolOptions)
+    }
+
+    /// Les emojis aux extrémités ne touchent pas les coins arrondis de la plaque.
+    func test_emojiRow_keepsClearOfTheRoundedCorners() {
+        XCTAssertGreaterThanOrEqual(ComposerFieldBandEmojiRow.edgeInset, MeeshyRadius.xxl / 2 + MeeshySpacing.sm)
     }
 
     func test_unMotFrancais_trouveSonEmoji() {
@@ -162,5 +178,33 @@ final class ComposerTextEmojisTests: XCTestCase {
                                 encoding: .utf8)
         XCTAssertTrue(source.contains("reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled"))
         XCTAssertTrue(source.contains("still ? .opacity"))
+    }
+
+    // MARK: - Décision 20 : la rangée au repos, selon l'hôte
+
+    func test_resolve_hostOverMedia_atRest_bandStaysEmpty() {
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+                                                         noticeShowing: false, textEmojis: ["😂"],
+                                                         emojisAtRest: false, engaged: false), .empty)
+    }
+
+    func test_resolve_hostOverMedia_engaged_showsTheEmojis() {
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+                                                         noticeShowing: false, textEmojis: ["😂"],
+                                                         emojisAtRest: false, engaged: true), .textEmojis(["😂"]))
+    }
+
+    func test_resolve_hostOverMedia_atRest_stillShowsAnArmedProtection() {
+        XCTAssertEqual(ComposerFieldBandOccupant.resolve(recording: false, panelOpen: false, optionsOpen: false, mentionsOpen: false,
+                                                         noticeShowing: true, textEmojis: ["😂"],
+                                                         emojisAtRest: false, engaged: false), .protectionNotice)
+    }
+
+    /// Story et réponse à un média passent `emojiBandAtRest: false`.
+    func test_hostsOverMedia_declareNoEmojiRowAtRest() throws {
+        for path in ["Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift",
+                     "Meeshy/Features/Main/Views/MediaReplyComposerBar.swift"] {
+            XCTAssertTrue(AppSourceGuard.stripComments(try AppSourceGuard.unit(path)).contains("emojiBandAtRest: false"), path)
+        }
     }
 }

@@ -46,12 +46,22 @@ final class ComposerAnchoredSheetTests: XCTestCase {
     }
 
     func test_header_sheetsWithoutTheirOwn_getTheTitledOK() {
-        for portail in [ComposerPortal.sticker, .audience, .background, .slideDuration] {
+        for portail in [ComposerPortal.audience, .background, .slideDuration] {
             XCTAssertNotNil(portail.anchoredTitle, "\(portail) : titre et OK portés par la feuille ancrée")
         }
-        for portail in [ComposerPortal.sound, .soundLibrary, .reference, .hashtag, .location] {
+        for portail in [ComposerPortal.sticker, .sound, .soundLibrary, .reference, .hashtag, .location] {
             XCTAssertNil(portail.anchoredTitle, "\(portail) porte déjà son en-tête : pas de doublon")
         }
+    }
+
+    /// Écran C1 : « Ajouter à la scène · Poser (n) » — le titre et le verbe
+    /// sont ceux du PANNEAU (la feuille ancrée n'a pas d'en-tête à elle), et
+    /// la graine suit le format qui gouverne la scène.
+    func test_header_sceneAddSheet_panelCarriesTitleAndVerb() throws {
+        XCTAssertNil(ComposerPortal.sticker.anchoredTitle, "pas de second en-tête « · OK » au-dessus du panneau")
+        let pickers = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Composer/MeeshyComposerHost+Pickers.swift"))
+        XCTAssertTrue(pickers.contains("ComposerAddPanelSheet(seed: .scene(governedBy: selectedFormat, opening: .stickers)"))
+        XCTAssertTrue(pickers.contains("title: ComposerAddPanelSheet.sceneTitle"))
     }
 
     func test_height_staysBelowTheAvailableSpace_soTheSceneShows() {

@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// **Une graine par hôte** (#22700, planche `panneau-d-ajout-vue-finale`,
@@ -93,11 +94,33 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertEqual(seed.selection.limit, MAX_POST_MEDIA)
     }
 
-    func test_seed_reel_account_opensTheGalleryOnItsVideos() {
+    func test_seed_reel_account_opensTheRecentsOnItsVideos() {
         let seed = ComposerAddPanelSeed.reel
         XCTAssertEqual(seed.destination, .scene)
-        XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .gallery)
-        XCTAssertEqual(seed.initialFilters[.gallery], "videos")
+        XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .recents)
+        XCTAssertEqual(seed.mediaFilter(chosen: nil), .videos, "la grille du réel s'ouvre sur ses vidéos")
+    }
+
+    /// Le filtre touché l'emporte sur celui de la graine ; sans graine, la grille entière.
+    func test_mediaFilter_chosenWinsOverTheSeed() {
+        XCTAssertEqual(ComposerAddPanelSeed.reel.mediaFilter(chosen: .favorites), .favorites)
+        XCTAssertEqual(ComposerAddPanelSeed.comment.mediaFilter(chosen: nil), .all)
+    }
+
+    /// La feuille d'une scène suit le format qui la gouverne, l'onglet restant celui de la porte.
+    func test_seed_sceneGovernedByFormat_postJoinsThePublication_reelOpensVideos() {
+        let post = ComposerAddPanelSeed.scene(governedBy: .post, opening: .stickers)
+        XCTAssertEqual(post.destination, .publication)
+        XCTAssertEqual(post.selection.limit, MAX_POST_MEDIA)
+        XCTAssertEqual(post.initialTab, .stickers)
+        let reel = ComposerAddPanelSeed.scene(governedBy: .reel, opening: .stickers)
+        XCTAssertEqual(reel.initialTab, .stickers)
+        XCTAssertEqual(reel.mediaFilter(chosen: nil), .videos)
+        XCTAssertEqual(ComposerAddPanelSeed.scene(governedBy: .story, opening: .gallery), .scene(opening: .gallery))
+    }
+
+    func test_seed_profileQuick_offersMediaFilesEmojiOnly() {
+        XCTAssertEqual(ComposerAddPanelSeed.profileQuick.offeredTabs, [.recents, .gallery, .files, .emoji])
     }
 
     /// Écran C1 : Récents · Galerie · Fichiers · Stickers · Emoji · Meeshy — pas
@@ -108,6 +131,27 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertEqual(seed.offeredTabs, [.recents, .gallery, .files, .stickers, .emoji, .meeshy])
         XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .stickers)
         XCTAssertFalse(seed.offeredTabs.contains(.poll))
+    }
+
+    // MARK: - Une graine par hôte, lue par l'hôte
+
+    /// Le compilateur exige une graine de chaque hôte (`addPanelSeed` n'a pas
+    /// de défaut) ; ce témoin dit LAQUELLE, pour qu'un hôte qui retombe sur
+    /// une graine ouverte à tout rougisse.
+    func test_hosts_eachPassesItsOwnSeed() throws {
+        let expected = [
+            "Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift": "addPanelSeed: .comment",
+            "Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift": "addPanelSeed: .comment",
+            "Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift": "addPanelSeed: .storyReply",
+            "Meeshy/Features/Main/Views/MediaReplyComposerBar.swift": "addPanelSeed: .mediaReply",
+            "Meeshy/Features/Contacts/ProfileQuickComposer.swift": "addPanelSeed: .profileQuick",
+            "Meeshy/Features/Main/Views/ConversationView+Composer.swift": "ComposerAddPanelSeed.conversation(",
+            "Meeshy/Features/Composer/MeeshyComposerHost+Pickers.swift": ".scene(governedBy: selectedFormat",
+        ]
+        for (path, seed) in expected {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+            XCTAssertTrue(source.contains(seed), "\(path) doit passer \(seed)")
+        }
     }
 
     // MARK: - Croiser la graine et les portes
@@ -134,6 +178,29 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in })
         XCTAssertEqual(ComposerAddPanelView<EmptyView, EmptyView>.tabs(seed: .scene(opening: .stickers), wired: wiring.wired),
                        [.gallery, .files, .stickers, .emoji])
+    }
+
+    /// Écran C1 : avec la grille des récents, Récents · Galerie · Fichiers · Stickers · Emoji.
+    @MainActor
+    func test_seed_scene_sheetWiringWithRecents_servesRecentsFirst() {
+        let wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in }, recent: { _ in })
+        XCTAssertEqual(ComposerAddPanelView<EmptyView, EmptyView>.tabs(seed: .scene(opening: .stickers), wired: wiring.wired),
+                       [.recents, .gallery, .files, .stickers, .emoji])
+    }
+
+    /// La rangée de filtres de la grille n'existe que si l'hôte en tient le filtre.
+    @MainActor
+    func test_filters_recentsWithFilterRelay_offersTheFourMediaFilters() {
+        var wiring = ComposerAddPanelWiring.scene(pose: { _ in }, open: { _ in }, recent: { _ in })
+        XCTAssertNil(ComposerAddPanelView<EmptyView, EmptyView>.filters(tabs: [.recents], wiring: wiring, stickers: nil)[.recents])
+        var chosen: RecentMediaFilter?
+        wiring.mediaFilter = .videos
+        wiring.onMediaFilter = { chosen = $0 }
+        let row = ComposerAddPanelView<EmptyView, EmptyView>.filters(tabs: [.recents], wiring: wiring, stickers: nil)[.recents]
+        XCTAssertEqual(row?.chips.map(\.id), ["all", "favorites", "videos", "images"])
+        XCTAssertEqual(row?.selection, ["videos"])
+        row?.onChange(["favorites"], "favorites")
+        XCTAssertEqual(chosen, .favorites)
     }
 
     @MainActor

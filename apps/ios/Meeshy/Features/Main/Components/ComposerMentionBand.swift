@@ -131,17 +131,19 @@ nonisolated struct ComposerMentionDoorInk: Equatable {
 }
 
 /// **Le (@) du champ** (#22484) : il ouvre la même liste que taper « @ ».
-/// Disque de 32 pt (cible de 44 pt) ; VoiceOver : « Mentionner ». Écran 3 de
-/// la planche : un disque PLEIN, fond de la feuille lavé de l'accent, glyphe à
-/// l'accent rendu lisible (`ComposerMentionDoorInk`). Plein et non de verre :
-/// un verre laisse passer ce qu'il couvre (la violette d'une story, une photo)
-/// et son contraste ne se garantit plus — mesuré à 1,56:1 sur une story.
+/// Cible de 44 pt ; VoiceOver : « Mentionner ». Le texte saisi passe SOUS
+/// l'icône sans être gêné (retour porteur 11) : l'icône est TRÈS
+/// TRANSPARENTE, sans disque plein, le texte reste lisible à travers et le
+/// champ n'est pas tronqué. Le glyphe garde l'encre lisible de l'accent
+/// (`ComposerMentionDoorInk`), atténuée par `restingOpacity`.
 struct ComposerMentionDoor: View {
     let accent: Color
     let action: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
     static let diameter = CGFloat(MeeshyGlassButtonSize.s32.diameter)
+    /// Assez pour être trouvée, assez peu pour que le texte se lise au travers.
+    static let restingOpacity: Double = 0.28
 
     func ink(isDark: Bool) -> ComposerMentionDoorInk {
         ComposerMentionDoorInk(accent: ComposerMentionDoorInk.rgb(accent), isDark: isDark)
@@ -156,8 +158,8 @@ struct ComposerMentionDoor: View {
             Image(systemName: "at")
                 .font(MeeshyGlassButtonRecipe.resolve(kind: .normal, size: .s32).glyphFont)
                 .foregroundStyle(ink.inkColor)
+                .opacity(Self.restingOpacity)
                 .frame(width: Self.diameter, height: Self.diameter)
-                .background(Circle().fill(ink.backdropColor))
                 .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                 .contentShape(Rectangle())
         }
