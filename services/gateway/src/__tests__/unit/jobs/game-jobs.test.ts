@@ -11,9 +11,10 @@ import { GameLeagueJob } from '../../../jobs/game-league';
 import { GAME_NIGHTLY_CLAIM_TTL_SECONDS, GameNightlyJob } from '../../../jobs/game-nightly';
 import { RedisCacheStore } from '../../../services/CacheStore';
 
-jest.mock('../../../utils/logger-enhanced', () => ({
-  enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
-}));
+jest.mock('../../../utils/logger-enhanced', () => {
+  const quiet = () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() });
+  return { enhancedLogger: { ...quiet(), child: quiet } };
+});
 
 const report = { snapshots: 0, settled: 0, placed: 0, purged: 0 };
 
