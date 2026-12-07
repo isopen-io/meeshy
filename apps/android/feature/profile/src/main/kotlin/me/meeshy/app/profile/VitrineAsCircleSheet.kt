@@ -18,6 +18,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.profile.R
+import me.meeshy.sdk.model.relation.ProfileCircleView
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.circles.tint
@@ -47,18 +49,37 @@ import me.meeshy.ui.theme.MeeshyTheme
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun VitrineAsCircleSheet(onDismiss: () -> Unit) {
+internal fun VitrineAsCircleSheet(
+    owner: VitrineOwner,
+    loadServed: suspend (RelationLevel) -> ProfileCircleView?,
+    onDismiss: () -> Unit,
+) {
     var level by rememberSaveable { mutableStateOf(RelationLevel.PUBLIC) }
+    var served by remember { mutableStateOf<Map<RelationLevel, ProfileCircleView>>(emptyMap()) }
+    // Cache-first : le verdict local se peint tout de suite, la fiche servie (âge et rôle réels) le remplace à son arrivée.
+    LaunchedEffect(level) {
+        if (level !in served) loadServed(level)?.let { view -> served = served + (level to view) }
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        VitrineAsCircleContent(level = level, onSelect = { level = it })
+        VitrineAsCircleContent(
+            level = level,
+            onSelect = { level = it },
+            owner = VitrineAsCircle.ownerSeenIn(owner, served),
+            served = served[level],
+        )
     }
 }
 
 /** Le contenu de la feuille : le cercle choisi et la Vitrine qu'il voit. L'état vit chez l'hôte, qui le garde à la rotation. */
 @Composable
-internal fun VitrineAsCircleContent(level: RelationLevel, onSelect: (RelationLevel) -> Unit) {
-    val view = remember(level) { VitrineAsCircle.view(level) }
+internal fun VitrineAsCircleContent(
+    level: RelationLevel,
+    onSelect: (RelationLevel) -> Unit,
+    owner: VitrineOwner = VitrineOwner.UNKNOWN,
+    served: ProfileCircleView? = null,
+) {
+    val view = remember(level, owner, served) { VitrineAsCircle.view(level, owner, served) }
     Column(
         modifier = Modifier
             .fillMaxWidth()

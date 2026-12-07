@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import me.meeshy.sdk.model.relation.ProfileCircleView
 
 /**
  * Ce qu'un appel de profil demande EN PLUS du profil (#4161). Demander une expansion, c'est
@@ -53,6 +54,8 @@ data class PublicProfile(
     val stats: UserStats? = null,
     val relation: String? = null,
     val isSelf: Boolean = false,
+    /** La fiche par cercle de « Voir comme » (`?as=`), `null` = ancienne passerelle ou charge illisible. */
+    val circle: ProfileCircleView? = null,
 ) {
     enum class RelationKind(val wire: String) {
         NONE("none"),
@@ -81,6 +84,7 @@ internal object PublicProfileSerializer : KSerializer<PublicProfile> {
                 ?.let { runCatching { json.decodeFromJsonElement(UserStats.serializer(), it) }.getOrNull() },
             relation = obj["relation"].stringOrNull(),
             isSelf = (obj["isSelf"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            circle = ProfileCircleView.decode(obj["circle"]),
         )
     }
 
@@ -94,6 +98,7 @@ internal object PublicProfileSerializer : KSerializer<PublicProfile> {
                 value.stats?.let { put("stats", json.encodeToJsonElement(UserStats.serializer(), it)) }
                 value.relation?.let { put("relation", JsonPrimitive(it)) }
                 put("isSelf", JsonPrimitive(value.isSelf))
+                value.circle?.let { put("circle", it.encode()) }
             },
         )
     }

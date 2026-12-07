@@ -34,6 +34,8 @@ import me.meeshy.sdk.outbox.OutboxOutcome
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.outbox.OutboxState
 import me.meeshy.sdk.model.profile.ProfileEditDiff
+import me.meeshy.sdk.model.relation.ProfileCircleView
+import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.session.PendingProfileEdits
 import me.meeshy.sdk.session.SessionRepository
 import kotlinx.coroutines.flow.first
@@ -156,6 +158,13 @@ class UserRepository @Inject constructor(
         expand: Set<ProfileExpansion> = ProfileExpansion.DEFAULT,
     ): NetworkResult<PublicProfile> =
         apiCall { userApi.getPublicProfile(handle, ProfileExpansion.query(expand)) }
+
+    /**
+     * « Voir comme » (#19252) : la fiche par cercle de MON profil, servie par la passerelle avec mon âge déclaré et mon rôle.
+     * `null` = ancienne passerelle ou charge illisible : l'appelant garde son verdict local, comme le web.
+     */
+    suspend fun getProfileViewAs(handle: String, level: RelationLevel): NetworkResult<ProfileCircleView?> =
+        apiCall { userApi.getProfileViewAs(handle, level.wire) }.map { it.circle }
 
     suspend fun getMyStats(): NetworkResult<UserStats> = apiCall { userApi.getMyStats() }
 

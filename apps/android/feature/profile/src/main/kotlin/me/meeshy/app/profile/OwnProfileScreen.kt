@@ -182,7 +182,13 @@ fun OwnProfileScreen(
     fullscreen?.let { image -> ProfileFullscreenImageViewer(image = image, onDismiss = { fullscreen = null }) }
     val share = state.user?.let(ProfileShareBuilder::build)
     if (isSharing && share != null) ProfileShareSheet(share = share, onDismiss = { isSharing = false })
-    if (isPreviewing) VitrineAsCircleSheet(onDismiss = { isPreviewing = false })
+    if (isPreviewing) {
+        VitrineAsCircleSheet(
+            owner = VitrineOwner.of(state.user?.role),
+            loadServed = viewModel::loadVitrineView,
+            onDismiss = { isPreviewing = false },
+        )
+    }
 }
 
 

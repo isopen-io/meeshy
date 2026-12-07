@@ -10,6 +10,9 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.ProfileExpansion
 import me.meeshy.sdk.model.PublicProfile
 import me.meeshy.sdk.model.UserStats
+import me.meeshy.sdk.model.relation.ProfileCircleView
+import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.sdk.model.relation.ServedCapability
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.UserApi
 import me.meeshy.sdk.outbox.OutboxRepository
@@ -53,6 +56,17 @@ class UserRepositoryPublicProfileTest {
         repo(api).getPublicProfile("bob", ProfileExpansion.entries.toSet())
 
         coVerify { api.getPublicProfile("bob", "stats,presence,relation") }
+    }
+
+    @Test
+    fun `view-as hands back the served circle, and null for a gateway that does not serve it`() = runTest {
+        val circle = ProfileCircleView(RelationLevel.PUBLIC, mapOf("ring" to ServedCapability(open = false, circle = RelationLevel.PUBLIC)))
+        val api = mockk<UserApi>()
+        coEvery { api.getProfileViewAs("u1", "PUBLIC", any()) } returns ApiResponse(success = true, data = profile.copy(circle = circle))
+        coEvery { api.getProfileViewAs("u1", "FRIEND", any()) } returns ApiResponse(success = true, data = profile)
+
+        assertThat((repo(api).getProfileViewAs("u1", RelationLevel.PUBLIC) as NetworkResult.Success).data).isEqualTo(circle)
+        assertThat((repo(api).getProfileViewAs("u1", RelationLevel.FRIEND) as NetworkResult.Success).data).isNull()
     }
 
     @Test

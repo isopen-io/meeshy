@@ -21,6 +21,8 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.profile.ProfileEditBuffers
 import me.meeshy.sdk.model.profile.ProfileEditDiff
 import me.meeshy.sdk.model.profile.ProfileNameField
+import me.meeshy.sdk.model.relation.ProfileCircleView
+import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.network.NetworkMonitor
@@ -157,6 +159,16 @@ class OwnProfileViewModel @Inject constructor(
     private fun paintMoodFromCache(userId: String) {
         val statuses = statusBarCache.load(StatusFeedMode.FRIENDS).valueOrNull.orEmpty()
         _state.update { it.copy(moodEmoji = OwnProfileMood.resolve(statuses, userId)) }
+    }
+
+    /**
+     * « Voir comme » (#19252) : ma fiche telle que la voit un lecteur ordinaire de [level], jugée par la passerelle avec mon
+     * âge déclaré et mon rôle. `null` hors ligne, sur une ancienne passerelle ou avant que mon profil soit connu : l'aperçu garde
+     * son verdict local, qu'il n'a pas cessé d'afficher.
+     */
+    suspend fun loadVitrineView(level: RelationLevel): ProfileCircleView? {
+        val ownerId = _state.value.user?.id ?: return null
+        return (userRepository.getProfileViewAs(ownerId, level) as? NetworkResult.Success)?.data
     }
 
     fun onEvent(event: OwnProfileUiEvent) {

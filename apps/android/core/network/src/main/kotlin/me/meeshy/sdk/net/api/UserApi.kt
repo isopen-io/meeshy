@@ -185,6 +185,19 @@ interface UserApi {
         @Query("expand") expand: String? = "stats,presence",
     ): ApiResponse<PublicProfile>
 
+    /**
+     * « Voir comme » (#19252) : MA fiche telle qu'un lecteur ordinaire du cercle [level] la reçoit, jugée par la passerelle avec
+     * mon âge déclaré, mon rôle et mes préférences de présence — ce que l'application ne sait pas lire de `/me`. Même route que
+     * le profil public, `?as=<cercle>&expand=circle` comme le web ; tout autre lecteur que le propriétaire reçoit un 403.
+     * Une passerelle plus ancienne ne sert pas `circle` : [PublicProfile.circle] vaut alors `null`.
+     */
+    @GET("directory/people/{handle}")
+    suspend fun getProfileViewAs(
+        @Path("handle") handle: String,
+        @Query("as") level: String,
+        @Query("expand") expand: String = "circle",
+    ): ApiResponse<PublicProfile>
+
     @GET("users/email/{email}")
     suspend fun getProfileByEmail(@Path("email") email: String): ApiResponse<MeeshyUser>
 

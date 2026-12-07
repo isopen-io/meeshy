@@ -159,6 +159,22 @@ class PublicProfileEndpointTest {
         assertThat(capture.request!!.url.queryParameter("expand")).isEqualTo("stats,presence")
     }
 
+    /** « Voir comme » (#19252) : la fiche par cercle part avec `?as=<cercle>&expand=circle`, comme le web, et se décode. */
+    @Test
+    fun `the view-as read asks the gateway for the circle and decodes the served verdicts`() = runTest {
+        val capture = Capture()
+        val circle = """,
+            "viewAs": "PUBLIC",
+            "circle": { "level": "PUBLIC", "capabilities": {
+              "messageRequest": { "state": "locked", "circle": "PUBLIC", "consentRequired": false } } }"""
+        val profile = apiServing(servedProfile(extra = circle), capture).getProfileViewAs("68b0000000000000000000aa", "PUBLIC").data
+
+        assertThat(capture.request!!.url.encodedPath).isEqualTo("/api/v1/directory/people/68b0000000000000000000aa")
+        assertThat(capture.request!!.url.queryParameter("as")).isEqualTo("PUBLIC")
+        assertThat(capture.request!!.url.queryParameter("expand")).isEqualTo("circle")
+        assertThat(profile!!.circle!!.capabilities["messageRequest"]!!.open).isFalse()
+    }
+
     // --- 2. Le decodage -----------------------------------------------------
 
     /**
