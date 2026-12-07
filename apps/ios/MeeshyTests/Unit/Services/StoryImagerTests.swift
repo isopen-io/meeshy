@@ -166,7 +166,8 @@ final class StoryImagerTests: XCTestCase {
         let rendered = await request.lead?.render()
         let file = try XCTUnwrap(rendered)
         defer { try? FileManager.default.removeItem(at: file) }
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false)
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true, "le générique de clôture sur tous, Imager compris (#22721)")
+        XCTAssertNil(exporter.lastIntro, "la carte présente déjà la story : pas d'interlude")
         XCTAssertEqual(exporter.lastSlide?.computedTotalDuration(), 45)
     }
 
