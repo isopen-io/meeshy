@@ -648,6 +648,8 @@ const PENDING_CLIENT_ENTRIES = {
   // « Mes contenus » (#22588, Refs #19398/#19470) : la passerelle sert les trois comptes (étoilés,
   // enregistrés, packs) ; le web (apps/web/lib/api/profile.ts) et Android n'affichent pas encore ce total.
   'users.meContentsSummary': { issue: 19398, reason: 'GET /users/me/contents/summary — comptes étoilés/enregistrés/packs, lot client web puis Android' },
+  // Vue Amis v3 (#22743) : la passerelle sert la relance d'une demande d'ami avant le geste « Relancer » du web (#22742).
+  'directory.friendRequestsByIdRemind': { issue: 22742, reason: 'POST /directory/friend-requests/:id/remind — relancer une demande d’ami envoyée (vue Amis v3, lot client web)' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et
