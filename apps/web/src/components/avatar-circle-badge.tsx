@@ -21,7 +21,7 @@ export const avatarCircleDiameter = (size: number): number => resolveAvatarAdorn
  * (`nominal`), son ancre le visage peint (`size`).
  */
 export function AvatarCircleBadge({ circle, size, nominal = size }: { readonly circle: AvatarCircle; readonly size: number; readonly nominal?: number }) {
-  const { circle: badge } = resolveAvatarAdornments({ nominal, face: size });
+  const { circle: badge, rim } = resolveAvatarAdornments({ nominal, face: size });
   if (!badge.drawn) return null;
   const diameter = badge.diameter;
   const top = badge.center.y - diameter / 2;
@@ -38,7 +38,7 @@ export function AvatarCircleBadge({ circle, size, nominal = size }: { readonly c
         height: diameter,
         fontSize: badge.glyph,
         backgroundColor: 'var(--color-ios-brand)',
-        boxShadow: '0 0 0 2px var(--ios-surface)',
+        boxShadow: `0 0 0 ${rim}px var(--ios-surface)`,
       }}
     >
       {circle.icon}

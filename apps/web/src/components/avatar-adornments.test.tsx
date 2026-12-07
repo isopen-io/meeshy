@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
 
@@ -21,6 +22,7 @@ beforeAll(async () => {
 });
 
 const filet = BUILTIN_RING_PACKS[0]!.items[0]!;
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 const worn = {
   presence: 'online',
@@ -73,6 +75,19 @@ describe('ce que porte un avatar a la même taille avec ou sans contour (#22621)
     expect(bare.orbit).toBe(String(law.orbit.fontSize));
   });
 
+  test('sur un avatar de 24, l’humeur ne se lirait pas : le point de présence reste, et l’humeur se DIT encore', () => {
+    const html = render({ size: 24, mood: '🌙', presence: 'online' });
+    expect(html).not.toContain('data-mood=');
+    expect(html).toContain('data-presence="online"');
+    expect(html).toContain('🌙');
+  });
+
+  test('un petit avatar ne porte que l’essentiel : ni batterie ni cercle ni orbite à 24', () => {
+    const html = render({ ...worn, size: 24 });
+    expect(html).toContain('data-presence="online"');
+    expect(['data-avatar-battery', 'data-avatar-circle', 'data-listening-orbit'].filter((mark) => html.includes(mark))).toEqual([]);
+  });
+
   test('sous le contour, les badges restent accrochés au visage peint', () => {
     const left = styleOf(render({ ...worn, ring: filet }), 'data-presence=', 'left');
     const face = Math.floor(44 * 0.84);
@@ -91,20 +106,22 @@ describe('aucun composant de badge d’avatar ne redéclare un ratio de taille (
   /** Ce qui n'est pas un badge : la taille des initiales, et le contour d'humeur (épaisseur de trait). */
   const ALLOWED: Readonly<Record<string, readonly string[]>> = { 'avatar.tsx': ['size * 0.38', 'size * 0.07'] };
 
-  test.each(HOSTS)('%s', (file) => {
-    const source = readFileSync(join(import.meta.dir, file), 'utf8');
-    const found = (source.match(LOCAL_RATIO) ?? []).filter((hit) => !(ALLOWED[file] ?? []).includes(hit));
-    expect(found).toEqual([]);
+  HOSTS.forEach((file) => {
+    test(file, () => {
+      const source = readFileSync(join(HERE, file), 'utf8');
+      const found = (source.match(LOCAL_RATIO) ?? []).filter((hit) => !(ALLOWED[file] ?? []).includes(hit));
+      expect(found).toEqual([]);
+    });
   });
 
   test('la géométrie de l’orbite lit la loi', () => {
-    const source = readFileSync(join(import.meta.dir, '../lib/view/listening-orbit.ts'), 'utf8');
+    const source = readFileSync(join(HERE, '../lib/view/listening-orbit.ts'), 'utf8');
     expect(source.match(LOCAL_RATIO) ?? []).toEqual([]);
     expect(source).toContain('resolveAvatarAdornments');
   });
 
   test('les hôtes existent encore là où la garde les cherche', () => {
-    const present = readdirSync(import.meta.dir);
+    const present = readdirSync(HERE);
     expect(HOSTS.filter((file) => !present.includes(file))).toEqual([]);
   });
 });

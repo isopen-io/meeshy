@@ -345,6 +345,9 @@ function renderAvatar({
      amont, mais un appelant direct la laisserait passer et peindrait une
      pastille MUETTE — visible, sans rien dire. */
   const humeur = mood !== undefined && mood !== '' ? mood : undefined;
+  /* UNE HUMEUR QUI NE SE LIRAIT PAS NE SE PEINT PAS (#22621) — sous le seuil de la loi, l'avatar garde son point de
+     présence et DIT encore l'humeur avec le nom. */
+  const drawnMood = humeur !== undefined && adornments.mood.drawn ? humeur : undefined;
   const motion: HereMotion = !here ? 'rest' : hereFocused ? 'focused' : hereActive ? 'active' : 'rest';
   const moodOutline: MoodOutline | undefined = here ? 'here' : presence === 'online' ? 'online' : undefined;
   /* LE LECTEUR D'ÉCRAN ENTEND L'HUMEUR AVEC LE NOM (#10528) — la pastille est
@@ -413,7 +416,7 @@ function renderAvatar({
       {listening === undefined ? null : <ListeningOrbit band={listening} size={size} nominal={nominal} />}
       {unreachable !== undefined ? <AvatarPhoneUnreachableBadge size={size} nominal={nominal} /> : battery === undefined ? null : <AvatarBatteryBadge badge={battery} size={size} nominal={nominal} />}
       {circle === undefined ? null : <AvatarCircleBadge circle={circle} size={size} nominal={nominal} />}
-      {humeur === undefined ? (
+      {drawnMood === undefined ? (
         /* `data-presence` — L'ANCRE de la pastille (revue #5935) : elle porte
            l'ÉTAT servi (`here`/`online`/`away`/`idle`), donc « point VERT » se
            mesure vraiment plutôt que « un enfant de plus ». Le point change en
@@ -424,13 +427,14 @@ function renderAvatar({
           color={dotColor}
           size={dot}
           offset={offset}
+          rim={adornments.rim}
         />
       ) : null}
-      {humeur === undefined ? null : (
+      {drawnMood === undefined ? null : (
         /* `data-mood` porte l'ÉTAT servi, comme `data-presence` et
            `data-story-ring` portent les leurs — un gate qui compterait les
            enfants de `.avatar-root` mentirait sur la cause (revue #5935). */
-        <MoodBadge mood={humeur} postId={moodPostId} here={here} motion={motion} outline={moodOutline} size={nominal} still={moodStill} />
+        <MoodBadge mood={drawnMood} postId={moodPostId} here={here} motion={motion} outline={moodOutline} size={nominal} still={moodStill} />
       )}
       {storyRing === undefined ? null : (
         /* `data-story-ring` porte l'ÉTAT servi (`unseen`/`seen`), comme
@@ -466,14 +470,14 @@ function renderAvatar({
   /* LE BOUTON D'HUMEUR SE POSE À CÔTÉ DE CE QUE L'AVATAR REND (#10528) — lien
      de profil, lien de story ou simple dessin : l'enveloppe garde la cote de
      l'avatar (le lien compense déjà sa cible de 44 par une marge négative). */
-  const peekAuthor = humeur !== undefined && moodAuthorId !== undefined && moodAuthorId !== '' ? moodAuthorId : undefined;
+  const peekAuthor = drawnMood !== undefined && moodAuthorId !== undefined && moodAuthorId !== '' ? moodAuthorId : undefined;
   const withMoodPeek = (rendu: ReactElement): ReactElement =>
-    humeur === undefined || peekAuthor === undefined ? (
+    drawnMood === undefined || peekAuthor === undefined ? (
       rendu
     ) : (
       <span className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}>
         {rendu}
-        <MoodPeekTarget authorId={peekAuthor} emoji={humeur} name={name ?? profileUsername} size={nominal} {...(outOfTabOrder === true ? { outOfTabOrder } : {})} />
+        <MoodPeekTarget authorId={peekAuthor} emoji={drawnMood} name={name ?? profileUsername} size={nominal} {...(outOfTabOrder === true ? { outOfTabOrder } : {})} />
       </span>
     );
   if (cible === null) return withMoodPeek(corps);
@@ -591,7 +595,9 @@ function PresenceDot({
   color,
   size,
   offset,
+  rim,
 }: {
+  readonly rim: number;
   readonly state: string | undefined;
   readonly motion: HereMotion;
   readonly color: string;
@@ -621,7 +627,7 @@ function PresenceDot({
     return () => clearTimeout(timer);
   }, [state, color]);
 
-  const box: CSSProperties = { width: size, height: size, left: offset, top: offset, boxShadow: '0 0 0 2px var(--ios-surface)' };
+  const box: CSSProperties = { width: size, height: size, left: offset, top: offset, boxShadow: `0 0 0 ${rim}px var(--ios-surface)` };
   const enters = changed.current ? ' presence-dot-enter' : '';
   const active = state === 'here' && motion === 'active';
   const focused = state === 'here' && motion === 'focused';

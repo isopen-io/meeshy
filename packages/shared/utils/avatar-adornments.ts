@@ -8,29 +8,55 @@
  * - `face` — le diamètre du disque du visage tel qu'il est PEINT. Un contour posé dans l'empreinte le réduit (84 %) ;
  *   les ANCRES s'y posent, pour qu'un badge reste accroché au visage.
  *
+ * Trois règles donnent à chaque emplacement la taille qui lui va :
+ * 1. **Un plancher de lisibilité.** Un glyphe se lit ou ne se pose pas : jamais d'icône de 7 px.
+ * 2. **Une croissance amortie.** Jusqu'à 56, un badge suit l'avatar ; au-delà, il ne grandit plus qu'à 45 % de ce que
+ *    l'avatar gagne (`avatarBadgeScale`). Un profil se regarde à la distance d'une ligne : son point de présence n'a
+ *    pas à doubler, et le visage reste le sujet.
+ * 3. **Un seuil d'apparition.** Un petit avatar ne porte que l'essentiel — la présence partout, l'humeur et le cercle
+ *    dès 28, la batterie dès 36, l'écoute dès 40. Ce qui ne se dessine pas se DIT encore au lecteur d'écran.
+ *
+ * | emplacement (taille)                  | présence | humeur | cercle | batterie | écoute |
+ * |---------------------------------------|----------|--------|--------|----------|--------|
+ * | réaction, frappe, pile (20–27)        | oui      | —      | —      | —        | —      |
+ * | bulle, commentaire (28–35)            | oui      | oui    | oui    | —        | —      |
+ * | composer, épingle (36–39)             | oui      | oui    | oui    | oui      | —      |
+ * | ligne de liste, en-tête (40–63)       | oui      | oui    | oui    | oui      | oui    |
+ * | rail, fiche, profil (64 et plus)      | oui, amortie | oui, amortie | oui, amorti | oui, amortie | oui, amortie |
+ *
  * Les coordonnées partent du coin haut, côté DÉBUT de ligne, de la boîte du visage. Les valeurs sont rendues sans
- * arrondi : chaque client arrondit à sa grille. Miroirs : `AvatarAdornments.swift` (SDK iOS) et
- * `AvatarAdornments.kt` (Android), qui rejouent `design/appearance/avatar-adornments-fixtures.json`.
+ * arrondi (sauf le liseré, au demi-point) : chaque client arrondit à sa grille. Miroirs : `AvatarAdornments.swift`
+ * (SDK iOS) et `AvatarAdornments.kt` (Android), qui rejouent `design/appearance/avatar-adornments-fixtures.json`.
  */
 
 export const AVATAR_ADORNMENT_LAW = {
-  presence: { ratio: 0.26, hereRatio: 0.3, minDiameter: 6, rim: 2 },
-  mood: { ratio: 0.42, glyphRatio: 0.65, overhangRatio: 0.06 },
-  circle: { ratio: 0.32, minDiameter: 14, maxDiameter: 30, minAvatar: 28, glyphRatio: 0.52 },
+  scale: { knee: 56, slopeBeyond: 0.45 },
+  rim: { ratio: 0.045, min: 1.5, max: 3 },
+  presence: { ratio: 0.26, hereRatio: 0.3, minDiameter: 6 },
+  mood: { ratio: 0.42, minSide: 14, minAvatar: 28, glyphRatio: 0.65, overhangRatio: 0.06 },
+  circle: { ratio: 0.36, minDiameter: 14, maxDiameter: 30, minAvatar: 28, glyphRatio: 0.6 },
   battery: {
-    capsuleRatio: 0.36,
-    minCapsule: 14,
-    maxCapsule: 30,
-    iconRatio: 0.74,
+    widthRatio: 0.46,
+    minWidth: 18,
+    maxWidth: 34,
     bodyAspect: 2.1,
-    minAvatar: 24,
-    minLevelIconHeight: 12,
+    minAvatar: 36,
+    minLevelWidth: 22,
     offsetXRatio: -0.08,
     offsetYRatio: -0.04,
   },
-  phone: { ratio: 0.32, minGlyph: 12 },
-  orbit: { minAvatar: 40, fontRatio: 0.17, minFont: 8, storyRingOutset: 5.5, gap: 1.5 },
+  phone: { ratio: 0.3, minGlyph: 12, maxGlyph: 22 },
+  orbit: { minAvatar: 40, fontRatio: 0.17, minFont: 8, maxFont: 14, storyRingOutset: 5.5, gap: 1.5 },
 } as const;
+
+/**
+ * La taille PERÇUE d'un avatar, celle sur laquelle ses badges se règlent : l'avatar lui-même jusqu'à 56, puis 45 % de
+ * ce qu'il gagne. 44 → 44 ; 88 → 70,4 ; 112 → 81,2.
+ */
+export const avatarBadgeScale = (nominal: number): number => {
+  const { knee, slopeBeyond } = AVATAR_ADORNMENT_LAW.scale;
+  return nominal <= knee ? nominal : knee + (nominal - knee) * slopeBeyond;
+};
 
 /** Le point à 45° sur le cercle du visage, en fraction de son diamètre : (1 + cos 45°) / 2. */
 const FAR_ANCHOR = (1 + Math.SQRT1_2) / 2;
@@ -39,14 +65,15 @@ const NEAR_ANCHOR = 1 - FAR_ANCHOR;
 type Point = { readonly x: number; readonly y: number };
 
 export type AvatarAdornments = {
-  readonly presence: { readonly diameter: number; readonly rim: number; readonly center: Point };
-  readonly mood: { readonly side: number; readonly glyph: number; readonly overhang: number };
+  /** Le liseré qui détache un badge du visage, commun à tous. */
+  readonly rim: number;
+  readonly presence: { readonly diameter: number; readonly center: Point };
+  readonly mood: { readonly drawn: boolean; readonly side: number; readonly glyph: number; readonly overhang: number };
   readonly circle: { readonly drawn: boolean; readonly diameter: number; readonly glyph: number; readonly center: Point };
   readonly battery: {
     readonly drawn: boolean;
-    readonly capsuleHeight: number;
-    readonly iconHeight: number;
     readonly iconWidth: number;
+    readonly iconHeight: number;
     readonly showsLevel: boolean;
     readonly offset: Point;
   };
@@ -69,6 +96,7 @@ export type AvatarAdornmentInput = {
 };
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
+const toHalf = (value: number): number => Math.round(value * 2) / 2;
 const usable = (value: number | undefined): value is number => value !== undefined && Number.isFinite(value) && value > 0;
 
 export function resolveAvatarAdornments({ nominal, face, here = false }: AvatarAdornmentInput): AvatarAdornments {
@@ -76,24 +104,30 @@ export function resolveAvatarAdornments({ nominal, face, here = false }: AvatarA
   const size = usable(nominal) ? nominal : 0;
   const disc = usable(face) ? Math.min(face, size) : size;
   const shown = size > 0;
+  const scale = avatarBadgeScale(size);
+  const sized = (value: number): number => (shown ? value : 0);
 
-  const moodSide = size * law.mood.ratio;
-  const circleDiameter = shown ? clamp(size * law.circle.ratio, law.circle.minDiameter, law.circle.maxDiameter) : 0;
-  const capsuleHeight = shown ? clamp(size * law.battery.capsuleRatio, law.battery.minCapsule, law.battery.maxCapsule) : 0;
-  const iconHeight = capsuleHeight * law.battery.iconRatio;
-  const corner: Point = shown ? { x: size * law.battery.offsetXRatio, y: size * law.battery.offsetYRatio } : { x: 0, y: 0 };
+  const moodSide = sized(Math.max(law.mood.minSide, scale * law.mood.ratio));
+  const circleDiameter = sized(clamp(scale * law.circle.ratio, law.circle.minDiameter, law.circle.maxDiameter));
+  const iconWidth = sized(clamp(scale * law.battery.widthRatio, law.battery.minWidth, law.battery.maxWidth));
+  const corner: Point = shown ? { x: scale * law.battery.offsetXRatio, y: scale * law.battery.offsetYRatio } : { x: 0, y: 0 };
   const cornerDrawn = size >= law.battery.minAvatar;
 
-  const fontSize = shown ? Math.max(law.orbit.minFont, Math.round(size * law.orbit.fontRatio)) : 0;
+  const fontSize = sized(clamp(Math.round(scale * law.orbit.fontRatio), law.orbit.minFont, law.orbit.maxFont));
   const radius = Math.max(disc / 2 + law.orbit.storyRingOutset, size / 2) + law.orbit.gap + fontSize / 2;
 
   return {
+    rim: sized(clamp(toHalf(scale * law.rim.ratio), law.rim.min, law.rim.max)),
     presence: {
-      diameter: shown ? Math.max(law.presence.minDiameter, size * (here ? law.presence.hereRatio : law.presence.ratio)) : 0,
-      rim: law.presence.rim,
+      diameter: sized(Math.max(law.presence.minDiameter, scale * (here ? law.presence.hereRatio : law.presence.ratio))),
       center: { x: disc * FAR_ANCHOR, y: disc * FAR_ANCHOR },
     },
-    mood: { side: moodSide, glyph: moodSide * law.mood.glyphRatio, overhang: size * law.mood.overhangRatio },
+    mood: {
+      drawn: size >= law.mood.minAvatar,
+      side: moodSide,
+      glyph: moodSide * law.mood.glyphRatio,
+      overhang: scale * law.mood.overhangRatio,
+    },
     circle: {
       drawn: size >= law.circle.minAvatar,
       diameter: circleDiameter,
@@ -102,19 +136,22 @@ export function resolveAvatarAdornments({ nominal, face, here = false }: AvatarA
     },
     battery: {
       drawn: cornerDrawn,
-      capsuleHeight,
-      iconHeight,
-      iconWidth: iconHeight * law.battery.bodyAspect,
-      showsLevel: cornerDrawn && iconHeight >= law.battery.minLevelIconHeight,
+      iconWidth,
+      iconHeight: iconWidth / law.battery.bodyAspect,
+      showsLevel: cornerDrawn && iconWidth >= law.battery.minLevelWidth,
       offset: corner,
     },
-    phone: { drawn: cornerDrawn, glyph: shown ? Math.max(law.phone.minGlyph, size * law.phone.ratio) : 0, offset: corner },
+    phone: {
+      drawn: cornerDrawn,
+      glyph: sized(clamp(scale * law.phone.ratio, law.phone.minGlyph, law.phone.maxGlyph)),
+      offset: corner,
+    },
     orbit: {
       drawn: size >= law.orbit.minAvatar,
       fontSize,
-      radius: shown ? radius : 0,
-      side: shown ? 2 * (radius + fontSize) : 0,
-      reach: shown ? radius + fontSize / 2 - size / 2 : 0,
+      radius: sized(radius),
+      side: sized(2 * (radius + fontSize)),
+      reach: sized(radius + fontSize / 2 - size / 2),
     },
   };
 }

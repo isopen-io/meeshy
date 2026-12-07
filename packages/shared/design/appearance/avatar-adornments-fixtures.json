@@ -8,23 +8,24 @@
         "nominal": 20
       },
       "expected": {
+        "rim": 1.5,
         "presence": {
           "diameter": 6,
-          "rim": 2,
           "center": {
             "x": 17.0711,
             "y": 17.0711
           }
         },
         "mood": {
-          "side": 8.4,
-          "glyph": 5.46,
+          "drawn": false,
+          "side": 14,
+          "glyph": 9.1,
           "overhang": 1.2
         },
         "circle": {
           "drawn": false,
           "diameter": 14,
-          "glyph": 7.28,
+          "glyph": 8.4,
           "center": {
             "x": 2.9289,
             "y": 17.0711
@@ -32,9 +33,8 @@
         },
         "battery": {
           "drawn": false,
-          "capsuleHeight": 14,
-          "iconHeight": 10.36,
-          "iconWidth": 21.756,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
           "showsLevel": false,
           "offset": {
             "x": -1.6,
@@ -64,33 +64,33 @@
         "nominal": 24
       },
       "expected": {
+        "rim": 1.5,
         "presence": {
           "diameter": 6.24,
-          "rim": 2,
           "center": {
             "x": 20.4853,
             "y": 20.4853
           }
         },
         "mood": {
-          "side": 10.08,
-          "glyph": 6.552,
+          "drawn": false,
+          "side": 14,
+          "glyph": 9.1,
           "overhang": 1.44
         },
         "circle": {
           "drawn": false,
           "diameter": 14,
-          "glyph": 7.28,
+          "glyph": 8.4,
           "center": {
             "x": 3.5147,
             "y": 20.4853
           }
         },
         "battery": {
-          "drawn": true,
-          "capsuleHeight": 14,
-          "iconHeight": 10.36,
-          "iconWidth": 21.756,
+          "drawn": false,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
           "showsLevel": false,
           "offset": {
             "x": -1.92,
@@ -98,7 +98,7 @@
           }
         },
         "phone": {
-          "drawn": true,
+          "drawn": false,
           "glyph": 12,
           "offset": {
             "x": -1.92,
@@ -120,33 +120,33 @@
         "nominal": 28
       },
       "expected": {
+        "rim": 1.5,
         "presence": {
           "diameter": 7.28,
-          "rim": 2,
           "center": {
             "x": 23.8995,
             "y": 23.8995
           }
         },
         "mood": {
-          "side": 11.76,
-          "glyph": 7.644,
+          "drawn": true,
+          "side": 14,
+          "glyph": 9.1,
           "overhang": 1.68
         },
         "circle": {
           "drawn": true,
           "diameter": 14,
-          "glyph": 7.28,
+          "glyph": 8.4,
           "center": {
             "x": 4.1005,
             "y": 23.8995
           }
         },
         "battery": {
-          "drawn": true,
-          "capsuleHeight": 14,
-          "iconHeight": 10.36,
-          "iconWidth": 21.756,
+          "drawn": false,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
           "showsLevel": false,
           "offset": {
             "x": -2.24,
@@ -154,7 +154,7 @@
           }
         },
         "phone": {
-          "drawn": true,
+          "drawn": false,
           "glyph": 12,
           "offset": {
             "x": -2.24,
@@ -176,33 +176,33 @@
         "nominal": 32
       },
       "expected": {
+        "rim": 1.5,
         "presence": {
           "diameter": 8.32,
-          "rim": 2,
           "center": {
             "x": 27.3137,
             "y": 27.3137
           }
         },
         "mood": {
-          "side": 13.44,
-          "glyph": 8.736,
+          "drawn": true,
+          "side": 14,
+          "glyph": 9.1,
           "overhang": 1.92
         },
         "circle": {
           "drawn": true,
           "diameter": 14,
-          "glyph": 7.28,
+          "glyph": 8.4,
           "center": {
             "x": 4.6863,
             "y": 27.3137
           }
         },
         "battery": {
-          "drawn": true,
-          "capsuleHeight": 14,
-          "iconHeight": 10.36,
-          "iconWidth": 21.756,
+          "drawn": false,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
           "showsLevel": false,
           "offset": {
             "x": -2.56,
@@ -210,7 +210,7 @@
           }
         },
         "phone": {
-          "drawn": true,
+          "drawn": false,
           "glyph": 12,
           "offset": {
             "x": -2.56,
@@ -232,15 +232,16 @@
         "nominal": 36
       },
       "expected": {
+        "rim": 1.5,
         "presence": {
           "diameter": 9.36,
-          "rim": 2,
           "center": {
             "x": 30.7279,
             "y": 30.7279
           }
         },
         "mood": {
+          "drawn": true,
           "side": 15.12,
           "glyph": 9.828,
           "overhang": 2.16
@@ -248,7 +249,7 @@
         "circle": {
           "drawn": true,
           "diameter": 14,
-          "glyph": 7.28,
+          "glyph": 8.4,
           "center": {
             "x": 5.2721,
             "y": 30.7279
@@ -256,9 +257,8 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 14,
-          "iconHeight": 10.36,
-          "iconWidth": 21.756,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
           "showsLevel": false,
           "offset": {
             "x": -2.88,
@@ -288,23 +288,24 @@
         "nominal": 40
       },
       "expected": {
+        "rim": 2,
         "presence": {
           "diameter": 10.4,
-          "rim": 2,
           "center": {
             "x": 34.1421,
             "y": 34.1421
           }
         },
         "mood": {
+          "drawn": true,
           "side": 16.8,
           "glyph": 10.92,
           "overhang": 2.4
         },
         "circle": {
           "drawn": true,
-          "diameter": 14,
-          "glyph": 7.28,
+          "diameter": 14.4,
+          "glyph": 8.64,
           "center": {
             "x": 5.8579,
             "y": 34.1421
@@ -312,9 +313,8 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 14.4,
-          "iconHeight": 10.656,
-          "iconWidth": 22.3776,
+          "iconWidth": 18.4,
+          "iconHeight": 8.7619,
           "showsLevel": false,
           "offset": {
             "x": -3.2,
@@ -323,7 +323,7 @@
         },
         "phone": {
           "drawn": true,
-          "glyph": 12.8,
+          "glyph": 12,
           "offset": {
             "x": -3.2,
             "y": -1.6
@@ -344,23 +344,24 @@
         "nominal": 44
       },
       "expected": {
+        "rim": 2,
         "presence": {
           "diameter": 11.44,
-          "rim": 2,
           "center": {
             "x": 37.5563,
             "y": 37.5563
           }
         },
         "mood": {
+          "drawn": true,
           "side": 18.48,
           "glyph": 12.012,
           "overhang": 2.64
         },
         "circle": {
           "drawn": true,
-          "diameter": 14.08,
-          "glyph": 7.3216,
+          "diameter": 15.84,
+          "glyph": 9.504,
           "center": {
             "x": 6.4437,
             "y": 37.5563
@@ -368,9 +369,8 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 15.84,
-          "iconHeight": 11.7216,
-          "iconWidth": 24.6154,
+          "iconWidth": 20.24,
+          "iconHeight": 9.6381,
           "showsLevel": false,
           "offset": {
             "x": -3.52,
@@ -379,7 +379,7 @@
         },
         "phone": {
           "drawn": true,
-          "glyph": 14.08,
+          "glyph": 13.2,
           "offset": {
             "x": -3.52,
             "y": -1.76
@@ -400,23 +400,24 @@
         "nominal": 52
       },
       "expected": {
+        "rim": 2.5,
         "presence": {
           "diameter": 13.52,
-          "rim": 2,
           "center": {
             "x": 44.3848,
             "y": 44.3848
           }
         },
         "mood": {
+          "drawn": true,
           "side": 21.84,
           "glyph": 14.196,
           "overhang": 3.12
         },
         "circle": {
           "drawn": true,
-          "diameter": 16.64,
-          "glyph": 8.6528,
+          "diameter": 18.72,
+          "glyph": 11.232,
           "center": {
             "x": 7.6152,
             "y": 44.3848
@@ -424,9 +425,8 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 18.72,
-          "iconHeight": 13.8528,
-          "iconWidth": 29.0909,
+          "iconWidth": 23.92,
+          "iconHeight": 11.3905,
           "showsLevel": true,
           "offset": {
             "x": -4.16,
@@ -435,7 +435,7 @@
         },
         "phone": {
           "drawn": true,
-          "glyph": 16.64,
+          "glyph": 15.6,
           "offset": {
             "x": -4.16,
             "y": -2.08
@@ -456,23 +456,24 @@
         "nominal": 56
       },
       "expected": {
+        "rim": 2.5,
         "presence": {
           "diameter": 14.56,
-          "rim": 2,
           "center": {
             "x": 47.799,
             "y": 47.799
           }
         },
         "mood": {
+          "drawn": true,
           "side": 23.52,
           "glyph": 15.288,
           "overhang": 3.36
         },
         "circle": {
           "drawn": true,
-          "diameter": 17.92,
-          "glyph": 9.3184,
+          "diameter": 20.16,
+          "glyph": 12.096,
           "center": {
             "x": 8.201,
             "y": 47.799
@@ -480,9 +481,8 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 20.16,
-          "iconHeight": 14.9184,
-          "iconWidth": 31.3286,
+          "iconWidth": 25.76,
+          "iconHeight": 12.2667,
           "showsLevel": true,
           "offset": {
             "x": -4.48,
@@ -491,7 +491,7 @@
         },
         "phone": {
           "drawn": true,
-          "glyph": 17.92,
+          "glyph": 16.8,
           "offset": {
             "x": -4.48,
             "y": -2.24
@@ -512,23 +512,24 @@
         "nominal": 72
       },
       "expected": {
+        "rim": 3,
         "presence": {
-          "diameter": 18.72,
-          "rim": 2,
+          "diameter": 16.432,
           "center": {
             "x": 61.4558,
             "y": 61.4558
           }
         },
         "mood": {
-          "side": 30.24,
-          "glyph": 19.656,
-          "overhang": 4.32
+          "drawn": true,
+          "side": 26.544,
+          "glyph": 17.2536,
+          "overhang": 3.792
         },
         "circle": {
           "drawn": true,
-          "diameter": 23.04,
-          "glyph": 11.9808,
+          "diameter": 22.752,
+          "glyph": 13.6512,
           "center": {
             "x": 10.5442,
             "y": 61.4558
@@ -536,29 +537,28 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 25.92,
-          "iconHeight": 19.1808,
-          "iconWidth": 40.2797,
+          "iconWidth": 29.072,
+          "iconHeight": 13.8438,
           "showsLevel": true,
           "offset": {
-            "x": -5.76,
-            "y": -2.88
+            "x": -5.056,
+            "y": -2.528
           }
         },
         "phone": {
           "drawn": true,
-          "glyph": 23.04,
+          "glyph": 18.96,
           "offset": {
-            "x": -5.76,
-            "y": -2.88
+            "x": -5.056,
+            "y": -2.528
           }
         },
         "orbit": {
           "drawn": true,
-          "fontSize": 12,
-          "radius": 49,
-          "side": 122,
-          "reach": 19
+          "fontSize": 11,
+          "radius": 48.5,
+          "side": 119,
+          "reach": 18
         }
       }
     },
@@ -568,23 +568,24 @@
         "nominal": 80
       },
       "expected": {
+        "rim": 3,
         "presence": {
-          "diameter": 20.8,
-          "rim": 2,
+          "diameter": 17.368,
           "center": {
             "x": 68.2843,
             "y": 68.2843
           }
         },
         "mood": {
-          "side": 33.6,
-          "glyph": 21.84,
-          "overhang": 4.8
+          "drawn": true,
+          "side": 28.056,
+          "glyph": 18.2364,
+          "overhang": 4.008
         },
         "circle": {
           "drawn": true,
-          "diameter": 25.6,
-          "glyph": 13.312,
+          "diameter": 24.048,
+          "glyph": 14.4288,
           "center": {
             "x": 11.7157,
             "y": 68.2843
@@ -592,29 +593,28 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 28.8,
-          "iconHeight": 21.312,
-          "iconWidth": 44.7552,
+          "iconWidth": 30.728,
+          "iconHeight": 14.6324,
           "showsLevel": true,
           "offset": {
-            "x": -6.4,
-            "y": -3.2
+            "x": -5.344,
+            "y": -2.672
           }
         },
         "phone": {
           "drawn": true,
-          "glyph": 25.6,
+          "glyph": 20.04,
           "offset": {
-            "x": -6.4,
-            "y": -3.2
+            "x": -5.344,
+            "y": -2.672
           }
         },
         "orbit": {
           "drawn": true,
-          "fontSize": 14,
-          "radius": 54,
-          "side": 136,
-          "reach": 21
+          "fontSize": 11,
+          "radius": 52.5,
+          "side": 127,
+          "reach": 18
         }
       }
     },
@@ -624,23 +624,24 @@
         "nominal": 88
       },
       "expected": {
+        "rim": 3,
         "presence": {
-          "diameter": 22.88,
-          "rim": 2,
+          "diameter": 18.304,
           "center": {
             "x": 75.1127,
             "y": 75.1127
           }
         },
         "mood": {
-          "side": 36.96,
-          "glyph": 24.024,
-          "overhang": 5.28
+          "drawn": true,
+          "side": 29.568,
+          "glyph": 19.2192,
+          "overhang": 4.224
         },
         "circle": {
           "drawn": true,
-          "diameter": 28.16,
-          "glyph": 14.6432,
+          "diameter": 25.344,
+          "glyph": 15.2064,
           "center": {
             "x": 12.8873,
             "y": 75.1127
@@ -648,29 +649,28 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 30,
-          "iconHeight": 22.2,
-          "iconWidth": 46.62,
+          "iconWidth": 32.384,
+          "iconHeight": 15.421,
           "showsLevel": true,
           "offset": {
-            "x": -7.04,
-            "y": -3.52
+            "x": -5.632,
+            "y": -2.816
           }
         },
         "phone": {
           "drawn": true,
-          "glyph": 28.16,
+          "glyph": 21.12,
           "offset": {
-            "x": -7.04,
-            "y": -3.52
+            "x": -5.632,
+            "y": -2.816
           }
         },
         "orbit": {
           "drawn": true,
-          "fontSize": 15,
-          "radius": 58.5,
-          "side": 147,
-          "reach": 22
+          "fontSize": 12,
+          "radius": 57,
+          "side": 138,
+          "reach": 19
         }
       }
     },
@@ -680,23 +680,24 @@
         "nominal": 90
       },
       "expected": {
+        "rim": 3,
         "presence": {
-          "diameter": 23.4,
-          "rim": 2,
+          "diameter": 18.538,
           "center": {
             "x": 76.8198,
             "y": 76.8198
           }
         },
         "mood": {
-          "side": 37.8,
-          "glyph": 24.57,
-          "overhang": 5.4
+          "drawn": true,
+          "side": 29.946,
+          "glyph": 19.4649,
+          "overhang": 4.278
         },
         "circle": {
           "drawn": true,
-          "diameter": 28.8,
-          "glyph": 14.976,
+          "diameter": 25.668,
+          "glyph": 15.4008,
           "center": {
             "x": 13.1802,
             "y": 76.8198
@@ -704,29 +705,28 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 30,
-          "iconHeight": 22.2,
-          "iconWidth": 46.62,
+          "iconWidth": 32.798,
+          "iconHeight": 15.6181,
           "showsLevel": true,
           "offset": {
-            "x": -7.2,
-            "y": -3.6
+            "x": -5.704,
+            "y": -2.852
           }
         },
         "phone": {
           "drawn": true,
-          "glyph": 28.8,
+          "glyph": 21.39,
           "offset": {
-            "x": -7.2,
-            "y": -3.6
+            "x": -5.704,
+            "y": -2.852
           }
         },
         "orbit": {
           "drawn": true,
-          "fontSize": 15,
-          "radius": 59.5,
-          "side": 149,
-          "reach": 22
+          "fontSize": 12,
+          "radius": 58,
+          "side": 140,
+          "reach": 19
         }
       }
     },
@@ -736,23 +736,24 @@
         "nominal": 112
       },
       "expected": {
+        "rim": 3,
         "presence": {
-          "diameter": 29.12,
-          "rim": 2,
+          "diameter": 21.112,
           "center": {
             "x": 95.598,
             "y": 95.598
           }
         },
         "mood": {
-          "side": 47.04,
-          "glyph": 30.576,
-          "overhang": 6.72
+          "drawn": true,
+          "side": 34.104,
+          "glyph": 22.1676,
+          "overhang": 4.872
         },
         "circle": {
           "drawn": true,
-          "diameter": 30,
-          "glyph": 15.6,
+          "diameter": 29.232,
+          "glyph": 17.5392,
           "center": {
             "x": 16.402,
             "y": 95.598
@@ -760,29 +761,28 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 30,
-          "iconHeight": 22.2,
-          "iconWidth": 46.62,
+          "iconWidth": 34,
+          "iconHeight": 16.1905,
           "showsLevel": true,
           "offset": {
-            "x": -8.96,
-            "y": -4.48
+            "x": -6.496,
+            "y": -3.248
           }
         },
         "phone": {
           "drawn": true,
-          "glyph": 35.84,
+          "glyph": 22,
           "offset": {
-            "x": -8.96,
-            "y": -4.48
+            "x": -6.496,
+            "y": -3.248
           }
         },
         "orbit": {
           "drawn": true,
-          "fontSize": 19,
-          "radius": 72.5,
-          "side": 183,
-          "reach": 26
+          "fontSize": 14,
+          "radius": 70,
+          "side": 168,
+          "reach": 21
         }
       }
     },
@@ -793,33 +793,33 @@
         "face": 26
       },
       "expected": {
+        "rim": 1.5,
         "presence": {
           "diameter": 8.32,
-          "rim": 2,
           "center": {
             "x": 22.1924,
             "y": 22.1924
           }
         },
         "mood": {
-          "side": 13.44,
-          "glyph": 8.736,
+          "drawn": true,
+          "side": 14,
+          "glyph": 9.1,
           "overhang": 1.92
         },
         "circle": {
           "drawn": true,
           "diameter": 14,
-          "glyph": 7.28,
+          "glyph": 8.4,
           "center": {
             "x": 3.8076,
             "y": 22.1924
           }
         },
         "battery": {
-          "drawn": true,
-          "capsuleHeight": 14,
-          "iconHeight": 10.36,
-          "iconWidth": 21.756,
+          "drawn": false,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
           "showsLevel": false,
           "offset": {
             "x": -2.56,
@@ -827,7 +827,7 @@
           }
         },
         "phone": {
-          "drawn": true,
+          "drawn": false,
           "glyph": 12,
           "offset": {
             "x": -2.56,
@@ -850,23 +850,24 @@
         "face": 36
       },
       "expected": {
+        "rim": 2,
         "presence": {
           "diameter": 11.44,
-          "rim": 2,
           "center": {
             "x": 30.7279,
             "y": 30.7279
           }
         },
         "mood": {
+          "drawn": true,
           "side": 18.48,
           "glyph": 12.012,
           "overhang": 2.64
         },
         "circle": {
           "drawn": true,
-          "diameter": 14.08,
-          "glyph": 7.3216,
+          "diameter": 15.84,
+          "glyph": 9.504,
           "center": {
             "x": 5.2721,
             "y": 30.7279
@@ -874,9 +875,8 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 15.84,
-          "iconHeight": 11.7216,
-          "iconWidth": 24.6154,
+          "iconWidth": 20.24,
+          "iconHeight": 9.6381,
           "showsLevel": false,
           "offset": {
             "x": -3.52,
@@ -885,7 +885,7 @@
         },
         "phone": {
           "drawn": true,
-          "glyph": 14.08,
+          "glyph": 13.2,
           "offset": {
             "x": -3.52,
             "y": -1.76
@@ -907,23 +907,24 @@
         "face": 43
       },
       "expected": {
+        "rim": 2.5,
         "presence": {
           "diameter": 13.52,
-          "rim": 2,
           "center": {
             "x": 36.7028,
             "y": 36.7028
           }
         },
         "mood": {
+          "drawn": true,
           "side": 21.84,
           "glyph": 14.196,
           "overhang": 3.12
         },
         "circle": {
           "drawn": true,
-          "diameter": 16.64,
-          "glyph": 8.6528,
+          "diameter": 18.72,
+          "glyph": 11.232,
           "center": {
             "x": 6.2972,
             "y": 36.7028
@@ -931,9 +932,8 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 18.72,
-          "iconHeight": 13.8528,
-          "iconWidth": 29.0909,
+          "iconWidth": 23.92,
+          "iconHeight": 11.3905,
           "showsLevel": true,
           "offset": {
             "x": -4.16,
@@ -942,7 +942,7 @@
         },
         "phone": {
           "drawn": true,
-          "glyph": 16.64,
+          "glyph": 15.6,
           "offset": {
             "x": -4.16,
             "y": -2.08
@@ -964,23 +964,24 @@
         "face": 73
       },
       "expected": {
+        "rim": 3,
         "presence": {
-          "diameter": 22.88,
-          "rim": 2,
+          "diameter": 18.304,
           "center": {
             "x": 62.3094,
             "y": 62.3094
           }
         },
         "mood": {
-          "side": 36.96,
-          "glyph": 24.024,
-          "overhang": 5.28
+          "drawn": true,
+          "side": 29.568,
+          "glyph": 19.2192,
+          "overhang": 4.224
         },
         "circle": {
           "drawn": true,
-          "diameter": 28.16,
-          "glyph": 14.6432,
+          "diameter": 25.344,
+          "glyph": 15.2064,
           "center": {
             "x": 10.6906,
             "y": 62.3094
@@ -988,29 +989,28 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 30,
-          "iconHeight": 22.2,
-          "iconWidth": 46.62,
+          "iconWidth": 32.384,
+          "iconHeight": 15.421,
           "showsLevel": true,
           "offset": {
-            "x": -7.04,
-            "y": -3.52
+            "x": -5.632,
+            "y": -2.816
           }
         },
         "phone": {
           "drawn": true,
-          "glyph": 28.16,
+          "glyph": 21.12,
           "offset": {
-            "x": -7.04,
-            "y": -3.52
+            "x": -5.632,
+            "y": -2.816
           }
         },
         "orbit": {
           "drawn": true,
-          "fontSize": 15,
-          "radius": 53,
-          "side": 136,
-          "reach": 16.5
+          "fontSize": 12,
+          "radius": 51.5,
+          "side": 127,
+          "reach": 13.5
         }
       }
     },
@@ -1021,23 +1021,24 @@
         "face": 30
       },
       "expected": {
+        "rim": 2,
         "presence": {
           "diameter": 11.44,
-          "rim": 2,
           "center": {
             "x": 25.6066,
             "y": 25.6066
           }
         },
         "mood": {
+          "drawn": true,
           "side": 18.48,
           "glyph": 12.012,
           "overhang": 2.64
         },
         "circle": {
           "drawn": true,
-          "diameter": 14.08,
-          "glyph": 7.3216,
+          "diameter": 15.84,
+          "glyph": 9.504,
           "center": {
             "x": 4.3934,
             "y": 25.6066
@@ -1045,9 +1046,8 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 15.84,
-          "iconHeight": 11.7216,
-          "iconWidth": 24.6154,
+          "iconWidth": 20.24,
+          "iconHeight": 9.6381,
           "showsLevel": false,
           "offset": {
             "x": -3.52,
@@ -1056,7 +1056,7 @@
         },
         "phone": {
           "drawn": true,
-          "glyph": 14.08,
+          "glyph": 13.2,
           "offset": {
             "x": -3.52,
             "y": -1.76
@@ -1078,23 +1078,24 @@
         "face": 67
       },
       "expected": {
+        "rim": 3,
         "presence": {
-          "diameter": 22.88,
-          "rim": 2,
+          "diameter": 18.304,
           "center": {
             "x": 57.1881,
             "y": 57.1881
           }
         },
         "mood": {
-          "side": 36.96,
-          "glyph": 24.024,
-          "overhang": 5.28
+          "drawn": true,
+          "side": 29.568,
+          "glyph": 19.2192,
+          "overhang": 4.224
         },
         "circle": {
           "drawn": true,
-          "diameter": 28.16,
-          "glyph": 14.6432,
+          "diameter": 25.344,
+          "glyph": 15.2064,
           "center": {
             "x": 9.8119,
             "y": 57.1881
@@ -1102,29 +1103,28 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 30,
-          "iconHeight": 22.2,
-          "iconWidth": 46.62,
+          "iconWidth": 32.384,
+          "iconHeight": 15.421,
           "showsLevel": true,
           "offset": {
-            "x": -7.04,
-            "y": -3.52
+            "x": -5.632,
+            "y": -2.816
           }
         },
         "phone": {
           "drawn": true,
-          "glyph": 28.16,
+          "glyph": 21.12,
           "offset": {
-            "x": -7.04,
-            "y": -3.52
+            "x": -5.632,
+            "y": -2.816
           }
         },
         "orbit": {
           "drawn": true,
-          "fontSize": 15,
-          "radius": 53,
-          "side": 136,
-          "reach": 16.5
+          "fontSize": 12,
+          "radius": 51.5,
+          "side": 127,
+          "reach": 13.5
         }
       }
     },
@@ -1135,23 +1135,24 @@
         "here": true
       },
       "expected": {
+        "rim": 1.5,
         "presence": {
           "diameter": 6,
-          "rim": 2,
           "center": {
             "x": 17.0711,
             "y": 17.0711
           }
         },
         "mood": {
-          "side": 8.4,
-          "glyph": 5.46,
+          "drawn": false,
+          "side": 14,
+          "glyph": 9.1,
           "overhang": 1.2
         },
         "circle": {
           "drawn": false,
           "diameter": 14,
-          "glyph": 7.28,
+          "glyph": 8.4,
           "center": {
             "x": 2.9289,
             "y": 17.0711
@@ -1159,9 +1160,8 @@
         },
         "battery": {
           "drawn": false,
-          "capsuleHeight": 14,
-          "iconHeight": 10.36,
-          "iconWidth": 21.756,
+          "iconWidth": 18,
+          "iconHeight": 8.5714,
           "showsLevel": false,
           "offset": {
             "x": -1.6,
@@ -1192,23 +1192,24 @@
         "here": true
       },
       "expected": {
+        "rim": 2,
         "presence": {
           "diameter": 13.2,
-          "rim": 2,
           "center": {
             "x": 37.5563,
             "y": 37.5563
           }
         },
         "mood": {
+          "drawn": true,
           "side": 18.48,
           "glyph": 12.012,
           "overhang": 2.64
         },
         "circle": {
           "drawn": true,
-          "diameter": 14.08,
-          "glyph": 7.3216,
+          "diameter": 15.84,
+          "glyph": 9.504,
           "center": {
             "x": 6.4437,
             "y": 37.5563
@@ -1216,9 +1217,8 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 15.84,
-          "iconHeight": 11.7216,
-          "iconWidth": 24.6154,
+          "iconWidth": 20.24,
+          "iconHeight": 9.6381,
           "showsLevel": false,
           "offset": {
             "x": -3.52,
@@ -1227,7 +1227,7 @@
         },
         "phone": {
           "drawn": true,
-          "glyph": 14.08,
+          "glyph": 13.2,
           "offset": {
             "x": -3.52,
             "y": -1.76
@@ -1249,23 +1249,24 @@
         "here": true
       },
       "expected": {
+        "rim": 3,
         "presence": {
-          "diameter": 33.6,
-          "rim": 2,
+          "diameter": 24.36,
           "center": {
             "x": 95.598,
             "y": 95.598
           }
         },
         "mood": {
-          "side": 47.04,
-          "glyph": 30.576,
-          "overhang": 6.72
+          "drawn": true,
+          "side": 34.104,
+          "glyph": 22.1676,
+          "overhang": 4.872
         },
         "circle": {
           "drawn": true,
-          "diameter": 30,
-          "glyph": 15.6,
+          "diameter": 29.232,
+          "glyph": 17.5392,
           "center": {
             "x": 16.402,
             "y": 95.598
@@ -1273,29 +1274,28 @@
         },
         "battery": {
           "drawn": true,
-          "capsuleHeight": 30,
-          "iconHeight": 22.2,
-          "iconWidth": 46.62,
+          "iconWidth": 34,
+          "iconHeight": 16.1905,
           "showsLevel": true,
           "offset": {
-            "x": -8.96,
-            "y": -4.48
+            "x": -6.496,
+            "y": -3.248
           }
         },
         "phone": {
           "drawn": true,
-          "glyph": 35.84,
+          "glyph": 22,
           "offset": {
-            "x": -8.96,
-            "y": -4.48
+            "x": -6.496,
+            "y": -3.248
           }
         },
         "orbit": {
           "drawn": true,
-          "fontSize": 19,
-          "radius": 72.5,
-          "side": 183,
-          "reach": 26
+          "fontSize": 14,
+          "radius": 70,
+          "side": 168,
+          "reach": 21
         }
       }
     },
@@ -1305,15 +1305,16 @@
         "nominal": 0
       },
       "expected": {
+        "rim": 0,
         "presence": {
           "diameter": 0,
-          "rim": 2,
           "center": {
             "x": 0,
             "y": 0
           }
         },
         "mood": {
+          "drawn": false,
           "side": 0,
           "glyph": 0,
           "overhang": 0
@@ -1329,9 +1330,8 @@
         },
         "battery": {
           "drawn": false,
-          "capsuleHeight": 0,
-          "iconHeight": 0,
           "iconWidth": 0,
+          "iconHeight": 0,
           "showsLevel": false,
           "offset": {
             "x": 0,
