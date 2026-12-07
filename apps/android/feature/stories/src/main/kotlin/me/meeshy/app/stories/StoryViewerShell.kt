@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.app.feed.PostCommentsViewModel
 import me.meeshy.feature.stories.R
-import me.meeshy.sdk.model.EmojiCatalog
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.ui.component.FeedbackToastHost
 import me.meeshy.sdk.model.scene.export.StoryExportMode
@@ -262,7 +261,7 @@ internal fun StoryViewerShell(
                     hasReacted = state.myReactions.isNotEmpty(),
                     languageBadgeCode = state.activeLanguageCode,
                     heartBouncePulse = rail.heartBouncePulse,
-                    onTapHeart = { rail.sendReaction(EmojiCatalog.DOUBLE_TAP_EMOJI, from = rail.heartBounds) },
+                    onTapHeart = rail::toggleReactionBar,
                     onTapLanguage = rail::toggleLanguageBar,
                     onTapReply = {
                         rail.closeBars()
