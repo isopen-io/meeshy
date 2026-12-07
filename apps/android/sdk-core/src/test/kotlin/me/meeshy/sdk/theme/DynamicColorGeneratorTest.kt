@@ -40,6 +40,14 @@ class DynamicColorGeneratorTest {
     }
 
     @Test
+    fun blendTwo_writesSixUppercaseDigitsWithLeadingZeros() {
+        assertThat(DynamicColorGenerator.blendTwo("0A0B0C", 1.0, "000000", 0.0)).isEqualTo("0A0B0C")
+        assertThat(DynamicColorGenerator.blendTwo("FFFFFF", 1.0, "000000", 0.0)).isEqualTo("FFFFFF")
+        assertThat(DynamicColorGenerator.blendTwo("000000", 1.0, "000000", 0.0)).isEqualTo("000000")
+        assertThat(DynamicColorGenerator.blendTwo("ABCDEF", 1.0, "000000", 0.0)).isEqualTo("ABCDEF")
+    }
+
+    @Test
     fun blendTwo_averagesChannelsWithTruncation() {
         // r/g/b = 255*.5 = 127.5 → truncated 127 = 0x7F
         assertThat(DynamicColorGenerator.blendTwo("FF0000", 0.5, "0000FF", 0.5))
