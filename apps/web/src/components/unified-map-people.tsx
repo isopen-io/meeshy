@@ -1,5 +1,6 @@
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
+import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 
 import { askBatteryCharge, readOwnBattery } from '@/lib/api/battery-ask';
 import { createDirectConversation } from '@/lib/api/conversations';
@@ -55,6 +56,7 @@ export function usePersonCardModel({
   offline,
   shareOffered,
   ringRef = null,
+  presence,
 }: {
   readonly language: InterfaceLanguage;
   readonly location: SharedLocation;
@@ -67,6 +69,8 @@ export function usePersonCardModel({
   readonly shareOffered: boolean;
   /** Le contour servi de son avatar (#10946). */
   readonly ringRef?: ServedProfileDecorItem | null;
+  /** Sa présence, servie ou absente : jamais déduite d'ici. */
+  readonly presence?: UserPresenceStatus | undefined;
 }): PersonCardModel {
   const opens = cardSignalsOpen(circle);
   const battery = useBatteryBadge(location.userId, language);
@@ -75,7 +79,7 @@ export function usePersonCardModel({
     id: location.userId,
     name,
     avatar,
-    presence: undefined,
+    presence,
     circle,
     precision: location.precision,
     updatedAt: location.updatedAt,

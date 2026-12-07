@@ -3,7 +3,7 @@ import { memo } from 'react';
 import { resolveFeedText } from '@/lib/feed/text';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { formatDistance, type PublicationRow } from '@/lib/map/publications';
+import { formatDistance, type MapPublication, type PublicationRow } from '@/lib/map/publications';
 
 import { authorNameOf, kindLabel } from './map-publications-layer';
 
@@ -16,7 +16,10 @@ import { authorNameOf, kindLabel } from './map-publications-layer';
  */
 
 /** Les lignes de publications, la plus proche d'abord : la liste du cadre et la feuille d'une zone les partagent. */
-export function PublicationRows({ language, rows, preferredLanguages, onOpen }: { readonly language: InterfaceLanguage; readonly rows: readonly PublicationRow[]; readonly preferredLanguages: readonly string[]; readonly onOpen: (row: PublicationRow) => void }) {
+/** Une ligne : la publication et sa distance (`null` : aucune ne s'invente, la ligne la tait). */
+type PublicationLine = MapPublication & { readonly distanceMeters: number | null };
+
+export function PublicationRows<Row extends PublicationLine>({ language, rows, preferredLanguages, onOpen }: { readonly language: InterfaceLanguage; readonly rows: readonly Row[]; readonly preferredLanguages: readonly string[]; readonly onOpen: (row: Row) => void }) {
   return (
     <ul className="grid gap-1">
       {rows.map((row) => {
@@ -35,9 +38,11 @@ export function PublicationRows({ language, rows, preferredLanguages, onOpen }: 
                 <span className="min-w-0 truncate text-body font-semibold" style={{ color: 'var(--color-ink)' }}>
                   {author === '' ? kindLabel(language, row.kind) : author}
                 </span>
-                <span className="shrink-0 text-caption" style={{ color: 'var(--color-ink-muted)' }}>
-                  {formatDistance(language, row.distanceMeters)}
-                </span>
+                {row.distanceMeters === null ? null : (
+                  <span className="shrink-0 text-caption" style={{ color: 'var(--color-ink-muted)' }}>
+                    {formatDistance(language, row.distanceMeters)}
+                  </span>
+                )}
               </span>
               <span className="flex items-baseline gap-2">
                 <span data-map-publication-kind={row.kind} className="shrink-0 text-caption font-semibold" style={{ color: 'var(--color-ink-muted)' }}>

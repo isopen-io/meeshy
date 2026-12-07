@@ -188,13 +188,14 @@ describe('les publications sur la carte (#21566)', () => {
     expect(node.querySelector('[data-map-publication-pin]')).toBeNull();
   });
 
-  test('vue serrée (≤ 5 km) : les épingles par-dessus la densité, et toucher l’une ouvre sa publication', async () => {
+  test('vue serrée (≤ 5 km) : les épingles par-dessus la densité, nommées par leur type sans leur auteur (P4), et toucher l’une ouvre sa publication', async () => {
     const { deps } = aroundDeps({ posts: [publication('p1', 'REEL', 2.35, 10)] });
     const opened: string[] = [];
     const node = await mount(map({ around: deps, opened }));
     await settle();
     const pin = node.querySelector('[data-map-publication-pin="p1"]');
-    expect(pin?.getAttribute('aria-label')).toBe('Réel de Ada Lovelace');
+    expect(pin?.getAttribute('aria-label')).toBe('Réel');
+    expect(pin?.getAttribute('aria-label')).not.toContain('Ada');
     await click(pin);
     expect(opened).toEqual(['/reel/p1']);
   });
@@ -511,5 +512,84 @@ describe('le rail des personnes (#22652)', () => {
     const asked = requests.find((request) => request.path.includes('/location/request'));
     expect(asked?.path).toBe(`/api/v1/relations/${ENDED}/location/request`);
     expect(asked?.body).toEqual({ kind: 'reask' });
+  });
+});
+
+
+describe('la feuille d’une zone (#22653)', () => {
+  const ZONE_VIEW = { center: { latitude: 48.9, longitude: 2.4 }, zoom: 12 };
+  const zoneAt = screenPoint({ latitude: 48.88, longitude: 2.4 }, { ...ZONE_VIEW, width: 360, height: 480 });
+  const nearZone = (userId: string, circle: 'FRIEND' | 'CLOSE' | 'BLOOD'): SharedLocation => ({ ...located(userId), latitude: 48.881, longitude: 2.401, circle });
+
+  test('elle se nomme par son type dominant, et ne monte que les onglets qui ont quelqu’un autour d’elle', async () => {
+    const { deps } = aroundDeps({ cells: [{ cellLat: 48.88, cellLng: 2.4, count: 8, byType: { POST: 1, REEL: 6, STORY: 1 } }], posts: [publication('dedans', 'REEL', 2.401, 900)] });
+    const node = await mount(map({ view: ZONE_VIEW, around: deps, people: [nearZone('u-awa', 'CLOSE')] }));
+    await settle();
+    await tapAt(node, zoneAt);
+    await settle();
+    const sheet = document.querySelector('[data-map-zone-sheet]');
+    expect(sheet?.textContent).toContain('surtout des réels');
+    expect([...(sheet?.querySelectorAll('[data-map-zone-tab]') ?? [])].map((tab) => tab.getAttribute('data-map-zone-tab'))).toEqual(['publications', 'close']);
+  });
+
+  test('l’onglet « Mes proches » range ses personnes de la plus proche de la zone, et en toucher une ouvre sa fiche', async () => {
+    const { deps } = aroundDeps({ cells: [{ cellLat: 48.88, cellLng: 2.4, count: 8, byType: { POST: 1, REEL: 6, STORY: 1 } }] });
+    const node = await mount(map({ view: ZONE_VIEW, around: deps, people: [{ ...nearZone('u-ines', 'CLOSE'), latitude: 48.89 }, nearZone('u-awa', 'CLOSE')] }));
+    await settle();
+    await tapAt(node, zoneAt);
+    await settle();
+    await click(document.querySelector('[data-map-zone-tab="close"]'));
+    const rows = [...document.querySelectorAll('[data-map-zone-person]')].map((row) => row.getAttribute('data-map-zone-person'));
+    expect(rows).toEqual(['u-awa', 'u-ines']);
+    expect(document.querySelector('[data-map-zone-person="u-awa"]')?.textContent).toContain('de la zone');
+    await click(document.querySelector('[data-map-zone-person="u-awa"] button'));
+    await settle();
+    expect(document.querySelector('[data-map-zone-sheet]')).toBeNull();
+    expect(node.querySelector('[data-unified-map-card="u-awa"]')).not.toBeNull();
+  });
+});
+
+describe('ma fiche suit #21420 (#22653)', () => {
+  const roster: SharedLocationRoster = { ...EMPTY_ROSTER, entries: { [ADA]: { precision: 'neighborhood', until: Date.now() + 3_600_000 } } };
+
+  test('personne ne me voit : aucune phrase « personne », seulement de quoi partager et régler', async () => {
+    const node = await mount(map({ locate: here }));
+    await settle();
+    await click(node.querySelector('[data-map-self-pin] button'));
+    const card = node.querySelector('[data-map-self-card]');
+    expect(card?.textContent ?? '').not.toContain('ersonne');
+    expect(card?.querySelector('[data-map-self-manage]')?.textContent).toContain('Partager ma position');
+    expect(card?.querySelector('[data-map-self-stop-all]')).toBeNull();
+    expect(card?.querySelector('[data-map-self-settings]')).not.toBeNull();
+  });
+
+  test('quelqu’un me voit : à quelle précision et jusqu’à quand, ce que je montre, gérer et tout arrêter', async () => {
+    nameInConversations([{ id: ADA, displayName: 'Ada Lovelace' }]);
+    const stopped: string[] = [];
+    const sharing = { ...sharingOf(roster), stopSharing: async (userId: string) => {
+      stopped.push(userId);
+      return null;
+    } };
+    const node = await mount(map({ sharing, locate: here }));
+    await settle();
+    await click(node.querySelector('[data-map-self-pin] button'));
+    const card = node.querySelector('[data-map-self-card]');
+    expect(card?.querySelector('[data-map-self-status]')?.textContent).toMatch(/Visible par 1 personne · À un quartier près · jusqu’à/);
+    expect(card?.querySelector('[data-map-self-shown]')?.textContent).toContain('À un quartier près');
+    expect(card?.querySelector('[data-map-self-manage]')?.textContent).toContain('Gérer le partage');
+    await click(card?.querySelector('[data-map-self-stop-all]') ?? null);
+    expect(stopped).toEqual([ADA]);
+  });
+
+  test('sans ma position, ma fiche propose de l’activer — et l’activer la demande', async () => {
+    const engine: LocationEngine = { locate: async () => ({ ok: true, place: { latitude: 48.85, longitude: 2.35 } }) };
+    const node = await mount(map({ engine, people: [located('u-awa')] }));
+    await settle();
+    await click(node.querySelector('[data-unified-map-rail-entry][data-kind="me"]'));
+    const enable = node.querySelector('[data-map-self-card] [data-map-self-enable]');
+    expect(enable).not.toBeNull();
+    await click(enable);
+    await settle();
+    expect(node.querySelector('[data-map-self-pin]')).not.toBeNull();
   });
 });
