@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.relation.PublicationKind
@@ -74,6 +75,7 @@ private const val ENDED_ALPHA = 0.45f
 internal fun UnifiedMapChrome(
     publications: MapPublicationsState,
     plan: LocationMapStagePlan,
+    endInset: Dp,
     pins: List<SharedLocationPin>,
     ended: List<SharedLocationEndedPin>,
     asked: Set<String>,
@@ -93,7 +95,7 @@ internal fun UnifiedMapChrome(
     onRetry: (UnifiedMapLayer) -> Unit,
     onViewers: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Box(Modifier.fillMaxSize().statusBarsPadding().padding(end = endInset).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MeeshyGlassButton(label = stringResource(R.string.location_map_close), onClick = onClose) { size ->
                 Icon(MeeshyIcons.ChevronDown, null, Modifier.size(size))

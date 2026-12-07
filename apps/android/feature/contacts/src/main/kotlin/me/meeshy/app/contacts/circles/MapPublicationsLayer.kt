@@ -19,6 +19,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import me.meeshy.sdk.model.relation.MapZonePin
+import me.meeshy.sdk.model.relation.UnifiedMapZonePlacement
 import me.meeshy.ui.theme.MeeshyPalette
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -173,6 +174,7 @@ internal fun ZonePin(pin: MapZonePin, onOpen: () -> Unit) {
  * « aucun » (#21420). Toucher une publication l'ouvre ; toucher une personne la choisit ([onPickPerson]).
  */
 @Composable
+@Suppress("LongParameterList")
 internal fun MapZoneSheet(
     state: MapPublicationsState,
     pins: List<SharedLocationPin>,
@@ -180,42 +182,62 @@ internal fun MapZoneSheet(
     onOpen: (MapPublication) -> Unit,
     onPickPerson: (String) -> Unit,
     onClose: () -> Unit,
+    placement: UnifiedMapZonePlacement = UnifiedMapZonePlacement.SHEET,
+) {
+    state.zone ?: return
+    val title = state.zonePlace ?: stringResource(R.string.map_zone_title)
+    when (placement) {
+        UnifiedMapZonePlacement.PANEL -> MapZonePanel(title, onClose) { MapZoneBody(state, pins, me, onOpen, onPickPerson, title) }
+        UnifiedMapZonePlacement.SHEET -> MeeshyAnchoredSheet(
+            onDismissRequest = onClose,
+            title = title,
+            surface = MeeshyAnchoredSheetSurface.Dark,
+            outside = MeeshyAnchoredSheetOutside.PassesThrough,
+        ) { MapZoneBody(state, pins, me, onOpen, onPickPerson, title) }
+    }
+}
+
+/**
+ * Ce que dit une zone, la même en feuille et en panneau (iso `zoneContent`) : son type dominant, ses onglets (aucun vide),
+ * puis ses publications ou les personnes d'un cercle autour d'elle.
+ */
+@Composable
+@Suppress("LongParameterList")
+private fun MapZoneBody(
+    state: MapPublicationsState,
+    pins: List<SharedLocationPin>,
+    me: GeoPoint?,
+    onOpen: (MapPublication) -> Unit,
+    onPickPerson: (String) -> Unit,
+    title: String,
 ) {
     val zone = state.zone ?: return
-    val title = stringResource(R.string.map_zone_title)
     val byTab = remember(pins, zone, me) { UnifiedMapZoneRows.byTab(pins, zone.center, me) }
     val tabs = UnifiedMapZoneTab.mounted(byTab)
     var tab by rememberSaveable(zone) { mutableStateOf(UnifiedMapZoneTab.PUBLICATIONS) }
     val shown = tab.takeIf { it in tabs } ?: UnifiedMapZoneTab.PUBLICATIONS
-    MeeshyAnchoredSheet(
-        onDismissRequest = onClose,
-        title = title,
-        surface = MeeshyAnchoredSheetSurface.Dark,
-        outside = MeeshyAnchoredSheetOutside.PassesThrough,
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                text = stringResource(headlineRes(UnifiedMapZoneHeadline.of(zone.cell, state.enabled))),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MeeshyTheme.tokens.textSecondary,
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = stringResource(headlineRes(UnifiedMapZoneHeadline.of(zone.cell, state.enabled))),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MeeshyTheme.tokens.textSecondary,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        if (tabs.size > 1) {
+            MeeshySegmented(
+                label = title,
+                selected = shown,
+                onSelect = { tab = it },
+                options = tabs.map { MeeshySegmentedOption(it, stringResource(tabRes(it))) },
                 modifier = Modifier.padding(horizontal = 16.dp),
+                role = MeeshySegmentedRole.Tabs,
+                tone = MeeshySegmentedTone.Theme,
             )
-            if (tabs.size > 1) {
-                MeeshySegmented(
-                    label = title,
-                    selected = shown,
-                    onSelect = { tab = it },
-                    options = tabs.map { MeeshySegmentedOption(it, stringResource(tabRes(it))) },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    role = MeeshySegmentedRole.Tabs,
-                    tone = MeeshySegmentedTone.Theme,
-                )
-            }
-            if (shown == UnifiedMapZoneTab.PUBLICATIONS) {
-                PublicationList(state.zoneListed, state.previews, onOpen)
-            } else {
-                ZonePeople(byTab[shown].orEmpty(), onPickPerson)
-            }
+        }
+        if (shown == UnifiedMapZoneTab.PUBLICATIONS) {
+            PublicationList(state.zoneListed, state.previews, onOpen)
+        } else {
+            ZonePeople(byTab[shown].orEmpty(), onPickPerson)
         }
     }
 }

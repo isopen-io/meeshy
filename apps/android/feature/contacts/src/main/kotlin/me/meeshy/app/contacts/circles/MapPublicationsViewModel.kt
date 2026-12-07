@@ -28,6 +28,8 @@ import me.meeshy.sdk.model.relation.MapZonePins
 import me.meeshy.sdk.model.relation.MapZones
 import me.meeshy.sdk.model.relation.PublicationKind
 import me.meeshy.sdk.model.relation.SharedLocationBounds
+import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.UnifiedMapZonePlace
 import me.meeshy.sdk.model.relation.UnifiedMapFrameKey
 import me.meeshy.sdk.network.NetworkMonitor
 import me.meeshy.sdk.net.NetworkResult
@@ -51,6 +53,8 @@ data class MapPublicationsState(
     val failed: Boolean = false,
     /** L'appareil est hors ligne : rien ne part, la carte le dit (#22649, E2). */
     val isOffline: Boolean = false,
+    /** Le lieu de la zone ouverte, à la maille de sa cellule (#22680) : il remplace « Dans cette zone » dès qu'il est connu. */
+    val zonePlace: String? = null,
 ) {
     val showsDensity: Boolean get() = MapPublicationRules.showsDensity(mode, radiusKm ?: 0.0)
 
@@ -103,6 +107,7 @@ class MapPublicationsViewModel internal constructor(
     private val preferences: () -> LanguageResolver.ContentLanguagePreferences? = { null },
     private val online: StateFlow<Boolean> = MutableStateFlow(true),
     private val memory: UnifiedMapDensityMemory = UnifiedMapDensityMemory.NONE,
+    private val placeName: suspend (GeoPoint, SharedLocationPrecision) -> String? = { _, _ -> null },
 ) : ViewModel() {
 
     @Inject
@@ -111,6 +116,7 @@ class MapPublicationsViewModel internal constructor(
         session: SessionRepository,
         network: NetworkMonitor,
         memory: SessionDensityMemory,
+        places: UnifiedMapPlaceNames,
     ) : this(
         density = { lat, lng, radius, size -> repository.nearbyDensity(lat, lng, radius, size) },
         posts = { lat, lng, radius -> repository.nearbyMapPosts(lat, lng, radius) },
@@ -118,6 +124,7 @@ class MapPublicationsViewModel internal constructor(
         preferences = { session.currentUser.value },
         online = network.isOnline,
         memory = memory,
+        placeName = places::name,
     )
 
     private val _state = MutableStateFlow(MapPublicationsState().painted(memory.latest()))
@@ -125,6 +132,7 @@ class MapPublicationsViewModel internal constructor(
 
     private var pending: Job? = null
     private var zoneJob: Job? = null
+    private var placeJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -198,7 +206,8 @@ class MapPublicationsViewModel internal constructor(
 
     /** Ouvre la feuille d'une zone et liste ses publications : un rayon qui couvre la cellule, puis la cellule seule. */
     fun openZone(zone: MapZone) {
-        _state.update { it.copy(zone = zone, zonePosts = emptyList()) }
+        _state.update { it.copy(zone = zone, zonePosts = emptyList(), zonePlace = null) }
+        name(zone)
         zoneJob?.cancel()
         zoneJob = viewModelScope.launch {
             val served = posts(zone.center.latitude, zone.center.longitude, zone.radiusKm).getOrNull() ?: return@launch
@@ -211,7 +220,19 @@ class MapPublicationsViewModel internal constructor(
     fun closeZone() {
         zoneJob?.cancel()
         zoneJob = null
-        _state.update { it.copy(zone = null, zonePosts = emptyList()) }
+        placeJob?.cancel()
+        placeJob = null
+        _state.update { it.copy(zone = null, zonePosts = emptyList(), zonePlace = null) }
+    }
+
+    /** Le lieu de la zone, à la maille de sa cellule ; une région ne se nomme pas, un nom tardif ne nomme que sa zone. */
+    private fun name(zone: MapZone) {
+        placeJob?.cancel()
+        val precision = UnifiedMapZonePlace.namingPrecision(zone.cellSize) ?: return
+        placeJob = viewModelScope.launch {
+            val place = placeName(zone.center, precision) ?: return@launch
+            _state.update { current -> if (current.zone != zone) current else current.copy(zonePlace = place) }
+        }
     }
 
     /** Allume ou éteint un type ; le dernier type allumé le reste : une couche sans type ne montrerait rien. */

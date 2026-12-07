@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +70,7 @@ import me.meeshy.sdk.model.relation.UnifiedMapViewers
 import me.meeshy.sdk.model.relation.UnifiedMapFocus
 import me.meeshy.sdk.model.relation.UnifiedMapLayer
 import me.meeshy.sdk.model.relation.UnifiedMapPersonTrace
+import me.meeshy.sdk.model.relation.UnifiedMapZonePlacement
 import me.meeshy.sdk.model.relation.UnifiedMapStyle
 import me.meeshy.sdk.model.relation.UnifiedMapTouch
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -96,6 +98,9 @@ private const val MAX_BLUR_RADIUS_DP = 4_000f
 private const val ARRIVAL_DELAY_MS = 180L
 private const val HERO_DP = 96
 private const val PIN_AVATAR_DP = 50
+
+/** L'écart entre la carte et le panneau d'une zone sur grand écran : le chrome du bord de fin reste sur la carte. */
+private const val PANEL_GAP_DP = 16
 
 /** L'âge d'une position pend sous l'avatar de l'épingle, sans déplacer sa pointe (iso `stampDrop`) : demi-avatar, écart, demi-étiquette. */
 private const val STAMP_DROP_DP = PIN_AVATAR_DP / 2 + 4 + 9
@@ -240,9 +245,12 @@ internal fun LocationMapScreen(
                 onOpenMine = { selectedId = null; panel = OwnLocationPanel.CARD },
             )
         }
+        val zonePlacement = UnifiedMapZonePlacement.of(LocalConfiguration.current.screenWidthDp.toDouble())
+        val panelOpen = layer.zone != null && zonePlacement == UnifiedMapZonePlacement.PANEL
         UnifiedMapChrome(
             publications = layer,
             plan = plan,
+            endInset = if (panelOpen) (UnifiedMapZonePlacement.PANEL_WIDTH + PANEL_GAP_DP).dp else 0.dp,
             pins = pins,
             ended = ended,
             asked = asked,
@@ -314,6 +322,7 @@ internal fun LocationMapScreen(
                     pins.firstOrNull { it.userId == id }?.let { fly(it.point) }
                 },
                 onClose = publications::closeZone,
+                placement = zonePlacement,
             )
             bottom == OwnSelfBottom.CARD -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
                 OwnLocationCard(
