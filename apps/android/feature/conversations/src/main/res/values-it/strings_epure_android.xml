@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="context_more_options">Altro</string>
     <string name="share_link_permission_messages">Messaggi</string>
     <string name="share_link_permission_images">Immagini</string>
     <string name="share_link_permission_files">File</string>

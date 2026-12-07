@@ -355,7 +355,7 @@ internal fun MessageActionsSheet(
             if (offersMore) {
                 OverlayActionRow(
                     icon = MeeshyIcons.MoreHorizontal,
-                    label = stringResource(R.string.action_more),
+                    label = stringResource(R.string.message_menu_more),
                     accentColor = accentColor,
                     onClick = { showAllActions = true },
                     isMore = true,

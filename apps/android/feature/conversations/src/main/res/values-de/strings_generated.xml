@@ -14,6 +14,7 @@
     <string name="context_details">Details</string>
     <string name="context_favorite">Favorit</string>
     <string name="context_invite_friends">Meine Freunde einladen</string>
+    <string name="context_more_options">Weitere Optionen</string>
     <string name="context_rename">Umbenennen</string>
     <string name="context_report">Melden</string>
     <string name="conversation_row_avatar_a11y_details">Details zu %1$s</string>
@@ -24,12 +25,10 @@
     <string name="conversations_action_lock">Sperren</string>
     <string name="conversations_action_mark_read">Als gelesen markieren</string>
     <string name="conversations_action_mentions_only">Nur Erwähnungen</string>
-    <string name="conversations_action_mute">Stumm</string>
     <string name="conversations_action_pin">Anheften</string>
     <string name="conversations_action_tags">Tags</string>
     <string name="conversations_action_unarchive">Archivierung aufheben</string>
     <string name="conversations_action_unlock">Entsperren</string>
-    <string name="conversations_action_unmute">Stummschaltung aufheben</string>
     <string name="conversations_action_unpin">Lösen</string>
     <string name="conversations_create_share_link">Freigabelink erstellen</string>
     <string name="conversations_delete_for_all_confirm_button">Für alle löschen</string>
