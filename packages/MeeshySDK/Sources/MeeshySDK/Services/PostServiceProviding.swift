@@ -60,6 +60,9 @@ public protocol PostServiceProviding: Sendable {
     /// laisse le contenu non trouvable. Aucun appelant ne doit poser une
     /// valeur que l'utilisateur n'a pas choisie.
     func create(content: String?, type: String, visibility: String, visibilityUserIds: [String]?, moodEmoji: String?, mediaIds: [String]?, audioUrl: String?, audioDuration: Int?, originalLanguage: String?, mobileTranscription: MobileTranscriptionPayload?, repostOfId: String?, location: SharedPlace?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, discoverabilityPrecision: DiscoverabilityPrecision?) async throws -> APIPost
+    /// Création complète, plus la VILLE d'origine (`originPosition`, spec « ville des publications » § 1). Requirement SÉPARÉE
+    /// avec défaut : un double qui ne la surcharge pas publie sans ville, ce qui va dans le sens protecteur.
+    func create(content: String?, type: String, visibility: String, visibilityUserIds: [String]?, moodEmoji: String?, mediaIds: [String]?, audioUrl: String?, audioDuration: Int?, originalLanguage: String?, mobileTranscription: MobileTranscriptionPayload?, repostOfId: String?, location: SharedPlace?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, discoverabilityPrecision: DiscoverabilityPrecision?, originPosition: PostOriginPosition?) async throws -> APIPost
     /// Même création, plus l'opt-in d'extraction de bande-son vidéo
     /// (`Post.allowSoundExtraction`) et le texte alternatif par média
     /// (`PostMedia.alt`, accessibilité — clé = un id de `mediaIds`).
@@ -176,6 +179,8 @@ public protocol PostServiceProviding: Sendable {
     /// La même publication sous une clé d'idempotence (#10321) : `X-Client-Mutation-Id`
     /// fait reconnaître un rejeu par la passerelle, qui rend la publication déjà écrite.
     func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?) async throws -> APIPost
+    /// La même publication par canevas, avec la VILLE d'origine (spec « ville des publications » § 1).
+    func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?, originPosition: PostOriginPosition?) async throws -> APIPost
     func createWithType(_ type: PostType, content: String, visibility: String, moodEmoji: String?, storyEffects: StoryEffects?) async throws -> APIPost
     func requestTranslation(postId: String, targetLanguage: String) async throws
     /// `POST /posts/media/:mediaId/caption/translate` — traduction à la demande de

@@ -19,14 +19,17 @@ import me.meeshy.ui.component.bubble.MessageBubbleAccessibilityLabel
 
 /**
  * La bulle mise en avant par la surcouche d'appui long (iOS : la cellule du fil, dans l'aperçu de `MessageOverlayMenu`).
- * Non interactive ; [MessageOverlaySurface] la pose à la place de sa cellule et la réduit si elle ne tient pas.
+ * [MessageOverlaySurface] la pose à la place de sa cellule et la réduit si elle ne tient pas. Seul son son se touche
+ * ([LocalOverlayHeroAudio], #22515) : le menu ne répète pas le lecteur, comme sur iOS.
  */
 @Composable
 internal fun MessageOverlayHeroBubble(content: BubbleContent, accentColor: Color) {
+    val audio = LocalOverlayHeroAudio.current
     MessageBubble(
         content = content,
         outgoingColor = accentColor,
-        callbacks = BubbleCallbacks.None,
+        callbacks = audio?.callbacks ?: BubbleCallbacks.None,
+        audioPlayback = audio?.playback,
         accessibilityLabel = rememberBubbleAccessibilityLabel(content),
     )
 }
