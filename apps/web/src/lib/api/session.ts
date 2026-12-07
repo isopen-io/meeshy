@@ -591,7 +591,21 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
    */
   let unwritten: string | null = null;
   const remember = (session: PersistedSession): void => {
-    unwritten = persist(storage, session) ? null : heldSessionKey(sessionOf(session));
+    if (persist(storage, session)) {
+      unwritten = null;
+      return;
+    }
+    unwritten = heldSessionKey(sessionOf(session));
+    /* L'ANCIENNE ENTRÉE PART : restée en place, elle ferait suivre à l'onglet,
+       au premier `storage` ou `pageshow`, le compte que l'utilisateur vient de
+       quitter — et mettre de côté ou changer de compte rangerait ce compte-là,
+       jamais celui de l'onglet (audit #19352, Q1 rouvert). Absente, l'entrée
+       laisse la session refusée tenir pour l'onglet. */
+    try {
+      storage.removeItem(STORAGE_KEY);
+    } catch {
+      /* Stockage verrouillé : rien de plus à retirer. */
+    }
   };
 
   /**

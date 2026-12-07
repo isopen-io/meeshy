@@ -23,6 +23,7 @@ describe('un SEUL onglet, revenu du cache de navigation après l’échéance', 
     const erased: string[] = [];
     const device = {
       storage,
+      now: () => now,
       cacheStorage: { keys: async () => [], delete: async () => true },
       indexedDb: null,
       publications: { clear: async (id: string) => void erased.push(id) },

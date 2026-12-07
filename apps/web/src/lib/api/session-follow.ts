@@ -39,11 +39,15 @@ function followedSession(current: SessionState, device: SessionState): SessionSt
  * donc pas d'entrée que l'autre n'a pas laissée : rien d'un compte déconnecté
  * ne revient sur l'appareil par lui.
  *
- * MAIS L'APPAREIL QUI NE TIENT PLUS AUCUN COMPTE, sans que le coffre en garde
- * la session, dit que ce compte a FINI (entrée échue purgée par un autre
- * onglet, 401 ailleurs) : l'onglet qui le quitte efface alors ce qu'il laisse
- * sur l'appareil, comme la fin d'une session refusée (audit #19352, F2). Un
- * compte mis de côté (session au coffre) reste intact.
+ * MAIS UN COMPTE NE S'EFFACE QUE SUR PREUVE DE FIN, jamais sur la seule
+ * absence d'entrée (audit #19352, F2 rouvert). Une entrée absente, illisible
+ * ou venue d'une autre origine d'API est aussi ce que laisse un compte mis de
+ * côté sans session gardée (« Ajouter un compte », case « Rester connecté »
+ * décochée) ou une reconnexion sur une autre origine : l'effacer rendrait le
+ * résultat dépendant du nombre d'onglets. La preuve que l'onglet peut lire
+ * lui-même : la session qu'il quitte est ÉCHUE à son horloge — l'entrée a pu
+ * être purgée par un autre onglet sans que personne n'efface ce que le compte
+ * laisse. Un refus du serveur, lui, s'efface par `endRevokedSession`.
  */
 export function followDeviceSession(store: SessionStoreApi, shelf: AccountCacheShelf, end: AccountEndDeps = {}): void {
   const state = store.getState();
@@ -55,7 +59,8 @@ export function followDeviceSession(store: SessionStoreApi, shelf: AccountCacheS
   const shelvedElsewhere = leaving !== null && shelf.list().includes(leaving);
   store.setState({ session: next });
   if (leaving !== null && !shelvedElsewhere) shelf.forget(leaving);
-  if (leaving !== null && heldAccountOf(device) === null && !accountIsSetAside(leaving, end)) {
+  const sessionExpired = current.status === 'authenticated' && current.expiresAt <= (end.now ?? Date.now)();
+  if (leaving !== null && sessionExpired && heldAccountOf(device) === null && !accountIsSetAside(leaving, end)) {
     const { origin: _origin, now: _now, ...purge } = end;
     forgetAccountCaches({ ...purge, userId: leaving });
   }

@@ -13,8 +13,9 @@ function fakeStorage(): SessionStorage & { readonly raw: Map<string, string> } {
   return { raw, getItem: (k) => raw.get(k) ?? null, setItem: (k, v) => void raw.set(k, v), removeItem: (k) => void raw.delete(k) };
 }
 
-const quietDevice = (storage: SessionStorage, erased: string[]) => ({
+const quietDevice = (storage: SessionStorage, erased: string[], now: () => number) => ({
   storage,
+  now,
   cacheStorage: { keys: async () => [], delete: async () => true },
   publications: { clear: async (id: string) => void erased.push(id) },
 });
@@ -28,7 +29,7 @@ describe('une session refusée dont l’entrée a déjà été purgée sans effa
     const unbind = bindDeviceFollow(tabA, {
       shelf: createAccountCacheShelf(storage),
       target: { addEventListener: () => undefined, removeEventListener: () => undefined },
-      purge: quietDevice(storage, []),
+      purge: quietDevice(storage, [], () => now),
     });
 
     now = T0 + 2 * 3600 * 1000;
@@ -37,7 +38,7 @@ describe('une session refusée dont l’entrée a déjà été purgée sans effa
     expect(storage.raw.has('meeshy.session')).toBe(false);
 
     const erased: string[] = [];
-    endRevokedSession(tabA, quietDevice(storage, erased));
+    endRevokedSession(tabA, quietDevice(storage, erased, () => now));
     unbind();
 
     expect(tabA.getState().session.status).toBe('anonymous');
