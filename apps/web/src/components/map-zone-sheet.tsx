@@ -41,10 +41,6 @@ export function MapZoneSheet({
           <p role="alert" className="text-body" style={{ color: 'var(--color-ink)' }}>
             {translateCircles(language, 'map.publications.failed')}
           </p>
-        ) : page.isSuccess ? (
-          <p className="text-body" style={{ color: 'var(--color-ink-muted)' }}>
-            {translateCircles(language, 'map.zone.empty')}
-          </p>
         ) : null}
       </div>
     </Sheet>

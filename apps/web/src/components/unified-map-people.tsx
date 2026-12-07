@@ -1,0 +1,186 @@
+import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
+import type { RelationLevel } from '@meeshy/shared/types/relation';
+
+import { askBatteryCharge, readOwnBattery } from '@/lib/api/battery-ask';
+import { createDirectConversation } from '@/lib/api/conversations';
+import { apiDeps } from '@/lib/api/deps';
+import { requestSharedLocation, type SharedLocation, type SharedLocationDeps, type SharedLocationRequestOutcome } from '@/lib/api/shared-locations';
+import { useBatteryBadge } from '@/lib/battery/use-battery';
+import { callActions } from '@/lib/calls/call-actions';
+import { startCallWithPerson } from '@/lib/calls/call-starter';
+import { primeTones } from '@/lib/calls/call-tones';
+import { translate } from '@/lib/i18n-catalog';
+import { translateCircles } from '@/lib/i18n-circles-catalog';
+import type { InterfaceLanguage } from '@/lib/interface-language';
+import type { GeoPoint } from '@/lib/map/slippy';
+import { cardOverflow, cardSignalsOpen, type CardOverflow } from '@/lib/map/unified-map-people';
+import { offeredPersonActions, resolveDistance, type RailDirection } from '@/lib/map/unified-map-rules';
+import { useListeningBand } from '@/lib/now-playing/listening-band';
+import { directionsHref } from '@/lib/shared-locations/position-card';
+import { bringStore } from '@/lib/bring/bring-live';
+import { href, navigate } from '@/routes/route-table';
+import { BringSendConfirm, usePersonBring } from '@/routes/user-profile-bring';
+
+import type { SharedLocationsMapTalkie } from './shared-locations-map-view';
+import { UnifiedMapPersonCard, type PersonCardHandlers, type PersonCardModel } from './unified-map-person-card';
+
+/**
+ * **LES PERSONNES DE LA CARTE, LEURS GESTES** (#22652) — ce que l'hôte de la carte unifiée confie à ce module : le
+ * modèle de chaque fiche (distance calculée sur l'appareil, actions et ⋯ ouverts par le cercle servi, signaux lus
+ * dans leurs caches tels que servis) et l'effet de chaque geste, avec les briques du profil (appel, direct, talkie,
+ * Bring, « Tu as la charge ? ») — jamais une seconde implémentation.
+ */
+
+const REQUEST_NOTICE = {
+  sent: 'map.request.sent',
+  'too-soon': 'map.request.tooSoon',
+  forbidden: 'map.request.forbidden',
+  offline: 'map.request.failed',
+  failed: 'map.request.failed',
+} as const satisfies Readonly<Record<SharedLocationRequestOutcome, string>>;
+
+export function requestNotice(language: InterfaceLanguage, outcome: SharedLocationRequestOutcome, name: string): string {
+  const key = REQUEST_NOTICE[outcome];
+  return key === 'map.request.sent' || key === 'map.request.tooSoon' ? translateCircles(language, key, { name }) : translateCircles(language, key);
+}
+
+/** La fiche d'une personne, avec ses signaux servis (batterie, écoute) — seulement ceux que son cercle ouvre. */
+export function usePersonCardModel({
+  language,
+  location,
+  name,
+  avatar,
+  circle,
+  me,
+  offline,
+  shareOffered,
+  ringRef = null,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly location: SharedLocation;
+  readonly name: string;
+  readonly avatar: string | undefined;
+  readonly circle: RelationLevel | undefined;
+  readonly me: GeoPoint | null;
+  readonly offline: boolean;
+  /** Le verdict servi de la paire ouvre le partage de MA position vers elle ; sans lui, rien n'est offert. */
+  readonly shareOffered: boolean;
+  /** Le contour servi de son avatar (#10946). */
+  readonly ringRef?: ServedProfileDecorItem | null;
+}): PersonCardModel {
+  const opens = cardSignalsOpen(circle);
+  const battery = useBatteryBadge(location.userId, language);
+  const listening = useListeningBand(location.userId, language);
+  return {
+    id: location.userId,
+    name,
+    avatar,
+    presence: undefined,
+    circle,
+    precision: location.precision,
+    updatedAt: location.updatedAt,
+    expiresAt: location.expiresAt,
+    motion: location.motion,
+    distance: resolveDistance({ from: me, to: location, precision: location.precision }),
+    actions: offeredPersonActions({ circle, offline, bringAvailable: true }),
+    overflow: cardOverflow({ circle, offline, sharesMineByDefault: !shareOffered, canAskExtend: true }),
+    battery: opens.battery ? battery : undefined,
+    listening: opens.listening ? listening : undefined,
+    ringRef,
+  };
+}
+
+/** Le Bring d'une personne : la confirmation d'abord, puis l'envoi ; son issue se dit, le hook du profil la tient. */
+export function UnifiedMapBringFlow({ language, personId, name, onNotice, onDone }: { readonly language: InterfaceLanguage; readonly personId: string; readonly name: string; readonly onNotice: (text: string) => void; readonly onDone: () => void }) {
+  const bring = usePersonBring({ language, personId, name, offered: true, onNotice, store: bringStore, deps: apiDeps });
+  return (
+    <BringSendConfirm
+      language={language}
+      name={name}
+      onConfirm={() => {
+        void bring.send().then(onDone);
+      }}
+      onCancel={onDone}
+    />
+  );
+}
+
+/** Les gestes d'une fiche : chacun emprunte la brique du profil qui le fait déjà. */
+export function cardHandlers({
+  language,
+  location,
+  name,
+  avatar,
+  deps,
+  talkie,
+  announce,
+  onBring,
+  onShareMine,
+  onAuthorizeLocation,
+  onStep,
+  onDismiss,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly location: SharedLocation;
+  readonly name: string;
+  readonly avatar: string | undefined;
+  readonly deps: SharedLocationDeps;
+  readonly talkie: SharedLocationsMapTalkie | undefined;
+  readonly announce: (text: string) => void;
+  readonly onBring: () => void;
+  readonly onShareMine: () => void;
+  readonly onAuthorizeLocation: () => void;
+  readonly onStep: (direction: RailDirection) => void;
+  readonly onDismiss: () => void;
+}): PersonCardHandlers {
+  const userId = location.userId;
+  const overflow = (item: CardOverflow): void => {
+    if (item === 'directions') {
+      window.open(directionsHref(location), '_blank', 'noopener');
+      return;
+    }
+    if (item === 'shareMine') return onShareMine();
+    if (item === 'askExtend') {
+      void requestSharedLocation({ deps, userId, kind: 'extend' }).then((outcome) => announce(requestNotice(language, outcome, name)));
+      return;
+    }
+    void readOwnBattery()
+      .then((own) => askBatteryCharge({ deps: apiDeps, socket: null, userId, own }))
+      .then((outcome) => announce(outcome === 'sent' ? translateCircles(language, 'map.battery.sent', { name }) : translateCircles(language, 'map.battery.failed')));
+  };
+  const offered = talkie !== undefined && (talkie.offers?.(userId) ?? true);
+  return {
+    onCall: () => {
+      void startCallWithPerson({
+        person: { id: userId, name, avatar: avatar ?? null },
+        media: 'audio',
+        prime: primeTones,
+        openDirect: async (participantId) => {
+          const opened = await createDirectConversation(apiDeps, participantId);
+          return opened.ok ? { ok: true, data: { id: opened.data.id } } : opened;
+        },
+        start: callActions.start,
+      }).then((outcome) => {
+        if (!outcome.ok) announce(translate(language, 'keypad.call.failed'));
+      });
+    },
+    onWrite: () => {
+      void createDirectConversation(apiDeps, userId).then((result) => {
+        if (result.ok) navigate(href('thread', { conversation: result.data.id }));
+        else announce(translate(language, 'discover.announce.messageFailed'));
+      });
+    },
+    talkie: offered ? { press: () => talkie.press(userId, 'talkie'), release: () => talkie.release() } : undefined,
+    onBring,
+    onOverflow: overflow,
+    onAuthorizeLocation,
+    onStep,
+    onDismiss,
+  };
+}
+
+/** Une fiche montée dans la rangée : son modèle lit les signaux servis de SA personne. */
+export function UnifiedMapHostedCard({ now, handlers, ...input }: Parameters<typeof usePersonCardModel>[0] & { readonly now: number; readonly handlers: PersonCardHandlers }) {
+  const model = usePersonCardModel(input);
+  return <UnifiedMapPersonCard language={input.language} model={model} now={now} handlers={handlers} />;
+}
