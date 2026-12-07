@@ -79,8 +79,32 @@ class MeeshyGlassToneTest {
     }
 
     @Test
-    fun `avant l'API 31 un verre de ton reste dessine - seul le flou manque`() {
-        assertThat(material(MeeshyGlassTone.Deep, GlassRendering.Opaque, reduceTransparency = false)).isEqualTo(MeeshyGlassMaterial.Drawn)
+    fun `avant l'API 31 tout verre est plein - sans flou, un voile laisse lire ce qu'il recouvre (#22558)`() {
+        MeeshyGlassTone.entries.forEach { tone ->
+            assertWithMessage("$tone").that(material(tone, GlassRendering.Opaque, reduceTransparency = false))
+                .isEqualTo(MeeshyGlassMaterial.Opaque)
+        }
+    }
+
+    @Test
+    fun `sans flou, une surface dont l'hote ne declare aucun ton prend celui du theme (#22558)`() {
+        assertThat(defaultGlassTone(sdkInt = 28)).isEqualTo(MeeshyGlassTone.Theme)
+        assertThat(defaultGlassTone(sdkInt = 30)).isEqualTo(MeeshyGlassTone.Theme)
+    }
+
+    @Test
+    fun `avec le flou, le ton par defaut reste le verre sombre, comme iOS`() {
+        assertThat(defaultGlassTone(sdkInt = 31)).isEqualTo(MeeshyGlassTone.Deep)
+        assertThat(defaultGlassTone(sdkInt = 35)).isEqualTo(MeeshyGlassTone.Deep)
+    }
+
+    @Test
+    fun `un verre plein ne laisse passer ni le contenu ni son ombre (#22558)`() {
+        MeeshyGlassTone.entries.forEach { tone ->
+            val opaque = recipe(tone, material = MeeshyGlassMaterial.Opaque)
+            assertWithMessage("$tone").that(opaque.fillOpacity).isEqualTo(1f)
+            assertWithMessage("$tone").that(opaque.blursBackdrop).isFalse()
+        }
     }
 
     @Test
@@ -338,7 +362,7 @@ class MeeshyGlassToneTest {
     }
 
     private fun material(tone: MeeshyGlassTone, rendering: GlassRendering, reduceTransparency: Boolean): MeeshyGlassMaterial =
-        MeeshyGlassMaterial.resolve(tone = tone, rendering = rendering, reduceTransparency = reduceTransparency)
+        MeeshyGlassMaterial.resolve(rendering = rendering, reduceTransparency = reduceTransparency)
 
     private fun recipe(
         tone: MeeshyGlassTone,
