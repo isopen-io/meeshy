@@ -141,6 +141,16 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         val heroExpansion = remember(actionTarget.messageId) {
             FlatRowExpansion(isExpanded = actionTarget.messageId in host.expandedLongMessages) {}
         }
+        val beginSelectionOnTarget = {
+            // Un lecteur sans interface de sélection (Résumé, Rivière) rend la main au Script.
+            host.readingMode?.let { reading ->
+                MessageSelectionHost.landing(reading.state.mode)?.let { landing ->
+                    reading.select(landing)
+                    actions.scrollToMessage(actionTarget.messageId)
+                }
+            }
+            actions.beginSelection(actionTarget.messageId)
+        }
         MessageActionsSheet(
             bubble = actionTarget,
             sourceFrame = bubbleFrames[actionTarget.messageId],
@@ -175,7 +185,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             onDeleteForEveryone = { actions.deleteForEveryone(actionTarget.messageId) },
             onDeleteForMe = { actions.deleteForMe(actionTarget.messageId) },
             onReply = { actions.startReply(actionTarget.messageId) },
-            onForward = { actions.openForward(actionTarget.messageId) },
+            // iOS (#4021, #22594) : Transférer ARME la sélection sur ce message ; la barre de sélection transfère.
+            onForward = beginSelectionOnTarget,
             onPin = { actions.togglePin(actionTarget.messageId) },
             onStar = { actions.toggleStar(actionTarget.messageId) },
             onToggleOriginal = { actions.toggleShowOriginal(actionTarget.messageId) },
@@ -191,16 +202,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             onMap = { localRoute.open(MessageDetailRoute.Map(actionTarget.messageId)) },
             onPollResults = { polls?.openResults(actionTarget.messageId) },
             onExportCard = { exportMessageId = actionTarget.messageId },
-            onSelect = {
-                // Un lecteur sans interface de sélection (Résumé, Rivière) rend la main au Script.
-                host.readingMode?.let { reading ->
-                    MessageSelectionHost.landing(reading.state.mode)?.let { landing ->
-                        reading.select(landing)
-                        actions.scrollToMessage(actionTarget.messageId)
-                    }
-                }
-                actions.beginSelection(actionTarget.messageId)
-            },
+            onSelect = beginSelectionOnTarget,
             canWrite = state.viewerMayWrite,
             hasThread = ReplyThreads.of(state.messages.map { ReplyLink(it.messageId, it.replyToId, it.isDeleted) })
                 .threadFor(actionTarget.messageId) != null,

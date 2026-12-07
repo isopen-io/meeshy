@@ -11,6 +11,8 @@ import androidx.annotation.StringRes
 import android.widget.Toast
 import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.feedback.HapticKind
+import me.meeshy.sdk.model.MediaSaveOutcome
 import me.meeshy.sdk.model.MimeTypeResolver
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import me.meeshy.ui.component.bubble.BubbleContent
@@ -30,12 +32,18 @@ internal val BubbleContent.onlyGallerySource: GallerySource?
         return GallerySource(url, MimeTypeResolver.resolve(null, video.name ?: url))
     }
 
-/** Ce qu'« Enregistrer » dit une fois fini (iOS `MediaSaveFlowHost`) : le toast du kit, succès ou erreur, jamais un toast système. */
-internal data class SaveMediaFeedback(@StringRes val message: Int, val kind: FeedbackToastKind) {
+/**
+ * Ce qu'« Enregistrer » dit une fois fini (iOS `MediaSaveFlowHost`, #22596) : enregistré, déjà dans la galerie, ou
+ * l'erreur — le toast du kit et son haptique, jamais un toast système.
+ */
+internal data class SaveMediaFeedback(@StringRes val message: Int, val kind: FeedbackToastKind, val haptic: HapticKind) {
     companion object {
-        fun of(saved: Boolean): SaveMediaFeedback =
-            if (saved) SaveMediaFeedback(R.string.image_saved_to_gallery, FeedbackToastKind.SUCCESS)
-            else SaveMediaFeedback(R.string.image_save_failed, FeedbackToastKind.ERROR)
+        fun of(outcome: MediaSaveOutcome): SaveMediaFeedback = when (outcome) {
+            MediaSaveOutcome.SAVED -> SaveMediaFeedback(R.string.image_saved_to_gallery, FeedbackToastKind.SUCCESS, HapticKind.SUCCESS)
+            MediaSaveOutcome.ALREADY_PRESENT ->
+                SaveMediaFeedback(R.string.image_already_in_gallery, FeedbackToastKind.SUCCESS, HapticKind.LIGHT)
+            MediaSaveOutcome.FAILED -> SaveMediaFeedback(R.string.image_save_failed, FeedbackToastKind.ERROR, HapticKind.ERROR)
+        }
     }
 }
 
@@ -57,17 +65,21 @@ internal fun rememberSaveToGallery(): (GallerySource?) -> Unit {
     val toasts = LocalFeedbackToastCenter.current
     val haptics = rememberMeeshyHaptics()
     return remember(context, scope, toasts, haptics) {
-        val announce = { saved: Boolean ->
-            val feedback = SaveMediaFeedback.of(saved)
-            if (saved) haptics.success() else haptics.error()
+        val announce = { outcome: MediaSaveOutcome ->
+            val feedback = SaveMediaFeedback.of(outcome)
+            when (feedback.haptic) {
+                HapticKind.SUCCESS -> haptics.success()
+                HapticKind.ERROR -> haptics.error()
+                else -> haptics.light()
+            }
             val message = context.getString(feedback.message)
             if (toasts != null) toasts.show(message, feedback.kind) else Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
         { source ->
             if (source == null || !GalleryImageSaver.isSupported) {
-                announce(false)
+                announce(MediaSaveOutcome.FAILED)
             } else {
-                scope.launch { announce(GalleryImageSaver.save(context, source.url, source.mimeHint).isSuccess) }
+                scope.launch { announce(GalleryImageSaver.saveOutcome(context, source.url, source.mimeHint)) }
             }
         }
     }

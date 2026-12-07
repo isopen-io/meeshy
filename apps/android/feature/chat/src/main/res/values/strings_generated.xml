@@ -597,6 +597,9 @@
     <string name="message_detail_views_read_empty">No one has read this message</string>
     <string name="message_detail_views_sent">Sent</string>
     <string name="message_menu_more">More…</string>
+    <string name="message_more_section_actions">Actions</string>
+    <string name="message_more_section_info">Info &amp; Prism</string>
+    <string name="message_more_section_moderation">Moderation</string>
     <string name="message_translation_e2ee_serverRefused">End-to-end encrypted: translated on your device, never by the server.</string>
     <string name="participant_profile_capabilities">In this conversation</string>
     <string name="participant_profile_entry_link_expires">Expires on</string>

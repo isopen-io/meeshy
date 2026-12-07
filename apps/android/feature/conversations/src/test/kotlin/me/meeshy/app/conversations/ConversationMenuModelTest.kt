@@ -192,7 +192,7 @@ class ConversationMenuModelTest {
             ConversationMenuSection.MORE,
             ConversationMenuSection.DEPARTURE,
         ).inOrder()
-        assertThat(model.departure).containsExactly(LEAVE, HIDE).inOrder()
+        assertThat(model.departure.take(2)).containsExactly(LEAVE, HIDE).inOrder()
         assertThat(model.departure.all { it.isDestructive }).isTrue()
     }
 
@@ -239,24 +239,31 @@ class ConversationMenuModelTest {
     }
 
     @Test
-    fun `the root keeps details, profile, members, the draft and the departures, the rare rests behind Plus`() {
-        val model = menu(
-            conversation(role = "moderator"), hasDraft = true, isCreator = true,
+    fun `organize holds reading mode, rename, members, favorite and move as on iOS, then tags and the draft`() {
+        val model = ConversationMenuModel.make(
+            ConversationMenuInput(
+                capabilities = ConversationRowMenuCapabilities.make(conversation(role = "moderator"), user()),
+                isPinned = false, isMuted = false, mentionsOnly = false, hasUnread = false, hasDraft = true,
+                isLocked = false, isArchived = false, isPeerBlocked = null, isCreator = true,
+                destinations = allDestinations, offersReadingModes = true,
+            ),
         )
 
-        assertThat(model.organize).containsExactly(VIEW_PROFILE, MANAGE_MEMBERS, DISCARD_DRAFT).inOrder()
-        assertThat(model.more).containsAtLeast(RENAME, FAVORITE, TAGS, MOVE, MENTIONS_ONLY, INVITE)
-        assertThat(model.organize + model.reach).containsNoneOf(RENAME, FAVORITE, TAGS, MOVE, MENTIONS_ONLY, ALL_NOTIFICATIONS)
+        assertThat(model.reach).containsExactly(DETAILS, VIEW_PROFILE).inOrder()
+        assertThat(model.organize)
+            .containsExactly(READING_MODE, RENAME, MANAGE_MEMBERS, FAVORITE, MOVE, TAGS, DISCARD_DRAFT).inOrder()
+        assertThat(model.more).containsNoneOf(READING_MODE, RENAME, FAVORITE, MOVE, TAGS)
+        assertThat(model.more).containsAtLeast(MENTIONS_ONLY, INVITE)
     }
 
     @Test
-    fun `the rare red departures rest behind More, still reachable, while Leave and Hide stay on the root`() {
+    fun `make obsolete and delete for everyone leave with the departures, last, as iOS obsolete does`() {
         val model = menu(conversation(role = "creator"), isCreator = true)
 
-        assertThat(model.more).contains(DELETE_FOR_ALL)
-        assertThat(model.departure).containsNoneOf(DELETE_FOR_ALL, MAKE_OBSOLETE)
-        assertThat(model.entries).contains(DELETE_FOR_ALL)
-        assertThat(model.more.filter { it.isDestructive }).contains(DELETE_FOR_ALL)
+        assertThat(model.more).containsNoneOf(DELETE_FOR_ALL, MAKE_OBSOLETE)
+        assertThat(model.departure.first()).isEqualTo(LEAVE)
+        assertThat(model.departure).contains(DELETE_FOR_ALL)
+        assertThat(model.departure.all { it.isDestructive }).isTrue()
     }
 
     @Test

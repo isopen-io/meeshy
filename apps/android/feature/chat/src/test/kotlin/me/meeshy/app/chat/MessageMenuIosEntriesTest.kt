@@ -50,9 +50,10 @@ class MessageMenuIosEntriesTest {
         hosted: Set<MessageAction> = allHosted,
         hasThread: Boolean = false,
         conversationIsEndToEnd: Boolean = false,
+        canWrite: Boolean = true,
     ) = MessageActionMenu.actions(
         bubble.actionContext(
-            canWrite = true,
+            canWrite = canWrite,
             pinAction = PinAction.Pin,
             hostedEntries = hosted,
             hasThread = hasThread,
@@ -83,7 +84,26 @@ class MessageMenuIosEntriesTest {
             MessageAction.Reactions,
             MessageAction.Report,
         ).inOrder()
-        assertThat(actions).containsNoneOf(MessageAction.OpenLink, MessageAction.SaveMedia, MessageAction.Transcription, MessageAction.Thread)
+        assertThat(actions).containsNoneOf(MessageAction.OpenLink, MessageAction.SaveMedia, MessageAction.Transcription)
+    }
+
+    @Test
+    fun a_writer_starts_a_discussion_on_a_message_without_replies_as_ios() {
+        val actions = menu(bubble(), hasThread = false)
+        val forward = actions.indexOf(MessageAction.Forward)
+        assertThat(actions[forward + 1]).isEqualTo(MessageAction.Thread)
+    }
+
+    @Test
+    fun a_reader_who_cannot_write_reads_an_existing_discussion_but_cannot_open_an_empty_one() {
+        assertThat(menu(bubble(), hasThread = false, canWrite = false)).doesNotContain(MessageAction.Thread)
+        assertThat(menu(bubble(), hasThread = true, canWrite = false)).contains(MessageAction.Thread)
+    }
+
+    @Test
+    fun a_view_once_or_deleted_message_opens_no_discussion() {
+        assertThat(menu(bubble(images = listOf(photo), isViewOnce = true))).doesNotContain(MessageAction.Thread)
+        assertThat(menu(bubble(isDeleted = true))).doesNotContain(MessageAction.Thread)
     }
 
     @Test

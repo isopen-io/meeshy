@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
@@ -127,7 +128,9 @@ fun ConversationListScreen(
         }
     }
 
+    val peekPresence = remember { LongPressPeekPresence() }
     MeeshyBackground {
+    CompositionLocalProvider(LocalLongPressPeekPresence provides peekPresence) {
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -144,6 +147,7 @@ fun ConversationListScreen(
             )
         },
         bottomBar = {
+            ConcealedUnderLongPressPeek {
             ConversationSearchDock(
                 visible = searchBarVisible,
                 isFocused = searchFocused,
@@ -164,6 +168,7 @@ fun ConversationListScreen(
                     onDashboard = onDashboard,
                     onGlobalSearch = onGlobalSearch,
                 )
+            }
             }
         },
     ) { padding ->
@@ -201,6 +206,7 @@ fun ConversationListScreen(
                 )
             }
         }
+    }
     }
     state.lockPrompt?.let { prompt ->
         val name = state.conversations.firstOrNull { it.id == prompt.conversationId }

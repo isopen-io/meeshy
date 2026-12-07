@@ -33,6 +33,7 @@
     <string name="chat_search_next">Próximo resultado</string>
     <string name="chat_search_no_results">Sem resultados</string>
     <string name="image_saved_to_gallery">Guardado na galeria</string>
+    <string name="image_already_in_gallery">Já está na galeria</string>
     <string name="image_save_failed">Falha ao guardar na galeria</string>
     <string name="chat_clipboard_remove">Remover conteúdo da área de transferência</string>
 

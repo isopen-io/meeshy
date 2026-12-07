@@ -604,6 +604,9 @@
     <string name="message_detail_views_read_empty">Nessuno ha letto questo messaggio</string>
     <string name="message_detail_views_sent">Inviato</string>
     <string name="message_menu_more">Altro…</string>
+    <string name="message_more_section_actions">Azioni</string>
+    <string name="message_more_section_info">Info e Prisma</string>
+    <string name="message_more_section_moderation">Moderazione</string>
     <string name="message_translation_e2ee_serverRefused">Crittografata end-to-end: tradotta sul tuo dispositivo, mai dal server.</string>
     <string name="participant_profile_capabilities">In questa conversazione</string>
     <string name="participant_profile_entry_link_expires">Scade il</string>

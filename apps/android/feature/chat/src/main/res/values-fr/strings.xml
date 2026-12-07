@@ -33,6 +33,7 @@
     <string name="chat_search_next">Résultat suivant</string>
     <string name="chat_search_no_results">Aucun résultat</string>
     <string name="image_saved_to_gallery">Enregistré dans la galerie</string>
+    <string name="image_already_in_gallery">Déjà dans la galerie</string>
     <string name="image_save_failed">Échec de l’enregistrement</string>
     <string name="chat_clipboard_remove">Retirer le contenu du presse-papier</string>
 

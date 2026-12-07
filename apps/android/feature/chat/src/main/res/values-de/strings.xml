@@ -5,4 +5,5 @@
     <string name="viewer_text_show_source">Quelltext anzeigen</string>
     <string name="viewer_text_show_rendered">Darstellung anzeigen</string>
     <string name="report_message_sent">Meldung gesendet</string>
+    <string name="image_already_in_gallery">Bereits in der Galerie</string>
 </resources>

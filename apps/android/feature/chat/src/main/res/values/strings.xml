@@ -33,6 +33,7 @@
     <string name="chat_search_next">Next match</string>
     <string name="chat_search_no_results">No matches</string>
     <string name="image_saved_to_gallery">Saved to gallery</string>
+    <string name="image_already_in_gallery">Already in your gallery</string>
     <string name="image_save_failed">Couldn’t save to gallery</string>
     <string name="chat_clipboard_remove">Remove clipboard content</string>
 

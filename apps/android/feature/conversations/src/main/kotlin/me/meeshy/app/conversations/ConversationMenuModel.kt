@@ -9,11 +9,11 @@ internal enum class ConversationMenuHaptic { LIGHT, MEDIUM, HEAVY }
 internal enum class ConversationMenuSection {
     /** Épingler · Silence · Lu : la tête compacte, trois tuiles. */
     HEADER,
-    /** Ouvrir la conversation autrement : ses détails, en tête de la liste (#17244). */
+    /** Ouvrir la conversation autrement : ses détails, en tête de la liste (#17244), puis le profil du pair. */
     REACH,
-    /** Ce qui s'atteint d'un geste : profil, membres, brouillon (#17697, règle 6). */
+    /** La regarder et la ranger, comme iOS (#22595) : mode de lecture, renommer, membres, favori, déplacer. */
     ORGANIZE,
-    /** « Plus » : le rare, rangé derrière un panneau ; chaque entrée reste atteignable (#17697). */
+    /** « Plus d'options » : notifications, invitation, verrou, archive, blocage, signalement, console. */
     MORE,
     /** Ce qui la retire, en dernier. */
     DEPARTURE;
@@ -102,9 +102,10 @@ internal data class ConversationMenuInput(
 
 /**
  * LE menu d'une rangée, calculé une fois depuis [ConversationRowMenuCapabilities] : le composable
- * ne porte aucune condition, il parcourt [groups] dans l'ordre. Miroir de `ConversationMenuCatalog.make`,
- * dont il DIVERGE depuis l'épure (#17697, règle 6) : Renommer, Favori, Tags, Déplacer, Mentions seulement
- * Mode de lecture, Supprimer pour tous et Rendre obsolète sont rangés derrière « Plus » ; l'iOS les garde à la racine tant que son lot n'a pas suivi.
+ * ne porte aucune condition, il parcourt [groups] dans l'ordre. Miroir de `ConversationMenuCatalog.make` (#22595) :
+ * Mode de lecture, Renommer, Membres, Favori et Déplacer dans « Organiser », Rendre obsolète avec les départs.
+ * Ce qu'Android porte en plus se range à côté de son voisin iOS : le profil près des détails, les étiquettes et le
+ * brouillon après Déplacer, « Mentions seulement » dans « Plus », « Supprimer pour tous » parmi les départs.
  */
 internal data class ConversationMenuModel(
     val header: List<ConversationMenuEntry>,
@@ -139,18 +140,18 @@ internal data class ConversationMenuModel(
                 ),
                 reach = offered(
                     ConversationMenuEntry.DETAILS to dest.details,
+                    ConversationMenuEntry.VIEW_PROFILE to dest.profile,
                 ),
                 organize = offered(
-                    ConversationMenuEntry.VIEW_PROFILE to dest.profile,
+                    ConversationMenuEntry.READING_MODE to input.offersReadingModes,
+                    ConversationMenuEntry.RENAME to law.rename,
                     ConversationMenuEntry.MANAGE_MEMBERS to (dest.manageMembers && law.offersManageMembers(input.isLocked)),
+                    ConversationMenuEntry.FAVORITE to true,
+                    ConversationMenuEntry.MOVE to true,
+                    ConversationMenuEntry.TAGS to true,
                     ConversationMenuEntry.DISCARD_DRAFT to input.hasDraft,
                 ),
                 more = offered(
-                    ConversationMenuEntry.READING_MODE to input.offersReadingModes,
-                    ConversationMenuEntry.RENAME to law.rename,
-                    ConversationMenuEntry.FAVORITE to true,
-                    ConversationMenuEntry.TAGS to true,
-                    ConversationMenuEntry.MOVE to true,
                     (if (input.mentionsOnly) ConversationMenuEntry.ALL_NOTIFICATIONS else ConversationMenuEntry.MENTIONS_ONLY) to !input.isMuted,
                     ConversationMenuEntry.INVITE to law.invite,
                     (if (input.isLocked) ConversationMenuEntry.UNLOCK else ConversationMenuEntry.LOCK) to true,
@@ -160,13 +161,13 @@ internal data class ConversationMenuModel(
                         (input.isPeerBlocked != null),
                     ConversationMenuEntry.REPORT to law.report,
                     ConversationMenuEntry.ADMIN_OPEN to (law.adminOpen && dest.admin),
-                    ConversationMenuEntry.DELETE_FOR_ALL to (input.isCreator && law.deleteForAll),
-                    ConversationMenuEntry.MAKE_OBSOLETE to law.obsolete,
                 ),
                 departure = offered(
                     ConversationMenuEntry.LEAVE to law.leave,
                     ConversationMenuEntry.DELETE to (law.removal == ConversationRowMenuCapabilities.Removal.DELETE),
                     ConversationMenuEntry.HIDE to (law.removal == ConversationRowMenuCapabilities.Removal.HIDE),
+                    ConversationMenuEntry.DELETE_FOR_ALL to (input.isCreator && law.deleteForAll),
+                    ConversationMenuEntry.MAKE_OBSOLETE to law.obsolete,
                 ),
             )
         }

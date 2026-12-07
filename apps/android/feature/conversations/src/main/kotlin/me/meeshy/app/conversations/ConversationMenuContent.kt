@@ -88,8 +88,8 @@ internal data class ConversationMenuPanelState(
 
 /**
  * Le menu d'une rangée, DESSINÉ depuis [ConversationMenuModel] : aucune condition de visibilité ici,
- * le composable parcourt les groupes du modèle. Racine -> Plus -> Favori / Déplacer vers / Mode de lecture en
- * panneaux, haptique jouée par entrée avant son geste, entrées destructives en rouge.
+ * le composable parcourt les groupes du modèle. Racine -> Plus, et Racine -> Favori / Déplacer vers / Mode de lecture
+ * (« Organiser », comme iOS) en panneaux, haptique jouée par entrée avant son geste, entrées destructives en rouge.
  */
 @Composable
 internal fun ConversationMenuContent(
@@ -139,20 +139,20 @@ internal fun ConversationMenuContent(
             MenuPanel.FAVORITE -> FavoritePanel(
                 currentReaction = panelState.currentReaction,
                 accent = accent,
-                onBack = { panel = MenuPanel.MORE },
+                onBack = { panel = MenuPanel.ROOT },
                 onSet = { emoji -> haptics.light(); onSetReaction(emoji) },
                 modifier = Modifier,
             )
             MenuPanel.READING_MODE -> ReadingModePanel(
                 entries = panelState.readingModes,
                 accent = accent,
-                onBack = { panel = MenuPanel.MORE },
+                onBack = { panel = MenuPanel.ROOT },
                 onChoose = { choice -> haptics.light(); onSelectReadingMode(choice) },
                 modifier = Modifier,
             )
             MenuPanel.MOVE -> MovePanel(
                 panelState = panelState,
-                onBack = { panel = MenuPanel.MORE },
+                onBack = { panel = MenuPanel.ROOT },
                 onMove = { target -> haptics.light(); onMove(target) },
                 onCreate = { name -> haptics.light(); onCreateCategory(name) },
                 modifier = Modifier,

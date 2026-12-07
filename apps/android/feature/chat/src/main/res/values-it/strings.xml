@@ -5,4 +5,5 @@
     <string name="viewer_text_show_source">Mostra il sorgente</string>
     <string name="viewer_text_show_rendered">Mostra il risultato</string>
     <string name="report_message_sent">Segnalazione inviata</string>
+    <string name="image_already_in_gallery">Già nella galleria</string>
 </resources>

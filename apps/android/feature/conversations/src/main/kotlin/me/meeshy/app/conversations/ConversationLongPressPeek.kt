@@ -124,6 +124,7 @@ internal fun ConversationLongPressPeek(
     val appear = remember { Animatable(if (reduceMotion) 1f else 0f) }
     LaunchedEffect(Unit) { if (!reduceMotion) appear.animateTo(1f, MeeshyMotion.previewMorph()) }
     val pullDown = rememberPeekPullDown(onDismiss, reduceMotion)
+    AnnounceLongPressPeek()
 
     Dialog(
         onDismissRequest = onDismiss,

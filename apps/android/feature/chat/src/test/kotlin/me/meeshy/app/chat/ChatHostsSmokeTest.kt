@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import com.google.common.truth.Truth.assertThat
@@ -30,7 +31,10 @@ class ChatHostsSmokeTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun noopActions() = ChatHostActions(
+    private fun noopActions(
+        beginSelection: (String) -> Unit = {},
+        openForward: (String) -> Unit = { _ -> },
+    ) = ChatHostActions(
         refreshActiveCall = { },
         onScrollHandled = { },
         loadOlder = { },
@@ -81,7 +85,7 @@ class ChatHostsSmokeTest {
         startEdit = { _ -> },
         deleteForEveryone = { _ -> },
         deleteForMe = { _ -> },
-        openForward = { _ -> },
+        openForward = openForward,
         togglePin = { _ -> },
         toggleStar = { _ -> },
         toggleShowOriginal = { _ -> },
@@ -113,14 +117,18 @@ class ChatHostsSmokeTest {
         onReplyThreadReplyTap = { _ -> },
         closeForward = { },
         onForwardQueryChange = { _ -> },
+        beginSelection = beginSelection,
     )
 
-    private fun host(state: ChatUiState = ChatUiState(conversationTitle = "Équipe")) = ChatHostContext(
+    private fun host(
+        state: ChatUiState = ChatUiState(conversationTitle = "Équipe"),
+        actions: ChatHostActions = noopActions(),
+    ) = ChatHostContext(
         state = state,
         composerText = kotlinx.coroutines.flow.MutableStateFlow(ComposerTextState()),
         pending = PendingAttachmentsState(),
         accentColor = MeeshyPalette.Indigo500,
-        actions = noopActions(),
+        actions = actions,
         navigation = ChatNavigationActions(
             onBack = {},
             onStartCall = { _, _ -> },
@@ -137,6 +145,26 @@ class ChatHostsSmokeTest {
         compose.setContent { MeeshyTheme(darkTheme = false) { ChatHeaderHost(host()) } }
         // Replié (par défaut, comme iOS), l'en-tête ne montre pas le nom : l'avatar le porte.
         compose.onNodeWithContentDescription("Équipe", substring = true).assertExists()
+    }
+
+    @Test
+    fun `forward from a message menu begins the selection on it, as iOS, instead of opening the picker`() {
+        val selected = mutableListOf<String>()
+        val forwarded = mutableListOf<String>()
+        val id = "665f1c2ab3e4d5f6a7b8c9d0"
+        val message = me.meeshy.ui.component.bubble.BubbleContent(
+            messageId = id, text = "Salut", isOutgoing = false, isTranslated = false, originalText = null,
+            senderName = "Ana", showSenderName = false, isEdited = false, isDeleted = false, createdAtIso = null,
+        )
+        val state = ChatUiState(conversationTitle = "Équipe", messages = listOf(message), actionMessageId = id)
+        val actions = noopActions(beginSelection = { selected += it }, openForward = { forwarded += it })
+        compose.setContent { MeeshyTheme(darkTheme = false) { Column { ChatSheetsHost(host(state, actions)) } } }
+
+        compose.onNodeWithText("More…").performClick()
+        compose.onNodeWithText("Forward").performClick()
+
+        assertThat(selected).containsExactly(id)
+        assertThat(forwarded).isEmpty()
     }
 
     @Test

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "message-more.section.actions", "androidName": "message_more_section_actions", "status": "adopted" },
+        { "catalog": "app", "iosKey": "message-more.section.info", "androidName": "message_more_section_info", "status": "adopted" },
+        { "catalog": "app", "iosKey": "message-more.section.moderation", "androidName": "message_more_section_moderation", "status": "adopted" }
+      ]
+    }
+  }
+}

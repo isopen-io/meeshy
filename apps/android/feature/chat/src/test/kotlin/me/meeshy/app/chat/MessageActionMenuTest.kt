@@ -254,8 +254,7 @@ class MessageActionMenuTest {
 
     @Test
     fun an_own_message_never_offers_report() {
-        // Divergence from iOS (which appends `.report` unconditionally): reporting your own
-        // message to moderators is meaningless — Android hides it, like WhatsApp/Telegram.
+        // #22592 — as iOS: `MessageActionPolicy` reports only someone else's message (`!context.isMine`).
         val actions = MessageActionMenu.actions(
             ctx(isOutgoing = true, canEdit = true, canDeleteForEveryone = true),
         )
@@ -415,8 +414,8 @@ class MessageActionMenuTest {
             MessageAction.Star,
             MessageAction.DeleteForMe,
             MessageAction.Views,
-            MessageAction.History,
             MessageAction.Sentiment,
+            MessageAction.History,
             MessageAction.Report,
         ).inOrder()
     }
@@ -461,7 +460,7 @@ class MessageActionMenuTest {
             ctx(isFailed = true, isOutgoing = true, isEdited = true, hostedEntries = allHosted)).forEach {
             val actions = MessageActionMenu.actions(it)
             assertThat(actions).containsAtLeast(
-                MessageAction.Select, MessageAction.Views, MessageAction.History, MessageAction.Sentiment,
+                MessageAction.Select, MessageAction.Views, MessageAction.Sentiment, MessageAction.History,
             )
             assertThat(actions).doesNotContain(MessageAction.Report)
         }

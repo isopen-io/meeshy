@@ -33,6 +33,7 @@
     <string name="chat_search_next">Resultado siguiente</string>
     <string name="chat_search_no_results">Sin resultados</string>
     <string name="image_saved_to_gallery">Guardado en la galería</string>
+    <string name="image_already_in_gallery">Ya está en la galería</string>
     <string name="image_save_failed">No se pudo guardar en la galería</string>
     <string name="chat_clipboard_remove">Quitar el contenido del portapapeles</string>
 

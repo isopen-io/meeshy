@@ -175,4 +175,18 @@ class MessageOverlayMenuTest {
         compose.onNodeWithText(context.getString(ChatR.string.chat_action_reply)).performClick()
         assertThat(events.replied).isEqualTo(1)
     }
+
+    @Test
+    fun `plus ouvre le menu complet en sections, la moderation en dernier, comme MessageMoreSheet`() {
+        show()
+        compose.onNodeWithText(context.getString(ChatR.string.message_menu_more)).performClick()
+
+        val actions = compose.onNodeWithText(context.getString(ChatR.string.message_more_section_actions)).getBoundsInRoot()
+        val moderation = compose.onNodeWithText(context.getString(ChatR.string.message_more_section_moderation)).getBoundsInRoot()
+        val report = compose.onNodeWithText(context.getString(ChatR.string.chat_action_report)).getBoundsInRoot()
+        val reply = compose.onNodeWithText(context.getString(ChatR.string.chat_action_reply)).getBoundsInRoot()
+        assertThat(actions.bottom.value).isAtMost(reply.top.value)
+        assertThat(reply.bottom.value).isAtMost(moderation.top.value)
+        assertThat(moderation.bottom.value).isAtMost(report.top.value)
+    }
 }

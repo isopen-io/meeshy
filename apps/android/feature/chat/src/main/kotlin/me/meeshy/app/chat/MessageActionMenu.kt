@@ -178,7 +178,10 @@ object MessageActionMenu {
         addEntry(MessageAction.CopyLink)
         addEntry(MessageAction.PollResults)
         if (ctx.offersForward) add(MessageAction.Forward)
-        addEntry(MessageAction.Thread)
+        // iOS `moreSections` offers « Discussion » on every message (#22591): a writer opens an empty thread to start it.
+        if (MessageAction.Thread in ctx.hostedEntries && (MessageMenuEntries.Entry.THREAD in ctx.entries || ctx.offersReply)) {
+            add(MessageAction.Thread)
+        }
         if (ctx.isTranslated) {
             add(if (ctx.isShowingOriginal) MessageAction.ShowTranslation else MessageAction.ShowOriginal)
             add(MessageAction.ExploreLanguages)
@@ -216,18 +219,17 @@ object MessageActionMenu {
         if (ctx.isActionable) {
             add(MessageAction.DeleteForMe)
         }
-        // Information entries come after every action, in iOS's order: transcription, reactions, views…
+        // Information entries come after every action, in iOS's order: transcription, reactions, views, sentiment, history.
         addEntry(MessageAction.Transcription)
         addEntry(MessageAction.Reactions)
         if (!ctx.isDeleted) {
             if (MessageAction.Views in ctx.hostedEntries) add(MessageAction.Views)
-            if (MessageAction.History in ctx.hostedEntries && ctx.isEdited) add(MessageAction.History)
             if (MessageAction.Sentiment in ctx.hostedEntries && ctx.hasText) add(MessageAction.Sentiment)
+            if (MessageAction.History in ctx.hostedEntries && ctx.isEdited) add(MessageAction.History)
             if (MessageAction.Map in ctx.hostedEntries && ctx.hasPlace) add(MessageAction.Map)
         }
         // Report is a moderation action against *someone else's* content — offered last, and only
-        // for an incoming, still-present message. Diverges from iOS (which appends `.report`
-        // unconditionally): reporting your own message is meaningless, so Android hides it.
+        // for an incoming, still-present message, as iOS `MessageActionPolicy` (`report … && !context.isMine`, #22592).
         if (ctx.isActionable && !ctx.isOutgoing) {
             add(MessageAction.Report)
         }

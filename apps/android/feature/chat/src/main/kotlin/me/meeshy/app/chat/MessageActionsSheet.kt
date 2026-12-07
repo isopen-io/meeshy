@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -120,11 +121,11 @@ internal fun MessageActionsSheet(
     )
     val entryFacts = bubble.menuEntryFacts(hasThread, conversationIsEndToEnd, nowMillis)
     val shareTitle = stringResource(R.string.chat_action_share)
-    val tiers = remember(ctx, bubble.isViewOnce, bubble.isDeleted) {
-        MessageActionResolver.split(MessageActionMenu.actions(ctx), contentHidden = bubble.isViewOnce || bubble.isDeleted)
+    val offered = remember(ctx) { MessageActionMenu.actions(ctx) }
+    val tiers = remember(offered, bubble.isViewOnce, bubble.isDeleted) {
+        MessageActionResolver.split(offered, contentHidden = bubble.isViewOnce || bubble.isDeleted)
     }
-    val shownActions = if (showAllActions) tiers.primary + tiers.more else tiers.primary
-    val rows = shownActions.map { action ->
+    val specs = offered.associateWith { action ->
         when (action) {
             MessageAction.Reply -> OverlayRowSpec(
                 icon = Icons.AutoMirrored.Filled.Reply,
@@ -134,7 +135,7 @@ internal fun MessageActionsSheet(
             MessageAction.Forward -> OverlayRowSpec(
                 icon = Icons.AutoMirrored.Filled.Send,
                 label = stringResource(R.string.chat_action_forward),
-                onClick = onForward,
+                onClick = { onForward(); onDismiss() },
             )
             MessageAction.ShowOriginal -> OverlayRowSpec(
                 icon = Icons.Filled.Translate,
@@ -312,6 +313,8 @@ internal fun MessageActionsSheet(
     val heroAudio = bubble.audios.firstOrNull { it.isPlayable }?.let { audio ->
         rememberOverlayHeroAudio(audio, isProtected = ChatVoiceQueue.isProtected(bubble, audio))
     }
+    val rows = tiers.primary.map(specs::getValue)
+    val sections = remember(offered) { MessageMoreSections.of(offered) }
     val offersMore = !showAllActions && tiers.more.isNotEmpty()
     val notices = endToEndMenuNotices(
         serverFeaturesAbsent = MessageMenuEntries.saysServerFeaturesAbsent(entryFacts),
@@ -340,15 +343,32 @@ internal fun MessageActionsSheet(
             CompositionLocalProvider(LocalOverlayHeroAudio provides heroAudio, content = hero)
         },
         menu = {
-            rows.forEachIndexed { index, row ->
-                OverlayActionRow(
-                    icon = row.icon,
-                    label = row.label,
-                    accentColor = accentColor,
-                    onClick = row.onClick,
-                    destructive = row.destructive,
-                    showsDivider = index < rows.lastIndex || offersMore,
-                )
+            if (showAllActions) {
+                sections.forEach { section ->
+                    OverlaySectionHeader(stringResource(section.kind.title))
+                    section.actions.forEachIndexed { index, action ->
+                        val row = specs.getValue(action)
+                        OverlayActionRow(
+                            icon = row.icon,
+                            label = row.label,
+                            accentColor = accentColor,
+                            onClick = row.onClick,
+                            destructive = row.destructive,
+                            showsDivider = index < section.actions.lastIndex,
+                        )
+                    }
+                }
+            } else {
+                rows.forEachIndexed { index, row ->
+                    OverlayActionRow(
+                        icon = row.icon,
+                        label = row.label,
+                        accentColor = accentColor,
+                        onClick = row.onClick,
+                        destructive = row.destructive,
+                        showsDivider = index < rows.lastIndex || offersMore,
+                    )
+                }
             }
             if (offersMore) {
                 OverlayActionRow(
@@ -365,7 +385,7 @@ internal fun MessageActionsSheet(
     )
     if (confirmingDelete) {
         MessageDeleteConfirmationDialog(
-            scopes = MessageDeleteConfirmation.scopes(MessageActionMenu.actions(ctx)),
+            scopes = MessageDeleteConfirmation.scopes(offered),
             onDeleteForEveryone = onDeleteForEveryone,
             onDeleteForMe = onDeleteForMe,
             onDismiss = { confirmingDelete = false },
@@ -394,6 +414,20 @@ private fun EndToEndMenuNotice(@StringRes text: Int) {
             color = MeeshyTheme.tokens.textMuted,
         )
     }
+}
+
+/** Le titre d'une section de « Plus… » (iOS `MessageMoreSheet.pelletSubGrid`) : petit, discret, au-dessus de ses entrées. */
+@Composable
+private fun OverlaySectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelMedium,
+        color = MeeshyTheme.tokens.textMuted,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { heading() }
+            .padding(start = MeeshySpacing.lg, end = MeeshySpacing.lg, top = MeeshySpacing.md, bottom = MeeshySpacing.xs),
+    )
 }
 
 /** Une entrée du menu d'appui long, rendue par [OverlayActionRow]. */
