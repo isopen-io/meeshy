@@ -3,6 +3,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 
 import { PersonSearchRow } from '@/components/global-search-results';
+import { apiDeps } from '@/lib/api/deps';
+import type { FriendActionDeps } from '@/lib/api/friend-actions';
+import { appQueryClient } from '@/lib/api/query-client';
 import { NotificationRow } from '@/components/notification-row';
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import { presenceStore, type LivePresence } from '@/lib/api/presence-store';
@@ -28,6 +31,7 @@ import { MyFriendsBody } from './my-friends';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const mounter = createActMounter();
 const noop = () => undefined;
+const deps: FriendActionDeps = { ...apiDeps, queryClient: appQueryClient, isOnline: () => true, viewerId: () => null };
 
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/' });
@@ -76,11 +80,13 @@ function FriendProbe() {
       query=""
       searching={false}
       onRetry={noop}
-      onOpen={noop}
       onWrite={noop}
       writingId={null}
-      renameLabel={null}
-      onRename={noop}
+      viewerId={null}
+      now={new Date()}
+      frame={{ current: null }}
+      deps={deps}
+      announce={noop}
     />
   );
 }

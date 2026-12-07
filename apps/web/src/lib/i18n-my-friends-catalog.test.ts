@@ -34,7 +34,7 @@ describe('le catalogue « Mes amis »', () => {
         expect({ language, key, empty: value.trim() === '' || value === key }).toEqual({ language, key, empty: false });
       }
       if (language === 'fr') continue;
-      for (const key of ['myFriends.title', 'myFriends.network.title', 'myFriends.empty.title', 'myFriends.empty.message', 'myFriends.search.empty'] as const) {
+      for (const key of ['myFriends.title', 'myFriends.index.label', 'myFriends.menu.circle', 'myFriends.empty.title', 'myFriends.empty.message', 'myFriends.search.empty'] as const) {
         expect({ language, key, copied: catalog[key] === french[key] }).toEqual({ language, key, copied: false });
       }
     }

@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -51,13 +52,16 @@ import me.meeshy.ui.theme.MeeshyTheme
  * de `MeeshyGlassButtonFace`, mis à l'échelle) et ne confirme rien. En attente ou désactivée, ni action ni tic. La [size] vient de
  * la grille qui la range. Désactivée, TOUTE l'action passe à 40 % une seule fois (le disque de K02 n'est pas atténué une seconde
  * fois). Jumeau iOS : `MeeshyLabeledAction`.
+ *
+ * Sans [onClick], le geste est porté par le [modifier] de l'hôte (le maintien du Talkie, #22546) : l'action ne prend pas
+ * l'appui pour elle, et reste un bouton pour TalkBack.
  */
 @Composable
 @Suppress("LongParameterList", "LongMethod")
 public fun MeeshyLabeledAction(
     title: String,
     icon: ImageVector,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     value: String? = null,
     valueKind: MeeshyLabeledActionValueKind = MeeshyLabeledActionValueKind.Accent,
@@ -84,15 +88,22 @@ public fun MeeshyLabeledAction(
             .widthIn(min = values.minTargetWidth.dp)
             .heightIn(min = values.minTargetHeight.dp)
             .alpha(values.opacity.toFloat())
-            .clickable(
-                interactionSource = source,
-                indication = null,
-                enabled = values.isActionable,
-                onClickLabel = hint,
-                role = Role.Button,
-                onClick = onClick,
+            .then(
+                if (onClick == null) {
+                    Modifier
+                } else {
+                    Modifier.clickable(
+                        interactionSource = source,
+                        indication = null,
+                        enabled = values.isActionable,
+                        onClickLabel = hint,
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                },
             )
             .semantics(mergeDescendants = true) {
+                role = Role.Button
                 contentDescription = named
                 val state = listOfNotNull(value, if (isPending) pendingLabel else null).joinToString(", ")
                 if (state.isNotEmpty()) stateDescription = state
