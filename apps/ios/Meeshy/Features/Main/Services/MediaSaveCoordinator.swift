@@ -30,13 +30,17 @@ struct MediaSaveRequest: Identifiable, Equatable {
     /// L'auteur d'une œuvre COMPOSÉE, que la marque nomme (« "" » = inconnu :
     /// aucun nom). `nil` = l'œuvre de l'utilisateur connecté lui-même.
     let authorUsername: String?
+    /// Le type MIME de la pièce, quand le point d'entrée le connaît — ce que le
+    /// Kernel range sous sa catégorie (#22453).
+    let mimeType: String?
 
     init(kind: AttachmentKind,
          origin: MediaOrigin,
          remoteURLString: String,
          suggestedFileName: String? = nil,
          attachmentId: String? = nil,
-         authorUsername: String? = nil) {
+         authorUsername: String? = nil,
+         mimeType: String? = nil) {
         self.id = UUID()
         self.kind = kind
         self.origin = origin
@@ -44,6 +48,7 @@ struct MediaSaveRequest: Identifiable, Equatable {
         self.suggestedFileName = suggestedFileName
         self.attachmentId = attachmentId
         self.authorUsername = authorUsername
+        self.mimeType = mimeType
     }
 
     var destinations: [MediaSaveDestination] {
@@ -150,6 +155,9 @@ final class MediaSaveCoordinator: ObservableObject {
     @Published var shareURL: URL?
     @Published private(set) var isProcessing = false
     @Published private(set) var lastOutcome: Outcome?
+    /// Non-nil quand la feuille « Ajouter au Kernel » doit s'afficher (#22453) :
+    /// le média, résolu par le MÊME résolveur qu'« Enregistrer », en mémoire.
+    @Published var kernelIncoming: KernelIncoming?
 
     /// **Le portillon de sortie de l'hôte qui possède ce coordinateur** (#9573).
     ///
@@ -208,6 +216,23 @@ final class MediaSaveCoordinator: ObservableObject {
         activeRequest = nil
         pendingRequest = nil
         Task { await pick(.photoLibrary, request: request) }
+    }
+
+    /// **« Ajouter au Kernel »** (#22453) — même portillon, même résolveur
+    /// qu'« Enregistrer » ; le fichier est lu en mémoire et remis à la feuille,
+    /// qui le chiffre sur l'appareil. Un fichier introuvable se dit.
+    func keepInKernel(_ request: MediaSaveRequest) async {
+        guard mayLeave(request.attachmentId) else { return }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        do {
+            let file = try await resolver.resolveLocalFile(for: request)
+            let data = try Data(contentsOf: file, options: .mappedIfSafe)
+            kernelIncoming = KernelIncoming.fromConversation(data, request: request, fileExtension: file.pathExtension, at: Date())
+        } catch {
+            lastOutcome = .failed(MediaSaveError.sourceUnavailable.errorDescription ?? "")
+        }
     }
 
     nonisolated static func savesStraightToAlbum(_ kind: AttachmentKind) -> Bool {

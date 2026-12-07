@@ -137,36 +137,26 @@ extension MeeshyComposerHost {
     /// fermée (« `showsEmojiPicker` insère dans le TEXTE, ce qui n'est pas la
     /// même chose » — la phrase était juste, la conclusion non).
     ///
-    /// **La feuille se REFERME sur la pose** (directive porteur 2026-08-30).
+    /// **La feuille se REFERME sur la pose** : sur un plateau, poser et PLACER
+    /// sont un seul geste. Le sticker se pose en GRAND (`StorySticker.posedScale`),
+    /// par le VIEWMODEL (`SceneStickerPose`), et poser SÉLECTIONNE (#9138).
     ///
-    /// Elle restait ouverte, par emprunt à l'atelier : « on pose rarement un
-    /// seul sticker ». C'était un raisonnement de PLANCHE de stickers, pas de
-    /// scène — sur un plateau, poser un sticker et le PLACER sont un seul
-    /// geste, et une feuille qui recouvre la moitié basse empêche la seconde
-    /// moitié. Refermer rend la scène au doigt immédiatement.
-    ///
-    /// **Et le sticker se pose en GRAND.** Le défaut de la taille par défaut
-    /// donne un glyphe minuscule au centre, que l'auteur doit agrandir avant de
-    /// le placer — deux gestes pour un. `StorySticker.posedScale` le pose à la
-    /// taille où il se voit.
-    ///
-    /// Les poses vont au VIEWMODEL, jamais au canvas : muter par le modèle est
-    /// ce qui garde publication, reader et export d'accord — et le meuble n'a
-    /// aucune référence à la vue UIKit (`SceneStickerPose`).
-    ///
-    /// **La feuille est celle de tout le produit** (#9189) : les mêmes onglets
-    /// que la conversation — Mee, Meo et leurs duos, les Instants, « Mes
-    /// stickers », un onglet par pack installé et la Boutique (#9190) —, les
-    /// mêmes détentes. Seule la destination change : POSER. Poser SÉLECTIONNE
-    /// (#9138) : l'objet posé montre ses sous-outils, comme le texte que sa
-    /// porte vient de poser.
+    /// **C'est le second montage du panneau d'ajout** (#22700, écran C1) :
+    /// « Ajouter à la scène », ouvert sur Stickers — la feuille de tout le
+    /// produit (#9189) —, avec la Galerie, les Fichiers et l'Emoji.
     var stickerPickerSheet: some View {
-        MeeshyStickerSheet(destination: StickerSheetDestination(diesCut: false) { choice in
-            choisirDansLesStickers(choice)
-        })
+        ComposerAddPanelSheet(seed: .scene(opening: .stickers), title: ComposerAddPanelSheet.sceneTitle,
+                              wiring: .scene(pose: { choisirDansLesStickers($0) }, open: { openAfterSheet($0) }),
+                              onClose: { presentedPortal = nil })
         #if DEBUG
         .onAppear { VitrineRendu.shared.feuilleDeStickersAffichee { choisirDansLesStickers($0) } }
         #endif
+    }
+
+    /// La photothèque et les fichiers montent APRÈS la feuille du panneau.
+    private func openAfterSheet(_ source: ComposerMediaIntake) {
+        presentedPortal = nil
+        Task { @MainActor in if await cancellableSleep(for: .milliseconds(400)) { chooseRailLongPressSource(source) } }
     }
 
     /// Un choix de la feuille : elle se referme, il se pose.

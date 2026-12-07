@@ -88,6 +88,8 @@ struct ComposerPanelGrabHandle: View {
 @MainActor
 final class ComposerPanelDrag: ObservableObject {
     @Published var track = ComposerPanelHandleTrack()
+
+    nonisolated deinit {}
 }
 
 /// La hauteur du panneau : celle de sa détente, sous le doigt pendant le

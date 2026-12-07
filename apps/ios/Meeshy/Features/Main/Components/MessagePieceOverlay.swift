@@ -32,6 +32,8 @@ struct MessagePieceOverlay: View {
     /// Les verdicts `canReply` et `canReact` de la loi (`MessageMenuContext`).
     var canReply: Bool = true
     var canReact: Bool = true
+    /// Le Kernel est disponible (`MessageMenuContext.offersKernel`, #22453).
+    var offersKernel: Bool = false
     /// Réagir à la pièce affichée. `nil` ⇒ pas de bande (loi 4).
     var onReact: ((MessageAttachment, String) -> Void)? = nil
     /// Les actions du menu, rendues à l'hôte avec la pièce affichée.
@@ -58,6 +60,7 @@ struct MessagePieceOverlay: View {
          canForward: Bool = true,
          canReply: Bool = true,
          canReact: Bool = true,
+         offersKernel: Bool = false,
          onReact: ((MessageAttachment, String) -> Void)? = nil,
          onAction: ((PrimaryAction, MessageAttachment) -> Void)? = nil) {
         self.message = message
@@ -68,6 +71,7 @@ struct MessagePieceOverlay: View {
         self.canForward = canForward
         self.canReply = canReply
         self.canReact = canReact
+        self.offersKernel = offersKernel
         self.onReact = onReact
         self.onAction = onAction
         let start = focusedPieceId.wrappedValue ?? MessagePieceTarget.pieces(of: message).first?.id ?? ""
@@ -92,7 +96,8 @@ struct MessagePieceOverlay: View {
             canDelete: canDelete,
             canForward: canForward,
             canReply: canReply,
-            canReact: canReact
+            canReact: canReact,
+            offersKernel: offersKernel
         )
     }
 
