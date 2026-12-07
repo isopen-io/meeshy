@@ -4,6 +4,7 @@ import me.meeshy.app.navigation.graph.CommunityRoutes
 import me.meeshy.app.navigation.graph.GameRoutes
 import me.meeshy.app.navigation.graph.LinksRoutes
 import me.meeshy.app.navigation.graph.StoryRoutes
+import me.meeshy.sdk.model.ObjectIdGuard
 import me.meeshy.sdk.model.deeplink.DeepLinkDestination
 import me.meeshy.sdk.model.deeplink.DeepLinkParser
 
@@ -56,7 +57,10 @@ internal object DeepLinkRouter {
         is DeepLinkDestination.PostDetail -> DeepLinkAction.Navigate(Routes.postDetail(destination.postId))
         // Une story s'ouvre dans le LECTEUR de stories, sur elle (#22630, iOS `StoryDoor`) : l'auteur se déduit du plateau ou
         // de sa relecture, et une story expirée ou supprimée retombe d'elle-même sur la fiche du post (`onStoryMissing`).
-        is DeepLinkDestination.StoryDetail -> DeepLinkAction.Navigate(StoryRoutes.storyPost(destination.postId))
+        // Seul un ObjectId désigne une story : `/stories/new` et `/stories/mine` (#13464) gardent la fiche du post en repli.
+        is DeepLinkDestination.StoryDetail -> DeepLinkAction.Navigate(
+            if (ObjectIdGuard.isValid(destination.postId)) StoryRoutes.storyPost(destination.postId) else Routes.postDetail(destination.postId),
+        )
         is DeepLinkDestination.Mood -> DeepLinkAction.Navigate(Routes.moodSpotlight(destination.postId))
         is DeepLinkDestination.Reel -> DeepLinkAction.Navigate(Routes.reels(destination.postId))
         is DeepLinkDestination.Community -> DeepLinkAction.Navigate(CommunityRoutes.detail(destination.id, destination.viaLink))

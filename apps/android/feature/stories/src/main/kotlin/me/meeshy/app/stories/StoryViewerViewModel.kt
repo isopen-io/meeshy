@@ -57,7 +57,6 @@ import me.meeshy.sdk.model.scene.SceneLookRecipe
 import me.meeshy.sdk.model.scene.StoryBackgroundObjectTransform
 import me.meeshy.sdk.model.story.StoryReaderPause
 import me.meeshy.sdk.model.story.StoryRepostDestination
-import me.meeshy.sdk.model.story.StoryServedEngagement
 import me.meeshy.sdk.model.story.StoryViewerContentRules
 import me.meeshy.sdk.model.story.StoryRepostFailure
 import me.meeshy.sdk.story.StoryDirectRepostOutcome
@@ -139,7 +138,7 @@ class StoryViewerViewModel @Inject constructor(
     val toasts: Flow<FeedbackToastRequest> = toastChannel.receiveAsFlow()
 
     /** Optimistic reaction state per slide id, seeded lazily from the slide's count. */
-    private val reactionStates = mutableMapOf<String, StoryReactionState>()
+    private val reactionStates = StoryReactionBook { rawItems[it]?.currentUserReactions }
 
     /** Raw items by slide id — needed to re-resolve text when the language override changes. */
     private val rawItems = mutableMapOf<String, StoryItem>()
@@ -223,13 +222,11 @@ class StoryViewerViewModel @Inject constructor(
         viewModelScope.launch {
             socialSocket.storyUpdated.collectEachSafely { event ->
                 val storyId = event.story.id
-                val existingSlide = playback.groups.firstNotNullOfOrNull { group ->
-                    group.slides.firstOrNull { it.id == storyId }
-                } ?: return@collectEachSafely
+                val existingSlide = slideNamed(storyId) ?: return@collectEachSafely
                 val prefs = sessionRepository.currentUser.value ?: EmptyContentPreferences
                 val newSlide = event.story.toStoryItem().let { item -> rawItems[item.id] = item; projector.project(item, existingSlide.accentHex, prefs) }
                 playback = playback.replacingSlide(newSlide)
-                if (event.engagementReset == true) reactionStates.remove(storyId)
+                if (event.engagementReset == true) reactionStates.forget(storyId)
                 emit()
             }
         }
@@ -251,7 +248,7 @@ class StoryViewerViewModel @Inject constructor(
                 if (next == playback) return@collectEachSafely
                 playback = next
                 rawItems.remove(event.storyId)
-                reactionStates.remove(event.storyId)
+                reactionStates.forget(event.storyId)
                 emit()
             }
         }
@@ -298,21 +295,12 @@ class StoryViewerViewModel @Inject constructor(
     }
 
     private fun onReactionDelta(storyId: String, emoji: String, delta: Int, actorId: String) {
-        val current = seededReactionState(storyId) ?: return
         val isOwn = actorId == sessionRepository.currentUserId
-        val next = current.applyDelta(emoji, delta, isOwn)
-        if (next == current) return
-        reactionStates[storyId] = next
-        emit()
+        if (reactionStates.applied(storyId, slideNamed(storyId), emoji, delta, isOwn)) emit()
     }
 
-    private fun seededReactionState(storyId: String): StoryReactionState? {
-        reactionStates[storyId]?.let { return it }
-        val slide = playback.groups.firstNotNullOfOrNull { group ->
-            group.slides.firstOrNull { it.id == storyId }
-        } ?: return null
-        return servedReactionState(slide)
-    }
+    private fun slideNamed(id: String): StorySlideView? =
+        playback.groups.firstNotNullOfOrNull { group -> group.slides.firstOrNull { it.id == id } }
 
     /**
      * Ouvre la lecture sur l'auteur demandé, cache d'abord (iOS
@@ -355,20 +343,18 @@ class StoryViewerViewModel @Inject constructor(
     /**
      * La story NOMMÉE (carte reçue en conversation, republication, lien, recherche) s'est ouverte depuis le plateau en
      * cache : sa relecture par id lui rend ce que le cache ignorait (#22630) — ses j'aime, MON j'aime, ses vues, ses
-     * republications —, sans spinner et sans toucher à la slide à l'écran ([StoryServedEngagement]). Un geste posé
-     * entre-temps garde son état local ; hors ligne, le plateau reste ce qu'on montre.
+     * republications —, sans spinner et sans toucher à la slide à l'écran ([StoryRequestedCompletion]). Un geste posé
+     * entre-temps, ou encore dans la file d'envoi ([PostRepository.revalidatedPost]), garde son état local ; hors ligne,
+     * le plateau reste ce qu'on montre.
      */
     private suspend fun completeRequestedStory() {
         val id = requestedStoryId ?: return
         val gestureBefore = reactionStates[id]
-        val served = attempt { (postRepository.getPost(id) as? NetworkResult.Success)?.data } ?: return
-        val raw = rawItems[id] ?: return
-        val refreshed = StoryServedEngagement.refreshed(raw, served)
-        if (refreshed == raw) return
-        val slide = playback.groups.firstNotNullOfOrNull { group -> group.slides.firstOrNull { it.id == id } } ?: return
+        val served = attempt { (postRepository.revalidatedPost(id) as? NetworkResult.Success)?.data } ?: return
+        val (refreshed, slide) = StoryRequestedCompletion.completed(rawItems[id], slideNamed(id), served) ?: return
         rawItems[id] = refreshed
-        playback = playback.replacingSlide(slide.copy(reactionCount = refreshed.reactionCount))
-        if (reactionStates[id] == gestureBefore) reactionStates.remove(id)
+        playback = playback.replacingSlide(slide)
+        if (reactionStates[id] == gestureBefore) reactionStates.forget(id)
         emit()
     }
 
@@ -620,7 +606,7 @@ class StoryViewerViewModel @Inject constructor(
     fun react(emoji: String) {
         val slide = playback.currentSlide ?: return
         val slideId = slide.id
-        val snapshot = reactionStateFor(slide)
+        val snapshot = reactionStates.stateFor(slide)
         val optimistic = snapshot.reactedLocally(emoji)
         if (optimistic == snapshot) return
         reactionStates[slideId] = optimistic
@@ -634,7 +620,7 @@ class StoryViewerViewModel @Inject constructor(
                 StoryReactionDelivery.Refused(httpStatus = null, limitReached = false)
             }
             val recovery = StoryReactionRecovery.decide(delivery) as? StoryReactionRecovery.Rollback ?: return@launch
-            withdrawReaction(slideId, emoji)
+            if (reactionStates.withdraw(slideId, emoji)) emit()
             if (playback.currentSlide?.id == slideId) {
                 toastChannel.trySend(FeedbackToastRequest(recovery.messageRes, FeedbackKind.Error))
             }
@@ -670,19 +656,6 @@ class StoryViewerViewModel @Inject constructor(
         }
     }
 
-    private fun withdrawReaction(slideId: String, emoji: String) {
-        val current = reactionStates[slideId] ?: return
-        reactionStates[slideId] = current.withdrawnLocally(emoji)
-        emit()
-    }
-
-    private fun reactionStateFor(slide: StorySlideView): StoryReactionState =
-        reactionStates[slide.id] ?: servedReactionState(slide)
-
-    /** L'état servi d'une slide : son compte, et MES réactions telles que la passerelle les sert (`currentUserReactions`). */
-    private fun servedReactionState(slide: StorySlideView): StoryReactionState =
-        StoryReactionState(count = slide.reactionCount, mine = rawItems[slide.id]?.currentUserReactions.orEmpty().toSet())
-
     /**
      * Moves the post-room subscription with the slide on screen — leave the one scrolled away
      * from, join the one landed on. Idempotent (re-passing the same id, including `null`, is a
@@ -714,7 +687,7 @@ class StoryViewerViewModel @Inject constructor(
         val prefsNow = sessionRepository.currentUser.value ?: EmptyContentPreferences
         val currentItem = currentId?.let { rawItems[it] }
         val currentResolved = currentItem?.let { StoryContentResolver.resolve(it, prefsNow, override) }
-        val reaction = playback.currentSlide?.let { reactionStateFor(it) } ?: StoryReactionState()
+        val reaction = playback.currentSlide?.let { reactionStates.stateFor(it) } ?: StoryReactionState()
         // The current slide is always re-projected from its raw item: [rawItems] is the
         // single source of truth for translated content and can change at runtime (a
         // tapped exploration [override], an on-demand pull, or a realtime
@@ -989,7 +962,7 @@ class StoryViewerViewModel @Inject constructor(
         if (!lastOne) {
             playback = next
             rawItems.remove(storyId)
-            reactionStates.remove(storyId)
+            reactionStates.forget(storyId)
             emit()
         }
         viewModelScope.launch {

@@ -597,6 +597,15 @@ class PostRepository @Inject constructor(
     }
 
     /**
+     * La relecture d'un post qu'un lecteur montre déjà depuis son cache (#22630) : la version servie, sous les gestes
+     * de ce post encore dans la file d'envoi — tant qu'un j'aime ou un marque-page attend, l'état local gagne.
+     */
+    suspend fun revalidatedPost(postId: String): NetworkResult<ApiPost> = when (val result = getPost(postId)) {
+        is NetworkResult.Success -> NetworkResult.Success(outboxRepository.pendingGestures(postId).overlaid(result.data))
+        else -> result
+    }
+
+    /**
      * **Non-durable.** Hits the network directly with no outbox row — unlike
      * [toggleLike], an offline call is simply lost (no replay on reconnect, no
      * rollback UI). Reels (`ReelsViewModel`) and `BookmarksViewModel` call this

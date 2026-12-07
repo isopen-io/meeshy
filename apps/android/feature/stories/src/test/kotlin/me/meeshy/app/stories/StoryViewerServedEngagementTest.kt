@@ -105,7 +105,7 @@ class StoryViewerServedEngagementTest {
             story("s2", 4, reactions = mapOf("❤️" to 2)),
             story("s3", 3),
         )
-        coEvery { posts.getPost("s2") } returns NetworkResult.Success(story("s2", 4, reactions = mapOf("❤️" to 3, "😂" to 1), mine = listOf("❤️")))
+        coEvery { posts.revalidatedPost("s2") } returns NetworkResult.Success(story("s2", 4, reactions = mapOf("❤️" to 3, "😂" to 1), mine = listOf("❤️")))
 
         val vm = viewer(storyId = "s2")
 
@@ -119,7 +119,7 @@ class StoryViewerServedEngagementTest {
     @Test
     fun `a story alone opens at index zero with the server's counts`() = runTest(dispatcher) {
         coEvery { stories.cachedStories() } returns listOf(story("s1", 2))
-        coEvery { posts.getPost("s1") } returns NetworkResult.Success(story("s1", 2, reactions = mapOf("❤️" to 7), mine = listOf("❤️")))
+        coEvery { posts.revalidatedPost("s1") } returns NetworkResult.Success(story("s1", 2, reactions = mapOf("❤️" to 7), mine = listOf("❤️")))
 
         val vm = viewer(storyId = "s1")
 
@@ -131,7 +131,7 @@ class StoryViewerServedEngagementTest {
     @Test
     fun `a like given after opening survives the relecture and counts once`() = runTest(dispatcher) {
         coEvery { stories.cachedStories() } returns listOf(story("s1", 2, reactions = mapOf("❤️" to 3), mine = listOf("❤️")))
-        coEvery { posts.getPost("s1") } returns NetworkResult.Success(story("s1", 2, reactions = mapOf("❤️" to 3), mine = listOf("❤️")))
+        coEvery { posts.revalidatedPost("s1") } returns NetworkResult.Success(story("s1", 2, reactions = mapOf("❤️" to 3), mine = listOf("❤️")))
         val vm = viewer(storyId = "s1")
 
         vm.react("❤️")
@@ -143,7 +143,7 @@ class StoryViewerServedEngagementTest {
     @Test
     fun `an offline relecture keeps what the tray had, with no failure`() = runTest(dispatcher) {
         coEvery { stories.cachedStories() } returns listOf(story("s1", 2, reactions = mapOf("❤️" to 2), mine = listOf("❤️")))
-        coEvery { posts.getPost("s1") } returns NetworkResult.Failure(ApiError(message = "hors ligne"))
+        coEvery { posts.revalidatedPost("s1") } returns NetworkResult.Failure(ApiError(message = "hors ligne"))
 
         val vm = viewer(storyId = "s1")
 

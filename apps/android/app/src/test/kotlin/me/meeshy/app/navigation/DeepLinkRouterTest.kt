@@ -17,6 +17,10 @@ class DeepLinkRouterTest {
 
     private fun navigate(route: String) = DeepLinkAction.Navigate(route)
 
+    private companion object {
+        const val STORY = "66f0c0ffee0000000000beef"
+    }
+
     private val table: List<Pair<D, DeepLinkAction>> = listOf(
         D.OwnProfile to navigate(ProfileRoutes.OWN),
         D.UserProfile("bob") to navigate("profile/bob"),
@@ -27,7 +31,8 @@ class DeepLinkRouterTest {
         D.TrackedLink("AbC123") to DeepLinkAction.ResolveTrackedLink("AbC123"),
         D.Post("p1") to navigate(Routes.postDetail("p1")),
         D.PostDetail("p1") to navigate(Routes.postDetail("p1")),
-        D.StoryDetail("s1") to navigate(StoryRoutes.storyPost("s1")),
+        D.StoryDetail("s1") to navigate(Routes.postDetail("s1")),
+        D.StoryDetail(STORY) to navigate(StoryRoutes.storyPost(STORY)),
         D.Mood("m1") to navigate(Routes.moodSpotlight("m1")),
         D.Reel("r1") to navigate("reels?seed=r1"),
         D.Community("k1") to navigate(CommunityRoutes.detail("k1")),
@@ -55,6 +60,22 @@ class DeepLinkRouterTest {
     }
 
     @Test
+    fun `an OS link to stories with an ObjectId belongs to the root and opens the reader on that story`() {
+        listOf("https://meeshy.me/stories/$STORY", "https://www.meeshy.me/stories/$STORY").forEach { link ->
+            assertThat(DeepLinkRouter.ownsLink(link)).isTrue()
+            assertThat(DeepLinkRouter.action(link)).isEqualTo(navigate(StoryRoutes.storyPost(STORY)))
+        }
+    }
+
+    // #13464 : `/stories/new` (composer) et `/stories/mine` (archive) sont des pages, jamais une story à lire.
+    @Test
+    fun `the stories pages new and mine never open the stories reader`() {
+        listOf("https://meeshy.me/stories/new", "https://meeshy.me/stories/mine").forEach { link ->
+            assertThat(DeepLinkRouter.action(link)).isNotEqualTo(navigate(StoryRoutes.storyPost(link.substringAfterLast('/'))))
+        }
+    }
+
+    @Test
     fun `every destination has a treatment`() {
         table.forEach { (destination, expected) -> assertThat(DeepLinkRouter.action(destination)).isEqualTo(expected) }
     }
@@ -67,7 +88,7 @@ class DeepLinkRouterTest {
             "https://meeshy.me/s/s1", "https://meeshy.me/users/bob", "https://meeshy.me/me", "https://meeshy.me/reels?seed=r1",
             "meeshy://conversations/recent", "meeshy://conversations/unread", "meeshy://quickreply/c1?text=hi",
             "meeshy://send?contactId=c1&message=hi", "meeshy://contact/c1", "https://meeshy.me/signup?ref=CODE",
-            "https://meeshy.me/mood/m1",
+            "https://meeshy.me/mood/m1", "https://meeshy.me/stories/$STORY",
         ).forEach { assertThat(DeepLinkRouter.ownsLink(it)).isTrue() }
     }
 
