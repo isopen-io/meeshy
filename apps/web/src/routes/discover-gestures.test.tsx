@@ -7,6 +7,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { FriendRequestRow } from './friend-request-row';
 import {
   BlockedPersonRow,
   ConnectionAction,
@@ -15,8 +16,6 @@ import {
   DiscoverSkeleton,
   InviteCard,
   PersonResultRow,
-  ReceivedRequestRow,
-  SentRequestRow,
   SuggestionPersonRow,
   type ConnectionHandlers,
 } from './discover-parts';
@@ -140,14 +139,14 @@ describe('chaque bouton de la vue Amis a un état d’appui', () => {
   const pressed = (html: string, marker: string) => html.match(new RegExp(`<button[^>]*${marker}[^>]*>`))?.[0] ?? '';
 
   test('Refuser, Accepter, En attente, Ajouter, Annuler, Débloquer, Envoyer, effacer', () => {
-    const received = renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request()} now={NOW} onAccept={noop} onReject={noop} />);
+    const received = renderToStaticMarkup(<FriendRequestRow language="fr" request={request()} bucket="received" now={NOW} caption={null} handlers={{ onAccept: noop, onReject: noop, onCancel: noop }} />);
     expect(pressed(received, 'data-request-reject')).toContain('btn-press');
     expect(pressed(received, 'data-request-accept')).toContain('btn-press');
     const pending = renderToStaticMarkup(<ConnectionAction language="fr" person={ada} name="Ada" relationship={{ kind: 'pendingSent', request: request() }} handlers={handlers} />);
     expect(pressed(pending, 'data-connection="pendingSent"')).toContain('btn-press');
     const none = renderToStaticMarkup(<ConnectionAction language="fr" person={ada} name="Ada" relationship={{ kind: 'none' }} handlers={handlers} />);
     expect(pressed(none, 'data-connection="none"')).toContain('btn-press');
-    const sent = renderToStaticMarkup(<SentRequestRow language="fr" request={request()} now={NOW} onCancel={noop} />);
+    const sent = renderToStaticMarkup(<FriendRequestRow language="fr" request={request()} bucket="sent" now={NOW} caption={null} handlers={{ onAccept: noop, onReject: noop, onCancel: noop }} />);
     expect(pressed(sent, 'data-request-cancel')).toContain('btn-press');
     const blocked = renderToStaticMarkup(<ul><BlockedPersonRow language="fr" person={ada} onUnblock={noop} /></ul>);
     expect(pressed(blocked, 'data-unblock')).toContain('btn-press');

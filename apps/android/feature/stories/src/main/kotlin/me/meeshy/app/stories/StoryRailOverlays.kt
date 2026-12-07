@@ -76,10 +76,16 @@ internal class StoryRailController(
         hoveredIndex = null
     }
 
-    fun toggleLanguageBar() {
-        reactionBarVisible = false
+    fun toggleLanguageBar() = toggleBar(StoryScrubKind.Languages)
+
+    /** Toucher le cœur OUVRE la barre de réactions (iOS `toggleReactionBar`) : l'émoji part au toucher d'une tuile. */
+    fun toggleReactionBar() = toggleBar(StoryScrubKind.Reactions)
+
+    private fun toggleBar(kind: StoryScrubKind) {
+        val next = StoryRailOpenBars(reactionBarVisible, languageBarVisible).afterTap(kind)
         hoveredIndex = null
-        languageBarVisible = !languageBarVisible
+        reactionBarVisible = next.reactions
+        languageBarVisible = next.languages
     }
 
     fun openFullPicker() {
@@ -167,6 +173,18 @@ internal class StoryRailController(
             }
             null -> Unit
         }
+    }
+}
+
+/** Les barres ouvertes au toucher d'un bouton du rail : une seule à la fois, un second toucher la referme. */
+internal data class StoryRailOpenBars(val reactions: Boolean, val languages: Boolean) {
+    fun afterTap(kind: StoryScrubKind): StoryRailOpenBars = when (kind) {
+        StoryScrubKind.Reactions -> StoryRailOpenBars(reactions = !reactions, languages = false)
+        StoryScrubKind.Languages -> StoryRailOpenBars(reactions = false, languages = !languages)
+    }
+
+    companion object {
+        val CLOSED = StoryRailOpenBars(reactions = false, languages = false)
     }
 }
 

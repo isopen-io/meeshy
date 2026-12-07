@@ -1,6 +1,8 @@
 package me.meeshy.ui.component
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -492,8 +494,11 @@ private fun AvatarCorner(
     onMoodTap: (() -> Unit)?,
     modifier: Modifier,
 ) {
-    AnimatedContent(
-        targetState = corner,
+    val latch = remember { AvatarCornerLatch(startedEmpty = corner == AvatarCornerBadge.None) }
+    if (latch.staysStill(corner)) return
+    val transitionState = remember { MutableTransitionState(latch.firstShown(corner)) }
+    transitionState.targetState = corner
+    rememberTransition(transitionState, label = "avatarCorner").AnimatedContent(
         modifier = modifier,
         transitionSpec = { presenceReplacement(reduceMotion) },
         contentKey = {
@@ -503,7 +508,6 @@ private fun AvatarCorner(
                 is AvatarCornerBadge.Dot -> it.dot.transitionKey
             }
         },
-        label = "avatarCorner",
     ) { shown ->
         when (shown) {
             AvatarCornerBadge.None -> Unit
@@ -535,6 +539,23 @@ private fun AvatarCorner(
             )
         }
     }
+}
+
+/**
+ * Le coin d'un avatar qui n'a encore rien montré ne pose aucune transition : la plupart des rangées de la liste
+ * n'ont ni point ni humeur, et chacune payait un `AnimatedContent` à chaque composition au défilement (trace S8,
+ * #13985). Dès qu'un coin apparaît, la transition naît depuis le coin VIDE — l'arrivée garde son rebond — et ne
+ * se retire plus, pour que le départ garde le sien.
+ */
+private class AvatarCornerLatch(private val startedEmpty: Boolean) {
+    private var opened = !startedEmpty
+
+    fun staysStill(corner: AvatarCornerBadge): Boolean {
+        if (corner != AvatarCornerBadge.None) opened = true
+        return !opened
+    }
+
+    fun firstShown(corner: AvatarCornerBadge): AvatarCornerBadge = if (startedEmpty) AvatarCornerBadge.None else corner
 }
 
 /** Remplacement d'un coin : le sortant DIMINUE, l'entrant REBONDIT un temps apres ; fondu seul sous reduction. */

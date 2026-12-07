@@ -54,8 +54,6 @@ function mount(options: { readonly guest?: GuestAttachments; readonly picked?: A
         onRequestEmoji={() => undefined}
         onRequestSticker={() => undefined}
         contact={{ source: 'file', onRequest: () => undefined, onPickFile: () => undefined }}
-        onStartVoice={() => undefined}
-        canRecord
         canLocate={options.canLocate ?? false}
         rights={{ ...DEFAULT_USER_PERMISSIONS, canSendFiles: false, canSendImages: false }}
         {...(options.guest === undefined ? {} : { guest: options.guest })}
@@ -69,16 +67,16 @@ const sources = (el: HTMLElement): readonly string[] =>
   Array.from(el.querySelectorAll('[data-composer-source]')).map((node) => node.getAttribute('data-composer-source') ?? '');
 
 describe('le panneau d’un invité de World Wide', () => {
-  test('n’offre que le texte, l’audio, le vocal et l’emoji', () => {
+  test('n’offre que le texte, l’audio et l’emoji — le vocal passe par le micro du champ', () => {
     const el = mount({ guest: WORLD });
-    expect(sources(el)).toEqual(['guest-text', 'guest-audio', 'voice', 'emoji']);
+    expect(sources(el)).toEqual(['guest-text', 'guest-audio', 'emoji']);
   });
 
   /* La planche « Attach » ne montre que les deux familles : partager sa
      position dans un fil public, sans compte, n'est pas ce qu'elle ouvre. */
   test('ne propose pas la position, même là où le navigateur sait la lire', () => {
     const el = mount({ guest: WORLD, canLocate: true });
-    expect(sources(el)).toEqual(['guest-text', 'guest-audio', 'voice', 'emoji']);
+    expect(sources(el)).toEqual(['guest-text', 'guest-audio', 'emoji']);
   });
 
   test('chaque sélecteur ne propose que sa famille', () => {

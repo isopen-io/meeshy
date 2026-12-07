@@ -296,7 +296,12 @@ final class NSEAttachmentPolicyTests: XCTestCase {
     /// d'action qui nomment le contenu. Et le non-lu PAR conversation (#18910),
     /// dont la bannière n'a pas besoin : l'app le lit au réveil silencieux, sur
     /// la charge brute que le scellé ne touche pas — sous PIN, la bannière ne le
-    /// garde pas.
+    /// garde pas. Et « Tu as la charge ? » (#19566) : le niveau et la charge
+    /// du DEMANDEUR décrivent une personne, `askId` et `userId` ne servent
+    /// qu'aux actions Oui / Non de cette notification, qui ne vise aucune
+    /// conversation — le scellé, qui ne touche qu'une conversation sous PIN,
+    /// ne la rencontre jamais, et rien de ce qui route une conversation n'en
+    /// dépend.
     private static let contentKeys: Set<String> = [
         "content", "originalLanguage", "translatedContent", "translatedLanguage", "encryptedContent",
         "conversationUnread",
@@ -306,6 +311,7 @@ final class NSEAttachmentPolicyTests: XCTestCase {
         "locationLat", "locationLon", "locationName", "locationAddress", "contactName",
         "inviteUrl", "inviteConversationTitle", "inviteMemberCount", "linkUrl", "linkDomain",
         "thumbnailUrl", "storyReply",
+        "askId", "userId", "askerLevel", "askerCharging",
     ]
 
     /// Les clés que la passerelle pose dans `data` (`createNotification`) et

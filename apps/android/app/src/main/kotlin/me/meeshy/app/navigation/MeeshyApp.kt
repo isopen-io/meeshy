@@ -89,34 +89,34 @@ fun MeeshyApp(
     val navController = rememberNavController()
     val navigator = rememberAppNavigator(navController)
     SheetReturnEffect(navController)
-    val authViewModel: AuthViewModel = hiltViewModel()
-    val incomingCallViewModel: IncomingCallViewModel = hiltViewModel()
+    val authViewModel: AuthViewModel = rememberActivityViewModel()
+    val incomingCallViewModel: IncomingCallViewModel = rememberActivityViewModel()
     // Hoisted to the MeeshyApp root → resolved against the Activity's ViewModelStore
     // (like [authViewModel] above), NOT the CALL destination's back-stack entry. This
     // is what lets the call survive minimisation: leaving the CALL screen clears only
     // that entry's store, never this Activity-scoped instance, so the WebRTC session
     // and every collector in [CallViewModel] stay alive while the conversation shows.
-    val callViewModel: CallViewModel = hiltViewModel()
-    val deepLinkHost: DeepLinkHostViewModel = hiltViewModel()
+    val callViewModel: CallViewModel = rememberActivityViewModel()
+    val deepLinkHost: DeepLinkHostViewModel = rememberActivityViewModel()
     // Ne collecte QUE la reference : les StateFlow eux-memes (badges, avatar) sont
     // lus a l'interieur de [MeeshyFloatingChrome], pas ici — sinon toute variation
     // d'un badge invaliderait TOUT MeeshyApp, y compris le lambda `builder` du
     // NavHost ci-dessous, qui perdrait alors son identite et reconstruirait le
     // graphe de navigation entier a chaque notification.
-    val chromeViewModel: ChromeViewModel = hiltViewModel()
-    val extensions = hiltViewModel<AppExtensionsViewModel>().extensions
-    val rootSession: RootSessionViewModel = hiltViewModel()
+    val chromeViewModel: ChromeViewModel = rememberActivityViewModel()
+    val extensions = rememberActivityViewModel<AppExtensionsViewModel>().extensions
+    val rootSession: RootSessionViewModel = rememberActivityViewModel()
     val authState by authViewModel.state.collectAsStateWithLifecycle()
     // La passerelle a terminé la session d'un invité de lien : l'appareil est déjà purgé, la racine retombe sur la
     // connexion (état aligné ci-dessous) et l'écran de fin dit pourquoi, à la place du fil.
-    val guestEndViewModel: GuestSessionEndViewModel = hiltViewModel()
+    val guestEndViewModel: GuestSessionEndViewModel = rememberActivityViewModel()
     val guestEnded by guestEndViewModel.ended.collectAsStateWithLifecycle()
     LaunchedEffect(guestEnded) {
         if (guestEnded != null) authViewModel.onExternalSessionOpened()
     }
     // Ce binaire est sous le plancher de version (426 REST ou `error` socket) : l'écran « Mettre à jour Meeshy » couvre TOUTE
     // la racine, sans sortie, et rien dessous n'est plus lu par TalkBack ni touché ([UpgradeGateHost], #13954).
-    val upgradeViewModel: UpgradeRequiredViewModel = hiltViewModel()
+    val upgradeViewModel: UpgradeRequiredViewModel = rememberActivityViewModel()
     val upgradeRequirement by upgradeViewModel.requirement.collectAsStateWithLifecycle()
     // Seule la PHASE de l'appel est lue ici : l'etat complet change chaque seconde (le chrono),
     // et le lire a la racine recomposerait MeeshyApp et redonnerait au `builder` du NavHost une
@@ -142,7 +142,7 @@ fun MeeshyApp(
     val currentRoute = navBackStack?.destination?.route
     // Le calque d'accueil recouvre le contenu et le chrome flottant (iOS `onboardingPresence.isPresented`) : seule la
     // BOOLÉENNE est lue ici, la racine ne se recompose pas à chaque carte.
-    val onboardingViewModel: OnboardingViewModel = hiltViewModel()
+    val onboardingViewModel: OnboardingViewModel = rememberActivityViewModel()
     val onboardingPresented by remember(onboardingViewModel) {
         onboardingViewModel.state.map { it.isPresented }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = onboardingViewModel.isPresented)

@@ -24,12 +24,10 @@
     <string name="conversations_action_lock">قفل</string>
     <string name="conversations_action_mark_read">تعليم كمقروء</string>
     <string name="conversations_action_mentions_only">الإشارات فقط</string>
-    <string name="conversations_action_mute">كتم</string>
     <string name="conversations_action_pin">تثبيت</string>
     <string name="conversations_action_tags">الوسوم</string>
     <string name="conversations_action_unarchive">إلغاء الأرشفة</string>
     <string name="conversations_action_unlock">إلغاء القفل</string>
-    <string name="conversations_action_unmute">إلغاء كتم الصوت</string>
     <string name="conversations_action_unpin">إلغاء التثبيت</string>
     <string name="conversations_create_share_link">إنشاء رابط مشاركة</string>
     <string name="conversations_delete_for_all_confirm_button">الحذف للجميع</string>

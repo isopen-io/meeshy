@@ -37,14 +37,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "location_map_shared_for_hour",
-          "status": "android-only"
-        },
-        {
-          "androidName": "location_map_shared_for_hours",
-          "status": "android-only"
-        },
-        {
           "androidName": "location_map_fresh_live",
           "status": "android-only"
         },
@@ -90,6 +82,18 @@
         },
         {
           "androidName": "location_map_nearby_empty_message",
+          "status": "android-only"
+        },
+        {
+          "androidName": "location_map_distance_from_me",
+          "status": "android-only"
+        },
+        {
+          "androidName": "location_map_distance_about",
+          "status": "android-only"
+        },
+        {
+          "androidName": "location_map_authorize_distance",
           "status": "android-only"
         }
       ]
