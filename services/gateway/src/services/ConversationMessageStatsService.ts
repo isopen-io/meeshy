@@ -64,8 +64,10 @@ function isLocationMessageStat(messageType?: string): boolean {
 // Le compteur de liens (#19574) n'existe que sur les lignes qui le PORTENT : une
 // ligne antérieure au compteur a `linkCount: null`, et un `{ increment }` posé
 // sur un champ nul échoue côté MongoDB. Les chemins incrémentaux ne le touchent
-// donc que s'il est un nombre ; `getStats` recalcule la ligne ancienne à la
-// première lecture, ce qui l'écrit.
+// donc que s'il est un nombre. `getStats` SERT la ligne ancienne telle quelle
+// (sans `contentTypes.link`) : la lire ne coûte jamais un recalcul — c'est
+// `backfillLinkCount` (paginé, un seul calcul en vol) ou le recalcul autoritatif
+// qui l'amorcent, jamais une lecture de route.
 function tracksLinkCount(row: { linkCount?: number | null }): boolean {
   return typeof row.linkCount === 'number';
 }
@@ -97,6 +99,8 @@ export class ConversationMessageStatsService {
    * inverse de celle qu'on ferme.
    */
   private readonly flooredCache = new Map<string, Map<string, CacheEntry>>();
+  private readonly recomputing = new Map<string, Promise<Record<string, unknown>>>();
+  private readonly backfilling = new Map<string, Promise<number | null>>();
   private readonly ttlMs = 5 * 60 * 1000;
   /** Fenêtres distinctes gardées par conversation — cf. `getStatsUnderFloor`. */
   private readonly maxFlooredWindows = 32;
@@ -383,13 +387,13 @@ export class ConversationMessageStatsService {
       where: { conversationId },
     });
 
-    // Une ligne ANTÉRIEURE au compteur de liens (#19574) se recalcule : servie
-    // telle quelle, elle dirait « 0 lien » d'une conversation pleine d'URL, et
-    // les chemins incrémentaux ne peuvent pas l'amorcer (rien à incrémenter).
-    // Le recalcul l'écrit : une seule fois par conversation.
-    if (!row || !tracksLinkCount(row)) {
-      const recomputed = await this.recompute(prisma, conversationId);
-      return recomputed;
+    // Une ligne ANTÉRIEURE au compteur de liens (#19574) se sert TELLE QUELLE :
+    // `contentTypes.link` y est absent (« non suivi »), pas zéro. La recalculer à
+    // la lecture matérialiserait toute la conversation dans le processus qui sert
+    // le temps réel, une fois par lecteur concurrent — le coût qu'une ligne
+    // existante n'a jamais eu. Seule une ligne ABSENTE se calcule ici.
+    if (!row) {
+      return this.recompute(prisma, conversationId);
     }
 
     const shaped = this.shapeResponse(row);
@@ -487,6 +491,20 @@ export class ConversationMessageStatsService {
       hiding,
     );
 
+    return shapeMessageStats({
+      conversationId,
+      ...(await this.foldPaged(prisma, where)),
+      updatedAt: new Date(),
+    });
+  }
+
+  /**
+   * Le pli, lu PAGE PAR PAGE (`FLOORED_FOLD_PAGE`) : la mémoire du processus ne
+   * porte jamais plus d'une page de messages, quelle que soit la taille de la
+   * conversation. Partagé par la fenêtre planchéisée ET par le recalcul
+   * autoritatif — le second lisait toute la conversation d'un coup.
+   */
+  private async foldPaged(prisma: PrismaClient, where: Prisma.MessageWhereInput): Promise<FoldedMessageStats> {
     const pages: FoldedMessageStats[] = [];
     let cursor: string | null = null;
 
@@ -504,11 +522,20 @@ export class ConversationMessageStatsService {
       cursor = (page[page.length - 1] as { id: string }).id;
     }
 
-    return shapeMessageStats({
-      conversationId,
-      ...mergeFoldedStats(pages),
-      updatedAt: new Date(),
-    });
+    return mergeFoldedStats(pages);
+  }
+
+  /**
+   * UN SEUL calcul en vol par conversation : N lecteurs (ou balayages) qui
+   * demandent le même recalcul reçoivent la MÊME promesse. Sans cela, chacun
+   * relit la conversation et le dernier `upsert` écrase les autres.
+   */
+  private singleFlight<T>(registry: Map<string, Promise<T>>, conversationId: string, run: () => Promise<T>): Promise<T> {
+    const inFlight = registry.get(conversationId);
+    if (inFlight) return inFlight;
+    const started = run().finally(() => registry.delete(conversationId));
+    registry.set(conversationId, started);
+    return started;
   }
 
   /**
@@ -535,17 +562,61 @@ export class ConversationMessageStatsService {
     await this.recompute(prisma, conversationId);
   }
 
+  /**
+   * Amorce `linkCount` d'une ligne ANTÉRIEURE au compteur (#19574) — et rien
+   * d'autre. Le comptage est PAGINÉ (une page de messages à la fois, seulement
+   * `id`, `content`, `messageType`), un seul calcul est en vol par conversation,
+   * et l'écriture est un COMPARE-AND-SET sur `linkCount` absent ou nul : elle
+   * n'écrase aucune autre colonne (donc aucun `$inc` concurrent) et un second
+   * passage est sans effet — idempotent, rejouable. Rend le compte écrit, ou
+   * `null` quand la ligne portait déjà le compteur (ou n'existe pas).
+   *
+   * Les messages écrits PENDANT le passage ne sont comptés que si le curseur
+   * (par `id` croissant) les atteint : la fenêtre d'erreur est celle qui sépare
+   * la dernière page lue de l'écriture, d'au plus un message par envoi dans cet
+   * intervalle — le recalcul autoritatif la corrige.
+   */
+  async backfillLinkCount(prisma: PrismaClient, conversationId: string): Promise<number | null> {
+    return this.singleFlight(this.backfilling, conversationId, async () => {
+      const row = await prisma.conversationMessageStats.findUnique({ where: { conversationId } });
+      if (!row || tracksLinkCount(row)) return null;
+
+      let count = 0;
+      let cursor: string | null = null;
+      for (;;) {
+        const page = await prisma.message.findMany({
+          where: { conversationId, deletedAt: null },
+          select: { id: true, content: true, messageType: true },
+          orderBy: { id: 'asc' },
+          take: FLOORED_FOLD_PAGE,
+          ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        });
+        count += page.filter((m) => isLinkMessageStat(m.content, m.messageType)).length;
+        if (page.length < FLOORED_FOLD_PAGE) break;
+        cursor = (page[page.length - 1] as { id: string }).id;
+      }
+
+      const written = await prisma.conversationMessageStats.updateMany({
+        where: { conversationId, OR: [{ linkCount: null }, { linkCount: { isSet: false } }] },
+        data: { linkCount: count },
+      });
+      this.invalidate(conversationId);
+      return written.count > 0 ? count : null;
+    });
+  }
+
   async recompute(prisma: PrismaClient, conversationId: string): Promise<Record<string, unknown>> {
-    const messages = await withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, () => prisma.message.findMany({
-      where: { conversationId, deletedAt: null },
-      select: FOLDABLE_MESSAGE_SELECT,
-    }));
+    return this.singleFlight(this.recomputing, conversationId, () => this.runRecompute(prisma, conversationId));
+  }
+
+  private async runRecompute(prisma: PrismaClient, conversationId: string): Promise<Record<string, unknown>> {
+    const folded = await withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, () =>
+      this.foldPaged(prisma, { conversationId, deletedAt: null }),
+    );
 
     // Le PLI est partagé avec la fenêtre planchéisée (#17076) : c'est lui qui
     // définit ce que chaque compteur veut dire, et la fenêtre de 90 jours de
     // `dailyActivity` en fait partie. Ce chemin-ci est le seul qui ÉCRIT.
-    const folded = foldMessageStats(messages as unknown as readonly FoldableMessage[]);
-
     const columns = {
       totalMessages: folded.totalMessages,
       totalWords: folded.totalWords,

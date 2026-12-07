@@ -311,7 +311,7 @@ export class ConversationHandler {
         // `validated.conversationId` pour tout autre identifiant de slug faisait
         // manquer `findFirst({ id })` → stats vides mises en cache 1h sous la clé slug.
         const statsConversationId = validated.conversationId === 'meeshy' ? 'meeshy' : normalizedId;
-        await this.sendConversationStatsToSocket(socket, statsConversationId).catch(err => {
+        await this.sendConversationStatsToSocket(socket, statsConversationId, normalizedId).catch(err => {
           logger.warn('conversation stats broadcast failed (non-blocking)', { conversationId: statsConversationId, error: err });
         });
       }
@@ -488,14 +488,22 @@ export class ConversationHandler {
    * quels. La charge émise est un NOUVEL objet : l'entrée de cache n'est
    * jamais touchée, deux sockets en reçoivent deux projections.
    */
-  async sendConversationStatsToSocket(socket: Socket, conversationId: string): Promise<void> {
+  async sendConversationStatsToSocket(
+    socket: Socket,
+    conversationId: string,
+    resolvedConversationId: string = conversationId,
+  ): Promise<void> {
     try {
       // **LA PORTE de `GET /conversations/:id/stats`, avant tout calcul** (#19573) :
       // un lien échu n'émet rien, un plancher d'historique borne les compteurs
       // qui comptent l'historique. Une porte illisible lève, et le `catch`
       // ci-dessous n'émet rien — fail-closed.
+      // `conversationId` est la CLÉ du cache (le littéral `meeshy` pour le salon
+      // global) ; la porte et le comptage fenêtré interrogent `Participant` et
+      // `Message`, donc l'ObjectId RÉSOLU — sinon le littéral ouvre ce que
+      // l'ObjectId ferme.
       const window = await resolveLiveStatsWindow(this.prisma, {
-        conversationId,
+        conversationId: resolvedConversationId,
         reader: this._historyReaderOf(socket),
       });
       if (window.kind === 'closed') return;
@@ -513,7 +521,7 @@ export class ConversationHandler {
       if (!stats) return;
 
       const messagesPerLanguage = window.kind === 'floored'
-        ? await conversationStatsService.messagesPerLanguageUnderFloor(this.prisma, conversationId, window.floor, window.hiding)
+        ? await conversationStatsService.messagesPerLanguageUnderFloor(this.prisma, resolvedConversationId, window.floor, window.hiding)
         : stats.messagesPerLanguage;
 
       socket.emit(SERVER_EVENTS.CONVERSATION_STATS, {

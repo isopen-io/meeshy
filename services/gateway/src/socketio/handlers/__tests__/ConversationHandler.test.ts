@@ -468,7 +468,7 @@ describe('ConversationHandler', () => {
 
       await handler.handleConversationJoin(socket, { conversationId: CONV_ID });
 
-      expect(spy).toHaveBeenCalledWith(socket, CONV_ID);
+      expect(spy).toHaveBeenCalledWith(socket, CONV_ID, CONV_ID);
     });
 
     it('passes the resolved ObjectId (not the raw identifier) to the stats call on an identifier join', async () => {
@@ -487,14 +487,14 @@ describe('ConversationHandler', () => {
 
       await handler.handleConversationJoin(socket, { conversationId: 'team-alpha' });
 
-      expect(spy).toHaveBeenCalledWith(socket, CONV_ID);
+      expect(spy).toHaveBeenCalledWith(socket, CONV_ID, CONV_ID);
     });
 
     it('preserves the "meeshy" literal (not its ObjectId) for the global conversation stats', async () => {
       // Contract pin: ConversationStatsService re-derives the global flag from the
-      // "meeshy" literal (the global conversation has no Participant rows), so the
-      // stats call must keep "meeshy" verbatim even though it resolves to an ObjectId
-      // everywhere else. Guards against a naive "always pass normalizedId" over-fix.
+      // "meeshy" literal for its CACHE key, so the stats call keeps "meeshy" verbatim
+      // — but the door (Participant floor) and the windowed count need the resolved
+      // ObjectId, passed as the third argument (#19573).
       const participant = { id: 'part-1', bannedAt: null, leftAt: null, isActive: true };
       const prisma = makePrisma(participant);
       const socket = makeSocket();
@@ -505,7 +505,7 @@ describe('ConversationHandler', () => {
 
       await handler.handleConversationJoin(socket, { conversationId: 'meeshy' });
 
-      expect(spy).toHaveBeenCalledWith(socket, 'meeshy');
+      expect(spy).toHaveBeenCalledWith(socket, 'meeshy', CONV_ID);
     });
 
     it('emits CONVERSATION_UNREAD_UPDATED with unread count after successful join', async () => {

@@ -60,6 +60,8 @@ describe('messageHasLink', () => {
     ['une URL entre chevrons', 'voir <https://exemple.org/a?b=1>', true],
     ['un lien markdown', '[le site](https://exemple.org)', true],
     ['un lien court de suivi m+token', 'cliquez m+Ab3xQz', true],
+    ['une adresse www. sans schéma (la bulle la dessine en lien)', 'rdv sur www.meeshy.me/join', true],
+    ['un lien dans un gras', '**vois https://meeshy.me**', true],
     ['du texte sans lien', 'on se voit demain à 18h', false],
     ['un e-mail n’est pas un lien', 'écris-moi à alix@exemple.org', false],
     ['un mot qui finit par m+ n’est pas un lien court', 'am+abc', false],
@@ -112,11 +114,11 @@ describe('le pli compte les messages qui contiennent un lien (#19574)', () => {
     expect(shaped.contentTypes).toMatchObject({ text: 4, location: 3, link: 7 });
   });
 
-  it('une ligne ancienne sans compteur se sert à 0 plutôt que de ne rien servir', () => {
+  it('une ligne ancienne sans compteur ne sert PAS `link` : « non suivi » n’est pas « zéro lien »', () => {
     const shaped = shapeMessageStats({ conversationId: CONV_ID, participantStats: {}, dailyActivity: {}, hourlyDistribution: {}, languageDistribution: {} }) as {
       contentTypes: Record<string, unknown>;
     };
-    expect(shaped.contentTypes.link).toBe(0);
+    expect(shaped.contentTypes).not.toHaveProperty('link');
   });
 });
 
@@ -157,7 +159,14 @@ describe('les chemins incrémentaux tiennent le compteur de liens (#19574)', () 
   let service: ConversationMessageStatsService;
   beforeEach(() => {
     service = Object.create(ConversationMessageStatsService.prototype) as ConversationMessageStatsService;
-    Object.assign(service, { cache: new Map(), flooredCache: new Map(), ttlMs: 1000, maxFlooredWindows: 32 });
+    Object.assign(service, {
+      cache: new Map(),
+      flooredCache: new Map(),
+      recomputing: new Map(),
+      backfilling: new Map(),
+      ttlMs: 1000,
+      maxFlooredWindows: 32,
+    });
   });
 
   it('un message avec URL incrémente linkCount à l’envoi', async () => {
@@ -213,11 +222,102 @@ describe('les chemins incrémentaux tiennent le compteur de liens (#19574)', () 
     }
   });
 
-  it('une ligne ancienne SANS compteur est recalculée à la lecture et sert le vrai nombre', async () => {
+  it('une ligne ancienne SANS compteur se sert telle quelle : ni recalcul, ni lecture des messages, ni « 0 lien » inventé', async () => {
     const { prisma, upsert } = makePrisma(baseRow({ linkCount: null }));
-    const stats = (await service.getStats(prisma as never, CONV_ID)) as { contentTypes: { link: number } };
+    const stats = (await service.getStats(prisma as never, CONV_ID)) as { contentTypes: Record<string, number> };
+    expect(upsert).not.toHaveBeenCalled();
+    expect(prisma.message.findMany).not.toHaveBeenCalled();
+    expect(stats.contentTypes).not.toHaveProperty('link');
+    expect(stats.contentTypes.text).toBe(5);
+  });
+
+  it('le recalcul autoritatif LIT PAR PAGES (take) et trois recalculs concurrents ne lisent qu’UNE fois', async () => {
+    const { prisma } = makePrisma(null);
+    await Promise.all([1, 2, 3].map(() => service.recompute(prisma as never, CONV_ID)));
+    expect(prisma.message.findMany).toHaveBeenCalledTimes(1);
+    expect(typeof (prisma.message.findMany.mock.calls[0][0] as { take?: number }).take).toBe('number');
+  });
+
+  it('une ligne ABSENTE se calcule à la lecture, une fois, même sous lecteurs concurrents', async () => {
+    const { prisma, upsert } = makePrisma(null);
+    await Promise.all([1, 2, 3].map(() => service.getStats(prisma as never, CONV_ID)));
     expect(upsert).toHaveBeenCalledTimes(1);
-    expect(stats.contentTypes.link).toBe(1);
+  });
+});
+
+describe('backfillLinkCount amorce la ligne ancienne sans rien écraser (#19574)', () => {
+  let service: ConversationMessageStatsService;
+  beforeEach(() => {
+    service = Object.create(ConversationMessageStatsService.prototype) as ConversationMessageStatsService;
+    Object.assign(service, {
+      cache: new Map(),
+      flooredCache: new Map(),
+      recomputing: new Map(),
+      backfilling: new Map(),
+      ttlMs: 1000,
+      maxFlooredWindows: 32,
+    });
+  });
+
+  const withUpdateMany = (row: Record<string, unknown> | null, pages: Array<Array<Record<string, unknown>>>) => {
+    const updateMany = jest.fn<any>().mockResolvedValue({ count: 1 });
+    const findMany = jest.fn<any>();
+    pages.forEach((page) => findMany.mockResolvedValueOnce(page));
+    findMany.mockResolvedValue([]);
+    return {
+      updateMany,
+      findMany,
+      prisma: {
+        conversationMessageStats: { findUnique: jest.fn<any>().mockResolvedValue(row), updateMany },
+        message: { findMany },
+      },
+    };
+  };
+  const msg = (id: string, content: string, messageType = 'text') => ({ id, content, messageType });
+
+  it('compte les liens page par page et n’écrit QUE linkCount, sous compare-and-set', async () => {
+    const full = Array.from({ length: 500 }, (_, i) => msg(`a${i}`, i % 2 === 0 ? 'https://a.example.org' : 'rien'));
+    const { prisma, updateMany, findMany } = withUpdateMany(baseRow({ linkCount: null }), [full, [msg('z', 'www.meeshy.me/join'), msg('l', 'https://x.org', 'location')]]);
+    const written = await service.backfillLinkCount(prisma as never, CONV_ID);
+    expect(written).toBe(251);
+    expect(findMany).toHaveBeenCalledTimes(2);
+    expect(findMany.mock.calls[1][0]).toMatchObject({ cursor: { id: 'a499' }, skip: 1 });
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    const args = updateMany.mock.calls[0][0];
+    expect(args.data).toEqual({ linkCount: 251 });
+    expect(JSON.stringify(args.where)).toContain('isSet');
+  });
+
+  it('une ligne qui porte déjà le compteur n’est pas relue ni réécrite (idempotent)', async () => {
+    const { prisma, updateMany, findMany } = withUpdateMany(baseRow({ linkCount: 4 }), []);
+    expect(await service.backfillLinkCount(prisma as never, CONV_ID)).toBeNull();
+    expect(findMany).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('trois passages concurrents ne lisent la conversation qu’une fois', async () => {
+    const { prisma, findMany } = withUpdateMany(baseRow({ linkCount: null }), [[msg('a', 'https://a.org')]]);
+    await Promise.all([1, 2, 3].map(() => service.backfillLinkCount(prisma as never, CONV_ID)));
+    expect(findMany).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('la fenêtre planchéisée compte les liens de sa fenêtre non vide (#19574)', () => {
+  it('deux messages à lien, une localisation et un message sans lien ⇒ link = 2', async () => {
+    const service = Object.create(ConversationMessageStatsService.prototype) as ConversationMessageStatsService;
+    Object.assign(service, { cache: new Map(), flooredCache: new Map(), recomputing: new Map(), backfilling: new Map(), ttlMs: 1000, maxFlooredWindows: 32 });
+    const { prisma } = makePrisma(null);
+    prisma.message.findMany.mockResolvedValue([
+      message({ content: 'https://a.example.org' }),
+      message({ content: 'rdv www.meeshy.me/join' }),
+      message({ content: 'https://maps.example.org/x', messageType: 'location' }),
+      message({ content: 'bonjour' }),
+    ]);
+    const stats = (await service.getStatsUnderFloor(prisma as never, CONV_ID, new Date('2026-11-01T00:00:00Z'))) as {
+      contentTypes: Record<string, number>;
+    };
+    expect(stats.contentTypes.link).toBe(2);
+    expect(stats.contentTypes.location).toBe(1);
   });
 });
 

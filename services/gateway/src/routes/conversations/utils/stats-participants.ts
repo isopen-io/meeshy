@@ -52,6 +52,7 @@ export async function enrichParticipantStats(
   }
 
   const unresolved = ids.filter((id) => !identities.has(id));
+  const unresolvedKeys = new Set(unresolved);
   if (unresolved.length > 0) {
     const participants = await prisma.participant.findMany({
       where: { conversationId: params.conversationId, OR: [{ id: { in: unresolved } }, { userId: { in: unresolved } }] },
@@ -68,7 +69,7 @@ export async function enrichParticipantStats(
         avatar: participant.avatar ?? null,
       };
       for (const key of [participant.id, participant.userId]) {
-        if (key && unresolved.includes(key) && !identities.has(key)) identities.set(key, resolved);
+        if (key && unresolvedKeys.has(key) && !identities.has(key)) identities.set(key, resolved);
       }
     }
   }

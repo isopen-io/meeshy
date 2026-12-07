@@ -235,4 +235,41 @@ describe('conversation:stats passe la porte de GET /conversations/:id/stats (#19
     const [[, payload]] = emittedStats(socket) as [[string, { stats: { messagesPerLanguage: Record<string, number> } }]];
     expect(payload.stats.messagesPerLanguage).toEqual({ fr: 2, en: 2 });
   });
+
+  /**
+   * Le masquage PERSONNEL se superpose au plancher et ne peut que le resserrer
+   * (`clear-history`, `delete-for-me`) — comme sur la route REST. Un témoin sur
+   * un masquage POSTÉRIEUR au plancher : le retirer de la porte rendrait
+   * `{ en: 1 }` au lieu de `{}`.
+   */
+  it('un « effacer l’historique » postérieur au plancher resserre encore la fenêtre', async () => {
+    const { prisma, groupBy } = makePrisma({
+      link: { id: 'lien', allowViewHistory: false, expiresAt: null },
+      shareLinkId: 'lien',
+    });
+    const clearedAt = new Date('2026-11-08T11:00:00.000Z');
+    prisma.userConversationPreferences.findFirst.mockResolvedValue({ clearHistoryBefore: clearedAt });
+    const socket = makeSocket();
+
+    await makeHandler(prisma).sendConversationStatsToSocket(socket, CONV_ID);
+
+    const [[, payload]] = emittedStats(socket) as [[string, { stats: { messagesPerLanguage: Record<string, number> } }]];
+    expect(payload.stats.messagesPerLanguage).toEqual({});
+    const bounds = groupBy.mock.calls.map(([args]: any) => args?.where?.createdAt?.gte?.toISOString());
+    expect(bounds).toContain(clearedAt.toISOString());
+  });
+
+  it('un message « supprimé pour moi » n’est pas compté dans la fenêtre du lecteur', async () => {
+    const { prisma, groupBy } = makePrisma({
+      link: { id: 'lien', allowViewHistory: false, expiresAt: null },
+      shareLinkId: 'lien',
+    });
+    prisma.userMessageDeletion.findMany.mockResolvedValue([{ messageId: '507f1f77bcf86cd799439099' }]);
+    const socket = makeSocket();
+
+    await makeHandler(prisma).sendConversationStatsToSocket(socket, CONV_ID);
+
+    const notIn = groupBy.mock.calls.map(([args]: any) => args?.where?.id?.notIn);
+    expect(notIn).toContainEqual(['507f1f77bcf86cd799439099']);
+  });
 });

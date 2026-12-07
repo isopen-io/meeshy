@@ -139,7 +139,7 @@ handleTypingStop(socket, data): Promise<void>
 ```typescript
 handleConversationJoin(socket, data): Promise<void>
 handleConversationLeave(socket, data): Promise<void>
-sendConversationStatsToSocket(socket, conversationId): Promise<void>
+sendConversationStatsToSocket(socket, conversationId, resolvedConversationId?): Promise<void>
 ```
 
 **Fonctionnalités:**

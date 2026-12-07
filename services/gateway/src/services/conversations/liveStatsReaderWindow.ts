@@ -15,6 +15,11 @@
  * `loadReaderHistoryFloor`, `loadPersonalHistoryHiding`) : un second énoncé de
  * la règle dériverait. Ils PROPAGENT leurs erreurs — une porte illisible n'est
  * pas une porte ouverte — et l'appelant n'émet rien.
+ *
+ * `conversationId` est TOUJOURS l'ObjectId résolu, jamais le littéral `meeshy` :
+ * la conversation globale a une ligne `Participant` par inscrit ordinaire
+ * (`canViewHistory: false`, donc planchéisé à son `joinedAt`), et la rejoindre par
+ * son littéral ne doit pas ouvrir ce que l'ObjectId ferme.
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -37,19 +42,11 @@ export type LiveStatsWindow =
 const WHOLE: LiveStatsWindow = { kind: 'whole' };
 const CLOSED: LiveStatsWindow = { kind: 'closed' };
 
-/**
- * La conversation globale `meeshy` n'a pas de ligne `Participant` : ni lien, ni
- * plancher, et son identifiant n'est pas un ObjectId qu'une requête sur
- * `Participant` accepterait.
- */
-const GLOBAL_CONVERSATION = 'meeshy';
-
 export async function resolveLiveStatsWindow(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'userConversationPreferences' | 'userMessageDeletion'>,
   params: { readonly conversationId: string; readonly reader: HistoryReader | null },
 ): Promise<LiveStatsWindow> {
   const { conversationId, reader } = params;
-  if (conversationId === GLOBAL_CONVERSATION) return WHOLE;
   // Une porte qui ne sait pas QUI lit n'ouvre pas : sans lecteur, aucune des
   // deux questions (lien échu, plancher) n'a de réponse, et « tout » est
   // précisément ce qu'elle refuse à un lecteur à plancher.

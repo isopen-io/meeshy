@@ -1,25 +1,43 @@
+import { segmentText, type TextSegment } from '@meeshy/shared/utils/text-segments';
+
 /**
  * Ce qu'est « un message qui contient un lien » pour le compteur de liens du
  * tableau de bord (#19574) — la définition UNIQUE, partagée par le pli
  * (recalcul et fenêtre planchéisée) et par les chemins incrémentaux : une
  * définition par chemin ferait sauter le compteur au premier recalcul.
  *
- * Deux formes comptent : une adresse `http(s)://…` (y compris dans un lien
- * markdown ou entre chevrons), et le lien court `m+<jeton>` que la passerelle
- * écrit à la place d'une URL qu'elle rend traçable — sans lui, un message dont
- * l'URL a été réécrite ne compterait plus comme un lien. Une adresse e-mail n'en
- * est pas une, et `am+abc` non plus (le `m` ne se colle à aucun mot).
+ * **Elle est DÉRIVÉE de `segmentText`** (`packages/shared/utils/text-segments.ts`),
+ * c'est-à-dire de ce que la bulle DESSINE comme lien — jamais une copie de ses
+ * expressions, qui dériverait au premier changement de `TRACKING_TOKEN_BODY`
+ * (audit #19574, constat 4). Un lien est donc : une adresse `http(s)://…`
+ * (brute, `www.…` sans schéma, ou dans un lien markdown) et le lien court
+ * `m+<jeton>` que la passerelle écrit à la place d'une URL rendue traçable. Une
+ * adresse e-mail (`mailto:`) n'en est pas un.
  *
  * Un message de LOCALISATION n'en est jamais un, quel que soit son contenu : il
  * a son propre compteur, et c'est la confusion des deux que corrige ce lot.
  */
 
-const RAW_URL = /(?<![@\w])https?:\/\/\S+/u;
-const SHORT_LINK = /(?<![\p{L}\p{N}_+])m\+[A-Za-z0-9_-]{1,49}[A-Za-z0-9](?![A-Za-z0-9_])/u;
+/** Les trois marqueurs sans lesquels aucun segment de lien n'existe : évite de segmenter le chemin nominal. */
+const LINK_HINTS = ['://', 'www.', 'm+'] as const;
+
+const isLinkSegment = (segment: TextSegment): boolean => {
+  switch (segment.kind) {
+    case 'url':
+      return /^https?:\/\//.test(segment.href);
+    case 'tracked-link':
+      return true;
+    case 'emphasis':
+      return segment.children.some(isLinkSegment);
+    default:
+      return false;
+  }
+};
 
 export function messageHasLink(content: string | null | undefined): boolean {
   if (!content) return false;
-  return RAW_URL.test(content) || SHORT_LINK.test(content);
+  if (!LINK_HINTS.some((hint) => content.includes(hint))) return false;
+  return segmentText(content).some(isLinkSegment);
 }
 
 /** Le prédicat du compteur : un message de localisation ne compte jamais comme un lien. */
