@@ -1,9 +1,11 @@
 package me.meeshy.app.contacts
 
+import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -105,14 +107,24 @@ class RequestRowsTest {
     }
 
     @Test
-    fun `the sent row shows the pending capsule and cancels`() {
+    fun `the sent row says no Pending and cancels from one round button`() {
         var cancelled: String? = null
         show(state(RequestsDirection.Sent, sent()), onCancel = { cancelled = it })
 
-        compose.onNodeWithText("Pending").assertExists()
-        compose.onNodeWithContentDescription("Cancel request sent to Bob").performClick()
+        compose.onNodeWithText("Pending").assertDoesNotExist()
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cancel request sent to Bob")
+            .assertWidthIsAtLeast(44.dp).assertHeightIsAtLeast(44.dp)
+            .performClick()
 
         assertThat(cancelled).isEqualTo("s1")
+    }
+
+    @Test
+    fun `a request row is a flat line, never a glass card`() {
+        show(state(RequestsDirection.Sent, sent()))
+
+        compose.onNodeWithTag(REQUEST_ROW_TAG + "s1").assertLeftPositionInRootIsEqualTo(0.dp)
     }
 
     @Test
