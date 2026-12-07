@@ -29,6 +29,36 @@ class OffMainWarmUpInitializerTest {
     }
 
     @Test
+    fun `initialize leaves the locale data to the background dispatcher`() {
+        val io = StandardTestDispatcher()
+        var warmed = 0
+
+        OffMainWarmUpInitializer(lockStore(), io, warmLocaleData = { warmed++ }).initialize()
+
+        assertThat(warmed).isEqualTo(0)
+        io.scheduler.advanceUntilIdle()
+        assertThat(warmed).isEqualTo(1)
+    }
+
+    @Test
+    fun `unreadable locale data never escapes the warm-up nor stops the vault`() {
+        val io = StandardTestDispatcher()
+        val locks = lockStore()
+        val escaped = mutableListOf<Throwable>()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, failure -> escaped += failure }
+        try {
+            OffMainWarmUpInitializer(locks, io, warmLocaleData = { throw IllegalStateException("icu") }).initialize()
+            io.scheduler.advanceUntilIdle()
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previous)
+        }
+
+        verify(exactly = 1) { locks.lockedConversationIdsFlow }
+        assertThat(escaped).isEmpty()
+    }
+
+    @Test
     fun `an unreadable vault never escapes the warm-up`() {
         val io = StandardTestDispatcher()
         val locks = mockk<ConversationLockStore> {
