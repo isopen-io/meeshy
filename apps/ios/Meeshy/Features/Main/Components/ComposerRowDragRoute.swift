@@ -9,7 +9,18 @@ import SwiftUI
 /// sélectionner un mot, tirer une poignée, déplacer le curseur à la loupe —
 /// ne réduit jamais la barre, ni un doigt qui part de travers ; seul un
 /// glissé nettement vertical (|dy| > 2·|dx|) au-delà du seuil la réduit.
+/// La direction se juge sur le CHEMIN : tant qu'elle ne s'est pas dégagée,
+/// le geste attend, il n'est ni engagé ni condamné.
 nonisolated enum ComposerSwipeDownLaw {
+    enum Direction: Equatable, Sendable {
+        /// Trop court, ou vers le bas sans être encore franc.
+        case undecided
+        /// Nettement vers le bas : le glissé s'engage.
+        case down
+        /// Plutôt horizontal, ou vers le haut : une sélection, un défilement.
+        case other
+    }
+
     /// La distance d'un `DragGesture()` par défaut : en deçà, c'est un toucher.
     static let minimumDistance: CGFloat = 10
     static let dismissDistance: CGFloat = 80
@@ -18,6 +29,12 @@ nonisolated enum ComposerSwipeDownLaw {
 
     static func offset(for translation: CGSize) -> CGFloat {
         max(translation.height, 0) * 0.5
+    }
+
+    static func direction(_ translation: CGSize) -> Direction {
+        guard hypot(translation.width, translation.height) >= minimumDistance else { return .undecided }
+        if isDownward(translation) { return .down }
+        return translation.height <= abs(translation.width) ? .other : .undecided
     }
 
     static func isDownward(_ translation: CGSize) -> Bool {
@@ -37,18 +54,29 @@ nonisolated enum ComposerSwipeDownLaw {
 
 /// Le glissé vers le bas posé sur le verre de la barre, hors de la rangée :
 /// la même route, donc le même seuil franc et la même direction.
+/// Une sélection posée dans le champ garde tout doigt, même parti de la bande
+/// ou des outils (#22767).
 struct ComposerSwipeDownArea: ViewModifier {
+    let fieldSelecting: Bool
     let onChanged: (CGSize) -> Void
     let onEnded: (CGSize) -> Void
 
     @State private var route = ComposerRowDragRoute()
+    @State private var fieldFrame: CGRect?
 
     func body(content: Content) -> some View {
-        content.gesture(
-            DragGesture(minimumDistance: ComposerSwipeDownLaw.minimumDistance)
+        content
+            .onPreferenceChange(ComposerFieldHoldFrameKey.self) { fieldFrame = $0 }
+            .gesture(swipe)
+    }
+
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: ComposerSwipeDownLaw.minimumDistance, coordinateSpace: .global)
                 .onChanged { value in
-                    if case .swipe(let translation) = route.change(startsOnMic: false, isRecording: false,
-                                                                    translation: value.translation) {
+                    let startsInField = ComposerSwipeDownLaw.fieldOwnsTouch(start: value.startLocation, field: fieldFrame,
+                                                                            selecting: fieldSelecting)
+                    if case .swipe(let translation) = route.change(startsOnMic: false, startsInField: startsInField,
+                                                                    isRecording: false, translation: value.translation) {
                         onChanged(translation)
                     }
                 }
@@ -57,7 +85,6 @@ struct ComposerSwipeDownArea: ViewModifier {
                         onEnded(translation)
                     }
                 }
-        )
     }
 }
 
@@ -94,12 +121,13 @@ nonisolated struct ComposerRowDragRoute: Equatable, Sendable {
         case .swipe: break
         }
         if !swipeEngaged {
-            guard hypot(translation.width, translation.height) >= ComposerSwipeDownLaw.minimumDistance else { return .none }
-            guard ComposerSwipeDownLaw.isDownward(translation) else {
+            switch ComposerSwipeDownLaw.direction(translation) {
+            case .undecided: return .none
+            case .other:
                 owner = .ignored
                 return .none
+            case .down: swipeEngaged = true
             }
-            swipeEngaged = true
         }
         return .swipe(translation)
     }

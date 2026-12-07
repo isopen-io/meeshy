@@ -11,6 +11,9 @@ import Foundation
 /// remplace jamais (retour porteur, #22767).
 nonisolated enum ComposerTextEmojis {
     static let limit = 10
+    /// La bande : au plus `limit` emojis du texte, puis au plus `limit`
+    /// habituels — jamais plus de deux dizaines à faire défiler.
+    static let bandLimit = 2 * limit
     /// Un mot très générique (« heart », « face ») sortirait des dizaines
     /// d'emojis : chaque mot n'en apporte que quelques-uns.
     static let perWord = 3
@@ -19,20 +22,42 @@ nonisolated enum ComposerTextEmojis {
     static let everyday = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "🎉", "😍", "👀", "✨", "💯"]
 
     static func suggestions(for text: String, recents: [String], defaults: [String]) -> [String] {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        suggestions(reading: ComposerTextReading(text: text), recents: recents, defaults: defaults)
+    }
+
+    /// La bande, depuis une lecture déjà faite : rien sur un champ vide, sinon
+    /// les emojis du texte EN TÊTE puis la rangée habituelle.
+    static func suggestions(reading: ComposerTextReading, recents: [String], defaults: [String]) -> [String] {
+        guard !reading.isBlank else { return [] }
         let usual = unique(recents + defaults).prefix(limit)
-        return unique(contextual(for: text) + usual)
+        return Array(unique(reading.emojis + usual).prefix(bandLimit))
     }
 
     /// Les emojis que le texte appelle, le dernier mot d'abord, au plus une dizaine.
     static func contextual(for text: String) -> [String] {
-        Array(unique(words(in: text).reversed().flatMap { matches(for: $0) }).prefix(limit))
+        ComposerTextReading(text: text).emojis
     }
 
-    private static func unique(_ emojis: [String]) -> [String] {
+    /// Chaque mot du texte qui appelle des emojis, le dernier d'abord, tel qu'il est écrit.
+    static func cues(for text: String) -> [ComposerTextCue] {
+        text.split(whereSeparator: { !$0.isLetter })
+            .map(String.init)
+            .filter { $0.count >= 2 }
+            .reversed()
+            .compactMap { word in
+                let found = matches(for: fold(word))
+                return found.isEmpty ? nil : ComposerTextCue(word: word, emojis: found)
+            }
+    }
+
+    static func unique(_ emojis: [String]) -> [String] {
         emojis.reduce(into: [String]()) { acc, emoji in
             if !acc.contains(emoji) { acc.append(emoji) }
         }
+    }
+
+    private static func fold(_ word: String) -> String {
+        word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
     /// Les mots du texte, en minuscules et sans accents.
@@ -75,4 +100,44 @@ nonisolated enum UnicodeEmojiNames {
             words.filter { $0.count >= 3 && !stopWords.contains($0) }.forEach { acc[$0, default: []].append(String(scalar)) }
         }
     }()
+}
+
+/// Un mot du texte, tel qu'écrit, et les emojis qu'il appelle.
+nonisolated struct ComposerTextCue: Equatable, Sendable {
+    let word: String
+    let emojis: [String]
+}
+
+/// **Le texte lu UNE fois** (#22767) : les mots qui appellent des emojis, et
+/// la dizaine d'emojis qui en sort. La bande et le sticker suggéré lisent la
+/// même lecture ; la barre la garde tant que le texte ne change pas.
+nonisolated struct ComposerTextReading: Equatable, Sendable {
+    let text: String
+    let isBlank: Bool
+    let cues: [ComposerTextCue]
+    let emojis: [String]
+
+    init(text: String) {
+        self.text = text
+        isBlank = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        cues = isBlank ? [] : ComposerTextEmojis.cues(for: text)
+        emojis = Array(ComposerTextEmojis.unique(cues.flatMap(\.emojis)).prefix(ComposerTextEmojis.limit))
+    }
+}
+
+/// La dernière lecture, gardée par la barre : une frappe lit le texte une
+/// fois, quelle que soit le nombre de vues qui la consultent dans la passe.
+final class ComposerTextReadingMemo {
+    private(set) var computations = 0
+    private var last: ComposerTextReading?
+
+    func reading(for text: String) -> ComposerTextReading {
+        if let last, last.text == text { return last }
+        computations += 1
+        let fresh = ComposerTextReading(text: text)
+        last = fresh
+        return fresh
+    }
+
+    nonisolated deinit {}
 }

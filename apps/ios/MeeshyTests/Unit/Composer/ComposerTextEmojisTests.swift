@@ -87,6 +87,27 @@ final class ComposerTextEmojisTests: XCTestCase {
         XCTAssertEqual(Array(emojis.prefix(2)), ["🎂", "🎉"])
     }
 
+    /// « joyeux » est un mot générique (joyeux Noël, joyeuse fête) : seul, il n'appelle pas la fête.
+    func test_contextual_joyeuxSeul_nAppellePasLaFete() {
+        XCTAssertFalse(ComposerTextEmojis.contextual(for: "joyeux").contains("🎉"))
+    }
+
+    /// La bande : au plus `limit` emojis du texte, puis au plus `limit` habituels.
+    func test_suggestions_bornee_aDeuxFoisLaLimite() {
+        let text = "fête bravo anniversaire gâteau amour bisou merci photo plage soleil musique café pizza"
+        let emojis = ComposerTextEmojis.suggestions(for: text, recents: [], defaults: ComposerTextEmojis.everyday)
+        XCTAssertLessThanOrEqual(emojis.count, ComposerTextEmojis.bandLimit)
+        XCTAssertEqual(ComposerTextEmojis.bandLimit, 2 * ComposerTextEmojis.limit)
+    }
+
+    /// La lecture garde le mot tel qu'écrit, accents compris : c'est lui que le panneau cite.
+    func test_reading_gardeLeMotOriginal() {
+        let reading = ComposerTextReading(text: "Un GÂTEAU !")
+        XCTAssertEqual(reading.cues.first?.word, "GÂTEAU")
+        XCTAssertEqual(reading.emojis.first, "🍰")
+        XCTAssertTrue(ComposerTextReading(text: "   ").isBlank)
+    }
+
     func test_suggestions_emojiDuTexteDejaHabituel_nApparaitQuUneFois() {
         let emojis = ComposerTextEmojis.suggestions(for: "joyeux anniversaire", recents: ["🎂", "😂"],
                                                     defaults: ComposerTextEmojis.everyday)

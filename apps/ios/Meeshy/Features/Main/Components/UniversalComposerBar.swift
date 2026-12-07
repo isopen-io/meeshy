@@ -388,9 +388,8 @@ struct UniversalComposerBar: View {
     // Text analysis (sentiment + language detection from MessageComposer)
     @StateObject var textAnalyzer = TextAnalyzer()
     @State var attachRotation: Double = 0
-    /// L'onglet sur lequel le panneau s'ouvre : Stickers quand on touche le
-    /// sticker suggéré, le premier servi sinon (#22767).
-    @State var drawerInitialTab: ComposerDrawerTab?
+    @State var drawerSelection = ComposerDrawerSelection() // l'onglet du panneau et le filtre des stickers (#22767)
+    @State var textReadingMemo = ComposerTextReadingMemo() // le texte lu une fois par valeur
     @State var typeWave: Bool = false
 
     @Environment(\.colorScheme) var colorScheme

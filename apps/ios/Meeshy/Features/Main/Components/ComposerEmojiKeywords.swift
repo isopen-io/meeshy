@@ -9,7 +9,7 @@ import Foundation
 nonisolated enum ComposerEmojiKeywords {
     static let entries: [(emoji: String, words: String)] = [
         ("🎂", "anniversaire anniv birthday cumpleanos geburtstag compleanno aniversario ميلاد"),
-        ("🎉", "anniversaire anniv joyeux fete bravo felicitations party fiesta felicidades feier party festa parabens congrats حفلة مبروك"),
+        ("🎉", "anniversaire anniv fete bravo felicitations party fiesta felicidades feier party festa parabens congrats حفلة مبروك"),
         ("🥳", "anniversaire anniv fete party fiesta feier festa celebration celebrer"),
         ("🍰", "gateau cake pastel kuchen torta bolo dessert كعكة"),
         ("❤️", "amour aime love liebe amore amor cœur coeur heart herz cuore corazon coracao حب قلب"),

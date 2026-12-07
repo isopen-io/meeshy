@@ -31,7 +31,8 @@ extension UniversalComposerBar {
                 expandedComposer
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .offset(y: dragOffsetY)
-                    .modifier(ComposerSwipeDownArea(onChanged: swipeDownChanged, onEnded: swipeDownEnded))
+                    .modifier(ComposerSwipeDownArea(fieldSelecting: selectedCharacterRange != nil, onChanged: swipeDownChanged,
+                                                    onEnded: swipeDownEnded))
             }
         }
         .meeshyMotion(.rise, value: isMinimized)
@@ -115,8 +116,10 @@ extension UniversalComposerBar {
                                 }
                             }
 
-                        if let sticker = suggestedSticker { ComposerSuggestedStickerButton(sticker: sticker, onOpen: openStickerDrawer) }
-                        if hasContent || effectiveIsRecording || suggestedSticker == nil { actionButton } // loi 11 : au repos, le sticker
+                        let suggestion = stickerSuggestion // loi 11 : au repos le sticker remplace l'envoi
+                        let trailing = ComposerTrailingSlot.items(hasContent: hasContent, isRecording: effectiveIsRecording, hasSticker: suggestion != nil)
+                        if let suggestion, trailing.contains(.sticker) { ComposerSuggestedStickerButton(pick: suggestion, accent: servedAccent, isDark: isDark, onOpen: openStickerDrawer) }
+                        if trailing.contains(.send) { actionButton }
                     }
                     .meeshyMotion(.rise, value: hasContent)
                     .padding(.horizontal, MeeshySpacing.md)
@@ -144,7 +147,7 @@ extension UniversalComposerBar {
             // **Une seule bande au-dessus de la rangée d'outils** (#22692) : les options ouvertes d'un outil, les
             // mentions (#22484), le détail d'une protection (#22489), les emojis
             // du texte (#22483) — une chose à la fois, rien quand (+) s'ouvre ni pendant une prise (loi 5).
-            ComposerFieldBand(text: text, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
+            ComposerFieldBand(text: text, reading: textReading, fallbackEmojis: quickSendEmojis, armed: armedProtections, reduceMotion: reduceMotion,
                               recording: effectiveIsRecording, panelOpen: showAttachOptions, optionsOpen: toolOptionsOpen,
                               mentions: mentionSource, onInsertEmoji: insertAtCaret) { toolOptions }
 
@@ -238,28 +241,9 @@ extension UniversalComposerBar {
             }
             onFocusChange?(focused)
         }
-        // Détection de langue en temps réel (Prisme Linguistique).
-        //
-        // `TextAnalyzer.performAnalysis` mute `language` ET `languageConfidence`
-        // dans le **même** `DispatchQueue.main.async` — observer la confiance
-        // seule suffit (elle change toujours en même temps que la langue).
-        // Évite un double-fire de `applyDetectedLanguage` par cycle de
-        // détection.
-        //
-        // Adoption au seuil 86 % (`ComposerLanguageResolver.confidenceFloor`).
-        // Tant qu'aucune langue n'a atteint 86 %, le pill et la langue
-        // envoyée restent sur le défaut « fr ». À 10 mots, le détecteur se
-        // verrouille — la dernière langue à ≥ 86 % (ou « fr » si rien) est
-        // définitive pour ce message.
-        //
-        // Override manuel (menu) : prioritaire, propagé immédiatement
-        // (force=true) quelle que soit la confiance.
-        .adaptiveOnChange(of: textAnalyzer.languageConfidence) { _, _ in
-            applyDetectedLanguage()
-        }
-        .adaptiveOnChange(of: textAnalyzer.languageOverride?.code) { _, _ in
-            applyDetectedLanguage(force: true)
-        }
+        .modifier(ComposerLanguageDetectionTriggers(confidence: textAnalyzer.languageConfidence,
+                                                    override: textAnalyzer.languageOverride?.code,
+                                                    apply: applyDetectedLanguage))
         .adaptiveOnChange(of: text) { oldValue, newValue in
             caretFollowsWrite(newValue)
             onAnyInteraction?()
@@ -408,5 +392,31 @@ struct ComposerBarTriggers: ViewModifier {
                 attachments.wrappedValue = false
                 onAttachments()
             }
+    }
+}
+
+/// **La détection de langue en temps réel** (Prisme Linguistique).
+///
+/// `TextAnalyzer.performAnalysis` mute `language` ET `languageConfidence` dans
+/// le **même** `DispatchQueue.main.async` — observer la confiance seule suffit
+/// (elle change toujours en même temps que la langue), sans double-fire de
+/// `applyDetectedLanguage` par cycle de détection.
+///
+/// Adoption au seuil 86 % (`ComposerLanguageResolver.confidenceFloor`). Tant
+/// qu'aucune langue n'a atteint 86 %, le pill et la langue envoyée restent sur
+/// le défaut « fr ». À 10 mots, le détecteur se verrouille — la dernière langue
+/// à ≥ 86 % (ou « fr » si rien) est définitive pour ce message.
+///
+/// Override manuel (menu) : prioritaire, propagé immédiatement (`force`)
+/// quelle que soit la confiance.
+struct ComposerLanguageDetectionTriggers: ViewModifier {
+    let confidence: Double
+    let override: String?
+    let apply: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: confidence) { _, _ in apply(false) }
+            .adaptiveOnChange(of: override) { _, _ in apply(true) }
     }
 }

@@ -51,6 +51,11 @@ public struct MeeshyAddPanelFilters {
 /// onglet, et construit les pages. Le panneau garde l'onglet courant et les
 /// pages visitées ; une page lourde (`defersMount`) attend sa première visite,
 /// ou d'être la voisine d'un panneau posé (`MeeshyAddPanelRule`).
+///
+/// L'hôte qui doit CHANGER l'onglet d'un panneau ouvert (le sticker de la
+/// barre ouvre Stickers) passe `selection` : le panneau y écrit l'onglet
+/// courant et suit ce que l'hôte y pose, sans changer d'identité — la
+/// sélection, le défilement et la détente en cours survivent.
 public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>: View {
     private let label: String
     private let tabsLabel: String
@@ -64,6 +69,7 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
     private let marks: [ID: MeeshyAddPanelMarks]
     private let header: Header
     private let page: (ID) -> Page
+    private let selection: Binding<ID?>?
 
     @State private var chosen: ID?
     @State private var visited: Set<ID> = []
@@ -77,6 +83,7 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                 tabs: [MeeshyAddPanelTab<ID>],
                 presentation: MeeshyAddPanelPresentation = .embedded,
                 initialTab: ID? = nil,
+                selection: Binding<ID?>? = nil,
                 title: String? = nil,
                 verb: MeeshyAddPanelVerb? = nil,
                 surface: MeeshyChipRowSurface = .theme,
@@ -98,7 +105,8 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
         self.marks = marks
         self.header = header()
         self.page = page
-        _chosen = State(initialValue: initialTab)
+        self.selection = selection
+        _chosen = State(initialValue: selection?.wrappedValue ?? initialTab)
     }
 
     public var body: some View {
@@ -116,6 +124,10 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
             await Task.yield()
             settled = true
         }
+        .adaptiveOnChange(of: selection?.wrappedValue) { _, wanted in
+            guard let wanted, order.contains(wanted) else { return }
+            select(wanted, animated: true)
+        }
     }
 
     // MARK: - L'état
@@ -131,6 +143,7 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
     private func select(_ tab: ID, animated: Bool) {
         guard tab != current else { return }
         visited.insert(tab)
+        if selection?.wrappedValue != tab { selection?.wrappedValue = tab }
         guard animated else {
             chosen = tab
             return
@@ -242,6 +255,7 @@ public extension MeeshyAddPanel where Header == EmptyView {
          tabs: [MeeshyAddPanelTab<ID>],
          presentation: MeeshyAddPanelPresentation = .embedded,
          initialTab: ID? = nil,
+         selection: Binding<ID?>? = nil,
          title: String? = nil,
          verb: MeeshyAddPanelVerb? = nil,
          surface: MeeshyChipRowSurface = .theme,
@@ -250,7 +264,7 @@ public extension MeeshyAddPanel where Header == EmptyView {
          marks: [ID: MeeshyAddPanelMarks] = [:],
          @ViewBuilder page: @escaping (ID) -> Page) {
         self.init(label: label, tabsLabel: tabsLabel, tabs: tabs, presentation: presentation, initialTab: initialTab,
-                  title: title, verb: verb, surface: surface, tint: tint, filters: filters, marks: marks,
+                  selection: selection, title: title, verb: verb, surface: surface, tint: tint, filters: filters, marks: marks,
                   header: { EmptyView() }, page: page)
     }
 }
