@@ -56,6 +56,26 @@ final class UnifiedMapCameraTests: XCTestCase {
         XCTAssertEqual(camera.focus?.animated, false)
     }
 
+    func test_grouped_framesEveryMemberOfTheGroup() {
+        var camera = UnifiedMapCamera()
+
+        camera.grouped([paris, lyon], reduceMotion: false)
+
+        let region = camera.focus?.region
+        XCTAssertNotNil(region)
+        XCTAssertLessThan(region.map { abs($0.centerLatitude - (paris.latitude + lyon.latitude) / 2) } ?? 1, 0.01)
+        XCTAssertGreaterThanOrEqual(region?.latitudeDelta ?? 0, abs(paris.latitude - lyon.latitude))
+        XCTAssertEqual(camera.focus?.animated, true)
+    }
+
+    func test_grouped_reduceMotion_landsWithoutFlying() {
+        var camera = UnifiedMapCamera()
+
+        camera.grouped([paris, lyon], reduceMotion: true)
+
+        XCTAssertEqual(camera.focus?.animated, false)
+    }
+
     func test_personChosen_motionAllowed_flightIsAnimated() {
         var camera = UnifiedMapCamera()
 
