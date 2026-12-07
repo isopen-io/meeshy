@@ -101,25 +101,34 @@ final class ComposerStickerShelfTests: XCTestCase {
     }
 }
 
-/// **Loi 11, la place du sticker** : au repos il remplace l'envoi, pendant la
-/// saisie il est juste avant lui ; pendant une prise, la plaque prend tout.
+/// **Loi 11, la place du sticker** : le sticker est seul à droite du champ —
+/// le bouton d'envoi a quitté la barre (retour porteur 10, 2026-12-07), la
+/// touche Retour envoie. Pendant une prise, la plaque prend tout.
 final class ComposerTrailingSlotTests: XCTestCase {
 
-    func test_items_auReposAvecSticker_leStickerSeul() {
-        XCTAssertEqual(ComposerTrailingSlot.items(hasContent: false, isRecording: false, hasSticker: true), [.sticker])
+    func test_items_atRestWithSticker_stickerOnly() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true), [.sticker])
     }
 
-    func test_items_enSaisieAvecSticker_stickerPuisEnvoi() {
-        XCTAssertEqual(ComposerTrailingSlot.items(hasContent: true, isRecording: false, hasSticker: true), [.sticker, .send])
+    func test_items_noSticker_nothing() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: false), [])
     }
 
-    func test_items_sansSticker_lEnvoiSeul() {
-        XCTAssertEqual(ComposerTrailingSlot.items(hasContent: false, isRecording: false, hasSticker: false), [.send])
-        XCTAssertEqual(ComposerTrailingSlot.items(hasContent: true, isRecording: false, hasSticker: false), [.send])
+    func test_items_whileRecording_nothing() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true), [])
     }
 
-    func test_items_pendantUnePrise_lEnvoiSeul() {
-        XCTAssertEqual(ComposerTrailingSlot.items(hasContent: false, isRecording: true, hasSticker: true), [.send])
+    /// Retour porteur 13 : le sticker est POSÉ sur la barre — ni case, ni
+    /// fond, ni bordure ; il suit le texte sans saccade (debounce court).
+    func test_suggestedSticker_isFramelessAndDebounced() throws {
+        let button = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSuggestedStickerButton.swift"))
+        XCTAssertFalse(button.contains("ComposerStickerCell("), "plus de case crème autour du sticker")
+        XCTAssertFalse(button.contains(".background("), "aucun fond derrière le sticker")
+        XCTAssertFalse(button.contains("strokeBorder"), "aucune bordure autour du sticker")
+        XCTAssertGreaterThanOrEqual(ComposerStickerSuggestion.debounce, .milliseconds(150))
+        XCTAssertLessThanOrEqual(ComposerStickerSuggestion.debounce, .milliseconds(500))
+        let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
+        XCTAssertTrue(layout.contains("ComposerStickerSuggestion.debounce"), "la rangée attend la fin de la frappe avant de changer de sticker")
     }
 
     // MARK: - Câblage

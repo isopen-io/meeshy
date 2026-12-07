@@ -1,56 +1,23 @@
 import XCTest
 @testable import Meeshy
 
-/// Garde de forme pour #3927 : le bouton d'envoi apparaît/disparaît en
-/// tourbillon (grossit+tourne à l'arrivée, rétrécit+tourne en sens inverse
-/// au départ). Depuis la décision 6 du 2026-12-07 (#22692), l'emplacement ne
-/// montre plus que l'envoi : les emojis rapides vivent dans la bande unique.
+/// Garde de forme pour #3927 : le tourbillon (grossit+tourne à l'arrivée,
+/// rétrécit+tourne en sens inverse au départ). Le bouton d'envoi a quitté la
+/// barre (retour porteur 10 du 2026-12-07) ; le tourbillon porte le sticker
+/// suggéré à droite du champ.
 final class ComposerTourbillonAndQuickEmojiSourceGuardTests: XCTestCase {
 
     private static let composerPath = "Meeshy/Features/Main/Components/UniversalComposerBar.swift"
 
-    // MARK: - `actionButton` ne montre que l'envoi
+    // MARK: - Le sticker suggéré change en tourbillon (retour porteur 13, 2026-12-07)
 
-    func test_actionButtonBlock_showsOnlyTheSendButton() throws {
-        let block = try Self.actionButtonBlock()
-        XCTAssertTrue(block.contains("sendButton"))
-        XCTAssertFalse(block.contains("quickEmoji"), "plus d'emojis rapides à droite du champ (décision 6 du 2026-12-07)")
-    }
-
-    /// L'emplacement (slot) ne doit JAMAIS s'effondrer — directive du
-    /// 2026-05-28 (bug « on ne voit pas le bouton envoyer ») déjà gardée par
-    /// `ComposerTransparentAndConditionalSendSourceGuardTests` : le cadre doit
-    /// rester appliqué UNE SEULE fois, à l'extérieur du if/else qui bascule le
-    /// contenu — jamais dupliqué par branche (ce qui romprait l'invariant si
-    /// une seule branche l'avait).
-    func test_actionButtonBlock_frameIsAppliedOnceOutsideTheBranch() throws {
-        let block = try Self.actionButtonBlock()
-        let occurrences = block.components(separatedBy: ".frame(width:").count - 1
-        XCTAssertEqual(occurrences, 1, "le cadre doit envelopper le if/else UNE seule fois — trouvé \(occurrences)")
-    }
-
-    // MARK: - Transition tourbillon appliquée à CHAQUE branche
-
-    /// **Chaque branche du slot entre et sort en tourbillon — quel que soit
-    /// leur NOMBRE.**
-    ///
-    /// Ce témoin épinglait `2`, et l'arrivée d'un troisième contenu (le cadre à
-    /// mots, #5326) l'a fait tomber alors que le code était juste : les trois
-    /// branches portaient bien leur transition. Un nombre écrit en dur ne
-    /// mesurait pas l'invariant, il mesurait l'ÉPOQUE.
-    ///
-    /// > La question n'est pas « y a-t-il deux transitions ? » mais **« reste-t-il
-    /// > une branche SANS transition ? »** — la seule forme qui attrape le vrai
-    /// > défaut (un contenu qui apparaît sec) et qui survit au contenu suivant.
-    func test_actionButtonBlock_appliesTourbillonTransitionToEveryBranch() throws {
-        let block = try Self.actionButtonBlock()
-        let transitions = block.components(separatedBy: "transition(.composerTourbillon)").count - 1
-        let branches = 1 + (block.components(separatedBy: "} else").count - 1)
-        XCTAssertEqual(
-            transitions,
-            branches,
-            "chaque contenu du slot doit entrer et sortir en tourbillon — \(branches) contenu(s) pour \(transitions) transition(s)"
-        )
+    /// Plus de bouton d'envoi (retour porteur 10) : le tourbillon accompagne
+    /// désormais le sticker posé à droite du champ quand le texte en appelle
+    /// un autre.
+    func test_suggestedSticker_swapsInTourbillon() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSuggestedStickerButton.swift"))
+        XCTAssertTrue(source.contains(".transition(.composerTourbillon)"))
+        XCTAssertTrue(source.contains(".id(pick.sticker.id)"))
     }
 
     func test_tourbillonTransition_isAsymmetricWithOppositeRotationSigns() throws {
@@ -152,10 +119,6 @@ final class ComposerTourbillonAndQuickEmojiSourceGuardTests: XCTestCase {
     /// `Type+*.swift`.
     private static func strippedSource() throws -> String {
         AppSourceGuard.stripComments(try AppSourceGuard.unit(composerPath))
-    }
-
-    private static func actionButtonBlock() throws -> String {
-        try propertyBlock(anchor: "var actionButton: some View {")
     }
 
     /// Le tourbillon est un type à part (#22484) : la barre ne fait que l'employer.

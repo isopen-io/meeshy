@@ -106,6 +106,15 @@ Demande du porteur du 2026-12-07 (« Il faut voir la planche, le plan et bien pa
 
 Tableau des écrans mis à jour : les écrans 2, 3, 3 bis et 5 se lisent avec la bande AU-DESSUS de la rangée d'outils (emplacement des options de l'éphémère) ; l'écran 2 n'a plus d'emojis rapides à droite, seulement le sticker. Les captures de `vues/` ont été régénérées dans le lot de la bande (`build.py` puis `capture.js`, #22692). Pendant une prise vocale la bande se vide : toute la plaque est l'enregistreur (loi 5).
 
+### Retours du porteur du 2026-12-07, 20 h 45
+
+| # | Décision | Ce que ça veut dire |
+|---|---|---|
+| 16 | **Plus de bouton d'envoi : la touche Retour envoie** | La barre ne porte plus de bouton d'envoi. La touche Retour du clavier (`.submitLabel(.send)`, teintée de l'accent) envoie toujours, texte long compris : la borne des sept mots qui la changeait en saut de ligne est retirée (un texte multi-lignes reste possible par collage, et Maj/Option + Retour au clavier matériel). Pièces jointes seules : Retour envoie aussi ; le micro reste pour le vocal, la plaque d'enregistrement garde son envoi. Les cadres à mots passent à l'appui long du sticker suggéré (action VoiceOver nommée, présente seulement si l'hôte sait les envoyer). Remplace la loi 11 sur ce point (« au repos le sticker remplace l'envoi »). |
+| 17 | **Le (@) est très transparent, le texte passe dessous** | L'icône (@) n'a plus de disque plein : son glyphe garde l'encre lisible de l'accent, à 28 % d'opacité ; le texte saisi passe dessous et se lit au travers, le champ n'est pas tronqué, la cible reste de 44 pt. |
+| 18 | **Les emojis de la bande s'affichent en continu** | La rangée est visible dès le repos, avant toute frappe et sans focus (rangée habituelle, puis les emojis du texte concaténés en tête, décision 9). Elle défile avec une marge de début et de fin plus large que le rayon de la plaque, et ses bords se fondent. Les options d'un outil (éphémère, effets), les mentions et le détail d'une protection la remplacent ; elle revient quand ils se ferment. |
+| 19 | **Le sticker est posé sur la barre, sans cadre, et suit le texte** | Plus de case crème ni de bordure (remplace la décision 12 pour la barre ; les cases du panneau restent). Le sticker est choisi d'après le texte en cours, mis à jour quand la frappe marque une pause (280 ms), et change en tourbillon ; texte vide : le plus récent, sinon le premier du catalogue. Le toucher ouvre toujours l'onglet Stickers sous la barre. |
+
 ## Les issues
 
 | Issue | Sujet |

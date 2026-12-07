@@ -32,6 +32,16 @@ nonisolated enum ComposerStickerSuggestion {
         }
     }
 
+    /// Retour porteur 13 : le sticker suit le texte en cours, mais seulement
+    /// quand la frappe marque une pause — il ne clignote pas à chaque lettre.
+    static let debounce: Duration = .milliseconds(280)
+
+    /// Ce qui fait changer le sticker : le texte, et l'édition (qui le retire).
+    struct Key: Equatable, Sendable {
+        let text: String
+        let editing: Bool
+    }
+
     static func pick(reading: ComposerTextReading, recents: [StickerUsageEntry], catalog: [MeeSticker]) -> Pick? {
         contextual(reading: reading, catalog: catalog)
             ?? mostRecent(recents, catalog: catalog).map { Pick(sticker: $0, origin: .recent) }
@@ -69,17 +79,15 @@ nonisolated enum ComposerStickerSuggestion {
     }
 }
 
-/// **La place du sticker dans la rangée** (loi 11) : au repos il remplace
-/// l'envoi, pendant la saisie il est juste avant lui ; pendant une prise, la
-/// plaque prend tout et l'envoi reste seul.
+/// **La place du sticker dans la rangée** (loi 11) : il est seul à droite du
+/// champ — le bouton d'envoi a quitté la barre (retour porteur 10) ;
+/// pendant une prise, la plaque prend tout.
 nonisolated enum ComposerTrailingSlot {
     enum Item: Equatable, Sendable {
         case sticker
-        case send
     }
 
-    static func items(hasContent: Bool, isRecording: Bool, hasSticker: Bool) -> [Item] {
-        guard hasSticker, !isRecording else { return [.send] }
-        return hasContent ? [.sticker, .send] : [.sticker]
+    static func items(isRecording: Bool, hasSticker: Bool) -> [Item] {
+        hasSticker && !isRecording ? [.sticker] : []
     }
 }

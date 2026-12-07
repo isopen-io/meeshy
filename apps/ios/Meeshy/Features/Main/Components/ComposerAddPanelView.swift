@@ -126,7 +126,8 @@ extension ComposerAddPanelView where Header == EmptyView, Recents == EmptyView {
 /// le titre de l'hôte et se pose aux détentes moyenne et grande.
 struct ComposerAddPanelSheet: View {
     let seed: ComposerAddPanelSeed
-    let title: String
+    /// `nil` quand l'hôte présente la feuille sous son propre en-tête titré.
+    let title: String?
     let wiring: ComposerAddPanelWiring
     var verb: MeeshyAddPanelVerb?
     var tint: Color = MeeshyColors.brandPrimary

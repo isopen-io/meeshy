@@ -161,10 +161,24 @@ struct ComposerFieldBandContent<Options: View>: View {
                                                               defaultValue: "Insérer %@", bundle: .main), emoji))
                 }
             }
-            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)
         }
+        .mask(ComposerFieldBandEmojiRow.edgeFade)
         .frame(height: 44)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "composer.textEmojis.row", defaultValue: "Emojis suggérés", bundle: .main))
+    }
+}
+
+/// **La rangée d'emojis, loin des coins arrondis** (retour porteur 12) :
+/// la marge de début et de fin dépasse le rayon de la plaque, et
+/// les bords se fondent — un emoji qui défile ne bute jamais contre un coin.
+enum ComposerFieldBandEmojiRow {
+    nonisolated static let edgeInset: CGFloat = MeeshySpacing.xxl + MeeshySpacing.xs
+
+    static var edgeFade: some View {
+        LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07),
+                               .init(color: .black, location: 0.93), .init(color: .clear, location: 1)],
+                       startPoint: .leading, endPoint: .trailing)
     }
 }

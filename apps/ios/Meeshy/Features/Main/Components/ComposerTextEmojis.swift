@@ -25,10 +25,10 @@ nonisolated enum ComposerTextEmojis {
         suggestions(reading: ComposerTextReading(text: text), recents: recents, defaults: defaults)
     }
 
-    /// La bande, depuis une lecture déjà faite : rien sur un champ vide, sinon
-    /// les emojis du texte EN TÊTE puis la rangée habituelle.
+    /// La bande, depuis une lecture déjà faite : les emojis du texte EN TÊTE
+    /// puis la rangée habituelle — affichée EN CONTINU, dès le champ vide
+    /// (retour porteur 12).
     static func suggestions(reading: ComposerTextReading, recents: [String], defaults: [String]) -> [String] {
-        guard !reading.isBlank else { return [] }
         let usual = unique(recents + defaults).prefix(limit)
         return Array(unique(reading.emojis + usual).prefix(bandLimit))
     }

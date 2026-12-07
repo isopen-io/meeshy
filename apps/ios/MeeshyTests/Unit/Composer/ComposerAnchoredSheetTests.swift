@@ -54,6 +54,16 @@ final class ComposerAnchoredSheetTests: XCTestCase {
         }
     }
 
+    /// Écran C1 : la feuille d'ajout d'une scène s'intitule « Ajouter à la
+    /// scène », UNE fois — l'en-tête ancré porte le titre de l'hôte, jamais
+    /// « Stickers » au-dessus d'un panneau ouvert sur la Galerie.
+    func test_header_sceneAddSheet_titledOnceByTheHost() throws {
+        XCTAssertEqual(ComposerPortal.sticker.anchoredTitle, ComposerAddPanelSheet.sceneTitle)
+        let pickers = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Composer/MeeshyComposerHost+Pickers.swift"))
+        XCTAssertTrue(pickers.contains("ComposerAddPanelSheet(seed: .scene(opening: .stickers), title: nil,"),
+                      "le panneau ne répète pas le titre que la feuille ancrée porte déjà")
+    }
+
     func test_height_staysBelowTheAvailableSpace_soTheSceneShows() {
         for taille in ComposerAnchoredSheetMetrics.Size.allCases {
             let h = ComposerAnchoredSheetMetrics.height(taille, available: 852)

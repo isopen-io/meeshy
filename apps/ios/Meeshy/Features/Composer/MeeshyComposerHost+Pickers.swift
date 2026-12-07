@@ -145,7 +145,7 @@ extension MeeshyComposerHost {
     /// « Ajouter à la scène », ouvert sur Stickers — la feuille de tout le
     /// produit (#9189) —, avec la Galerie, les Fichiers et l'Emoji.
     var stickerPickerSheet: some View {
-        ComposerAddPanelSheet(seed: .scene(opening: .stickers), title: ComposerAddPanelSheet.sceneTitle,
+        ComposerAddPanelSheet(seed: .scene(opening: .stickers), title: nil,
                               wiring: .scene(pose: { choisirDansLesStickers($0) }, open: { openAfterSheet($0) }),
                               onClose: { presentedPortal = nil })
         #if DEBUG

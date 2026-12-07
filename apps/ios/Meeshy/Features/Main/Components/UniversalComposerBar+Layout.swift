@@ -96,12 +96,21 @@ extension UniversalComposerBar {
                                 }
                             }
 
-                        let suggestion = stickerSuggestion // loi 11 : au repos le sticker remplace l'envoi
-                        let trailing = ComposerTrailingSlot.items(hasContent: hasContent, isRecording: effectiveIsRecording, hasSticker: suggestion != nil)
-                        if let suggestion, trailing.contains(.sticker) { ComposerSuggestedStickerButton(pick: suggestion, accent: servedAccent, isDark: isDark, onOpen: openStickerDrawer) }
-                        if trailing.contains(.send) { actionButton }
+                        // Loi 11 : le sticker posé à droite, seul — la touche Retour envoie (retour porteur 10).
+                        let trailing = ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: stickerPick != nil)
+                        if let stickerPick, trailing.contains(.sticker) {
+                            ComposerSuggestedStickerButton(pick: stickerPick, onOpen: openStickerDrawer,
+                                                           onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil)
+                        }
                     }
-                    .meeshyMotion(.rise, value: hasContent)
+                    .meeshyMotion(.rise, value: stickerPick?.sticker.id)
+                    // Le sticker suit le texte quand la frappe marque une pause (retour porteur 13).
+                    .task(id: ComposerStickerSuggestion.Key(text: text, editing: isEditMode)) {
+                        if !text.isEmpty {
+                            do { try await Task.sleep(for: ComposerStickerSuggestion.debounce) } catch { return }
+                        }
+                        stickerPick = stickerSuggestion
+                    }
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.smPlus)
                 }
