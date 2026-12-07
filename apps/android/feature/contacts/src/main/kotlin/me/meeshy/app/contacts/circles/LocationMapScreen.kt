@@ -86,13 +86,6 @@ private const val PIN_AVATAR_DP = 50
 /** Deux épingles plus proches que l’épingle choisie, plus une marge, s’écartent en éventail (iso iOS `selectedDiameter + 4`). */
 private const val FAN_DISTANCE_DP: Double = MeeshyMapPinRecipe.SELECTED_DP + 4.0
 
-/** Ce que l'hôte de la fiche sait faire pour la personne regardée ; une action absente n'est pas offerte. */
-internal data class LocationMapActions(
-    val onShareMine: (() -> Unit)? = null,
-    val onWrite: (() -> Unit)? = null,
-    val onCall: (() -> Unit)? = null,
-)
-
 /**
  * LA CARTE COMME ACTION (#18890, planches Carte-Personne et Carte-Proches), en plein écran. Avec [focusUserId], l'avatar de
  * la personne quitte la fiche et devient l'épingle (K29 puis K36) pendant que la fiche devient la feuille basse (K15) ; sans
