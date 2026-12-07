@@ -48,6 +48,14 @@ struct UnifiedMapCamera: Equatable {
         play(Self.clearing(region, bottom: bottomClearance), animated: !reduceMotion)
     }
 
+    /// Toucher un groupe de personnes (#22664) : la carte se rapproche jusqu'à les montrer toutes ; sous « Réduire les
+    /// animations », elle s'y pose sans voler.
+    mutating func grouped(_ points: [UnifiedMapPoint], reduceMotion: Bool = false) {
+        guard let region = Self.fitting(points) else { return }
+        hasFramedOpening = true
+        play(region, animated: !reduceMotion)
+    }
+
     /// La part du bas que ma fiche couvre, MESURÉE sur la carte réelle (#22231) : sa hauteur occupée sur celle de la
     /// carte, plafonnée ; tant que l'une des deux n'est pas mesurée, la part fixe.
     static func clearance(occupied: Double, mapHeight: Double) -> Double {

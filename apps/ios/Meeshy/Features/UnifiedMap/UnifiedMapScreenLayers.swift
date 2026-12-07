@@ -40,6 +40,8 @@ struct UnifiedMapPeoplePins: View {
     let traceTint: Color
     let onSelect: (String) -> Void
     let onSelectMe: () -> Void
+    /// Au-delà de 30 épingles, toucher la pastille d'un groupe (#22664).
+    let onGroup: ([String]) -> Void
 
     @Environment(\.locale) private var locale
 
@@ -70,7 +72,8 @@ struct UnifiedMapPeoplePins: View {
         LocationMapPinsLayer(viewport: holder.viewport, pins: pins, selectedId: selectedId, me: me, meShare: meShare,
                              meFace: meFace, meId: meId, meIsSelected: meIsSelected, meBattery: meBattery,
                              onSelectMe: onSelectMe, friendsOpacity: friendsOpacity,
-                             isOffline: isOffline, onSelect: onSelect, talkie: talkie, dress: dress)
+                             isOffline: isOffline, onSelect: onSelect, talkie: talkie, dress: dress,
+                             onGroup: onGroup)
     }
 }
 

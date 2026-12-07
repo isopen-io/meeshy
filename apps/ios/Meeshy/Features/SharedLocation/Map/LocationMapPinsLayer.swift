@@ -95,6 +95,8 @@ struct LocationMapPinsLayer: View {
     var talkie: TalkieSender?
     /// L'avatar COMPLET (story, décor servi, pastille de cercle) ; `nil` : l'épingle nue des écrans existants.
     var dress: LocationMapPinDress?
+    /// Au-delà de 30 épingles, toucher la pastille d'un groupe (#22664) ; `nil` : la carte ne regroupe pas.
+    var onGroup: (([String]) -> Void)?
     /// La fin du dernier appui long (`.distantFuture` pendant qu'il dure) : le relâchement qui le termine n'ouvre pas la
     /// personne.
     @State private var heldAt: Date?
@@ -106,16 +108,31 @@ struct LocationMapPinsLayer: View {
                     ownPin.position(viewport.point(latitude: me.latitude, longitude: me.longitude))
                 }
                 let shown = visiblePins(in: viewport)
+                let grouping = grouped(shown, viewport: viewport)
+                let alone = Set(grouping.singles)
+                let singles = shown.filter { alone.contains($0.id) }
                 let placed = LocationMapFan.spread(
-                    shown.map { ($0.id, viewport.point(latitude: $0.latitude, longitude: $0.longitude)) },
+                    singles.map { ($0.id, viewport.point(latitude: $0.latitude, longitude: $0.longitude)) },
                     minimumDistance: MeeshyMapPinRecipe.selectedDiameter + 4)
-                ForEach(shown) { pin in
+                ForEach(singles) { pin in
                     pinView(pin, viewport: viewport, at: placed[pin.id])
+                        .opacity(friendsOpacity)
+                }
+                ForEach(grouping.groups, id: \.ids) { group in
+                    LocationMapGroupPin(count: group.ids.count) { onGroup?(group.ids) }
+                        .position(group.center)
                         .opacity(friendsOpacity)
                 }
             }
             .frame(width: CGFloat(viewport.width), height: CGFloat(viewport.height))
         }
+    }
+
+    private func grouped(_ shown: [SharedLocationPin], viewport: LocationMapViewport) -> LocationMapGrouping.Result {
+        guard onGroup != nil else { return LocationMapGrouping.Result(singles: shown.map(\.id), groups: []) }
+        return LocationMapGrouping.groups(
+            shown.map { ($0.id, viewport.point(latitude: $0.latitude, longitude: $0.longitude)) },
+            keepApart: Set([selectedId, travellingId].compactMap { $0 }))
     }
 
     private func visiblePins(in viewport: LocationMapViewport) -> [SharedLocationPin] {

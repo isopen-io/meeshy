@@ -154,7 +154,7 @@ struct UnifiedMapStageView: View {
                 dress: LocationMapPinDress(storyState: storyRing, ring: UnifiedMapPersonFace.servedRing(of: people.pins)),
                 trace: mounted.showsCards ? UnifiedMapPersonTrace.make(pin: selectedPin, me: model.myPosition) : nil,
                 traceTint: LocationMapTint.color(for: selectedPin?.circle),
-                onSelect: { choose($0, by: .person) }, onSelectMe: { openSelf() })
+                onSelect: { choose($0, by: .person) }, onSelectMe: { openSelf() }, onGroup: { group($0) })
         }
     }
 
@@ -404,6 +404,17 @@ struct UnifiedMapStageView: View {
 
     private func choose(_ personId: String, by touch: UnifiedMapTouch) {
         model.touched(touch, personId: personId)
+    }
+
+    /// Toucher un groupe de personnes (#22664) : la carte s'en rapproche ; s'il tient en un point, sa première personne
+    /// s'ouvre, et les fiches font défiler les autres.
+    private func group(_ ids: [String]) {
+        let members = people.pins.filter { ids.contains($0.id) }
+            .map { ($0.id, UnifiedMapPoint(latitude: $0.latitude, longitude: $0.longitude)) }
+        switch LocationMapGrouping.tap(members) {
+        case .zoom: camera.grouped(members.map(\.1), reduceMotion: reducesMotion)
+        case .select(let id): choose(id, by: .person)
+        }
     }
 
     /// Ouvrir une publication quitte une carte présentée : le détail s'ouvrirait dessous.
