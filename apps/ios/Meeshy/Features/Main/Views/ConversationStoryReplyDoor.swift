@@ -12,6 +12,8 @@ final class StoryViewerRelay: StoryViewerCoordinating {
         self.onPresent = onPresent
     }
 
+    nonisolated deinit {}
+
     func present(_ request: StoryViewerRequest) {
         onPresent(request)
     }
