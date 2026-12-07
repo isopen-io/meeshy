@@ -81,6 +81,40 @@ export interface AnonymizeDeletedAccountMessagesOptions {
 
 export { DELETED_ACCOUNT_DISPLAY_NAME };
 
+/**
+ * Combien de retraits une purge met, au plus, dans la file hors ligne
+ * (#19575). La file d'un destinataire est bornée à
+ * `DELIVERY_QUEUE_MAX_PER_USER` (500) par un LTRIM qui garde les plus RÉCENTES
+ * arrivées : un compte purgé qui avait écrit des milliers de messages y aurait
+ * poussé autant de `message:deleted`, et le LTRIM aurait ÉVINCÉ ce qui
+ * attendait ce destinataire — ses vrais `message:new`, de toutes ses autres
+ * conversations. Corriger un cache en en vidant un autre n'est pas corriger.
+ *
+ * Le budget vaut pour TOUTE la purge, donc borne aussi chaque destinataire,
+ * quelle que soit la façon dont les messages se répartissent entre ses
+ * conversations : au plus un cinquième de sa file. Il porte sur les messages
+ * les plus récents (`orderBy: createdAt desc`) — ceux que les caches tiennent.
+ * Au-delà, seul le direct part ; l'appareil hors ligne se rattrape à la
+ * relecture, comme avant ce lot. Le direct, lui, n'a pas de borne : il ne
+ * détruit rien chez personne.
+ */
+export const DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET = 100;
+
+/**
+ * Le même manager, privé de la seule sortie qui PERSISTE : la room, la ligne
+ * de liste et la pastille partent, la file hors ligne non. Délégation
+ * explicite plutôt qu'étalement — le manager de production est une instance de
+ * classe, dont l'étalement perdrait les méthodes du prototype.
+ */
+function liveOnly(manager: MessageMutationManager): MessageMutationManager {
+  const emitUnreadCountsToRecipients = manager.emitUnreadCountsToRecipients?.bind(manager);
+  return {
+    getIO: () => manager.getIO(),
+    enqueueOfflineMessageMutation: async () => undefined,
+    ...(emitUnreadCountsToRecipients ? { emitUnreadCountsToRecipients } : {}),
+  };
+}
+
 interface DeletedAccountMessageRow {
   id: string;
   conversationId: string;
@@ -234,6 +268,9 @@ export async function anonymizeMessagesOfDeletedAccount(
     // échoué — `deletedAt: null` seul les laisserait éligibles pour
     // toujours et boucler la fournée sans jamais progresser.
     const failedIds = new Set<string>();
+    const manager = options.manager ?? null;
+    const managerWithoutReplay = manager ? liveOnly(manager) : null;
+    let replayed = 0;
 
     for (;;) {
       const batch = await prisma.message.findMany({
@@ -254,15 +291,27 @@ export async function anonymizeMessagesOfDeletedAccount(
           messageType: true,
           attachments: { select: { id: true, mimeType: true } },
         },
+        // Les plus récents d'abord : le budget de rejeu hors ligne
+        // (`DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET`) porte sur eux.
+        orderBy: { createdAt: 'desc' },
         take: batchSize,
       });
 
       if (batch.length === 0) break;
 
       for (const message of batch) {
-        const ok = await anonymizeOne(prisma, message, userId, attachmentRemover, announcer, options.manager);
+        const replays = replayed < DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET;
+        const ok = await anonymizeOne(
+          prisma,
+          message,
+          userId,
+          attachmentRemover,
+          announcer,
+          replays ? manager : managerWithoutReplay,
+        );
         if (ok) {
           anonymized += 1;
+          if (replays && manager) replayed += 1;
         } else {
           failedIds.add(message.id);
         }

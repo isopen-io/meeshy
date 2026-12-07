@@ -34,7 +34,11 @@ jest.mock('../../../../utils/logger-enhanced', () => {
   };
 });
 
-import { anonymizeMessagesOfDeletedAccount } from '../../../../services/messaging/anonymizeDeletedAccountMessages';
+import {
+  anonymizeMessagesOfDeletedAccount,
+  DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET,
+} from '../../../../services/messaging/anonymizeDeletedAccountMessages';
+import { DELIVERY_QUEUE_MAX_PER_USER } from '@meeshy/shared/types/delivery-queue';
 
 const USER_ID = 'user-deleted-1';
 const SECRET = 'le secret de ce compte';
@@ -221,6 +225,42 @@ describe('anonymizeMessagesOfDeletedAccount — l’annonce aux appareils déjà
 
     expect(result.anonymized).toBe(2);
     expect(manager.enqueueOfflineMessageMutation).toHaveBeenCalledTimes(2);
+  });
+
+  // La file hors ligne d'un destinataire est bornée (`DELIVERY_QUEUE_MAX_PER_USER`,
+  // LTRIM par la tête) : un compte purgé qui avait écrit des milliers de
+  // messages y aurait poussé autant de `message:deleted`, et le LTRIM aurait
+  // ÉVINCÉ ce qui attendait ce destinataire — ses vrais `message:new` de
+  // toutes ses autres conversations. Le direct, lui, n'a pas de borne.
+  it('ne noie pas la file hors ligne d’un destinataire : le rejeu est borné, le direct ne l’est pas', async () => {
+    const total = DELIVERY_QUEUE_MAX_PER_USER + 50;
+    const rows = Array.from({ length: total }, (_, i) => messageRow({ id: `msg-${i}` }));
+    const pages = [rows.slice(0, 200), rows.slice(200, 400), rows.slice(400, 600), []];
+    const { prisma } = buildPrisma(pages);
+    const manager = buildManager();
+
+    const result = await anonymizeMessagesOfDeletedAccount(prisma, USER_ID, { attachmentRemover, manager });
+
+    expect(result.anonymized).toBe(total);
+    expect(manager.emit.mock.calls.filter(([event]) => event === 'message:deleted')).toHaveLength(total);
+    expect(manager.emitUnreadCountsToRecipients).toHaveBeenCalledTimes(total);
+    expect(DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET).toBeLessThanOrEqual(DELIVERY_QUEUE_MAX_PER_USER / 5);
+    expect(manager.enqueueOfflineMessageMutation).toHaveBeenCalledTimes(DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET);
+    const replayed = manager.enqueueOfflineMessageMutation.mock.calls.map(([p]) => (p as { messageId: string }).messageId);
+    expect(replayed).toEqual(rows.slice(0, DELETED_ACCOUNT_OFFLINE_REPLAY_BUDGET).map((row) => row.id));
+  });
+
+  it('le rejeu borné porte sur les messages les PLUS RÉCENTS — ceux que les caches tiennent', async () => {
+    const { prisma } = buildPrisma([[messageRow()], []]);
+    const manager = buildManager();
+
+    await anonymizeMessagesOfDeletedAccount(prisma, USER_ID, { attachmentRemover, manager });
+
+    const findMany = (prisma as unknown as { message: { findMany: jest.Mock } }).message.findMany;
+    const purgeQuery = findMany.mock.calls
+      .map(([args]) => args as { where?: { senderId?: unknown }; orderBy?: unknown })
+      .find((args) => args.where?.senderId !== undefined);
+    expect(purgeQuery?.orderBy).toEqual({ createdAt: 'desc' });
   });
 
   it('sans manager (démarrage, route de maintenance sans socket), anonymise sans rien annoncer', async () => {
