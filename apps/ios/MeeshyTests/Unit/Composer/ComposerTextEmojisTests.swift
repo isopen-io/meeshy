@@ -80,6 +80,13 @@ final class ComposerTextEmojisTests: XCTestCase {
                        "puis les habituels, jamais remplacés")
     }
 
+    /// Le témoin du porteur, mot pour mot : « joyeux anniversaire » ⇒ 🎂 🎉 en tête.
+    func test_suggestions_joyeuxAnniversaire_gateauPuisFeteEnTete() {
+        let emojis = ComposerTextEmojis.suggestions(for: "joyeux anniversaire", recents: recents,
+                                                    defaults: ComposerTextEmojis.everyday)
+        XCTAssertEqual(Array(emojis.prefix(2)), ["🎂", "🎉"])
+    }
+
     func test_suggestions_emojiDuTexteDejaHabituel_nApparaitQuUneFois() {
         let emojis = ComposerTextEmojis.suggestions(for: "joyeux anniversaire", recents: ["🎂", "😂"],
                                                     defaults: ComposerTextEmojis.everyday)

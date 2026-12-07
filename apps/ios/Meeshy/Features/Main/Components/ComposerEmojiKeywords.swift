@@ -8,9 +8,9 @@ import Foundation
 /// mots, séparés par des espaces (accents et majuscules indifférents).
 nonisolated enum ComposerEmojiKeywords {
     static let entries: [(emoji: String, words: String)] = [
-        ("🎂", "anniversaire birthday cumpleanos geburtstag compleanno aniversario ميلاد"),
-        ("🎉", "fete bravo felicitations party fiesta felicidades feier party festa parabens congrats حفلة مبروك"),
-        ("🥳", "fete party fiesta feier festa celebration celebrer"),
+        ("🎂", "anniversaire anniv birthday cumpleanos geburtstag compleanno aniversario ميلاد"),
+        ("🎉", "anniversaire anniv joyeux fete bravo felicitations party fiesta felicidades feier party festa parabens congrats حفلة مبروك"),
+        ("🥳", "anniversaire anniv fete party fiesta feier festa celebration celebrer"),
         ("🍰", "gateau cake pastel kuchen torta bolo dessert كعكة"),
         ("❤️", "amour aime love liebe amore amor cœur coeur heart herz cuore corazon coracao حب قلب"),
         ("😍", "magnifique adorable beautiful hermoso wunderschon bellissimo lindo جميل"),
@@ -29,7 +29,7 @@ nonisolated enum ComposerEmojiKeywords {
         ("🍽️", "manger repas diner dejeuner eat lunch dinner comer essen mangiare pranzo cena almoco jantar اكل"),
         ("🍷", "vin wine vino wein vinho نبيذ"),
         ("🍺", "biere beer cerveza bier birra cerveja"),
-        ("🎁", "cadeau gift regalo geschenk presente هدية"),
+        ("🎁", "anniversaire anniv cadeau gift regalo geschenk presente هدية"),
         ("🎄", "noel christmas navidad weihnachten natale natal"),
         ("🎆", "nouvel newyear ano neujahr capodanno"),
         ("✈️", "avion voyage vol plane flight travel viaje reise flugzeug viaggio aereo viagem aviao سفر طائرة"),
