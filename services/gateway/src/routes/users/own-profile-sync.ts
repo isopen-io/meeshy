@@ -19,7 +19,9 @@
 import type { FastifyInstance } from 'fastify';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import {
+  OWN_PROFILE_FIELDS,
   profileUpdatedEventDataSchema,
+  type OwnProfileField,
   type OwnProfileSnapshot,
   type ProfileUpdatedEventData,
 } from '@meeshy/shared/types/own-profile-sync';
@@ -39,6 +41,58 @@ export type OwnProfileRow = OwnProfileSnapshot & {
   readonly id: string;
   readonly updatedAt: Date;
 };
+
+/**
+ * Les colonnes de l'instantané, pour une lecture qui doit le COMPARER avant
+ * d'écrire. `satisfies` tient la liste égale à `OWN_PROFILE_FIELDS` : un champ
+ * ajouté au contrat ne compile plus tant que la lecture ne le demande pas.
+ */
+export const OWN_PROFILE_SELECT = {
+  systemLanguage: true,
+  regionalLanguage: true,
+  customDestinationLanguage: true,
+  displayName: true,
+  firstName: true,
+  lastName: true,
+  username: true,
+  avatar: true,
+  banner: true,
+  profileAccentColor: true,
+} as const satisfies Record<OwnProfileField, true>;
+
+type OwnProfileColumns = { readonly [Field in OwnProfileField]?: string | null };
+
+/**
+ * L'écriture a-t-elle CHANGÉ l'instantané ? La ligne écrite comparée à la ligne
+ * lue avant l'écriture, sur les dix champs — un champ absent vaut `null`, comme
+ * dans la charge. Un champ PRÉSENT dans le corps n'en est pas un : l'iOS publié
+ * renvoie prénom, nom et nom affiché inchangés à chaque enregistrement (#13825),
+ * et une langue se réécrit à l'identique. Sans ligne lue avant, rien ne prouve un
+ * changement : rien ne part.
+ */
+export function ownProfileSnapshotChanged(before: OwnProfileColumns | null | undefined, after: OwnProfileColumns): boolean {
+  if (!before) return false;
+  return OWN_PROFILE_FIELDS.some((field) => (before[field] ?? null) !== (after[field] ?? null));
+}
+
+/**
+ * Ce que l'écriture doit réellement poser : le corps privé des champs de
+ * l'instantané qui valent déjà la ligne lue (#19352). Une valeur renvoyée à
+ * l'identique n'est pas une écriture : l'écrire écraserait ce qu'un AUTRE
+ * appareil du compte a posé entre la lecture et l'écriture, sans qu'aucune
+ * comparaison ultérieure ne le voie. Les champs hors instantané (bio, ville,
+ * taux de complétion…) passent tels quels ; sans ligne lue, rien n'est retiré.
+ */
+export function omitUnchangedSnapshotFields<T extends Record<string, unknown>>(
+  data: T,
+  current: OwnProfileColumns | null | undefined,
+): T {
+  if (!current) return data;
+  const unchanged = new Set<string>(
+    OWN_PROFILE_FIELDS.filter((field) => field in data && (data[field] ?? null) === (current[field] ?? null)),
+  );
+  return Object.fromEntries(Object.entries(data).filter(([key]) => !unchanged.has(key))) as T;
+}
 
 /** L'instantané servi à mes appareils, ou `null` quand la ligne ne permet pas de le composer selon le contrat. */
 export function ownProfileUpdatedPayload(row: OwnProfileRow): ProfileUpdatedEventData | null {
@@ -79,6 +133,29 @@ export function announceOwnProfileUpdated(fastify: FastifyInstance, row: OwnProf
       return false;
     }
     return broadcastToUser(fastify, row.id, SERVER_EVENTS.PROFILE_UPDATED, payload);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Une écriture qui a pris effet alors que sa réponse s'est perdue (#19352) : `user.update` applique puis lève
+ * (relecture perdue, réponse Mongo perdue). Le geste répond 500 et sa réservation est supprimée, si bien que sa
+ * reprise lit une ligne qui porte déjà la valeur : `omitUnchangedSnapshotFields` vide l'écriture et la comparaison
+ * ne voit plus rien. La ligne se relit donc au mieux, et l'instantané part s'il a changé. Canal latéral, comme
+ * l'annonce : rien ici ne lève.
+ */
+export async function announceIfWrittenDespiteFailure(
+  fastify: FastifyInstance,
+  params: { readonly userId: string; readonly before: OwnProfileColumns | null | undefined },
+): Promise<boolean> {
+  if (!params.before) return false;
+  try {
+    const reread = await fastify.prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { ...OWN_PROFILE_SELECT, id: true, updatedAt: true },
+    });
+    return reread !== null && ownProfileSnapshotChanged(params.before, reread) && announceOwnProfileUpdated(fastify, reread);
   } catch {
     return false;
   }
