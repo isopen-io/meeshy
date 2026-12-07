@@ -92,6 +92,7 @@ internal object VitrineAsCircle {
     /**
      * Le propriétaire que les fiches déjà servies révèlent : un mineur déclaré, dès qu'UNE d'elles ferme ce que le bouclier
      * des mineurs ferme. L'âge ne change pas d'un cercle à l'autre : les cercles suivants s'en servent avant leur propre réponse.
+     * Seule une capacité que la fiche NOMME fermée en témoigne : une clé absente (passerelle plus ancienne) n'apprend rien de l'âge.
      */
     fun ownerSeenIn(base: VitrineOwner, served: Map<RelationLevel, ProfileCircleView>): VitrineOwner =
         if (served.any { (level, view) -> ageOf(level, base, view) == AgeClass.MINOR }) base.copy(ageClass = AgeClass.MINOR) else base
@@ -107,7 +108,7 @@ internal object VitrineAsCircle {
         if (owner.ageClass != AgeClass.UNKNOWN || served == null) return owner.ageClass
         val shielded = VitrineCapability.entries.any { capability ->
             capability.feature.minorTargetMinimum != null &&
-                served.capabilities[capability.key]?.open != true &&
+                served.capabilities[capability.key]?.open == false &&
                 RelationOpenings.isOpen(level, capability.feature, AgeClass.UNKNOWN, owner.role)
         }
         return if (shielded) AgeClass.MINOR else owner.ageClass

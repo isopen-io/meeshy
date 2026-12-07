@@ -29,6 +29,10 @@ Lus par les 3 plateformes : shared/web (Jest, import direct), iOS (XCTest, resso
 
 - La loi d'accès des cercles `resolveRelationAccess` (`utils/relation-access.ts`) : `{ id, matrix, input, expected }`, **écrits à la main** — un oracle indépendant de la loi TS, jamais généré en l'exécutant. Rejoués par `__tests__/relation-access.test.ts`, puis par les miroirs Swift (`RelationAccess.swift`) et Kotlin (`RelationAccess.kt`) dans leurs sous-lots.
 
+## `profile-circle-view-as-cases.json` (#19252)
+
+- « Voir comme » `resolveProfileCircleViewAs` (`utils/profile-circle-view.ts`) : pour un propriétaire RÉEL (`targetMinor`, `targetRole`) et chaque cercle, les capacités OUVERTES au lecteur ordinaire synthétique — toute autre capacité du contrat est fermée. **Écrits à la main** depuis les tables de `relation-levels.ts`. Rejoués par `__tests__/profile-circle-view-as-cases.test.ts`, puis par le miroir Kotlin (`feature/profile` `VitrineAsCircleTest`, verdict local ET fiche servie).
+
 ## `relation-export-badge.vectors.json` (#13997)
 
 - Le logo de cercle de l'intro d'une story exportée (`utils/relation-export-badge.ts`, `relationExportBadge`) : niveau EFFECTIF servi (brut) → emoji ou `null`. Seuil `minLevel` = Proche. iOS (`MeeshySDK`, `RelationExportBadge.swift`) et Android (`:core:model`) rejouent le fichier par chemin relatif, comme `device-tier-vectors.json`.

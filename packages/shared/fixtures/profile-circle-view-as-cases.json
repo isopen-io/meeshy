@@ -1,0 +1,66 @@
+{
+  "$comment": "Cas communs de « Voir comme » resolveProfileCircleViewAs (#18861, #19252) : pour un propriétaire RÉEL (âge déclaré, rôle) et chaque cercle, les capacités OUVERTES au lecteur ordinaire synthétique de ce cercle — toute autre capacité du contrat est fermée. ÉCRITS À LA MAIN depuis les tables RELATION_FEATURE_MIN_LEVEL et RELATION_MINOR_TARGET_MIN_LEVEL, jamais générés en exécutant la loi. Rejoués par packages/shared (vitest, __tests__/profile-circle-view-as-cases.test.ts) puis par le miroir Kotlin (feature/profile VitrineAsCircleTest). targetMinor vaut minor | adult | unknown ; targetRole est un rôle global (le lecteur synthétique étant USER, le rôle d'équipe du propriétaire n'ouvre rien).",
+  "version": 1,
+  "cases": [
+    {
+      "id": "proprietaire-majeur",
+      "owner": { "targetMinor": "adult", "targetRole": "USER" },
+      "open": {
+        "PUBLIC": ["messageRequest", "ring"],
+        "COMMUNITY": ["messageRequest", "ring"],
+        "ACQUAINTANCE": ["directMessage", "messageRequest", "ring"],
+        "FRIEND": ["presence", "game", "directMessage", "messageRequest", "ring", "bring", "locationTemporary"],
+        "CLOSE": ["presence", "presenceDetailed", "game", "gameSparks", "directMessage", "messageRequest", "ring", "talkie", "together", "bring", "listeningCategory", "locationTemporary", "battery", "unreachable"],
+        "BLOOD": ["presence", "presenceDetailed", "game", "gameSparks", "directMessage", "messageRequest", "ring", "talkie", "together", "bring", "listeningCategory", "listeningTitle", "locationTemporary", "locationLive", "locationHistory", "locationProximity", "battery", "batteryPull", "unreachable"]
+      }
+    },
+    {
+      "id": "proprietaire-mineur",
+      "owner": { "targetMinor": "minor", "targetRole": "USER" },
+      "open": {
+        "PUBLIC": [],
+        "COMMUNITY": [],
+        "ACQUAINTANCE": ["directMessage", "messageRequest"],
+        "FRIEND": ["presence", "game", "directMessage", "messageRequest", "ring", "bring", "locationTemporary"],
+        "CLOSE": ["presence", "presenceDetailed", "game", "gameSparks", "directMessage", "messageRequest", "ring", "talkie", "together", "bring", "listeningCategory", "locationTemporary", "battery", "unreachable"],
+        "BLOOD": ["presence", "presenceDetailed", "game", "gameSparks", "directMessage", "messageRequest", "ring", "talkie", "together", "bring", "listeningCategory", "listeningTitle", "locationTemporary", "locationLive", "locationHistory", "locationProximity", "battery", "batteryPull", "unreachable"]
+      }
+    },
+    {
+      "id": "proprietaire-age-inconnu",
+      "owner": { "targetMinor": "unknown", "targetRole": "USER" },
+      "open": {
+        "PUBLIC": ["messageRequest", "ring"],
+        "COMMUNITY": ["messageRequest", "ring"],
+        "ACQUAINTANCE": ["directMessage", "messageRequest", "ring"],
+        "FRIEND": ["presence", "game", "directMessage", "messageRequest", "ring", "bring", "locationTemporary"],
+        "CLOSE": ["presence", "presenceDetailed", "game", "gameSparks", "directMessage", "messageRequest", "ring", "talkie", "together", "bring", "listeningCategory", "locationTemporary", "battery", "unreachable"],
+        "BLOOD": ["presence", "presenceDetailed", "game", "gameSparks", "directMessage", "messageRequest", "ring", "talkie", "together", "bring", "listeningCategory", "listeningTitle", "locationTemporary", "locationLive", "locationHistory", "locationProximity", "battery", "batteryPull", "unreachable"]
+      }
+    },
+    {
+      "id": "proprietaire-moderateur-mineur",
+      "owner": { "targetMinor": "minor", "targetRole": "MODERATOR" },
+      "open": {
+        "PUBLIC": [],
+        "COMMUNITY": [],
+        "ACQUAINTANCE": ["directMessage", "messageRequest"],
+        "FRIEND": ["presence", "game", "directMessage", "messageRequest", "ring", "bring", "locationTemporary"],
+        "CLOSE": ["presence", "presenceDetailed", "game", "gameSparks", "directMessage", "messageRequest", "ring", "talkie", "together", "bring", "listeningCategory", "locationTemporary", "battery", "unreachable"],
+        "BLOOD": ["presence", "presenceDetailed", "game", "gameSparks", "directMessage", "messageRequest", "ring", "talkie", "together", "bring", "listeningCategory", "listeningTitle", "locationTemporary", "locationLive", "locationHistory", "locationProximity", "battery", "batteryPull", "unreachable"]
+      }
+    },
+    {
+      "id": "proprietaire-administrateur-majeur",
+      "owner": { "targetMinor": "adult", "targetRole": "ADMIN" },
+      "open": {
+        "PUBLIC": ["messageRequest", "ring"],
+        "COMMUNITY": ["messageRequest", "ring"],
+        "ACQUAINTANCE": ["directMessage", "messageRequest", "ring"],
+        "FRIEND": ["presence", "game", "directMessage", "messageRequest", "ring", "bring", "locationTemporary"],
+        "CLOSE": ["presence", "presenceDetailed", "game", "gameSparks", "directMessage", "messageRequest", "ring", "talkie", "together", "bring", "listeningCategory", "locationTemporary", "battery", "unreachable"],
+        "BLOOD": ["presence", "presenceDetailed", "game", "gameSparks", "directMessage", "messageRequest", "ring", "talkie", "together", "bring", "listeningCategory", "listeningTitle", "locationTemporary", "locationLive", "locationHistory", "locationProximity", "battery", "batteryPull", "unreachable"]
+      }
+    }
+  ]
+}

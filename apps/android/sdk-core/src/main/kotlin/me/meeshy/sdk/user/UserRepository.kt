@@ -161,10 +161,11 @@ class UserRepository @Inject constructor(
 
     /**
      * « Voir comme » (#19252) : la fiche par cercle de MON profil, servie par la passerelle avec mon âge déclaré et mon rôle.
-     * `null` = ancienne passerelle ou charge illisible : l'appelant garde son verdict local, comme le web.
+     * `null` = ancienne passerelle, charge illisible, ou fiche d'un AUTRE cercle que [level] (une passerelle qui ignorerait `?as=`
+     * servirait ma propre fiche, toute ouverte) : l'appelant garde son verdict local, comme le web.
      */
     suspend fun getProfileViewAs(handle: String, level: RelationLevel): NetworkResult<ProfileCircleView?> =
-        apiCall { userApi.getProfileViewAs(handle, level.wire) }.map { it.circle }
+        apiCall { userApi.getProfileViewAs(handle, level.wire) }.map { profile -> profile.circle?.takeIf { it.level == level } }
 
     suspend fun getMyStats(): NetworkResult<UserStats> = apiCall { userApi.getMyStats() }
 

@@ -70,6 +70,15 @@ class UserRepositoryPublicProfileTest {
     }
 
     @Test
+    fun `view-as refuses a served circle that is not the one asked for, such as the owner's own self view`() = runTest {
+        val selfView = ProfileCircleView(RelationLevel.BLOOD, mapOf("ring" to ServedCapability(open = true, circle = RelationLevel.PUBLIC)))
+        val api = mockk<UserApi>()
+        coEvery { api.getProfileViewAs("u1", "PUBLIC", any()) } returns ApiResponse(success = true, data = profile.copy(circle = selfView))
+
+        assertThat((repo(api).getProfileViewAs("u1", RelationLevel.PUBLIC) as NetworkResult.Success).data).isNull()
+    }
+
+    @Test
     fun `getProfile projects the public profile onto the user`() = runTest {
         val api = mockk<UserApi>()
         coEvery { api.getPublicProfile("bob", "stats,presence") } returns

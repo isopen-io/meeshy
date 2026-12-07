@@ -12,6 +12,10 @@ import me.meeshy.sdk.model.relation.RelationConsent
 import me.meeshy.sdk.model.relation.RelationFeature
 import me.meeshy.sdk.model.relation.RelationLevel
 import org.junit.Test
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.lang.reflect.Modifier
 
@@ -134,15 +138,8 @@ class VitrineAsCircleTest {
 
     private val minorOwner = VitrineOwner(ageClass = AgeClass.MINOR)
 
-    private fun servedFor(minor: Boolean, level: RelationLevel): ProfileCircleView = ProfileCircleView(
-        level = level,
-        capabilities = VitrineCapability.entries.associate { capability ->
-            capability.key to ServedCapability(
-                open = tsVerdict(level, capability.feature, if (minor) AgeClass.MINOR else AgeClass.ADULT),
-                circle = tsFloor(capability.feature),
-            )
-        },
-    )
+    private fun servedFor(minor: Boolean, level: RelationLevel): ProfileCircleView =
+        servedFrom(viewAsCases().first { it.id == if (minor) "proprietaire-mineur" else "proprietaire-majeur" }, level)
 
     @Test
     fun `un propriétaire mineur au cercle Public n'ouvre ni la demande d'écrire ni l'appel`() {
@@ -191,34 +188,74 @@ class VitrineAsCircleTest {
     }
 
     @Test
-    fun `le verdict de chaque capacité, à chaque cercle et pour chaque âge, est celui des tables de la loi partagée`() {
-        listOf(AgeClass.ADULT, AgeClass.MINOR, AgeClass.UNKNOWN).forEach { age ->
+    fun `chaque cercle, pour chaque propriétaire, ouvre ce que resolveProfileCircleViewAs ouvre dans les cas communs`() {
+        viewAsCases().forEach { case ->
             VitrineAsCircle.levels.forEach { level ->
-                val view = VitrineAsCircle.view(level, VitrineOwner(ageClass = age))
-                val open = view.open.map { it.feature }.toSet()
-                VitrineCapability.entries.forEach { capability ->
-                    assertWithMessage("$age ${level.wire} ${capability.key}")
-                        .that(capability.feature in open).isEqualTo(tsVerdict(level, capability.feature, age))
-                }
+                assertWithMessage("${case.id} ${level.wire}")
+                    .that(VitrineAsCircle.view(level, case.owner).open.map { it.key })
+                    .containsExactlyElementsIn(case.open.getValue(level)).inOrder()
             }
         }
     }
+
+    @Test
+    fun `la fiche servie d'un cas commun, lue par l'aperçu, rend les mêmes ouvertures et les mêmes cercles d'ouverture`() {
+        viewAsCases().forEach { case ->
+            val served = VitrineAsCircle.levels.associateWith { servedFrom(case, it) }
+            VitrineAsCircle.levels.forEach { level ->
+                val owner = VitrineAsCircle.ownerSeenIn(VitrineOwner(role = case.owner.role), served)
+                val fromServer = VitrineAsCircle.view(level, owner, served.getValue(level))
+                val local = VitrineAsCircle.view(level, case.owner)
+                assertWithMessage("${case.id} ${level.wire}").that(fromServer).isEqualTo(local)
+            }
+        }
+    }
+
+    @Test
+    fun `une capacité absente de la fiche servie ne fait pas du propriétaire un mineur`() {
+        val adultAtPublic = servedFor(minor = false, level = RelationLevel.PUBLIC)
+        val withoutShielded = adultAtPublic.copy(
+            capabilities = adultAtPublic.capabilities - VitrineCapability.MESSAGE_REQUEST.key - VitrineCapability.RING.key,
+        )
+        val owner = VitrineAsCircle.ownerSeenIn(VitrineOwner.UNKNOWN, mapOf(RelationLevel.PUBLIC to withoutShielded))
+        assertThat(owner.ageClass).isEqualTo(AgeClass.UNKNOWN)
+        val ring = VitrineAsCircle.view(RelationLevel.COMMUNITY, owner).open.map { it.capability }
+        assertThat(ring).contains(VitrineCapability.RING)
+    }
+
+    private data class ViewAsCase(val id: String, val owner: VitrineOwner, val open: Map<RelationLevel, List<String>>)
+
+    /** `packages/shared/fixtures/profile-circle-view-as-cases.json` : les verdicts de `resolveProfileCircleViewAs`, rejoués par vitest. */
+    private fun viewAsCases(): List<ViewAsCase> {
+        val root = Json.parseToJsonElement(sharedText("packages/shared/fixtures/profile-circle-view-as-cases.json")).jsonObject
+        return root.getValue("cases").jsonArray.map { element ->
+            val case = element.jsonObject
+            val owner = case.getValue("owner").jsonObject
+            ViewAsCase(
+                id = case.getValue("id").jsonPrimitive.content,
+                owner = VitrineOwner(
+                    ageClass = AgeClass.from(owner.getValue("targetMinor").jsonPrimitive.content),
+                    role = PlatformRole.caseFolding(owner["targetRole"]?.jsonPrimitive?.content),
+                ),
+                open = case.getValue("open").jsonObject.entries.associate { (wire, keys) ->
+                    RelationLevel.of(wire) to keys.jsonArray.map { it.jsonPrimitive.content }
+                },
+            ).also { assertThat(it.open.keys).containsExactlyElementsIn(VitrineAsCircle.levels) }
+        }.also { assertThat(it).isNotEmpty() }
+    }
+
+    private fun servedFrom(case: ViewAsCase, level: RelationLevel): ProfileCircleView = ProfileCircleView(
+        level = level,
+        capabilities = VitrineCapability.entries.associate { capability ->
+            capability.key to ServedCapability(open = capability.key in case.open.getValue(level), circle = tsFloor(capability.feature))
+        },
+    )
 
     private fun tsFloor(feature: RelationFeature): RelationLevel = RelationLevel.of(
         Regex("""'${Regex.escape(feature.wire)}':\s*'(\w+)'""").find(
             sharedText("packages/shared/utils/relation-levels.ts").substringAfter("RELATION_FEATURE_MIN_LEVEL: Readonly"),
         )?.groupValues?.get(1),
     )
-
-    private fun tsShield(feature: RelationFeature): RelationLevel? = Regex("""'${Regex.escape(feature.wire)}':\s*'(\w+)'""").find(
-        sharedText("packages/shared/utils/relation-levels.ts").substringAfter("RELATION_MINOR_TARGET_MIN_LEVEL: Readonly").substringBefore("};"),
-    )?.groupValues?.get(1)?.let(RelationLevel::of)
-
-    /** Le verdict de `resolveProfileCircleViewAs` (lecteur ordinaire du cercle, propriétaire d'âge [age]) lu dans les TABLES partagées. */
-    private fun tsVerdict(level: RelationLevel, feature: RelationFeature, age: AgeClass): Boolean {
-        val shield = if (age == AgeClass.MINOR) tsShield(feature) else null
-        return level >= maxOf(tsFloor(feature), shield ?: RelationLevel.PUBLIC)
-    }
 
     private fun sharedCapabilityKeys(): List<String> {
         val table = sharedText("packages/shared/utils/profile-circle-view.ts").substringAfter("const PROFILE_CAPABILITY_FEATURE = {").substringBefore("}")
