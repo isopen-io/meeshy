@@ -47,6 +47,7 @@ import me.meeshy.app.navigation.auth.WelcomeHost
 import me.meeshy.app.onboarding.BeneathOnboarding
 import me.meeshy.app.onboarding.hiddenBehindOnboarding
 import me.meeshy.app.navigation.graph.CommunityRoutes
+import me.meeshy.app.navigation.graph.ConversationsRootScreen
 import me.meeshy.app.navigation.graph.GameRoutes
 import me.meeshy.app.navigation.graph.PersonMapDestinations
 import me.meeshy.app.navigation.graph.authNavGraph
@@ -253,22 +254,29 @@ fun MeeshyApp(
                                 canGoBack = { navController.previousBackStackEntry != null },
                                 modifier = Modifier.fillMaxSize(),
                             ) {
-                                NavHost(
+                                // #22566 — la liste des conversations vit SOUS le NavHost, qui ne fait que la dessiner.
+                                KeptAliveLayer(
+                                    route = Routes.CONVERSATIONS,
                                     navController = navController,
-                                    startDestination = startDestination,
-                                    enterTransition = { stackEnter() },
-                                    exitTransition = { stackExit() },
-                                    popEnterTransition = { stackPopEnter() },
-                                    popExitTransition = { stackPopExit() },
+                                    kept = { entry -> ConversationsRootScreen(navController, entry, authViewModel) },
                                 ) {
-                                    authNavGraph(navController, authViewModel)
-                                    conversationsNavGraph(navController, authViewModel, callStatus)
-                                    feedNavGraph(navController)
-                                    callNavGraph(navController, callViewModel)
-                                    socialNavGraph(navController)
-                                    settingsNavGraph(navController, authViewModel)
-                                    mediaRoutes(navController)
-                                    extensions.graphContributors.forEach { it.contribute(this, navController) }
+                                    NavHost(
+                                        navController = navController,
+                                        startDestination = startDestination,
+                                        enterTransition = { stackEnter() },
+                                        exitTransition = { stackExit() },
+                                        popEnterTransition = { stackPopEnter() },
+                                        popExitTransition = { stackPopExit() },
+                                    ) {
+                                        authNavGraph(navController, authViewModel)
+                                        conversationsNavGraph(navController, authViewModel, callStatus)
+                                        feedNavGraph(navController)
+                                        callNavGraph(navController, callViewModel)
+                                        socialNavGraph(navController)
+                                        settingsNavGraph(navController, authViewModel)
+                                        mediaRoutes(navController)
+                                        extensions.graphContributors.forEach { it.contribute(this, navController) }
+                                    }
                                 }
                             }
                         }
