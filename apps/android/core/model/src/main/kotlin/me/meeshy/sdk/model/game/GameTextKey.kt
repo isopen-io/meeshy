@@ -14,6 +14,7 @@ public enum class GameTextKey(public val androidName: String, public val form: G
     RankGlory("game_rank_glory", GameTextForm.Plain),
     TreasuryNext("game_treasury_next", GameTextForm.Plain),
     MissionsLocked("game_missions_locked", GameTextForm.Plain),
+    MissionsLockedWhat("game_missions_locked_what", GameTextForm.Plain),
     MeeshesNone("game_meeshes_none", GameTextForm.Plain),
     Meeshes("game_meeshes", GameTextForm.Agreement),
     Days("game_days", GameTextForm.Agreement),

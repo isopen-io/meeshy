@@ -298,7 +298,7 @@ struct ConversationBackgroundDecor: View, nonisolated Equatable {
     let groupColorPhase: Bool
     let probe: ConversationDecorEvaluationProbe
 
-    static func restingSize(_ size: CGSize) -> CGSize {
+    nonisolated static func restingSize(_ size: CGSize) -> CGSize {
         CGSize(width: size.width.rounded(), height: size.height.rounded())
     }
 

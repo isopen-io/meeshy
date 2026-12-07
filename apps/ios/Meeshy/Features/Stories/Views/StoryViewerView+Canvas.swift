@@ -129,7 +129,7 @@ struct StoryCardView: View {
     @Binding var showLanguageOptions: Bool
     @Binding var showFullLanguagePicker: Bool
     @Binding var showViewersSheet: Bool
-    @Binding var showExportShareSheet: Bool
+    @Binding var storySaveRequested: Bool
     @Binding var isGlobalMutedBinding: Bool
     @Binding var isComposerEngaged: Bool
     @Binding var hasComposerContent: Bool

@@ -50,14 +50,17 @@ struct StoryDoor {
          viewer: StoryViewerCoordinating,
          stories: StoryServiceProviding = StoryService.shared,
          myId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
-         likeIsPending: @escaping @MainActor (String) async -> Bool = { id in
-             await DependencyContainer.shared.feedPersistence.pendingLikeFlags()[id] != nil
-         }) {
+         likeIsPending: @escaping @MainActor (String) async -> Bool = StoryDoor.likeIsPendingInOutbox) {
         self.tray = tray
         self.viewer = viewer
         self.stories = stories
         self.myId = myId
         self.likeIsPending = likeIsPending
+    }
+
+    static func likeIsPendingInOutbox(_ id: String) async -> Bool {
+        let pending = await DependencyContainer.shared.feedPersistence.pendingLikeFlags()
+        return pending[id] != nil
     }
 
     func open(postId: String, showPostDetail: () -> Void) async {

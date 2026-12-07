@@ -74,7 +74,7 @@ final class StoryViewerExportRailTests: XCTestCase {
 
     func test_theAuthorRail_noLongerCarriesTheShareButton() throws {
         let rail = try sidebar()
-        XCTAssertFalse(rail.contains("showExportShareSheet"), "Le rail n'ouvre plus la feuille d'export.")
+        XCTAssertFalse(rail.contains("storySaveRequested"), "Le rail n'ouvre plus la feuille d'export.")
         XCTAssertFalse(rail.contains("story.viewer.action.share"), "Plus de bouton « Partager » au rail.")
         XCTAssertFalse(rail.contains("square.and.arrow.up.fill"))
     }

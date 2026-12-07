@@ -30,9 +30,9 @@
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import type { GameStanding, UserGameProfileResponse } from '@meeshy/shared/types/game';
+import type { FriendGameCompact, GameStanding, UserGameProfileResponse } from '@meeshy/shared/types/game';
 import { flameForm, flameStatus } from '@meeshy/shared/utils/game/flame';
-import { gloryStanding } from '@meeshy/shared/utils/game/glory';
+import { gloryStanding, isMythicEdition, isMythicNumber, type MythicSeatRef } from '@meeshy/shared/utils/game/glory';
 import { GAME_PRESTIGE_MAX, legacyLevel, legacyLevelTierKey, levelFromScore, levelTierKey } from '@meeshy/shared/utils/game/levels';
 import { levelCapWithSteps } from '@meeshy/shared/utils/game/level-steps';
 import { treasuryTier } from '@meeshy/shared/utils/game/treasury';
@@ -43,6 +43,7 @@ import { FLAME_USER_SELECT, flameFactsOf } from './FlameService';
 import { GameProfileService, type GameReach } from './GameProfileService';
 import { gloryTotalFromLedger } from './GloryService';
 import { MythicSeatService } from './MythicSeatService';
+import { LEVEL_STEP_MISSIONS_COUNTED } from '@meeshy/shared/utils/game/level-steps';
 import { countMissionsDone, levelStepFactsOf } from './LevelStepFacts';
 import { visitorTrophyBound } from './TrophyService';
 
@@ -52,6 +53,36 @@ const CLOSED: UserGameProfileResponse = { visible: false, standing: null, treasu
 const isFriendly = (kind: GameReach['kind']): boolean => kind === 'self' || kind === 'friend' || kind === 'admin';
 
 const STANDING_USER_SELECT = { ...FLAME_USER_SELECT, ...SPARKS_USER_SELECT, prestige: true } as const;
+
+type LadderUser = Parameters<typeof sparksOf>[0] & { readonly longestStreakDays?: number | null };
+
+/** Ce qui ne se lit pas sur la ligne du compte : sa Gloire, sa place au Mythe, ses Meeshes frappées, ses missions accomplies. */
+type LadderFacts = {
+  readonly glory: number;
+  readonly mythicSeat: MythicSeatRef | null;
+  readonly mintedLifetime: number;
+  readonly missionsDone: number;
+};
+
+/**
+ * Le rang et le niveau OUVERT d'un compte, depuis ses faits déjà lus — la loi UNIQUE de la fiche d'un membre
+ * (`standingFor`) et du jeu des amis en lot (`compactForMany`, #22743). Le niveau se lit sur la POCHE (#10892) et
+ * s'ouvre selon le rang (#9688) et les étapes RÉELLES (#9706, #10903) — Meeshes, missions, record de Flamme, rang avec
+ * le Mythe —, la loi exacte du bloc `game` du membre : lues sur le record, une étape faite restait fermée jusqu'au
+ * prochain crédit.
+ */
+function ladderOf(user: LadderUser, facts: LadderFacts) {
+  const sparks = sparksOf(user);
+  const rank = gloryStanding({ glory: facts.glory, mythicSeat: facts.mythicSeat });
+  const steps = levelStepFactsOf({
+    row: { meeshMintedLifetime: facts.mintedLifetime, longestStreakDays: user.longestStreakDays ?? 0 },
+    missionsDone: facts.missionsDone,
+    glory: facts.glory,
+    mythic: facts.mythicSeat !== null,
+  });
+  const level = levelFromScore(levelSparksOf(sparks), levelCapWithSteps({ rank: rank.rank, steps }));
+  return { sparks, rank, level };
+}
 
 export class GameStandingService {
   private readonly profile: GameProfileService;
@@ -117,19 +148,9 @@ export class GameStandingService {
           ? this.prisma.gameTrophy.count({ where: { userId } })
           : this.prisma.gameTrophy.count({ where: { userId, awardedAt: { lt: visitorTrophyBound(now) } } }),
     ]);
-    // Le niveau se lit sur la POCHE (#10892) ; son nombre exact (`points`, `sparks`) n'est servi qu'à Proche et au-dessus (#13930).
-    const sparks = sparksOf(user);
-    const rank = gloryStanding({ glory, mythicSeat });
-    // Le niveau s'ouvre selon le rang (#9688) et les étapes RÉELLES (#9706, #10903) — Meeshes, missions, record de Flamme,
-    // rang avec le Mythe —, la loi exacte du bloc `game` du membre : lues sur le record, une étape faite restait fermée
-    // jusqu'au prochain crédit. Les champs d'hier gardent l'ancienne loi pour les clients publiés.
-    const steps = levelStepFactsOf({
-      row: { meeshMintedLifetime: meesh.mintedLifetime, longestStreakDays: user.longestStreakDays ?? 0 },
-      missionsDone,
-      glory,
-      mythic: mythicSeat !== null,
-    });
-    const level = levelFromScore(levelSparksOf(sparks), levelCapWithSteps({ rank: rank.rank, steps }));
+    // Le nombre exact de la poche (`points`, `sparks`) n'est servi qu'à Proche et au-dessus (#13930). Les champs d'hier
+    // gardent l'ancienne loi pour les clients publiés.
+    const { sparks, rank, level } = ladderOf(user, { glory, mythicSeat, mintedLifetime: meesh.mintedLifetime, missionsDone });
     const levelMax = Math.max(level, user.levelRecord ?? 0, user.levelMaxLifetime ?? 0);
     return {
       level: legacyLevel(level),
@@ -147,6 +168,62 @@ export class GameStandingService {
       ...(reader.sparksGlory ? { points: sparks.pocket, sparks: sparks.pocket, sparksLifetime: sparks.lifetime, glory } : {}),
       ...(trophyCount === null ? {} : { trophyCount }),
     };
+  }
+
+  /**
+   * LE JEU DE PLUSIEURS MEMBRES, EN COMPACT ET EN LOT (#22743) — ce que la liste d'amis sert par ami. La MÊME porte
+   * que `standingFor` (le blocage, le cercle, le réglage « rang », « Jeu masqué », le plafond de recherche, la vie du
+   * compte) et la MÊME loi de niveau et de rang (`ladderOf`), lues une fois pour l'éventail : un nombre de requêtes
+   * qui ne dépend pas du nombre d'amis. Un membre dont le rang ne se montre pas à ce lecteur est ABSENT de la carte.
+   * La Gloire ne part qu'à Proche et au-dessus, à soi et à ADMIN (`sparksGlory`), comme sur la fiche.
+   */
+  async compactForMany(params: { readonly viewer: PresenceViewer; readonly targetIds: readonly string[] }): Promise<ReadonlyMap<string, FriendGameCompact>> {
+    const { viewer } = params;
+    const targetIds = [...new Set(params.targetIds)];
+    if (targetIds.length === 0) return new Map();
+
+    const reaches = await this.profile.viewerReachMany(viewer, targetIds);
+    const open = await this.profile.facetVisibleToMany({ viewer, targetIds, facet: 'rank', reaches });
+    const ids = targetIds.filter((id) => open.get(id) === true);
+    if (ids.length === 0) return new Map();
+
+    const [users, glories, seats, mints, missions] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, ...STANDING_USER_SELECT }, take: ids.length }),
+      this.prisma.gloryLedger.groupBy({ by: ['userId'], where: { userId: { in: ids } }, _sum: { delta: true } }),
+      this.prisma.mythicSeat.findMany({ where: { userId: { in: ids } }, select: { userId: true, number: true, edition: true }, take: ids.length }),
+      // `reason: 'mint'` : le registre porte aussi les dons et les octrois, qui ne sont pas des frappes (`meeshTotalsFromLedger`).
+      this.prisma.meeshLedger.groupBy({ by: ['userId'], where: { userId: { in: ids }, reason: 'mint' }, _count: { _all: true } }),
+      this.prisma.dailyMission.groupBy({ by: ['userId'], where: { userId: { in: ids }, completedAt: { not: null } }, _count: { _all: true } }),
+    ]);
+    const gloryOf = new Map(glories.map((row) => [row.userId, row._sum.delta ?? 0]));
+    const seatOf = new Map(
+      seats.flatMap((row) => (isMythicNumber(row.number) && isMythicEdition(row.edition) ? [[row.userId, { number: row.number, edition: row.edition }] as const] : [])),
+    );
+    const mintedOf = new Map(mints.map((row) => [row.userId, row._count._all]));
+    // Comptées jusqu'à la plus grande cible des étapes, jamais au-delà — comme `countMissionsDone`.
+    const missionsOf = new Map(missions.map((row) => [row.userId, Math.min(row._count._all, LEVEL_STEP_MISSIONS_COUNTED)]));
+
+    return new Map(
+      users.map((user) => {
+        const glory = gloryOf.get(user.id) ?? 0;
+        const { rank, level } = ladderOf(user, {
+          glory,
+          mythicSeat: seatOf.get(user.id) ?? null,
+          mintedLifetime: mintedOf.get(user.id) ?? 0,
+          missionsDone: missionsOf.get(user.id) ?? 0,
+        });
+        const compact: FriendGameCompact = {
+          level,
+          tier: levelTierKey(level),
+          rank: rank.rank,
+          division: rank.division5,
+          mythicSeat: rank.mythic,
+          // La clé est ABSENTE, jamais nulle, pour un lecteur qui n'y a pas droit.
+          ...(reaches.get(user.id)?.sparksGlory === true ? { glory } : {}),
+        };
+        return [user.id, compact] as const;
+      }),
+    );
   }
 
   private async treasury(userId: string): Promise<{ readonly tier: GameStandingTreasuryTier }> {

@@ -28,9 +28,15 @@ const RACINE = path.resolve(__dirname, '../../routes');
  * la réponse (`update`) a été extraite en `friend-request-answer.ts`. C'est la même
  * famille, dans le même dossier, appelée par le seul cœur : ce n'est pas une
  * seconde famille de chemins.
+ *
+ * `friend-request-remind.ts` (#22743) la rejoint au même titre : la RELANCE est un
+ * cinquième geste de cette famille (`POST /directory/friend-requests/:id/remind`),
+ * écrit dans le même dossier et exporté par le seul cœur — le loger dans
+ * `friend-requests-core.ts` aurait regonflé le fichier que #13933 a dû alléger.
+ * Aucun alias ne le sert : il n'existe qu'à l'adresse `directory`.
  */
 const MODULE_AUTORISE = 'directory/friend-requests-core.ts';
-const MODULES_EXTRAITS = ['directory/friend-request-answer.ts'] as const;
+const MODULES_EXTRAITS = ['directory/friend-request-answer.ts', 'directory/friend-request-remind.ts'] as const;
 
 /**
  * L'exception, NOMMÉE et bornée : la MODÉRATION.
@@ -83,6 +89,16 @@ describe('Un seul module écrit une demande d’amitié', () => {
       );
 
     expect(ecrivains).toEqual([]);
+  });
+
+  it('les modules extraits EXISTENT, écrivent bien le modèle et ne sortent que par le cœur', () => {
+    const coeur = fs.readFileSync(path.join(RACINE, MODULE_AUTORISE), 'utf8');
+    for (const extrait of MODULES_EXTRAITS) {
+      const complet = path.join(RACINE, extrait);
+      expect(fs.existsSync(complet)).toBe(true);
+      expect(fs.readFileSync(complet, 'utf8')).toMatch(/friendRequest\.(create|update|delete)\s*\(/);
+      expect(coeur).toContain(`./${path.basename(extrait, '.ts')}'`);
+    }
   });
 
   it("l'exception d'administration EXISTE — une liste d'exemptions qui ne désigne rien ne s'entretient pas", () => {
