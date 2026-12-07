@@ -34,7 +34,7 @@ extension UniversalComposerBar {
     /// affiche plutôt deux emojis rapides (`quickEmojiButtons`) au lieu du
     /// bouton invisible : l'espace réservé sert désormais à quelque chose.
     /// La bascule entre les deux contenus, et l'apparition/disparition du
-    /// bouton d'envoi lui-même, passent par `tourbillonTransition` — un
+    /// bouton d'envoi lui-même, passent par `AnyTransition.composerTourbillon` — un
     /// grossissement/rotation à l'arrivée, l'inverse au départ.
     /// **Le slot s'ÉLARGIT pour deux cibles, il ne les comprime pas**
     /// (demande porteur 2026-08-31).
@@ -74,7 +74,7 @@ extension UniversalComposerBar {
 
     @ViewBuilder
     var actionButton: some View {
-        let isReady = (effectiveIsRecording || hasContent) && !externalIsSending
+        let isReady = (effectiveIsRecording || hasContent) && !externalIsSending && !characterBudget.blocksSend
         let slot = actionSlot
         // `slot == .quickEmoji` implique déjà « rien à envoyer » — donc
         // `isReady == false`. Le redoubler ici ferait croire à deux conditions
@@ -84,12 +84,12 @@ extension UniversalComposerBar {
         ZStack {
             if showsQuickEmoji {
                 quickEmojiButtons
-                    .transition(tourbillonTransition)
+                    .transition(.composerTourbillon)
             } else {
                 sendButton
                     .opacity(isReady ? 1.0 : 0)
                     .allowsHitTesting(isReady)
-                    .transition(tourbillonTransition)
+                    .transition(.composerTourbillon)
             }
         }
         .frame(width: showsQuickEmoji ? quickEmojiBandWidth : Self.sendSlotWidth, height: 44)
@@ -139,40 +139,6 @@ extension UniversalComposerBar {
     }
 
     // ========================================================================
-    // MARK: - Tourbillon Transition
-    // ========================================================================
-
-    /// #3927 — apparition/disparition en tourbillon : grossit en tournant à
-    /// l'arrivée, rétrécit en tournant en SENS INVERSE au départ. Remplace le
-    /// simple fondu pour le contenu de `actionButton` (bouton d'envoi ET
-    /// emojis rapides, quel que soit celui qui entre/sort).
-    private var tourbillonTransition: AnyTransition {
-        .asymmetric(
-            insertion: .modifier(
-                active: TourbillonEffect(scale: ComposerSlotMotion.startScale, rotation: .degrees(-ComposerSlotMotion.rotationDegrees), opacity: 0),
-                identity: TourbillonEffect(scale: 1, rotation: .zero, opacity: 1)
-            ),
-            removal: .modifier(
-                active: TourbillonEffect(scale: ComposerSlotMotion.startScale, rotation: .degrees(ComposerSlotMotion.rotationDegrees), opacity: 0),
-                identity: TourbillonEffect(scale: 1, rotation: .zero, opacity: 1)
-            )
-        )
-    }
-
-    private struct TourbillonEffect: ViewModifier {
-        let scale: CGFloat
-        let rotation: Angle
-        let opacity: Double
-
-        func body(content: Content) -> some View {
-            content
-                .scaleEffect(scale)
-                .rotationEffect(rotation)
-                .opacity(opacity)
-        }
-    }
-
-    // ========================================================================
     // MARK: - Quick-Send Emoji (idle-state replacement for the send button)
     // ========================================================================
 
@@ -182,7 +148,7 @@ extension UniversalComposerBar {
     /// source unique du « plus utilisé », jamais une seconde liste divergente.
     private static let quickSendDefaultEmojis = ["😂", "❤️", "👍", "😮", "😢", "🔥"]
 
-    private var quickSendEmojis: [String] {
+    var quickSendEmojis: [String] {
         RecentEmojiHistory.row(history: RecentEmojiStore.load(), defaults: Self.quickSendDefaultEmojis)
     }
 
@@ -383,6 +349,7 @@ extension UniversalComposerBar {
     // ========================================================================
 
     func handleSend() {
+        guard !characterBudget.blocksSend else { return HapticFeedback.error() } // #22490 : la frappe continue, rien ne part
         onAnyInteraction?()
         RecentEmojiStore.record(RecentEmojiHistory.emojis(in: text))
 

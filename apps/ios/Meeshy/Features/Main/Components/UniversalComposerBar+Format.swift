@@ -83,6 +83,14 @@ extension UniversalComposerBar {
         )
     }
 
+    /// Un emoji de la bande s'insère au curseur, ou remplace la sélection (#22483).
+    func insertAtCaret(_ inserted: String) {
+        let caret = ComposerCaretInsertion.caret(in: text, selection: formatSelectionStorage, selectedText: selectionText)
+        let result = ComposerCaretInsertion.insert(inserted, into: text, replacing: caret)
+        (text, selectionText) = (result.text, result.text)
+        formatSelectionStorage = ComposerCaretInsertion.selection(at: result.caret, in: result.text)
+    }
+
     var showsFormatBar: Bool {
         isFocused && selectedCharacterRange != nil
     }
