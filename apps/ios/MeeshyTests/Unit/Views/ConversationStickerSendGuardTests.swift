@@ -69,9 +69,6 @@ final class ConversationStickerSendGuardTests: XCTestCase {
         }
     }
 
-    /// Depuis #22112, un choix de la palette ne part plus par un rappel par famille :
-    /// `ConversationStickerPayload.of` en fait un `PendingSticker`, que la barre du haut
-    /// envoie et que le tiroir pose dans la zone. Chaque famille y garde sa branche.
     func test_stickerSendPath_staysWithinItsBudget() throws {
         let sticker = try appSource("Meeshy/Features/Main/Views/ConversationView+Sticker.swift")
         XCTAssertLessThanOrEqual(sticker.components(separatedBy: .newlines).count, 300,

@@ -96,7 +96,6 @@ struct PresentationLink: Equatable {
 /// suivante) : attendre la seule fin d'une transition partait donc trop tôt.
 /// L'écran est calme quand aucune alerte n'est plus présentée, dans aucune
 /// fenêtre, et que rien ne bouge — vérifié image par image, jamais sur un délai parié.
-/// Une question sur TOUTES les scènes : elle se pose à `DeviceLayout.allVisibleWindows`.
 @MainActor
 enum PresentationSettling {
     static let frame: Duration = .milliseconds(16)

@@ -43,7 +43,10 @@ struct ComposerRecordingPlate: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: ComposerRecordingWaveLaw.plateHeight)
                 .accessibilityHidden(true)
-            controls
+            ViewThatFits(in: .horizontal) {
+                labeledControls
+                compactControls
+            }
             holdHint
                 .opacity(gesture == .holding ? 1 : 0)
                 .accessibilityHidden(gesture != .holding)
@@ -147,15 +150,6 @@ struct ComposerRecordingPlate: View {
     /// lecteur d'écran, quand une langue longue ou le texte agrandi les ferait
     /// déborder. Chaque bouton du kit joue son propre retour : la plaque n'en
     /// ajoute qu'un, l'erreur qui dit pourquoi « Garder » trop tôt ne garde rien.
-    /// Le `ViewThatFits` vit hors de `body` : ses candidats sont mesurés sur le
-    /// rendu asynchrone d'iOS 26 (#9135), et l'onde voisine n'en est pas un.
-    private var controls: some View {
-        ViewThatFits(in: .horizontal) {
-            labeledControls
-            compactControls
-        }
-    }
-
     private var labeledControls: some View {
         HStack(spacing: MeeshySpacing.smPlus) {
             MeeshyButton(cancelTitle, systemImage: "xmark", kind: .danger, size: .s44) { onCancel() }

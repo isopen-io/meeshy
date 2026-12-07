@@ -30,8 +30,6 @@ final class ClientMessageIdMintSitesGuardTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/ConversationView+Sticker.swift": 1,
         // Le texte d'un lot de pièces jointes, composé une fois.
         "apps/ios/Meeshy/Features/Main/Views/ConversationView+AttachmentHandlers.swift": 1,
-        // La feuille « Nouveau sondage » (#12640) : une clé à l'ouverture, réutilisée par chaque essai d'envoi.
-        "apps/ios/Meeshy/Features/Main/ViewModels/PollComposeViewModel.swift": 1,
         // Un transfert : une clé par destination, mémorisée par `dedupKey`.
         "apps/ios/Meeshy/Features/Main/Services/MessageForwardService.swift": 1,
         // Une réponse à une humeur, scellée ou en clair : un appel = une réponse composée.
