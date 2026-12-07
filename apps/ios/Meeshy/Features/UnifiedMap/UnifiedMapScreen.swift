@@ -98,6 +98,7 @@ struct UnifiedMapStageView: View {
         .task { await appear() }
         .onDisappear { battery.stop() }
         .task(id: recipientIds) { await loadSharingPeople() }
+        .task(id: model.zone) { await nameZone() }
         .adaptiveOnChange(of: model.peopleFocus, initial: true) { _, flight in camera.personChosen(flight) }
         .adaptiveOnChange(of: cameraInputs, initial: true) { _, inputs in settle(inputs) }
         .sheet(isPresented: zoneIsOpen) { zoneSheet }
@@ -130,6 +131,8 @@ struct UnifiedMapStageView: View {
                 meFace: myFace, meId: myId, meIsSelected: mounted.showsSelfCard, meBattery: battery.battery,
                 isOffline: model.isOffline, friendsOpacity: mounted.peopleOpacity, talkie: talkie,
                 dress: LocationMapPinDress(storyState: storyRing, ring: UnifiedMapPersonFace.servedRing(of: people.pins)),
+                trace: mounted.showsCards ? UnifiedMapPersonTrace.make(pin: selectedPin, me: model.myPosition) : nil,
+                traceTint: LocationMapTint.color(for: selectedPin?.circle),
                 onSelect: { choose($0, by: .person) }, onSelectMe: { openSelf() })
         }
     }
@@ -259,6 +262,7 @@ struct UnifiedMapStageView: View {
     private var zoneSheet: some View {
         if let zone = model.zone {
             UnifiedMapZoneSheet(
+                place: UnifiedMapZoneSheetModel.namingPrecision(zone.cellSize).flatMap { places.name(at: zone.center, precision: $0) },
                 headline: UnifiedMapZoneSheetModel.headline(zone.cell, enabled: model.enabledKinds),
                 publications: UnifiedMapZonePublication.rows(
                     model.zonePublications, me: model.myPosition,
@@ -310,6 +314,12 @@ struct UnifiedMapStageView: View {
         circleLinks = links
         let circle = links.filter { $0.effectiveLevel >= UnifiedMapShareCandidates.floor }.map(\.userId)
         viewerPeople = await CirclePeopleDirectory.shared.people(for: Array(Set(recipientIds + circle)))
+    }
+
+    /// Le lieu de la zone ouverte, à la maille de sa cellule (#22641) : il remplace « Dans cette zone » dès qu'il est connu.
+    private func nameZone() async {
+        guard let zone = model.zone, let precision = UnifiedMapZoneSheetModel.namingPrecision(zone.cellSize) else { return }
+        await places.resolve(at: zone.center, precision: precision)
     }
 
     /// Ceux qui me voient ; sans personne, les personnes de la carte, comme « Partager ma position ».
@@ -480,6 +490,10 @@ struct UnifiedMapStageView: View {
     /// Le contour de story : celui que la porte sert, sinon celui du rail de stories (#21406).
     private var storyRing: (String) -> StoryRingState {
         UnifiedMapPersonFace.storyState(given: storyState, tray: storyTray)
+    }
+
+    private var selectedPin: SharedLocationPin? {
+        model.selectedPersonId.flatMap { id in people.pins.first { $0.id == id } }
     }
 
     private var recipientIds: [String] {

@@ -35,10 +35,38 @@ struct UnifiedMapPeoplePins: View {
     /// Maintenir l'épingle d'un Proche ou d'un Sang lui parle (#21408) : le même talkie que les fiches.
     let talkie: TalkieSender
     let dress: LocationMapPinDress
+    /// Le trait de moi à la personne choisie (#22643), sous les épingles ; `nil` : aucun.
+    let trace: UnifiedMapPersonTrace?
+    let traceTint: Color
     let onSelect: (String) -> Void
     let onSelectMe: () -> Void
 
+    @Environment(\.locale) private var locale
+
     var body: some View {
+        ZStack {
+            traceLayer
+            pinsLayer
+        }
+    }
+
+    @ViewBuilder
+    private var traceLayer: some View {
+        if let viewport = holder.viewport, let trace,
+           let label = UnifiedMapPublicationCopy.fromMe(trace.distance, locale: locale) {
+            MeeshyMapTrace(label: label,
+                           points: [viewport.point(latitude: trace.from.latitude, longitude: trace.from.longitude),
+                                    viewport.point(latitude: trace.to.latitude, longitude: trace.to.longitude)],
+                           kind: .link, tint: traceTint) {
+                MeeshyBadge(.label(label), leading: .systemImage("location.north.fill"), surface: .glass, size: .s28)
+            }
+            .frame(width: CGFloat(viewport.width), height: CGFloat(viewport.height))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private var pinsLayer: some View {
         LocationMapPinsLayer(viewport: holder.viewport, pins: pins, selectedId: selectedId, me: me, meShare: meShare,
                              meFace: meFace, meId: meId, meIsSelected: meIsSelected, meBattery: meBattery,
                              onSelectMe: onSelectMe, friendsOpacity: friendsOpacity,

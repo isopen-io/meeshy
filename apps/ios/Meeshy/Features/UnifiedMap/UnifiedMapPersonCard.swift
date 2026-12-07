@@ -132,6 +132,10 @@ struct UnifiedMapPersonCard: View, Equatable {
                             surface: .outline, tint: tint, size: .s28)
                     .accessibilityLabel(BloodLocationCopy.battery(level: battery.level))
             }
+            if let window = model.remaining(now: now) {
+                MeeshyBadge(.label(LocationMapCopy.remaining(window)), leading: .systemImage("hourglass"),
+                            surface: .outline, tint: tint, size: .s28)
+            }
             if let listening = model.listening {
                 MeeshyBadge(.label("\(listening.glyph) \(listening.text)"), surface: .outline, tint: tint, size: .s28)
                     .accessibilityLabel(listening.spoken)

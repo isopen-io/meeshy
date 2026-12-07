@@ -78,6 +78,13 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
         (offered.filter(visible.contains), offered.filter { !visible.contains($0) })
     }
 
+    /// Le temps restant du partage (#22643) ; `nil` pour un partage sans échéance ou échu.
+    func remaining(now: Date) -> SharedLocationWindow? {
+        guard !SharedLocationShareTerm.isOpenEnded(deadline) else { return nil }
+        let window = SharedLocationWindow(deadline: deadline, now: now)
+        return window.isOver ? nil : window
+    }
+
     /// Sans ma position, la distance devient une invitation à l'autoriser (vue E3).
     var invitesMyPosition: Bool { distance == .unknown }
 
@@ -107,6 +114,21 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
     private static func opens(_ feature: RelationFeature, for circle: RelationLevel?) -> Bool {
         guard let circle else { return false }
         return circle >= feature.minimumLevel
+    }
+}
+
+/// LE TRAIT DE MOI À LA PERSONNE CHOISIE (#22643) : de ma position à la sienne TELLE QUE SERVIE, avec sa distance
+/// au grain du partage (« environ » pour un partage flou). Sans ma position ou sans personne choisie, rien.
+nonisolated struct UnifiedMapPersonTrace: Equatable, Sendable {
+    let from: UnifiedMapPoint
+    let to: UnifiedMapPoint
+    let distance: UnifiedMapDistance
+
+    static func make(pin: SharedLocationPin?, me: UnifiedMapPoint?) -> UnifiedMapPersonTrace? {
+        guard let pin, let me else { return nil }
+        let to = UnifiedMapPoint(latitude: pin.latitude, longitude: pin.longitude)
+        return UnifiedMapPersonTrace(from: me, to: to,
+                                     distance: UnifiedMapDistance.resolve(from: me, to: to, precision: pin.precision))
     }
 }
 
