@@ -1149,12 +1149,37 @@ décide après un refus se décide sur une preuve, jamais sur un silence.
   (`RealtimeSessionCoordinator`), le rejeu parmi elles. Témoin : `RefusedDeletionSurvivesRetentionTest`.
 - **Les règlements d'UNE ligne se suivent** : un verrou par cmid (16 bandes, process-wide) sérialise le drainer et le rejeu ; le
   second entrant retrouve la ligne marquée et ne relit ni ne décide.
-- **Ce que la règle coûte, assumé.** Contre la passerelle de production (jusqu'à la promotion de #22475), un message supprimé
-  ailleurs pendant une absence garde sa pierre tombale et son clair au coffre, ni rendu ni effacé, jusqu'à l'événement rejoué ou
-  #19423 ; sa ligne est relue à chaque ouverture de session jusqu'à la borne de 30 jours (une lecture par ligne non réglée, la
-  file étant plafonnée). Un message vivant sous le plancher d'un lecteur, refusé sans code, garde sa pierre tombale chez ce
-  lecteur. Un clair qui s'attarde se rattrape ; un message supprimé rendu vivant, en clair, ne se rattrape pas.
-- **Reste, par issues** : la marque positive de purge d'un fil, au lieu de deux absences, pour A2 (#22340) ; `keepOnly` qui efface
-  une marque posée entre l'instantané et l'écriture, et `markSettled` non borné par le ticket de compte (#22424) ; le code du 403
-  servi après la recherche (#22507). Le code `MESSAGE_NOT_FOUND` (critère (2) de #22341) est sur `dev` depuis #22475 et n'atteint
-  la production qu'avec sa promotion.
+- **Ce que la règle coûte, assumé, et sa borne RÉELLE** (audit 4, constat F1). Contre la passerelle de production, une
+  suppression déjà appliquée dont la réponse s'est perdue (ou faite depuis un autre appareil pendant une absence) s'épuise sur un
+  404 sans code, lu `HTTP_404`, donc muet. Sa pierre tombale reste et rien n'est effacé. **Rien ne la règle ensuite, et la
+  promotion de #22475 n'y change rien**, pour trois raisons :
+  - le rejeu RELIT le refus stocké (`replaySettlement` → `settleLocked` → `deletionRefusal(row.lastError)`), il ne renvoie
+    jamais le DELETE ;
+  - la relecture ne sert jamais un message supprimé (la liste filtre `deletedAt: null`) ;
+  - la file hors ligne de la passerelle saute l'auteur sur tous ses appareils (`isActor`), donc l'événement ne lui est jamais
+    rejoué.
+
+  La ligne est relue à chaque ouverture de session pendant 30 jours (une lecture par ligne non réglée, la file étant
+  plafonnée), puis collectée. La pierre tombale et, s'il y en a un, le clair au coffre restent. Seuls les rattrapent l'écho
+  vivant (une socket ouverte à la diffusion), l'élagage de la fenêtre récente, la suppression de la conversation, l'effacement
+  du compte ou #19423.
+
+  La population est étroite :
+  - **Message en clair** : la pierre tombale est le bon état final, et `deleteOptimistic` a déjà vidé le contenu. Le coût se
+    réduit à une relecture par session.
+  - **Clair au coffre** : seule une ligne scellée d'une conversation qu'Android ne tient plus pour e2ee (rétrogradée avant
+    #12949) est concernée. Dans une conversation e2ee, la suppression voyage en signal signé (`ChatViewModel.deleteForEveryone`),
+    et le signal reçu retire lui-même le clair du coffre (`E2eeEnvelopeOpener.applyDeletion`, #18981).
+
+  Renvoyer le DELETE une fois par session pour une ligne muette, pour qu'une passerelle à jour la règle : #22567. Un message
+  vivant sous le plancher d'un lecteur, refusé sans code, garde sa pierre tombale chez ce lecteur. Un clair qui s'attarde se
+  rattrape ; un message supprimé rendu vivant, en clair, ne se rattrape pas.
+- **Reste, par issues** :
+  - la marque positive de purge d'un fil, au lieu de deux absences, pour A2 (#22340) ;
+  - `keepOnly`, qui efface une marque posée entre l'instantané et l'écriture, et `markSettled`, non borné par le ticket de
+    compte (#22424) ;
+  - le code du 403 servi après la recherche (#22507) ;
+  - le renvoi du DELETE d'une ligne muette (#22567).
+
+  Le code `MESSAGE_NOT_FOUND` (critère (2) de #22341) est sur `dev` depuis #22475. Il n'atteint la production qu'avec sa
+  promotion, et seulement pour une suppression qui s'épuise APRÈS elle.
