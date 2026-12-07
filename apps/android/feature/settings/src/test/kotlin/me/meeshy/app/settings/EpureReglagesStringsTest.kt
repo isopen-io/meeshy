@@ -70,7 +70,6 @@ class EpureReglagesStringsTest {
             "settings_media_autosave_question", "settings_privacy_online_status_question",
             "settings_privacy_notify_contacts_on_return_question", "settings_privacy_hide_from_contact_search_question",
             "settings_privacy_calls_non_contacts_question", "settings_privacy_analytics_question", "purge_unattributed_question",
-            "settings_privacy_attach_city_to_publications_question",
             "purge_limitation_question", "crash_reports_question",
         )
         allLocales.forEach { locale ->

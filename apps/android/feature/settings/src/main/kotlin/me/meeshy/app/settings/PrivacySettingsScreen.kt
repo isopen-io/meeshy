@@ -201,8 +201,6 @@ private fun infoStrings(topic: PrivacyInfoTopic): Pair<Int, Int> = when (topic) 
         R.string.settings_privacy_notify_contacts_on_return to R.string.settings_privacy_notify_contacts_on_return_info
     PrivacyInfoTopic.HIDE_FROM_CONTACT_SEARCH ->
         R.string.settings_privacy_hide_from_contact_search to R.string.settings_privacy_hide_from_contact_search_info
-    PrivacyInfoTopic.ATTACH_CITY_TO_PUBLICATIONS ->
-        R.string.settings_privacy_attach_city_to_publications to R.string.settings_privacy_attach_city_to_publications_info
     PrivacyInfoTopic.CALLS_NON_CONTACTS ->
         R.string.privacy_calls_non_contacts to R.string.settings_privacy_calls_non_contacts_info
     PrivacyInfoTopic.ANALYTICS ->
@@ -213,7 +211,6 @@ private fun infoQuestion(topic: PrivacyInfoTopic): Int = when (topic) {
     PrivacyInfoTopic.ONLINE_STATUS -> R.string.settings_privacy_online_status_question
     PrivacyInfoTopic.NOTIFY_CONTACTS_ON_RETURN -> R.string.settings_privacy_notify_contacts_on_return_question
     PrivacyInfoTopic.HIDE_FROM_CONTACT_SEARCH -> R.string.settings_privacy_hide_from_contact_search_question
-    PrivacyInfoTopic.ATTACH_CITY_TO_PUBLICATIONS -> R.string.settings_privacy_attach_city_to_publications_question
     PrivacyInfoTopic.CALLS_NON_CONTACTS -> R.string.settings_privacy_calls_non_contacts_question
     PrivacyInfoTopic.ANALYTICS -> R.string.settings_privacy_analytics_question
 }

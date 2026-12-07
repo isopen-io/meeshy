@@ -258,7 +258,9 @@ final class NSEAttachmentPolicyTests: XCTestCase {
 
     // MARK: - Le scellé ne garde que ce qui ROUTE (#12655)
 
-    /// Ce qui ROUTE : le toucher de la bannière, l'appel à décrocher, et la
+    /// Ce qui ROUTE : le toucher de la bannière, l'appel à décrocher, la
+    /// demande de charge à laquelle Oui / Non répondent (`askId`) et la personne
+    /// qu'elle nomme (`userId`), et la
     /// déclaration de protection que le scellé pose. Écrit ICI, sans lire la
     /// constante de production : un oracle qui la lirait se validerait
     /// lui-même. `test_theSealedKeys_areExactlyTheRoutingOracle` tient les deux
@@ -267,6 +269,7 @@ final class NSEAttachmentPolicyTests: XCTestCase {
         "type", "notificationId", "conversationId", "conversationTitle", "conversationType", "messageId",
         "postId", "postType", "commentId", "parentCommentId", "friendRequestId", "route",
         "communityId",
+        "askId", "userId",
         "contentId", "contentType",
         "senderId", "senderUsername", "senderDisplayName", "senderAvatar", "imageURL",
         "unreadCount", "badge", "createdAt", "ephemeralDuration", "effectFlags", "replacesActorSubject",
@@ -292,6 +295,8 @@ final class NSEAttachmentPolicyTests: XCTestCase {
 
     /// Ce qui DÉCRIT le contenu : le texte et ses traductions, le chiffré, la
     /// pièce jointe, le détail (position, contact, invitation, lien, vignette),
+    /// l'état de la batterie du demandeur d'une charge (`askerLevel`,
+    /// `askerCharging`, que la modale montre sans en avoir besoin pour s'ouvrir),
     /// la réaction, le type de message, le motif d'un retrait, les libellés
     /// d'action qui nomment le contenu. Et le non-lu PAR conversation (#18910),
     /// dont la bannière n'a pas besoin : l'app le lit au réveil silencieux, sur
@@ -306,6 +311,7 @@ final class NSEAttachmentPolicyTests: XCTestCase {
         "locationLat", "locationLon", "locationName", "locationAddress", "contactName",
         "inviteUrl", "inviteConversationTitle", "inviteMemberCount", "linkUrl", "linkDomain",
         "thumbnailUrl", "storyReply",
+        "askerLevel", "askerCharging",
     ]
 
     /// Les clés que la passerelle pose dans `data` (`createNotification`) et

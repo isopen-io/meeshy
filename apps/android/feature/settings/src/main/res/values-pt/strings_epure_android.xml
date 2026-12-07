@@ -12,7 +12,6 @@
     <string name="crash_reports_note">Se o aplicativo fechar inesperadamente, um relatório é salvo aqui para o suporte.</string>
     <string name="crash_reports_privacy">Nada sai do dispositivo sem que você compartilhe.</string>
     <string name="crash_reports_question">Quando um relatório é salvo?</string>
-    <string name="data_export_info_body">Exportação RGPD dos seus dados pessoais.</string>
     <string name="data_storage_cache_question">Para que serve o cache?</string>
     <string name="data_storage_cache_size">Tamanho</string>
     <string name="encrypted_devices_empty">Nenhum dispositivo criptografado: ele aparece aqui assim que o Meeshy ativa a criptografia nele.</string>
@@ -86,9 +85,7 @@
     <string name="settings_privacy_analytics_info">Métricas de uso anônimas: telas abertas, recursos usados, falhas. Nunca o conteúdo das suas mensagens nem seus contatos.</string>
     <string name="settings_privacy_analytics_question">O que a análise mede?</string>
     <string name="settings_privacy_attach_city_to_publications">Incluir minha cidade nas minhas publicações</string>
-    <string name="settings_privacy_attach_city_to_publications_info">Apenas a cidade, nunca sua posição exata. Ela coloca suas publicações no mapa quando você não indica nenhum lugar.</string>
-    <string name="settings_privacy_attach_city_to_publications_question">O que acompanha minhas publicações?</string>
-    <string name="settings_privacy_attach_city_to_publications_subtitle">Suas publicações mostram a cidade de onde foram publicadas.</string>
+    <string name="settings_privacy_attach_city_to_publications_subtitle">Só a cidade, nunca sua localização exata, se o acesso já foi permitido.</string>
     <string name="settings_privacy_calls_non_contacts_info">Os outros veem que você só aceita chamadas dos seus amigos.</string>
     <string name="settings_privacy_calls_non_contacts_question">Os outros sabem que recuso chamadas?</string>
     <string name="settings_privacy_calls_non_contacts_subtitle">Desativado, só seus amigos podem fazer seu telefone tocar.</string>

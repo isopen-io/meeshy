@@ -43,7 +43,12 @@ final class RightToLeftLayoutGuardTests: XCTestCase {
     /// géométrie — jamais une direction de lecture. `MeeshyFiguresRecipe` : la
     /// flèche de tendance « stable » est l'axe du temps d'une courbe, sœur de
     /// `arrow.up.right` / `arrow.down.right`, qui ne se retournent pas non plus.
-    private static let directionalByDesign: Set<String> = ["MeeshyFiguresRecipe.swift"]
+    /// `ComposerRecordingPlate` : la ligne d'aide du micro maintenu dessine le
+    /// glissé qui annule, un déplacement à l'ÉCRAN (`.global`, vers la gauche,
+    /// `ComposerRecordingGesture`) — un `chevron.backward` y pointerait à droite
+    /// en arabe, à l'opposé du geste, tant que le geste ne suit pas le sens de
+    /// lecture (#22521).
+    private static let directionalByDesign: Set<String> = ["MeeshyFiguresRecipe.swift", "ComposerRecordingPlate.swift"]
 
     private func repoRoot() -> URL {
         URL(fileURLWithPath: #filePath)

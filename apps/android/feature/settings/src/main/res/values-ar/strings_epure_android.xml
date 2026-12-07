@@ -12,7 +12,6 @@
     <string name="crash_reports_note">إذا أُغلق التطبيق بشكل غير متوقع، يُحفظ هنا تقرير للدعم.</string>
     <string name="crash_reports_privacy">لا يغادر شيء الجهاز دون مشاركتك.</string>
     <string name="crash_reports_question">متى يُحفظ التقرير؟</string>
-    <string name="data_export_info_body">تصدير بياناتك الشخصية وفق اللائحة العامة لحماية البيانات.</string>
     <string name="data_storage_cache_question">ما فائدة ذاكرة التخزين المؤقت؟</string>
     <string name="data_storage_cache_size">الحجم</string>
     <string name="encrypted_devices_empty">لا يوجد جهاز مشفّر: يظهر هنا عندما يفعّل Meeshy التشفير عليه.</string>
@@ -86,9 +85,7 @@
     <string name="settings_privacy_analytics_info">قياسات استخدام مجهولة: الشاشات المفتوحة والميزات المستخدمة والأعطال. لا محتوى رسائلك ولا جهات اتصالك أبدًا.</string>
     <string name="settings_privacy_analytics_question">ماذا تقيس التحليلات؟</string>
     <string name="settings_privacy_attach_city_to_publications">إرفاق مدينتي بمنشوراتي</string>
-    <string name="settings_privacy_attach_city_to_publications_info">المدينة فقط، وليس موقعك الدقيق أبدًا. تضع منشوراتك على الخريطة عندما لا تحدد أي مكان.</string>
-    <string name="settings_privacy_attach_city_to_publications_question">ما الذي يرافق منشوراتي؟</string>
-    <string name="settings_privacy_attach_city_to_publications_subtitle">تُظهر منشوراتك المدينة التي نُشرت منها.</string>
+    <string name="settings_privacy_attach_city_to_publications_subtitle">تُرسَل المدينة فقط، وليس موقعك الدقيق، وفقط إذا كان الوصول ممنوحًا مسبقًا.</string>
     <string name="settings_privacy_calls_non_contacts_info">يرى الآخرون أنك لا تقبل إلا المكالمات من أصدقائك.</string>
     <string name="settings_privacy_calls_non_contacts_question">هل يعرف الآخرون أنني أرفض المكالمات؟</string>
     <string name="settings_privacy_calls_non_contacts_subtitle">عند إيقافه، لا يستطيع إلا أصدقاؤك جعل هاتفك يرن.</string>

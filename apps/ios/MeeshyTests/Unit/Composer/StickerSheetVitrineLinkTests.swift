@@ -23,9 +23,15 @@ final class StickerSheetVitrineLinkTests: XCTestCase {
         XCTAssertFalse(StickerSheetDestination(diesCut: false) { _ in }.leadsToVitrine)
     }
 
+    /// Depuis #22112, la conversation ne pose plus sa destination sur place :
+    /// `ConversationStickerDestination.make` la fabrique une fois pour ses deux portes,
+    /// la feuille de la barre du haut et l'onglet Stickers du tiroir.
     func test_laConversationOffreLaVitrineEtLaSceneNon() throws {
-        let conversation = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationLayers/ConversationComposerLayers.swift"))
-        XCTAssertTrue(conversation.contains("StickerSheetDestination(diesCut: true, leadsToVitrine: true)"))
+        let conversation = ConversationStickerDestination.make { _ in }
+        XCTAssertTrue(conversation.diesCut)
+        XCTAssertTrue(conversation.leadsToVitrine)
+        let feuille = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationLayers/ConversationComposerLayers.swift"))
+        XCTAssertTrue(feuille.contains("MeeshyStickerSheet(destination: ConversationStickerDestination.make {"))
         let scene = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Composer/MeeshyComposerHost+Pickers.swift"))
         XCTAssertTrue(scene.contains("StickerSheetDestination(diesCut: false)"))
         XCTAssertFalse(scene.contains("leadsToVitrine: true"))

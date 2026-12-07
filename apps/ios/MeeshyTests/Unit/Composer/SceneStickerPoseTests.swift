@@ -145,14 +145,18 @@ final class SceneStickerPoseTests: XCTestCase {
     }
 
     /// Le chargement d'un sticker de pack retient le type de son fichier : c'est
-    /// lui qui nomme le fichier envoyé et qui part à l'upload.
+    /// lui qui nomme le fichier envoyé et qui part à l'upload. Depuis #22112, le
+    /// fichier d'origine voyage dans le `PendingSticker` que les deux portes envoient.
     func test_packStickerLoading_keepsTheItemMimeType() throws {
         let code = try appSource("Meeshy/Features/Composer/SceneStickerPose.swift")
         XCTAssertTrue(code.contains("isAnimated:item.isAnimated,mimeType:item.mimeType"),
                       "le chargement doit porter le genre et le type du fichier du pack")
-        let envoi = try appSource("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift")
-        XCTAssertTrue(envoi.contains("original:loaded.outgoingFile"),
+        let choix = try appSource("Meeshy/Features/Main/Views/ConversationView+Sticker.swift")
+        XCTAssertTrue(choix.contains("original:loaded.outgoingFile"),
                       "l'envoi d'un sticker de pack doit joindre le fichier d'origine quand il anime")
+        let envoi = try appSource("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift")
+        XCTAssertTrue(envoi.contains("sendStickerImage(pending.image,sticker:pending.sticker,original:pending.original)"),
+                      "le sticker en attente part avec le fichier d'origine qu'il porte")
     }
 
     private func appSource(_ chemin: String) throws -> String {
