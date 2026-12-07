@@ -90,7 +90,7 @@ data class MessageActionContext(
     val hasOpenableFile: Boolean = false,
     /** The message was edited after being sent (gates [MessageAction.History]). */
     val isEdited: Boolean = false,
-    /** The message carries a non-blank text body (gates sentiment and card export). */
+    /** The message carries a non-blank text body (gates edit, copy, sentiment and card export — iOS `ctx.hasText`). */
     val hasText: Boolean = false,
     /** A photo or a video the card can paint (iOS `hasPaintableMedia`, #14330): « Imager » is offered without text. */
     val hasPaintableMedia: Boolean = false,
@@ -184,7 +184,7 @@ object MessageActionMenu {
             add(MessageAction.ExploreLanguages)
         }
         addEntry(MessageAction.Translate)
-        if (!ctx.isDeleted && !ctx.isEndToEndSealed && ctx.exitOffer.offers(MessageExit.COPY)) {
+        if (ctx.hasText && !ctx.isDeleted && !ctx.isEndToEndSealed && ctx.exitOffer.offers(MessageExit.COPY)) {
             add(MessageAction.Copy)
         }
         addEntry(MessageAction.SaveMedia)
@@ -207,7 +207,7 @@ object MessageActionMenu {
         if (ctx.isActionable) {
             add(if (ctx.isStarred) MessageAction.Unstar else MessageAction.Star)
         }
-        if (ctx.isOutgoing && ctx.isActionable && ctx.canEdit) {
+        if (ctx.isOutgoing && ctx.isActionable && ctx.canEdit && ctx.hasText) {
             add(MessageAction.Edit)
         }
         if (ctx.isOutgoing && ctx.isActionable && ctx.canDeleteForEveryone && ctx.offersPlainErasure) {
