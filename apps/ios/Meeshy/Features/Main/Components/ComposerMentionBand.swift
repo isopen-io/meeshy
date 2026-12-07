@@ -66,15 +66,20 @@ nonisolated struct ComposerMentionSections: Equatable {
 
 /// **Le (@) du champ** (#22484) : il ouvre la même liste que taper « @ ».
 /// Bouton de verre du kit (32 pt, cible de 44 pt) ; VoiceOver : « Mentionner ».
+/// Écran 3 de la planche : un disque clair (ton du thème, comme les chips)
+/// lavé de l'accent, glyphe à l'accent.
 struct ComposerMentionDoor: View {
-    let tint: Color
+    let accent: Color
     let action: () -> Void
 
-    var body: some View {
+    var glass: MeeshyGlassButton<MeeshyGlassButtonSymbol, MeeshyGlassButtonNoBadge> {
         MeeshyGlassButton(systemImage: "at",
                           label: String(localized: "composer.mention.door", defaultValue: "Mentionner", bundle: .main),
-                          size: .s32, glyphTint: tint, action: action)
-            .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                          size: .s32, tone: .theme, tint: accent.opacity(MeeshyOpacity.light), glyphTint: accent, action: action)
+    }
+
+    var body: some View {
+        glass.frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
     }
 }
 

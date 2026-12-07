@@ -144,6 +144,28 @@ final class ComposerMentionBandTests: XCTestCase {
         XCTAssertTrue(layout.contains("mentions: mentionSource"))
     }
 
+    /// Écran 3 de la planche : le (@) est un disque CLAIR lavé de l'accent
+    /// (voile léger, le glyphe garde son contraste), glyphe à l'accent — pas le
+    /// verre neutre des autres outils.
+    @MainActor
+    func test_glass_disqueDuArobase_estTeinteDeLAccent() {
+        let accent = Color(red: 0.31, green: 0.27, blue: 0.9)
+        let nom = String(localized: "composer.mention.door", defaultValue: "Mentionner", bundle: .main)
+        let neutre = MeeshyGlassButton(systemImage: "at", label: nom, size: .s32, glyphTint: accent, action: {})
+        let teinte = MeeshyGlassButton(systemImage: "at", label: nom, size: .s32, tone: .theme,
+                                       tint: accent.opacity(MeeshyOpacity.light), glyphTint: accent, action: {})
+        let door = ComposerMentionDoor(accent: accent, action: {}).glass
+        XCTAssertNotEqual(door, neutre)
+        XCTAssertEqual(door, teinte)
+    }
+
+    /// Le (@) prend l'accent servi (celui de la protection armée, sinon de
+    /// l'hôte), jamais la teinte commune des icônes de la rangée.
+    func test_leArobase_prendLAccentServi() throws {
+        let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
+        XCTAssertTrue(layout.contains("ComposerMentionDoor(accent: servedAccent)"))
+    }
+
     /// Le (@) ouvre la même liste que taper « @ », par la règle `opening`.
     func test_leArobase_ouvreLaListeEtDonneLeFocus() throws {
         let layout = try source("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
