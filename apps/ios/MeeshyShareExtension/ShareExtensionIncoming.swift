@@ -40,6 +40,28 @@ nonisolated enum ShareExtensionIncoming {
     }
 }
 
+/// Une pièce que Photos sait recevoir (#22723) : une image ou une vidéo déjà
+/// copiée dans l'App Group.
+nonisolated struct SharePhotoLibraryItem: Equatable, Sendable {
+    let fileURL: URL
+    let isVideo: Bool
+}
+
+nonisolated extension ShareExtensionIncoming {
+    /// « Enregistrer » : les images et les vidéos copiées, dans l'ordre du
+    /// partage. Un son ou un fichier n'a pas de place dans Photos ; sans App
+    /// Group, rien n'a été copié et rien ne s'enregistre.
+    static func photoLibraryItems(_ media: [ShareStagedMedia], mediaRoot: URL?) -> [SharePhotoLibraryItem] {
+        guard let mediaRoot else { return [] }
+        return media.compactMap { staged in
+            let mime = staged.mime.lowercased()
+            let isVideo = mime.hasPrefix("video/")
+            guard isVideo || mime.hasPrefix("image/") else { return nil }
+            return SharePhotoLibraryItem(fileURL: mediaRoot.appendingPathComponent(staged.relPath), isVideo: isVideo)
+        }
+    }
+}
+
 nonisolated extension ShareMediaStagingError {
     var isOverBudget: Bool {
         guard case .byteBudgetExceeded = self else { return false }

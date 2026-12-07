@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="game2_duo_no_friends">Necesitas un amigo aceptado para sellar una alianza.</string>
-    <string name="game2_league_locked">La justa se abre en el nivel %1$s · estás en el nivel %2$s</string>
     <string name="game2_settings_hidden_card">El juego está oculto en este dispositivo.</string>
     <string name="game_atlas_tiers_prestige">El renacimiento se ofrece en el nivel %1$s: es opcional, tu luz también puede seguir creciendo.</string>
     <string name="game_concept_atlas_tip_2">Espera su respuesta: hace falta un mensaje en cada sentido.</string>

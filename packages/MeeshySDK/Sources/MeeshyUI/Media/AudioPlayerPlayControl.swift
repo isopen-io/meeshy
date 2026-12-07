@@ -57,12 +57,13 @@ struct AudioPlayerPlayControl: View {
     }
 
     var body: some View {
+        let discCenter = CGFloat(recipe.discDiameter) / 2
         disc
             .mediaPlayControlAnchor(attachmentId: anchorAttachmentId)
             .overlay { if voice == .playback { playbackRing } }
             .overlay(alignment: .top) { underRing }
             .padding(.bottom, CGFloat(recipe.rowBottomReserve(lines: reservedUnderRingLines, clearance: Double(belowClearance))))
-            .alignmentGuide(VerticalAlignment.center) { $0[.top] + CGFloat(recipe.discDiameter) / 2 }
+            .alignmentGuide(VerticalAlignment.center) { $0[.top] + discCenter }
     }
 
     /// Le pourcentage, puis la taille dans un transfert : sous le cadre du

@@ -145,7 +145,7 @@ final class StoryPlaybackHoldWiringTests: XCTestCase {
                      "isComposerEngaged", "hasComposerContent",
                      "showCommentsOverlay", "showLanguageOptions", "showFullLanguagePicker",
                      "isCaptionExpanded", "showAudioTranscript",
-                     "showViewersSheet", "showExportShareSheet", "sharedContentWrapper != nil",
+                     "showViewersSheet", "storySaveRequested", "sharedContentWrapper != nil",
                      "showReportSheet", "selectedProfileUser != nil"] {
             XCTAssertTrue(causes.contains(term), "Cause non rangée : \(term)")
         }
@@ -183,7 +183,7 @@ final class StoryPlaybackHoldWiringTests: XCTestCase {
         let header = try StoryPlaybackHoldSource.header()
         let forbidden: [(String, String)] = [
             (sidebar, #"pauseTimer\(\)\s*showViewersSheet = true"#),
-            (sidebar, #"pauseTimer\(\)\s*showExportShareSheet = true"#),
+            (sidebar, #"pauseTimer\(\)\s*storySaveRequested = true"#),
             (sidebar, #"pauseTimer\(\)\s*if let story = currentStory, let group = currentGroup \{\s*EngagementTracker"#),
             (header, #"pauseTimer\(\)\s*EngagementTracker\.shared\.recordAction\(\.shared"#),
         ]

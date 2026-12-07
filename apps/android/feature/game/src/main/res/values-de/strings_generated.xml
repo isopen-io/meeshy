@@ -187,6 +187,7 @@
     <string name="game2_league_friends_title">Turnier der Freunde</string>
     <string name="game2_league_friends_unknown">Ein Freund</string>
     <string name="game2_league_in_promotion">Du steigst in den nächsten Kreis auf, wenn du deinen Platz hältst.</string>
+    <string name="game2_league_locked_what">Jede Woche misst du dich mit 29 Helden von ähnlichem Licht.</string>
     <string name="game2_league_me">Du</string>
     <string name="game2_league_minor">Das öffentliche Turnier ist für dein Konto nicht geöffnet. Das Turnier der Freunde ist dagegen immer offen.</string>
     <string name="game2_league_name_ambre">Bernstein</string>
@@ -422,6 +423,7 @@
     <string name="game_concept_fact_rank">Rang</string>
     <string name="game_concept_fact_record">Am hellsten</string>
     <string name="game_concept_fact_remaining">Noch offen</string>
+    <string name="game_concept_fact_required">Benötigt</string>
     <string name="game_concept_fact_seal">Siegel</string>
     <string name="game_concept_fact_state">Zustand</string>
     <string name="game_concept_fact_tier">Gestalt deines Lichts</string>
@@ -927,7 +929,8 @@
     <string name="game_mission_write_someone_new_one">Jemandem zum ersten Mal schreiben</string>
     <string name="game_mission_write_someone_new_other">%1$s Personen zum ersten Mal schreiben</string>
     <string name="game_missions_full_dream_in">Dein erster vollständiger Traum kommt in %1$s.</string>
-    <string name="game_missions_locked">Der Traum öffnet bei Level 5 · du bist auf Level %1$s.</string>
+    <string name="game_missions_locked">Der Traum öffnet sich bei Level 5.</string>
+    <string name="game_missions_locked_what">Jede Nacht schicken dir deine Ahnen einen Traum in drei Akten, und eine Gabe.</string>
     <string name="game_missions_prism_day">Prisma-Tag: Einer der Akte spielt in einer anderen Sprache als deiner.</string>
     <string name="game_missions_prism_hour">Prisma-Stunde: %1$s – %2$s — jeder Akt zählt doppelt.</string>
     <string name="game_missions_title">Der Traum dieser Nacht</string>

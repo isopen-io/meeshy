@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import os
 
 /// Deux verrous purs pour le cycle de vie de l'écran de partage — round 2 de
@@ -64,6 +65,43 @@ nonisolated final class ShareCompletionGate: Sendable {
         // `fireOnce` ne doit pas pouvoir s'interbloquer.
         guard shouldFire else { return false }
         action()
+        return true
+    }
+}
+
+/// **Ouvrir l'app depuis l'extension de PARTAGE** (#22724).
+///
+/// `NSExtensionContext.open` n'est honoré que pour les extensions Today et
+/// iMessage : dans une extension de partage, « Modifier dans le studio » écrivait
+/// sa fiche et l'app ne s'ouvrait pas. On remonte donc la chaîne des répondeurs
+/// jusqu'à l'APPLICATION et on lui demande d'ouvrir le lien.
+///
+/// `UIApplication.open` est indisponible statiquement en extension
+/// (`APPLICATION_EXTENSION_API_ONLY`) : l'appel passe par son sélecteur. Une
+/// scène porte le même sélecteur avec une AUTRE signature (ses options sont un
+/// objet, pas un dictionnaire) : seule l'application est appelée. Rend `false`
+/// quand aucune n'est atteinte — l'appelant garde alors son repli.
+@MainActor
+enum ShareAppOpener {
+    private typealias OpenURL = @convention(c) (
+        AnyObject, Selector, NSURL, NSDictionary, (@convention(block) (Bool) -> Void)?
+    ) -> Void
+
+    static let selector = NSSelectorFromString("openURL:options:completionHandler:")
+
+    @discardableResult
+    static func open(
+        _ url: URL,
+        from responder: UIResponder?,
+        isApplication: (UIResponder) -> Bool = { $0 is UIApplication },
+        completion: @escaping (Bool) -> Void
+    ) -> Bool {
+        let chain = sequence(first: responder, next: { $0?.next }).compactMap { $0 }
+        guard let application = chain.first(where: { isApplication($0) && $0.responds(to: selector) }),
+              let implementation = application.method(for: selector)
+        else { return false }
+        let call = unsafeBitCast(implementation, to: OpenURL.self)
+        call(application, selector, url as NSURL, NSDictionary()) { completion($0) }
         return true
     }
 }

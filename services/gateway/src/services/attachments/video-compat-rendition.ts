@@ -58,10 +58,13 @@ export function planCompatibilityRendition(probe: VideoColourProbe): CompatRendi
 
 const TONE_MAP_TO_BT709 = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
 
+/** Étiquette les IMAGES, que l'encodeur recopie quelle que soit la version de ffmpeg : depuis la 9, les seules options de sortie ne marquent plus le flux (#22793). */
+const TAG_FRAMES_BT709 = 'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv';
+
 export function buildCompatibilityRenditionArgs(input: string, output: string, plan: CompatRenditionPlan): string[] {
   const L = plan.maxLongSide;
   const fit = `scale='if(gte(iw,ih),min(${L},iw),-2)':'if(gte(iw,ih),-2,min(${L},ih))',scale=trunc(iw/2)*2:trunc(ih/2)*2`;
-  const filters = [...(plan.toneMap ? [TONE_MAP_TO_BT709] : []), fit, 'format=yuv420p'].join(',');
+  const filters = [...(plan.toneMap ? [TONE_MAP_TO_BT709] : []), fit, 'format=yuv420p', TAG_FRAMES_BT709].join(',');
   return [
     '-v', 'error',
     '-i', input,

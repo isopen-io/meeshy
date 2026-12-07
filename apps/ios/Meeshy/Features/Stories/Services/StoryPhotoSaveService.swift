@@ -23,6 +23,15 @@ enum StorySaveProgressMapper {
     }
 }
 
+// MARK: - StoryRenderedShare
+
+/// Le fichier d'une story rendue pour la feuille du système (#22722).
+struct StoryRenderedShare: Identifiable, Equatable {
+    let id = UUID()
+    let storyId: String
+    let url: URL
+}
+
 // MARK: - StoryPhotoSaveService
 
 /// Sauvegardes de stories vers la photothèque actuellement en vol.
@@ -174,13 +183,13 @@ final class StoryPhotoSaveService: ObservableObject {
     /// **UNE SCÈNE DE POST S'ENREGISTRE COMME UNE STORY** (#7052) — même bake,
     /// même anneau, même annulation, même nettoyage.
     ///
-    /// Deux différences, toutes décidées par le porteur (#7043) :
+    /// Deux différences :
     ///
     /// - la slide est celle de la scène OUVERTE (`renderableSlide`), et non la
-    ///   scène 0 que le porteur du post rendrait ;
-    /// - l'habillage `.bareWork` — l'œuvre SEULE : pas d'interlude, donc rien
-    ///   à résoudre (et surtout pas les 4 s de `BoundedAsyncResolution` avant
-    ///   un bake qu'on sait déjà sans prélude), et pas de carte de fin.
+    ///   scène 0 que le porteur du post rendrait (#7043) ;
+    /// - l'habillage `.signedWork` — pas d'interlude, mais la carte de fin de
+    ///   l'AUTEUR du post, avatar, pseudo et signature sonore (décision porteur
+    ///   (#22721, qui remplace l'œuvre seule de #7052).
     ///
     /// Un second chemin qui réimplémenterait le jeton de génération, la
     /// coupure d'avant-bake, `uncancellableJobs` ou le nettoyage du MP4
@@ -195,7 +204,7 @@ final class StoryPhotoSaveService: ObservableObject {
                      // que le porteur transporte (#4852) : sans cet index,
                      // Photos recevrait 🖼️ à leur place.
                      stickerMedia: scene.carrier.media,
-                     dressing: .bareWork(author: scene.authorUsername))
+                     dressing: .forWork(of: scene.author, viewer: .current))
     }
 
     /// **UN RÉEL (OU UN POST COMPOSÉ) S'ENREGISTRE COMME UNE STORY** (#9681) —
@@ -204,14 +213,51 @@ final class StoryPhotoSaveService: ObservableObject {
     /// La scène rendue est celle que le lecteur de réels rejoue
     /// (`ReelSceneRouting.sceneDocument`, scène 0), son de fond compris ; sans
     /// document `canvasV3`, les effets de story du post tels quels. Comme une
-    /// scène de post (#7052) : ni interlude, ni carte de fin — l'œuvre seule.
+    /// scène de post : pas d'interlude, la carte de fin de son auteur (#22721).
     func save(post: FeedPost) {
         let languages = preferredLanguages()
         bakeThenSave(jobKey: post.id,
                      slides: Self.renderableSlides(of: post, preferredLanguages: languages),
                      languages: languages,
                      stickerMedia: post.media,
-                     dressing: .bareWork(author: post.savedWorkAuthorUsername))
+                     dressing: .forWork(of: post.savedWorkAuthor, viewer: .current))
+    }
+
+    // MARK: - « Enregistrer » du menu de la story : la feuille du système (#22722)
+
+    /// Le fichier rendu que la feuille du système doit présenter, `nil` sinon.
+    /// Publié APRÈS la fin du rendu ; la visionneuse le présente aussitôt.
+    @Published private(set) var renderedShare: StoryRenderedShare?
+
+    /// Rend la story HABILLÉE — prélude et générique de fin (#10536, #22721) —
+    /// dans la langue par défaut, sous le même anneau annulable que « Enregistrer
+    /// dans Photos », puis publie le fichier pour la feuille du système : c'est
+    /// l'activité choisie (Enregistrer la vidéo, Messages, AirDrop…) qui l'emporte.
+    func renderForSharing(story: StoryItem, author: StoryExportAuthor?) {
+        let languages = exportLanguages(of: story)
+        runJob(jobKey: story.id,
+               slides: [story.toRenderableSlide(preferredLanguages: languages)],
+               languages: languages,
+               stickerMedia: story.media,
+               dressing: .forStory(of: author, viewer: .current)) { [weak self] work, _ in
+            self?.handOff(work, storyId: story.id)
+        }
+    }
+
+    /// La feuille du système s'est refermée : le fichier temporaire part.
+    func finishSharing() {
+        guard let shared = renderedShare else { return }
+        renderedShare = nil
+        exporter.cleanupExport(at: shared.url)
+    }
+
+    /// Le fichier est publié AVANT que le job ne se retire : qui observe `jobs`
+    /// lit déjà la feuille à présenter.
+    private func handOff(_ work: RenderedWork, storyId: String) {
+        if let previous = renderedShare { exporter.cleanupExport(at: previous.url) }
+        renderedShare = StoryRenderedShare(storyId: storyId, url: work.url)
+        jobs[storyId] = 1
+        finish(storyId: storyId)
     }
 
     // MARK: - Une scène fixe sort en image (#13871)
@@ -256,7 +302,8 @@ final class StoryPhotoSaveService: ObservableObject {
             return await bake(slides: slides, languages: languages, stickerMedia: stickerMedia,
                               plan: plan, onProgress: onProgress).map { RenderedWork(url: $0, isStill: false) }
         }
-        let still = StoryExportDressingPlan(intro: nil, appendsBrandOutro: false, watermarkHandle: plan.watermarkHandle)
+        let still = StoryExportDressingPlan(intro: nil, outro: nil, appendsBrandOutro: false,
+                                            watermarkHandle: plan.watermarkHandle)
         guard let video = await bake(slides: [StoryExportStill.pinned(slide)], languages: languages,
                                      stickerMedia: stickerMedia, plan: still, onProgress: onProgress) else { return nil }
         let image = await stillFrame(video)
@@ -266,27 +313,38 @@ final class StoryPhotoSaveService: ObservableObject {
 
     /// **Le MP4 de la scène d'un post, rendu À LA DEMANDE pour la feuille de partage**
     /// (#9682) — le même rendu que `save(post:)`, sans anneau ni Photos : c'est
-    /// l'activité choisie (Enregistrer la vidéo, Fichiers, AirDrop) qui l'emporte.
-    /// L'appelant possède le fichier temporaire et le jette après usage.
+    /// l'activité choisie (Enregistrer la vidéo, Fichiers, AirDrop) qui l'emporte,
+    /// carte de fin de l'auteur comprise (#22721). L'appelant possède le fichier
+    /// temporaire et le jette après usage.
     func renderSceneFile(of post: FeedPost) async -> URL? {
-        let languages = preferredLanguages()
-        return await render(slides: Self.renderableSlides(of: post, preferredLanguages: languages),
-                            languages: languages, stickerMedia: post.media,
-                            plan: await dressings.plan(for: .bareWork(author: post.savedWorkAuthorUsername)))?.url
+        await renderPost(post, dressing: .forWork(of: post.savedWorkAuthor, viewer: .current))
     }
 
+    // MARK: - La tête d'une carte Imager porte aussi le générique (#16393, #22721)
+
+    /// Les rendus ci-dessous deviennent la vidéo de tête d'une carte Imager. Le
+    /// porteur l'a tranché (#22721) : elle finit, comme toute vidéo qui
+    /// sort, sur la carte de son auteur — sans interlude, la carte présentant
+    /// déjà l'œuvre.
     func renderSceneFile(of scene: GallerySceneItem) async -> URL? {
         let languages = preferredLanguages()
         return await render(slides: [scene.renderableSlide(preferredLanguages: languages)],
                             languages: languages, stickerMedia: scene.carrier.media,
-                            plan: await dressings.plan(for: .bareWork(author: scene.authorUsername)))?.url
+                            plan: await dressings.plan(for: .forWork(of: scene.author, viewer: .current)))?.url
     }
 
     func renderStoryWorkFile(of story: StoryItem, author: StoryExportAuthor?) async -> URL? {
         let languages = exportLanguages(of: story)
         return await render(slides: [story.toRenderableSlide(preferredLanguages: languages)],
                             languages: languages, stickerMedia: story.media,
-                            plan: await dressings.plan(for: .bareWork(author: author?.name)))?.url
+                            plan: await dressings.plan(for: .forWork(of: author, viewer: .current)))?.url
+    }
+
+    private func renderPost(_ post: FeedPost, dressing: StoryExportDressing) async -> URL? {
+        let languages = preferredLanguages()
+        return await render(slides: Self.renderableSlides(of: post, preferredLanguages: languages),
+                            languages: languages, stickerMedia: post.media,
+                            plan: await dressings.plan(for: dressing))?.url
     }
 
     /// Le MP4 d'une story pour la feuille de partage (#9682) — le MÊME
@@ -320,6 +378,7 @@ final class StoryPhotoSaveService: ObservableObject {
                 languages: languages,
                 watermark: watermark,
                 intro: index == 0 ? plan.intro : nil,
+                outro: index == slides.count - 1 ? plan.outro : nil,
                 inputs: StoryExportInputs(stickerImageSources: StoryExporter.stickerImageSources(
                     for: slide.effects.stickerObjects, media: stickerMedia)),
                 appendsBrandOutro: plan.appendsBrandOutro && index == slides.count - 1,
@@ -370,6 +429,20 @@ final class StoryPhotoSaveService: ObservableObject {
                               languages: [String],
                               stickerMedia: [FeedMedia],
                               dressing: StoryExportDressing) {
+        runJob(jobKey: storyId, slides: slides, languages: languages, stickerMedia: stickerMedia,
+               dressing: dressing) { [weak self] work, generation in
+            await self?.writeToPhotos(work, storyId: storyId, generation: generation)
+        }
+    }
+
+    /// Le rendu sous l'anneau, puis `deliver` — appelé SEULEMENT pour la
+    /// tentative encore courante, avec un fichier rendu.
+    private func runJob(jobKey storyId: String,
+                        slides: [StorySlide],
+                        languages: [String],
+                        stickerMedia: [FeedMedia],
+                        dressing: StoryExportDressing,
+                        deliver: @escaping @MainActor (RenderedWork, Int) async -> Void) {
         guard jobs[storyId] == nil else { return }
 
         // Nouvelle tentative pour cette story : voir la doc de `generations`.
@@ -385,31 +458,14 @@ final class StoryPhotoSaveService: ObservableObject {
             // absent — voir `StoryExportDressingResolver.plan(for:)`. Les
             // closures d'identité sont celles injectées à l'init, pas le
             // singleton — l'injection en test reste honorée.
-            // `.bareWork` (scène de post #7052, réel #9681) : aucun interlude
-            // n'est dû, donc rien n'est résolu — et surtout pas les 4 s de
-            // borne avant un bake qu'on sait déjà sans prélude. L'anneau
-            // resterait à 0 % pour rien.
             let plan = await self.dressings.plan(for: dressing)
-            // Tentative déjà périmée AVANT même que le bake ne démarre.
-            // Sur une installation fraîche, la résolution d'identité court
-            // jusqu'à `introTimeout` (4 s) : l'anneau affiche 0 %, et
-            // l'utilisateur qui le tape immédiatement obtenait bien
-            // « Export annulé »… puis un bake complet de 10 à 60 s partait
-            // quand même, chauffait l'appareil, et son MP4 finissait jeté par
-            // la garde `isCurrent` d'après-bake. Les trois chemins d'export
-            // coupent désormais au même endroit (cf.
-            // `StoryExportShareViewModel.startExport`).
-            //
-            // Garde ancrée sur le JETON DE GÉNÉRATION, pas sur
-            // `Task.isCancelled` : c'est le mécanisme d'annulation RÉEL de ce
-            // chemin — `cancel(storyId:)` avance `generations[storyId]`, et
-            // c'est cette valeur que consultent déjà tous les autres points de
-            // contrôle de cette méthode. Elle est aussi strictement plus
-            // forte : elle est fausse dès que la tentative est périmée pour
-            // N'IMPORTE QUELLE raison (annulée OU remplacée par un `save()`
-            // relancé), là où `Task.isCancelled` ne couvre que l'annulation
-            // explicite. Rien à nettoyer ici : aucun MP4 n'existe encore, et
-            // `cancel()` a déjà posé son toast.
+            // Tentative déjà périmée AVANT même que le bake ne démarre : la
+            // résolution d'identité court jusqu'à `introTimeout` (4 s), et un
+            // toucher de l'anneau pendant ce temps ne doit pas laisser partir
+            // un bake de 10 à 60 s. Garde ancrée sur le JETON DE GÉNÉRATION,
+            // pas sur `Task.isCancelled` : fausse dès que la tentative est
+            // périmée pour N'IMPORTE QUELLE raison (annulée OU relancée). Rien
+            // à nettoyer : aucun MP4 n'existe encore, `cancel()` a posé son toast.
             guard self.isCurrent(generation, for: storyId) else { return }
             let work = await self.render(
                 slides: slides,
@@ -422,15 +478,10 @@ final class StoryPhotoSaveService: ObservableObject {
                 }
             )
 
-            // Tentative périmée : annulée (`cancel(storyId:)` a déjà avancé
-            // la génération et posé son toast) OU remplacée par un `save()`
-            // relancé pour la même story pendant que CE bake tournait encore
-            // (`AVAssetWriter` n'observe pas `Task.isCancelled`, le MP4 peut
-            // arriver bien après). Dans les deux cas on nettoie le MP4 sans
-            // toucher à `jobs`/`tasks` — qui appartiennent à la tentative
-            // courante — et sans second toast. Aucune suspension entre cette
-            // vérification et le `guard let url else` suivant : la valeur
-            // reste valide pour ce dernier sans nouvelle vérification.
+            // Tentative périmée : annulée OU remplacée pendant que CE bake
+            // tournait (`AVAssetWriter` n'observe pas `Task.isCancelled`). On
+            // nettoie le MP4 sans toucher à `jobs`/`tasks` — qui appartiennent
+            // à la tentative courante — et sans second toast.
             guard self.isCurrent(generation, for: storyId) else {
                 if let work { self.exporter.cleanupExport(at: work.url) }
                 return
@@ -444,41 +495,42 @@ final class StoryPhotoSaveService: ObservableObject {
                 ))
                 return
             }
-
-            self.jobs[storyId] = StorySaveProgressMapper.bakeShare
-            // Point de non-retour : `PHPhotoLibrary.performChanges` n'est pas
-            // annulable — voir `isCancellable(storyId:)`. Posé AVANT le
-            // `await`, sinon la fenêtre qu'on ferme resterait ouverte.
-            self.uncancellableJobs.insert(storyId)
-
-            let url = work.url
-            do {
-                try await work.save(with: self.photoSaver)
-                // Nouvelle suspension au-dessus (l'écriture Photos) : la
-                // tentative a pu être annulée-puis-relancée PENDANT
-                // l'écriture Photos (la fenêtre que le round précédent de
-                // cette correction laissait passer). Le fichier temporaire
-                // est nettoyé dans tous les cas ; `jobs`/`tasks` et le toast
-                // n'appartiennent qu'à la tentative encore courante.
-                self.exporter.cleanupExport(at: url)
-                guard self.isCurrent(generation, for: storyId) else { return }
-                self.jobs[storyId] = 1
-                self.finish(storyId: storyId)
-                HapticFeedback.medium()
-                self.toasts.showSuccess(work.savedMessage)
-            } catch {
-                Logger.stories.error(
-                    "story save to photos failed for \(storyId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-                self.exporter.cleanupExport(at: url)
-                guard self.isCurrent(generation, for: storyId) else { return }
-                self.finish(storyId: storyId)
-                self.toasts.showError(String(
-                    localized: "story.mine.save.photosDenied",
-                    defaultValue: "Impossible d'enregistrer dans Photos. Vérifie l'autorisation Photos de Meeshy dans Réglages."
-                ))
-            }
+            await deliver(work, generation)
         }
         tasks[storyId] = task
+    }
+
+    /// L'écriture dans la photothèque, dernière étape de « Enregistrer dans Photos ».
+    private func writeToPhotos(_ work: RenderedWork, storyId: String, generation: Int) async {
+        jobs[storyId] = StorySaveProgressMapper.bakeShare
+        // Point de non-retour : `PHPhotoLibrary.performChanges` n'est pas
+        // annulable — voir `isCancellable(storyId:)`. Posé AVANT le
+        // `await`, sinon la fenêtre qu'on ferme resterait ouverte.
+        uncancellableJobs.insert(storyId)
+
+        let url = work.url
+        do {
+            try await work.save(with: photoSaver)
+            // La tentative a pu être annulée-puis-relancée PENDANT l'écriture
+            // Photos : le fichier temporaire est nettoyé dans tous les cas ;
+            // `jobs`/`tasks` et le toast n'appartiennent qu'à la tentative courante.
+            exporter.cleanupExport(at: url)
+            guard isCurrent(generation, for: storyId) else { return }
+            jobs[storyId] = 1
+            finish(storyId: storyId)
+            HapticFeedback.medium()
+            toasts.showSuccess(work.savedMessage)
+        } catch {
+            Logger.stories.error(
+                "story save to photos failed for \(storyId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            exporter.cleanupExport(at: url)
+            guard isCurrent(generation, for: storyId) else { return }
+            finish(storyId: storyId)
+            toasts.showError(String(
+                localized: "story.mine.save.photosDenied",
+                defaultValue: "Impossible d'enregistrer dans Photos. Vérifie l'autorisation Photos de Meeshy dans Réglages."
+            ))
+        }
     }
 
     /// Annule la sauvegarde en vol : la ligne retrouve son `⋯` immédiatement.

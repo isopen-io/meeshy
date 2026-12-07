@@ -282,7 +282,7 @@ struct iPadCoversAndChromeLayer: ViewModifier {
             )
             .shareComposeCover(
                 consumer: ShareComposeHandoffConsumer.shared,
-                storyViewModel: storyViewModel
+                storyViewModel: storyViewModel, router: router
             )
             .fullScreenCover(item: $reelsPresenter.launch) { launch in
                 reelsPage(launch)
