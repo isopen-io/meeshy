@@ -450,8 +450,18 @@ struct StoryRepostSurface: View {
     let coordinator: ReelFeedAutoplayCoordinator?
     let post: FeedPost
     let preferredContentLanguages: [String]?
+    /// Le toucher ouvre la story repartagée dans son lecteur (#22630) : la
+    /// surface s'annonçait bouton à VoiceOver sans rien faire.
+    var onTap: (() -> Void)? = nil
 
     var body: some View {
+        surface
+            .contentShape(Rectangle())
+            .onTapGesture { onTap?() }
+            .accessibilityAction { onTap?() }
+    }
+
+    @ViewBuilder private var surface: some View {
         if let coordinator {
             StoryRepostEmbedContainer(
                 coordinator: coordinator,

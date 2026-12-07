@@ -354,8 +354,8 @@ final class BubbleStoryCitationGuardTests: XCTestCase {
         let view = try source("Meeshy/Features/Main/Views/ConversationView+MessageListLayer.swift")
 
         XCTAssertTrue(
-            view.contains("guard let groupIdx = storyViewModel.groupIndex(forStoryId: storyId) else {"),
-            "L'échec de résolution doit avoir une branche à lui."
+            view.contains("await StoryDoor(tray: storyViewModel, viewer: relay).open(postId: storyId) {"),
+            "L'échec de résolution doit avoir une branche à lui : le repli de la porte (#22630)."
         )
         XCTAssertTrue(
             view.contains("conversation.storyUnavailable"),

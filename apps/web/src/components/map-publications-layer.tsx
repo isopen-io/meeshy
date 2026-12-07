@@ -41,6 +41,8 @@ import type { GlyphName } from './glyphs';
  * épingle : une ZONE diffuse de la taille de sa maille (~10 km), libellée du nom de la ville, regroupe les
  * publications de la même ville ; la toucher ouvre la plus récente. Le LIEU (`PLACE`) garde son épingle précise.
  *
+ * Une épingle se nomme par son TYPE, jamais par son auteur (planche, P4) : la carte dit ce qu'il y a ici, pas qui.
+ *
  * Les halos sont muets et ne prennent aucun toucher : glisser la carte part d'eux, et le toucher bref de la carte
  * ouvre la zone dessous (l'hôte le résout, #21598). Une épingle garde son toucher (la carte capture le pointeur).
  */
@@ -121,12 +123,7 @@ const originZoneDiameter = (zone: OriginZone, view: MapView): number => {
 
 function originZoneLabel(language: InterfaceLanguage, zone: OriginZone): string {
   const first = zone.publications[0];
-  const what =
-    zone.publications.length > 1 || first === undefined
-      ? zonePinLabel(language, zone.publications.length)
-      : authorNameOf(first) === ''
-        ? kindLabel(language, first.kind)
-        : translateCircles(language, 'map.publications.pin.a11y', { kind: kindLabel(language, first.kind), name: authorNameOf(first) });
+  const what = zone.publications.length > 1 || first === undefined ? zonePinLabel(language, zone.publications.length) : kindLabel(language, first.kind);
   return zone.city === null ? what : `${what}, ${zone.city}`;
 }
 
@@ -256,7 +253,6 @@ export const MapPublicationsLayer = memo(function MapPublicationsLayer({
         const at = placed.get(publication.id);
         if (at === undefined) return null;
         const kind = kindLabel(language, publication.kind);
-        const name = authorNameOf(publication);
         return (
           <button
             key={publication.id}
@@ -264,7 +260,7 @@ export const MapPublicationsLayer = memo(function MapPublicationsLayer({
             data-map-publication-pin={publication.id}
             data-geo-source="PLACE"
             data-kind={publication.kind}
-            aria-label={name === '' ? kind : translateCircles(language, 'map.publications.pin.a11y', { kind, name })}
+            aria-label={kind}
             onPointerDown={keepsItsTouch}
             onClick={() => onOpen(publication)}
             className="map-publication-pin btn-press focus-visible:outline-2 focus-visible:outline-offset-2"
