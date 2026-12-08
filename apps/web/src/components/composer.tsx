@@ -14,7 +14,7 @@ import { Glyph } from './glyph';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { MeeshyBadge, MeeshyBadgeAnchor } from './kit/meeshy-badge';
 import { MentionFieldPanel } from './mention-suggestions';
-import { ComposerEmojiSheet, ComposerStickerSheet } from './composer-sheets-lazy';
+import { ComposerEmojiSheet, ComposerGifSheet, ComposerStickerSheet } from './composer-sheets-lazy';
 import type { ComposerNotice } from './composer-tray';
 import {
   acceptPendingFiles,
@@ -257,6 +257,7 @@ export const Composer = memo(function Composer({
   const locator = useLocationRequest();
   const [emojiSheetOpen, setEmojiSheetOpen] = useState(false);
   const [stickerSheetOpen, setStickerSheetOpen] = useState(false);
+  const [gifSheetOpen, setGifSheetOpen] = useState(false);
   /* LE SONDAGE (#12639) — tuile et feuille servies par `composer-poll.tsx`, jamais sans un fil qui l'admet. */
   const poll = usePollComposer({ onOpen: () => setPanelOpen(false) });
   const [capturing, setCapturing] = useState(false);
@@ -689,6 +690,12 @@ export const Composer = memo(function Composer({
    * jointe, le descripteur (`{ stickerId }`, ou `{ templateId: 'mee.…' }`
    * pour Mee et Meo, #9034) dans le champ `sticker` du corps.
    */
+  /* UN GIF CHOISI PART TOUT DE SUITE (#22997), comme un sticker : une pièce jointe animée, sans texte. */
+  const sendGif = (file: File) => {
+    setGifSheetOpen(false);
+    onSend({ text: '', attachments: [pendingAttachmentOf(file)], language: compose.language, protection: effective, place: null });
+  };
+
   const sendSticker = ({ file, sticker }: { readonly file: File; readonly sticker: MessageSticker }) => {
     setStickerSheetOpen(false);
     onSend({
@@ -862,6 +869,12 @@ export const Composer = memo(function Composer({
       {stickerSheetOpen ? (
         <Suspense fallback={null}>
           <ComposerStickerSheet draft={text} onPick={sendSticker} onClose={() => setStickerSheetOpen(false)} />
+        </Suspense>
+      ) : null}
+
+      {gifSheetOpen ? (
+        <Suspense fallback={null}>
+          <ComposerGifSheet onPick={sendGif} onClose={() => setGifSheetOpen(false)} />
         </Suspense>
       ) : null}
 
@@ -1095,6 +1108,10 @@ export const Composer = memo(function Composer({
             onRequestSticker={() => {
               setPanelOpen(false);
               setStickerSheetOpen(true);
+            }}
+            onRequestGif={() => {
+              setPanelOpen(false);
+              setGifSheetOpen(true);
             }}
             contact={contact}
             {...(poll.tile === undefined ? {} : { poll: poll.tile })}
