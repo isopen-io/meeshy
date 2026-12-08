@@ -98,6 +98,22 @@ const frStickerPacks = {
   'packs.frames.atmosphereQueued': "Hors ligne : votre choix partira avec la connexion.",
   'packs.sheet.open': "Voir la fiche du pack {name}",
   'packs.preview.open': "Voir {name} en plein écran",
+  'stickerPacks.catalogue.tab': 'Meeshy',
+  'stickerPacks.catalogue.search': 'Chercher un sticker : un mot, une humeur, dans votre langue',
+  'stickerPacks.catalogue.loading': 'Chargement du catalogue…',
+  'stickerPacks.catalogue.error': 'Le catalogue n’a pas pu être chargé',
+  'stickerPacks.catalogue.retry': 'Réessayer',
+  'stickerPacks.catalogue.unavailable': 'Ce sticker n’a pas pu être préparé — réessayez',
+  'stickerPacks.catalogue.suggested': 'Pour votre message',
+  'stickerPacks.catalogue.packs': 'Séries',
+  'stickerPacks.catalogue.moods': 'Humeurs',
+  'stickerPacks.catalogue.all': 'Tout',
+  'stickerPacks.catalogue.allMoods': 'Toutes les humeurs',
+  'stickerPacks.catalogue.stage.apercu': 'aperçu',
+  'stickerPacks.catalogue.stage.archive': 'archives',
+  'stickerPacks.catalogue.noResult': 'Aucun sticker ne répond à cette recherche',
+  'stickerPacks.catalogue.more': 'Voir plus',
+  'stickerPacks.catalogue.linkUnavailable': 'Ce sticker copié ne peut pas être refait ici',
 } as const;
 
 export default frStickerPacks;

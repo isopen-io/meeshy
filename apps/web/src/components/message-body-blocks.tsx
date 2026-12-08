@@ -8,6 +8,7 @@ import { isMediaAbsent, noteMediaAbsent } from '@/lib/api/media-absent';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { isMeeTemplate } from '@/lib/mee/template';
+import { catalogueAssetOfTemplate } from '@/lib/stickers/catalogue';
 import { coqueCourante } from '@/lib/native-shell';
 import {
   STICKER_EMOJI_GLYPH_SIZE,
@@ -161,7 +162,45 @@ function StickerArt({
       </Suspense>
     );
   }
+  const catalogueAsset = catalogueAssetOfTemplate(sticker.templateId);
+  if (catalogueAsset !== null) {
+    return <CatalogueBubbleSticker asset={catalogueAsset} sticker={sticker} picture={picture} side={side} alt={alt} />;
+  }
   return <StickerPicture sticker={sticker} picture={picture} side={side} alt={alt} />;
+}
+
+/**
+ * UN STICKER DU CATALOGUE (#22809) — servi par son SVG animé, à la taille de
+ * la bulle et sans flou ; l'image jointe le remplace si le SVG manque (un
+ * binaire plus ancien que le gabarit, un réseau coupé).
+ */
+function CatalogueBubbleSticker({
+  asset,
+  sticker,
+  picture,
+  side,
+  alt,
+}: {
+  readonly asset: string;
+  readonly sticker: MessageSticker;
+  readonly picture: Pick<Attachment, 'fileUrl'> | undefined;
+  readonly side: number;
+  readonly alt: string;
+}) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return <StickerPicture sticker={sticker} picture={picture} side={side} alt={alt} />;
+  return (
+    <img
+      data-catalogue-bubble
+      alt={alt}
+      width={side}
+      height={side}
+      decoding="async"
+      style={{ objectFit: 'contain', maxWidth: '100%', height: 'auto' }}
+      src={asset}
+      onError={() => setBroken(true)}
+    />
+  );
 }
 
 function StickerPicture({
