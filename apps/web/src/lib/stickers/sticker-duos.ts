@@ -30,15 +30,15 @@ import { catalogueLanguageOf } from './catalogue';
  * - une moitié laissée ouverte par quelqu'un d'autre fait proposer EN PREMIER
  *   ce qui la complète, et le complément part EN RÉPONSE à elle.
  *
- * UNE MOITIÉ PROTÉGÉE FUSIONNE UNE FOIS OUVERTE (décision porteur du
- * 2026-12-08, #22944) : le complément peut partir avant que la moitié vue
- * unique, floutée ou éphémère soit ouverte ; la fusion n'apparaît chez un
- * lecteur qu'une fois LES DEUX moitiés ouvertes PAR LUI (vue unique
- * consommée, flou révélé au moins une fois, éphémère encore vivant ; l'auteur
- * a toujours vu la sienne). Avant, chaque moitié reste à sa place et rien ne
- * s'absorbe ; après, une moitié protégée garde quand même sa rangée et ses
- * protections, la fusion paraissant sur celle de qui complète. La fusion vit dans le message de celui qui complète, sous SES
- * protections. Un message supprimé ou échu ne fusionne jamais.
+ * UNE MOITIÉ PROTÉGÉE N'ENTRE DANS LA LOI QU'OUVERTE PAR LE LECTEUR
+ * (décisions porteur du 2026-12-08, #22944, #22952, #22953). Tant qu'un
+ * flou n'est pas révélé, la moitié ne prend pas son complément : il reste
+ * ouvert, proposable à d'autres. Un éphémère vivant est ouvert. Une vue
+ * unique ne fusionne jamais chez qui la reçoit : consommée, l'application
+ * n'a plus son contenu (`sealViewOnce` retire aussi le sticker). L'auteur a
+ * toujours vu la sienne. Une moitié protégée garde sa rangée et ses
+ * protections ; la fusion paraît sur la rangée de qui complète. Un message
+ * supprimé ou échu ne fusionne jamais.
  */
 
 export type StickerFusionView = {
@@ -91,16 +91,16 @@ const openedBy = (message: Message, viewerId: string | undefined, openings: Stic
   const kind = protectionOf(message, openings.now);
   if (isGone(kind)) return false;
   if (viewerId !== undefined && message.senderId === viewerId) return true;
-  if (kind === 'viewOnce') return false;
+  if (message.isViewOnce) return false;
   if (message.isBlurred) return openings.revealedOnce.has(message.id);
   return true;
 };
 
-const pairingMessageOf = (table: StickerCombinationTable, message: Message, now: number): StickerPairingMessage => ({
+const pairingMessageOf = (table: StickerCombinationTable, message: Message, viewerId: string | undefined, openings: StickerHalfOpenings): StickerPairingMessage => ({
   id: message.id,
   senderId: message.senderId,
   replyToId: message.replyToId ?? null,
-  halves: isGone(protectionOf(message, now)) ? [] : stickerHalvesOf(table, stickerOf(message)?.templateId),
+  halves: openedBy(message, viewerId, openings) ? stickerHalvesOf(table, stickerOf(message)?.templateId) : [],
 });
 
 const nameOf = (message: Message | undefined): string => message?.sender?.displayName ?? '';
@@ -125,21 +125,17 @@ export function stickerDuoThread(
 ): StickerDuoThread {
   if (index === null) return { visible: messages, fusions: NO_FUSIONS, awaited: null };
   const table = catalogueCombinationTable(index);
-  const pairingMessages = messages.map((message) => pairingMessageOf(table, message, openings.now));
+  const pairingMessages = messages.map((message) => pairingMessageOf(table, message, viewerId, openings));
   const pairings = resolveStickerPairings(pairingMessages);
   const byId = new Map(messages.map((message) => [message.id, message] as const));
-  const opened = (id: string): boolean => {
-    const message = byId.get(id);
-    return message !== undefined && openedBy(message, viewerId, openings);
-  };
 
   const fusions = new Map<string, StickerFusionView>();
   const absorbed = new Set<string>();
   pairings.forEach((pairing, position) => {
     const message = messages[position];
     if (message === undefined) return;
-    if (pairing.kind === 'absorbed' && !isProtected(message) && opened(message.id) && opened(pairing.intoId)) absorbed.add(message.id);
-    if (pairing.kind !== 'fusion' || !opened(message.id) || !opened(pairing.withId)) return;
+    if (pairing.kind === 'absorbed' && !isProtected(message)) absorbed.add(message.id);
+    if (pairing.kind !== 'fusion') return;
     const templateId = stickerFusionTemplateOf(table, pairing.key);
     if (templateId === null) return;
     const authorOf = (senderId: string) => nameOf(senderId === message.senderId ? message : byId.get(pairing.withId));
@@ -152,8 +148,7 @@ export function stickerDuoThread(
     return fusions.has(message.id) && replyToId !== undefined && absorbed.has(replyToId) ? [withoutQuote(message)] : [message];
   });
 
-  const found = viewerId === undefined ? null : awaitedStickerHalf(pairingMessages, viewerId);
-  const awaiting = found !== null && opened(found.messageId) ? found : null;
+  const awaiting = viewerId === undefined ? null : awaitedStickerHalf(pairingMessages, viewerId);
   const templateIds = awaiting === null ? [] : stickerTemplatesCompleting(table, awaiting.complements);
   return {
     visible: fusions.size === 0 && absorbed.size === 0 ? messages : visible,
