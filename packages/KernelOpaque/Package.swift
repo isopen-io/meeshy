@@ -20,8 +20,10 @@ import PackageDescription
 // sur la release À CONDITION que le manifeste soit réévalué : le cache de
 // manifestes de SwiftPM ne voit pas ce dossier, et kernel-local.sh le purge à
 // chaque bascule (sans lui, la bascule reste sans effet). La CI et la production
-// n'ont jamais ce dossier, et la voie d'archive de fastlane refuse de partir
-// quand il existe (`refuse_local_kernel_client!`).
+// n'ont jamais ce dossier, et toute voie d'archive refuse de partir quand il
+// existe : fastlane (`refuse_local_kernel_client!`) comme `meeshy.sh archive`,
+// `distribute`, `release-check` et `release --andp` (témoin :
+// apps/ios/scripts/check_kernel_local_refusal.sh).
 let localFFI = ".local/KernelOpaqueFFI.xcframework"
 let hasLocalFFI = FileManager.default.fileExists(
     atPath: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(localFFI).path

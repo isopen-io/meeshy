@@ -217,4 +217,23 @@ mod tests {
         let (_, login) = server_round("483920", Some("483921"));
         assert!(login.is_none());
     }
+
+    /// Réponse bien formée d'un AUTRE serveur `@serenity-kit/opaque` 1.1.0, même
+    /// code : elle se désérialise, le MAC serveur échoue, et le client rend `None`
+    /// sans erreur. Même fixture que `KernelOpaqueProviderTests` (iOS).
+    #[test]
+    fn well_formed_response_from_another_server_yields_none_without_error() {
+        const FOREIGN: &str = "BgPse4V-n0GcvgFLYut8prkKVyilAZyUAMJ9vBlqFgOiSaPhXLX6CTAjfbN1lwLvNV2-LMNACWFvnObkXc1EwmszjhRSNz7VRP5QarinssukTI-ZVY3UcWg65ZEpbmRY_fnuMeB7SCxcGm96GCcuqtTaI0zDhUmHGjCfJb3ESsTLqCYvine8Fpd90NdoDnpRU6DsZnvLK_XTDT3djq_8JzO_xuP01x25mkVyah0F9MZl6O97EAtDlZhGsZhzityKshoH_0LBG-x_LZm7WjAxdEN-TJTr0g3qrc39ScB8_UEaDt6669iVEzm_TpN9G5CJCmbi-lrpi9zCwGJXdOfETdijdsnotPrWJyyAzVUdRmslgBwrJaVuKvexQBby_WXJXoBJvkDXkfd66MznaUrj5bEkYpuMX1oc508imZmhBSE";
+        assert!(CredentialResponse::<KernelCipherSuite>::deserialize(&B64.decode(FOREIGN).unwrap()).is_ok());
+        let login = start_login("correct-horse-7".into()).unwrap();
+        let outcome = finish_login("correct-horse-7".into(), login.client_login_state, FOREIGN.into());
+        assert!(matches!(outcome, Ok(None)));
+    }
+
+    #[test]
+    fn malformed_response_is_an_error_not_a_wrong_code() {
+        let login = start_login("correct-horse-7".into()).unwrap();
+        let outcome = finish_login("correct-horse-7".into(), login.client_login_state, "A".repeat(428));
+        assert!(outcome.is_err());
+    }
 }
