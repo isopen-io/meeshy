@@ -113,9 +113,13 @@ struct KernelPrivacyShield: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .blur(radius: scenePhase != .active || isCaptured ? 30 : 0)
+            .blur(radius: Self.blurs(phase: scenePhase, captured: isCaptured) ? 30 : 0)
             .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
                 isCaptured = DeviceLayout.anyScreenIsCaptured
             }
+    }
+
+    nonisolated static func blurs(phase: ScenePhase, captured: Bool) -> Bool {
+        phase != .active || captured
     }
 }

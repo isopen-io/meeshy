@@ -191,6 +191,64 @@ final class KernelKeepSceneTests: XCTestCase {
         XCTAssertEqual(probe.cancelledAtResume, true, "fermer la feuille, c'est sortir du Kernel")
     }
 
+    func test_retry_afterAStoppedRunEndsLate_aThirdTapNeverRunsInParallel() async {
+        let launcher = KernelKeepLauncher()
+        let first = Probe()
+        launcher.autoStart(when: .keep, suspendingRun(first))
+        await waitUntilSuspended(first)
+        launcher.stop()
+        let second = Probe()
+        launcher.retry(suspendingRun(second))
+        await waitUntilSuspended(second)
+
+        first.gate?.resume()
+        for _ in 0..<200 where first.cancelledAtResume == nil { await Task.yield() }
+        for _ in 0..<50 { await Task.yield() }
+        let third = Probe()
+        launcher.retry(suspendingRun(third))
+        for _ in 0..<50 { await Task.yield() }
+
+        XCTAssertEqual(third.runs, 0, "la fin tardive de l'essai coupé ne libère pas la place de l'essai en vol")
+        second.gate?.resume()
+        third.gate?.resume()
+        await launcher.finished()
+    }
+
+    // MARK: - G7 : une garde interrompue le DIT
+
+    func test_failureReason_noVaultError_saysYouLeftTheKernel_notUnavailable() {
+        XCTAssertEqual(KernelKeepCopy.reason(lastError: nil), KernelKeepCopy.interrupted)
+        XCTAssertNotEqual(KernelKeepCopy.reason(lastError: nil), KernelVaultModel.message(for: KernelServiceError.unavailable))
+    }
+
+    func test_failureReason_aVaultError_isShownAsIs() {
+        XCTAssertEqual(KernelKeepCopy.reason(lastError: "Refusé"), "Refusé")
+    }
+
+    func test_closedWhileKeeping_saysItStopped_withWhatIsAlreadyKept() {
+        XCTAssertEqual(KernelKeepCopy.closedWhileKeeping(isKeeping: true, kept: 1, of: 3),
+                       KernelKeepCopy.failure(KernelKeepCopy.interrupted, kept: 1, of: 3))
+        XCTAssertNil(KernelKeepCopy.closedWhileKeeping(isKeeping: false, kept: 3, of: 3), "fermer après la garde ne dit rien")
+    }
+
+    func test_unlockTitle_inTheKeepSheet_namesTheCode() {
+        XCTAssertEqual(KernelUnlockView.title(category: nil, forKeeping: true), String(localized: "kernel.unlock.title.keep"))
+        XCTAssertNotEqual(KernelUnlockView.title(category: nil, forKeeping: true), KernelUnlockView.title(category: nil))
+        XCTAssertEqual(KernelUnlockView.title(category: .video, forKeeping: true), KernelUnlockView.title(category: .video))
+    }
+
+    // MARK: - L'appui long suit le verdict APPRIS du serveur
+
+    func test_sceneKeep_followsTheVerdictLearntAfterOpening() {
+        XCTAssertFalse(SceneSourceView.offersKeep(kernelVerdict: .unknown, hasClient: true, isRegistered: true))
+        XCTAssertTrue(SceneSourceView.offersKeep(kernelVerdict: .served, hasClient: true, isRegistered: true))
+    }
+
+    func test_sceneKeep_guestOrNoClient_neverOffers() {
+        XCTAssertFalse(SceneSourceView.offersKeep(kernelVerdict: .served, hasClient: true, isRegistered: false))
+        XCTAssertFalse(SceneSourceView.offersKeep(kernelVerdict: .served, hasClient: false, isRegistered: true))
+    }
+
     // MARK: - « Gardé dans … · Ouvrir »
 
     func test_keptToast_namesTheCategory_andOffersOpen() {
@@ -212,10 +270,63 @@ final class KernelKeepSceneTests: XCTestCase {
         XCTAssertTrue(SourcesSheet.hostsItsOwnToasts(inline: false), "en feuille, la racine est dessous")
     }
 
-    func test_hostedScenePhase_followsTheApplication_soTheShieldLiftsWhenActive() {
-        XCTAssertEqual(KernelHostedScenePhase<EmptyView>.phase(of: .active), .active)
-        XCTAssertEqual(KernelHostedScenePhase<EmptyView>.phase(of: .inactive), .inactive)
-        XCTAssertEqual(KernelHostedScenePhase<EmptyView>.phase(of: .background), .background)
+    // MARK: - « Ouvrir » suit la scène de SA fenêtre, jamais l'application
+
+    func test_scenePhaseTracker_sceneGoesToBackgroundWhileTheAppStaysActive_blursTheKernel() {
+        let center = NotificationCenter()
+        let kernelWindow = NSObject()
+        let otherWindow = NSObject()
+        let tracker = KernelScenePhaseTracker(center: center)
+        tracker.attach(to: kernelWindow, initial: .active)
+        XCTAssertFalse(KernelPrivacyShield.blurs(phase: tracker.phase, captured: false))
+
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.post(name: UIScene.didActivateNotification, object: otherWindow)
+        center.post(name: UIScene.didEnterBackgroundNotification, object: kernelWindow)
+
+        XCTAssertEqual(tracker.phase, .background, "l'application reste active, la fenêtre du Kernel, elle, est partie")
+        XCTAssertTrue(KernelPrivacyShield.blurs(phase: tracker.phase, captured: false))
+    }
+
+    func test_scenePhaseTracker_anotherWindowLeaves_keepsTheKernelOpen() {
+        let center = NotificationCenter()
+        let kernelWindow = NSObject()
+        let tracker = KernelScenePhaseTracker(center: center)
+        tracker.attach(to: kernelWindow, initial: .active)
+
+        center.post(name: UIScene.didEnterBackgroundNotification, object: NSObject())
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+
+        XCTAssertEqual(tracker.phase, .active)
+    }
+
+    func test_scenePhaseTracker_theWindowComesBack_liftsTheShield() {
+        let center = NotificationCenter()
+        let kernelWindow = NSObject()
+        let tracker = KernelScenePhaseTracker(center: center)
+        tracker.attach(to: kernelWindow, initial: .background)
+
+        center.post(name: UIScene.willEnterForegroundNotification, object: kernelWindow)
+        XCTAssertEqual(tracker.phase, .inactive)
+        center.post(name: UIScene.didActivateNotification, object: kernelWindow)
+        XCTAssertEqual(tracker.phase, .active)
+        center.post(name: UIScene.willDeactivateNotification, object: kernelWindow)
+        XCTAssertEqual(tracker.phase, .inactive)
+    }
+
+    func test_scenePhaseTracker_beforeAWindow_staysBlurred() {
+        XCTAssertTrue(KernelPrivacyShield.blurs(phase: KernelScenePhaseTracker(center: NotificationCenter()).phase, captured: false))
+    }
+
+    func test_scenePhaseTracker_readsTheSceneActivationState() {
+        XCTAssertEqual(KernelScenePhaseTracker.phase(of: .foregroundActive), .active)
+        XCTAssertEqual(KernelScenePhaseTracker.phase(of: .foregroundInactive), .inactive)
+        XCTAssertEqual(KernelScenePhaseTracker.phase(of: .background), .background)
+        XCTAssertEqual(KernelScenePhaseTracker.phase(of: .unattached), .background)
+    }
+
+    func test_privacyShield_captureBlursEvenWhenActive() {
+        XCTAssertTrue(KernelPrivacyShield.blurs(phase: .active, captured: true))
     }
 
     func test_plainToast_speaksItsMessageAlone() {

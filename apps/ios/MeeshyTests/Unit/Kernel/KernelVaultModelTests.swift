@@ -2,6 +2,7 @@ import CryptoKit
 import XCTest
 @testable import Meeshy
 import MeeshySDK
+import UIKit
 
 /// #22449 — le Kernel tient sa promesse : quitter révoque la session serveur,
 /// l'arrière-plan efface les clés SUR-LE-CHAMP, et chaque appel passe par le
@@ -36,6 +37,23 @@ final class KernelVaultModelTests: XCTestCase {
         let (model, service, _) = try await openedModel()
 
         let revocation = model.scenePhaseChanged(.background)
+
+        XCTAssertFalse(model.isOpen)
+        XCTAssertNil(model.masterKeyIfOpen)
+        await revocation?.value
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+    }
+
+    func test_hostedKernel_itsWindowGoesToBackgroundWhileTheAppStaysActive_forgetsKeysAndRevokes() async throws {
+        let (model, service, _) = try await openedModel()
+        let center = NotificationCenter()
+        let kernelWindow = NSObject()
+        let tracker = KernelScenePhaseTracker(center: center)
+        tracker.attach(to: kernelWindow, initial: .active)
+
+        center.post(name: UIScene.didEnterBackgroundNotification, object: kernelWindow)
+        let revocation = model.scenePhaseChanged(tracker.phase)
 
         XCTAssertFalse(model.isOpen)
         XCTAssertNil(model.masterKeyIfOpen)

@@ -105,26 +105,89 @@ final class KernelOpenPresenter {
 
 /// **La phase de la scène, pour une vue montée par UIKit** : hors d'une scène
 /// SwiftUI, `scenePhase` n'est jamais `.active`, et le bouclier du Kernel
-/// floutait tout (sa sortie à l'arrière-plan, elle, n'arrivait jamais). Elle se
-/// lit donc de l'application et suit ses changements.
+/// floutait tout. Elle se lit de la SCÈNE de la fenêtre hôte, jamais de
+/// l'application : sur iPad, une fenêtre du Kernel passée à l'arrière-plan
+/// pendant qu'une autre fenêtre Meeshy reste devant laisse l'application
+/// active — le Kernel doit pourtant se refermer et se flouter.
 struct KernelHostedScenePhase<Content: View>: View {
     @ViewBuilder let content: () -> Content
-    @State private var phase = Self.phase(of: UIApplication.shared.applicationState)
+    @StateObject private var tracker = KernelScenePhaseTracker()
 
     var body: some View {
         content()
-            .environment(\.scenePhase, phase)
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in phase = .active }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in phase = .inactive }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in phase = .background }
+            .environment(\.scenePhase, tracker.phase)
+            .background(KernelWindowSceneReader { scene in
+                tracker.attach(to: scene, initial: KernelScenePhaseTracker.phase(of: scene.activationState))
+            })
+    }
+}
+
+/// Suit UNE scène par ses propres notifications (`object: scene`) : une autre
+/// fenêtre, ou l'application entière, ne la fait pas changer de phase.
+@MainActor
+final class KernelScenePhaseTracker: ObservableObject {
+    nonisolated deinit {}
+    @Published private(set) var phase: ScenePhase
+    private let center: NotificationCenter
+    private var observers: [NSObjectProtocol] = []
+    private weak var scene: AnyObject?
+
+    /// Avant d'être posée dans une fenêtre, la vue n'a pas de scène : elle
+    /// reste floutée (`.inactive`) plutôt que de montrer le coffre en aveugle.
+    init(center: NotificationCenter = .default, initial: ScenePhase = .inactive) {
+        self.center = center
+        self.phase = initial
     }
 
-    nonisolated static func phase(of state: UIApplication.State) -> ScenePhase {
+    func attach(to scene: AnyObject, initial: ScenePhase) {
+        guard scene !== self.scene else { return }
+        observers.forEach(center.removeObserver)
+        self.scene = scene
+        phase = initial
+        let transitions: [(Notification.Name, ScenePhase)] = [
+            (UIScene.didActivateNotification, .active),
+            (UIScene.willDeactivateNotification, .inactive),
+            (UIScene.willEnterForegroundNotification, .inactive),
+            (UIScene.didEnterBackgroundNotification, .background),
+        ]
+        observers = transitions.map { name, next in
+            center.addObserver(forName: name, object: scene, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.phase = next }
+            }
+        }
+    }
+
+    nonisolated static func phase(of state: UIScene.ActivationState) -> ScenePhase {
         switch state {
-        case .active: return .active
-        case .inactive: return .inactive
-        case .background: return .background
+        case .foregroundActive: return .active
+        case .foregroundInactive: return .inactive
+        case .background, .unattached: return .background
         @unknown default: return .background
+        }
+    }
+}
+
+/// Rend la scène de la fenêtre où la vue est posée, dès qu'elle y est posée.
+private struct KernelWindowSceneReader: UIViewRepresentable {
+    let onScene: (UIWindowScene) -> Void
+
+    func makeUIView(context: Context) -> SceneProbe {
+        let probe = SceneProbe()
+        probe.isUserInteractionEnabled = false
+        probe.onScene = onScene
+        return probe
+    }
+
+    func updateUIView(_ uiView: SceneProbe, context: Context) { uiView.onScene = onScene }
+
+    final class SceneProbe: UIView {
+        var onScene: ((UIWindowScene) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let scene = window?.windowScene else { return }
+            // Hors de la passe de rendu : la phase publiée ne se change pas pendant une mise à jour de vue.
+            Task { @MainActor [weak self] in self?.onScene?(scene) }
         }
     }
 }

@@ -21,13 +21,26 @@ struct SceneSourceView: View {
     @StateObject private var model = SceneSourceModel()
     /// « Ajouter au Kernel » d'une tuile (K4 · D, #22451) : mes scènes sortent vers mon coffre.
     @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
-    /// Un compte et un Kernel joignable, relus à l'apparition — jamais par tuile.
-    @State private var offersKeep = false
+    /// Le verdict du serveur, transmis par la feuille qui l'APPREND : un
+    /// serveur jamais vu passe à « servi » après l'ouverture, et l'appui long
+    /// le suit sans attendre un changement de puce.
+    var kernelVerdict: GatewayCapabilityVerdict = .unknown
+    var hasKernelClient = false
     @State private var join: SourcesJoin = .idle
     @Environment(\.composerSourcePieces) private var pieces
     @Environment(\.composerPanelTint) private var tint
 
     private var shownKinds: [KernelService.SceneKind] { kinds ?? [pickedKind] }
+    /// Un compte et un Kernel joignable, lus une fois par rendu — jamais par tuile.
+    private var offersKeep: Bool {
+        Self.offersKeep(kernelVerdict: kernelVerdict, hasClient: hasKernelClient,
+                        isRegistered: KernelEntryAvailability.accountIsRegistered)
+    }
+
+    static func offersKeep(kernelVerdict: GatewayCapabilityVerdict, hasClient: Bool, isRegistered: Bool) -> Bool {
+        KernelEntryAvailability.offersKeep(kernelAvailable: KernelEntryAvailability.isShown(kernelVerdict, hasClient: hasClient),
+                                           isRegistered: isRegistered)
+    }
     private var attached: [String] { pieces?.attached ?? [] }
 
     var body: some View {
@@ -47,10 +60,7 @@ struct SceneSourceView: View {
                 }
             }
         }
-        .task(id: shownKinds) {
-            offersKeep = KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
-            await model.show(shownKinds)
-        }
+        .task(id: shownKinds) { await model.show(shownKinds) }
         .mediaSaveFlow(kernelKeep)
     }
 

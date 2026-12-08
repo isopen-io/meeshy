@@ -15,6 +15,13 @@
  * `withMentions` ? Si oui, la réparation est de composer, jamais d'ajouter une
  * ligne à l'inventaire.
  *
+ * **Ce que ce cliquet NE prouve PAS** : que CHAQUE chemin d'un fichier compose.
+ * `test_sweep_%s_callsTheComposition` lit le texte : un fichier qui compose
+ * sur un chemin et sert une ligne brute sur un autre y reste vert. La
+ * relecture du 2026-12-08 a couvert les chemins de diffusion (publication,
+ * repartage, édition, `emitPostToAudience`) à la main ; ce test ne garde que
+ * l'inventaire et la présence de l'appel.
+ *
  * @jest-environment node
  */
 import { describe, it, expect } from '@jest/globals';
@@ -62,7 +69,7 @@ describe('#22451 — la colonne de copie ne quitte pas la passerelle au premier 
     expect(chargeurs()).toEqual([...COMPOSE_SUR_PLACE, ...REND_AUX_ROUTES_QUI_COMPOSENT].sort());
   });
 
-  it.each(COMPOSE_SUR_PLACE)('test_sweep_%s_composesBeforeServing', (fichier) => {
+  it.each(COMPOSE_SUR_PLACE)('test_sweep_%s_callsTheComposition', (fichier) => {
     expect(readFileSync(path.join(racine, fichier), 'utf8')).toMatch(/\bwith(Mentions|CopyMarkers)\(/);
   });
 });

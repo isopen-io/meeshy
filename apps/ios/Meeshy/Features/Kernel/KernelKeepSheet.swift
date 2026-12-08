@@ -140,6 +140,7 @@ struct KernelKeepSheet: View {
                 switch stage {
                 case .vault:
                     KernelRootView(model: model, onLeave: { dismiss() })
+                        .environment(\.kernelUnlockIsForKeeping, true)
                 case .categoryCode(let category):
                     KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { dismiss() })
                 case .keep:
@@ -164,6 +165,9 @@ struct KernelKeepSheet: View {
         .task(id: stage) { launcher.autoStart(when: stage) { await keep() } }
         .modifier(KernelPrivacyShield())
         .onDisappear {
+            if let interrupted = KernelKeepCopy.closedWhileKeeping(isKeeping: isKeeping, kept: kept, of: items.count) {
+                FeedbackToastManager.shared.showError(interrupted)
+            }
             launcher.stop()
             model.leave()
         }
@@ -218,8 +222,7 @@ struct KernelKeepSheet: View {
         kept = await KernelKeepRun.resume(items, from: kept) { await model.add($0) }
         guard kept == items.count else {
             HapticFeedback.error()
-            let message = model.lastError ?? KernelVaultModel.message(for: KernelServiceError.unavailable)
-            failure = KernelKeepCopy.failure(message, kept: kept, of: items.count)
+            failure = KernelKeepCopy.failure(KernelKeepCopy.reason(lastError: model.lastError), kept: kept, of: items.count)
             return
         }
         HapticFeedback.success()
@@ -258,6 +261,9 @@ final class KernelKeepLauncher: ObservableObject {
     nonisolated deinit {}
     @Published private(set) var attempted = false
     private var running: Task<Void, Never>?
+    /// L'essai en vol : une tâche coupée par `stop()` qui finit APRÈS un
+    /// nouvel essai ne libère pas la place de celui-ci.
+    private var runningToken: UUID?
 
     /// Le Kernel s'ouvre et tout est lisible ⇒ on garde, une fois. Un échec
     /// ne se relance pas tout seul : il attend « Réessayer ».
@@ -273,6 +279,7 @@ final class KernelKeepLauncher: ObservableObject {
     func stop() {
         running?.cancel()
         running = nil
+        runningToken = nil
     }
 
     func finished() async {
@@ -282,9 +289,13 @@ final class KernelKeepLauncher: ObservableObject {
     private func start(_ run: @escaping @MainActor () async -> Void) {
         guard running == nil else { return }
         attempted = true
+        let token = UUID()
+        runningToken = token
         running = Task { [weak self] in
             await run()
-            self?.running = nil
+            guard let self, self.runningToken == token else { return }
+            self.running = nil
+            self.runningToken = nil
         }
     }
 }

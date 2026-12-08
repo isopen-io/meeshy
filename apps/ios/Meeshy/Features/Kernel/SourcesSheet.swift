@@ -99,7 +99,8 @@ struct SourcesSheet: View {
 
     @ViewBuilder private var content: some View {
         switch source {
-        case .scenes: SceneSourceView(onPick: delivery.files, exits: exits)
+        case .scenes: SceneSourceView(onPick: delivery.files, exits: exits,
+                                      kernelVerdict: kernelVerdict, hasKernelClient: kernel.isAvailable)
         case .conversations: ConversationSourceView(onPick: delivery.files, exits: exits)
         case .kernel: kernelRoot
         }
@@ -115,7 +116,8 @@ struct SourcesSheet: View {
     /// L'onglet Meeshy en ligne : les scènes par sections, les conversations cherchées par famille, le Kernel tel quel.
     @ViewBuilder private func spaceContent(_ filter: MeeshySpaceFilter) -> some View {
         switch filter.source {
-        case .scenes: SceneSourceView(onPick: delivery.files, exits: exits, kinds: filter.sceneKinds, layout: .sections)
+        case .scenes: SceneSourceView(onPick: delivery.files, exits: exits, kinds: filter.sceneKinds, layout: .sections,
+                                      kernelVerdict: kernelVerdict, hasKernelClient: kernel.isAvailable)
         case .conversations: ConversationSourceView(onPick: delivery.files, exits: exits, family: filter, inlineField: true)
         // Lu de la puce, jamais de `source` : l'image d'avant `.task(id:)` ne montre pas l'ancienne origine.
         case .kernel: kernelRoot
