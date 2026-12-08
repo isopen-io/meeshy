@@ -106,6 +106,14 @@ struct RecentMediaStrip: View {
     @State private var isBatchResolving = false
     @State private var pendingJump: RecentMediaJump?
     @State private var visible = RecentMediaVisibleWindowBox()
+    /// G5 (#22800) : les médias résolus que la feuille « Ajouter au Kernel » attend.
+    @State private var kernelPending: [RecentMediaAsset]?
+
+    /// La loi d'« Ajouter au Kernel » : un compte, un serveur qui sert le Kernel
+    /// et un build qui embarque son client. Sinon, l'action n'existe pas.
+    private var offersKernel: Bool {
+        KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
+    }
 
     nonisolated static let columnCount = 4
     private let columns = RecentMediaStrip.columnCount
@@ -166,6 +174,7 @@ struct RecentMediaStrip: View {
             selection.discard(Set(attached))
         }
         .adaptiveOnChange(of: commitRequest) { _, _ in confirmSelection() }
+        .modifier(RecentMediaKernelKeepHost(pending: $kernelPending))
     }
 
     /// La sélection multiple se voit (#9683) : un « Sélectionner » à droite,
@@ -259,6 +268,23 @@ struct RecentMediaStrip: View {
                 .accessibilityLabel(String(localized: "composer.a11y.cancelSelection", defaultValue: "Annuler la sélection", bundle: .main))
 
                 Spacer()
+
+                if offersKernel {
+                    Button {
+                        keepInKernel(selection.ids.compactMap { id in model.assets.first { $0.localIdentifier == id } })
+                    } label: {
+                        Label(String(localized: "composer.recent.keepSelection", defaultValue: "Kernel", bundle: .main),
+                              systemImage: MessageActionVerb.keepInKernel.symbol)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.primary)
+                            .padding(.horizontal, MeeshySpacing.md)
+                            .padding(.vertical, MeeshySpacing.xsPlus)
+                    }
+                    .buttonStyle(.plain)
+                    .meeshyGlass(in: Capsule(), isInteractive: true)
+                    .disabled(selection.isEmpty || isBatchResolving)
+                    .accessibilityLabel(String(localized: "composer.a11y.keepSelection", defaultValue: "Ajouter la sélection au Kernel", bundle: .main))
+                }
 
                 Button {
                     confirmSelection()
@@ -363,7 +389,8 @@ struct RecentMediaStrip: View {
             onTap: { tap(asset) },
             onAdd: { addSingle(asset) },
             onToggleSelect: { toggleSelection(asset) },
-            onEditTap: { edit(asset) }
+            onEditTap: { edit(asset) },
+            onKeepInKernel: offersKernel ? { keepInKernel([asset]) } : nil
         )
     }
 
@@ -472,6 +499,29 @@ struct RecentMediaStrip: View {
             // Un seul message pour le lot : un toast par échec noierait les
             // médias qui, eux, sont bien arrivés dans la barre de pièces jointes.
             if failures > 0 { announceResolutionFailure(count: failures) }
+        }
+    }
+
+    /// G5 (#22800) : les médias résolus en octets d'origine partent ensemble
+    /// vers la feuille « Ajouter au Kernel », tous ou aucun ; la sélection se referme.
+    private func keepInKernel(_ assets: [PHAsset]) {
+        guard !assets.isEmpty, resolvingId == nil, !isBatchResolving else { return }
+        HapticFeedback.light()
+        isBatchResolving = true
+        Task {
+            var resolved: [RecentMediaAsset] = []
+            for asset in assets {
+                resolvingId = asset.localIdentifier
+                if let media = await model.resolveForAttachment(asset) { resolved.append(media) }
+            }
+            resolvingId = nil
+            isBatchResolving = false
+            if selection.isActive { exitSelection() }
+            guard resolved.count == assets.count else {
+                resolved.forEach { if case .video(let file) = $0.payload { FileManager.default.removeItemLogging(at: file, context: "recent-media kernel temporary cleanup") } }
+                return announceResolutionFailure(count: assets.count - resolved.count)
+            }
+            kernelPending = resolved
         }
     }
 

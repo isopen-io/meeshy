@@ -502,6 +502,97 @@ final class KernelKeepTests: XCTestCase {
                           in: try source("Meeshy/Features/Export/PostSaveMenuItems.swift"), "PostSaveMenuItems.init(post:)")
     }
 
+    // MARK: - G3 : la rangée du plein écran d'un vocal
+
+    private func voice(isViewOnce: Bool = false, isBlurred: Bool = false) -> MessageAttachment {
+        MessageAttachment(id: "a1", messageId: "m1", fileName: "vocal.m4a", mimeType: "audio/mp4",
+                          fileUrl: "https://staging.meeshy.me/vocal.m4a",
+                          isViewOnce: isViewOnce, isBlurred: isBlurred)
+    }
+
+    /// Seul le fichier son part au Kernel : la piste ORIGINALE, jamais la
+    /// traduction qu'on écoute, et jamais la transcription.
+    func test_audioFullscreenKeep_keepsTheOriginalSound_neverTheTrackListenedTo() {
+        let request = AudioFullscreenKernelKeep.request(for: voice())
+        XCTAssertEqual(request.kind, .audio)
+        XCTAssertEqual(request.remoteURLString, "https://staging.meeshy.me/vocal.m4a")
+        XCTAssertEqual(request.mimeType, "audio/mp4")
+        XCTAssertEqual(request.attachmentId, "a1")
+        XCTAssertEqual(request.suggestedFileName, "vocal.m4a")
+    }
+
+    func test_audioFullscreenKeep_offersOnlyAClearSound_toAnAccount_whenTheKernelIsAvailable() {
+        let account = KernelKeepContext(isRegistered: true, source: .conversation)
+        XCTAssertTrue(AudioFullscreenKernelKeep.offers(voice(), context: account, kernelAvailable: true))
+        XCTAssertFalse(AudioFullscreenKernelKeep.offers(voice(isViewOnce: true), context: account, kernelAvailable: true))
+        XCTAssertFalse(AudioFullscreenKernelKeep.offers(voice(isBlurred: true), context: account, kernelAvailable: true))
+        XCTAssertFalse(AudioFullscreenKernelKeep.offers(voice(), context: account, kernelAvailable: false))
+        XCTAssertFalse(AudioFullscreenKernelKeep.offers(voice(), context: KernelKeepContext(), kernelAvailable: true))
+    }
+
+    /// La rangée existe dès que « Kernel » est offert, même sans Réagir ni
+    /// Répondre ; l'hôte de la conversation dit qui écoute.
+    func test_audioFullscreen_railCarriesKernel_andTheConversationHostSaysWhoListens() throws {
+        let page = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/AudioFullscreenPage.swift"))
+        XCTAssertTrue(page.contains("if showsActionRail"))
+        XCTAssertFalse(page.contains("if !offer.isEmpty"))
+        XCTAssertTrue(page.contains("AudioFullscreenKernelKeep.offers(attachment, context: kernelKeep"))
+        let host = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+AudioFullscreen.swift"))
+        XCTAssertTrue(host.contains(".environment(\\.kernelKeep, KernelKeepContext(isRegistered: authority.viewer.isRegistered, source: .conversation))"))
+    }
+
+    // MARK: - G5 : une image de la Galerie du panneau
+
+    /// La photo de la photothèque part en octets d'origine, rangée par son
+    /// type, et la feuille dit que l'original reste dans la photothèque.
+    func test_galleryKeep_photoBytes_areFiledInImages_andTheOriginalStaysInThePhotoLibrary() async throws {
+        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10])
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A1", payload: .imageData(jpeg))])
+        let incoming = try XCTUnwrap(coordinator.kernelIncoming)
+        XCTAssertEqual(incoming.category, .image)
+        XCTAssertEqual(incoming.mimeType, "image/jpeg")
+        XCTAssertEqual(incoming.data, jpeg)
+        XCTAssertEqual(KernelKeepSource(incomingSource: incoming.source), .gallery)
+        XCTAssertTrue(KernelKeepSource.gallery.footer.contains("photothèque"))
+    }
+
+    /// Une vidéo de la Galerie se range dans Vidéos, et la copie temporaire que
+    /// PhotoKit a posée ne reste pas en clair dans `tmp`.
+    func test_galleryKeep_video_isFiledInVideos_andItsTemporaryCopyIsRemoved() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("recent_\(UUID().uuidString).mov")
+        try Data([0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74]).write(to: file)
+        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "V1", payload: .video(file))])
+        XCTAssertEqual(coordinator.kernelIncoming?.category, .video)
+        XCTAssertEqual(coordinator.kernelIncoming?.mimeType, "video/quicktime")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// Plusieurs médias de la sélection partent ensemble, dans l'ordre choisi.
+    func test_galleryKeep_selection_handsEveryPickToOneSheet_inTheOrderPicked() async {
+        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A])
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0])
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A", payload: .imageData(png)),
+                                                       RecentMediaAsset(assetId: "B", payload: .imageData(jpeg))])
+        XCTAssertEqual(coordinator.kernelBatch?.items.map(\.mimeType), ["image/png", "image/jpeg"])
+    }
+
+    /// L'appui long d'une tuile offre « Ajouter au Kernel » sous la rangée
+    /// Ajouter · Sélectionner · Éditer, et la barre de sélection porte
+    /// « Kernel » — chacun absent sans Kernel, par la loi d'« Ajouter au Kernel ».
+    func test_galleryTile_andSelectionBar_offerKernel_onlyWhenTheKernelIsOffered() throws {
+        let cell = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/RecentMediaCell.swift"))
+        try assertInOrder(["ControlGroup { contextActionButtons }", "if let onKeepInKernel"], in: cell, "RecentMediaCell")
+        let strip = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/RecentMediaStrip.swift"))
+        XCTAssertTrue(strip.contains("KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)"))
+        XCTAssertTrue(strip.contains("onKeepInKernel: offersKernel ? { keepInKernel([asset]) } : nil"))
+        XCTAssertTrue(strip.contains("if offersKernel {"))
+        XCTAssertTrue(strip.contains(".modifier(RecentMediaKernelKeepHost(pending: $kernelPending))"))
+        XCTAssertTrue(cell.contains(".mediaSaveFlow(coordinator)"))
+    }
+
     // MARK: - Attente
 
     private func kernelIncoming(of coordinator: MediaSaveCoordinator) async -> KernelIncoming? {
