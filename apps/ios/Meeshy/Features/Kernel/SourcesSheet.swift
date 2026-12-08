@@ -99,6 +99,8 @@ struct SourcesSheet: View {
         case .kernel:
             KernelRootView(model: kernel, mode: .pick(exit: KernelExitNotice(), delivery.kernelItem),
                            onLeave: delivery.leaveKernel)
+                // #22450 — le panneau garde la page montée : quitter l'onglet, c'est quitter le Kernel.
+                .modifier(KernelLeavesWithThePage { Task { await kernel.lock() } })
         }
     }
 

@@ -2,49 +2,105 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// N7 — accueil du Kernel ouvert : quatre catégories, ajout, verrouillage, réglages.
+/// K2 / N7 — le Kernel ouvert : quatre dossiers et leur compte, « Ajouter au
+/// Kernel », Réglages, Sortir. Aucun cadenas (#22450). La navigation vers un
+/// dossier se fait EN PLACE : la même vue tient dans la page du panneau (sans
+/// pile de navigation) comme dans la feuille de Réglages › Sécurité.
 struct KernelHomeView: View {
     @ObservedObject var model: KernelVaultModel
     var mode: KernelRootView.Mode = .browse
+    let onExit: () -> Void
     @State private var adding = false
     @State private var settings = false
+    @State private var opened: KernelCategory?
 
     var body: some View {
-        List {
-            Section {
-                ForEach(KernelCategory.allCases) { category in
-                    NavigationLink {
-                        KernelCategoryView(model: model, category: category, mode: mode)
-                    } label: {
-                        row(category)
-                    }
+        Group {
+            if let opened {
+                VStack(spacing: 0) {
+                    folderHeader(opened)
+                    KernelCategoryView(model: model, category: opened, mode: mode, onBack: { self.opened = nil })
+                        .frame(maxHeight: .infinity)
                 }
+            } else {
+                home
             }
         }
         .navigationTitle(String(localized: "kernel.title", defaultValue: "My Kernel"))
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button { adding = true } label: { Image(systemName: "plus") }
-                    .accessibilityLabel(String(localized: "kernel.add", defaultValue: "Ajouter au Kernel"))
-                Menu {
-                    Button { settings = true } label: { Label(String(localized: "kernel.settings", defaultValue: "Réglages du Kernel"), systemImage: "gearshape") }
-                    Button { Task { await model.lock() } } label: { Label(String(localized: "kernel.lock", defaultValue: "Verrouiller"), systemImage: "lock.fill") }
-                } label: { Image(systemName: "ellipsis.circle") }
-                .accessibilityLabel(String(localized: "common.more", defaultValue: "Plus", bundle: .main))
-            }
-        }
         .sheet(isPresented: $adding) { KernelAddView(model: model) }
         .sheet(isPresented: $settings) { NavigationStack { KernelSettingsView(model: model) } }
     }
 
-    private func row(_ category: KernelCategory) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: KernelCategoryLabel.icon(category)).frame(width: 28).foregroundStyle(MeeshyColors.indigo400)
-                .accessibilityHidden(true)
-            Text(KernelCategoryLabel.title(category))
-            Spacer()
-            Text("\(model.count(of: category))").foregroundStyle(.secondary).monospacedDigit()
+    private var home: some View {
+        VStack(spacing: MeeshySpacing.md) {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: MeeshySpacing.sm), GridItem(.flexible())], spacing: MeeshySpacing.sm) {
+                    ForEach(KernelCategory.allCases) { category in
+                        Button { opened = category } label: { KernelFolderCard(category: category, count: model.count(of: category)) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, MeeshySpacing.lg)
+                .padding(.top, MeeshySpacing.sm)
+            }
+            HStack(spacing: MeeshySpacing.sm) {
+                MeeshyButton(String(localized: "kernel.add", defaultValue: "Ajouter au Kernel"), kind: .outline, width: .fill) { adding = true }
+                Button { settings = true } label: {
+                    Image(systemName: "gearshape")
+                        .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                }
+                .accessibilityLabel(String(localized: "kernel.settings", defaultValue: "Réglages du Kernel"))
+                MeeshyButton(KernelHomeCopy.exit, kind: .text, action: onExit)
+            }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .padding(.bottom, MeeshySpacing.sm)
         }
+    }
+
+    private func folderHeader(_ category: KernelCategory) -> some View {
+        HStack {
+            Button { opened = nil } label: {
+                Label(KernelHomeCopy.back, systemImage: "chevron.backward")
+                    .frame(minHeight: MeeshyControlSize.tapTarget)
+            }
+            Spacer(minLength: 0)
+        }
+        .overlay { Text(KernelCategoryLabel.title(category)).font(.headline).accessibilityAddTraits(.isHeader) }
+        .padding(.horizontal, MeeshySpacing.lg)
+    }
+}
+
+/// Un dossier du Kernel ouvert : son icône, son nom, son compte.
+struct KernelFolderCard: View {
+    let category: KernelCategory
+    let count: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            Image(systemName: KernelCategoryLabel.icon(category))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(RoundedRectangle(cornerRadius: 8).fill(KernelCategoryLabel.tint(category)))
+                .accessibilityHidden(true)
+            Text(KernelCategoryLabel.title(category)).font(.subheadline.weight(.semibold))
+            Text(KernelHomeCopy.items(count)).font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(MeeshySpacing.mdPlus)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+enum KernelHomeCopy {
+    static var exit: String { String(localized: "kernel.home.exit", defaultValue: "Sortir") }
+    static var back: String { String(localized: "kernel.home.back", defaultValue: "Kernel") }
+    static func items(_ count: Int) -> String {
+        count == 1
+            ? String(localized: "kernel.home.item", defaultValue: "1 élément")
+            : String(localized: "kernel.home.items", defaultValue: "\(count) éléments")
     }
 }
 
@@ -53,15 +109,16 @@ struct KernelCategoryView: View {
     @ObservedObject var model: KernelVaultModel
     let category: KernelCategory
     var mode: KernelRootView.Mode = .browse
+    /// « Annuler » du code d'un dossier : retour à l'accueil du Kernel, jamais la fermeture de l'hôte.
+    let onBack: () -> Void
     @State private var viewing: KernelEntry?
     @State private var leaving: KernelEntry?
     @State private var adding = false
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Group {
             if !model.isReadable(category) {
-                KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { dismiss() }) {
+                KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: onBack) {
                     Task { await model.loadEntries(category) }
                 }
             } else if (model.entries[category] ?? []).isEmpty {
@@ -73,8 +130,10 @@ struct KernelCategoryView: View {
                 list
             }
         }
-        .navigationTitle(KernelCategoryLabel.title(category))
         .task { if model.isReadable(category) { await model.loadEntries(category) } }
+        // K3 — un dossier à code propre reste ouvert une minute après qu'on en est sorti.
+        .onAppear { model.categoryEntered(category) }
+        .onDisappear { model.categoryLeft(category) }
         .sheet(item: $viewing) { KernelViewerView(model: model, entry: $0) }
         .sheet(isPresented: $adding, onDismiss: { Task { await model.loadEntries(category) } }) { KernelAddView(model: model) }
         .confirmationDialog(exitNotice?.title ?? "",
