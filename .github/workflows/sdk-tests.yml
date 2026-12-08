@@ -77,6 +77,8 @@ on:
       # vecteurs, partagés avec la loi TypeScript — une PR TypeScript seule doit rejouer le miroir Swift.
       - 'packages/shared/fixtures/sticker-pairing/**'
       - 'packages/shared/utils/sticker-pairing.ts'
+      - 'packages/shared/fixtures/sticker-size/**'
+      - 'packages/shared/utils/sticker-size.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
@@ -156,6 +158,8 @@ on:
       # vecteurs, partagés avec la loi TypeScript — une PR TypeScript seule doit rejouer le miroir Swift.
       - 'packages/shared/fixtures/sticker-pairing/**'
       - 'packages/shared/utils/sticker-pairing.ts'
+      - 'packages/shared/fixtures/sticker-size/**'
+      - 'packages/shared/utils/sticker-size.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
