@@ -143,7 +143,7 @@ extension MessageMenuContext {
             stickerFavorite: MessageStickerFavorite.state(for: message.sticker),
             stickerAddable: ReceivedSticker.offersAdd(for: message, known: ReceivedStickerLedger.shared.ids),
             hasDefaultExportFormat: MessageCardExportMenu.hasDefaultFormat,
-            offersKernel: KernelEntryAvailability.offersKeep()
+            offersKernel: KernelEntryAvailability.isAvailable()
         )
         return make(message: message, facts: facts, authority: authority, now: now)
     }
@@ -193,8 +193,8 @@ extension MessageMenuContext {
             hasEditRevisions: facts.hasEditRevisions,
             hasCallSummary: message.callSummary != nil,
             saveableAttachmentCount: message.attachments.filter { $0.type != .location }.count,
-            // Un invité n'a pas de Kernel : le coffre est celui d'un compte.
-            offersKernel: facts.offersKernel && authority.viewer.isRegistered,
+            offersKernel: KernelEntryAvailability.offersKeep(kernelAvailable: facts.offersKernel,
+                                                             isRegistered: authority.viewer.isRegistered),
             canComposeMedia: ComposableAttachment.offers(message: message),
             stickerFavorite: facts.stickerFavorite,
             isSticker: message.sticker != nil,

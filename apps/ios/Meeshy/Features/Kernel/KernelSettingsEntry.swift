@@ -84,19 +84,42 @@ enum KernelEntryAvailability {
         return memory.verdict(.kernel, origin: origin)
     }
 
-    /// #22453 — « Ajouter au Kernel » suit la MÊME loi que l'entrée des réglages :
-    /// un serveur CONNU pour servir le Kernel, et un build qui embarque le client.
-    /// Lu de la mémoire, sans requête : un menu d'appui long n'attend pas le réseau.
-    static func offersKeep(_ verdict: GatewayCapabilityVerdict, hasClient: Bool) -> Bool {
-        isShown(verdict, hasClient: hasClient)
+    /// #22453 — **Qui peut GARDER dans le Kernel** : le SEUL prédicat des trois
+    /// chemins (appui long, plein écran, publication). Un invité n'a pas de
+    /// Kernel — le coffre est celui d'un compte — et le verdict du serveur,
+    /// gardé par origine sans expiration, survit à un passage en invité : la
+    /// disponibilité seule ne suffit donc jamais.
+    nonisolated static func offersKeep(kernelAvailable: Bool, isRegistered: Bool) -> Bool {
+        kernelAvailable && isRegistered
+    }
+
+    /// La MÊME loi que l'entrée des réglages : un serveur CONNU pour servir le
+    /// Kernel, et un build qui embarque le client. Lu de la mémoire, sans
+    /// requête : un menu d'appui long n'attend pas le réseau.
+    @MainActor
+    static func isAvailable(memory: GatewayCapabilityMemory = .shared,
+                            origin: String = GatewayCapabilityMemory.currentOrigin,
+                            hasClient: Bool = KernelOpaqueProvider.isEmbedded) -> Bool {
+        isShown(memory.verdict(.kernel, origin: origin), hasClient: hasClient)
     }
 
     @MainActor
-    static func offersKeep(memory: GatewayCapabilityMemory = .shared,
+    static func offersKeep(isRegistered: Bool,
+                           memory: GatewayCapabilityMemory = .shared,
                            origin: String = GatewayCapabilityMemory.currentOrigin,
                            hasClient: Bool = KernelOpaqueProvider.isEmbedded) -> Bool {
-        offersKeep(memory.verdict(.kernel, origin: origin), hasClient: hasClient)
+        offersKeep(kernelAvailable: isAvailable(memory: memory, origin: origin, hasClient: hasClient), isRegistered: isRegistered)
     }
+
+    /// Un compte, et pas une session anonyme — hors d'une conversation, où
+    /// l'autorité du fil dit en plus si on y est entré en invité.
+    nonisolated static func isRegisteredAccount(_ user: MeeshyUser?) -> Bool {
+        guard let user else { return false }
+        return user.isAnonymous != true
+    }
+
+    @MainActor
+    static var accountIsRegistered: Bool { isRegisteredAccount(AuthManager.shared.currentUser) }
 
     /// Les onglets de la feuille Sources : celui du Kernel suit la MÊME loi que
     /// l'entrée des réglages (serveur ET client), jamais le seul client.

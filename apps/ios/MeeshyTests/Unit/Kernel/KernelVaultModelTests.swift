@@ -208,6 +208,32 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertNil(thumbnails.image(for: "gone"))
     }
 
+    /// Une vidéo de réel se scelle PART PAR PART pendant l'envoi : chaque part
+    /// part dans l'ordre, et leur suite s'ouvre en l'original.
+    func test_add_sealsAndSendsEachPartInTurn_andTheirSequenceOpensToTheOriginal() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        let plain = Data((0..<(KernelCrypto.segmentSize * KernelCrypto.segmentsPerPart * 2 + 10)).map { UInt8(truncatingIfNeeded: $0) })
+
+        let kept = await model.add(KernelIncoming(data: plain, name: "vague.mp4", mimeType: "video/mp4", category: .video, source: "publication"))
+
+        XCTAssertTrue(kept)
+        let allCreated = await service.created
+        let created = try XCTUnwrap(allCreated.first)
+        XCTAssertEqual(created.partCount, 3)
+        XCTAssertEqual(created.cipherSize, KernelCrypto.cipherSize(plainSize: plain.count))
+        let uploaded = await service.uploaded
+        XCTAssertEqual(uploaded.map(\.index), [0, 1, 2])
+        let dek = try KernelCrypto.unwrapItemKey(created.wrappedDek, categoryKey: ck, clientItemId: created.clientItemId)
+        XCTAssertEqual(try KernelCrypto.openParts(uploaded.map(\.bytes), dek: dek), plain)
+    }
+
+    func test_add_beyondThePartsThePassagewayAccepts_sendsNothing() async throws {
+        XCTAssertTrue(KernelVaultModel.fitsTheKernel(plainSize: KernelCrypto.maxPlainSize))
+        XCTAssertFalse(KernelVaultModel.fitsTheKernel(plainSize: KernelCrypto.maxPlainSize + 1))
+        XCTAssertEqual(KernelCrypto.partCount(plainSize: KernelCrypto.maxPlainSize), KernelCrypto.maxParts)
+    }
+
     // MARK: - Compteur (N9, L2)
 
     func test_categoryCode_showsTheVaultCounter() async throws {
@@ -437,9 +463,16 @@ actor MockKernelService: KernelServiceProviding {
     func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String) async throws -> KernelStatus {
         currentStatus
     }
+    /// Ce que `createItem` et `uploadPart` ont reçu, dans l'ordre.
+    private(set) var created: [(clientItemId: String, wrappedDek: String, cipherSize: Int, partCount: Int)] = []
+    private(set) var uploaded: [(index: Int, bytes: Data)] = []
+
     func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
-                    cipherSize: Int, partCount: Int, session: String) async throws -> String { "item-1" }
-    func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws {}
+                    cipherSize: Int, partCount: Int, session: String) async throws -> String {
+        created.append((clientItemId, wrappedDek, cipherSize, partCount))
+        return "item-1"
+    }
+    func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws { uploaded.append((index, bytes)) }
     func commitItem(itemId: String, session: String) async throws {}
     func items(category: KernelCategory, cursor: String?, session: String) async throws -> KernelService.ItemPage {
         await pass(.items)

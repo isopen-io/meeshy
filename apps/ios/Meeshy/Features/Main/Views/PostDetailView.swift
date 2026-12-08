@@ -493,7 +493,7 @@ struct PostDetailView: View {
                             : String(localized: "feed.post.save", defaultValue: "Enregistrer", bundle: .main)),
                     systemImage: canSaveMedia ? "arrow.down.to.line" : (isPostBookmarked ? "bookmark.fill" : "bookmark"),
                     save: { canSaveMedia ? requestSaveMedia() : toggleDetailBookmark() },
-                    imager: displayPost.flatMap { PostSaveAction.imagerAction(for: $0, coordinator: mediaSaveCoordinator) }
+                    post: displayPost, coordinator: mediaSaveCoordinator
                 )
                 CommentSettingsMenuItem.offered(for: displayPost) { Task { await viewModel.toggleComments() } }
                 if displayPost?.authorId == AuthManager.shared.currentUser?.id {
