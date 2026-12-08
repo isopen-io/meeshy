@@ -275,6 +275,16 @@ nonisolated struct PostGalleryLot {
         return publication.followed(by: commentMedia(comments, preferredLanguages: preferredLanguages))
     }
 
+    /// **Les pages dont les fichiers bruts ne vont pas au Kernel de ce
+    /// spectateur** — celles de la PUBLICATION quand elle est la scène d'un
+    /// autre, même rendue en pages de médias (une scène qui ne couvre pas tous
+    /// les visuels, un ancien format sans canvas). Les médias joints aux
+    /// commentaires suivent la règle de leur porteur, pas celle du post.
+    func kernelWithheld(in post: FeedPost, viewerId: String?) -> Set<String> {
+        guard !post.mayLeaveRawToKernel(viewerId: viewerId) else { return [] }
+        return Set(attachments.map(\.id).filter { attributions[$0]?.commentId == nil })
+    }
+
     /// **La page par laquelle on ENTRE.**
     ///
     /// 1. Une page dont l'identité est celle demandée — un média du post, ou un

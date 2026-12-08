@@ -27,9 +27,15 @@ final class KernelThumbnailCache {
     func removeAll() { cache.removeAllObjects() }
 }
 
-/// Ce qu'on range dans le Kernel (N11, N15, N16).
+/// Ce qu'on range dans le Kernel (N11, N15, N16). Son identifiant CLIENT et
+/// sa DEK naissent avec lui, une fois : un nouvel essai retrouve l'élément du
+/// premier sur la passerelle (dépôt idempotent) au lieu d'en créer un second.
+/// La DEK ne quitte jamais la mémoire, et ne protège que ces octets-ci, déjà
+/// en clair à côté d'elle.
 struct KernelIncoming: Identifiable {
     let id = UUID()
+    let clientItemId = UUID().uuidString
+    let itemKey = KernelCrypto.randomKey()
     let data: Data
     let name: String
     let mimeType: String
@@ -96,27 +102,22 @@ extension KernelVaultModel {
         do {
             let token = try session()
             let ck = try key(for: incoming.category)
-            let dek = KernelCrypto.randomKey()
+            let dek = incoming.itemKey
             let manifest = KernelManifest(name: incoming.name, mimeType: incoming.mimeType, plainSize: incoming.data.count,
                                           width: incoming.width, height: incoming.height, durationMs: incoming.durationMs,
                                           thumbnail: incoming.thumbnail, source: incoming.source)
             guard Self.fitsTheKernel(plainSize: incoming.data.count) else { throw KernelServiceError.unavailable }
             let partCount = KernelCrypto.partCount(plainSize: incoming.data.count)
-            let clientItemId = UUID().uuidString
+            let clientItemId = incoming.clientItemId
             let wrappedDek = try KernelCrypto.wrapItemKey(dek, categoryKey: ck, clientItemId: clientItemId)
-            let itemId = try await service.createItem(
+            let created = try await service.createItem(
                 clientItemId: clientItemId, category: incoming.category,
                 encryptedManifest: try KernelCrypto.sealManifest(manifest, dek: dek),
                 wrappedDek: wrappedDek, cipherSize: KernelCrypto.cipherSize(plainSize: incoming.data.count),
                 partCount: partCount, session: token)
-            for index in 0..<partCount {
-                try stillInside(since: startedAt)
-                let part = try await Self.seal(incoming.data, part: index, dek: dek)
-                try stillInside(since: startedAt)
-                try await service.uploadPart(itemId: itemId, index: index, bytes: part, session: token)
+            if !created.isCommitted {
+                try await sendParts(of: incoming, to: created.id, partCount: partCount, dek: dek, token: token, since: startedAt)
             }
-            try stillInside(since: startedAt)
-            try await service.commitItem(itemId: itemId, session: token)
             guard epoch == startedAt else { return true }
             await loadEntries(incoming.category)
             await refresh()
@@ -125,6 +126,21 @@ extension KernelVaultModel {
             if epoch == startedAt { handle(error) }
             return false
         }
+    }
+
+    /// Chaque part, scellée puis envoyée à son tour, puis la validation. Un
+    /// nouvel essai sur un élément en attente renvoie toutes ses parts : la
+    /// passerelle les remplace, scellées sous la même DEK.
+    private func sendParts(of incoming: KernelIncoming, to itemId: String, partCount: Int,
+                           dek: SymmetricKey, token: String, since startedAt: Int) async throws {
+        for index in 0..<partCount {
+            try stillInside(since: startedAt)
+            let part = try await Self.seal(incoming.data, part: index, dek: dek)
+            try stillInside(since: startedAt)
+            try await service.uploadPart(itemId: itemId, index: index, bytes: part, session: token)
+        }
+        try stillInside(since: startedAt)
+        try await service.commitItem(itemId: itemId, session: token)
     }
 
     // MARK: - Lire (N10)

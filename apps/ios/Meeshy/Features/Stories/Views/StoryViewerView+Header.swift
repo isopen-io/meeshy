@@ -54,6 +54,9 @@ nonisolated enum StoryOptionsMenuEntry: Hashable {
     /// « Imager » (#13871) : la même vidéo, rangée dans Photos, à la longueur
     /// choisie au-delà d'une minute.
     case imager
+    /// « Ajouter au Kernel » (#22451, G4) : les médias de la story, juste après
+    /// « Enregistrer » — absent sans Kernel disponible ou sans média.
+    case keepInKernel
     case report
     /// #11535 — la modération rend PRIVÉE la story d'un autre, avec un motif.
     case makePrivate
@@ -82,7 +85,8 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
         canCompose: Bool,
         canRemove: Bool = false,
         isPending: Bool = false,
-        canToggleComments: Bool = false
+        canToggleComments: Bool = false,
+        offersKernel: Bool = false
     ) -> StoryOptionsMenuPlan {
         let reading: [StoryOptionsMenuEntry] = hasAudioTranscript ? [.fullscreen, .transcript] : [.fullscreen]
         guard hasStory else {
@@ -91,7 +95,8 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
         guard !isPending else {
             return StoryOptionsMenuPlan(sections: [reading, [.cancelSend], [.close]])
         }
-        let making: [StoryOptionsMenuEntry] = canCompose ? [.share, .compose, .save, .imager] : [.share, .save, .imager]
+        let saving: [StoryOptionsMenuEntry] = offersKernel ? [.save, .keepInKernel, .imager] : [.save, .imager]
+        let making: [StoryOptionsMenuEntry] = (canCompose ? [.share, .compose] : [.share]) + saving
         let moderation: [StoryOptionsMenuEntry] = isOwnStory ? [.delete] : (canRemove ? [.report, .makePrivate, .remove] : [.report])
         let acting = (canToggleComments ? [StoryOptionsMenuEntry.commentSettings] : []) + moderation
         return StoryOptionsMenuPlan(sections: [reading, making, acting, [.close]])
@@ -194,6 +199,9 @@ struct StoryHeaderView: View {
     /// Le menu « … » ouvert fait BOUCLER la story (#9821) : l'en-tête le dit au
     /// lecteur, qui seul survit aux ticks de la barre.
     @Environment(\.storyOptionsMenuPresenceChange) private var optionsMenuPresenceChange: ((Bool) -> Void)?
+    /// « Ajouter au Kernel » (#22451) : l'en-tête DEMANDE, `StoryViewerSheets`
+    /// garde — c'est lui qui tient le flux d'enregistrement.
+    @Environment(\.storyKernelKeep) private var storyKernelKeep: (([MediaSaveRequest]) -> Void)?
 
     /// La cible résolue pour la slide COURANTE. Cachée : l'en-tête est reconstruit à chaque
     /// tick de la barre de progression, et le contenu d'un `Menu` est construit
@@ -443,8 +451,15 @@ struct StoryHeaderView: View {
             canCompose: composableSlide != nil && demanderComposer != nil,
             canRemove: ContentRemovalPolicy.mayRemovePublication(authoredByViewer: isOwnStory, platformRole: AuthManager.shared.currentUser?.role),
             isPending: StoryHeaderTime.showsPendingClock(for: currentStory),
-            canToggleComments: toggleComments != nil
+            canToggleComments: toggleComments != nil,
+            offersKernel: storyKernelKeep != nil && !storyKernelRequests.isEmpty
+                && KernelEntryAvailability.offersKeep(kernelAvailable: KernelEntryAvailability.isAvailable(),
+                                                      isRegistered: KernelEntryAvailability.accountIsRegistered)
         )
+    }
+
+    private var storyKernelRequests: [MediaSaveRequest] {
+        currentStory.map { StoryKernelKeep.requests(for: $0, in: currentGroup, viewerId: AuthManager.shared.currentUser?.id) } ?? []
     }
 
     /// « Envoyer » (#21306) : le ⋯ ouvre la vue d'envoi Meeshy, présentée par
@@ -508,6 +523,25 @@ struct StoryHeaderView: View {
             if let story = currentStory, let group = currentGroup {
                 sendButton(story: story, group: group)
             }
+        case .save, .keepInKernel, .imager:
+            savingMenuItem(entry)
+        case .report, .makePrivate, .remove, .delete, .cancelSend, .commentSettings:
+            actingMenuItem(entry)
+        case .close:
+            Button {
+                dismissViewer()
+            } label: {
+                Label(String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
+                      systemImage: FullscreenChromeSymbol.close)
+            }
+        }
+    }
+
+    /// Ce que le lecteur GARDE de la story : l'enregistrer, la garder dans le
+    /// Kernel (#22451), l'imager.
+    @ViewBuilder
+    private func savingMenuItem(_ entry: StoryOptionsMenuEntry) -> some View {
+        switch entry {
         case .save:
             // L'en-tête DEMANDE (#6085) ; `StoryViewerSheets` rend la story
             // habillée — prélude, générique de fin —, puis présente la feuille
@@ -528,15 +562,19 @@ struct StoryHeaderView: View {
                     Label(MessageCardExportMenu.imageLabel, systemImage: MessageCardExportMenu.imageSymbol)
                 }
             }
-        case .report, .makePrivate, .remove, .delete, .cancelSend, .commentSettings:
-            actingMenuItem(entry)
-        case .close:
-            Button {
-                dismissViewer()
-            } label: {
-                Label(String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
-                      systemImage: FullscreenChromeSymbol.close)
+        case .keepInKernel:
+            if let storyKernelKeep {
+                Button {
+                    HapticFeedback.light()
+                    pauseTimer()
+                    storyKernelKeep(storyKernelRequests)
+                } label: {
+                    Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
+                }
             }
+        case .fullscreen, .transcript, .share, .compose, .report, .makePrivate, .remove,
+             .commentSettings, .delete, .cancelSend, .close:
+            EmptyView()
         }
     }
 
@@ -583,7 +621,7 @@ struct StoryHeaderView: View {
             }
         // Exhaustif, sans `default:` : une entrée nouvelle (#11535 a ajouté
         // `.makePrivate`) ne disparaît plus du menu en silence (#11151).
-        case .fullscreen, .transcript, .share, .compose, .save, .imager, .close:
+        case .fullscreen, .transcript, .share, .compose, .save, .keepInKernel, .imager, .close:
             EmptyView()
         }
     }

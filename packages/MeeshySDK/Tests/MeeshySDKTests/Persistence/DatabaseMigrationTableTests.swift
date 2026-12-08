@@ -63,6 +63,7 @@ final class DatabaseMigrationTableTests: XCTestCase {
         "feed_v4_post_audience",
         "feed_v5_post_reach_counters",
         "feed_v6_post_author_ring",
+        "feed_v7_post_story_effects",
     ]
 
     static let searchIdentifiers = [

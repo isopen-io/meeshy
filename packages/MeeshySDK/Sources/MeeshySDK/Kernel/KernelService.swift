@@ -140,7 +140,7 @@ public protocol KernelServiceProviding: Sendable {
     func codeStart(target: String, registrationRequest: String, session: String) async throws -> String
     func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String) async throws -> KernelStatus
     func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
-                    cipherSize: Int, partCount: Int, session: String) async throws -> String
+                    cipherSize: Int, partCount: Int, session: String) async throws -> KernelService.CreatedItem
     func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws
     func commitItem(itemId: String, session: String) async throws
     func items(category: KernelCategory, cursor: String?, session: String) async throws -> KernelService.ItemPage
@@ -332,12 +332,26 @@ public final class KernelService: KernelServiceProviding {
 
     // MARK: Éléments
 
+    /// L'élément que la passerelle tient pour ce `clientItemId` : le dépôt est
+    /// IDEMPOTENT, un nouvel essai retrouve l'élément du premier — déjà validé
+    /// quand seule la réponse s'était perdue.
+    public struct CreatedItem: Sendable, Equatable {
+        public let id: String
+        public let isCommitted: Bool
+
+        public init(id: String, isCommitted: Bool) {
+            self.id = id
+            self.isCommitted = isCommitted
+        }
+    }
+
     public func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
-                           cipherSize: Int, partCount: Int, session: String) async throws -> String {
+                           cipherSize: Int, partCount: Int, session: String) async throws -> CreatedItem {
         struct In: Encodable { let clientItemId: String; let category: KernelCategory; let encryptedManifest: String; let wrappedDek: String; let cipherSize: Int; let partCount: Int }
-        struct Out: Decodable { let id: String }
+        struct Out: Decodable { let id: String; let state: String? }
         let data = try await send(MeEndpoint.kernelItems, method: "POST", json: In(clientItemId: clientItemId, category: category, encryptedManifest: encryptedManifest, wrappedDek: wrappedDek, cipherSize: cipherSize, partCount: partCount), session: session)
-        return try decode(Out.self, data).id
+        let out = try decode(Out.self, data)
+        return CreatedItem(id: out.id, isCommitted: out.state == "COMMITTED")
     }
 
     public func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws {

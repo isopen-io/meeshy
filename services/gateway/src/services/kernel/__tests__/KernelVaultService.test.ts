@@ -295,6 +295,23 @@ describe('KernelVaultService — éléments et destruction', () => {
     await expect(h.service.listItems(USER, s, 'DOCUMENT', null, 10)).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
   });
 
+  it('un nouvel essai après une validation dont la réponse s’est perdue retrouve l’élément VALIDÉ, sans en créer un second', async () => {
+    const h = harness();
+    await h.create('483920');
+    const opened = await h.attempt('483920');
+    if (!opened.ok) throw new Error('open');
+    const s = opened.grant.sessionToken;
+    const first = { clientItemId: 'c-stable', category: 'IMAGE', encryptedManifest: 'm1', wrappedDek: 'd1', cipherSize: 1_000, partCount: 1 };
+    const created = await h.service.createItem(USER, s, first);
+    await h.service.commitItem(USER, s, created.id, async () => true);
+
+    const retry = await h.service.createItem(USER, s, { ...first, encryptedManifest: 'm2', wrappedDek: 'd2' });
+    expect(retry.id).toBe(created.id);
+    expect(retry.state).toBe('COMMITTED');
+    expect(retry.wrappedDek).toBe('d1');
+    expect(h.prisma.kernelItem.rows).toHaveLength(1);
+  });
+
   it('le lien du courriel ne détruit que pour le compte propriétaire, une seule fois', async () => {
     const h = harness();
     await h.create('483920');

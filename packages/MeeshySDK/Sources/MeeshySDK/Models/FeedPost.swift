@@ -122,6 +122,11 @@ public struct FeedPost: Identifiable, Sendable {
     /// domain model (not just the API model) so the post-detail story canvas
     /// survives the `CacheCoordinator.feed` round-trip.
     public var storyEffects: StoryEffects? = nil
+    /// Une scène était servie, mais ce client n'a pas su la lire (schéma plus
+    /// récent, champ malformé) : `storyEffects` vaut alors `nil` sans que la
+    /// publication soit simple. Ce qui exige une preuve de simplicité (le
+    /// Kernel d'un spectateur) lit ce drapeau, jamais la seule absence.
+    public var storyEffectsUndecodable: Bool = false
     /// Legacy voice-note audio URL for story/status posts. `nil` for normal posts.
     public var audioUrl: String? = nil
     /// Lieu attaché au post (picker → `SharedPlace`, persisté gateway-side en
@@ -252,7 +257,7 @@ extension FeedPost: Codable {
         case uniqueViewCount, anonymousUniqueViewCount
         case repost, repostAuthor, isRepostSourceUnavailable, isQuote, media
         case originalLanguage, translations, translatedContent
-        case storyEffects, audioUrl, location, mentions
+        case storyEffects, storyEffectsUndecodable, audioUrl, location, mentions
         case visibility, visibilityUserIds, trackedLinkMap, viewerPoints, authorRing
         case commentsDisabled
     }
@@ -305,8 +310,10 @@ extension FeedPost: Codable {
         // this entry to no effects (miroir de PostModels.swift:290-293).
         do {
             storyEffects = try c.decodeIfPresent(StoryEffects.self, forKey: .storyEffects)
+            storyEffectsUndecodable = (try? c.decodeIfPresent(Bool.self, forKey: .storyEffectsUndecodable)) ?? false
         } catch {
             storyEffects = nil
+            storyEffectsUndecodable = true
         }
         audioUrl = try c.decodeIfPresent(String.self, forKey: .audioUrl)
         location = try c.decodeIfPresent(SharedPlace.self, forKey: .location)
@@ -357,6 +364,7 @@ extension FeedPost: Codable {
         try c.encodeIfPresent(visibility, forKey: .visibility)
         try c.encodeIfPresent(visibilityUserIds, forKey: .visibilityUserIds)
         try c.encodeIfPresent(storyEffects, forKey: .storyEffects)
+        if storyEffectsUndecodable { try c.encode(true, forKey: .storyEffectsUndecodable) }
         try c.encodeIfPresent(audioUrl, forKey: .audioUrl)
         try c.encodeIfPresent(location, forKey: .location)
         try c.encodeIfPresent(mentions, forKey: .mentions)
