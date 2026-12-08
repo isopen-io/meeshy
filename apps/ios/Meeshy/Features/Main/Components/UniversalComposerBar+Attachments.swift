@@ -82,7 +82,8 @@ extension UniversalComposerBar {
                 linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer, onInteraction: { onAnyInteraction?() })),
             gallery: .bar(index: gallery, selection: $drawerSelection),
             files: .bar(offer: offer, model: recentMediaHolder.files, selection: $drawerSelection, onIngest: onIngest, onInteraction: onAnyInteraction),
-            meeshy: .bar(offer: offer, selection: $drawerSelection)
+            meeshy: .bar(offer: offer, selection: $drawerSelection),
+            contacts: .bar(offer: offer, selection: $drawerSelection, isGuest: addPanelSeed.isGuest)
         )
     }
 

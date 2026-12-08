@@ -231,6 +231,8 @@ struct ComposerDrawerSelection: Equatable {
     var filesFilter: ComposerFilesFilter = .recents
     /// La puce de l'onglet Meeshy (#22448).
     var meeshyFilter: MeeshySpaceFilter = .scenes
+    /// La puce de l'onglet Contact (#22494) ; `nil` : la première servie.
+    var contactsFilter: ComposerContactsFilter?
     /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections
     /// ne bouge pas tant que le panneau reste ouvert.
     var recents = ComposerRecentsSnapshot()

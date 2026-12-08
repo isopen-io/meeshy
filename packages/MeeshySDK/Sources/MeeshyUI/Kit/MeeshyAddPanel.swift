@@ -186,12 +186,16 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
 
     // MARK: - En haut : les filtres de l'onglet
 
+    /// Une rangée PAR onglet (`.id(tab)`) : les cellules de puce sont égales sur leur seule apparence,
+    /// donc une rangée partagée gardait le relais de l'onglet précédent pour une puce de même
+    /// identifiant et de même titre — « Contacts » de Contact filtrait Récents (#22494).
     @ViewBuilder
     private var filterRow: some View {
         if let tab = current, let served = filters[tab], !served.chips.isEmpty {
             MeeshyChipRow(served.chips, selection: served.selection, label: served.label, mode: served.mode,
                           layout: .scroll, semantics: .choice, surface: surface, size: .compact,
                           inset: MeeshySpacing.md, onChange: served.onChange)
+                .id(tab)
                 .padding(.vertical, MeeshySpacing.xs)
         }
     }

@@ -122,18 +122,37 @@ nonisolated enum ComposerContactRows {
     }
 }
 
-/// **L'onglet Contact, en ligne** (#22694) : la liste du carnet, un toucher
-/// joint la carte. Sans accès, le sélecteur du système reste à un geste.
+/// **L'onglet Contact, en ligne** (#22694, écran P5 #22494) : la puce du
+/// panneau choisit Récents (les cartes déjà partagées), Amis ou Contacts (le
+/// carnet) ; un toucher joint la carte et le panneau reste ouvert. Amis et
+/// Contacts portent la poignée par lettre. Sans accès au carnet, le sélecteur
+/// du système reste à un geste.
 struct ComposerContactsPage: View {
     let tint: Color
     let onSelect: (CNContact) -> Void
     let onSystemPicker: () -> Void
 
+    @Environment(\.composerContacts) private var panel
+    @Environment(\.colorScheme) private var colorScheme
     @State private var access = ComposerContactsAccess(status: CNContactStore.authorizationStatus(for: .contacts))
     @State private var rows: [ComposerContactRow]?
+    @State private var recentRows: [ComposerContactRow]?
+    @State private var friends: [FriendRequestUser]?
     @State private var gate = ComposerContactPickGate()
 
+    private var filter: ComposerContactsFilter { panel?.filter ?? .contacts }
+
     var body: some View {
+        switch filter {
+        case .friends:
+            friendsList.task { await loadFriends() }
+        case .recents, .contacts:
+            phonebook
+        }
+    }
+
+    @ViewBuilder
+    private var phonebook: some View {
         switch access {
         case .ask:
             block(kind: .empty,
@@ -142,32 +161,87 @@ struct ComposerContactsPage: View {
                 Task { await requestAccess() }
             }
         case .refused:
-            block(kind: .denied,
-                  title: String(localized: "composer.contacts.refused", defaultValue: "L’accès aux contacts est refusé", bundle: .main),
-                  verb: String(localized: "composer.drawer.door.contact", defaultValue: "Choisir un contact", bundle: .main),
-                  action: onSystemPicker)
+            pickerBlock(kind: .denied,
+                        title: String(localized: "composer.contacts.refused", defaultValue: "L’accès aux contacts est refusé", bundle: .main))
+        case .granted where filter == .recents:
+            recentsList.task(id: panel?.recentIds) {
+                recentRows = await ComposerContactRows.rows(ids: panel?.recentIds ?? []) ?? []
+            }
         case .granted:
-            list.task { if rows == nil { rows = await ComposerContactRows.load() } }
+            contactsList.task { if rows == nil { rows = await ComposerContactRows.load() } }
         }
     }
 
     @ViewBuilder
-    private var list: some View {
+    private var contactsList: some View {
         if let rows, rows.isEmpty {
-            block(kind: .empty,
-                  title: String(localized: "composer.contacts.empty", defaultValue: "Aucun contact dans le carnet", bundle: .main),
-                  verb: String(localized: "composer.drawer.door.contact", defaultValue: "Choisir un contact", bundle: .main),
-                  action: onSystemPicker)
+            pickerBlock(kind: .empty,
+                        title: String(localized: "composer.contacts.empty", defaultValue: "Aucun contact dans le carnet", bundle: .main))
         } else {
-            ScrollView(.vertical) {
-                LazyVStack(spacing: 0) {
-                    ForEach(rows ?? []) { row in
-                        ComposerContactRowView(row: row) { pick(row) }
-                    }
+            let shown = rows ?? []
+            indexed(ComposerContactLetters.marks(for: shown.map { (id: $0.id, name: $0.name) })) {
+                ForEach(shown) { row in
+                    ComposerContactRowView(row: row) { pick(row) }.id(row.id)
                 }
-                .padding(.vertical, MeeshySpacing.xs)
             }
         }
+    }
+
+    @ViewBuilder
+    private var recentsList: some View {
+        if let recentRows, recentRows.isEmpty {
+            pickerBlock(kind: .empty,
+                        title: String(localized: "composer.contacts.empty", defaultValue: "Aucun contact dans le carnet", bundle: .main))
+        } else {
+            let shown = recentRows ?? []
+            indexed([]) {
+                ForEach(shown) { row in
+                    ComposerContactRowView(row: row) { pick(row) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var friendsList: some View {
+        if let friends, friends.isEmpty {
+            pickerBlock(kind: .empty,
+                        title: String(localized: "composer.contacts.noFriends", defaultValue: "Aucun ami sur Meeshy pour l’instant", bundle: .main))
+        } else {
+            let shown = friends ?? []
+            let isDark = colorScheme == .dark
+            indexed(ComposerContactLetters.marks(for: shown.map { (id: $0.id, name: $0.shownName) })) {
+                ForEach(shown, id: \.id) { friend in
+                    ComposerFriendRowView(friend: friend, isDark: isDark) { pick(friend) }.id(friend.id)
+                }
+            }
+        }
+    }
+
+    /// La liste, et sa poignée par lettre à droite quand elle a des repères.
+    private func indexed<Content: View>(_ marks: [ComposerContactLetters.Mark],
+                                        @ViewBuilder content: () -> Content) -> some View {
+        let rows = content()
+        return ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: MeeshySpacing.xxs) { rows }
+                    .padding(.vertical, MeeshySpacing.xs)
+                    .padding(.trailing, marks.isEmpty ? 0 : MeeshySpacing.xl)
+            }
+            .overlay(alignment: .trailing) {
+                if !marks.isEmpty {
+                    MeeshyAddPanelScroller(marks: ComposerContactLetters.panelMarks(
+                        marks, label: String(localized: "composer.contacts.marks", defaultValue: "Défiler par lettre", bundle: .main)
+                    ) { proxy.scrollTo($0, anchor: .top) }, tint: tint)
+                    .padding(.vertical, MeeshySpacing.sm)
+                }
+            }
+        }
+    }
+
+    private func loadFriends() async {
+        if friends == nil { friends = await ComposerFriendRows.cached() }
+        friends = await ComposerFriendRows.refreshed()
     }
 
     private func pick(_ row: ComposerContactRow) {
@@ -181,9 +255,24 @@ struct ComposerContactsPage: View {
         }
     }
 
+    private func pick(_ friend: FriendRequestUser) {
+        guard gate.begin(friend.id) else { return }
+        defer { gate.finish() }
+        guard let card = ComposerFriendCard.contact(for: friend) else { return }
+        HapticFeedback.light()
+        onSelect(card)
+        ComposerRecentsUsage.current?.record(.contacts)
+    }
+
     private func requestAccess() async {
         let granted = await ContactSyncService.requestContactsPermission(store: CNContactStore())
         access = granted ? .granted : ComposerContactsAccess(status: CNContactStore.authorizationStatus(for: .contacts))
+    }
+
+    private func pickerBlock(kind: MeeshyStateBlockKind, title: String) -> some View {
+        block(kind: kind, title: title,
+              verb: String(localized: "composer.drawer.door.contact", defaultValue: "Choisir un contact", bundle: .main),
+              action: onSystemPicker)
     }
 
     private func block(kind: MeeshyStateBlockKind, title: String, verb: String, action: @escaping () -> Void) -> some View {
@@ -193,6 +282,47 @@ struct ComposerContactsPage: View {
                              art: .none, tint: tint, announces: false, systemImage: "person.crop.circle")
                 .padding(.vertical, MeeshySpacing.lg)
         }
+    }
+}
+
+/// Un ami : son avatar (contour équipé, présence servie), le nom sous lequel le lecteur le voit, son pseudo.
+private struct ComposerFriendRowView: View {
+    let friend: FriendRequestUser
+    let isDark: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: MeeshySpacing.md) {
+                LivePresence {
+                    MeeshyAvatar(name: friend.shownName, context: .userListItem,
+                                 accentColor: DynamicColorGenerator.colorForName(friend.shownName),
+                                 avatarURL: friend.avatar,
+                                 presenceState: PresenceManager.shared.resolvedState(userId: friend.id, isOnline: friend.isOnline,
+                                                                                     lastActiveAt: friend.lastActiveAt),
+                                 ring: friend.avatarRing, isDark: isDark)
+                }
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(friend.shownName)
+                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text("@\(friend.username)")
+                        .font(MeeshyFont.relative(MeeshyFont.smallSize))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .padding(.vertical, MeeshySpacing.sm)
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(String(localized: "composer.contacts.friendHint", defaultValue: "Joint sa carte Meeshy", bundle: .main))
     }
 }
 
