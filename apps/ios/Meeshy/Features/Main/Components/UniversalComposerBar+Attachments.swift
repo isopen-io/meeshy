@@ -80,7 +80,8 @@ extension UniversalComposerBar {
             recents: .bar(pages: drawerPages, offer: offer, selection: $drawerSelection, sources: .init(media: recentMediaHolder.head, attachedAssetIds: recentAttachedAssetIds,
                 linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer, onInteraction: { onAnyInteraction?() })),
             gallery: .bar(index: gallery, selection: $drawerSelection),
-            files: .bar(offer: offer, model: recentMediaHolder.files, selection: $drawerSelection, onIngest: onIngest, onInteraction: onAnyInteraction)
+            files: .bar(offer: offer, model: recentMediaHolder.files, selection: $drawerSelection, onIngest: onIngest, onInteraction: onAnyInteraction),
+            meeshy: .bar(offer: offer, selection: $drawerSelection)
         )
     }
 

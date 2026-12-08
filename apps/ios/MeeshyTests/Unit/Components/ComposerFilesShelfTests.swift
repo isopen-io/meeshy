@@ -14,7 +14,7 @@ final class ComposerFilesShelfTests: XCTestCase {
                              sender: String = "6a9e11d7c2b84f0193ac55e2", senderName: String? = "Léa",
                              at date: Date = Date(timeIntervalSince1970: 1_796_000_000)) -> ShareableFileAttachment {
         ShareableFileAttachment(attachmentId: id, conversationId: "conv", senderId: sender, senderName: senderName,
-                                name: name, mimeType: mime, fileUrl: "https://gate.test/\(id)", fileSize: 1_000,
+                                name: name, mimeType: mime, fileUrl: "/api/v1/attachments/file/\(id)", fileSize: 1_000,
                                 kind: kind, passedAt: date)
     }
 
@@ -132,6 +132,22 @@ final class ComposerFilesShelfTests: XCTestCase {
         XCTAssertTrue(model.isLoaded)
         let count = await reads.count
         XCTAssertEqual(count, 2)
+    }
+
+    /// Une entrée qui ne mène pas à une origine configurée (fichier local, hôte étranger) n'est jamais listée.
+    @MainActor
+    func test_load_entryOutsideConfiguredOrigins_neverListed() async {
+        let local = ShareableFileAttachment(attachmentId: "x", conversationId: "conv", senderId: "s", senderName: nil,
+                                            name: "base.sqlite", mimeType: "application/octet-stream",
+                                            fileUrl: "file:///var/mobile/Library/meeshy.sqlite", fileSize: 1,
+                                            kind: .document, passedAt: Date(timeIntervalSince1970: 1_796_000_000))
+        let foreign = ShareableFileAttachment(attachmentId: "y", conversationId: "conv", senderId: "s", senderName: nil,
+                                              name: "a.pdf", mimeType: "application/pdf",
+                                              fileUrl: "https://gate.meeshy.me.evil.com/a.pdf", fileSize: 1,
+                                              kind: .document, passedAt: Date(timeIntervalSince1970: 1_796_000_000))
+        let model = ComposerRecentFilesModel { [local, foreign] + Self.all }
+        await model.load()
+        XCTAssertEqual(model.files.map(\.attachmentId), Self.all.map(\.attachmentId))
     }
 
     /// Une pièce que la passerelle ne sert plus quitte la liste, et n'y revient pas à la relecture suivante :

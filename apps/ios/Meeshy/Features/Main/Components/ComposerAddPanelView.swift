@@ -26,6 +26,8 @@ struct ComposerAddPanelWiring {
     var gallery: ComposerGalleryWiring?
     /// Les fichiers déjà passés par Meeshy (écran P3, #22447) ; `nil`, l'onglet Fichiers reste une porte.
     var files: ComposerFilesWiring?
+    /// Les puces de l'onglet Meeshy (écran P4, #22448) ; `nil`, la page garde ses segments.
+    var meeshy: ComposerMeeshyWiring?
 
     /// La grille des médias passe sur la Galerie quand Récents est en sections
     /// et en sert les images (décision 9 de `panneau-d-ajout-vue-finale.md`).
@@ -109,6 +111,9 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         }
         if tabs.contains(.files), let files = wiring.files {
             filters[.files] = fileFilters(files, browse: { wiring.door(.files) })
+        }
+        if tabs.contains(.meeshy), wiring.inline?.page(.meeshy) != nil, let meeshy = wiring.meeshy {
+            filters[.meeshy] = meeshy.filters
         }
         let mediaTab: ComposerDrawerTab = wiring.recents == nil ? .recents : .gallery
         let mediaGridServed = mediaTab == .recents || wiring.galleryIsGrid
@@ -201,6 +206,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         case .inline, .door:
             ComposerDrawerRoutedPage(tab: tab, inline: inline, tint: tint,
                                      onClosePanel: onClosePanel, onDoor: { wiring.door(tab) })
+                .environment(\.composerMeeshyFilter, tab == .meeshy ? wiring.meeshy?.shown : nil)
         }
     }
 

@@ -33,6 +33,8 @@ struct SourcesSheet: View {
     @State private var importingFiles = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.meeshySheetClose) private var hostClose
+    /// La puce de l'onglet Meeshy (#22448) : posée, le panneau porte les filtres et la page ses sections.
+    @Environment(\.composerMeeshyFilter) private var meeshyFilter
 
     private var sources: [Source] {
         KernelEntryAvailability.sources(kernelVerdict, hasClient: kernel.isAvailable)
@@ -45,13 +47,16 @@ struct SourcesSheet: View {
             }
             .feedbackToastOverlay()
             .task { kernelVerdict = await KernelEntryAvailability.resolve(hasClient: kernel.isAvailable) }
+            .task(id: meeshyFilter) { if let meeshyFilter { source = meeshyFilter.source } }
             // Sortir de l'onglet Kernel, de la feuille ou de la page du panneau, c'est sortir du Kernel.
             .adaptiveOnChange(of: source) { previous, _ in if previous == .kernel { kernel.leave() } }
             .onDisappear { kernel.leave() }
     }
 
     @ViewBuilder private var chrome: some View {
-        if inline {
+        if inline, let meeshyFilter {
+            spaceContent(meeshyFilter).frame(maxHeight: .infinity)
+        } else if inline {
             VStack(spacing: 0) {
                 HStack(spacing: MeeshySpacing.sm) {
                     sourcePicker
@@ -99,6 +104,15 @@ struct SourcesSheet: View {
         case .kernel:
             KernelRootView(model: kernel, mode: .pick(exit: KernelExitNotice(), delivery.kernelItem),
                            onLeave: delivery.leaveKernel)
+        }
+    }
+
+    /// L'onglet Meeshy en ligne : les scènes par sections, les conversations cherchées par famille, le Kernel tel quel.
+    @ViewBuilder private func spaceContent(_ filter: MeeshySpaceFilter) -> some View {
+        switch filter.source {
+        case .scenes: MeeshySpaceScenesView(kinds: filter.sceneKinds, onPick: delivery.files, exits: exits)
+        case .conversations: ConversationSourceView(onPick: delivery.files, exits: exits, family: filter, inlineField: true)
+        case .kernel: content
         }
     }
 
@@ -233,7 +247,7 @@ struct SourcesExits {
 }
 
 /// Le bloc d'état d'une origine, dessiné par le kit : chaque sortie nommée a son effet.
-private struct SourcesStateBlock: View {
+struct SourcesStateBlock: View {
     let block: SourcesBlock
     let emptyTitle: String
     let exits: SourcesExits
@@ -269,7 +283,7 @@ private struct SourcesStateBlock: View {
 }
 
 /// La grille des Scènes en attente : la silhouette des tuiles qui arrivent.
-private struct SourcesSkeletonGrid: View {
+struct SourcesSkeletonGrid: View {
     static let columns = [GridItem(.adaptive(minimum: 104), spacing: 2)]
 
     var body: some View {
@@ -285,7 +299,7 @@ private struct SourcesSkeletonGrid: View {
 }
 
 /// La liste des fichiers cherchés en attente.
-private struct SourcesSkeletonRows: View {
+struct SourcesSkeletonRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             ForEach(0..<6, id: \.self) { _ in MeeshySkeleton(shape: .line(widthRatio: 0.7)) }
@@ -335,7 +349,7 @@ nonisolated enum SourceFiles {
     /// `progress` reçoit la part reçue sur l'acteur principal, seulement quand la taille est annoncée.
     static func download(_ urlString: String, name: String,
                          progress: @escaping @MainActor @Sendable (Double) -> Void = { _ in }) async -> URL? {
-        guard let remote = MeeshyConfig.resolveMediaURL(urlString) else { return nil }
+        guard let remote = MeeshyDownloadOrigin.url(for: urlString) else { return nil }
         var request = URLRequest(url: remote)
         if let token = APIClient.shared.currentTokens().auth { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         // Téléchargé vers un fichier, jamais rapatrié entier en mémoire (#9863).
@@ -446,7 +460,7 @@ enum SourcesJoining {
 }
 
 /// La part reçue d'un média en téléchargement, posée sur sa tuile : l'anneau du kit, nommé, inactif au toucher.
-private struct SourcesJoinProgress: View {
+struct SourcesJoinProgress: View {
     let fraction: Double?
 
     var body: some View {
@@ -539,6 +553,10 @@ private struct SceneTile: View {
 struct ConversationSourceView: View {
     let onPick: ([URL]) -> Void
     let exits: SourcesExits
+    /// La famille de médias gardée (puces Médias, Audios, Documents de l'onglet Meeshy).
+    var family: MeeshySpaceFilter = .conversations
+    /// En ligne, `.searchable` n'a pas de barre de navigation où se poser : la page porte son champ.
+    var inlineField = false
     @State private var query = ""
     @State private var phase: SourcesPhase<Item> = .loaded([])
     /// La requête à laquelle répondent les médias servis.
@@ -561,7 +579,27 @@ struct ConversationSourceView: View {
         var fileAddress: String { AttachmentsEndpoint.byAttachmentId(attachmentId: id).path }
     }
 
+    private var shownPhase: SourcesPhase<Item> {
+        guard case .loaded(let items) = phase else { return phase }
+        return .loaded(items.filter { family.admits(mimeType: $0.mimeType) })
+    }
+
     var body: some View {
+        VStack(spacing: 0) {
+            if inlineField {
+                ContactsSearchField(placeholder: String(localized: "meeshySpace.search", defaultValue: "Chercher dans mes médias", bundle: .main),
+                                    query: $query)
+                    .padding(.horizontal, MeeshySpacing.md)
+                    .padding(.vertical, MeeshySpacing.xs)
+            }
+            results
+        }
+        .modifier(SourcesSearchable(query: $query, isOn: !inlineField))
+        .task(id: query) { await search(debounced: true) }
+    }
+
+    @ViewBuilder private var results: some View {
+        let phase = shownPhase
         Group {
             switch SourcesBlockPlan.resolve(phase: phase, query: query) {
             case .skeleton:
@@ -586,8 +624,6 @@ struct ConversationSourceView: View {
                 }
             }
         }
-        .searchable(text: $query)
-        .task(id: query) { await search(debounced: true) }
     }
 
     private func pick(_ item: Item) async {
@@ -608,5 +644,15 @@ struct ConversationSourceView: View {
         }), q == query.trimmingCharacters(in: .whitespaces) else { return }
         phase = next
         if case .loaded = next { servedQuery = q }
+    }
+}
+
+/// `.searchable` seulement là où une barre de navigation l'accueille.
+private struct SourcesSearchable: ViewModifier {
+    @Binding var query: String
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn { content.searchable(text: $query) } else { content }
     }
 }

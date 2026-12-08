@@ -49,7 +49,7 @@ final class ComposerRecentFilesModel: ObservableObject {
 
     func load() async {
         let fresh = await read()
-        files = fresh.filter { !gone.contains($0.attachmentId) }
+        files = fresh.filter { !gone.contains($0.attachmentId) && MeeshyDownloadOrigin.url(for: $0.fileUrl) != nil }
         isLoaded = true
     }
 
@@ -177,7 +177,7 @@ nonisolated enum ComposerFileCopier {
             return destination
         }
         let address = try await ComposerFileAddress.resolve(file, ask: ask)
-        guard let remote = MeeshyConfig.resolveMediaURL(address) else { throw URLError(.badURL) }
+        guard let remote = MeeshyDownloadOrigin.url(for: address) else { throw URLError(.badURL) }
         let (downloaded, response) = try await URLSession.shared.download(from: remote)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw ComposerFileAddress.goneStatuses.contains(http.statusCode) ? ComposerFilePickFailure.gone : ComposerFilePickFailure.unreachable
