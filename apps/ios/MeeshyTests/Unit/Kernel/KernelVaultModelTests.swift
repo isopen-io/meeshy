@@ -94,6 +94,46 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(revoked, ["session-1"])
     }
 
+    // MARK: - K2 · les récents ne déchiffrent pas le coffre
+
+    func test_recentEntries_onePagePerFolder_onlyTheFourNewestOpened_entriesUntouched() async throws {
+        let thumbnails = KernelThumbnailCache()
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(thumbnails: thumbnails, categoryKey: ck)
+        let rows = try (1...6).map { try Self.sealedRow(id: "p\($0)", categoryKey: ck, createdAt: "2026-12-0\($0)T10:00:00.000Z") }
+            + [try Self.sealedRow(id: "doc", categoryKey: ck, category: .document, createdAt: "2026-12-08T10:00:00.000Z")]
+        await service.serve(rows: rows)
+        await service.serveEndlessPages()
+
+        let recents = await model.recentEntries()
+
+        XCTAssertEqual(recents.map(\.id), ["doc", "p6", "p5", "p4"])
+        XCTAssertEqual(recents.first?.manifest.name, "secret-doc.jpg")
+        let requests = await service.itemRequests
+        XCTAssertEqual(requests.count, KernelCategory.allCases.count)
+        XCTAssertTrue(requests.allSatisfy { $0.cursor == nil })
+        XCTAssertNotNil(thumbnails.image(for: "p6"))
+        XCTAssertNil(thumbnails.image(for: "p3"))
+        XCTAssertTrue(model.entries.isEmpty)
+    }
+
+    func test_recentEntries_leaveDuringTheFetch_handsNothingBack() async throws {
+        let thumbnails = KernelThumbnailCache()
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(thumbnails: thumbnails, categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck)])
+        await service.hold(.items)
+
+        let listing = Task { await model.recentEntries() }
+        await service.untilWaiting(at: .items)
+        await model.leave().value
+        await service.release(.items)
+
+        let recents = await listing.value
+        XCTAssertTrue(recents.isEmpty)
+        XCTAssertNil(thumbnails.image(for: "photo"))
+    }
+
     // MARK: - Une opération en vol ne repeuple pas un Kernel quitté
 
     func test_leave_duringAListingInFlight_keepsNoDecryptedNameNorThumbnail() async throws {
@@ -409,15 +449,16 @@ final class KernelVaultModelTests: XCTestCase {
     }
 
     /// Une ligne scellée comme le serveur la rend : manifeste et vignette chiffrés sous la clé de catégorie.
-    static func sealedRow(id: String, categoryKey: SymmetricKey) throws -> KernelItemRow {
+    static func sealedRow(id: String, categoryKey: SymmetricKey, category: KernelCategory = .image,
+                          createdAt: String = "2026-12-07T10:00:00.000Z") throws -> KernelItemRow {
         let dek = KernelCrypto.randomKey()
         let thumbnail = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { _ in }
         let manifest = KernelManifest(name: "secret-\(id).jpg", mimeType: "image/jpeg", plainSize: 10, thumbnail: thumbnail)
         let wrappedDek = try KernelCrypto.wrapItemKey(dek, categoryKey: categoryKey, clientItemId: "c-\(id)")
         let sealed = try KernelCrypto.sealManifest(manifest, dek: dek)
         let json = """
-        {"id":"\(id)","clientItemId":"c-\(id)","category":"IMAGE","cipherSize":64,"partCount":1,
-         "encryptedManifest":"\(sealed)","wrappedDek":"\(wrappedDek)","createdAt":"2026-12-07T10:00:00.000Z"}
+        {"id":"\(id)","clientItemId":"c-\(id)","category":"\(category.rawValue)","cipherSize":64,"partCount":1,
+         "encryptedManifest":"\(sealed)","wrappedDek":"\(wrappedDek)","createdAt":"\(createdAt)"}
         """
         return try decoder.decode(KernelItemRow.self, from: Data(json.utf8))
     }
@@ -598,9 +639,15 @@ actor MockKernelService: KernelServiceProviding {
             throw URLError(.timedOut)
         }
     }
+    /// Chaque page demandée, et une passerelle qui annonce toujours une page suivante.
+    private(set) var itemRequests: [(category: KernelCategory, cursor: String?)] = []
+    private var endlessPages = false
+    func serveEndlessPages() { endlessPages = true }
+
     func items(category: KernelCategory, cursor: String?, session: String) async throws -> KernelService.ItemPage {
+        itemRequests.append((category, cursor))
         await pass(.items)
-        return KernelService.ItemPage(items: rows.filter { $0.category == category }, nextCursor: nil)
+        return KernelService.ItemPage(items: rows.filter { $0.category == category }, nextCursor: endlessPages ? "more" : nil)
     }
     func downloadPart(itemId: String, index: Int, session: String) async throws -> Data {
         await pass(.downloadPart)

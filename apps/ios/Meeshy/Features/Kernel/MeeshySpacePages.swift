@@ -63,6 +63,25 @@ extension EnvironmentValues {
     }
 }
 
+/// **Ce que le panneau répond à ses pages** (#22448, #22450) : un champ qui prend le clavier
+/// le rapetisse, une page qui a besoin de place (le pavé du Kernel, K1) le monte — jamais ne le baisse.
+/// Un seul site pour les deux clés, hors du type de la barre.
+struct ComposerPanelPageRequests: ViewModifier {
+    @Binding var fieldFocused: Bool
+    @Binding var detent: ComposerPanelDetent
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.composerPanelFieldFocus) { focused in
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { fieldFocused = focused }
+            }
+            .environment(\.composerPanelNeeds) { needed in
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { detent = detent.raised(to: needed) }
+            }
+    }
+}
+
 /// **Ce que l'hôte sert de l'onglet Meeshy** (#22448) : les puces servies et celle qu'on a touchée.
 struct ComposerMeeshyWiring {
     var filter: MeeshySpaceFilter

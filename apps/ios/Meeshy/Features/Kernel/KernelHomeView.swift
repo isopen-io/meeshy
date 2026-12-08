@@ -5,9 +5,9 @@ import SwiftUI
 /// K2 / N7 — le Kernel ouvert (#22450, planche `Meeshy-Kernel.dc.html`) : les
 /// puces Tout · Images · Vidéos · Documents · Musique · Réglages, les quatre
 /// dossiers et leur compte, la rangée « Récents », « Ajouter au Kernel » et
-/// « Sortir ». Aucun cadenas. Un dossier s'ouvre EN PLACE, sous les mêmes
-/// puces : la vue tient dans la page du panneau (sans pile de navigation)
-/// comme dans la feuille de Réglages › Sécurité.
+/// « Sortir ». Aucun cadenas. Un dossier s'ouvre EN PLACE sous son en-tête
+/// « Kernel » (retour) + son nom (K3) : la vue tient dans la page du panneau
+/// (sans pile de navigation) comme dans la feuille de Réglages › Sécurité.
 struct KernelHomeView: View {
     @ObservedObject var model: KernelVaultModel
     var mode: KernelRootView.Mode = .browse
@@ -16,51 +16,95 @@ struct KernelHomeView: View {
     @State private var settings = false
     @State private var opened: KernelCategory?
     @State private var viewing: KernelEntry?
+    @State private var leaving: KernelEntry?
+    @State private var recents: [KernelEntry] = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: MeeshySpacing.sm) {
-            chips
-            Group {
-                if let opened {
-                    KernelFolderPage(model: model, category: opened, mode: mode, onBack: { self.opened = nil })
-                } else {
-                    home
+        Group {
+            if let opened {
+                VStack(spacing: MeeshySpacing.sm) {
+                    folderHeader(opened)
+                    KernelFolderPage(model: model, category: opened, mode: mode, onBack: { open(nil) })
+                }
+            } else {
+                VStack(spacing: MeeshySpacing.sm) {
+                    chips
+                    home.frame(maxHeight: .infinity)
                 }
             }
-            .frame(maxHeight: .infinity)
         }
+        .frame(maxHeight: .infinity)
         .navigationTitle(String(localized: "kernel.title", defaultValue: "My Kernel"))
         .sheet(isPresented: $adding) { KernelAddView(model: model) }
         .sheet(isPresented: $settings) { NavigationStack { KernelSettingsView(model: model) } }
         .sheet(item: $viewing) { KernelViewerView(model: model, entry: $0) }
+        .modifier(KernelPickExit(model: model, mode: mode, leaving: $leaving))
     }
 
+    private func open(_ category: KernelCategory?) {
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { opened = category }
+    }
+
+    /// K3 — « Kernel » ramène à l'accueil, le nom du dossier est l'en-tête que VoiceOver annonce.
+    private func folderHeader(_ category: KernelCategory) -> some View {
+        HStack {
+            Button { open(nil) } label: {
+                Label(KernelHomeCopy.back, systemImage: "chevron.backward")
+                    .frame(minHeight: MeeshyControlSize.tapTarget)
+            }
+            Spacer(minLength: 0)
+        }
+        .overlay { Text(KernelCategoryLabel.title(category)).font(.headline).accessibilityAddTraits(.isHeader) }
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.top, MeeshySpacing.sm)
+    }
+
+    /// Les puces qui filtrent défilent ; « Réglages » reste épinglée au bout.
     private var chips: some View {
-        MeeshyChipRow(
-            KernelHomeChip.ordered.map(chip),
-            selection: [KernelHomeChip.selected(opened: opened)],
-            label: KernelHomeCopy.chips,
-            surface: .theme,
-            size: .compact,
-            inset: MeeshySpacing.lg,
-            onChange: { _, tapped in
-                meeshyWithMotion(.morph, reduceMotion: reduceMotion) { opened = tapped.opens }
-            },
-            onAction: { _ in settings = true }
-        )
+        HStack(spacing: MeeshySpacing.xsPlus) {
+            MeeshyChipRow(
+                KernelHomeChip.scrolling.map(chip),
+                selection: [KernelHomeChip.selected(opened: opened)],
+                label: KernelHomeCopy.chips,
+                surface: .theme,
+                size: .compact,
+                inset: MeeshySpacing.lg,
+                onChange: { _, tapped in open(tapped.opens) }
+            )
+            MeeshyChipRow(
+                KernelHomeChip.pinned.map(chip),
+                selection: [],
+                label: KernelHomeCopy.settings,
+                mode: .actions,
+                layout: .equal,
+                surface: .theme,
+                size: .compact,
+                onChange: { _, _ in },
+                onAction: { _ in settings = true }
+            )
+            .fixedSize()
+            .padding(.trailing, MeeshySpacing.lg)
+        }
         .padding(.top, MeeshySpacing.sm)
     }
 
     private func chip(_ chip: KernelHomeChip) -> MeeshyChip<KernelHomeChip> {
+        let title: String
         switch chip {
-        case .all: return MeeshyChip(id: chip, title: KernelHomeCopy.all)
-        case .category(let category): return MeeshyChip(id: chip, title: KernelCategoryLabel.title(category))
-        case .settings: return MeeshyChip(id: chip, title: KernelHomeCopy.settings, kind: .action)
+        case .all: title = KernelHomeCopy.all
+        case .category(let category): title = KernelCategoryLabel.title(category)
+        case .settings: title = KernelHomeCopy.settings
         }
+        return MeeshyChip(id: chip, title: title, kind: chip.isAction ? .action : .choice)
     }
 
-    private var recents: [KernelEntry] { KernelRecents.latest(model.entries, readable: model.isReadable) }
+    /// Ce qui change les récents : un compte, un dossier qui devient lisible ou change de code.
+    private var recentsKey: String {
+        KernelCategory.allCases
+            .map { "\(model.count(of: $0)).\(model.isReadable($0)).\(model.mode(of: $0))" }
+            .joined(separator: "|")
+    }
 
     private var home: some View {
         VStack(spacing: MeeshySpacing.md) {
@@ -68,7 +112,7 @@ struct KernelHomeView: View {
                 VStack(alignment: .leading, spacing: MeeshySpacing.md) {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: MeeshySpacing.sm), GridItem(.flexible())], spacing: MeeshySpacing.sm) {
                         ForEach(KernelCategory.allCases) { category in
-                            Button { meeshyWithMotion(.morph, reduceMotion: reduceMotion) { opened = category } } label: {
+                            Button { open(category) } label: {
                                 KernelFolderCard(category: category, count: model.count(of: category))
                             }
                             .buttonStyle(.plain)
@@ -85,8 +129,7 @@ struct KernelHomeView: View {
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.bottom, MeeshySpacing.sm)
         }
-        // Les récents : seuls les dossiers déjà lisibles (hérités du code du Kernel) se lisent.
-        .task { await loadReadableFolders() }
+        .task(id: recentsKey) { recents = await model.recentEntries() }
     }
 
     private var recentsRow: some View {
@@ -110,19 +153,50 @@ struct KernelHomeView: View {
         }
     }
 
-    /// Parcourir : la visionneuse. Choisir : le dossier, où vit l'avertissement de sortie.
+    /// Parcourir : la visionneuse. Choisir : l'avertissement de sortie (S7), sans détour par le dossier.
     private func touch(_ entry: KernelEntry) {
-        if case .pick = mode { opened = entry.row.category } else { viewing = entry }
+        if case .pick = mode { leaving = entry } else { viewing = entry }
+    }
+}
+
+/// S7 — choisir un élément du Kernel pour la composition passe par
+/// l'avertissement de sortie : « Envoyer une copie », puis l'élément part,
+/// déchiffré en mémoire. Un seul site pour les récents et les dossiers.
+struct KernelPickExit: ViewModifier {
+    @ObservedObject var model: KernelVaultModel
+    let mode: KernelRootView.Mode
+    @Binding var leaving: KernelEntry?
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(exitNotice?.title ?? "",
+                                   isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
+                                   titleVisibility: .visible) {
+            Button(String(localized: "kernel.leave.confirm", defaultValue: "Envoyer une copie")) { pick() }
+        } message: {
+            Text(exitNotice?.body ?? "")
+        }
     }
 
-    private func loadReadableFolders() async {
-        for category in KernelCategory.allCases where model.isReadable(category) && model.entries[category] == nil {
-            await model.loadEntries(category)
+    private var exitNotice: KernelExitNotice? {
+        guard case .pick(let exit, _) = mode else { return nil }
+        return exit
+    }
+
+    private func pick() {
+        guard let entry = leaving, case .pick(_, let onPick) = mode else { return }
+        leaving = nil
+        Task {
+            do {
+                let data = try await model.content(of: entry)
+                onPick(KernelPickedItem(data: data, name: entry.manifest.name, mimeType: entry.manifest.mimeType))
+            } catch {
+                model.handle(error)
+            }
         }
     }
 }
 
-/// K3 — un dossier ouvert sous les puces ; un dossier à code propre porte, à
+/// K3 — un dossier ouvert sous son en-tête ; un dossier à code propre porte, à
 /// son pied, la règle de verrouillage en quatre lignes.
 struct KernelFolderPage: View {
     @ObservedObject var model: KernelVaultModel
@@ -189,6 +263,7 @@ struct KernelFolderCard: View {
 
 enum KernelHomeCopy {
     static var exit: String { String(localized: "kernel.home.exit", defaultValue: "Sortir") }
+    static var back: String { String(localized: "kernel.home.back", defaultValue: "Kernel") }
     static var all: String { String(localized: "kernel.home.all", defaultValue: "Tout") }
     static var settings: String { String(localized: "kernel.home.settings", defaultValue: "Réglages") }
     static var chips: String { String(localized: "kernel.home.chips", defaultValue: "Dossiers du Kernel") }
@@ -233,13 +308,7 @@ struct KernelCategoryView: View {
         .onDisappear { model.categoryLeft(category) }
         .sheet(item: $viewing) { KernelViewerView(model: model, entry: $0) }
         .sheet(isPresented: $adding, onDismiss: { Task { await model.loadEntries(category) } }) { KernelAddView(model: model) }
-        .confirmationDialog(exitNotice?.title ?? "",
-                            isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
-                            titleVisibility: .visible) {
-            Button(String(localized: "kernel.leave.confirm", defaultValue: "Envoyer une copie")) { pick() }
-        } message: {
-            Text(exitNotice?.body ?? "")
-        }
+        .modifier(KernelPickExit(model: model, mode: mode, leaving: $leaving))
     }
 
     private var grid: some View {
@@ -276,23 +345,6 @@ struct KernelCategoryView: View {
         if case .pick = mode { leaving = entry } else { viewing = entry }
     }
 
-    private var exitNotice: KernelExitNotice? {
-        guard case .pick(let exit, _) = mode else { return nil }
-        return exit
-    }
-
-    private func pick() {
-        guard let entry = leaving, case .pick(_, let onPick) = mode else { return }
-        leaving = nil
-        Task {
-            do {
-                let data = try await model.content(of: entry)
-                onPick(KernelPickedItem(data: data, name: entry.manifest.name, mimeType: entry.manifest.mimeType))
-            } catch {
-                model.handle(error)
-            }
-        }
-    }
 }
 
 /// K59 — tuile d'un élément scellé : vignette déchiffrée en mémoire, jamais sur disque.

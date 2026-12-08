@@ -47,6 +47,13 @@ struct KernelIncoming: Identifiable {
     var source: String?
 }
 
+/// Un récent ouvert hors du fil principal : sa ligne, son manifeste, sa vignette décodée.
+nonisolated struct KernelOpenedRecent: Sendable {
+    let row: KernelItemRow
+    let manifest: KernelManifest
+    let image: UIImage?
+}
+
 extension KernelVaultModel {
 
     // MARK: - Lister (N8)
@@ -74,6 +81,43 @@ extension KernelVaultModel {
         } catch {
             guard epoch == startedAt else { return }
             handle(error)
+        }
+    }
+
+    // MARK: - Récents (K2)
+
+    /// K2 — les derniers éléments gardés. UNE page par dossier (la passerelle
+    /// sert les plus récents d'abord), et seuls les `limit` retenus sont
+    /// déchiffrés et décodés, hors du fil principal. Rien n'est écrit dans
+    /// `entries` : ouvrir un dossier le liste en entier, comme avant.
+    func recentEntries(limit: Int = KernelRecents.limit) async -> [KernelEntry] {
+        let startedAt = epoch
+        do {
+            let token = try session()
+            var rows: [KernelItemRow] = []
+            for category in KernelRecents.folders(readable: { isReadable($0) }, mode: { mode(of: $0) }) {
+                rows += try await service.items(category: category, cursor: nil, session: token).items
+                guard epoch == startedAt else { return [] }
+            }
+            let chosen = KernelRecents.latest(rows, limit: limit)
+            var keys: [KernelCategory: SymmetricKey] = [:]
+            for category in Set(chosen.map(\.category)) { keys[category] = try key(for: category) }
+            let opened = await Self.openRecents(chosen, keys: keys)
+            guard epoch == startedAt else { return [] }
+            opened.forEach { if let image = $0.image { thumbnails.store(image, for: $0.row.id) } }
+            return opened.map { KernelEntry(id: $0.row.id, row: $0.row, manifest: $0.manifest) }
+        } catch {
+            guard epoch == startedAt else { return [] }
+            handle(error)
+            return []
+        }
+    }
+
+    @concurrent nonisolated private static func openRecents(_ rows: [KernelItemRow],
+                                                            keys: [KernelCategory: SymmetricKey]) async -> [KernelOpenedRecent] {
+        rows.compactMap { row in
+            guard let key = keys[row.category], let manifest = try? manifest(of: row, categoryKey: key) else { return nil }
+            return KernelOpenedRecent(row: row, manifest: manifest, image: manifest.thumbnail.flatMap(UIImage.init(data:)))
         }
     }
 

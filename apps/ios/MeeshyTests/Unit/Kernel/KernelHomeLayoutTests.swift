@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Meeshy
 import MeeshySDK
@@ -16,6 +17,53 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertEqual(ComposerPanelDetent.large.raised(to: .medium), .large)
     }
 
+    /// Le câblage entier : le pavé apparaît DANS une page du panneau, la page le demande, le panneau monte.
+    func test_unlockPad_mountedUnderThePanelRequests_raisesThePanelToLarge() throws {
+        let model = KernelVaultModel(service: MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3)),
+                                     opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+        let recorder = DetentRecorder()
+        render(PanelHarness(model: model, recorder: recorder))
+
+        XCTAssertEqual(recorder.detents.last, .large)
+    }
+
+    private final class DetentRecorder {
+        var detents: [ComposerPanelDetent] = []
+    }
+
+    private struct PanelHarness: View {
+        let model: KernelVaultModel
+        let recorder: DetentRecorder
+        @State private var detent = ComposerPanelDetent.compact
+        @State private var fieldFocused = false
+
+        var body: some View {
+            KernelUnlockView(model: model, info: model.lockInfo, onCancel: {})
+                .modifier(ComposerPanelPageRequests(fieldFocused: $fieldFocused, detent: $detent, reduceMotion: true))
+                .adaptiveOnChange(of: detent) { _, value in recorder.detents.append(value) }
+        }
+    }
+
+    private var window: UIWindow?
+
+    private func render(_ view: some View) {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = UIHostingController(rootView: view)
+        window.makeKeyAndVisible()
+        self.window = window
+        for _ in 0..<8 {
+            window.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+    }
+
+    override func tearDown() async throws {
+        window?.rootViewController = nil
+        window?.isHidden = true
+        window = nil
+        try await super.tearDown()
+    }
+
     func test_unlockTitle_planche_tonKernel_whateverTheDeviceLanguage() throws {
         let french = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj").flatMap(Bundle.init(path:)))
         XCTAssertEqual(french.localizedString(forKey: "kernel.unlock.title", value: nil, table: nil), "Ton Kernel")
@@ -29,10 +77,15 @@ final class KernelHomeLayoutTests: XCTestCase {
                                                .category(.document), .category(.audio), .settings])
     }
 
-    func test_selection_settingsIsAnAction_neverTheSelectedChip() {
+    func test_selection_homeIsAll_anOpenedFolderIsItsChip() {
         XCTAssertEqual(KernelHomeChip.selected(opened: nil), .all)
         XCTAssertEqual(KernelHomeChip.selected(opened: .document), .category(.document))
-        XCTAssertFalse(KernelHomeChip.ordered.contains { $0 == .settings && $0.isFilter })
+    }
+
+    func test_settings_pinnedOutOfTheScroll_theOnlyAction() {
+        XCTAssertEqual(KernelHomeChip.pinned, [.settings])
+        XCTAssertFalse(KernelHomeChip.scrolling.contains(.settings))
+        XCTAssertEqual(KernelHomeChip.ordered.filter(\.isAction), [.settings])
     }
 
     func test_opened_tappingAFolderChipOpensIt_tappingAllComesBackHome() {
@@ -43,30 +96,27 @@ final class KernelHomeLayoutTests: XCTestCase {
     // MARK: - K2 · les récents
 
     func test_recents_newestFirst_capToFour() throws {
-        let entries: [KernelCategory: [KernelEntry]] = [
-            .image: [try Self.entry("a", .image, "2026-12-01"), try Self.entry("b", .image, "2026-12-05")],
-            .video: [try Self.entry("c", .video, "2026-12-03"), try Self.entry("d", .video, "2026-12-06")],
-            .document: [try Self.entry("e", .document, "2026-12-04")]
-        ]
+        let rows = try [Self.row("a", .image, "2026-12-01"), Self.row("b", .image, "2026-12-05"),
+                        Self.row("c", .video, "2026-12-03"), Self.row("d", .video, "2026-12-06"),
+                        Self.row("e", .document, "2026-12-04")]
 
-        let recents = KernelRecents.latest(entries, readable: { _ in true })
-
-        XCTAssertEqual(recents.map(\.id), ["d", "b", "e", "c"])
+        XCTAssertEqual(KernelRecents.latest(rows).map(\.id), ["d", "b", "e", "c"])
     }
 
-    func test_recents_aFolderStillUnderItsOwnCode_showsNothing() throws {
-        let entries: [KernelCategory: [KernelEntry]] = [
-            .image: [try Self.entry("a", .image, "2026-12-01")],
-            .document: [try Self.entry("secret", .document, "2026-12-07")]
-        ]
+    func test_recents_aFolderWithItsOwnCode_neverFeedsThem_evenDuringItsMinute() {
+        let folders = KernelRecents.folders(readable: { _ in true }, mode: { $0 == .document ? .ownCode : .inherited })
 
-        let recents = KernelRecents.latest(entries, readable: { $0 != .document })
+        XCTAssertEqual(folders, [.image, .video, .audio])
+    }
 
-        XCTAssertEqual(recents.map(\.id), ["a"])
+    func test_recents_aFolderNotReadable_neverFeedsThem() {
+        let folders = KernelRecents.folders(readable: { $0 == .image }, mode: { _ in .inherited })
+
+        XCTAssertEqual(folders, [.image])
     }
 
     func test_recents_emptyVault_noRow() {
-        XCTAssertTrue(KernelRecents.latest([:], readable: { _ in true }).isEmpty)
+        XCTAssertTrue(KernelRecents.latest([]).isEmpty)
     }
 
     // MARK: - K3 · la règle de verrouillage
@@ -85,12 +135,11 @@ final class KernelHomeLayoutTests: XCTestCase {
 
     private static let decoder = MeeshyCoders.decoder(.api)
 
-    static func entry(_ id: String, _ category: KernelCategory, _ day: String) throws -> KernelEntry {
+    static func row(_ id: String, _ category: KernelCategory, _ day: String) throws -> KernelItemRow {
         let json = """
         {"id":"\(id)","clientItemId":"c-\(id)","category":"\(category.rawValue)","cipherSize":64,"partCount":1,
          "encryptedManifest":"x","wrappedDek":"y","createdAt":"\(day)T10:00:00.000Z"}
         """
-        let row = try decoder.decode(KernelItemRow.self, from: Data(json.utf8))
-        return KernelEntry(id: id, row: row, manifest: KernelManifest(name: "\(id)", mimeType: "image/jpeg", plainSize: 10))
+        return try decoder.decode(KernelItemRow.self, from: Data(json.utf8))
     }
 }
