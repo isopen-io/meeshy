@@ -265,9 +265,28 @@ final class KernelKeepSceneTests: XCTestCase {
         XCTAssertEqual(toast.actionLabel, KernelKeepCopy.open)
     }
 
-    func test_sourcesToasts_inlineInThePanel_leaveThemToTheRoot_onceOnScreen() {
-        XCTAssertFalse(SourcesSheet.hostsItsOwnToasts(inline: true), "la racine montre déjà le toast : un seul « Gardé dans … »")
-        XCTAssertTrue(SourcesSheet.hostsItsOwnToasts(inline: false), "en feuille, la racine est dessous")
+    /// La feuille modale « Sources » est retirée (#22456, écran F) : l'espace
+    /// Meeshy vit en ligne dans le panneau, la racine y montre seule ses toasts
+    /// (un seul « Gardé dans … »), et aucun hôte ne la présente plus.
+    func test_sourcesSheet_isRetired_noModalPresentationAndNoOwnToastHost() throws {
+        let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Meeshy/Features")
+        func read(_ path: String) throws -> String {
+            try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
+        }
+        let space = try read("Kernel/SourcesSheet.swift")
+        XCTAssertFalse(space.contains("NavigationStack"), "l'espace Meeshy n'a plus de barre de feuille")
+        XCTAssertFalse(space.contains("feedbackToastOverlay"), "la racine montre déjà le toast")
+        XCTAssertFalse(space.contains("var inline"), "un seul montage : en ligne")
+        for host in ["Main/Views/ConversationLayers/ConversationComposerLayers.swift",
+                     "Main/Views/ConversationView+Composer.swift",
+                     "Main/Views/ConversationComposerState.swift",
+                     "Main/Components/UniversalComposerBar.swift",
+                     "Main/Components/UniversalComposerBar+Attachments.swift"] {
+            let source = try read(host)
+            XCTAssertFalse(source.contains("showSourcesSheet"), "\(host) présente encore la feuille Sources")
+            XCTAssertFalse(source.contains("onSourcesRequest"), "\(host) câble encore la porte Sources")
+        }
     }
 
     // MARK: - « Ouvrir » suit la scène de SA fenêtre, jamais l'application

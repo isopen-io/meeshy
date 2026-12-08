@@ -3,11 +3,13 @@ import MeeshyUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// S2 — la feuille « Sources » : une sélection, trois origines.
+/// L'espace Meeshy de l'onglet Meeshy du panneau d'ajout : trois origines.
 /// Scènes (mes stories, réels, publications), Conversations, Kernel. La pellicule a
-/// sa porte dans le (+) : la feuille ne la redouble pas (#22001).
-/// Chaque choix arrive à l'hôte sous forme de fichiers temporaires prêts à
-/// joindre ; l'hôte les fait passer par son pipeline habituel.
+/// sa porte dans le (+) : l'espace ne la redouble pas (#22001).
+/// Il n'est monté qu'EN LIGNE, sans barre de navigation : l'ancienne feuille
+/// modale « Sources » est retirée (#22456, écran F) ; « Parcourir… » reste la
+/// seule feuille du système. Chaque choix arrive à l'hôte sous forme de fichiers
+/// temporaires prêts à joindre ; l'hôte les fait passer par son pipeline habituel.
 struct SourcesSheet: View {
     enum Source: String, CaseIterable, Identifiable {
         case scenes, conversations, kernel
@@ -24,15 +26,10 @@ struct SourcesSheet: View {
     let onPick: ([URL]) -> Void
     /// Un élément du Kernel part EN MÉMOIRE : rien n'est écrit en clair ici.
     let onKernelPick: (KernelPickedItem) -> Void
-    /// Monté EN LIGNE dans l'onglet Meeshy du panneau d'ajout (#22694) : sans
-    /// barre de navigation ; « Parcourir… » reste la seule feuille du système.
-    var inline = false
     @StateObject private var kernel = KernelVaultModel()
     @State private var source: Source = .scenes
     @State private var kernelVerdict = GatewayCapabilityMemory.shared.verdict(.kernel)
     @State private var importingFiles = false
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.meeshySheetClose) private var hostClose
     /// La puce de l'onglet Meeshy (#22448) : posée, le panneau porte les filtres et la page ses sections.
     @Environment(\.composerMeeshyFilter) private var meeshyFilter
 
@@ -45,18 +42,18 @@ struct SourcesSheet: View {
             .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { delivery.files(urls) }
             }
-            .modifier(SourcesToastHost(hostsItsOwn: Self.hostsItsOwnToasts(inline: inline)))
             .task { kernelVerdict = await KernelEntryAvailability.resolve(hasClient: kernel.isAvailable) }
             .task(id: meeshyFilter) { if let meeshyFilter { source = meeshyFilter.source } }
-            // Sortir de l'onglet Kernel, de la feuille ou de la page du panneau, c'est sortir du Kernel.
+            // Sortir de l'onglet Kernel ou de la page du panneau, c'est sortir du Kernel.
             .adaptiveOnChange(of: source) { previous, _ in if previous == .kernel { kernel.leave() } }
             .onDisappear { kernel.leave() }
     }
 
+    /// La puce posée, le panneau porte les filtres et la page ses sections ; sans puce, l'origine se choisit ici.
     @ViewBuilder private var chrome: some View {
-        if inline, let meeshyFilter {
+        if let meeshyFilter {
             spaceContent(meeshyFilter).frame(maxHeight: .infinity)
-        } else if inline {
+        } else {
             VStack(spacing: 0) {
                 HStack(spacing: MeeshySpacing.sm) {
                     sourcePicker
@@ -70,22 +67,6 @@ struct SourcesSheet: View {
                 .padding(.horizontal, MeeshySpacing.md)
                 .padding(.vertical, MeeshySpacing.xs)
                 content.frame(maxHeight: .infinity)
-            }
-        } else {
-            NavigationStack {
-                VStack(spacing: 0) {
-                    sourcePicker.padding()
-                    content.frame(maxHeight: .infinity)
-                }
-                .navigationTitle(String(localized: "sources.title", defaultValue: "Sources"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { close() } }
-                    // Le sélecteur de fichiers du système reste à un geste : la feuille remplace l'ancienne porte « Fichier ».
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { importingFiles = true } label: { Label(String(localized: "sources.files", defaultValue: "Fichiers"), systemImage: "folder") }
-                    }
-                }
             }
         }
     }
@@ -128,14 +109,9 @@ struct SourcesSheet: View {
         SourcesExits(browseFiles: { importingFiles = true })
     }
 
-    /// En ligne, un choix rejoint la zone et la page reste : le panneau ne se ferme pas.
+    /// Un choix rejoint la zone et la page reste : le panneau ne se ferme pas.
     private var delivery: SourcesDelivery {
-        SourcesDelivery(onPick: onPick, onKernelPick: onKernelPick, close: { if !inline { close() } }, show: { source = $0 })
-    }
-
-    /// Une feuille se ferme ; un montage en ligne rend la main au panneau, jamais à l'écran qui le porte.
-    private func close() {
-        MeeshySheetClose.perform(host: hostClose, system: { dismiss() })
+        SourcesDelivery(onPick: onPick, onKernelPick: onKernelPick, show: { source = $0 })
     }
 }
 
@@ -145,18 +121,15 @@ struct SourcesSheet: View {
 struct SourcesDelivery {
     let onPick: ([URL]) -> Void
     let onKernelPick: (KernelPickedItem) -> Void
-    let close: () -> Void
     let show: (SourcesSheet.Source) -> Void
 
     func files(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         onPick(urls)
-        close()
     }
 
     func kernelItem(_ item: KernelPickedItem) {
         onKernelPick(item)
-        close()
     }
 
     func leaveKernel() { show(.scenes) }
@@ -494,20 +467,5 @@ struct SourcesJoinProgress: View {
         MeeshyProgressRing(progress: fraction,
                            label: String(localized: "common.downloading", defaultValue: "Téléchargement…"),
                            scrim: true)
-    }
-}
-
-extension SourcesSheet {
-    /// En feuille, la racine est dessous : la feuille montre ses toasts. En
-    /// ligne dans le panneau, la racine les montre déjà — deux couches
-    /// affichaient deux fois « Gardé dans Images · Ouvrir ».
-    nonisolated static func hostsItsOwnToasts(inline: Bool) -> Bool { !inline }
-}
-
-private struct SourcesToastHost: ViewModifier {
-    let hostsItsOwn: Bool
-
-    func body(content: Content) -> some View {
-        if hostsItsOwn { content.feedbackToastOverlay() } else { content }
     }
 }

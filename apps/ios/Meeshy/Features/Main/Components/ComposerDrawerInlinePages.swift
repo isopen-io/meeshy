@@ -18,6 +18,11 @@ struct ComposerDrawerInlinePages {
     /// Ce que devient une carte de contact : la section Contacts de Récents
     /// la rejoint sans repasser par l'onglet (#22446). `nil`, pas de section.
     var onContact: ((CNContact) -> Void)?
+    /// Les onglets que l'hôte sert en ligne. L'onglet Meeshy n'existe que
+    /// servi ici : la feuille « Sources » qui le doublait est retirée (#22456).
+    var served: Set<ComposerDrawerTab> = []
+
+    func serves(_ tab: ComposerDrawerTab) -> Bool { served.contains(tab) }
 
     /// Les onglets que la conversation sert EN LIGNE. Sondage et Position y
     /// sont depuis que leurs champs font céder le panneau au clavier
