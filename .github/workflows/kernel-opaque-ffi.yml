@@ -22,8 +22,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Les témoins Rust du client (refus d'un serveur au ServerSetup différent,
+  # code faux, réponse mal formée) ne dépendent d'aucune installation Node : ils
+  # tournent seuls, pour qu'un `pnpm install` en échec ne les fasse pas sauter.
+  rust:
+    name: Tests Rust du client OPAQUE
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --release --manifest-path packages/KernelOpaque/rust/Cargo.toml
+
   interop:
-    name: Tests Rust et interopérabilité avec la passerelle
+    name: Interopérabilité avec la passerelle
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -34,13 +45,12 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --filter @meeshy/gateway --frozen-lockfile --ignore-scripts
-      - run: cargo test --release --manifest-path packages/KernelOpaque/rust/Cargo.toml
       - run: cargo build --release --manifest-path packages/KernelOpaque/rust/Cargo.toml
       - run: node packages/KernelOpaque/scripts/interop.mjs
 
   build:
     name: Construire et publier KernelOpaqueFFI.xcframework
-    needs: interop
+    needs: [rust, interop]
     if: github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 60

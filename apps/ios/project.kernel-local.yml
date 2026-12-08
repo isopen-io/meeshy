@@ -3,6 +3,11 @@
 # par scripts/kernel-local.sh) ; sans la variable, xcodegen rend le projet
 # committé à l'identique. check_pbxproj_consistency.sh refuse un pbxproj
 # committé qui référence ce paquet.
+#
+# KERNEL_LOCAL est la garde du PRODUIT : KernelOpaqueProvider.swift lève #error
+# quand elle est posée sans DEBUG. Une archive lancée hors meeshy.sh et fastlane
+# (Xcode › Product › Archive, `xcodebuild archive` à la main) échoue donc à la
+# compilation au lieu d'embarquer un client sans somme de contrôle.
 packages:
   KernelOpaque:
     path: ../../packages/KernelOpaque
@@ -11,3 +16,8 @@ targets:
   Meeshy:
     dependencies:
       - package: KernelOpaque
+    # Clé À PLAT, comme les réglages de la cible dans project.yml : un `base:`
+    # ici fait passer la cible en réglages structurés et efface ses clés à plat
+    # (identifiant de bundle, entitlements…) — mesuré, l'app ne s'installait plus.
+    settings:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KERNEL_LOCAL"
