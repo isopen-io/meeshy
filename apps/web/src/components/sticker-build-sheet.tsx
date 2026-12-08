@@ -193,7 +193,7 @@ export function StickerBuildSheet({
         <div
           data-build-preview
           aria-busy={phase === 'building'}
-          className="mx-auto grid aspect-square w-56 place-items-center rounded-ios-lg"
+          className="mx-auto grid aspect-square w-56 place-items-center rounded-card"
           style={{ backgroundImage: 'repeating-conic-gradient(color-mix(in srgb, var(--color-ios-ink) 6%, transparent) 0% 25%, transparent 0% 50%)', backgroundSize: '24px 24px' }}
         >
           {phase === 'ready' && preview !== null ? (
