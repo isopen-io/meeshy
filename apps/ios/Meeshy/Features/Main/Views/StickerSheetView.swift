@@ -172,7 +172,8 @@ struct StickerSheetOnTap: ViewModifier {
     @State private var pendingOpen: Task<Void, Never>?
 
     private var savable: StoryStickerLibrary.Savable? {
-        guard let picture = sticker.picture else { return nil }
+        // L'image d'une fusion est celle d'une MOITIÉ : ce n'est pas le sticker qu'on regarde.
+        guard sticker.fusion == nil, let picture = sticker.picture else { return nil }
         return ReceivedSticker.savable(attachmentId: picture.attachmentId, fileUrl: picture.fileUrl)
     }
 

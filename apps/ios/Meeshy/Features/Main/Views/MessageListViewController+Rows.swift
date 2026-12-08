@@ -88,6 +88,7 @@ extension MessageListViewController {
                 return
             }
             self.applyVisitState(to: &message)
+            message.stickerFusion = self.stickerFusions.fusion(of: message, localId: localId, prep: self.lastSnapshotPrep, store: self.store, viewerId: self.currentUserId)
             let row = self.rowConversationContext
             let inputs = self.messageCellInputs(for: message, localId: localId, row: row)
             let handlers = self.messageCellHandlers(for: message)

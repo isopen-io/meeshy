@@ -138,6 +138,11 @@ public struct StickerCombinationTable: Equatable, Sendable {
         Set(halvesByTemplate.keys)
     }
 
+    /// La combinaison admise sous cette clé.
+    public func combination(forKey key: String) -> StickerCombination? {
+        byKey[key]
+    }
+
     /// Le sticker entier qu'affiche la fusion d'une combinaison.
     public func fusionTemplateId(forKey key: String) -> String? {
         byKey[key]?.fusion

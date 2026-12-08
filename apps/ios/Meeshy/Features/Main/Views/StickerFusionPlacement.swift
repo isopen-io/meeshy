@@ -1,0 +1,135 @@
+// apps/ios/Meeshy/Features/Main/Views/StickerFusionPlacement.swift
+
+import Foundation
+import MeeshySDK
+
+/// **Deux moitiés de sticker réunies tiennent sur UNE ligne (#22858, `docs/product/stickers-a-deux.md`).**
+///
+/// La loi d'appariement (`StickerPairingLaw`, la même que le web) dit, pour la fenêtre telle qu'elle se lit, quel
+/// message porte la fusion et quelle moitié elle a absorbée. Ce type en tire ce que la liste pose : la moitié
+/// absorbée quitte le fil, et la ligne de l'autre porte le sticker entier. Une moitié complétée plus loin reste à
+/// sa place.
+///
+/// Un message supprimé ou protégé (éphémère, vue unique, flouté) ne se joue pas à deux : il reste seul. La loi ne
+/// lit que le blob du sticker, en facette minimale, et seulement si la table connaît au moins une combinaison : une
+/// conversation sans sticker à deux ne paie qu'un parcours.
+nonisolated enum StickerFusionPlacement {
+
+    /// Ce que la ligne qui porte une fusion doit savoir pour la dessiner.
+    nonisolated struct Fusion: Equatable, Sendable {
+        /// La combinaison réunie : ses deux moitiés et le sticker entier.
+        let combination: StickerCombination
+        /// La ligne de l'autre moitié, plus ancienne.
+        let partnerLocalId: String
+        let authorAId: String
+        let authorBId: String
+    }
+
+    nonisolated struct Placement: Equatable {
+        /// La fenêtre sans les moitiés absorbées, dans le même ordre.
+        let displayed: [MessageRecord]
+        /// La fusion de chaque ligne qui en porte une, par `localId`.
+        let fusions: [String: Fusion]
+        /// Où retrouver une moitié absorbée : son identifiant serveur, vers la ligne qui porte sa fusion. Une
+        /// citation qui la désigne saute ainsi vers le sticker entier.
+        let absorbedServerIds: [String: String]
+    }
+
+    /// Les lignes dont la fusion s'est formée, défaite ou a changé entre deux poses : elles se redessinent même
+    /// si LEUR version n'a pas bougé, parce que c'est l'autre moitié qui a changé.
+    static func changedRows(from old: [String: Fusion], to new: [String: Fusion]) -> Set<String> {
+        Set(old.keys).union(new.keys).filter { old[$0] != new[$0] }
+    }
+
+    static func place(_ records: [MessageRecord], combinations: StickerCombinationTable) -> Placement {
+        let untouched = Placement(displayed: records, fusions: [:], absorbedServerIds: [:])
+        guard !combinations.combinations.isEmpty else { return untouched }
+        let halvesByRecord = records.map { Self.halves(of: $0, in: combinations) }
+        guard halvesByRecord.contains(where: { !$0.isEmpty }) else { return untouched }
+
+        let messages = zip(records, halvesByRecord).map { record, recordHalves in
+            StickerPairingMessage(
+                id: pairingId(of: record),
+                senderId: record.senderId,
+                replyToId: record.replyToId,
+                halves: recordHalves
+            )
+        }
+        let pairings = StickerPairingLaw.resolve(messages)
+        let localIdByPairingId = Dictionary(
+            records.map { (pairingId(of: $0), $0.localId) },
+            uniquingKeysWith: { _, last in last }
+        )
+        let fusions = zip(records, pairings).reduce(into: [String: Fusion]()) { found, entry in
+            guard case .fusion(let key, let withId, let authorA, let authorB) = entry.1,
+                  let combination = combinations.combination(forKey: key),
+                  let partner = localIdByPairingId[withId] else { return }
+            found[entry.0.localId] = Fusion(
+                combination: combination,
+                partnerLocalId: partner,
+                authorAId: authorA,
+                authorBId: authorB
+            )
+        }
+        guard !fusions.isEmpty else { return untouched }
+        let absorbed = zip(records, pairings).reduce(into: [String: String]()) { found, entry in
+            guard case .absorbed(let intoId) = entry.1,
+                  let into = localIdByPairingId[intoId],
+                  fusions[into] != nil else { return }
+            found[entry.0.localId] = into
+        }
+        let absorbedServerIds = records.reduce(into: [String: String]()) { found, record in
+            guard let into = absorbed[record.localId], let serverId = record.serverId, !serverId.isEmpty else { return }
+            found[serverId] = into
+        }
+        return Placement(
+            displayed: records.filter { absorbed[$0.localId] == nil },
+            fusions: fusions,
+            absorbedServerIds: absorbedServerIds
+        )
+    }
+
+    /// Ce que la bulle de la ligne reçoit : la combinaison, et ses deux auteurs nommés pour CE lecteur. Le lecteur
+    /// se lit sous `viewerName` (« Vous »), l'auteur de la ligne sous le nom de son message, l'autre sous celui
+    /// de la moitié absorbée.
+    static func fusion(
+        _ fusion: Fusion,
+        rowSenderId: String,
+        rowSenderName: String?,
+        partnerName: String?,
+        viewerId: String,
+        viewerName: String
+    ) -> StickerFusion {
+        let name: (String) -> String? = { authorId in
+            guard authorId != viewerId else { return viewerName }
+            return authorId == rowSenderId ? rowSenderName : partnerName
+        }
+        return StickerFusion(
+            combination: fusion.combination,
+            authorAId: fusion.authorAId,
+            authorBId: fusion.authorBId,
+            authorAName: name(fusion.authorAId),
+            authorBName: name(fusion.authorBId)
+        )
+    }
+
+    /// L'identifiant sous lequel la loi connaît un message : celui du serveur dès qu'il existe, parce qu'une
+    /// réponse désigne sa cible par lui.
+    static func pairingId(of record: MessageRecord) -> String {
+        guard let serverId = record.serverId, !serverId.isEmpty else { return record.localId }
+        return serverId
+    }
+
+    nonisolated private struct StickerFacet: Decodable {
+        let templateId: String?
+    }
+
+    private static func halves(of record: MessageRecord, in combinations: StickerCombinationTable) -> [StickerHalf] {
+        guard record.deletedAt == nil,
+              record.expiresAt == nil,
+              MessageEffectFlags(rawValue: record.effectFlags).isDisjoint(with: .lifecycleMask),
+              let json = record.stickerJson,
+              let facet = try? JSONDecoder().decode(StickerFacet.self, from: Data(json.utf8)) else { return [] }
+        return combinations.halves(ofTemplateId: facet.templateId)
+    }
+}

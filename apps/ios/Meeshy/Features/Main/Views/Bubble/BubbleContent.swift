@@ -341,6 +341,22 @@ nonisolated struct BubbleContent: Equatable {
         /// Le sticker de « Mes stickers » d'où vient l'image (#10630) : la fiche et
         /// le menu le lisent ici, dans les quatre modes de lecture.
         var libraryStickerId: String? = nil
+
+        /// **Deux moitiés réunies** (#22858) : `templateId` est alors le sticker
+        /// ENTIER de la combinaison, et `picture` reste l'image de la moitié que
+        /// CE message a envoyée, qui ne sert plus qu'à l'attente du film.
+        struct Fusion: Equatable {
+            let halfATemplateId: String
+            let halfBTemplateId: String
+            /// La moitié de ce message est celle du rôle `a`.
+            let ownHalfIsA: Bool
+            /// Les deux auteurs dans l'ordre des rôles, « Léa + Vous ». `nil`
+            /// tant qu'un des deux noms manque.
+            let signature: String?
+        }
+
+        /// `nil` pour tout sticker qui n'est pas une fusion.
+        var fusion: Fusion? = nil
     }
 
     let messageId: String

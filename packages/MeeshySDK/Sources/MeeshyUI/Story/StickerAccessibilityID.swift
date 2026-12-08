@@ -17,4 +17,6 @@ public nonisolated enum StickerAccessibilityID {
     public static func emoji(_ emoji: String) -> String { "sticker.emoji.\(emoji)" }
     public static func library(_ id: String) -> String { "sticker.library.\(id)" }
     public static let messageArtwork = "message.sticker"
+    /// Les deux auteurs d'une fusion de stickers à deux (#22858).
+    public static let fusionSignature = "message.sticker.fusion.signature"
 }
