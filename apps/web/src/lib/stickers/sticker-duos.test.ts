@@ -114,8 +114,16 @@ describe('deux moitiés envoyées par deux personnes', () => {
     expect(fusedFor(halves({ isViewOnce: true }), 'u-carol')).toEqual({ visible: ['m1', 'm2'], fused: false });
   });
 
-  test('ouverte après l’envoi du complément, la moitié à vue unique fusionne', () => {
-    expect(fusedFor(halves({ isViewOnce: true, viewOnceCount: 1 }), 'u-carol')).toEqual({ visible: ['m1', 'm2'], fused: true });
+  test('consommée, la moitié à vue unique ne fusionne pas : l’application n’a plus son contenu (#22952)', () => {
+    expect(fusedFor(halves({ isViewOnce: true, viewOnceCount: 1 }), 'u-carol')).toEqual({ visible: ['m1', 'm2'], fused: false });
+  });
+
+  test('une moitié floutée non révélée ne prend pas son complément : il reste ouvert, proposé à qui peut le compléter (#22953)', () => {
+    const a = sticker('m1', 'u-alice', 'cat.animes.duo-lune-a', { isBlurred: true });
+    const b = sticker('m2', 'u-bob', 'cat.animes.duo-lune-b', { replyToId: 'm1', replyTo: a });
+    const thread = stickerDuoThread([a, b], index, 'en', 'u-carol', nothingRevealed);
+    expect(thread.awaited).toEqual({ messageId: 'm2', templateIds: ['cat.animes.duo-lune-a'] });
+    expect(stickerDuoThread([a, b], index, 'en', 'u-carol', { now: NOW, revealedOnce: new Set(['m1']) }).awaited).toBeNull();
   });
 
   test('une moitié floutée ne fusionne qu’une fois révélée par le lecteur', () => {
@@ -163,11 +171,11 @@ describe('une moitié qui attend sa complémentaire', () => {
     expect(stickerReplyTargetOf(thread.awaited, { templateId: 'cat.animes.calin' })).toBeNull();
   });
 
-  test('une moitié à vue unique pas encore ouverte ne fait rien proposer : la proposition révélerait ce qu’elle cache', () => {
+  test('une moitié à vue unique ne fait rien proposer, ouverte ou non : la proposition révélerait ce qu’elle cache', () => {
     const messages = [text('m0', 'u-bob'), sticker('m1', 'u-alice', 'cat.animes.duo-lune-a', { isViewOnce: true })];
     expect(stickerDuoThread(messages, index, 'en', 'u-bob').awaited).toBeNull();
     const opened = [text('m0', 'u-bob'), sticker('m1', 'u-alice', 'cat.animes.duo-lune-a', { isViewOnce: true, viewOnceCount: 1 })];
-    expect(stickerDuoThread(opened, index, 'en', 'u-bob').awaited?.messageId).toBe('m1');
+    expect(stickerDuoThread(opened, index, 'en', 'u-bob').awaited).toBeNull();
   });
 
   test('sa propre moitié n’attend rien de soi', () => {
