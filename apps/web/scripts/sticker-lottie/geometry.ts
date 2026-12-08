@@ -1,10 +1,11 @@
 /**
  * LA GÉOMÉTRIE D'UN STICKER MEE EN LOTTIE (#10639) — un attribut `d` SVG
  * devient la liste de sous-tracés que Lottie attend : des sommets ABSOLUS et
- * des poignées RELATIVES à leur sommet. Le dessin de `src/lib/mee/` n'emploie
- * que `M L H V C Q A Z` (relevé du 2026-10-14) : toute autre commande est
- * refusée, pour qu'un trait ajouté au catalogue ne disparaisse jamais en
- * silence du film.
+ * des poignées RELATIVES à leur sommet. Les dix commandes de SVG sont lues,
+ * en absolu comme en relatif (`M L H V C S Q T A Z`) : le catalogue des
+ * stickers (#22855) emploie les formes lissées que le dessin de
+ * `src/lib/mee/` n'employait pas. Toute autre lettre est refusée, pour qu'un
+ * trait ne disparaisse jamais en silence du film.
  */
 
 export type Point = readonly [number, number];
@@ -72,6 +73,8 @@ export function parsePathData(d: string): readonly BezierShape[] {
   let startX = 0;
   let startY = 0;
   let current: Builder | null = null;
+  let cubicControl: Point | null = null;
+  let quadControl: Point | null = null;
 
   const number = (): number => parseFloat(tokens[index++] as string);
   const flag = (): boolean => {
@@ -128,6 +131,8 @@ export function parsePathData(d: string): readonly BezierShape[] {
     const relative = command === command.toLowerCase();
     const ox = relative ? x : 0;
     const oy = relative ? y : 0;
+    let nextCubic: Point | null = null;
+    let nextQuad: Point | null = null;
     switch (command.toUpperCase()) {
       case 'M': {
         const px = number() + ox;
@@ -148,14 +153,25 @@ export function parsePathData(d: string): readonly BezierShape[] {
         lineTo(x, number() + oy);
         break;
       case 'C':
-        cubicTo([number() + ox, number() + oy, number() + ox, number() + oy, number() + ox, number() + oy]);
+      case 'S': {
+        const smooth = command.toUpperCase() === 'S';
+        const first: Point = smooth ? (cubicControl === null ? [x, y] : [2 * x - cubicControl[0], 2 * y - cubicControl[1]]) : [number() + ox, number() + oy];
+        const [c1x, c1y] = first;
+        const c2x = number() + ox;
+        const c2y = number() + oy;
+        cubicTo([c1x, c1y, c2x, c2y, number() + ox, number() + oy]);
+        nextCubic = [c2x, c2y];
         break;
-      case 'Q': {
-        const qx = number() + ox;
-        const qy = number() + oy;
+      }
+      case 'Q':
+      case 'T': {
+        const smooth = command.toUpperCase() === 'T';
+        const control: Point = smooth ? (quadControl === null ? [x, y] : [2 * x - quadControl[0], 2 * y - quadControl[1]]) : [number() + ox, number() + oy];
+        const [qx, qy] = control;
         const ex = number() + ox;
         const ey = number() + oy;
         cubicTo([x + (2 / 3) * (qx - x), y + (2 / 3) * (qy - y), ex + (2 / 3) * (qx - ex), ey + (2 / 3) * (qy - ey), ex, ey]);
+        nextQuad = [qx, qy];
         break;
       }
       case 'A': {
@@ -170,6 +186,8 @@ export function parsePathData(d: string): readonly BezierShape[] {
       default:
         throw new Error(`commande de tracé non prise en charge : ${command}`);
     }
+    cubicControl = nextCubic;
+    quadControl = nextQuad;
   }
   return shapes;
 }
