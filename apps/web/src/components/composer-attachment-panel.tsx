@@ -199,6 +199,8 @@ export type ComposerAttachmentPanelProps = {
   /** ABSENT ⇒ PAS DE TUILE (loi 4) : un hôte qui ne monte pas « Mes stickers »
    * ne montre pas une porte qui ne mène nulle part. */
   readonly onRequestSticker?: () => void;
+  /** LES GIF (#22997) — ABSENT ⇒ PAS DE TUILE (loi 4), même discipline que le sticker. */
+  readonly onRequestGif?: () => void;
   /** ABSENT ⇒ PAS DE TUILE (loi 4), même discipline que le sticker. */
   readonly contact?: ComposerContactSource;
   /** LE SONDAGE (#12639) — ABSENT ⇒ PAS DE TUILE : l'hôte ne le pose que dans
@@ -239,6 +241,7 @@ export function ComposerAttachmentPanel({
   onRequestLocation,
   onRequestEmoji,
   onRequestSticker,
+  onRequestGif,
   contact,
   poll,
   canLocate,
@@ -418,6 +421,18 @@ export function ComposerAttachmentPanel({
             onTrigger={onRequestSticker}
           >
             <GlyphSvg glyph={COMPOSER_GLYPHS.sticker} size={26} />
+          </GestureSource>
+        ) : null}
+
+        {canImages && guest === undefined && onRequestGif !== undefined ? (
+          <GestureSource
+            id="gif"
+            label={translate(language, 'composer.attach.gif')}
+            action={translate(language, 'composer.attach.gif.action')}
+            color="var(--ios-tile-sticker)"
+            onTrigger={onRequestGif}
+          >
+            <span aria-hidden className="text-[15px] font-bold tracking-wide">GIF</span>
           </GestureSource>
         ) : null}
       </div>

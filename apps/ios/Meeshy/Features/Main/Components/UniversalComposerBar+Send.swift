@@ -122,6 +122,7 @@ extension UniversalComposerBar {
         }
 
         text = ""
+        ComposerFieldAfterSend.align(textBinding, to: text)
         attachments.removeAll()
         isFocused = false
         textAnalyzer.reset()
