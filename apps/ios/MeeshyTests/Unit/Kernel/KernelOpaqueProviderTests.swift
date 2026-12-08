@@ -28,17 +28,35 @@ final class KernelOpaqueProviderTests: XCTestCase {
         XCTAssertFalse(started.state.isEmpty)
     }
 
-    /// Ne prouve QUE ceci : une réponse étrangère n'ouvre jamais rien (erreur
-    /// ou `nil`). Le chemin « code faux ⇒ nil ⇒ échec compté » et
-    /// l'interopérabilité avec `@serenity-kit/opaque` sont gardés par
-    /// `packages/KernelOpaque/scripts/interop.mjs` (kernel-opaque-ffi.yml).
-    func test_nativeClient_finishLogin_withAForeignResponse_neverYieldsASession() async throws {
+    /// Une réponse BIEN FORMÉE (320 octets, points Ristretto valides) mais
+    /// calculée pour une AUTRE requête que celle de ce `startLogin` (fixture
+    /// figée) : elle se désérialise, puis l'enveloppe et le MAC serveur ne se
+    /// vérifient pas. Le client doit rendre `nil` SANS lever d'erreur — c'est ce
+    /// `nil` qui déclare l'abandon et fait compter l'échec. Aucun `try?` : une
+    /// erreur ferait tomber le témoin au lieu de le faire passer. Le refus d'un
+    /// serveur au `ServerSetup` différent, lui, est exercé dynamiquement côté
+    /// Rust (`right_code_against_a_server_with_another_setup_yields_none`).
+    /// Fixture produite par `@serenity-kit/opaque` 1.1.0 (identité `meeshy-kernel`).
+    func test_nativeClient_finishLogin_withAWellFormedResponseToAnotherRequest_returnsNilWithoutThrowing() async throws {
         guard let client = KernelOpaqueProvider.current else { throw XCTSkip("client OPAQUE non embarqué dans ce build") }
         let login = try await client.startLogin(code: "correct-horse-7")
-        let forged = String(repeating: "A", count: 428)
-        let outcome = try? await client.finishLogin(code: "correct-horse-7", state: login.state, response: forged)
-        XCTAssertNil(outcome ?? nil)
+        XCTAssertEqual(Data(base64URLOrStandard: Self.staleLoginResponse)?.count, 320)
+        let outcome = try await client.finishLogin(code: "correct-horse-7", state: login.state, response: Self.staleLoginResponse)
+        XCTAssertNil(outcome)
     }
+
+    /// Une réponse MAL FORMÉE n'est pas un code faux : elle lève, et n'ouvre rien.
+    func test_nativeClient_finishLogin_withAMalformedResponse_throws() async throws {
+        guard let client = KernelOpaqueProvider.current else { throw XCTSkip("client OPAQUE non embarqué dans ce build") }
+        let login = try await client.startLogin(code: "correct-horse-7")
+        do {
+            _ = try await client.finishLogin(code: "correct-horse-7", state: login.state, response: String(repeating: "A", count: 428))
+            XCTFail("une réponse mal formée doit lever")
+        } catch {}
+    }
+
+    private static let staleLoginResponse =
+        "BgPse4V-n0GcvgFLYut8prkKVyilAZyUAMJ9vBlqFgOiSaPhXLX6CTAjfbN1lwLvNV2-LMNACWFvnObkXc1EwmszjhRSNz7VRP5QarinssukTI-ZVY3UcWg65ZEpbmRY_fnuMeB7SCxcGm96GCcuqtTaI0zDhUmHGjCfJb3ESsTLqCYvine8Fpd90NdoDnpRU6DsZnvLK_XTDT3djq_8JzO_xuP01x25mkVyah0F9MZl6O97EAtDlZhGsZhzityKshoH_0LBG-x_LZm7WjAxdEN-TJTr0g3qrc39ScB8_UEaDt6669iVEzm_TpN9G5CJCmbi-lrpi9zCwGJXdOfETdijdsnotPrWJyyAzVUdRmslgBwrJaVuKvexQBby_WXJXoBJvkDXkfd66MznaUrj5bEkYpuMX1oc508imZmhBSE"
 }
 
 private extension Data {
