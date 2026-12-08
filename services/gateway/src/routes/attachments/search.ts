@@ -89,18 +89,27 @@ const crossConversationAttachmentItemSchema = {
  * La famille d'un média (#22448) : les puces Médias, Audios et Documents du
  * panneau d'ajout filtrent ICI, jamais en mémoire sur une page déjà bornée —
  * cinquante images pour un mot rendaient la puce Documents vide.
+ *
+ * Les trois préfixes sont écrits en LITTÉRAL à chaque `startsWith`, jamais
+ * via une constante nommée relue par un `.map()` : le cliquet
+ * `prisma-startswith-literal-guard.test.ts` (#11492) lit le texte source, pas
+ * la valeur résolue à l'exécution — un identifiant, même lié à un littéral
+ * sûr dans ce même fichier, lui est indiscernable d'une valeur calculée.
  */
-const VISUAL_PREFIXES = ['image/', 'video/'] as const;
-const AUDIO_PREFIX = 'audio/';
-
 export function attachmentFamilyWhere(family: AttachmentSearchFamily | undefined): Record<string, unknown> {
   switch (family) {
     case 'media':
-      return { OR: VISUAL_PREFIXES.map((prefix) => ({ mimeType: { startsWith: prefix } })) };
+      return { OR: [{ mimeType: { startsWith: 'image/' } }, { mimeType: { startsWith: 'video/' } }] };
     case 'audio':
-      return { mimeType: { startsWith: AUDIO_PREFIX } };
+      return { mimeType: { startsWith: 'audio/' } };
     case 'document':
-      return { NOT: [...VISUAL_PREFIXES, AUDIO_PREFIX].map((prefix) => ({ mimeType: { startsWith: prefix } })) };
+      return {
+        NOT: [
+          { mimeType: { startsWith: 'image/' } },
+          { mimeType: { startsWith: 'video/' } },
+          { mimeType: { startsWith: 'audio/' } },
+        ],
+      };
     default:
       return {};
   }
