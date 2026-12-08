@@ -41,7 +41,7 @@ nonisolated enum FriendsCircleSignals {
 
     static func shown(_ levels: [RelationLevel], tick: Int) -> RelationLevel? {
         guard !levels.isEmpty else { return nil }
-        let turn = ((tick % levels.count) + levels.count) % levels.count
+        let turn = max(tick, 0) % levels.count
         return levels[turn]
     }
 

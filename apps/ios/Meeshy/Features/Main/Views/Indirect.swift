@@ -87,6 +87,13 @@ struct Indirect<Value> {
             }
         }
     }
+
+    /// La valeur sous un nom que `Binding.wrappedValue` ne masque pas :
+    /// `$cellule.value` lie un `@State` indirect à une feuille.
+    var value: Value {
+        get { wrappedValue }
+        set { wrappedValue = newValue }
+    }
 }
 
 extension Indirect: Equatable where Value: Equatable {
