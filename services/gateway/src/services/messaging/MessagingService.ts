@@ -42,7 +42,8 @@ import {
   attachmentSendRefusal,
   carriesAttachments,
   loadCarriedAttachmentMimeTypes,
-  loadGuestAttachmentKinds
+  loadGuestAttachmentKinds,
+  proveCatalogSticker
 } from './attachmentKindAdmission';
 import { enhancedLogger, performanceLogger } from '../../utils/logger-enhanced';
 import { getCachedParticipant, cacheParticipant } from '../../utils/participant-lookup-cache';
@@ -372,11 +373,14 @@ export class MessagingService {
         const guestKinds = guestShareLinkId
           ? await loadGuestAttachmentKinds(this.prisma, { shareLinkId: guestShareLinkId, conversationId })
           : null;
+        // #23026 — un sticker du catalogue PROUVÉ par son empreinte relève du droit d'écrire.
+        const provenCatalogSticker = !guestShareLinkId && senderRights?.canSendImages === false
+          && await proveCatalogSticker(this.prisma, { carried: request, sticker: request.sticker });
         const refusal = attachmentSendRefusal({
           mimeTypes,
           guestKinds,
           senderRights,
-          hostOverride: participant.anonymousSession?.rights
+          hostOverride: participant.anonymousSession?.rights, provenCatalogSticker
         });
         if (refusal) {
           logger.info('participant attachment refused', { ...corr, conversationId, code: refusal.code });
