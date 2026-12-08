@@ -7,6 +7,7 @@ import type { StickerSearchIndex } from '@meeshy/shared/utils/sticker-search';
 
 import type { Message } from '@/lib/api/types';
 import { place, type PlacedMessage } from '@/lib/grouping';
+import { useRevealedOnce } from '@/lib/reading-mode/revealed-once';
 import { stickerOf } from '@/lib/view/message-body';
 
 import { stickerCatalogue } from './catalogue';
@@ -61,7 +62,11 @@ export function useThreadStickerDuos(params: {
     };
   }, [wanted, language, load]);
 
-  const duos = useMemo(() => stickerDuoThread(messages, index, language, viewerId), [messages, index, language, viewerId]);
+  const revealedOnce = useRevealedOnce();
+  const duos = useMemo(
+    () => stickerDuoThread(messages, index, language, viewerId, { now: Date.now(), revealedOnce }),
+    [messages, index, language, viewerId, revealedOnce],
+  );
   const placed = useMemo(
     () =>
       place(duos.visible, { locale: interfaceLanguage }).map((row) => {
