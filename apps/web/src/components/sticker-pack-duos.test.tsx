@@ -140,7 +140,7 @@ describe('PackSubmitEditor — les stickers à deux', () => {
     await choose(host, 'fusion', 'c');
     expect(send()?.disabled).toBe(false);
 
-    await mounter.click(host.querySelectorAll('[data-draft-remove]')[1] ?? null);
+    await mounter.click(host.querySelectorAll<HTMLElement>('[data-draft-remove]')[1] ?? null);
 
     expect(duo(host)).not.toBe(null);
     expect(Array.from(duo(host)?.querySelectorAll<HTMLSelectElement>('[data-duo-role]') ?? []).map((select) => select.value)).toEqual(['a', '', 'c']);
