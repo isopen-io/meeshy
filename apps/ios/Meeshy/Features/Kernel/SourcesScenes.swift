@@ -1,0 +1,205 @@
+import MeeshySDK
+import MeeshyUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// **S3 / P4 — mes Scènes**, une seule vue pour la feuille Sources et l'onglet
+/// Meeshy du panneau (#22448). La feuille porte son sélecteur Stories · Réels ·
+/// Publications et sa grille ; le panneau reçoit ses genres de la puce et range
+/// les scènes par mois puis par scène (« Nov. 2026 », « Story · 2 déc. »).
+/// Le modèle (`SceneSourceModel`) sert le cache d'abord et n'écrit une réponse
+/// que pour les genres encore montrés.
+struct SceneSourceView: View {
+    enum Layout { case grid, sections }
+
+    let onPick: ([URL]) -> Void
+    let exits: SourcesExits
+    /// Les genres donnés par la puce du panneau ; `nil`, la vue porte son sélecteur.
+    var kinds: [KernelService.SceneKind]? = nil
+    var layout: Layout = .grid
+    @State private var pickedKind: KernelService.SceneKind = .story
+    @StateObject private var model = SceneSourceModel()
+    @State private var join: SourcesJoin = .idle
+    @Environment(\.composerSourcePieces) private var pieces
+    @Environment(\.composerPanelTint) private var tint
+
+    private var shownKinds: [KernelService.SceneKind] { kinds ?? [pickedKind] }
+    private var attached: [String] { pieces?.attached ?? [] }
+
+    var body: some View {
+        VStack(spacing: MeeshySpacing.xs) {
+            if kinds == nil { kindPicker }
+            switch SourcesBlockPlan.resolve(phase: model.phase) {
+            case .skeleton:
+                SourcesSkeletonGrid()
+            case .block(let block):
+                SourcesStateBlock(block: block, emptyTitle: String(localized: "sources.scenes.empty", defaultValue: "Aucun média dans tes Scènes"),
+                                  exits: exits, retry: { Task { await model.reload() } })
+                    .frame(maxHeight: .infinity)
+            case .content:
+                switch layout {
+                case .grid: ScrollView { grid }
+                case .sections: sectionsScroll
+                }
+            }
+        }
+        .task(id: shownKinds) { await model.show(shownKinds) }
+    }
+
+    private var kindPicker: some View {
+        Picker("", selection: $pickedKind) {
+            Text(String(localized: "sources.scenes.stories", defaultValue: "Stories")).tag(KernelService.SceneKind.story)
+            Text(String(localized: "sources.scenes.reels", defaultValue: "Réels")).tag(KernelService.SceneKind.reel)
+            Text(String(localized: "sources.scenes.posts", defaultValue: "Publications")).tag(KernelService.SceneKind.post)
+        }
+        .pickerStyle(.segmented).padding(.horizontal)
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: SourcesSkeletonGrid.columns, spacing: 2) {
+            ForEach(model.phase.items) { media in
+                tile(media, aspect: nil, label: SceneTile.dateLabel(media))
+            }
+        }
+    }
+
+    /// Les scènes par section ; le mois vit dans la poignée de défilement du panneau (planche P4 : « Nov. 2026 »
+    /// dans sa bulle), la même que celle de l'onglet Fichiers. Moins de deux mois : pas de poignée (loi du kit).
+    private var sectionsScroll: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: MeeshySpacing.md) {
+                    ForEach(model.months) { month in
+                        ForEach(month.sections) { section in sectionRow(section).id(section.id) }
+                    }
+                }
+                .padding(.leading, MeeshySpacing.md)
+                .padding(.trailing, MeeshySpacing.xl)
+                .padding(.vertical, MeeshySpacing.sm)
+            }
+            .overlay(alignment: .trailing) {
+                MeeshyAddPanelScroller(marks: MeeshyAddPanelMarks(
+                    marks: model.months.map { MeeshyAddPanelMark(id: $0.id, label: $0.title, section: $0.year) },
+                    current: nil,
+                    label: String(localized: "composer.files.marks", defaultValue: "Défiler par date", bundle: .main)
+                ) { mark in
+                    guard let first = model.months.first(where: { $0.id == mark.id })?.sections.first else { return }
+                    proxy.scrollTo(first.id, anchor: .top)
+                }, tint: tint ?? MeeshyColors.brandPrimary)
+                .padding(.vertical, MeeshySpacing.sm)
+            }
+        }
+    }
+
+    private func sectionRow(_ section: MeeshySpaceSection) -> some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            Text(section.title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: MeeshySpacing.xs) {
+                    ForEach(section.items) { media in
+                        tile(media, aspect: SceneTile.aspect(of: section.kind), label: section.title)
+                    }
+                }
+            }
+        }
+    }
+
+    private func tile(_ media: KernelService.SceneMedia, aspect: CGFloat?, label: String) -> some View {
+        let key = SourcePieceKey.scene(media.id).rawValue
+        let tap = SourcesTileTap.resolve(key: key, attached: attached, isBusy: join.isBusy)
+        return Button { Task { await touch(media, key: key) } } label: {
+            SceneTile(media: media, aspect: aspect, label: label,
+                      number: SourcesTileTap.number(of: key, attached: attached), tint: tint,
+                      showsDate: layout == .grid)
+                .overlay { if join.isDownloading(media.id) { SourcesJoinProgress(fraction: join.fraction) } }
+        }
+        .buttonStyle(.plain)
+        .disabled(tap == .busy)
+    }
+
+    /// Un média joint se retire au second toucher ; un média libre se télécharge et rejoint la zone, la page reste.
+    private func touch(_ media: KernelService.SceneMedia, key: String) async {
+        switch SourcesTileTap.resolve(key: key, attached: attached, isBusy: join.isBusy) {
+        case .remove:
+            HapticFeedback.light()
+            pieces?.remove(key)
+        case .busy:
+            return
+        case .join:
+            let ext = UTType(mimeType: media.mimeType)?.preferredFilenameExtension ?? "bin"
+            let name = media.originalName ?? "\(media.origin.type.lowercased())-\(media.id).\(ext)"
+            await SourcesJoining.join(media.id, address: media.fileUrl, name: name, key: pieces == nil ? nil : key,
+                                      state: $join, onPick: onPick)
+        }
+    }
+}
+
+/// Un média d'une scène : dans la grille de la feuille, il prend sa colonne et
+/// porte sa date ; dans une section du panneau, il a le ratio de sa scène
+/// (9:16 pour une story ou un réel, 4:5 pour une publication). Joint, il porte
+/// son rang dans la zone, comme une tuile de Récents.
+struct SceneTile: View {
+    let media: KernelService.SceneMedia
+    let aspect: CGFloat?
+    let label: String
+    var number: Int?
+    var tint: Color?
+    var showsDate = true
+
+    static let sectionWidth: CGFloat = 84
+
+    static func aspect(of kind: KernelService.SceneKind) -> CGFloat {
+        kind == .post ? 4.0 / 5.0 : 9.0 / 16.0
+    }
+
+    static func dateLabel(_ media: KernelService.SceneMedia) -> String {
+        String(localized: "sources.scenes.tile", defaultValue: "Média du \(media.origin.createdAt.formatted(date: .abbreviated, time: .omitted))")
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            CachedAsyncImage(url: MeeshyConfig.resolveMediaURL(media.thumbnailUrl ?? media.fileUrl)?.absoluteString,
+                             thumbHash: media.thumbHash, showsStatusOverlays: false, autoLoad: true) {
+                Color(.secondarySystemBackground)
+            }
+            .scaledToFill()
+            if showsDate {
+                Text(media.origin.createdAt.formatted(.dateTime.day().month(.abbreviated)))
+                    .font(.caption2.weight(.semibold)).padding(MeeshySpacing.xs)
+                    .background(.ultraThinMaterial, in: Capsule()).padding(MeeshySpacing.xs)
+            }
+            ComposerSelectionCircle(number: number, tint: tint ?? MeeshyColors.brandPrimary)
+        }
+        .modifier(SceneTileFrame(aspect: aspect))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(accessibilityValue)
+        .accessibilityAddTraits(number != nil ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var accessibilityValue: String {
+        let position = media.origin.mediaCount > 1
+            ? String(localized: "meeshySpace.tile.position", defaultValue: "\(media.origin.mediaIndex + 1) sur \(media.origin.mediaCount)", bundle: .main)
+            : nil
+        let rank = number.map { String(localized: "meeshySpace.tile.rank", defaultValue: "Joint, numéro \($0)", bundle: .main) }
+        return [position, rank].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+private struct SceneTileFrame: ViewModifier {
+    let aspect: CGFloat?
+
+    func body(content: Content) -> some View {
+        if let aspect {
+            content
+                .frame(width: SceneTile.sectionWidth, height: (SceneTile.sectionWidth / aspect).rounded())
+                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xs, style: .continuous))
+        } else {
+            content.frame(minWidth: 104, minHeight: 140).clipped()
+        }
+    }
+}

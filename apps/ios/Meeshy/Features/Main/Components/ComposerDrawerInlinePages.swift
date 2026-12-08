@@ -69,6 +69,7 @@ struct ComposerDrawerRoutedPage: View {
         switch ComposerDrawerPageRoute.route(tab, servedInline: inline != nil) {
         case .inline:
             inline.environment(\.meeshySheetClose, onClosePanel)
+                .environment(\.composerPanelTint, tint)
         case .door:
             if let verb = tab.doorAction {
                 ComposerDrawerDoorPage(tab: tab, verb: verb, tint: tint, onOpen: onDoor)

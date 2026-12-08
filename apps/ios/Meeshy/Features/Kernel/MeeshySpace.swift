@@ -1,5 +1,6 @@
 import Foundation
 import MeeshySDK
+import MeeshyUI
 
 /// **Les puces de l'onglet Meeshy** (écran P4, #22448) : ce que l'utilisateur a
 /// créé, rangé par scène, puis les médias de ses conversations par famille, puis
@@ -54,6 +55,16 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
         case .audios: return audio
         case .documents: return !visual && !audio
         case .conversations, .scenes, .stories, .reels, .posts, .kernel: return true
+        }
+    }
+
+    /// La famille que la passerelle filtre (`GET /attachments/search?family=`) ; `nil` sans famille.
+    var searchFamily: String? {
+        switch self {
+        case .media: return "media"
+        case .audios: return "audio"
+        case .documents: return "document"
+        case .scenes, .stories, .reels, .posts, .conversations, .kernel: return nil
         }
     }
 
@@ -144,5 +155,63 @@ nonisolated enum MeeshySpaceScenes {
         let served = results.compactMap { try? $0.get() }
         if served.isEmpty, case .failure(let error)? = results.first { throw error }
         return served.flatMap { $0 }
+    }
+}
+
+/// Un mois de scènes, sous son en-tête (« Nov. 2026 »).
+nonisolated struct MeeshySpaceMonth: Identifiable, Equatable, Sendable {
+    let id: String
+    let title: String
+    let year: String
+    let sections: [MeeshySpaceSection]
+}
+
+extension MeeshySpaceSections {
+    /// Les scènes sous leur mois, le plus récent d'abord ; l'ordre des scènes est celui de `group`.
+    static func months(_ items: [KernelService.SceneMedia], calendar: Calendar = .current) -> [MeeshySpaceMonth] {
+        let sections = group(items)
+        let keys = sections.map { calendar.dateComponents([.year, .month], from: $0.createdAt) }
+        var order: [DateComponents] = []
+        keys.forEach { if !order.contains($0) { order.append($0) } }
+        return order.map { key in
+            let kept = zip(sections, keys).filter { $0.1 == key }.map(\.0)
+            return MeeshySpaceMonth(id: String(format: "%04d-%02d", key.year ?? 0, key.month ?? 0),
+                                    title: monthTitle(kept[0].createdAt), year: String(key.year ?? 0), sections: kept)
+        }
+    }
+
+    /// « Nov. 2026 » : le mois abrégé de la langue de l'app, capitale en tête.
+    static func monthTitle(_ date: Date) -> String {
+        let raw = date.formatted(.dateTime.month(.abbreviated).year())
+        return raw.prefix(1).uppercased() + raw.dropFirst()
+    }
+}
+
+/// La clé d'un média Meeshy joint : elle suit le fichier jusqu'à la zone, qui la numérote.
+nonisolated enum SourcePieceKey: Equatable, Sendable {
+    case scene(String)
+    case attachment(String)
+
+    var rawValue: String {
+        switch self {
+        case .scene(let id): return "scene.\(id)"
+        case .attachment(let id): return "attachment.\(id)"
+        }
+    }
+}
+
+/// Ce que fait un toucher sur une tuile de l'onglet Meeshy.
+nonisolated enum SourcesTileTap: Equatable, Sendable {
+    case join, remove, busy
+
+    /// Retirer passe avant tout : une tuile jointe se retire même pendant qu'une autre se télécharge.
+    static func resolve(key: String, attached: [String], isBusy: Bool) -> SourcesTileTap {
+        if attached.contains(key) { return .remove }
+        return isBusy ? .busy : .join
+    }
+
+    /// Le rang de la tuile dans la zone, la loi du panneau d'ajout (K56).
+    static func number(of key: String, attached: [String]) -> Int? {
+        MeeshyAddPanelSelection(committed: attached).number(of: key)
     }
 }

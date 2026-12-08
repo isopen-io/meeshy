@@ -58,6 +58,7 @@ extension UniversalComposerBar {
                 recentMediaPage
             }
         }
+        .environment(\.composerPanelFieldFocus) { f in meeshyWithMotion(.rise, reduceMotion: reduceMotion) { panelFieldFocused = f } }
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
@@ -212,7 +213,7 @@ extension UniversalComposerBar {
     func showAttachmentCarousel(_ show: Bool) {
         if show {
             // Le panneau s'ouvre à la hauteur du clavier : la rangée du champ ne bouge pas (#22694).
-            if !showAttachOptions { panelDetent = .compact; drawerSelection.recents = .opening() }
+            if !showAttachOptions { panelDetent = .compact; panelFieldFocused = false; drawerSelection.recents = .opening() }
             attachRotation += 90
             isFocused = false
             // Let the host dismiss any other bottom surface (e.g. an emoji

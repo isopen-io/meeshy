@@ -109,6 +109,9 @@ struct ConversationComposerState {
     /// Les assets JOINTS que le sélecteur système a reçus cochés à son
     /// ouverture (#9697) : ceux qui n'en reviennent pas ont été décochés.
     var pickerPreselectedAttached: [String] = []
+    /// Pièce de la zone → média Meeshy dont elle vient (`SourcePieceKey`, #22448) : l'onglet Meeshy numérote ses
+    /// tuiles jointes et les retire au second toucher. Hors de `libraryAssetLinks`, que lit le sélecteur système.
+    var sourcePieceLinks: [String: String] = [:]
     
     // Location & Upload
     var isLoadingLocation = false

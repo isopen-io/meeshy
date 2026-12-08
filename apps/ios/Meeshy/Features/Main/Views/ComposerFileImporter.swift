@@ -17,6 +17,8 @@ nonisolated struct ImportedFileCopy: Sendable {
     let fileSize: Int
     /// Sortie du Kernel (#22449) : sa copie ne rejoint jamais le brouillon durable.
     var isKernelExit = false
+    /// La clé du média Meeshy dont vient le fichier (#22448) : la zone la numérote dans l'onglet Meeshy.
+    var sourceKey: String? = nil
 }
 
 /// Ce qui a empêché un fichier de rejoindre la zone d'attachement (#22103).
@@ -130,7 +132,8 @@ nonisolated enum ComposerFileImporter {
             Logger.messages.error("File import copy failed for \(fileName, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return .failure(Refusal(value: .unreadable(fileName: fileName)))
         }
-        return .success(ImportedFileCopy(tempURL: tempURL, fileName: fileName, mimeType: mimeType, fileSize: size))
+        return .success(ImportedFileCopy(tempURL: tempURL, fileName: fileName, mimeType: mimeType, fileSize: size,
+                                         sourceKey: SourceFiles.sourceKey(of: url)))
     }
 
     private static func measuredSize(of url: URL) -> Int? {

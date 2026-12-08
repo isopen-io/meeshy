@@ -76,11 +76,15 @@ struct ConversationComposerPickers: ViewModifier {
     /// conversation posée, et seulement par la conversation qu'elle vise.
     let door: ConversationComposerDoorRequest?
     let conversationId: String
+    /// Retire de la zone les pièces venues d'un média Meeshy (second toucher sur sa tuile, #22448).
+    let onRemoveSourcePiece: (String) -> Void
     @Environment(\.routerCommands) var routerCommands
 
     func body(content: Content) -> some View {
         content
             .environment(\.composerDrawerPages, drawerPages)
+            .environment(\.composerSourcePieces, ComposerSourcePieces(attached: composerState.attachedSourcePieceKeys,
+                                                                       remove: onRemoveSourcePiece))
             .task(id: door) { await openRequestedDoor() }
             .photosPicker(isPresented: $composerState.showPhotoPicker, selection: $composerState.selectedPhotoItems, maxSelectionCount: ConversationComposerState.maxMediaSelection, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current, photoLibrary: .shared())
             .fileImporter(isPresented: $composerState.showFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in

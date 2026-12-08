@@ -51,7 +51,7 @@ import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloorsOrFail, historyFloor
 import { loadPersonalHistoryHidingByConversation } from '../../services/personalHistoryFilter';
 import { isProtectedAttachmentRow, messageProtectionWhereExclusion } from '../../services/attachments/protectedAttachmentFilter';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
-import type { AttachmentSearchQuery } from './types';
+import type { AttachmentSearchFamily, AttachmentSearchQuery } from './types';
 
 const logger = enhancedLogger.child({ module: 'AttachmentSearchRoutes' });
 
@@ -80,8 +80,31 @@ const crossConversationAttachmentItemSchema = {
     width: { type: 'number', nullable: true, description: 'Image/video width (px)' },
     height: { type: 'number', nullable: true, description: 'Image/video height (px)' },
     conversationId: { type: 'string', description: 'Conversation this attachment was found in' },
+    senderName: { type: 'string', nullable: true, description: 'Display name of the sender — tells two files of the same name apart' },
+    conversationTitle: { type: 'string', nullable: true, description: 'Title of the conversation, null for a direct conversation' },
   },
 } as const;
+
+/**
+ * La famille d'un média (#22448) : les puces Médias, Audios et Documents du
+ * panneau d'ajout filtrent ICI, jamais en mémoire sur une page déjà bornée —
+ * cinquante images pour un mot rendaient la puce Documents vide.
+ */
+const VISUAL_PREFIXES = ['image/', 'video/'] as const;
+const AUDIO_PREFIX = 'audio/';
+
+export function attachmentFamilyWhere(family: AttachmentSearchFamily | undefined): Record<string, unknown> {
+  switch (family) {
+    case 'media':
+      return { OR: VISUAL_PREFIXES.map((prefix) => ({ mimeType: { startsWith: prefix } })) };
+    case 'audio':
+      return { mimeType: { startsWith: AUDIO_PREFIX } };
+    case 'document':
+      return { NOT: [...VISUAL_PREFIXES, AUDIO_PREFIX].map((prefix) => ({ mimeType: { startsWith: prefix } })) };
+    default:
+      return {};
+  }
+}
 
 /** Ce que la requête charge — le socle servi, plus tout ce que le filtre de protection doit lire. */
 const searchAttachmentSelect = {
@@ -111,6 +134,8 @@ const searchAttachmentSelect = {
       isBlurred: true,
       effectFlags: true,
       expiresAt: true,
+      sender: { select: { displayName: true } },
+      conversation: { select: { title: true } },
     },
   },
 } as const;
@@ -140,6 +165,8 @@ type SearchAttachmentRow = {
     isBlurred: boolean;
     effectFlags: number;
     expiresAt: Date | null;
+    sender?: { displayName: string | null } | null;
+    conversation?: { title: string | null } | null;
   } | null;
 };
 
@@ -156,9 +183,9 @@ export function registerAttachmentSearchRoutes(
       summary: 'Search attachments across all conversations',
       querystring: {
         type: 'object',
-        required: ['q'],
         properties: {
-          q: { type: 'string', minLength: 1, description: 'Case-insensitive substring filter on the original filename' },
+          q: { type: 'string', description: 'Case-insensitive substring filter on the original filename. Optional when `family` is given: the most recent attachments of that family are listed.' },
+          family: { type: 'string', enum: ['media', 'audio', 'document'], description: 'Keeps one family: media (image/video), audio, document (everything else)' },
           cursor: { type: 'string', description: 'Opaque keyset cursor — the `id` of the last item of the previous page' },
           limit: { type: 'number', minimum: 1, maximum: 100, default: 50, description: 'Maximum number of attachments to return' },
         },
@@ -198,9 +225,9 @@ export function registerAttachmentSearchRoutes(
       const userId = authContext.registeredUser!.id;
       const query = request.query as AttachmentSearchQuery;
       const limit = query.limit ?? 50;
-      const q = query.q.trim();
+      const q = (query.q ?? '').trim();
 
-      if (q.length === 0) {
+      if (q.length === 0 && !query.family) {
         return sendSuccess(reply, { attachments: [] }, {
           pagination: { limit, hasMore: false, nextCursor: null },
         });
@@ -251,7 +278,8 @@ export function registerAttachmentSearchRoutes(
 
       const rows = (await prisma.messageAttachment.findMany({
         where: {
-          originalName: { contains: q, mode: 'insensitive' },
+          ...(q.length > 0 ? { originalName: { contains: q, mode: 'insensitive' } } : {}),
+          ...attachmentFamilyWhere(query.family),
           // Protection PIÈCE JOINTE — booléens seuls, fermés nativement.
           isViewOnce: false,
           isBlurred: false,
@@ -301,6 +329,8 @@ export function registerAttachmentSearchRoutes(
         width: row.width,
         height: row.height,
         conversationId: row.message!.conversationId,
+        senderName: row.message!.sender?.displayName ?? null,
+        conversationTitle: row.message!.conversation?.title ?? null,
       }));
 
       // `hasMore`/`nextCursor` se lisent sur la page BRUTE (avant le masquage
