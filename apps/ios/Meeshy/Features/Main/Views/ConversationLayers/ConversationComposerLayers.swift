@@ -69,6 +69,8 @@ struct ConversationComposerPickers: ViewModifier {
     let onFileImport: (Result<[URL], Error>) -> Void
     let onCapture: (CameraResult) -> Void
     let onLocation: (SharedPlace) -> Void
+    /// L'onglet Position EN LIGNE envoie aussitôt (retour porteur 27) ; la feuille garde la tuile dans la zone.
+    let onLocationSend: (SharedPlace) -> Void
     let onContact: (CNContact) -> Void
     let onPhotos: ([PhotosPickerItem]) -> Void
     let poll: PollComposeContext
@@ -146,7 +148,7 @@ struct ConversationComposerPickers: ViewModifier {
             case .poll:
                 return ComposerBarSlot.erase(PollComposeSheet(context: poll, accentColor: accentColor, inline: true))
             case .location:
-                return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true) { onLocation($0) })
+                return ComposerBarSlot.erase(LocationPickerView(accentColor: accentColor, inline: true) { onLocationSend($0) })
             case .recents, .gallery, .files, .stickers, .emoji: return nil
             }
         }, onContact: onContact)

@@ -85,8 +85,8 @@ final class ConversationStickerSendGuardTests: XCTestCase {
         XCTAssertTrue(sticker.contains("sticker: pack.messageSticker(for: item)"),
                       "un sticker de pack part comme un Mee : image de repli + descripteur (#9190)")
         let choix = try appSource("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift")
-        XCTAssertTrue(choix.contains("func sendStickerChoice(") && choix.contains("func stageStickerChoice("),
-                      "la porte du haut envoie, le tiroir pose dans la zone")
+        XCTAssertTrue(choix.contains("func sendStickerChoice("),
+                      "la porte du haut et le tiroir envoient aussitôt (retour porteur 27)")
     }
 
     // MARK: - Le rejeu hors-ligne
