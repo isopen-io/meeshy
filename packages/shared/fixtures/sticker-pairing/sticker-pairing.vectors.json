@@ -1,0 +1,1441 @@
+{
+  "$format": {
+    "pairings": "{ _label, input: [message], expected: [appariement] } — les messages d’une conversation du plus ancien au plus récent, et l’appariement de chacun, à la même place",
+    "awaited": "{ _label, input: { messages, viewerId }, expected: { messageId, key, role } | null } — la moitié que le lecteur est invité à compléter, et le rôle à envoyer",
+    "message": "{ id, senderId, replyToId | null, half: { key, role: a | b } | null } — half est nul pour tout ce qui n’est pas une moitié de sticker à deux",
+    "appariement": "none | open { awaits } | absorbed { intoId } | completed { byId } | fusion { key, withId, authorA, authorB }"
+  },
+  "pairings": [
+    {
+      "_label": "aucun message",
+      "input": [],
+      "expected": []
+    },
+    {
+      "_label": "un message ordinaire ne porte rien",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "none"
+        }
+      ]
+    },
+    {
+      "_label": "une moitié a seule appelle sa moitié b",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": "b"
+        }
+      ]
+    },
+    {
+      "_label": "une moitié b seule appelle sa moitié a",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": "a"
+        }
+      ]
+    },
+    {
+      "_label": "deux moitiés complémentaires qui se suivent, de deux personnes, fusionnent",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "la fusion nomme ses auteurs par rôle, quel que soit l’ordre d’envoi",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "bob",
+          "authorB": "alice"
+        }
+      ]
+    },
+    {
+      "_label": "une personne ne se complète pas elle-même",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "open",
+          "awaits": "a"
+        }
+      ]
+    },
+    {
+      "_label": "deux fois la même moitié ne fusionnent pas",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "open",
+          "awaits": "b"
+        }
+      ]
+    },
+    {
+      "_label": "deux moitiés de deux duos différents ne fusionnent pas",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "tope",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "open",
+          "awaits": "a"
+        }
+      ]
+    },
+    {
+      "_label": "un message entre les deux moitiés, sans réponse, les laisse séparées",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "carol",
+          "replyToId": null,
+          "half": null
+        },
+        {
+          "id": "m3",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "none"
+        },
+        {
+          "kind": "open",
+          "awaits": "a"
+        }
+      ]
+    },
+    {
+      "_label": "une moitié envoyée EN RÉPONSE à sa complémentaire fusionne à distance",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "carol",
+          "replyToId": null,
+          "half": null
+        },
+        {
+          "id": "m3",
+          "senderId": "bob",
+          "replyToId": "m1",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "completed",
+          "byId": "m3"
+        },
+        {
+          "kind": "none"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "une réponse à la moitié juste au-dessus l’absorbe",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": "m1",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "une moitié qui répond à AUTRE CHOSE ne fusionne pas avec sa voisine",
+      "input": [
+        {
+          "id": "m0",
+          "senderId": "carol",
+          "replyToId": null,
+          "half": null
+        },
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": "m0",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "none"
+        },
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "open",
+          "awaits": "a"
+        }
+      ]
+    },
+    {
+      "_label": "une moitié qui répond à un message non chargé ne fusionne pas avec sa voisine",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": "ailleurs",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "open",
+          "awaits": "a"
+        }
+      ]
+    },
+    {
+      "_label": "deux personnes répondent à la même moitié : la plus ancienne l’emporte",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        },
+        {
+          "id": "m3",
+          "senderId": "carol",
+          "replyToId": "m1",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        },
+        {
+          "kind": "open",
+          "awaits": "a"
+        }
+      ]
+    },
+    {
+      "_label": "deux réponses à distance à la même moitié : la plus ancienne l’emporte",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "dan",
+          "replyToId": null,
+          "half": null
+        },
+        {
+          "id": "m3",
+          "senderId": "bob",
+          "replyToId": "m1",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        },
+        {
+          "id": "m4",
+          "senderId": "carol",
+          "replyToId": "m1",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "completed",
+          "byId": "m3"
+        },
+        {
+          "kind": "none"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        },
+        {
+          "kind": "open",
+          "awaits": "a"
+        }
+      ]
+    },
+    {
+      "_label": "deux fusions de suite",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        },
+        {
+          "id": "m3",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m4",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        },
+        {
+          "kind": "absorbed",
+          "intoId": "m4"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m3",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "une moitié déjà prise ne sert pas deux fois",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        },
+        {
+          "id": "m3",
+          "senderId": "carol",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        },
+        {
+          "kind": "open",
+          "awaits": "b"
+        }
+      ]
+    },
+    {
+      "_label": "la voisine immédiate l’emporte sur une moitié plus ancienne",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "carol",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m3",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "absorbed",
+          "intoId": "m3"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m2",
+          "authorA": "carol",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "la réponse désigne sa moitié, même si une voisine libre conviendrait",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "carol",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m3",
+          "senderId": "bob",
+          "replyToId": "m1",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "completed",
+          "byId": "m3"
+        },
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "un sticker qui n’est pas une moitié (le sticker entier, une moitié supprimée) ne s’apparie pas",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": null
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "none"
+        },
+        {
+          "kind": "open",
+          "awaits": "a"
+        }
+      ]
+    },
+    {
+      "_label": "une réponse à une moitié d’un autre duo ne fusionne pas",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": "m1",
+          "half": {
+            "key": "tope",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "open",
+          "awaits": "a"
+        }
+      ]
+    },
+    {
+      "_label": "une réponse à sa propre moitié ne fusionne pas",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": "m1",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "open",
+          "awaits": "a"
+        }
+      ]
+    },
+    {
+      "_label": "une réponse à une moitié déjà prise ne retombe pas sur la voisine",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        },
+        {
+          "id": "m3",
+          "senderId": "dan",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m4",
+          "senderId": "carol",
+          "replyToId": "m1",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        },
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "open",
+          "awaits": "a"
+        }
+      ]
+    },
+    {
+      "_label": "une réponse qui désigne un message plus récent est ignorée",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": "m2",
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "none"
+        }
+      ]
+    },
+    {
+      "_label": "une moitié qui répondait à autre chose peut encore être complétée",
+      "input": [
+        {
+          "id": "m0",
+          "senderId": "carol",
+          "replyToId": null,
+          "half": null
+        },
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": "m0",
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "none"
+        },
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "une fusion à distance, puis la moitié du milieu trouve la sienne",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "carol",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m3",
+          "senderId": "bob",
+          "replyToId": "m1",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        },
+        {
+          "id": "m4",
+          "senderId": "dan",
+          "replyToId": "m2",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "completed",
+          "byId": "m3"
+        },
+        {
+          "kind": "completed",
+          "byId": "m4"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m2",
+          "authorA": "carol",
+          "authorB": "dan"
+        }
+      ]
+    },
+    {
+      "_label": "un identifiant répété ne casse rien : sa dernière place l’emporte",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": "m1",
+          "half": {
+            "key": "calin",
+            "role": "b"
+          }
+        },
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "half": {
+            "key": "calin",
+            "role": "a"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": "b"
+        },
+        {
+          "kind": "absorbed",
+          "intoId": "m1"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m2",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    }
+  ],
+  "awaited": [
+    {
+      "_label": "rien à compléter dans une conversation vide",
+      "input": {
+        "messages": [],
+        "viewerId": "bob"
+      },
+      "expected": null
+    },
+    {
+      "_label": "la moitié que l’autre vient d’envoyer appelle sa complémentaire",
+      "input": {
+        "messages": [
+          {
+            "id": "m1",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": {
+              "key": "calin",
+              "role": "a"
+            }
+          }
+        ],
+        "viewerId": "bob"
+      },
+      "expected": {
+        "messageId": "m1",
+        "key": "calin",
+        "role": "b"
+      }
+    },
+    {
+      "_label": "une moitié b appelle la moitié a",
+      "input": {
+        "messages": [
+          {
+            "id": "m1",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": {
+              "key": "tope",
+              "role": "b"
+            }
+          }
+        ],
+        "viewerId": "bob"
+      },
+      "expected": {
+        "messageId": "m1",
+        "key": "tope",
+        "role": "a"
+      }
+    },
+    {
+      "_label": "ma propre moitié ne m’appelle pas",
+      "input": {
+        "messages": [
+          {
+            "id": "m1",
+            "senderId": "bob",
+            "replyToId": null,
+            "half": {
+              "key": "calin",
+              "role": "a"
+            }
+          }
+        ],
+        "viewerId": "bob"
+      },
+      "expected": null
+    },
+    {
+      "_label": "une moitié déjà complétée n’appelle plus",
+      "input": {
+        "messages": [
+          {
+            "id": "m1",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": {
+              "key": "calin",
+              "role": "a"
+            }
+          },
+          {
+            "id": "m2",
+            "senderId": "carol",
+            "replyToId": null,
+            "half": {
+              "key": "calin",
+              "role": "b"
+            }
+          }
+        ],
+        "viewerId": "bob"
+      },
+      "expected": null
+    },
+    {
+      "_label": "une moitié reste complétable quelques messages plus tard",
+      "input": {
+        "messages": [
+          {
+            "id": "m1",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": {
+              "key": "calin",
+              "role": "a"
+            }
+          },
+          {
+            "id": "t0",
+            "senderId": "bob",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t1",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t2",
+            "senderId": "bob",
+            "replyToId": null,
+            "half": null
+          }
+        ],
+        "viewerId": "bob"
+      },
+      "expected": {
+        "messageId": "m1",
+        "key": "calin",
+        "role": "b"
+      }
+    },
+    {
+      "_label": "au bord de la portée, la moitié appelle encore",
+      "input": {
+        "messages": [
+          {
+            "id": "m1",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": {
+              "key": "calin",
+              "role": "a"
+            }
+          },
+          {
+            "id": "t0",
+            "senderId": "bob",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t1",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t2",
+            "senderId": "bob",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t3",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t4",
+            "senderId": "bob",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t5",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t6",
+            "senderId": "bob",
+            "replyToId": null,
+            "half": null
+          }
+        ],
+        "viewerId": "bob"
+      },
+      "expected": {
+        "messageId": "m1",
+        "key": "calin",
+        "role": "b"
+      }
+    },
+    {
+      "_label": "au-delà de la portée, la moitié n’appelle plus",
+      "input": {
+        "messages": [
+          {
+            "id": "m1",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": {
+              "key": "calin",
+              "role": "a"
+            }
+          },
+          {
+            "id": "t0",
+            "senderId": "bob",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t1",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t2",
+            "senderId": "bob",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t3",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t4",
+            "senderId": "bob",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t5",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t6",
+            "senderId": "bob",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "t7",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": null
+          }
+        ],
+        "viewerId": "bob"
+      },
+      "expected": null
+    },
+    {
+      "_label": "entre deux moitiés libres, la plus récente appelle",
+      "input": {
+        "messages": [
+          {
+            "id": "m1",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": {
+              "key": "calin",
+              "role": "a"
+            }
+          },
+          {
+            "id": "m2",
+            "senderId": "carol",
+            "replyToId": null,
+            "half": {
+              "key": "tope",
+              "role": "a"
+            }
+          }
+        ],
+        "viewerId": "bob"
+      },
+      "expected": {
+        "messageId": "m2",
+        "key": "tope",
+        "role": "b"
+      }
+    },
+    {
+      "_label": "ma moitié en attente n’éteint pas l’appel d’une autre",
+      "input": {
+        "messages": [
+          {
+            "id": "m1",
+            "senderId": "alice",
+            "replyToId": null,
+            "half": {
+              "key": "calin",
+              "role": "a"
+            }
+          },
+          {
+            "id": "m2",
+            "senderId": "dan",
+            "replyToId": null,
+            "half": null
+          },
+          {
+            "id": "m3",
+            "senderId": "bob",
+            "replyToId": null,
+            "half": {
+              "key": "lune",
+              "role": "a"
+            }
+          }
+        ],
+        "viewerId": "bob"
+      },
+      "expected": {
+        "messageId": "m1",
+        "key": "calin",
+        "role": "b"
+      }
+    }
+  ]
+}
