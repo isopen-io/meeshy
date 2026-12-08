@@ -156,8 +156,13 @@ final class MediaSaveCoordinator: ObservableObject {
     @Published private(set) var isProcessing = false
     @Published private(set) var lastOutcome: Outcome?
     /// Non-nil quand la feuille « Ajouter au Kernel » doit s'afficher (#22453) :
-    /// le média, résolu par le MÊME résolveur qu'« Enregistrer », en mémoire.
-    @Published var kernelIncoming: KernelIncoming?
+    /// les médias, résolus par le MÊME résolveur qu'« Enregistrer », en mémoire.
+    @Published var kernelBatch: KernelKeepBatch?
+    /// Non-nil quand une publication à plusieurs médias demande « toute la
+    /// publication ou ce média » (G4, #22451).
+    @Published var pendingKernelChoice: PublicationKernelKeep?
+
+    var kernelIncoming: KernelIncoming? { kernelBatch?.items.first }
 
     /// **Le portillon de sortie de l'hôte qui possède ce coordinateur** (#9573).
     ///
@@ -224,23 +229,57 @@ final class MediaSaveCoordinator: ObservableObject {
     /// le refus se dit avant toute lecture. Le temporaire que le résolveur a posé
     /// lui-même ne reste pas en clair dans `tmp` ; un fichier du cache, si.
     func keepInKernel(_ request: MediaSaveRequest, source: KernelKeepSource) async {
-        guard mayLeave(request.attachmentId) else { return }
+        await keepInKernel([request], source: source)
+    }
+
+    /// Plusieurs médias d'un coup (une publication entière, une story) : tous
+    /// préparés, ou aucun — un média trop lourd ou injoignable se dit, et la
+    /// feuille ne s'ouvre pas sur une publication amputée en silence.
+    func keepInKernel(_ requests: [MediaSaveRequest], source: KernelKeepSource) async {
+        guard !requests.isEmpty, requests.allSatisfy({ mayLeave($0.attachmentId) }) else { return }
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
+        var items: [KernelIncoming] = []
+        for request in requests {
+            switch await kernelIncoming(for: request, source: source) {
+            case .success(let incoming): items.append(incoming)
+            case .failure(let message):
+                lastOutcome = .failed(message)
+                return
+            }
+        }
+        kernelBatch = KernelKeepBatch(items: items)
+    }
+
+    /// G4 : la publication entière ou le média affiché.
+    func keepInKernel(choice: PublicationKernelKeep.Choice, of keep: PublicationKernelKeep) async {
+        pendingKernelChoice = nil
+        await keepInKernel(keep.requests(for: choice), source: .publication)
+    }
+
+    func askWhatToKeep(_ keep: PublicationKernelKeep) {
+        guard mayLeave(nil) else { return }
+        lastOutcome = nil
+        pendingKernelChoice = keep
+    }
+
+    private enum KernelPreparation {
+        case success(KernelIncoming)
+        case failure(String)
+    }
+
+    private func kernelIncoming(for request: MediaSaveRequest, source: KernelKeepSource) async -> KernelPreparation {
         do {
             let file = try await resolver.resolveLocalFile(for: request)
             defer { AttachmentMediaSaveResolver.discardOwnedTemporary(file) }
             let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard KernelVaultModel.fitsTheKernel(plainSize: size) else {
-                lastOutcome = .failed(KernelKeepCopy.tooLarge)
-                return
-            }
+            guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .failure(KernelKeepCopy.tooLarge) }
             let data = try Data(contentsOf: file, options: .mappedIfSafe)
-            kernelIncoming = KernelIncoming.fromConversation(data, request: request, fileExtension: file.pathExtension,
-                                                             source: source, at: Date())
+            return .success(KernelIncoming.fromConversation(data, request: request, fileExtension: file.pathExtension,
+                                                            source: source, at: Date()))
         } catch {
-            lastOutcome = .failed(MediaSaveError.sourceUnavailable.errorDescription ?? "")
+            return .failure(MediaSaveError.sourceUnavailable.errorDescription ?? "")
         }
     }
 

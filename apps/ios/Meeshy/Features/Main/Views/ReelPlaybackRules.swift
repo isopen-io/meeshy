@@ -255,18 +255,20 @@ enum PostSaveAction {
         return true
     }
 
-    /// **« Ajouter au Kernel » d'une publication** (#22453, G4) — le fichier que
-    /// « Sauvegarder » enregistrerait, par le même portillon ; une scène composée
+    /// **« Ajouter au Kernel » d'une publication** (#22453, #22451, G4) — par le
+    /// même portillon que « Sauvegarder » ; une publication à plusieurs médias
+    /// demande d'abord « toute la publication ou ce média ». Une scène composée
     /// ne s'y garde pas, et sans compte ni Kernel disponible l'entrée n'existe pas.
     static func keepInKernelAction(for post: FeedPost,
                                    coordinator: MediaSaveCoordinator,
                                    isRegistered: Bool = KernelEntryAvailability.accountIsRegistered,
                                    kernelAvailable: Bool = KernelEntryAvailability.isAvailable()) -> (() -> Void)? {
         guard KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered),
-              case .rawFile(let media) = route(for: post, coordinator: coordinator) else { return nil }
+              let keep = PublicationKernelKeep.resolve(for: post, mayLeave: coordinator.mayLeave(nil)) else { return nil }
         return {
             HapticFeedback.light()
-            Task { await coordinator.keepInKernel(media.request, source: .publication) }
+            guard !keep.asksFirst else { return coordinator.askWhatToKeep(keep) }
+            Task { await coordinator.keepInKernel(choice: .shown, of: keep) }
         }
     }
 

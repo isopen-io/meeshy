@@ -63,11 +63,7 @@ struct MediaSaveFlowModifier: ViewModifier {
                 ShareSheet(activityItems: [staged.url])
                     .ignoresSafeArea()
             }
-            // « Ajouter au Kernel » (#22453) : la feuille G6 tient son propre
-            // modèle du coffre ; la fermer verrouille le Kernel.
-            .sheet(item: $coordinator.kernelIncoming) { incoming in
-                KernelKeepSheet(incoming: incoming)
-            }
+            .modifier(KernelKeepFlowModifier(coordinator: coordinator))
             .overlay(alignment: .center) {
                 // Préparer un média marqué n'est pas instantané : graver le
                 // filigrane dans une vidéo la ré-encode. Sans cet indicateur,
@@ -106,6 +102,43 @@ struct MediaSaveFlowModifier: ViewModifier {
         case .share:
             return NSLocalizedString("media.save.done.share", value: "Partagé", comment: "")
         }
+    }
+}
+
+// MARK: - « Ajouter au Kernel »
+
+/// « Ajouter au Kernel » (#22453, #22451) : la feuille G6 tient son propre
+/// modèle du coffre — la fermer verrouille le Kernel —, et une publication à
+/// plusieurs médias demande d'abord ce qu'on garde.
+private struct KernelKeepFlowModifier: ViewModifier {
+    @ObservedObject var coordinator: MediaSaveCoordinator
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $coordinator.kernelBatch) { batch in
+                KernelKeepSheet(batch: batch)
+            }
+            // G4 (#22451) : une publication à plusieurs médias demande d'abord
+            // ce qu'on garde — toute la publication, ou le média affiché.
+            .confirmationDialog(
+                Text(KernelKeepCopy.choiceTitle),
+                isPresented: Binding(
+                    get: { coordinator.pendingKernelChoice != nil },
+                    set: { presented in if !presented { coordinator.pendingKernelChoice = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: coordinator.pendingKernelChoice
+            ) { keep in
+                Button(KernelKeepCopy.wholePublication(count: keep.whole.count)) {
+                    Task { await coordinator.keepInKernel(choice: .whole, of: keep) }
+                }
+                Button(KernelKeepCopy.shownMedia(position: keep.shownPosition, of: keep.whole.count)) {
+                    Task { await coordinator.keepInKernel(choice: .shown, of: keep) }
+                }
+                Button(NSLocalizedString("common.cancel", value: "Annuler", comment: ""), role: .cancel) {
+                    coordinator.pendingKernelChoice = nil
+                }
+            }
     }
 }
 

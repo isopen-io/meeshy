@@ -103,28 +103,39 @@ extension KernelCategory {
     }
 }
 
-/// G6 — la feuille « Ajouter au Kernel » : la catégorie déduite et modifiable,
-/// le pavé du code si le Kernel est fermé, puis « Chiffrer et garder ». La
-/// fermer, c'est SORTIR du Kernel : clés effacées, session révoquée.
+/// G6 — la feuille « Ajouter au Kernel » : la catégorie déduite et modifiable
+/// (un seul média ; plusieurs se rangent chacun selon son type), le pavé du
+/// code si le Kernel est fermé, puis « Chiffrer et garder ». La fermer, c'est
+/// SORTIR du Kernel : clés effacées, session révoquée.
 struct KernelKeepSheet: View {
-    @State var incoming: KernelIncoming
+    @State private var items: [KernelIncoming]
+    /// Combien sont déjà gardés : un nouvel essai reprend au suivant.
+    @State private var kept = 0
     @StateObject private var model = KernelVaultModel()
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
+    init(batch: KernelKeepBatch) {
+        _items = State(initialValue: batch.items)
+    }
+
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
                 header
-                categories
+                if items.count == 1 {
+                    categories
+                } else {
+                    Text(KernelKeepCopy.filedByType).font(.footnote).foregroundStyle(.secondary)
+                }
                 if model.isOpen {
                     keepButton
                 } else {
                     KernelRootView(model: model, onLeave: { dismiss() })
                 }
                 Spacer(minLength: 0)
-                Text(KernelKeepSource(incomingSource: incoming.source).footer)
+                Text(KernelKeepSource(incomingSource: items.first?.source).footer)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -145,24 +156,32 @@ struct KernelKeepSheet: View {
 
     private var header: some View {
         HStack(spacing: MeeshySpacing.md) {
-            Group {
-                if let thumb = incoming.thumbnail.flatMap(UIImage.init(data:)) {
-                    Image(uiImage: thumb).resizable().scaledToFill()
-                } else {
-                    Image(systemName: KernelCategoryLabel.icon(incoming.category)).font(.title2).foregroundStyle(MeeshyColors.indigo400)
-                }
+            HStack(spacing: -MeeshySpacing.lg) {
+                ForEach(items.prefix(3)) { thumbnail(of: $0) }
             }
-            .frame(width: 56, height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous))
             .accessibilityHidden(true)
-            Text(incoming.name).font(.subheadline.weight(.medium)).lineLimit(2)
+            Text(items.count == 1 ? (items.first?.name ?? "") : KernelKeepCopy.mediaCount(items.count))
+                .font(.subheadline.weight(.medium)).lineLimit(2)
         }
+    }
+
+    private func thumbnail(of item: KernelIncoming) -> some View {
+        Group {
+            if let thumb = item.thumbnail.flatMap(UIImage.init(data:)) {
+                Image(uiImage: thumb).resizable().scaledToFill()
+            } else {
+                Image(systemName: KernelCategoryLabel.icon(item.category)).font(.title2).foregroundStyle(MeeshyColors.indigo400)
+            }
+        }
+        .frame(width: 56, height: 56)
+        .background(.thinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous))
     }
 
     private var categories: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             Text(String(localized: "kernel.keep.fileIn", defaultValue: "Ranger dans")).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-            Picker(String(localized: "kernel.keep.fileIn", defaultValue: "Ranger dans"), selection: $incoming.category) {
+            Picker(String(localized: "kernel.keep.fileIn", defaultValue: "Ranger dans"), selection: $items[0].category) {
                 ForEach(KernelCategory.allCases) { Text(KernelCategoryLabel.title($0)).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -183,17 +202,20 @@ struct KernelKeepSheet: View {
     }
 
     /// Gardé : la feuille se ferme et le toast dit où. Refusé : la feuille
-    /// reste, l'échec se dit, on peut réessayer.
+    /// reste, l'échec se dit, et un nouvel essai reprend au média suivant —
+    /// il ne double rien.
     private func keep() async {
         failure = nil
-        let category = incoming.category
-        guard await model.add(incoming) else {
-            HapticFeedback.error()
-            failure = model.lastError ?? KernelVaultModel.message(for: KernelServiceError.unavailable)
-            return
+        while kept < items.count {
+            guard await model.add(items[kept]) else {
+                HapticFeedback.error()
+                failure = model.lastError ?? KernelVaultModel.message(for: KernelServiceError.unavailable)
+                return
+            }
+            kept += 1
         }
         HapticFeedback.success()
-        FeedbackToastManager.shared.showSuccess(KernelKeepCopy.kept(in: category))
+        FeedbackToastManager.shared.showSuccess(items.count == 1 ? KernelKeepCopy.kept(in: items[0].category) : KernelKeepCopy.kept(count: items.count))
         dismiss()
     }
 }
