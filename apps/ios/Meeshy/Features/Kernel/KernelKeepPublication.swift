@@ -53,6 +53,24 @@ struct PublicationKernelKeep: Equatable, Identifiable {
     }
 }
 
+extension PublicationKernelKeep {
+    /// **Une scène de l'onglet Meeshy** (K4 · D, #22451) : mes stories, réels et
+    /// publications, servis par `/me/media-library` — j'en suis l'auteur, sauf
+    /// la COPIE d'une story d'un autre, que la passerelle marque et qui
+    /// n'entre pas au Kernel. Le média touché est « ce média » ; chacun se
+    /// range selon son type.
+    static func scene(_ section: MeeshySpaceSection, shown: KernelService.SceneMedia,
+                      authorUsername: String?) -> PublicationKernelKeep? {
+        guard !section.items.isEmpty, !section.items.contains(where: \.origin.copiesAnotherOnesWork) else { return nil }
+        let medias = section.items.map { media in
+            (media.id, PostSaveMedia(kind: AttachmentKind(mimeType: media.mimeType), url: media.fileUrl,
+                                     fileName: media.originalName, authorUsername: authorUsername))
+        }
+        return PublicationKernelKeep(postId: section.id, whole: medias.map(\.1),
+                                     shown: medias.first(where: { $0.0 == shown.id })?.1)
+    }
+}
+
 nonisolated extension FeedPost {
     /// **Les fichiers bruts de cette publication peuvent-ils entrer dans le
     /// Kernel de ce spectateur ?** Oui quand la publication est PROUVÉE simple

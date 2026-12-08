@@ -6,6 +6,10 @@
  *
  * Seuls les posts de l'appelant, non supprimés. Pagination keyset sur les
  * posts (un post apporte tous ses médias, dans leur ordre).
+ *
+ * La COPIE d'une story d'un autre (`snapshotAuthorId`) est rangée sous
+ * l'appelant : son origine porte `copiesEphemeralSource`, l'identifiant de
+ * l'auteur d'origine ne part jamais. Le client ne l'offre pas au Kernel.
  */
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
@@ -47,6 +51,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
           id: true,
           type: true,
           createdAt: true,
+          snapshotAuthorId: true,
           media: {
             orderBy: { order: 'asc' },
             select: {
@@ -67,6 +72,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
             createdAt: post.createdAt.toISOString(),
             mediaIndex: index,
             mediaCount: post.media.length,
+            ...(post.snapshotAuthorId ? { copiesEphemeralSource: true } : {}),
           },
         }))
       );

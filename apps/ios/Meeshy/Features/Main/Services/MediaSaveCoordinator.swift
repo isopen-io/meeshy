@@ -161,6 +161,8 @@ final class MediaSaveCoordinator: ObservableObject {
     /// Non-nil quand une publication à plusieurs médias demande « toute la
     /// publication ou ce média » (G4, #22451).
     @Published var pendingKernelChoice: PublicationKernelKeep?
+    /// « Ouvrir » du toast « Gardé dans … » : l'hôte monte le Kernel.
+    @Published var opensKernel = false
     var kernelIncoming: KernelIncoming? { kernelBatch?.items.first }
 
     /// **Le portillon de sortie de l'hôte qui possède ce coordinateur** (#9573).

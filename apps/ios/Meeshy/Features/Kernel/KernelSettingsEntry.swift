@@ -44,8 +44,9 @@ struct KernelSettingsEntry: View {
 }
 
 /// La feuille garde le modèle en vie le temps de l'ouverture ; la fermer, c'est
-/// SORTIR du Kernel : clés effacées et session serveur révoquée.
-private struct KernelSettingsSheet: View {
+/// SORTIR du Kernel : clés effacées et session serveur révoquée. Réglages et
+/// le toast « Gardé dans … · Ouvrir » la montent.
+struct KernelSettingsSheet: View {
     @StateObject private var model = KernelVaultModel()
     @Environment(\.dismiss) private var dismiss
 

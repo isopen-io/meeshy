@@ -19,6 +19,8 @@ struct SceneSourceView: View {
     var layout: Layout = .grid
     @State private var pickedKind: KernelService.SceneKind = .story
     @StateObject private var model = SceneSourceModel()
+    /// « Ajouter au Kernel » d'une tuile (K4 · D, #22451) : mes scènes sortent vers mon coffre.
+    @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
     @State private var join: SourcesJoin = .idle
     @Environment(\.composerSourcePieces) private var pieces
     @Environment(\.composerPanelTint) private var tint
@@ -44,6 +46,7 @@ struct SceneSourceView: View {
             }
         }
         .task(id: shownKinds) { await model.show(shownKinds) }
+        .mediaSaveFlow(kernelKeep)
     }
 
     private var kindPicker: some View {
@@ -118,6 +121,30 @@ struct SceneSourceView: View {
         }
         .buttonStyle(.plain)
         .disabled(tap == .busy)
+        .contextMenu { kernelMenu(for: media) }
+    }
+
+    /// Appui long : « Ajouter au Kernel » — toute la scène ou ce média quand elle en a plusieurs.
+    @ViewBuilder private func kernelMenu(for media: KernelService.SceneMedia) -> some View {
+        if KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered),
+           let section = model.months.lazy.flatMap(\.sections).first(where: { $0.id == media.origin.postId }),
+           let keep = PublicationKernelKeep.scene(section, shown: media, authorUsername: AuthManager.shared.currentUser?.username) {
+            if keep.asksFirst, let position = keep.shownPosition {
+                Menu {
+                    Button(KernelKeepCopy.wholePublication(count: keep.whole.count)) { self.keep(.whole, of: keep) }
+                    Button(KernelKeepCopy.shownMedia(position: position, of: keep.whole.count)) { self.keep(.shown, of: keep) }
+                } label: {
+                    Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
+                }
+            } else {
+                KernelKeepMenuButton { self.keep(.whole, of: keep) }
+            }
+        }
+    }
+
+    private func keep(_ choice: PublicationKernelKeep.Choice, of keep: PublicationKernelKeep) {
+        HapticFeedback.light()
+        Task { await kernelKeep.keepInKernel(choice: choice, of: keep) }
     }
 
     /// Un média joint se retire au second toucher ; un média libre se télécharge et rejoint la zone, la page reste.
