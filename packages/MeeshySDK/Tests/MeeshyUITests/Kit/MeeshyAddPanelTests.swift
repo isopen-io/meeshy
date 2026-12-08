@@ -154,6 +154,18 @@ struct MeeshyAddPanelTests {
         }
     }
 
+    /// Le pas VoiceOver part du repère que la liste MONTRE (`current`) : sans lui, chaque balayage
+    /// ramenait au premier ou au dernier repère (#22494, onglet Contact).
+    @Test("le pas VoiceOver part du repère courant des repères servis")
+    func marksStep_startsFromTheCurrentMark() {
+        let marks = MeeshyAddPanelMarks(marks: ["A", "B", "C"].map { MeeshyAddPanelMark(id: $0, label: $0) },
+                                        current: "B", label: "lettres") { _ in }
+        #expect(marks.stepped(forward: true)?.id == "C")
+        #expect(marks.stepped(forward: false)?.id == "A")
+        let atEnd = MeeshyAddPanelMarks(marks: marks.marks, current: "C", label: "lettres") { _ in }
+        #expect(atEnd.stepped(forward: true) == nil)
+    }
+
     /// Les repères d'une liste peuvent changer pendant le geste (la photothèque
     /// change, une section se vide) : un repère tiré qui n'existe plus ne se lit
     /// pas, sans quoi la valeur VoiceOver lisait hors du tableau.

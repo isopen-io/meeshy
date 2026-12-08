@@ -84,6 +84,93 @@ final class ComposerContactsShelfTests: XCTestCase {
         XCTAssertEqual(marks.map(\.targetId), ["1", "3", "4"])
     }
 
+    func test_index_computedOnce_givesEachRowItsLetterAndRank() {
+        let index = ComposerContactIndex([("1", "Ana"), ("2", "Bintou"), ("3", "émile")])
+        XCTAssertEqual(index.marks.map(\.letter), ["A", "B", "E"])
+        XCTAssertEqual(index.letter(of: "3"), "E")
+        XCTAssertEqual(index.rank(of: "2"), 1)
+        XCTAssertNil(index.rank(of: "absent"))
+    }
+
+    /// Décision 12 : le curseur suit la PREMIÈRE rangée visible, jamais le dernier repère tiré.
+    func test_visibleTop_followsTheFirstVisibleRow() {
+        var top = ComposerContactVisibleTop()
+        XCTAssertTrue(top.appear("s1", rank: 40))
+        XCTAssertTrue(top.appear("r9", rank: 38))
+        XCTAssertFalse(top.appear("s2", rank: 41))
+        XCTAssertEqual(top.topId, "r9")
+    }
+
+    func test_visibleTop_topRowScrolledAway_handsOverToTheNextVisible() {
+        var top = ComposerContactVisibleTop()
+        top.appear("a", rank: 0)
+        top.appear("b", rank: 1)
+        XCTAssertTrue(top.disappear("a"))
+        XCTAssertEqual(top.topId, "b")
+        XCTAssertFalse(top.disappear("absent"))
+    }
+
+    /// Une pile paresseuse garde des rangées déjà passées au-dessus : la visibilité se lit par la géométrie.
+    func test_reachesList_rowScrolledAboveTheTop_doesNotCount() {
+        XCTAssertFalse(ComposerContactVisibleTop.reachesList(rowMaxY: -20))
+        XCTAssertFalse(ComposerContactVisibleTop.reachesList(rowMaxY: 0.5))
+        XCTAssertTrue(ComposerContactVisibleTop.reachesList(rowMaxY: 30))
+    }
+
+    func test_panelMarks_currentIsTheLetterOfTheFirstVisibleRow_readByVoiceOver() {
+        let index = ComposerContactIndex([("1", "Ana"), ("2", "Bintou"), ("3", "Chloé")])
+        var top = ComposerContactVisibleTop()
+        top.appear("2", rank: 1)
+        top.appear("3", rank: 2)
+        let marks = ComposerContactLetters.panelMarks(index.marks, current: index.letter(of: top.topId),
+                                                      label: "Défiler par lettre") { _ in }
+        XCTAssertEqual(marks.current, "B")
+    }
+
+    /// Un balayage VoiceOver passe d'une lettre à la suivante depuis celle que la liste montre — jamais retour à A.
+    func test_voiceOverStep_fromTheShownLetter_movesOneLetterAtATime() {
+        var jumped: [String] = []
+        let index = ComposerContactIndex([("1", "Ana"), ("2", "Bintou"), ("3", "Chloé")])
+        let marks = ComposerContactLetters.panelMarks(index.marks, current: "B", label: "Défiler par lettre") { jumped.append($0) }
+        XCTAssertEqual(marks.stepped(forward: true)?.id, "C")
+        XCTAssertEqual(marks.stepped(forward: false)?.id, "A")
+        if let next = marks.stepped(forward: true) { marks.onJump(next) }
+        XCTAssertEqual(jumped, ["3"])
+    }
+
+    // MARK: - États des listes
+
+    func test_phase_nothingReadYet_isLoading() {
+        XCTAssertEqual(ComposerListPhase.of(count: nil, settled: false, confirmed: false), .loading)
+    }
+
+    func test_phase_emptyCacheWhileTheNetworkAnswers_isLoading_notEmpty() {
+        XCTAssertEqual(ComposerListPhase.of(count: 0, settled: false, confirmed: false), .loading)
+    }
+
+    func test_phase_emptyAndConfirmedByTheServer_isEmpty() {
+        XCTAssertEqual(ComposerListPhase.of(count: 0, settled: true, confirmed: true), .empty)
+    }
+
+    func test_phase_emptyAfterAFailedRead_isUnreachable_notEmpty() {
+        XCTAssertEqual(ComposerListPhase.of(count: 0, settled: true, confirmed: false), .unreachable)
+    }
+
+    func test_phase_cachedRows_areShownEvenIfTheNetworkFailed() {
+        XCTAssertEqual(ComposerListPhase.of(count: 3, settled: true, confirmed: false), .list)
+        XCTAssertEqual(ComposerListPhase.of(count: 3, settled: false, confirmed: false), .list)
+    }
+
+    func test_recents_unreadablePhonebook_isNotTheEmptyPhonebook() {
+        XCTAssertEqual(ComposerRecentsLoad(read: nil), .unreadable)
+    }
+
+    func test_recents_sharedCardsNoLongerInThePhonebook_areGone() {
+        XCTAssertEqual(ComposerRecentsLoad(read: []), .gone)
+        let row = ComposerContactRow(id: "c", name: "Awa", detail: nil)
+        XCTAssertEqual(ComposerRecentsLoad(read: [row]), .rows([row]))
+    }
+
     // MARK: - Amis
 
     func test_friends_sortedByShownName_selfExcluded() {

@@ -19,6 +19,16 @@ public struct MeeshyAddPanelMarks {
         self.label = label
         self.onJump = onJump
     }
+
+    /// Le rang du repère que la liste montre ; `nil` s'il n'en montre aucun servi.
+    public var currentIndex: Int? {
+        current.flatMap { id in marks.firstIndex { $0.id == id } }
+    }
+
+    /// Le repère où mène un pas de VoiceOver, depuis celui que la liste montre.
+    public func stepped(forward: Bool) -> MeeshyAddPanelMark? {
+        MeeshyAddPanelScrollRule.stepped(from: currentIndex, count: marks.count, forward: forward).map { marks[$0] }
+    }
 }
 
 /// **La poignée de défilement rapide (K56)**, dans la marge droite d'une liste
@@ -63,12 +73,8 @@ public struct MeeshyAddPanelScroller: View {
         MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
     }
 
-    private var currentIndex: Int? {
-        marks.current.flatMap { id in marks.marks.firstIndex { $0.id == id } }
-    }
-
     private var shownIndex: Int? {
-        MeeshyAddPanelScrollRule.shown(dragged: dragged, current: currentIndex, count: marks.marks.count)
+        MeeshyAddPanelScrollRule.shown(dragged: dragged, current: marks.currentIndex, count: marks.marks.count)
     }
 
     /// La piste au bord droit de la marge, les sections (les années) à sa
@@ -147,8 +153,7 @@ public struct MeeshyAddPanelScroller: View {
     }
 
     private func step(forward: Bool) {
-        guard let next = MeeshyAddPanelScrollRule.stepped(from: currentIndex, count: marks.marks.count,
-                                                          forward: forward) else { return }
-        marks.onJump(marks.marks[next])
+        guard let next = marks.stepped(forward: forward) else { return }
+        marks.onJump(next)
     }
 }
