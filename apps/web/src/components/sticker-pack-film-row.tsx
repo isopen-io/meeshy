@@ -60,7 +60,7 @@ export function DraftFilmRow({
             type="button"
             data-draft-film-add
             onClick={() => input.current?.click()}
-            className="min-h-11 rounded-full px-4 text-caption"
+            className="min-h-11 rounded-full px-4 text-caption active:opacity-80"
             style={PACK_EDITOR_TINT}
           >
             {pick}
@@ -76,7 +76,7 @@ export function DraftFilmRow({
           />
         ) : null}
         {film === null ? null : (
-          <button type="button" data-draft-film-remove className="min-h-11 rounded-full px-3 text-caption" style={{ color: 'var(--ios-error)' }} onClick={() => onFilm(null)}>
+          <button type="button" data-draft-film-remove className="min-h-11 rounded-full px-3 text-caption active:opacity-80" style={{ color: 'var(--ios-error)' }} onClick={() => onFilm(null)}>
             {translateStickerPacks(language, 'stickerPacks.submit.film.remove')}
           </button>
         )}

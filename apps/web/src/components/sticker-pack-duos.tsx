@@ -95,7 +95,7 @@ export function DraftCombinations({
             <button
               type="button"
               data-duo-remove
-              className="min-h-11 self-start rounded-full px-3 text-caption"
+              className="min-h-11 self-start rounded-full px-3 text-caption active:opacity-80"
               style={{ color: 'var(--ios-error)' }}
               onClick={() => onChange(combinations.filter((candidate) => candidate.id !== combination.id))}
             >
@@ -109,7 +109,7 @@ export function DraftCombinations({
         <button
           type="button"
           data-duo-add
-          className="min-h-11 self-start rounded-full px-4 text-body"
+          className="min-h-11 self-start rounded-full px-4 text-body active:opacity-80"
           style={PACK_EDITOR_TINT}
           onClick={() => onChange([...combinations, { id: freshCombinationId(combinations), a: '', b: '', fusion: '' }])}
         >
