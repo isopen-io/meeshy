@@ -4,7 +4,7 @@ import MeeshySDK
 import SwiftUI
 
 /// L'état du Kernel vu par l'app : ce que l'écran rend à chaque instant.
-enum KernelPhase: Equatable {
+nonisolated enum KernelPhase: Equatable {
     case loading
     case unavailable
     case intro
@@ -15,7 +15,7 @@ enum KernelPhase: Equatable {
     case failed(String)
 }
 
-struct KernelLockInfo: Equatable {
+nonisolated struct KernelLockInfo: Equatable {
     var failures: Int
     var attemptsBeforeNextConsequence: Int
     var nextConsequenceIsDestroy: Bool
@@ -76,6 +76,11 @@ final class KernelVaultModel: ObservableObject {
     /// Avance à chaque sortie : une opération encore en vol quand on sort
     /// (ouverture, création, liste, lecture, ajout) n'adopte ni ne publie rien.
     private(set) var epoch = 0
+    /// K3 — la minute des dossiers à code propre dont on vient de sortir.
+    var categoryGrace = KernelCategoryGrace()
+    var graceExpiry: Task<Void, Never>?
+    /// Les `kernel:state` que cet appareil vient de provoquer.
+    var ownEchoes = KernelOwnEchoes()
     private let backgroundTasks: any BackgroundTaskScheduling
 
     init(service: any KernelServiceProviding = KernelService.shared,
@@ -168,6 +173,7 @@ final class KernelVaultModel: ObservableObject {
                 keys[category] = ck
                 wrapped.append(.init(category: category, wrappedKey: try KernelCrypto.wrapCategoryKey(ck, with: mk, category: category.rawValue)))
             }
+            expectOwnEcho("created")
             let grant = try await service.setupFinish(registrationRecord: fin.record, wrappedMasterKey: wrappedMk, categories: wrapped)
             guard epoch == startedAt else {
                 await revoke(grant.sessionToken).value
@@ -312,6 +318,9 @@ final class KernelVaultModel: ObservableObject {
         sessionExpiresAt = nil
         openedCategories = []
         entries = [:]
+        categoryGrace.reset()
+        graceExpiry?.cancel()
+        graceExpiry = nil
         thumbnails.removeAll()
         if phase == .open { phase = .loading }
     }
@@ -345,6 +354,15 @@ final class KernelVaultModel: ObservableObject {
     var masterKeyIfOpen: SymmetricKey? { masterKey }
 
     func didTouchSession(until: Date) { sessionExpiresAt = until }
+
+    /// Referme des dossiers sans toucher au coffre : leur clé et leurs manifestes s'effacent.
+    func closeCategories(_ categories: Set<KernelCategory>) {
+        for category in categories {
+            categoryKeys[category] = nil
+            entries[category] = nil
+        }
+        openedCategories.subtract(categories)
+    }
 
     func setEntries(_ list: [KernelEntry], for category: KernelCategory) { entries[category] = list }
 

@@ -2,7 +2,7 @@ import MeeshyUI
 import SwiftUI
 import UIKit
 
-/// Le pavé de code du Kernel (K57, N1, N3, N9) : points de saisie, pavé de
+/// Le pavé de code du Kernel (K57, N1, N3, N9) : sans cadenas (#22450), points de saisie, pavé de
 /// 44 pt, bascule vers un code alphanumérique, secousse et haptique d'échec.
 /// VoiceOver annonce « chiffre saisi », jamais le chiffre.
 struct KernelPinPad: View {
@@ -12,6 +12,8 @@ struct KernelPinPad: View {
     var minimumLength: Int = 6
     /// À la création d'un code (N1), l'alphanumérique est dit « recommandé ».
     var recommendsAlphanumeric = false
+    /// L'assistant a déjà fait choisir le type (N1a) : pas de bascule ici.
+    var allowsAlphanumeric = true
     var isWorking: Bool = false
     /// Incrémenté par l'hôte à chaque refus : déclenche secousse et haptique.
     var rejection: Int = 0
@@ -22,7 +24,14 @@ struct KernelPinPad: View {
     @State private var shake: CGFloat = 0
 
     var body: some View {
-        VStack(spacing: 20) {
+        // Le panneau compact a la hauteur du clavier : le pavé défile plutôt que de pousser l'en-tête hors de l'écran.
+        ScrollView {
+            pinContent.frame(maxWidth: .infinity)
+        }
+    }
+
+    private var pinContent: some View {
+        VStack(spacing: 14) {
             header
             if alphanumeric { alphanumericField } else { dots }
             if let warning {
@@ -34,17 +43,10 @@ struct KernelPinPad: View {
                     .meeshyPopTransition()
             }
             if alphanumeric { submitButton } else { pad }
-            Button(alphanumeric
-                   ? String(localized: "kernel.pin.useDigits", defaultValue: "Code à chiffres")
-                   : recommendsAlphanumeric
-                       ? String(localized: "kernel.pin.useAlphanumeric.recommended", defaultValue: "Utiliser un code alphanumérique (recommandé)")
-                       : String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")) {
-                entry.clear()
-                alphanumeric.toggle()
-            }
-            .font(.footnote)
+            if allowsAlphanumeric { typeSwitch }
         }
-        .padding(MeeshySpacing.xxl)
+        .padding(.horizontal, MeeshySpacing.xxl)
+        .padding(.vertical, MeeshySpacing.lg)
         .modifier(KernelShake(amount: shake))
         .adaptiveOnChange(of: rejection) { _, _ in
             entry.clear()
@@ -54,9 +56,20 @@ struct KernelPinPad: View {
         .disabled(isWorking)
     }
 
+    private var typeSwitch: some View {
+        Button(alphanumeric
+                   ? String(localized: "kernel.pin.useDigits", defaultValue: "Code à chiffres")
+                   : recommendsAlphanumeric
+                       ? String(localized: "kernel.pin.useAlphanumeric.recommended", defaultValue: "Utiliser un code alphanumérique (recommandé)")
+                       : String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")) {
+                entry.clear()
+                alphanumeric.toggle()
+            }
+            .font(.footnote)
+    }
+
     private var header: some View {
         VStack(spacing: 6) {
-            Image(systemName: "lock.fill").font(.title2).accessibilityHidden(true)
             Text(title).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             if let subtitle {
                 Text(subtitle).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -94,13 +107,13 @@ struct KernelPinPad: View {
 
     private var pad: some View {
         let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"]
-        return LazyVGrid(columns: Array(repeating: GridItem(.fixed(76), spacing: 18), count: 3), spacing: 14) {
+        return LazyVGrid(columns: Array(repeating: GridItem(.fixed(76), spacing: 18), count: 3), spacing: 10) {
             ForEach(keys, id: \.self) { key in
                 if key.isEmpty {
-                    Color.clear.frame(height: 64)
+                    Color.clear.frame(height: 56)
                 } else {
                     Button { tap(key) } label: {
-                        Text(key).font(.title.weight(.medium)).frame(width: 72, height: 64)
+                        Text(key).font(.title.weight(.medium)).frame(width: 72, height: 56)
                             .background(Circle().fill(Color(.secondarySystemBackground)))
                     }
                     .buttonStyle(.plain)
@@ -195,7 +208,7 @@ struct KernelShake: GeometryEffect {
 /// Codes refusés à la création (N1) : trop courts, triviaux, répétitifs, ou
 /// en forme de date — une date de naissance se devine, et l'appareil ne la
 /// connaît pas : toute date plausible est refusée.
-enum KernelCodeRule {
+nonisolated enum KernelCodeRule {
     static func rejection(for code: String) -> String? {
         if code.count < 6 {
             return String(localized: "kernel.code.tooShort", defaultValue: "6 caractères au moins.")
