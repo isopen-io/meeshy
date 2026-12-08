@@ -126,15 +126,20 @@ nonisolated struct ComposerRecentsSnapshot: Equatable, Sendable {
     var contactIds: [String] = []
     /// L'accès au carnet : sans lui, pas de section Contacts.
     var contactsGranted = false
+    /// Les emojis récents de l'onglet Emoji (#22112) : la grille « Récents » ne
+    /// se réordonne pas sous le doigt tant que le panneau reste ouvert.
+    var emojis: [String] = []
 
-    init(usage: [ComposerRecentsSector: Int] = [:], contactIds: [String] = [], contactsGranted: Bool = false) {
+    init(usage: [ComposerRecentsSector: Int] = [:], contactIds: [String] = [], contactsGranted: Bool = false,
+         emojis: [String] = []) {
         self.usage = usage
         self.contactIds = contactIds
         self.contactsGranted = contactsGranted
+        self.emojis = emojis
     }
 
-    init(reading usage: ComposerRecentsUsage?, contactsGranted: Bool) {
+    init(reading usage: ComposerRecentsUsage?, contactsGranted: Bool, emojis: [String] = []) {
         self.init(usage: usage?.counts ?? [:], contactIds: contactsGranted ? usage?.contactIds ?? [] : [],
-                  contactsGranted: contactsGranted)
+                  contactsGranted: contactsGranted, emojis: emojis)
     }
 }

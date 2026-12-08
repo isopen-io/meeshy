@@ -26,6 +26,21 @@ final class ComposerAddPanelVerbLawTests: XCTestCase {
         XCTAssertNil(ComposerAddPanelVerbLaw.embedded(pending: 3, hasText: false, isEditing: true))
     }
 
+    /// Le Sondage porte son propre envoi : deux « Envoyer » à l'écran, et
+    /// celui du panneau envoyait le texte de la barre puis refermait le
+    /// panneau, emportant le brouillon du sondage.
+    func test_embedded_pollIsTheCurrentPage_noPanelVerb() {
+        XCTAssertNil(ComposerAddPanelVerbLaw.embedded(pending: 0, hasText: true, isEditing: false, currentPage: .poll))
+        XCTAssertNil(ComposerAddPanelVerbLaw.embedded(pending: 2, hasText: true, isEditing: true, currentPage: .poll))
+    }
+
+    func test_embedded_otherCurrentPage_keepsTheVerb() {
+        XCTAssertEqual(ComposerAddPanelVerbLaw.embedded(pending: 0, hasText: true, isEditing: false, currentPage: .location),
+                       .send(count: 0))
+        XCTAssertEqual(ComposerAddPanelVerbLaw.embedded(pending: 1, hasText: false, isEditing: false, currentPage: .recents),
+                       .send(count: 1))
+    }
+
     @MainActor
     func test_title_sendWithPieces_countsThem_sendTextOnly_saysSend() {
         XCTAssertTrue(ComposerAddPanelVerbLaw.Action.send(count: 2).title.contains("2"))

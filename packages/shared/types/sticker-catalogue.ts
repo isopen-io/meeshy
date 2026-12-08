@@ -93,6 +93,7 @@ export const STICKER_CATALOGUE_PACKS = [
   { slug: 'mee', dir: 'mee', render: 'mee', stage: 'stable' },
   { slug: 'meo', dir: 'meo', render: 'mee', stage: 'stable' },
   { slug: 'mee-et-meo', dir: 'mee-et-meo', render: 'mee', stage: 'stable' },
+  { slug: 'meeshy-animes', dir: 'animes', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-fait-main', dir: 'fait-main', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-instants', dir: 'instants', render: 'svg', stage: 'stable' },
   { slug: 'meeshy-monde-reel', dir: 'monde-reel', render: 'svg', stage: 'stable' },
@@ -111,10 +112,23 @@ export const isStickerCatalogueSvgPack = (slug: string): slug is StickerCatalogu
   (STICKER_CATALOGUE_SVG_PACKS as readonly string[]).includes(slug);
 
 /**
+ * LES STICKERS À DEUX (#22852) : une moitié qui OUVRE (`a`), celle qui la
+ * COMPLÈTE (`b`), et leur FUSION — le sticker que deux personnes composent en
+ * se répondant. Seule, une moitié reste un sticker ordinaire ; un client qui
+ * ne connaît pas les duos voit deux stickers qui se répondent.
+ */
+export const STICKER_DUO_ROLES = ['a', 'b', 'fusion'] as const;
+export type StickerDuoRole = (typeof STICKER_DUO_ROLES)[number];
+export type StickerDuo = { readonly key: string; readonly role: StickerDuoRole };
+export const isStickerDuoRole = (value: unknown): value is StickerDuoRole =>
+  typeof value === 'string' && (STICKER_DUO_ROLES as readonly string[]).includes(value);
+
+/**
  * Une entrée de `core.json`. Les clés sont COURTES parce que le fichier porte
  * plus de deux mille entrées : `f` pack, `t` titre français, `m` humeur,
  * `c` catégorie, `k` mots-clés (clés du lexique), `d` donnée d'un Instant,
- * `e` emoji de repli, `s` style de dessin, `w` personnage, `r` moteur de rendu.
+ * `e` emoji de repli, `s` style de dessin, `w` personnage, `u` moitié d'un
+ * sticker à deux, `r` moteur de rendu.
  */
 export type StickerCatalogueEntry = {
   /** `<dossier du pack>.<nom>` — il devient `cat.<id>` dans le `templateId` du message. */
@@ -128,6 +142,7 @@ export type StickerCatalogueEntry = {
   readonly e?: string;
   readonly s?: string;
   readonly w?: string;
+  readonly u?: StickerDuo;
   readonly r: 'svg' | 'mee';
 };
 

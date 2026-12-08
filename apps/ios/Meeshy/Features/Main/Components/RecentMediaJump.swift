@@ -72,6 +72,8 @@ nonisolated struct RecentMediaVisibleWindow: Equatable, Sendable {
 final class RecentMediaVisibleWindowBox {
     private var window = RecentMediaVisibleWindow()
 
+    nonisolated deinit {}
+
     var top: Date? { window.top }
 
     func appear(_ id: String, date: Date?) -> Bool { window.appear(id, date: date) }

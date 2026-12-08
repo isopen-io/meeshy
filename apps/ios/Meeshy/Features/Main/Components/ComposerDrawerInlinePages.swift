@@ -19,11 +19,10 @@ struct ComposerDrawerInlinePages {
     /// la rejoint sans repasser par l'onglet (#22446). `nil`, pas de section.
     var onContact: ((CNContact) -> Void)?
 
-    /// Les onglets que la conversation sert EN LIGNE. Sondage et Position
-    /// gardent leur porte tant que le panneau ne cède pas au clavier que lèvent
-    /// leurs champs : en ligne, le clavier montait par-dessus le panneau et la
-    /// question ou la recherche d'un lieu ne se tapaient plus (#22694, #22785).
-    nonisolated static let conversationTabs: Set<ComposerDrawerTab> = [.contact, .meeshy]
+    /// Les onglets que la conversation sert EN LIGNE. Sondage et Position y
+    /// sont depuis que leurs champs font céder le panneau au clavier
+    /// (`composerPanelFieldFocus`, écran P5, #22112, #22785).
+    nonisolated static let conversationTabs: Set<ComposerDrawerTab> = [.contact, .meeshy, .poll, .location]
 }
 
 /// Ce que montre la page d'un onglet : son propre contenu (Récents, Stickers,
@@ -43,16 +42,32 @@ nonisolated enum ComposerDrawerPageRoute: Equatable, Sendable {
         case .gallery, .files, .poll, .location, .contact, .meeshy: return servedInline ? .inline : .door
         }
     }
+
+    /// La page que le panneau montre : l'onglet choisi tant qu'il est servi, sinon le premier.
+    /// Une voisine montée d'avance n'est pas courante (la carte n'y demande pas la position).
+    static func isCurrent(_ tab: ComposerDrawerTab, selection: ComposerDrawerTab?, tabs: [ComposerDrawerTab]) -> Bool {
+        MeeshyAddPanelRule.current(chosen: selection, order: tabs) == tab
+    }
 }
 
 private struct ComposerDrawerInlinePagesKey: EnvironmentKey {
     static let defaultValue: ComposerDrawerInlinePages? = nil
 }
 
+private struct ComposerPanelPageIsCurrentKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
 extension EnvironmentValues {
     var composerDrawerPages: ComposerDrawerInlinePages? {
         get { self[ComposerDrawerInlinePagesKey.self] }
         set { self[ComposerDrawerInlinePagesKey.self] = newValue }
+    }
+
+    /// La page en ligne est celle que le panneau montre ; hors du panneau (une feuille), toujours vrai.
+    var composerPanelPageIsCurrent: Bool {
+        get { self[ComposerPanelPageIsCurrentKey.self] }
+        set { self[ComposerPanelPageIsCurrentKey.self] = newValue }
     }
 }
 

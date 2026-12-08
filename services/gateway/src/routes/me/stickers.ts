@@ -19,6 +19,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { STICKER_LIMITS, STICKER_MIME_TYPES, STICKER_ORIGINS } from '@meeshy/shared/types/sticker-definition';
+import { STICKER_DUO_ROLES } from '@meeshy/shared/types/sticker-catalogue';
 
 import { isRegisteredUser, type UnifiedAuthRequest } from '../../middleware/auth';
 import { StickerLibrary, type StickerFileStore } from '../../services/stickers/StickerLibrary';
@@ -67,6 +68,11 @@ const stickerDefinitionJsonSchema = {
         category: { type: 'string' },
         keywords: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } } },
         titles: { type: 'object', additionalProperties: { type: 'string' } },
+        duo: {
+          type: 'object',
+          description: 'La moitié d’un sticker à deux (#22852) : sa clé et son rôle (`a`, `b`, `fusion`)',
+          properties: { key: { type: 'string' }, role: { type: 'string', enum: [...STICKER_DUO_ROLES] } },
+        },
       },
     },
   },

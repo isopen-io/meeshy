@@ -11,6 +11,8 @@ struct ComposerAddPanelWiring {
     var stickerState: ComposerStickerDrawerState?
     var onStickerPicked: () -> Void = {}
     var emoji: ((String) -> Void)?
+    /// Les puces « Récents · catégories » et la poignée de l'onglet Emoji (écran P5, #22112).
+    var emojiState: ComposerEmojiDrawerState?
     var inline: ComposerDrawerInlinePages?
     /// La porte d'un onglet qui ouvre la feuille ou le sélecteur d'aujourd'hui.
     var door: (ComposerDrawerTab) -> Void = { _ in }
@@ -108,6 +110,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                         stickers: ComposerStickerDrawerState?) -> [ComposerDrawerTab: MeeshyAddPanelFilters] {
         var filters: [ComposerDrawerTab: MeeshyAddPanelFilters] = [:]
         if let stickers { filters[.stickers] = stickers.filters }
+        if tabs.contains(.emoji), wiring.emoji != nil, let emoji = wiring.emojiState { filters[.emoji] = emoji.filters }
         if tabs.contains(.recents), let recents = wiring.recents, !recents.sectors.isEmpty {
             filters[.recents] = sectorFilters(recents)
         }
@@ -191,10 +194,12 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             surface: surface,
             tint: tint,
             filters: Self.filters(tabs: tabs, wiring: wiring, stickers: stickers),
-            marks: Self.marks(tabs: tabs, wiring: wiring).merging(stickers?.marks.map { [.stickers: $0] } ?? [:]) { $1 },
+            marks: Self.marks(tabs: tabs, wiring: wiring)
+                .merging(stickers?.marks.map { [.stickers: $0] } ?? [:]) { $1 }
+                .merging(tabs.contains(.emoji) ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
             header: header
         ) { tab in
-            page(tab, stickers: stickers)
+            page(tab, stickers: stickers, tabs: tabs)
         }
     }
 
@@ -202,7 +207,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     /// elle porte la grille, les Fichiers quand l'hôte les reçoit) ; les autres onglets montrent la vue que l'hôte
     /// sert en ligne (#22694), à défaut leur porte : `ComposerDrawerPageRoute` décide.
     @ViewBuilder
-    private func page(_ tab: ComposerDrawerTab, stickers: ComposerStickerDrawerState?) -> some View {
+    private func page(_ tab: ComposerDrawerTab, stickers: ComposerStickerDrawerState?, tabs: [ComposerDrawerTab]) -> some View {
         let inline = wiring.inline?.page(tab)
         switch ComposerDrawerPageRoute.route(tab, servedInline: inline != nil, galleryIsGrid: wiring.galleryIsGrid,
                                              filesServed: wiring.files != nil) {
@@ -213,6 +218,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                                      onClosePanel: onClosePanel, onDoor: { wiring.door(tab) })
                 .environment(\.composerMeeshyFilter, tab == .meeshy ? wiring.meeshy?.shown : nil)
                 .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
+                .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
+                    tab, selection: selection, tabs: tabs))
         }
     }
 
@@ -241,7 +248,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             }
         case .emoji:
             if let emoji = wiring.emoji {
-                ComposerDrawerEmojiPage(isDark: isDark, onPick: emoji)
+                ComposerDrawerEmojiPage(emojis: (wiring.emojiState ?? ComposerEmojiDrawerState(recents: [], chosen: nil) { _ in }).emojis,
+                                        onPick: emoji)
             }
         case .files:
             if let files = wiring.files {
@@ -289,6 +297,11 @@ struct ComposerAddPanelSheet: View {
     @State private var commitRequest = 0
     @State private var committing = false
     @State private var mediaFilter: RecentMediaFilter?
+    @State private var emojiFilter: ComposerEmojiShelf.Filter?
+    /// Lus UNE fois, à l'installation de la feuille : `@StateObject` n'évalue son
+    /// initialiseur qu'une fois, là où celui d'un `@State` se rejoue à chaque
+    /// reconstruction de la struct par le parent.
+    @StateObject private var emojiRecents = ComposerEmojiRecentsSnapshot()
     @StateObject private var recentMedia = RecentMediaStripModelHolder()
     @Environment(\.colorScheme) private var colorScheme
 
@@ -312,6 +325,9 @@ struct ComposerAddPanelSheet: View {
         var wiring = wiring
         wiring.mediaFilter = seed.mediaFilter(chosen: mediaFilter)
         wiring.onMediaFilter = { mediaFilter = $0 }
+        if wiring.emoji != nil {
+            wiring.emojiState = ComposerEmojiDrawerState(recents: emojiRecents.emojis, chosen: emojiFilter) { emojiFilter = $0 }
+        }
         return wiring
     }
 

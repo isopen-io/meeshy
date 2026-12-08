@@ -108,3 +108,24 @@ struct ComposerPanelSizedFrame: ViewModifier {
         content.modifier(ComposerPanelFrame(resting: keyboardCap.map { min($0, resting) } ?? resting, yields: yields))
     }
 }
+
+/// La hauteur du panneau quand un de SES champs tient le clavier : elle suit
+/// le clavier VIVANT, pour que la barre, le panneau et le clavier tiennent
+/// sous l'en-tête de l'écran (#22866). Hors focus, `ComposerPanelSizedFrame` seul.
+struct ComposerPanelKeyboardSizedFrame: ViewModifier {
+    @ObservedObject var keyboard: KeyboardObserver
+    @ObservedObject var drag: ComposerPanelDrag
+    let detent: ComposerPanelDetent
+    let detents: ComposerPanelDetents
+    let libraryExpansion: CGFloat?
+    let yields: Bool
+    let fieldFocused: Bool
+    let safeAreaBottom: CGFloat
+
+    func body(content: Content) -> some View {
+        let field = ComposerPanelHeightLaw.fieldKeyboardHeight(live: keyboard.height, lastKnown: keyboard.lastKnownHeight)
+        content.modifier(ComposerPanelSizedFrame(
+            drag: drag, detent: detent, detents: detents, libraryExpansion: libraryExpansion, yields: yields,
+            keyboardCap: fieldFocused ? detents.height(detent, besideKeyboard: field, safeAreaBottom: safeAreaBottom) : nil))
+    }
+}
