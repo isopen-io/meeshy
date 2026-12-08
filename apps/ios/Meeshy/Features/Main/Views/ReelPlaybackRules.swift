@@ -257,19 +257,23 @@ enum PostSaveAction {
 
     /// **« Ajouter au Kernel » d'une publication** (#22453, #22451, G4) — par le
     /// même portillon que « Sauvegarder » ; une publication à plusieurs médias
-    /// demande d'abord « toute la publication ou ce média ». Une publication à
-    /// scène y garde ses médias ; sans compte ni Kernel disponible, l'entrée
-    /// n'existe pas.
+    /// demande d'abord « toute la publication ou ce média » quand l'hôte dit
+    /// lequel il montre. La scène d'un autre ne s'y garde pas (ses fichiers
+    /// bruts ignorent recadrage et coupe) ; sans compte ni Kernel disponible,
+    /// l'entrée n'existe pas.
     static func keepInKernelAction(for post: FeedPost,
                                    coordinator: MediaSaveCoordinator,
+                                   shownMediaId: String? = nil,
+                                   viewerId: String? = AuthManager.shared.currentUser?.id,
                                    isRegistered: Bool = KernelEntryAvailability.accountIsRegistered,
                                    kernelAvailable: Bool = KernelEntryAvailability.isAvailable()) -> (() -> Void)? {
         guard KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered),
-              let keep = PublicationKernelKeep.resolve(for: post, mayLeave: coordinator.mayLeave(nil)) else { return nil }
+              let keep = PublicationKernelKeep.resolve(for: post, mayLeave: coordinator.mayLeave(nil), viewerId: viewerId,
+                                                       shownMediaId: shownMediaId) else { return nil }
         return {
             HapticFeedback.light()
             guard !keep.asksFirst else { return coordinator.askWhatToKeep(keep) }
-            Task { await coordinator.keepInKernel(choice: .shown, of: keep) }
+            Task { await coordinator.keepInKernel(choice: .whole, of: keep) }
         }
     }
 

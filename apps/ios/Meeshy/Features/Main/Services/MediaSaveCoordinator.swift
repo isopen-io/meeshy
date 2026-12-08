@@ -161,6 +161,9 @@ final class MediaSaveCoordinator: ObservableObject {
     /// Non-nil quand une publication à plusieurs médias demande « toute la
     /// publication ou ce média » (G4, #22451).
     @Published var pendingKernelChoice: PublicationKernelKeep?
+    /// Ce qu'un lot peut tenir en mémoire, tous médias confondus : jamais plus
+    /// qu'un seul média ne pourrait.
+    var kernelBatchBudget = KernelCrypto.maxPlainSize
 
     var kernelIncoming: KernelIncoming? { kernelBatch?.items.first }
 
@@ -236,7 +239,7 @@ final class MediaSaveCoordinator: ObservableObject {
     /// préparés, ou aucun — un média trop lourd ou injoignable se dit, et la
     /// feuille ne s'ouvre pas sur une publication amputée en silence.
     func keepInKernel(_ requests: [MediaSaveRequest], source: KernelKeepSource) async {
-        guard !requests.isEmpty, requests.allSatisfy({ mayLeave($0.attachmentId) }) else { return }
+        guard !isProcessing, kernelBatch == nil, !requests.isEmpty, requests.allSatisfy({ mayLeave($0.attachmentId) }) else { return }
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
@@ -246,6 +249,10 @@ final class MediaSaveCoordinator: ObservableObject {
             case .success(let incoming): items.append(incoming)
             case .failure(let message):
                 lastOutcome = .failed(message)
+                return
+            }
+            guard items.reduce(0, { $0 + $1.data.count }) <= kernelBatchBudget else {
+                lastOutcome = .failed(KernelKeepCopy.batchTooLarge)
                 return
             }
         }

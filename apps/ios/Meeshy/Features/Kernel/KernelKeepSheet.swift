@@ -113,6 +113,7 @@ struct KernelKeepSheet: View {
     @State private var kept = 0
     @StateObject private var model = KernelVaultModel()
     @State private var failure: String?
+    @State private var isKeeping = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
@@ -191,7 +192,7 @@ struct KernelKeepSheet: View {
 
     private var keepButton: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            MeeshyButton(String(localized: "kernel.add.save", defaultValue: "Chiffrer et garder"), systemImage: MessageActionVerb.keepInKernel.symbol, width: .fill, isPending: model.isWorking) {
+            MeeshyButton(String(localized: "kernel.add.save", defaultValue: "Chiffrer et garder"), systemImage: MessageActionVerb.keepInKernel.symbol, width: .fill, isPending: isKeeping || model.isWorking) {
                 Task { await keep() }
             }
             .accessibilityIdentifier("kernel.keep.confirm")
@@ -205,14 +206,17 @@ struct KernelKeepSheet: View {
     /// reste, l'échec se dit, et un nouvel essai reprend au média suivant —
     /// il ne double rien.
     private func keep() async {
+        guard !isKeeping, !model.isWorking else { return }
+        isKeeping = true
+        defer { isKeeping = false }
         failure = nil
-        while kept < items.count {
-            guard await model.add(items[kept]) else {
-                HapticFeedback.error()
-                failure = model.lastError ?? KernelVaultModel.message(for: KernelServiceError.unavailable)
-                return
-            }
-            kept += 1
+        model.lastError = nil
+        kept = await KernelKeepRun.resume(items, from: kept) { await model.add($0) }
+        guard kept == items.count else {
+            HapticFeedback.error()
+            let message = model.lastError ?? KernelVaultModel.message(for: KernelServiceError.unavailable)
+            failure = KernelKeepCopy.failure(message, kept: kept, of: items.count)
+            return
         }
         HapticFeedback.success()
         FeedbackToastManager.shared.showSuccess(items.count == 1 ? KernelKeepCopy.kept(in: items[0].category) : KernelKeepCopy.kept(count: items.count))

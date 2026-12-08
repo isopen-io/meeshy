@@ -132,8 +132,10 @@ private struct KernelKeepFlowModifier: ViewModifier {
                 Button(KernelKeepCopy.wholePublication(count: keep.whole.count)) {
                     Task { await coordinator.keepInKernel(choice: .whole, of: keep) }
                 }
-                Button(KernelKeepCopy.shownMedia(position: keep.shownPosition, of: keep.whole.count)) {
-                    Task { await coordinator.keepInKernel(choice: .shown, of: keep) }
+                if let position = keep.shownPosition {
+                    Button(KernelKeepCopy.shownMedia(position: position, of: keep.whole.count)) {
+                        Task { await coordinator.keepInKernel(choice: .shown, of: keep) }
+                    }
                 }
                 Button(NSLocalizedString("common.cancel", value: "Annuler", comment: ""), role: .cancel) {
                     coordinator.pendingKernelChoice = nil
