@@ -233,6 +233,8 @@ struct ComposerDrawerSelection: Equatable {
     var meeshyFilter: MeeshySpaceFilter = .scenes
     /// La puce de l'onglet Contact (#22494) ; `nil` : la première servie.
     var contactsFilter: ComposerContactsFilter?
+    /// La puce de l'onglet Emoji (#22112) ; `nil` : Récents s'il y en a, sinon la première catégorie.
+    var emojiFilter: ComposerEmojiShelf.Filter?
     /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections
     /// ne bouge pas tant que le panneau reste ouvert.
     var recents = ComposerRecentsSnapshot()

@@ -192,6 +192,8 @@ nonisolated struct ComposerContactVisibleTop: Equatable, Sendable {
 final class ComposerContactVisibleTopBox {
     private var top = ComposerContactVisibleTop()
 
+    nonisolated deinit {}
+
     var topId: String? { top.topId }
 
     func appear(_ id: String, rank: Int) -> Bool { top.appear(id, rank: rank) }

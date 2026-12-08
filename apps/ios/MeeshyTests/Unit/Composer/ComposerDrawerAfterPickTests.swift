@@ -56,11 +56,11 @@ final class ComposerDrawerAfterPickTests: XCTestCase {
         }
     }
 
-    /// Sondage et Position gardent leur porte tant que le panneau ne cède pas
-    /// au clavier qu'ouvrent leurs champs : en ligne, le clavier montait
-    /// par-dessus le panneau et la question ne se tapait plus.
-    func test_conversation_servesContactAndMeeshyInline_andKeepsTheDoorForPollAndLocation() {
-        XCTAssertEqual(ComposerDrawerInlinePages.conversationTabs, [.contact, .meeshy])
+    /// Écran P5 (#22112, #22785) : le panneau cède au clavier qu'ouvre un champ
+    /// de ses pages (`composerPanelFieldFocus`), donc le sondage se compose et
+    /// le lieu se cherche EN LIGNE — plus aucune feuille pour ces deux onglets.
+    func test_conversation_servesContactMeeshyPollAndLocationInline() {
+        XCTAssertEqual(ComposerDrawerInlinePages.conversationTabs, [.contact, .meeshy, .poll, .location])
     }
 
     /// Une vue en ligne se ferme vers le panneau, jamais vers l'écran qui le porte.
