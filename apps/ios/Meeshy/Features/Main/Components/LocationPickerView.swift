@@ -110,7 +110,7 @@ struct LocationPickerView: View {
             .onReceive(viewModel.userLocationUpdates) { loc in
                 if inline, !listedNearby {
                     listedNearby = true
-                    viewModel.searchNearby(around: loc)
+                    viewModel.listNearby(around: loc)
                 }
                 // The adaptive map opens on a fixed neutral region on EVERY OS
                 // version now — `.userLocation(fallback: .automatic)` resolved
@@ -144,7 +144,7 @@ struct LocationPickerView: View {
                     locationDeniedBanner
                 }
                 if isTypingSearch {
-                    searchResultsList
+                    searchResultsList(viewModel.searchResults)
                 } else {
                     ZStack {
                         mapView
@@ -155,8 +155,8 @@ struct LocationPickerView: View {
                     .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
                     .padding(.horizontal, MeeshySpacing.md)
                     bottomCard
-                    if !viewModel.searchResults.isEmpty {
-                        searchResultsList
+                    if !viewModel.nearbyPlaces.isEmpty {
+                        searchResultsList(viewModel.nearbyPlaces)
                     }
                 }
             }
@@ -420,7 +420,7 @@ struct LocationPickerView: View {
             if searchText.isEmpty {
                 Button {
                     HapticFeedback.light()
-                    viewModel.searchNearby()
+                    if inline { viewModel.listNearby() } else { viewModel.searchNearby() }
                 } label: {
                     Label(String(localized: "location.nearby", defaultValue: "Autour de moi", bundle: .main),
                           systemImage: "location.circle.fill")
@@ -459,7 +459,7 @@ struct LocationPickerView: View {
         .padding(.top, MeeshySpacing.sm)
         .overlay(alignment: .top) {
             if !inline, !viewModel.searchResults.isEmpty {
-                searchResultsList
+                searchResultsList(viewModel.searchResults)
                     .padding(.top, 52)
             }
         }
@@ -467,9 +467,9 @@ struct LocationPickerView: View {
 
     // MARK: - Search Results
 
-    private var searchResultsList: some View {
+    private func searchResultsList(_ items: [MKMapItem]) -> some View {
         VStack(spacing: 0) {
-            ForEach(viewModel.searchResults, id: \.self) { item in
+            ForEach(items, id: \.self) { item in
                 Button {
                     let coord = item.placemark.coordinate
                     viewModel.updateSelectedLocation(coord)
@@ -529,7 +529,7 @@ struct LocationPickerView: View {
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.sm)
                 }
-                if item != viewModel.searchResults.last {
+                if item != items.last {
                     Divider().padding(.leading, 50)
                 }
             }

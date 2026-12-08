@@ -23,6 +23,8 @@ enum PollComposeCopy {
     static var anonymous: String { String(localized: "poll.compose.anonymous", defaultValue: "Vote anonyme", bundle: .main) }
     static var cancel: String { String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main) }
     static var send: String { String(localized: "common.send", defaultValue: "Envoyer", bundle: .main) }
+    /// En ligne, le verbe nomme ce qui part : la barre au-dessus garde son texte.
+    static var sendPoll: String { String(localized: "poll.compose.sendPoll", defaultValue: "Envoyer le sondage", bundle: .main) }
     static var sending: String { String(localized: "poll.compose.sending", defaultValue: "Envoi…", bundle: .main) }
 
     static func option(_ position: Int) -> String {
@@ -246,7 +248,7 @@ struct PollComposeSheet: View {
 
     /// Le bouton du kit, pleine largeur, en fin de formulaire : atteint au défilement, jamais posé sur une option.
     private var inlineSendButton: some View {
-        MeeshyButton(PollComposeCopy.send, systemImage: "paperplane.fill", width: .fill, tint: Color(hex: accentColor),
+        MeeshyButton(PollComposeCopy.sendPoll, systemImage: "paperplane.fill", width: .fill, tint: Color(hex: accentColor),
                      isPending: viewModel.isSending, action: send)
             .disabled(!viewModel.canSend)
             .accessibilityIdentifier("poll.compose.send")

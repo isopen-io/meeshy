@@ -1,4 +1,5 @@
 import XCTest
+import MapKit
 import MeeshyUI
 @testable import Meeshy
 
@@ -45,7 +46,7 @@ final class ComposerInlinePollLocationTests: XCTestCase {
     func test_pollInline_reportsItsFieldFocus_andSendsWithTheKitButton() throws {
         let poll = try source("Features/Main/Views/PollComposeSheet.swift")
         XCTAssertTrue(poll.contains("panelFieldFocus?(field != nil)"), "un champ du sondage fait céder le panneau")
-        XCTAssertTrue(poll.contains("MeeshyButton(PollComposeCopy.send"), "« Envoyer » est le bouton du kit")
+        XCTAssertTrue(poll.contains("MeeshyButton(PollComposeCopy.sendPoll"), "« Envoyer le sondage » est le bouton du kit")
         XCTAssertFalse(poll.contains("safeAreaInset(edge: .bottom)"), "« Envoyer » ne flotte plus sur le formulaire")
         XCTAssertTrue(poll.contains("if !current { focused = nil }"),
                       "quitter l'onglet rend le clavier : la page reste montée, son champ ne garde pas le focus")
@@ -55,7 +56,39 @@ final class ComposerInlinePollLocationTests: XCTestCase {
         let location = try source("Features/Main/Components/LocationPickerView.swift")
         XCTAssertTrue(location.contains("panelFieldFocus?(focused)"), "la recherche d'un lieu fait céder le panneau")
         XCTAssertTrue(location.contains("if !current { searchFocused = false }"), "quitter l'onglet rend le clavier")
-        XCTAssertTrue(location.contains("viewModel.searchNearby(around: loc)"),
+        XCTAssertTrue(location.contains("viewModel.listNearby(around: loc)"),
                       "les lieux proches partent du relevé remis — `userLocation` n'est pas encore écrit (willSet)")
+    }
+
+    // MARK: - Deux « Envoyer » ne se confondent plus
+
+    func test_pollSendLabel_isDistinctFromThePanelVerb() {
+        XCTAssertNotEqual(PollComposeCopy.sendPoll, ComposerAddPanelVerbLaw.Action.send(count: 0).title,
+                          "VoiceOver doit distinguer l'envoi du sondage de celui du texte de la barre")
+    }
+
+    // MARK: - Les lieux proches ne sont pas des résultats de recherche
+
+    private func place(_ name: String, latitude: Double) -> MKMapItem {
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: 2.35)))
+        item.name = name
+        return item
+    }
+
+    func test_nearbyPlaces_neverOverwriteSearchResults() {
+        let model = LocationPickerModel()
+        let typed = place("Gare", latitude: 48.88)
+        model.searchResults = [typed]
+        model.receive([place("Café", latitude: 48.86)], from: CLLocation(latitude: 48.86, longitude: 2.35), into: .nearby)
+        XCTAssertEqual(model.searchResults, [typed], "les lieux proches n'écrasent pas une recherche en cours")
+        XCTAssertEqual(model.nearbyPlaces.map(\.name), ["Café"])
+    }
+
+    func test_nearbyPlaces_nearestFirst_andSurviveAPickedResult() {
+        let model = LocationPickerModel()
+        model.receive([place("Loin", latitude: 48.90), place("Près", latitude: 48.861)],
+                      from: CLLocation(latitude: 48.86, longitude: 2.35), into: .nearby)
+        model.searchResults.removeAll()
+        XCTAssertEqual(model.nearbyPlaces.map(\.name), ["Près", "Loin"], "choisir un résultat ne vide pas les lieux proches")
     }
 }

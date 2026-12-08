@@ -1,4 +1,5 @@
 import Foundation
+import MeeshyUI
 
 /// **Le verbe du panneau d'ajout** (#22700) : le geste qui valide, dans les
 /// deux montages du composant unique.
@@ -22,10 +23,19 @@ nonisolated enum ComposerAddPanelVerbLaw {
 
     /// Sous la barre : `pending` compte les pièces de la zone (celles de la
     /// barre et celles de l'hôte), `hasText` le texte du champ.
-    static func embedded(pending: Int, hasText: Bool, isEditing: Bool) -> Action? {
+    /// `currentPage` : la page que montre le panneau. Une page qui porte son
+    /// propre envoi (le Sondage) éteint le verbe du panneau : deux « Envoyer »
+    /// à l'écran feraient deux choses, et celui du panneau refermerait la page
+    /// en emportant son brouillon.
+    static func embedded(pending: Int, hasText: Bool, isEditing: Bool, currentPage: ComposerDrawerTab? = nil) -> Action? {
+        if let currentPage, pageSendsItself(currentPage) { return nil }
         if isEditing { return hasText ? .save : nil }
         guard pending > 0 || hasText else { return nil }
         return .send(count: pending)
+    }
+
+    static func pageSendsItself(_ page: ComposerDrawerTab) -> Bool {
+        page == .poll
     }
 
     /// En feuille : `picked` compte la sélection en cours.
@@ -53,5 +63,13 @@ extension ComposerAddPanelVerbLaw.Action {
         case .attach(let count):
             return String(localized: "composer.recent.addSelected", defaultValue: "Ajouter (\(count))", bundle: .main)
         }
+    }
+}
+
+extension ComposerDrawerSelection {
+    /// La page que montre le panneau quand l'hôte sert des vues en ligne ; `nil` sinon (des portes, aucun envoi propre).
+    func inlinePage(offer: ComposerAttachmentOffer, servesInline: Bool) -> ComposerDrawerTab? {
+        guard servesInline else { return nil }
+        return MeeshyAddPanelRule.current(chosen: tab, order: ComposerDrawerTabs.tabs(offer: offer))
     }
 }

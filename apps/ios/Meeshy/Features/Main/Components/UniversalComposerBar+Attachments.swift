@@ -87,10 +87,10 @@ extension UniversalComposerBar {
         )
     }
 
-    /// **L'envoi quand le clavier n'est pas là** (#22700) : le panneau porte « Envoyer (n) »
-    /// (« Enregistrer » en édition), éteint au-delà de la limite (écran 8) ; parti, il referme le panneau.
+    /// **L'envoi quand le clavier n'est pas là** (#22700) : le panneau porte « Envoyer (n) » (« Enregistrer » en édition),
+    /// éteint au-delà de la limite (écran 8), absent sur le Sondage en ligne qui a son envoi ; parti, il referme le panneau.
     var panelSendVerb: MeeshyAddPanelVerb? {
-        ComposerAddPanelVerbLaw.embedded(pending: plusCount, hasText: hasText, isEditing: isEditMode).map { action in
+        ComposerAddPanelVerbLaw.embedded(pending: plusCount, hasText: hasText, isEditing: isEditMode, currentPage: drawerSelection.inlinePage(offer: drawerOffer, servesInline: drawerPages != nil)).map { action in
             MeeshyAddPanelVerb(title: action.title, isEnabled: !characterBudget.blocksSend,
                                identifier: MeeshyA11yID.composerSend) { handleSend(); closeAttachMenu() }
         }

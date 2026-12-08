@@ -215,8 +215,8 @@ final class ComposerDrawerStickerEmojiPagesTests: XCTestCase {
         XCTAssertEqual(appFiles(containing: "showTextEmojiPicker"), [])
         XCTAssertEqual(appFiles(containing: "closeComposerEmojiPanel"), [])
         XCTAssertEqual(appFiles(containing: "EmojiKeyboardPanel("), [],
-                       "ses catégories sont devenues les puces du panneau (écran P5, #22112)")
+                       "la feuille des emojis rapides est partie avec leur rangée (#22692) ; ses catégories sont devenues les puces du panneau (écran P5, #22112)")
         XCTAssertEqual(appFiles(containing: "EmojiGridPage("), ["ComposerDrawerPages.swift"],
-                       "la feuille des emojis rapides est partie avec leur rangée (#22692)")
+                       "une seule grille d'emojis dans l'app : celle de l'onglet Emoji du panneau")
     }
 }

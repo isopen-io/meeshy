@@ -103,3 +103,14 @@ extension ComposerEmojiDrawerState {
                                  chosen: selection.wrappedValue.emojiFilter) { selection.wrappedValue.emojiFilter = $0 }
     }
 }
+
+/// Les emojis récents d'une feuille du panneau, lus une fois à son ouverture.
+final class ComposerEmojiRecentsSnapshot: ObservableObject {
+    let emojis: [String]
+
+    init(store: UserDefaults = .standard) {
+        emojis = RecentEmojiStore.load(from: store)
+    }
+
+    nonisolated deinit {}
+}
