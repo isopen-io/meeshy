@@ -6,12 +6,13 @@ import type { StickerPackDetail, StickerTextZone } from '@meeshy/shared/types/st
 
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone, type InfoHint } from '@/components/info-hint';
+import { DraftFilmPoster, DraftFilmRow, PACK_EDITOR_ACCENT } from '@/components/sticker-pack-film-row';
 import { apiDeps } from '@/lib/api/deps';
 import { submitPack } from '@/lib/api/sticker-packs';
 import { translateStickerPacks } from '@/lib/i18n-sticker-packs-catalog';
 import type { PlainStickerPacksKey } from '@/lib/i18n-sticker-packs-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { EMPTY_DRAFT, boxFromDrag, defaultZone, draftItemOf, draftProblems, manifestOf, problemItem, problemKey } from '@/lib/sticker-packs/draft';
+import { EMPTY_DRAFT, boxFromDrag, defaultZone, draftFilmRefusals, draftItemOf, draftProblems, kindOf, manifestOf, problemItem, problemKey, submitRefusalKey } from '@/lib/sticker-packs/draft';
 import type { DraftItem, PackDraft } from '@/lib/sticker-packs/draft';
 import { renderInstantSvg } from '@/lib/sticker-packs/render';
 
@@ -25,14 +26,16 @@ import { renderInstantSvg } from '@/lib/sticker-packs/render';
  * s'écrira, l'aperçu montre le texte par défaut ET le plus long admis, mis en
  * page par la fonction même que la passerelle applique — l'éditeur refuse ce
  * qu'elle refuserait, au sticker près, avant tout envoi.
+ *
+ * Un sticker qui bouge joint son FILM à son image (`sticker-pack-film-row.tsx`,
+ * #22860) : tant que la loi du format refuse un film, rien ne part.
  */
 
-const CODE_KEYS: Readonly<Record<string, PlainStickerPacksKey>> = {
-  STICKER_PACK_SLUG_TAKEN: 'stickerPacks.submit.slugTaken',
-  STICKER_PACK_TOO_MANY_PENDING: 'stickerPacks.submit.tooMany',
-  STICKER_PACK_ASSET_REFUSED: 'stickerPacks.submit.assetRefused',
-  STICKER_PACK_TOO_LARGE: 'stickerPacks.submit.tooLarge',
-};
+const KIND_KEYS = {
+  static: 'stickerPacks.kind.static',
+  cinematic: 'stickerPacks.kind.cinematic',
+  instant: 'stickerPacks.kind.instant',
+} as const satisfies Readonly<Record<ReturnType<typeof kindOf>, PlainStickerPacksKey>>;
 
 const packHint = (language: InterfaceLanguage, question: PlainStickerPacksKey, text: PlainStickerPacksKey): InfoHint => ({
   label: translateStickerPacks(language, question),
@@ -61,6 +64,7 @@ export function PackSubmitEditor({
   const urls = useObjectUrls(draft.items);
   const problems = useMemo(() => draftProblems(draft), [draft]);
   const packProblems = [...new Set(problems.filter((p) => problemItem(p) === null).map(problemKey))];
+  const blocked = problems.length > 0 || draftFilmRefusals(draft).length > 0;
 
   const patch = (update: Partial<Omit<PackDraft, 'items'>>) => setDraft((current) => ({ ...current, ...update }));
   const patchItem = (id: string, update: Partial<DraftItem>) =>
@@ -78,7 +82,7 @@ export function PackSubmitEditor({
   };
 
   const send = async () => {
-    if (busy || problems.length > 0) return;
+    if (busy || blocked) return;
     setBusy(true);
     setRefusal(null);
     const result = await submitPack(apiDeps, manifestOf(draft));
@@ -87,7 +91,7 @@ export function PackSubmitEditor({
       onSubmitted(result.data);
       return;
     }
-    setRefusal((result.code !== undefined ? CODE_KEYS[result.code] : undefined) ?? 'stickerPacks.submit.failed');
+    setRefusal(submitRefusalKey(result.code));
   };
 
   return (
@@ -127,7 +131,7 @@ export function PackSubmitEditor({
         data-pack-add
         onClick={() => fileInput.current?.click()}
         className="min-h-11 self-start rounded-full px-4 text-body"
-        style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 14%, transparent)', color: 'var(--color-ios-ink)' }}
+        style={{ backgroundColor: `color-mix(in srgb, ${PACK_EDITOR_ACCENT} 14%, transparent)`, color: 'var(--color-ios-ink)' }}
       >
         {translateStickerPacks(language, 'stickerPacks.submit.add')}
       </button>
@@ -167,10 +171,10 @@ export function PackSubmitEditor({
       <button
         type="button"
         data-pack-submit-send
-        disabled={busy || problems.length > 0}
+        disabled={busy || blocked}
         onClick={() => void send()}
         className="min-h-11 self-end rounded-full px-5 text-body font-semibold disabled:opacity-50"
-        style={{ backgroundColor: 'var(--accent)', color: 'var(--color-ios-on-brand)' }}
+        style={{ backgroundColor: PACK_EDITOR_ACCENT, color: 'var(--color-ios-on-brand)' }}
       >
         {translateStickerPacks(language, busy ? 'stickerPacks.submit.sending' : 'stickerPacks.submit.send')}
       </button>
@@ -239,7 +243,7 @@ function DraftItemRow({
         {item.instant && zone !== undefined ? (
           <ZoneCanvas item={item} zone={zone} url={url} onBox={(box) => setZone({ box })} />
         ) : (
-          <img src={url} alt="" className="h-24 w-24 shrink-0 rounded-xl object-contain" style={{ backgroundColor: 'var(--color-ios-fill)' }} />
+          <DraftFilmPoster item={item} url={url} />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex gap-2">
@@ -277,8 +281,8 @@ function DraftItemRow({
               />
               {translateStickerPacks(language, 'stickerPacks.submit.instant')}
             </label>
-            <span className="text-caption" style={{ color: 'var(--color-ios-ink-3)' }}>
-              {translateStickerPacks(language, item.instant ? 'stickerPacks.kind.instant' : item.animated ? 'stickerPacks.kind.cinematic' : 'stickerPacks.kind.static')}
+            <span data-draft-kind className="text-caption" style={{ color: 'var(--color-ios-ink-3)' }}>
+              {translateStickerPacks(language, KIND_KEYS[kindOf(item)])}
             </span>
             <button type="button" data-draft-remove className="min-h-11 rounded-full px-3 text-caption" style={{ color: 'var(--ios-error)' }} onClick={onRemove}>
               {translateStickerPacks(language, 'stickerPacks.submit.removeItem')}
@@ -286,6 +290,7 @@ function DraftItemRow({
           </div>
         </div>
       </div>
+      <DraftFilmRow item={item} language={language} onFilm={(film) => onChange({ film })} />
       {item.instant && zone !== undefined ? (
         <div className="flex flex-col gap-2">
           <InfoAlone hint={packHint(language, 'stickerPacks.submit.zoneHint.question', 'stickerPacks.submit.zoneHint')} />
@@ -378,7 +383,7 @@ function ZoneCanvas({
           top: `${(zone.box.y / C) * 100}%`,
           width: `${(zone.box.width / C) * 100}%`,
           height: `${(zone.box.height / C) * 100}%`,
-          outline: '2px dashed var(--accent)',
+          outline: `2px dashed ${PACK_EDITOR_ACCENT}`,
         }}
       />
     </div>

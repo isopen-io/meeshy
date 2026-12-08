@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
 import { STICKER_LINE_HEIGHT, fitStickerText, stickerTextWidth } from '@meeshy/shared/types/sticker-pack';
+import { CREATOR_STICKER_FILM_BOUNDS, STICKER_FILM_REFUSAL_REASONS } from '@meeshy/shared/utils/sticker-film-format';
 
-import { boxFromDrag, defaultZone, draftItemOf, draftProblems, kindOf, manifestOf, problemItem, problemKey, slugOf } from './draft';
+import { boxFromDrag, defaultZone, draftFilmOf, draftFilmRefusals, draftItemOf, draftProblems, filmRefusalKey, kindOf, manifestOf, problemItem, problemKey, slugOf, submitRefusalKey } from './draft';
 import type { DraftItem, PackDraft } from './draft';
 import { packSlotsFor, renderInstantSvg } from './render';
+
+import { sampleStickerFilm, stickerFilmFile } from '@/test-support/sticker-film-sample';
 
 /**
  * PROPOSER UN PACK SE RÉSUME À DÉPOSER SES IMAGES ET LUI DONNER UN NOM (#9141)
@@ -85,6 +88,81 @@ describe('le brouillon d’un pack', () => {
   });
 });
 
+/**
+ * UN STICKER ANIMÉ PAR SON FILM (#22860) — le créateur joint le JSON de son animation ; l'éditeur le juge par la
+ * loi même de la passerelle (`judgeStickerFilm`), avant tout envoi, et dit ce qu'elle refuse et où.
+ */
+describe('le film d’un sticker animé', () => {
+  test('un film que la loi admet est prêt, avec sa durée', async () => {
+    const film = await draftFilmOf(stickerFilmFile(sampleStickerFilm()));
+    expect(film.refusals).toEqual([]);
+    expect(film.timing).toEqual({ frames: 90, loopFrom: 0 });
+  });
+
+  test('un fichier qui n’est pas une animation est refusé, sans faire tomber l’éditeur', async () => {
+    const notJson = await draftFilmOf(new File(['<svg/>'], 'dessin.json', { type: 'application/json' }));
+    const notAFilm = await draftFilmOf(stickerFilmFile([1, 2, 3]));
+    expect(notJson.refusals).toEqual([{ reason: 'malformed', path: '' }]);
+    expect(notJson.timing).toBeNull();
+    expect(notAFilm.refusals.map((refusal) => refusal.reason)).toEqual(['malformed']);
+  });
+
+  test('un film trop lourd est refusé sans être lu', async () => {
+    const limit = CREATOR_STICKER_FILM_BOUNDS.maxJsonBytes;
+    const heavy = await draftFilmOf(new File([new Uint8Array(limit + 1)], 'lourd.json', { type: 'application/json' }));
+    expect(heavy.refusals).toEqual([{ reason: 'too-heavy', path: '', found: limit + 1, limit }]);
+  });
+
+  test('ce que la loi refuse est dit avec son endroit', async () => {
+    const wide = await draftFilmOf(stickerFilmFile(sampleStickerFilm({ w: 512, h: 512 })));
+    expect(wide.refusals).toEqual([{ reason: 'frame', path: 'w', found: 512, limit: 240 }]);
+  });
+
+  test('chaque raison de refus a son libellé', () => {
+    const keys = STICKER_FILM_REFUSAL_REASONS.map((reason) => filmRefusalKey({ reason }));
+    expect(new Set(keys).size).toBe(STICKER_FILM_REFUSAL_REASONS.length);
+    expect(keys.every((key) => key.startsWith('stickerPacks.film.refusal.'))).toBe(true);
+  });
+
+  test('un film fait de son sticker un cinématique, et part sous le nom que le manifeste lui donne', async () => {
+    const film = await draftFilmOf(stickerFilmFile(sampleStickerFilm()));
+    const animated = { ...(await item('a.png')), film };
+    const draft: PackDraft = { name: 'Chats de Paris', description: 'Des chats', author: 'Studio Minou', items: [animated, await item('b.png'), await item('c.png')] };
+    expect(kindOf(animated)).toBe('cinematic');
+    expect(draftProblems(draft)).toEqual([]);
+    expect(draftFilmRefusals(draft)).toEqual([]);
+    const { manifest, files } = manifestOf(draft);
+    expect(manifest.items.map((i) => [i.kind, i.asset, i.film])).toEqual([
+      ['cinematic', 'a.png', 'a.json'],
+      ['static', 'b.png', undefined],
+      ['static', 'c.png', undefined],
+    ]);
+    expect(files.get('a.json')).toBe(film.file);
+    expect([...files.keys()].sort()).toEqual(['a.json', 'a.png', 'b.png', 'c.png']);
+  });
+
+  test('un Instant ne porte pas de film : le problème est dit sur SON sticker', async () => {
+    const film = await draftFilmOf(stickerFilmFile(sampleStickerFilm()));
+    const instant = { ...(await item('c.png')), instant: true, zones: [defaultZone(0)], film };
+    const draft: PackDraft = { name: 'Chats', description: 'Des chats', author: 'Minou', items: [await item('a.png'), await item('b.png'), instant] };
+    const problems = draftProblems(draft);
+    expect(problems.map((p) => [p.code, problemItem(p)])).toEqual([['film-forbidden', 2]]);
+    expect(problems.map(problemKey)).toEqual(['stickerPacks.problem.filmForbidden']);
+  });
+
+  test('un film refusé bloque l’envoi, et dit sur quel sticker', async () => {
+    const refused = await draftFilmOf(stickerFilmFile(sampleStickerFilm({ fr: 60 })));
+    const draft: PackDraft = {
+      name: 'Chats',
+      description: 'Des chats',
+      author: 'Minou',
+      items: [await item('a.png'), { ...(await item('b.png')), film: refused }, await item('c.png')],
+    };
+    expect(draftProblems(draft)).toEqual([]);
+    expect(draftFilmRefusals(draft).map(({ index, refusal }) => [index, refusal.reason])).toEqual([[1, 'rate']]);
+  });
+});
+
 describe('le dessin d’un Instant', () => {
   const instant = { title: 'Bravo', zones: [defaultZone(0)] };
 
@@ -117,5 +195,19 @@ describe('le dessin d’un Instant', () => {
 
   test('échappe ce que l’utilisateur écrit', () => {
     expect(renderInstantSvg(instant, { imageHref: 'a', slots: { texte: '<b>&' }, uid: 'u3' })).toContain('&lt;b&gt;&amp;');
+  });
+});
+
+describe('ce que la passerelle refuse à l’envoi', () => {
+  test('un film refusé, le dépôt de films fermé et un envoi trop fréquent ont chacun leur phrase', () => {
+    expect(submitRefusalKey('STICKER_PACK_FILM_REFUSED')).toBe('stickerPacks.submit.filmRefused');
+    expect(submitRefusalKey('STICKER_PACK_FILMS_CLOSED')).toBe('stickerPacks.submit.filmsClosed');
+    expect(submitRefusalKey('RATE_LIMITED')).toBe('stickerPacks.submit.rateLimited');
+    expect(submitRefusalKey('STICKER_PACK_SLUG_TAKEN')).toBe('stickerPacks.submit.slugTaken');
+  });
+
+  test('un code inconnu, ou absent, garde la phrase générale', () => {
+    expect(submitRefusalKey('AUTRE')).toBe('stickerPacks.submit.failed');
+    expect(submitRefusalKey(undefined)).toBe('stickerPacks.submit.failed');
   });
 });

@@ -8,6 +8,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadStickerPacksCatalog } from '@/lib/i18n-sticker-packs-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { sampleStickerFilm, stickerFilmFile } from '@/test-support/sticker-film-sample';
 
 import { PackSubmitEditor } from './sticker-pack-submit';
 
@@ -59,6 +60,23 @@ const drop = async (host: HTMLElement, files: readonly File[]) =>
     await settle();
   });
 
+const attachFilm = async (host: HTMLElement, key: string, film: File) =>
+  act(async () => {
+    const input = host.querySelector<HTMLInputElement>(`[data-draft-item="${key}"] [data-draft-film-file]`);
+    if (input === null) throw new Error('film');
+    Object.defineProperty(input, 'files', { configurable: true, value: [film] });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    await settle();
+  });
+
+const threeStickers = async (host: HTMLElement) => {
+  await type(host, '[data-pack-name]', 'Pack');
+  await type(host, '[data-pack-description]', 'D');
+  await type(host, '[data-pack-author]', 'A');
+  await drop(host, [png('a.png'), png('b.png'), png('c.png')]);
+};
+
 describe('PackSubmitEditor', () => {
   test('un nom, une signature et trois images suffisent : le pack part, en attente de relecture', async () => {
     const submitted: StickerPackDetail[] = [];
@@ -97,6 +115,11 @@ describe('PackSubmitEditor', () => {
     expect(host.querySelector<HTMLButtonElement>('[data-pack-submit-send]')?.disabled).toBe(true);
   });
 
+  test('ouvert hors d’une conversation, « Envoyer » n’est pas écrit en blanc sur du vide : l’accent retombe sur la couleur de marque', async () => {
+    const host = await mounter.mount(<PackSubmitEditor language="fr" onClose={() => {}} onSubmitted={() => {}} />);
+    expect(host.querySelector<HTMLElement>('[data-pack-submit-send]')?.style.backgroundColor).toBe('var(--accent, var(--color-ios-brand))');
+  });
+
   test('un pack de moins de trois stickers le dit', async () => {
     const host = await mounter.mount(<PackSubmitEditor language="fr" onClose={() => {}} onSubmitted={() => {}} />);
     await type(host, '[data-pack-name]', 'Pack');
@@ -104,5 +127,78 @@ describe('PackSubmitEditor', () => {
     await type(host, '[data-pack-author]', 'A');
     await drop(host, [png('a.png')]);
     expect(host.querySelector('[data-pack-problems]')?.textContent).toContain('entre 3 et 120');
+  });
+});
+
+/**
+ * LE FILM D'UN STICKER (#22860) — le créateur joint le JSON de son animation à son image, qui en devient
+ * l'affiche. L'éditeur le juge par la loi de la passerelle et dit, sur SON sticker, ce qu'elle refuse et où.
+ */
+describe('PackSubmitEditor — le film d’un sticker', () => {
+  const row = (host: HTMLElement, key: string) => host.querySelector<HTMLElement>(`[data-draft-item="${key}"]`);
+  const send = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-pack-submit-send]');
+
+  test('un film admis fait de son sticker un animé, dit sa durée, et le pack part avec lui', async () => {
+    const submitted: StickerPackDetail[] = [];
+    const host = await mounter.mount(<PackSubmitEditor language="fr" onClose={() => {}} onSubmitted={(pack) => submitted.push(pack)} />);
+    await threeStickers(host);
+    expect(row(host, 'a')?.querySelector('[data-draft-kind]')?.textContent).toBe('Fixes');
+
+    await attachFilm(host, 'a', stickerFilmFile(sampleStickerFilm()));
+
+    expect(row(host, 'a')?.querySelector('[data-draft-film]')?.textContent).toContain('Film prêt · 3 s');
+    expect(row(host, 'a')?.querySelector('[data-draft-kind]')?.textContent).toBe('Animés');
+    expect(row(host, 'b')?.querySelector('[data-draft-kind]')?.textContent).toBe('Fixes');
+    expect(row(host, 'a')?.querySelector('[data-draft-film-refusals]')).toBe(null);
+    expect(send(host)?.disabled).toBe(false);
+
+    await mounter.click(send(host));
+    await act(settle);
+    expect(submitted.map((pack) => pack.kinds)).toEqual([['static', 'cinematic']]);
+  });
+
+  test('un film que la loi refuse est dit sur SON sticker, avec l’endroit, et rien ne part tant qu’il reste', async () => {
+    const host = await mounter.mount(<PackSubmitEditor language="fr" onClose={() => {}} onSubmitted={() => {}} />);
+    await threeStickers(host);
+
+    await attachFilm(host, 'b', stickerFilmFile(sampleStickerFilm({ fr: 60 })));
+
+    const refusals = row(host, 'b')?.querySelector('[data-draft-film-refusals]');
+    expect(refusals?.textContent).toContain('30 images par seconde');
+    expect(refusals?.textContent).toContain('Où : fr');
+    expect(row(host, 'a')?.querySelector('[data-draft-film-refusals]')).toBe(null);
+    expect(send(host)?.disabled).toBe(true);
+
+    await mounter.click(row(host, 'b')?.querySelector('[data-draft-film-remove]') ?? null);
+    expect(row(host, 'b')?.querySelector('[data-draft-film-refusals]')).toBe(null);
+    expect(row(host, 'b')?.querySelector('[data-draft-kind]')?.textContent).toBe('Fixes');
+    expect(send(host)?.disabled).toBe(false);
+  });
+
+  test('un fichier qui n’est pas une animation est refusé sans faire tomber l’éditeur', async () => {
+    const host = await mounter.mount(<PackSubmitEditor language="fr" onClose={() => {}} onSubmitted={() => {}} />);
+    await threeStickers(host);
+
+    await attachFilm(host, 'c', new File(['<svg/>'], 'dessin.json', { type: 'application/json' }));
+
+    expect(row(host, 'c')?.querySelector('[data-draft-film-refusals]')?.textContent).toContain('n’est pas une animation Lottie lisible');
+    expect(row(host, 'c')?.querySelector('[data-draft-film-refusals]')?.textContent).not.toContain('Où :');
+    expect(send(host)?.disabled).toBe(true);
+  });
+
+  test('un Instant ne porte pas de film : l’éditeur le dit, ne propose plus d’en joindre, et retirer le film suffit', async () => {
+    const host = await mounter.mount(<PackSubmitEditor language="fr" onClose={() => {}} onSubmitted={() => {}} />);
+    await threeStickers(host);
+    await attachFilm(host, 'c', stickerFilmFile(sampleStickerFilm()));
+
+    await mounter.click(row(host, 'c')?.querySelector('[data-draft-instant]') ?? null);
+    expect(row(host, 'c')?.querySelector('[data-pack-problems]')?.textContent).toContain('pas un Instant');
+    expect(send(host)?.disabled).toBe(true);
+
+    await mounter.click(row(host, 'c')?.querySelector('[data-draft-film-remove]') ?? null);
+    expect(row(host, 'c')?.querySelector('[data-pack-problems]')).toBe(null);
+    expect(row(host, 'c')?.querySelector('[data-draft-film-add]')).toBe(null);
+    expect(row(host, 'b')?.querySelector('[data-draft-film-add]')).not.toBe(null);
+    expect(send(host)?.disabled).toBe(false);
   });
 });
