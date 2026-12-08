@@ -54,6 +54,14 @@ public struct PostRecord: Codable, FetchableRecord, PersistableRecord, Sendable 
     /// Le contour équipé de l'auteur (#10946), en JSON `ServedProfileDecorItem` : le repli hors
     /// ligne ne perd pas le contour. `nil` = sans contour ou ligne antérieure à la colonne.
     public var authorRingJson: String?
+    /// La scène du post (JSON `StoryEffects`) : sans elle, le repli hors ligne
+    /// rendait la scène d'un autre comme une publication de médias simple.
+    public var storyEffectsJson: Data?
+    /// `true` = la passerelle a servi ce post et ce client l'a lu : un
+    /// `storyEffectsJson` nul PROUVE alors l'absence de scène. `nil` (ligne
+    /// antérieure à la colonne) ou `false` (scène servie mais illisible) ne
+    /// prouvent rien.
+    public var storyEffectsKnown: Bool?
 
     public init(
         id: String, authorId: String,
@@ -78,7 +86,9 @@ public struct PostRecord: Codable, FetchableRecord, PersistableRecord, Sendable 
         postOpenCount: Int? = nil,
         playCount: Int? = nil,
         qualifiedViewCount: Int? = nil,
-        authorRing: ServedProfileDecorItem? = nil
+        authorRing: ServedProfileDecorItem? = nil,
+        storyEffectsJson: Data? = nil,
+        storyEffectsKnown: Bool? = nil
     ) {
         self.id = id
         self.authorId = authorId
@@ -116,6 +126,8 @@ public struct PostRecord: Codable, FetchableRecord, PersistableRecord, Sendable 
         self.postOpenCount = postOpenCount
         self.playCount = playCount
         self.qualifiedViewCount = qualifiedViewCount
+        self.storyEffectsJson = storyEffectsJson
+        self.storyEffectsKnown = storyEffectsKnown
         self.authorRingJson = authorRing.flatMap { try? JSONEncoder().encode($0) }.flatMap { String(data: $0, encoding: .utf8) }
     }
 }
@@ -133,6 +145,14 @@ public extension PostRecord {
     var authorRing: ServedProfileDecorItem? {
         guard let authorRingJson, let data = authorRingJson.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(ServedProfileDecorItem.self, from: data)
+    }
+
+    /// La scène que le cache connaît, et si son absence est une PREUVE.
+    var storyEffectsServing: (effects: StoryEffects?, undecodable: Bool) {
+        guard storyEffectsKnown == true else { return (nil, true) }
+        guard let storyEffectsJson else { return (nil, false) }
+        guard let effects = try? JSONDecoder().decode(StoryEffects.self, from: storyEffectsJson) else { return (nil, true) }
+        return (effects, false)
     }
 
     var location: SharedPlace? {

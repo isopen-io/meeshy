@@ -33,15 +33,16 @@ struct PublicationKernelKeep: Equatable, Identifiable {
     }
 
     /// Par le même portillon que « Sauvegarder ». Une publication COMPOSÉE
-    /// (scène, effets) ne livre ses fichiers bruts qu'à son auteur : dans une
-    /// scène, recadrage et coupe ne sont que des bornes (`StoryMediaObject.crop`,
-    /// `sourceStart`), et le fichier servi est la source ENTIÈRE — ce que
-    /// l'auteur a masqué y est. « Sauvegarder » la rend ; le Kernel d'un autre
-    /// n'en reçoit rien. « Ce média » n'existe que si l'hôte dit lequel il montre.
+    /// (scène, effets) ne livre ses fichiers bruts qu'à l'auteur de l'ŒUVRE :
+    /// dans une scène, recadrage et coupe ne sont que des bornes
+    /// (`StoryMediaObject.crop`, `sourceStart`), et le fichier servi est la
+    /// source ENTIÈRE — ce que l'auteur a masqué y est. Un repartage n'en est
+    /// que l'enveloppe, même quand il porte sa propre copie des médias et de la
+    /// scène. « Ce média » n'existe que si l'hôte dit lequel il montre.
     static func resolve(for post: FeedPost, mayLeave: Bool, viewerId: String?,
                         shownMediaId: String? = nil) -> PublicationKernelKeep? {
         guard mayLeave, post.mayLeaveRawToKernel(viewerId: viewerId) else { return nil }
-        let author = post.savedWorkAuthorUsername
+        let author = post.kernelWorkAuthorUsername
         let medias = post.reelDisplayMedia.compactMap { media -> (FeedMedia, PostSaveMedia)? in
             guard let url = media.url, !url.isEmpty else { return nil }
             return (media, PostSaveMedia(kind: media.type.attachmentKind, url: url, fileName: media.fileName, authorUsername: author))
@@ -52,30 +53,60 @@ struct PublicationKernelKeep: Equatable, Identifiable {
     }
 }
 
-extension FeedPost {
-    /// Les médias que `reelDisplayMedia` rend : ceux du post, ou ceux du post
-    /// repartagé quand le repartage est nu — leur auteur et leur scène suivent.
-    fileprivate func mayLeaveRawToKernel(viewerId: String?) -> Bool {
-        let borrowed = media.isEmpty && !(repost?.media.isEmpty ?? true)
-        let composed = storyEffects != nil || (borrowed && repost?.storyEffects != nil)
-        guard composed else { return true }
-        let owner = borrowed ? repost?.authorId : authorId
-        guard let viewerId, !viewerId.isEmpty else { return false }
+nonisolated extension FeedPost {
+    /// **Les fichiers bruts de cette publication peuvent-ils entrer dans le
+    /// Kernel de ce spectateur ?** Oui quand la publication est PROUVÉE simple
+    /// (médias sans scène), ou quand le spectateur est l'auteur de l'œuvre.
+    /// Tout doute ferme : une scène illisible par ce client, une source de
+    /// repartage retirée ou un auteur d'œuvre inconnu.
+    func mayLeaveRawToKernel(viewerId: String?) -> Bool {
+        guard !isProvablyPlainForKernel else { return true }
+        guard let viewerId, !viewerId.isEmpty, let owner = kernelWorkAuthorId else { return false }
         return owner == viewerId
+    }
+
+    /// L'auteur de l'ŒUVRE, jamais celui de l'enveloppe : la source d'un
+    /// repartage. `nil` quand on ne peut pas le dire — source retirée, ou
+    /// source elle-même repartagée d'une œuvre que ce client ne voit pas.
+    var kernelWorkAuthorId: String? {
+        guard !isRepostSourceUnavailable else { return nil }
+        guard let repost else { return authorId }
+        return repost.originalRepostOfId == nil ? repost.authorId : nil
+    }
+
+    var kernelWorkAuthorUsername: String? {
+        repost.map(\.authorUsername) ?? authorUsername
+    }
+
+    /// La preuve POSITIVE qu'aucune scène ne se cache dans la publication ni
+    /// dans sa source : pas d'effets, aucun effet servi que ce client n'a su
+    /// lire, pas une story — l'absence d'un champ ne prouve rien d'autre.
+    private var isProvablyPlainForKernel: Bool {
+        guard !isRepostSourceUnavailable, storyEffects == nil, !storyEffectsUndecodable,
+              !Self.isScene(type: type) else { return false }
+        guard let repost else { return true }
+        return repost.storyEffects == nil && !repost.storyEffectsUndecodable && !Self.isScene(type: repost.type)
+    }
+
+    private static func isScene(type: String?) -> Bool {
+        ["STORY", "STATUS"].contains((type ?? "").uppercased())
     }
 }
 
 /// **Une story se garde par ses médias** (G4) — son texte et ses effets
 /// restent sur le serveur. Une story est une scène : ses médias portent
 /// recadrage et coupe en bornes, la source entière part. Seul son auteur la
-/// garde ; aucune permission de sortie de l'auteur n'est servie pour les autres.
+/// garde, lue sur le groupe qui la porte ; une story repartagée se range dans
+/// le groupe de celui qui repartage mais montre les médias de la SOURCE, elle
+/// ne se garde donc jamais. Aucune permission de sortie de l'auteur n'est servie.
 enum StoryKernelKeep {
-    static func requests(for story: StoryItem, authorUsername: String?, isOwnStory: Bool) -> [MediaSaveRequest] {
-        guard isOwnStory else { return [] }
+    static func requests(for story: StoryItem, in group: StoryGroup?, viewerId: String?) -> [MediaSaveRequest] {
+        guard let group, let viewerId, !viewerId.isEmpty, group.id == viewerId,
+              story.repostOfId == nil, story.originalRepostOfId == nil else { return [] }
         return story.media.compactMap { media in
             guard let url = media.url, !url.isEmpty else { return nil }
             return PostSaveMedia(kind: media.type.attachmentKind, url: url, fileName: media.fileName,
-                                 authorUsername: authorUsername).request
+                                 authorUsername: group.username).request
         }
     }
 }
@@ -127,10 +158,6 @@ extension KernelKeepCopy {
     static func failure(_ message: String, kept: Int, of total: Int) -> String {
         guard kept > 0 else { return message }
         return message + "\n" + String(localized: "kernel.keep.partial", defaultValue: "\(kept) sur \(total) déjà gardés")
-    }
-
-    static var batchTooLarge: String {
-        String(localized: "kernel.keep.batchTooLarge", defaultValue: "Ces médias sont trop volumineux pour le Kernel en une fois.")
     }
 
     static var filedByType: String {

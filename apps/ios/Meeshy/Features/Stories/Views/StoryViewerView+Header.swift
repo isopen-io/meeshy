@@ -459,7 +459,7 @@ struct StoryHeaderView: View {
     }
 
     private var storyKernelRequests: [MediaSaveRequest] {
-        currentStory.map { StoryKernelKeep.requests(for: $0, authorUsername: currentGroup?.username, isOwnStory: isOwnStory) } ?? []
+        currentStory.map { StoryKernelKeep.requests(for: $0, in: currentGroup, viewerId: AuthManager.shared.currentUser?.id) } ?? []
     }
 
     /// « Envoyer » (#21306) : le ⋯ ouvre la vue d'envoi Meeshy, présentée par

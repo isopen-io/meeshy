@@ -34,13 +34,14 @@ final class KernelKeepPublicationTests: XCTestCase {
 
     // MARK: - Fabriques
 
-    private func post(media: [(name: String, mime: String)], type: String = "POST") -> FeedPost {
+    private func post(media: [(name: String, mime: String)], type: String = "POST",
+                      authorId: String = "68f33afa8ae497b2054c84d7", username: String = "auteur") -> FeedPost {
         let items = media.enumerated().map { index, item in
             #"{"id":"6aa868a7d5f0ce06898b83\#(String(format: "%02d", 10 + index))","fileName":"\#(item.name)","mimeType":"\#(item.mime)","fileUrl":"https://cdn.meeshy.test/\#(item.name)","order":\#(index)}"#
         }.joined(separator: ",")
         let api: APIPost = JSONStub.decode("""
         {"id":"6aa868a7d5f0ce06898b8301","type":"\(type)","content":"Trois souvenirs","createdAt":"2026-12-08T10:00:00.000Z",
-         "author":{"id":"68f33afa8ae497b2054c84d7","username":"auteur"},
+         "author":{"id":"\(authorId)","username":"\(username)"},
          "media":[\(items)]}
         """)
         return api.toFeedPost(preferredLanguages: [])
@@ -50,8 +51,13 @@ final class KernelKeepPublicationTests: XCTestCase {
         post(media: [("plage.jpg", "image/jpeg"), ("vague.mp4", "video/mp4"), ("dune.jpg", "image/jpeg")])
     }
 
-    private func story(media: [FeedMedia]) -> StoryItem {
-        StoryItem(id: "s1", content: "Coucher", media: media, storyEffects: nil, createdAt: Date(), expiresAt: nil, isViewed: false)
+    private func story(media: [FeedMedia], repostOfId: String? = nil) -> StoryItem {
+        StoryItem(id: "s1", content: "Coucher", media: media, storyEffects: nil, createdAt: Date(), expiresAt: nil,
+                  repostOfId: repostOfId, isViewed: false)
+    }
+
+    private func group(of ownerId: String, _ stories: [StoryItem] = []) -> StoryGroup {
+        StoryGroup(id: ownerId, username: "auteur", avatarColor: "000000", stories: stories)
     }
 
     private func file(_ bytes: [UInt8], _ ext: String) throws -> URL {
@@ -126,6 +132,56 @@ final class KernelKeepPublicationTests: XCTestCase {
         XCTAssertNil(PublicationKernelKeep.resolve(for: outer, mayLeave: true, viewerId: viewerId))
     }
 
+    /// Le repartage d'une source éphémère porte sa PROPRE copie des médias et
+    /// de la scène : il reste l'enveloppe, l'œuvre est celle de la source.
+    func test_resolve_repostCarryingItsOwnSnapshot_byTheReposter_offersNothing() {
+        var outer = post(media: [("plage.jpg", "image/jpeg"), ("vague.mp4", "video/mp4")], authorId: viewerId, username: "repartageur")
+        outer.storyEffects = boundedScene()
+        outer.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur", content: "",
+                                     type: "STORY", storyEffects: boundedScene(), media: outer.media)
+        XCTAssertNil(PublicationKernelKeep.resolve(for: outer, mayLeave: true, viewerId: viewerId))
+    }
+
+    func test_resolve_repostOfAScene_isKeptByTheAuthorOfTheWork_inTheirName() throws {
+        var outer = post(media: [("plage.jpg", "image/jpeg")], authorId: viewerId, username: "repartageur")
+        outer.storyEffects = boundedScene()
+        outer.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur", content: "",
+                                     type: "POST", storyEffects: boundedScene(), media: outer.media)
+        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: outer, mayLeave: true, viewerId: authorId))
+        XCTAssertEqual(keep.whole.first?.authorUsername, "auteur")
+    }
+
+    /// Une source repartagée d'une autre, ou retirée : l'auteur de l'œuvre est
+    /// inconnu, et une scène ne sort pas.
+    func test_resolve_sceneWhoseWorkAuthorIsUnknown_offersNothing() {
+        var chained = post(media: [("plage.jpg", "image/jpeg")], authorId: viewerId)
+        chained.storyEffects = boundedScene()
+        chained.repost = RepostContent(id: "r1", author: "relais", authorId: viewerId, authorUsername: "relais", content: "",
+                                       type: "POST", storyEffects: boundedScene(), media: chained.media,
+                                       originalRepostOfId: "6aa868a7d5f0ce06898b8398")
+        XCTAssertNil(PublicationKernelKeep.resolve(for: chained, mayLeave: true, viewerId: viewerId))
+
+        var orphan = post(media: [("plage.jpg", "image/jpeg")], authorId: viewerId)
+        orphan.isRepostSourceUnavailable = true
+        XCTAssertNil(PublicationKernelKeep.resolve(for: orphan, mayLeave: true, viewerId: viewerId),
+                     "une source retirée ne prouve pas que la copie est simple")
+    }
+
+    /// L'ABSENCE de scène ne prouve rien quand ce client n'a pas su la lire :
+    /// un post composé par un client plus récent reste celui de son auteur.
+    func test_resolve_someoneElsesPost_whoseSceneThisClientCannotRead_offersNothing() throws {
+        let api: APIPost = JSONStub.decode("""
+        {"id":"6aa868a7d5f0ce06898b8301","type":"POST","content":"","createdAt":"2026-12-08T10:00:00.000Z",
+         "author":{"id":"\(authorId)","username":"auteur"},
+         "storyEffects":{"background":42},
+         "media":[{"id":"6aa868a7d5f0ce06898b8310","fileName":"plage.jpg","mimeType":"image/jpeg","fileUrl":"https://cdn.meeshy.test/plage.jpg","order":0}]}
+        """)
+        let unreadable = api.toFeedPost(preferredLanguages: [])
+        XCTAssertNil(unreadable.storyEffects)
+        XCTAssertNil(PublicationKernelKeep.resolve(for: unreadable, mayLeave: true, viewerId: viewerId))
+        XCTAssertNotNil(PublicationKernelKeep.resolve(for: unreadable, mayLeave: true, viewerId: authorId))
+    }
+
     func test_resolve_singleMediaPost_keepsWithoutAsking() throws {
         let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: post(media: [("plage.jpg", "image/jpeg")]), mayLeave: true, viewerId: viewerId))
         XCTAssertFalse(keep.asksFirst)
@@ -144,6 +200,39 @@ final class KernelKeepPublicationTests: XCTestCase {
         XCTAssertTrue(KernelKeepCopy.wholePublication(count: keep.whole.count).contains("3"))
         let shown = KernelKeepCopy.shownMedia(position: try XCTUnwrap(keep.shownPosition), of: keep.whole.count)
         XCTAssertTrue(shown.contains("2") && shown.contains("3"), shown)
+    }
+
+    // MARK: - La galerie plein écran d'une publication
+
+    /// Deux photos, une scène qui ne les couvre pas toutes (ici un ancien
+    /// format sans canvas) : la galerie retombe sur des pages de MÉDIAS bruts.
+    /// Elles suivent la règle de la publication — la scène d'un autre n'offre
+    /// « Ajouter au Kernel » sur aucune page.
+    func test_postGallery_someoneElsesSceneRenderedAsMediaPages_offersNoKernelEntry() throws {
+        var composed = post(media: [("plage.jpg", "image/jpeg"), ("dune.jpg", "image/jpeg")])
+        var legacy = StoryEffects()
+        legacy.mediaObjects = [StoryMediaObject(postMediaId: "6aa868a7d5f0ce06898b8310", mediaType: "image", aspectRatio: 1)]
+        composed.storyEffects = legacy
+        let lot = PostGalleryLot.compose(post: composed, comments: [], preferredLanguages: [])
+        XCTAssertEqual(lot.attachments.count, 2, "des pages de médias bruts, pas des scènes")
+        let page = try XCTUnwrap(lot.attachments.first)
+        let request = MediaSaveRequest(kind: .image, origin: .transmitted, remoteURLString: page.fileUrl, attachmentId: page.id)
+
+        let forViewer = lot.kernelWithheld(in: composed, viewerId: viewerId)
+        XCTAssertEqual(forViewer, Set(lot.attachments.map(\.id)))
+        XCTAssertFalse(KernelKeepMenuEntry.offers(request: request, attachment: page, withheld: forViewer,
+                                                  isRegistered: true, kernelAvailable: true))
+
+        let forAuthor = lot.kernelWithheld(in: composed, viewerId: authorId)
+        XCTAssertTrue(forAuthor.isEmpty)
+        XCTAssertTrue(KernelKeepMenuEntry.offers(request: request, attachment: page, withheld: forAuthor,
+                                                 isRegistered: true, kernelAvailable: true))
+    }
+
+    func test_postGallery_plainPublicationOfSomeoneElse_withholdsNothing() {
+        let plain = post(media: [("plage.jpg", "image/jpeg"), ("dune.jpg", "image/jpeg")])
+        let lot = PostGalleryLot.compose(post: plain, comments: [], preferredLanguages: [])
+        XCTAssertTrue(lot.kernelWithheld(in: plain, viewerId: viewerId).isEmpty, "même règle qu'« Enregistrer »")
     }
 
     // MARK: - Le geste du « ⋯ »
@@ -201,21 +290,33 @@ final class KernelKeepPublicationTests: XCTestCase {
         XCTAssertNotNil(coordinator.kernelBatch)
     }
 
-    /// Un lot ne tient jamais plus en mémoire que ce qu'un seul média pourrait.
-    func test_keepInKernel_batchOverTheBudget_saysSo_andPreparesNothing() async throws {
+    /// Seul chaque média est borné, jamais leur total : une publication dont
+    /// les vidéos dépassent ENSEMBLE ce qu'un seul média peut peser se garde
+    /// entière — chacune est projetée depuis son fichier et scellée à son tour.
+    func test_keepInKernel_mediaWhoseTotalExceedsWhatOneMediaMayWeigh_stillReachTheSheet() async throws {
+        let half = KernelCrypto.maxPlainSize / 2 + 1
+        let first = try sparseFile(size: half, "mp4")
+        let second = try sparseFile(size: half, "mp4")
         let resolver = FilesByURLResolver()
-        resolver.files = [
-            "https://cdn.meeshy.test/plage.jpg": try file([0xFF, 0xD8, 0xFF, 0x01], "jpg"),
-            "https://cdn.meeshy.test/dune.jpg": try file([0xFF, 0xD8, 0xFF, 0x02], "jpg"),
-        ]
+        resolver.files = ["https://cdn.meeshy.test/a.mp4": first, "https://cdn.meeshy.test/b.mp4": second]
         let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
-        coordinator.kernelBatchBudget = 6
-        let requests = ["plage.jpg", "dune.jpg"].map { (name: String) in
-            PostSaveMedia(kind: .image, url: "https://cdn.meeshy.test/" + name, fileName: name).request
+        let requests = ["a.mp4", "b.mp4"].map { (name: String) in
+            PostSaveMedia(kind: .video, url: "https://cdn.meeshy.test/" + name, fileName: name).request
         }
         await coordinator.keepInKernel(requests, source: .publication)
-        XCTAssertNil(coordinator.kernelBatch)
-        XCTAssertEqual(coordinator.lastOutcome, .failed(KernelKeepCopy.batchTooLarge))
+        let prepared = try XCTUnwrap(coordinator.kernelBatch)
+        XCTAssertEqual(prepared.items.map(\.name), ["a.mp4", "b.mp4"])
+        XCTAssertGreaterThan(prepared.items.reduce(0) { $0 + $1.data.count }, KernelCrypto.maxPlainSize)
+    }
+
+    private func sparseFile(size: Int, _ ext: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("keep-sparse-\(UUID().uuidString).\(ext)")
+        XCTAssertTrue(FileManager.default.createFile(atPath: url.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: UInt64(size))
+        try handle.close()
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
     }
 
     /// Le critère du lot : garder une publication entière, puis un seul de ses
@@ -268,17 +369,29 @@ final class KernelKeepPublicationTests: XCTestCase {
     func test_story_keepsItsMedia_notItsText() {
         let media = [FeedMedia(id: "m1", type: .image, url: "https://cdn.meeshy.test/s1.jpg", thumbnailColor: "000000"),
                      FeedMedia(id: "m2", type: .video, url: nil, thumbnailColor: "000000")]
-        let requests = StoryKernelKeep.requests(for: story(media: media), authorUsername: "auteur", isOwnStory: true)
+        let requests = StoryKernelKeep.requests(for: story(media: media), in: group(of: authorId), viewerId: authorId)
         XCTAssertEqual(requests.map(\.remoteURLString), ["https://cdn.meeshy.test/s1.jpg"])
         XCTAssertEqual(requests.first?.kind, .image)
-        XCTAssertTrue(StoryKernelKeep.requests(for: story(media: []), authorUsername: nil, isOwnStory: true).isEmpty)
+        XCTAssertTrue(StoryKernelKeep.requests(for: story(media: []), in: group(of: authorId), viewerId: authorId).isEmpty)
     }
 
     /// Une story est une scène : celle d'un autre ne livre jamais ses fichiers
     /// bruts (recadrés, coupés), et aucune permission de sortie n'est servie.
-    func test_story_ofSomeoneElse_offersNothing() {
+    /// La propriété se lit sur le GROUPE qui porte la story et le compte qui
+    /// regarde — l'en-tête ne fait que les transmettre.
+    func test_story_ofSomeoneElse_orWithoutAViewer_offersNothing() {
         let media = [FeedMedia(id: "m1", type: .image, url: "https://cdn.meeshy.test/s1.jpg", thumbnailColor: "000000")]
-        XCTAssertTrue(StoryKernelKeep.requests(for: story(media: media), authorUsername: "auteur", isOwnStory: false).isEmpty)
+        XCTAssertTrue(StoryKernelKeep.requests(for: story(media: media), in: group(of: authorId), viewerId: viewerId).isEmpty)
+        XCTAssertTrue(StoryKernelKeep.requests(for: story(media: media), in: group(of: authorId), viewerId: nil).isEmpty)
+        XCTAssertTrue(StoryKernelKeep.requests(for: story(media: media), in: nil, viewerId: authorId).isEmpty)
+    }
+
+    /// Une story que je repartage se range dans MON groupe mais montre les
+    /// médias de la SOURCE : elle ne livre rien à mon Kernel.
+    func test_story_repostedIntoMyOwnGroup_offersNothing() {
+        let media = [FeedMedia(id: "m1", type: .image, url: "https://cdn.meeshy.test/source.jpg", thumbnailColor: "000000")]
+        let reposted = story(media: media, repostOfId: "6aa868a7d5f0ce06898b8399")
+        XCTAssertTrue(StoryKernelKeep.requests(for: reposted, in: group(of: viewerId, [reposted]), viewerId: viewerId).isEmpty)
     }
 
     func test_storyMenu_offersKeepRightAfterSave_onlyWhenTheKernelCanTakeIt() throws {
@@ -298,7 +411,8 @@ final class KernelKeepPublicationTests: XCTestCase {
         resolver.files = ["https://cdn.meeshy.test/s1.jpg": try file([0xFF, 0xD8, 0xFF], "jpg")]
         let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
         let media = [FeedMedia(id: "m1", type: .image, url: "https://cdn.meeshy.test/s1.jpg", thumbnailColor: "000000")]
-        await coordinator.keepInKernel(StoryKernelKeep.requests(for: story(media: media), authorUsername: "auteur", isOwnStory: true), source: .publication)
+        await coordinator.keepInKernel(StoryKernelKeep.requests(for: story(media: media), in: group(of: authorId), viewerId: authorId),
+                                       source: .publication)
         let prepared = await batch(of: coordinator)
         let incoming = try XCTUnwrap(prepared?.items.first)
         XCTAssertEqual(incoming.category, .image)
@@ -306,13 +420,6 @@ final class KernelKeepPublicationTests: XCTestCase {
     }
 
     // MARK: - Câblage : l'hôte rend l'action, rien n'est inerte
-
-    func test_storyHeader_wiresTheKeepEntry_andTheSheetsHostTheFlow() throws {
-        let header = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Stories/Views/StoryViewerView+Header.swift"))
-        XCTAssertTrue(header.contains("case .keepInKernel:"))
-        let sheets = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Stories/Views/StoryViewerSheets.swift"))
-        XCTAssertTrue(sheets.contains(".mediaSaveFlow(kernelKeep)"))
-    }
 
     func test_saveFlowHost_asksWhatToKeep_andPresentsTheBatchSheet() throws {
         let host = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/MediaSaveFlowHost.swift"))

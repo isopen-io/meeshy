@@ -114,6 +114,9 @@ struct KernelKeepSheet: View {
     @StateObject private var model = KernelVaultModel()
     @State private var failure: String?
     @State private var isKeeping = false
+    /// Un essai est parti : l'élément existe peut-être déjà dans SA catégorie
+    /// sur la passerelle, le nouvel essai le retrouve — le choix ne se rouvre pas.
+    @State private var attempted = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
@@ -126,7 +129,7 @@ struct KernelKeepSheet: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
                 header
                 if items.count == 1 {
-                    categories
+                    if !attempted { categories }
                 } else {
                     Text(KernelKeepCopy.filedByType).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -211,6 +214,7 @@ struct KernelKeepSheet: View {
         defer { isKeeping = false }
         failure = nil
         model.lastError = nil
+        attempted = true
         kept = await KernelKeepRun.resume(items, from: kept) { await model.add($0) }
         guard kept == items.count else {
             HapticFeedback.error()
@@ -234,14 +238,16 @@ struct KernelKeepMenuEntry: View {
     let coordinator: MediaSaveCoordinator
     @Environment(\.kernelKeep) private var keep
 
-    static func offers(request: MediaSaveRequest?, attachment: MessageAttachment?, isRegistered: Bool, kernelAvailable: Bool) -> Bool {
-        guard request != nil, let attachment, !ComposableAttachment.isProtected(attachment) else { return false }
+    static func offers(request: MediaSaveRequest?, attachment: MessageAttachment?, withheld: Set<String> = [],
+                       isRegistered: Bool, kernelAvailable: Bool) -> Bool {
+        guard request != nil, let attachment, !withheld.contains(attachment.id),
+              !ComposableAttachment.isProtected(attachment) else { return false }
         return KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered)
     }
 
     var body: some View {
         if let request,
-           Self.offers(request: request, attachment: attachment, isRegistered: keep.isRegistered,
+           Self.offers(request: request, attachment: attachment, withheld: keep.withheld, isRegistered: keep.isRegistered,
                        kernelAvailable: KernelEntryAvailability.isAvailable()),
            coordinator.mayLeave(request.attachmentId) {
             Button {
@@ -262,6 +268,9 @@ struct KernelKeepMenuEntry: View {
 struct KernelKeepContext: Equatable {
     var isRegistered = false
     var source: KernelKeepSource = .conversation
+    /// Les pages dont l'hôte sait que les fichiers bruts ne vont pas au Kernel
+    /// de ce spectateur : les médias de la scène d'un autre (`PostGalleryLot.kernelWithheld`).
+    var withheld: Set<String> = []
 
     @MainActor
     static func publication(isRegistered: Bool = KernelEntryAvailability.accountIsRegistered) -> KernelKeepContext {
