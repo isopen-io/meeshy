@@ -133,13 +133,18 @@ type Tally = {
 const NOTHING: Tally = { refusals: [], items: 0, keyframes: 0, vertices: 0 };
 const ONE_ITEM: Tally = { ...NOTHING, items: 1 };
 
-const both = (a: Tally, b: Tally): Tally => ({
-  refusals:
-    b.refusals.length === 0 || a.refusals.length >= MAX_REFUSALS ? a.refusals : [...a.refusals, ...b.refusals].slice(0, MAX_REFUSALS),
-  items: a.items + b.items,
-  keyframes: a.keyframes + b.keyframes,
-  vertices: a.vertices + b.vertices,
-});
+/** Ajouter « rien » ne change rien : un film sain n'est presque fait que de cela, et ne paie aucune copie. */
+const both = (a: Tally, b: Tally): Tally => {
+  if (b === NOTHING) return a;
+  if (a === NOTHING) return b;
+  return {
+    refusals:
+      b.refusals.length === 0 || a.refusals.length >= MAX_REFUSALS ? a.refusals : [...a.refusals, ...b.refusals].slice(0, MAX_REFUSALS),
+    items: a.items + b.items,
+    keyframes: a.keyframes + b.keyframes,
+    vertices: a.vertices + b.vertices,
+  };
+};
 
 const all = (tallies: readonly Tally[]): Tally => tallies.reduce(both, NOTHING);
 
@@ -169,19 +174,28 @@ const strangers = (record: Rec, known: readonly string[], path: string): Tally =
 
 const isName = (value: unknown): boolean => typeof value === 'string' && value.length <= MAX_NAME;
 
+/** Un nombre fini dans les bornes : ce que `scalar` accepte, sans rien écrire. */
+const sound = (value: unknown, bounds: StickerFilmBounds): boolean =>
+  typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= bounds.maxMagnitude;
+
 const scalar = (value: unknown, path: string, bounds: StickerFilmBounds): Tally => {
   if (typeof value !== 'number') return refused('malformed', path);
-  return Number.isFinite(value) && Math.abs(value) <= bounds.maxMagnitude ? NOTHING : refused('out-of-range', path);
+  return sound(value, bounds) ? NOTHING : refused('out-of-range', path);
 };
 
+/** Le chemin d'une coordonnée ne s'écrit que pour celle qui est refusée : un film en porte des millions. */
 const vector = (value: unknown, path: string, bounds: StickerFilmBounds): Tally => {
   if (!Array.isArray(value)) return scalar(value, path, bounds);
   if (value.length === 0 || value.length > MAX_VECTOR) return refused('malformed', path);
+  if (value.every((entry) => sound(entry, bounds))) return NOTHING;
   return all(value.map((entry, index) => scalar(entry, `${path}[${index}]`, bounds)));
 };
 
 const point = (value: unknown, path: string, bounds: StickerFilmBounds): Tally =>
   Array.isArray(value) && value.length === 2 ? vector(value, path, bounds) : refused('malformed', path);
+
+const isSoundPoint = (value: unknown, bounds: StickerFilmBounds): boolean =>
+  Array.isArray(value) && value.length === 2 && sound(value[0], bounds) && sound(value[1], bounds);
 
 /** Un tracé : ses points et leurs deux poignées, en trois tableaux de même longueur. */
 const outline = (value: unknown, path: string, bounds: StickerFilmBounds): Tally => {
@@ -189,9 +203,12 @@ const outline = (value: unknown, path: string, bounds: StickerFilmBounds): Tally
   const [v, i, o] = [own(value, 'v'), own(value, 'i'), own(value, 'o')];
   if (typeof own(value, 'c') !== 'boolean' || !Array.isArray(v) || !Array.isArray(i) || !Array.isArray(o)) return refused('malformed', path);
   if (v.length !== i.length || v.length !== o.length) return refused('malformed', path);
-  const points = (name: string, list: readonly unknown[]): readonly Tally[] =>
-    list.map((entry, index) => point(entry, `${at(path, name)}[${index}]`, bounds));
-  return all([strangers(value, ['c', 'v', 'i', 'o'], path), ...points('v', v), ...points('i', i), ...points('o', o), { ...NOTHING, vertices: v.length }]);
+  const points = (name: string, list: readonly unknown[]): Tally => {
+    if (list.every((entry) => isSoundPoint(entry, bounds))) return NOTHING;
+    const base = at(path, name);
+    return all(list.map((entry, index) => point(entry, `${base}[${index}]`, bounds)));
+  };
+  return all([strangers(value, ['c', 'v', 'i', 'o'], path), points('v', v), points('i', i), points('o', o), { ...NOTHING, vertices: v.length }]);
 };
 
 const handle = (value: unknown, path: string, bounds: StickerFilmBounds): Tally =>

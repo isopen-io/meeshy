@@ -251,6 +251,25 @@ describe("le format ouvert d'un film de sticker : la complexité et les nombres"
     expect(reasons(withShapes([group([{ ty: 'sh', ks: { a: 0, k: { ...outline(2), v: [[0, 0], [9_999, 0]] } } }, fill])]))).toEqual(['out-of-range']);
   });
 
+  it('nomme le point fautif d’un tracé, parmi des points sains, sur chacun de ses trois tableaux', () => {
+    const traced = (over: Json): Json => withShapes([group([{ ty: 'sh', ks: { a: 0, k: { ...outline(3), ...over } } }, fill])]);
+    const at = (suffix: string): string => `layers[0].shapes[0].it[0].ks.k.${suffix}`;
+    expect(judge(traced({ v: [[0, 0], [1, 1], [9_999, 2]] }))).toEqual([{ reason: 'out-of-range', path: at('v[2][0]') }]);
+    expect(judge(traced({ i: [[0, 0], [0, 'x'], [0, 0]] }))).toEqual([{ reason: 'malformed', path: at('i[1][1]') }]);
+    expect(judge(traced({ o: [[0, 0, 0], [0, 0], [0, 0]] }))).toEqual([{ reason: 'malformed', path: at('o[0]') }]);
+    expect(judge(traced({ v: [[0, 0], null, [2, 2]], o: [[0, 0], [0, 0], [0, Number.NaN]] }))).toEqual([
+      { reason: 'malformed', path: at('v[1]') },
+      { reason: 'out-of-range', path: at('o[2][1]') },
+    ]);
+  });
+
+  it('compte les sommets d’un tracé sain comme avant : un film entièrement sain ne coûte aucun refus', () => {
+    const tight: StickerFilmBounds = { ...CREATOR_STICKER_FILM_BOUNDS, maxVertices: 5 };
+    const traced = withShapes([group([{ ty: 'sh', ks: { a: 0, k: outline(6) } }, fill])]);
+    expect(judge(traced)).toEqual([]);
+    expect(judge(traced, tight)).toEqual([{ reason: 'too-complex', path: 'layers', found: 6, limit: 5 }]);
+  });
+
   it.each<[string, unknown]>([
     ["le film n'est pas un objet", []],
     ["le film n'est rien", null],
