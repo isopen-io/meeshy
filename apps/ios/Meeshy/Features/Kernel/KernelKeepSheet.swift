@@ -9,6 +9,9 @@ import UniformTypeIdentifiers
 enum KernelKeepSource: String {
     case conversation
     case publication
+    /// La photothèque de l'appareil : la Galerie du panneau (G5) et la
+    /// pellicule du Kernel ouvert.
+    case gallery = "camera-roll"
 
     init(incomingSource: String?) {
         self = incomingSource.flatMap(Self.init(rawValue:)) ?? .conversation
@@ -21,6 +24,8 @@ enum KernelKeepSource: String {
             String(localized: "kernel.keep.footer", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la conversation.")
         case .publication:
             String(localized: "kernel.keep.footer.publication", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la publication.")
+        case .gallery:
+            String(localized: "kernel.keep.footer.gallery", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans ta photothèque.")
         }
     }
 }
@@ -34,13 +39,25 @@ extension KernelIncoming {
     /// nature du média — jamais « application/octet-stream » pour un média.
     static func fromConversation(_ data: Data, request: MediaSaveRequest, fileExtension: String,
                                  source: KernelKeepSource, at date: Date) -> KernelIncoming {
-        let declared = request.mimeType ?? UTType(filenameExtension: fileExtension)?.preferredMIMEType
-        let resolved = declared ?? KernelMimeSniffer.mimeType(of: data, kind: request.kind) ?? KernelMimeSniffer.fallback(for: request.kind)
+        keeping(data, kind: request.kind, declaredMimeType: request.mimeType, suggestedName: request.suggestedFileName,
+                fileExtension: fileExtension, source: source, at: date)
+    }
+
+    /// Un média de la Galerie du panneau (G5, #22800), lu par PhotoKit : une
+    /// photo en octets d'origine, une vidéo par sa copie temporaire.
+    static func fromGallery(_ data: Data, kind: AttachmentKind, fileExtension: String, at date: Date) -> KernelIncoming {
+        keeping(data, kind: kind, declaredMimeType: nil, suggestedName: nil, fileExtension: fileExtension, source: .gallery, at: date)
+    }
+
+    private static func keeping(_ data: Data, kind: AttachmentKind, declaredMimeType: String?, suggestedName: String?,
+                                fileExtension: String, source: KernelKeepSource, at date: Date) -> KernelIncoming {
+        let declared = declaredMimeType ?? UTType(filenameExtension: fileExtension)?.preferredMIMEType
+        let resolved = declared ?? KernelMimeSniffer.mimeType(of: data, kind: kind) ?? KernelMimeSniffer.fallback(for: kind)
         let mime = resolved ?? "application/octet-stream"
         let ext = fileExtension.isEmpty ? (UTType(mimeType: mime)?.preferredFilenameExtension ?? "") : fileExtension
-        let name = request.suggestedFileName
+        let name = suggestedName
             ?? KernelIncomingName.libraryItem(mimeType: mime, fileExtension: ext, at: date, taken: [])
-        let category = resolved.map(KernelCategory.inferred(fromMimeType:)) ?? KernelCategory.inferred(fromKind: request.kind)
+        let category = resolved.map(KernelCategory.inferred(fromMimeType:)) ?? KernelCategory.inferred(fromKind: kind)
         return KernelIncoming(data: data, name: name, mimeType: mime, category: category,
                               thumbnail: KernelThumbnail.make(from: data, mimeType: mime),
                               source: source.rawValue)

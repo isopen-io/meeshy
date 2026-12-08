@@ -45,6 +45,8 @@ struct RecentMediaCell: View {
     let onAdd: () -> Void
     let onToggleSelect: () -> Void
     let onEditTap: () -> Void
+    /// G5 (#22800) : « Ajouter au Kernel » sous la rangée compacte ; `nil` ⇒ absent.
+    var onKeepInKernel: (() -> Void)? = nil
 
     @State private var thumbnail: UIImage?
     @Environment(\.displayScale) private var displayScale
@@ -102,17 +104,7 @@ struct RecentMediaCell: View {
             ? String(localized: "composer.a11y.recentVideo", defaultValue: "Vidéo récente", bundle: .main)
             : String(localized: "composer.a11y.recentPhoto", defaultValue: "Photo récente", bundle: .main))
         .accessibilityValue(accessibilityState)
-        .contextMenu {
-            // `.compactMenu` (iOS 16.4+) renders the three actions as the
-            // system horizontal medium-size row (the Messages/Photos pattern);
-            // 16.0–16.3 falls back to a plain ControlGroup (stacked items).
-            if #available(iOS 16.4, *) {
-                ControlGroup { contextActionButtons }
-                    .controlGroupStyle(.compactMenu)
-            } else {
-                ControlGroup { contextActionButtons }
-            }
-        } preview: {
+        .contextMenu { contextMenuItems } preview: {
             RecentMediaPreview(asset: asset, model: model)
         }
         // La tâche est annulée quand la cellule quitte l'écran : le flux se
@@ -133,6 +125,24 @@ struct RecentMediaCell: View {
         return badge.number != nil
             ? String(localized: "composer.a11y.selectedState", defaultValue: "Sélectionné", bundle: .main)
             : ""
+    }
+
+    /// `.compactMenu` (iOS 16.4+) renders the three actions as the system
+    /// horizontal medium-size row (the Messages/Photos pattern); 16.0–16.3
+    /// falls back to a plain ControlGroup (stacked items). « Ajouter au Kernel »
+    /// se range dessous (G5).
+    @ViewBuilder private var contextMenuItems: some View {
+        if #available(iOS 16.4, *) {
+            ControlGroup { contextActionButtons }
+                .controlGroupStyle(.compactMenu)
+        } else {
+            ControlGroup { contextActionButtons }
+        }
+        if let onKeepInKernel {
+            Button(action: onKeepInKernel) {
+                Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
+            }
+        }
     }
 
     /// The three context-menu actions: Ajouter / Sélectionner / Éditer.
@@ -195,5 +205,43 @@ struct ComposerSelectionCircle: View {
             Spacer()
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// Le strip, et la feuille du Kernel qu'il monte, sont-ils encore là quand la
+/// résolution d'« Ajouter au Kernel » aboutit ? Un type valeur en `@State` :
+/// rien ne s'alloue au rendu, aucun corps ne le lit (la tâche le relit, la
+/// feuille l'écrit par sa liaison), donc il ne réévalue aucune vue.
+nonisolated struct RecentMediaKernelKeepPresence: Equatable {
+    var isShown = false
+    var portIsShown = false
+}
+
+/// **La feuille « Ajouter au Kernel » de la Galerie** (G5, #22800) : le
+/// coordinateur vit ici, jamais dans le strip, qui ne tient aucun objet observé.
+/// Le strip ne la monte que si le Kernel est offert ; refermée avant d'avoir
+/// pris des médias résolus, elle efface leurs copies vidéo.
+struct RecentMediaKernelKeepPort: View {
+    @Binding var pending: [RecentMediaAsset]?
+    @Binding var presence: RecentMediaKernelKeepPresence
+    @StateObject private var coordinator = MediaSaveCoordinator(exitGate: .open)
+
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .mediaSaveFlow(coordinator)
+            .adaptiveOnChange(of: pending?.map(\.assetId)) { _, ids in
+                guard ids != nil, let assets = pending else { return }
+                pending = nil
+                Task { await coordinator.keepInKernel(galleryAssets: assets) }
+            }
+            .onAppear { presence.portIsShown = true }
+            .onDisappear {
+                presence.portIsShown = false
+                guard let assets = pending else { return }
+                pending = nil
+                RecentMediaAsset.discardTemporaryCopies(assets)
+            }
     }
 }

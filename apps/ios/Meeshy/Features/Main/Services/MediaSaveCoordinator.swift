@@ -254,6 +254,44 @@ final class MediaSaveCoordinator: ObservableObject {
         kernelBatch = KernelKeepBatch(items: items)
     }
 
+    /// **G5 (#22800) : des médias de la Galerie du panneau**, déjà lus par
+    /// PhotoKit. Tous prêts ou aucun, comme une publication ; la copie
+    /// temporaire d'une vidéo ne reste pas en clair dans `tmp`, même en échec.
+    func keepInKernel(galleryAssets assets: [RecentMediaAsset]) async {
+        guard !isProcessing, kernelBatch == nil, !assets.isEmpty, mayLeave(nil) else {
+            return RecentMediaAsset.discardTemporaryCopies(assets)
+        }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        let now = Date()
+        let prepared = assets.map { Self.galleryIncoming($0, at: now) }
+        let items = prepared.compactMap { if case .success(let incoming) = $0 { incoming } else { nil } }
+        if let failure = prepared.lazy.compactMap({ if case .failure(let message) = $0 { message } else { nil } }).first {
+            lastOutcome = .failed(failure)
+            return
+        }
+        kernelBatch = KernelKeepBatch(items: items)
+    }
+
+    private static func galleryIncoming(_ asset: RecentMediaAsset, at date: Date) -> KernelPreparation {
+        switch asset.payload {
+        case .imageData(let data):
+            guard KernelVaultModel.fitsTheKernel(plainSize: data.count) else { return .failure(KernelKeepCopy.tooLarge) }
+            return .success(KernelIncoming.fromGallery(data, kind: .image, fileExtension: "", at: date))
+        case .video(let file):
+            defer { FileManager.default.removeItemLogging(at: file, context: "media-save kernel gallery temporary cleanup") }
+            do {
+                let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .failure(KernelKeepCopy.tooLarge) }
+                let data = try Data(contentsOf: file, options: .alwaysMapped)
+                return .success(KernelIncoming.fromGallery(data, kind: .video, fileExtension: file.pathExtension, at: date))
+            } catch {
+                return .failure(MediaSaveError.sourceUnavailable.errorDescription ?? "")
+            }
+        }
+    }
+
     /// G4 : la publication entière ou le média affiché.
     func keepInKernel(choice: PublicationKernelKeep.Choice, of keep: PublicationKernelKeep) async {
         pendingKernelChoice = nil

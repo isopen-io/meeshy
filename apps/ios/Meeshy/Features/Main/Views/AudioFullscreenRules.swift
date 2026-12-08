@@ -314,3 +314,25 @@ nonisolated struct AudioFullscreenOffer: Equatable, Sendable {
 
     var isEmpty: Bool { !react && !reply && !compose }
 }
+
+/// **« Kernel » dans la rangée du plein écran d'un vocal** (G3, #22799) : par la
+/// loi du « ⋯ » d'une pièce (`KernelKeepMenuEntry.offers`), jamais sur une pièce
+/// protégée, jamais pour un invité. Seul le FICHIER SON part : la piste
+/// d'origine, pas la traduction qu'on écoute, et jamais la transcription.
+@MainActor
+enum AudioFullscreenKernelKeep {
+    static func request(for attachment: MessageAttachment) -> MediaSaveRequest {
+        let name = attachment.originalName.isEmpty ? attachment.fileName : attachment.originalName
+        return MediaSaveRequest(kind: .audio,
+                         origin: .transmitted,
+                         remoteURLString: attachment.fileUrl,
+                         suggestedFileName: name.isEmpty ? nil : name,
+                         attachmentId: attachment.id.isEmpty ? nil : attachment.id,
+                         mimeType: attachment.mimeType.isEmpty ? nil : attachment.mimeType)
+    }
+
+    static func offers(_ attachment: MessageAttachment, context: KernelKeepContext, kernelAvailable: Bool) -> Bool {
+        KernelKeepMenuEntry.offers(request: request(for: attachment), attachment: attachment, withheld: context.withheld,
+                                   isRegistered: context.isRegistered, kernelAvailable: kernelAvailable)
+    }
+}
