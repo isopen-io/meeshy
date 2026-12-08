@@ -78,6 +78,16 @@ describe('le catalogue de stickers', () => {
     expect(parseStickerSemantics(JSON.parse(JSON.stringify(semantics)))).toEqual(semantics);
   });
 
+  test('une moitié de sticker à deux copiée garde sa clé et son rôle, et un sticker ordinaire n’en invente pas', async () => {
+    const index = await load('en');
+    const half = catalogueEntryOfTemplate(index, 'cat.animes.duo-calin-a');
+    const plain = catalogueEntryOfTemplate(index, 'cat.animes.calin');
+    if (half === undefined || plain === undefined) throw new Error('entrée absente');
+    expect(catalogueSemanticsOf(index, half).duo).toEqual({ key: 'calin', role: 'a' });
+    expect(catalogueSemanticsOf(index, plain).duo).toBeUndefined();
+    expect(catalogueSemanticsOf(index, plain).titles?.en).toBe('Hug');
+  });
+
   test('la fiche dit le sens d’un sticker du catalogue dans la langue du lecteur ; hors catalogue, seul le gabarit voyage', async () => {
     const index = await load('en');
     const known = stickerMeaningOf(index, { templateId: 'cat.fait-main.jeune-jpp' }, 'en');
