@@ -22,6 +22,9 @@ final class MessageListStickerFusions {
     private(set) var pendingRows: Set<String> = []
     private var subscription: AnyCancellable?
 
+    /// Une `deinit` isolée au MainActor tue xctest au démontage (Swift #85663) : celle-ci ne l'est pas.
+    nonisolated deinit {}
+
     /// Lit la table tout de suite, puis la suit : `onChange` est appelé après chaque table DIFFÉRENTE, une fois
     /// adoptée, pour que l'hôte repose sa liste.
     func follow(_ center: StickerCombinationCenter = .shared, onChange: @escaping () -> Void) {

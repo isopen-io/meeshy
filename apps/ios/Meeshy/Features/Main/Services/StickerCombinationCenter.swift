@@ -16,6 +16,9 @@ import MeeshySDK
 final class StickerCombinationCenter {
     static let shared = StickerCombinationCenter()
 
+    /// Une `deinit` isolée au MainActor tue xctest au démontage (Swift #85663) : celle-ci ne l'est pas.
+    nonisolated deinit {}
+
     /// La table courante, et chacune de celles qui la remplacent.
     let table: CurrentValueSubject<StickerCombinationTable, Never>
 
