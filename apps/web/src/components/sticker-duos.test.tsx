@@ -13,6 +13,7 @@ import type { PlacedMessage } from '@/lib/grouping';
 import { loadStickerCatalogue } from '@/lib/stickers/catalogue';
 import { publishAwaitedStickerTemplatesForTests, useAwaitedStickerTemplates, useThreadStickerDuos } from '@/lib/stickers/use-sticker-duos';
 import { forgetRevealedOnceForTests, noteRevealedOnce } from '@/lib/reading-mode/revealed-once';
+import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { catalogueFetch, catalogueFileFetch } from '@/test-support/sticker-catalogue-files';
@@ -50,6 +51,7 @@ afterEach(() => {
   resetFixtureStickersForTests();
   resetStickerCatalogueForTests();
   forgetRevealedOnceForTests();
+  sessionStore.setState({ session: { status: 'anonymous' } });
   publishAwaitedStickerTemplatesForTests(null);
   globalThis.fetch = realFetch;
 });
@@ -122,6 +124,14 @@ const half = (id: string, senderId: string, templateId: string, extra: Partial<M
     ...extra,
   }) as Message;
 
+const OTHER_ACCOUNT = {
+  status: 'authenticated',
+  token: 'jwt',
+  sessionToken: 's',
+  expiresAt: Number.MAX_SAFE_INTEGER,
+  user: { id: 'u-autre', username: 'autre', displayName: 'Autre' },
+} as unknown as AuthenticatedSession;
+
 describe('le fil range ses rangées avec les stickers à deux', () => {
   const load = (language: string) => loadStickerCatalogue(language, catalogueFileFetch);
 
@@ -147,7 +157,7 @@ describe('le fil range ses rangées avec les stickers à deux', () => {
     expect(await readAwaited()).toBeNull();
   });
 
-  test('une moitié floutée fusionne dès que le lecteur l’a révélée une fois, et le reste après le retour du flou (#22944)', async () => {
+  test('une moitié floutée fusionne dès que le lecteur l’a révélée une fois, et l’oublie au changement de compte (#22944)', async () => {
     const seen: { placed: readonly PlacedMessage[] } = { placed: [] };
     function Probe({ messages }: { readonly messages: readonly Message[] }) {
       seen.placed = useThreadStickerDuos({ messages, interfaceLanguage: 'fr', readerLanguage: 'en', viewerId: 'u-carol', load }).placed;
@@ -160,9 +170,12 @@ describe('le fil range ses rangées avec les stickers à deux', () => {
     expect(seen.placed.map((row) => row.message.id)).toEqual(['m1', 'm2']);
 
     await act(() => noteRevealedOnce('m1'));
-    for (let i = 0; i < 50 && seen.placed[0]?.fusion === undefined; i += 1) await act(settle);
-    expect(seen.placed.map((row) => row.message.id)).toEqual(['m2']);
-    expect(seen.placed[0]?.fusion?.title).toBe('Hug for two');
+    for (let i = 0; i < 50 && seen.placed[1]?.fusion === undefined; i += 1) await act(settle);
+    expect(seen.placed.map((row) => row.message.id)).toEqual(['m1', 'm2']);
+    expect(seen.placed[1]?.fusion?.title).toBe('Hug for two');
+
+    await act(() => sessionStore.setState({ session: OTHER_ACCOUNT }));
+    expect(seen.placed[1]?.fusion).toBeUndefined();
   });
 });
 
