@@ -66,6 +66,21 @@ final class KernelKeepPublicationTests: XCTestCase {
         XCTAssertTrue(keep.asksFirst, "une publication à plusieurs médias demande d'abord : tout, ou ce média")
     }
 
+    /// Sur iOS, une publication porte presque toujours sa scène (`canvasV3`) :
+    /// « Sauvegarder » la rend en vidéo, mais le Kernel garde ses MÉDIAS — le
+    /// texte et la mise en scène restent sur le serveur. Mesuré au simulateur :
+    /// sans cela, aucune publication réelle n'offrait l'entrée.
+    func test_resolve_postCarryingItsScene_stillOffersItsMedia() throws {
+        var scened = threeMediaPost
+        var effects = StoryEffects()
+        effects.canvasV3 = CanvasV3(scenes: [SceneV3(id: "s1", objects: [])])
+        scened.storyEffects = effects
+        XCTAssertEqual(PostSaveRoute.resolve(for: scened, mayLeave: true), .renderScene)
+        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: scened, mayLeave: true))
+        XCTAssertEqual(keep.whole.count, 3)
+        XCTAssertEqual(keep.shown.fileName, "vague.mp4")
+    }
+
     func test_resolve_singleMediaPost_keepsWithoutAsking() throws {
         let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: post(media: [("plage.jpg", "image/jpeg")]), mayLeave: true))
         XCTAssertFalse(keep.asksFirst)

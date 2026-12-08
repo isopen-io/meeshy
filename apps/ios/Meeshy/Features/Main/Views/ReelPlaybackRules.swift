@@ -257,8 +257,9 @@ enum PostSaveAction {
 
     /// **« Ajouter au Kernel » d'une publication** (#22453, #22451, G4) — par le
     /// même portillon que « Sauvegarder » ; une publication à plusieurs médias
-    /// demande d'abord « toute la publication ou ce média ». Une scène composée
-    /// ne s'y garde pas, et sans compte ni Kernel disponible l'entrée n'existe pas.
+    /// demande d'abord « toute la publication ou ce média ». Une publication à
+    /// scène y garde ses médias ; sans compte ni Kernel disponible, l'entrée
+    /// n'existe pas.
     static func keepInKernelAction(for post: FeedPost,
                                    coordinator: MediaSaveCoordinator,
                                    isRegistered: Bool = KernelEntryAvailability.accountIsRegistered,

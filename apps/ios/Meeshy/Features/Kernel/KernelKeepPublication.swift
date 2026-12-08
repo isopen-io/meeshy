@@ -31,16 +31,20 @@ struct PublicationKernelKeep: Equatable, Identifiable {
         }
     }
 
-    /// Par la même route que « Sauvegarder » : une scène composée, un portillon
-    /// fermé ou une publication sans média n'offrent rien.
+    /// Par le même portillon que « Sauvegarder », mais pas par sa route : une
+    /// publication qui porte sa scène se SAUVEGARDE rendue en vidéo, alors que
+    /// le Kernel garde ses médias. Le média affiché est celui que la surface
+    /// joue (`primaryReelDisplayMedia`). Sans média ni portillon ouvert, rien.
     static func resolve(for post: FeedPost, mayLeave: Bool) -> PublicationKernelKeep? {
-        guard case .rawFile(let shown) = PostSaveRoute.resolve(for: post, mayLeave: mayLeave) else { return nil }
+        guard mayLeave else { return nil }
         let author = post.savedWorkAuthorUsername
-        let whole = post.reelDisplayMedia.compactMap { media -> PostSaveMedia? in
+        let medias = post.reelDisplayMedia.compactMap { media -> (FeedMedia, PostSaveMedia)? in
             guard let url = media.url, !url.isEmpty else { return nil }
-            return PostSaveMedia(kind: media.type.attachmentKind, url: url, fileName: media.fileName, authorUsername: author)
+            return (media, PostSaveMedia(kind: media.type.attachmentKind, url: url, fileName: media.fileName, authorUsername: author))
         }
-        return PublicationKernelKeep(postId: post.id, whole: whole.contains(shown) ? whole : [shown], shown: shown)
+        let shownId = post.primaryReelDisplayMedia?.id
+        guard let shown = medias.first(where: { $0.0.id == shownId })?.1 ?? medias.first?.1 else { return nil }
+        return PublicationKernelKeep(postId: post.id, whole: medias.map(\.1), shown: shown)
     }
 }
 
