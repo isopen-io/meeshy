@@ -1,0 +1,151 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+
+import type { GifItem, GifPage } from '@/lib/api/gifs';
+import type { ApiResult } from '@/lib/api/http';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { createActMounter } from '@/test-support/act-mount';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+
+import { ComposerGifSheet } from './composer-gif-sheet';
+
+/**
+ * LES GIF DU (+) (#22997) : tendances à l'ouverture, recherche au fil de la
+ * frappe, un GIF choisi rendu à l'hôte comme un fichier, et des états dessinés
+ * quand la recherche n'est pas configurée ou ne répond pas.
+ */
+
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+beforeAll(async () => {
+  ensureHappyDomRegistered({ url: 'http://localhost/' });
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await loadInterfaceCatalog('fr');
+});
+
+afterAll(async () => {
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
+  await releaseHappyDomIfRegistered();
+});
+
+const mounter = createActMounter();
+afterEach(() => mounter.unmountAll());
+
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
+const until = async (probe: () => boolean) => {
+  for (let i = 0; i < 300 && !probe(); i += 1) await act(settle);
+};
+const $ = (selector: string) => document.querySelector(selector);
+const $$ = (selector: string) => [...document.querySelectorAll(selector)];
+const click = async (selector: string) => {
+  await act(async () => ($(selector) as HTMLButtonElement).click());
+};
+
+const gif = (id: string): GifItem => ({
+  id,
+  title: `GIF ${id}`,
+  preview: { url: `https://static.klipy.com/${id}-sm.webp`, width: 200, height: 150 },
+  full: { url: `https://static.klipy.com/${id}-md.gif`, width: 480, height: 360 },
+});
+
+const page = (ids: readonly string[], hasNext = false): ApiResult<GifPage> => ({ ok: true, data: { items: ids.map(gif), page: 1, hasNext } });
+
+type SheetProps = Parameters<typeof ComposerGifSheet>[0];
+
+const mountSheet = (props: Partial<SheetProps> & { readonly load: NonNullable<SheetProps['load']> }) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return mounter.mount(
+    <QueryClientProvider client={client}>
+      <ComposerGifSheet onPick={() => {}} onClose={() => {}} debounceMs={0} {...props} />
+    </QueryClientProvider>,
+  );
+};
+
+describe('les GIF du (+)', () => {
+  test('les tendances s’affichent à l’ouverture, en grille, avec l’attribution KLIPY', async () => {
+    const queries: string[] = [];
+    await mountSheet({
+      load: async ({ query }) => {
+        queries.push(query);
+        return page(['chat', 'chien', 'lapin']);
+      },
+    });
+    await until(() => $$('[data-gif-item]').length === 3);
+
+    expect(queries[0]).toBe('');
+    expect($$('[data-gif-item]').map((el) => el.getAttribute('data-gif-item'))).toEqual(['chat', 'chien', 'lapin']);
+    expect($('[data-gif-item="chat"] img')?.getAttribute('src')).toBe('https://static.klipy.com/chat-sm.webp');
+    expect($('[data-gif-attribution]')?.textContent).toContain('KLIPY');
+  });
+
+  test('la frappe lance la recherche, et une recherche sans résultat le dit', async () => {
+    const queries: string[] = [];
+    await mountSheet({
+      load: async ({ query }) => {
+        queries.push(query);
+        return query === 'bravo' ? page([]) : page(['chat']);
+      },
+    });
+    await until(() => $$('[data-gif-item]').length === 1);
+    mounter.type(document, '[data-gif-search]', 'bravo');
+    await until(() => $('[data-gif-empty]') !== null);
+
+    expect(queries).toContain('bravo');
+    expect($('[data-gif-empty]')?.textContent).toContain('bravo');
+  });
+
+  test('un GIF choisi est rendu à l’hôte comme un fichier', async () => {
+    const picked: File[] = [];
+    const file = new File([new Uint8Array([0x47, 0x49, 0x46])], 'gif-chat.gif', { type: 'image/gif' });
+    await mountSheet({ load: async () => page(['chat']), fileOf: async () => file, onPick: (f) => picked.push(f) });
+    await until(() => $('[data-gif-item="chat"]') !== null);
+    await click('[data-gif-item="chat"]');
+    await until(() => picked.length === 1);
+
+    expect(picked[0]).toBe(file);
+  });
+
+  test('un GIF qui ne se télécharge pas le dit, et rien ne part', async () => {
+    const picked: File[] = [];
+    await mountSheet({ load: async () => page(['chat']), fileOf: async () => null, onPick: (f) => picked.push(f) });
+    await until(() => $('[data-gif-item="chat"]') !== null);
+    await click('[data-gif-item="chat"]');
+    await until(() => $('[data-gif-notice]') !== null);
+
+    expect(picked).toHaveLength(0);
+    expect($('[data-gif-notice]')?.textContent?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  test('une passerelle sans clé dessine « pas encore disponible », jamais une erreur', async () => {
+    await mountSheet({ load: async () => ({ ok: false, status: 503, error: 'GIF search is not configured', code: 'GIFS_UNAVAILABLE' }) });
+    await until(() => $('[data-gif-unavailable]') !== null);
+
+    expect($('[data-gif-unavailable]')).not.toBeNull();
+    expect($('[data-gif-failed]')).toBeNull();
+  });
+
+  test('un fournisseur en panne propose de réessayer après une relance silencieuse, et réessayer recharge', async () => {
+    let calls = 0;
+    await mountSheet({
+      load: async () => {
+        calls += 1;
+        return calls <= 2 ? { ok: false, status: 502, error: 'down', code: 'GIFS_UPSTREAM' } : page(['chat']);
+      },
+    });
+    await until(() => $('[data-gif-failed]') !== null);
+    await click('[data-gif-failed] button');
+    await until(() => $('[data-gif-item="chat"]') !== null);
+
+    expect(calls).toBe(3);
+  });
+
+  test('« Voir plus » charge la page suivante', async () => {
+    await mountSheet({ load: async ({ page: n }) => ({ ok: true, data: { items: [gif(`p${n}`)], page: n, hasNext: n < 2 } }) });
+    await until(() => $('[data-gif-more]') !== null);
+    await click('[data-gif-more]');
+    await until(() => $$('[data-gif-item]').length === 2);
+
+    expect($('[data-gif-more]')).toBeNull();
+  });
+});
