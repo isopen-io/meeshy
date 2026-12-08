@@ -277,16 +277,29 @@ final class KernelSetupFlowTests: XCTestCase {
 
     // MARK: - Le code du Kernel n'est jamais un mot de passe du trousseau
 
+    /// Tout le dossier `Features/Kernel`, pas une liste de fichiers : un champ de
+    /// code ajouté ailleurs n'y échappe pas. Seul le mot de passe du COMPTE
+    /// (destruction, R0) garde le rôle du trousseau, et il le dit par sa clé.
     func test_everyKernelCodeField_usesTheSecretRole_neverTheAccountPasswordOne() throws {
         let kernel = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Meeshy/Features/Kernel")
-        for file in ["KernelSetupScreens.swift", "KernelPinPad.swift"] {
-            let source = try String(contentsOf: kernel.appendingPathComponent(file), encoding: .utf8)
-            XCTAssertTrue(source.contains("role: .secret"), file)
-            XCTAssertFalse(source.contains("role: .current"),
-                           "\(file) : un toucher sur la suggestion du trousseau ferait du mot de passe du compte le code du Kernel")
+        let files = try FileManager.default.contentsOfDirectory(at: kernel, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+        XCTAssertGreaterThan(files.count, 10, "le dossier du Kernel est lu en entier")
+        var codeFields = 0
+        for file in files {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            XCTAssertFalse(source.contains("SecureField("),
+                           "\(file.lastPathComponent) : un champ secret passe par MeeshyPasswordField, qui porte le rôle")
+            for line in source.components(separatedBy: .newlines) where line.contains("MeeshyPasswordField(") {
+                if line.contains("\"kernel.destroy.password\"") { continue }
+                codeFields += 1
+                XCTAssertTrue(line.contains("role: .secret"),
+                              "\(file.lastPathComponent) : un toucher sur la suggestion du trousseau ferait du mot de passe du compte le code du Kernel — \(line)")
+            }
         }
+        XCTAssertGreaterThanOrEqual(codeFields, 3, "création, confirmation, ouverture")
     }
 
     // MARK: - Fabrique

@@ -72,6 +72,15 @@ final class KernelVaultModel: ObservableObject {
     /// L'assistant de création a quitté la bienvenue : chaque hôte le garde
     /// monté jusqu'à sa fin, même quand le coffre, créé, passe à `.open` (N2c).
     @Published var setupInProgress = false
+    /// L'assistant lui-même (N0 → N2d), EN MÉMOIRE : il survit au démontage de
+    /// la vue qui le montre (autre source, autre onglet), et chaque sortie du
+    /// Kernel le ramène à ce qui a encore un sens (`setupPageLeft`).
+    @Published var setupFlow = KernelSetupFlow()
+    /// La création en vol, portée par le modèle : la tâche d'une vue démontée ne la coupe pas.
+    var setupCreation: Task<Void, Never>?
+    /// La réponse de création s'est perdue et aucun écho de NOTRE origine n'est
+    /// arrivé : le Kernel trouvé peut venir d'un autre appareil, le pavé le dit.
+    @Published var creationUnconfirmed = false
 
     let service: any KernelServiceProviding
     let opaque: (any KernelOpaqueClient)?
@@ -196,9 +205,26 @@ final class KernelVaultModel: ObservableObject {
             await refresh()
             return .created
         } catch {
-            if let origin { cancelOwnEcho(origin) }
             lastError = Self.message(for: error)
-            return finishSent && !(error is KernelServiceError) ? .unconfirmed : .failed
+            guard finishSent, Self.mayHaveBeenApplied(error) else {
+                if let origin { cancelOwnEcho(origin) }
+                return .failed
+            }
+            // L'écho de cette origine, déjà là ou à venir, prouve que la création était la nôtre.
+            creationUnconfirmed = !(origin.map(ownEchoes.wasAbsorbed) ?? false)
+            return .unconfirmed
+        }
+    }
+
+    /// Après l'envoi de setupFinish, seule une réponse de la passerelle qui
+    /// REFUSE prouve que rien n'a été créé. Un transport coupé, une annulation,
+    /// une réponse illisible ou un 5xx (Traefik en délai dépassé, exception
+    /// après l'écriture) peuvent suivre une création appliquée : on relit l'état.
+    nonisolated static func mayHaveBeenApplied(_ error: Error) -> Bool {
+        switch error as? KernelServiceError {
+        case nil, .unavailable: return true
+        case .server(let status): return status >= 500 || status == 0
+        default: return false
         }
     }
 
@@ -299,6 +325,7 @@ final class KernelVaultModel: ObservableObject {
         self.sessionExpiresAt = grant.expiresAt
         self.openedCategories = Set(categoryKeys.keys)
         createdWhileLeaving = false
+        creationUnconfirmed = false
         phase = .open
     }
 
@@ -345,6 +372,7 @@ final class KernelVaultModel: ObservableObject {
         graceExpiry = nil
         thumbnails.removeAll()
         if phase == .open { phase = .loading }
+        setupPageLeft()
     }
 
     /// L'arrière-plan verrouille sur-le-champ, y compris une ouverture encore en

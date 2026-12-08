@@ -45,6 +45,8 @@ nonisolated struct KernelOwnEchoes: Equatable, Sendable {
     }
 
     private var expected: [Expected] = []
+    /// Les dernières origines absorbées : un écho peut précéder la réponse de sa requête.
+    private var absorbed: [String] = []
 
     /// Une origine de 22 caractères base64url (128 bits aléatoires), jamais un secret.
     static func newOrigin() -> String {
@@ -67,8 +69,11 @@ nonisolated struct KernelOwnEchoes: Equatable, Sendable {
         guard let origin,
               let index = expected.firstIndex(where: { $0.reason == reason && $0.origin == origin }) else { return false }
         expected.remove(at: index)
+        absorbed = Array((absorbed + [origin]).suffix(8))
         return true
     }
+
+    func wasAbsorbed(_ origin: String) -> Bool { absorbed.contains(origin) }
 }
 
 /// Le passage d'une page à l'écran : `true` au seul instant où elle en sort.
@@ -112,8 +117,11 @@ struct KernelLeavesWithThePage: ViewModifier {
 
 extension KernelVaultModel {
     /// Un `kernel:state` reçu referme-t-il le coffre ? Non s'il est l'écho d'une action de cet appareil.
+    /// L'écho de NOTRE création prouve qu'une création non confirmée était la nôtre.
     func stateEventLocks(_ event: KernelStateEvent, now: Date = Date()) -> Bool {
-        !ownEchoes.absorb(event.reason, origin: event.origin, at: now)
+        guard ownEchoes.absorb(event.reason, origin: event.origin, at: now) else { return true }
+        if event.reason == "created" { creationUnconfirmed = false }
+        return false
     }
 
     /// `kernel:state` reçu (hôte : `KernelRootView`) : l'écho d'une action d'ici ne

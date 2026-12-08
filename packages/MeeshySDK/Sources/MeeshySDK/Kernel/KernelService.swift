@@ -277,9 +277,18 @@ public final class KernelService: KernelServiceProviding {
         }
     }
 
+    /// Le corps de `POST /me/kernel/setup/finish` : `origin` est la clé que la
+    /// passerelle lit pour la rendre dans `kernel:state` (écho reconnu).
+    struct SetupFinishBody: Encodable {
+        let registrationRecord: String
+        let wrappedMasterKey: String
+        let categories: [WrappedCategory]
+        let origin: String?
+    }
+
     public func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [WrappedCategory], origin: String?) async throws -> KernelSessionGrant {
-        struct In: Encodable { let registrationRecord: String; let wrappedMasterKey: String; let categories: [WrappedCategory]; let origin: String? }
-        let data = try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: In(registrationRecord: registrationRecord, wrappedMasterKey: wrappedMasterKey, categories: categories, origin: origin))
+        let body = SetupFinishBody(registrationRecord: registrationRecord, wrappedMasterKey: wrappedMasterKey, categories: categories, origin: origin)
+        let data = try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: body)
         return try decode(KernelSessionGrant.self, data)
     }
 
@@ -325,9 +334,18 @@ public final class KernelService: KernelServiceProviding {
         return try decode(Out.self, data).registrationResponse
     }
 
+    /// Le corps de `POST /me/kernel/code/finish`, avec la même clé `origin`.
+    struct CodeFinishBody: Encodable {
+        let target: String
+        let mode: String
+        let registrationRecord: String?
+        let wrappedKey: String
+        let origin: String?
+    }
+
     public func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?) async throws -> KernelStatus {
-        struct In: Encodable { let target: String; let mode: String; let registrationRecord: String?; let wrappedKey: String; let origin: String? }
-        let data = try await send(MeEndpoint.kernelCodeFinish, method: "POST", json: In(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin), session: session)
+        let body = CodeFinishBody(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin)
+        let data = try await send(MeEndpoint.kernelCodeFinish, method: "POST", json: body, session: session)
         return try decode(KernelStatus.self, data)
     }
 

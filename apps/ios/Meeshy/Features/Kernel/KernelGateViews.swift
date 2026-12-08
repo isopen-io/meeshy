@@ -21,7 +21,7 @@ struct KernelUnlockView: View {
             KernelPinPad(
                 title: category.map { String(localized: "kernel.unlock.category", defaultValue: "Code de \(KernelCategoryLabel.title($0))") }
                     ?? String(localized: "kernel.unlock.title", defaultValue: "Ouvre ton Kernel"),
-                subtitle: Self.remaining(info) ?? Self.createdNotice(model.createdWhileLeaving) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code"),
+                subtitle: Self.remaining(info) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code"),
                 warning: warning,
                 minimumLength: 6,
                 isWorking: model.isWorking,
@@ -30,7 +30,13 @@ struct KernelUnlockView: View {
         }
     }
 
-    static func createdNotice(_ createdWhileLeaving: Bool) -> String? {
+    /// Une création non confirmée ne se dit jamais « la tienne » : le Kernel
+    /// trouvé peut avoir été créé sur un autre appareil au même moment, et
+    /// chaque code faux compte sur l'échelle des échecs.
+    static func createdNotice(createdWhileLeaving: Bool, unconfirmed: Bool) -> String? {
+        if unconfirmed {
+            return String(localized: "kernel.created.unconfirmed", defaultValue: "Création non confirmée. Si ce Kernel vient d'un autre appareil, saisis le code choisi là-bas.")
+        }
         guard createdWhileLeaving else { return nil }
         return String(localized: "kernel.created.locked", defaultValue: "Ton Kernel est créé. Ouvre-le avec ton code.")
     }

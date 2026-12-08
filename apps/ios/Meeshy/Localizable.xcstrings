@@ -413760,6 +413760,53 @@
         }
       }
     },
+    "kernel.created.unconfirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنشاء غير مؤكد. إذا كان هذا الـ Kernel من جهاز آخر، أدخل الرمز الذي اخترته هناك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellung nicht bestätigt. Wenn dieser Kernel von einem anderen Gerät stammt, gib den dort gewählten Code ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creation not confirmed. If this Kernel comes from another device, enter the code chosen there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creación no confirmada. Si este Kernel viene de otro dispositivo, introduce el código elegido allí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Création non confirmée. Si ce Kernel vient d'un autre appareil, saisis le code choisi là-bas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creazione non confermata. Se questo Kernel proviene da un altro dispositivo, inserisci il codice scelto lì."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Criação não confirmada. Se este Kernel veio de outro dispositivo, digite o código escolhido lá."
+          }
+        }
+      }
+    },
     "composer.addPanel.verb.send": {
       "extractionState": "manual",
       "localizations": {

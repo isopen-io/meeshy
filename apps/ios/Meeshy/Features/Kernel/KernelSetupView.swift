@@ -7,14 +7,17 @@ import SwiftUI
 /// décision par écran, une barre de progression, un (i) par écran, retour sans
 /// perte. À la fin, on est dans le Kernel ouvert.
 ///
-/// Tant qu'il a quitté la bienvenue, `model.setupInProgress` dit à chaque hôte
-/// de le garder monté (N2c compris, quand le coffre est déjà `.open`).
+/// Le flow vit dans le modèle (`model.setupFlow`), en mémoire : démonter cette
+/// vue (autre source, autre onglet) ne perd ni une création en vol ni des
+/// codes de dossier en attente, et chaque sortie du Kernel ramène l'assistant
+/// à ce qui a encore un sens (`KernelVaultModel.setupPageLeft`). Tant qu'il a
+/// quitté la bienvenue, `model.setupInProgress` dit à chaque hôte de le garder
+/// monté (N2c compris, quand le coffre est déjà `.open`).
 struct KernelSetupView: View {
     @ObservedObject var model: KernelVaultModel
     /// « Fermer » et « Reprendre plus tard » : l'hôte décide où l'on revient.
     let onClose: () -> Void
 
-    @State private var flow = KernelSetupFlow()
     @State private var explaining = false
     @State private var adding = false
     @State private var applying = false
@@ -31,21 +34,12 @@ struct KernelSetupView: View {
         .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: flow.step)
         .sheet(isPresented: $explaining) { KernelSetupInfoSheet(step: flow.step) }
         .sheet(isPresented: $adding, onDismiss: finish) { KernelAddView(model: model) }
-        .task(id: flow.step) { if flow.step == .creating { await create() } }
-        // N2c ne survit pas à un Kernel refermé : « Ajouter mes premiers fichiers » n'aurait plus d'effet.
-        .adaptiveOnChange(of: model.isOpen) { _, open in if !open, flow.step == .ready { finish() } }
-        // Page quittée (autre onglet, panneau fermé) : rien de l'assistant ne reste en mémoire,
-        // sauf une création en vol et des codes de dossier pas encore posés.
-        .adaptiveOnChange(of: model.epoch) { _, _ in
-            flow.pageLeft()
-            if flow.step == .welcome { model.setupInProgress = false }
-        }
+        .task(id: flow.step) { model.startSetupCreation() }
     }
 
-    private func finish() {
-        model.setupInProgress = false
-        flow = KernelSetupFlow()
-    }
+    private var flow: KernelSetupFlow { model.setupFlow }
+
+    private func finish() { model.finishSetup() }
 
     // MARK: - En-tête
 
@@ -72,7 +66,7 @@ struct KernelSetupView: View {
         if flow.step == .welcome {
             Button(KernelSetupCopy.close) { finish(); onClose() }
         } else if flow.canGoBack {
-            Button(KernelSetupCopy.back) { warning = nil; flow.back() }
+            Button(KernelSetupCopy.back) { warning = nil; model.setupFlow.back() }
         }
     }
 
@@ -88,29 +82,29 @@ struct KernelSetupView: View {
     @ViewBuilder private var screen: some View {
         switch flow.step {
         case .welcome:
-            KernelSetupWelcome { flow.start(); model.setupInProgress = true }
+            KernelSetupWelcome { model.beginSetup() }
         case .codeKind:
-            KernelSetupKindChoice(kind: flow.kind, choose: { flow.chooseKind($0) }, onContinue: { flow.continueFromKind() })
+            KernelSetupKindChoice(kind: flow.kind, choose: { model.setupFlow.chooseKind($0) }, onContinue: { model.setupFlow.continueFromKind() })
         case .createCode:
             createCode
         case .confirmCode:
             confirmCode
         case .consent:
-            KernelSetupConsent(accepted: $flow.acceptedNoRecovery,
+            KernelSetupConsent(accepted: $model.setupFlow.acceptedNoRecovery,
                                address: KernelAlertAddress.masked(AuthManager.shared.currentUser?.email),
-                               onContinue: { flow.acceptConsent() })
+                               onContinue: { model.setupFlow.acceptConsent() })
         case .categories:
-            KernelSetupCategories(ownCode: flow.ownCode, toggle: { flow.toggle($0) },
-                                  onCreate: { flow.finishCategories() }, onSkip: { flow.skipCategories() })
+            KernelSetupCategories(ownCode: flow.ownCode, toggle: { model.setupFlow.toggle($0) },
+                                  onCreate: { model.setupFlow.finishCategories() }, onSkip: { model.setupFlow.skipCategories() })
         case .categoryCode(let category):
             KernelPinPad(title: KernelSetupCopy.categoryCode(category), subtitle: KernelSetupCopy.categoryCodeHint,
                          warning: flow.mismatch ? KernelSetupCopy.mismatch : warning, rejection: rejection) { code in
-                warning = flow.submitCategoryCode(code, for: category)
+                warning = model.setupFlow.submitCategoryCode(code, for: category)
                 if warning != nil { rejection += 1 }
             }
         case .categoryConfirm(let category):
             KernelPinPad(title: KernelSetupCopy.categoryConfirm(category), rejection: rejection) { code in
-                flow.confirmCategoryCode(code, for: category)
+                model.setupFlow.confirmCategoryCode(code, for: category)
                 if flow.mismatch { rejection += 1 }
             }
         case .creating:
@@ -122,25 +116,25 @@ struct KernelSetupView: View {
         case .ready:
             KernelSetupReady(ownCount: flow.appliedOwn, onAdd: { adding = true }, onLater: finish)
         case .interrupted:
-            KernelSetupInterrupted(onRetry: { flow.retry() }, onLater: { finish(); onClose() })
+            KernelSetupInterrupted(onRetry: { model.setupFlow.retry() }, onLater: { finish(); onClose() })
         case .ownCodesPending:
             KernelSetupOwnCodesPending(model: model, categories: flow.categoryCodes.keys.sorted { $0.rawValue < $1.rawValue },
                                        isApplying: applying,
                                        onApply: { Task { await applyPending() } },
-                                       onKeep: { flow.abandonOwnCodes(); if !model.isOpen { finish() } })
+                                       onKeep: { model.setupFlow.abandonOwnCodes(); if !model.isOpen { finish() } })
         }
     }
 
     @ViewBuilder private var createCode: some View {
         if flow.kind == .alphanumeric {
-            KernelSetupCodeField(draft: $flow.draft, checklist: checklist, onSwitch: { flow.chooseKind(.digits) }) {
-                _ = flow.submitCode(personalWords: personalWords)
+            KernelSetupCodeField(draft: $model.setupFlow.draft, checklist: checklist, onSwitch: { model.setupFlow.chooseKind(.digits) }) {
+                _ = model.setupFlow.submitCode(personalWords: personalWords)
             }
         } else {
             KernelPinPad(title: KernelSetupCopy.createCode, subtitle: KernelSetupCopy.digitsHint,
                          warning: warning, allowsAlphanumeric: false, rejection: rejection) { code in
-                flow.draft = code
-                if flow.submitCode(personalWords: personalWords) { warning = nil } else {
+                model.setupFlow.draft = code
+                if model.setupFlow.submitCode(personalWords: personalWords) { warning = nil } else {
                     warning = KernelSetupCopy.firstBrokenRule(checklist)
                     rejection += 1
                 }
@@ -151,16 +145,16 @@ struct KernelSetupView: View {
     @ViewBuilder private var confirmCode: some View {
         VStack(spacing: MeeshySpacing.md) {
             if flow.kind == .alphanumeric {
-                KernelSetupConfirmField(mismatch: flow.mismatch) { flow.confirm($0) }
+                KernelSetupConfirmField(mismatch: flow.mismatch) { model.setupFlow.confirm($0) }
             } else {
                 KernelPinPad(title: KernelSetupCopy.confirmCode, subtitle: KernelSetupCopy.confirmHint,
                              warning: flow.mismatch ? KernelSetupCopy.mismatch : nil, allowsAlphanumeric: false,
                              rejection: rejection) { code in
-                    flow.confirm(code)
+                    model.setupFlow.confirm(code)
                     if flow.mismatch { rejection += 1 }
                 }
             }
-            Button(KernelSetupCopy.restart) { flow.restart() }.font(.footnote)
+            Button(KernelSetupCopy.restart) { model.setupFlow.restart() }.font(.footnote)
         }
     }
 
@@ -173,38 +167,12 @@ struct KernelSetupView: View {
         return [user.username, user.firstName, user.lastName].compactMap { $0 }
     }
 
-    // MARK: - Création (tout ou rien)
-
-    private func create() async {
-        guard let code = flow.code else { return }
-        let chosen = flow.categoryCodes
-        switch await model.create(code: code) {
-        case .created:
-            let remaining = await model.applyOwnCodes(chosen)
-            flow.created(remaining: remaining, applied: chosen.count - remaining.count)
-        case .createdButLocked:
-            flow.created(remaining: chosen, applied: 0)
-        case .unconfirmed:
-            await model.refresh()
-            if case .locked = model.phase {
-                flow.created(remaining: chosen, applied: 0)
-            } else {
-                flow.creationFailed()
-            }
-        case .failed:
-            flow.creationFailed()
-        }
-        if flow.step == .ready, !model.isOpen { finish() }
-    }
-
     /// Les codes de dossier en attente, posés une fois le Kernel ouvert.
     private func applyPending() async {
         guard !applying, model.isOpen else { return }
         applying = true
         defer { applying = false }
-        let pending = flow.categoryCodes
-        let remaining = await model.applyOwnCodes(pending)
-        flow.created(remaining: remaining, applied: pending.count - remaining.count)
+        await model.applyPendingOwnCodes()
     }
 }
 
