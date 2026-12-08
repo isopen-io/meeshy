@@ -26,6 +26,9 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { openPollResults } from '@/lib/polls/poll-results-store';
 import { stickerAddable } from '@/lib/stickers/received';
+import { isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
+import { openStickerBuild } from '@/lib/stickers/sticker-build-request';
+import { stickerBuildSubjectOf } from '@/lib/stickers/sticker-build-subject';
 import { useStickerLibrary } from '@/lib/stickers/use-sticker-library';
 import { safeLocalStorage } from '@/lib/storage';
 import { saveContactFile } from '@/lib/contact-card/save-contact-file';
@@ -312,6 +315,15 @@ export function useMessageMenu(params: {
     },
     [messageOf, displayLanguages, readerLanguages],
   );
+  /** Le sticker qu'on peut construire de ce message (#22985) — jamais dans une conversation chiffrée de bout en bout. */
+  const buildSubjectOf = useCallback(
+    (message: Message) =>
+      isEndToEndMode(encryptionMode) || message.replyToId === undefined
+        ? null
+        : stickerBuildSubjectOf({ message, parent: messageOf(message.replyToId), servedText: servedOf(message.id)?.text ?? '', now: Date.now() }),
+    [encryptionMode, messageOf, servedOf],
+  );
+
 
   /**
    * « MODIFIER » (#10581) — le geste, ou `null` quand rien ne s'offre : la
@@ -727,6 +739,12 @@ export function useMessageMenu(params: {
         setDetailFor(messageId);
         return;
       }
+      if (id === 'buildSticker') {
+        const message = messageOf(messageId);
+        const subject = message === undefined ? null : buildSubjectOf(message);
+        if (subject !== null) openStickerBuild(subject);
+        return;
+      }
       if (id === 'addSticker') {
         const message = messageOf(messageId);
         const sticker = message === undefined ? null : stickerOf(message);
@@ -756,7 +774,7 @@ export function useMessageMenu(params: {
       // `translate` ne passe jamais ici — `MessageMenu` l'intercepte en
       // interne et bascule sur son sous-menu (`onPickLanguage`).
     },
-    [copyableTextOf, params, announce, messageOf, discussionImageableOf, editOf, onPieceAction, stickerLibrary, failedOf, send, runTypeAction, pinOf, askDelete, askRemove, actionsOf, viewerId, readerLanguages, encryptionMode, replyableOf, retryableOf, discardableOf, menuContextOf, transcribe],
+    [copyableTextOf, params, announce, messageOf, discussionImageableOf, editOf, onPieceAction, stickerLibrary, failedOf, send, runTypeAction, pinOf, askDelete, askRemove, actionsOf, viewerId, readerLanguages, encryptionMode, replyableOf, retryableOf, discardableOf, menuContextOf, transcribe, buildSubjectOf],
   );
 
   /** Le tap d'une rangée EN MODE SÉLECTION — bascule la coche ; le 101ᵉ id
@@ -923,6 +941,7 @@ export function useMessageMenu(params: {
       canEdit: editOf(menuTarget.messageId) !== null,
       canSave: soleSaveablePieceOf(message, Date.now()) !== null,
       ...stickerContextOf(message, stickerLibrary),
+      buildsSticker: buildSubjectOf(message) !== null,
     };
     const servedLanguage = servedOf(menuTarget.messageId)?.language ?? '';
     const author = message.sender?.displayName ?? translate(lang, 'message.author.self');

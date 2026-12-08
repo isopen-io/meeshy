@@ -70,6 +70,7 @@ import { enterKeyIntent } from '@/lib/view/ime-enter';
 import { useWindowFileDrop } from '@/lib/view/use-window-file-drop';
 import { ComposerDropVeil } from './composer-drop-veil';
 import { usePollComposer } from './composer-poll';
+import { registerBuiltStickerSender } from '@/lib/stickers/sticker-build-request';
 
 /**
  * LE PANNEAU D'EFFETS, CHARGÉ À LA DEMANDE (#6175, panneau inline depuis
@@ -706,6 +707,9 @@ export const Composer = memo(function Composer({
       sticker,
     });
   };
+  const sendStickerRef = useRef(sendSticker);
+  sendStickerRef.current = sendSticker;
+  useEffect(() => registerBuiltStickerSender((picked) => sendStickerRef.current(picked)), []);
 
   /**
    * RETIRER UNE PIÈCE AVANT L'ENVOI EST LE SEUL GESTE QUI SAIT QUE SON URL
