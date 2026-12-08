@@ -1,0 +1,192 @@
+{
+  "$format": {
+    "cases": "{ _label, input: { gauge: small | medium | large | null, fused, conversationWidth, unit? }, expected } — le côté d’un sticker en conversation, en points (iOS) ou en pixels CSS (web)"
+  },
+  "cases": [
+    {
+      "_label": "un sticker sans gabarit est moyen : l’unité",
+      "input": {
+        "gauge": null,
+        "fused": false,
+        "conversationWidth": 430
+      },
+      "expected": 200
+    },
+    {
+      "_label": "un sticker moyen vaut l’unité",
+      "input": {
+        "gauge": "medium",
+        "fused": false,
+        "conversationWidth": 430
+      },
+      "expected": 200
+    },
+    {
+      "_label": "un petit sticker vaut les trois quarts de l’unité",
+      "input": {
+        "gauge": "small",
+        "fused": false,
+        "conversationWidth": 430
+      },
+      "expected": 150
+    },
+    {
+      "_label": "un grand sticker vaut 1,2 fois l’unité",
+      "input": {
+        "gauge": "large",
+        "fused": false,
+        "conversationWidth": 430
+      },
+      "expected": 240
+    },
+    {
+      "_label": "une fusion vaut 1,4 fois l’unité",
+      "input": {
+        "gauge": null,
+        "fused": true,
+        "conversationWidth": 430
+      },
+      "expected": 280
+    },
+    {
+      "_label": "une fusion ignore le gabarit de ses moitiés",
+      "input": {
+        "gauge": "small",
+        "fused": true,
+        "conversationWidth": 430
+      },
+      "expected": 280
+    },
+    {
+      "_label": "sur un écran étroit, la fusion tient dans la part de largeur qui lui revient",
+      "input": {
+        "gauge": null,
+        "fused": true,
+        "conversationWidth": 320
+      },
+      "expected": 250
+    },
+    {
+      "_label": "sur un écran étroit, un grand sticker rétrécit du même rapport que la fusion",
+      "input": {
+        "gauge": "large",
+        "fused": false,
+        "conversationWidth": 320
+      },
+      "expected": 214
+    },
+    {
+      "_label": "sur un écran étroit, un sticker moyen rétrécit du même rapport",
+      "input": {
+        "gauge": "medium",
+        "fused": false,
+        "conversationWidth": 320
+      },
+      "expected": 178
+    },
+    {
+      "_label": "sur un écran étroit, un petit sticker rétrécit du même rapport",
+      "input": {
+        "gauge": "small",
+        "fused": false,
+        "conversationWidth": 320
+      },
+      "expected": 134
+    },
+    {
+      "_label": "à la largeur où la fusion tient tout juste, rien ne rétrécit",
+      "input": {
+        "gauge": "medium",
+        "fused": false,
+        "conversationWidth": 359
+      },
+      "expected": 200
+    },
+    {
+      "_label": "juste en dessous, tout rétrécit",
+      "input": {
+        "gauge": "medium",
+        "fused": false,
+        "conversationWidth": 358
+      },
+      "expected": 199
+    },
+    {
+      "_label": "sur un écran large, rien ne grandit au-delà de son gabarit",
+      "input": {
+        "gauge": null,
+        "fused": true,
+        "conversationWidth": 1024
+      },
+      "expected": 280
+    },
+    {
+      "_label": "un demi-point s’arrondit vers le haut",
+      "input": {
+        "gauge": "small",
+        "fused": false,
+        "conversationWidth": 1024,
+        "unit": 162
+      },
+      "expected": 122
+    },
+    {
+      "_label": "une largeur nulle rend une taille nulle",
+      "input": {
+        "gauge": "medium",
+        "fused": false,
+        "conversationWidth": 0
+      },
+      "expected": 0
+    },
+    {
+      "_label": "l’unité se règle : un client peut partir d’une autre taille",
+      "input": {
+        "gauge": "large",
+        "fused": false,
+        "conversationWidth": 430,
+        "unit": 160
+      },
+      "expected": 192
+    },
+    {
+      "_label": "avec une autre unité, la fusion garde son rapport",
+      "input": {
+        "gauge": null,
+        "fused": true,
+        "conversationWidth": 430,
+        "unit": 160
+      },
+      "expected": 224
+    },
+    {
+      "_label": "avec une autre unité, l’écran étroit rétrécit de la même façon",
+      "input": {
+        "gauge": null,
+        "fused": true,
+        "conversationWidth": 200,
+        "unit": 160
+      },
+      "expected": 156
+    },
+    {
+      "_label": "une largeur négative rend une taille nulle",
+      "input": {
+        "gauge": "large",
+        "fused": false,
+        "conversationWidth": -40
+      },
+      "expected": 0
+    },
+    {
+      "_label": "une unité nulle rend une taille nulle",
+      "input": {
+        "gauge": null,
+        "fused": true,
+        "conversationWidth": 430,
+        "unit": 0
+      },
+      "expected": 0
+    }
+  ]
+}

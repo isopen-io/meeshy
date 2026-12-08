@@ -19,12 +19,16 @@
  *
  * Une même image peut servir deux packs : elle se sert dès que l'UN est publié
  * (mêmes octets, même empreinte), comme les fichiers des lens (`LensPacks`).
+ *
+ * Le FILM d'un sticker animé (#22860) passe par la même porte, sous sa propre
+ * adresse `<sha16>.lottie` et ses propres colonnes (`filmSha256`, `filmPath`) :
+ * une image ne se sert jamais sous l'adresse d'un film, ni l'inverse.
  */
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { stickerPackAssetContentType } from '@meeshy/shared/types/sticker-pack-asset';
+import { stickerPackAssetContentType, stickerPackFilmContentType } from '@meeshy/shared/types/sticker-pack-asset';
 import { prefixRange } from '../../utils/prefix-range';
 
 export interface StickerPackFileReader {
@@ -65,7 +69,17 @@ export function diskStickerPackFileReader(basePath: string): StickerPackFileRead
 
 export const defaultStickerPackFileReader = (): StickerPackFileReader => diskStickerPackFileReader(process.env.UPLOAD_PATH || '/app/uploads');
 
-type Candidate = { readonly packId: string; readonly filePath: string; readonly sha256: string | null; readonly mimeType: string };
+type Candidate = { readonly packId: string; readonly path: string; readonly sha256: string };
+
+/** Ce qu'une adresse désigne : une image d'un type gardé, ou le film d'un sticker. */
+type Address = { readonly kind: 'image' | 'film'; readonly contentType: string; readonly prefix: string };
+
+const addressOf = (src: string): Address | null => {
+  const image = stickerPackAssetContentType(src);
+  if (image !== null) return { kind: 'image', contentType: image, prefix: src.slice(0, 16) };
+  const film = stickerPackFilmContentType(src);
+  return film === null ? null : { kind: 'film', contentType: film, prefix: src.slice(0, 16) };
+};
 
 export class StickerPackAssets {
   private readonly prisma: StickerPackAssetsDeps['prisma'];
@@ -77,32 +91,27 @@ export class StickerPackAssets {
   }
 
   /**
-   * Une adresse `<sha16>.png|webp|gif` appartient-elle à un pack PUBLIÉ ? Deux lectures de base, aucune lecture du
+   * Une adresse `<sha16>.png|webp|gif|lottie` appartient-elle à un pack PUBLIÉ ? Deux lectures de base, aucune lecture du
    * volume ni hachage : c'est la réponse d'une revalidation (304), dont le client détient déjà les octets de l'empreinte.
    */
   async isApproved(src: string): Promise<boolean> {
-    return (await this.publishedCandidates(src)).length > 0;
+    const address = addressOf(src);
+    return address !== null && (await this.publishedCandidates(address)).length > 0;
   }
 
-  /** Les octets d'une adresse `<sha16>.png|webp|gif`, d'un pack PUBLIÉ et intacts — `null` sinon. */
+  /** Les octets d'une adresse `<sha16>.png|webp|gif|lottie`, d'un pack PUBLIÉ et intacts — `null` sinon. */
   async approvedFile(src: string): Promise<StickerPackFile | null> {
-    const contentType = stickerPackAssetContentType(src);
-    if (contentType === null) return null;
-    for (const candidate of await this.publishedCandidates(src)) {
-      const bytes = await this.files.read(candidate.filePath);
-      if (bytes !== null && sha256Hex(bytes) === candidate.sha256) return { bytes, contentType };
+    const address = addressOf(src);
+    if (address === null) return null;
+    for (const candidate of await this.publishedCandidates(address)) {
+      const bytes = await this.files.read(candidate.path);
+      if (bytes !== null && sha256Hex(bytes) === candidate.sha256) return { bytes, contentType: address.contentType };
     }
     return null;
   }
 
-  private async publishedCandidates(src: string): Promise<readonly Candidate[]> {
-    const contentType = stickerPackAssetContentType(src);
-    if (contentType === null) return [];
-    const rows: readonly Candidate[] = await this.prisma.stickerPackItem.findMany({
-      where: { sha256: prefixRange(src.slice(0, 16)) },
-      select: { packId: true, filePath: true, sha256: true, mimeType: true },
-    });
-    const candidates = rows.filter((row) => row.mimeType === contentType && row.sha256 !== null);
+  private async publishedCandidates(address: Address): Promise<readonly Candidate[]> {
+    const candidates = address.kind === 'film' ? await this.films(address.prefix) : await this.images(address);
     if (candidates.length === 0) return [];
     const published = await this.prisma.stickerPack.findMany({
       where: { id: { in: [...new Set(candidates.map((row) => row.packId))] }, status: 'approved' },
@@ -111,5 +120,20 @@ export class StickerPackAssets {
     const publishedIds = new Set(published.map((pack) => pack.id));
     return candidates.filter((row) => publishedIds.has(row.packId));
   }
-}
 
+  private async images(address: Address): Promise<readonly Candidate[]> {
+    const rows = await this.prisma.stickerPackItem.findMany({
+      where: { sha256: prefixRange(address.prefix) },
+      select: { packId: true, filePath: true, sha256: true, mimeType: true },
+    });
+    return rows.flatMap((row) => (row.mimeType === address.contentType && row.sha256 !== null ? [{ packId: row.packId, path: row.filePath, sha256: row.sha256 }] : []));
+  }
+
+  private async films(prefix: string): Promise<readonly Candidate[]> {
+    const rows = await this.prisma.stickerPackItem.findMany({
+      where: { filmSha256: prefixRange(prefix) },
+      select: { packId: true, filmPath: true, filmSha256: true },
+    });
+    return rows.flatMap((row) => (row.filmPath !== null && row.filmSha256 !== null ? [{ packId: row.packId, path: row.filmPath, sha256: row.filmSha256 }] : []));
+  }
+}

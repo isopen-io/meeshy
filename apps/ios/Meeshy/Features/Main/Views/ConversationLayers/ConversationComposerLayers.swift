@@ -181,6 +181,9 @@ struct ConversationComposerPickers: ViewModifier {
 struct ConversationComposerStickerSheet: ViewModifier {
     @Binding var composerState: ConversationComposerState
     let accentColor: String
+    /// Ce que le catalogue de la feuille lit de la conversation (#22810). Posé ICI, autour du composer entier :
+    /// la feuille de la barre du haut et l'onglet Stickers du tiroir le reçoivent tous deux.
+    var catalogue: StickerCatalogueContext? = nil
     let onChoice: (StickerSheetChoice) -> Void
 
     func body(content: Content) -> some View {
@@ -190,6 +193,7 @@ struct ConversationComposerStickerSheet: ViewModifier {
                 onChoice(choice)
             }, accentColor: accentColor)
         }
+        .environment(\.stickerCatalogueContext, catalogue)
     }
 }
 

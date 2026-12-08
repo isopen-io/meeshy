@@ -21,6 +21,13 @@ type Cubic = readonly [number, number, number, number, number, number];
 
 type Builder = { vertices: Point[]; inTangents: Point[]; outTangents: Point[]; closed: boolean };
 
+/**
+ * Une donnée de tracé mal formée s'arrête là où le navigateur s'arrête : au
+ * dernier segment complet (#22930). Lire la commande suivante comme un nombre
+ * écrivait des coordonnées vides dans le film, que lottie-ios refuse en bloc.
+ */
+const TRUNCATED = new Error('donnée de tracé tronquée');
+
 const TOKEN = /[a-zA-Z]|-?(?:\d*\.\d+|\d+\.?)(?:e[-+]?\d+)?/g;
 
 export function arcToCubics(from: Point, arc: { rx: number; ry: number; rotation: number; large: boolean; sweep: boolean }, to: Point): readonly Cubic[] {
@@ -76,15 +83,18 @@ export function parsePathData(d: string): readonly BezierShape[] {
   let cubicControl: Point | null = null;
   let quadControl: Point | null = null;
 
-  const number = (): number => parseFloat(tokens[index++] as string);
-  const flag = (): boolean => {
-    const token = tokens[index] as string;
-    if (token.length > 1 && /^[01]/.test(token)) {
-      tokens[index] = token.slice(1);
-      return token[0] === '1';
-    }
+  const number = (): number => {
+    const value = parseFloat(tokens[index] ?? '');
+    if (!Number.isFinite(value)) throw TRUNCATED;
     index += 1;
-    return token === '1';
+    return value;
+  };
+  const flag = (): boolean => {
+    const token = tokens[index] ?? '';
+    if (!/^[01]/.test(token)) throw TRUNCATED;
+    if (token.length > 1) tokens[index] = token.slice(1);
+    else index += 1;
+    return token[0] === '1';
   };
   const open = (px: number, py: number): Builder => {
     const shape: Builder = { vertices: [[px, py]], inTangents: [[0, 0]], outTangents: [[0, 0]], closed: false };
@@ -126,7 +136,7 @@ export function parsePathData(d: string): readonly BezierShape[] {
     current = null;
   };
 
-  while (index < tokens.length) {
+  const step = (): void => {
     if (/[a-zA-Z]/.test(tokens[index] as string)) command = tokens[index++] as string;
     const relative = command === command.toLowerCase();
     const ox = relative ? x : 0;
@@ -177,7 +187,9 @@ export function parsePathData(d: string): readonly BezierShape[] {
       case 'A': {
         const arc = { rx: number(), ry: number(), rotation: number(), large: flag(), sweep: flag() };
         const to: Point = [number() + ox, number() + oy];
-        arcToCubics([x, y], arc, to).forEach(cubicTo);
+        if (to[0] === x && to[1] === y) break;
+        if (arc.rx === 0 || arc.ry === 0) lineTo(to[0], to[1]);
+        else arcToCubics([x, y], arc, to).forEach(cubicTo);
         break;
       }
       case 'Z':
@@ -188,6 +200,12 @@ export function parsePathData(d: string): readonly BezierShape[] {
     }
     cubicControl = nextCubic;
     quadControl = nextQuad;
+  };
+
+  try {
+    while (index < tokens.length) step();
+  } catch (error) {
+    if (error !== TRUNCATED) throw error;
   }
   return shapes;
 }

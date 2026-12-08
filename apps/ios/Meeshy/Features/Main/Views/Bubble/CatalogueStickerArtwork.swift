@@ -14,6 +14,10 @@ import MeeshyUI
 /// « Réduire les animations », surface figée (`animates: false`) — l'image
 /// reste : le sticker perd son mouvement, pas son intention.
 ///
+/// Une FUSION n'a pas d'image jointe : son film est son seul dessin. Avec
+/// `holdsFilmAtRest`, le film se monte quand même là où rien ne doit bouger, et
+/// se tient à son image de repos (#22858).
+///
 /// L'orchestration vit ici, côté app : c'est elle qui nomme le magasin et qui
 /// décide QUAND monter un film. `StickerFilmPlayer` ne fait que le jouer.
 struct CatalogueStickerArtwork<Still: View>: View {
@@ -21,6 +25,7 @@ struct CatalogueStickerArtwork<Still: View>: View {
     let templateId: String
     let side: CGFloat
     let animates: Bool
+    let holdsFilmAtRest: Bool
     let store: any StickerFilmStoreProviding
     let still: () -> Still
 
@@ -32,12 +37,14 @@ struct CatalogueStickerArtwork<Still: View>: View {
         templateId: String,
         side: CGFloat,
         animates: Bool,
+        holdsFilmAtRest: Bool = false,
         store: any StickerFilmStoreProviding = StickerFilmStore.shared,
         @ViewBuilder still: @escaping () -> Still
     ) {
         self.templateId = templateId
         self.side = side
         self.animates = animates
+        self.holdsFilmAtRest = holdsFilmAtRest
         self.store = store
         self.still = still
     }
@@ -55,17 +62,21 @@ struct CatalogueStickerArtwork<Still: View>: View {
         )
     }
 
+    private var mounts: Bool {
+        CatalogueStickerFilmRule.mounts(plays: plays, holdsFilmAtRest: holdsFilmAtRest)
+    }
+
     var body: some View {
         ZStack {
-            if let film, plays {
-                StickerFilmPlayer(film: film.source, loopFrom: film.loopFrom)
+            if let film, mounts {
+                StickerFilmPlayer(film: film.source, loopFrom: film.loopFrom, isPlaying: plays)
             } else {
                 still()
             }
         }
         .frame(width: side, height: side)
-        .task(id: "\(templateId)|\(plays)") {
-            guard plays else {
+        .task(id: "\(templateId)|\(mounts)") {
+            guard mounts else {
                 film = nil
                 return
             }
@@ -93,5 +104,11 @@ nonisolated enum CatalogueStickerFilmRule {
     /// animations » — celui du système ou celui de Meeshy — ne s'y oppose.
     static func plays(animates: Bool, systemReduceMotion: Bool, userForcedReduceMotion: Bool) -> Bool {
         animates && !MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
+    }
+
+    /// Le film se MONTE quand il joue, et aussi quand il est le seul dessin du
+    /// sticker : il se tient alors à l'arrêt.
+    static func mounts(plays: Bool, holdsFilmAtRest: Bool) -> Bool {
+        plays || holdsFilmAtRest
     }
 }

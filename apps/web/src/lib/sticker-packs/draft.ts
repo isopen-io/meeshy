@@ -150,6 +150,7 @@ const PROBLEM_KEYS: Readonly<Record<StickerPackProblemCode, PlainStickerPacksKey
   'default-too-long': 'stickerPacks.problem.defaultTooLong',
   'default-overflows': 'stickerPacks.problem.defaultOverflows',
   'longest-overflows': 'stickerPacks.problem.longestOverflows',
+  'film-forbidden': 'stickerPacks.problem.invalid',
 };
 
 export const problemKey = (problem: StickerPackProblem): PlainStickerPacksKey => {

@@ -203,7 +203,7 @@ final class AnimatedImageResolutionTests: XCTestCase {
             .components(separatedBy: .whitespacesAndNewlines).joined()
         XCTAssertTrue(code.contains("ifitem.isAnimated{AnimatedCachedImage("),
                       "un sticker cinématique doit monter le lecteur animé dans sa case")
-        XCTAssertTrue(code.contains("pointSize:Self.meeCellSide"),
+        XCTAssertTrue(code.contains("pointSize:grid.cellSide"),
                       "le décodage se borne à la case : jamais N bitmaps pleine résolution")
     }
 }

@@ -59,3 +59,57 @@ export function stickerPackAssetContentType(src: string): StickerPackAssetMime |
   if (!STICKER_PACK_ASSET_SRC.test(src)) return null;
   return CONTENT_TYPE_OF_EXTENSION[src.slice(src.lastIndexOf('.') + 1)] ?? null;
 }
+
+// ── Le film d'un sticker de pack (#22860) ───────────────────────────────
+
+/** `<sha16>.lottie`, en minuscules : le film d'un sticker de pack de tiers, à côté de son image. */
+export const STICKER_PACK_FILM_SRC = /^[0-9a-f]{16}\.lottie$/;
+
+/** Un `.lottie` est une archive : elle se sert comme telle, jamais comme une image. */
+export const STICKER_PACK_FILM_CONTENT_TYPE = 'application/zip';
+
+/**
+ * Le film d'un sticker dans le magasin adressé. Les 16 premiers caractères de
+ * `sha256` sont l'empreinte qu'un client vérifie après téléchargement, comme
+ * pour un film du catalogue. `loopFrom` est l'image où la boucle commence :
+ * 0, ou la fin de l'entrée d'une fusion.
+ *
+ * @see schema.prisma — `StickerPackItem.filmSha256`
+ */
+export type StickerPackFilm = {
+  readonly src: string;
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly frames: number;
+  readonly loopFrom: number;
+};
+
+export type StickerPackStoredFilm = {
+  readonly sha256: string | null | undefined;
+  readonly sizeBytes: number | null | undefined;
+  readonly frames: number | null | undefined;
+  readonly loopFrom: number | null | undefined;
+};
+
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+
+const filmPlays = (frames: unknown, loopFrom: unknown): boolean => isCount(frames) && isCount(loopFrom) && frames > 0 && loopFrom < frames;
+
+/** Le film d'un sticker gardé, ou `null` : sans empreinte, sans poids ou sans durée lisible, le sticker reste une image. */
+export function stickerPackFilm(file: StickerPackStoredFilm): StickerPackFilm | null {
+  if (typeof file.sha256 !== 'string' || !SHA256.test(file.sha256)) return null;
+  if (!isCount(file.sizeBytes) || !isCount(file.frames) || !isCount(file.loopFrom) || !filmPlays(file.frames, file.loopFrom)) return null;
+  return { src: `${file.sha256.slice(0, 16)}.lottie`, sha256: file.sha256, bytes: file.sizeBytes, frames: file.frames, loopFrom: file.loopFrom };
+}
+
+/** Ce qu'un client accepte du fil : une adresse de film bien formée, qui commence par l'empreinte qu'elle annonce. */
+export function isStickerPackFilm(value: unknown): value is StickerPackFilm {
+  if (typeof value !== 'object' || value === null) return false;
+  const { src, sha256, bytes, frames, loopFrom } = value as Record<string, unknown>;
+  if (typeof src !== 'string' || typeof sha256 !== 'string') return false;
+  return STICKER_PACK_FILM_SRC.test(src) && SHA256.test(sha256) && src.startsWith(sha256.slice(0, 16)) && isCount(bytes) && filmPlays(frames, loopFrom);
+}
+
+/** Le type servi pour une adresse de film, ou `null` hors de la forme. */
+export const stickerPackFilmContentType = (src: string): typeof STICKER_PACK_FILM_CONTENT_TYPE | null =>
+  STICKER_PACK_FILM_SRC.test(src) ? STICKER_PACK_FILM_CONTENT_TYPE : null;

@@ -13,7 +13,6 @@ struct ComposerDrawerStickerPage: View {
     let accentColor: String
     var state: ComposerStickerDrawerState?
     var accent: Color = MeeshyColors.brandPrimary
-    var isDark = false
     let onPicked: () -> Void
     let onClose: () -> Void
 
@@ -31,7 +30,7 @@ struct ComposerDrawerStickerPage: View {
     var body: some View {
         if let state, state.filter != .all, !state.sections.isEmpty {
             ComposerStickerShelfPage(sections: state.sections, filter: state.filter, highlighted: state.highlighted,
-                                     destination: servedDestination, accent: accent, isDark: isDark)
+                                     destination: servedDestination, accent: accent)
         } else {
             MeeshyStickerSheet(destination: servedDestination, accentColor: accentColor, presentation: Self.presentation)
                 .environment(\.meeshySheetClose, onClose)

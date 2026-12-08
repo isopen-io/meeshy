@@ -15,6 +15,10 @@ import MeeshySDK
 /// - `loopFrom == 0` : le film boucle en entier (un Mee, un sticker simple).
 /// - `loopFrom > 0` : l'entrée se joue une fois, puis la boucle seule reprend
 ///   (`StickerFilmPlayback`).
+/// - `isPlaying == false` : le film se tient à son image de repos
+///   (`StickerFilmPlayback.restFrame`), sans bouger : c'est ce que montre un
+///   sticker qui n'a pas d'autre dessin que son film quand rien ne doit
+///   s'animer.
 /// - Transparent aux touchers : un sticker animé ne change pas la bulle qui le
 ///   porte — appui long, double tap, glisser-répondre partent comme sur une
 ///   image.
@@ -22,12 +26,14 @@ public struct StickerFilmPlayer: View {
 
     let film: LottieFilmSource
     let loopFrom: Int
+    let isPlaying: Bool
 
     @State private var entered = false
 
-    public init(film: LottieFilmSource, loopFrom: Int = 0) {
+    public init(film: LottieFilmSource, loopFrom: Int = 0, isPlaying: Bool = true) {
         self.film = film
         self.loopFrom = loopFrom
+        self.isPlaying = isPlaying
     }
 
     private var playback: StickerFilmPlayback {
@@ -50,10 +56,21 @@ public struct StickerFilmPlayer: View {
         ))
     }
 
+    private var playbackMode: LottiePlaybackMode {
+        guard isPlaying else {
+            return .paused(at: .frame(StickerFilmPlayback.restFrame(
+                loopFrom: loopFrom,
+                startFrame: film.animation.startFrame,
+                endFrame: film.animation.endFrame
+            )))
+        }
+        return Self.mode(playback)
+    }
+
     public var body: some View {
         LottieView(animation: film.animation)
             .configuration(LottieConfiguration(renderingEngine: .automatic))
-            .playbackMode(Self.mode(playback))
+            .playbackMode(playbackMode)
             .animationDidFinish { finished in
                 guard finished, !entered else { return }
                 entered = true
