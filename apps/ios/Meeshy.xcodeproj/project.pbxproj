@@ -112,7 +112,7 @@
 		0417E30FF225075216FBC7C3 /* MeeshySpaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10CB85185CA0917B1C5EA7C4 /* MeeshySpaceTests.swift */; };
 		041F31FC2B99DCF31516BA89 /* VoicePlaybackActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41AA8558C38A372294601753 /* VoicePlaybackActivityAttributes.swift */; };
 		0423C4683E89DA3DB4905763 /* ContactRecentlyActiveRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA3706BB7D06D77BA5407CF0 /* ContactRecentlyActiveRoutingTests.swift */; };
-		04367E1EFB4B8B6CB9CADC4B /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0D8EBE6D7309ECE7C1B43543 /* FirebaseCore */; };
+		04367E1EFB4B8B6CB9CADC4B /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = D623A2A1169AC2D85BD5C39E /* FirebaseAnalytics */; };
 		0436A32BF4AAE40E2A1694C8 /* MyStoriesViewersPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 345337A9A714B2DAE1AD1943 /* MyStoriesViewersPresentation.swift */; };
 		043984C16B44500562748552 /* GamePhotoCatchUpTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE1E13B9AFD1CAD860AAAC4C /* GamePhotoCatchUpTests.swift */; };
 		043DCD0157DBDC739D94308A /* CaptionContentLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFB392E026F09DF0BE5507D0 /* CaptionContentLink.swift */; };
@@ -1813,7 +1813,7 @@
 		53E04258118C4664A31E766F /* ConversationListView+RowBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D718B81A211EEEA67C53B3FB /* ConversationListView+RowBuilder.swift */; };
 		53E4D6500585E5629E27B6CF /* UnifiedMapDoorViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF243AF437DE1AC9398CA888 /* UnifiedMapDoorViews.swift */; };
 		5406A832645096E3D43F4A86 /* MyStoriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C106DA0F023A9C756004C4D /* MyStoriesView.swift */; };
-		5417656F328506C9D3A880A5 /* MeeshySDK in Frameworks */ = {isa = PBXBuildFile; productRef = A2EA1255277DE18035F0BAFF /* MeeshySDK */; };
+		5417656F328506C9D3A880A5 /* MeeshyUI in Frameworks */ = {isa = PBXBuildFile; productRef = 52A8D6C05F60D2E8F5BFDC9F /* MeeshyUI */; };
 		54294A8094B3B8D30C0BAC40 /* FeedSocketHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = E42EEE336B2282DD9A848F5F /* FeedSocketHandler.swift */; };
 		543A32DCB23A24A5D16B7B41 /* StoryNotificationFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16CABBC465244084943C3561 /* StoryNotificationFlowTests.swift */; };
 		544B6E5B738EB54FE5942AB2 /* TalkieVoiceHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = F884E67DBA33198980CCCB52 /* TalkieVoiceHost.swift */; };
@@ -1995,7 +1995,6 @@
 		5CB42BBDB2CDF6AAE01AA23E /* ConversationPollStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB9914C5A4F521EB7B971B3D /* ConversationPollStoreTests.swift */; };
 		5D24D03043F99EB48771ED91 /* CallManager+DataChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 350B65905BF87176AE3F6728 /* CallManager+DataChannel.swift */; };
 		5D350B12EDACE42ABE6754EA /* MessageCardExcerptStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59EFF2347F6E0A92CCA6C00D /* MessageCardExcerptStrip.swift */; };
-		5D3DC4747C3DAA47B8250599 /* FirebasePerformance in Frameworks */ = {isa = PBXBuildFile; productRef = DD8DF5D8FEF1CC714CCA0262 /* FirebasePerformance */; };
 		5D44EB8EAE77D7C824EFB5B1 /* CommentHeartLedgerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AF1265140F47BA9475C7C15 /* CommentHeartLedgerTests.swift */; };
 		5D494BF46FBCB0521AF9E121 /* AgentAuthoredStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 614E5D899344E7ED95AE6073 /* AgentAuthoredStyle.swift */; };
 		5D52E729225FF8509D5F0B4D /* MintCeremonyRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDFB00FC1B012166EF66A7D9 /* MintCeremonyRun.swift */; };
@@ -3580,7 +3579,7 @@
 		A9EB7B58D2811D08F5FB9808 /* FullscreenMediaReplyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB04AC1B6FA0DA2E2D9BEECA /* FullscreenMediaReplyTests.swift */; };
 		A9FF515BA155887EBA06AEC8 /* ClosePeopleWidgetContract.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ECFECA3C835783331AB7C0F /* ClosePeopleWidgetContract.swift */; };
 		AA0A771F2D9219E6940C88BD /* FeedCommentsSheet+Loading.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADA735EE7078F7ABEDD97B72 /* FeedCommentsSheet+Loading.swift */; };
-		AA0DF9BCD956607E42753A80 /* MeeshyE2EE in Frameworks */ = {isa = PBXBuildFile; productRef = 15B28F20F597F2DEBF2A1D2F /* MeeshyE2EE */; };
+		AA0DF9BCD956607E42753A80 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0D8EBE6D7309ECE7C1B43543 /* FirebaseCore */; };
 		AA1BA61D4EBF58045FFAFF59 /* RootNotificationNavigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F2E1F578510B25131A4A616 /* RootNotificationNavigator.swift */; };
 		AA1EDE95A8C3872D3735563D /* CallShareCapsuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DFBA608B63EC136DB3F4760 /* CallShareCapsuleTests.swift */; };
 		AA2D27DCB2CAB958D2E14AB5 /* ShareRelayHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940EAE080C2EB413C3D2E4B1 /* ShareRelayHandoff.swift */; };
@@ -3849,7 +3848,7 @@
 		B68C24AE3D087358E40455C9 /* ComposerBounceButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E376F672983DFA1DBDC62041 /* ComposerBounceButtonStyle.swift */; };
 		B69B78B011C21DF34D26CCDF /* ComposerMoodSurfaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E56C35C7B3CA1F8CB6D1E4C /* ComposerMoodSurfaceTests.swift */; };
 		B6BC8CF870F37483E215B230 /* ConversationListView+BottomBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = D497472436E5A92780AC42B4 /* ConversationListView+BottomBar.swift */; };
-		B6C08A5ABE618788713805FF /* MeeshyUI in Frameworks */ = {isa = PBXBuildFile; productRef = 52A8D6C05F60D2E8F5BFDC9F /* MeeshyUI */; };
+		B6C08A5ABE618788713805FF /* MeeshyE2EE in Frameworks */ = {isa = PBXBuildFile; productRef = 15B28F20F597F2DEBF2A1D2F /* MeeshyE2EE */; };
 		B6C5DFC2CC0BA15A9DB15E5F /* CallScreenRecordingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6416D32DE660304EDBE433FF /* CallScreenRecordingService.swift */; };
 		B6D37C186EAED229D2DFBA8D /* MockAudioPlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F46705F4A94669214E98F24 /* MockAudioPlaybackEngine.swift */; };
 		B6DD1A06AC025D6B2AD06542 /* ShareLinkEntryResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80A6931F6BCF56B490F08E08 /* ShareLinkEntryResolverTests.swift */; };
@@ -4390,6 +4389,7 @@
 		CEF2D19144F83D020B73344F /* BubbleSystemViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED7DB1863271ED8DD5E7F80 /* BubbleSystemViews.swift */; };
 		CF082EB9B99FB8EE39577DD5 /* ConversationDerivedCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85C370F2228C821F8E326ABE /* ConversationDerivedCache.swift */; };
 		CF10B7DFAF1474155B7934FA /* NSEPushAddressee.swift in Sources */ = {isa = PBXBuildFile; fileRef = C512971F074D8E626EA76C16 /* NSEPushAddressee.swift */; };
+		CF12F2974D5A8817B0FB5B04 /* MeeshySDK in Frameworks */ = {isa = PBXBuildFile; productRef = A2EA1255277DE18035F0BAFF /* MeeshySDK */; };
 		CF25FB0B3FD4728F0A3A5CB1 /* MessageViewsReadStatusData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13FA16413C065BA4083A19E6 /* MessageViewsReadStatusData.swift */; };
 		CF3F68C55E9CE82242BD5A1B /* UnwellSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4006B309EAC86FFC5B17561C /* UnwellSettingsSection.swift */; };
 		CF43387802536C34A55DF970 /* ComposerMentionStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06DC4548837F81E6AF94EF4F /* ComposerMentionStrip.swift */; };
@@ -5262,7 +5262,7 @@
 		F880608772FB4376FA4E8735 /* ComposerMediaRetractionBehaviourTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F30F163E928B99BA82C90E1 /* ComposerMediaRetractionBehaviourTests.swift */; };
 		F881BFFC778D00864B580A65 /* NSEDeadlineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BF9946C9D957792A31524BD /* NSEDeadlineTests.swift */; };
 		F88818DF9D1490C97496020D /* ShareItemRepresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 488C4AAE4B73032D4DE26B29 /* ShareItemRepresentationTests.swift */; };
-		F8ADEF69418A9E8DF3D85AD6 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = D623A2A1169AC2D85BD5C39E /* FirebaseAnalytics */; };
+		F8ADEF69418A9E8DF3D85AD6 /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = F663439EC4A4DBE488A8F631 /* FirebaseCrashlytics */; };
 		F8D5692BD95BB487A0A48B79 /* ComposerObjectEditorOptionsHeightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5F1DE1F59875F14E2FA4262 /* ComposerObjectEditorOptionsHeightTests.swift */; };
 		F8DCE36719FFB65F78F8D055 /* SharePendingShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B7B5BBBF7AE59E03954AB45 /* SharePendingShare.swift */; };
 		F8E02F44CF6543C82469FFA1 /* PostDetailView+Opening.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A07B4426418D4E8AE1B027 /* PostDetailView+Opening.swift */; };
@@ -5359,7 +5359,7 @@
 		FCED6DD45C42F2633D1CDB84 /* ComposerLookStripRuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09AA10ABA8310E5D1A09968B /* ComposerLookStripRuleTests.swift */; };
 		FCFAA0AD4840A71BCD047EFE /* ConversationEncryptionExplanationSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 327E9E850E5DD433160FB126 /* ConversationEncryptionExplanationSections.swift */; };
 		FD029D2A1A0E9C9FF622B2F6 /* MintCeremonyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF550A01B6D3D5909C61D0E8 /* MintCeremonyTests.swift */; };
-		FD0AA446BE435A5A54C07BEF /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = F663439EC4A4DBE488A8F631 /* FirebaseCrashlytics */; };
+		FD0AA446BE435A5A54C07BEF /* FirebasePerformance in Frameworks */ = {isa = PBXBuildFile; productRef = DD8DF5D8FEF1CC714CCA0262 /* FirebasePerformance */; };
 		FD182119EC3BFA56CAC2E259 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDD8A1DD471BCBD134A984F7 /* NotificationService.swift */; };
 		FD2DFA844A251F56A881216D /* MockFallDetectionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2543794B764866053225F9B /* MockFallDetectionService.swift */; };
 		FD31F2774A030F80070C5C15 /* GameAtlasViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 439CBE8A724A2CBF7FACE461 /* GameAtlasViews.swift */; };
@@ -10855,13 +10855,13 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5417656F328506C9D3A880A5 /* MeeshySDK in Frameworks */,
-				B6C08A5ABE618788713805FF /* MeeshyUI in Frameworks */,
-				AA0DF9BCD956607E42753A80 /* MeeshyE2EE in Frameworks */,
-				04367E1EFB4B8B6CB9CADC4B /* FirebaseCore in Frameworks */,
-				F8ADEF69418A9E8DF3D85AD6 /* FirebaseAnalytics in Frameworks */,
-				FD0AA446BE435A5A54C07BEF /* FirebaseCrashlytics in Frameworks */,
-				5D3DC4747C3DAA47B8250599 /* FirebasePerformance in Frameworks */,
+				CF12F2974D5A8817B0FB5B04 /* MeeshySDK in Frameworks */,
+				5417656F328506C9D3A880A5 /* MeeshyUI in Frameworks */,
+				B6C08A5ABE618788713805FF /* MeeshyE2EE in Frameworks */,
+				AA0DF9BCD956607E42753A80 /* FirebaseCore in Frameworks */,
+				04367E1EFB4B8B6CB9CADC4B /* FirebaseAnalytics in Frameworks */,
+				F8ADEF69418A9E8DF3D85AD6 /* FirebaseCrashlytics in Frameworks */,
+				FD0AA446BE435A5A54C07BEF /* FirebasePerformance in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

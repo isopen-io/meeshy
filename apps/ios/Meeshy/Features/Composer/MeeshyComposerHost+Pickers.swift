@@ -140,9 +140,12 @@ extension MeeshyComposerHost {
     /// par le VIEWMODEL (`SceneStickerPose`), et poser SÉLECTIONNE (#9138).
     ///
     /// **C'est le second montage du panneau d'ajout** (#22700, écran C1) :
-    /// « Ajouter à la scène · Poser (n) », graine du format de la scène.
-    var stickerPickerSheet: some View {
-        ComposerAddPanelSheet(seed: .scene(governedBy: selectedFormat, opening: .stickers), title: ComposerAddPanelSheet.sceneTitle,
+    /// « Ajouter à la scène · Poser (n) », graine du format de la scène. La
+    /// porte « Ajouter » l'ouvre sur sa grille, la porte Sticker sur ses
+    /// stickers (#22454) : un panneau, deux portes.
+    func addPanelSheet(for portail: ComposerPortal) -> some View {
+        let opening = portail.addPanelOpening ?? .stickers
+        return ComposerAddPanelSheet(seed: .scene(governedBy: selectedFormat, opening: opening), title: ComposerAddPanelSheet.sceneTitle,
                               wiring: .scene(pose: { choisirDansLesStickers($0) }, open: { openAfterSheet($0) }, recent: { pick in
                                   railPosesNextMedia = true
                                   Task { await ingestCameraCapture(CameraResult(recent: pick)) }
