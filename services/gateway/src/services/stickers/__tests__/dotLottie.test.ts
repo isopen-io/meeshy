@@ -1,5 +1,5 @@
 import { inflateRawSync } from 'node:zlib';
-import { crc32, packDotLottie } from '../dotLottie';
+import { packDotLottie } from '../dotLottie';
 
 type Entry = { readonly name: string; readonly bytes: Buffer; readonly crc: number; readonly method: number; readonly date: number; readonly time: number };
 
@@ -35,37 +35,40 @@ function entriesOf(zip: Buffer): readonly Entry[] {
 }
 
 const animation = { v: '5.12.0', fr: 30, ip: 0, op: 90, w: 240, h: 240, nm: 'essai', ddd: 0, assets: [], layers: [] };
+const json = JSON.stringify(animation);
+
+/** Un CRC-32 écrit à part de celui du paquet : le témoin ne compare pas le module à lui-même. */
+const CRC_TABLE: readonly number[] = Array.from({ length: 256 }, (_, index) =>
+  Array.from({ length: 8 }).reduce<number>((crc) => (crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1), index),
+);
+const crc32 = (bytes: Uint8Array): number =>
+  (bytes.reduce((crc, byte) => (CRC_TABLE[(crc ^ byte) & 0xff] as number) ^ (crc >>> 8), 0xffffffff) ^ 0xffffffff) >>> 0;
 
 describe('packDotLottie — le paquet .lottie qu’écrit la passerelle (#22860)', () => {
-  it('calcule le CRC-32 que le format zip attend', () => {
-    expect(crc32(Buffer.from('123456789'))).toBe(0xcbf43926);
-    expect(crc32(Buffer.alloc(0))).toBe(0);
-  });
-
   it('porte un manifeste et un film, et rien d’autre', async () => {
-    const entries = entriesOf(await packDotLottie({ id: 'chats.dodo', animation }));
+    const entries = entriesOf(await packDotLottie({ id: 'chats.dodo', json }));
     expect(entries.map((entry) => entry.name)).toEqual(['manifest.json', 'animations/chats.dodo.json']);
     expect(JSON.parse(entries[0]?.bytes.toString('utf8') ?? '')).toEqual({ version: '1', generator: 'meeshy/gateway', animations: [{ id: 'chats.dodo' }] });
-    expect(JSON.parse(entries[1]?.bytes.toString('utf8') ?? '')).toEqual(animation);
+    expect(entries[1]?.bytes.toString('utf8')).toBe(json);
   });
 
   it('annonce pour chaque entrée le CRC de ses octets dépliés, en deflate', async () => {
-    const entries = entriesOf(await packDotLottie({ id: 'chats.dodo', animation }));
+    const entries = entriesOf(await packDotLottie({ id: 'chats.dodo', json }));
     expect(entries.every((entry) => entry.crc === crc32(entry.bytes) && entry.method === 8)).toBe(true);
   });
 
   it('écrit les mêmes octets pour le même film : sa date est fixe', async () => {
-    const first = await packDotLottie({ id: 'chats.dodo', animation });
-    expect((await packDotLottie({ id: 'chats.dodo', animation })).equals(first)).toBe(true);
+    const first = await packDotLottie({ id: 'chats.dodo', json });
+    expect((await packDotLottie({ id: 'chats.dodo', json })).equals(first)).toBe(true);
     expect(entriesOf(first).map((entry) => [entry.date, entry.time])).toEqual([[0x0021, 0], [0x0021, 0]]);
   });
 
   it('réduit le poids d’un film répétitif', async () => {
     const heavy = { ...animation, layers: Array.from({ length: 400 }, () => ({ ty: 4, nm: 'art', ks: { o: { a: 0, k: 100 } } })) };
-    expect((await packDotLottie({ id: 'chats.dodo', animation: heavy })).length).toBeLessThan(JSON.stringify(heavy).length / 10);
+    expect((await packDotLottie({ id: 'chats.dodo', json: JSON.stringify(heavy) })).length).toBeLessThan(JSON.stringify(heavy).length / 10);
   });
 
   it.each(['../evil', 'a/b', 'A', '', '.cache', 'x'.repeat(97)])('refuse l’identifiant « %s », qui ne peut pas nommer un fichier du paquet', async (id) => {
-    await expect(packDotLottie({ id, animation })).rejects.toThrow(/identifiant/);
+    await expect(packDotLottie({ id, json })).rejects.toThrow(/identifiant/);
   });
 });

@@ -15,7 +15,11 @@
  *   le JSON de son animation. `normalizeFilm` le juge par la loi du format
  *   ouvert et l'empaquette LUI-MÊME : aucune archive d'un tiers n'est jamais
  *   ouverte ni gardée. L'image reste l'affiche, et le repli des clients qui
- *   ne lisent pas le film ;
+ *   ne lisent pas le film. Le dépôt de films s'ouvre par `acceptsFilms`, et
+ *   une proposition n'apporte pas plus de films que `maxFilmsBytes` ;
+ * - **garder** — les fichiers d'une proposition sont écrits tous, ou aucun :
+ *   une écriture qui échoue attend la fin des autres avant que tout soit
+ *   retiré, sans quoi celles encore en vol laisseraient des orphelins ;
  * - **modérer** — `approved` le publie, `rejected` le renvoie à son auteur
  *   avec un mot, et l'auteur peut reproposer sous le même slug.
  */
@@ -46,6 +50,8 @@ export type SubmitStickerPackOutcome =
   | { readonly kind: 'invalid'; readonly problems: readonly StickerPackProblem[] }
   | { readonly kind: 'asset-refused'; readonly key: string; readonly reason: StickerAssetRefusal }
   | { readonly kind: 'film-refused'; readonly key: string; readonly refusals: readonly StickerFilmRefusal[] }
+  | { readonly kind: 'films-closed' }
+  | { readonly kind: 'too-large' }
   | { readonly kind: 'slug-taken' }
   | { readonly kind: 'too-many-pending' }
   | { readonly kind: 'refused'; readonly reason: PublicationRefusal };
@@ -58,6 +64,10 @@ export type SubmissionSpec = {
   readonly normalizeAsset: (bytes: Buffer) => Promise<StickerImageOutcome>;
   /** La porte du film d'un sticker : son JSON jugé, puis empaqueté sous l'identifiant donné. */
   readonly normalizeFilm: (source: Buffer, id: string) => Promise<StickerFilmOutcome>;
+  /** Le dépôt de films est-il ouvert ? Fermé, une proposition qui en nomme un est refusée. */
+  readonly acceptsFilms: () => boolean;
+  /** Le poids de tous les films d'une proposition, tels que déposés. */
+  readonly maxFilmsBytes: number;
   readonly files: StickerFileStore;
 };
 
@@ -109,6 +119,9 @@ export class PackSubmissions {
     const validation = this.spec.validateManifest(input);
     if ('problems' in validation) return { kind: 'invalid', problems: validation.problems };
     const { manifest } = validation;
+    const films = manifest.items.flatMap((item) => (item.film === undefined ? [] : [item.film]));
+    if (films.length > 0 && !this.spec.acceptsFilms()) return { kind: 'films-closed' };
+    if (films.reduce((sum, name) => sum + (assets.get(name)?.length ?? 0), 0) > this.spec.maxFilmsBytes) return { kind: 'too-large' };
     const vetting = await this.publishers.vetPublication(userId, { author: manifest.author, claimed: claimedPublisherSlug(input) });
     if (vetting.kind === 'refused') return vetting;
 
@@ -134,7 +147,7 @@ export class PackSubmissions {
       ...(film === null || filmPath === null ? [] : [{ path: filmPath, bytes: film.bytes }]),
     ]);
     try {
-      await Promise.all(written.map(({ path, bytes }) => this.spec.files.write(path, bytes)));
+      await this.writeAll(written);
       if (existing !== null) await this.discard(existing);
       const row = await this.prisma.stickerPack.create({
         data: {
@@ -226,6 +239,13 @@ export class PackSubmissions {
     if (source === undefined) return refused('missing');
     const film = await this.spec.normalizeFilm(source, item.key);
     return 'refusals' in film ? { kind: 'film-refused', key: item.key, refusals: film.refusals } : { image: outcome.image, film: film.film };
+  }
+
+  /** Écrit chaque fichier, et n'échoue qu'une fois TOUTES les écritures finies : ce qui est retiré ensuite l'est pour de bon. */
+  private async writeAll(files: readonly { readonly path: string; readonly bytes: Buffer }[]): Promise<void> {
+    const settled = await Promise.allSettled(files.map(({ path, bytes }) => this.spec.files.write(path, bytes)));
+    const failed = settled.find((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected');
+    if (failed !== undefined) throw failed.reason;
   }
 
   private async discard(row: StickerPackRow): Promise<void> {

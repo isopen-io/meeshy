@@ -19,7 +19,9 @@ import { PackSubmissions, type ReviewDecision, type SubmitStickerPackOutcome } f
 import { stickerPackSpec } from '../packs/stickerPackSpec';
 import { defaultPackPublishers, type PackPublishers } from '../packs/PackPublishers';
 import { normalizeStickerImage, type StickerImageOutcome } from './stickerImage';
+import { CREATOR_PACK_FILMS_MAX_JSON_BYTES } from '@meeshy/shared/utils/sticker-film-format';
 import { normalizeStickerFilm, type StickerFilmOutcome } from './stickerFilm';
+import { stickerPackFilmsEnabled } from './stickerFilmsFlag';
 import type { StickerFileStore } from './StickerLibrary';
 
 export type { StickerAssetRefusal, SubmitStickerPackOutcome, ReviewDecision } from '../packs/PackSubmissions';
@@ -32,6 +34,10 @@ export type StickerPacksDeps = {
   readonly normalize?: (bytes: Buffer) => Promise<StickerImageOutcome>;
   /** La porte du film d'un sticker (#22860) ; par défaut, la loi du format ouvert et l'empaqueteur de la passerelle. */
   readonly normalizeFilm?: (source: Buffer, id: string) => Promise<StickerFilmOutcome>;
+  /** Le dépôt de films est-il ouvert ? Par défaut, le drapeau de l'environnement, fermé tant que la relecture ne joue pas le film (#22935). */
+  readonly acceptsFilms?: () => boolean;
+  /** Le poids de tous les films d'une proposition ; par défaut, celui du format ouvert. */
+  readonly maxFilmsBytes?: number;
   readonly now?: () => Date;
   readonly newFileId?: () => string;
   /** `pack:installation-updated` vers les autres appareils du compte ; absent ⇒ rien n'est diffusé. */
@@ -55,6 +61,8 @@ export class StickerPacks {
         validateManifest: validateStickerPackManifest,
         normalizeAsset: deps.normalize ?? normalizeStickerImage,
         normalizeFilm: deps.normalizeFilm ?? normalizeStickerFilm,
+        acceptsFilms: deps.acceptsFilms ?? stickerPackFilmsEnabled,
+        maxFilmsBytes: deps.maxFilmsBytes ?? CREATOR_PACK_FILMS_MAX_JSON_BYTES,
         files: deps.files,
       },
       now: deps.now,

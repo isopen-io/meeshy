@@ -17,11 +17,12 @@ jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }), error: jest.fn() },
 }));
 
-import { stickerPacksRoutes } from '../../../routes/sticker-packs';
+import { stickerPacksRoutes, STICKER_PACK_SUBMISSION_RATE } from '../../../routes/sticker-packs';
 import { packAssetsRoutes, PACK_ASSETS_CACHE_CONTROL } from '../../../routes/pack-assets';
 import { EMPTY_PACK_INDEX } from '../../../services/packs/PackIndex';
 import { StickerPackAssets } from '../../../services/packs/stickerPackAssets';
 import { StickerPacks } from '../../../services/stickers/StickerPacks';
+import { stickerPackFilmsEnabled } from '../../../services/stickers/stickerFilmsFlag';
 import type { StickerFileStore } from '../../../services/stickers/StickerLibrary';
 import type { StickerImageOutcome } from '../../../services/stickers/stickerImage';
 import { memoryPrisma } from './sticker-packs.harness';
@@ -35,13 +36,23 @@ const fakeNormalize = async (bytes: Buffer): Promise<StickerImageOutcome> => {
   return { ok: true, image: { bytes, mimeType: animated ? 'image/webp' : 'image/png', width: 512, height: 512, animated } };
 };
 
-async function buildApp() {
+type AppOptions = {
+  /** Le dépôt de films est fermé par défaut en production ; ces témoins l'ouvrent, sauf à dire le contraire. */
+  readonly acceptsFilms?: boolean;
+  readonly maxFilmsBytes?: number;
+  readonly rateLimited?: boolean;
+  readonly write?: (path: string, bytes: Buffer, stored: Map<string, Buffer>) => Promise<void>;
+};
+
+async function buildApp(options: AppOptions = {}) {
   const db = memoryPrisma();
   const stored = new Map<string, Buffer>();
-  const files: StickerFileStore = { write: async (p, b) => void stored.set(p, b), remove: async (p) => void stored.delete(p) };
+  const write = options.write ?? (async (path: string, bytes: Buffer) => void stored.set(path, bytes));
+  const files: StickerFileStore = { write: (p, b) => write(p, b, stored), remove: async (p) => void stored.delete(p) };
   let who = { userId: ALICE, role: 'USER' };
   const app: FastifyInstance = Fastify({ logger: false });
   await app.register(multipart);
+  if (options.rateLimited === true) await app.register(rateLimit, { global: false });
   app.decorate('prisma', db.prisma as never);
   app.decorate('authenticate', async (request: FastifyRequest) => {
     (request as unknown as Record<string, unknown>).authContext = {
@@ -52,7 +63,14 @@ async function buildApp() {
       registeredUser: { id: who.userId, role: who.role },
     };
   });
-  await app.register(stickerPacksRoutes, { packs: new StickerPacks({ prisma: db.prisma, files, normalize: fakeNormalize }) });
+  const packs = new StickerPacks({
+    prisma: db.prisma,
+    files,
+    normalize: fakeNormalize,
+    acceptsFilms: () => options.acceptsFilms ?? true,
+    ...(options.maxFilmsBytes === undefined ? {} : { maxFilmsBytes: options.maxFilmsBytes }),
+  });
+  await app.register(stickerPacksRoutes, { packs });
   await app.ready();
   return { app, ...db, stored, as: (userId: string, role = 'USER') => void (who = { userId, role }) };
 }
@@ -238,6 +256,102 @@ describe('POST /submissions — un sticker animé par son film', () => {
     expect(stored.has(firstFilm)).toBe(false);
     expect(stored.has(secondFilm)).toBe(true);
     expect([...stored.keys()].filter((path) => path.endsWith('.lottie'))).toHaveLength(1);
+    await app.close();
+  });
+});
+
+describe('POST /submissions — ce que l’audit du dépôt a relevé (#22860)', () => {
+  const BOB = '68b0000000000000000000b2';
+
+  it('says what it found when the refusal names a word, not a number', async () => {
+    const { app, stored } = await buildApp();
+    const rounded = { ty: 'gr', it: [{ ty: 'rd', r: fixed(8) }, still] };
+    const res = await submit(app, manifest(), { ...STILLS, 'dodo.json': filmBytes({ layers: [{ ...film().layers[0], shapes: [rounded] }] }) });
+
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({ code: 'STICKER_PACK_FILM_REFUSED', key: 'dodo' });
+    expect(res.json().refusals).toEqual([expect.objectContaining({ reason: 'unknown-shape', found: 'rd' })]);
+    expect(stored.size).toBe(0);
+    await app.close();
+  });
+
+  it('refuses any film while the deposit of films is closed, and stores nothing', async () => {
+    const { app, packs, stored } = await buildApp({ acceptsFilms: false });
+    const res = await submit(app);
+
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({ success: false, code: 'STICKER_PACK_FILMS_CLOSED' });
+    expect(stored.size).toBe(0);
+    expect(packs).toHaveLength(0);
+    await app.close();
+  });
+
+  it('still accepts a pack without any film while the deposit of films is closed', async () => {
+    const { app } = await buildApp({ acceptsFilms: false });
+    const res = await submit(app, manifest({ asset: 'dodo.webp' }), { ...STILLS, 'dodo.webp': Buffer.from('A-dodo') });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.items.some((item: ServedItem) => 'film' in item)).toBe(false);
+    await app.close();
+  });
+
+  it('keeps the deposit of films closed unless the environment opens it', async () => {
+    const before = process.env.STICKER_PACK_FILMS_ENABLED;
+    const flag = () => stickerPackFilmsEnabled();
+    delete process.env.STICKER_PACK_FILMS_ENABLED;
+    const unset = flag();
+    process.env.STICKER_PACK_FILMS_ENABLED = '1';
+    const loose = flag();
+    process.env.STICKER_PACK_FILMS_ENABLED = 'true';
+    const open = flag();
+    if (before === undefined) delete process.env.STICKER_PACK_FILMS_ENABLED;
+    else process.env.STICKER_PACK_FILMS_ENABLED = before;
+    expect([unset, loose, open]).toEqual([false, false, true]);
+  });
+
+  it('refuses a proposal whose films weigh more together than a proposal may carry', async () => {
+    const { app, packs, stored } = await buildApp({ maxFilmsBytes: filmBytes().length - 1 });
+    const res = await submit(app);
+
+    expect(res.statusCode).toBe(413);
+    expect(res.json()).toMatchObject({ code: 'STICKER_PACK_TOO_LARGE' });
+    expect(stored.size).toBe(0);
+    expect(packs).toHaveLength(0);
+    await app.close();
+  });
+
+  it('leaves no file behind when one write fails while the others are still in flight', async () => {
+    const slowly = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    const { app, packs, stored } = await buildApp({
+      write: async (path, bytes, kept) => {
+        if (path.endsWith('bonjour.png')) throw new Error('disque plein');
+        await slowly(15);
+        kept.set(path, bytes);
+      },
+    });
+    const res = await submit(app);
+    await slowly(60);
+
+    expect(res.statusCode).toBe(500);
+    expect([...stored.keys()]).toEqual([]);
+    expect(packs).toHaveLength(0);
+    await app.close();
+  });
+
+  it('limits how many proposals one account may send, without holding back the others', async () => {
+    const { app, as } = await buildApp({ rateLimited: true });
+    const empty = { method: 'POST' as const, url: '/submissions', ...submission({}, {}) };
+    const statuses = await Array.from({ length: STICKER_PACK_SUBMISSION_RATE.max }).reduce<Promise<readonly number[]>>(
+      async (seen) => [...(await seen), (await app.inject(empty)).statusCode],
+      Promise.resolve([]),
+    );
+    const refused = await app.inject(empty);
+    as(BOB);
+    const other = await app.inject(empty);
+
+    expect(statuses.every((status) => status === 422)).toBe(true);
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toMatchObject({ success: false, code: 'RATE_LIMITED' });
+    expect(other.statusCode).toBe(422);
     await app.close();
   });
 });

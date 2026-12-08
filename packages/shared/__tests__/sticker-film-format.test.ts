@@ -4,6 +4,8 @@ import {
   STICKER_FILM_REFUSAL_REASONS,
   judgeStickerFilm,
   stickerFilmTiming,
+  unnamedStickerFilm,
+  weighStickerFilm,
   type StickerFilmBounds,
   type StickerFilmRefusal,
 } from '../utils/sticker-film-format';
@@ -340,5 +342,89 @@ describe("le format ouvert d'un film de sticker : sa durée et sa boucle", () =>
     expect(stickerFilmTiming(film({ markers: [{ cm: 'boucle', tm: 90, dr: 0 }] }))).toBeNull();
     expect(stickerFilmTiming(null)).toBeNull();
     expect(stickerFilmTiming([])).toBeNull();
+  });
+});
+
+describe("le format ouvert d'un film de sticker : ce qu'un lecteur ne saurait pas construire (#22860, audit)", () => {
+  const gradient = (p: number, k: Json): Json => ({ ty: 'gf', o: fixed(100), r: 1, t: 1, s: fixed([0, 0]), e: fixed([100, 0]), g: { p, k } });
+  const stops = (count: number, alphas = 0): readonly number[] => [
+    ...Array.from({ length: count }, (_, index) => [index / Math.max(1, count - 1), 1, 0.5, 0]).flat(),
+    ...Array.from({ length: alphas }, (_, index) => [index / Math.max(1, alphas - 1), 1]).flat(),
+  ];
+  const gradientReasons = (p: number, k: Json): readonly string[] => reasons(withShapes([group([{ ty: 'el', p: fixed([120, 120]), s: fixed([80, 80]) }, gradient(p, k)])]));
+
+  it('admet un dégradé dont les nombres portent ses arrêts, avec ou sans arrêts de transparence', () => {
+    expect(gradientReasons(3, fixed(stops(3)))).toEqual([]);
+    expect(gradientReasons(3, fixed(stops(3, 2)))).toEqual([]);
+    expect(gradientReasons(2, moving([stops(2), stops(2)]))).toEqual([]);
+  });
+
+  it("refuse un dégradé qui annonce plus d'arrêts que ses nombres n'en portent", () => {
+    expect(gradientReasons(32, fixed([0]))).toEqual(['malformed']);
+    expect(gradientReasons(3, fixed([0, 1, 1, 1]))).toEqual(['malformed']);
+    expect(gradientReasons(3, fixed(0))).toEqual(['malformed']);
+    expect(gradientReasons(2, moving([stops(2), stops(1)]))).toEqual(['malformed']);
+  });
+
+  it("refuse un dégradé dont les arrêts de transparence ne vont pas par paires", () => {
+    expect(gradientReasons(2, fixed([...stops(2), 0.5]))).toEqual(['malformed']);
+  });
+
+  it('refuse une couleur qui n’a pas trois ou quatre composantes', () => {
+    const coloured = (c: Json): readonly string[] => reasons(withShapes([group([{ ty: 'el', p: fixed([120, 120]), s: fixed([80, 80]) }, { ...fill, c }])]));
+    expect(coloured(fixed([1, 0.4, 0.2]))).toEqual([]);
+    expect(coloured(fixed(1))).toEqual(['malformed']);
+    expect(coloured(fixed([1, 0.4]))).toEqual(['malformed']);
+    expect(coloured(fixed(Array.from({ length: 256 }, () => 0)))).toEqual(['malformed']);
+    expect(reasons(withShapes([group([{ ty: 'el', p: fixed([120, 120]), s: fixed([80, 80]) }, stroke({ c: fixed([0, 0]) })])]))).toEqual(['malformed']);
+  });
+
+  it('refuse des images clés qui ne se suivent pas dans le temps', () => {
+    const keyed = (times: readonly number[]): Json => ({ ...still, r: { a: 1, k: times.map((t) => ({ t, s: [0] })) } });
+    const timed = (times: readonly number[]): readonly string[] => reasons(withShapes([group([{ ty: 'el', p: fixed([120, 120]), s: fixed([80, 80]) }, fill], keyed(times))]));
+    expect(timed([0, 30, 60])).toEqual([]);
+    expect(timed([0, 30, 30])).toEqual(['malformed']);
+    expect(timed([30, 0])).toEqual(['malformed']);
+  });
+
+  it("n'admet pour version que celle d'un Lottie, en chiffres", () => {
+    expect(reasons(film({ v: '5.12.0' }))).toEqual([]);
+    expect(reasons(film({ v: '5.7' }))).toEqual([]);
+    expect(['', 'x', '5', '5.12.0-beta', ' 5.12.0'].map((v) => reasons(film({ v })))).toEqual([['malformed'], ['malformed'], ['malformed'], ['malformed'], ['malformed']]);
+  });
+
+  it("ne recopie pas en entier le nom d'une clé inconnue dans son refus", () => {
+    const [refusal] = judge({ ...film(), ['k'.repeat(5_000)]: 1 });
+    expect(refusal?.reason).toBe('unknown-key');
+    expect(refusal?.path.length).toBeLessThanOrEqual(80);
+  });
+});
+
+describe("le format ouvert d'un film de sticker : son poids se juge seul, sa forme gardée ne porte aucun texte libre", () => {
+  it('pèse un film sans le parcourir', () => {
+    expect(weighStickerFilm({ packedBytes: 1, jsonBytes: 1 })).toEqual([]);
+    expect(weighStickerFilm({ packedBytes: CREATOR_STICKER_FILM_BOUNDS.maxPackedBytes + 1, jsonBytes: 1 })).toEqual([
+      { reason: 'too-heavy', path: '', found: CREATOR_STICKER_FILM_BOUNDS.maxPackedBytes + 1, limit: CREATOR_STICKER_FILM_BOUNDS.maxPackedBytes },
+    ]);
+  });
+
+  it('vide chaque nom du film gardé, et lui donne celui de son sticker', () => {
+    const named = film({
+      nm: 'un texte que personne ne relit',
+      layers: [layer({ nm: 'calque bavard', ef: [shadow], shapes: [group([{ ty: 'el', p: fixed([120, 120]), s: fixed([80, 80]) }, stroke({ d: [{ ty: 'dash', n: 'd', nm: 'tiret bavard', v: fixed(4) }] })])] })],
+    });
+    expect(judge(named)).toEqual([]);
+    const kept = unnamedStickerFilm(named, 'dodo');
+    const names = JSON.stringify(kept).match(/"nm":"[^"]*"/g) ?? [];
+    expect(names.length).toBeGreaterThan(8);
+    expect([...new Set(names)].sort()).toEqual(['"nm":""', '"nm":"dodo"']);
+    expect(kept).toMatchObject({ nm: 'dodo', v: '5.12.0', op: 90 });
+    expect(judge(kept)).toEqual([]);
+  });
+
+  it('ne touche à rien d’autre que les noms : les nombres et les tracés sont les mêmes', () => {
+    const drawn = withShapes([group([{ ty: 'sh', ks: fixed(outline(40) as unknown as readonly number[]) }, fill])]);
+    const strip = (value: unknown): string => JSON.stringify(value).replace(/"nm":"[^"]*"/g, '"nm":""');
+    expect(strip(unnamedStickerFilm(drawn, 'essai'))).toBe(strip(drawn));
   });
 });

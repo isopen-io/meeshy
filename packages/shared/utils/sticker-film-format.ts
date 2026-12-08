@@ -71,6 +71,13 @@ export const CREATOR_STICKER_FILM_BOUNDS: StickerFilmBounds = {
   maxJsonBytes: 512 * 1024,
 };
 
+/**
+ * Le poids de TOUS les films d'une proposition, en JSON déposé. Juger un film
+ * coûte du calcul à la passerelle : une proposition n'en apporte pas plus que
+ * cent vingt films de deux cents kilo-octets.
+ */
+export const CREATOR_PACK_FILMS_MAX_JSON_BYTES = 24 * 1024 * 1024;
+
 export const STICKER_FILM_REFUSAL_REASONS = [
   'malformed',
   'unknown-key',
@@ -108,6 +115,8 @@ const MAX_NAME = 80;
 const MAX_VECTOR = 256;
 const MAX_DASHES = 16;
 const MAX_COLOUR_STOPS = 32;
+/** La version d'un Lottie : des chiffres séparés par des points, ce que tout lecteur exige avant de lire le reste. */
+const LOTTIE_VERSION = /^\d+\.\d+(?:\.\d+)?$/;
 const SHADOW_EFFECT = 25;
 const SHADOW_CONTROLS: readonly number[] = [2, 0, 0, 0, 0, 7];
 const TOP_KEYS: readonly string[] = ['v', 'fr', 'ip', 'op', 'w', 'h', 'nm', 'ddd', 'assets', 'layers', 'markers'];
@@ -155,7 +164,7 @@ const strangers = (record: Rec, known: readonly string[], path: string): Tally =
   all(
     Object.keys(record)
       .filter((key) => !known.includes(key))
-      .map((key) => refused('unknown-key', at(path, key)))
+      .map((key) => refused('unknown-key', at(path, key).slice(0, MAX_NAME)))
   );
 
 const isName = (value: unknown): boolean => typeof value === 'string' && value.length <= MAX_NAME;
@@ -209,6 +218,36 @@ const keyframe = (value: unknown, path: string, kind: ValueKind, bounds: Sticker
   ]);
 };
 
+const instantOf = (frame: unknown): number => {
+  const t = isRecord(frame) ? own(frame, 't') : undefined;
+  return typeof t === 'number' ? t : Number.NaN;
+};
+
+/** Les images clés se suivent : chacune arrive après la précédente. Un instant illisible est jugé par `keyframe`. */
+const inOrder = (frames: readonly unknown[]): boolean =>
+  frames.every((frame, index) => index === 0 || !(instantOf(frame) <= instantOf(frames[index - 1])));
+
+/** Ce qu'une propriété de nombres porte, à chaque état : la valeur fixe, ou celle de chaque image clé. */
+const statesOf = (value: unknown): readonly unknown[] => {
+  if (!isRecord(value)) return [];
+  const k = own(value, 'k');
+  if (own(value, 'a') !== 1) return [k];
+  return Array.isArray(k) ? k.map((frame) => (isRecord(frame) ? own(frame, 's') : undefined)) : [];
+};
+
+/** Chaque état d'une propriété a-t-il la forme attendue ? La propriété elle-même est jugée par `property`. */
+const everyState = (value: unknown, path: string, shaped: (state: readonly unknown[]) => boolean): Tally =>
+  statesOf(value).every((state) => Array.isArray(state) && shaped(state)) ? NOTHING : refused('malformed', path);
+
+/** Une couleur : rouge, vert, bleu, et au plus la transparence. */
+const isColour = (state: readonly unknown[]): boolean => state.length === 3 || state.length === 4;
+
+/** Les nombres d'un dégradé de `stops` arrêts : quatre par arrêt, puis des arrêts de transparence, par paires. */
+const carriesStops =
+  (stops: number) =>
+  (state: readonly unknown[]): boolean =>
+    state.length >= stops * 4 && (state.length - stops * 4) % 2 === 0;
+
 /** Une propriété : fixe (`a: 0`) ou animée par ses images clés (`a: 1`). Une expression (`x`) est un script. */
 const property = (value: unknown, path: string, kind: ValueKind, bounds: StickerFilmBounds): Tally => {
   if (!isRecord(value)) return refused('malformed', path);
@@ -217,11 +256,17 @@ const property = (value: unknown, path: string, kind: ValueKind, bounds: Sticker
   const keys = strangers(value, ['a', 'k'], path);
   if (animated === 0) return both(keys, kind === 'numbers' ? vector(k, at(path, 'k'), bounds) : outline(k, at(path, 'k'), bounds));
   if (animated !== 1 || !Array.isArray(k) || k.length === 0) return refused('malformed', path);
-  return all([keys, ...k.map((frame, index) => keyframe(frame, `${at(path, 'k')}[${index}]`, kind, bounds)), { ...NOTHING, keyframes: k.length }]);
+  return all([
+    keys,
+    inOrder(k) ? NOTHING : refused('malformed', at(path, 'k')),
+    ...k.map((frame, index) => keyframe(frame, `${at(path, 'k')}[${index}]`, kind, bounds)),
+    { ...NOTHING, keyframes: k.length },
+  ]);
 };
 
 type Field =
   | { readonly is: 'numbers' }
+  | { readonly is: 'colour' }
   | { readonly is: 'outline' }
   | { readonly is: 'number' }
   | { readonly is: 'name' }
@@ -232,6 +277,7 @@ type Field =
 type Rule = { readonly fields: Readonly<Record<string, Field>>; readonly optional: readonly string[] };
 
 const NUMBERS: Field = { is: 'numbers' };
+const COLOUR: Field = { is: 'colour' };
 const NUMBER: Field = { is: 'number' };
 const NAME: Field = { is: 'name' };
 const among = (...values: readonly (number | string)[]): Field => ({ is: 'among', values });
@@ -244,8 +290,8 @@ const SHAPES: ReadonlyMap<string, Rule> = new Map([
   ['sh', rule({ ks: { is: 'outline' } })],
   ['el', rule({ p: NUMBERS, s: NUMBERS })],
   ['rc', rule({ p: NUMBERS, s: NUMBERS, r: NUMBERS })],
-  ['fl', rule({ c: NUMBERS, o: NUMBERS, r: among(1, 2) })],
-  ['st', rule({ c: NUMBERS, o: NUMBERS, ...LINE }, ['d'])],
+  ['fl', rule({ c: COLOUR, o: NUMBERS, r: among(1, 2) })],
+  ['st', rule({ c: COLOUR, o: NUMBERS, ...LINE }, ['d'])],
   ['gf', rule(GRADIENT)],
   ['gs', rule({ ...GRADIENT, ...LINE }, ['d'])],
   ['tm', rule({ s: NUMBERS, e: NUMBERS, o: NUMBERS, m: among(1, 2) })],
@@ -267,10 +313,11 @@ const colours = (value: unknown, path: string, bounds: StickerFilmBounds): Tally
   if (!isRecord(value)) return refused('malformed', path);
   const stops = own(value, 'p');
   const counted = typeof stops === 'number' && Number.isInteger(stops) && stops >= 2 && stops <= MAX_COLOUR_STOPS;
+  if (!counted) return both(strangers(value, ['p', 'k'], path), refused('malformed', at(path, 'p')));
   return all([
     strangers(value, ['p', 'k'], path),
-    counted ? NOTHING : refused('malformed', at(path, 'p')),
     property(own(value, 'k'), at(path, 'k'), 'numbers', bounds),
+    everyState(own(value, 'k'), at(path, 'k'), carriesStops(stops)),
   ]);
 };
 
@@ -278,6 +325,8 @@ const field = (value: unknown, path: string, expected: Field, bounds: StickerFil
   switch (expected.is) {
     case 'numbers':
       return property(value, path, 'numbers', bounds);
+    case 'colour':
+      return both(property(value, path, 'numbers', bounds), everyState(value, path, isColour));
     case 'outline':
       return property(value, path, 'outline', bounds);
     case 'number':
@@ -379,7 +428,7 @@ const header = (film: Rec, bounds: StickerFilmBounds): Tally => {
   const v = own(film, 'v');
   const fr = own(film, 'fr');
   return all([
-    typeof v === 'string' && v.length <= 16 ? NOTHING : refused('malformed', 'v'),
+    typeof v === 'string' && v.length <= 16 && LOTTIE_VERSION.test(v) ? NOTHING : refused('malformed', 'v'),
     isName(own(film, 'nm')) ? NOTHING : refused('malformed', 'nm'),
     own(film, 'ddd') === 0 ? NOTHING : refused('malformed', 'ddd'),
     own(film, 'ip') === 0 ? NOTHING : refused('malformed', 'ip'),
@@ -434,6 +483,13 @@ const complexity = (walked: Tally, bounds: StickerFilmBounds): readonly StickerF
     .filter(([found, limit]) => found > limit)
     .map(([found, limit]) => ({ reason: 'too-complex' as const, path: 'layers', found, limit }));
 
+/**
+ * Le poids d'un film, jugé seul : la passerelle pèse la source avant de la
+ * lire, puis le paquet qu'elle vient d'écrire, sans reparcourir le film.
+ */
+export const weighStickerFilm = (weight: StickerFilmWeight, bounds: StickerFilmBounds = CREATOR_STICKER_FILM_BOUNDS): readonly StickerFilmRefusal[] =>
+  weighed(weight, bounds);
+
 const weighed = (weight: StickerFilmWeight, bounds: StickerFilmBounds): readonly StickerFilmRefusal[] =>
   (
     [
@@ -474,4 +530,24 @@ export function stickerFilmTiming(film: unknown): StickerFilmTiming | null {
   if (frames === null) return null;
   const start = loopStart(own(film, 'markers'), frames);
   return start.refusals.refusals.length > 0 ? null : { frames, loopFrom: start.from };
+}
+
+const isNumberList = (list: readonly unknown[]): boolean => list.length === 0 || typeof list[0] === 'number';
+
+const unnamed = (value: unknown): unknown => {
+  if (Array.isArray(value)) return isNumberList(value) ? value : value.map(unnamed);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(Object.keys(value).map((key) => [key, key === 'nm' ? '' : unnamed(own(value, key))]));
+};
+
+/**
+ * La forme GARDÉE d'un film admis : chaque nom (`nm`) est vidé, et le film
+ * prend le nom de son sticker. Un nom ne sert à aucun lecteur, et c'est le seul
+ * texte libre que le vocabulaire admette : un film gardé ne porte donc aucun
+ * texte que personne n'a relu. Ne s'applique qu'à un film que
+ * `judgeStickerFilm` admet ; les nombres et les tracés ne sont pas recopiés.
+ */
+export function unnamedStickerFilm(film: unknown, name: string): unknown {
+  const kept = unnamed(film);
+  return isRecord(kept) ? { ...kept, nm: name } : kept;
 }

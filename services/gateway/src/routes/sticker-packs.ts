@@ -28,6 +28,7 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { STICKER_LIMITS } from '@meeshy/shared/types/sticker-definition';
 import { STICKER_PACK_LIMITS } from '@meeshy/shared/types/sticker-pack';
 
+import type { UnifiedAuthRequest } from '../middleware/auth';
 import { requirePermission } from '../middleware/authorize';
 import { StickerPacks } from '../services/stickers/StickerPacks';
 import {
@@ -55,17 +56,37 @@ export const STICKER_PACK_ERROR_CODES = {
   INVALID: 'STICKER_PACK_INVALID',
   ASSET_REFUSED: 'STICKER_PACK_ASSET_REFUSED',
   FILM_REFUSED: 'STICKER_PACK_FILM_REFUSED',
+  FILMS_CLOSED: 'STICKER_PACK_FILMS_CLOSED',
   SLUG_TAKEN: 'STICKER_PACK_SLUG_TAKEN',
   TOO_MANY_PENDING: 'STICKER_PACK_TOO_MANY_PENDING',
   TOO_LARGE: 'STICKER_PACK_TOO_LARGE',
   NOT_FOUND: 'STICKER_PACK_NOT_FOUND',
 } as const;
 
-/** Le poids d'une proposition entière : de quoi loger cent vingt stickers déjà compressés. */
+/**
+ * Le poids d'une proposition entière : de quoi loger cent vingt stickers déjà
+ * compressés, films compris — un sticker animé par son film n'a pour image
+ * qu'une affiche fixe, et ses films ont leur propre borne (`maxFilmsBytes`).
+ */
 const MAX_SUBMISSION_BYTES = 60 * 1024 * 1024;
 
 /** Une image par sticker, et au plus un film à côté d'elle (#22860). */
 const MAX_SUBMISSION_FILES = STICKER_PACK_LIMITS.maxItems * 2;
+
+/**
+ * Proposer un pack fait travailler la passerelle : chaque image est ré-encodée,
+ * chaque film lu, jugé et réécrit. Dix propositions par dix minutes et par
+ * compte laissent corriger un refus et reproposer, pas occuper la passerelle.
+ */
+export const STICKER_PACK_SUBMISSION_RATE = { max: 10, timeWindow: '10 minutes' } as const;
+
+const submissionRateLimit = {
+  ...STICKER_PACK_SUBMISSION_RATE,
+  hook: 'preHandler' as const,
+  skipOnError: false,
+  keyGenerator: (request: FastifyRequest) => `sticker-packs:submit:${(request as UnifiedAuthRequest).authContext?.userId ?? `ip:${request.ip}`}`,
+  errorResponseBuilder: () => ({ success: false, error: 'Trop de packs proposés. Patientez avant de réessayer.', code: 'RATE_LIMITED', statusCode: 429 }),
+};
 
 const zoneJsonSchema = {
   type: 'object',
@@ -170,7 +191,12 @@ const invalidPackJsonSchema = {
         type: 'object',
         additionalProperties: false,
         required: ['reason', 'path'],
-        properties: { reason: { type: 'string' }, path: { type: 'string' }, found: { type: 'number' }, limit: { type: 'number' } },
+        properties: {
+          reason: { type: 'string' },
+          path: { type: 'string' },
+          found: { type: ['number', 'string'], description: 'Ce qui a été lu : une mesure, ou le mot que le format ne connaît pas' },
+          limit: { type: 'number' },
+        },
       },
     },
   },
@@ -274,6 +300,7 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
     '/submissions',
     {
       onRequest: [fastify.authenticate],
+      config: { rateLimit: submissionRateLimit },
       schema: {
         description:
           'Propose un pack de stickers (#9141) — multipart : champ `manifest` (JSON, `StickerPackManifest`) et un fichier ' +
@@ -283,13 +310,23 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
           '`film` (#22860) : la passerelle le juge par la loi du format ouvert (`judgeStickerFilm`) et l’empaquette ' +
           'elle-même en `.lottie` ; son image reste l’affiche. Le pack naît en attente de modération. 422 avec `problems` ' +
           'si le manifeste est refusé (STICKER_PACK_INVALID), ou avec `key` et `refusals` si un film l’est ' +
-          '(STICKER_PACK_FILM_REFUSED). 403 PUBLISHER_ACCOUNT_UNVERIFIED (compte inactif ou sans adresse ni numéro vérifié), ' +
+          '(STICKER_PACK_FILM_REFUSED), ou sans rien de plus tant que le dépôt de films est fermé (STICKER_PACK_FILMS_CLOSED, ' +
+          '#22935). 413 STICKER_PACK_TOO_LARGE si la proposition, ou l’ensemble de ses films, pèse trop. 429 RATE_LIMITED ' +
+          'au-delà de dix propositions par dix minutes et par compte. 403 PUBLISHER_ACCOUNT_UNVERIFIED (compte inactif ou sans adresse ni numéro vérifié), ' +
           'PUBLISHER_NOT_OWNER (le champ `publisher` nomme un éditeur d’un autre compte) ou PUBLISHER_RESERVED (identité Meeshy) : ' +
           'le pack est rattaché à l’éditeur du compte connecté (#16274).',
         tags: ['stickers'],
         summary: 'Submit a sticker pack',
         consumes: ['multipart/form-data'],
-        response: { 201: envelope(detailJsonSchema), 422: invalidPackJsonSchema, 409: errorResponseSchema, 413: errorResponseSchema, 415: errorResponseSchema, ...ERRORS },
+        response: {
+          201: envelope(detailJsonSchema),
+          422: invalidPackJsonSchema,
+          409: errorResponseSchema,
+          413: errorResponseSchema,
+          415: errorResponseSchema,
+          429: errorResponseSchema,
+          ...ERRORS,
+        },
       },
     },
     guarded('[POST /sticker-packs/submissions]', async (request, reply, viewer) => {
@@ -323,6 +360,15 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
             key: outcome.key,
             refusals: outcome.refusals,
           });
+        case 'films-closed':
+          return reply.status(422).send({
+            success: false,
+            error: 'Sticker films cannot be submitted yet',
+            message: 'Sticker films cannot be submitted yet',
+            code: STICKER_PACK_ERROR_CODES.FILMS_CLOSED,
+          });
+        case 'too-large':
+          return sendPayloadTooLarge(reply, 'Sticker pack too large', { code: STICKER_PACK_ERROR_CODES.TOO_LARGE });
         case 'slug-taken':
           return sendConflict(reply, 'This sticker pack name is taken', { code: STICKER_PACK_ERROR_CODES.SLUG_TAKEN });
         case 'too-many-pending':

@@ -15,10 +15,12 @@
  *
  * La compression part sur les fils de travail de Node (`deflateRaw`), jamais
  * sur la boucle d'événements : une proposition peut porter cent vingt films,
- * et la passerelle sert du temps réel pendant qu'elle les empaquette.
+ * et la passerelle sert du temps réel pendant qu'elle les empaquette. La somme
+ * de contrôle est celle de Node, écrite en natif : un demi-mégaoctet s'y lit
+ * en une fraction de milliseconde.
  */
 import { promisify } from 'node:util';
-import { deflateRaw } from 'node:zlib';
+import { crc32, deflateRaw } from 'node:zlib';
 
 const deflate = promisify(deflateRaw);
 
@@ -30,13 +32,6 @@ const DEFLATE = 8;
 /** Le 1er janvier 1980, la plus petite date qu'un zip sache écrire. */
 const FIXED_DATE = 0x0021;
 const FILM_ID = /^[a-z0-9][a-z0-9.-]{0,95}$/;
-
-const CRC_TABLE: readonly number[] = Array.from({ length: 256 }, (_, index) =>
-  Array.from({ length: 8 }).reduce<number>((crc) => (crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1), index),
-);
-
-export const crc32 = (bytes: Uint8Array): number =>
-  (bytes.reduce((crc, byte) => (CRC_TABLE[(crc ^ byte) & 0xff] as number) ^ (crc >>> 8), 0xffffffff) ^ 0xffffffff) >>> 0;
 
 type Entry = { readonly name: Buffer; readonly crc: number; readonly packed: Buffer; readonly size: number };
 
@@ -84,9 +79,12 @@ function zip(files: readonly Entry[]): Buffer {
   return Buffer.concat([body, directory, end]);
 }
 
-/** Empaquette un film DÉJÀ JUGÉ. `id` nomme le film dans le paquet : `<pack>.<clé>`. */
-export async function packDotLottie(o: { readonly id: string; readonly animation: unknown }): Promise<Buffer> {
+/**
+ * Empaquette un film DÉJÀ JUGÉ, tel que la passerelle vient de le réécrire.
+ * `id` nomme le film dans le paquet : la clé de son sticker.
+ */
+export async function packDotLottie(o: { readonly id: string; readonly json: string }): Promise<Buffer> {
   if (!FILM_ID.test(o.id)) throw new Error(`identifiant de film irrecevable : ${JSON.stringify(o.id.slice(0, 40))}`);
   const manifest = { version: '1', generator: 'meeshy/gateway', animations: [{ id: o.id }] };
-  return zip(await Promise.all([entry('manifest.json', JSON.stringify(manifest)), entry(`animations/${o.id}.json`, JSON.stringify(o.animation))]));
+  return zip(await Promise.all([entry('manifest.json', JSON.stringify(manifest)), entry(`animations/${o.id}.json`, o.json)]));
 }

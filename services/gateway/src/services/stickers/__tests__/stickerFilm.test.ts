@@ -1,6 +1,6 @@
 import { inflateRawSync } from 'node:zlib';
 import { CREATOR_STICKER_FILM_BOUNDS } from '@meeshy/shared/utils/sticker-film-format';
-import { normalizeStickerFilm } from '../stickerFilm';
+import { normalizeStickerFilm, stickerFilmGate } from '../stickerFilm';
 
 const fixed = (k: number | readonly number[]) => ({ a: 0, k });
 const still = { ty: 'tr', a: fixed([0, 0]), p: fixed([0, 0]), s: fixed([100, 100]), r: fixed(0), o: fixed(100), sk: fixed(0), sa: fixed(0) };
@@ -43,7 +43,7 @@ describe('normalizeStickerFilm — la seule porte d’entrée du film d’un sti
     expect(outcome.film.frames).toBe(90);
     expect(outcome.film.loopFrom).toBe(0);
     expect(outcome.film.bytes.subarray(0, 4).toString('latin1')).toBe('PK\u0003\u0004');
-    expect(keptAnimation(outcome.film.bytes)).toEqual(film());
+    expect(keptAnimation(outcome.film.bytes)).toEqual({ ...film(), nm: 'chats.dodo', layers: [{ ...layer(), nm: '' }] });
   });
 
   it('dit où commence la boucle d’une fusion', async () => {
@@ -90,5 +90,76 @@ describe('normalizeStickerFilm — la seule porte d’entrée du film d’un sti
     expect(await reasonsOf(bytesOf(film({ w: 512, h: 512 })))).toEqual(['frame']);
     expect(await reasonsOf(bytesOf(film({ layers: [{ ...layer(), ty: 5 }] })))).toEqual(['unknown-layer']);
     expect(await reasonsOf(Buffer.from(JSON.stringify(film()).replace('"nm":"essai"', '"nm":"essai","__proto__":{"polluted":true}'), 'utf8'))).toEqual(['unknown-key']);
+  });
+
+  it('ne garde aucun texte libre : chaque nom est vidé, et le film prend le nom de son sticker', async () => {
+    const chatty = film({ nm: 'x'.repeat(80), layers: [{ ...layer(), nm: 'écrit par un inconnu \ud83d' }] });
+    const outcome = await normalize(bytesOf(chatty));
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const kept = JSON.stringify(keptAnimation(outcome.film.bytes));
+    expect(kept).not.toContain('inconnu');
+    expect(kept).not.toContain('xxxx');
+    expect(outcome.film.bytes.equals(((await normalize(bytesOf(film()))) as { film: { bytes: Buffer } }).film.bytes)).toBe(true);
+  });
+
+  it('lit un film précédé d’une marque d’ordre d’octets, et ne la garde pas', async () => {
+    const marked = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), bytesOf(film())]);
+    const outcome = await normalize(marked);
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.film.bytes.equals(((await normalize(bytesOf(film()))) as { film: { bytes: Buffer } }).film.bytes)).toBe(true);
+  });
+
+  it('pèse le film qu’elle GARDE, pas celui qu’on lui tend : une source écrite court ne passe pas sous la borne', async () => {
+    const points = Array.from({ length: 12_000 }, () => [0.000001, 0.000001]);
+    const dust = { ty: 'sh', ks: { a: 0, k: { c: false, v: points, i: points, o: points } } };
+    const shapes = [{ ty: 'gr', it: [dust, { ty: 'st', c: fixed([0, 0, 0, 1]), o: fixed(100), w: fixed(2), lc: 2, lj: 2, ml: 4 }, still] }];
+    const kept = JSON.stringify({ ...film({ layers: [{ ...layer(shapes), nm: '' }] }), nm: 'chats.dodo' });
+    const source = Buffer.from(JSON.stringify(film({ layers: [layer(shapes)] })).split('0.000001').join('1e-6'), 'utf8');
+    expect(source.length).toBeLessThan(CREATOR_STICKER_FILM_BOUNDS.maxJsonBytes);
+    expect(kept.length).toBeGreaterThan(CREATOR_STICKER_FILM_BOUNDS.maxJsonBytes);
+    expect(await normalize(source)).toEqual({
+      ok: false,
+      refusals: [{ reason: 'too-heavy', path: '', found: kept.length, limit: CREATOR_STICKER_FILM_BOUNDS.maxJsonBytes }],
+    });
+  });
+});
+
+describe('stickerFilmGate — juger un film ne retient jamais la boucle d’événements (#22860, audit)', () => {
+  it('rend la main entre la lecture, le jugement et la réécriture d’un film admis', async () => {
+    const pauses: number[] = [];
+    const gate = stickerFilmGate({ pause: async () => void pauses.push(pauses.length) });
+    expect((await gate(bytesOf(film()), 'chats.dodo')).ok).toBe(true);
+    expect(pauses).toHaveLength(3);
+  });
+
+  it('ne rend pas la main pour un film refusé à son poids : il n’a rien coûté', async () => {
+    const pauses: number[] = [];
+    const gate = stickerFilmGate({ pause: async () => void pauses.push(pauses.length) });
+    await gate(Buffer.alloc(CREATOR_STICKER_FILM_BOUNDS.maxJsonBytes + 1, 0x20), 'chats.dodo');
+    expect(pauses).toHaveLength(0);
+  });
+
+  it('juge un film à la fois, dans l’ordre d’arrivée, quel que soit leur poids', async () => {
+    const points = Array.from({ length: 9_000 }, (_, index) => [index % 240, (index * 7) % 240]);
+    const heavyShape = { ty: 'sh', ks: { a: 0, k: { c: false, v: points, i: points, o: points } } };
+    const heavy = film({ layers: [layer([{ ty: 'gr', it: [heavyShape, { ty: 'fl', c: fixed([1, 0.4, 0.2, 1]), o: fixed(100), r: 1 }, still] }])] });
+    const gate = stickerFilmGate();
+    const finished: string[] = [];
+    const settled = (name: string) => (outcome: { ok: boolean }) => void finished.push(`${name}:${outcome.ok}`);
+    await Promise.all([
+      gate(bytesOf(heavy), 'lourd').then(settled('lourd')),
+      gate(bytesOf(film()), 'leger').then(settled('leger')),
+      gate(Buffer.from('pas du json'), 'faux').then(settled('faux')),
+      gate(bytesOf(film()), 'dernier').then(settled('dernier')),
+    ]);
+    expect(finished).toEqual(['lourd:true', 'leger:true', 'faux:false', 'dernier:true']);
+  });
+
+  it('continue de juger après un film dont l’empaquetage a levé', async () => {
+    const gate = stickerFilmGate();
+    await expect(gate(bytesOf(film()), '../ailleurs')).rejects.toThrow(/identifiant/);
+    expect((await gate(bytesOf(film()), 'chats.dodo')).ok).toBe(true);
   });
 });

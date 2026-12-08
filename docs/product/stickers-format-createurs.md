@@ -45,6 +45,16 @@ C'est une liste **blanche** : ce qui n'y est pas est refusé.
 
 Ne sont **pas** dans le vocabulaire, donc refusés : les expressions, les images et toute ressource, les polices et les calques de texte, les précompositions, les calques nuls et les aplats, les masques et les caches, le temps remappé, la parenté entre calques, la 3D, les répéteurs et les autres modificateurs de forme, tout autre effet.
 
+### Ce qu'un lecteur ne saurait pas construire
+
+Un film peut ne porter que des mots admis et rester illisible. La loi refuse donc aussi (`malformed`) ce qu'un lecteur ne saurait pas construire :
+
+- des images clés dont les instants ne se suivent pas dans l'ordre ;
+- une couleur qui n'a pas trois ou quatre composantes ;
+- un dégradé dont la liste de valeurs ne loge pas ses arrêts (quatre nombres par arrêt de couleur, puis des paires pour l'opacité) ;
+- une version qui n'a pas la forme `5.12.0` ;
+- un nom de plus de 80 caractères.
+
 ### Les bornes d'un créateur
 
 `CREATOR_STICKER_FILM_BOUNDS`. Elles viennent d'une mesure : les 2 020 films du catalogue, le 2026-12-08.
@@ -105,11 +115,26 @@ Un pack se propose par `POST /api/v1/sticker-packs/submissions` (multipart) : le
 Ce que la passerelle fait d'un film, dans cet ordre :
 
 1. elle pèse le fichier **avant** de le lire ;
-2. elle le lit, et le juge par la loi ci-dessus ;
-3. elle le **réécrit** sous sa forme canonique et l'**empaquette elle-même** en `.lottie`. Ce qui est gardé ne porte donc que ce qui a été jugé, comme une image est ré-encodée avant d'être gardée ;
-4. elle pèse le paquet réellement écrit.
+2. elle le lit, et le juge **une fois** par la loi ci-dessus ;
+3. elle le **réécrit** sous la forme qu'elle garde : canonique, **ses noms vidés**, nommé par la clé de son sticker. Un nom ne sert à aucun lecteur, et c'est le seul texte libre que le vocabulaire admette : un film gardé ne porte donc aucun texte que personne n'a relu ;
+4. elle pèse **ce film réécrit**, pas le fichier tendu : une source écrite court (`1e-6`) ne passe pas sous la borne ;
+5. elle l'**empaquette elle-même** en `.lottie`, et pèse le paquet réellement écrit. Ce qui est gardé ne porte que ce qui a été jugé, comme une image est ré-encodée avant d'être gardée.
 
-Un film refusé rend `422 STICKER_PACK_FILM_REFUSED`, avec la clé du sticker (`key`) et la liste des refus (`refusals`, chacun avec sa raison et son chemin). Rien n'est gardé de la proposition.
+Juger un film coûte du calcul, et la passerelle sert du temps réel pendant ce temps. Elle rend donc la main entre chaque étape, ne juge qu'**un film à la fois** toutes propositions confondues, et borne ce qu'un compte peut lui demander :
+
+| borne | valeur | réponse au-delà |
+|---|---|---|
+| propositions par compte | 10 par 10 minutes | `429 RATE_LIMITED` |
+| poids de tous les films d'une proposition (`CREATOR_PACK_FILMS_MAX_JSON_BYTES`) | 24 Mo | `413 STICKER_PACK_TOO_LARGE` |
+| poids de la proposition entière, images et films | 60 Mo | `413 STICKER_PACK_TOO_LARGE` |
+
+Un film refusé rend `422 STICKER_PACK_FILM_REFUSED`, avec la clé du sticker (`key`) et la liste des refus (`refusals`, chacun avec sa raison, son chemin, et dans `found` ce qui a été lu : une mesure, ou le mot que le format ne connaît pas). Rien n'est gardé de la proposition : les fichiers d'un pack sont écrits tous, ou aucun.
+
+### Le dépôt de films est fermé tant que la relecture ne joue pas le film
+
+La relecture d'un pack montre aujourd'hui l'affiche de chaque sticker, pas son film. Un modérateur approuverait donc un film que personne n'a regardé, et ce film serait ensuite public et immuable. Tant que la relecture ne le joue pas (#22935), le dépôt de films reste **fermé** : une proposition qui nomme un film rend `422 STICKER_PACK_FILMS_CLOSED`, et rien n'est gardé. Un pack sans film se propose comme avant.
+
+L'ouverture est un drapeau d'environnement de la passerelle, `STICKER_PACK_FILMS_ENABLED=true`, lu par un seul site (`stickerPackFilmsEnabled`). Il s'ouvre sur le staging d'abord.
 
 Un film admis est servi avec son sticker, dans un champ `film` que les anciennes applications ignorent :
 
@@ -142,6 +167,7 @@ Jouée sur le catalogue le jour de son écriture, elle a refusé quatre films d'
 | le jugement d'un film du catalogue | `apps/web/scripts/sticker-lottie/film-format.ts`, appelé par `apps/web/scripts/catalogue-films.ts` et par son témoin |
 | la porte d'entrée d'un film déposé | `services/gateway/src/services/stickers/stickerFilm.ts` |
 | l'empaqueteur `.lottie` de la passerelle | `services/gateway/src/services/stickers/dotLottie.ts` |
+| l'ouverture du dépôt de films | `services/gateway/src/services/stickers/stickerFilmsFlag.ts` (`STICKER_PACK_FILMS_ENABLED`, #22935) |
 | le contrat du manifeste et du film servi | `packages/shared/types/sticker-pack.ts`, `packages/shared/types/sticker-pack-asset.ts` |
 | le garde « rien ne sort du cadre » | `apps/web/scripts/check-sticker-envelope.mjs` |
 | les stickers à deux et les combinaisons | `docs/product/stickers-a-deux.md` |
