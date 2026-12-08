@@ -44,6 +44,16 @@ describe('animatedValue — l’échantillonnage image par image devient des key
     expect(value.a === 1 ? value.k.at(-1)?.s : null).toEqual([0]);
   });
 
+  test('un film à entrée referme sa boucle sur l’image où la boucle commence, pas sur la première', () => {
+    const value = animatedValue([[9], [6], [0], [2], [4]], { epsilon: 0.01, loopFrames: 5, loopFrom: 2 });
+    expect(value.a === 1 ? value.k.at(-1) : null).toEqual({ t: 5, s: [0] });
+  });
+
+  test('une valeur à paliers (couleur, compte à rebours) garde chaque saut net', () => {
+    const value = animatedValue([[0], [0], [0], [8], [8], [8]], { epsilon: 0.01, loopFrames: 6 });
+    expect(value.a === 1 ? value.k.map((key) => [key.t, key.s[0]]) : []).toEqual([[0, 0], [2, 0], [3, 8], [5, 8], [6, 0]]);
+  });
+
   test('un coude au milieu reste une keyframe', () => {
     const value = animatedValue([[0], [5], [10], [5], [0]], { epsilon: 0.01, loopFrames: 5 });
     expect(value.a === 1 ? value.k.map((key) => key.t) : []).toEqual([0, 2, 4, 5]);

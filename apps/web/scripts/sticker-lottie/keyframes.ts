@@ -46,9 +46,15 @@ const fits = (samples: readonly (readonly number[])[], from: number, to: number,
   return true;
 };
 
-export function animatedValue(samples: readonly (readonly number[])[], o: { readonly epsilon: number; readonly loopFrames: number; readonly digits?: number }): AnimatedValue {
+/**
+ * `loopFrom` : l'image où la boucle COMMENCE. Un film à entrée (la fusion de
+ * deux moitiés, #22855) joue `[0, loopFrom)` une fois puis boucle sur le reste :
+ * sa dernière keyframe revient donc à l'image `loopFrom`, pas à la première.
+ */
+export function animatedValue(samples: readonly (readonly number[])[], o: { readonly epsilon: number; readonly loopFrames: number; readonly loopFrom?: number; readonly digits?: number }): AnimatedValue {
   const digits = o.digits ?? 2;
   const first = samples[0] as readonly number[];
+  const back = samples[o.loopFrom ?? 0] ?? first;
   const constant = samples.every((sample) => sample.every((value, k) => Math.abs(value - (first[k] as number)) <= o.epsilon));
   if (constant) return { a: 0, k: first.length === 1 ? round(first[0] as number, digits) : first.map((value) => round(value, digits)) };
   const kept = [0];
@@ -58,5 +64,5 @@ export function animatedValue(samples: readonly (readonly number[])[], o: { read
   kept.push(samples.length - 1);
   const linear = { o: { x: 0, y: 0 }, i: { x: 1, y: 1 } };
   const keys: Keyframe[] = kept.map((t) => ({ t, s: (samples[t] as readonly number[]).map((value) => round(value, digits)), ...linear }));
-  return { a: 1, k: [...keys, { t: o.loopFrames, s: first.map((value) => round(value, digits)) }] };
+  return { a: 1, k: [...keys, { t: o.loopFrames, s: back.map((value) => round(value, digits)) }] };
 }
