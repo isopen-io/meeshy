@@ -13,8 +13,9 @@ import MeeshyUI
 // prix, et il se paie une fois.
 //
 // Chaque page est PROPRIÉTAIRE de sa transformation (zoom, déplacement) et
-// `Equatable` : c'est le cœur du budget de rendu de la galerie, et la raison
-// pour laquelle les deux vivent ensemble plutôt que dans deux fichiers.
+// `Equatable` : c'est le cœur du budget de rendu de la galerie. La page image
+// vit ici, la page vidéo dans `ConversationMediaGalleryView+PagesVideo.swift`
+// (#22831), qui la suit dans l'unité.
 
 // MARK: - Gallery Image Page (pinch-to-zoom, pan, vertical drag-to-dismiss)
 
