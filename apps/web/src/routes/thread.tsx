@@ -37,7 +37,7 @@ import { useColorScheme } from '@/lib/use-color-scheme';
 import { conversationStore } from '@/lib/conversation-store';
 import { isGroup, titleOf, unreadOf } from '@/lib/view/conversation';
 import { useOptionalRoute } from '@/lib/router';
-import { mergeTimeline, place } from '@/lib/grouping';
+import { mergeTimeline } from '@/lib/grouping';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useDeviceTranslation } from '@/lib/device-translation/use-device-translation';
@@ -89,6 +89,7 @@ import { threadAnchorOf } from '@/lib/view/thread-anchor';
 import { useThreadJump } from '@/lib/view/use-thread-jump';
 import { summaryExits } from '@/lib/view/summary-exits';
 import { ThreadMediaContext, useThreadMediaValue } from '@/lib/view/thread-media-context';
+import { useThreadStickerDuos } from '@/lib/stickers/use-sticker-duos';
 import { ThreadMessageSheets } from './thread-sheets';
 import { ThreadModes } from './thread-modes';
 
@@ -322,10 +323,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   const conversationEncryptionMode = conversation?.encryptionMode ?? null;
   useDeviceTranslation({ messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
   useSharedTranslations({ conversationId, messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
-  /* Les séparateurs de jour sont du CHROME : ils parlent la langue
-     d'interface, jamais celle du Prisme (#10817). */
   const interfaceLanguage = currentInterfaceLanguage();
-  const placed = useMemo(() => place(messages, { locale: interfaceLanguage }), [messages, interfaceLanguage]);
+  const { placed, stickerReplyTarget } = useThreadStickerDuos({ messages, interfaceLanguage, readerLanguage: readerLanguages[0], viewerId: viewer.id ?? '' });
   const group = conversation !== undefined && isGroup(conversation);
   /** LES TROIS QUI PARLENT LE PLUS dans ce qui est chargé (#7830) — groupe seulement. */
   const activeMembers = useMemo(() => (group ? topActiveMembers(messages, viewer.id ?? '') : []), [group, messages, viewer.id]);
@@ -484,6 +483,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     send,
     announce: announcer.announce,
     replyable: (m) => webRepliesToMessage(m, actionScope, { now: Date.now(), failed: sendFailed(m.id) }),
+    stickerReplyTarget,
   });
   const composeSend = compose.onSend;
   const returnToPresent = threadData.returnToPresent;

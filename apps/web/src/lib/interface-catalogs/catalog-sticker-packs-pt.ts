@@ -102,6 +102,7 @@ const ptStickerPacks = {
   'stickerPacks.catalogue.retry': 'Tentar de novo',
   'stickerPacks.catalogue.unavailable': 'Não foi possível preparar este sticker — tente de novo',
   'stickerPacks.catalogue.suggested': 'Para a sua mensagem',
+  'stickerPacks.catalogue.complete': 'Complete a dois',
   'stickerPacks.catalogue.packs': 'Séries',
   'stickerPacks.catalogue.moods': 'Humores',
   'stickerPacks.catalogue.all': 'Tudo',
