@@ -328,4 +328,33 @@ struct StickerPackFilmStoreTests {
         #expect(await sources.film(forTemplateId: "pack.ours")?.url.lastPathComponent == "catalogue")
         #expect(await sources.film(forTemplateId: nil)?.url.lastPathComponent == "catalogue")
     }
+
+    /// Répond sous le nom de la première langue qu'on lui remet, pour dire ce
+    /// qui lui est parvenu.
+    private struct LanguageEchoStore: StickerFilmStoreProviding {
+        func film(forTemplateId templateId: String?) async -> StickerFilmFile? {
+            await film(forTemplateId: templateId, readerLanguages: [])
+        }
+
+        func film(forTemplateId templateId: String?, readerLanguages: [String]) async -> StickerFilmFile? {
+            StickerFilmFile(
+                url: URL(fileURLWithPath: "/\(readerLanguages.first ?? "sans-langue")"),
+                loopFrom: 0,
+                framesPerSecond: 30
+            )
+        }
+    }
+
+    @Test("les langues du lecteur parviennent au magasin qui répond : un sticker écrit se joue dans la sienne")
+    func carriesTheReaderLanguagesToTheAnsweringStore() async {
+        let sources = StickerFilmSources(catalogue: LanguageEchoStore(), packs: LanguageEchoStore())
+
+        let written = await sources.film(forTemplateId: "cat.moqueurs.xptdr-papier", readerLanguages: ["de", "fr"])
+        let packed = await sources.film(forTemplateId: "pack.ours.calin", readerLanguages: ["es"])
+        let plain = await sources.film(forTemplateId: "cat.moqueurs.xptdr-papier")
+
+        #expect(written?.url.lastPathComponent == "de")
+        #expect(packed?.url.lastPathComponent == "es")
+        #expect(plain?.url.lastPathComponent == "sans-langue")
+    }
 }

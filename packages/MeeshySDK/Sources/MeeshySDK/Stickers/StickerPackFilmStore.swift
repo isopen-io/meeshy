@@ -262,9 +262,16 @@ public struct StickerFilmSources: StickerFilmStoreProviding {
     }
 
     public func film(forTemplateId templateId: String?) async -> StickerFilmFile? {
+        await film(forTemplateId: templateId, readerLanguages: [])
+    }
+
+    /// Les langues du lecteur suivent jusqu'au magasin qui répond : un sticker
+    /// écrit du catalogue se joue dans la sienne (#22995), et un sticker de
+    /// pack n'a qu'un film.
+    public func film(forTemplateId templateId: String?, readerLanguages: [String]) async -> StickerFilmFile? {
         if StickerPackTemplateID.parse(templateId) != nil {
-            return await packs.film(forTemplateId: templateId)
+            return await packs.film(forTemplateId: templateId, readerLanguages: readerLanguages)
         }
-        return await catalogue.film(forTemplateId: templateId)
+        return await catalogue.film(forTemplateId: templateId, readerLanguages: readerLanguages)
     }
 }
