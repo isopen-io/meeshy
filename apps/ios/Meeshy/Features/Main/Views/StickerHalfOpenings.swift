@@ -101,12 +101,15 @@ nonisolated extension MessageRecord {
     /// Les protections que la ligne déclare : celles du message, une vue unique déjà ouverte, et celles de chaque
     /// pièce, par son champ OU par ses seuls drapeaux (une charge qui ne pose que les drapeaux reste protégée).
     /// Lu sur la ligne sans la décoder ; le même verdict que `MeeshyMessage.holdsViewOnce` et `holdsBlur`.
+    /// Des pièces présentes qu'on ne sait pas lire valent la protection la plus stricte : on ne peut pas dire
+    /// qu'aucune n'est protégée, donc la ligne ne se joue pas à deux.
     var declaredProtections: MessageEffectFlags {
         let opened: MessageEffectFlags = viewOnceOpenedAt == nil ? [] : .viewOnce
         let ofMessage = MessageEffectFlags(rawValue: effectFlags).intersection(.lifecycleMask).union(opened)
-        guard let attachmentsJson,
-              let pieces = try? JSONSerialization.jsonObject(with: attachmentsJson) as? [[String: Any]]
-        else { return ofMessage }
+        guard let attachmentsJson, !attachmentsJson.isEmpty else { return ofMessage }
+        guard let pieces = try? JSONSerialization.jsonObject(with: attachmentsJson) as? [[String: Any]] else {
+            return ofMessage.union(.viewOnce)
+        }
         return pieces.reduce(ofMessage) { found, piece in
             let flags = MessageEffectFlags(rawValue: (piece["effectFlags"] as? NSNumber)?.uint32Value ?? 0)
             let viewOnce: MessageEffectFlags = (piece["isViewOnce"] as? Bool) == true ? .viewOnce : []

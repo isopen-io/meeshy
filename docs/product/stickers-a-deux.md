@@ -56,7 +56,13 @@ Règle du porteur (#22944, web #22946, iOS #22947), précisée par ses deux déc
 - **Une moitié que le lecteur n'a pas ouverte ne fait rien proposer dans la feuille**, et ne cache pas la moitié ouverte qui la précède. Le fil et la feuille se tiennent exactement comme si le message voilé était un message ordinaire : rien ne laisse deviner qu'il est l'autre moitié d'un duo.
 - **La fusion vit dans le message de celui qui complète, sous les protections de CE message.** Flouté, il montre la fusion sous son flou ; éphémère, la fusion part avec lui et la première moitié revient seule.
 
-Conséquence assumée : **deux lecteurs de la même conversation peuvent lire deux fusions différentes.** Alice envoie une moitié floutée, Bob la complète. Carol, qui n'a pas levé le flou, voit le sticker de Bob seul et le complète à son tour : elle lit sa fusion avec Bob, quand Alice lit la sienne. Si Carol lève ensuite le flou, elle lit la fusion d'Alice et de Bob, et son propre sticker redevient une moitié seule. Ce qui reste visible sans lever le voile : un complément part en réponse à sa moitié, donc sa citation désigne le message voilé.
+Conséquence assumée : **deux lecteurs de la même conversation peuvent lire deux fusions différentes.** Le chemin ordinaire y mène rarement, parce qu'une réponse à un message flouté est floutée à son tour (la contagion, #8557) : Alice envoie une moitié floutée, Bob lève le flou et la complète depuis la feuille, son complément part en réponse et arrive donc flouté. Carol, qui n'a rien levé, voit deux voiles, et sa feuille ne propose rien. Les lectures divergent dans trois cas :
+
+- Carol lève le flou de Bob sans lever celui d'Alice. Le sticker de Bob est alors, pour elle, une moitié seule : la feuille le propose, et si elle le complète elle lit sa fusion avec Bob, quand Alice lit la sienne. Si Carol lève ensuite le flou d'Alice, elle lit la fusion d'Alice et de Bob, et son propre sticker redevient une moitié seule.
+- Bob pose son complément juste dessous **sans répondre**, donc sans contagion : son sticker est en clair, et seul pour qui n'a pas levé le flou d'Alice.
+- La moitié est à vue unique, qui ne se transmet pas à la réponse : son complément reste en clair, et seul pour tout le monde, puisqu'une vue unique ne se réunit pas.
+
+Ce qui reste visible sans lever le voile : un complément part en réponse à sa moitié, donc sa citation désigne le message voilé. Et celui qui complète un sticker déjà pris chez les autres leur montre qu'il n'a pas levé le voile, puisque son sticker reste seul chez eux.
 
 | la moitié | ouverte par ce lecteur |
 |---|---|

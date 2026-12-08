@@ -424,6 +424,112 @@ final class StickerFusionPlacementTests: XCTestCase {
         XCTAssertEqual(behindTheVeil.absorbedServerIds, withoutAnyHalf.absorbedServerIds)
     }
 
+    /// L'état que la production fabrique : une réponse à un message flouté part floutée (la contagion, #8557).
+    /// La moitié floutée d'Alice, le complément de Bob flouté lui aussi, puis une autre première moitié, de Carol.
+    private static func veiledHalfThenItsContaminatedComplementThenAnother() -> [MessageRecord] {
+        let blurred = MessageEffectFlags.blurred.rawValue
+        return [
+            record("m1", sender: "alice", template: calin.a, serverId: "s1", effectFlags: blurred),
+            record("m2", sender: "bob", template: calin.b, serverId: "s2", replyTo: "s1", effectFlags: blurred),
+            record("m3", sender: "carol", template: calin.a, serverId: "s3"),
+        ]
+    }
+
+    func test_place_aContaminatedComplement_withNothingLifted_leavesTheWindowUntouched() {
+        let records = Self.veiledHalfThenItsContaminatedComplementThenAnother()
+
+        let placement = place(records, openings: Self.reader("dave"))
+
+        XCTAssertTrue(placement.fusions.isEmpty, "deux voiles : ni l'un ni l'autre n'est une moitié pour ce lecteur")
+        XCTAssertEqual(placement.displayed.map(\.localId), ["m1", "m2", "m3"])
+        XCTAssertTrue(placement.absorbedServerIds.isEmpty)
+    }
+
+    func test_place_aContaminatedComplement_liftedAlone_joinsTheNextHalf_andKeepsItsRow() {
+        let records = Self.veiledHalfThenItsContaminatedComplementThenAnother()
+
+        let placement = place(records, openings: Self.reader("dave", revealed: ["s2"]))
+
+        XCTAssertEqual(placement.fusions.keys.sorted(), ["m3"], "le flou d'Alice n'est pas levé : Bob est seul, Carol le rejoint")
+        XCTAssertEqual(placement.fusions["m3"]?.partnerLocalId, "m2")
+        XCTAssertEqual(placement.displayed.map(\.localId), ["m1", "m2", "m3"], "flouté, le sticker de Bob garde sa ligne")
+        XCTAssertTrue(placement.absorbedServerIds.isEmpty)
+    }
+
+    func test_place_aContaminatedComplement_withBothLifted_completesTheFirstHalf() {
+        let records = Self.veiledHalfThenItsContaminatedComplementThenAnother()
+
+        let placement = place(records, openings: Self.reader("dave", revealed: ["s1", "s2"]))
+
+        XCTAssertEqual(placement.fusions.keys.sorted(), ["m2"])
+        XCTAssertEqual(placement.fusions["m2"]?.partnerLocalId, "m1")
+        XCTAssertEqual(placement.displayed.map(\.localId), ["m1", "m2", "m3"])
+        XCTAssertTrue(placement.absorbedServerIds.isEmpty)
+    }
+
+    func test_place_aVeiledHalf_wherever_itStands_behavesLikeAnOrdinaryStickerUnderTheSameVeil() {
+        let blurred = MessageEffectFlags.blurred.rawValue
+        let ordinary = "cat.fait-main.jeune-tkt"
+        let windows: [(label: String, veiledAt: Int, records: [MessageRecord])] = [
+            ("la plus ancienne, citée", 0, [
+                Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "s1", effectFlags: blurred),
+                Self.record("m2", sender: "bob", template: Self.calin.b, serverId: "s2", replyTo: "s1"),
+                Self.record("m3", sender: "carol", template: Self.calin.a, serverId: "s3"),
+            ]),
+            ("la plus ancienne, complétée juste dessous sans réponse", 0, [
+                Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "s1", effectFlags: blurred),
+                Self.record("m2", sender: "bob", template: Self.calin.b, serverId: "s2"),
+            ]),
+            ("celle qui complète, juste dessous", 1, [
+                Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "s1"),
+                Self.record("m2", sender: "bob", template: Self.calin.b, serverId: "s2", effectFlags: blurred),
+                Self.record("m3", sender: "carol", template: Self.calin.b, serverId: "s3", replyTo: "s1"),
+            ]),
+            ("celle qui complète, en réponse", 1, [
+                Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "s1"),
+                Self.record("m2", sender: "bob", template: Self.calin.b, serverId: "s2", replyTo: "s1", effectFlags: blurred),
+            ]),
+        ]
+        for window in windows {
+            let veiled = window.records[window.veiledAt]
+            let stand = Self.record(
+                veiled.localId, sender: veiled.senderId, template: ordinary, serverId: veiled.serverId,
+                replyTo: veiled.replyToId, effectFlags: blurred)
+            let withoutTheHalf = window.records.enumerated().map { $0.offset == window.veiledAt ? stand : $0.element }
+
+            let behindTheVeil = place(window.records, openings: Self.reader("dave"))
+            let ordinaryWindow = place(withoutTheHalf, openings: Self.reader("dave"))
+
+            XCTAssertEqual(behindTheVeil.fusions, ordinaryWindow.fusions, window.label)
+            XCTAssertEqual(behindTheVeil.displayed.map(\.localId), ordinaryWindow.displayed.map(\.localId), window.label)
+            XCTAssertEqual(behindTheVeil.absorbedServerIds, ordinaryWindow.absorbedServerIds, window.label)
+        }
+    }
+
+    func test_place_aHalfWhosePiecesCannotBeRead_isNeverPlayedForTwo() {
+        let records = [
+            Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "s1", attachmentsJson: "pas du json"),
+            Self.record("m2", sender: "bob", template: Self.calin.b, serverId: "s2"),
+        ]
+
+        let placement = place(records, openings: Self.reader("alice", revealed: ["s1", "m1"]))
+
+        XCTAssertTrue(StickerHalfOpenings.Half(record: records[0]).holdsViewOnce, "on ne peut pas dire qu'aucune pièce n'est protégée")
+        XCTAssertTrue(records[0].keepsItsRowWhenFused)
+        XCTAssertTrue(placement.fusions.isEmpty)
+        XCTAssertEqual(placement.displayed.map(\.localId), ["m1", "m2"])
+    }
+
+    func test_declaredProtections_withoutPieces_orWithNone_readsTheMessageAlone() {
+        let withoutPieces = Self.record("m1", sender: "alice", template: Self.calin.a)
+        let withEmptyPieces = Self.record("m1", sender: "alice", template: Self.calin.a, attachmentsJson: "")
+        let withNoPiece = Self.record("m1", sender: "alice", template: Self.calin.a, attachmentsJson: "[]")
+
+        XCTAssertTrue(withoutPieces.declaredProtections.isEmpty)
+        XCTAssertTrue(withEmptyPieces.declaredProtections.isEmpty)
+        XCTAssertTrue(withNoPiece.declaredProtections.isEmpty)
+    }
+
     func test_halfOfARecord_readsWhatTheOpeningsRuleNeeds() {
         let plain = StickerHalfOpenings.Half(record: Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "s1"))
         let pending = StickerHalfOpenings.Half(record: Self.record("m1", sender: "alice", template: Self.calin.a))
