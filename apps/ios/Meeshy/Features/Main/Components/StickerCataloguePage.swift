@@ -288,7 +288,7 @@ private struct StickerCatalogueCell: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityHint(playsInPair ? StickerCatalogueCopy.playsInPair : "")
+        .accessibilityValue(playsInPair ? StickerCatalogueCopy.playsInPair : "")
         .accessibilityIdentifier(StickerAccessibilityID.catalogue(entry.id))
     }
 
@@ -379,7 +379,7 @@ enum StickerCatalogueCopy {
         String(localized: "sticker.catalogue.stage.archive", defaultValue: "archives", bundle: .main)
     }
     static var playsInPair: String {
-        String(localized: "sticker.catalogue.duo.hint", defaultValue: "Se complète à deux", bundle: .main)
+        String(localized: "sticker.catalogue.duo.sign", defaultValue: "Se complète à deux", bundle: .main)
     }
     static var noResult: String {
         String(localized: "sticker.catalogue.noResult",

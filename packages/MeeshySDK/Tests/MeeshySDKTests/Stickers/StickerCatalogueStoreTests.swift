@@ -157,7 +157,11 @@ struct StickerCatalogueStoreTests {
         let aged = try #require(await store.catalogue(languages: ["fr"]))
         #expect(aged.core.stickers.count == 2)
 
-        try await Self.eventually { await server.count(of: "core") == 2 && server.count(of: "fr") == 2 }
+        try await Self.eventually {
+            let core = await server.count(of: "core")
+            let french = await server.count(of: "fr")
+            return core == 2 && french == 2
+        }
         try await Self.eventually { await store.catalogue(languages: ["fr"])?.core.stickers.count == 3 }
     }
 
