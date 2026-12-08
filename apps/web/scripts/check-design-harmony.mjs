@@ -81,6 +81,10 @@ export const EXEMPT_PATHS = [
     reason: "la composition d'un enregistrement vidéo, peinte en canvas pour le fichier exporté : hors du DOM, où un jeton CSS n'a pas cours",
   },
   {
+    prefix: 'lib/stickers/compose-sticker-paint',
+    reason: "la légende d'un sticker construit à partir d'une réponse, peinte en canvas dans l'image du sticker : une couleur cuite dans le fichier envoyé, hors du DOM, où un jeton CSS n'a pas cours",
+  },
+  {
     prefix: 'lib/calls/call-speaker-color',
     reason: "la couleur d'un locuteur est DÉRIVÉE de son identifiant (palette catégorielle d'iOS) : une identité, jamais un rôle de chrome",
   },

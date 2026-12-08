@@ -208,7 +208,7 @@ export function StickerBuildSheet({
           <StickerVideoWindow src={reply.url} mediaDuration={duration} value={part} onChange={setPart} frames={frames} />
         ) : null}
         <div className="flex gap-2">
-          <button type="button" data-build-save disabled={locked || saved !== null} onClick={onSave} className={`${action} active:opacity-80`} style={{ backgroundColor: 'var(--color-ios-fill, rgba(120,120,128,0.12))', color: 'var(--color-ios-ink)' }}>
+          <button type="button" data-build-save disabled={locked || saved !== null} onClick={onSave} className={`${action} active:opacity-80`} style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)' }}>
             {saved === null ? t('message.sticker.build.save') : t('message.sticker.build.saved')}
           </button>
           <button
@@ -218,12 +218,12 @@ export function StickerBuildSheet({
             disabled={locked}
             onClick={onFavorite}
             className={`${action} active:opacity-80`}
-            style={{ backgroundColor: 'var(--color-ios-fill, rgba(120,120,128,0.12))', color: 'var(--color-ios-ink)' }}
+            style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)' }}
           >
             {favorite ? t('message.sticker.build.unfavorite') : t('message.sticker.build.favorite')}
           </button>
           {send === null ? null : (
-            <button type="button" data-build-send disabled={locked} onClick={onSend(send)} className={`${action} active:opacity-80`} style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))', color: 'white' }}>
+            <button type="button" data-build-send disabled={locked} onClick={onSend(send)} className={`${action} active:opacity-80`} style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))', color: 'var(--color-ios-on-brand)' }}>
               {t('message.sticker.build.send')}
             </button>
           )}
