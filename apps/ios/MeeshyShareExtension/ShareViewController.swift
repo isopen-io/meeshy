@@ -189,7 +189,7 @@ final class ShareViewController: UIViewController {
     /// La feuille est partie : la confirmation se pose sur la vue de
     /// l'extension, le temps de la lire, avant de rendre la main.
     private func confirmSaved() async {
-        let title = String(localized: "media.save.done.photos", defaultValue: "Enregistré dans Photos", bundle: .meeshyShare)
+        let title = ShareSheetCopy.savedToPhotos
         let label = PaddedLabel()
         label.text = title
         label.font = .preferredFont(forTextStyle: .headline)

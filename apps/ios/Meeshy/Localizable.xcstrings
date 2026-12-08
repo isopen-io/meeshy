@@ -1848,53 +1848,6 @@
         }
       }
     },
-    "composer.files.rowHint": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Joint ce fichier au message"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attaches this file to the message"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adjunta este archivo al mensaje"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hängt diese Datei an die Nachricht an"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allega questo file al messaggio"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anexa este arquivo à mensagem"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يُرفق هذا الملف بالرسالة"
-          }
-        }
-      }
-    },
     "composer.files.emptyType": {
       "extractionState": "manual",
       "localizations": {
@@ -3019,53 +2972,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ainda sem amigos no Meeshy"
-          }
-        }
-      }
-    },
-    "composer.contacts.friendHint": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يرفق بطاقة Meeshy الخاصة به"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hängt die Meeshy-Karte an"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attaches their Meeshy card"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adjunta su tarjeta de Meeshy"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Joint sa carte Meeshy"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allega la sua scheda Meeshy"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anexa o cartão Meeshy"
           }
         }
       }
@@ -7206,53 +7112,6 @@
         }
       }
     },
-    "composer.a11y.panelHandleDetentsHint": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اسحب لأعلى أو لأسفل لتكبير اللوحة أو تصغيرها"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach oben oder unten wischen, um das Feld zu vergrößern oder zu verkleinern"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Swipe up or down to enlarge or shrink the panel"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desliza hacia arriba o abajo para ampliar o reducir el panel"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Balayer vers le haut ou le bas pour agrandir ou réduire le panneau"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scorri in alto o in basso per ingrandire o ridurre il pannello"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deslize para cima ou para baixo para ampliar ou reduzir o painel"
-          }
-        }
-      }
-    },
     "composer.panel.detent.compact": {
       "extractionState": "manual",
       "localizations": {
@@ -7582,49 +7441,49 @@
         }
       }
     },
-    "composer.contacts.rowHint": {
+    "composer.panel.attachHint": {
       "extractionState": "manual",
       "localizations": {
-        "ar": {
+        "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "يرفق بطاقة جهة الاتصال هذه"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hängt die Karte dieses Kontakts an"
+            "value": "Le joint au message"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Attaches this contact’s card"
+            "value": "Attaches it to the message"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adjunta la tarjeta de este contacto"
+            "value": "Lo adjunta al mensaje"
           }
         },
-        "fr": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Joint la carte de ce contact"
+            "value": "Hängt es an die Nachricht an"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allega la scheda di questo contatto"
+            "value": "Lo allega al messaggio"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anexa o cartão deste contato"
+            "value": "Lo anexa à mensagem"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يرفقه بالرسالة"
           }
         }
       }

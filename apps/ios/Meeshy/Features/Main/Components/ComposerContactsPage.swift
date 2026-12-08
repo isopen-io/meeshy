@@ -399,7 +399,7 @@ private struct ComposerFriendRowView: View, Equatable {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint(String(localized: "composer.contacts.friendHint", defaultValue: "Joint sa carte Meeshy", bundle: .main))
+        .accessibilityHint(String(localized: "composer.panel.attachHint", defaultValue: "Le joint au message", bundle: .main))
     }
 }
 
@@ -436,7 +436,7 @@ private struct ComposerContactRowView: View, Equatable {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: MeeshySpacing.md) {
-                MeeshyAvatar(name: row.name, context: .userListItem, accentColor: DynamicColorGenerator.colorForName(row.name))
+                MeeshyAvatar(name: row.name, context: .userListItem, accentColor: DynamicColorGenerator.colorForName(row.name), avatarURL: nil)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.name)
@@ -459,7 +459,7 @@ private struct ComposerContactRowView: View, Equatable {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint(String(localized: "composer.contacts.rowHint", defaultValue: "Joint la carte de ce contact", bundle: .main))
+        .accessibilityHint(String(localized: "composer.panel.attachHint", defaultValue: "Le joint au message", bundle: .main))
     }
 }
 

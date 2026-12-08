@@ -259,19 +259,19 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertTrue(bar.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
     }
 
-    /// L'envoi part au toucher : l'envoi optimiste n'attend plus 200 ms la fin
-    /// d'un rebond que personne ne voyait (parité avec `composer.tsx`).
-    func test_sendButton_sendsAtTouch_withoutWaitingForABounce() throws {
+    /// L'envoi part au toucher de Retour : la barre n'a plus de bouton d'envoi
+    /// (décision porteur 10, `af6c2cb638`) et l'envoi optimiste n'attend aucun
+    /// rebond (parité avec `composer.tsx`).
+    func test_returnKey_sendsAtTouch_withoutWaitingForABounce() throws {
         let send = try source(Self.components + "UniversalComposerBar+Send.swift")
-        guard let start = send.range(of: "var sendButton: some View {"),
-              let label = send.range(of: "} label: {", range: start.upperBound..<send.endIndex) else {
-            return XCTFail("sendButton introuvable")
-        }
-        let action = String(send[start.upperBound..<label.lowerBound])
+        let field = try source(Self.components + "UniversalComposerBar+Recording.swift")
+        XCTAssertFalse(send.contains("var sendButton: some View {"), "la barre ne porte plus de bouton d'envoi")
+        XCTAssertTrue(field.contains(".submitLabel(.send)"), "la touche Retour dit « Envoyer »")
+        guard let submit = field.range(of: ".onSubmit {") else { return XCTFail("onSubmit introuvable") }
+        let action = String(field[submit.upperBound...].prefix(120))
         XCTAssertTrue(action.contains("handleSend()"))
         XCTAssertFalse(action.contains("asyncAfter"), "l'envoi ne part plus après un délai d'animation")
         XCTAssertFalse(send.contains("sendBounce"))
-        XCTAssertTrue(send.contains(".frame(width: 44, height: 44)"), "le disque d'envoi garde ses 44 pt")
     }
 
     func test_foldChevron_isKitGlass_answeringThePress() throws {

@@ -33,7 +33,6 @@ struct ComposerPanelGrabHandle: View {
             .accessibilityElement()
             .accessibilityLabel(String(localized: "composer.a11y.panelHandle", defaultValue: "Poignée du panneau", bundle: .main))
             .accessibilityValue(Self.spokenDetent(detent))
-            .accessibilityHint(String(localized: "composer.a11y.panelHandleDetentsHint", defaultValue: "Balayer vers le haut ou le bas pour agrandir ou réduire le panneau", bundle: .main))
             // VoiceOver ne peut pas produire le glissé : il monte et descend d'une détente.
             .accessibilityAdjustableAction { direction in
                 switch direction {
