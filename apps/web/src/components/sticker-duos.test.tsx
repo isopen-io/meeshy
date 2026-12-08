@@ -12,6 +12,7 @@ import type { Message } from '@/lib/api/types';
 import type { PlacedMessage } from '@/lib/grouping';
 import { loadStickerCatalogue } from '@/lib/stickers/catalogue';
 import { publishAwaitedStickerTemplatesForTests, useAwaitedStickerTemplates, useThreadStickerDuos } from '@/lib/stickers/use-sticker-duos';
+import { forgetRevealedOnceForTests, noteRevealedOnce } from '@/lib/reading-mode/revealed-once';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { catalogueFetch, catalogueFileFetch } from '@/test-support/sticker-catalogue-files';
@@ -48,6 +49,7 @@ afterEach(() => {
   appQueryClient.clear();
   resetFixtureStickersForTests();
   resetStickerCatalogueForTests();
+  forgetRevealedOnceForTests();
   publishAwaitedStickerTemplatesForTests(null);
   globalThis.fetch = realFetch;
 });
@@ -143,6 +145,24 @@ describe('le fil range ses rangées avec les stickers à deux', () => {
     expect(seen.awaited).toEqual({ messageId: 'm3', templateIds: ['cat.animes.duo-lune-b'] });
     mounter.unmountAll();
     expect(await readAwaited()).toBeNull();
+  });
+
+  test('une moitié floutée fusionne dès que le lecteur l’a révélée une fois, et le reste après le retour du flou (#22944)', async () => {
+    const seen: { placed: readonly PlacedMessage[] } = { placed: [] };
+    function Probe({ messages }: { readonly messages: readonly Message[] }) {
+      seen.placed = useThreadStickerDuos({ messages, interfaceLanguage: 'fr', readerLanguage: 'en', viewerId: 'u-carol', load }).placed;
+      return null;
+    }
+    const a = half('m1', 'u-alice', 'cat.animes.duo-calin-a', { isBlurred: true });
+    const b = half('m2', 'u-bob', 'cat.animes.duo-calin-b', { replyToId: 'm1' });
+    await mounter.mount(<Probe messages={[a, b]} />);
+    for (let i = 0; i < 20; i += 1) await act(settle);
+    expect(seen.placed.map((row) => row.message.id)).toEqual(['m1', 'm2']);
+
+    await act(() => noteRevealedOnce('m1'));
+    for (let i = 0; i < 50 && seen.placed[0]?.fusion === undefined; i += 1) await act(settle);
+    expect(seen.placed.map((row) => row.message.id)).toEqual(['m2']);
+    expect(seen.placed[0]?.fusion?.title).toBe('Hug for two');
   });
 });
 

@@ -90,20 +90,52 @@ describe('deux moitiés envoyées par deux personnes', () => {
     expect(thread.fusions.size).toBe(0);
   });
 
-  const protections: readonly (readonly [string, Partial<Message>])[] = [
-    ['à vue unique', { isViewOnce: true }],
-    ['flouté', { isBlurred: true }],
-    ['éphémère', { ephemeralDuration: 30 }],
-    ['qui expire', { expiresAt: new Date('2026-12-09T00:00:00.000Z') }],
-    ['supprimé', { deletedAt: new Date('2026-12-08T09:30:00.000Z') }],
-  ];
-  protections.forEach(([label, protection]) => test(`une moitié ${label} ne s’apparie jamais`, () => {
+  const NOW = new Date('2026-12-08T10:00:00.000Z').getTime();
+  const nothingRevealed = { now: NOW, revealedOnce: new Set<string>() };
+  const halves = (protection: Partial<Message>) => {
     const a = sticker('m1', 'u-alice', 'cat.animes.duo-calin-a', protection);
-    const b = sticker('m2', 'u-bob', 'cat.animes.duo-calin-b');
-    const thread = stickerDuoThread([a, b], index, 'en');
-    expect(thread.visible).toHaveLength(2);
-    expect(thread.fusions.size).toBe(0);
-  }));
+    const b = sticker('m2', 'u-bob', 'cat.animes.duo-calin-b', { replyToId: 'm1', replyTo: a });
+    return [a, b];
+  };
+  const fusedFor = (messages: readonly Message[], viewerId: string, openings = nothingRevealed) => {
+    const thread = stickerDuoThread(messages, index, 'en', viewerId, openings);
+    return { visible: thread.visible.map((m) => m.id), fused: thread.fusions.has('m2') };
+  };
+
+  test('une moitié à vue unique pas encore ouverte reste à sa place, et le complément reste une moitié', () => {
+    expect(fusedFor(halves({ isViewOnce: true }), 'u-carol')).toEqual({ visible: ['m1', 'm2'], fused: false });
+  });
+
+  test('ouverte après l’envoi du complément, la moitié à vue unique fusionne', () => {
+    expect(fusedFor(halves({ isViewOnce: true, viewOnceCount: 1 }), 'u-carol')).toEqual({ visible: ['m2'], fused: true });
+  });
+
+  test('une moitié floutée ne fusionne qu’une fois révélée par le lecteur', () => {
+    const messages = halves({ isBlurred: true });
+    expect(fusedFor(messages, 'u-carol')).toEqual({ visible: ['m1', 'm2'], fused: false });
+    expect(fusedFor(messages, 'u-carol', { now: NOW, revealedOnce: new Set(['m1']) })).toEqual({ visible: ['m2'], fused: true });
+  });
+
+  test('une moitié éphémère encore vivante fusionne ; échue, elle ne fusionne plus', () => {
+    const messages = halves({ ephemeralDuration: 30, expiresAt: new Date(NOW + 30_000) });
+    expect(fusedFor(messages, 'u-carol').fused).toBe(true);
+    expect(fusedFor(messages, 'u-carol', { now: NOW + 60_000, revealedOnce: new Set() })).toEqual({ visible: ['m1', 'm2'], fused: false });
+  });
+
+  test('l’auteur de la moitié protégée l’a toujours vue : la fusion lui apparaît', () => {
+    expect(fusedFor(halves({ isViewOnce: true }), 'u-alice').fused).toBe(true);
+  });
+
+  test('un complément protégé suit ses propres termes : pas de fusion tant que le lecteur ne l’a pas ouvert', () => {
+    const a = sticker('m1', 'u-alice', 'cat.animes.duo-calin-a');
+    const b = sticker('m2', 'u-bob', 'cat.animes.duo-calin-b', { replyToId: 'm1', replyTo: a, isBlurred: true });
+    expect(fusedFor([a, b], 'u-carol')).toEqual({ visible: ['m1', 'm2'], fused: false });
+    expect(fusedFor([a, b], 'u-carol', { now: NOW, revealedOnce: new Set(['m2']) }).fused).toBe(true);
+  });
+
+  test('une moitié supprimée ne fusionne jamais, même chez son auteur', () => {
+    expect(fusedFor(halves({ deletedAt: new Date(NOW - 1000) }), 'u-alice')).toEqual({ visible: ['m1', 'm2'], fused: false });
+  });
 
   test('sans catalogue chargé, le fil reste tel quel', () => {
     const messages = [sticker('m1', 'u-alice', 'cat.animes.duo-calin-a'), sticker('m2', 'u-bob', 'cat.animes.duo-calin-b')];
@@ -121,6 +153,13 @@ describe('une moitié qui attend sa complémentaire', () => {
     expect(thread.awaited).toEqual({ messageId: 'm1', templateIds: ['cat.animes.duo-lune-b'] });
     expect(stickerReplyTargetOf(thread.awaited, { templateId: 'cat.animes.duo-lune-b' })).toBe('m1');
     expect(stickerReplyTargetOf(thread.awaited, { templateId: 'cat.animes.calin' })).toBeNull();
+  });
+
+  test('une moitié à vue unique pas encore ouverte ne fait rien proposer : la proposition révélerait ce qu’elle cache', () => {
+    const messages = [text('m0', 'u-bob'), sticker('m1', 'u-alice', 'cat.animes.duo-lune-a', { isViewOnce: true })];
+    expect(stickerDuoThread(messages, index, 'en', 'u-bob').awaited).toBeNull();
+    const opened = [text('m0', 'u-bob'), sticker('m1', 'u-alice', 'cat.animes.duo-lune-a', { isViewOnce: true, viewOnceCount: 1 })];
+    expect(stickerDuoThread(opened, index, 'en', 'u-bob').awaited?.messageId).toBe('m1');
   });
 
   test('sa propre moitié n’attend rien de soi', () => {
