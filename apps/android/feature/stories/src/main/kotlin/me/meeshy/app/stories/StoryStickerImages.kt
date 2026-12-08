@@ -16,9 +16,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.StickerDisplayRank
+import me.meeshy.sdk.model.sticker.MeeInstantCatalog
+import me.meeshy.sdk.model.sticker.MeeSlot
 import me.meeshy.sdk.sticker.StickerLibraryItem
 import me.meeshy.sdk.sticker.StickerLibraryStore
 import me.meeshy.sdk.sticker.SubjectLifting
+import me.meeshy.ui.sticker.MeeInstantStill
 import me.meeshy.ui.sticker.MeeStickerStill
 
 /** Ce que rend un détourage : le sticker gardé dans Mes stickers, ou la raison pour laquelle il n'y a rien. */
@@ -29,9 +32,9 @@ internal sealed interface StickerLiftOutcome {
 }
 
 /**
- * Les octets des stickers IMAGE (#13847) : l'image fixe de Mee, un sticker de pack servi, une vignette de Mes stickers,
- * le presse-papiers et le détourage d'une photo. Tout passe par un PNG ; rien ne tourne sur le fil principal. Les
- * décisions (quoi poser) sont dans [StickerChoiceRoute] ; ici, seulement des octets.
+ * Les octets des stickers IMAGE (#13847) : l'image fixe de Mee ou d'un Instant, un sticker de pack servi, une vignette de
+ * Mes stickers, le presse-papiers et le détourage d'une photo. Tout passe par un PNG ; rien ne tourne sur le fil principal.
+ * Les décisions (quoi poser) sont dans [StickerChoiceRoute] ; ici, seulement des octets.
  */
 internal class StoryStickerImages(
     private val context: Context,
@@ -44,6 +47,18 @@ internal class StoryStickerImages(
             runCatching { file.parentFile?.mkdirs(); file.writeBytes(png) }
         }
         bytes?.let { png -> StickerImagePose(PROVIDER_MEE, emoji, Uri.fromFile(file).toString()) { item(png) } }
+    }
+
+    /**
+     * L'image fixe d'un Instant de Mee et ses mots (#22970, iOS `SceneStickerPose` `.instant`), posée comme celle d'un Mee ;
+     * `null` pour un Instant inconnu ou un film illisible. L'aperçu est rangé par Instant et par mots : le cache reste borné.
+     */
+    suspend fun instantPose(instantId: String, slots: Map<String, String>): StickerImagePose? = withContext(Dispatchers.IO) {
+        val instant = MeeInstantCatalog.byId(instantId) ?: return@withContext null
+        val png = MeeInstantStill.png(context, instant, MeeSlot.slots(slots)) ?: return@withContext null
+        val file = File(File(context.cacheDir, PREVIEW_DIRECTORY), "instant-${instant.id}-${Integer.toHexString(slots.hashCode())}.png")
+        runCatching { file.parentFile?.mkdirs(); file.writeBytes(png) }
+        StickerImagePose(PROVIDER_MEE, instant.emoji, Uri.fromFile(file).toString()) { item(png) }
     }
 
     fun packPose(url: String, emoji: String): StickerImagePose =
