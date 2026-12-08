@@ -171,7 +171,7 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // colonne montent les briques du chrome plein écran de MeeshyUI
         // (`FullscreenCloseButton`, `FullscreenMoreMenu`, `FullscreenActionButton`),
         // qui portent LEURS glyphes figés dans leur disque.
-        "Features/Main/Views/ConversationMediaGalleryView+Pages.swift",
+        "Features/Main/Views/ConversationMediaGalleryView+PagesVideo.swift",
         // #9736 — RELOCALISATION pure : la tuile d'une pièce en attente quitte
         // `ConversationView+ComposerAttachments.swift` pour le composant que
         // le message et les commentaires montent ensemble. Ses glyphes figés

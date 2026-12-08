@@ -419,6 +419,7 @@ final class CaptureShieldCoverageGuardTests: XCTestCase {
         ("Focal/Row/FocalQuotedReplyView.swift", "quotedBody.captureShield(reference.quotedCapture(quotedMessage:nil).shieldsCapture(surfaceAnnounces:announcesCapture))"),
         ("Main/Views/ConversationView+MediaGallery.swift", ".captureShieldScope(captureScope)"),
         ("Main/Views/ConversationMediaGalleryView+Pages.swift", "pageBody.captureShield(captureScope.shields(attachment.id))"),
+        ("Main/Views/ConversationMediaGalleryView+PagesVideo.swift", "pageBody.captureShield(captureScope.shields(attachment.id))"),
         ("Main/Components/MediaHub/ConversationMediaHubView.swift", ".captureShieldScope(MessageExitOffer.captureShieldScope("),
         ("Main/Components/MessageMoreSheet.swift", ".captureShield(message.exitOffer.capture.shieldsCapture())"),
         ("Main/Components/ConversationInfoSheet+Pinned.swift", ".captureShield(msg.exitOffer.capture.shieldsCapture())"),
@@ -532,6 +533,7 @@ final class CaptureShieldCoverageGuardTests: XCTestCase {
         "Main/Views/ThemedMessageBubble.swift", "Focal/Row/FocalRow.swift",
         "Main/Views/Bubble/BubbleQuotedReply.swift", "Focal/Row/FocalQuotedReplyView.swift",
         "Main/Views/ConversationView+MediaGallery.swift", "Main/Views/ConversationMediaGalleryView+Pages.swift",
+        "Main/Views/ConversationMediaGalleryView+PagesVideo.swift",
     ]
 
     /// **Les surfaces qui RESTENT NOIRES, chacune nommée par la décision iOS**
