@@ -83,7 +83,9 @@ function paintCaption(ctx: CanvasRenderingContext2D, plan: StickerCompositionPla
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineWidth = size * 0.18;
+  // harmony-exempt: encre du sticker peinte en canvas dans le fichier exporté, hors du DOM
   ctx.strokeStyle = '#111827';
+  // harmony-exempt: encre du sticker peinte en canvas dans le fichier exporté, hors du DOM
   ctx.fillStyle = '#FFFFFF';
   const lines = captionLines(text, caption.maxLines, (line) => ctx.measureText(line).width <= width);
   const top = caption.y * side + (caption.height * side - lines.length * lineHeight) / 2;

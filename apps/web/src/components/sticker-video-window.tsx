@@ -98,13 +98,13 @@ export function StickerVideoWindow({
         aria-label={translate(language, 'sticker.window.preview')}
         onTimeUpdate={loopWithin}
         onEnded={loopWithin}
-        className="mx-auto aspect-square w-40 rounded-ios-lg object-cover"
+        className="mx-auto aspect-square w-40 rounded-card object-cover"
         style={{ backgroundColor: 'var(--color-ios-card)' }}
       />
       <div
         ref={strip}
         data-window-strip
-        className="relative h-12 touch-none select-none overflow-hidden rounded-ios-md"
+        className="relative h-12 touch-none select-none overflow-hidden rounded-field"
         style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 8%, transparent)' }}
         onPointerMove={move}
         onPointerUp={end}
@@ -126,12 +126,12 @@ export function StickerVideoWindow({
           aria-valuetext={translate(language, 'sticker.window.range', { start: seconds.format(value.start), end: seconds.format(value.end) })}
           onPointerDown={begin('start')}
           onKeyDown={keyed('start')}
-          className="absolute inset-y-0 cursor-grab rounded-ios-md focus-visible:outline-2 active:cursor-grabbing"
+          className="absolute inset-y-0 cursor-grab rounded-field focus-visible:outline-2 active:cursor-grabbing"
           style={{
             insetInlineStart: percent(value.start, mediaDuration),
             width: percent(length, mediaDuration),
             border: '3px solid var(--accent, var(--color-ios-brand))',
-            boxShadow: '0 0 0 9999px color-mix(in srgb, black 45%, transparent)',
+            boxShadow: '0 0 0 9999px var(--color-scrim)',
           }}
         >
           <div
