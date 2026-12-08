@@ -146,7 +146,7 @@ export function StickerSheet({
           </button>
         ) : null}
         {copyLink !== null ? (
-          <button type="button" data-sticker-copy disabled={busy} onClick={() => void copy()} className="min-h-11 rounded-full px-5 text-body font-semibold" style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }}>
+          <button type="button" data-sticker-copy disabled={busy} onClick={() => void copy()} className="min-h-11 rounded-full px-5 text-body font-semibold active:opacity-80" style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }}>
             {t('message.sticker.copy')}
           </button>
         ) : null}

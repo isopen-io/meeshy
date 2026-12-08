@@ -33,7 +33,7 @@ type Filter = { readonly pack: string; readonly mood: StickerMood | typeof ALL }
 
 const MOOD_CHIPS: readonly Filter['mood'][] = [ALL, ...STICKER_MOODS];
 
-const CHIP = 'shrink-0 rounded-chip px-3 text-caption font-semibold';
+const CHIP_PRESS = 'shrink-0 rounded-chip px-3 text-caption font-semibold active:opacity-80';
 const chipStyle = (selected: boolean) => ({
   minHeight: 36,
   color: selected ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)',
@@ -111,7 +111,7 @@ export function CatalogueStickerPanel({
         <p className="text-body" style={{ color: 'var(--color-ios-ink-2)' }} role="status">
           {t('stickerPacks.catalogue.error')}
         </p>
-        <button type="button" className="min-h-11 px-4 text-body" style={{ color: 'var(--accent)' }} onClick={() => setAttempt((n) => n + 1)}>
+        <button type="button" className="min-h-11 px-4 text-body active:opacity-80" style={{ color: 'var(--accent)' }} onClick={() => setAttempt((n) => n + 1)}>
           {t('stickerPacks.catalogue.retry')}
         </button>
       </div>
@@ -173,7 +173,7 @@ export function CatalogueStickerPanel({
               const name = slug === ALL ? t('stickerPacks.catalogue.all') : (doc?.packs[slug]?.name ?? slug);
               const label = stage === 'apercu' ? `${name} · ${t('stickerPacks.catalogue.stage.apercu')}` : stage === 'archive' ? `${name} · ${t('stickerPacks.catalogue.stage.archive')}` : name;
               return (
-                <button key={slug} type="button" data-catalogue-pack={slug} aria-pressed={filter.pack === slug} className={CHIP} style={chipStyle(filter.pack === slug)} onClick={() => choose({ pack: slug })}>
+                <button key={slug} type="button" data-catalogue-pack={slug} aria-pressed={filter.pack === slug} className={CHIP_PRESS} style={chipStyle(filter.pack === slug)} onClick={() => choose({ pack: slug })}>
                   {label}
                 </button>
               );
@@ -186,7 +186,7 @@ export function CatalogueStickerPanel({
                 type="button"
                 data-catalogue-mood={mood}
                 aria-pressed={filter.mood === mood}
-                className={CHIP}
+                className={CHIP_PRESS}
                 style={chipStyle(filter.mood === mood)}
                 onClick={() => choose({ mood })}
               >
@@ -205,7 +205,7 @@ export function CatalogueStickerPanel({
         grid(listed.slice(0, shown), 'list')
       )}
       {listed.length > shown ? (
-        <button type="button" data-catalogue-more className="min-h-11 rounded-full px-4 text-body" style={{ color: 'var(--accent)' }} onClick={() => setShown((n) => n + PAGE)}>
+        <button type="button" data-catalogue-more className="min-h-11 rounded-full px-4 text-body active:opacity-80" style={{ color: 'var(--accent)' }} onClick={() => setShown((n) => n + PAGE)}>
           {t('stickerPacks.catalogue.more')}
         </button>
       ) : null}
@@ -240,7 +240,7 @@ function CatalogueCell({
         title={`${title} · ${moodLabel}`}
         disabled={busy}
         onClick={onPick}
-        className="block aspect-square w-full rounded-xl p-1"
+        className="block aspect-square w-full rounded-xl p-1 active:scale-95"
         style={{ backgroundColor: 'var(--color-ios-card)' }}
       >
         {asset !== null ? (
