@@ -20,6 +20,8 @@ export const CATALOGUE_STICKER_SIDE = 512;
 export type CatalogueFileDeps = {
   readonly fetchText?: (path: string) => Promise<string>;
   readonly rasterize?: RasterizeSvg;
+  /** Les langues de l'EXPÉDITEUR : l'image jointe pour les anciens clients est écrite dans la sienne (#22995). */
+  readonly languages?: readonly string[];
 };
 
 const fetchText = async (path: string): Promise<string> => {
@@ -52,7 +54,7 @@ export async function stickerFileOfTemplate(
   if (templateId === undefined) return null;
   const rasterize = deps.rasterize ?? rasterizeSvg;
   try {
-    const asset = catalogueAssetOfTemplate(templateId);
+    const asset = catalogueAssetOfTemplate(templateId, deps.languages);
     if (asset !== null) {
       const svg = await (deps.fetchText ?? fetchText)(asset);
       const blob = await rasterize(staticCatalogueSvg(svg), CATALOGUE_STICKER_SIDE);

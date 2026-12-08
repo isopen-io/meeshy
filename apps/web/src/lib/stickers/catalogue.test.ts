@@ -124,3 +124,26 @@ describe('l’image de repli d’un sticker du catalogue', () => {
     expect(await stickerFileOfTemplate({ templateId: 'pack.tiers.x' }, { fetchText, rasterize })).toBeNull();
   });
 });
+
+describe('un sticker écrit se sert dans la langue du lecteur (#22995)', () => {
+  test('la bulle désigne la variante de la première langue du lecteur où le sticker est dessiné', () => {
+    expect(catalogueAssetOfTemplate('cat.moqueurs.mdr-bd', ['de', 'fr'])).toBe('/stickers/catalogue/svg/moqueurs/de/mdr-bd.svg');
+    expect(catalogueAssetOfTemplate('cat.moqueurs.mdr-bd', ['fr', 'de'])).toBe('/stickers/catalogue/svg/moqueurs/mdr-bd.svg');
+    expect(catalogueAssetOfTemplate('cat.moqueurs.mdr-bd')).toBe('/stickers/catalogue/svg/moqueurs/mdr-bd.svg');
+  });
+
+  test('un dessin sans texte, ou un pack écrit dans une seule langue, garde son fichier', () => {
+    expect(catalogueAssetOfTemplate('cat.moqueurs-dessins.yeux-laser', ['de'])).toBe('/stickers/catalogue/svg/moqueurs-dessins/yeux-laser.svg');
+    expect(catalogueAssetOfTemplate('cat.fait-main.jeune-jpp', ['de'])).toBe('/stickers/catalogue/svg/fait-main/jeune-jpp.svg');
+  });
+
+  test('l’image jointe pour les anciens clients est celle de la langue de l’expéditeur', async () => {
+    const asked: string[] = [];
+    const file = await stickerFileOfTemplate(
+      { templateId: 'cat.moqueurs.mdr-bd' },
+      { fetchText: async (path) => (asked.push(path), '<svg viewBox="0 0 10 10"></svg>'), rasterize: async () => new Blob([new Uint8Array(4)], { type: 'image/png' }), languages: ['it'] },
+    );
+    expect(file).not.toBeNull();
+    expect(asked).toEqual(['/stickers/catalogue/svg/moqueurs/it/mdr-bd.svg']);
+  });
+});
