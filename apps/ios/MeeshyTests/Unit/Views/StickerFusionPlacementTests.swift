@@ -4,7 +4,10 @@ import XCTest
 
 /// **#22858 — deux moitiés de sticker réunies tiennent sur une ligne.**
 /// `docs/product/stickers-a-deux.md` : la moitié absorbée quitte le fil, la ligne de l'autre porte le sticker
-/// entier ; une moitié complétée plus loin reste à sa place ; un message supprimé ou protégé reste seul.
+/// entier ; une moitié complétée plus loin reste à sa place ; un message supprimé reste seul.
+///
+/// **#22947 — une moitié protégée fusionne une fois ouverte par le lecteur.** Floutée, dès que le flou a été levé
+/// une fois ; éphémère, tant qu'elle vit ; à vue unique, jamais ici. Avant, chaque moitié reste à sa place.
 @MainActor
 final class StickerFusionPlacementTests: XCTestCase {
 
@@ -31,7 +34,8 @@ final class StickerFusionPlacementTests: XCTestCase {
         replyTo: String? = nil,
         deletedAt: Date? = nil,
         expiresAt: Date? = nil,
-        effectFlags: UInt32 = 0
+        effectFlags: UInt32 = 0,
+        attachmentsJson: String? = nil
     ) -> MessageRecord {
         MessageRecord(
             localId: localId, serverId: serverId,
@@ -53,7 +57,7 @@ final class StickerFusionPlacementTests: XCTestCase {
             deliveredToAllAt: nil, readByAllAt: nil,
             createdAt: t0, sentAt: nil,
             deliveredAt: nil, readAt: nil, updatedAt: t0,
-            attachmentsJson: nil, reactionsJson: nil,
+            attachmentsJson: attachmentsJson.map { Data($0.utf8) }, reactionsJson: nil,
             reactionCount: 0, currentUserReactionsJson: nil,
             mentionedUsersJson: nil,
             cachedBubbleWidth: nil, cachedBubbleHeight: nil,
@@ -65,8 +69,24 @@ final class StickerFusionPlacementTests: XCTestCase {
         )
     }
 
-    private func place(_ records: [MessageRecord], table: StickerCombinationTable = StickerFusionPlacementTests.table) -> StickerFusionPlacement.Placement {
-        StickerFusionPlacement.place(records, combinations: table)
+    private func place(
+        _ records: [MessageRecord],
+        table: StickerCombinationTable = StickerFusionPlacementTests.table,
+        openings: StickerHalfOpenings = .closed
+    ) -> StickerFusionPlacement.Placement {
+        StickerFusionPlacement.place(records, combinations: table, openings: openings)
+    }
+
+    private static func reader(_ viewerId: String, revealed: Set<String> = []) -> StickerHalfOpenings {
+        StickerHalfOpenings(viewerId: viewerId, revealedOnce: revealed)
+    }
+
+    /// La moitié d'Alice sous `flags`, puis celle de Bob, sans protection.
+    private static func halves(protecting flags: MessageEffectFlags) -> [MessageRecord] {
+        [
+            record("m1", sender: "alice", template: calin.a, serverId: "s1", effectFlags: flags.rawValue),
+            record("m2", sender: "bob", template: calin.b, serverId: "s2"),
+        ]
     }
 
     // MARK: - La fusion
@@ -160,31 +180,134 @@ final class StickerFusionPlacementTests: XCTestCase {
         XCTAssertTrue(placement.fusions.isEmpty)
     }
 
-    func test_place_protectedHalf_staysAlone() {
+    // MARK: - Les moitiés protégées (#22947)
+
+    func test_place_blurredHalfNotYetRevealed_staysInPlace_andNothingIsAbsorbed() {
+        let placement = place(Self.halves(protecting: .blurred), openings: Self.reader("carol"))
+
+        XCTAssertEqual(placement.displayed.map(\.localId), ["m1", "m2"])
+        XCTAssertTrue(placement.fusions.isEmpty)
+        XCTAssertTrue(placement.absorbedServerIds.isEmpty)
+    }
+
+    func test_place_blurredHalfRevealedOnce_fuses_underEitherOfItsIds() {
+        for noted in ["s1", "m1"] {
+            let placement = place(Self.halves(protecting: .blurred), openings: Self.reader("carol", revealed: [noted]))
+
+            XCTAssertEqual(placement.displayed.map(\.localId), ["m2"], noted)
+            XCTAssertEqual(placement.fusions["m2"]?.combination, Self.calin, noted)
+        }
+    }
+
+    func test_place_blurredCompletingHalf_needsItsOwnRevealToo() {
+        let records = [
+            Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "s1"),
+            Self.record(
+                "m2", sender: "bob", template: Self.calin.b, serverId: "s2",
+                effectFlags: MessageEffectFlags.blurred.rawValue),
+        ]
+
+        XCTAssertTrue(place(records, openings: Self.reader("carol", revealed: ["s1"])).fusions.isEmpty)
+        XCTAssertEqual(place(records, openings: Self.reader("carol", revealed: ["s2"])).displayed.map(\.localId), ["m2"])
+    }
+
+    func test_place_theAuthorOfABlurredHalf_hasAlwaysSeenIt() {
+        let placement = place(Self.halves(protecting: .blurred), openings: Self.reader("alice"))
+
+        XCTAssertEqual(placement.displayed.map(\.localId), ["m2"])
+    }
+
+    func test_place_viewOnceHalf_neverFuses_evenForItsAuthor_evenNotedAsRevealed() {
+        for viewer in ["carol", "alice"] {
+            let placement = place(
+                Self.halves(protecting: .viewOnce), openings: Self.reader(viewer, revealed: ["s1", "m1"]))
+
+            XCTAssertEqual(placement.displayed.map(\.localId), ["m1", "m2"], viewer)
+            XCTAssertTrue(placement.fusions.isEmpty, viewer)
+        }
+    }
+
+    func test_place_livingEphemeralHalf_fuses() {
         let protections: [(expiresAt: Date?, flags: MessageEffectFlags)] = [
-            (Self.t0.addingTimeInterval(60), []),
+            (Self.t0.addingTimeInterval(3600), []),
+            (Self.t0.addingTimeInterval(3600), .ephemeral),
             (nil, .ephemeral),
-            (nil, .blurred),
-            (nil, .viewOnce),
-            (nil, .ephemeralAfterRead),
+            (nil, [.ephemeral, .ephemeralAfterRead]),
         ]
         for protection in protections {
             let records = [
-                Self.record("m1", sender: "alice", template: Self.calin.a),
                 Self.record(
-                    "m2",
-                    sender: "bob",
-                    template: Self.calin.b,
+                    "m1",
+                    sender: "alice",
+                    template: Self.calin.a,
                     expiresAt: protection.expiresAt,
                     effectFlags: protection.flags.rawValue
                 ),
+                Self.record("m2", sender: "bob", template: Self.calin.b),
             ]
 
-            let placement = place(records)
-
-            XCTAssertEqual(placement.displayed.map(\.localId), ["m1", "m2"], "\(protection)")
-            XCTAssertTrue(placement.fusions.isEmpty, "\(protection)")
+            XCTAssertEqual(place(records).displayed.map(\.localId), ["m2"], "\(protection)")
         }
+    }
+
+    func test_place_aHalfNotYetOpened_stillTakesItsComplement() {
+        let records = [
+            Self.record("m1", sender: "alice", template: Self.calin.a, effectFlags: MessageEffectFlags.blurred.rawValue),
+            Self.record("m2", sender: "bob", template: Self.calin.b),
+            Self.record("m3", sender: "carol", template: Self.calin.a),
+        ]
+
+        let placement = place(records, openings: Self.reader("dave"))
+
+        XCTAssertEqual(placement.displayed.map(\.localId), ["m1", "m2", "m3"])
+        XCTAssertTrue(placement.fusions.isEmpty, "la moitié de Bob est prise par la moitié floutée : elle n'en rejoint pas une autre")
+    }
+
+    func test_halfOfARecord_readsWhatTheOpeningsRuleNeeds() {
+        let plain = StickerHalfOpenings.Half(record: Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "s1"))
+        let pending = StickerHalfOpenings.Half(record: Self.record("m1", sender: "alice", template: Self.calin.a))
+        let deleted = StickerHalfOpenings.Half(
+            record: Self.record("m1", sender: "alice", template: Self.calin.a, deletedAt: Self.t0))
+        let protected = StickerHalfOpenings.Half(
+            record: Self.record(
+                "m1", sender: "alice", template: Self.calin.a,
+                effectFlags: MessageEffectFlags([.blurred, .viewOnce]).rawValue))
+
+        XCTAssertEqual(
+            plain,
+            StickerHalfOpenings.Half(ids: ["s1", "m1"], senderId: "alice", isDeleted: false, holdsViewOnce: false, isBlurred: false)
+        )
+        XCTAssertEqual(pending.ids, ["m1"])
+        XCTAssertTrue(deleted.isDeleted)
+        XCTAssertTrue(protected.holdsViewOnce)
+        XCTAssertTrue(protected.isBlurred)
+    }
+
+    func test_halfOfARecord_aBlurredPieceBlursTheHalf() {
+        let pieces: [(json: String, blurred: Bool)] = [
+            (#"[{"id":"a1","isBlurred":true}]"#, true),
+            (#"[{"id":"a1","effectFlags":2}]"#, true),
+            (#"[{"id":"a1","isBlurred":false,"effectFlags":256}]"#, false),
+            (#"[{"id":"a1"}]"#, false),
+        ]
+        for piece in pieces {
+            let half = StickerHalfOpenings.Half(
+                record: Self.record("m1", sender: "alice", template: Self.calin.a, attachmentsJson: piece.json))
+
+            XCTAssertEqual(half.isBlurred, piece.blurred, piece.json)
+        }
+    }
+
+    func test_place_aHalfWhosePieceIsBlurred_waitsForItsRevealToo() {
+        let records = [
+            Self.record(
+                "m1", sender: "alice", template: Self.calin.a, serverId: "s1",
+                attachmentsJson: #"[{"id":"a1","isBlurred":true}]"#),
+            Self.record("m2", sender: "bob", template: Self.calin.b, serverId: "s2"),
+        ]
+
+        XCTAssertTrue(place(records, openings: Self.reader("carol")).fusions.isEmpty)
+        XCTAssertEqual(place(records, openings: Self.reader("carol", revealed: ["s1"])).displayed.map(\.localId), ["m2"])
     }
 
     func test_place_visualEffectOnAHalf_stillFuses() {

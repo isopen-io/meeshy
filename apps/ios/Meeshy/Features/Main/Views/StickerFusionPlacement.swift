@@ -10,9 +10,13 @@ import MeeshySDK
 /// absorbée quitte le fil, et la ligne de l'autre porte le sticker entier. Une moitié complétée plus loin reste à
 /// sa place.
 ///
-/// Un message supprimé ou protégé (éphémère, vue unique, flouté) ne se joue pas à deux : il reste seul. La loi ne
-/// lit que le blob du sticker, en facette minimale, et seulement si la table connaît au moins une combinaison : une
-/// conversation sans sticker à deux ne paie qu'un parcours.
+/// Un message supprimé ne se joue pas à deux. Une moitié protégée (floutée, éphémère, à vue unique) s'apparie comme
+/// une autre, mais sa fusion ne paraît qu'une fois LES DEUX moitiés ouvertes par ce lecteur (`StickerHalfOpenings`,
+/// #22947) : avant, chacune reste à sa place, sous sa protection, et rien ne s'absorbe. La fusion vit dans la ligne
+/// de celui qui complète, sous les protections de CETTE ligne.
+///
+/// La loi ne lit que le blob du sticker, en facette minimale, et seulement si la table connaît au moins une
+/// combinaison : une conversation sans sticker à deux ne paie qu'un parcours.
 nonisolated enum StickerFusionPlacement {
 
     /// Ce que la ligne qui porte une fusion doit savoir pour la dessiner.
@@ -41,7 +45,11 @@ nonisolated enum StickerFusionPlacement {
         Set(old.keys).union(new.keys).filter { old[$0] != new[$0] }
     }
 
-    static func place(_ records: [MessageRecord], combinations: StickerCombinationTable) -> Placement {
+    static func place(
+        _ records: [MessageRecord],
+        combinations: StickerCombinationTable,
+        openings: StickerHalfOpenings = .closed
+    ) -> Placement {
         let untouched = Placement(displayed: records, fusions: [:], absorbedServerIds: [:])
         guard !combinations.combinations.isEmpty else { return untouched }
         let halvesByRecord = records.map { Self.halves(of: $0, in: combinations) }
@@ -56,17 +64,19 @@ nonisolated enum StickerFusionPlacement {
             )
         }
         let pairings = StickerPairingLaw.resolve(messages)
-        let localIdByPairingId = Dictionary(
-            records.map { (pairingId(of: $0), $0.localId) },
+        let recordByPairingId = Dictionary(
+            records.map { (pairingId(of: $0), $0) },
             uniquingKeysWith: { _, last in last }
         )
         let fusions = zip(records, pairings).reduce(into: [String: Fusion]()) { found, entry in
             guard case .fusion(let key, let withId, let authorA, let authorB) = entry.1,
                   let combination = combinations.combination(forKey: key),
-                  let partner = localIdByPairingId[withId] else { return }
+                  let partner = recordByPairingId[withId],
+                  openings.hasOpened(StickerHalfOpenings.Half(record: entry.0)),
+                  openings.hasOpened(StickerHalfOpenings.Half(record: partner)) else { return }
             found[entry.0.localId] = Fusion(
                 combination: combination,
-                partnerLocalId: partner,
+                partnerLocalId: partner.localId,
                 authorAId: authorA,
                 authorBId: authorB
             )
@@ -74,7 +84,7 @@ nonisolated enum StickerFusionPlacement {
         guard !fusions.isEmpty else { return untouched }
         let absorbed = zip(records, pairings).reduce(into: [String: String]()) { found, entry in
             guard case .absorbed(let intoId) = entry.1,
-                  let into = localIdByPairingId[intoId],
+                  let into = recordByPairingId[intoId]?.localId,
                   fusions[into] != nil else { return }
             found[entry.0.localId] = into
         }
@@ -134,8 +144,6 @@ nonisolated enum StickerFusionPlacement {
 
     private static func halves(of record: MessageRecord, in combinations: StickerCombinationTable) -> [StickerHalf] {
         guard record.deletedAt == nil,
-              record.expiresAt == nil,
-              MessageEffectFlags(rawValue: record.effectFlags).isDisjoint(with: .lifecycleMask),
               let json = record.stickerJson,
               let facet = try? JSONDecoder().decode(StickerFacet.self, from: Data(json.utf8)) else { return [] }
         return combinations.halves(ofTemplateId: facet.templateId)

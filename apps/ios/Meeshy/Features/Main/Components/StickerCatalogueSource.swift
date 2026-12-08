@@ -147,16 +147,21 @@ nonisolated struct StickerCatalogueListing: Equatable {
 /// La moitié la plus récente qu'une AUTRE personne a laissée ouverte, et les stickers qui la complètent. La page du
 /// catalogue les pose en premier, et celui qu'on choisit part en RÉPONSE à ce message : la fusion tient même si un
 /// autre message s'intercale.
+///
+/// Une moitié que ce lecteur n'a pas ouverte ne fait rien proposer (#22947) : la proposition dirait ce que le
+/// voile cache. Floutée, elle invite dès que le flou a été levé une fois ; à vue unique, jamais.
 nonisolated struct StickerComplementInvitation: Equatable, Sendable {
     let messageId: String
     /// Les `templateId` qui complètent la moitié, dans l'ordre de la table.
     let templateIds: [String]
 
-    /// Un message supprimé ou protégé (éphémère, vue unique, flouté) ne se joue pas à deux, ici comme dans le fil.
+    /// Un message supprimé ne se joue pas à deux, ici comme dans le fil. `messages` sont ceux que le fil montre :
+    /// l'appelant en retire les éphémères échus (`ConversationStickerCatalogue`).
     static func awaited(
         in messages: [MeeshyMessage],
         combinations: StickerCombinationTable,
-        viewerId: String
+        viewerId: String,
+        revealedOnce: Set<String> = []
     ) -> StickerComplementInvitation? {
         guard !combinations.combinations.isEmpty, !viewerId.isEmpty else { return nil }
         let pairing = messages.map { message in
@@ -168,16 +173,17 @@ nonisolated struct StickerComplementInvitation: Equatable, Sendable {
             )
         }
         guard pairing.contains(where: { !$0.halves.isEmpty }),
-              let awaited = StickerPairingLaw.awaitedHalf(in: pairing, viewerId: viewerId) else { return nil }
+              let awaited = StickerPairingLaw.awaitedHalf(in: pairing, viewerId: viewerId),
+              let half = messages.first(where: { $0.id == awaited.messageId }),
+              StickerHalfOpenings(viewerId: viewerId, revealedOnce: revealedOnce)
+                .hasOpened(StickerHalfOpenings.Half(message: half)) else { return nil }
         let templateIds = combinations.templateIds(completing: awaited.complements)
         guard !templateIds.isEmpty else { return nil }
         return StickerComplementInvitation(messageId: awaited.messageId, templateIds: templateIds)
     }
 
     private static func halves(of message: MeeshyMessage, in combinations: StickerCombinationTable) -> [StickerHalf] {
-        guard message.deletedAt == nil,
-              message.expiresAt == nil,
-              message.protectionFlags.isDisjoint(with: .lifecycleMask) else { return [] }
+        guard message.deletedAt == nil else { return [] }
         return combinations.halves(ofTemplateId: message.sticker?.templateId)
     }
 }

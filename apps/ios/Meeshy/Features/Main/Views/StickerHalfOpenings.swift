@@ -1,0 +1,99 @@
+// apps/ios/Meeshy/Features/Main/Views/StickerHalfOpenings.swift
+
+import Foundation
+import MeeshySDK
+
+/// **Ce que CE lecteur a déjà ouvert des moitiés de stickers à deux (#22947, `docs/product/stickers-a-deux.md`).**
+///
+/// Une moitié protégée s'apparie comme une autre : la loi (`StickerPairingLaw`) ne lit pas les protections. Ce type
+/// dit ce que le fil en FAIT pour un lecteur, et c'est la règle du web (`sticker-duos.ts`, `openedBy`) : la fusion
+/// ne paraît qu'une fois LES DEUX moitiés ouvertes par lui, et une moitié qu'il n'a pas ouverte ne fait rien
+/// proposer dans la feuille. Avant, chaque moitié reste à sa place, sous sa protection.
+///
+/// | la moitié | ouverte par ce lecteur |
+/// |---|---|
+/// | supprimée | jamais : elle ne s'apparie même pas |
+/// | à vue unique | jamais ici : elle s'ouvre en plein écran puis son contenu est purgé, il ne reste rien à réunir |
+/// | la sienne | toujours |
+/// | floutée, elle ou une de ses pièces | dès qu'il a levé le flou une fois dans la session (`BlurRevealMemory`) |
+/// | éphémère encore vivante, ou sans protection | oui |
+///
+/// Un éphémère échu n'arrive ni au fil ni à la feuille (`ExpiredEphemeralRow`) : cette règle n'a pas à le relire.
+nonisolated struct StickerHalfOpenings: Hashable, Sendable {
+
+    /// Le lecteur. `nil` : personne n'est l'auteur de rien.
+    let viewerId: String?
+    /// Les messages dont ce lecteur a levé le flou au moins une fois dans la session.
+    let revealedOnce: Set<String>
+
+    /// Personne, rien de révélé : seules les moitiés sans voile sont ouvertes.
+    static let closed = StickerHalfOpenings(viewerId: nil, revealedOnce: [])
+
+    /// Ce que la règle lit d'un message, quel que soit le modèle qui le porte.
+    nonisolated struct Half: Equatable, Sendable {
+        /// Les identifiants sous lesquels un flou levé a pu être noté : celui du serveur, et le local.
+        let ids: [String]
+        let senderId: String
+        let isDeleted: Bool
+        let holdsViewOnce: Bool
+        let isBlurred: Bool
+    }
+
+    func hasOpened(_ half: Half) -> Bool {
+        guard !half.isDeleted, !half.holdsViewOnce else { return false }
+        if let viewerId, !viewerId.isEmpty, half.senderId == viewerId { return true }
+        guard half.isBlurred else { return true }
+        return hasRevealed(half.ids)
+    }
+
+    /// Le flou d'un message connu sous ces identifiants a-t-il été levé une fois ?
+    func hasRevealed(_ ids: [String]) -> Bool {
+        ids.contains(where: revealedOnce.contains)
+    }
+}
+
+nonisolated extension StickerHalfOpenings.Half {
+
+    /// Une ligne du fil.
+    init(record: MessageRecord) {
+        self.init(
+            ids: Self.ids(serverId: record.serverId, localId: record.localId),
+            senderId: record.senderId,
+            isDeleted: record.deletedAt != nil,
+            holdsViewOnce: record.holdsViewOnce,
+            isBlurred: record.holdsBlur
+        )
+    }
+
+    /// Un message tel que la conversation le tient pour sa feuille.
+    init(message: MeeshyMessage) {
+        self.init(
+            ids: [message.id],
+            senderId: message.senderId,
+            isDeleted: message.deletedAt != nil,
+            holdsViewOnce: message.holdsViewOnce,
+            isBlurred: message.holdsBlur
+        )
+    }
+
+    static func ids(serverId: String?, localId: String) -> [String] {
+        [serverId ?? "", localId].filter { !$0.isEmpty }
+    }
+}
+
+nonisolated extension MessageRecord {
+
+    /// La ligne porte-t-elle un flou, au niveau du message ou d'une de ses pièces ? Même verdict que
+    /// `MeeshyMessage.holdsBlur`, lu sur la ligne sans la décoder.
+    var holdsBlur: Bool {
+        if effectFlags & MessageEffectFlags.blurred.rawValue != 0 { return true }
+        guard let attachmentsJson,
+              let pieces = try? JSONSerialization.jsonObject(with: attachmentsJson) as? [[String: Any]]
+        else { return false }
+        return pieces.contains { piece in
+            if (piece["isBlurred"] as? Bool) == true { return true }
+            guard let flags = (piece["effectFlags"] as? NSNumber)?.uint32Value else { return false }
+            return flags & MessageEffectFlags.blurred.rawValue != 0
+        }
+    }
+}

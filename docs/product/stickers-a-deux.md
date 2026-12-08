@@ -45,7 +45,27 @@ Quatre conséquences voulues :
 - **Une moitié ne fusionne qu'une fois.** Si deux personnes la complètent, la plus ancienne l'emporte.
 - **Une fusion ne se défait pas.** La candidate d'une moitié est toujours plus ancienne qu'elle : un message ajouté ne change rien à ce qui est déjà réuni.
 - **On ne se complète pas soi-même.** Il faut être deux.
-- **Un message protégé reste seul.** Un sticker éphémère, à vue unique ou flouté ne se réunit à rien, pas plus qu'un message supprimé : sa moitié ne doit pas continuer de se lire dans une fusion qui, elle, resterait.
+- **Un message supprimé ou échu reste seul.** Il ne se réunit à rien, et ne compte plus comme le message d'avant.
+
+### Une moitié protégée se réunit une fois ouverte
+
+Règle du porteur (#22944, web #22946, iOS #22947). Une moitié éphémère, à vue unique ou floutée **s'apparie comme une autre** : la loi ne lit pas les protections. Ce qui change, c'est ce que chaque lecteur en voit.
+
+- **La fusion ne paraît, pour un lecteur, qu'une fois les deux moitiés ouvertes par lui.** Avant, chaque moitié reste à sa place, sous sa protection, et rien ne s'absorbe. Deux lecteurs de la même conversation peuvent donc voir, l'un le sticker entier, l'autre deux moitiés voilées.
+- **La fusion vit dans le message de celui qui complète, sous les protections de CE message.** Flouté, il montre la fusion sous son flou ; éphémère, la fusion part avec lui et la première moitié revient seule.
+- **Une moitié que le lecteur n'a pas ouverte ne fait rien proposer dans la feuille.** La proposition dirait ce que le voile cache.
+
+| la moitié | ouverte par ce lecteur |
+|---|---|
+| sans protection, ou éphémère encore vivante | oui |
+| la sienne | oui |
+| floutée, elle ou une de ses pièces | dès qu'il a levé le flou une fois dans la session ; relancer l'application la remet sous son voile |
+| à vue unique | voir ci-dessous |
+| supprimée, échue | jamais : elle ne s'apparie même pas |
+
+**La vue unique, client par client.** Ouvrir une vue unique la consomme, et le serveur ne sert plus son contenu à ce lecteur : il ne reste rien à réunir. Sur le web, la fusion paraît donc le temps de la session où la vue unique a été ouverte, puis disparaît au rechargement. Dans iOS, une vue unique s'ouvre en plein écran et son contenu est retiré de l'appareil à la fermeture : sa moitié ne fusionne jamais dans le fil, même pour son auteur, à qui le fil ne la montre pas non plus à sa place. Ce que le porteur veut d'une vue unique consommée est une décision ouverte (#22952).
+
+**Ce qu'une moitié absorbée garde.** Elle n'a plus de ligne à elle, mais sa ligne lui devait deux choses, et la ligne de sa fusion les lui rend (iOS, `MessageListStickerFusions`) : voir la fusion compte la moitié comme **vue** (accusé de lecture, et départ d'une flamme-œil une fois la conversation quittée), et une moitié éphémère **commence à compter sa durée** quand sa fusion se dessine.
 
 Une moitié restée seule est proposée à compléter pendant les **huit** messages qui la suivent. Au-delà, elle reste un sticker ordinaire.
 
