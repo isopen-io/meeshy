@@ -7,7 +7,7 @@ import type { Message } from './types';
  * du 2026-09-23 : « Seul reste l'état déjà ouvert — identifiant, auteur,
  * heure, type »).
  *
- * Texte, traductions et pièces jointes (URL, vignette, transcription) sortent
+ * Texte, traductions, sticker et pièces jointes (URL, vignette, transcription) sortent
  * de la rangée ; `consumedByMe` y entre. Le cache du fil étant PERSISTÉ, c'est
  * aussi ce qui les retire de l'IndexedDB. UN seul site de la purge, servi à
  * trois chemins : l'ouverture locale (`consumeViewOnceOptimistic`),
@@ -15,9 +15,22 @@ import type { Message } from './types';
  * destruction serveur (`message:expired` d'une vue unique non éphémère), et le
  * chargement d'une page qui arrive déjà ouverte (`loadMessages`).
  */
+/**
+ * LE STICKER D'UNE VUE UNIQUE PART AVEC ELLE (#22952, décision porteur du
+ * 2026-12-08) — à la racine comme dans `metadata` : une vue unique consommée
+ * dont l'application ne connaît plus le contenu ne peut pas fusionner.
+ */
+function withoutSticker(message: Message): Message {
+  const { sticker: _root, ...rest } = message as Message & { readonly sticker?: unknown };
+  const metadata = rest.metadata as Record<string, unknown> | undefined;
+  if (metadata === undefined || !('sticker' in metadata)) return rest as Message;
+  const { sticker: _nested, ...kept } = metadata;
+  return { ...rest, metadata: kept } as Message;
+}
+
 export function sealViewOnce(message: Message): Message {
   return {
-    ...message,
+    ...withoutSticker(message),
     consumedByMe: true,
     content: '',
     translations: [],
@@ -40,7 +53,7 @@ export function sealViewOnceIn(messages: readonly Message[], messageId: string):
  */
 function purgeViewOnce(message: Message): Message {
   return {
-    ...message,
+    ...withoutSticker(message),
     isFullyConsumed: true,
     content: '',
     translations: [],
