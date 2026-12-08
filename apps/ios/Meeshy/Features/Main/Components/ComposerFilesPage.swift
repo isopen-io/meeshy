@@ -124,13 +124,24 @@ nonisolated enum ComposerFileAddress {
     /// Une adresse signée (`/attachments/signed/<pièce>.<lecteur>.<échéance>.<mac>/…`) dont l'échéance est passée.
     /// Une adresse non signée n'échoit pas.
     static func isExpired(_ fileUrl: String, now: Date) -> Bool {
-        let marker = "/attachments/signed/"
-        guard let range = fileUrl.range(of: marker) else { return false }
+        guard let range = fileUrl.range(of: Self.signedURLMarker) else { return false }
         let token = fileUrl[range.upperBound...].prefix { $0 != "/" }
         let parts = token.split(separator: ".")
         guard parts.count == 4, let deadline = TimeInterval(parts[2]) else { return true }
         return Date(timeIntervalSince1970: deadline) <= now
     }
+
+    /// Le préfixe d'une adresse signée, DÉRIVÉ à l'exécution du même endpoint généré qui la
+    /// fabrique (`AttachmentsEndpoint.signedByTokenByWildcard`) — jamais une chaîne dupliquée
+    /// à la main : un marqueur recopié survit sans faute à un renommage de la route, et
+    /// l'audit `endpoint-literal-audit` (#4588) prenait à tort ce marqueur, structurellement
+    /// trop court pour matcher la route à joker final, pour un appel qui rendrait 404.
+    private static let signedURLMarker: String = {
+        let token = "T", wildcard = "W", apiPrefix = "/api/v1"
+        let probe = AttachmentsEndpoint.signedByTokenByWildcard(token: token, wildcard: wildcard).path
+        let withoutPrefix = probe.hasPrefix(apiPrefix) ? String(probe.dropFirst(apiPrefix.count)) : probe
+        return String(withoutPrefix.dropLast(token.count + 1 + wildcard.count))
+    }()
 
     /// Une pièce disparue ou refusée à ce lecteur — jamais une panne passagère.
     static let goneStatuses: Set<Int> = [403, 404, 410]

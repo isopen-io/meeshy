@@ -86,9 +86,21 @@ final class KernelExitTests: XCTestCase {
         XCTAssertEqual(KernelExitNotice().body, catalogued)
     }
 
-    /// Garde de SOURCE : l'onglet Kernel de la feuille remet son élément EN
-    /// MÉMOIRE. `SourcesDelivery` est testé à part ; ce témoin tient la LIAISON
-    /// de la vue, qui pourrait rebrancher le Kernel sur `onPick` (des fichiers).
+    /// Le mode que la feuille remet à `KernelRootView` : choisir un élément le
+    /// remet EN MÉMOIRE à l'hôte, jamais comme fichier.
+    func test_kernelMode_picksInMemory_andNeverAsAFile() throws {
+        let record = HostRecord()
+        guard case .pick(_, let pick) = delivery(record).kernelMode else { return XCTFail("le Kernel de la feuille n'est pas en mode choix") }
+
+        pick(KernelPickedItem(data: Data("secret".utf8), name: "contrat.pdf", mimeType: "application/pdf"))
+
+        XCTAssertEqual(record.kernelItems.map(\.name), ["contrat.pdf"])
+        XCTAssertTrue(record.files.isEmpty, "un élément du Kernel est arrivé à l'hôte comme fichier")
+    }
+
+    /// Garde de SOURCE, réduite à la LIAISON : chaque branche Kernel de la vue
+    /// passe par `kernelRoot` (le titre localisé de l'onglet excepté, et lui
+    /// seul), et `kernelRoot` monte le mode testé ci-dessus — rien d'autre.
     func test_sourcesSheet_bindsTheKernelTab_toTheInMemoryDelivery_neverToFiles() throws {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
@@ -97,11 +109,18 @@ final class KernelExitTests: XCTestCase {
                 .appendingPathComponent("Meeshy/Features/Kernel/SourcesSheet.swift"),
             encoding: .utf8
         )
-        let kernelCase = try XCTUnwrap(source.range(of: "case .kernel:\n"))
-        let end = try XCTUnwrap(source.range(of: "\n        }\n", range: kernelCase.upperBound..<source.endIndex))
-        let branch = source[kernelCase.upperBound..<end.lowerBound]
+        let kernelCases = source.components(separatedBy: "case .kernel:").dropFirst()
+            .map { $0.prefix { $0 != "\n" }.trimmingCharacters(in: .whitespaces) }
+        XCTAssertFalse(kernelCases.isEmpty)
+        let tabTitle = #"return String(localized: "sources.kernel", defaultValue: "Kernel")"#
+        XCTAssertTrue(kernelCases.allSatisfy { $0 == "kernelRoot" || $0 == tabTitle },
+                      "chaque branche Kernel de la feuille passe par kernelRoot : \(kernelCases)")
+        let root = try XCTUnwrap(source.range(of: "private var kernelRoot: some View {\n"))
+        let end = try XCTUnwrap(source.range(of: "\n    }\n", range: root.upperBound..<source.endIndex))
+        let branch = source[root.upperBound..<end.lowerBound]
 
-        XCTAssertTrue(branch.contains("delivery.kernelItem"))
+        XCTAssertTrue(branch.contains("mode: delivery.kernelMode,"))
+        XCTAssertFalse(branch.contains("kernelItem"))
         XCTAssertFalse(branch.contains("onPick"))
         XCTAssertFalse(branch.contains("delivery.files"))
     }

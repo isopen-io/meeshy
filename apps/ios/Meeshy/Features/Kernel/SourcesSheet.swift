@@ -106,7 +106,7 @@ struct SourcesSheet: View {
     }
 
     private var kernelRoot: some View {
-        KernelRootView(model: kernel, mode: .pick(exit: KernelExitNotice(), delivery.kernelItem),
+        KernelRootView(model: kernel, mode: delivery.kernelMode,
                        onLeave: delivery.leaveKernel)
             // #22450 — le panneau garde la page montée : quitter l'onglet, c'est quitter le Kernel.
             .modifier(KernelLeavesWithThePage { Task { await kernel.lock() } })
@@ -158,6 +158,9 @@ struct SourcesDelivery {
     }
 
     func leaveKernel() { show(.scenes) }
+
+    /// Le Kernel de la feuille CHOISIT, et son élément part en mémoire.
+    var kernelMode: KernelRootView.Mode { .pick(exit: KernelExitNotice(), kernelItem) }
 }
 
 // MARK: - Ce que la feuille montre, selon ce qu'elle sait (#22098)
