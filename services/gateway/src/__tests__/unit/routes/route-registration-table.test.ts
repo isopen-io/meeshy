@@ -294,7 +294,10 @@ describe('ROUTE_TABLE (#4278)', () => {
     // 105 : #19398 ajoute `me-contents-summary` — les trois comptes de « Mes contenus »
     // (`GET /api/v1/users/me/contents/summary`). Aucun alias, aucune route retirée ni renommée.
     // 106 : #22996 ajoute `gifs` — le relais KLIPY de la recherche de GIF
-    expect(ROUTE_TABLE.length).toBe(106);
+    // 107 : #22989 ajoute `client-integrations` (`GET /api/v1/integrations`) — la passerelle
+    // distribue au client la clé de chaque service tiers qu'il appelle lui-même. Aucun alias,
+    // aucune route retirée ; `gifs` reste, déprécié, jusqu'à usage nul.
+    expect(ROUTE_TABLE.length).toBe(107);
   });
 });
 
