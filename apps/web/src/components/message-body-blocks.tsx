@@ -9,7 +9,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { isMeeTemplate } from '@/lib/mee/template';
 import { catalogueAssetOfTemplate } from '@/lib/stickers/catalogue';
-import { useStickerFusion } from '@/lib/stickers/use-sticker-duos';
+import type { StickerFusionView } from '@/lib/stickers/sticker-duos';
 import { coqueCourante } from '@/lib/native-shell';
 import {
   STICKER_EMOJI_GLYPH_SIZE,
@@ -70,7 +70,7 @@ export function StickerArtwork({
   side,
   interactive = true,
   senderName,
-  messageId,
+  fusion,
 }: {
   readonly sticker: MessageSticker;
   readonly picture: Pick<Attachment, 'fileUrl'> | undefined;
@@ -78,10 +78,9 @@ export function StickerArtwork({
   readonly interactive?: boolean;
   /** L'expéditeur, nommé sur la fiche (#10703). */
   readonly senderName?: string | undefined;
-  /** Le message qui porte le sticker : s'il complète une moitié, il montre leur FUSION (#22853). */
-  readonly messageId?: string | undefined;
+  /** Le sticker complète une moitié : il montre leur FUSION (#22853). */
+  readonly fusion?: StickerFusionView | undefined;
 }) {
-  const fusion = useStickerFusion(messageId);
   const half = <StickerArt sticker={sticker} picture={picture} side={side} />;
   const art =
     fusion === undefined ? (

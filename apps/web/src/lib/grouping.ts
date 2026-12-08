@@ -2,6 +2,7 @@ import type { Message } from './api/types';
 import { currentInterfaceLanguage } from './interface-language';
 import { isSystemMessage } from './view/message-badges';
 import { voicemailsUnderTheirCall } from './view/voicemail-placement';
+import type { StickerFusionView } from './stickers/sticker-duos';
 
 /**
  * LE REGROUPEMENT DES MESSAGES — la meme loi que iOS
@@ -69,6 +70,8 @@ export type PlacedMessage = {
   readonly tail: boolean;
   /** Non nul quand ce message ouvre un nouveau JOUR : le libelle du separateur. */
   readonly opensDay: string | null;
+  /** Ce message complète une moitié de sticker : il montre leur FUSION (#22853). */
+  readonly fusion?: StickerFusionView;
 };
 
 export type PlaceOptions = {

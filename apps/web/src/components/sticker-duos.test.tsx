@@ -8,11 +8,13 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
 import { loadStickerPacksCatalog } from '@/lib/i18n-sticker-packs-catalog';
 import { resetStickerCatalogueForTests } from '@/lib/stickers/catalogue';
-import type { StickerDuoThread } from '@/lib/stickers/sticker-duos';
-import { StickerDuoContext } from '@/lib/stickers/use-sticker-duos';
+import type { Message } from '@/lib/api/types';
+import type { PlacedMessage } from '@/lib/grouping';
+import { loadStickerCatalogue } from '@/lib/stickers/catalogue';
+import { publishAwaitedStickerTemplatesForTests, useAwaitedStickerTemplates, useThreadStickerDuos } from '@/lib/stickers/use-sticker-duos';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import { catalogueFetch } from '@/test-support/sticker-catalogue-files';
+import { catalogueFetch, catalogueFileFetch } from '@/test-support/sticker-catalogue-files';
 
 import { ComposerStickerSheet } from './composer-sticker-sheet';
 import { StickerArtwork } from './message-body-blocks';
@@ -46,26 +48,20 @@ afterEach(() => {
   appQueryClient.clear();
   resetFixtureStickersForTests();
   resetStickerCatalogueForTests();
+  publishAwaitedStickerTemplatesForTests(null);
   globalThis.fetch = realFetch;
 });
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
 
-const thread = (partial: Partial<StickerDuoThread>): StickerDuoThread => ({ visible: [], fusions: new Map(), awaited: null, ...partial });
-
 describe('la bulle qui complète une moitié', () => {
   test('montre la fusion sans sa légende dessinée, avec le titre du lecteur et les deux auteurs', async () => {
     globalThis.fetch = catalogueFetch;
-    const duos = thread({ fusions: new Map([['m2', { templateId: 'cat.animes.duo-calin', title: 'Hug for two', language: 'en', authors: ['Alice', 'Bob'] as const }]]) });
-    const host = await mounter.mount(
-      <StickerDuoContext.Provider value={duos}>
-        <StickerArtwork sticker={{ templateId: 'cat.animes.duo-calin-b' }} picture={undefined} side={120} interactive={false} messageId="m2" />
-      </StickerDuoContext.Provider>,
-    );
+    const fusion = { templateId: 'cat.animes.duo-calin', title: 'Hug for two', language: 'en', authors: ['Alice', 'Bob'] as const };
+    const host = await mounter.mount(<StickerArtwork sticker={{ templateId: 'cat.animes.duo-calin-b' }} picture={undefined} side={120} interactive={false} fusion={fusion} />);
     for (let i = 0; i < 50 && host.querySelector('[data-sticker-fusion]') === null; i += 1) await act(settle);
 
-    const fusion = host.querySelector('[data-sticker-fusion]');
-    const img = fusion?.querySelector('img');
+    const img = host.querySelector('[data-sticker-fusion] img');
     expect(img?.getAttribute('alt')).toBe('Hug for two, Alice and Bob');
     expect(Number(img?.getAttribute('width'))).toBe(168);
     expect(decodeURIComponent(img?.getAttribute('src') ?? '')).not.toContain('data-legende');
@@ -74,11 +70,7 @@ describe('la bulle qui complète une moitié', () => {
   });
 
   test('une bulle sans fusion reste la moitié envoyée', async () => {
-    const host = await mounter.mount(
-      <StickerDuoContext.Provider value={thread({})}>
-        <StickerArtwork sticker={{ templateId: 'cat.animes.duo-calin-a' }} picture={undefined} side={120} interactive={false} messageId="m1" />
-      </StickerDuoContext.Provider>,
-    );
+    const host = await mounter.mount(<StickerArtwork sticker={{ templateId: 'cat.animes.duo-calin-a' }} picture={undefined} side={120} interactive={false} />);
     expect(host.querySelector('[data-sticker-fusion]')).toBeNull();
     expect(host.querySelector('[data-catalogue-bubble]')?.getAttribute('src')).toBe('/stickers/catalogue/svg/animes/duo-calin-a.svg');
   });
@@ -88,11 +80,10 @@ describe('la feuille de celui qui est invité à compléter', () => {
   test('s’ouvre sur le catalogue, et ce qui complète la moitié passe avant tout le reste', async () => {
     globalThis.fetch = catalogueFetch;
     appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
+    publishAwaitedStickerTemplatesForTests({ messageId: 'm1', templateIds: ['cat.animes.duo-lune-b'] });
     const host = await mounter.mount(
       <QueryClientProvider client={appQueryClient}>
-        <StickerDuoContext.Provider value={thread({ awaited: { messageId: 'm1', templateIds: ['cat.animes.duo-lune-b'] } })}>
-          <ComposerStickerSheet onPick={() => {}} onClose={() => {}} />
-        </StickerDuoContext.Provider>
+        <ComposerStickerSheet onPick={() => {}} onClose={() => {}} />
       </QueryClientProvider>,
     );
     for (let i = 0; i < 50 && host.querySelector('[data-catalogue-completing]') === null; i += 1) await act(settle);
@@ -104,3 +95,63 @@ describe('la feuille de celui qui est invité à compléter', () => {
     expect(panel?.querySelector('section')).toBe(section);
   });
 });
+
+const half = (id: string, senderId: string, templateId: string, extra: Partial<Message> = {}): Message =>
+  ({
+    id,
+    conversationId: 'c-a',
+    senderId,
+    sender: { id: senderId, displayName: senderId === 'u-alice' ? 'Alice' : 'Bob' },
+    content: '',
+    originalLanguage: 'fr',
+    messageType: 'text',
+    messageSource: 'user',
+    isEdited: false,
+    isViewOnce: false,
+    viewOnceCount: 0,
+    isBlurred: false,
+    deliveredCount: 0,
+    readCount: 0,
+    reactionCount: 0,
+    isEncrypted: false,
+    translations: [],
+    createdAt: new Date('2026-12-08T09:00:00.000Z'),
+    metadata: { sticker: { templateId } },
+    ...extra,
+  }) as Message;
+
+describe('le fil range ses rangées avec les stickers à deux', () => {
+  const load = (language: string) => loadStickerCatalogue(language, catalogueFileFetch);
+
+  test('la moitié absorbée n’a plus de rangée, la suivante porte la fusion, et la moitié ouverte n’est publiée que pour l’autre', async () => {
+    const seen: { placed: readonly PlacedMessage[]; awaited: ReturnType<typeof useAwaitedStickerTemplates> } = { placed: [], awaited: null };
+    function Probe({ messages, viewerId }: { readonly messages: readonly Message[]; readonly viewerId: string }) {
+      seen.placed = useThreadStickerDuos({ messages, interfaceLanguage: 'fr', readerLanguage: 'en', viewerId, load }).placed;
+      seen.awaited = useAwaitedStickerTemplates();
+      return null;
+    }
+    const a = half('m1', 'u-alice', 'cat.animes.duo-calin-a');
+    const b = half('m2', 'u-bob', 'cat.animes.duo-calin-b', { replyToId: 'm1' });
+    await mounter.mount(<Probe messages={[a, b]} viewerId="u-alice" />);
+    for (let i = 0; i < 50 && seen.placed[0]?.fusion === undefined; i += 1) await act(settle);
+    expect(seen.placed.map((row) => row.message.id)).toEqual(['m2']);
+    expect(seen.placed[0]?.fusion?.title).toBe('Hug for two');
+    mounter.unmountAll();
+
+    await mounter.mount(<Probe messages={[half('m3', 'u-alice', 'cat.animes.duo-lune-a')]} viewerId="u-bob" />);
+    for (let i = 0; i < 50 && seen.awaited === null; i += 1) await act(settle);
+    expect(seen.awaited).toEqual({ messageId: 'm3', templateIds: ['cat.animes.duo-lune-b'] });
+    mounter.unmountAll();
+    expect(await readAwaited()).toBeNull();
+  });
+});
+
+async function readAwaited(): Promise<ReturnType<typeof useAwaitedStickerTemplates>> {
+  let value: ReturnType<typeof useAwaitedStickerTemplates> = null;
+  function Read() {
+    value = useAwaitedStickerTemplates();
+    return null;
+  }
+  await mounter.mount(<Read />);
+  return value;
+}
