@@ -48,7 +48,7 @@ extension UniversalComposerBar {
     /// unique (`ComposerAddPanelView`, #22700), à la place du clavier ; seul lui observe la Galerie.
     var attachmentCarouselPanel: some View {
         ComposerGalleryObserving(index: recentMediaHolder.gallery) { gallery in
-            ComposerAddPanelView(seed: addPanelSeed, wiring: addPanelWiring(gallery: gallery), verb: panelSendVerb,
+            ComposerAddPanelView(seed: addPanelSeed, wiring: addPanelWiring(gallery: gallery), verb: nil,
                                  selection: $drawerSelection.tab,
                                  surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
                                  accentHex: servedAccentHex, isDark: style == .dark,
@@ -85,15 +85,6 @@ extension UniversalComposerBar {
             meeshy: .bar(offer: offer, selection: $drawerSelection),
             contacts: .bar(offer: offer, selection: $drawerSelection, isGuest: addPanelSeed.isGuest)
         )
-    }
-
-    /// **L'envoi quand le clavier n'est pas là** (#22700) : le panneau porte « Envoyer (n) » (« Enregistrer » en édition),
-    /// éteint au-delà de la limite (écran 8), absent sur le Sondage en ligne qui a son envoi ; parti, il referme le panneau.
-    var panelSendVerb: MeeshyAddPanelVerb? {
-        ComposerAddPanelVerbLaw.embedded(pending: plusCount, hasText: hasText, isEditing: isEditMode, currentPage: drawerSelection.inlinePage(offer: drawerOffer, servesInline: drawerPages != nil)).map { action in
-            MeeshyAddPanelVerb(title: action.title, isEnabled: !characterBudget.blocksSend,
-                               identifier: MeeshyA11yID.composerSend) { handleSend(); closeAttachMenu() }
-        }
     }
 
     /// La grille des récents, à sélection numérotée : ce qu'on choisit rejoint la zone, le tiroir reste ouvert.

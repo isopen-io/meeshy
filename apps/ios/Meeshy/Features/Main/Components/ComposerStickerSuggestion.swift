@@ -96,20 +96,26 @@ nonisolated enum ComposerStickerSuggestion {
     }
 }
 
-/// **La place à droite du champ** (loi 11) : le sticker, seul — le bouton
-/// d'envoi a quitté la barre (retour porteur 10). En ÉDITION, le sticker
-/// s'efface et la coche « Enregistrer les modifications » prend sa place :
-/// une édition a une action visible, pas seulement la touche Retour.
-/// Pendant une prise, la plaque prend tout.
+/// **La place à droite du champ** (loi 11) : le sticker, seul, tant que le
+/// clavier est là — la touche Retour envoie (retour porteur 10). Quand le
+/// clavier n'est PAS affiché (panneau du (+) à sa place, ou clavier rangé),
+/// Retour n'existe plus : dès qu'il y a quelque chose à envoyer, le bouton
+/// d'envoi prend la place du sticker (#23001) — sauf sur une page qui porte
+/// son propre envoi (le Sondage). En ÉDITION, la coche « Enregistrer les
+/// modifications » prend la place : une édition a une action visible. Pendant
+/// une prise, la plaque prend tout.
 nonisolated enum ComposerTrailingSlot {
     enum Item: Equatable, Sendable {
         case sticker
         case saveEdit
+        case send
     }
 
-    static func items(isRecording: Bool, hasSticker: Bool, isEditing: Bool = false) -> [Item] {
+    static func items(isRecording: Bool, hasSticker: Bool, isEditing: Bool = false,
+                      keyboardShown: Bool = true, hasContent: Bool = false, pageSendsItself: Bool = false) -> [Item] {
         guard !isRecording else { return [] }
         if isEditing { return [.saveEdit] }
+        if !keyboardShown && hasContent && !pageSendsItself { return [.send] }
         return hasSticker ? [.sticker] : []
     }
 }

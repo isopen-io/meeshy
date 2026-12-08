@@ -101,9 +101,10 @@ final class ComposerStickerShelfTests: XCTestCase {
     }
 }
 
-/// **Loi 11, la place du sticker** : le sticker est seul à droite du champ —
-/// le bouton d'envoi a quitté la barre (retour porteur 10, 2026-12-07), la
-/// touche Retour envoie. Pendant une prise, la plaque prend tout.
+/// **Loi 11, la place du sticker** : le sticker est seul à droite du champ
+/// tant que le clavier est là — la touche Retour envoie (retour porteur 10,
+/// 2026-12-07). Clavier absent et quelque chose à envoyer : le bouton d'envoi
+/// prend sa place (#23001). Pendant une prise, la plaque prend tout.
 final class ComposerTrailingSlotTests: XCTestCase {
 
     func test_items_atRestWithSticker_stickerOnly() {
@@ -122,6 +123,38 @@ final class ComposerTrailingSlotTests: XCTestCase {
     func test_items_editing_saveCheckReplacesTheSticker() {
         XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true), [.saveEdit])
         XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, isEditing: true), [])
+    }
+
+    /// Le clavier n'est pas là (panneau du (+) ouvert, ou clavier rangé) : la
+    /// touche Retour non plus. Dès qu'il y a quelque chose à envoyer, le bouton
+    /// d'envoi prend la place du sticker, à droite du champ (porteur, #23001).
+    func test_items_keyboardHiddenWithContent_sendReplacesTheSticker() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, keyboardShown: false, hasContent: true), [.send])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: false, keyboardShown: false, hasContent: true), [.send])
+    }
+
+    /// Clavier affiché : Retour envoie, la place reste au sticker (décision 16).
+    func test_items_keyboardShownWithContent_stickerStays() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, keyboardShown: true, hasContent: true), [.sticker])
+    }
+
+    /// Rien à envoyer : un bouton qui ne ferait rien ne se pose pas (loi 4).
+    func test_items_keyboardHiddenNothingToSend_stickerStays() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, keyboardShown: false, hasContent: false), [.sticker])
+    }
+
+    /// Le Sondage porte son propre envoi : deux « Envoyer » à l'écran feraient
+    /// deux choses.
+    func test_items_pageSendsItself_noRowSend() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, keyboardShown: false, hasContent: true,
+                                                  pageSendsItself: true), [.sticker])
+    }
+
+    /// L'édition garde sa coche, la prise garde sa plaque.
+    func test_items_keyboardHidden_editingOrRecording_keepTheirAction() {
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, isEditing: true, keyboardShown: false, hasContent: true),
+                       [.saveEdit])
+        XCTAssertEqual(ComposerTrailingSlot.items(isRecording: true, hasSticker: true, keyboardShown: false, hasContent: true), [])
     }
 
     /// Retour porteur 13 : le sticker est POSÉ sur la barre — ni case, ni
@@ -177,6 +210,8 @@ final class ComposerTrailingSlotTests: XCTestCase {
     func test_laRangee_poseSesBoutonsParLaRegle() throws {
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
         XCTAssertTrue(layout.contains("ComposerTrailingSlot.items("), "la rangée lit la place du sticker dans la règle testée")
+        XCTAssertTrue(layout.contains("keyboardShown: isFocused"), "le clavier se lit au focus du champ")
+        XCTAssertTrue(layout.contains("ComposerRowSendButton("), "la rangée pose le bouton d'envoi quand la règle le demande")
         XCTAssertTrue(layout.contains(".task(id: stickerKey)"), "la clé du recalcul porte l'offre et les récents")
         XCTAssertEqual(layout.components(separatedBy: "stickerSuggestion").count - 1, 1,
                        "la suggestion se lit UNE fois par passe de la rangée")

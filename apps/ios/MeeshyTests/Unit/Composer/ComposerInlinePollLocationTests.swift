@@ -62,9 +62,12 @@ final class ComposerInlinePollLocationTests: XCTestCase {
 
     // MARK: - Deux « Envoyer » ne se confondent plus
 
-    func test_pollSendLabel_isDistinctFromThePanelVerb() {
-        XCTAssertNotEqual(PollComposeCopy.sendPoll, ComposerAddPanelVerbLaw.Action.send(count: 0).title,
-                          "VoiceOver doit distinguer l'envoi du sondage de celui du texte de la barre")
+    /// Le Sondage montré porte son envoi : la rangée ne pose pas le sien à côté
+    /// (#23001), VoiceOver n'a qu'un « Envoyer » à lire.
+    func test_pollShown_rowPosesNoSecondSend() {
+        XCTAssertTrue(ComposerAddPanelVerbLaw.pageSendsItself(.poll))
+        XCTAssertFalse(ComposerTrailingSlot.items(isRecording: false, hasSticker: true, keyboardShown: false, hasContent: true,
+                                                  pageSendsItself: true).contains(.send))
     }
 
     // MARK: - Les lieux proches ne sont pas des résultats de recherche
