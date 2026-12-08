@@ -74,7 +74,7 @@ struct KernelSetupCodeField: View {
         KernelSetupPage(heading: KernelSetupCopy.createCode, primary: KernelSetupCopy.continueLabel,
                         disabledReason: checklist.passes ? nil : KernelSetupCopy.firstBrokenRule(checklist),
                         onPrimary: onContinue) {
-            MeeshyPasswordField(KernelSetupCopy.codePlaceholder, text: $draft, role: .current)
+            MeeshyPasswordField(KernelSetupCopy.codePlaceholder, text: $draft, role: .secret)
                 .submitLabel(.continue)
                 .onSubmit { if checklist.passes { onContinue() } }
                 .padding(MeeshySpacing.md)
@@ -114,7 +114,7 @@ struct KernelSetupConfirmField: View {
                         disabledReason: entry.isEmpty ? KernelSetupCopy.confirmHint : nil,
                         onPrimary: submit) {
             Text(KernelSetupCopy.confirmHint).foregroundStyle(.secondary)
-            MeeshyPasswordField(KernelSetupCopy.codePlaceholder, text: $entry, role: .current)
+            MeeshyPasswordField(KernelSetupCopy.codePlaceholder, text: $entry, role: .secret)
                 .submitLabel(.continue)
                 .onSubmit(submit)
                 .padding(MeeshySpacing.md)
@@ -266,6 +266,47 @@ struct KernelSetupInterrupted: View {
             Text(KernelSetupCopy.interruptedTitle).font(.title3.weight(.bold)).frame(maxWidth: .infinity)
             Text(KernelSetupCopy.interruptedBody).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// N2d bis — le Kernel existe, mais des codes de dossier n'ont pas été posés
+/// (Kernel refermé pendant la création, réponse perdue, refus) : on le DIT, on
+/// ne montre jamais « prêt ». Kernel ouvert : « Réessayer ». Refermé : on
+/// l'ouvre d'abord (un essai qui compte, comme toute ouverture), puis on pose.
+struct KernelSetupOwnCodesPending: View {
+    @ObservedObject var model: KernelVaultModel
+    let categories: [KernelCategory]
+    let isApplying: Bool
+    let onApply: () -> Void
+    let onKeep: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: MeeshySpacing.lg) {
+                Image(systemName: "exclamationmark").font(.title.weight(.bold)).foregroundStyle(MeeshyColors.warning)
+                    .frame(width: 64, height: 64)
+                    .background(Circle().fill(MeeshyColors.warning.opacity(0.2)))
+                    .accessibilityHidden(true)
+                Text(KernelSetupCopy.pendingTitle).font(.title3.weight(.bold)).multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text(KernelSetupCopy.pendingBody(categories)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                action
+                MeeshyButton(KernelSetupCopy.pendingKeep, kind: .text, width: .fill, action: onKeep)
+            }
+            .padding(MeeshySpacing.lg)
+        }
+    }
+
+    @ViewBuilder private var action: some View {
+        switch model.phase {
+        case .open:
+            MeeshyButton(KernelSetupCopy.retry, width: .fill, isPending: isApplying, action: onApply)
+        case .locked(let info):
+            Text(KernelSetupCopy.pendingUnlock).font(.subheadline.weight(.semibold))
+            KernelUnlockView(model: model, info: info, onCancel: onKeep, onOpened: onApply)
+        default:
+            EmptyView()
         }
     }
 }

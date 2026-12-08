@@ -34,9 +34,13 @@ struct KernelLeftDuringOperation: Error, Equatable {}
 
 /// L'issue d'une création (N1). Quitter pendant la création laisse un coffre
 /// qui EXISTE côté serveur : on le dit, on ne le présente pas comme un refus.
+/// `unconfirmed` : la requête finale est partie et sa réponse s'est perdue
+/// (transport) — seul cas où l'état relu peut dire « créé par moi ». Un refus
+/// de la passerelle (dont un Kernel déjà créé ailleurs) est `failed`.
 enum KernelCreateOutcome: Equatable {
     case created
     case createdButLocked
+    case unconfirmed
     case failed
 }
 
@@ -65,6 +69,9 @@ final class KernelVaultModel: ObservableObject {
     /// Le coffre a été créé pendant qu'on quittait le Kernel : le pavé
     /// d'ouverture le dit, jusqu'à la prochaine ouverture.
     @Published private(set) var createdWhileLeaving = false
+    /// L'assistant de création a quitté la bienvenue : chaque hôte le garde
+    /// monté jusqu'à sa fin, même quand le coffre, créé, passe à `.open` (N2c).
+    @Published var setupInProgress = false
 
     let service: any KernelServiceProviding
     let opaque: (any KernelOpaqueClient)?
@@ -75,7 +82,7 @@ final class KernelVaultModel: ObservableObject {
     private var sessionExpiresAt: Date?
     /// Avance à chaque sortie : une opération encore en vol quand on sort
     /// (ouverture, création, liste, lecture, ajout) n'adopte ni ne publie rien.
-    private(set) var epoch = 0
+    @Published private(set) var epoch = 0
     /// K3 — la minute des dossiers à code propre dont on vient de sortir.
     var categoryGrace = KernelCategoryGrace()
     var graceExpiry: Task<Void, Never>?
@@ -159,6 +166,8 @@ final class KernelVaultModel: ObservableObject {
         isWorking = true
         defer { isWorking = false }
         let startedAt = epoch
+        var finishSent = false
+        var origin: String?
         do {
             let reg = try await opaque.startRegistration(code: code)
             let response = try await service.setupStart(registrationRequest: reg.request)
@@ -173,8 +182,10 @@ final class KernelVaultModel: ObservableObject {
                 keys[category] = ck
                 wrapped.append(.init(category: category, wrappedKey: try KernelCrypto.wrapCategoryKey(ck, with: mk, category: category.rawValue)))
             }
-            expectOwnEcho("created")
-            let grant = try await service.setupFinish(registrationRecord: fin.record, wrappedMasterKey: wrappedMk, categories: wrapped)
+            let echo = expectOwnEcho("created")
+            origin = echo
+            finishSent = true
+            let grant = try await service.setupFinish(registrationRecord: fin.record, wrappedMasterKey: wrappedMk, categories: wrapped, origin: echo)
             guard epoch == startedAt else {
                 await revoke(grant.sessionToken).value
                 createdWhileLeaving = true
@@ -185,9 +196,20 @@ final class KernelVaultModel: ObservableObject {
             await refresh()
             return .created
         } catch {
+            if let origin { cancelOwnEcho(origin) }
             lastError = Self.message(for: error)
-            return .failed
+            return finishSent && !(error is KernelServiceError) ? .unconfirmed : .failed
         }
+    }
+
+    /// Les codes propres choisis à la création (N2b), appliqués un par un ; rend
+    /// ceux qui ne l'ont PAS été, pour qu'aucun ne se perde en silence.
+    func applyOwnCodes(_ codes: [KernelCategory: String]) async -> [KernelCategory: String] {
+        var remaining = codes
+        for (category, own) in codes.sorted(by: { $0.key.rawValue < $1.key.rawValue }) where isOpen {
+            if await setOwnCode(own, for: category) { remaining[category] = nil }
+        }
+        return remaining
     }
 
     // MARK: - Ouverture (N3, N9)

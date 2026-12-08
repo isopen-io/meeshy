@@ -9,6 +9,15 @@ public struct KernelStateEvent: Decodable, Sendable, Equatable {
     public let reason: String
     public let epoch: Int
     public let at: Date
+    /// Le jeton joint par l'appareil qui a agi (#22450) ; absent ⇒ l'écho n'est à personne.
+    public let origin: String?
+
+    public init(reason: String, epoch: Int, at: Date, origin: String? = nil) {
+        self.reason = reason
+        self.epoch = epoch
+        self.at = at
+        self.origin = origin
+    }
 }
 
 public extension Notification.Name {

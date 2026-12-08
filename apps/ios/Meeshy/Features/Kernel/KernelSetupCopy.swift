@@ -70,6 +70,15 @@ enum KernelSetupCopy {
     static var retry: String { String(localized: "kernel.setup.retry", defaultValue: "Réessayer") }
     static var resumeLater: String { String(localized: "kernel.setup.resumeLater", defaultValue: "Reprendre plus tard") }
 
+    static var pendingTitle: String { String(localized: "kernel.setup.pending.title", defaultValue: "Code de dossier pas encore posé") }
+    static var pendingUnlock: String { String(localized: "kernel.setup.pending.unlock", defaultValue: "Ouvre ton Kernel pour poser leur code") }
+    static var pendingKeep: String { String(localized: "kernel.setup.pending.keep", defaultValue: "Garder le code du Kernel") }
+
+    static func pendingBody(_ categories: [KernelCategory]) -> String {
+        let names = ListFormatter.localizedString(byJoining: categories.map(KernelCategoryLabel.title))
+        return String(localized: "kernel.setup.pending.body", defaultValue: "\(names) s'ouvrent encore avec le code du Kernel.")
+    }
+
     static func stepOf(_ step: Int) -> String {
         String(localized: "kernel.setup.step", defaultValue: "Étape \(step) sur \(KernelSetupFlow.totalSteps)")
     }
@@ -115,6 +124,7 @@ enum KernelSetupCopy {
         case .consent: return String(localized: "kernel.setup.info.consent", defaultValue: "Au 3e, 5e et 7e échec de suite, le Kernel se met en pause et un mail t'avertit. Au 10e, il est détruit pour protéger ton contenu.")
         case .categories: return String(localized: "kernel.setup.info.categories", defaultValue: "Une catégorie à code propre demande un second code, même identique à celui du Kernel. Tu peux le régler maintenant ou plus tard.")
         case .creating, .ready: return String(localized: "kernel.setup.info.ready", defaultValue: "Le Kernel se referme dès que tu le quittes : autre onglet, panneau fermé, app en arrière-plan.")
+        case .ownCodesPending: return String(localized: "kernel.setup.info.pending", defaultValue: "Tant que leur code n'est pas posé, ces dossiers s'ouvrent avec celui du Kernel. Les codes choisis restent en mémoire, jamais sur ton téléphone.")
         case .interrupted: return String(localized: "kernel.setup.info.interrupted", defaultValue: "La création se fait en une fois : sans réseau, rien n'est créé. Ton code reste en mémoire le temps que tu réessaies.")
         }
     }

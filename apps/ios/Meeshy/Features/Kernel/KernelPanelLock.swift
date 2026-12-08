@@ -29,26 +29,55 @@ nonisolated struct KernelCategoryGrace: Equatable, Sendable {
 
 /// L'écho de ses propres actions (#22450) : la passerelle diffuse `kernel:state`
 /// à TOUS les appareils du compte, celui qui agit compris (« created »,
-/// « category-code-changed », « code-changed »). Sans cela, créer le Kernel ou
-/// lui donner un code de catégorie le refermait aussitôt sur l'appareil même.
-/// Chaque action attend UN écho, pendant une courte fenêtre ; au-delà, ou un
-/// second événement, vient d'un autre appareil et verrouille.
+/// « category-code-changed », « code-changed »). Chaque action tire une ORIGINE
+/// aléatoire, la joint à sa requête, et la passerelle la rend dans l'événement :
+/// seul un événement qui porte une origine tirée ICI, pour la même raison et
+/// dans la fenêtre, est absorbé. Sans origine (ancien serveur, autre appareil,
+/// action de la passerelle), tout événement verrouille. Une requête en échec
+/// retire son origine.
 nonisolated struct KernelOwnEchoes: Equatable, Sendable {
     static let window: TimeInterval = 30
 
-    private var expected: [(reason: String, at: Date)] = []
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.expected.map(\.reason) == rhs.expected.map(\.reason) && lhs.expected.map(\.at) == rhs.expected.map(\.at)
+    private struct Expected: Equatable, Sendable {
+        let reason: String
+        let origin: String
+        let at: Date
     }
 
-    mutating func expect(_ reason: String, at date: Date) { expected.append((reason, date)) }
+    private var expected: [Expected] = []
 
-    mutating func absorb(_ reason: String, at now: Date) -> Bool {
+    /// Une origine de 22 caractères base64url (128 bits aléatoires), jamais un secret.
+    static func newOrigin() -> String {
+        var generator = SystemRandomNumberGenerator()
+        let bytes = (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
+        return Data(bytes).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    mutating func expect(_ reason: String, origin: String, at date: Date) {
+        expected.append(Expected(reason: reason, origin: origin, at: date))
+    }
+
+    mutating func cancel(origin: String) { expected.removeAll { $0.origin == origin } }
+
+    mutating func absorb(_ reason: String, origin: String?, at now: Date) -> Bool {
         expected.removeAll { now.timeIntervalSince($0.at) > Self.window }
-        guard let index = expected.firstIndex(where: { $0.reason == reason }) else { return false }
+        guard let origin,
+              let index = expected.firstIndex(where: { $0.reason == reason && $0.origin == origin }) else { return false }
         expected.remove(at: index)
         return true
+    }
+}
+
+/// Le passage d'une page à l'écran : `true` au seul instant où elle en sort.
+nonisolated struct KernelPageDeparture: Equatable, Sendable {
+    private var wasOnScreen = true
+
+    mutating func observe(onScreen: Bool) -> Bool {
+        defer { wasOnScreen = onScreen }
+        return wasOnScreen && !onScreen
     }
 }
 
@@ -67,7 +96,7 @@ nonisolated enum KernelPageVisibility {
 /// Sortir de la page (autre onglet, panneau fermé) : `onLeave`, une fois par sortie.
 struct KernelLeavesWithThePage: ViewModifier {
     let onLeave: () -> Void
-    @State private var wasOnScreen = true
+    @State private var departure = KernelPageDeparture()
 
     func body(content: Content) -> some View {
         content
@@ -75,8 +104,7 @@ struct KernelLeavesWithThePage: ViewModifier {
                 KernelPageVisibility.isOnScreen(proxy.frame(in: .global),
                                                 in: CGRect(origin: .zero, size: DeviceLayout.windowSize))
             } action: { onScreen in
-                if wasOnScreen && !onScreen { onLeave() }
-                wasOnScreen = onScreen
+                if departure.observe(onScreen: onScreen) { onLeave() }
             }
             .onDisappear(perform: onLeave)
     }
@@ -84,13 +112,30 @@ struct KernelLeavesWithThePage: ViewModifier {
 
 extension KernelVaultModel {
     /// Un `kernel:state` reçu referme-t-il le coffre ? Non s'il est l'écho d'une action de cet appareil.
-    func stateEventLocks(reason: String, now: Date = Date()) -> Bool {
-        !ownEchoes.absorb(reason, at: now)
+    func stateEventLocks(_ event: KernelStateEvent, now: Date = Date()) -> Bool {
+        !ownEchoes.absorb(event.reason, origin: event.origin, at: now)
     }
 
-    /// Une action qui fera diffuser `reason` par la passerelle, à absorber ici.
-    func expectOwnEcho(_ reason: String) {
-        ownEchoes.expect(reason, at: Date())
+    /// `kernel:state` reçu (hôte : `KernelRootView`) : l'écho d'une action d'ici ne
+    /// referme rien ; tout le reste, ou un objet illisible, verrouille. Les clés
+    /// s'effacent sur-le-champ ; la tâche rendue relit l'état.
+    @discardableResult
+    func stateChanged(_ event: KernelStateEvent?, now: Date = Date()) -> Task<Void, Never>? {
+        if let event, !stateEventLocks(event, now: now) { return nil }
+        forgetKeys()
+        return Task { await self.refresh() }
+    }
+
+    /// Une action qui fera diffuser `reason` par la passerelle : son origine, à joindre à la requête.
+    func expectOwnEcho(_ reason: String) -> String {
+        let origin = KernelOwnEchoes.newOrigin()
+        ownEchoes.expect(reason, origin: origin, at: Date())
+        return origin
+    }
+
+    /// La requête a échoué : son écho n'est plus attendu.
+    func cancelOwnEcho(_ origin: String) {
+        ownEchoes.cancel(origin: origin)
     }
 
     /// On entre dans un dossier : sa minute, s'il en avait une, ne court plus.

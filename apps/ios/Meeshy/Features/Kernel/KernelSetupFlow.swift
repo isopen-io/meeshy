@@ -27,6 +27,9 @@ nonisolated struct KernelSetupFlow: Equatable, Sendable {
         case creating
         case ready
         case interrupted
+        /// Le Kernel existe, mais des codes de dossier n'ont pas pu être posés :
+        /// ils restent en mémoire jusqu'à être appliqués ou abandonnés.
+        case ownCodesPending
     }
 
     static let totalSteps = 5
@@ -39,6 +42,8 @@ nonisolated struct KernelSetupFlow: Equatable, Sendable {
     private(set) var ownCode: Set<KernelCategory> = []
     private(set) var categoryCodes: [KernelCategory: String] = [:]
     private(set) var mismatch = false
+    /// Les dossiers dont le code propre est effectivement posé.
+    private(set) var appliedOwn = 0
     private var pendingCategoryCode: String?
 
     var stepNumber: Int? {
@@ -48,13 +53,13 @@ nonisolated struct KernelSetupFlow: Equatable, Sendable {
         case .confirmCode: return 3
         case .consent: return 4
         case .categories, .categoryCode, .categoryConfirm, .interrupted: return 5
-        case .welcome, .creating, .ready: return nil
+        case .welcome, .creating, .ready, .ownCodesPending: return nil
         }
     }
 
     var canGoBack: Bool {
         switch step {
-        case .welcome, .creating, .ready: return false
+        case .welcome, .creating, .ready, .ownCodesPending: return false
         default: return true
         }
     }
@@ -141,12 +146,34 @@ nonisolated struct KernelSetupFlow: Equatable, Sendable {
 
     mutating func retry() { step = .creating }
 
-    mutating func created() {
+    mutating func created() { created(remaining: [:], applied: 0) }
+
+    /// Le Kernel existe : le code s'efface ; les codes de dossier pas encore
+    /// posés restent, et l'assistant le dit (jamais un « prêt » qui mentirait).
+    mutating func created(remaining: [KernelCategory: String], applied: Int) {
         code = nil
         draft = ""
-        categoryCodes = [:]
         pendingCategoryCode = nil
+        categoryCodes = remaining
+        appliedOwn += applied
+        step = remaining.isEmpty ? .ready : .ownCodesPending
+    }
+
+    /// « Garder le code du Kernel » : ces dossiers héritent, et on le sait.
+    mutating func abandonOwnCodes() {
+        ownCode.subtract(categoryCodes.keys)
+        categoryCodes = [:]
         step = .ready
+    }
+
+    /// On a quitté la page : un assistant pas encore créé repart de zéro, sans
+    /// rien garder du code ; une création en vol et des codes de dossier en
+    /// attente restent.
+    mutating func pageLeft() {
+        switch step {
+        case .creating, .ownCodesPending, .ready: return
+        default: self = KernelSetupFlow()
+        }
     }
 
     mutating func back() {
@@ -166,7 +193,7 @@ nonisolated struct KernelSetupFlow: Equatable, Sendable {
             pendingCategoryCode = nil
             step = .categoryCode(category)
         case .interrupted: step = .categories
-        case .welcome, .creating, .ready: break
+        case .welcome, .creating, .ready, .ownCodesPending: break
         }
     }
 

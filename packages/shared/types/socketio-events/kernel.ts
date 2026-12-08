@@ -10,4 +10,9 @@ export interface KernelStateEventData {
   /** L'époque du coffre APRÈS l'événement : un cache d'une autre époque est périmé. */
   readonly epoch: number;
   readonly at: string;
+  /**
+   * Le jeton opaque joint par l'appareil qui a agi (#22450) : lui seul y
+   * reconnaît son écho. Absent (ancien client, action serveur) ⇒ tout appareil verrouille.
+   */
+  readonly origin?: string;
 }

@@ -16,9 +16,6 @@ struct KernelRootView: View {
     /// Quitter le Kernel sans rien ouvrir (« Annuler » de N5) : l'hôte décide
     /// où l'on revient, jamais un `dismiss()` qui fermerait l'hôte entier.
     let onLeave: () -> Void
-    /// L'assistant de création a quitté la bienvenue : il reste à l'écran jusqu'à
-    /// sa fin, même quand le coffre, créé, passe à `.open` (N2c).
-    @State private var settingUp = false
     @State private var destroying = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -28,19 +25,15 @@ struct KernelRootView: View {
             .adaptiveOnChange(of: scenePhase) { _, phase in model.scenePhaseChanged(phase) }
             // Le serveur a changé l'état (pause, destruction, code changé) : on oublie les clés.
             .onReceive(NotificationCenter.default.publisher(for: .kernelStateChanged)) { notification in
-                // L'écho d'une action de cet appareil (création, code de catégorie) ne referme rien.
-                if let event = notification.object as? KernelStateEvent, !model.stateEventLocks(reason: event.reason) { return }
-                model.forgetKeys()
-                Task { await model.refresh() }
+                model.stateChanged(notification.object as? KernelStateEvent)
             }
             .sheet(isPresented: $destroying) { KernelDestroyConfirmView(model: model) }
             .modifier(KernelPrivacyShield())
     }
 
     @ViewBuilder private var content: some View {
-        if KernelRootView.showsSetup(phase: model.phase, settingUp: settingUp) {
-            KernelSetupView(model: model, onStart: { settingUp = true }, onDone: { settingUp = false },
-                            onClose: { settingUp = false; onLeave() })
+        if KernelRootView.showsSetup(phase: model.phase, settingUp: model.setupInProgress) {
+            KernelSetupView(model: model, onClose: onLeave)
         } else {
             phaseContent
         }
@@ -66,7 +59,7 @@ struct KernelRootView: View {
         case .pausedUntil(let until, let failures):
             KernelLockoutView(until: until, failures: failures, onElapsed: { Task { await model.refresh() } }) { destroying = true }
         case .destroyed(let at, let byFailures):
-            KernelDestroyedView(at: at, byFailures: byFailures) { settingUp = true }
+            KernelDestroyedView(at: at, byFailures: byFailures) { model.setupInProgress = true }
         case .open:
             KernelHomeView(model: model, mode: mode, onExit: onLeave)
         }

@@ -13,8 +13,9 @@ extension KernelVaultModel {
             guard let mk = self.masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
             return try KernelCrypto.wrapMasterKey(mk, kek: KernelCrypto.kek(exportKey: exportKey, target: "VAULT"))
         } finish: { record, wrapped, token in
-            self.expectOwnEcho("code-changed")
-            _ = try await self.service.codeFinish(target: "VAULT", mode: .inherited, registrationRecord: record, wrappedKey: wrapped, session: token)
+            try await self.withOwnEcho("code-changed") { origin in
+                _ = try await self.service.codeFinish(target: "VAULT", mode: .inherited, registrationRecord: record, wrappedKey: wrapped, session: token, origin: origin)
+            }
         }
     }
 
@@ -28,8 +29,9 @@ extension KernelVaultModel {
             let wrapping = KernelCrypto.ownCategoryWrappingKey(masterKey: mk, categoryExportKey: exportKey, category: category.rawValue)
             return try KernelCrypto.wrapCategoryKey(ck, with: wrapping, category: category.rawValue)
         } finish: { record, wrapped, token in
-            self.expectOwnEcho("category-code-changed")
-            _ = try await self.service.codeFinish(target: category.rawValue, mode: .ownCode, registrationRecord: record, wrappedKey: wrapped, session: token)
+            try await self.withOwnEcho("category-code-changed") { origin in
+                _ = try await self.service.codeFinish(target: category.rawValue, mode: .ownCode, registrationRecord: record, wrappedKey: wrapped, session: token, origin: origin)
+            }
         }
     }
 
@@ -40,13 +42,27 @@ extension KernelVaultModel {
         do {
             guard let mk = masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
             let wrapped = try KernelCrypto.wrapCategoryKey(try key(for: category), with: mk, category: category.rawValue)
-            expectOwnEcho("category-code-changed")
-            _ = try await service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: try session())
+            let token = try session()
+            try await withOwnEcho("category-code-changed") { origin in
+                _ = try await self.service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: token, origin: origin)
+            }
             await refresh()
             return true
         } catch {
             handle(error)
             return false
+        }
+    }
+
+    /// Une requête dont la passerelle diffusera l'écho : l'origine est attendue
+    /// AVANT l'envoi (l'événement peut précéder la réponse) et retirée si elle échoue.
+    func withOwnEcho(_ reason: String, _ request: (String) async throws -> Void) async throws {
+        let origin = expectOwnEcho(reason)
+        do {
+            try await request(origin)
+        } catch {
+            cancelOwnEcho(origin)
+            throw error
         }
     }
 

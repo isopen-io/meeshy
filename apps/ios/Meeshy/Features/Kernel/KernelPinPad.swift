@@ -22,6 +22,9 @@ struct KernelPinPad: View {
     @State private var entry = KernelPinEntry()
     @State private var alphanumeric = false
     @State private var shake: CGFloat = 0
+    /// Les touches suivent la taille du texte : un chiffre ne se rogne jamais aux tailles d'accessibilité.
+    @ScaledMetric(relativeTo: .title) private var keyWidth: CGFloat = 72
+    @ScaledMetric(relativeTo: .title) private var keyHeight: CGFloat = 56
 
     var body: some View {
         // Le panneau compact a la hauteur du clavier : le pavé défile plutôt que de pousser l'en-tête hors de l'écran.
@@ -91,7 +94,7 @@ struct KernelPinPad: View {
     }
 
     private var alphanumericField: some View {
-        MeeshyPasswordField(String(localized: "kernel.pin.placeholder", defaultValue: "Code"), text: $entry.code, role: .current)
+        MeeshyPasswordField(String(localized: "kernel.pin.placeholder", defaultValue: "Code"), text: $entry.code, role: .secret)
             .submitLabel(.go)
             .onSubmit(submit)
             .padding(MeeshySpacing.md)
@@ -107,13 +110,14 @@ struct KernelPinPad: View {
 
     private var pad: some View {
         let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"]
-        return LazyVGrid(columns: Array(repeating: GridItem(.fixed(76), spacing: 18), count: 3), spacing: 10) {
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: MeeshyControlSize.tapTarget, maximum: keyWidth + 4), spacing: 18), count: 3), spacing: 10) {
             ForEach(keys, id: \.self) { key in
                 if key.isEmpty {
-                    Color.clear.frame(height: 56)
+                    Color.clear.frame(height: keyHeight)
                 } else {
                     Button { tap(key) } label: {
-                        Text(key).font(.title.weight(.medium)).frame(width: 72, height: 56)
+                        Text(key).font(.title.weight(.medium)).lineLimit(1).minimumScaleFactor(0.6)
+                            .frame(maxWidth: keyWidth, minHeight: keyHeight)
                             .background(Circle().fill(Color(.secondarySystemBackground)))
                     }
                     .buttonStyle(.plain)

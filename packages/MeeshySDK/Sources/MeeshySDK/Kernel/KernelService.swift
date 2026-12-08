@@ -132,13 +132,14 @@ public enum KernelServiceError: Error, Equatable, Sendable {
 public protocol KernelServiceProviding: Sendable {
     func status() async throws -> KernelStatus
     func setupStart(registrationRequest: String) async throws -> String
-    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory]) async throws -> KernelSessionGrant
+    /// `origin` : le jeton aléatoire de cette action, que la passerelle rend dans `kernel:state` (écho reconnu).
+    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?) async throws -> KernelSessionGrant
     func unlockStart(target: String, startLoginRequest: String, session: String?) async throws -> KernelService.UnlockStarted
     func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant
     func unlockAbort(loginId: String) async -> KernelServiceError
     func lock(session: String) async
     func codeStart(target: String, registrationRequest: String, session: String) async throws -> String
-    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String) async throws -> KernelStatus
+    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?) async throws -> KernelStatus
     func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
                     cipherSize: Int, partCount: Int, session: String) async throws -> KernelService.CreatedItem
     func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws
@@ -276,9 +277,9 @@ public final class KernelService: KernelServiceProviding {
         }
     }
 
-    public func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [WrappedCategory]) async throws -> KernelSessionGrant {
-        struct In: Encodable { let registrationRecord: String; let wrappedMasterKey: String; let categories: [WrappedCategory] }
-        let data = try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: In(registrationRecord: registrationRecord, wrappedMasterKey: wrappedMasterKey, categories: categories))
+    public func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [WrappedCategory], origin: String?) async throws -> KernelSessionGrant {
+        struct In: Encodable { let registrationRecord: String; let wrappedMasterKey: String; let categories: [WrappedCategory]; let origin: String? }
+        let data = try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: In(registrationRecord: registrationRecord, wrappedMasterKey: wrappedMasterKey, categories: categories, origin: origin))
         return try decode(KernelSessionGrant.self, data)
     }
 
@@ -324,9 +325,9 @@ public final class KernelService: KernelServiceProviding {
         return try decode(Out.self, data).registrationResponse
     }
 
-    public func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String) async throws -> KernelStatus {
-        struct In: Encodable { let target: String; let mode: String; let registrationRecord: String?; let wrappedKey: String }
-        let data = try await send(MeEndpoint.kernelCodeFinish, method: "POST", json: In(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey), session: session)
+    public func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?) async throws -> KernelStatus {
+        struct In: Encodable { let target: String; let mode: String; let registrationRecord: String?; let wrappedKey: String; let origin: String? }
+        let data = try await send(MeEndpoint.kernelCodeFinish, method: "POST", json: In(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin), session: session)
         return try decode(KernelStatus.self, data)
     }
 

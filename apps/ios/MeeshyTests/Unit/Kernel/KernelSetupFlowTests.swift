@@ -153,7 +153,81 @@ final class KernelSetupFlowTests: XCTestCase {
         XCTAssertEqual(flow.draft, "")
     }
 
+    // MARK: - Les codes de dossier ne se perdent jamais en silence
+
+    func test_created_withCodesNotApplied_keepsThem_andSaysSo_neverReady() {
+        var flow = Self.withVideoCode()
+
+        flow.created(remaining: [.video: "482913"], applied: 0)
+
+        XCTAssertEqual(flow.step, .ownCodesPending)
+        XCTAssertEqual(flow.categoryCodes, [.video: "482913"], "le code du dossier reste en mémoire jusqu'à être posé")
+        XCTAssertNil(flow.code, "le code du Kernel, lui, s'efface")
+        XCTAssertEqual(flow.appliedOwn, 0)
+    }
+
+    func test_pendingCodes_appliedLater_reachReady_withTheirRealCount() {
+        var flow = Self.withVideoCode()
+        flow.created(remaining: [.video: "482913"], applied: 0)
+
+        flow.created(remaining: [:], applied: 1)
+
+        XCTAssertEqual(flow.step, .ready)
+        XCTAssertEqual(flow.appliedOwn, 1)
+        XCTAssertTrue(flow.categoryCodes.isEmpty)
+    }
+
+    func test_pendingCodes_givenUp_reachReady_withoutClaimingAnOwnCode() {
+        var flow = Self.withVideoCode()
+        flow.created(remaining: [.video: "482913"], applied: 0)
+
+        flow.abandonOwnCodes()
+
+        XCTAssertEqual(flow.step, .ready)
+        XCTAssertEqual(flow.appliedOwn, 0)
+        XCTAssertTrue(flow.categoryCodes.isEmpty)
+        XCTAssertFalse(flow.ownCode.contains(.video))
+    }
+
+    func test_pendingCodes_haveNoBackNorStepNumber() {
+        var flow = Self.withVideoCode()
+        flow.created(remaining: [.video: "482913"], applied: 0)
+
+        XCTAssertFalse(flow.canGoBack)
+        XCTAssertNil(flow.stepNumber)
+    }
+
+    // MARK: - Quitter la page
+
+    func test_leavingThePage_beforeCreation_forgetsTheCodeAndStartsOver() {
+        var flow = Self.atCategories()
+        flow.toggle(.video)
+
+        flow.pageLeft()
+
+        XCTAssertEqual(flow, KernelSetupFlow(), "aucun code ne reste dans une page montée hors écran")
+    }
+
+    func test_leavingThePage_keepsACreationInFlight_andPendingFolderCodes() {
+        var creating = Self.atCategories()
+        creating.skipCategories()
+        creating.pageLeft()
+        XCTAssertEqual(creating.step, .creating)
+
+        var pending = Self.withVideoCode()
+        pending.created(remaining: [.video: "482913"], applied: 0)
+        pending.pageLeft()
+        XCTAssertEqual(pending.categoryCodes, [.video: "482913"])
+    }
+
     // MARK: - L'hôte garde l'assistant à l'écran
+
+    func test_theKeepSheet_keepsTheAssistantMounted_untilItsEnd() {
+        XCTAssertFalse(KernelKeepSheet.showsKeepButton(isOpen: true, settingUp: true),
+                       "créé depuis « Garder », le Kernel s'ouvre avant que les codes de dossier soient posés")
+        XCTAssertTrue(KernelKeepSheet.showsKeepButton(isOpen: true, settingUp: false))
+        XCTAssertFalse(KernelKeepSheet.showsKeepButton(isOpen: false, settingUp: false))
+    }
 
     func test_theRoot_showsTheAssistant_forAKernelToCreate_andUntilItsEnd() {
         XCTAssertTrue(KernelRootView.showsSetup(phase: .intro, settingUp: false))
@@ -201,6 +275,20 @@ final class KernelSetupFlowTests: XCTestCase {
         XCTAssertNil(KernelAlertAddress.masked("sans-arobase"))
     }
 
+    // MARK: - Le code du Kernel n'est jamais un mot de passe du trousseau
+
+    func test_everyKernelCodeField_usesTheSecretRole_neverTheAccountPasswordOne() throws {
+        let kernel = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Kernel")
+        for file in ["KernelSetupScreens.swift", "KernelPinPad.swift"] {
+            let source = try String(contentsOf: kernel.appendingPathComponent(file), encoding: .utf8)
+            XCTAssertTrue(source.contains("role: .secret"), file)
+            XCTAssertFalse(source.contains("role: .current"),
+                           "\(file) : un toucher sur la suggestion du trousseau ferait du mot de passe du compte le code du Kernel")
+        }
+    }
+
     // MARK: - Fabrique
 
     private static func atCreateCode() -> KernelSetupFlow {
@@ -222,6 +310,16 @@ final class KernelSetupFlowTests: XCTestCase {
         flow.confirm("soleil42mer")
         flow.acceptedNoRecovery = true
         flow.acceptConsent()
+        return flow
+    }
+
+    private static func withVideoCode() -> KernelSetupFlow {
+        var flow = atCategories()
+        flow.toggle(.video)
+        flow.finishCategories()
+        _ = flow.submitCategoryCode("482913", for: .video)
+        flow.confirmCategoryCode("482913", for: .video)
+        XCTAssertEqual(flow.step, .creating)
         return flow
     }
 

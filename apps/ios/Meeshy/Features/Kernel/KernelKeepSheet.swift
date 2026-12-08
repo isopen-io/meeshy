@@ -133,7 +133,7 @@ struct KernelKeepSheet: View {
                 } else {
                     Text(KernelKeepCopy.filedByType).font(.footnote).foregroundStyle(.secondary)
                 }
-                if model.isOpen {
+                if Self.showsKeepButton(isOpen: model.isOpen, settingUp: model.setupInProgress) {
                     keepButton
                 } else {
                     KernelRootView(model: model, onLeave: { dismiss() })
@@ -310,5 +310,15 @@ enum KernelKeepCopy {
 
     static var tooLarge: String {
         String(localized: "kernel.keep.tooLarge", defaultValue: "Ce fichier est trop volumineux pour le Kernel.")
+    }
+}
+
+extension KernelKeepSheet {
+    /// « Garder » ne remplace le Kernel qu'une fois l'assistant fini : créé
+    /// depuis cette feuille, le coffre passe à `.open` AVANT que les codes de
+    /// dossier soient posés, et démonter l'assistant à cet instant annulerait
+    /// leur pose (#22450).
+    nonisolated static func showsKeepButton(isOpen: Bool, settingUp: Bool) -> Bool {
+        isOpen && !settingUp
     }
 }
