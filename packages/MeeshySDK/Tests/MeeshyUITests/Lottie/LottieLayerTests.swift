@@ -141,6 +141,16 @@ final class LottieLayerTests: XCTestCase {
         XCTAssertGreaterThan(middle, first + 15)
     }
 
+    func test_restStill_isTheImageWhereTheLoopStarts() throws {
+        let film = try XCTUnwrap(LottieLayerSource.film(data: data))
+        let atLoopStart = try XCTUnwrap(LottieFilm.restStill(film, loopFrom: 30, pixelSize: 100))
+        let withoutEntrance = try XCTUnwrap(LottieFilm.restStill(film, loopFrom: 0, pixelSize: 100))
+        let outsideTheFilm = try XCTUnwrap(LottieFilm.restStill(film, loopFrom: 400, pixelSize: 100))
+        XCTAssertEqual(try XCTUnwrap(centroidX(atLoopStart)), 50, accuracy: 6, "l'image où la boucle reprend, pas celle où l'entrée commence")
+        XCTAssertEqual(try XCTUnwrap(centroidX(withoutEntrance)), 20, accuracy: 4)
+        XCTAssertEqual(try XCTUnwrap(centroidX(outsideTheFilm)), 20, accuracy: 4, "un repère hors du film : la première image")
+    }
+
     // MARK: - Aides
 
     private func tempDirectory() -> URL {

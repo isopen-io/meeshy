@@ -62,6 +62,13 @@ public protocol StickerFilmStoreProviding: Sendable {
     func film(forTemplateId templateId: String?) async -> StickerFilmFile?
 }
 
+/// Ce qui dit QUELS stickers ont un film — une feuille n'offre que ceux-là.
+public protocol StickerFilmIndexProviding: Sendable {
+    /// L'index des films : la copie de l'appareil d'abord, relue quand elle a
+    /// vieilli. `nil` tant que rien n'a jamais répondu. Ne jette jamais.
+    func filmIndex() async -> StickerFilmIndex?
+}
+
 /// **Les films des stickers du catalogue, sur l'appareil, vérifiés.**
 ///
 /// - L'INDEX se sert de sa copie d'abord : la copie du disque répond sans
@@ -78,7 +85,7 @@ public protocol StickerFilmStoreProviding: Sendable {
 ///
 /// `Caches/meeshy-sticker-films` : tout s'y retélécharge, et le système peut
 /// le reprendre quand la place manque.
-public actor StickerFilmStore: StickerFilmStoreProviding {
+public actor StickerFilmStore: StickerFilmStoreProviding, StickerFilmIndexProviding {
     public static let shared = StickerFilmStore()
 
     public static let indexLifetime: TimeInterval = 6 * 3600
@@ -130,6 +137,16 @@ public actor StickerFilmStore: StickerFilmStoreProviding {
         return await file(for: fresh)
     }
 
+    public func filmIndex() async -> StickerFilmIndex? {
+        primeFromDisk()
+        guard let known = index else {
+            _ = await refreshIfDue()
+            return index
+        }
+        revalidateIfStale()
+        return known
+    }
+
     /// Relit l'index sur le réseau ; deux appels simultanés partagent la même
     /// requête. `true` quand une copie lisible est arrivée.
     @discardableResult
@@ -148,9 +165,7 @@ public actor StickerFilmStore: StickerFilmStoreProviding {
     private func reference(for template: StickerCatalogueTemplate) async -> StickerFilmRef? {
         primeFromDisk()
         if let known = index?.film(for: template) {
-            if age(of: indexDate) >= Self.indexLifetime, age(of: lastIndexAttempt) >= Self.retryFloor {
-                revalidateInBackground()
-            }
+            revalidateIfStale()
             return known
         }
         guard await refreshIfDue() else { return nil }
@@ -164,6 +179,12 @@ public actor StickerFilmStore: StickerFilmStoreProviding {
         guard age(of: lastIndexAttempt) >= floor else { return false }
         lastIndexAttempt = now()
         return await refresh()
+    }
+
+    /// Une copie qui a vieilli se relit en arrière-plan, pas plus souvent que `retryFloor`.
+    private func revalidateIfStale() {
+        guard age(of: indexDate) >= Self.indexLifetime, age(of: lastIndexAttempt) >= Self.retryFloor else { return }
+        revalidateInBackground()
     }
 
     private func revalidateInBackground() {

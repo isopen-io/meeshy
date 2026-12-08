@@ -7,8 +7,9 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 /**
  * **LA FUSION DE DEUX MOITIÉS** (#22853) — le sticker entier que deux
- * personnes ont composé en se répondant. Plus grand qu'un sticker ordinaire
- * (×1,4, borné par la largeur de la conversation — `stickers-a-deux.md`),
+ * personnes ont composé en se répondant. Son côté est celui que l'hôte a
+ * tiré de la loi de taille partagée (`stickerDisplaySide`, fusion ×1,4 —
+ * `stickers-a-deux.md`),
  * légendé par le client dans la langue du lecteur (le calque légendé du
  * dessin est retiré), signé de ses deux auteurs. Avec « Réduire les
  * animations », il s'affiche à sa pose de repos.
@@ -16,8 +17,6 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
  * Tant que le dessin se charge, ou s'il manque, la moitié reçue reste à sa
  * place : le sticker n'est jamais vide.
  */
-
-export const FUSION_SCALE = 1.4;
 
 const svgUri = (svg: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
@@ -61,13 +60,12 @@ export default function StickerFusion({
   }, [asset, fetchText]);
 
   if (src === null) return <>{fallback}</>;
-  const size = Math.round(side * FUSION_SCALE);
   const authors = authorsOf(view.authors, view.language);
   const label = [view.title, authors].filter((part) => part !== '').join(', ');
   return (
     <figure data-sticker-fusion className="m-0 flex flex-col items-center" style={{ maxWidth: '100%' }}>
-      <img src={src} alt={label} width={size} height={size} decoding="async" style={{ objectFit: 'contain', maxWidth: '100%', height: 'auto' }} />
-      <figcaption aria-hidden lang={view.language} className="text-center" style={{ maxWidth: size }}>
+      <img src={src} alt={label} width={side} height={side} decoding="async" style={{ objectFit: 'contain', maxWidth: '100%', height: 'auto' }} />
+      <figcaption aria-hidden lang={view.language} className="text-center" style={{ maxWidth: side }}>
         {view.title !== '' ? (
           <span data-sticker-fusion-title className="block text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
             {view.title}

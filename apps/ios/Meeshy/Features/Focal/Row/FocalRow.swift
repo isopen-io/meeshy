@@ -657,12 +657,32 @@ struct FocalRow: View {
     ///
     /// Le côté est celui de la rangée, plus petit que dans la bulle : le Focal
     /// tient une colonne de texte, pas une carte.
+    ///
+    /// Une fusion de deux moitiés (#22858) est plus grande que les autres, du
+    /// même rapport que dans la bulle, et signée de ses deux auteurs.
     @ViewBuilder
     private func stickerBlock(_ sticker: BubbleContent.Sticker) -> some View {
-        MessageStickerArtwork(sticker: sticker, side: FocalMetrics.Sticker.side)
+        if let signature = sticker.fusion?.signature {
+            VStack(alignment: .leading, spacing: 2) {
+                StickerFusionSignature(text: signature)
+                stickerArtwork(sticker)
+            }
+            .padding(.leading, indent)
+        } else {
+            stickerArtwork(sticker)
+                .padding(.leading, indent)
+        }
+    }
+
+    private func stickerArtwork(_ sticker: BubbleContent.Sticker) -> some View {
+        let side = BubbleSticker.displaySide(
+            fused: sticker.fusion != nil,
+            containerWidth: nil,
+            unit: FocalMetrics.Sticker.side
+        )
+        return MessageStickerArtwork(sticker: sticker, side: side)
             .stickerFloat()
             .stickerSheetOnTap(sticker: sticker, isMine: content.isMe, senderName: content.senderName)
-            .padding(.leading, indent)
             .accessibilityLabel(BubbleSticker.accessibilityLabel(for: sticker))
     }
 

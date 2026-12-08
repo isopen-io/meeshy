@@ -220,7 +220,11 @@ struct MessageListView: UIViewControllerRepresentable {
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    /// Une conversation s'ouvre : la table des stickers à deux se relit si sa copie a vieilli (#22858).
+    func makeCoordinator() -> Coordinator {
+        StickerCombinationCenter.shared.revalidate()
+        return Coordinator()
+    }
 
     /// Le défilement du doigt relaie au parent ET au rapporteur de présence :
     /// défiler, c'est regarder.

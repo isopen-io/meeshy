@@ -18,12 +18,16 @@ import MeeshySDK
 /// page : il ne sert plus que de titre à la section Mee de Favoris et Récents.
 public enum StickerSheetPage: Hashable, Identifiable {
     case fixed(StickerSheetTab)
+    /// Le catalogue Meeshy (#22810) : tous les stickers dessinés, cherchés par
+    /// le sens. Sa page est une vue de l'hôte (`StickerCatalogueShelf`).
+    case catalogue
     case pack(String)
     case shop
 
     public var id: String {
         switch self {
         case .fixed(let tab): "tab.\(tab.rawValue)"
+        case .catalogue: "catalogue"
         case .pack(let slug): "pack.\(slug)"
         case .shop: "shop"
         }
@@ -43,12 +47,15 @@ public enum StickerSheetPage: Hashable, Identifiable {
     ///   shared), et la feuille ne les cache pas le temps d'un aller-retour.
     /// - `hasPackPick` : l'hôte sait envoyer ou poser un sticker de tiers.
     /// - `hasShop` : l'hôte sert la Boutique.
+    /// - `hasCatalogue` : l'hôte sert le catalogue Meeshy. Sa page suit les
+    ///   raccourcis (Recherche, Favoris, Récents) et précède les packs.
     ///
     /// Les intégrés gardent LEUR ordre (Mee, Meo, Mee & Meo) ; les packs des
     /// tiers suivent dans l'ordre du serveur, et seulement s'ils portent un
     /// sticker qu'iOS sait poser — un onglet vide serait une porte sur rien.
     public static func offered(hasMee: Bool, installed: [StickerPack]?,
-                               hasPackPick: Bool, hasShop: Bool) -> [StickerSheetPage] {
+                               hasPackPick: Bool, hasShop: Bool,
+                               hasCatalogue: Bool = false) -> [StickerSheetPage] {
         let installedSlugs = installed.map { Set($0.map(\.slug)) }
         let builtins: [StickerSheetPage] = hasMee
             ? BuiltinStickerPack.allCases
@@ -61,6 +68,7 @@ public enum StickerSheetPage: Hashable, Identifiable {
                 .map { .pack($0.slug) }
             : []
         let lead: [StickerSheetPage] = [.fixed(.search), .fixed(.favorites), .fixed(.recents)]
+            + (hasCatalogue ? [.catalogue] : [])
         let tail: [StickerSheetPage] = [.fixed(.custom), .fixed(.smileys)] + (hasShop ? [.shop] : [])
         return lead + builtins + thirdParty + tail
     }
@@ -71,6 +79,51 @@ public enum StickerSheetPage: Hashable, Identifiable {
     public static func resolved(_ chosen: StickerSheetPage,
                                 among offered: [StickerSheetPage]) -> StickerSheetPage {
         offered.contains(chosen) ? chosen : (offered.first ?? .fixed(.search))
+    }
+
+    /// La page sur laquelle la feuille S'OUVRE, tant que l'auteur n'en a choisi
+    /// aucune : la Recherche, ou le catalogue quand l'hôte l'y appelle — une
+    /// moitié de sticker à deux attend son complément, et il est là.
+    public static func opening(catalogueFirst: Bool) -> StickerSheetPage {
+        catalogueFirst ? .catalogue : .fixed(.search)
+    }
+
+    // MARK: Le mot et le glyphe d'une page
+
+    /// Le mot de l'onglet. Un pack porte le nom que le serveur lui donne ; un
+    /// pack intégré a le sien avant que la passerelle ait répondu.
+    public func title(packs: [StickerPack]?) -> String {
+        switch self {
+        case .fixed(let onglet):
+            return onglet.title
+        case .catalogue:
+            return String(localized: "sticker.sheet.tab.catalogue", defaultValue: "Meeshy", bundle: .module)
+        case .pack(let slug):
+            if let name = packs?.first(where: { $0.slug == slug })?.name { return name }
+            return Self.builtinPackTitle(slug) ?? slug
+        case .shop:
+            return String(localized: "sticker.sheet.tab.shop", defaultValue: "Boutique", bundle: .module)
+        }
+    }
+
+    /// Le nom d'un pack intégré avant que la passerelle ait répondu — celui
+    /// de `BUILTIN_STICKER_PACKS`, que le shared ne traduit pas non plus.
+    static func builtinPackTitle(_ slug: String) -> String? {
+        switch BuiltinStickerPack(slug: slug) {
+        case .mee: "Mee"
+        case .meo: "Meo"
+        case .meeEtMeo: "Mee & Meo"
+        case nil: nil
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .fixed(let onglet): onglet.symbolName
+        case .catalogue: "sparkles"
+        case .pack(let slug): BuiltinStickerPack(slug: slug) == nil ? "square.stack.3d.up.fill" : "bird.fill"
+        case .shop: "bag.fill"
+        }
     }
 }
 
@@ -111,5 +164,42 @@ extension EnvironmentValues {
 extension View {
     public func stickerPackShelfProvided(_ shelf: StickerPackShelf) -> some View {
         environment(\.stickerPackShelf, shelf)
+    }
+}
+
+// MARK: - Le catalogue que l'hôte sert à la feuille
+
+/// **Ce que l'app injecte pour que la feuille montre le catalogue Meeshy**
+/// (#22810).
+///
+/// La feuille ne lit pas le catalogue, ne cherche pas et ne télécharge aucun
+/// film : la page entière est une vue de l'app, qui défile dans SA pile — ses
+/// rangées en sont les enfants directs, donc seules celles de l'écran existent.
+/// Sans injection, la page est absente (loi 4).
+public struct StickerCatalogueShelf {
+    /// La feuille s'ouvre sur le catalogue plutôt que sur la Recherche.
+    public let opensFirst: Bool
+    public let page: () -> AnyView
+
+    public init(opensFirst: Bool = false, page: @escaping () -> AnyView) {
+        self.opensFirst = opensFirst
+        self.page = page
+    }
+}
+
+public struct StickerCatalogueShelfKey: EnvironmentKey {
+    public static let defaultValue: StickerCatalogueShelf? = nil
+}
+
+extension EnvironmentValues {
+    public var stickerCatalogueShelf: StickerCatalogueShelf? {
+        get { self[StickerCatalogueShelfKey.self] }
+        set { self[StickerCatalogueShelfKey.self] = newValue }
+    }
+}
+
+extension View {
+    public func stickerCatalogueShelfProvided(_ shelf: StickerCatalogueShelf?) -> some View {
+        environment(\.stickerCatalogueShelf, shelf)
     }
 }

@@ -5,11 +5,6 @@ import MeeshySDK
 
 extension StickerPickerView {
 
-    /// Le côté d'une vignette. Assez grand pour qu'un cartouche à deux lignes
-    /// reste lisible, assez petit pour en montrer trois par rangée sans
-    /// défilement horizontal.
-    static let previewSide: CGFloat = 104
-
     // MARK: - Amour et heure
 
     /// Une grille de gabarits, chacun **rendu par le moteur qui dessinera sur
@@ -28,8 +23,7 @@ extension StickerPickerView {
     func templateGrid(family: StickerTemplateFamily, enabled: Bool = true) -> some View {
         let emplacements = slots(for: family)
         Group {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
-                      spacing: 10) {
+            LazyVGrid(columns: grid.items, alignment: .leading, spacing: 0) {
                 ForEach(StickerTemplateCatalog.templates(family: family)) { gabarit in
                     Button {
                         pose(gabarit, family: family, slots: emplacements)
@@ -37,7 +31,7 @@ extension StickerPickerView {
                     } label: {
                         StickerTemplatePreview(template: gabarit,
                                                slots: emplacements,
-                                               side: Self.previewSide)
+                                               side: grid.cellSide)
                     }
                     .buttonStyle(.plain)
                     .stickerFavoriteMenu(.template(gabarit), usage: usage)
@@ -412,19 +406,22 @@ public struct StickerTemplatePreview: View {
         self.side = side
     }
 
+    /// Ce qui sépare le dessin du bord de sa case. Un cartouche va jusqu'au
+    /// bord de son image, là où un film de sticker porte sa propre marge : sans
+    /// ce filet, deux cartouches voisins se liraient comme une seule bande.
+    static let drawingInset: CGFloat = 4
+
     public var body: some View {
+        // **Aucun fond de case** (#22882) : dans une liste, rien ne sépare
+        // deux stickers. Le dessin BOUGE (#5000), la case ne bouge pas : la
+        // pose porte sur ce que la décoration EST.
         ZStack {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.primary.opacity(0.05))
-            // **Le dessin BOUGE, le cadre ne bouge pas** (#5000) : la pose
-            // porte sur ce que la décoration EST, pas sur la case qui la range.
-            // Animer le cadre ferait respirer la grille entière.
             Group {
                 if let image {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
-                        .padding(8)
+                        .padding(Self.drawingInset)
                 } else {
                     // Avant le premier rendu — et si le gabarit n'est pas
                     // dessinable — on montre son repli plutôt qu'un vide.

@@ -3,16 +3,15 @@ import MeeshySDK
 import MeeshyUI
 
 /// **La page Stickers du panneau** (écran 11) : les sections de
-/// `ComposerStickerShelf` en rangées de quatre cases crème, le sticker de la
-/// barre encadré de l'accent. Les filtres sont ceux du panneau (en haut) :
-/// en choisir un amène sa section en tête.
+/// `ComposerStickerShelf` en rangées de quatre stickers qui se touchent, sans
+/// fond de case (#22882), le sticker de la barre encadré de l'accent. Les filtres sont ceux du panneau (en haut) : en
+/// choisir un amène sa section en tête.
 struct ComposerStickerShelfPage: View {
     let sections: [ComposerStickerShelf.Section]
     let filter: ComposerStickerShelf.Filter
     let highlighted: String?
     let destination: StickerSheetDestination
     let accent: Color
-    let isDark: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -23,13 +22,13 @@ struct ComposerStickerShelfPage: View {
     private var shelf: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: MeeshySpacing.sm) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(sections) { section in
                         ComposerStickerShelfHeader(section: section)
                             .id(section.id)
                         ForEach(rows(of: section), id: \.self) { row in
                             ComposerStickerShelfRow(stickers: row, highlighted: highlighted, accent: accent,
-                                                    isDark: isDark, onPick: pick)
+                                                    onPick: pick)
                         }
                     }
                 }
@@ -65,25 +64,25 @@ private struct ComposerStickerShelfHeader: View {
             .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
             .textCase(.uppercase)
             .foregroundStyle(.secondary)
-            .padding(.top, MeeshySpacing.sm)
+            .padding(.top, MeeshySpacing.lg)
+            .padding(.bottom, MeeshySpacing.sm)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// Une rangée de quatre places, même incomplète : la dernière case reste dans sa colonne.
+/// Une rangée de quatre places qui se touchent, même incomplète : la dernière case reste dans sa colonne.
 private struct ComposerStickerShelfRow: View {
     let stickers: [MeeSticker]
     let highlighted: String?
     let accent: Color
-    let isDark: Bool
     let onPick: (MeeSticker) -> Void
 
     var body: some View {
-        HStack(spacing: MeeshySpacing.sm) {
+        HStack(spacing: 0) {
             ForEach(stickers) { sticker in
                 Button { onPick(sticker) } label: {
                     ComposerStickerCell(sticker: sticker, highlighted: sticker.id == highlighted, accent: accent,
-                                        isDark: isDark, animates: true)
+                                        animates: true)
                         .aspectRatio(1, contentMode: .fit)
                 }
                 .buttonStyle(MeeshyGlassPressStyle())
@@ -97,17 +96,14 @@ private struct ComposerStickerShelfRow: View {
     }
 }
 
-/// **La case d'un sticker** : un carré crème plein, le sticker qui le
-/// remplit, et la bordure d'accent quand il est le sticker suggéré par le
-/// texte (écrans 1, 2, 9 et 11 de la planche).
+/// **La case d'un sticker** : le sticker la remplit, sans fond (#22882 : dans
+/// une liste, rien ne sépare deux stickers), et la bordure d'accent l'entoure
+/// quand il est le sticker suggéré par le texte.
 struct ComposerStickerCell: View {
     let sticker: MeeSticker
     let highlighted: Bool
     let accent: Color
-    let isDark: Bool
     var animates = false
-    /// La part de la case que le sticker occupe : la case de la barre est petite, il la remplit.
-    var fill: CGFloat = 0.82
 
     static let shape = RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous)
     static let borderWidth: CGFloat = 2
@@ -115,21 +111,14 @@ struct ComposerStickerCell: View {
     var body: some View {
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
-            MeeStickerFilmView(sticker: sticker, side: side * fill, animates: animates,
-                               pixelCap: MeeStickerFilmView.gridPixelCap)
+            MeeStickerFilmView(sticker: sticker, side: side, animates: animates,
+                               pixelCap: StickerSheetGrid.stillPixelCap(cellSide: side))
                 .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .background(Self.cream(isDark: isDark), in: Self.shape)
-        .clipShape(Self.shape)
         .overlay {
             if highlighted { Self.shape.strokeBorder(accent, lineWidth: Self.borderWidth) }
         }
-        .contentShape(Self.shape)
-    }
-
-    /// Le crème de la planche (#FFF7E6), tiré de l'ambre du kit ; plus dense en sombre.
-    static func cream(isDark: Bool) -> Color {
-        MeeshyColors.amber500.opacity(isDark ? 0.18 : 0.10)
+        .contentShape(Rectangle())
     }
 }
 

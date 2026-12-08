@@ -160,6 +160,14 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
     /// visite, jamais au cache. L'hôte la pose depuis son état de visite.
     public var isViewOnceRevealed: Bool = false
 
+    /// **Ce message porte la fusion d'un sticker à deux** (#22858) : sa moitié
+    /// a rejoint sa complémentaire, et sa bulle dessine le sticker entier.
+    ///
+    /// Hors du `Codable`, comme `isBurning` : la fusion se déduit de la
+    /// conversation telle qu'elle se lit, jamais du fil ni du cache. L'hôte la
+    /// pose depuis la préparation de sa liste.
+    public var stickerFusion: StickerFusion? = nil
+
     /// **Ce que la couche appareil d'un message hybride dit du texte servi**
     /// (#14369), `nil` tant qu'aucune enveloppe n'a été ouverte pour lui sur
     /// cet appareil. Hors du `Codable`, comme `isBurning` : le verdict se

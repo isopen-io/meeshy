@@ -53,7 +53,8 @@ public struct StickerPickerView: View {
     /// où la deuxième visite coûtait autant que la première.
     ///
     /// Depuis #9190 une PAGE : un onglet fixe, un pack installé ou la Boutique.
-    @State var selectedPage: StickerSheetPage = .fixed(.search)
+    /// `nil` tant que l'auteur n'a rien choisi : la feuille est sur sa page d'ouverture.
+    @State var selectedPage: StickerSheetPage?
     /// Les mots tapés dans l'onglet RECHERCHE — ils filtrent le catalogue à la
     /// frappe (loi 7), et ne survivent pas à la fermeture : une recherche est
     /// une intention du moment, pas une préférence.
@@ -83,6 +84,7 @@ public struct StickerPickerView: View {
     /// Les packs installés et la Boutique, servis par l'app (#9190). `nil` :
     /// ni pack de tiers ni Boutique, les intégrés installés par défaut.
     @Environment(\.stickerPackShelf) var packShelf
+    @Environment(\.stickerCatalogueShelf) var catalogueShelf
     @Environment(\.stickerPaletteClock) private var clock
 
     @State var libraryItems: [StoryStickerLibraryItem] = []
@@ -104,6 +106,9 @@ public struct StickerPickerView: View {
     /// (#9113) : les vignettes se redessinent à la frappe (loi 7), la pose les fige.
     @State var typedStickerText: String = ""
     @State var typedInstantWeather: String = ""
+    /// La largeur du contenu, mesurée une fois posée, et la grille qu'elle donne (#22882).
+    @State var sheetContentWidth: CGFloat?
+    var grid: StickerSheetGridLayout { StickerSheetGridLayout(contentWidth: sheetContentWidth) }
 
     public init(onStickerSelected: @escaping (String) -> Void,
                 onLibraryStickerSelected: @escaping (StoryStickerLibraryItem) -> Void,
@@ -175,7 +180,7 @@ public struct StickerPickerView: View {
                 }
                 StickerSheetTabBar(selection: displayedPageBinding, entries: tabEntries)
                     .padding(.bottom, MeeshySpacing.sm)
-                tabbedContent
+                pageContent
             }
         }
         // **Le sélecteur de position exacte**. Il est monté ICI,
