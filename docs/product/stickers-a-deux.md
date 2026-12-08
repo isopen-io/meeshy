@@ -1,6 +1,6 @@
 # Les stickers à deux
 
-> Document de DESIGN. Il dit ce que le concept est, comment il se joue et ce qu'un créateur peut y ajouter. L'ÉTAT de chaque lot vit dans son issue : #22857 (la loi), #22858 (la fusion dans iOS), #22853 (le web), #22810 (la feuille de stickers iOS), #22860 à #22862 (le format ouvert aux créateurs).
+> Document de DESIGN. Il dit ce que le concept est, comment il se joue et ce qu'un créateur peut y ajouter. L'ÉTAT de chaque lot vit dans son issue : #22857 (la loi), #22858 (la fusion dans iOS), #22853 (le web), #22875 (la taille en conversation), #22810 (la feuille de stickers iOS), #22860 à #22862 (le format ouvert aux créateurs), #22874 (les combinaisons déposées par les créateurs), #22876 (la décision sur le consentement).
 
 ## Le concept, en une phrase
 
@@ -99,7 +99,7 @@ La taille d'un sticker n'est plus une constante : elle dépend du sticker.
 | grand | 1,2 × l'unité | une scène, un Instant riche |
 | **fusion** | 1,4 × l'unité | deux moitiés réunies : le sticker le plus grand de la conversation |
 
-Le gabarit est déclaré par le sticker (le créateur le choisit) et vaut « moyen » quand rien n'est dit. La fusion prend toujours la taille la plus grande : elle tient la place de deux messages, et c'est le moment que le concept met en scène. Toutes les tailles restent bornées par la largeur de la conversation. Ces rapports sont une proposition, à recaler à l'œil sur appareil dans #22858.
+Le gabarit est déclaré par le sticker (le créateur le choisit) et vaut « moyen » quand rien n'est dit. La fusion prend toujours la taille la plus grande : elle tient la place de deux messages, et c'est le moment que le concept met en scène. Toutes les tailles restent bornées par la largeur de la conversation. Ces rapports sont une proposition, à recaler à l'œil sur appareil dans #22875.
 
 ## La feuille de stickers
 
@@ -124,7 +124,7 @@ Un client qui ne connaît pas les stickers à deux voit deux stickers qui se ré
 
 ## Ce qui reste à décider
 
-Ces points sont des décisions de produit. Chacun a son issue, et l'issue fait foi.
+Ces points sont des décisions de produit, portées par l'issue #22876, qui fait foi.
 
 - **Le consentement du premier créateur.** Compléter la moitié d'un autre, c'est dessiner avec son personnage. Faut-il que chaque pack dise si ses moitiés sont ouvertes aux autres créateurs, et quelle est la valeur par défaut ?
 - **Le partage des revenus** quand la fusion d'un créateur s'appuie sur la moitié d'un autre.
