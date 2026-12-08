@@ -520,7 +520,7 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
     /// et rien quand il n'y en a pas.
     func test_theBottomLine_carriesFlagsAndReactions_theMetaHavingLeftForTheColumn() throws {
         let row = try normalizedRowUnit()
-        let line = try XCTUnwrap(row.range(of: "private var flagAndReactionsRow: some View {"))
+        let line = try XCTUnwrap(row.range(of: "var flagAndReactionsRow: some View {"))
         let body = String(row[line.lowerBound...].prefix(1800))
         let iFlags = try XCTUnwrap(body.range(of: "plainLanguageFlags(")).lowerBound
         let iReactions = try XCTUnwrap(body.range(of: "BubbleReactionsOverlay(")).lowerBound

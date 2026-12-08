@@ -541,7 +541,7 @@ final class ReelsCoverTests: XCTestCase {
             XCTAssertFalse(source.contains("content(ready: availability == .ready)"), path)
         }
         let gallery = AppSourceGuard.stripComments(
-            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationMediaGalleryView+Pages.swift"))
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationMediaGalleryView+PagesVideo.swift"))
         XCTAssertTrue(gallery.contains("availability.playsNow(fileUrl: attachment.fileUrl)"))
     }
 
