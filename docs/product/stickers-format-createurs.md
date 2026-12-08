@@ -25,11 +25,11 @@ Le dessin ne voyage pas. Ce qui est déposé, relu, installé et joué est un **
 
 Le film est toujours **écrit par l'exporteur de Meeshy** (`apps/web/scripts/sticker-lottie/`). L'exporteur n'interprète pas l'animation : il la **mesure**. Le navigateur joue le dessin, l'exporteur relève à chaque image la place et l'opacité de chaque pièce, puis garde le minimum d'images clés qui retrace la mesure. Le film est ensuite **jugé** contre le dessin, sur fond clair et sur fond sombre ; un film qui s'en écarte n'est pas gardé.
 
-Conséquence pour un créateur : il n'a pas à connaître Lottie, l'outil de dépôt tournera le film depuis son dessin (#22861). La passerelle, elle, ne sait pas qui a écrit un film : elle n'admet que le vocabulaire de l'exporteur, et réécrit elle-même ce qu'elle garde (voir « Le dépôt »). Un Lottie écrit à la main dans ce vocabulaire est donc admis ; tout autre est refusé avec ses raisons. Aujourd'hui iOS joue ces films ; le web joue encore le dessin du catalogue, et jouera le film d'un créateur, dont le dessin n'est jamais servi.
+Conséquence pour un créateur : il n'a pas à connaître Lottie, l'outil de dépôt tournera le film depuis son dessin (#22860). La passerelle, elle, ne sait pas qui a écrit un film : elle n'admet que le vocabulaire de l'exporteur, et réécrit elle-même ce qu'elle garde (voir « Le dépôt »). Un Lottie écrit à la main dans ce vocabulaire est donc admis ; tout autre est refusé avec ses raisons. Aujourd'hui iOS joue ces films ; le web joue encore le dessin du catalogue, et jouera le film d'un créateur, dont le dessin n'est jamais servi.
 
 ## La loi du film
 
-`packages/shared/utils/sticker-film-format.ts` (`judgeStickerFilm`) rend la liste des refus d'un film ; une liste vide l'admet. Le tournage du catalogue et la passerelle jugent par cette fonction ; l'outil de dépôt jugera par elle avant tout envoi (#22861).
+`packages/shared/utils/sticker-film-format.ts` (`judgeStickerFilm`) rend la liste des refus d'un film ; une liste vide l'admet. Le tournage du catalogue et la passerelle jugent par cette fonction ; l'outil de dépôt jugera par elle avant tout envoi (#22860).
 
 ### Le vocabulaire admis
 
