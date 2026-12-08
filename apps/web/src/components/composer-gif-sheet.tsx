@@ -119,7 +119,7 @@ export function ComposerGifSheet({
       ) : gifs.isError ? (
         <div data-gif-failed className="flex flex-col items-center gap-3 px-6 py-8 text-center text-body" style={muted}>
           <p>{translate(language, 'composer.gif.failed')}</p>
-          <button type="button" className="min-h-11 rounded-full px-4 font-semibold" style={{ color: 'var(--accent, var(--color-ios-brand))' }} onClick={() => void gifs.refetch()}>
+          <button type="button" className="min-h-11 rounded-full px-4 font-semibold active:opacity-80" style={{ color: 'var(--accent, var(--color-ios-brand))' }} onClick={() => void gifs.refetch()}>
             {translate(language, 'composer.gif.retry')}
           </button>
         </div>
@@ -144,7 +144,7 @@ export function ComposerGifSheet({
                   disabled={busy}
                   onClick={() => void pick(item)}
                   aria-label={item.title === '' ? translate(language, 'composer.gif.untitled') : item.title}
-                  className="block aspect-square w-full overflow-hidden focus-visible:outline-2 disabled:opacity-60"
+                  className="block aspect-square w-full overflow-hidden focus-visible:outline-2 active:opacity-80 disabled:opacity-60"
                 >
                   <img src={item.preview.url} alt="" width={item.preview.width} height={item.preview.height} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                 </button>
@@ -157,7 +157,7 @@ export function ComposerGifSheet({
               data-gif-more
               disabled={gifs.isFetchingNextPage}
               onClick={() => void gifs.fetchNextPage()}
-              className="mx-auto my-3 flex min-h-11 items-center rounded-full px-4 text-body font-semibold disabled:opacity-60"
+              className="mx-auto my-3 flex min-h-11 items-center rounded-full px-4 text-body font-semibold active:opacity-80 disabled:opacity-60"
               style={{ color: 'var(--accent, var(--color-ios-brand))' }}
             >
               {translate(language, 'composer.gif.more')}
