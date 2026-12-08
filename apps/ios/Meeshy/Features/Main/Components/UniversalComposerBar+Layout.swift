@@ -96,18 +96,12 @@ extension UniversalComposerBar {
                                 }
                             }
 
-                        // Loi 11 : le sticker posé à droite, seul — la touche Retour envoie (retour porteur 10).
-                        let sticker = shownSticker
-                        let trailing = ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: sticker != nil,
-                                                                  isEditing: isEditMode && hasText)
-                        if let sticker, trailing.contains(.sticker) {
-                            ComposerSuggestedStickerButton(pick: sticker, onOpen: openStickerDrawer,
-                                                           onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil)
-                        }
-                        if trailing.contains(.saveEdit) {
-                            ComposerSaveEditButton(tint: servedAccent, isEnabled: !characterBudget.blocksSend,
-                                                   action: handleSend)
-                        }
+                        // Loi 11 et retours porteur 10, 26 : le sticker à droite ; Envoyer quand le clavier est caché.
+                        ComposerTrailingActions(
+                            items: ComposerTrailingSlot.items(isRecording: effectiveIsRecording, hasSticker: shownSticker != nil,
+                                                              isEditing: isEditMode && hasText, canSend: hasContent, keyboardShown: isFocused),
+                            sticker: shownSticker, tint: servedAccent, isEnabled: !characterBudget.blocksSend, onOpenSticker: openStickerDrawer,
+                            onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil, onSend: handleSend)
                     }
                     .meeshyMotion(.rise, value: shownSticker?.sticker.id)
                     // Le sticker suit le texte quand la frappe marque une pause (retour porteur 13) ; l'offre et
@@ -265,10 +259,8 @@ extension UniversalComposerBar {
                     onLanguageChange?(defaultLanguage)
                 }
             }
-            onTextChange?(newValue)
-            if let binding = textBinding, binding.wrappedValue != newValue {
-                binding.wrappedValue = newValue
-            }
+            onTextChange?(text)
+            ComposerFieldAfterSend.align(textBinding, to: text)
             if isFocused && !typeWave {
                 typeWave = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {

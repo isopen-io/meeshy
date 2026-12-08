@@ -19,19 +19,9 @@ struct PendingSticker: Identifiable {
 
 extension ConversationView {
 
-    /// La porte de la barre du haut : le choix part aussitôt en message.
+    /// La porte de la barre du haut ET l'onglet Stickers du tiroir : le choix part aussitôt en message (retour porteur 27).
     func sendStickerChoice(_ choice: StickerSheetChoice) {
         ConversationStickerPayload.deliver(choice) { sendPendingSticker($0) }
-    }
-
-    /// L'onglet Stickers du tiroir : le choix rejoint la zone d'attachement,
-    /// le tiroir reste ouvert, et (+) le compte.
-    func stageStickerChoice(_ choice: StickerSheetChoice) {
-        ConversationStickerPayload.deliver(choice) { pending in
-            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                composerState.pendingStickers.append(pending)
-            }
-        }
     }
 
     func sendPendingSticker(_ pending: PendingSticker) {
