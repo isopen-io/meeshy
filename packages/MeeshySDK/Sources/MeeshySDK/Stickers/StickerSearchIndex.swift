@@ -67,6 +67,8 @@ struct StickerTermLists<Value: Equatable & Sendable>: Sendable {
 /// serveur, que la conversation soit chiffrée ou non.
 public struct StickerSearchIndex: Sendable {
     public let entries: [StickerCatalogueEntry]
+    /// Les humeurs, dans l'ordre où la feuille les présente.
+    public let moods: [String]
     /// Les langues indexées, dans l'ordre du lecteur.
     public let languages: [String]
     public let documents: [StickerCatalogueLanguageDocument]
@@ -106,6 +108,7 @@ public struct StickerSearchIndex: Sendable {
             }
         }
         self.entries = core.stickers
+        self.moods = core.moods
         self.languages = documents.map(\.lang)
         self.documents = documents
         self.moodWords = Self.moodWords(core: core, documents: documents, keywords: keywords)

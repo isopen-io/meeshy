@@ -255,6 +255,43 @@ final class StickerFusionPlacementTests: XCTestCase {
         XCTAssertTrue(place(records).absorbedServerIds.isEmpty)
     }
 
+    // MARK: - La citation de la ligne réunie
+
+    func test_quotesItsOwnRow_aComplementSentAsAReplyToTheHalfItAbsorbed_quotesItself() {
+        let records = [
+            Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "s1"),
+            Self.record("m2", sender: "bob", template: Self.calin.b, serverId: "s2", replyTo: "s1"),
+        ]
+        let placement = place(records)
+
+        XCTAssertTrue(StickerFusionPlacement.quotesItsOwnRow(
+            replyToId: "s1", rowLocalId: "m2", rowOfServerId: placement.absorbedServerIds))
+    }
+
+    func test_quotesItsOwnRow_aHalfCompletedAtADistance_keepsItsQuote() {
+        let records = [
+            Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "s1"),
+            Self.record("m2", sender: "carol", serverId: "s2"),
+            Self.record("m3", sender: "bob", template: Self.calin.b, serverId: "s3", replyTo: "s1"),
+        ]
+        let placement = place(records)
+
+        XCTAssertFalse(
+            StickerFusionPlacement.quotesItsOwnRow(
+                replyToId: "s1", rowLocalId: "m3", rowOfServerId: placement.absorbedServerIds.merging(["s1": "m1"]) { $1 }),
+            "la moitié est restée à sa place : la citation y mène")
+    }
+
+    func test_quotesItsOwnRow_anOrdinaryReply_keepsItsQuote() {
+        XCTAssertFalse(StickerFusionPlacement.quotesItsOwnRow(replyToId: "s9", rowLocalId: "m2", rowOfServerId: ["s9": "m9"]))
+        XCTAssertFalse(StickerFusionPlacement.quotesItsOwnRow(replyToId: "s9", rowLocalId: "m2", rowOfServerId: [:]))
+    }
+
+    func test_quotesItsOwnRow_withoutAReply_quotesNothing() {
+        XCTAssertFalse(StickerFusionPlacement.quotesItsOwnRow(replyToId: nil, rowLocalId: "m2", rowOfServerId: ["": "m2"]))
+        XCTAssertFalse(StickerFusionPlacement.quotesItsOwnRow(replyToId: "", rowLocalId: "m2", rowOfServerId: ["": "m2"]))
+    }
+
     // MARK: - Les lignes à redessiner
 
     func test_changedRows_namesWhatAppearedDisappearedOrChanged() {

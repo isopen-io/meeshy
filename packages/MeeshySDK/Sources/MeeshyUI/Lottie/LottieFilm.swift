@@ -124,6 +124,17 @@ nonisolated public enum LottieFilm {
         Renderer(source, pixelSize: pixelSize)?.image(at: source.animation.startFrame)
     }
 
+    /// L'image de REPOS d'un film de sticker, carrée : celle où sa boucle
+    /// commence (`StickerFilmPlayback.restFrame`). C'est l'image fixe qui
+    /// représente le sticker, et le PNG joint à son envoi.
+    @MainActor
+    public static func restStill(_ source: LottieFilmSource, loopFrom: Int, pixelSize: Int) -> CGImage? {
+        let animation = source.animation
+        let frame = StickerFilmPlayback.restFrame(loopFrom: loopFrom, startFrame: animation.startFrame,
+                                                  endFrame: animation.endFrame)
+        return Renderer(source, pixelSize: pixelSize)?.image(at: frame)
+    }
+
     /// Toutes les images d'une boucle, en rendant la main au fil principal
     /// toutes les `yieldEvery` images. Annulable entre deux lots.
     ///

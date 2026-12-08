@@ -111,6 +111,23 @@ Le gabarit est déclaré par le sticker (le créateur le choisit) et vaut « moy
 - Quand une moitié attend dans la conversation, les stickers qui la complètent ouvrent la feuille, avant tout le reste.
 - Une moitié se reconnaît à un signe discret sur sa case, qui dit qu'elle se joue à deux.
 
+### La page du catalogue (iOS, #22810)
+
+Le catalogue a sa page dans la feuille, « Meeshy ». De haut en bas :
+
+1. la **recherche** : un mot ou une humeur, dans la langue du lecteur. Elle traverse toutes les séries. Rien ne part au serveur : l'index se bâtit sur l'appareil, que la conversation soit chiffrée ou non ;
+2. **« Pour compléter »** : les stickers qui complètent la moitié la plus récente qu'une autre personne a laissée ouverte, dans l'ordre de la table des combinaisons. Quand cette section existe, la feuille s'ouvre sur cette page ;
+3. **« Pour votre message »** : ce que le message en cours d'écriture appelle, huit stickers au plus ;
+4. les **séries** et les **humeurs**, en puces, puis les stickers de la série choisie.
+
+Ce que la page règle :
+
+- Le complément choisi part **en réponse** à la moitié qu'il complète, sans autre geste. Une réponse que l'auteur a déjà posée garde la main, et la loi du menu décide comme pour tout geste de réponse.
+- La ligne qui porte le sticker entier **ne cite pas** la moitié qu'elle a absorbée : la citation mènerait à la ligne elle-même. Une moitié complétée de loin garde sa citation.
+- Le **sticker entier** d'un duo ne se choisit pas : il n'existe que par la réunion de ses deux moitiés.
+- Un sticker n'est offert que s'il a son **film** : la case le joue, et l'image qui part est l'image de repos de ce film. Sous « Réduire les animations », la case montre cette image.
+- Les sources : `StickerCatalogueSource`, `StickerCatalogueListing` et `StickerComplementInvitation` (`apps/ios/Meeshy/Features/Main/Components/StickerCatalogueSource.swift`), `StickerComplementReply` (`StickerCataloguePick.swift`).
+
 ## L'animation
 
 - La fusion est un film à deux temps : une **entrée**, jouée une fois, où les deux moitiés se rejoignent, puis une **boucle**.

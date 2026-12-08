@@ -30,7 +30,23 @@ enum ConversationStickerPayload {
                 return nil
             }
             return PendingSticker(image: loaded.image, sticker: pack.messageSticker(for: item), original: loaded.outgoingFile)
+        case .catalogue(let pick): return Self.catalogue(pick)
         }
+    }
+
+    /// Rend le choix puis le remet à sa porte, qui l'envoie ou le pose. Rien ne part d'une famille qui ne se
+    /// rend pas.
+    static func deliver(_ choice: StickerSheetChoice, to door: @escaping (PendingSticker) -> Void) {
+        Task {
+            guard let pending = await of(choice) else { return }
+            door(pending)
+        }
+    }
+
+    /// Un sticker du catalogue (#22810) : l'image de repos de son film, et `templateId: "cat.<id>"`, que le web
+    /// et iOS rejouent animé. `completes` nomme la moitié qu'il complète : il part en réponse à elle.
+    static func catalogue(_ pick: StickerCataloguePick) -> PendingSticker {
+        PendingSticker(image: pick.image, sticker: pick.messageSticker, completes: pick.completes)
     }
 
     /// Sticker emoji : le glyphe rendu en PNG + `MessageSticker.emoji`.

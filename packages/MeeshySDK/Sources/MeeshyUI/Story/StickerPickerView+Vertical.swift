@@ -52,6 +52,7 @@ extension StickerPickerView {
                 case .fixed(.smileys):   smileySections
                 case .pack(let slug):    packContent(slug: slug)
                 case .shop:              shopContent
+                case .catalogue:         EmptyView()
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sheetContentWidth = $0 }
@@ -145,7 +146,7 @@ extension StickerPickerView {
         switch page {
         case .fixed(let onglet): rowSpacing(for: onglet)
         case .pack(let slug): MeeStickerCatalog.cast(forPackSlug: slug) == nil ? MeeshySpacing.xxl : 0
-        case .shop: MeeshySpacing.xxl
+        case .shop, .catalogue: MeeshySpacing.xxl
         }
     }
 

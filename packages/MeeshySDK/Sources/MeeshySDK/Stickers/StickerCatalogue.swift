@@ -8,22 +8,6 @@ import Foundation
 // sont aussi les clés du lexique) et un document par langue (titres, mots-clés
 // traduits, libellés et mots déclencheurs des humeurs).
 
-/// La part qu'un sticker prend dans un sticker à deux, telle que le catalogue
-/// la déclare : une moitié qui ouvre, celle qui complète, ou leur fusion.
-public struct StickerCatalogueDuo: Decodable, Hashable, Sendable {
-    public enum Role: String, Decodable, Sendable {
-        case a, b, fusion
-    }
-
-    public let key: String
-    public let role: Role
-
-    public init(key: String, role: Role) {
-        self.key = key
-        self.role = role
-    }
-}
-
 /// Une entrée de `core.json`. Ses clés sont courtes dans le fichier : `f` pack,
 /// `t` titre français, `m` humeur, `c` catégorie, `k` mots-clés, `d` donnée
 /// d'un Instant, `e` emoji de repli, `s` style, `w` personnage, `u` moitié d'un

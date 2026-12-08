@@ -284,7 +284,7 @@
     "Meeshy::ConversationListView": 1664,
     "Meeshy::ConversationListViewModel": 2309,
     "Meeshy::ConversationMediaGalleryView": 2045,
-    "Meeshy::ConversationView": 3966,
+    "Meeshy::ConversationView": 3963,
     "Meeshy::ConversationViewModel": 3917,
     "Meeshy::FeedPostCard": 1558,
     "Meeshy::FeedViewModel": 1626,
@@ -301,7 +301,7 @@
     "MeeshySDK::MessagePersistenceActor": 2282,
     "MeeshySDK::MessageSocketManager": 1893,
     "MeeshySDK::OfflineQueue": 2957,
-    "MeeshyUI::StickerPickerView": 1606,
+    "MeeshyUI::StickerPickerView": 1586,
     "MeeshyUI::StoryCanvasUIView": 6542,
     "MeeshyUI::StoryComposerViewModel": 4357,
     "MeeshyUI::TimelineViewModel": 1502

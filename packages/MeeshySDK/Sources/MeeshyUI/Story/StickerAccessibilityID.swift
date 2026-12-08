@@ -16,6 +16,9 @@ public nonisolated enum StickerAccessibilityID {
     public static func pack(_ pack: String, item: String) -> String { "sticker.pack.\(pack).\(item)" }
     public static func emoji(_ emoji: String) -> String { "sticker.emoji.\(emoji)" }
     public static func library(_ id: String) -> String { "sticker.library.\(id)" }
+    /// Un sticker du catalogue Meeshy (#22810), par son identifiant `<dossier>.<nom>`.
+    public static func catalogue(_ id: String) -> String { "sticker.catalogue.\(id)" }
+    public static let catalogueSearchField = "sticker.catalogue.search"
     public static let messageArtwork = "message.sticker"
     /// Les deux auteurs d'une fusion de stickers à deux (#22858).
     public static let fusionSignature = "message.sticker.fusion.signature"

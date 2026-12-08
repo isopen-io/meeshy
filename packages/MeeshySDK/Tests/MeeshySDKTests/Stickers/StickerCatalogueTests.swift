@@ -143,4 +143,12 @@ struct StickerCatalogueTests {
         #expect(index.entry(templateId: "pack.autre.chose") == nil)
         #expect(index.entry(templateId: nil) == nil)
     }
+
+    @Test("l'index garde les humeurs dans l'ordre où le catalogue les range")
+    func keepsMoodsInCatalogueOrder() throws {
+        let core = try #require(StickerCatalogueCore(data: Self.core([Self.tkt, Self.coucou].joined(separator: ","))))
+        let index = StickerSearchIndex(core: core, documents: [StickerCatalogueLanguageDocument(lang: "fr")])
+
+        #expect(index.moods == ["joie", "salut"])
+    }
 }

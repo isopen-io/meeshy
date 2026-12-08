@@ -1521,6 +1521,9 @@
 		46C631F7DF844A68854CF46C /* ColumnWidthLawTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50026BD3921975C8C4C30F64 /* ColumnWidthLawTests.swift */; };
 		46D48CA948D8D256263C8E14 /* ComposerAttachmentLadder.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB8C121942780C11260B9582 /* ComposerAttachmentLadder.swift */; };
 		46DD142B2FAC4D02D11A93C6 /* MeeshyStickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1315C58EF4B3931BE08DC55 /* MeeshyStickerSheet.swift */; };
+		BBEF29E93942652AC989DFFD /* StickerCataloguePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E9C9BFB36B41D95188719C9 /* StickerCataloguePage.swift */; };
+		305948A4FD550C81F2FD0020 /* StickerCataloguePick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 980727A53772B52A4ED879E4 /* StickerCataloguePick.swift */; };
+		840158AC49DFDE6FC6D323CE /* StickerCatalogueSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71231E82D42FE830DD9744F /* StickerCatalogueSource.swift */; };
 		46E3370D526D4F34FC6E821F /* PasswordResetLinkPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77CFACC23AE3504F00C39BFE /* PasswordResetLinkPresenter.swift */; };
 		46E4132FE3AC93F0E5E658EC /* ConversationListHeroThresholdTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AFBF5852C5612251A1A5E74 /* ConversationListHeroThresholdTests.swift */; };
 		46F0F687240391CED9E34ED3 /* OnboardingAgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0688638BD04FE3543530721E /* OnboardingAgeTests.swift */; };
@@ -2062,6 +2065,7 @@
 		6095AF4DDDB3DE44489E7CAD /* ComposerEffectsPanelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FBE86BD54B98B18A8EE9BC2 /* ComposerEffectsPanelTests.swift */; };
 		6096EDF593DEEA4534DA2D7F /* AudioFullscreenPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BA83A4DF5DF437E8C8D5BC1 /* AudioFullscreenPlayback.swift */; };
 		609D6396B5767A95A9A07348 /* ConversationView+StickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2327D438A9EE8D3320B3E90C /* ConversationView+StickerSheet.swift */; };
+		EE9F8AC0D9C2F110153EA284 /* ConversationStickerCatalogue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E4C372D7EC1649C489C6D45 /* ConversationStickerCatalogue.swift */; };
 		60A2C355D9B4115B6C4A98E6 /* OnboardingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E97C3E7D48FF842BBB445163 /* OnboardingFlow.swift */; };
 		60B2F7A2E0749C34A3242AF9 /* DarkFrameDetectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62FD9669B8E2B44A00E72257 /* DarkFrameDetectorTests.swift */; };
 		60B831A91FAA33903D2DB65B /* MeeshyComposerHost+Viewfinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 720EE3FB88CE1312044A0114 /* MeeshyComposerHost+Viewfinder.swift */; };
@@ -3885,6 +3889,9 @@
 		B887318F63A427EBE237FC7F /* ReelPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C649A8D1163C7D5533E3E483 /* ReelPageView.swift */; };
 		B89C6663F2C16F3D053C7F47 /* OurCircleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A83C8A505064AB95A7BAF34 /* OurCircleSheet.swift */; };
 		B8A6DDF1865634B66E151125 /* StickerSheetHasOneMountSiteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F59CEEACB2A12EA2F94447 /* StickerSheetHasOneMountSiteTests.swift */; };
+		9BC819802D4594C7B8B2A079 /* StickerCataloguePickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80D52079E6EFCDE79B5A0D26 /* StickerCataloguePickTests.swift */; };
+		C0796FD9E39853AF97E171C5 /* StickerComplementInvitationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3787AFA98249804BDB825609 /* StickerComplementInvitationTests.swift */; };
+		B2E84E59652E0C0F980EE364 /* StickerCatalogueListingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B681021D8B3AA283AE17998 /* StickerCatalogueListingTests.swift */; };
 		B8A81D812DC8DD0669733273 /* TalkieCardLaw.swift in Sources */ = {isa = PBXBuildFile; fileRef = F107D29930C6BB16AE85A283 /* TalkieCardLaw.swift */; };
 		B8B81081889304ACB9FB58E4 /* ComposerStickerShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31F7CDF9A99F19BA58D14614 /* ComposerStickerShelf.swift */; };
 		B8BD05B7522471AB92E7EC37 /* ConversationHeaderAvatarDoor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB8CF05E6DBDC8BDA96620E /* ConversationHeaderAvatarDoor.swift */; };
@@ -6241,6 +6248,7 @@
 		231473DB0B6207D23AF20D1D /* CallServicePillViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallServicePillViews.swift; sourceTree = "<group>"; };
 		2327921FC1881ED5FCB52DD9 /* ConversationPollStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationPollStore.swift; sourceTree = "<group>"; };
 		2327D438A9EE8D3320B3E90C /* ConversationView+StickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationView+StickerSheet.swift"; sourceTree = "<group>"; };
+		8E4C372D7EC1649C489C6D45 /* ConversationStickerCatalogue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationStickerCatalogue.swift; sourceTree = "<group>"; };
 		232C7B9BD77627661572F7E9 /* CallFrameTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallFrameTextTests.swift; sourceTree = "<group>"; };
 		232F803E355753D1EAEBF8C9 /* CallTurnCredentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallTurnCredentials.swift; sourceTree = "<group>"; };
 		2331A56DFA454CB68E675C13 /* RootPresentationRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootPresentationRules.swift; sourceTree = "<group>"; };
@@ -8679,6 +8687,9 @@
 		96E59706495A95336CA6B005 /* LocalizedStringKeyLiteralGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedStringKeyLiteralGuardTests.swift; sourceTree = "<group>"; };
 		96EDE33D013EF7A57CD713E5 /* PostAvailabilityNoticeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostAvailabilityNoticeTests.swift; sourceTree = "<group>"; };
 		96F59CEEACB2A12EA2F94447 /* StickerSheetHasOneMountSiteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerSheetHasOneMountSiteTests.swift; sourceTree = "<group>"; };
+		80D52079E6EFCDE79B5A0D26 /* StickerCataloguePickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerCataloguePickTests.swift; sourceTree = "<group>"; };
+		3787AFA98249804BDB825609 /* StickerComplementInvitationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerComplementInvitationTests.swift; sourceTree = "<group>"; };
+		3B681021D8B3AA283AE17998 /* StickerCatalogueListingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerCatalogueListingTests.swift; sourceTree = "<group>"; };
 		96FC43C0FDB8CC7BE4D737D2 /* PhonebookListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhonebookListView.swift; sourceTree = "<group>"; };
 		971F668F6FD23D52C8088643 /* ProfileLegendSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileLegendSummaryTests.swift; sourceTree = "<group>"; };
 		9720F3F208F2EB4B48D7062A /* ConversationViewModelAudioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationViewModelAudioTests.swift; sourceTree = "<group>"; };
@@ -9513,6 +9524,9 @@
 		C12A79741B722FDA4CE6BF80 /* MessageTranslationMergeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageTranslationMergeTests.swift; sourceTree = "<group>"; };
 		C12E854CC69C1C81D59BCBAA /* BubbleFooter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BubbleFooter.swift; sourceTree = "<group>"; };
 		C1315C58EF4B3931BE08DC55 /* MeeshyStickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeeshyStickerSheet.swift; sourceTree = "<group>"; };
+		9E9C9BFB36B41D95188719C9 /* StickerCataloguePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerCataloguePage.swift; sourceTree = "<group>"; };
+		980727A53772B52A4ED879E4 /* StickerCataloguePick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerCataloguePick.swift; sourceTree = "<group>"; };
+		B71231E82D42FE830DD9744F /* StickerCatalogueSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerCatalogueSource.swift; sourceTree = "<group>"; };
 		C13F0AEDDFDC42ED59C95B35 /* ProtectedContentTapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtectedContentTapTests.swift; sourceTree = "<group>"; };
 		C143641595FCFDA3F5A5E88A /* GameMintBadgeImpactTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameMintBadgeImpactTests.swift; sourceTree = "<group>"; };
 		C14D1B03CB2E8889A2E62FDD /* CallFrameDeclinationSwipeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallFrameDeclinationSwipeTests.swift; sourceTree = "<group>"; };
@@ -12241,6 +12255,9 @@
 				847552A5CB44115090FB35B1 /* MediaKindLabel.swift */,
 				D93A27A5879703305A73A6E2 /* MediaSaveFlowHost.swift */,
 				C1315C58EF4B3931BE08DC55 /* MeeshyStickerSheet.swift */,
+				9E9C9BFB36B41D95188719C9 /* StickerCataloguePage.swift */,
+				980727A53772B52A4ED879E4 /* StickerCataloguePick.swift */,
+				B71231E82D42FE830DD9744F /* StickerCatalogueSource.swift */,
 				C68D0D26197E5D941C36AB4D /* MemberActionPolicy.swift */,
 				D44DDC77AF274667637F0EB8 /* MemberManagementSection.swift */,
 				FA183A8A46E083E45048C188 /* MembersCountLabel.swift */,
@@ -13631,6 +13648,9 @@
 				51ADEFC80AD395FE32153464 /* StickerLibraryStoreTests.swift */,
 				E137A3DC891F7C5255656E48 /* StickerPlaceExactPositionTests.swift */,
 				96F59CEEACB2A12EA2F94447 /* StickerSheetHasOneMountSiteTests.swift */,
+				80D52079E6EFCDE79B5A0D26 /* StickerCataloguePickTests.swift */,
+				3787AFA98249804BDB825609 /* StickerComplementInvitationTests.swift */,
+				3B681021D8B3AA283AE17998 /* StickerCatalogueListingTests.swift */,
 				0C9F045BFBF5E427C4E8873C /* StickerSheetVitrineLinkTests.swift */,
 				520F326CDB7A81A77A3B3A62 /* StickerSubjectLiftTests.swift */,
 				053E9E2330224DA95F5AA17B /* StoryAudioAddressUploadTests.swift */,
@@ -15012,6 +15032,7 @@
 				C3001F665E18931CF89AB8C3 /* ConversationView+Skeleton.swift */,
 				B53E3460FBE73AE43896DCC3 /* ConversationView+Sticker.swift */,
 				2327D438A9EE8D3320B3E90C /* ConversationView+StickerSheet.swift */,
+				8E4C372D7EC1649C489C6D45 /* ConversationStickerCatalogue.swift */,
 				A2EE3ACA6210DAE37FD30A25 /* ConversationView+StoryCovers.swift */,
 				2F2DD47B929F94E8ECC54CA1 /* ConversationView+ViewOnceExit.swift */,
 				AA3F529FB3DEB622D63C1E19 /* ConversationViewRules.swift */,
@@ -19628,6 +19649,7 @@
 				F57B3CDB7D04926955545587 /* ConversationView+Skeleton.swift in Sources */,
 				67DAC173EE72A3E7CF52475D /* ConversationView+Sticker.swift in Sources */,
 				609D6396B5767A95A9A07348 /* ConversationView+StickerSheet.swift in Sources */,
+				EE9F8AC0D9C2F110153EA284 /* ConversationStickerCatalogue.swift in Sources */,
 				ED30ACA9BB0FD316BB3AB93D /* ConversationView+StoryCovers.swift in Sources */,
 				9FC57FC8FDEA2FCC418BD043 /* ConversationView+ViewOnceExit.swift in Sources */,
 				2E46EEA2DA493728930C87D8 /* ConversationView.swift in Sources */,
@@ -20231,6 +20253,9 @@
 				10C96D1702C37E138E77C726 /* MeeshySpace.swift in Sources */,
 				1291B22F62650ECD1EB8344A /* MeeshySpacePages.swift in Sources */,
 				46DD142B2FAC4D02D11A93C6 /* MeeshyStickerSheet.swift in Sources */,
+				BBEF29E93942652AC989DFFD /* StickerCataloguePage.swift in Sources */,
+				305948A4FD550C81F2FD0020 /* StickerCataloguePick.swift in Sources */,
+				840158AC49DFDE6FC6D323CE /* StickerCatalogueSource.swift in Sources */,
 				ACD0A740F5823A7AF90AE973 /* MeeshyUIExports.swift in Sources */,
 				ACDDBCBEEACC688A3F4418FB /* MeeshyUser+ProfileEdits.swift in Sources */,
 				94D0D43CEFEBDA3059FDC73D /* MemberActionPolicy.swift in Sources */,
@@ -23378,6 +23403,9 @@
 				23773DCC723F3086658FFF3D /* StickerPlaceExactPositionTests.swift in Sources */,
 				C56CB3C31F74D90F20F91B6E /* StickerSendPipelineTests.swift in Sources */,
 				B8A6DDF1865634B66E151125 /* StickerSheetHasOneMountSiteTests.swift in Sources */,
+				9BC819802D4594C7B8B2A079 /* StickerCataloguePickTests.swift in Sources */,
+				C0796FD9E39853AF97E171C5 /* StickerComplementInvitationTests.swift in Sources */,
+				B2E84E59652E0C0F980EE364 /* StickerCatalogueListingTests.swift in Sources */,
 				E6F9F6785A58E1EB7D37EA08 /* StickerSheetVitrineLinkTests.swift in Sources */,
 				D7D301B0F5CC897B0E38B53C /* StickerSubjectLiftTests.swift in Sources */,
 				C9AE1B0929DF19E14115D130 /* StickySectionStructureTests.swift in Sources */,

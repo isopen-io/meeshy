@@ -97,7 +97,7 @@ final class StickerSheetHasOneMountSiteTests: XCTestCase {
         let feuille = try source("MeeshyStickerSheet.swift")
         for injecteur in [".storyPasteProvided()", ".storyStickerLibraryProvided()", ".stickerNearbyPlacesProvided()",
                           ".stickerSheetDieCut(", ".meeStickersProvided", ".meeInstantsProvided",
-                          ".stickerPackShelfProvided(", ".storyLocationPickerProvided(",
+                          ".stickerPackShelfProvided(", ".stickerCatalogueShelfProvided(", ".storyLocationPickerProvided(",
                           ".modifier(StickerSheetDetents(detents: presentation.detents))"] {
             XCTAssertTrue(feuille.contains(injecteur), "sans `\(injecteur)`, une destination perd un onglet")
         }

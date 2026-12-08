@@ -113,6 +113,14 @@ nonisolated enum StickerFusionPlacement {
         )
     }
 
+    /// La ligne qui porte le sticker entier ne CITE pas la moitié qu'elle a absorbée (#22810) : un complément part
+    /// en réponse à sa moitié, et cette citation mènerait à la ligne elle-même, qui montre déjà les deux. Une
+    /// moitié complétée de loin reste à sa place : sa citation reste, elle y mène.
+    static func quotesItsOwnRow(replyToId: String?, rowLocalId: String, rowOfServerId: [String: String]) -> Bool {
+        guard let replyToId, !replyToId.isEmpty else { return false }
+        return rowOfServerId[replyToId] == rowLocalId
+    }
+
     /// L'identifiant sous lequel la loi connaît un message : celui du serveur dès qu'il existe, parce qu'une
     /// réponse désigne sa cible par lui.
     static func pairingId(of record: MessageRecord) -> String {

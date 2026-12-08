@@ -246,6 +246,55 @@ final class MessageListStickerFusionTests: XCTestCase {
         XCTAssertNil(vc.lastSnapshotPrep?.fusions["m2"])
     }
 
+    // MARK: - La citation de la ligne réunie
+
+    private static func aHalfAndItsReply() -> [MessageRecord] {
+        [
+            record("m1", sender: "alice", name: "Alice", template: calin.a, serverId: "s1"),
+            record("m2", sender: "bob", name: "Bob", template: calin.b, serverId: "s2", replyTo: "s1", after: 60),
+        ]
+    }
+
+    func test_controller_aComplementSentAsAReply_carriesTheFusion_andNoLongerQuotesItsOwnHalf() async throws {
+        let vc = try await makeMountedSUT(records: Self.aHalfAndItsReply(), table: Self.table)
+        var message = try XCTUnwrap(vc.store.domainMessage(for: "m2", currentUserId: "user_me"))
+        message.replyTo = ReplyReference(messageId: "s1", authorName: "Alice", previewText: "")
+
+        vc.stickerFusions.pose(on: &message, localId: "m2", prep: vc.lastSnapshotPrep, store: vc.store, viewerId: "user_me")
+
+        XCTAssertEqual(message.stickerFusion?.combination, Self.calin)
+        XCTAssertNil(message.replyTo, "la citation mènerait à la ligne elle-même, qui montre déjà les deux moitiés")
+    }
+
+    func test_controller_withoutTheTable_theReplyKeepsItsQuote() async throws {
+        let vc = try await makeMountedSUT(records: Self.aHalfAndItsReply(), table: .empty)
+        var message = try XCTUnwrap(vc.store.domainMessage(for: "m2", currentUserId: "user_me"))
+        let quote = ReplyReference(messageId: "s1", authorName: "Alice", previewText: "")
+        message.replyTo = quote
+
+        vc.stickerFusions.pose(on: &message, localId: "m2", prep: vc.lastSnapshotPrep, store: vc.store, viewerId: "user_me")
+
+        XCTAssertNil(message.stickerFusion)
+        XCTAssertEqual(message.replyTo, quote, "deux stickers séparés : la réponse se lit comme une réponse")
+    }
+
+    func test_controller_aHalfCompletedAtADistance_keepsItsQuote() async throws {
+        let records = [
+            Self.record("m1", sender: "alice", name: "Alice", template: Self.calin.a, serverId: "s1"),
+            Self.record("m2", sender: "carol", name: "Carol", serverId: "s2", after: 30),
+            Self.record("m3", sender: "bob", name: "Bob", template: Self.calin.b, serverId: "s3", replyTo: "s1", after: 60),
+        ]
+        let vc = try await makeMountedSUT(records: records, table: Self.table)
+        var message = try XCTUnwrap(vc.store.domainMessage(for: "m3", currentUserId: "user_me"))
+        let quote = ReplyReference(messageId: "s1", authorName: "Alice", previewText: "")
+        message.replyTo = quote
+
+        vc.stickerFusions.pose(on: &message, localId: "m3", prep: vc.lastSnapshotPrep, store: vc.store, viewerId: "user_me")
+
+        XCTAssertEqual(message.stickerFusion?.combination, Self.calin)
+        XCTAssertEqual(message.replyTo, quote, "la moitié est restée à sa place : la citation y mène")
+    }
+
     // MARK: - Les lignes dont la fusion change
 
     private static func placed(partner: String) -> StickerFusionPlacement.Fusion {

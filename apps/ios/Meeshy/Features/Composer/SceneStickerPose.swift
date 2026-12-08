@@ -57,6 +57,7 @@ enum SceneStickerPose {
     /// pilote aucun chargement.
     static let meeProvider = "mee"
     static let packProvider = "pack"
+    static let catalogueProvider = "catalogue"
 
     /// Pose `choice` et rend l'id de l'objet posé. `nil` pour un sticker de
     /// pack, dont les octets se chargent d'abord (`posePackSticker`).
@@ -92,6 +93,9 @@ enum SceneStickerPose {
                                         scale: StorySticker.posedScale)?.id
         case .packItem:
             return nil
+        case .catalogue(let pick):
+            return viewModel.addSticker(image: pick.image, provider: catalogueProvider,
+                                        scale: StorySticker.posedScale)?.id
         }
     }
 

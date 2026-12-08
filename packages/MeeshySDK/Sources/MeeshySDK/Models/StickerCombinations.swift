@@ -27,8 +27,9 @@ public struct StickerCombination: Equatable, Hashable, Sendable, Codable {
 }
 
 /// Ce qu'une entrée du catalogue Meeshy dit d'un sticker à deux
-/// (`u: { key, role }` dans `core.json`).
-public struct StickerCatalogueDuo: Equatable, Sendable, Codable {
+/// (`u: { key, role }` dans `core.json`) : une moitié qui ouvre, celle qui
+/// complète, ou leur fusion.
+public struct StickerCatalogueDuo: Equatable, Hashable, Sendable, Codable {
 
     public enum Role: String, Sendable, Codable {
         case a

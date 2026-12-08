@@ -65,6 +65,25 @@ final class MessageListStickerFusions {
         pendingRows = []
     }
 
+    /// Pose sur le message d'une ligne ce que sa fusion change : le sticker entier et ses deux auteurs, et plus
+    /// de citation quand elle désignait la moitié absorbée (`StickerFusionPlacement.quotesItsOwnRow`).
+    func pose(
+        on message: inout MeeshyMessage,
+        localId: String,
+        prep: MessageListSnapshotPrep?,
+        store: MessageStore,
+        viewerId: String
+    ) {
+        message.stickerFusion = fusion(of: message, localId: localId, prep: prep, store: store, viewerId: viewerId)
+        guard message.stickerFusion != nil,
+              StickerFusionPlacement.quotesItsOwnRow(
+                replyToId: message.replyToId,
+                rowLocalId: localId,
+                rowOfServerId: prep?.serverIdToLocalId ?? [:]
+              ) else { return }
+        message.replyTo = nil
+    }
+
     /// La fusion que la préparation a trouvée pour cette ligne, avec ses deux auteurs nommés pour ce lecteur.
     /// Lue sur le MÉMO de la préparation : une cellule ne la refait jamais.
     func fusion(
