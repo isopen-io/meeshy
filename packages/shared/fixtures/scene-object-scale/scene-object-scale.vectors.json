@@ -1,0 +1,82 @@
+{
+  "$format": {
+    "constants": "{ minimumRenderedSide, backgroundRange: { lowerBound, upperBound } } — le plancher en pixels de la scène de référence 1080 × 1920, et les bornes du cadrage d’un média de FOND",
+    "floor": "{ _label, input: { unitSide }, expected } — la plus petite échelle d’un objet dont le plus petit côté vaut `unitSide` pixels de référence à l’échelle 1 ; défini pour un côté mesurable seulement",
+    "settled": "{ _label, input: { base, gestureScale, unitSide }, expected } — l’échelle retenue pour un GESTE (pincement) depuis `base`",
+    "entered": "{ _label, input: { requested, current, unitSide }, expected } — l’échelle retenue pour une SAISIE (champ, pas ±, curseur) depuis `current`",
+    "settledBackground": "{ _label, input: { base, gestureScale }, expected } — l’échelle retenue pour le pincement du média de FOND",
+    "sanitized": "{ _label, input: { scale }, expected } — une échelle ÉCRITE telle qu’un rendu la lit",
+    "nonFinite": "une valeur illisible s’écrit en chaîne : \"NaN\", \"Infinity\", \"-Infinity\""
+  },
+  "constants": {
+    "minimumRenderedSide": 5,
+    "backgroundRange": { "lowerBound": 0.3, "upperBound": 4 }
+  },
+  "floor": [
+    { "_label": "un côté de 160 px : le plus petit côté rendu vaut 5 px à l’échelle 5/160", "input": { "unitSide": 160 }, "expected": 0.03125 },
+    { "_label": "un texte de 96 px, la taille du composer : 5/96", "input": { "unitSide": 96 }, "expected": 0.052083333333333336 },
+    { "_label": "un média carré de 540 px : 5/540", "input": { "unitSide": 540 }, "expected": 0.009259259259259259 },
+    { "_label": "un côté de 5 px : le plancher est l’identité", "input": { "unitSide": 5 }, "expected": 1 },
+    { "_label": "un côté plus petit que 5 px : le plancher dépasse l’identité", "input": { "unitSide": 2.5 }, "expected": 2 }
+  ],
+  "settled": [
+    { "_label": "agrandir n’a aucun plafond", "input": { "base": 4, "gestureScale": 10, "unitSide": 140 }, "expected": 40 },
+    { "_label": "une échelle immense est retenue telle quelle", "input": { "base": 1000, "gestureScale": 1000, "unitSide": 140 }, "expected": 1000000 },
+    { "_label": "au-delà de l’ancien plafond web de 4", "input": { "base": 3, "gestureScale": 2, "unitSide": 96 }, "expected": 6 },
+    { "_label": "réduire au-dessus du plancher : le produit", "input": { "base": 1, "gestureScale": 0.05, "unitSide": 160 }, "expected": 0.05 },
+    { "_label": "sous l’ancien plancher web de 0,3, un objet descend encore", "input": { "base": 0.3, "gestureScale": 0.5, "unitSide": 160 }, "expected": 0.15 },
+    { "_label": "réduire sous le plancher s’arrête quand le plus petit côté rendu vaut 5 px", "input": { "base": 1, "gestureScale": 0.001, "unitSide": 160 }, "expected": 0.03125 },
+    { "_label": "réduire depuis une échelle déjà sous le plancher la ramène au plancher", "input": { "base": 0.01, "gestureScale": 0.5, "unitSide": 160 }, "expected": 0.03125 },
+    { "_label": "un geste neutre au plancher y reste", "input": { "base": 0.03125, "gestureScale": 1, "unitSide": 160 }, "expected": 0.03125 },
+    { "_label": "un geste nul laisse l’objet où il était", "input": { "base": 2.5, "gestureScale": 0, "unitSide": 160 }, "expected": 2.5 },
+    { "_label": "un geste négatif laisse l’objet où il était", "input": { "base": 2.5, "gestureScale": -1, "unitSide": 160 }, "expected": 2.5 },
+    { "_label": "un geste illisible laisse l’objet où il était", "input": { "base": 2.5, "gestureScale": "NaN", "unitSide": 160 }, "expected": 2.5 },
+    { "_label": "un geste infini laisse l’objet où il était", "input": { "base": 2.5, "gestureScale": "Infinity", "unitSide": 160 }, "expected": 2.5 },
+    { "_label": "un produit qui déborde laisse l’objet où il était", "input": { "base": 1.7976931348623157e308, "gestureScale": 10, "unitSide": 160 }, "expected": 1.7976931348623157e308 },
+    { "_label": "une base nulle compte pour l’identité", "input": { "base": 0, "gestureScale": 2, "unitSide": 160 }, "expected": 2 },
+    { "_label": "une base négative compte pour l’identité", "input": { "base": -3, "gestureScale": 0.5, "unitSide": 160 }, "expected": 0.5 },
+    { "_label": "une base illisible sous un geste dégénéré revient à l’identité", "input": { "base": "NaN", "gestureScale": 0, "unitSide": 160 }, "expected": 1 },
+    { "_label": "un côté nul : le geste grandit encore", "input": { "base": 1, "gestureScale": 3, "unitSide": 0 }, "expected": 3 },
+    { "_label": "un côté nul : le geste ne réduit plus", "input": { "base": 1, "gestureScale": 0.5, "unitSide": 0 }, "expected": 1 },
+    { "_label": "un côté négatif : le geste ne réduit plus", "input": { "base": 2, "gestureScale": 0.25, "unitSide": -10 }, "expected": 2 },
+    { "_label": "un côté illisible : le geste grandit encore", "input": { "base": 2, "gestureScale": 1.5, "unitSide": "NaN" }, "expected": 3 },
+    { "_label": "un côté infini : le geste ne réduit plus", "input": { "base": 2, "gestureScale": 0.5, "unitSide": "Infinity" }, "expected": 2 }
+  ],
+  "entered": [
+    { "_label": "une saisie n’a aucun plafond", "input": { "requested": 250, "current": 1, "unitSide": 140 }, "expected": 250 },
+    { "_label": "une saisie immense est retenue telle quelle", "input": { "requested": 1000000, "current": 30, "unitSide": 72 }, "expected": 1000000 },
+    { "_label": "une saisie au-dessus du plancher est retenue", "input": { "requested": 0.04, "current": 1, "unitSide": 160 }, "expected": 0.04 },
+    { "_label": "une saisie sous le plancher s’arrête quand le plus petit côté rendu vaut 5 px", "input": { "requested": 0.0001, "current": 1, "unitSide": 160 }, "expected": 0.03125 },
+    { "_label": "un « 0 » tapé veut dire le plus petit possible", "input": { "requested": 0, "current": 1, "unitSide": 160 }, "expected": 0.03125 },
+    { "_label": "un pas « − » qui passe sous zéro s’arrête au plancher", "input": { "requested": -0.02, "current": 0.08, "unitSide": 160 }, "expected": 0.03125 },
+    { "_label": "une saisie illisible ne change rien", "input": { "requested": "NaN", "current": 2, "unitSide": 160 }, "expected": 2 },
+    { "_label": "une saisie infinie ne change rien", "input": { "requested": "Infinity", "current": 2, "unitSide": 160 }, "expected": 2 },
+    { "_label": "une saisie infiniment négative ne change rien", "input": { "requested": "-Infinity", "current": 2, "unitSide": 160 }, "expected": 2 },
+    { "_label": "une saisie illisible sur une échelle courante nulle rend l’identité", "input": { "requested": "NaN", "current": 0, "unitSide": 160 }, "expected": 1 },
+    { "_label": "sans côté mesurable, une saisie grandit encore", "input": { "requested": 3, "current": 1, "unitSide": "NaN" }, "expected": 3 },
+    { "_label": "sans côté mesurable, une saisie ne réduit plus", "input": { "requested": 0.5, "current": 1, "unitSide": 0 }, "expected": 1 },
+    { "_label": "sans côté mesurable, un « 0 » tapé ne change rien", "input": { "requested": 0, "current": 1.5, "unitSide": 0 }, "expected": 1.5 },
+    { "_label": "sans côté mesurable, une échelle courante négative compte pour l’identité", "input": { "requested": 0.5, "current": -2, "unitSide": -1 }, "expected": 1 }
+  ],
+  "settledBackground": [
+    { "_label": "dans la plage du cadrage, le produit", "input": { "base": 1, "gestureScale": 2 }, "expected": 2 },
+    { "_label": "un fond ne dépasse pas 4", "input": { "base": 3, "gestureScale": 2 }, "expected": 4 },
+    { "_label": "un fond ne descend pas sous 0,3", "input": { "base": 1, "gestureScale": 0.1 }, "expected": 0.3 },
+    { "_label": "un geste nul laisse le fond où il était", "input": { "base": 2, "gestureScale": 0 }, "expected": 2 },
+    { "_label": "un geste illisible laisse le fond où il était", "input": { "base": 2, "gestureScale": "NaN" }, "expected": 2 },
+    { "_label": "un geste dégénéré sur une échelle hors plage la rend telle quelle", "input": { "base": 10, "gestureScale": 0 }, "expected": 10 },
+    { "_label": "une base nulle sous un geste illisible revient à l’identité", "input": { "base": 0, "gestureScale": "NaN" }, "expected": 1 },
+    { "_label": "une base illisible compte pour l’identité, puis se borne", "input": { "base": "NaN", "gestureScale": 10 }, "expected": 4 }
+  ],
+  "sanitized": [
+    { "_label": "une petite échelle écrite est lue telle quelle", "input": { "scale": 0.001 }, "expected": 0.001 },
+    { "_label": "l’ancien plancher web n’est plus une borne de lecture", "input": { "scale": 0.3 }, "expected": 0.3 },
+    { "_label": "l’ancien plafond web n’est plus une borne de lecture", "input": { "scale": 20 }, "expected": 20 },
+    { "_label": "une échelle immense est lue telle quelle", "input": { "scale": 1000000 }, "expected": 1000000 },
+    { "_label": "zéro revient à l’identité", "input": { "scale": 0 }, "expected": 1 },
+    { "_label": "un négatif revient à l’identité", "input": { "scale": -2 }, "expected": 1 },
+    { "_label": "une échelle illisible revient à l’identité", "input": { "scale": "NaN" }, "expected": 1 },
+    { "_label": "une échelle infinie revient à l’identité", "input": { "scale": "Infinity" }, "expected": 1 },
+    { "_label": "une échelle infiniment négative revient à l’identité", "input": { "scale": "-Infinity" }, "expected": 1 }
+  ]
+}
