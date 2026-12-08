@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -19,12 +19,27 @@ const CLIENT_ROOTS = [
   resolve(REPO_ROOT, 'apps/ios/Meeshy'),
 ];
 const API_PREFIX = '/api/v1';
+const WEB_PUBLIC = resolve(REPO_ROOT, 'apps/web/public');
 
 function servedPaths(): readonly string[] {
   const parsed = JSON.parse(readFileSync(MANIFEST, 'utf8')) as {
     routes: readonly { path: string }[];
   };
   return parsed.routes.map((route) => route.path);
+}
+
+/** Ce que l'hôte web publie tel quel : chaque fichier de `apps/web/public`, servi depuis la racine. */
+function webStaticFiles(): readonly string[] {
+  const out: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) walk(full);
+      else out.push(`/${relative(WEB_PUBLIC, full).split(sep).join('/')}`);
+    }
+  };
+  walk(WEB_PUBLIC);
+  return out;
 }
 
 function swiftFiles(root: string): readonly string[] {
@@ -118,6 +133,51 @@ describe("l'appariement dénonce ce qui n'est pas servi, et RIEN d'autre", () =>
   });
 });
 
+describe("un client lit aussi des FICHIERS que l'hôte web publie", () => {
+  const served = ['/api/v1/auth/login'];
+  const published = ['/stickers/catalogue/films.json', '/stickers/catalogue/core.json', '/stickers/catalogue/fr.json'];
+
+  it('un fichier publié désigne quelque chose, sans être une route de la passerelle', () => {
+    const sites: EndpointLiteralSite[] = [
+      { file: 'StickerFilmIndex.swift', line: 75, literal: '/stickers/catalogue/films.json' },
+    ];
+    expect(unmatchedEndpointLiterals(sites, served, '/api/v1')).toHaveLength(1);
+    expect(unmatchedEndpointLiterals(sites, served, '/api/v1', published)).toEqual([]);
+  });
+
+  it("un fichier que l'hôte ne publie pas reste DÉNONCÉ", () => {
+    const sites: EndpointLiteralSite[] = [
+      { file: 'X.swift', line: 1, literal: '/stickers/catalogue/films-v2.json' },
+    ];
+    expect(unmatchedEndpointLiterals(sites, served, '/api/v1', published)).toHaveLength(1);
+  });
+
+  it('un nom de fichier interpolé apparie un fichier publié de même forme, et seulement de même forme', () => {
+    const json: EndpointLiteralSite[] = [
+      { file: 'StickerCatalogueStore.swift', line: 94, literal: '/stickers/catalogue/\\(name).json' },
+    ];
+    const lottie: EndpointLiteralSite[] = [
+      { file: 'X.swift', line: 1, literal: '/stickers/catalogue/\\(name).lottie' },
+    ];
+    expect(unmatchedEndpointLiterals(json, served, '/api/v1', published)).toEqual([]);
+    expect(unmatchedEndpointLiterals(lottie, served, '/api/v1', published)).toHaveLength(1);
+  });
+
+  it("un fichier publié ne se cherche jamais sous le préfixe de l'API", () => {
+    const sites: EndpointLiteralSite[] = [
+      { file: 'X.swift', line: 1, literal: '/api/v1/stickers/catalogue/films.json' },
+    ];
+    expect(unmatchedEndpointLiterals(sites, served, '/api/v1', published)).toHaveLength(1);
+  });
+
+  it("un dossier publié n'est pas un fichier : le chemin doit désigner le fichier en entier", () => {
+    const sites: EndpointLiteralSite[] = [
+      { file: 'X.swift', line: 1, literal: '/stickers/catalogue' },
+    ];
+    expect(unmatchedEndpointLiterals(sites, served, '/api/v1', published)).toHaveLength(1);
+  });
+});
+
 describe("le détecteur distingue un chemin d'API d'un chemin de FICHIER", () => {
   /**
    * Toute route du manifeste commence par un segment en minuscules ; les
@@ -170,13 +230,17 @@ describe('AUDIT — aucun chemin écrit à la main ne rend 404', () => {
     // migration, pas une panne de l'audit.
     expect(files.length).toBeGreaterThan(200);
 
-    const unmatched = unmatchedEndpointLiterals(sites, servedPaths(), API_PREFIX);
+    // Même fusible pour la seconde source : on a LU le dossier que l'hôte web publie.
+    const published = webStaticFiles();
+    expect(published.length).toBeGreaterThan(20);
+
+    const unmatched = unmatchedEndpointLiterals(sites, servedPaths(), API_PREFIX, published);
     const report = unmatched
       .map((site) => `  ${site.file}:${site.line}  ${site.literal}`)
       .join('\n');
     expect(
       unmatched,
-      `Chemins qui ne correspondent à AUCUNE route du serveur — ils rendront 404 :\n${report}\n` +
+      `Chemins qui ne correspondent à AUCUNE route du serveur ni à AUCUN fichier publié par l'hôte web — ils rendront 404 :\n${report}\n` +
         `Régénérer le manifeste si le serveur a changé : cd services/gateway && npm run route-manifest:generate`
     ).toEqual([]);
   });
