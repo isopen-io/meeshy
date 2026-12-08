@@ -10,13 +10,15 @@ struct ComposerSendButton: View {
     let tint: Color
     let isEnabled: Bool
     let action: () -> Void
+    /// La cible suit l'icône aux grandes tailles de texte, jamais sous 44 pt.
+    @ScaledMetric(relativeTo: .title) private var side: CGFloat = 44
 
     var body: some View {
         Button(action: action) {
             Image(systemName: "arrow.up.circle.fill")
                 .font(MeeshyFont.relative(MeeshyIconSize.xxxl, weight: .semibold))
                 .foregroundStyle(isEnabled ? tint : tint.opacity(0.4))
-                .frame(width: 44, height: 44)
+                .frame(width: max(44, side), height: max(44, side))
                 .contentShape(Rectangle())
         }
         .buttonStyle(MeeshyGlassPressStyle())

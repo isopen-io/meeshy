@@ -83,6 +83,9 @@ final class ComposerLabeledRailTests: XCTestCase {
                                                            band: nil, effect: nil), .tool(.text))
         XCTAssertEqual(ComposerLabeledRailLayout.openEntry(drawing: false, typing: false, portal: .sticker,
                                                            band: nil, effect: nil), .tool(.sticker))
+        XCTAssertEqual(ComposerLabeledRailLayout.openEntry(drawing: false, typing: false, portal: .addPanel,
+                                                           band: nil, effect: nil), .tool(.media),
+                       "la porte « Ajouter » reste surlignée pendant que son panneau est ouvert (#22454)")
         XCTAssertEqual(ComposerLabeledRailLayout.openEntry(drawing: false, typing: false, portal: .soundLibrary,
                                                            band: nil, effect: nil), .tool(.sound))
         XCTAssertEqual(ComposerLabeledRailLayout.openEntry(drawing: false, typing: false, portal: .background,
