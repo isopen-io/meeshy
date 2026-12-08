@@ -31,6 +31,7 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
     /// ne doit ni rougir ni verdir parce que du code a changé de fichier.
     private func normalizedRowUnit() throws -> String {
         try normalized("Meeshy/Features/Focal/Row/FocalRow.swift") + " "
+            + normalized("Meeshy/Features/Focal/Row/FocalRow+Reactions.swift") + " "
             + normalized("Meeshy/Features/Focal/Row/FocalFocusChrome.swift")
     }
 

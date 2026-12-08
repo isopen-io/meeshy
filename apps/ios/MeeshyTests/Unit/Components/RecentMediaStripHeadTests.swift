@@ -45,7 +45,7 @@ final class RecentMediaStripHeadTests: XCTestCase {
     }
 
     private func stripSource() throws -> String {
-        try ["RecentMediaStrip", "RecentMediaCell", "RecentMediaPreview"]
+        try ["RecentMediaStrip", "RecentMediaStripModel", "RecentMediaCell", "RecentMediaPreview"]
             .map { try source("Meeshy/Features/Main/Components/\($0).swift") }
             .joined(separator: "\n")
     }
