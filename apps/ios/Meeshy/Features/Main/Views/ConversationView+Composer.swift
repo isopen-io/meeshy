@@ -109,7 +109,7 @@ extension ConversationView {
         let allowance = guestAttachmentAllowance(sealing: pieceRefusal)
         let seed = ComposerAddPanelSeed.conversation(allowance: allowance, endToEndRefusal: pieceRefusal, isGuest: anonymousSession != nil)
         let doors = seed.offer
-        var bar = UniversalComposerBar(
+        let bar = UniversalComposerBar(
             style: .light,
             mode: .message,
             onIngest: { items in ingestRespectingGuestAllowance(items) },
@@ -136,6 +136,7 @@ extension ConversationView {
             onCancelRecording: { audioRecorder.cancelRecording() },
             externalIsRecording: isRecording,
             externalRecordingDuration: recordingDuration,
+            addPanelSeed: seed,
             externalAudioLevels: audioLevels, recordingLimit: CaptureLimits.voiceRecordingMax,
             externalHasContent: !composerState.pendingAttachments.isEmpty || !composerState.pendingStickers.isEmpty
                 || isRecording || composerState.pendingPlace != nil,
@@ -163,7 +164,6 @@ extension ConversationView {
             focusTrigger: $composerState.focusRequested, attachmentsTrigger: $composerState.attachmentsRequested,
             mentionSource: ComposerMentionHost.conversation(isPreview: previewMode, isGuest: anonymousSession != nil).source { .conversation(viewModel, text: composerText) }
         )
-        bar.addPanelSeed = seed
         return bar
     }
 

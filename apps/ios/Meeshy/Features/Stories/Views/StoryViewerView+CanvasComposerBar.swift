@@ -232,6 +232,8 @@ struct StoryComposerBarView: View {
             onCancelRecording: { audioRecorder.cancelRecording() },
             externalIsRecording: audioRecorder.isRecording,
             externalRecordingDuration: audioRecorder.duration,
+            addPanelSeed: .storyReply,
+            emojiBandAtRest: false,
             externalAudioLevels: audioRecorder.audioLevels,
             externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || pendingPlace != nil,
             onPhotoLibrary: { showCommentPhotoPicker = true },

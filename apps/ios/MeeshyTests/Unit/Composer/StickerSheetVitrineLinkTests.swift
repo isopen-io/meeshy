@@ -28,8 +28,11 @@ final class StickerSheetVitrineLinkTests: XCTestCase {
         XCTAssertTrue(feuille.contains("ConversationStickerDestination.make"))
         let conversation = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift"))
         XCTAssertTrue(conversation.contains("StickerSheetDestination(diesCut: true, leadsToVitrine: true, onChoice: onChoice)"))
-        let scene = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Composer/MeeshyComposerHost+Pickers.swift"))
+        let pickers = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Composer/MeeshyComposerHost+Pickers.swift"))
+        XCTAssertTrue(pickers.contains("wiring: .scene(pose:"), "la scène monte le panneau d'ajout câblé pour elle (#22700)")
+        let scene = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerAddPanelView.swift"))
         XCTAssertTrue(scene.contains("StickerSheetDestination(diesCut: false)"))
         XCTAssertFalse(scene.contains("leadsToVitrine: true"))
+        XCTAssertFalse(pickers.contains("leadsToVitrine: true"))
     }
 }

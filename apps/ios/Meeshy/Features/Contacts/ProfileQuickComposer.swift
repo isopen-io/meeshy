@@ -83,6 +83,7 @@ struct ProfileQuickComposer: View {
             onCancelRecording: {},
             externalIsRecording: false,
             externalRecordingDuration: 0,
+            addPanelSeed: .profileQuick,
             externalHasContent: !model.pieces.isEmpty,
             onPhotoLibrary: model.offersAttachments ? { picksPhotos = true } : nil,
             onFilePicker: model.offersAttachments ? { importsFiles = true } : nil,

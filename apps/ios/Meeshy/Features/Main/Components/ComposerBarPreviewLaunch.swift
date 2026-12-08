@@ -45,6 +45,7 @@ struct ComposerBarPreviewScreen: View {
                 onCancelRecording: {},
                 externalIsRecording: false,
                 externalRecordingDuration: 0,
+                addPanelSeed: .open,
                 onPhotoLibrary: { add(.image) },
                 onFilePicker: { add(.file) },
                 injectedEmoji: $emoji,

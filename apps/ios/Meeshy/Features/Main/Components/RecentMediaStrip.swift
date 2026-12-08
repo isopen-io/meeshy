@@ -33,68 +33,6 @@ private struct PlayerItemBox: @unchecked Sendable { let item: AVPlayerItem? }
 private struct ImageManagerBox: @unchecked Sendable { let manager: PHImageManager }
 
 // ============================================================================
-// MARK: - RecentMediaSelection
-// ============================================================================
-
-/// Ordered multi-selection state for the strip. Pure value type so the
-/// begin/toggle/clear semantics stay unit-testable outside SwiftUI.
-/// `nonisolated` opts out of the target's MainActor default isolation —
-/// without it the synchronous nonisolated tests can't touch the type (same
-/// precedent as `MeeshyVideoPlayer.ControlSet`).
-nonisolated struct RecentMediaSelection: Equatable {
-    private(set) var isActive = false
-    private(set) var ids: [String] = []
-
-    var count: Int { ids.count }
-    var isEmpty: Bool { ids.isEmpty }
-
-    func index(of id: String) -> Int? { ids.firstIndex(of: id) }
-
-    mutating func begin(with id: String) {
-        isActive = true
-        if !ids.contains(id) { ids.append(id) }
-    }
-
-    /// Le bouton « Sélectionner » de la grille : entrer en sélection sans
-    /// rien choisir encore (#9683) — l'appui long n'est plus le seul chemin.
-    mutating func activate() {
-        isActive = true
-    }
-
-    /// Les assets qui ont rejoint la zone d'attachement (par le sélecteur
-    /// système) quittent la sélection : ils ne se choisissent plus.
-    mutating func discard(_ attached: Set<String>) {
-        ids.removeAll { attached.contains($0) }
-    }
-
-    /// Le basculement est celui du panneau d'ajout (K56) : une loi pour tout
-    /// onglet qui choisit. La bande refuse elle-même l'asset déjà joint.
-    mutating func toggle(_ id: String) {
-        guard isActive else { return }
-        ids = MeeshyAddPanelSelection(picked: ids).toggled(id).selection?.picked ?? ids
-    }
-
-    mutating func clear() {
-        isActive = false
-        ids = []
-    }
-}
-
-/// **La tête des récents se lit par pages** (#22694) : la grande hauteur du
-/// panneau montre vite la dernière tuile ; la tête s'étend alors d'une page,
-/// seulement si la précédente était pleine (il en reste), jamais au-delà du
-/// plafond — au-delà, « Toute la photothèque ».
-nonisolated enum RecentMediaPaging {
-    static let step = RecentMediaStrip.headSampleCount
-    static let ceiling = 400
-
-    static func nextLimit(current: Int, loaded: Int) -> Int? {
-        guard loaded >= current, current < ceiling else { return nil }
-        return min(current + step, ceiling)
-    }
-}
-
-// ============================================================================
 // MARK: - RecentMediaStripModel
 // ============================================================================
 
@@ -111,19 +49,30 @@ nonisolated protocol RecentMediaHeadFetching: Sendable {
     /// `false` pour un lecteur qui n'a pas de photothèque à observer.
     var observesLibraryChanges: Bool { get }
     func fetchHead(limit: Int) -> [PHAsset]
+    /// La tête sous un filtre de la grille (`RecentMediaFilter`).
+    func fetchHead(limit: Int, filter: RecentMediaFilter) -> [PHAsset]
+}
+
+nonisolated extension RecentMediaHeadFetching {
+    func fetchHead(limit: Int, filter: RecentMediaFilter) -> [PHAsset] {
+        let head = fetchHead(limit: limit)
+        guard filter != .all else { return head }
+        return head.filter { filter.admits(mediaType: $0.mediaType, isFavorite: $0.isFavorite) }
+    }
 }
 
 nonisolated struct PhotoKitRecentMediaHeadFetcher: RecentMediaHeadFetching {
     var observesLibraryChanges: Bool { true }
 
     func fetchHead(limit: Int) -> [PHAsset] {
+        fetchHead(limit: limit, filter: .all)
+    }
+
+    func fetchHead(limit: Int, filter: RecentMediaFilter) -> [PHAsset] {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         options.fetchLimit = limit
-        options.predicate = NSPredicate(
-            format: "mediaType == %d OR mediaType == %d",
-            PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue
-        )
+        options.predicate = filter.predicate
         let result = PHAsset.fetchAssets(with: options)
         var fetched: [PHAsset] = []
         fetched.reserveCapacity(result.count)
@@ -166,6 +115,8 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     private let fetcher: any RecentMediaHeadFetching
     private let authorizationStatus: () -> PHAuthorizationStatus
     private var fetchLimit = RecentMediaStrip.headSampleCount
+    /// Le filtre de la grille ; en changer relit la tête depuis la première page.
+    private(set) var filter: RecentMediaFilter = .all
     /// La lecture en cours ; une demande qui arrive pendant elle est
     /// COALESCÉE en une seule relecture à sa fin.
     private var headFetch: Task<Void, Never>?
@@ -198,7 +149,11 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     /// un prompt sans contexte, souvent refusé définitivement. Tant que l'accès
     /// n'est pas accordé, la vue affiche une tuile d'invitation dont le tap
     /// appelle `requestAccess()`.
-    func load(limit: Int = RecentMediaStrip.headSampleCount) {
+    func load(limit: Int = RecentMediaStrip.headSampleCount, filter: RecentMediaFilter = .all) {
+        if filter != self.filter {
+            self.filter = filter
+            fetchLimit = limit
+        }
         // Une tête déjà étendue (`extendIfNeeded`) garde sa profondeur à la réouverture.
         fetchLimit = max(fetchLimit, limit)
         isActive = true
@@ -273,8 +228,9 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
         }
         let fetcher = self.fetcher
         let limit = fetchLimit
+        let filter = self.filter
         headFetch = Task(priority: .userInitiated) { [weak self] in
-            let head = await Self.readHead(using: fetcher, limit: limit)
+            let head = await Self.readHead(using: fetcher, limit: limit, filter: filter)
             guard let self else { return }
             self.apply(head)
             self.headFetch = nil
@@ -288,10 +244,11 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     /// global ; la tête rendue est une région neuve (`sending`), remise au
     /// MainActor sans copie ni boîte.
     @concurrent
-    nonisolated private static func readHead(using fetcher: any RecentMediaHeadFetching, limit: Int) async -> sending [PHAsset] {
+    nonisolated private static func readHead(using fetcher: any RecentMediaHeadFetching, limit: Int,
+                                             filter: RecentMediaFilter) async -> sending [PHAsset] {
         let interval = signposter.beginInterval("RecentMedia.headFetch")
         defer { signposter.endInterval("RecentMedia.headFetch", interval) }
-        return fetcher.fetchHead(limit: limit)
+        return fetcher.fetchHead(limit: limit, filter: filter)
     }
 
     private func apply(_ fetched: [PHAsset]) {
@@ -614,6 +571,14 @@ struct RecentMediaStrip: View {
     /// d'elle par l'hôte (`RecentMediaAttachmentLink`) : leur tuile porte son
     /// rang et refuse d'être reprise ; retirer la pièce libère la tuile.
     var attachedAssetIds: [String] = []
+    /// Le plafond de la graine de l'hôte (`ComposerAddPanelSeed.selection`).
+    var selectionCap: Int? = nil
+    /// Le filtre de la grille (puces du panneau, `RecentMediaFilter`).
+    var filter: RecentMediaFilter = .all
+    /// En feuille, la grille choisit d'emblée et le VERBE de l'hôte valide
+    /// (« Poser (n) ») : chaque nouvelle valeur de `commitRequest` le joue.
+    var confirmsWithHostVerb = false
+    var commitRequest = 0
 
     @State private var resolvingId: String?
     @State private var selection = RecentMediaSelection()
@@ -645,7 +610,9 @@ struct RecentMediaStrip: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if selection.isActive {
+            if confirmsWithHostVerb {
+                EmptyView()
+            } else if selection.isActive {
                 selectionBar
                     .transition(.move(edge: .top).combined(with: .opacity))
             } else if !model.needsAuthorization && !model.assets.isEmpty {
@@ -661,10 +628,19 @@ struct RecentMediaStrip: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
-        .task { model.load() }
+        .task(id: filter) { model.load(filter: filter) }
         .onDisappear { model.suspend() }
+        .onAppear {
+            selection.cap = selectionCap
+            selection.committed = attachedAssetIds
+            if confirmsWithHostVerb { selection.activate() }
+        }
         .adaptiveOnChange(of: selection.ids) { _, ids in onSelectionChanged?(ids) }
-        .adaptiveOnChange(of: attachedAssetIds) { _, attached in selection.discard(Set(attached)) }
+        .adaptiveOnChange(of: attachedAssetIds) { _, attached in
+            selection.committed = attached
+            selection.discard(Set(attached))
+        }
+        .adaptiveOnChange(of: commitRequest) { _, _ in confirmSelection() }
     }
 
     /// La sélection multiple se voit (#9683) : un « Sélectionner » à droite,
@@ -839,7 +815,7 @@ struct RecentMediaStrip: View {
         if selection.isActive {
             HapticFeedback.light()
             withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                selection.toggle(asset.localIdentifier)
+                if !selection.toggle(asset.localIdentifier) { HapticFeedback.warning() }
             }
             return
         }
@@ -940,6 +916,7 @@ struct RecentMediaStrip: View {
             resolvingId = nil
             isBatchResolving = false
             exitSelection()
+            if confirmsWithHostVerb { selection.activate() }
             // Un seul message pour le lot : un toast par échec noierait les
             // médias qui, eux, sont bien arrivés dans la barre de pièces jointes.
             if failures > 0 { announceResolutionFailure(count: failures) }

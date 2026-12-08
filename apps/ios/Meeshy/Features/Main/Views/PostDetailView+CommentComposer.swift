@@ -49,7 +49,7 @@ extension PostDetailView {
             onSendRecording: { stopAndSendCommentRecording() },
             onCancelRecording: { audioRecorder.cancelRecording() },
             externalIsRecording: audioRecorder.isRecording,
-            externalRecordingDuration: audioRecorder.duration,
+            externalRecordingDuration: audioRecorder.duration, addPanelSeed: .comment,
             externalAudioLevels: audioRecorder.audioLevels,
             // La citation COMPTE comme du contenu : désigner une photo puis
             // n'écrire que « 😍 » est le cas nominal, et un bouton d'envoi
