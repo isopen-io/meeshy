@@ -2,9 +2,11 @@ import Foundation
 
 /// **Une moitié d'un sticker à deux (#22857).**
 ///
-/// Le catalogue dit de chaque sticker s'il est une moitié (`u: { key, role }`,
-/// `packages/shared/types/sticker-catalogue.ts`). `key` nomme le sticker entier
-/// que deux moitiés composent ; `role` dit laquelle des deux c'est.
+/// `key` nomme la COMBINAISON — les deux moitiés et le sticker entier que leur
+/// réunion affiche ; `role` dit laquelle des deux moitiés c'est. Un sticker
+/// porte une moitié par combinaison où il entre : la moitié d'un duo existant
+/// peut être complétée par sa moitié d'origine ET par celle qu'un autre
+/// créateur a dessinée pour elle (`packages/shared/utils/sticker-combinations.ts`).
 public struct StickerHalf: Equatable, Hashable, Sendable, Codable {
 
     public enum Role: String, Sendable, Codable, CaseIterable {
@@ -23,20 +25,20 @@ public struct StickerHalf: Equatable, Hashable, Sendable, Codable {
     }
 }
 
-/// Ce que la loi d'appariement lit d'un message. `half` est nul pour tout ce
+/// Ce que la loi d'appariement lit d'un message. `halves` est vide pour tout ce
 /// qui n'est pas une moitié : un texte, un sticker ordinaire, le sticker entier
 /// d'un duo, un message supprimé.
 public struct StickerPairingMessage: Equatable, Sendable {
     public let id: String
     public let senderId: String
     public let replyToId: String?
-    public let half: StickerHalf?
+    public let halves: [StickerHalf]
 
-    public init(id: String, senderId: String, replyToId: String?, half: StickerHalf?) {
+    public init(id: String, senderId: String, replyToId: String?, halves: [StickerHalf]) {
         self.id = id
         self.senderId = senderId
         self.replyToId = replyToId
-        self.half = half
+        self.halves = halves
     }
 }
 
@@ -44,27 +46,25 @@ public struct StickerPairingMessage: Equatable, Sendable {
 public enum StickerPairing: Equatable, Sendable {
     /// Il n'est pas une moitié. (`none` côté TypeScript ; ce nom-ci évite `Optional.none`.)
     case ordinary
-    /// Une moitié seule, qui attend le rôle `awaits`.
-    case open(awaits: StickerHalf.Role)
+    /// Une moitié seule, que l'une des moitiés `awaits` compléterait.
+    case open(awaits: [StickerHalf])
     /// La moitié complétée par le message juste en dessous : elle disparaît dans la fusion.
     case absorbed(intoId: String)
     /// La moitié complétée plus loin : elle reste à sa place et renvoie à la fusion.
     case completed(byId: String)
-    /// La moitié qui complète : c'est elle qui porte le sticker entier, signé de ses deux auteurs.
+    /// La moitié qui complète : c'est elle qui porte le sticker entier de la combinaison `key`, signé de ses deux auteurs.
     case fusion(key: String, withId: String, authorA: String, authorB: String)
 }
 
-/// La moitié qu'un lecteur est invité à compléter, et le rôle qu'il doit
-/// envoyer, EN RÉPONSE à `messageId`.
+/// La moitié qu'un lecteur est invité à compléter, et les moitiés qui la
+/// complètent, à envoyer EN RÉPONSE à `messageId`.
 public struct AwaitedStickerHalf: Equatable, Sendable {
     public let messageId: String
-    public let key: String
-    public let role: StickerHalf.Role
+    public let complements: [StickerHalf]
 
-    public init(messageId: String, key: String, role: StickerHalf.Role) {
+    public init(messageId: String, complements: [StickerHalf]) {
         self.messageId = messageId
-        self.key = key
-        self.role = role
+        self.complements = complements
     }
 }
 
@@ -80,36 +80,56 @@ public struct AwaitedStickerHalf: Equatable, Sendable {
 /// conversation. Message par message, du plus ancien au plus récent, une moitié
 /// désigne UNE candidate — le message auquel elle répond si elle répond à
 /// quelque chose, sinon le message juste au-dessus. La candidate la complète si
-/// elle est une moitié du même duo, de l'autre rôle, d'une autre personne, et
-/// qu'aucune fusion ne l'a déjà prise. Sinon la moitié reste ouverte.
+/// les deux stickers partagent une combinaison, chacun dans un rôle, qu'ils
+/// viennent de deux personnes, et qu'aucune fusion n'a déjà pris la candidate.
+/// Si plusieurs combinaisons les réunissent, la plus petite clé l'emporte.
+/// Sinon la moitié reste ouverte.
+///
+/// Le résultat ne dépend que de l'ENSEMBLE des moitiés d'un sticker, jamais de
+/// l'ordre où elles sont déclarées. Les clés se comparent par leurs unités
+/// UTF-16, comme `===` et `<` le font en TypeScript : l'égalité de `String` en
+/// Swift confond deux encodages d'un même caractère, et son ordre range
+/// autrement les caractères hors du plan de base.
 public enum StickerPairingLaw {
 
     /// Au-delà de ce nombre de messages, une moitié restée seule n'est plus proposée à compléter.
     public static let defaultReach = 8
 
+    /// Les moitiés qui compléteraient ce sticker : une par combinaison et par
+    /// rôle, rangées par clé puis par rôle.
+    public static func complements(of halves: [StickerHalf]) -> [StickerHalf] {
+        let sorted = halves
+            .map { StickerHalf(key: $0.key, role: $0.role.complementary) }
+            .sorted(by: precedes)
+        return sorted.enumerated().compactMap { index, half in
+            index > 0 && same(sorted[index - 1], half) ? nil : half
+        }
+    }
+
     /// L'appariement de chaque message, à la même place que le message.
     public static func resolve(_ messages: [StickerPairingMessage]) -> [StickerPairing] {
         let found = Self.pairs(in: messages)
-        let earlierOfLater = found.reduce(into: [Int: Int]()) { $0[$1.later] = $1.earlier }
-        let laterOfEarlier = found.reduce(into: [Int: Int]()) { $0[$1.earlier] = $1.later }
+        let asLater = found.reduce(into: [Int: Pair]()) { $0[$1.later] = $1 }
+        let asEarlier = found.reduce(into: [Int: Pair]()) { $0[$1.earlier] = $1 }
         return messages.enumerated().map { index, message in
-            guard let half = message.half else { return StickerPairing.ordinary }
-            if let earlier = earlierOfLater[index] {
-                return fusion(earlier: messages[earlier], later: message, half: half)
+            guard !message.halves.isEmpty else { return StickerPairing.ordinary }
+            if let pair = asLater[index] {
+                return fusion(earlier: messages[pair.earlier], later: message, pair: pair)
             }
-            guard let later = laterOfEarlier[index] else {
-                return .open(awaits: half.role.complementary)
+            guard let pair = asEarlier[index] else {
+                return .open(awaits: complements(of: message.halves))
             }
-            return later == index + 1
-                ? .absorbed(intoId: messages[later].id)
-                : .completed(byId: messages[later].id)
+            return pair.later == index + 1
+                ? .absorbed(intoId: messages[pair.later].id)
+                : .completed(byId: messages[pair.later].id)
         }
     }
 
     /// La moitié la plus récente qu'une AUTRE personne a laissée ouverte, dans
-    /// les `reach` derniers messages. Sa complémentaire se propose en premier et
-    /// s'envoie en réponse à `messageId` : la fusion tient alors même si un autre
-    /// message arrive entre-temps.
+    /// les `reach` derniers messages. Les stickers qui la complètent se
+    /// proposent en premier, et celui qu'on choisit s'envoie en réponse à
+    /// `messageId` : la fusion tient alors même si un autre message arrive
+    /// entre-temps.
     public static func awaitedHalf(
         in messages: [StickerPairingMessage],
         viewerId: String,
@@ -119,10 +139,10 @@ public enum StickerPairingLaw {
         let from = max(0, messages.count - reach)
         for index in stride(from: messages.count - 1, through: from, by: -1) {
             let message = messages[index]
-            guard case .open = pairings[index], message.senderId != viewerId, let half = message.half else {
+            guard case .open(let awaits) = pairings[index], message.senderId != viewerId else {
                 continue
             }
-            return AwaitedStickerHalf(messageId: message.id, key: half.key, role: half.role.complementary)
+            return AwaitedStickerHalf(messageId: message.id, complements: awaits)
         }
         return nil
     }
@@ -130,6 +150,8 @@ public enum StickerPairingLaw {
     private struct Pair {
         let earlier: Int
         let later: Int
+        let key: String
+        let earlierRole: StickerHalf.Role
     }
 
     private static func pairs(in messages: [StickerPairingMessage]) -> [Pair] {
@@ -141,12 +163,12 @@ public enum StickerPairingLaw {
         var found: [Pair] = []
         for (later, message) in messages.enumerated() {
             guard let earlier = candidateIndex(of: later, in: messages, indexById: indexById),
-                  completes(message, messages[earlier]),
+                  let half = completedHalf(of: messages[earlier], by: message),
                   !taken.contains(earlier)
             else { continue }
             taken.insert(earlier)
             taken.insert(later)
-            found.append(Pair(earlier: earlier, later: later))
+            found.append(Pair(earlier: earlier, later: later, key: half.key, earlierRole: half.role))
         }
         return found
     }
@@ -163,24 +185,40 @@ public enum StickerPairingLaw {
         return target
     }
 
-    private static func completes(_ later: StickerPairingMessage, _ earlier: StickerPairingMessage) -> Bool {
-        guard let laterHalf = later.half, let earlierHalf = earlier.half else { return false }
-        return earlierHalf.key == laterHalf.key
-            && earlierHalf.role != laterHalf.role
-            && earlier.senderId != later.senderId
+    /// La moitié de `earlier` par laquelle `later` le complète : la plus petite clé, le rôle `a` d'abord.
+    private static func completedHalf(of earlier: StickerPairingMessage, by later: StickerPairingMessage) -> StickerHalf? {
+        guard earlier.senderId != later.senderId else { return nil }
+        return earlier.halves
+            .filter { half in later.halves.contains { sameKey($0.key, half.key) && $0.role != half.role } }
+            .min(by: precedes)
     }
 
     private static func fusion(
         earlier: StickerPairingMessage,
         later: StickerPairingMessage,
-        half: StickerHalf
+        pair: Pair
     ) -> StickerPairing {
-        let laterIsA = half.role == .a
+        let earlierIsA = pair.earlierRole == .a
         return .fusion(
-            key: half.key,
+            key: pair.key,
             withId: earlier.id,
-            authorA: laterIsA ? later.senderId : earlier.senderId,
-            authorB: laterIsA ? earlier.senderId : later.senderId
+            authorA: earlierIsA ? earlier.senderId : later.senderId,
+            authorB: earlierIsA ? later.senderId : earlier.senderId
         )
+    }
+
+    private static func sameKey(_ left: String, _ right: String) -> Bool {
+        left.utf16.elementsEqual(right.utf16)
+    }
+
+    private static func same(_ left: StickerHalf, _ right: StickerHalf) -> Bool {
+        sameKey(left.key, right.key) && left.role == right.role
+    }
+
+    private static func precedes(_ left: StickerHalf, _ right: StickerHalf) -> Bool {
+        guard sameKey(left.key, right.key) else {
+            return left.key.utf16.lexicographicallyPrecedes(right.key.utf16)
+        }
+        return left.role == .a && right.role == .b
     }
 }

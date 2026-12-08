@@ -5,8 +5,8 @@ import {
   STICKER_PAIRING_REACH,
   awaitedStickerHalf,
   resolveStickerPairings,
-  stickerHalfOf,
   type AwaitedStickerHalf,
+  type StickerHalf,
   type StickerPairing,
   type StickerPairingMessage,
 } from '../utils/sticker-pairing';
@@ -28,12 +28,18 @@ const VECTORS = JSON.parse(
 
 describe('les vecteurs partagés (fixtures/sticker-pairing), que Swift rejoue', () => {
   it('existent, et couvrent chaque issue de la loi', () => {
-    expect(VECTORS.pairings.length).toBeGreaterThanOrEqual(25);
-    expect(VECTORS.awaited.length).toBeGreaterThanOrEqual(10);
+    expect(VECTORS.pairings.length).toBeGreaterThanOrEqual(40);
+    expect(VECTORS.awaited.length).toBeGreaterThanOrEqual(12);
     const kinds = new Set(VECTORS.pairings.flatMap((vector) => vector.expected.map((pairing) => pairing.kind)));
     expect([...kinds].sort()).toEqual(['absorbed', 'completed', 'fusion', 'none', 'open']);
     expect(VECTORS.awaited.some((vector) => vector.expected === null)).toBe(true);
     expect(VECTORS.awaited.some((vector) => vector.expected !== null)).toBe(true);
+  });
+
+  it('couvrent une moitié qui entre dans plusieurs combinaisons', () => {
+    const several = VECTORS.pairings.filter((vector) => vector.input.some((message) => message.halves.length > 1));
+    expect(several.length).toBeGreaterThanOrEqual(10);
+    expect(VECTORS.awaited.some((vector) => (vector.expected?.complements.length ?? 0) > 1)).toBe(true);
   });
 
   it.each(VECTORS.pairings.map((vector) => [vector._label, vector] as const))('appariement : %s', (_label, vector) => {
@@ -46,29 +52,43 @@ describe('les vecteurs partagés (fixtures/sticker-pairing), que Swift rejoue', 
 });
 
 describe('resolveStickerPairings', () => {
-  const half = (role: 'a' | 'b', key = 'calin') => ({ key, role });
+  const half = (role: 'a' | 'b', key = 'calin'): StickerHalf => ({ key, role });
   const message = (id: string, senderId: string, options: Partial<StickerPairingMessage> = {}): StickerPairingMessage => ({
     id,
     senderId,
     replyToId: null,
-    half: null,
+    halves: [],
     ...options,
   });
 
   it('rend un appariement par message, à la même place', () => {
-    const messages = [message('m1', 'alice'), message('m2', 'alice', { half: half('a') }), message('m3', 'bob', { half: half('b') })];
+    const messages = [message('m1', 'alice'), message('m2', 'alice', { halves: [half('a')] }), message('m3', 'bob', { halves: [half('b')] })];
     expect(resolveStickerPairings(messages)).toHaveLength(3);
   });
 
   it('ne dépend pas de ce qui suit : ajouter un message ne défait aucune fusion', () => {
-    const fused = [message('m1', 'alice', { half: half('a') }), message('m2', 'bob', { half: half('b') })];
-    const later = [...fused, message('m3', 'carol', { half: half('b'), replyToId: 'm1' }), message('m4', 'dan')];
+    const fused = [message('m1', 'alice', { halves: [half('a')] }), message('m2', 'bob', { halves: [half('b')] })];
+    const later = [...fused, message('m3', 'carol', { halves: [half('b')], replyToId: 'm1' }), message('m4', 'dan')];
     expect(resolveStickerPairings(later).slice(0, 2)).toEqual(resolveStickerPairings(fused));
   });
 
-  it('ne modifie pas la liste reçue', () => {
-    const messages = Object.freeze([message('m1', 'alice', { half: half('a') }), message('m2', 'bob', { half: half('b') })]);
+  it('ne dépend pas de l’ordre où un sticker déclare ses combinaisons', () => {
+    const declared = [half('a'), half('a', 'ours.calin'), half('b', 'lune')];
+    const complement = [half('b', 'ours.calin'), half('b')];
+    const forwards = [message('m1', 'alice', { halves: declared }), message('m2', 'bob', { halves: complement })];
+    const backwards = [
+      message('m1', 'alice', { halves: [...declared].reverse() }),
+      message('m2', 'bob', { halves: [...complement].reverse() }),
+    ];
+    expect(resolveStickerPairings(backwards)).toEqual(resolveStickerPairings(forwards));
+    expect(resolveStickerPairings(backwards.slice(0, 1))).toEqual(resolveStickerPairings(forwards.slice(0, 1)));
+  });
+
+  it('ne modifie ni la liste reçue, ni les moitiés d’un message', () => {
+    const halves = Object.freeze([half('a', 'ours.calin'), half('a')]);
+    const messages = Object.freeze([message('m1', 'alice', { halves }), message('m2', 'bob', { halves: [half('b')] })]);
     expect(() => resolveStickerPairings(messages)).not.toThrow();
+    expect(halves.map((entry) => entry.key)).toEqual(['ours.calin', 'calin']);
   });
 });
 
@@ -76,27 +96,11 @@ describe('awaitedStickerHalf', () => {
   it('porte à huit messages par défaut, et la portée se règle', () => {
     expect(STICKER_PAIRING_REACH).toBe(8);
     const messages: readonly StickerPairingMessage[] = [
-      { id: 'm1', senderId: 'alice', replyToId: null, half: { key: 'calin', role: 'a' } },
-      { id: 'm2', senderId: 'bob', replyToId: null, half: null },
-      { id: 'm3', senderId: 'bob', replyToId: null, half: null },
+      { id: 'm1', senderId: 'alice', replyToId: null, halves: [{ key: 'calin', role: 'a' }] },
+      { id: 'm2', senderId: 'bob', replyToId: null, halves: [] },
+      { id: 'm3', senderId: 'bob', replyToId: null, halves: [] },
     ];
-    expect(awaitedStickerHalf(messages, 'bob')).toEqual({ messageId: 'm1', key: 'calin', role: 'b' });
+    expect(awaitedStickerHalf(messages, 'bob')).toEqual({ messageId: 'm1', complements: [{ key: 'calin', role: 'b' }] });
     expect(awaitedStickerHalf(messages, 'bob', 2)).toBeNull();
-  });
-});
-
-describe('stickerHalfOf', () => {
-  it('lit une moitié dans la sémantique du catalogue', () => {
-    expect(stickerHalfOf({ key: 'calin', role: 'a' })).toEqual({ key: 'calin', role: 'a' });
-    expect(stickerHalfOf({ key: 'tope', role: 'b' })).toEqual({ key: 'tope', role: 'b' });
-  });
-
-  it('ne prend pas le sticker entier pour une moitié', () => {
-    expect(stickerHalfOf({ key: 'calin', role: 'fusion' })).toBeNull();
-  });
-
-  it('rend nul quand le sticker ne se joue pas à deux', () => {
-    expect(stickerHalfOf(undefined)).toBeNull();
-    expect(stickerHalfOf(null)).toBeNull();
   });
 });

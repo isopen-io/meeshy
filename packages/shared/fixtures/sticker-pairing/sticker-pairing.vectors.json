@@ -1,9 +1,10 @@
 {
   "$format": {
     "pairings": "{ _label, input: [message], expected: [appariement] } — les messages d’une conversation du plus ancien au plus récent, et l’appariement de chacun, à la même place",
-    "awaited": "{ _label, input: { messages, viewerId }, expected: { messageId, key, role } | null } — la moitié que le lecteur est invité à compléter, et le rôle à envoyer",
-    "message": "{ id, senderId, replyToId | null, half: { key, role: a | b } | null } — half est nul pour tout ce qui n’est pas une moitié de sticker à deux",
-    "appariement": "none | open { awaits } | absorbed { intoId } | completed { byId } | fusion { key, withId, authorA, authorB }"
+    "awaited": "{ _label, input: { messages, viewerId }, expected: { messageId, complements: [moitié] } | null } — la moitié que le lecteur est invité à compléter, et les moitiés qui la complètent",
+    "message": "{ id, senderId, replyToId | null, halves: [moitié] } — halves est vide pour tout ce qui n’est pas une moitié de sticker à deux ; un sticker porte une moitié par combinaison où il entre",
+    "moitié": "{ key, role: a | b } — key nomme la combinaison, role dit laquelle des deux moitiés",
+    "appariement": "none | open { awaits: [moitié] } | absorbed { intoId } | completed { byId } | fusion { key, withId, authorA, authorB }"
   },
   "pairings": [
     {
@@ -18,7 +19,7 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": null
+          "halves": []
         }
       ],
       "expected": [
@@ -34,16 +35,23 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ],
       "expected": [
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ]
     },
@@ -54,16 +62,23 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
         {
           "kind": "open",
-          "awaits": "a"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ]
     },
@@ -74,19 +89,23 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
@@ -110,19 +129,23 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ],
       "expected": [
@@ -146,29 +169,43 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "open",
-          "awaits": "a"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ]
     },
@@ -179,29 +216,43 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ],
       "expected": [
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ]
     },
@@ -212,29 +263,43 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "tope",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "tope",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "open",
-          "awaits": "a"
+          "awaits": [
+            {
+              "key": "tope",
+              "role": "a"
+            }
+          ]
         }
       ]
     },
@@ -245,38 +310,52 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "carol",
           "replyToId": null,
-          "half": null
+          "halves": []
         },
         {
           "id": "m3",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "none"
         },
         {
           "kind": "open",
-          "awaits": "a"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ]
     },
@@ -287,25 +366,29 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "carol",
           "replyToId": null,
-          "half": null
+          "halves": []
         },
         {
           "id": "m3",
           "senderId": "bob",
           "replyToId": "m1",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
@@ -332,19 +415,23 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": "m1",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
@@ -368,25 +455,29 @@
           "id": "m0",
           "senderId": "carol",
           "replyToId": null,
-          "half": null
+          "halves": []
         },
         {
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": "m0",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
@@ -395,11 +486,21 @@
         },
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "open",
-          "awaits": "a"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ]
     },
@@ -410,29 +511,43 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": "ailleurs",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "open",
-          "awaits": "a"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ]
     },
@@ -443,28 +558,34 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "id": "m3",
           "senderId": "carol",
           "replyToId": "m1",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
@@ -481,7 +602,12 @@
         },
         {
           "kind": "open",
-          "awaits": "a"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ]
     },
@@ -492,34 +618,40 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "dan",
           "replyToId": null,
-          "half": null
+          "halves": []
         },
         {
           "id": "m3",
           "senderId": "bob",
           "replyToId": "m1",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "id": "m4",
           "senderId": "carol",
           "replyToId": "m1",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
@@ -539,7 +671,12 @@
         },
         {
           "kind": "open",
-          "awaits": "a"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ]
     },
@@ -550,37 +687,45 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "id": "m3",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m4",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
@@ -615,28 +760,34 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "id": "m3",
           "senderId": "carol",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ],
       "expected": [
@@ -653,7 +804,12 @@
         },
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ]
     },
@@ -664,34 +820,45 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "carol",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m3",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "absorbed",
@@ -713,28 +880,34 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "carol",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m3",
           "senderId": "bob",
           "replyToId": "m1",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
@@ -744,7 +917,12 @@
         },
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "fusion",
@@ -762,16 +940,18 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": null
+          "halves": []
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
@@ -780,7 +960,12 @@
         },
         {
           "kind": "open",
-          "awaits": "a"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ]
     },
@@ -791,29 +976,43 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": "m1",
-          "half": {
-            "key": "tope",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "tope",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "open",
-          "awaits": "a"
+          "awaits": [
+            {
+              "key": "tope",
+              "role": "a"
+            }
+          ]
         }
       ]
     },
@@ -824,29 +1023,43 @@
           "id": "m1",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": "m1",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "open",
-          "awaits": "a"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ]
     },
@@ -857,37 +1070,45 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "id": "m3",
           "senderId": "dan",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m4",
           "senderId": "carol",
           "replyToId": "m1",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
@@ -904,11 +1125,21 @@
         },
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "open",
-          "awaits": "a"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ]
     },
@@ -919,22 +1150,29 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": "m2",
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": null,
-          "half": null
+          "halves": []
         }
       ],
       "expected": [
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "none"
@@ -948,25 +1186,29 @@
           "id": "m0",
           "senderId": "carol",
           "replyToId": null,
-          "half": null
+          "halves": []
         },
         {
           "id": "m1",
           "senderId": "alice",
           "replyToId": "m0",
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
@@ -993,37 +1235,45 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "carol",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m3",
           "senderId": "bob",
           "replyToId": "m1",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "id": "m4",
           "senderId": "dan",
           "replyToId": "m2",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         }
       ],
       "expected": [
@@ -1058,34 +1308,45 @@
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         },
         {
           "id": "m2",
           "senderId": "bob",
           "replyToId": "m1",
-          "half": {
-            "key": "calin",
-            "role": "b"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "id": "m1",
           "senderId": "alice",
           "replyToId": null,
-          "half": {
-            "key": "calin",
-            "role": "a"
-          }
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
         }
       ],
       "expected": [
         {
           "kind": "open",
-          "awaits": "b"
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
         },
         {
           "kind": "absorbed",
@@ -1097,6 +1358,740 @@
           "withId": "m2",
           "authorA": "alice",
           "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "une moitié de deux combinaisons appelle les deux compléments, rangés par clé",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            },
+            {
+              "key": "ours.calin",
+              "role": "a"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            },
+            {
+              "key": "ours.calin",
+              "role": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "les compléments ne dépendent pas de l’ordre où le sticker déclare ses combinaisons",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "ours.calin",
+              "role": "a"
+            },
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            },
+            {
+              "key": "ours.calin",
+              "role": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "le complément d’un autre créateur complète une moitié existante, et c’est SA combinaison qui s’affiche",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            },
+            {
+              "key": "ours.calin",
+              "role": "a"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "ours.calin",
+              "role": "b"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "ours.calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "la même moitié, complétée par sa moitié d’origine, garde la fusion d’origine",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            },
+            {
+              "key": "ours.calin",
+              "role": "a"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "le complément d’un créateur envoyé en premier appelle la moitié existante",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "bob",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "ours.calin",
+              "role": "b"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            },
+            {
+              "key": "ours.calin",
+              "role": "a"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "ours.calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "le complément d’un créateur ne complète pas la moitié d’un autre duo",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "tope",
+              "role": "a"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "ours.calin",
+              "role": "b"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": [
+            {
+              "key": "tope",
+              "role": "b"
+            }
+          ]
+        },
+        {
+          "kind": "open",
+          "awaits": [
+            {
+              "key": "ours.calin",
+              "role": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "deux stickers que deux combinaisons réunissent : la plus petite clé l’emporte",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            },
+            {
+              "key": "ours.calin",
+              "role": "a"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            },
+            {
+              "key": "ours.calin",
+              "role": "b"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "la plus petite clé l’emporte, quel que soit l’ordre des déclarations",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "ours.calin",
+              "role": "a"
+            },
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "ours.calin",
+              "role": "b"
+            },
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "l’ordre des clés est celui de leurs unités UTF-16",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "Ａ",
+              "role": "a"
+            },
+            {
+              "key": "😀",
+              "role": "a"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "Ａ",
+              "role": "b"
+            },
+            {
+              "key": "😀",
+              "role": "b"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "😀",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "deux clés qui ne diffèrent que par leur encodage Unicode sont deux clés",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "é",
+              "role": "a"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "é",
+              "role": "b"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": [
+            {
+              "key": "é",
+              "role": "b"
+            }
+          ]
+        },
+        {
+          "kind": "open",
+          "awaits": [
+            {
+              "key": "é",
+              "role": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "un sticker peut ouvrir une combinaison et en compléter une autre",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "arc",
+              "role": "a"
+            },
+            {
+              "key": "lune",
+              "role": "b"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "lune",
+              "role": "a"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "lune",
+          "withId": "m1",
+          "authorA": "bob",
+          "authorB": "alice"
+        }
+      ]
+    },
+    {
+      "_label": "un sticker qui se combine avec lui-même : deux personnes l’envoient, il fusionne",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "coeur",
+              "role": "a"
+            },
+            {
+              "key": "coeur",
+              "role": "b"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "coeur",
+              "role": "a"
+            },
+            {
+              "key": "coeur",
+              "role": "b"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "coeur",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        }
+      ]
+    },
+    {
+      "_label": "un sticker qui se combine avec lui-même n’est pas complété par la même personne",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "coeur",
+              "role": "a"
+            },
+            {
+              "key": "coeur",
+              "role": "b"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "coeur",
+              "role": "a"
+            },
+            {
+              "key": "coeur",
+              "role": "b"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": [
+            {
+              "key": "coeur",
+              "role": "a"
+            },
+            {
+              "key": "coeur",
+              "role": "b"
+            }
+          ]
+        },
+        {
+          "kind": "open",
+          "awaits": [
+            {
+              "key": "coeur",
+              "role": "a"
+            },
+            {
+              "key": "coeur",
+              "role": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "un sticker qui se combine avec lui-même se complète aussi par l’une de ses moitiés",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "coeur",
+              "role": "a"
+            },
+            {
+              "key": "coeur",
+              "role": "b"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "coeur",
+              "role": "a"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "coeur",
+          "withId": "m1",
+          "authorA": "bob",
+          "authorB": "alice"
+        }
+      ]
+    },
+    {
+      "_label": "une combinaison déclarée deux fois n’appelle son complément qu’une fois",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            },
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "awaits": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "une combinaison prise, l’autre reste fermée : une moitié ne fusionne qu’une fois",
+      "input": [
+        {
+          "id": "m1",
+          "senderId": "alice",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "calin",
+              "role": "a"
+            },
+            {
+              "key": "ours.calin",
+              "role": "a"
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "senderId": "bob",
+          "replyToId": null,
+          "halves": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
+        },
+        {
+          "id": "m3",
+          "senderId": "carol",
+          "replyToId": "m1",
+          "halves": [
+            {
+              "key": "ours.calin",
+              "role": "b"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "absorbed",
+          "intoId": "m2"
+        },
+        {
+          "kind": "fusion",
+          "key": "calin",
+          "withId": "m1",
+          "authorA": "alice",
+          "authorB": "bob"
+        },
+        {
+          "kind": "open",
+          "awaits": [
+            {
+              "key": "ours.calin",
+              "role": "a"
+            }
+          ]
         }
       ]
     }
@@ -1118,18 +2113,24 @@
             "id": "m1",
             "senderId": "alice",
             "replyToId": null,
-            "half": {
-              "key": "calin",
-              "role": "a"
-            }
+            "halves": [
+              {
+                "key": "calin",
+                "role": "a"
+              }
+            ]
           }
         ],
         "viewerId": "bob"
       },
       "expected": {
         "messageId": "m1",
-        "key": "calin",
-        "role": "b"
+        "complements": [
+          {
+            "key": "calin",
+            "role": "b"
+          }
+        ]
       }
     },
     {
@@ -1140,18 +2141,24 @@
             "id": "m1",
             "senderId": "alice",
             "replyToId": null,
-            "half": {
-              "key": "tope",
-              "role": "b"
-            }
+            "halves": [
+              {
+                "key": "tope",
+                "role": "b"
+              }
+            ]
           }
         ],
         "viewerId": "bob"
       },
       "expected": {
         "messageId": "m1",
-        "key": "tope",
-        "role": "a"
+        "complements": [
+          {
+            "key": "tope",
+            "role": "a"
+          }
+        ]
       }
     },
     {
@@ -1162,10 +2169,12 @@
             "id": "m1",
             "senderId": "bob",
             "replyToId": null,
-            "half": {
-              "key": "calin",
-              "role": "a"
-            }
+            "halves": [
+              {
+                "key": "calin",
+                "role": "a"
+              }
+            ]
           }
         ],
         "viewerId": "bob"
@@ -1180,19 +2189,23 @@
             "id": "m1",
             "senderId": "alice",
             "replyToId": null,
-            "half": {
-              "key": "calin",
-              "role": "a"
-            }
+            "halves": [
+              {
+                "key": "calin",
+                "role": "a"
+              }
+            ]
           },
           {
             "id": "m2",
             "senderId": "carol",
             "replyToId": null,
-            "half": {
-              "key": "calin",
-              "role": "b"
-            }
+            "halves": [
+              {
+                "key": "calin",
+                "role": "b"
+              }
+            ]
           }
         ],
         "viewerId": "bob"
@@ -1207,36 +2220,42 @@
             "id": "m1",
             "senderId": "alice",
             "replyToId": null,
-            "half": {
-              "key": "calin",
-              "role": "a"
-            }
+            "halves": [
+              {
+                "key": "calin",
+                "role": "a"
+              }
+            ]
           },
           {
             "id": "t0",
             "senderId": "bob",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t1",
             "senderId": "alice",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t2",
             "senderId": "bob",
             "replyToId": null,
-            "half": null
+            "halves": []
           }
         ],
         "viewerId": "bob"
       },
       "expected": {
         "messageId": "m1",
-        "key": "calin",
-        "role": "b"
+        "complements": [
+          {
+            "key": "calin",
+            "role": "b"
+          }
+        ]
       }
     },
     {
@@ -1247,60 +2266,66 @@
             "id": "m1",
             "senderId": "alice",
             "replyToId": null,
-            "half": {
-              "key": "calin",
-              "role": "a"
-            }
+            "halves": [
+              {
+                "key": "calin",
+                "role": "a"
+              }
+            ]
           },
           {
             "id": "t0",
             "senderId": "bob",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t1",
             "senderId": "alice",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t2",
             "senderId": "bob",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t3",
             "senderId": "alice",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t4",
             "senderId": "bob",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t5",
             "senderId": "alice",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t6",
             "senderId": "bob",
             "replyToId": null,
-            "half": null
+            "halves": []
           }
         ],
         "viewerId": "bob"
       },
       "expected": {
         "messageId": "m1",
-        "key": "calin",
-        "role": "b"
+        "complements": [
+          {
+            "key": "calin",
+            "role": "b"
+          }
+        ]
       }
     },
     {
@@ -1311,58 +2336,60 @@
             "id": "m1",
             "senderId": "alice",
             "replyToId": null,
-            "half": {
-              "key": "calin",
-              "role": "a"
-            }
+            "halves": [
+              {
+                "key": "calin",
+                "role": "a"
+              }
+            ]
           },
           {
             "id": "t0",
             "senderId": "bob",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t1",
             "senderId": "alice",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t2",
             "senderId": "bob",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t3",
             "senderId": "alice",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t4",
             "senderId": "bob",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t5",
             "senderId": "alice",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t6",
             "senderId": "bob",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "t7",
             "senderId": "alice",
             "replyToId": null,
-            "half": null
+            "halves": []
           }
         ],
         "viewerId": "bob"
@@ -1377,27 +2404,35 @@
             "id": "m1",
             "senderId": "alice",
             "replyToId": null,
-            "half": {
-              "key": "calin",
-              "role": "a"
-            }
+            "halves": [
+              {
+                "key": "calin",
+                "role": "a"
+              }
+            ]
           },
           {
             "id": "m2",
             "senderId": "carol",
             "replyToId": null,
-            "half": {
-              "key": "tope",
-              "role": "a"
-            }
+            "halves": [
+              {
+                "key": "tope",
+                "role": "a"
+              }
+            ]
           }
         ],
         "viewerId": "bob"
       },
       "expected": {
         "messageId": "m2",
-        "key": "tope",
-        "role": "b"
+        "complements": [
+          {
+            "key": "tope",
+            "role": "b"
+          }
+        ]
       }
     },
     {
@@ -1408,33 +2443,113 @@
             "id": "m1",
             "senderId": "alice",
             "replyToId": null,
-            "half": {
-              "key": "calin",
-              "role": "a"
-            }
+            "halves": [
+              {
+                "key": "calin",
+                "role": "a"
+              }
+            ]
           },
           {
             "id": "m2",
             "senderId": "dan",
             "replyToId": null,
-            "half": null
+            "halves": []
           },
           {
             "id": "m3",
             "senderId": "bob",
             "replyToId": null,
-            "half": {
-              "key": "lune",
-              "role": "a"
-            }
+            "halves": [
+              {
+                "key": "lune",
+                "role": "a"
+              }
+            ]
           }
         ],
         "viewerId": "bob"
       },
       "expected": {
         "messageId": "m1",
-        "key": "calin",
-        "role": "b"
+        "complements": [
+          {
+            "key": "calin",
+            "role": "b"
+          }
+        ]
+      }
+    },
+    {
+      "_label": "une moitié de deux combinaisons propose ses deux compléments",
+      "input": {
+        "messages": [
+          {
+            "id": "m1",
+            "senderId": "alice",
+            "replyToId": null,
+            "halves": [
+              {
+                "key": "calin",
+                "role": "a"
+              },
+              {
+                "key": "ours.calin",
+                "role": "a"
+              }
+            ]
+          }
+        ],
+        "viewerId": "bob"
+      },
+      "expected": {
+        "messageId": "m1",
+        "complements": [
+          {
+            "key": "calin",
+            "role": "b"
+          },
+          {
+            "key": "ours.calin",
+            "role": "b"
+          }
+        ]
+      }
+    },
+    {
+      "_label": "un sticker qui se combine avec lui-même propose ses deux rôles",
+      "input": {
+        "messages": [
+          {
+            "id": "m1",
+            "senderId": "alice",
+            "replyToId": null,
+            "halves": [
+              {
+                "key": "coeur",
+                "role": "a"
+              },
+              {
+                "key": "coeur",
+                "role": "b"
+              }
+            ]
+          }
+        ],
+        "viewerId": "bob"
+      },
+      "expected": {
+        "messageId": "m1",
+        "complements": [
+          {
+            "key": "coeur",
+            "role": "a"
+          },
+          {
+            "key": "coeur",
+            "role": "b"
+          }
+        ]
       }
     }
   ]

@@ -1,0 +1,141 @@
+# Les stickers à deux
+
+> Document de DESIGN. Il dit ce que le concept est, comment il se joue et ce qu'un créateur peut y ajouter. L'ÉTAT de chaque lot vit dans son issue : #22857 (la loi), #22858 (la fusion dans iOS), #22853 (le web), #22810 (la feuille de stickers iOS), #22860 à #22862 (le format ouvert aux créateurs).
+
+## Le concept, en une phrase
+
+Deux personnes s'envoient chacune une moitié, et la conversation affiche un troisième sticker : leur réunion, animée, signée des deux.
+
+Une moitié seule reste un sticker ordinaire, joli et complet. Elle appelle simplement sa complémentaire. Quand l'autre personne la lui envoie, les deux messages se lisent comme UN sticker, la **fusion**, que personne n'a envoyé seul.
+
+## Ce que chacun voit
+
+1. Alice envoie « câlin, bras ouverts ». Chez elle comme chez Bob, c'est un sticker comme un autre.
+2. Bob ouvre sa feuille de stickers. Les stickers qui complètent celui d'Alice y sont proposés **en premier**.
+3. Bob en choisit un. Son message part comme une **réponse** à celui d'Alice.
+4. Les deux moitiés se rejoignent : l'entrée de la fusion se joue une fois, puis le sticker entier boucle, **plus grand** qu'un sticker ordinaire, avec les deux auteurs.
+5. Si d'autres messages se sont glissés entre les deux moitiés, la moitié d'Alice reste à sa place et renvoie à la fusion, affichée à la place de la réponse de Bob.
+
+## Le vocabulaire
+
+| mot | sens |
+|---|---|
+| **moitié** | un sticker qui entre dans une combinaison, dans le rôle `a` (celle qui ouvre) ou `b` (celle qui complète) |
+| **complément** | la moitié de l'autre rôle, dans la même combinaison |
+| **fusion** | le sticker entier que la réunion des deux moitiés affiche |
+| **combinaison** | les trois ensemble : une moitié `a`, une moitié `b`, une fusion, sous une **clé** |
+| **clé** | le nom de la combinaison : `calin` pour une combinaison Meeshy, `<pack>.<nom>` pour celle d'un créateur |
+
+Les rôles `a` et `b` ne disent pas qui envoie en premier : n'importe laquelle des deux moitiés peut ouvrir. Ils disent quelle place chaque auteur prend dans la fusion.
+
+## La règle d'appariement
+
+Rien ne voyage de plus sur le fil. Chaque message porte déjà son sticker, et la table des combinaisons dit de chaque sticker dans quelles combinaisons il entre. L'appariement se **déduit** de la conversation, chez chaque client, par une seule loi.
+
+Message par message, du plus ancien au plus récent :
+
+- une moitié désigne **une** candidate : le message auquel elle répond si elle répond à quelque chose, sinon le message juste au-dessus d'elle ;
+- la candidate la complète si les deux stickers partagent une combinaison, chacun dans un rôle, qu'ils viennent de **deux personnes**, et qu'aucune fusion n'a déjà pris la candidate ;
+- si plusieurs combinaisons réunissent les deux mêmes stickers, la plus petite clé l'emporte ;
+- sinon la moitié reste ouverte, et appelle ses compléments.
+
+Quatre conséquences voulues :
+
+- **La réponse dit l'intention.** Une moitié qui répond à autre chose ne fusionne pas avec sa voisine.
+- **Une moitié ne fusionne qu'une fois.** Si deux personnes la complètent, la plus ancienne l'emporte.
+- **Une fusion ne se défait pas.** La candidate d'une moitié est toujours plus ancienne qu'elle : un message ajouté ne change rien à ce qui est déjà réuni.
+- **On ne se complète pas soi-même.** Il faut être deux.
+
+Une moitié restée seule est proposée à compléter pendant les **huit** messages qui la suivent. Au-delà, elle reste un sticker ordinaire.
+
+## Une moitié, plusieurs combinaisons
+
+Un sticker porte une moitié **par combinaison où il entre**. C'est ce qui ouvre le concept :
+
+- **Compléter une moitié existante.** « Câlin, bras ouverts » peut être complété par sa moitié d'origine, et aussi par la moitié qu'un autre créateur a dessinée pour lui : un ours, un robot, un cactus. Chaque complément affiche **sa** fusion.
+- **Réunir autrement des stickers déjà publiés.** Un créateur peut déclarer que deux stickers qui existent déjà, mis ensemble, affichent une fusion qu'il a dessinée.
+- **Ouvrir et compléter.** Un même sticker peut ouvrir une combinaison et en compléter une autre.
+- **Se combiner avec soi-même.** Un sticker peut tenir les deux rôles d'une combinaison : deux personnes envoient le même cœur, et le grand cœur apparaît.
+
+Celui qui est invité à compléter une moitié se voit alors proposer tous les stickers qui la complètent, quel que soit le pack qui les a dessinés.
+
+## Ce qu'un créateur déclare
+
+Un pack déclare ses combinaisons à côté de ses stickers. Chacune nomme trois stickers par leur identifiant :
+
+```json
+{
+  "combinations": [
+    { "key": "ours.calin", "a": "cat.animes.duo-calin-a", "b": "ours.calin-ours", "fusion": "ours.calin-entier" }
+  ]
+}
+```
+
+- `fusion` est **toujours** un sticker du pack qui déclare : le créateur propose le résultat.
+- `a` et `b` peuvent être des stickers du pack, ou des stickers déjà publiés par quelqu'un d'autre.
+- `key` commence par le nom du pack, pour qu'aucun créateur ne prenne la clé d'un autre.
+
+La table des combinaisons est **publique**, comme le catalogue. Celui qui LIT une fusion n'a pas besoin de posséder le pack qui la propose : il voit le résultat. Seul celui qui ENVOIE la moitié d'un créateur doit la posséder.
+
+### Ce qui est refusé, et pourquoi
+
+| refus | raison |
+|---|---|
+| une clé déjà prise | une clé ne désigne qu'une combinaison |
+| deux stickers déjà réunis, dans un sens ou dans l'autre | deux stickers n'ont qu'une fusion, sinon deux lecteurs pourraient voir deux résultats |
+| une fusion qui serait l'une de ses moitiés | la réunion doit afficher autre chose que ce qu'on a envoyé |
+| une clé ou un identifiant mal formés | la table se lit par des machines |
+
+La première combinaison publiée l'emporte. Ces refus sont rendus au créateur au dépôt, avec leur raison, jamais découverts en conversation.
+
+## La taille en conversation
+
+La taille d'un sticker n'est plus une constante : elle dépend du sticker.
+
+| gabarit | taille | pour quoi |
+|---|---|---|
+| petit | 0,75 × l'unité | un sticker de quelques lettres, un pictogramme |
+| moyen | l'unité (200 pt aujourd'hui) | le sticker ordinaire, valeur par défaut |
+| grand | 1,2 × l'unité | une scène, un Instant riche |
+| **fusion** | 1,4 × l'unité | deux moitiés réunies : le sticker le plus grand de la conversation |
+
+Le gabarit est déclaré par le sticker (le créateur le choisit) et vaut « moyen » quand rien n'est dit. La fusion prend toujours la taille la plus grande : elle tient la place de deux messages, et c'est le moment que le concept met en scène. Toutes les tailles restent bornées par la largeur de la conversation. Ces rapports sont une proposition, à recaler à l'œil sur appareil dans #22858.
+
+## La feuille de stickers
+
+- Les stickers se touchent : **aucun espace** entre les cases.
+- **Aucun fond**, aucun cadre derrière un sticker : le dessin est posé sur la feuille.
+- Les cases sont **plus grandes** : elles prennent toute la largeur de leur colonne.
+- Quand une moitié attend dans la conversation, les stickers qui la complètent ouvrent la feuille, avant tout le reste.
+- Une moitié se reconnaît à un signe discret sur sa case, qui dit qu'elle se joue à deux.
+
+## L'animation
+
+- La fusion est un film à deux temps : une **entrée**, jouée une fois, où les deux moitiés se rejoignent, puis une **boucle**.
+- La moitié complétée par le message juste en dessous disparaît dans la fusion. Complétée plus loin, elle reste et renvoie à la fusion.
+- La légende de la fusion n'est pas dans le dessin : chaque client l'écrit dans la langue du lecteur.
+- Avec « Réduire les animations », la fusion s'affiche à son image de repos, sans entrée ni boucle.
+- Un lecteur d'écran lit la fusion comme un seul message : son titre, puis ses deux auteurs.
+- Sans film disponible, le client montre l'image fixe de la fusion. Le sticker reste entier.
+
+## Les anciens clients
+
+Un client qui ne connaît pas les stickers à deux voit deux stickers qui se répondent. Rien ne casse, rien ne manque : chaque moitié est un sticker complet. C'est pour cela que l'appariement se déduit et ne s'écrit pas dans le message.
+
+## Ce qui reste à décider
+
+Ces points sont des décisions de produit. Chacun a son issue, et l'issue fait foi.
+
+- **Le consentement du premier créateur.** Compléter la moitié d'un autre, c'est dessiner avec son personnage. Faut-il que chaque pack dise si ses moitiés sont ouvertes aux autres créateurs, et quelle est la valeur par défaut ?
+- **Le partage des revenus** quand la fusion d'un créateur s'appuie sur la moitié d'un autre.
+- **La modération** d'une fusion : elle engage l'image du sticker qu'elle complète.
+
+## Les sources de vérité
+
+| quoi | où |
+|---|---|
+| la loi d'appariement | `packages/shared/utils/sticker-pairing.ts`, miroir `packages/MeeshySDK/Sources/MeeshySDK/Models/StickerPairing.swift` |
+| les vecteurs que les deux lois rejouent | `packages/shared/fixtures/sticker-pairing/sticker-pairing.vectors.json` |
+| la table des combinaisons | `packages/shared/utils/sticker-combinations.ts` |
+| les combinaisons du catalogue Meeshy | les entrées `u: { key, role }` de `apps/web/public/stickers/catalogue/core.json` |
+| les films, dont ceux des fusions | `apps/web/public/stickers/catalogue/films/`, index `films.json` |

@@ -14,16 +14,16 @@ struct StickerPairingVectorTests {
         let id: String
         let senderId: String
         let replyToId: String?
-        let half: StickerHalf?
+        let halves: [StickerHalf]
 
         var message: StickerPairingMessage {
-            StickerPairingMessage(id: id, senderId: senderId, replyToId: replyToId, half: half)
+            StickerPairingMessage(id: id, senderId: senderId, replyToId: replyToId, halves: halves)
         }
     }
 
     struct WirePairing: Decodable, Sendable {
         let kind: String
-        let awaits: StickerHalf.Role?
+        let awaits: [StickerHalf]?
         let intoId: String?
         let byId: String?
         let key: String?
@@ -34,8 +34,7 @@ struct StickerPairingVectorTests {
 
     struct WireAwaited: Decodable, Sendable {
         let messageId: String
-        let key: String
-        let role: StickerHalf.Role
+        let complements: [StickerHalf]
     }
 
     struct PairingVector: Decodable, Sendable, CustomTestStringConvertible {
@@ -118,12 +117,20 @@ struct StickerPairingVectorTests {
     @Test("le fichier de vecteurs est lu, et couvre chaque issue de la loi")
     func fileIsReadAndCoversEveryOutcome() throws {
         let file = try Self.file()
-        #expect(file.pairings.count >= 25)
-        #expect(file.awaited.count >= 10)
+        #expect(file.pairings.count >= 40)
+        #expect(file.awaited.count >= 12)
         let kinds = Set(file.pairings.flatMap { $0.expected.map(\.kind) })
         #expect(kinds == ["none", "open", "absorbed", "completed", "fusion"])
         #expect(file.awaited.contains { $0.expected == nil })
         #expect(file.awaited.contains { $0.expected != nil })
+    }
+
+    @Test("les vecteurs couvrent une moitié qui entre dans plusieurs combinaisons")
+    func fileCoversHalvesOfSeveralCombinations() throws {
+        let file = try Self.file()
+        let several = file.pairings.filter { vector in vector.input.contains { $0.halves.count > 1 } }
+        #expect(several.count >= 10)
+        #expect(file.awaited.contains { ($0.expected?.complements.count ?? 0) > 1 })
     }
 
     @Test("chaque vecteur partagé rend l'appariement de chaque message", arguments: StickerPairingVectorTests.pairingVectors)
@@ -134,7 +141,7 @@ struct StickerPairingVectorTests {
 
     @Test("chaque vecteur partagé rend la moitié à compléter (ou rien)", arguments: StickerPairingVectorTests.awaitedVectors)
     func eachAwaitedVector(_ vector: AwaitedVector) {
-        let expected = vector.expected.map { AwaitedStickerHalf(messageId: $0.messageId, key: $0.key, role: $0.role) }
+        let expected = vector.expected.map { AwaitedStickerHalf(messageId: $0.messageId, complements: $0.complements) }
         let awaited = StickerPairingLaw.awaitedHalf(in: vector.input.messages.map(\.message), viewerId: vector.input.viewerId)
         #expect(awaited == expected)
     }
@@ -142,12 +149,34 @@ struct StickerPairingVectorTests {
     @Test("la portée vaut huit messages, et se règle")
     func reachDefaultsToEightAndCanBeNarrowed() {
         let messages = [
-            StickerPairingMessage(id: "m1", senderId: "alice", replyToId: nil, half: StickerHalf(key: "calin", role: .a)),
-            StickerPairingMessage(id: "m2", senderId: "bob", replyToId: nil, half: nil),
-            StickerPairingMessage(id: "m3", senderId: "bob", replyToId: nil, half: nil),
+            StickerPairingMessage(id: "m1", senderId: "alice", replyToId: nil, halves: [StickerHalf(key: "calin", role: .a)]),
+            StickerPairingMessage(id: "m2", senderId: "bob", replyToId: nil, halves: []),
+            StickerPairingMessage(id: "m3", senderId: "bob", replyToId: nil, halves: []),
         ]
+        let expected = AwaitedStickerHalf(messageId: "m1", complements: [StickerHalf(key: "calin", role: .b)])
         #expect(StickerPairingLaw.defaultReach == 8)
-        #expect(StickerPairingLaw.awaitedHalf(in: messages, viewerId: "bob") == AwaitedStickerHalf(messageId: "m1", key: "calin", role: .b))
+        #expect(StickerPairingLaw.awaitedHalf(in: messages, viewerId: "bob") == expected)
         #expect(StickerPairingLaw.awaitedHalf(in: messages, viewerId: "bob", reach: 2) == nil)
+    }
+
+    @Test("le résultat ne dépend pas de l'ordre où un sticker déclare ses combinaisons")
+    func declarationOrderDoesNotChangeTheOutcome() {
+        let declared = [
+            StickerHalf(key: "calin", role: .a),
+            StickerHalf(key: "ours.calin", role: .a),
+            StickerHalf(key: "lune", role: .b),
+        ]
+        let complement = [StickerHalf(key: "ours.calin", role: .b), StickerHalf(key: "calin", role: .b)]
+        let forwards = [
+            StickerPairingMessage(id: "m1", senderId: "alice", replyToId: nil, halves: declared),
+            StickerPairingMessage(id: "m2", senderId: "bob", replyToId: nil, halves: complement),
+        ]
+        let backwards = [
+            StickerPairingMessage(id: "m1", senderId: "alice", replyToId: nil, halves: declared.reversed()),
+            StickerPairingMessage(id: "m2", senderId: "bob", replyToId: nil, halves: complement.reversed()),
+        ]
+        #expect(StickerPairingLaw.resolve(backwards) == StickerPairingLaw.resolve(forwards))
+        #expect(StickerPairingLaw.resolve([backwards[0]]) == StickerPairingLaw.resolve([forwards[0]]))
+        #expect(StickerPairingLaw.resolve(forwards).last == .fusion(key: "calin", withId: "m1", authorA: "alice", authorB: "bob"))
     }
 }
