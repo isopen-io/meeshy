@@ -28,7 +28,7 @@ import {
 } from '@/lib/send/attachments';
 import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
 import { guestKindsAllowMime, type GuestAttachments } from '@/lib/send/guest-attachment-policy';
-import { pastedContentOf, routePastedContent, textOriginAfterEdit, textOriginAfterPaste, type TextOrigin } from '@/lib/send/paste-route';
+import { textOriginAfterEdit, type TextOrigin } from '@/lib/send/paste-route';
 import {
   contactCardFile,
   contactFromVCardFile,
@@ -69,6 +69,7 @@ import { useMentionField } from '@/lib/view/use-mention-field';
 import { enterKeyIntent } from '@/lib/view/ime-enter';
 import { useWindowFileDrop } from '@/lib/view/use-window-file-drop';
 import { ComposerDropVeil } from './composer-drop-veil';
+import { handleComposerPaste } from './composer-paste';
 import { usePollComposer } from './composer-poll';
 
 /**
@@ -994,24 +995,9 @@ export const Composer = memo(function Composer({
                 el.style.height = 'auto';
                 el.style.height = `${Math.min(el.scrollHeight, 5 * 22)}px`;
               }}
-              /* CE QU'ON COLLE PART TOUJOURS (#9037) — un fichier devient la
-                 pièce, un texte qui dépasserait la limite du serveur part en
-                 `.txt` ; le reste est laissé au navigateur (`paste-route.ts`). */
-              onPaste={(e) => {
-                const el = e.currentTarget;
-                const pasted = pastedContentOf(e.clipboardData);
-                const decision = routePastedContent({
-                  pasted,
-                  current: el.value,
-                  selection: { start: el.selectionStart, end: el.selectionEnd },
-                  now: new Date(),
-                  ...(maxLength === undefined ? {} : { maxLength }),
-                });
-                textOrigin.current = textOriginAfterPaste(textOrigin.current, decision, pasted.text);
-                if (decision.kind === 'native') return;
-                e.preventDefault();
-                addFiles(decision.files, 'pasted');
-              }}
+              onPaste={(e) =>
+                handleComposerPaste(e, { maxLength, textOrigin, addFiles, onSticker: sendSticker, insertText: insertEmoji })
+              }
               onClick={(e) => mention.syncCaret(e.currentTarget)}
               onKeyUp={(e) => {
                 mention.syncCaret(e.currentTarget);

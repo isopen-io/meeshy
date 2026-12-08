@@ -21,6 +21,8 @@ import { withReplyMention, type CommentReplyTarget } from '@/lib/view/comment-re
 import { enterKeyIntent } from '@/lib/view/ime-enter';
 import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { appSettingsOpener } from '@/lib/view/settings-recovery';
+import type { CatalogueFileDeps } from '@/lib/stickers/catalogue-file';
+import { copiedStickerPick } from '@/lib/stickers/copied-sticker';
 import type { CameraEngine } from '@/lib/stories/studio-camera-engine';
 import type { StudioRetouchDeps } from '@/lib/stories/studio-retouch';
 import type { MentionSource } from '@/lib/view/mention-source';
@@ -168,9 +170,13 @@ export type CommentComposerProps = {
   /**
    * **LE STICKER, UN COMMENTAIRE À LUI SEUL** (#9318) — comme dans le fil :
    * le texte en cours et les pièces restent au composeur. Absent ⇒ aucun
-   * bouton sticker (un contrôle sans effet mentirait).
+   * bouton sticker (un contrôle sans effet mentirait). Un sticker COPIÉ
+   * (lien `meeshy-sticker:` seul) collé dans le champ part par le même
+   * chemin (#22968), au lieu d'entrer comme du texte.
    */
   readonly onSendSticker?: (picked: PickedSticker) => Promise<CommentComposerResult>;
+  /** TÉMOIN : la relecture et le dessin d'un sticker du catalogue, collé ou choisi. */
+  readonly stickerFileDeps?: CatalogueFileDeps;
   /**
    * **LE BROUILLON** (#9743) — le texte et les pièces repris à l'ouverture, et
    * rendus à l'hôte à chaque changement : fermer la feuille ne les perd pas.
@@ -196,6 +202,7 @@ export function CommentComposer({
   onFoldChange,
   foldOnSend = false,
   onSendSticker,
+  stickerFileDeps,
   recording,
   capture,
   draft,
@@ -354,6 +361,22 @@ export function CommentComposer({
       setNotice({ text: noticeTextOf(language, result.message, result.dailyLimit), issue: result.ok ? 'unconfirmed' : 'refused' });
     },
     [onSendSticker, language],
+  );
+
+  /** UN STICKER COPIÉ COLLÉ PART COMME UN STICKER (#22968) — le reste se colle comme avant, laissé au navigateur. */
+  const pasteSticker = useCallback(
+    (text: string): boolean => {
+      if (onSendSticker === undefined) return false;
+      const copied = copiedStickerPick(text, { fileDeps: stickerFileDeps, alone: true });
+      if (copied === null) return false;
+      void copied.then((picked) => {
+        if (picked !== null) return sendSticker(picked);
+        setNotice({ text: translate(language, 'composer.sticker.unavailable'), issue: 'refused' });
+        return undefined;
+      });
+      return true;
+    },
+    [onSendSticker, stickerFileDeps, sendSticker, language],
   );
 
   /** ARRÊTER → JOINDRE (miroir `stopRecordingToTray` du fil) : le vocal entre au plateau. */
@@ -543,6 +566,9 @@ export function CommentComposer({
         }}
         onFocus={mention.onFocus}
         onBlur={mention.onBlur}
+        onPaste={(e) => {
+          if (pasteSticker(e.clipboardData.getData('text/plain'))) e.preventDefault();
+        }}
         onClick={(e) => mention.syncCaret(e.currentTarget)}
         onKeyUp={(e) => mention.syncCaret(e.currentTarget)}
         {...mention.aria}
@@ -615,6 +641,8 @@ export function CommentComposer({
           recordBusy={recorder.state.status === 'requesting'}
           onEmoji={insertEmoji}
           onSticker={onSendSticker === undefined ? undefined : (picked) => void sendSticker(picked)}
+          draft={text}
+          stickerFileDeps={stickerFileDeps}
           onCamera={() => setCapturing(true)}
         />
       )}
