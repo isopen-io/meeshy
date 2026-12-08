@@ -13,6 +13,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { STICKER_CATALOGUE_PACKS } from '@meeshy/shared/types/sticker-catalogue';
+
 import { judgeOpenedFilm, openPackedFilm } from './sticker-lottie/film-format';
 import { filmDigest, filmSourceHash, readFilmIndex } from './sticker-lottie/film-index';
 
@@ -156,5 +158,12 @@ describe('les films du catalogue de stickers', () => {
     const languages = [...new Set(readings.map(({ key }) => languageOf(key)).filter((lang): lang is string => lang !== null))];
     expect(shared).toBeLessThan(CATALOGUE_BUDGET);
     expect(languages.filter((lang) => shared + total(lang) >= CATALOGUE_BUDGET)).toEqual([]);
+  });
+
+  test('l’index dit aux clients dans quelles langues chaque pack écrit est dessiné, sa langue d’écriture en tête (#22995)', () => {
+    const served = (JSON.parse(readFileSync(join(CATALOGUE, 'films.json'), 'utf8')) as { readonly written?: unknown }).written;
+    const declared = Object.fromEntries(STICKER_CATALOGUE_PACKS.flatMap((pack) => ('drawnIn' in pack ? [[pack.dir, pack.drawnIn]] : [])));
+    expect(Object.keys(declared).length).toBeGreaterThan(0);
+    expect(served).toEqual(declared);
   });
 });
