@@ -12,8 +12,8 @@ import UIKit
 /// bouge avec tout ce que la loi d'appariement lit, et avec rien d'autre ; le contrôleur pose la fusion sur le
 /// message au moment de dessiner sa ligne, et redessine la ligne quand c'est l'AUTRE moitié qui change.
 ///
-/// **#22947 — une moitié protégée se réunit une fois ouverte par le lecteur**, et une moitié absorbée garde ce que
-/// sa ligne lui devait : être comptée comme vue, et commencer à compter sa durée.
+/// **#22947 — une moitié protégée se réunit une fois ouverte par le lecteur**, sans quitter sa ligne ; une moitié
+/// ordinaire absorbée garde ce que sa ligne lui devait : être comptée comme vue.
 @MainActor
 final class MessageListStickerFusionTests: XCTestCase {
 
@@ -162,8 +162,12 @@ final class MessageListStickerFusionTests: XCTestCase {
         XCTAssertEqual(veiled.messageItems, [.message(localId: "voile-2"), .message(localId: "voile-1")])
         XCTAssertTrue(veiled.fusions.isEmpty)
         XCTAssertTrue(veiled.absorbedServerIds.isEmpty)
-        XCTAssertEqual(lifted.messageItems, [.message(localId: "voile-2")])
+        XCTAssertEqual(
+            lifted.messageItems, [.message(localId: "voile-2"), .message(localId: "voile-1")],
+            "la moitié floutée garde sa ligne : c'est elle qui tient son voile"
+        )
         XCTAssertEqual(lifted.fusions["voile-2"]?.combination, Self.calin)
+        XCTAssertTrue(lifted.absorbedServerIds.isEmpty)
     }
 
     func test_prep_keepsWhereEachAbsorbedHalfWent() {
@@ -201,9 +205,19 @@ final class MessageListStickerFusionTests: XCTestCase {
         veiledPiece[1].attachmentsJson = Data(#"[{"id":"a1","isBlurred":true}]"#.utf8)
         var erasedMessage = base
         erasedMessage[0].deletedAt = Self.t0.addingTimeInterval(120)
+        var expiring = base
+        expiring[0].expiresAt = Self.t0.addingTimeInterval(3600)
+        var timed = base
+        timed[0].ephemeralDuration = 30
+        var openedOnce = base
+        openedOnce[0].viewOnceOpenedAt = Self.t0.addingTimeInterval(90)
 
-        for changed in [otherSticker, erased, otherSender, otherTarget, protected, veiledPiece, erasedMessage] {
-            XCTAssertNotEqual(fingerprint(base), fingerprint(changed))
+        let changes = [
+            otherSticker, erased, otherSender, otherTarget, protected, veiledPiece, erasedMessage,
+            expiring, timed, openedOnce,
+        ]
+        for (index, changed) in changes.enumerated() {
+            XCTAssertNotEqual(fingerprint(base), fingerprint(changed), "changement \(index)")
         }
     }
 
@@ -312,7 +326,11 @@ final class MessageListStickerFusionTests: XCTestCase {
         XCTAssertTrue(vc.stickerFusions.adopt(revealed: ["sv-22947-1"]))
         vc.applySnapshot()
 
-        XCTAssertEqual(vc.dataSource.snapshot().itemIdentifiers.filter(Self.isMessage), [.message(localId: "voile-2")])
+        XCTAssertEqual(
+            vc.dataSource.snapshot().itemIdentifiers.filter(Self.isMessage),
+            [.message(localId: "voile-2"), .message(localId: "voile-1")],
+            "la moitié floutée garde sa ligne, celle qui la complète porte le sticker entier"
+        )
         XCTAssertEqual(vc.lastSnapshotPrep?.fusions["voile-2"]?.combination, Self.calin)
         XCTAssertTrue(vc.stickerFusions.pendingRows.isEmpty, "la ligne a été redessinée dans la même pose")
     }
@@ -330,6 +348,17 @@ final class MessageListStickerFusionTests: XCTestCase {
     }
 
     // MARK: - Ce que la ligne d'une moitié absorbée lui devait (#22947)
+
+    func test_seen_aProtectedHalf_isCountedByItsOwnRowOnly() {
+        let fusions = MessageListStickerFusions()
+        let prepared = prep(
+            Self.aVeiledHalfAndItsComplement(), openings: Self.reader("carol", revealed: ["sv-22947-1"]))
+
+        XCTAssertEqual(
+            fusions.seen(["sv-22947-2"], prep: prepared), ["sv-22947-2"],
+            "voir la fusion n'est pas voir la moitié protégée : sa ligne le dira"
+        )
+    }
 
     func test_seen_theFusedRow_alsoCountsTheHalfItAbsorbed() {
         let fusions = MessageListStickerFusions()
@@ -353,36 +382,6 @@ final class MessageListStickerFusionTests: XCTestCase {
 
         XCTAssertEqual(fusions.seen(["s1", "s2"], prep: prep(Self.twoHalves(), table: .empty)), ["s1", "s2"])
         XCTAssertEqual(fusions.seen(["s1"], prep: nil), ["s1"])
-    }
-
-    func test_noteReception_anAbsorbedEphemeralHalf_startsCountingWhenItsFusionIsDrawn() async throws {
-        var half = Self.record("m1", sender: "alice", template: Self.calin.a, serverId: "eph-22947-1")
-        half.effectFlags = MessageEffectFlags.ephemeral.rawValue
-        half.ephemeralDuration = 3600
-        let store = try await makeStore(records: [half, Self.twoHalves()[1]])
-        let ledger = FakeEphemeralLedger()
-        let now = Self.t0.addingTimeInterval(600)
-
-        MessageListStickerFusions().noteReception(ofHalf: "m1", store: store, viewerId: "user_me", ledger: ledger, now: now)
-
-        XCTAssertEqual(ledger.firstReception(of: "eph-22947-1"), now)
-    }
-
-    func test_noteReception_myOwnHalf_orAnOrdinaryOne_notesNothing() async throws {
-        var mine = Self.record("m1", sender: "user_me", template: Self.calin.a, serverId: "eph-22947-2")
-        mine.effectFlags = MessageEffectFlags.ephemeral.rawValue
-        mine.ephemeralDuration = 3600
-        let ordinary = Self.record("m2", sender: "bob", template: Self.calin.b, serverId: "eph-22947-3", after: 60)
-        let store = try await makeStore(records: [mine, ordinary])
-        let ledger = FakeEphemeralLedger()
-        let fusions = MessageListStickerFusions()
-
-        fusions.noteReception(ofHalf: "m1", store: store, viewerId: "user_me", ledger: ledger, now: Self.t0)
-        fusions.noteReception(ofHalf: "m2", store: store, viewerId: "user_me", ledger: ledger, now: Self.t0)
-        fusions.noteReception(ofHalf: "inconnu", store: store, viewerId: "user_me", ledger: ledger, now: Self.t0)
-
-        XCTAssertNil(ledger.firstReception(of: "eph-22947-2"), "mon envoi ne compte pas comme une réception")
-        XCTAssertNil(ledger.firstReception(of: "eph-22947-3"))
     }
 
     // MARK: - La citation de la ligne réunie
@@ -483,7 +482,7 @@ final class MessageListStickerFusionTests: XCTestCase {
         let fusions = MessageListStickerFusions()
         var changes = 0
 
-        fusions.follow(center) { changes += 1 }
+        fusions.follow(center, viewerId: "user_me") { changes += 1 }
         XCTAssertEqual(fusions.combinations, Self.table)
         XCTAssertEqual(changes, 0, "la table lue à l'abonnement n'est pas un changement")
 
@@ -495,12 +494,12 @@ final class MessageListStickerFusionTests: XCTestCase {
 
     func test_follow_readsTheLiftedBlursAtOnce_thenCallsBackOnEachNewOne() {
         let center = StickerCombinationCenter(store: FixedStore(stored: Self.table, fresh: nil))
-        let reveals = BlurRevealMemory()
+        let reveals = BlurRevealMemory(currentAccountId: { "user_me" })
         reveals.note("s0")
         let fusions = MessageListStickerFusions()
         var changes = 0
 
-        fusions.follow(center, reveals: reveals) { changes += 1 }
+        fusions.follow(center, reveals: reveals, viewerId: "user_me") { changes += 1 }
         XCTAssertEqual(fusions.revealedOnce, ["s0"])
         XCTAssertEqual(changes, 0, "les flous lus à l'abonnement ne sont pas un changement")
 
@@ -512,6 +511,27 @@ final class MessageListStickerFusionTests: XCTestCase {
             fusions.openings(viewerId: "user_me"),
             StickerHalfOpenings(viewerId: "user_me", revealedOnce: ["s0", "s1"])
         )
+    }
+
+    func test_follow_ignoresTheBlursAnotherAccountLifted() {
+        let center = StickerCombinationCenter(store: FixedStore(stored: Self.table, fresh: nil))
+        let account = AccountBox("autre_compte")
+        let reveals = BlurRevealMemory(currentAccountId: { account.id })
+        reveals.note("s0")
+        let fusions = MessageListStickerFusions()
+        var changes = 0
+
+        fusions.follow(center, reveals: reveals, viewerId: "user_me") { changes += 1 }
+        reveals.note("s1")
+
+        XCTAssertTrue(fusions.revealedOnce.isEmpty, "ce qu'un autre compte a levé n'ouvre rien à celui-ci")
+        XCTAssertEqual(changes, 0)
+
+        account.id = "user_me"
+        reveals.note("s1")
+
+        XCTAssertEqual(fusions.revealedOnce, ["s1"])
+        XCTAssertEqual(changes, 1)
     }
 
     private actor FixedStore: StickerCombinationStoreProviding {
@@ -573,4 +593,11 @@ final class MessageListStickerFusionTests: XCTestCase {
         }
         return vc
     }
+}
+
+/// Le compte connecté, que le témoin change en cours de route.
+@MainActor
+private final class AccountBox {
+    var id: String?
+    init(_ id: String?) { self.id = id }
 }

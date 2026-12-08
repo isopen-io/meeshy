@@ -20,7 +20,7 @@ enum ConversationStickerCatalogue {
                     in: living(viewModel.messages),
                     combinations: StickerCombinationCenter.shared.table.value,
                     viewerId: viewModel.currentUserId,
-                    revealedOnce: BlurRevealMemory.shared.revealed.value
+                    revealedOnce: BlurRevealMemory.shared.lifted(by: viewModel.currentUserId)
                 )
             }
         )

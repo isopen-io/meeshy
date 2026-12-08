@@ -101,6 +101,9 @@ struct MessageListSnapshotPrep: Equatable {
                 hasher.combine(record.senderId)
                 hasher.combine(record.replyToId)
                 hasher.combine(record.deletedAt == nil)
+                hasher.combine(record.expiresAt == nil)
+                hasher.combine((record.ephemeralDuration ?? 0) > 0)
+                hasher.combine(record.viewOnceOpenedAt == nil)
                 hasher.combine(record.effectFlags & MessageEffectFlags.lifecycleMask.rawValue)
                 hasher.combine(record.attachmentsJson)
                 hasher.combine(

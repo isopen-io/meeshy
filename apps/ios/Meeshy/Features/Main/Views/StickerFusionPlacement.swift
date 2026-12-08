@@ -13,7 +13,8 @@ import MeeshySDK
 /// Un message supprimé ne se joue pas à deux. Une moitié protégée (floutée, éphémère, à vue unique) s'apparie comme
 /// une autre, mais sa fusion ne paraît qu'une fois LES DEUX moitiés ouvertes par ce lecteur (`StickerHalfOpenings`,
 /// #22947) : avant, chacune reste à sa place, sous sa protection, et rien ne s'absorbe. La fusion vit dans la ligne
-/// de celui qui complète, sous les protections de CETTE ligne.
+/// de celui qui complète, sous les protections de CETTE ligne ; une moitié protégée n'est donc jamais absorbée,
+/// même une fois sa fusion formée : elle garde sa ligne, et ses protections avec.
 ///
 /// La loi ne lit que le blob du sticker, en facette minimale, et seulement si la table connaît au moins une
 /// combinaison : une conversation sans sticker à deux ne paie qu'un parcours.
@@ -84,6 +85,7 @@ nonisolated enum StickerFusionPlacement {
         guard !fusions.isEmpty else { return untouched }
         let absorbed = zip(records, pairings).reduce(into: [String: String]()) { found, entry in
             guard case .absorbed(let intoId) = entry.1,
+                  !entry.0.keepsItsRowWhenFused,
                   let into = recordByPairingId[intoId]?.localId,
                   fusions[into] != nil else { return }
             found[entry.0.localId] = into

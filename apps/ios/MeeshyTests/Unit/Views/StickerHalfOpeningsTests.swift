@@ -117,9 +117,9 @@ final class StickerHalfOpeningsTests: XCTestCase {
     // MARK: - La mémoire des flous levés
 
     func test_memory_notesEachLiftedBlurOnce() {
-        let memory = BlurRevealMemory()
+        let memory = BlurRevealMemory(currentAccountId: { "carol" })
         var published: [Set<String>] = []
-        let subscription = memory.revealed.sink { published.append($0) }
+        let subscription = memory.revealed.sink { published.append($0["carol"] ?? []) }
 
         memory.note("m1")
         memory.note("m1")
@@ -127,22 +127,47 @@ final class StickerHalfOpeningsTests: XCTestCase {
         memory.note("m2")
 
         XCTAssertEqual(published, [[], ["m1"], ["m1", "m2"]], "un flou déjà noté, ou sans identifiant, ne publie rien")
+        XCTAssertEqual(memory.lifted(by: "carol"), ["m1", "m2"])
         subscription.cancel()
     }
 
+    func test_memory_isKeptPerAccount_andASwitchOpensNothing() {
+        let account = AccountBox("carol")
+        let memory = BlurRevealMemory(currentAccountId: { account.id })
+
+        memory.note("m1")
+        account.id = "dave"
+        memory.note("m2")
+
+        XCTAssertEqual(memory.lifted(by: "carol"), ["m1"])
+        XCTAssertEqual(memory.lifted(by: "dave"), ["m2"], "ce que Carol a levé n'ouvre rien à Dave sur le même appareil")
+        XCTAssertTrue(memory.lifted(by: "erin").isEmpty)
+    }
+
+    func test_memory_withoutAnAccount_notesNothing() {
+        let account = AccountBox(nil)
+        let memory = BlurRevealMemory(currentAccountId: { account.id })
+
+        memory.note("m1")
+        account.id = ""
+        memory.note("m1")
+
+        XCTAssertTrue(memory.revealed.value.isEmpty)
+    }
+
     func test_controller_aLiftedBlur_isNotedForTheSession() {
-        let memory = BlurRevealMemory()
+        let memory = BlurRevealMemory(currentAccountId: { "carol" })
         let controller = BubbleBlurRevealController(reveals: memory)
 
         controller.requestReveal(request: .init(messageId: "m1", isViewOnce: false), consumeViewOnce: nil)
 
         XCTAssertTrue(controller.isRevealed)
-        XCTAssertEqual(memory.revealed.value, ["m1"])
+        XCTAssertEqual(memory.lifted(by: "carol"), ["m1"])
         controller.cancel()
     }
 
     func test_controller_aViewOnceOpening_isNotALiftedBlur() {
-        let memory = BlurRevealMemory()
+        let memory = BlurRevealMemory(currentAccountId: { "carol" })
         let controller = BubbleBlurRevealController(reveals: memory)
 
         controller.requestReveal(
@@ -153,4 +178,11 @@ final class StickerHalfOpeningsTests: XCTestCase {
         XCTAssertTrue(memory.revealed.value.isEmpty, "ouvrir une vue unique la consomme : ce n'est pas un flou levé")
         controller.cancel()
     }
+}
+
+/// Le compte connecté, que le témoin change en cours de route.
+@MainActor
+private final class AccountBox {
+    var id: String?
+    init(_ id: String?) { self.id = id }
 }

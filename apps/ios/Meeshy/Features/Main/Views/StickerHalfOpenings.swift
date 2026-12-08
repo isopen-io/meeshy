@@ -19,6 +19,10 @@ import MeeshySDK
 /// | éphémère encore vivante, ou sans protection | oui |
 ///
 /// Un éphémère échu n'arrive ni au fil ni à la feuille (`ExpiredEphemeralRow`) : cette règle n'a pas à le relire.
+///
+/// **Une moitié protégée GARDE SA LIGNE** (`MessageRecord.keepsItsRowWhenFused`). La fusion vit dans la ligne de
+/// celui qui complète, sous les protections de cette ligne ; absorber une moitié protégée lui ôterait les siennes
+/// (son flou qui revient, sa flamme, sa capture noire et déclarée, son accusé de lecture), que seule sa ligne porte.
 nonisolated struct StickerHalfOpenings: Hashable, Sendable {
 
     /// Le lecteur. `nil` : personne n'est l'auteur de rien.
@@ -83,6 +87,13 @@ nonisolated extension StickerHalfOpenings.Half {
 }
 
 nonisolated extension MessageRecord {
+
+    /// La ligne porte-t-elle une protection que seule SA ligne sait tenir ? Alors elle n'est jamais absorbée par
+    /// la fusion qu'elle compose : elle reste à sa place, comme une moitié complétée de loin. Un message peut
+    /// porter une échéance sans porter le drapeau : les trois entrées concourent.
+    var keepsItsRowWhenFused: Bool {
+        !declaredProtections.isEmpty || expiresAt != nil || (ephemeralDuration ?? 0) > 0
+    }
 
     /// Les protections que la ligne déclare : celles du message, une vue unique déjà ouverte, et celles de chaque
     /// pièce, par son champ OU par ses seuls drapeaux (une charge qui ne pose que les drapeaux reste protégée).

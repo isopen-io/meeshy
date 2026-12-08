@@ -16,8 +16,8 @@ import MeeshySDK
 /// un geste, pour que la pose suivante les retrouve.
 ///
 /// Une moitié absorbée n'a plus de ligne : c'est celle de sa fusion qui la montre. Ce type tient donc aussi ce que
-/// sa ligne lui devait : être comptée comme vue (`seen`) et, éphémère, commencer à compter sa durée
-/// (`noteReception`).
+/// sa ligne lui devait : être comptée comme vue (`seen`). Une moitié protégée n'est jamais absorbée
+/// (`MessageRecord.keepsItsRowWhenFused`) : tout ce que sa protection demande reste porté par sa ligne.
 @MainActor
 final class MessageListStickerFusions {
 
@@ -32,15 +32,17 @@ final class MessageListStickerFusions {
     /// Une `deinit` isolée au MainActor tue xctest au démontage (Swift #85663) : celle-ci ne l'est pas.
     nonisolated deinit {}
 
-    /// Lit la table et les flous levés tout de suite, puis les suit : `onChange` est appelé après chaque table
-    /// DIFFÉRENTE et après chaque flou levé pour la première fois, une fois adoptés, pour que l'hôte repose sa liste.
+    /// Lit la table et les flous levés par ce lecteur tout de suite, puis les suit : `onChange` est appelé après
+    /// chaque table DIFFÉRENTE et après chaque flou qu'IL lève pour la première fois, une fois adoptés, pour que
+    /// l'hôte repose sa liste.
     func follow(
         _ center: StickerCombinationCenter = .shared,
         reveals: BlurRevealMemory = .shared,
+        viewerId: String,
         onChange: @escaping () -> Void
     ) {
         combinations = center.table.value
-        revealedOnce = reveals.revealed.value
+        revealedOnce = reveals.lifted(by: viewerId)
         subscriptions = [
             center.table
                 .dropFirst()
@@ -50,8 +52,8 @@ final class MessageListStickerFusions {
                 },
             reveals.revealed
                 .dropFirst()
-                .sink { [weak self] revealed in
-                    guard let self, self.adopt(revealed: revealed) else { return }
+                .sink { [weak self] byAccount in
+                    guard let self, self.adopt(revealed: byAccount[viewerId] ?? []) else { return }
                     onChange()
                 },
         ]
@@ -130,7 +132,6 @@ final class MessageListStickerFusions {
         viewerId: String
     ) -> StickerFusion? {
         guard let fusion = prep?.fusions[localId] else { return nil }
-        noteReception(ofHalf: fusion.partnerLocalId, store: store, viewerId: viewerId)
         return StickerFusionPlacement.fusion(
             fusion,
             rowSenderId: message.senderId,
@@ -141,28 +142,11 @@ final class MessageListStickerFusions {
         )
     }
 
-    /// **Une moitié éphémère absorbée compte sa durée dès que sa fusion se dessine.**
-    ///
-    /// Un éphémère compte depuis sa première réception sur l'appareil, et cette réception se note quand son message
-    /// est projeté pour s'afficher (`MeeshyMessage.protection`). Absorbée, la moitié ne s'affiche plus : la ligne de
-    /// sa fusion la montre à sa place, et la projette donc à sa place. Sans ceci, une moitié éphémère absorbée dès
-    /// l'ouverture de la conversation ne partirait jamais de cet appareil.
-    func noteReception(
-        ofHalf localId: String,
-        store: MessageStore,
-        viewerId: String,
-        ledger: EphemeralReceiptRecording = EphemeralReceiptLedger.shared,
-        now: Date = Date()
-    ) {
-        guard let half = store.domainMessage(for: localId, currentUserId: viewerId) else { return }
-        _ = half.protection(ledger: ledger, now: now)
-    }
-
     /// **Voir la ligne d'une fusion, c'est voir aussi la moitié qu'elle a absorbée.**
     ///
-    /// La preuve d'affichage se compte par ligne, et la moitié absorbée n'en a plus. Sans ceci son accusé de lecture
-    /// ne partirait pas, et une flamme-œil absorbée, qui ne quitte un lecteur qu'après avoir été vue, ne le
-    /// quitterait jamais. Les identifiants sont ceux du serveur, dans l'ordre reçu, les moitiés absorbées à la suite.
+    /// La preuve d'affichage se compte par ligne, et la moitié absorbée n'en a plus : sans ceci son accusé de
+    /// lecture ne partirait jamais. Les identifiants sont ceux du serveur, dans l'ordre reçu, les moitiés absorbées
+    /// à la suite.
     func seen(_ serverIds: [String], prep: MessageListSnapshotPrep?) -> [String] {
         guard let prep, !prep.absorbedServerIds.isEmpty, !serverIds.isEmpty else { return serverIds }
         let rows = Set(serverIds.compactMap { prep.serverIdToLocalId[$0] })

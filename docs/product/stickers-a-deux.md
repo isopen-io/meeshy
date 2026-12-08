@@ -65,7 +65,12 @@ Règle du porteur (#22944, web #22946, iOS #22947). Une moitié éphémère, à 
 
 **La vue unique, client par client.** Ouvrir une vue unique la consomme, et le serveur ne sert plus son contenu à ce lecteur : il ne reste rien à réunir. Sur le web, la fusion paraît donc le temps de la session où la vue unique a été ouverte, puis disparaît au rechargement. Dans iOS, une vue unique s'ouvre en plein écran et son contenu est retiré de l'appareil à la fermeture : sa moitié ne fusionne jamais dans le fil, même pour son auteur, à qui le fil ne la montre pas non plus à sa place. Ce que le porteur veut d'une vue unique consommée est une décision ouverte (#22952).
 
-**Ce qu'une moitié absorbée garde.** Elle n'a plus de ligne à elle, mais sa ligne lui devait deux choses, et la ligne de sa fusion les lui rend (iOS, `MessageListStickerFusions`) : voir la fusion compte la moitié comme **vue** (accusé de lecture, et départ d'une flamme-œil une fois la conversation quittée), et une moitié éphémère **commence à compter sa durée** quand sa fusion se dessine.
+**Dans iOS, une moitié protégée garde sa ligne.** Deux moitiés voisines tiennent d'ordinaire sur une ligne : la plus ancienne quitte le fil. Une moitié protégée ne le quitte jamais, même une fois sa fusion formée, parce que sa ligne est la seule à tenir ce que sa protection demande : le flou qui revient, la flamme et son échéance, la capture d'écran noire ou déclarée, l'accusé de lecture qui fait partir une flamme-œil. Le fil montre alors la moitié à sa place et, sur la ligne de celui qui complète, le sticker entier, comme pour une moitié complétée de loin (`MessageRecord.keepsItsRowWhenFused`).
+
+- **La ligne du sticker entier suit en tout le message qui complète**, capture d'écran comprise : c'est la règle « sous les protections de CE message », appliquée sans exception.
+- **Sous le voile, la signature se tait.** « Alice + Bob » dit qui a envoyé quoi : elle ne paraît qu'avec le sticker.
+- **Les flous levés se retiennent par compte**, le temps de la session : ce qu'un compte a levé n'ouvre rien à un autre compte sur le même appareil.
+- **Une moitié sans protection, absorbée, est comptée comme vue** quand la ligne de sa fusion l'est : elle n'a plus de ligne pour le dire (`MessageListStickerFusions.seen`).
 
 Une moitié restée seule est proposée à compléter pendant les **huit** messages qui la suivent. Au-delà, elle reste un sticker ordinaire.
 
