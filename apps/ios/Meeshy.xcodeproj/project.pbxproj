@@ -4390,7 +4390,6 @@
 		CEF2D19144F83D020B73344F /* BubbleSystemViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED7DB1863271ED8DD5E7F80 /* BubbleSystemViews.swift */; };
 		CF082EB9B99FB8EE39577DD5 /* ConversationDerivedCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85C370F2228C821F8E326ABE /* ConversationDerivedCache.swift */; };
 		CF10B7DFAF1474155B7934FA /* NSEPushAddressee.swift in Sources */ = {isa = PBXBuildFile; fileRef = C512971F074D8E626EA76C16 /* NSEPushAddressee.swift */; };
-		CF12F2974D5A8817B0FB5B04 /* KernelOpaque in Frameworks */ = {isa = PBXBuildFile; productRef = 4AB2A18DF1B111ABA147A134 /* KernelOpaque */; };
 		CF25FB0B3FD4728F0A3A5CB1 /* MessageViewsReadStatusData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13FA16413C065BA4083A19E6 /* MessageViewsReadStatusData.swift */; };
 		CF3F68C55E9CE82242BD5A1B /* UnwellSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4006B309EAC86FFC5B17561C /* UnwellSettingsSection.swift */; };
 		CF43387802536C34A55DF970 /* ComposerMentionStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06DC4548837F81E6AF94EF4F /* ComposerMentionStrip.swift */; };
@@ -6251,7 +6250,6 @@
 		22E528522400E0F28DCCECB9 /* StoryViewerView+Content+Reactions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StoryViewerView+Content+Reactions.swift"; sourceTree = "<group>"; };
 		2304189B1BE1D939C07CE051 /* MessageListRetentionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageListRetentionTests.swift; sourceTree = "<group>"; };
 		2304B90CFF869293477C44F3 /* ConversationLockVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationLockVault.swift; sourceTree = "<group>"; };
-		230B6AD0B210053818078607 /* KernelOpaque */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KernelOpaque; path = ../../packages/KernelOpaque; sourceTree = SOURCE_ROOT; };
 		231473DB0B6207D23AF20D1D /* CallServicePillViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallServicePillViews.swift; sourceTree = "<group>"; };
 		2327921FC1881ED5FCB52DD9 /* ConversationPollStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationPollStore.swift; sourceTree = "<group>"; };
 		2327D438A9EE8D3320B3E90C /* ConversationView+StickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationView+StickerSheet.swift"; sourceTree = "<group>"; };
@@ -10857,7 +10855,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				CF12F2974D5A8817B0FB5B04 /* KernelOpaque in Frameworks */,
 				5417656F328506C9D3A880A5 /* MeeshySDK in Frameworks */,
 				B6C08A5ABE618788713805FF /* MeeshyUI in Frameworks */,
 				AA0DF9BCD956607E42753A80 /* MeeshyE2EE in Frameworks */,
@@ -16414,7 +16411,6 @@
 		B179BFD2FDAE5473E2A63674 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				230B6AD0B210053818078607 /* KernelOpaque */,
 				C1EBBF8874883A465DB873A2 /* MeeshySDK */,
 			);
 			name = Packages;
@@ -18024,7 +18020,6 @@
 			);
 			name = Meeshy;
 			packageProductDependencies = (
-				4AB2A18DF1B111ABA147A134 /* KernelOpaque */,
 				A2EA1255277DE18035F0BAFF /* MeeshySDK */,
 				52A8D6C05F60D2E8F5BFDC9F /* MeeshyUI */,
 				15B28F20F597F2DEBF2A1D2F /* MeeshyE2EE */,
@@ -18180,7 +18175,6 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				B00C913D859D2C11C2D660DF /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
-				411BF1CA8871C09373748519 /* XCLocalSwiftPackageReference "../../packages/KernelOpaque" */,
 				F7615CB1707FC23CDBA090B5 /* XCLocalSwiftPackageReference "../../packages/MeeshySDK" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -24312,10 +24306,6 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		411BF1CA8871C09373748519 /* XCLocalSwiftPackageReference "../../packages/KernelOpaque" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = ../../packages/KernelOpaque;
-		};
 		F7615CB1707FC23CDBA090B5 /* XCLocalSwiftPackageReference "../../packages/MeeshySDK" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../../packages/MeeshySDK;
@@ -24346,10 +24336,6 @@
 		2D4BD86B5E825E53F2008016 /* MeeshySDK */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MeeshySDK;
-		};
-		4AB2A18DF1B111ABA147A134 /* KernelOpaque */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = KernelOpaque;
 		};
 		4D96DDC42369B831B198887E /* MeeshyCore */ = {
 			isa = XCSwiftPackageProductDependency;
