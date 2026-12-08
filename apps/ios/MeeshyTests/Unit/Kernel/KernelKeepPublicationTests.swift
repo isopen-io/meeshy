@@ -151,6 +151,34 @@ final class KernelKeepPublicationTests: XCTestCase {
         XCTAssertEqual(keep.whole.first?.authorUsername, "auteur")
     }
 
+    /// Une CITATION qui porte ses propres médias et sa propre scène : les
+    /// fichiers montrés sont ceux de l'enveloppe, pas une copie de la source.
+    /// L'auteur de la source n'en est pas l'auteur, et deux auteurs différents
+    /// ferment l'entrée.
+    func test_resolve_quoteCarryingItsOwnSceneMedia_isNotKeptByTheSourceAuthor() {
+        var quote = post(media: [("mienne.jpg", "image/jpeg")], authorId: viewerId, username: "citeur")
+        quote.storyEffects = boundedScene()
+        quote.isQuote = true
+        let source = post(media: [("plage.jpg", "image/jpeg")])
+        quote.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur", content: "",
+                                     type: "POST", storyEffects: boundedScene(), media: source.media)
+        XCTAssertNil(PublicationKernelKeep.resolve(for: quote, mayLeave: true, viewerId: authorId),
+                     "l'auteur de la source ne garde pas la scène d'un autre")
+        XCTAssertNil(PublicationKernelKeep.resolve(for: quote, mayLeave: true, viewerId: viewerId),
+                     "deux auteurs en jeu, aucun n'est seul propriétaire : fermé")
+    }
+
+    func test_resolve_quoteOfMyOwnScene_withMyOwnMedia_keepsThem() throws {
+        var quote = post(media: [("mienne.jpg", "image/jpeg")], authorId: authorId, username: "auteur")
+        quote.storyEffects = boundedScene()
+        quote.isQuote = true
+        let source = post(media: [("plage.jpg", "image/jpeg")])
+        quote.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur", content: "",
+                                     type: "POST", storyEffects: boundedScene(), media: source.media)
+        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: quote, mayLeave: true, viewerId: authorId))
+        XCTAssertEqual(keep.whole.map(\.fileName), ["mienne.jpg"])
+    }
+
     /// Une source repartagée d'une autre, ou retirée : l'auteur de l'œuvre est
     /// inconnu, et une scène ne sort pas.
     func test_resolve_sceneWhoseWorkAuthorIsUnknown_offersNothing() {

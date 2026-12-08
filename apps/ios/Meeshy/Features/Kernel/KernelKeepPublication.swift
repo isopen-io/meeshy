@@ -68,10 +68,15 @@ nonisolated extension FeedPost {
     /// L'auteur de l'ŒUVRE, jamais celui de l'enveloppe : la source d'un
     /// repartage. `nil` quand on ne peut pas le dire — source retirée, ou
     /// source elle-même repartagée d'une œuvre que ce client ne voit pas.
+    /// Une CITATION qui porte ses propres médias montre les fichiers de son
+    /// auteur à côté de l'œuvre citée : deux auteurs sont en jeu, et seul un
+    /// auteur unique ouvre l'entrée.
     var kernelWorkAuthorId: String? {
         guard !isRepostSourceUnavailable else { return nil }
         guard let repost else { return authorId }
-        return repost.originalRepostOfId == nil ? repost.authorId : nil
+        guard repost.originalRepostOfId == nil else { return nil }
+        guard isQuote, !media.isEmpty else { return repost.authorId }
+        return authorId == repost.authorId ? authorId : nil
     }
 
     var kernelWorkAuthorUsername: String? {

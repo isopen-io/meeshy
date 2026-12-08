@@ -97,9 +97,14 @@ final class KernelExitTests: XCTestCase {
                 .appendingPathComponent("Meeshy/Features/Kernel/SourcesSheet.swift"),
             encoding: .utf8
         )
-        let kernelCase = try XCTUnwrap(source.range(of: "case .kernel:\n"))
-        let end = try XCTUnwrap(source.range(of: "\n        }\n", range: kernelCase.upperBound..<source.endIndex))
-        let branch = source[kernelCase.upperBound..<end.lowerBound]
+        let kernelCases = source.components(separatedBy: "case .kernel:").dropFirst()
+            .map { $0.prefix { $0 != "\n" }.trimmingCharacters(in: .whitespaces) }
+        XCTAssertFalse(kernelCases.isEmpty)
+        XCTAssertTrue(kernelCases.allSatisfy { $0 == "kernelRoot" || $0.hasPrefix("return ") },
+                      "chaque branche Kernel de la feuille passe par kernelRoot : \(kernelCases)")
+        let root = try XCTUnwrap(source.range(of: "private var kernelRoot: some View {\n"))
+        let end = try XCTUnwrap(source.range(of: "\n    }\n", range: root.upperBound..<source.endIndex))
+        let branch = source[root.upperBound..<end.lowerBound]
 
         XCTAssertTrue(branch.contains("delivery.kernelItem"))
         XCTAssertFalse(branch.contains("onPick"))
