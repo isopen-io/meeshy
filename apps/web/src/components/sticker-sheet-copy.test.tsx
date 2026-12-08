@@ -98,10 +98,10 @@ describe('copier un sticker du catalogue', () => {
   });
 
   test('un Instant copié garde ses valeurs dans le lien', async () => {
-    const host = await open('mee.instant-soleil', { place: 'Dakar' });
+    const host = await open('cat.instants.heure-cadran', { time: '18:42' });
     await mounter.click(host.querySelector('[data-sticker-copy]'));
     await act(settle);
-    expect(parseStickerCopy(written[0] ?? '')).toEqual({ templateId: 'mee.instant-soleil', slots: { place: 'Dakar' } });
+    expect(parseStickerCopy(written[0] ?? '')).toEqual({ templateId: 'cat.instants.heure-cadran', slots: { time: '18:42' } });
   });
 });
 
