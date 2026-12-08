@@ -142,41 +142,75 @@ final class KernelKeepPublicationTests: XCTestCase {
         XCTAssertNil(PublicationKernelKeep.resolve(for: outer, mayLeave: true, viewerId: viewerId))
     }
 
-    func test_resolve_repostOfAScene_isKeptByTheAuthorOfTheWork_inTheirName() throws {
-        var outer = post(media: [("plage.jpg", "image/jpeg")], authorId: viewerId, username: "repartageur")
-        outer.storyEffects = boundedScene()
+    /// Un repartage NU d'une scène : l'enveloppe ne porte ni médias ni scène,
+    /// les fichiers sont ceux de la source, et seul son auteur les garde, à son nom.
+    func test_resolve_bareRepostOfMyOwnScene_isKeptByMe_inMyName() throws {
+        let original = threeMediaPost
+        var outer = post(media: [], authorId: viewerId, username: "repartageur")
         outer.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur", content: "",
-                                     type: "POST", storyEffects: boundedScene(), media: outer.media)
+                                     type: "POST", storyEffects: boundedScene(), media: original.media)
         let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: outer, mayLeave: true, viewerId: authorId))
-        XCTAssertEqual(keep.whole.first?.authorUsername, "auteur")
+        XCTAssertEqual(keep.whole.map(\.authorUsername), ["auteur", "auteur", "auteur"])
     }
 
-    /// Une CITATION qui porte ses propres médias et sa propre scène : les
-    /// fichiers montrés sont ceux de l'enveloppe, pas une copie de la source.
-    /// L'auteur de la source n'en est pas l'auteur, et deux auteurs différents
-    /// ferment l'entrée.
-    func test_resolve_quoteCarryingItsOwnSceneMedia_isNotKeptByTheSourceAuthor() {
-        var quote = post(media: [("mienne.jpg", "image/jpeg")], authorId: viewerId, username: "citeur")
+    /// Forme RÉELLE de `POST /posts/:id/repost` sur une source ÉPHÉMÈRE : la
+    /// passerelle duplique les octets (nouvelles URL) et recopie la scène dans
+    /// l'enveloppe (`PostService.repostPost`, snapshot). Rien, côté client, ne
+    /// distingue cette copie des médias propres de celui qui repartage : la
+    /// prudence ferme l'entrée aux deux, l'auteur de la story compris — il a ses
+    /// originaux ailleurs.
+    func test_resolve_quoteOfAStory_carryingTheGatewaySnapshot_isClosedToBothAuthors() {
+        var quote = post(media: [("copie-plage.jpg", "image/jpeg"), ("copie-vague.mp4", "video/mp4")],
+                         type: "STORY", authorId: viewerId, username: "citeur")
         quote.storyEffects = boundedScene()
         quote.isQuote = true
-        let source = post(media: [("plage.jpg", "image/jpeg")])
+        let story = post(media: [("plage.jpg", "image/jpeg"), ("vague.mp4", "video/mp4")], type: "STORY")
         quote.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur", content: "",
-                                     type: "POST", storyEffects: boundedScene(), media: source.media)
-        XCTAssertNil(PublicationKernelKeep.resolve(for: quote, mayLeave: true, viewerId: authorId),
-                     "l'auteur de la source ne garde pas la scène d'un autre")
-        XCTAssertNil(PublicationKernelKeep.resolve(for: quote, mayLeave: true, viewerId: viewerId),
+                                     type: "STORY", storyEffects: boundedScene(), media: story.media)
+        XCTAssertNil(PublicationKernelKeep.resolve(for: quote, mayLeave: true, viewerId: authorId))
+        XCTAssertNil(PublicationKernelKeep.resolve(for: quote, mayLeave: true, viewerId: viewerId))
+    }
+
+    /// Forme RÉELLE du composeur de republication : `POST /posts { repostOfId,
+    /// mediaIds, storyEffects }` réclame les médias du DEMANDEUR et n'écrit
+    /// jamais `isQuote`, qui reste à son défaut `false`. Les fichiers montrés
+    /// sont ceux de B, recadrés par sa scène : A, auteur de la source, ne garde
+    /// pas les fichiers bruts de B — ce que B a masqué y est.
+    func test_resolve_republicationCarryingItsOwnSceneMedia_withoutQuoteFlag_isNotKeptByTheSourceAuthor() {
+        var republication = post(media: [("mienne.jpg", "image/jpeg")], authorId: viewerId, username: "republieur")
+        republication.storyEffects = boundedScene()
+        republication.isQuote = false
+        let source = post(media: [("plage.jpg", "image/jpeg")])
+        republication.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur",
+                                             content: "", type: "POST", storyEffects: boundedScene(), media: source.media)
+        XCTAssertNil(PublicationKernelKeep.resolve(for: republication, mayLeave: true, viewerId: authorId),
+                     "l'auteur de la source ne garde pas les fichiers bruts de la scène d'un autre")
+        XCTAssertNil(PublicationKernelKeep.resolve(for: republication, mayLeave: true, viewerId: viewerId),
                      "deux auteurs en jeu, aucun n'est seul propriétaire : fermé")
     }
 
-    func test_resolve_quoteOfMyOwnScene_withMyOwnMedia_keepsThem() throws {
-        var quote = post(media: [("mienne.jpg", "image/jpeg")], authorId: authorId, username: "auteur")
-        quote.storyEffects = boundedScene()
-        quote.isQuote = true
+    func test_resolve_republicationOfMyOwnWork_withMyOwnSceneMedia_keepsThemInMyName() throws {
+        var republication = post(media: [("mienne.jpg", "image/jpeg")], authorId: authorId, username: "auteur")
+        republication.storyEffects = boundedScene()
         let source = post(media: [("plage.jpg", "image/jpeg")])
-        quote.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur", content: "",
-                                     type: "POST", storyEffects: boundedScene(), media: source.media)
-        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: quote, mayLeave: true, viewerId: authorId))
+        republication.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur",
+                                             content: "", type: "POST", storyEffects: boundedScene(), media: source.media)
+        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: republication, mayLeave: true, viewerId: authorId))
         XCTAssertEqual(keep.whole.map(\.fileName), ["mienne.jpg"])
+        XCTAssertEqual(keep.whole.first?.authorUsername, "auteur")
+    }
+
+    /// Une republication SIMPLE (sans scène) qui porte les médias de B se range
+    /// au nom de B, l'auteur des fichiers — jamais au nom de la source, A. Même
+    /// critère que le filigrane de « Sauvegarder » (`savedWorkAuthorUsername`).
+    func test_resolve_plainRepublicationCarryingItsOwnMedia_isNamedAfterItsOwnAuthor() throws {
+        var republication = post(media: [("mienne.jpg", "image/jpeg")], authorId: viewerId, username: "republieur")
+        let source = post(media: [("plage.jpg", "image/jpeg")])
+        republication.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur",
+                                             content: "", type: "POST", storyEffects: nil, media: source.media)
+        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: republication, mayLeave: true, viewerId: authorId))
+        XCTAssertEqual(keep.whole.map(\.authorUsername), ["republieur"])
+        XCTAssertEqual(keep.whole.first?.authorUsername, republication.savedWorkAuthorUsername)
     }
 
     /// Une source repartagée d'une autre, ou retirée : l'auteur de l'œuvre est

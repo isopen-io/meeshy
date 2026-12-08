@@ -214,7 +214,15 @@ extension FeedPost {
     }
 
     nonisolated private var borrowsTheRepost: Bool {
-        media.isEmpty && storyEffects == nil && repost != nil
+        showsTheRepostFiles && storyEffects == nil
+    }
+
+    /// **Les fichiers montrés sont ceux de la source** : l'enveloppe ne porte
+    /// aucun média à elle (`reelDisplayMedia` rend alors ceux du repartage).
+    /// Le Kernel, qui garde des fichiers bruts, nomme leur auteur par ce seul
+    /// critère ; « Sauvegarder », qui rend aussi une scène, y ajoute la scène.
+    nonisolated var showsTheRepostFiles: Bool {
+        media.isEmpty && repost != nil
     }
 }
 

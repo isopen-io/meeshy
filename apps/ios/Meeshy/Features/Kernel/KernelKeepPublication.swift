@@ -65,22 +65,25 @@ nonisolated extension FeedPost {
         return owner == viewerId
     }
 
-    /// L'auteur de l'ŒUVRE, jamais celui de l'enveloppe : la source d'un
-    /// repartage. `nil` quand on ne peut pas le dire — source retirée, ou
-    /// source elle-même repartagée d'une œuvre que ce client ne voit pas.
-    /// Une CITATION qui porte ses propres médias montre les fichiers de son
-    /// auteur à côté de l'œuvre citée : deux auteurs sont en jeu, et seul un
-    /// auteur unique ouvre l'entrée.
+    /// L'auteur des FICHIERS que la publication montre. `nil` quand on ne peut
+    /// pas le dire — source retirée, ou source elle-même repartagée d'une
+    /// œuvre que ce client ne voit pas. Un repartage qui porte des médias à lui
+    /// (composeur de republication, copie d'une source éphémère) montre les
+    /// fichiers de l'enveloppe à côté de l'œuvre de la source : deux auteurs
+    /// sont en jeu, et seul un auteur unique ouvre l'entrée. Le critère est
+    /// celui des fichiers, jamais `isQuote` : `POST /posts` ne l'écrit pas.
     var kernelWorkAuthorId: String? {
         guard !isRepostSourceUnavailable else { return nil }
         guard let repost else { return authorId }
         guard repost.originalRepostOfId == nil else { return nil }
-        guard isQuote, !media.isEmpty else { return repost.authorId }
-        return authorId == repost.authorId ? authorId : nil
+        guard showsTheRepostFiles else { return authorId == repost.authorId ? authorId : nil }
+        return repost.authorId
     }
 
+    /// Le nom sous lequel les fichiers se rangent : celui de leur auteur, par
+    /// le même critère que le filigrane de « Sauvegarder ».
     var kernelWorkAuthorUsername: String? {
-        repost.map(\.authorUsername) ?? authorUsername
+        showsTheRepostFiles ? repost?.authorUsername : authorUsername
     }
 
     /// La preuve POSITIVE qu'aucune scène ne se cache dans la publication ni
