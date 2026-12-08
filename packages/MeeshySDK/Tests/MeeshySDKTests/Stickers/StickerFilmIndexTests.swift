@@ -92,4 +92,56 @@ struct StickerFilmIndexTests {
     func refusesAnUnreadableIndex(json: String) {
         #expect(Self.index(json) == nil)
     }
+
+    // MARK: - Un sticker écrit se joue dans la langue du lecteur (#22995)
+
+    private static let written = """
+    {"version":1,"fps":30,"written":{"moqueurs":["fr","en","de","ar"]},"films":{\
+    "moqueurs":{"mdr-bd":["aaaaaaaa",0,"0000000000000001"]},\
+    "moqueurs/de":{"mdr-bd":["bbbbbbbb",0,"0000000000000002"]},\
+    "moqueurs/ar":{"autre":["cccccccc",0,"0000000000000003"]},\
+    "animes":{"soleil":["dddddddd",0,"0000000000000004"]}}}
+    """
+
+    @Test("un lecteur reçoit la variante de la première langue de son prisme où le sticker est dessiné")
+    func servesTheReadersVariant() throws {
+        let index = try #require(Self.index(Self.written))
+        let film = try #require(index.film(for: try Self.template("cat.moqueurs.mdr-bd"), readerLanguages: ["ja", "de-CH", "fr"]))
+
+        #expect(film.language == "de")
+        #expect(film.digest == "0000000000000002")
+        #expect(film.path == "/stickers/catalogue/films/moqueurs/de/mdr-bd.lottie?v=0000000000000002")
+    }
+
+    @Test("la langue d'écriture concourt à son rang : un lecteur fr puis de garde l'original")
+    func keepsTheOriginalAtItsRank() throws {
+        let index = try #require(Self.index(Self.written))
+        let template = try Self.template("cat.moqueurs.mdr-bd")
+
+        #expect(index.drawnLanguage(for: template, readerLanguages: ["fr", "de"]) == "fr")
+        #expect(index.film(for: template, readerLanguages: ["fr", "de"])?.digest == "0000000000000001")
+        #expect(index.film(for: template, readerLanguages: ["ja"])?.digest == "0000000000000001")
+        #expect(index.film(for: template, readerLanguages: [])?.path == "/stickers/catalogue/films/moqueurs/mdr-bd.lottie?v=0000000000000001")
+    }
+
+    @Test("une variante que le tournage n'a pas filmée n'a pas de film : la bulle garde l'image")
+    func hasNoFilmForAnUnfilmedVariant() throws {
+        let index = try #require(Self.index(Self.written))
+
+        #expect(index.film(for: try Self.template("cat.moqueurs.mdr-bd"), readerLanguages: ["en"]) == nil)
+    }
+
+    @Test("un pack dessiné dans une seule langue sert toujours son film, et un index sans packs écrits se lit comme hier")
+    func ignoresLanguagesForASingleLanguagePack() throws {
+        let index = try #require(Self.index(Self.written))
+        let legacy = try #require(Self.index("""
+        {"version":1,"fps":30,"films":{"moqueurs":{"mdr-bd":["aaaaaaaa",0,"0000000000000001"]}}}
+        """))
+        let template = try Self.template("cat.moqueurs.mdr-bd")
+
+        #expect(index.drawnLanguage(for: try Self.template("cat.animes.soleil"), readerLanguages: ["de"]) == nil)
+        #expect(index.film(for: try Self.template("cat.animes.soleil"), readerLanguages: ["de"])?.digest == "0000000000000004")
+        #expect(legacy.film(for: template, readerLanguages: ["de"])?.digest == "0000000000000001")
+    }
 }
+

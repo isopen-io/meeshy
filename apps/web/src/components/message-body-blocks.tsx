@@ -10,6 +10,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { isMeeTemplate } from '@/lib/mee/template';
 import { catalogueAssetOfTemplate } from '@/lib/stickers/catalogue';
+import { useReaderLanguages } from '@/lib/view/use-reader';
 import type { StickerFusionView } from '@/lib/stickers/sticker-duos';
 import { coqueCourante } from '@/lib/native-shell';
 import {
@@ -165,6 +166,7 @@ function StickerArt({
   readonly side: number;
 }) {
   const alt = stickerAltOf(sticker);
+  const { languages: readerLanguages } = useReaderLanguages();
   const hasTemplate = sticker.templateId !== undefined && sticker.templateId !== '';
 
   if (!hasTemplate && sticker.emoji !== undefined && sticker.emoji !== '') {
@@ -181,7 +183,7 @@ function StickerArt({
       </Suspense>
     );
   }
-  const catalogueAsset = catalogueAssetOfTemplate(sticker.templateId);
+  const catalogueAsset = catalogueAssetOfTemplate(sticker.templateId, readerLanguages);
   if (catalogueAsset !== null) {
     return <CatalogueBubbleSticker asset={catalogueAsset} sticker={sticker} picture={picture} side={side} alt={alt} />;
   }

@@ -103,7 +103,7 @@ export function CatalogueStickerPanel({
     setBusy(true);
     setUnavailable(false);
     const sticker = catalogueMessageSticker(entry);
-    const file = await stickerFileOfTemplate(sticker, fileDeps);
+    const file = await stickerFileOfTemplate(sticker, { ...fileDeps, languages: [language] });
     setBusy(false);
     if (file === null) {
       setUnavailable(true);
@@ -140,7 +140,7 @@ export function CatalogueStickerPanel({
   const grid = (entries: readonly StickerCatalogueEntry[], uid: string) => (
     <ul className="grid grid-cols-4 gap-2">
       {entries.map((entry) => (
-        <CatalogueCell key={`${uid}-${entry.id}`} entry={entry} title={titleOf(entry)} moodLabel={doc?.moods[entry.m]?.label ?? entry.m} uid={uid} busy={busy} onPick={() => void pick(entry)} />
+        <CatalogueCell key={`${uid}-${entry.id}`} language={language} entry={entry} title={titleOf(entry)} moodLabel={doc?.moods[entry.m]?.label ?? entry.m} uid={uid} busy={busy} onPick={() => void pick(entry)} />
       ))}
     </ul>
   );
@@ -235,6 +235,7 @@ export function CatalogueStickerPanel({
 }
 
 function CatalogueCell({
+  language,
   entry,
   title,
   moodLabel,
@@ -242,6 +243,7 @@ function CatalogueCell({
   busy,
   onPick,
 }: {
+  readonly language: string;
   readonly entry: StickerCatalogueEntry;
   readonly title: string;
   readonly moodLabel: string;
@@ -249,7 +251,7 @@ function CatalogueCell({
   readonly busy: boolean;
   readonly onPick: () => void;
 }) {
-  const asset = stickerCatalogueAssetPath(entry);
+  const asset = stickerCatalogueAssetPath(entry, [language]);
   const mee = asset === null ? meeStickerOfTemplate(catalogueMessageSticker(entry).templateId) : undefined;
   return (
     <li style={{ contentVisibility: 'auto', containIntrinsicSize: '80px 80px' }}>

@@ -192,7 +192,7 @@ export function ComposerStickerSheet({
     if (copied === null) return false;
     setBusy(true);
     const { stickerFileOfTemplate } = await import('@/lib/stickers/catalogue-file');
-    const file = await stickerFileOfTemplate(copied, fileDeps);
+    const file = await stickerFileOfTemplate(copied, { ...fileDeps, languages: [language] });
     setBusy(false);
     if (file === null) {
       setNotice(translateStickerPacks(language, 'stickerPacks.catalogue.linkUnavailable'));

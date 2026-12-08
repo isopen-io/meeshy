@@ -27,6 +27,7 @@ struct CatalogueStickerArtwork<Still: View>: View {
     let animates: Bool
     let holdsFilmAtRest: Bool
     let store: any StickerFilmStoreProviding
+    let readerLanguages: @MainActor () -> [String]
     let still: () -> Still
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -39,6 +40,7 @@ struct CatalogueStickerArtwork<Still: View>: View {
         animates: Bool,
         holdsFilmAtRest: Bool = false,
         store: any StickerFilmStoreProviding = StickerFilmStore.shared,
+        readerLanguages: @escaping @MainActor () -> [String] = { ReaderPrism.resolve(for: AuthManager.shared.currentUser) },
         @ViewBuilder still: @escaping () -> Still
     ) {
         self.templateId = templateId
@@ -46,6 +48,7 @@ struct CatalogueStickerArtwork<Still: View>: View {
         self.animates = animates
         self.holdsFilmAtRest = holdsFilmAtRest
         self.store = store
+        self.readerLanguages = readerLanguages
         self.still = still
     }
 
@@ -81,9 +84,11 @@ struct CatalogueStickerArtwork<Still: View>: View {
                 return
             }
             // Une bulle qui ne fait que PASSER pendant un lancer ne monte rien :
-            // sa tâche est annulée avant la fin de ce délai.
+            // sa tâche est annulée avant la fin de ce délai. Un sticker écrit se
+            // joue dans la langue du lecteur (#22995).
+            let languages = readerLanguages()
             guard await cancellableSleep(for: .milliseconds(CatalogueStickerFilmRule.mountDelayMilliseconds)),
-                  let file = await store.film(forTemplateId: templateId),
+                  let file = await store.film(forTemplateId: templateId, readerLanguages: languages),
                   let source = await LottieFilm.load(url: file.url),
                   !Task.isCancelled else { return }
             film = PlayableFilm(source: source, loopFrom: file.loopFrom)

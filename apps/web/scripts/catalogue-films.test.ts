@@ -13,6 +13,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { STICKER_CATALOGUE_PACKS } from '@meeshy/shared/types/sticker-catalogue';
+
 import { judgeOpenedFilm, openPackedFilm } from './sticker-lottie/film-format';
 import { filmDigest, filmSourceHash, readFilmIndex } from './sticker-lottie/film-index';
 
@@ -21,23 +23,25 @@ const FILM_BUDGET = 96 * 1024;
 const CATALOGUE_BUDGET = 24 * 1024 * 1024;
 
 const index = readFilmIndex(CATALOGUE);
-const filesOf = (root: string, extension: string): readonly string[] =>
+/** `<dossier>/<nom>`, ou `<dossier>/<langue>/<nom>` pour la variante d'un sticker écrit (#22995). */
+const filesOf = (root: string, extension: string, prefix = ''): readonly string[] =>
   !existsSync(root)
     ? []
-    : readdirSync(root)
-        .sort()
-        .flatMap((dir) =>
-          readdirSync(join(root, dir))
-            .filter((file) => file.endsWith(extension))
-            .sort()
-            .map((file) => `${dir}/${file.slice(0, -extension.length)}`),
+    : readdirSync(root, { withFileTypes: true })
+        .sort((a, b) => (a.name < b.name ? -1 : 1))
+        .flatMap((entry) =>
+          entry.isDirectory()
+            ? filesOf(join(root, entry.name), extension, `${prefix}${entry.name}/`)
+            : entry.name.endsWith(extension) && prefix !== ''
+              ? [`${prefix}${entry.name.slice(0, -extension.length)}`]
+              : [],
         );
 const keysOf = (shelf: Readonly<Record<string, Readonly<Record<string, unknown>>>>): readonly string[] =>
   Object.entries(shelf).flatMap(([dir, entries]) => Object.keys(entries).map((name) => `${dir}/${name}`));
 const hashOf = (key: string): string => filmSourceHash(readFileSync(join(CATALOGUE, 'svg', `${key}.svg`), 'utf8'));
 const entryOf = <T,>(shelf: Readonly<Record<string, Readonly<Record<string, T>>>>, key: string): T | undefined => {
-  const [dir = '', name = ''] = key.split('/');
-  return shelf[dir]?.[name];
+  const cut = key.lastIndexOf('/');
+  return shelf[key.slice(0, cut)]?.[key.slice(cut + 1)];
 };
 
 type Marker = { readonly cm: string; readonly tm: number };
@@ -140,8 +144,26 @@ describe('les films du catalogue de stickers', () => {
     expect(filmed.some((key) => (entryOf(index.films, key)?.[1] ?? 0) > 0)).toBe(true);
   });
 
-  test('un film reste léger, et le catalogue de films tient dans son budget', () => {
+  test('un film reste léger, et ce qu’un lecteur peut télécharger dans sa langue tient dans le budget', () => {
     expect(readings.filter(({ bytes }) => bytes > FILM_BUDGET).map(({ key }) => key)).toEqual([]);
-    expect(readings.reduce((sum, { bytes }) => sum + bytes, 0)).toBeLessThan(CATALOGUE_BUDGET);
+    /* Un pack écrit (#22995) se lit dans UNE langue par lecteur : ses originaux comptent pour la leur, chaque variante pour la sienne. */
+    const written = new Set(readings.filter(({ key }) => key.split('/').length === 3).map(({ key }) => key.split('/')[0]));
+    const languageOf = (key: string): string | null => {
+      const parts = key.split('/');
+      if (parts.length === 3) return parts[1] ?? null;
+      return written.has(parts[0]) ? 'original' : null;
+    };
+    const total = (lang: string | null) => readings.filter(({ key }) => languageOf(key) === lang).reduce((sum, { bytes }) => sum + bytes, 0);
+    const shared = total(null);
+    const languages = [...new Set(readings.map(({ key }) => languageOf(key)).filter((lang): lang is string => lang !== null))];
+    expect(shared).toBeLessThan(CATALOGUE_BUDGET);
+    expect(languages.filter((lang) => shared + total(lang) >= CATALOGUE_BUDGET)).toEqual([]);
+  });
+
+  test('l’index dit aux clients dans quelles langues chaque pack écrit est dessiné, sa langue d’écriture en tête (#22995)', () => {
+    const served = (JSON.parse(readFileSync(join(CATALOGUE, 'films.json'), 'utf8')) as { readonly written?: unknown }).written;
+    const declared = Object.fromEntries(STICKER_CATALOGUE_PACKS.flatMap((pack) => ('drawnIn' in pack ? [[pack.dir, pack.drawnIn]] : [])));
+    expect(Object.keys(declared).length).toBeGreaterThan(0);
+    expect(served).toEqual(declared);
   });
 });

@@ -87,10 +87,15 @@ export function catalogueTemplateIdOf(entry: Pick<StickerCatalogueEntry, 'id' | 
   return stickerCatalogueTemplateId(entry.id);
 }
 
-/** L'adresse du SVG qu'un message `cat.<id>` désigne — `null` s'il ne vient pas du catalogue. */
-export function catalogueAssetOfTemplate(templateId: string | undefined): string | null {
+/**
+ * L'adresse du SVG qu'un message `cat.<id>` désigne — `null` s'il ne vient pas
+ * du catalogue. Un sticker écrit se sert dans la première langue du lecteur où
+ * il est dessiné (#22995) : le gabarit voyage le même pour tous, chacun le lit
+ * dans sa langue.
+ */
+export function catalogueAssetOfTemplate(templateId: string | undefined, readerLanguages: readonly string[] = []): string | null {
   const id = stickerCatalogueIdOf(templateId);
-  return id === null ? null : stickerCatalogueAssetPath({ id, r: 'svg' });
+  return id === null ? null : stickerCatalogueAssetPath({ id, r: 'svg' }, readerLanguages);
 }
 
 /** Le descripteur du champ `sticker` d'un message. */
