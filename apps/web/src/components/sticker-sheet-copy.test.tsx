@@ -13,6 +13,7 @@ import { loadStickerPacksCatalog } from '@/lib/i18n-sticker-packs-catalog';
 import { resetStickerCatalogueForTests } from '@/lib/stickers/catalogue';
 import { resetAddedStickersForTests } from '@/lib/stickers/received';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { catalogueFetch } from '@/test-support/sticker-catalogue-files';
 
@@ -31,19 +32,18 @@ import { StickerSheet } from './sticker-sheet';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const realFetch = globalThis.fetch;
 const written: string[] = [];
+let rendreClipboard: RendreGlobal = () => {};
 
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true,
-    value: { writeText: async (text: string) => void written.push(text) },
-  });
+  rendreClipboard = stubGlobal(navigator, 'clipboard', { writeText: async (text: string) => void written.push(text) });
   await loadInterfaceCatalog('fr');
   await loadMessagePiecesCatalog('fr');
 });
 
 afterAll(async () => {
+  rendreClipboard();
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });
@@ -136,10 +136,7 @@ describe('coller un sticker copié dans la feuille de stickers', () => {
   };
 
   test('« Coller » un lien de sticker refait le sticker et l’envoie avec son gabarit et ses valeurs', async () => {
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { readText: async () => 'meeshy-sticker:cat.fait-main.jeune-jpp?place=Dakar', read: async () => [] },
-    });
+    const rendre = stubGlobal(navigator, 'clipboard', { readText: async () => 'meeshy-sticker:cat.fait-main.jeune-jpp?place=Dakar', read: async () => [] });
     const picked: PickedSticker[] = [];
     const host = await mountSheet({ onPick: (p) => picked.push(p) });
     await mounter.click(host.querySelector('[data-sticker-paste]'));
@@ -147,6 +144,7 @@ describe('coller un sticker copié dans la feuille de stickers', () => {
     expect(picked).toHaveLength(1);
     expect(picked[0]?.sticker).toEqual({ templateId: 'cat.fait-main.jeune-jpp', slots: { place: 'Dakar' } });
     expect(picked[0]?.file.type).toBe('image/png');
+    rendre();
   });
 
   test('avec un message en cours, la feuille s’ouvre sur le catalogue qui en propose les stickers', async () => {

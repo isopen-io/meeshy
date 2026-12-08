@@ -65,9 +65,6 @@ export * from './message-sticker.js';
 export * from './sticker-definition.js';
 export * from './sticker-pack.js';
 export * from './sticker-pack-asset.js';
-// Catalogue des stickers Meeshy et copie d'un sticker avec sa sémantique (#22809)
-export * from './sticker-catalogue.js';
-export * from './sticker-copy.js';
 
 // Favori de message (#7377) — étoile personnelle, liste et paramètres
 export * from './message-star.js';
