@@ -208,8 +208,8 @@ final class ComposerRecentsSectionsTests: XCTestCase {
         let holder = RecentMediaStripModelHolder { RecentMediaStripModel(authorizationStatus: { .denied }) }
         holder.model.load(filter: .videos)
         XCTAssertFalse(holder.head === holder.model)
-        XCTAssertEqual(holder.model.filter, .videos)
-        XCTAssertEqual(holder.head.filter, .all)
+        XCTAssertEqual(holder.model.scope, .filter(.videos))
+        XCTAssertEqual(holder.head.scope, .filter(.all))
     }
 
     /// Récents n'observe la photothèque que tant qu'il est à l'écran.

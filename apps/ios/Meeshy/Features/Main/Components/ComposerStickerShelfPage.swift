@@ -220,6 +220,11 @@ struct ComposerDrawerSelection: Equatable {
     var stickerFilter: ComposerStickerShelf.Filter?
     /// Le filtre de la grille des médias touché ; `nil` : celui de la graine.
     var mediaFilter: RecentMediaFilter?
+    /// La collection de la Galerie choisie (#22445) ; elle l'emporte sur `mediaFilter`.
+    var galleryCollection: ComposerGalleryCollection?
+    /// Le dernier repère tiré sur la poignée de la Galerie, et son saut.
+    var galleryMark: String?
+    var galleryJump: RecentMediaJump?
     /// La section de Récents que sa puce montre seule ; `nil` : toutes.
     var recentsSector: ComposerRecentsSector?
     /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections

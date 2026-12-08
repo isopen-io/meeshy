@@ -36,55 +36,6 @@ private struct ImageManagerBox: @unchecked Sendable { let manager: PHImageManage
 // MARK: - RecentMediaStripModel
 // ============================================================================
 
-// ============================================================================
-// MARK: - RecentMediaHeadFetching
-// ============================================================================
-
-/// La lecture de la tête de photothèque, isolée pour être mesurable (#22104).
-///
-/// `nonisolated` et synchrone : elle est appelée depuis `readHead`, hors du
-/// fil principal — c'est sur lui que `PHAsset.fetchAssets` gelait (+)
-/// (hang MetricKit F1000D16, 0,4 s).
-nonisolated protocol RecentMediaHeadFetching: Sendable {
-    /// `false` pour un lecteur qui n'a pas de photothèque à observer.
-    var observesLibraryChanges: Bool { get }
-    func fetchHead(limit: Int) -> [PHAsset]
-    /// La tête sous un filtre de la grille (`RecentMediaFilter`).
-    func fetchHead(limit: Int, filter: RecentMediaFilter) -> [PHAsset]
-}
-
-nonisolated extension RecentMediaHeadFetching {
-    func fetchHead(limit: Int, filter: RecentMediaFilter) -> [PHAsset] {
-        let head = fetchHead(limit: limit)
-        guard filter != .all else { return head }
-        return head.filter { filter.admits(mediaType: $0.mediaType, isFavorite: $0.isFavorite) }
-    }
-}
-
-nonisolated struct PhotoKitRecentMediaHeadFetcher: RecentMediaHeadFetching {
-    var observesLibraryChanges: Bool { true }
-
-    func fetchHead(limit: Int) -> [PHAsset] {
-        fetchHead(limit: limit, filter: .all)
-    }
-
-    func fetchHead(limit: Int, filter: RecentMediaFilter) -> [PHAsset] {
-        let options = PHFetchOptions()
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.fetchLimit = limit
-        options.predicate = filter.predicate
-        let result = PHAsset.fetchAssets(with: options)
-        var fetched: [PHAsset] = []
-        fetched.reserveCapacity(result.count)
-        result.enumerateObjects { asset, _, _ in fetched.append(asset) }
-        return fetched
-    }
-}
-
-// ============================================================================
-// MARK: - RecentMediaStripModel
-// ============================================================================
-
 /// Fetches the most recent photos & videos from the photo library and resolves
 /// thumbnails / full assets on demand. Pure photo-library plumbing — no Meeshy
 /// state, so it stays app-side next to the composer that drives it.
@@ -115,8 +66,9 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     private let fetcher: any RecentMediaHeadFetching
     private let authorizationStatus: () -> PHAuthorizationStatus
     private var fetchLimit = RecentMediaStrip.headSampleCount
-    /// Le filtre de la grille ; en changer relit la tête depuis la première page.
-    private(set) var filter: RecentMediaFilter = .all
+    /// La portée de la grille (puce fixe ou collection, #22445) ; en changer
+    /// relit la tête depuis la première page.
+    private(set) var scope: RecentMediaScope = .filter(.all)
     /// La lecture en cours ; une demande qui arrive pendant elle est
     /// COALESCÉE en une seule relecture à sa fin.
     private var headFetch: Task<Void, Never>?
@@ -150,8 +102,12 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     /// n'est pas accordé, la vue affiche une tuile d'invitation dont le tap
     /// appelle `requestAccess()`.
     func load(limit: Int = RecentMediaStrip.headSampleCount, filter: RecentMediaFilter = .all) {
-        if filter != self.filter {
-            self.filter = filter
+        load(limit: limit, scope: .filter(filter))
+    }
+
+    func load(limit: Int = RecentMediaStrip.headSampleCount, scope: RecentMediaScope) {
+        if scope != self.scope {
+            self.scope = scope
             fetchLimit = limit
         }
         // Une tête déjà étendue (`extendIfNeeded`) garde sa profondeur à la réouverture.
@@ -170,6 +126,19 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
               let next = RecentMediaPaging.nextLimit(current: fetchLimit, loaded: assets.count) else { return }
         fetchLimit = next
         revalidate()
+    }
+
+    /// Un repère de la poignée au-delà de la tête : elle se relit jusqu'à lui,
+    /// plus une page pour que la grille ait de quoi défiler sous lui.
+    func reveal(through index: Int) {
+        let limit = Self.revealLimit(current: fetchLimit, through: index)
+        guard isActive, !needsAuthorization, limit != fetchLimit else { return }
+        fetchLimit = limit
+        revalidate()
+    }
+
+    nonisolated static func revealLimit(current: Int, through index: Int) -> Int {
+        max(current, index + RecentMediaStrip.headSampleCount)
     }
 
     /// Panneau fermé : plus d'observation de la photothèque, plus de
@@ -228,9 +197,9 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
         }
         let fetcher = self.fetcher
         let limit = fetchLimit
-        let filter = self.filter
+        let scope = self.scope
         headFetch = Task(priority: .userInitiated) { [weak self] in
-            let head = await Self.readHead(using: fetcher, limit: limit, filter: filter)
+            let head = await Self.readHead(using: fetcher, limit: limit, scope: scope)
             guard let self else { return }
             self.apply(head)
             self.headFetch = nil
@@ -245,10 +214,10 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     /// MainActor sans copie ni boîte.
     @concurrent
     nonisolated private static func readHead(using fetcher: any RecentMediaHeadFetching, limit: Int,
-                                             filter: RecentMediaFilter) async -> sending [PHAsset] {
+                                             scope: RecentMediaScope) async -> sending [PHAsset] {
         let interval = signposter.beginInterval("RecentMedia.headFetch")
         defer { signposter.endInterval("RecentMedia.headFetch", interval) }
-        return fetcher.fetchHead(limit: limit, filter: filter)
+        return fetcher.fetchHead(limit: limit, scope: scope)
     }
 
     private func apply(_ fetched: [PHAsset]) {
@@ -543,6 +512,9 @@ final class RecentMediaStripModelHolder: ObservableObject {
     /// la puce choisie sur la grille de la Galerie ne la réécrit pas, et
     /// chacune suit son propre cycle `load()` / `suspend()`.
     private(set) lazy var head: RecentMediaStripModel = make()
+    /// Les collections et les repères de la Galerie (#22445), lus à part :
+    /// seul le panneau les observe (`ComposerGalleryObserving`).
+    private(set) lazy var gallery = ComposerGalleryIndex()
 
     init(make: @escaping () -> RecentMediaStripModel = { RecentMediaStripModel() }) {
         self.make = make
@@ -593,6 +565,10 @@ struct RecentMediaStrip: View {
     var selectionCap: Int? = nil
     /// Le filtre de la grille (puces du panneau, `RecentMediaFilter`).
     var filter: RecentMediaFilter = .all
+    /// La collection de la Galerie choisie (#22445) ; elle l'emporte sur `filter`.
+    var collection: ComposerGalleryCollection? = nil
+    /// Le dernier repère tiré sur la poignée : la grille saute à son rang.
+    var jump: RecentMediaJump? = nil
     /// En feuille, la grille choisit d'emblée et le VERBE de l'hôte valide
     /// (« Poser (n) ») : chaque nouvelle valeur de `commitRequest` le joue.
     var confirmsWithHostVerb = false
@@ -601,6 +577,7 @@ struct RecentMediaStrip: View {
     @State private var resolvingId: String?
     @State private var selection = RecentMediaSelection()
     @State private var isBatchResolving = false
+    @State private var pendingJump: RecentMediaJump?
 
     nonisolated static let columnCount = 4
     private let columns = RecentMediaStrip.columnCount
@@ -646,7 +623,9 @@ struct RecentMediaStrip: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
-        .task(id: filter) { model.load(filter: filter) }
+        .task(id: RecentMediaScope.of(filter: filter, collection: collection)) {
+            model.load(scope: .of(filter: filter, collection: collection))
+        }
         .onDisappear { model.suspend() }
         .onAppear {
             selection.cap = selectionCap
@@ -792,18 +771,34 @@ struct RecentMediaStrip: View {
         GeometryReader { geo in
             let c = cell(forContainerWidth: geo.size.width)
             let cols = Array(repeating: GridItem(.fixed(c), spacing: spacing), count: columns)
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVGrid(columns: cols, alignment: .leading, spacing: spacing) {
-                    openLibraryTile(c)
-                    ForEach(samples, id: \.localIdentifier) { asset in
-                        cellView(asset, size: c)
-                            .onAppear { if asset.localIdentifier == samples.last?.localIdentifier { model.extendIfNeeded() } }
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVGrid(columns: cols, alignment: .leading, spacing: spacing) {
+                        openLibraryTile(c)
+                        ForEach(samples, id: \.localIdentifier) { asset in
+                            cellView(asset, size: c)
+                                .onAppear { if asset.localIdentifier == samples.last?.localIdentifier { model.extendIfNeeded() } }
+                        }
                     }
+                    .padding(.horizontal, hPadding)
+                    .padding(.vertical, MeeshySpacing.smPlus)
                 }
-                .padding(.horizontal, hPadding)
-                .padding(.vertical, MeeshySpacing.smPlus)
+                .adaptiveOnChange(of: jump) { _, next in
+                    guard let next else { return }
+                    pendingJump = next
+                    model.reveal(through: next.index)
+                    land(proxy)
+                }
+                .adaptiveOnChange(of: samples.count) { _, _ in land(proxy) }
             }
         }
+    }
+
+    /// Le repère tiré se pose dès que la tête porte son rang.
+    private func land(_ proxy: ScrollViewProxy) {
+        guard let target = pendingJump, samples.indices.contains(target.index) else { return }
+        pendingJump = nil
+        proxy.scrollTo(samples[target.index].localIdentifier, anchor: .top)
     }
 
     private func cellView(_ asset: PHAsset, size: CGFloat) -> some View {

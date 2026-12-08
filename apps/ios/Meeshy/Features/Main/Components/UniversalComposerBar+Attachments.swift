@@ -44,20 +44,19 @@ extension UniversalComposerBar {
 
     // MARK: - Le panneau d'ajout du (+)
 
-    /// **Le panneau d'ajout du (+)** (K56, #22444) : il prend la place du
-    /// clavier (hauteur posée par l'hôte de la barre), les onglets servis en
-    /// bas, la poignée en tête. Ce qu'on choisit rejoint la zone ; il reste
-    /// ouvert. C'est le montage `.embedded` du composant unique
-    /// (`ComposerAddPanelView`, #22700), configuré par la graine de l'hôte.
+    /// **Le panneau d'ajout du (+)** (K56, #22444) : le montage `.embedded` du composant
+    /// unique (`ComposerAddPanelView`, #22700), à la place du clavier ; seul lui observe la Galerie.
     var attachmentCarouselPanel: some View {
-        ComposerAddPanelView(seed: addPanelSeed, wiring: addPanelWiring, verb: panelSendVerb,
-                             selection: $drawerSelection.tab,
-                             surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
-                             accentHex: servedAccentHex, isDark: style == .dark,
-                             onClosePanel: { closeAttachMenu() }) {
-            mediaPanelGrabHandle
-        } recents: {
-            recentMediaPage
+        ComposerGalleryObserving(index: recentMediaHolder.gallery) { gallery in
+            ComposerAddPanelView(seed: addPanelSeed, wiring: addPanelWiring(gallery: gallery), verb: panelSendVerb,
+                                 selection: $drawerSelection.tab,
+                                 surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
+                                 accentHex: servedAccentHex, isDark: style == .dark,
+                                 onClosePanel: { closeAttachMenu() }) {
+                mediaPanelGrabHandle
+            } recents: {
+                recentMediaPage
+            }
         }
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -66,7 +65,7 @@ extension UniversalComposerBar {
 
     /// Ce que la barre branche sur le panneau : ses portes, sa destination de
     /// stickers et son champ pour l'emoji.
-    private var addPanelWiring: ComposerAddPanelWiring {
+    private func addPanelWiring(gallery: ComposerGalleryIndex) -> ComposerAddPanelWiring {
         let offer = drawerOffer
         return ComposerAddPanelWiring(
             wired: offer,
@@ -77,17 +76,15 @@ extension UniversalComposerBar {
             inline: drawerPages,
             door: { tab in onAnyInteraction?(); carouselDoor(for: tab)() },
             mediaFilter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),
-            onMediaFilter: { drawerSelection.mediaFilter = $0 },
+            onMediaFilter: { drawerSelection.chooseMediaFilter($0) },
             recents: .bar(pages: drawerPages, offer: offer, selection: $drawerSelection, sources: .init(media: recentMediaHolder.head, attachedAssetIds: recentAttachedAssetIds,
-                linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer, onInteraction: { onAnyInteraction?() }))
+                linked: onRecentLibraryAssetSelected, plain: onRecentMediaSelected, stickers: resolvedStickerDrawer, onInteraction: { onAnyInteraction?() })),
+            gallery: .bar(index: gallery, selection: $drawerSelection)
         )
     }
 
-    /// **L'envoi quand le clavier n'est pas là** (#22700) : le panneau a pris
-    /// sa place, et avec lui la touche Retour (au doigt, au clavier matériel,
-    /// à VoiceOver). Dès qu'il y a quelque chose à envoyer, le panneau porte
-    /// « Envoyer (n) » — un geste, comme Retour ; « Enregistrer » en édition.
-    /// Au-delà de la limite, le verbe reste visible mais éteint (écran 8).
+    /// **L'envoi quand le clavier n'est pas là** (#22700) : le panneau porte « Envoyer (n) »
+    /// (« Enregistrer » en édition), éteint au-delà de la limite (écran 8).
     var panelSendVerb: MeeshyAddPanelVerb? {
         ComposerAddPanelVerbLaw.embedded(pending: plusCount, hasText: hasText, isEditing: isEditMode).map { action in
             MeeshyAddPanelVerb(title: action.title, isEnabled: !characterBudget.blocksSend,
@@ -116,8 +113,11 @@ extension UniversalComposerBar {
                 onSelectAsset: onRecentLibraryAssetSelected,
                 attachedAssetIds: recentAttachedAssetIds,
                 selectionCap: addPanelSeed.selection.limit,
-                filter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter)
+                filter: addPanelSeed.mediaFilter(chosen: drawerSelection.mediaFilter),
+                collection: drawerSelection.galleryCollection,
+                jump: drawerSelection.galleryJump
             )
+            .modifier(ComposerGalleryLoading(index: recentMediaHolder.gallery, selection: drawerSelection, seed: addPanelSeed, serves: drawerPages != nil))
         }
     }
 

@@ -22,6 +22,8 @@ struct ComposerAddPanelWiring {
     var recentPick: ((RecentMediaPick) -> Void)?
     /// Récents en sections (écran P1, #22446) ; `nil`, Récents reste la grille des médias.
     var recents: ComposerRecentsWiring?
+    /// Les collections et la poignée de la Galerie (écran P2, #22445) ; `nil`, les puces fixes seules.
+    var gallery: ComposerGalleryWiring?
 
     /// La grille des médias passe sur la Galerie quand Récents est en sections
     /// et en sert les images (décision 9 de `panneau-d-ajout-vue-finale.md`).
@@ -106,13 +108,34 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         let mediaTab: ComposerDrawerTab = wiring.recents == nil ? .recents : .gallery
         let mediaGridServed = mediaTab == .recents || wiring.galleryIsGrid
         if tabs.contains(mediaTab), mediaGridServed, let choose = wiring.onMediaFilter {
+            let gallery = mediaTab == .gallery ? wiring.gallery : nil
+            let collections = gallery?.collections ?? []
             filters[mediaTab] = MeeshyAddPanelFilters(
-                chips: RecentMediaFilter.allCases.map { MeeshyChip(id: $0.rawValue, title: $0.label) },
-                selection: [wiring.mediaFilter.rawValue],
+                chips: RecentMediaFilter.allCases.map { MeeshyChip(id: $0.rawValue, title: $0.label) }
+                    + collections.map { MeeshyChip(id: $0.chipId, title: $0.title) },
+                selection: [gallery?.collection?.chipId ?? wiring.mediaFilter.rawValue],
                 label: RecentMediaFilter.rowLabel
-            ) { _, tapped in choose(RecentMediaFilter.initial(tapped)) }
+            ) { _, tapped in
+                if let collection = ComposerGalleryCollection.chosen(chipId: tapped, among: collections) {
+                    gallery?.onCollection(collection)
+                    return
+                }
+                gallery?.onCollection(nil)
+                choose(RecentMediaFilter.initial(tapped))
+            }
         }
         return filters
+    }
+
+    /// La poignée de défilement rapide par mois, sur la Galerie qui porte la grille.
+    static func marks(tabs: [ComposerDrawerTab], wiring: ComposerAddPanelWiring) -> [ComposerDrawerTab: MeeshyAddPanelMarks] {
+        guard tabs.contains(.gallery), wiring.galleryIsGrid, let gallery = wiring.gallery else { return [:] }
+        let byId = Dictionary(gallery.marks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return [.gallery: MeeshyAddPanelMarks(
+            marks: gallery.marks.map { MeeshyAddPanelMark(id: $0.id, label: $0.label) },
+            current: gallery.currentMark ?? gallery.marks.first?.id,
+            label: String(localized: "composer.gallery.marks", defaultValue: "Défiler par date", bundle: .main)
+        ) { mark in if let jumped = byId[mark.id] { gallery.onMark(jumped) } }]
     }
 
     /// « Tout » puis un secteur par section servie ; une puce n'en montre qu'un.
@@ -140,7 +163,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             surface: surface,
             tint: tint,
             filters: Self.filters(tabs: tabs, wiring: wiring, stickers: stickers),
-            marks: stickers?.marks.map { [.stickers: $0] } ?? [:],
+            marks: Self.marks(tabs: tabs, wiring: wiring).merging(stickers?.marks.map { [.stickers: $0] } ?? [:]) { $1 },
             header: header
         ) { tab in
             page(tab, stickers: stickers)
@@ -172,7 +195,12 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 recents()
             }
         case .gallery:
-            recents()
+            VStack(spacing: 0) {
+                if let gallery = wiring.gallery, let collection = gallery.collection {
+                    ComposerGalleryCollectionCard(collection: collection, total: gallery.total, tint: tint)
+                }
+                recents()
+            }
         case .stickers:
             if let destination = wiring.stickers {
                 ComposerDrawerStickerPage(destination: destination, accentColor: accentHex, state: stickers,
