@@ -89,6 +89,9 @@ import { threadAnchorOf } from '@/lib/view/thread-anchor';
 import { useThreadJump } from '@/lib/view/use-thread-jump';
 import { summaryExits } from '@/lib/view/summary-exits';
 import { ThreadMediaContext, useThreadMediaValue } from '@/lib/view/thread-media-context';
+import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
+import { stickerReplyTargetOf } from '@/lib/stickers/sticker-duos';
+import { StickerDuoContext, useStickerDuoThread } from '@/lib/stickers/use-sticker-duos';
 import { ThreadMessageSheets } from './thread-sheets';
 import { ThreadModes } from './thread-modes';
 
@@ -325,7 +328,9 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   /* Les séparateurs de jour sont du CHROME : ils parlent la langue
      d'interface, jamais celle du Prisme (#10817). */
   const interfaceLanguage = currentInterfaceLanguage();
-  const placed = useMemo(() => place(messages, { locale: interfaceLanguage }), [messages, interfaceLanguage]);
+  const duos = useStickerDuoThread(messages, readerLanguages[0] ?? interfaceLanguage, viewer.id ?? '');
+  const stickerReplyTarget = useCallback((sticker: MessageSticker) => stickerReplyTargetOf(duos.awaited, sticker), [duos.awaited]);
+  const placed = useMemo(() => place(duos.visible, { locale: interfaceLanguage }), [duos.visible, interfaceLanguage]);
   const group = conversation !== undefined && isGroup(conversation);
   /** LES TROIS QUI PARLENT LE PLUS dans ce qui est chargé (#7830) — groupe seulement. */
   const activeMembers = useMemo(() => (group ? topActiveMembers(messages, viewer.id ?? '') : []), [group, messages, viewer.id]);
@@ -484,6 +489,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     send,
     announce: announcer.announce,
     replyable: (m) => webRepliesToMessage(m, actionScope, { now: Date.now(), failed: sendFailed(m.id) }),
+    stickerReplyTarget,
   });
   const composeSend = compose.onSend;
   const returnToPresent = threadData.returnToPresent;
@@ -698,6 +704,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
        par cette racine, qui doit rester exactement haute de `100dvh` pour que
        le contenu puisse transiter sous la bande. */
     <ThreadMediaContext.Provider value={threadMedia}>
+    <StickerDuoContext.Provider value={duos}>
     <HerePeersContext.Provider value={herePeers}>
     <ActivePeersContext.Provider value={activePeers}>
     <FocusedPeersContext.Provider value={focusedPeers}>
@@ -994,6 +1001,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     </FocusedPeersContext.Provider>
     </ActivePeersContext.Provider>
     </HerePeersContext.Provider>
+    </StickerDuoContext.Provider>
     </ThreadMediaContext.Provider>
   );
 }
