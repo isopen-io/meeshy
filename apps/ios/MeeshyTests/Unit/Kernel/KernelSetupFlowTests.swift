@@ -223,10 +223,11 @@ final class KernelSetupFlowTests: XCTestCase {
     // MARK: - L'hôte garde l'assistant à l'écran
 
     func test_theKeepSheet_keepsTheAssistantMounted_untilItsEnd() {
-        XCTAssertFalse(KernelKeepSheet.showsKeepButton(isOpen: true, settingUp: true),
+        let all: (KernelCategory) -> Bool = { _ in true }
+        XCTAssertEqual(KernelKeepStage.resolve(isOpen: true, settingUp: true, pending: [.image], readable: all), .vault,
                        "créé depuis « Garder », le Kernel s'ouvre avant que les codes de dossier soient posés")
-        XCTAssertTrue(KernelKeepSheet.showsKeepButton(isOpen: true, settingUp: false))
-        XCTAssertFalse(KernelKeepSheet.showsKeepButton(isOpen: false, settingUp: false))
+        XCTAssertEqual(KernelKeepStage.resolve(isOpen: true, settingUp: false, pending: [.image], readable: all), .keep)
+        XCTAssertEqual(KernelKeepStage.resolve(isOpen: false, settingUp: false, pending: [.image], readable: all), .vault)
     }
 
     func test_theRoot_showsTheAssistant_forAKernelToCreate_andUntilItsEnd() {

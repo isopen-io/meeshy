@@ -437,6 +437,12 @@ public final class KernelService: KernelServiceProviding {
             public let createdAt: Date
             public let mediaIndex: Int
             public let mediaCount: Int
+            /// La scène est la COPIE d'une story d'un autre, republiée sous moi :
+            /// absent d'une passerelle plus ancienne, vrai seulement quand c'est une copie.
+            public let copiesEphemeralSource: Bool?
+
+            /// Les fichiers ne sont pas mon œuvre : le Kernel ne les prend pas.
+            public var copiesAnotherOnesWork: Bool { copiesEphemeralSource == true }
         }
         public let id: String
         public let mimeType: String

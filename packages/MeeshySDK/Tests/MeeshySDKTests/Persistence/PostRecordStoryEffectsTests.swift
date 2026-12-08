@@ -71,7 +71,7 @@ final class PostRecordStoryEffectsTests: XCTestCase {
 
     func test_aSceneThisClientCannotDecode_isMarkedUnreadable_notPlain() throws {
         let json = Data("""
-        {"id":"p1","author":"alice","authorId":"a1","content":"","timestamp":0,"likes":0,"isLiked":false,"comments":[],"commentCount":0,"isQuote":false,
+        {"id":"p1","author":"alice","authorId":"a1","content":"","timestamp":0,"likes":0,"isLiked":false,"comments":[],"commentCount":0,"isQuote":false,"media":[],
          "storyEffects":{"background":42}}
         """.utf8)
         let decoded = try JSONDecoder().decode(FeedPost.self, from: json)

@@ -31,5 +31,6 @@ public enum FeedDatabaseMigrations {
         FeedV5PostReachCountersMigration(),
         FeedV6PostAuthorRingMigration(),
         FeedV7PostStoryEffectsMigration(),
+        FeedV8PostRepostProvenanceMigration(),
     ]
 }

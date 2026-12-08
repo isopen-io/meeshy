@@ -16,6 +16,7 @@ import { withServedRepostCredits } from './repostCreditChips';
 import { withServedDerivedContent } from './storyContentComposition';
 import { negotiateWireStoryEffects, type WireReader } from './storyEffectsV3';
 import { withoutSeparatedCompanions } from './separatedCompanions';
+import { withCopyMarkers } from './copyMarker';
 import { servedPerson } from '../appearance/authorProfileDecor';
 import { withServedPostMedia } from './servedPostMedia';
 
@@ -154,6 +155,13 @@ export function withMentions<T extends { postMentions?: unknown; mentions?: unkn
   post: T,
   reader?: WireReader
 ): Omit<T, 'postMentions' | 'mentions'> & { mentions: PostReference[] } {
+  return servedWithMentions(withCopyMarkers(post), reader);
+}
+
+function servedWithMentions<T extends { postMentions?: unknown; mentions?: unknown }>(
+  post: T,
+  reader?: WireReader
+): Omit<T, 'postMentions' | 'mentions'> & { mentions: PostReference[] } {
   const { postMentions, mentions, ...rest } = withoutSeparatedCompanions(post, reader?.separatedUserIds, {
     /* Une diffusion n'est pas une charge SERVIE : `emitPostToAudience` y
        résout la séparation par lecteur, et il lui faut `snapshotAuthorId`
@@ -218,7 +226,7 @@ function withNestedRepostMentions<T>(post: T, reader?: WireReader): T {
     return nested === loaded ? post : { ...post, repostOf: nested };
   }
 
-  return { ...post, repostOf: withMentions(nested, reader) };
+  return { ...post, repostOf: servedWithMentions(nested, reader) };
 }
 
 type PersonRow = { readonly equippedAvatarRing?: string | null };
