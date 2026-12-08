@@ -17,6 +17,7 @@ import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { STICKER_SIZE_UNIT } from '@meeshy/shared/utils/sticker-size';
 import SIZE_VECTORS from '../../../../packages/shared/fixtures/sticker-size/sticker-size.vectors.json';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { catalogueFetch, catalogueFileFetch } from '@/test-support/sticker-catalogue-files';
 
@@ -63,13 +64,12 @@ const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
 describe('la bulle qui complète une moitié', () => {
   test('le côté d’un sticker et d’une fusion suit la loi de taille partagée, vecteurs compris (#22945)', async () => {
     globalThis.fetch = catalogueFetch;
-    const realWidth = window.innerWidth;
     const fusion = { templateId: 'cat.animes.duo-calin', title: 'Hug for two', language: 'en', authors: ['Alice', 'Bob'] as const };
     const replayed = SIZE_VECTORS.cases.filter(({ input }) => (input.gauge ?? 'medium') === 'medium' && input.conversationWidth > 0 && (input.unit ?? STICKER_SIZE_UNIT) > 0);
     expect(replayed.length).toBeGreaterThan(5);
-    try {
-      for (const { _label, input, expected } of replayed) {
-        Object.defineProperty(window, 'innerWidth', { configurable: true, value: input.conversationWidth });
+    for (const { _label, input, expected } of replayed) {
+      const giveWidthBack = stubGlobal(window, 'innerWidth', input.conversationWidth);
+      try {
         const unit = input.unit ?? STICKER_SIZE_UNIT;
         const host = input.fused
           ? await mounter.mount(<StickerArtwork sticker={{ templateId: 'cat.animes.duo-calin-b' }} picture={undefined} side={unit} interactive={false} fusion={fusion} />)
@@ -78,9 +78,9 @@ describe('la bulle qui complète une moitié', () => {
         for (let i = 0; i < 50 && host.querySelector(selector) === null; i += 1) await act(settle);
         expect({ _label, side: Number(host.querySelector(selector)?.getAttribute('width')) }).toEqual({ _label, side: expected });
         mounter.unmountAll();
+      } finally {
+        giveWidthBack();
       }
-    } finally {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: realWidth });
     }
   });
 
