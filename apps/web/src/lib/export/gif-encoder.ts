@@ -45,12 +45,28 @@ const level = (value: number, levels: number, threshold: number): number => {
   return Math.min(levels - 1, Math.max(0, Math.floor(scaled)));
 };
 
+/**
+ * L'INDEX TRANSPARENT (#22983) — une des quatre entrées libres après le cube.
+ * Un sticker garde son détourage : un pixel plus transparent que la moitié
+ * y tombe, et l'image se peint sur le fond de la conversation.
+ */
+export const GIF_TRANSPARENT_INDEX = 255;
+
+export type QuantizeOptions = {
+  /** Vrai : un pixel d'alpha inférieur à 128 prend `GIF_TRANSPARENT_INDEX`. */
+  readonly transparent?: boolean;
+};
+
 /** Les pixels RVBA d'une image, ramenés aux indices de la palette, tramés. */
-export function quantize(rgba: Uint8ClampedArray | Uint8Array, width: number, height: number): Uint8Array {
+export function quantize(rgba: Uint8ClampedArray | Uint8Array, width: number, height: number, { transparent = false }: QuantizeOptions = {}): Uint8Array {
   const indices = new Uint8Array(width * height);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const p = y * width + x;
+      if (transparent && (rgba[p * 4 + 3] ?? 0) < 128) {
+        indices[p] = GIF_TRANSPARENT_INDEX;
+        continue;
+      }
       const threshold = ((BAYER[(y % 4) * 4 + (x % 4)] ?? 0) + 0.5) / 16;
       const r = level(rgba[p * 4] ?? 0, LEVELS_R, threshold);
       const g = level(rgba[p * 4 + 1] ?? 0, LEVELS_G, threshold);
@@ -137,6 +153,12 @@ export type GifEncodeScheduling = {
   readonly pause?: () => Promise<void>;
   /** L'horloge qui mesure le budget, en millisecondes. */
   readonly now?: () => number;
+  /**
+   * Vrai : `GIF_TRANSPARENT_INDEX` est transparent, et chaque image efface la
+   * précédente (disposition 2) — sans quoi les images d'un sticker détouré
+   * s'empileraient.
+   */
+  readonly transparent?: boolean;
 };
 
 const LONG_TASK_BUDGET_MS = 50;
@@ -146,7 +168,7 @@ export async function encodeGif(
   width: number,
   height: number,
   frames: readonly GifFrame[],
-  { pause = yieldToMain, now = () => performance.now() }: GifEncodeScheduling = {},
+  { pause = yieldToMain, now = () => performance.now(), transparent = false }: GifEncodeScheduling = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
   let deadline = now() + LONG_TASK_BUDGET_MS;
   const sink = new ByteSink();
@@ -159,9 +181,9 @@ export async function encodeGif(
   sink.bytes(Array.from('NETSCAPE2.0', (c) => c.charCodeAt(0)));
   sink.push(0x03, 0x01, 0x00, 0x00, 0x00);
   for (const frame of frames) {
-    sink.push(0x21, 0xf9, 0x04, 0x00);
+    sink.push(0x21, 0xf9, 0x04, transparent ? 0x09 : 0x00);
     sink.word(Math.max(2, Math.round(frame.delayMs / 10)));
-    sink.push(0x00, 0x00);
+    sink.push(transparent ? GIF_TRANSPARENT_INDEX : 0x00, 0x00);
     sink.push(0x2c);
     sink.word(0);
     sink.word(0);
