@@ -107,6 +107,7 @@ import { createHash } from 'crypto';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
+import * as atRestFiles from '../../../services/attachments/atRest/atRestFiles';
 
 describe('MessagingService.handleMessage — un sticker du catalogue prouvé part dans une demande en attente (#23026)', () => {
   let service: MessagingService;
@@ -142,15 +143,19 @@ describe('MessagingService.handleMessage — un sticker du catalogue prouvé par
   let uploadRoot = '';
   const previousUploadPath = process.env.UPLOAD_PATH;
 
-  type PackItemRow = { key: string; sha256: string | null; pack: { slug: string; status: string } };
+  type PackItemRow = { key: string; sha256: string | null; sizeBytes: number; pack: { slug: string; status: string } };
   const catalogue = (rows: PackItemRow[]) => jest.fn(async (args: {
-    where: { sha256?: string; pack?: { is?: { status?: string } } };
+    where: { sizeBytes?: number; sha256?: { not: null }; pack?: { is?: { status?: string } } };
     select: unknown;
   }) => rows
-    .filter((row) => row.sha256 === args.where.sha256)
+    .filter((row) => args.where.sizeBytes === undefined || row.sizeBytes === args.where.sizeBytes)
+    .filter((row) => args.where.sha256?.not !== null || row.sha256 !== null)
     .filter((row) => args.where.pack?.is?.status === undefined || row.pack.status === args.where.pack.is.status)
-    .map((row) => ({ key: row.key, pack: { slug: row.pack.slug } })));
-  const PUBLISHED = [{ key: 'salut', sha256: PACK_SHA256, pack: { slug: 'exemple-meeshy', status: 'approved' } }];
+    .map((row) => ({ key: row.key, sha256: row.sha256, pack: { slug: row.pack.slug } })));
+  const PUBLISHED = [{ key: 'salut', sha256: PACK_SHA256, sizeBytes: PACK_BYTES.length, pack: { slug: 'exemple-meeshy', status: 'approved' } }];
+  const pieceRow = (overrides: Record<string, unknown> = {}) => ({
+    mimeType: 'image/png', filePath: STORED_PATH, fileSize: PACK_BYTES.length, isEncrypted: false, ...overrides
+  });
 
   const storeAttachment = (bytes: Buffer, relativePath = STORED_PATH) => {
     const absolute = path.join(uploadRoot, relativePath);
@@ -229,7 +234,7 @@ describe('MessagingService.handleMessage — un sticker du catalogue prouvé par
       },
       trackingLink: { updateMany: jest.fn() },
       messageAttachment: {
-        findMany: jest.fn().mockResolvedValue([{ mimeType: 'image/png', filePath: STORED_PATH, isEncrypted: false }]),
+        findMany: jest.fn().mockResolvedValue([pieceRow()]),
         // #19956 — `AttachmentService.associateAttachmentsToMessage` écrit ICI.
         // Le double l'omettait, et la liaison levait donc `TypeError` à CHAQUE
         // envoi de ces suites : le `catch` qui journalisait rendait l'envoi
@@ -279,7 +284,7 @@ describe('MessagingService.handleMessage — un sticker du catalogue prouvé par
   });
 
   it('une image quelconque DÉCLARÉE sticker est refusée', async () => {
-    storeAttachment(Buffer.from('une-photo-quelconque'));
+    storeAttachment(Buffer.from('une-photo-quelconque-de-meme-taille-que-lelement').subarray(0, PACK_BYTES.length));
 
     const response = await service.handleMessage(stickerRequest(), testParticipantId);
 
@@ -322,7 +327,7 @@ describe('MessagingService.handleMessage — un sticker du catalogue prouvé par
 
   it('une pièce dont le chemin sort de la racine des dépôts ne se lit pas', async () => {
     storeAttachment(PACK_BYTES);
-    mockPrisma.messageAttachment.findMany.mockResolvedValue([{ mimeType: 'image/png', filePath: '../../etc/passwd', isEncrypted: false }]);
+    mockPrisma.messageAttachment.findMany.mockResolvedValue([pieceRow({ filePath: '../../etc/passwd' })]);
 
     const response = await service.handleMessage(stickerRequest(), testParticipantId);
 
@@ -331,7 +336,7 @@ describe('MessagingService.handleMessage — un sticker du catalogue prouvé par
 
   it('une pièce CHIFFRÉE n’est pas prouvée, même à la bonne empreinte', async () => {
     storeAttachment(PACK_BYTES);
-    mockPrisma.messageAttachment.findMany.mockResolvedValue([{ mimeType: 'image/png', filePath: STORED_PATH, isEncrypted: true }]);
+    mockPrisma.messageAttachment.findMany.mockResolvedValue([pieceRow({ isEncrypted: true })]);
 
     const response = await service.handleMessage(stickerRequest(), testParticipantId);
 
@@ -361,12 +366,27 @@ describe('MessagingService.handleMessage — un sticker du catalogue prouvé par
 
   it('hors demande, images ouvertes, une image ordinaire part sans lecture du catalogue', async () => {
     mockPrisma.participant.findUnique.mockResolvedValue({ ...pendingRequester(), permissions: NEW_MEMBER_PERMISSIONS });
-    mockPrisma.messageAttachment.findMany.mockResolvedValue([{ mimeType: 'image/jpeg', filePath: 'x.jpg', isEncrypted: false }]);
+    mockPrisma.messageAttachment.findMany.mockResolvedValue([pieceRow({ mimeType: 'image/jpeg', filePath: 'x.jpg' })]);
 
     const response = await service.handleMessage(stickerRequest({ sticker: undefined }), testParticipantId);
 
     expect(response.success).toBe(true);
     expect(mockPrisma.stickerPackItem.findMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['une VIDÉO déclarée sticker', { mimeType: 'video/mp4', fileSize: 1_900_000_000 }],
+    ['une image au-delà du plafond des stickers gardés', { fileSize: 50 * 1024 * 1024 }],
+    ['une image dont aucun élément publié n’a la taille', { fileSize: PACK_BYTES.length + 1 }]
+  ])('%s n’est jamais LUE : refusée sans charger ses octets', async (_label, row) => {
+    storeAttachment(PACK_BYTES);
+    mockPrisma.messageAttachment.findMany.mockResolvedValue([pieceRow(row)]);
+    const reads = jest.spyOn(atRestFiles, 'readStoredFileBytes');
+
+    const response = await service.handleMessage(stickerRequest(), testParticipantId);
+
+    expect(refusalCode(response)).toBe('ATTACHMENT_RIGHT_NOT_PERMITTED');
+    expect(reads).not.toHaveBeenCalled();
   });
 
   it('dans une conversation chiffrée de bout en bout, le sticker prouvé reste refusé (E2EE inchangé)', async () => {

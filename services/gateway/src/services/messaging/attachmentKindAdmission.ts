@@ -22,6 +22,7 @@ import { createHash } from 'crypto';
 import path from 'path';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import {
+  CATALOG_STICKER_MIME_TYPES,
   CATALOG_STICKER_SEND_RIGHT,
   catalogPackItemTemplateId,
   isCatalogStickerProven,
@@ -32,6 +33,7 @@ import {
   type GuestAttachmentKind,
 } from '@meeshy/shared/types/guest-attachment-kinds';
 import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
+import { STICKER_LIMITS } from '@meeshy/shared/types/sticker-definition';
 import { guestAttachmentKindsOf } from '../attachments/ContentSignature';
 import { attachmentSendRightForMimeType, type ParticipantRightsOverride } from '../participantRights';
 import { readStoredFileBytes } from '../attachments/atRest/atRestFiles';
@@ -124,6 +126,12 @@ const sha256Of = (bytes: Buffer): string => createHash('sha256').update(bytes).d
  * (`isCatalogStickerProven`, `@meeshy/shared`). Le descripteur seul ne prouve
  * rien. Tout ce qui ne se lit pas — ligne absente, pièce chiffrée, octets
  * illisibles — n'est pas prouvé : la pièce garde le droit de son type.
+ *
+ * Rien n'est LU avant que la ligne puisse être un élément : type d'image de
+ * sticker, taille sous le plafond des stickers gardés, et au moins un élément
+ * publié de la MÊME taille (`sizeBytes`). Sans ces trois bornes, une vidéo de
+ * plusieurs gigaoctets déclarée sticker serait chargée en mémoire à chaque
+ * envoi refusé, et la pièce non rattachée resterait réutilisable.
  */
 export async function proveCatalogSticker(
   prisma: Pick<PrismaClient, 'messageAttachment' | 'stickerPackItem'>,
@@ -141,19 +149,25 @@ export async function proveCatalogSticker(
 
   const attachments = await prisma.messageAttachment.findMany({
     where: { id: { in: [...attachmentIds] } },
-    select: { mimeType: true, filePath: true, isEncrypted: true },
+    select: { mimeType: true, filePath: true, fileSize: true, isEncrypted: true },
   });
   const [attachment] = attachments;
   if (attachments.length !== 1 || !attachment || attachment.isEncrypted) return false;
+  if (!CATALOG_STICKER_MIME_TYPES.includes(attachment.mimeType)) return false;
+  if (!(attachment.fileSize > 0 && attachment.fileSize <= STICKER_LIMITS.maxBytes)) return false;
+
+  const candidates = await prisma.stickerPackItem.findMany({
+    where: { sizeBytes: attachment.fileSize, sha256: { not: null }, pack: { is: { status: 'approved' } } },
+    select: { key: true, sha256: true, pack: { select: { slug: true } } },
+  });
+  if (candidates.length === 0) return false;
   const bytes = await (params.readBytes ?? readUploadedAttachmentBytes)(attachment.filePath);
-  if (!bytes) return false;
+  if (!bytes || bytes.length > STICKER_LIMITS.maxBytes) return false;
   const sha256 = sha256Of(bytes);
 
-  const items = await prisma.stickerPackItem.findMany({
-    where: { sha256, pack: { is: { status: 'approved' } } },
-    select: { key: true, pack: { select: { slug: true } } },
-  });
-  const templateIds = items.map((item) => catalogPackItemTemplateId({ packSlug: item.pack.slug, itemKey: item.key }));
+  const templateIds = candidates
+    .filter((item) => item.sha256?.toLowerCase() === sha256)
+    .map((item) => catalogPackItemTemplateId({ packSlug: item.pack.slug, itemKey: item.key }));
   return isCatalogStickerProven({
     sticker,
     pieces: [{ mimeType: attachment.mimeType, sha256 }],

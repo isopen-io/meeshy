@@ -19,8 +19,10 @@
  * Ce qui n'est PAS prouvable, et reste donc une image :
  * - un descripteur à TEXTES libres (`slots`) : l'image porte un texte que
  *   l'empreinte du catalogue ne connaît pas ;
- * - un sticker de bibliothèque personnelle (`stickerId`) : il est fait d'une
- *   image quelconque de l'utilisateur, ce n'est pas le catalogue ;
+ * - un sticker de bibliothèque personnelle (`stickerId` sans gabarit) : il est
+ *   fait d'une image quelconque de l'utilisateur, ce n'est pas le catalogue. Un
+ *   `stickerId` posé À CÔTÉ d'un gabarit prouvé ne change rien : le rendu reste
+ *   la pièce jointe, et c'est elle qui est prouvée ;
  * - toute image RE-ENCODÉE ou DESSINÉE par le client (emoji, gabarit, Mee) :
  *   ses octets ne sont ceux d'aucun élément gardé ;
  * - une pièce recopiée par un transfert ou une diffusion, ou accompagnée
