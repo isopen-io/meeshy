@@ -8,7 +8,7 @@ import { translateStickerPacks } from '@/lib/i18n-sticker-packs-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { meeStickerOfTemplate } from '@/lib/mee/catalog';
 import { renderMeeSticker } from '@/lib/mee/render';
-import { CATALOGUE_PACKS, catalogueLanguageOf, catalogueMessageSticker, stickerCatalogue } from '@/lib/stickers/catalogue';
+import { CATALOGUE_PACKS, catalogueEntryOfTemplate, catalogueLanguageOf, catalogueMessageSticker, stickerCatalogue } from '@/lib/stickers/catalogue';
 import { stickerFileOfTemplate, type CatalogueFileDeps } from '@/lib/stickers/catalogue-file';
 
 /**
@@ -27,6 +27,7 @@ import { stickerFileOfTemplate, type CatalogueFileDeps } from '@/lib/stickers/ca
 export type CataloguePicked = { readonly file: File; readonly sticker: MessageSticker };
 
 const PAGE = 48;
+const NONE_COMPLETING: readonly string[] = [];
 const ALL = 'all' as const;
 
 type Filter = { readonly pack: string; readonly mood: StickerMood | typeof ALL };
@@ -46,10 +47,13 @@ export function CatalogueStickerPanel({
   onPick,
   loadIndex = stickerCatalogue,
   fileDeps,
+  completing = NONE_COMPLETING,
 }: {
   readonly language: InterfaceLanguage;
   /** Le texte en cours dans le composeur : il appelle ses stickers. */
   readonly draft?: string;
+  /** Les stickers qui complètent une moitié laissée ouverte dans le fil (#22853) : proposés AVANT tout le reste. */
+  readonly completing?: readonly string[];
   readonly onPick: (picked: CataloguePicked) => void;
   readonly loadIndex?: (language: string) => Promise<StickerSearchIndex>;
   readonly fileDeps?: CatalogueFileDeps;
@@ -79,6 +83,14 @@ export function CatalogueStickerPanel({
   const doc = index?.docs.find((candidate) => candidate.lang === catalogueLanguageOf(language)) ?? index?.docs[0];
   const titleOf = (entry: StickerCatalogueEntry): string => doc?.titles[entry.id] ?? entry.t;
 
+  const halves = useMemo(
+    (): readonly StickerCatalogueEntry[] =>
+      index === null ? [] : completing.flatMap((templateId) => {
+        const entry = catalogueEntryOfTemplate(index, templateId);
+        return entry === undefined ? [] : [entry];
+      }),
+    [index, completing],
+  );
   const suggested = useMemo(() => (index === null || draft.trim() === '' ? [] : suggestStickers(index, draft, { limit: 8 })), [index, draft]);
   const listed = useMemo((): readonly StickerCatalogueEntry[] => {
     if (index === null) return [];
@@ -152,6 +164,15 @@ export function CatalogueStickerPanel({
       <p className="text-caption" role="status" aria-live="polite" style={{ color: unavailable ? 'var(--ios-error)' : 'var(--color-ios-ink-3)' }}>
         {unavailable ? t('stickerPacks.catalogue.unavailable') : ''}
       </p>
+
+      {halves.length > 0 && query.trim() === '' ? (
+        <section data-catalogue-completing className="flex flex-col gap-2">
+          <h3 className="text-caption font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+            {t('stickerPacks.catalogue.complete')}
+          </h3>
+          {grid(halves, 'complete')}
+        </section>
+      ) : null}
 
       {suggested.length > 0 && query.trim() === '' ? (
         <section data-catalogue-suggested className="flex flex-col gap-2">

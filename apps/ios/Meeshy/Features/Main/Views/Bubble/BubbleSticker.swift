@@ -15,9 +15,11 @@ import MeeshyUI
 ///
 /// 1. le GABARIT, quand `StickerTemplateRenderer` sait le dessiner : un rendu
 ///    vectoriel natif à l'échelle de l'écran, net et animable ;
-/// 2. sinon le PNG que l'expéditeur a joint — le repli d'un gabarit inconnu
+/// 2. sinon, pour un sticker du CATALOGUE (`cat.…`), le PNG joint puis son
+///    film dès qu'il est sur l'appareil ;
+/// 3. sinon le PNG que l'expéditeur a joint — le repli d'un gabarit inconnu
 ///    de ce binaire (publié par une version plus récente) ;
-/// 3. sinon l'emoji, en grand — à la taille d'un emoji libre.
+/// 4. sinon l'emoji, en grand — à la taille d'un emoji libre.
 ///
 /// ## Le mouvement
 ///
@@ -62,6 +64,10 @@ struct BubbleSticker: View, Equatable {
         /// Un Instant (#9069) : son film, et le texte saisi redessiné dessus.
         case meeInstant(id: String)
         case template(id: String)
+        /// Un sticker du catalogue Meeshy (`cat.<dossier>.<nom>`, #22856) :
+        /// l'image jointe, puis son film quand il est sur l'appareil. Sans
+        /// image jointe, l'emoji de repli tient la place en attendant.
+        case catalogue(templateId: String, picture: BubbleContent.Sticker.Picture?)
         case picture(BubbleContent.Sticker.Picture)
         case emoji(String)
 
@@ -78,16 +84,25 @@ struct BubbleSticker: View, Equatable {
             if let id = sticker.templateId, !id.isEmpty, registryKnows(id) {
                 return .template(id: id)
             }
+            if let id = sticker.templateId, StickerCatalogueTemplate(templateId: id) != nil {
+                return .catalogue(templateId: id, picture: usablePicture(of: sticker))
+            }
             // Un sticker EMOJI (sans gabarit) se rend en glyphe natif, jamais
             // par son PNG : le glyphe est net à toute échelle et suit Dynamic
             // Type ; le PNG n'est que le repli des clients qui ne dessinent pas.
             if sticker.templateId == nil, let emoji = sticker.emoji, !emoji.isEmpty {
                 return .emoji(emoji)
             }
-            if let picture = sticker.picture, !picture.fileUrl.isEmpty {
+            if let picture = usablePicture(of: sticker) {
                 return .picture(picture)
             }
             return .emoji(fallbackEmoji(for: sticker))
+        }
+
+        /// Le PNG joint, s'il a une adresse : une image sans adresse ne se charge pas.
+        static func usablePicture(of sticker: BubbleContent.Sticker) -> BubbleContent.Sticker.Picture? {
+            guard let picture = sticker.picture, !picture.fileUrl.isEmpty else { return nil }
+            return picture
         }
 
         /// L'emoji servi quand ni le gabarit ni le PNG ne peuvent l'être : celui

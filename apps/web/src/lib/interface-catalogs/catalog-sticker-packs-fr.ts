@@ -105,6 +105,7 @@ const frStickerPacks = {
   'stickerPacks.catalogue.retry': 'Réessayer',
   'stickerPacks.catalogue.unavailable': 'Ce sticker n’a pas pu être préparé — réessayez',
   'stickerPacks.catalogue.suggested': 'Pour votre message',
+  'stickerPacks.catalogue.complete': 'À compléter, à deux',
   'stickerPacks.catalogue.packs': 'Séries',
   'stickerPacks.catalogue.moods': 'Humeurs',
   'stickerPacks.catalogue.all': 'Tout',

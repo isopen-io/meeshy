@@ -9,6 +9,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { isMeeTemplate } from '@/lib/mee/template';
 import { catalogueAssetOfTemplate } from '@/lib/stickers/catalogue';
+import type { StickerFusionView } from '@/lib/stickers/sticker-duos';
 import { coqueCourante } from '@/lib/native-shell';
 import {
   STICKER_EMOJI_GLYPH_SIZE,
@@ -50,6 +51,8 @@ import { QuoteRail } from './message-blocks';
 /** Le catalogue de Mee et Meo n'est chargé qu'au premier sticker qui le demande (#9034). */
 const MeeBubbleSticker = lazy(() => import('./mee-sticker-bubble'));
 
+const StickerFusion = lazy(() => import('./sticker-fusion'));
+
 const StickerSheet = lazy(() => import('./sticker-sheet').then((m) => ({ default: m.StickerSheet })));
 
 /** Un appui plus long que ceci est l'appui long du MENU du message, pas un toucher. */
@@ -67,6 +70,7 @@ export function StickerArtwork({
   side,
   interactive = true,
   senderName,
+  fusion,
 }: {
   readonly sticker: MessageSticker;
   readonly picture: Pick<Attachment, 'fileUrl'> | undefined;
@@ -74,10 +78,21 @@ export function StickerArtwork({
   readonly interactive?: boolean;
   /** L'expéditeur, nommé sur la fiche (#10703). */
   readonly senderName?: string | undefined;
+  /** Le sticker complète une moitié : il montre leur FUSION (#22853). */
+  readonly fusion?: StickerFusionView | undefined;
 }) {
-  const art = <StickerArt sticker={sticker} picture={picture} side={side} />;
+  const half = <StickerArt sticker={sticker} picture={picture} side={side} />;
+  const art =
+    fusion === undefined ? (
+      half
+    ) : (
+      <Suspense fallback={half}>
+        <StickerFusion view={fusion} side={side} fallback={half} />
+      </Suspense>
+    );
+  const shown = fusion === undefined ? sticker : { templateId: fusion.templateId };
   return interactive ? (
-    <StickerTouch sticker={sticker} picture={picture} senderName={senderName}>
+    <StickerTouch sticker={shown} picture={picture} senderName={senderName}>
       {art}
     </StickerTouch>
   ) : (

@@ -56,7 +56,30 @@ describe('parsePathData — un tracé SVG devient des sous-tracés de Bézier Lo
     expect(shapes[0]?.closed).toBe(false);
   });
 
+  test('une cubique lissée (S) reprend la poignée précédente en miroir', () => {
+    const [shape] = parsePathData('M0 0 C0 10 10 10 10 0 S20 -10 20 0');
+    expect(shape?.vertices).toEqual([[0, 0], [10, 0], [20, 0]]);
+    near(shape?.outTangents[1] ?? [], [0, -10]);
+    near(shape?.inTangents[2] ?? [], [0, -10]);
+  });
+
+  test('une cubique lissée sans cubique avant elle part du point courant', () => {
+    const [shape] = parsePathData('M0 0 L10 0 S20 -10 20 0');
+    near(shape?.outTangents[1] ?? [], [0, 0]);
+    near(shape?.inTangents[2] ?? [], [0, -10]);
+  });
+
+  test('une quadratique lissée (T) prolonge le point de contrôle précédent, en relatif comme en absolu', () => {
+    const [absolute] = parsePathData('M0 0 Q6 6 12 0 T24 0');
+    const [relative] = parsePathData('M0 0 q6 6 12 0 t12 0');
+    expect(absolute?.vertices).toEqual([[0, 0], [12, 0], [24, 0]]);
+    near(absolute?.outTangents[1] ?? [], [4, -4]);
+    near(absolute?.inTangents[2] ?? [], [-4, -4]);
+    expect(relative?.vertices).toEqual(absolute?.vertices ?? []);
+    near(relative?.outTangents[1] ?? [], [4, -4]);
+  });
+
   test('une commande inconnue est refusée, jamais ignorée en silence', () => {
-    expect(() => parsePathData('M0 0 S1 1 2 2')).toThrow(/S/);
+    expect(() => parsePathData('M0 0 X1 1 2 2')).toThrow(/X/);
   });
 });

@@ -73,6 +73,10 @@ on:
       # Le logo de cercle d'une story exportée (#13997) : RelationExportBadgeVectorTests
       # rejoue ces vecteurs, partagés avec la loi TypeScript et le miroir Kotlin.
       - 'packages/shared/fixtures/relation-export-badge.vectors.json'
+      # La loi d'appariement des stickers à deux (#22857) : StickerPairingVectorTests rejoue ces
+      # vecteurs, partagés avec la loi TypeScript — une PR TypeScript seule doit rejouer le miroir Swift.
+      - 'packages/shared/fixtures/sticker-pairing/**'
+      - 'packages/shared/utils/sticker-pairing.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'
@@ -148,6 +152,10 @@ on:
       # Le logo de cercle d'une story exportée (#13997) : RelationExportBadgeVectorTests
       # rejoue ces vecteurs, partagés avec la loi TypeScript et le miroir Kotlin.
       - 'packages/shared/fixtures/relation-export-badge.vectors.json'
+      # La loi d'appariement des stickers à deux (#22857) : StickerPairingVectorTests rejoue ces
+      # vecteurs, partagés avec la loi TypeScript — une PR TypeScript seule doit rejouer le miroir Swift.
+      - 'packages/shared/fixtures/sticker-pairing/**'
+      - 'packages/shared/utils/sticker-pairing.ts'
       # L'échelle d'une image clé multiplie celle de l'objet (#14316) : StoryKeyframeScaleVectorTests
       # rejoue ces vecteurs, partagés avec le web et Android.
       - 'packages/shared/fixtures/keyframe-scale.vectors.json'

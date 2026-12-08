@@ -15,6 +15,14 @@
  * mouvement. L'ombre est l'effet « Drop Shadow » de cette couche, que
  * lottie-ios rend en Core Animation. Une forme presque transparente (l'ombre
  * au sol) reste hors de la découpe, comme sur le web.
+ *
+ * LE CATALOGUE (#22855) ajoute ce que ses SVG autonomes emploient et que le
+ * moteur Mee n'employait pas : la peinture MESURÉE à chaque image (largeur et
+ * couleur du trait, couleur du fond), le trait qui se trace (`stroke-dashoffset`
+ * animé, rendu par un « Trim Paths »), `paint-order`, l'image de repos mise en
+ * tête du film (`poster: 'rest'`), et l'entrée jouée une fois avant la boucle
+ * (`loopFrom`). Ce qui ne s'exporte pas (découpe par `clip-path`, masque,
+ * filtre de texture) est RENDU dans `lossy` : le témoin de parité tranche.
  */
 import { parsePathData } from './geometry';
 import { animatedValue, decomposeAffine, unwrapDegrees, type Affine, type AnimatedValue } from './keyframes';
@@ -25,6 +33,8 @@ export type DieCut = {
   readonly outline: number;
   readonly minCutOpacity: number;
   readonly shadow: { readonly opacity: number; readonly distance: number; readonly softness: number };
+  /** Le seuil du filtre (`feFuncA`) qui fait apparaître la découpe d'une pièce translucide ; celui des Mee par défaut. */
+  readonly threshold?: { readonly slope: number; readonly intercept: number };
 };
 
 export type ExportOptions = {
@@ -33,11 +43,28 @@ export type ExportOptions = {
   readonly scene: string;
   readonly box: { readonly x: number; readonly y: number; readonly size: number };
   readonly dieCut: DieCut | null;
+  /** L'instant du document, en millisecondes, où le film commence (les départs décalés d'une boucle sont passés). */
+  readonly startMs?: number;
+  /** L'image où la boucle commence : `[0, loopFrom)` est une entrée jouée une fois. */
+  readonly loopFrom?: number;
+  /** `rest` : la boucle est tournée pour que sa PREMIÈRE image soit la pose de repos du dessin (celle de « Réduire les animations »). */
+  readonly poster?: 'first' | 'rest';
+  readonly name?: string;
+};
+
+export type ExportResult = {
+  readonly animation: unknown;
+  readonly unsupported: readonly string[];
+  readonly lossy: readonly string[];
+  /** L'instant du document que montre chaque image du film : le témoin de parité y pose le SVG. */
+  readonly times: readonly number[];
 };
 
 type Item = { readonly ty: string } & { readonly [key: string]: unknown };
 type Mode = 'art' | 'cut';
-type Sample = { readonly matrix: Affine[]; readonly opacity: number[]; readonly scale: number[] };
+type Sample = { matrix: Affine[]; opacity: number[]; scale: number[] };
+type Rgba = { readonly color: readonly [number, number, number]; readonly alpha: number };
+type Paint = { width: number[]; offset: number[]; stroke: (Rgba | null)[]; fill: (Rgba | null)[] };
 
 const SHAPES = new Set(['path', 'circle', 'ellipse', 'rect']);
 const r2 = (value: number): number => Math.round(value * 100) / 100 + 0;
@@ -48,7 +75,7 @@ const attr = (el: Element, name: string, fallback = 0): number => {
   return value === null ? fallback : parseFloat(value);
 };
 
-const rgb = (css: string): { readonly color: readonly [number, number, number]; readonly alpha: number } | null => {
+const rgb = (css: string): Rgba | null => {
   const match = css.match(/rgba?\(([^)]+)\)/);
   if (match === null) return null;
   const parts = (match[1] as string).split(/[\s,/]+/).filter(Boolean).map(Number);
@@ -60,19 +87,35 @@ const fraction = (value: string | null, fallback: number): number => {
   return value.endsWith('%') ? parseFloat(value) / 100 : parseFloat(value);
 };
 
-const dashes = (css: string): readonly Item[] | null => {
-  if (css === '' || css === 'none') return null;
-  const lengths = css.split(/[\s,]+/).map(parseFloat);
-  return [...lengths.map((v, i) => ({ ty: 'dash', n: i % 2 === 0 ? 'd' : 'g', nm: i % 2 === 0 ? 'dash' : 'gap', v: fixed(v) })), { ty: 'dash', n: 'o', nm: 'offset', v: fixed(0) }];
+const dashLengths = (css: string): readonly number[] | null => (css === '' || css === 'none' ? null : css.split(/[\s,]+/).map(parseFloat));
+
+/** Chaque tiret porte un nom UNIQUE (`dash`, `gap`, `dash 2`…) : lottie-web en fait une propriété, et deux `dash` l'arrêtent sans rien dessiner. */
+const dashName = (index: number): string => `${index % 2 === 0 ? 'dash' : 'gap'}${index < 2 ? '' : ` ${Math.floor(index / 2) + 1}`}`;
+
+const dashes = (lengths: readonly number[], unit: number, offset: AnimatedValue): readonly Item[] => [
+  ...lengths.map((v, i) => ({ ty: 'dash', n: i % 2 === 0 ? 'd' : 'g', nm: dashName(i), v: fixed(r2(v * unit)) })),
+  { ty: 'dash', n: 'o', nm: 'offset', v: offset },
+];
+
+const rotated = <T,>(values: readonly T[], by: number): T[] => [...values.slice(by), ...values.slice(0, by)];
+
+/** Quatre quarts de Bézier depuis le point de DROITE, dans le sens horaire : le départ d'un cercle SVG, dont dépend un tireté. */
+const ellipsePath = (cx: number, cy: number, rx: number, ry: number): Item => {
+  const k = 0.5522847498;
+  const v = [[cx + rx, cy], [cx, cy + ry], [cx - rx, cy], [cx, cy - ry]];
+  const o = [[0, k * ry], [-k * rx, 0], [0, -k * ry], [k * rx, 0]];
+  const i = [[0, -k * ry], [k * rx, 0], [0, k * ry], [-k * rx, 0]];
+  return { ty: 'sh', ks: { a: 0, k: { c: true, v: v.map((p) => p.map(r2)), i: i.map((p) => p.map(r2)), o: o.map((p) => p.map(r2)) } } };
 };
 
 const capOf = (css: string): number => (css === 'round' ? 2 : css === 'square' ? 3 : 1);
 const joinOf = (css: string): number => (css === 'round' ? 2 : css === 'bevel' ? 3 : 1);
 
-export function exportSticker(o: ExportOptions): { readonly animation: unknown; readonly unsupported: readonly string[] } {
+export function exportSticker(o: ExportOptions): ExportResult {
   const root = document.querySelector(o.scene);
   if (!(root instanceof SVGGraphicsElement)) throw new Error(`aucune scène « ${o.scene} » dans la page`);
   const unsupported: string[] = [];
+  const lossy = new Set<string>();
 
   const visible = (el: Element): boolean => {
     const style = getComputedStyle(el);
@@ -83,15 +126,21 @@ export function exportSticker(o: ExportOptions): { readonly animation: unknown; 
     for (const child of Array.from(parent.children)) {
       const tag = child.tagName.toLowerCase();
       if (!(child instanceof SVGGraphicsElement) || !visible(child)) continue;
+      const style = getComputedStyle(child);
+      if (style.clipPath !== 'none') lossy.add('clip-path');
+      if (child.hasAttribute('mask')) lossy.add('mask');
+      if (style.filter !== 'none') lossy.add('filter');
+      if (style.mixBlendMode !== 'normal') lossy.add('mix-blend-mode');
       if (tag === 'g') {
         nodes.push(child);
         walk(child);
       } else if (SHAPES.has(tag)) nodes.push(child);
-      else if (tag !== 'defs' && tag !== 'style' && tag !== 'title') unsupported.push(tag);
+      else if (tag !== 'defs' && tag !== 'style' && tag !== 'title' && tag !== 'metadata' && tag !== 'clippath' && tag !== 'mask') unsupported.push(tag);
     }
   };
   walk(root);
   const known = new Set<Element>(nodes);
+  const shapes = nodes.filter((n) => n.tagName.toLowerCase() !== 'g');
 
   const local = (el: SVGGraphicsElement): DOMMatrix => {
     const style = getComputedStyle(el);
@@ -103,6 +152,7 @@ export function exportSticker(o: ExportOptions): { readonly animation: unknown; 
     return new DOMMatrix().translate(cx, cy).multiply(new DOMMatrix(style.transform)).translate(-cx, -cy);
   };
 
+  const rest = o.poster === 'rest' && (o.loopFrom ?? 0) === 0 ? restPose(nodes, local) : null;
   const animations = document.getAnimations();
   const seek = (ms: number) =>
     animations.forEach((animation) => {
@@ -112,25 +162,50 @@ export function exportSticker(o: ExportOptions): { readonly animation: unknown; 
   const rootMatrix = root.getCTM() ?? new DOMMatrix();
   const rootDet = Math.abs(rootMatrix.a * rootMatrix.d - rootMatrix.b * rootMatrix.c) || 1;
   const samples = new Map<Element, Sample>(nodes.map((n) => [n, { matrix: [], opacity: [], scale: [] }]));
-  for (let frame = 0; frame < o.frames; frame += 1) {
-    seek((frame * 1000) / o.fps);
+  const painted = new Map<Element, Paint>(shapes.map((n) => [n, { width: [], offset: [], stroke: [], fill: [] }]));
+  const clock = Array.from({ length: o.frames }, (_, frame) => (o.startMs ?? 0) + (frame * 1000) / o.fps);
+  for (const ms of clock) {
+    seek(ms);
     for (const n of nodes) {
       const s = samples.get(n) as Sample;
+      const style = getComputedStyle(n);
       const m = local(n);
       const ctm = n.getCTM() ?? new DOMMatrix();
       s.matrix.push([m.a, m.b, m.c, m.d, m.e, m.f]);
-      s.opacity.push(parseFloat(getComputedStyle(n).opacity));
+      s.opacity.push(parseFloat(style.opacity));
       s.scale.push(Math.sqrt(Math.abs(ctm.a * ctm.d - ctm.b * ctm.c) / rootDet));
+      const paint = painted.get(n);
+      if (paint === undefined) continue;
+      paint.width.push(parseFloat(style.strokeWidth) || 0);
+      paint.offset.push(parseFloat(style.strokeDashoffset) || 0);
+      paint.stroke.push(rgb(style.stroke));
+      paint.fill.push(rgb(style.fill));
     }
   }
-  seek(0);
+  const turn = rest === null ? 0 : restFrame(nodes.map((n) => samples.get(n) as Sample), rest);
+  if (turn > 0) {
+    samples.forEach((s) => {
+      s.matrix = rotated(s.matrix, turn);
+      s.opacity = rotated(s.opacity, turn);
+      s.scale = rotated(s.scale, turn);
+    });
+    painted.forEach((p) => {
+      p.width = rotated(p.width, turn);
+      p.offset = rotated(p.offset, turn);
+      p.stroke = rotated(p.stroke, turn);
+      p.fill = rotated(p.fill, turn);
+    });
+  }
+  const times = rotated(clock, turn);
+  seek(times[0] ?? 0);
 
-  const loop = { loopFrames: o.frames };
+  const loop = { loopFrames: o.frames, ...(o.loopFrom === undefined ? {} : { loopFrom: o.loopFrom }) };
   const transform = (el: Element, mode: Mode): Item => {
     const s = samples.get(el) as Sample;
     const parts = s.matrix.map(decomposeAffine);
     const rotation = unwrapDegrees(parts.map((p) => p.rotation));
-    const cutOpacity = (value: number) => Math.min(1, Math.max(0, 5 * value - 0.9));
+    const threshold = o.dieCut?.threshold ?? { slope: 5, intercept: -0.9 };
+    const cutOpacity = (value: number) => Math.min(1, Math.max(0, threshold.slope * value + threshold.intercept));
     return {
       ty: 'tr',
       a: fixed([0, 0]),
@@ -138,18 +213,22 @@ export function exportSticker(o: ExportOptions): { readonly animation: unknown; 
       s: animatedValue(parts.map((p) => p.scale), { epsilon: 0.4, ...loop }),
       r: animatedValue(rotation.map((r) => [r]), { epsilon: 0.25, ...loop }),
       o: animatedValue(s.opacity.map((v) => [(mode === 'cut' ? cutOpacity(v) : v) * 100]), { epsilon: 1, ...loop }),
-      sk: fixed(0),
+      sk: animatedValue(parts.map((p) => [p.skew]), { epsilon: 0.25, ...loop }),
       sa: fixed(0),
     };
   };
 
-  const geometry = (el: Element): readonly Item[] => {
+  const geometry = (el: Element, dashed: boolean): readonly Item[] => {
     const tag = el.tagName.toLowerCase();
     if (tag === 'circle') {
       const r = attr(el, 'r');
+      if (dashed) return [ellipsePath(attr(el, 'cx'), attr(el, 'cy'), r, r)];
       return [{ ty: 'el', p: fixed([r2(attr(el, 'cx')), r2(attr(el, 'cy'))]), s: fixed([r2(2 * r), r2(2 * r)]) }];
     }
-    if (tag === 'ellipse') return [{ ty: 'el', p: fixed([r2(attr(el, 'cx')), r2(attr(el, 'cy'))]), s: fixed([r2(2 * attr(el, 'rx')), r2(2 * attr(el, 'ry'))]) }];
+    if (tag === 'ellipse') {
+      if (dashed) return [ellipsePath(attr(el, 'cx'), attr(el, 'cy'), attr(el, 'rx'), attr(el, 'ry'))];
+      return [{ ty: 'el', p: fixed([r2(attr(el, 'cx')), r2(attr(el, 'cy'))]), s: fixed([r2(2 * attr(el, 'rx')), r2(2 * attr(el, 'ry'))]) }];
+    }
     if (tag === 'rect') {
       const w = attr(el, 'width');
       const h = attr(el, 'height');
@@ -186,48 +265,102 @@ export function exportSticker(o: ExportOptions): { readonly animation: unknown; 
     return value;
   };
 
-  const paints = (el: SVGGraphicsElement, mode: Mode): readonly Item[] => {
+  /**
+   * Le tireté d'une forme, lu à la première image du film. Un trait qui se
+   * TRACE — un seul tiret aussi long que le tracé, dont le décalage est animé —
+   * devient un « Trim Paths » : c'est l'outil que Lottie a pour cela, et celui
+   * que lottie-ios rend sans quitter Core Animation.
+   */
+  const dashOf = (el: SVGGraphicsElement, stroked: boolean): { readonly trim: Item | null; readonly pattern: readonly Item[] | null } => {
+    const lengths = stroked ? dashLengths(getComputedStyle(el).strokeDasharray) : null;
+    if (lengths === null || !(el instanceof SVGGeometryElement)) return { trim: null, pattern: null };
+    const paint = painted.get(el) as Paint;
+    const total = el.getTotalLength();
+    const authored = parseFloat(el.getAttribute('pathLength') ?? '') || total;
+    const unit = authored > 0 ? total / authored : 1;
+    const moving = paint.offset.some((value) => Math.abs(value - (paint.offset[0] as number)) > 0.01);
+    const drawn = lengths.length >= 2 && (lengths[0] as number) >= authored * 0.999 && (lengths[1] as number) >= authored * 0.999;
+    if (drawn && authored > 0) {
+      const clamp = (value: number) => Math.min(100, Math.max(0, value * 100));
+      const single = el.tagName.toLowerCase() !== 'path' || parsePathData(el.getAttribute('d') ?? '').length <= 1;
+      return {
+        trim: {
+          ty: 'tm',
+          s: animatedValue(paint.offset.map((value) => [clamp(-value / authored)]), { epsilon: 0.2, ...loop }),
+          e: animatedValue(paint.offset.map((value) => [clamp(1 - value / authored)]), { epsilon: 0.2, ...loop }),
+          o: fixed(0),
+          m: single ? 1 : 2,
+        },
+        pattern: null,
+      };
+    }
+    const offset = moving ? animatedValue(paint.offset.map((value) => [value * unit]), { epsilon: 0.1, ...loop }) : fixed(r2((paint.offset[0] as number) * unit));
+    return { trim: null, pattern: dashes(lengths, unit, offset) };
+  };
+
+  const colour = (values: readonly (Rgba | null)[], fallback: Rgba): AnimatedValue =>
+    animatedValue(values.map((value) => [...(value ?? fallback).color, 1]), { epsilon: 0.006, digits: 3, ...loop });
+
+  const strokePaint = (el: SVGGraphicsElement, mode: Mode, pattern: readonly Item[] | null): Item | null => {
     const style = getComputedStyle(el);
-    const width = parseFloat(style.strokeWidth) || 0;
-    const stroked = style.stroke !== 'none' && width > 0;
-    const filled = style.fill !== 'none';
-    const pattern = stroked ? dashes(style.strokeDasharray) : null;
+    const paint = painted.get(el) as Paint;
+    const width = animatedValue(paint.width.map((value) => [value]), { epsilon: 0.05, ...loop });
+    const stroked = style.stroke !== 'none' && paint.width.some((value) => value > 0);
+    const dash = pattern === null ? {} : { d: pattern };
     if (mode === 'cut' && o.dieCut !== null) {
       const cutOf = o.dieCut;
       const scale = (samples.get(el) as Sample).scale;
-      const cut: Item = {
-        ty: 'st',
-        c: fixed([...cutOf.paper, 1]),
-        o: fixed(100),
-        w: animatedValue(scale.map((k) => [(stroked ? width : 0) + (2 * cutOf.outline) / Math.max(k, 0.05)]), { epsilon: 0.15, ...loop }),
-        lc: 2,
-        lj: 2,
-        ml: 4,
-        ...(pattern === null ? {} : { d: pattern }),
-      };
-      return filled ? [cut, { ty: 'fl', c: fixed([...cutOf.paper, 1]), o: fixed(100), r: 1 }] : [cut];
+      const grown = scale.map((k, index) => [(stroked ? (paint.width[index] as number) : 0) + (2 * cutOf.outline) / Math.max(k, 0.05)]);
+      return { ty: 'st', c: fixed([...cutOf.paper, 1]), o: fixed(100), w: animatedValue(grown, { epsilon: 0.15, ...loop }), lc: 2, lj: 2, ml: 4, ...dash };
     }
-    const out: Item[] = [];
-    if (stroked) {
-      const opacity = parseFloat(style.strokeOpacity);
-      const common = { w: fixed(r2(width)), lc: capOf(style.strokeLinecap), lj: joinOf(style.strokeLinejoin), ml: 4, ...(pattern === null ? {} : { d: pattern }) };
-      const solid = rgb(style.stroke);
-      if (style.stroke.startsWith('url')) out.push({ ...gradient(el, style.stroke, 'gs', opacity), ...common });
-      else if (solid !== null) out.push({ ty: 'st', c: fixed([...solid.color, 1]), o: fixed(r2(opacity * solid.alpha * 100)), ...common });
+    if (!stroked) return null;
+    const opacity = parseFloat(style.strokeOpacity);
+    const common = { w: width, lc: capOf(style.strokeLinecap), lj: joinOf(style.strokeLinejoin), ml: 4, ...dash };
+    if (style.stroke.startsWith('url')) return { ...gradient(el, style.stroke, 'gs', opacity), ...common };
+    const solid = paint.stroke[0] ?? null;
+    return solid === null ? null : { ty: 'st', c: colour(paint.stroke, solid), o: fixed(r2(opacity * solid.alpha * 100)), ...common };
+  };
+
+  const fillPaint = (el: SVGGraphicsElement, mode: Mode): Item | null => {
+    const style = getComputedStyle(el);
+    if (style.fill === 'none') return null;
+    if (mode === 'cut' && o.dieCut !== null) return { ty: 'fl', c: fixed([...o.dieCut.paper, 1]), o: fixed(100), r: 1 };
+    const opacity = parseFloat(style.fillOpacity);
+    if (style.fill.startsWith('url')) return gradient(el, style.fill, 'gf', opacity);
+    const paint = painted.get(el) as Paint;
+    const solid = paint.fill[0] ?? null;
+    return solid === null ? null : { ty: 'fl', c: colour(paint.fill, solid), o: fixed(r2(opacity * solid.alpha * 100)), r: 1 };
+  };
+
+  /**
+   * Les pièces d'UNE forme, de la plus haute à la plus basse. Lottie peint le
+   * premier élément par-dessus : le trait avant le fond, sauf `paint-order:
+   * stroke` où le fond recouvre le trait. Un trait qui se trace quitte le
+   * groupe du fond — un « Trim Paths » rognerait aussi le fond, ce qu'un
+   * tireté SVG ne fait jamais.
+   */
+  const shapeItems = (el: SVGGraphicsElement, mode: Mode): readonly Item[] => {
+    const style = getComputedStyle(el);
+    const stroked = mode === 'cut' || (style.stroke !== 'none' && (painted.get(el) as Paint).width.some((value) => value > 0));
+    const { trim, pattern } = dashOf(el, stroked);
+    const path = geometry(el, trim !== null || pattern !== null);
+    const stroke = strokePaint(el, mode, pattern);
+    const fill = fillPaint(el, mode);
+    const still: Item = { ty: 'tr', a: fixed([0, 0]), p: fixed([0, 0]), s: fixed([100, 100]), r: fixed(0), o: fixed(100), sk: fixed(0), sa: fixed(0) };
+    const strokeFirst = !style.paintOrder.startsWith('stroke');
+    if (trim !== null && stroke !== null && fill !== null) {
+      const traced: Item = { ty: 'gr', it: [...path, trim, stroke, still] };
+      const filled: Item = { ty: 'gr', it: [...path, fill, still] };
+      return strokeFirst ? [traced, filled] : [filled, traced];
     }
-    if (filled) {
-      const opacity = parseFloat(style.fillOpacity);
-      const solid = rgb(style.fill);
-      if (style.fill.startsWith('url')) out.push(gradient(el, style.fill, 'gf', opacity));
-      else if (solid !== null) out.push({ ty: 'fl', c: fixed([...solid.color, 1]), o: fixed(r2(opacity * solid.alpha * 100)), r: 1 });
-    }
-    return out;
+    const paints = [stroke, fill].filter((item): item is Item => item !== null);
+    return [...path, ...(trim === null ? [] : [trim]), ...(strokeFirst ? paints : [...paints].reverse())];
   };
 
   const build = (el: SVGGraphicsElement, mode: Mode): Item | null => {
     const isGroup = el.tagName.toLowerCase() === 'g';
     if (!isGroup && mode === 'cut' && ownOpacity(el) < (o.dieCut?.minCutOpacity ?? 0)) return null;
-    const items = isGroup ? children(el, mode) : [...geometry(el), ...paints(el, mode)];
+    const items = isGroup ? children(el, mode) : shapeItems(el, mode);
     return { ty: 'gr', it: [...items, transform(el, mode)] };
   };
   const children = (el: Element, mode: Mode): readonly Item[] =>
@@ -266,8 +399,54 @@ export function exportSticker(o: ExportOptions): { readonly animation: unknown; 
     shapes: children(root, mode),
     ...(mode === 'cut' && o.dieCut !== null ? { ef: [shadow(o.dieCut)] } : {}),
   });
+  const markers = (o.loopFrom ?? 0) > 0 ? { markers: [{ cm: 'boucle', tm: o.loopFrom, dr: o.frames - (o.loopFrom ?? 0) }] } : {};
   return {
-    animation: { v: '5.12.0', fr: o.fps, ip: 0, op: o.frames, w: o.box.size, h: o.box.size, nm: 'mee', ddd: 0, assets: [], layers: o.dieCut === null ? [layer('art', 1)] : [layer('art', 1), layer('cut', 2)] },
+    animation: { v: '5.12.0', fr: o.fps, ip: 0, op: o.frames, w: o.box.size, h: o.box.size, nm: o.name ?? 'mee', ddd: 0, assets: [], layers: o.dieCut === null ? [layer('art', 1)] : [layer('art', 1), layer('cut', 2)], ...markers },
     unsupported,
+    lossy: [...lossy],
+    times,
   };
+}
+
+type Pose = { readonly matrix: Affine; readonly opacity: number };
+
+/** La pose de REPOS : le dessin sans ses animations, celui que montre « Réduire les animations ». */
+function restPose(nodes: readonly SVGGraphicsElement[], local: (el: SVGGraphicsElement) => DOMMatrix): readonly Pose[] {
+  const still = document.createElement('style');
+  still.textContent = '*{animation:none!important}';
+  document.head.appendChild(still);
+  const pose = nodes.map((n) => {
+    const m = local(n);
+    return { matrix: [m.a, m.b, m.c, m.d, m.e, m.f] as Affine, opacity: parseFloat(getComputedStyle(n).opacity) };
+  });
+  still.remove();
+  void document.documentElement.getBoundingClientRect();
+  return pose;
+}
+
+/**
+ * L'image de la boucle la plus proche du repos — et, quand plusieurs se valent
+ * (un sticker qui se pose puis attend), la DERNIÈRE de la plus longue attente :
+ * le film démarre alors sur son geste, pas sur une seconde d'immobilité.
+ */
+function restFrame(samples: readonly Sample[], rest: readonly Pose[]): number {
+  const frames = samples[0]?.matrix.length ?? 0;
+  const gap = Array.from({ length: frames }, (_, frame) =>
+    samples.reduce((sum, s, index) => {
+      const m = s.matrix[frame] as Affine;
+      const r = (rest[index] as Pose).matrix;
+      const linear = Math.abs(m[0] - r[0]) + Math.abs(m[1] - r[1]) + Math.abs(m[2] - r[2]) + Math.abs(m[3] - r[3]);
+      return sum + Math.abs(m[4] - r[4]) + Math.abs(m[5] - r[5]) + 40 * linear + 100 * Math.abs((s.opacity[frame] as number) - (rest[index] as Pose).opacity);
+    }, 0),
+  );
+  const least = Math.min(...gap);
+  const calm = gap.map((value) => value <= least + 0.5);
+  if (calm.every(Boolean)) return 0;
+  const ends = calm.map((value, frame) => value && !(calm[(frame + 1) % frames] as boolean));
+  const runBefore = (frame: number): number => {
+    let length = 0;
+    while (length < frames && (calm[(frame - length + frames) % frames] as boolean)) length += 1;
+    return length;
+  };
+  return ends.reduce((best, isEnd, frame) => (isEnd && (best < 0 || runBefore(frame) > runBefore(best)) ? frame : best), -1);
 }
